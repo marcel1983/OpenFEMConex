@@ -81,6 +81,27 @@ El programa clasifica la placa como la Guía de Diseño 16 y revisa:
 Con placas de continuidad, las revisiones del alma no aplican y la flexión del
 ala usa el mecanismo rigidizado.
 
+### Columna en el extremo
+
+En **Columna en el nudo** se indica si la columna sigue arriba y abajo o si
+**termina en el nudo**, con la distancia de su tope al borde superior de la
+placa (0 si termina al ras). Con la columna en el extremo:
+
+- Si la fuerza del ala superior de la viga queda a menos de d (peralte de la
+  columna) del tope, la fluencia local del alma usa la mitad del término de k
+  (§J10.2, C_t = 0.5 en la Guía de Diseño 4).
+- Si queda a menos de d/2, también se reducen el aplastamiento (§J10.3) y el
+  pandeo del alma por compresión (§J10.5).
+- Si la fila de pernos superior queda más cerca del tope que la distancia s de
+  la línea de fluencia del ala (s = ½√(b_fc·g)), esa línea no se forma: el borde
+  libre del tope toma su lugar. El programa agrega la verificación **flexión del
+  ala de la columna en su extremo**, con Y_c sin el término b_fc/2·h/s de esa
+  línea y con las diagonales hasta el tope, 2/g·h·(e − s). Es una extensión
+  propia del programa: las tablas de la Guía de Diseño 4 suponen la columna
+  continua.
+- El modelo CalculiX corta la columna en su tope (borde libre) y la sostiene
+  solo por abajo.
+
 ## Diseño sísmico
 
 Las placas 4E (BUEEP), 4ES y 8ES (BSEEP) están precalificadas para pórticos
@@ -111,7 +132,8 @@ en Cargas (módulo `openfemconex.end_plate_fem`):
   peralte) y la **placa doble** del alma si la hay (entre las placas de
   continuidad, o 6 in más allá de las alas de la viga sin ellas). Todas las
   piezas comparten nodos, como soldadas. La columna se empotra en sus dos
-  extremos. La placa apoya en el ala por contacto sin fricción y sin tracción.
+  extremos; si termina en el nudo, se corta en su tope (libre) y se sostiene solo
+  por abajo. La placa apoya en el ala por contacto sin fricción y sin tracción.
 - **Pernos**: resortes axiales solo a tracción E·A/L sobre el agarre (placa más
   ala), entre la arandela y la tuerca en la cara interior del ala; toman el
   cortante por aplastamiento. Para las verificaciones van ajustados sin

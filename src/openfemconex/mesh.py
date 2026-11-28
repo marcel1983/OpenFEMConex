@@ -417,7 +417,8 @@ def _column_block(model: BasePlateModel, st: MeshSettings, base_k: int) -> dict:
         td, x0, x1 = cs.doubler
         xb += [x0, x1]
         yb += [tw / 2 + td]
-    gx = _lines(-c.N / 2, c.N / 2, size, xb)
+    x_top = c.N / 2 if cs.top is None else min(cs.top, c.N / 2)
+    gx = _lines(-c.N / 2, x_top, size, xb)
     gy = _lines(-c.B / 2, c.B / 2, size, yb)
     layers = max(3, st.plate_layers - 1)
     web_depth = d - 2 * tf
@@ -478,7 +479,9 @@ def _column_block(model: BasePlateModel, st: MeshSettings, base_k: int) -> dict:
         w = wx[gi[sel]] * wy[gj[sel]]
         nut_nodes.append(face[sel])
         nut_weights.append(w / w.sum())
-    ends = np.nonzero(np.isclose(np.abs(xyz[:, 0]), c.N / 2))[0] + base_k + 1
+    held = (np.isclose(xyz[:, 0], -c.N / 2) if cs.top is not None
+            else np.isclose(np.abs(xyz[:, 0]), c.N / 2))
+    ends = np.nonzero(held)[0] + base_k + 1
     bottom = new_id[box(gi, gj, 0)]
     # nodes measuring the rotation of the joint (model.ColumnFlange.joint): the near
     # face over the web at each beam flange (the flange line rotates with the panel

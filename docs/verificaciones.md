@@ -149,7 +149,7 @@ y el camino de las fuerzas con esquemas.
 | Placa de extremo | Fluencia por líneas de fluencia (DG16 tablas 3-2 a 4-6, DG4 tabla 3.3 para 8ES); cortante de la extensión (§J4.2) |
 | Pernos | Ruptura con o sin acción de palanca (DG16); cortante, aplastamiento y desgarre de los pernos del lado comprimido (§J3.7, §J3.11) |
 | Soldaduras | Alma a cortante y a tracción cerca de los pernos, alas con filete (§J2.4) |
-| Columna | Flexión del ala (DG4), fluencia y aplastamiento del alma (§J10.2, §J10.3), pandeo con vigas a ambos lados (§J10.5), zona de panel (§J10.6), placas de continuidad (§J10.8, DG13) y placa doble |
+| Columna | Flexión del ala (DG4), fluencia y aplastamiento del alma (§J10.2, §J10.3), pandeo con vigas a ambos lados (§J10.5), zona de panel (§J10.6), placas de continuidad (§J10.8, DG13) y placa doble; columna que termina en el nudo: reducciones de §J10 según la distancia al tope (d para la fluencia, d/2 para aplastamiento y pandeo) y flexión del ala con el borde libre del tope (patrón propio, `end_plate.column_flange_end`) |
 | Sísmico | BUEEP (4E) y BSEEP (4ES, 8ES) de AISC 358-22 cap. 6 con AISC 341-22: límites de precalificación, esbeltez, cortante de la viga, relación columna-viga, zona de panel y placas de continuidad |
 
 Las pruebas (`tests/test_end_plate.py`) comprueban que los datos del proyecto

@@ -338,7 +338,8 @@ class ColumnFlange:
     ``concrete.B`` = b_f, in contact with the plate), the web, the far flange down to
     z = -``d``, the continuity plates and the doubler plate, all of elastic-plastic
     ``steel``. The rods are bolts whose nuts bear on the inner face of the near
-    flange (z = -t_f), and the column is held at both ends (x = ±N/2).
+    flange (z = -t_f), and the column is held at both ends (x = ±N/2), or only at the
+    bottom one when it ends at the joint (``top``).
     """
 
     steel: Steel
@@ -351,6 +352,9 @@ class ColumnFlange:
     continuity plates, one on each side of the web [mm]."""
     doubler: tuple[float, float, float] | None = None
     """(thickness, x from, x to) of a doubler plate on one face of the web (+y) [mm]."""
+    top: float | None = None
+    """x of the top of a column that ends at the joint (free end, at most ``concrete.N``/2)
+    [mm]; None: the column runs to x = N/2 and is held there too."""
     joint: tuple[float, float] | None = None
     """x of the two beam flanges [mm]: the mesh marks the column nodes that measure the
     rotation of the panel zone and of the column section there."""

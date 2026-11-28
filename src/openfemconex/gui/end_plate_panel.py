@@ -125,8 +125,13 @@ PAGES: dict[str, list[TBField]] = {
           tip="Vacío: penetración completa"),
         F(CS + ("two_sided",), "Vigas a ambos lados de la columna", "bool",
           tip="Revisa el pandeo del alma por compresión (§J10.5)"),
-        F(CS + ("column_near_end",), "Cerca del extremo de la columna", "bool",
-          tip="Fuerza del ala a menos de d de la columna de su extremo (§J10)"),
+        F(CS + ("column_end",), "Columna en el nudo", "choice",
+          (("continuous", "Continua arriba y abajo"),
+           ("top", "Termina en el nudo (extremo superior)")),
+          tip="En el extremo se reducen las resistencias del alma (§J10) y la flexión del "
+              "ala; el modelo CalculiX corta la columna en su tope"),
+        F(CS + ("column_end_distance",), "Tope de la columna sobre el borde superior de la placa",
+          tip="0: la columna termina al ras de la placa"),
         F(CS + ("panel_zone",), "Revisar la zona de panel", "bool",
           tip="Con el cortante de piso Vc y la carga axial Pc de cada caso de carga"),
         F(CS + ("panel_zone_inelastic",), "Deformación de la zona de panel considerada",
@@ -180,6 +185,7 @@ class EPForm(TBForm):
             EP + ("pretension",): not _get(data, EP + ("snug_tight",)),
             EP + ("weld_reinforcement",): cjp,
             CS + ("panel_zone_inelastic",): bool(_get(data, CS + ("panel_zone",))),
+            CS + ("column_end_distance",): _get(data, CS + ("column_end",)) == "top",
         }
         seismic = bool(data.get("seismic"))
         bseep = layout in ("extended_4_stiffened", "extended_8_stiffened")

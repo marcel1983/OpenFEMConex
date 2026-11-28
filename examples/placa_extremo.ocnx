@@ -44,7 +44,8 @@
           "continuity_plate_weld": "",
           "doubler_plate": "",
           "two_sided": false,
-          "column_near_end": false,
+          "column_end": "continuous",
+          "column_end_distance": "",
           "panel_zone": false,
           "panel_zone_inelastic": false
         },
@@ -104,7 +105,8 @@
           "continuity_plate_weld": "",
           "doubler_plate": "",
           "two_sided": false,
-          "column_near_end": false,
+          "column_end": "continuous",
+          "column_end_distance": "",
           "panel_zone": true,
           "panel_zone_inelastic": true
         },

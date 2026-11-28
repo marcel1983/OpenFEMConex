@@ -187,3 +187,44 @@ def test_moment_rotation_4e(tmp_path):
     alt = mr.alternate
     assert alt is not None and not alt.panel_zone
     assert alt.Ks >= mr.Ks
+
+
+def test_column_that_ends_at_the_joint():
+    """A column that ends at the joint: §J10 reductions by distance, the flange with
+    the free edge, and the FEM column cut at its top and held only at the bottom."""
+    def run(distance, plates="5/8 in"):
+        data = copy.deepcopy(epp.TEMPLATE)
+        data["column_side"].update(column_end="top", column_end_distance=distance,
+                                   continuity_plate=plates)
+        mc = epp.build(data, US)
+        checks = {r.id: r for r in epp.run(data, US).combos[0].checks}
+        return mc, checks
+
+    continuous = copy.deepcopy(epp.TEMPLATE)
+    continuous["column_side"]["continuity_plate"] = ""
+    base = {r.id: r for r in epp.run(continuous, US).combos[0].checks}
+    mc, flush = run("0 in", plates="")
+    assert mc.column_near_end and epp.column_top(mc) == 0.0
+    assert "end_plate.column_flange_end" in flush
+    a, e = epp.end_distances(mc)
+    assert 0 < e < a < mc.column.d / 2
+    # between d/2 and d only web local yielding is reduced
+    mid, mid_checks = run("6 in", plates="")
+    a, _ = epp.end_distances(mid)
+    assert mid.column_near_end and mid.column.d / 2 <= a <= mid.column.d
+    assert (mid_checks["moment.column_web_crippling"].capacity
+            > flush["moment.column_web_crippling"].capacity)
+    far, far_checks = run("20 in", plates="")
+    assert not far.column_near_end and "end_plate.column_flange_end" not in far_checks
+    assert (far_checks["moment.column_web_local_yielding"].capacity
+            > mid_checks["moment.column_web_local_yielding"].capacity)
+    assert base["moment.column_flange_bending"].demand == pytest.approx(
+        far_checks["moment.column_flange_bending"].demand)
+    # the FEM column: cut 2 in above the plate, held at the bottom only
+    m = epf.fem_model(run("2 in")[0])
+    m.validate()
+    assert m.flange.top == pytest.approx(m.N / 2 + 50.8)
+    mesh = build_mesh(m, MeshSettings(fast=True))
+    held = mesh.nodes[mesh.flange_held_nodes - 1, 0]
+    assert held.max() == pytest.approx(-m.concrete.N / 2)
+    assert mesh.nodes[mesh.parts["CONCRETE"] - 1, ..., 0].max() == pytest.approx(m.flange.top)

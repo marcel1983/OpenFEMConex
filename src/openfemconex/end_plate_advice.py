@@ -32,6 +32,9 @@ ADVICE: list[tuple[str, str]] = [
      "plastifica bajo los pernos."),
     ("end_plate.fem_stiffener_strain",
      "Aumente el espesor o la longitud de los rigidizadores."),
+    ("end_plate.column_flange_end",
+     "Prolongue la columna por encima de la placa, agregue placas de continuidad o una "
+     "placa de tapa en el tope, o use una columna de ala más gruesa."),
     ("end_plate.fem_column_web_strain",
      "Agregue una placa doble en la zona de panel o placas de continuidad, o use una "
      "columna con alma más gruesa: el alma se plastifica en el nudo."),

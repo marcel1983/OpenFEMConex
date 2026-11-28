@@ -1122,6 +1122,22 @@ EN.update({
     "Rigidización de la columna": "Column stiffening", "Rosca": "Threads", "Sistema": "System",
     "Por ejemplo: PE-1, eje B-3": "For example: PE-1, grid B-3",
     "Luz libre entre caras de columna": "Clear span between column faces",
+    "Columna en el nudo": "Column at the joint",
+    "Continua arriba y abajo": "Continuous above and below",
+    "Termina en el nudo (extremo superior)": "Ends at the joint (top end)",
+    "En el extremo se reducen las resistencias del alma (§J10) y la flexión del ala; el "
+    "modelo CalculiX corta la columna en su tope":
+        "At the end the web strengths (§J10) and the flange bending are reduced; the "
+        "CalculiX model cuts the column at its top",
+    "Tope de la columna sobre el borde superior de la placa":
+        "Column top above the top edge of the plate",
+    "0: la columna termina al ras de la placa": "0: the column ends flush with the plate",
+    "Flexión del ala de la columna en su extremo (borde libre)":
+        "Column flange bending at its end (free edge)",
+    "Prolongue la columna por encima de la placa, agregue placas de continuidad o una "
+    "placa de tapa en el tope, o use una columna de ala más gruesa.":
+        "Extend the column above the plate, add continuity plates or a cap plate at the "
+        "top, or use a column with a thicker flange.",
     "Curva M-θ solo de la conexión (sin la zona de panel)":
         "M-θ curve of the connection only (without the panel zone)",
     "Sin marcar, la rotación de la curva incluye la distorsión de la zona de panel de la "
@@ -1183,9 +1199,6 @@ EN.update({
     "Vigas a ambos lados de la columna": "Beams on both sides of the column",
     "Revisa el pandeo del alma por compresión (§J10.5)":
         "Checks web compression buckling (§J10.5)",
-    "Cerca del extremo de la columna": "Near the column end",
-    "Fuerza del ala a menos de d de la columna de su extremo (§J10)":
-        "Flange force within the column depth d of its end (§J10)",
     "Revisar la zona de panel": "Check the panel zone",
     "Con el cortante de piso Vc y la carga axial Pc de cada caso de carga":
         "With the story shear Vc and axial force Pc of each load case",

@@ -79,6 +79,26 @@ plate as Design Guide 16 does and checks:
 With continuity plates, the web checks do not apply and the flange bending uses
 the stiffened mechanism.
 
+### Column at its end
+
+**Column at the joint** says whether the column runs above and below or **ends
+at the joint**, with the distance from its top to the top edge of the plate (0
+when it ends flush). With the column at its end:
+
+- When the force of the top beam flange is within d (column depth) of the top,
+  web local yielding takes half of the k term (§J10.2, C_t = 0.5 in Design
+  Guide 4).
+- Within d/2, web crippling (§J10.3) and web compression buckling (§J10.5) are
+  reduced too.
+- When the top bolt row is closer to the top than the distance s of the flange
+  yield line (s = ½√(b_fc·g)), that line cannot form: the free edge at the top
+  takes its place. The program adds the check **column flange bending at its
+  end**, with Y_c without the term b_fc/2·h/s of that line and with the diagonal
+  lines up to the top, 2/g·h·(e − s). This is the program's own extension: the
+  Design Guide 4 tables assume a continuous column.
+- The CalculiX model cuts the column at its top (free edge) and holds it only at
+  the bottom.
+
 ## Seismic design
 
 The 4E (BUEEP), 4ES and 8ES (BSEEP) plates are prequalified for special (SMF)
@@ -108,7 +128,8 @@ Resolver also builds a finite element model of each combination ticked in Loads
   of the given width or up to the flange edge, over the full depth) and the web
   **doubler plate** if any (between the continuity plates, or 6 in beyond the
   beam flanges without them). All the parts share nodes, as welded. The column is
-  fixed at both ends. The plate bears on the flange through frictionless contact
+  fixed at both ends; a column that ends at the joint is cut at its top, which is
+  free, and held only at the bottom. The plate bears on the flange through frictionless contact
   without tension.
 - **Bolts**: tension-only axial springs E·A/L over the grip (plate plus flange),
   between the washer and the nut on the inner face of the flange; they take the shear

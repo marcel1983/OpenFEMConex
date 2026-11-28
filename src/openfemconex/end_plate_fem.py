@@ -14,7 +14,8 @@ for the through-bolts, and reuses its mesh, solver and result reader:
   contact with the end plate; the mesh adds the rest of the column under it: web, far
   flange, continuity plates (full depth, both sides of the web) and doubler plate,
   all elastic-plastic steel sharing nodes, over the plate height plus one column
-  depth above and below, fixed at both ends;
+  depth above and below, fixed at both ends (or cut at its top, free, when the column
+  ends at the joint: ``end_plate_project.column_top``);
 * "anchor rods" = the bolts: axial springs E·A/L over the grip (plate + flange),
   tension only, between a washer on the plate and the nut on the inner face of the
   flange; they take the shear by bearing (lateral springs). For the checks the bolts
@@ -174,8 +175,11 @@ def fem_model(mc: MomentConnection, pretension: bool = False) -> BasePlateModel:
                       welded_washers=True)
     if B > col.bf + 1e-6:
         raise ValueError("la placa de extremo es más ancha que el ala de la columna")
-    # the column over the plate and a column depth beyond it, above and below
+    # the column over the plate and a column depth beyond it, above and below; a column
+    # that ends at the joint is cut at its top, which is free
     length = N + 2 * max(col.d, col.bf / 2, 4 * INCH)
+    distance = getattr(mc, "column_top_distance", None)
+    x_top = None if distance is None else min(N / 2 + distance, length / 2)
     flanges = [(beam.d - beam.tf) / 2 - centre, -(beam.d - beam.tf) / 2 - centre]
     continuity = []
     if mc.continuity_plate > 0:
@@ -187,11 +191,11 @@ def fem_model(mc: MomentConnection, pretension: bool = False) -> BasePlateModel:
         # between the continuity plates, or 6 in beyond the beam flanges without them
         reach = 0.0 if continuity else 6 * INCH
         x0 = max(min(flanges) - reach, -length / 2)
-        x1 = min(max(flanges) + reach, length / 2)
+        x1 = min(max(flanges) + reach, length / 2 if x_top is None else x_top)
         doubler = (mc.doubler_plate, x0, x1)
     cs = _steel(col.grade)
     flange = ColumnFlange(steel=cs, d=col.d, tw=col.tw, stiffeners=tuple(continuity),
-                          doubler=doubler, joint=(flanges[0], flanges[1]),
+                          doubler=doubler, joint=(flanges[0], flanges[1]), top=x_top,
                           pretension=bolt_pretension(mc) if pretension else 0.0)
     concrete = Concrete(fc=28.0, N=length, B=col.bf, H=col.tf)
     stiffeners = _stiffeners(mc, ex, top, bottom)
