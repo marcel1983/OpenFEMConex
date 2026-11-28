@@ -52,6 +52,8 @@ from openconex.core.model import BoltSpec, Threads
 from openconex.core.shapes import aisc_shapes
 from openconex.units import Kind, UnitSystem, parse, to_internal
 
+from openfemconex.detailing import DETAIL_COMBO
+
 __all__ = ["CASE_KEYS", "LAYOUTS", "METHODS", "TEMPLATE", "TYPE", "Combination",
            "ComboResult", "EndPlateResults", "build", "case_values", "combinations",
            "new_connection", "prequalified", "report_blocks", "report_docx", "report_html",
@@ -450,14 +452,43 @@ class EndPlateResults:
     seismic: list[CheckResult] = field(default_factory=list)
     curve: Any = None
     """The moment-rotation curve (``end_plate_fem.MomentRotation``), once solved."""
+    detailing: list[CheckResult] = field(default_factory=list)
+    """Bolt spacing, edge distances and flange clearance (``bolt_detailing``)."""
 
     @property
     def ok(self) -> bool:
         return (all(r.ok for r in self.combos)
-                and all(c.status.value != "ng" for c in self.seismic))
+                and all(c.status.value != "ng" for c in self.seismic + self.detailing))
 
     def all_checks(self) -> list[CheckResult]:
-        return [c for r in self.combos for c in r.all_checks] + self.seismic
+        return [c for r in self.combos for c in r.all_checks] + self.seismic + self.detailing
+
+
+def bolt_detailing(mc: MomentConnection) -> list[CheckResult]:
+    """Layout of the bolts: spacing (§J3.3), edge distances (§J3.4) in the end plate and
+    in the column flange (its tips and, at a column that ends at the joint, its top),
+    and the clearance of the rows to the beam flanges."""
+    from openfemconex.detailing import bolt_layout, flange_clearance
+    from openfemconex.ep_scene import bolt_rows, plate_height
+
+    beam, ep, col = mc.beam, mc.end_plate, mc.column
+    rows = bolt_rows(beam, ep)
+    g = ep.gage
+    points = [(z, y) for z in rows for y in (-g / 2, g / 2)]
+    top, bottom = plate_height(beam, ep)
+    plate = min(top - max(rows), min(rows) - bottom, (ep.width - g) / 2)
+    flange = (col.bf - g) / 2
+    ends = end_distances(mc)
+    if ends is not None:
+        flange = min(flange, ends[1])
+    out = bolt_layout(points, ep.bolt.diameter,
+                      [("plate", "la placa de extremo", plate),
+                       ("column_flange", "el ala de la columna"
+                        + (" (puntas y tope)" if ends is not None else " (puntas)"), flange)])
+    inner, outer = beam.d / 2 - beam.tf, beam.d / 2
+    gaps = [abs(z) - outer if abs(z) > outer else inner - abs(z) for z in rows]
+    out.append(flange_clearance(min(gaps), ep.bolt.diameter))
+    return out
 
 
 def case_values(data: dict[str, Any], units: UnitSystem) -> dict[str, dict[str, float]]:
@@ -496,7 +527,7 @@ def run(data: dict[str, Any], units: UnitSystem) -> EndPlateResults:
         checks = _column_end_checks(mc, check(mc), combo.method, combo.name, check)
         out.append(ComboResult(combo, checks))
     seismic = seismic_checks(mc) if mc.seismic is not None else []
-    return EndPlateResults(out, seismic)
+    return EndPlateResults(out, seismic, detailing=bolt_detailing(mc))
 
 
 def summary(data: dict[str, Any]) -> str:
@@ -752,6 +783,13 @@ def report_blocks(data: dict[str, Any], results: EndPlateResults, units: UnitSys
         blocks.append(("figs", "Modelo de elementos finitos",
                        [(c, f"{figure_base}{f}") for c, f in fem_figures[""] if f], False))
     blocks += _curve_blocks(results.curve, units, fem_figures.get("curva", ""), figure_base)
+    if results.detailing:
+        blocks += [("h2", DETAIL_COMBO),
+                   ("p", "Separación mínima entre pernos (§J3.3), distancia mínima a los bordes "
+                         "de la placa y del ala de la columna (§J3.4, Tabla J3.4) y holgura de "
+                         "las filas a las alas de la viga. No dependen de las cargas.", ""),
+                   _checks_block(results.detailing, units),
+                   _traces_block(results.detailing, units)]
     blocks += _loads_blocks(data, results, units, mc.panel_zone)
     for r in results.combos:
         c = r.combo
@@ -781,6 +819,10 @@ def report_blocks(data: dict[str, Any], results: EndPlateResults, units: UnitSys
     rows = [[r.combo.name, "Sí" if r.fem else "No",
              governing([x for side in r.fem for x in side.checks]), governing(r.checks),
              "Cumple" if r.ok else "No cumple"] for r in results.combos]
+    if results.detailing:
+        ok = all(c.status.value != "ng" for c in results.detailing)
+        rows.insert(0, [DETAIL_COMBO, "No", "—", governing(results.detailing),
+                        "Cumple" if ok else "No cumple"])
     if seismic:
         ok = all(c.status.value != "ng" for c in results.seismic)
         rows.append([SEISMIC_COMBO, "No", "—", governing(results.seismic),

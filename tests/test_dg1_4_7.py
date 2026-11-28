@@ -70,6 +70,11 @@ def test_fem_against_dg1(case, tmp_path):
     assert {"fem.weld", "anchor.pullout", "fem.plate_bending_tension"} <= set(checks)
     current = {r.id: r for r in check_fem(bp, res, CURRENT)}
     assert current["anchor.steel_tension"].clause == "ACI 318-19 §17.6.1.2"
+    # the layout of the anchors, in every combination: 4 d_a and the plate edge
+    assert current["detail.anchor_spacing"].status.value == "ok"
+    assert current["detail.anchor_spacing"].clause.startswith("ACI 318-19 §17.9.2")
+    assert checks["detail.anchor_spacing"].clause == "ACI 318-08 §D.8.1"
+    assert current["detail.anchor_plate_edge"].status.value == "ok"
     html = render_report("DG1 4.7", DG1_2ED, project.info.unit_system(),
                          [ComboReport(res, "LRFD", list(checks.values()))], [("Columna", "W12X96")])
     assert "ACI 318-08 D.5.2" in html and "<math" in html

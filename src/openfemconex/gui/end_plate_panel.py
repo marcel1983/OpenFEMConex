@@ -256,6 +256,7 @@ class EndPlateEditor(ThroughBoltEditor):
     def __init__(self, state) -> None:
         super().__init__(state)
         self.seismic: list = []
+        self.detailing: list = []
         self.curve = None
         """Moment-rotation curve (end_plate_fem.MomentRotation) of the last solution."""
 
@@ -284,15 +285,18 @@ class EndPlateEditor(ThroughBoltEditor):
     def run(self) -> list:
         self.curve = None
         res = epp.run(self.data, self.state.units)
-        self.seismic = res.seismic
+        self.seismic, self.detailing = res.seismic, res.detailing
         out = list(res.combos)
+        if res.detailing:
+            out.insert(0, epp.ComboResult(epp.Combination(epp.DETAIL_COMBO), res.detailing))
         if res.seismic:
             out.append(epp.ComboResult(epp.Combination(epp.SEISMIC_COMBO), res.seismic))
         return out
 
     def end_plate_results(self) -> epp.EndPlateResults:
-        combos = [r for r in self.results if r.combo.name != epp.SEISMIC_COMBO]
-        return epp.EndPlateResults(combos, self.seismic, self.curve)
+        combos = [r for r in self.results
+                  if r.combo.name not in (epp.SEISMIC_COMBO, epp.DETAIL_COMBO)]
+        return epp.EndPlateResults(combos, self.seismic, self.curve, self.detailing)
 
     def _report_args(self) -> tuple:
         return (self.data, self.end_plate_results(), self.state.units,

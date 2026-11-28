@@ -17,6 +17,15 @@ __all__ = ["installation_notes", "recommendations"]
 
 # check id prefix -> what to change (first match wins)
 ADVICE: list[tuple[str, str]] = [
+    ("detail.bolt_spacing",
+     "Separe los pernos (gramil o paso entre filas) al menos 2⅔ d, mejor 3 d, o use pernos "
+     "de menor diámetro."),
+    ("detail.bolt_edge",
+     "Aumente el ancho o la altura de la placa, o reduzca el gramil, para dejar la "
+     "distancia al borde de la Tabla J3.4."),
+    ("detail.bolt_flange_clearance",
+     "Aleje las filas de pernos de las alas de la viga (p_f ≥ d_b + ½ in) para poder "
+     "apretarlos."),
     ("through_bolt.fem_bolt_tension",
      "Aumente el diámetro o el grado de los pernos, o agregue filas de pernos. Una placa de "
      "extremo más gruesa reduce la acción de palanca que suma tracción a los pernos."),

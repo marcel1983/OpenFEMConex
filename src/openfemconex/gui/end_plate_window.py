@@ -212,7 +212,8 @@ class EndPlateWindow:
             QMessageBox.warning(self, tr("Resolver"), tr("No se pudo calcular: {error}",
                                                           error=self.ep.error))
             return
-        n = len([r for r in self.ep.results if r.combo.name != epp.SEISMIC_COMBO])
+        n = len([r for r in self.ep.results
+                 if r.combo.name not in (epp.SEISMIC_COMBO, epp.DETAIL_COMBO)])
         self.log.appendPlainText(tr("Placa de extremo: {n} combinaciones calculadas.", n=n))
         self.show_ep_checks()
         try:
@@ -475,6 +476,7 @@ class EndPlateWindow:
             names = [c.name for c in epp.combinations(conn, self.state.units)]
         except Exception:  # the cases are being edited
             names = []
+        names.insert(0, epp.DETAIL_COMBO)
         if conn.get("seismic"):
             names.append(epp.SEISMIC_COMBO)
         for name in names:

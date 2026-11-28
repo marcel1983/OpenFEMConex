@@ -185,6 +185,13 @@ El reporte incluye la curva, la rigidez inicial y la secante, la clasificación,
 el momento máximo alcanzado y el momento a 0.02 rad. En la interfaz, Análisis ›
 Curva M-θ la muestra.
 
+## Disposición de pernos
+
+El bloque **Disposición de pernos** revisa siempre la separación entre pernos
+(2⅔ d, §J3.3), su distancia a los bordes de la placa y del ala de la columna
+(Tabla J3.4, §J3.4) y la holgura de las filas a las alas de la viga (d_b + ½ in).
+No depende de las cargas; vea Verificaciones › Disposición de pernos y anclajes.
+
 ## Cargas y reporte
 
 Los casos de carga dan, en la cara de la columna: V, M y P de la viga (P

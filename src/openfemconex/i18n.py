@@ -1122,6 +1122,24 @@ EN.update({
     "Rigidización de la columna": "Column stiffening", "Rosca": "Threads", "Sistema": "System",
     "Por ejemplo: PE-1, eje B-3": "For example: PE-1, grid B-3",
     "Luz libre entre caras de columna": "Clear span between column faces",
+    "Disposición de pernos": "Bolt layout",
+    "Separe los anclajes al menos 4 d_a o use anclajes de menor diámetro.":
+        "Space the anchors at least 4 d_a apart or use smaller anchors.",
+    "Agrande la placa o acerque los anclajes al centro para dejar la distancia al borde de "
+    "la Tabla J3.4 y media arandela.":
+        "Enlarge the plate or move the anchors inwards to leave the Table J3.4 edge "
+        "distance and half the washer.",
+    "Separación mínima entre pernos": "Minimum bolt spacing",
+    "Distancia mínima de los pernos al borde de la placa":
+        "Minimum bolt edge distance in the plate",
+    "Distancia mínima de los pernos al borde del ala de la columna":
+        "Minimum bolt edge distance in the column flange",
+    "Distancia mínima de los pernos al borde de la placa posterior":
+        "Minimum bolt edge distance in the back plate",
+    "Holgura de los pernos a las alas de la viga": "Bolt clearance to the beam flanges",
+    "Separación mínima entre anclajes": "Minimum anchor spacing",
+    "Distancia mínima de los anclajes al borde de la placa":
+        "Minimum anchor edge distance in the plate",
     "Columna en el nudo": "Column at the joint",
     "Continua arriba y abajo": "Continuous above and below",
     "Termina en el nudo (extremo superior)": "Ends at the joint (top end)",

@@ -37,6 +37,22 @@ combinations.
 With the current edition the report adds the analytical path of OpenConex
 (rigid plate and stress block) under the same loads, for comparison.
 
+## Bolt and anchor layout
+
+In every connection the program always checks the bolt layout, even without
+loads or a CalculiX solution. A bolt too close to another bolt or to an edge
+shows as **Does not comply**, with its recommendation:
+
+| Connection | Minimum spacing | Minimum edge distance | Also |
+|---|---|---|---|
+| End plate | 2⅔ d (AISC 360-22 §J3.3) | Table J3.4 in the plate and in the column flange (its tips and, when the column ends at the joint, its top) | Rows d_b + ½ in from the faces of the beam flanges (wrench clearance, Design Guides 4 and 16) |
+| Through-bolts | 2⅔ d | Table J3.4 in the end plate and in the back plate (or that of the opposite beam) | The same clearance to the flanges |
+| Base plate | 4 d_a (ACI 318-19 §17.9.2, Table 17.9.2(a); ACI 318-08 §D.8.1) | In the plate, the larger of Table J3.4 and half the washer | — |
+
+In the end plate and through-bolt connections they form the **Bolt layout**
+block, at the start of the check list and of the report. In the base plate they
+are listed with the checks of each combination.
+
 ## Recommendations
 
 When a check does not pass, selecting it in the Checks tab shows a list of possible

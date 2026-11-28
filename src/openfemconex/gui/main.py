@@ -42,6 +42,7 @@ from PySide6.QtWidgets import (
 
 from openfemconex import __version__
 from openfemconex.checks import EDITIONS
+from openfemconex.detailing import DETAIL_COMBO
 from openfemconex.gui.connection_picker import ConnectionPicker, type_icon, type_title
 from openfemconex.gui.end_plate_panel import EndPlateEditor
 from openfemconex.gui.end_plate_window import MODE as EP_MODE
@@ -1066,6 +1067,7 @@ class MainWindow(EndPlateWindow, QMainWindow):
             names = [c.name for c in tb_combinations(conn, self.state.units)]
         except Exception:  # the cases are being edited
             names = []
+        names.insert(0, DETAIL_COMBO)
         for name in names:
             res = next((r for r in results if r.combo.name == name), None)
             if res is None or res.worst is None:

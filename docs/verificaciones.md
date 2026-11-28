@@ -192,6 +192,18 @@ K_s·L/EI = 23 (FR); solo la conexión da K_s·L/EI = 72. La meseta viene de la
 fluencia del alma en la zona de panel, por debajo de los 1326 kN·m de la placa
 por líneas de fluencia.
 
+## Disposición de pernos y anclajes
+
+`openfemconex.detailing` revisa en todas las conexiones, sin cargas: separación
+mínima 2⅔ d (AISC 360-22 §J3.3) y distancia al borde de la Tabla J3.4 (§J3.4) de
+los pernos en cada placa que atraviesan, la holgura d_b + ½ in de las filas a las
+alas de la viga (placa de extremo y pernos pasantes) y, en la placa base, 4 d_a
+entre anclajes (ACI 318-19 Tabla 17.9.2(a), 318-08 §D.8.1) y el mayor de la Tabla
+J3.4 y media arandela al borde de la placa. Demanda = mínimo exigido, capacidad =
+distancia provista. Placa de extremo y pernos pasantes: bloque "Disposición de
+pernos" (`EndPlateResults.detailing`, `through_bolt_project.with_detailing`);
+placa base: al final de `checks.check_fem`. Pruebas en `tests/test_detailing.py`.
+
 ## Pendiente
 
 - Rotura del metal base en la soldadura (J4) y soldadura de penetración.

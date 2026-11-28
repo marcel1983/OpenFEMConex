@@ -180,6 +180,13 @@ The report includes the curve, the initial and secant stiffness, the
 classification, the largest moment reached and the moment at 0.02 rad. In the
 interface, Analysis › M-θ curve shows it.
 
+## Bolt layout
+
+The **Bolt layout** block always checks the bolt spacing (2⅔ d, §J3.3), the
+edge distances in the plate and in the column flange (Table J3.4, §J3.4) and the
+clearance of the rows to the beam flanges (d_b + ½ in). It does not depend on the
+loads; see Checks › Bolt and anchor layout.
+
 ## Loads and report
 
 Load cases give, at the column face: V, M and P of the beam (P positive in
