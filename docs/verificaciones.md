@@ -149,13 +149,60 @@ y el camino de las fuerzas con esquemas.
 | Placa de extremo | Fluencia por líneas de fluencia (DG16 tablas 3-2 a 4-6, DG4 tabla 3.3 para 8ES); cortante de la extensión (§J4.2) |
 | Pernos | Ruptura con o sin acción de palanca (DG16); cortante, aplastamiento y desgarre de los pernos del lado comprimido (§J3.7, §J3.11) |
 | Soldaduras | Alma a cortante y a tracción cerca de los pernos, alas con filete (§J2.4) |
-| Columna | Flexión del ala (DG4), fluencia y aplastamiento del alma (§J10.2, §J10.3), pandeo con vigas a ambos lados (§J10.5), zona de panel (§J10.6), placas de continuidad (§J10.8, DG13) y placa doble |
+| Columna | Flexión del ala (DG4), fluencia y aplastamiento del alma (§J10.2, §J10.3), pandeo con vigas a ambos lados (§J10.5), zona de panel (§J10.6), placas de continuidad (§J10.8, DG13) y placa doble; columna que termina en el nudo: reducciones de §J10 según la distancia al tope (d para la fluencia, d/2 para aplastamiento y pandeo) y flexión del ala con el borde libre del tope (patrón propio, `end_plate.column_flange_end`) |
 | Sísmico | BUEEP (4E) y BSEEP (4ES, 8ES) de AISC 358-22 cap. 6 con AISC 341-22: límites de precalificación, esbeltez, cortante de la viga, relación columna-viga, zona de panel y placas de continuidad |
 
 Las pruebas (`tests/test_end_plate.py`) comprueban que los datos del proyecto
 llegan al motor sin cambios con el Ejemplo A de la Guía de Diseño 4 (4E) y el
-Ejemplo 6.3-2 de la Guía de Diseño 39 (4ES sísmica). Pendiente: interfaz, modelo
-CalculiX y curva momento-rotación.
+Ejemplo 6.3-2 de la Guía de Diseño 39 (4ES sísmica).
+
+El modelo CalculiX (`openfemconex.end_plate_fem`) lleva la placa sobre el modelo
+de placa base: la viga es la "columna" (tramo elástico de dos peraltes), la placa
+de extremo la "placa base" y el ala cercana de la columna el "bloque"; con
+`model.ColumnFlange` la malla agrega el resto de la columna (alma, ala lejana,
+placas de continuidad y placa doble), todo de acero elastoplástico con nodos
+compartidos, empotrada en los extremos del tramo (altura de la placa más un
+peralte de columna a cada lado); los pernos son resortes solo a tracción entre la
+arandela y la tuerca en la cara interior del ala, ajustados sin pretensión para las verificaciones (la
+pretensión de la Tabla J3.1 queda como opción del modelo, para la rigidez en
+servicio). Con sus resultados:
+
+| Verificación FEM | Criterio |
+|---|---|
+| Perno más cargado | Tracción con acción de palanca y cortante, F'nt de §J3.7 |
+| Placa, alas y alma de la columna, rigidizadores, placas de continuidad, placa doble | Deformación plástica equivalente media por elemento ≤ 5 % |
+| Soldaduras de filete | §J2.4; alas con la fuerza repartida en su ancho, alma en su punto más cargado |
+
+`tests/test_end_plate_fem.py` comprueba el modelo, la malla y el archivo de
+CalculiX y resuelve la 4E de la Guía de Diseño 4 con un momento de servicio.
+
+La curva momento-rotación (`end_plate_fem.moment_rotation`) es un modelo más con
+los pernos pretensados (par de fuerzas T_b en un primer paso, Tabla J3.1) y un
+momento solo hasta 1.5 veces el mayor de las combinaciones, en pasos de 5 %; la
+rotación es la del extremo de la viga menos su giro elástico M·L_c/EI, medida
+respecto de la sección de la columna en el eje de la viga (con la zona de panel)
+o, con la opción `curve_connection_only`, respecto del ala sobre el alma entre
+las alas de la viga (solo la conexión); se calculan las dos y la otra queda como
+comparación. La
+conexión se clasifica con K_s·L/EI (comentario de AISC 360-22 §B3.4: FR ≥ 20,
+simple ≤ 2), con K_s secante en el momento de servicio (mayor ASD, o mayor LRFD
+/ 1.5). En la 4E del ejemplo (`examples/placa_extremo.ocnx`, malla rápida) la
+curva con la zona de panel tiene 15 puntos hasta 1012 kN·m a 18 mrad, con
+K_s·L/EI = 23 (FR); solo la conexión da K_s·L/EI = 72. La meseta viene de la
+fluencia del alma en la zona de panel, por debajo de los 1326 kN·m de la placa
+por líneas de fluencia.
+
+## Disposición de pernos y anclajes
+
+`openfemconex.detailing` revisa en todas las conexiones, sin cargas: separación
+mínima 2⅔ d (AISC 360-22 §J3.3) y distancia al borde de la Tabla J3.4 (§J3.4) de
+los pernos en cada placa que atraviesan, la holgura d_b + ½ in de las filas a las
+alas de la viga (placa de extremo y pernos pasantes) y, en la placa base, 4 d_a
+entre anclajes (ACI 318-19 Tabla 17.9.2(a), 318-08 §D.8.1) y el mayor de la Tabla
+J3.4 y media arandela al borde de la placa. Demanda = mínimo exigido, capacidad =
+distancia provista. Placa de extremo y pernos pasantes: bloque "Disposición de
+pernos" (`EndPlateResults.detailing`, `through_bolt_project.with_detailing`);
+placa base: al final de `checks.check_fem`. Pruebas en `tests/test_detailing.py`.
 
 ## Pendiente
 
