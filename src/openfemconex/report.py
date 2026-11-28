@@ -93,6 +93,25 @@ TITLES = {
     "through_bolt.fem_weld_web": "FEM: soldadura del alma a la placa de extremo",
     "through_bolt.fem_back_plate_strain": "FEM: deformación plástica de la placa posterior",
     "through_bolt.fem_back_bearing": "FEM: aplastamiento del concreto bajo la placa posterior",
+    "end_plate.fem_bolt_tension":
+        "FEM: perno más cargado, tracción con palanca y cortante (J3.7)",
+    "end_plate.fem_plate_strain": "FEM: deformación plástica de la placa de extremo",
+    "end_plate.fem_flange_strain": "FEM: deformación plástica del ala de la columna",
+    "end_plate.fem_stiffener_strain": "FEM: deformación plástica de los rigidizadores",
+    "detail.bolt_spacing": "Separación mínima entre pernos",
+    "detail.bolt_edge_plate": "Distancia mínima de los pernos al borde de la placa",
+    "detail.bolt_edge_column_flange":
+        "Distancia mínima de los pernos al borde del ala de la columna",
+    "detail.bolt_edge_back_plate": "Distancia mínima de los pernos al borde de la placa posterior",
+    "detail.bolt_flange_clearance": "Holgura de los pernos a las alas de la viga",
+    "detail.anchor_spacing": "Separación mínima entre anclajes",
+    "detail.anchor_plate_edge": "Distancia mínima de los anclajes al borde de la placa",
+    "end_plate.column_flange_end": "Flexión del ala de la columna en su extremo (borde libre)",
+    "end_plate.fem_column_web_strain": "FEM: deformación plástica del alma de la columna",
+    "end_plate.fem_continuity_strain": "FEM: deformación plástica de las placas de continuidad",
+    "end_plate.fem_doubler_strain": "FEM: deformación plástica de la placa doble",
+    "end_plate.fem_weld_flange": "FEM: soldadura de las alas de la viga a la placa",
+    "end_plate.fem_weld_web": "FEM: soldadura del alma de la viga a la placa",
 }
 
 

@@ -227,6 +227,11 @@ def _one(check: CheckResult, bp: BasePlate, res: Results, ed: Edition, units: Un
     elif cid == "pedestal.min_reinforcement" and extras.pedestal:
         n = math.ceil(check.demand / extras.pedestal.bar_area)
         out.append(tr("Usar al menos {n} barras del diámetro actual (1 % del área).", n=n))
+    elif cid == "detail.anchor_spacing":
+        out.append(tr("Separe los anclajes al menos 4 d_a o use anclajes de menor diámetro."))
+    elif cid == "detail.anchor_plate_edge":
+        out.append(tr("Agrande la placa o acerque los anclajes al centro para dejar la "
+                      "distancia al borde de la Tabla J3.4 y media arandela."))
     elif cid.startswith("base_plate.lug"):
         out.append(tr("Aumentar el espesor, el ancho o el empotramiento de la llave de "
                       "cortante, según el estado límite."))

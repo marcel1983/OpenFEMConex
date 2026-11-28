@@ -15,7 +15,8 @@ from openfemconex.inp import InpNumbering
 from openfemconex.mesh import Mesh
 from openfemconex.model import BasePlateModel, Loads, SectionKind
 
-__all__ = ["AnchorForce", "Results", "WeldPoint", "read_dat", "read_frd", "summarize",
+__all__ = ["AnchorForce", "Results", "WeldPoint", "read_dat", "read_dat_history", "read_frd",
+           "summarize",
            "stiffener_weld_forces", "von_mises", "weld_forces"]
 
 
@@ -45,6 +46,32 @@ def read_dat(path: str | Path) -> dict[str, dict[int, np.ndarray]]:
                 current[0] = np.array([float(p) for p in parts])
             else:
                 current[int(parts[0])] = np.array([float(p) for p in parts[1:]])
+        except ValueError:
+            current = None
+    return out
+
+
+def read_dat_history(path: str | Path, key: str) -> list[tuple[float, dict[int, np.ndarray]]]:
+    """Every printed table of ``key`` (``kind/SET``, as in read_dat) with its time:
+    [(time, {node: values})], in the order of the file (the increments)."""
+    out: list[tuple[float, dict[int, np.ndarray]]] = []
+    current: dict[int, np.ndarray] | None = None
+    for line in Path(path).read_text().splitlines():
+        text = line.strip()
+        if " for set " in line:
+            kind = text.split("(")[0].strip()
+            name = text.split(" for set ")[1].split()[0]
+            current = None
+            if f"{kind}/{name}" == key:
+                time = float(text.rsplit("time", 1)[1]) if "time" in text else 0.0
+                current = {}
+                out.append((time, current))
+            continue
+        if not text or current is None:
+            continue
+        parts = text.split()
+        try:
+            current[int(parts[0])] = np.array([float(v) for v in parts[1:]])
         except ValueError:
             current = None
     return out
@@ -273,6 +300,14 @@ class Results:
     """Weld of the opposite column (with one)."""
     far_column_top_displacement: tuple[float, float, float] = (0.0, 0.0, 0.0)
     """Of the opposite column, in global axes."""
+    flange_von_mises_max: float = 0.0
+    """Of the column flanges, when the block is a steel column (moment end plate)."""
+    flange_peeq_element: float = 0.0
+    column_von_mises: dict[str, float] = field(default_factory=dict)
+    """Of a steel column: largest von Mises stress of each of its regions (``flange``,
+    ``web``, ``continuity``, ``doubler``)."""
+    column_peeq_element: dict[str, float] = field(default_factory=dict)
+    """Of a steel column: largest element-mean PEEQ of each of its regions."""
 
     def to_json(self, path: str | Path) -> None:
         Path(path).write_text(json.dumps(asdict(self), indent=2))
@@ -292,17 +327,16 @@ def summarize(base: str | Path, model: BasePlateModel, mesh: Mesh, numbering: In
     uc = dat.get("displacements/ANCHORCONC", {})
     k_lat = numbering.lateral_stiffness
     anchors = []
-    if model.two_faces:
+    if model.free_nuts:
         # the rod ends are free: its force from the law and the elongation
-        from openfemconex.inp import anchor_stiffness
+        from openfemconex.inp import anchor_stiffness, rod_force
 
         ks = anchor_stiffness(model)
         ug = dat["displacements/ANCHORGND"]
     for i, (a, g, r) in enumerate(zip(model.anchors, numbering.anchor_ground,
                                       numbering.anchor_ref)):
-        if model.two_faces:
-            d = float(u[r][2] - ug[g][2])
-            tension = ks.axial * d if d > 0 else ks.compression * d
+        if model.free_nuts:
+            tension = rod_force(model, ks, float(u[r][2] - ug[g][2]))
         else:
             # The reaction at the fixed end is opposite to the force the rod applies to it.
             tension = -rf[g][2]
@@ -324,7 +358,7 @@ def summarize(base: str | Path, model: BasePlateModel, mesh: Mesh, numbering: In
                           for i in (0, 1))
     # Compression on the concrete and its line of action, from the reactions at the
     # fixed base of the block taken to the contact plane (z = 0).
-    base = dat["forces/CONCBOT"]
+    base = dat["forces/FLANGEHELD" if model.flange is not None else "forces/CONCBOT"]
     bid = np.fromiter(base, dtype=int)
     brf = np.array([base[i] for i in bid])
     bxyz = mesh.nodes[bid - 1]
@@ -346,14 +380,16 @@ def summarize(base: str | Path, model: BasePlateModel, mesh: Mesh, numbering: In
     area = mesh.plate_bottom_area
     xy = mesh.nodes[pb - 1, :2]
     far: dict = {}
-    if model.two_faces:
-        # the block is held at its ends: the compression comes from the contact pressure
+    if model.free_nuts:
+        # the block is not held under the plate: the compression comes from the contact
+        # pressure
         forces = p * area
         C = float(forces.sum())
         M_base = float((xy[:, 0] * forces).sum())
         centroid = ((float((xy[:, 0] * forces).sum() / C), float((xy[:, 1] * forces).sum() / C))
                     if C > 0 else (0.0, 0.0))
         brf = np.zeros((1, 3))
+    if model.two_faces:
         fp = press[mesh.far_top_nodes] * mesh.far_top_area
         fxy = mesh.nodes[mesh.far_top_nodes - 1, :2]
         Cf = float(fp.sum())
@@ -405,6 +441,17 @@ def summarize(base: str | Path, model: BasePlateModel, mesh: Mesh, numbering: In
         vm_table[sid] = vm
         far.update(far_von_mises_max=float(vm_table[conn].max()),
                    far_peeq_element=float(peeq[conn].mean(axis=1).max()))
+    if model.flange is not None:
+        conn = mesh.parts["CONCRETE"]
+        vm_table = np.zeros(len(mesh.nodes) + 1)
+        vm_table[sid] = vm
+        regions = mesh.column_regions or {"flange": np.arange(len(conn))}
+        vms = {k: float(vm_table[conn[i]].max()) for k, i in regions.items() if len(i)}
+        peeqs = {k: float(peeq[conn[i]].mean(axis=1).max()) for k, i in regions.items()
+                 if len(i)}
+        far.update(flange_von_mises_max=vms.get("flange", 0.0),
+                   flange_peeq_element=peeqs.get("flange", 0.0),
+                   column_von_mises=vms, column_peeq_element=peeqs)
     if model.opposite is not None:
         # the stresses of the mirror image: the normal one keeps its sign
         far["far_weld"] = weld_forces(model.opposite, mesh.opposite, sid, sv)

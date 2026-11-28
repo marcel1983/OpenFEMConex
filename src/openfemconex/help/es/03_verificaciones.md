@@ -38,6 +38,22 @@ evalúan en combinaciones LRFD.
 Con la edición vigente, el reporte añade el camino analítico de OpenConex
 (placa rígida y bloque de esfuerzos) con las mismas cargas, para comparar.
 
+## Disposición de pernos y anclajes
+
+En todas las conexiones el programa revisa siempre la disposición de los pernos,
+aunque no haya cargas ni se resuelva con CalculiX. Un perno demasiado cerca de
+otro o de un borde aparece como **No cumple**, con su recomendación:
+
+| Conexión | Separación mínima | Distancia mínima al borde | Además |
+|---|---|---|---|
+| Placa de extremo | 2⅔ d (AISC 360-22 §J3.3) | Tabla J3.4 en la placa y en el ala de la columna (sus puntas y, si la columna termina en el nudo, su tope) | Filas a d_b + ½ in de las caras de las alas de la viga (apriete, Guías de Diseño 4 y 16) |
+| Pernos pasantes | 2⅔ d | Tabla J3.4 en la placa de extremo y en la placa posterior (o la de la viga opuesta) | La misma holgura a las alas |
+| Placa base | 4 d_a (ACI 318-19 §17.9.2, Tabla 17.9.2(a); ACI 318-08 §D.8.1) | En la placa, el mayor de la Tabla J3.4 y media arandela | — |
+
+En la placa de extremo y los pernos pasantes forman el bloque **Disposición de
+pernos**, al inicio de la lista de verificaciones y del reporte. En la placa
+base se listan con las verificaciones de cada combinación.
+
 ## Recomendaciones
 
 Cuando una verificación no cumple, al seleccionarla en la pestaña Verificación
