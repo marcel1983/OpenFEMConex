@@ -83,7 +83,7 @@ ala usa el mecanismo rigidizado.
 
 ### Columna en el extremo
 
-En **Columna en el nudo** se indica si la columna sigue arriba y abajo o si
+En Geometría › Columna, **Columna en el nudo** indica si la columna sigue arriba y abajo o si
 **termina en el nudo**, con la distancia de su tope al borde superior de la
 placa (0 si termina al ras). Con la columna en el extremo:
 

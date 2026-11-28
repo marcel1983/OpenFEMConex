@@ -69,6 +69,13 @@ PAGES: dict[str, list[TBField]] = {
     "Columna": [
         F(("column",), "Perfil", "beam", tip="La viga se une al ala (eje fuerte)"),
         F(("column_grade",), "Acero", "steel"),
+        F(CS + ("column_end",), "Columna en el nudo", "choice",
+          (("continuous", "Continua arriba y abajo"),
+           ("top", "Termina en el nudo (extremo superior)")),
+          tip="En el extremo se reducen las resistencias del alma (§J10) y la flexión del "
+              "ala; el modelo CalculiX corta la columna en su tope"),
+        F(CS + ("column_end_distance",), "Tope de la columna sobre el borde superior de la placa",
+          tip="0: la columna termina al ras de la placa"),
     ],
     "Placa de extremo": [
         F(EP + ("layout",), "Disposición", "choice",
@@ -125,13 +132,6 @@ PAGES: dict[str, list[TBField]] = {
           tip="Vacío: penetración completa"),
         F(CS + ("two_sided",), "Vigas a ambos lados de la columna", "bool",
           tip="Revisa el pandeo del alma por compresión (§J10.5)"),
-        F(CS + ("column_end",), "Columna en el nudo", "choice",
-          (("continuous", "Continua arriba y abajo"),
-           ("top", "Termina en el nudo (extremo superior)")),
-          tip="En el extremo se reducen las resistencias del alma (§J10) y la flexión del "
-              "ala; el modelo CalculiX corta la columna en su tope"),
-        F(CS + ("column_end_distance",), "Tope de la columna sobre el borde superior de la placa",
-          tip="0: la columna termina al ras de la placa"),
         F(CS + ("panel_zone",), "Revisar la zona de panel", "bool",
           tip="Con el cortante de piso Vc y la carga axial Pc de cada caso de carga"),
         F(CS + ("panel_zone_inelastic",), "Deformación de la zona de panel considerada",

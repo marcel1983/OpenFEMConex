@@ -81,7 +81,7 @@ the stiffened mechanism.
 
 ### Column at its end
 
-**Column at the joint** says whether the column runs above and below or **ends
+In Geometry › Column, **Column at the joint** says whether the column runs above and below or **ends
 at the joint**, with the distance from its top to the top edge of the plate (0
 when it ends flush). With the column at its end:
 
