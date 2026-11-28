@@ -52,6 +52,8 @@ from openconex.core.model import BoltSpec, Threads
 from openconex.core.shapes import aisc_shapes
 from openconex.units import Kind, UnitSystem, parse, to_internal
 
+from openfemconex.detailing import DETAIL_COMBO
+
 __all__ = ["CASE_KEYS", "LAYOUTS", "METHODS", "TEMPLATE", "TYPE", "Combination",
            "ComboResult", "EndPlateResults", "build", "case_values", "combinations",
            "new_connection", "prequalified", "report_blocks", "report_docx", "report_html",
@@ -109,7 +111,8 @@ TEMPLATE: dict[str, Any] = {
     },
     "column_side": {
         "continuity_plate": "5/8 in", "continuity_plate_weld": "", "doubler_plate": "",
-        "two_sided": False, "column_near_end": False, "panel_zone": False,
+        "two_sided": False, "column_end": "continuous", "column_end_distance": "",
+        "panel_zone": False,
         "panel_zone_inelastic": False,
     },
     "seismic": None,
@@ -283,7 +286,22 @@ def build(data: dict[str, Any], units: UnitSystem) -> MomentConnection:
     if data.get("seismic"):
         seismic = _seismic(data, data["seismic"], r, ep.layout, beam_row, column_row,
                            plate_grade, continuity)
-    return MomentConnection(
+    # a column that ends at the joint: distance from the top edge of the plate to its top
+    # (projects saved before carry only the flag "near the end": the top at the plate)
+    end = c.get("column_end") or ("top" if c.get("column_near_end") else "continuous")
+    top_distance = None
+    if end == "top":
+        top_distance = r.q(c.get("column_end_distance"), Kind.LENGTH, 0.0)
+        if top_distance < 0:
+            raise ValueError("la columna debe llegar al menos al borde superior de la placa")
+    from openfemconex.ep_scene import plate_height
+
+    near = False
+    if top_distance is not None:
+        # §J10.2: the flange force within d of the column end
+        top, _ = plate_height(beam, ep)
+        near = top_distance + top - (beam.d - beam.tf) / 2 <= column.d
+    mc = MomentConnection(
         detail=FlangeDetail.END_PLATE, beam=beam, beam_Sx=beam_row["Sx"], column=column,
         end_plate=ep, plate_Fy=ep.Fy, plate_Fu=ep.Fu, FEXX=ELECTRODES[electrode].FEXX,
         continuity_plate=continuity,
@@ -291,9 +309,101 @@ def build(data: dict[str, Any], units: UnitSystem) -> MomentConnection:
         continuity_plate_weld=r.q(c.get("continuity_plate_weld"), T, 0.0),
         doubler_plate=r.q(c.get("doubler_plate"), T, 0.0),
         doubler_weld=r.q(c.get("doubler_weld"), T, 0.0),
-        two_sided=bool(c.get("two_sided")), column_near_end=bool(c.get("column_near_end")),
+        two_sided=bool(c.get("two_sided")), column_near_end=near,
         panel_zone=bool(c.get("panel_zone")),
         panel_zone_inelastic=bool(c.get("panel_zone_inelastic")), seismic=seismic)
+    return with_column_top(mc, top_distance)
+
+
+def with_column_top(mc: MomentConnection, distance: float | None) -> MomentConnection:
+    """``mc`` carrying the distance from the top edge of the end plate to the top of a
+    column that ends at the joint (None: a continuous column). OpenConex has only the
+    flag ``column_near_end``; the distance rides on the frozen dataclass as an extra
+    attribute, read with ``column_top``."""
+    object.__setattr__(mc, "column_top_distance", distance)
+    return mc
+
+
+def column_top(mc: MomentConnection) -> float | None:
+    """Distance from the top edge of the end plate to the top of the column [mm], or
+    None for a continuous column."""
+    return getattr(mc, "column_top_distance", None)
+
+
+def end_distances(mc: MomentConnection) -> tuple[float, float] | None:
+    """Of a column that ends at the joint: (distance from the force of the top beam
+    flange to the column top, distance from the top bolt row to the column top) [mm]."""
+    from openfemconex.ep_scene import bolt_rows, plate_height
+
+    distance = column_top(mc)
+    if distance is None or mc.end_plate is None:
+        return None
+    beam, ep = mc.beam, mc.end_plate
+    top, _ = plate_height(beam, ep)
+    return (distance + top - (beam.d - beam.tf) / 2,
+            distance + top - max(bolt_rows(beam, ep)))
+
+
+# §J10.3 and §J10.5 reduce the strength only within d/2 of the end, §J10.2 within d
+HALF_DEPTH_CHECKS = ("moment.column_web_crippling", "moment.column_web_compression_buckling")
+
+
+def _column_end_checks(mc: MomentConnection, checks: list[CheckResult], method: Method,
+                       combo: str, run_far) -> list[CheckResult]:
+    """Adjust the column checks of a column that ends at the joint.
+
+    * Between d/2 and d from the end only web local yielding is reduced: the crippling
+      and compression buckling come from a run without the end reduction (``run_far``).
+    * Column flange bending (Design Guide 4, Tables 3.4 and 3.5) with the top bolt row
+      closer to the column top than the yield line distance s: the yield line above
+      that row cannot form, and the free end of the flange takes its place. Y_c loses
+      the term of that line, b_fc/2 · h/s, and the diagonal lines reach the end
+      instead of s: 2/g · h · (e − s). This end pattern is the program's own extension
+      of the tabulated mechanisms, which assume a continuous column.
+    """
+    import dataclasses
+    import math
+
+    from openconex.connections.moment.end_plate import COLUMN_TABLE, _column_yield_parameter
+    from openconex.kernel.design import Calc
+
+    from openfemconex.ep_scene import bolt_rows
+
+    ends = end_distances(mc)
+    if ends is None:
+        return checks
+    a, e = ends
+    col, beam, ep = mc.column, mc.beam, mc.end_plate
+    if mc.column_near_end and a >= col.d / 2:
+        far = run_far(with_column_top(dataclasses.replace(mc, column_near_end=False),
+                                      column_top(mc)))
+        by_id = {r.id: r for r in far}
+        checks = [by_id.get(r.id, r) if r.id in HALF_DEPTH_CHECKS else r for r in checks]
+    if ep.layout not in COLUMN_TABLE:
+        return checks
+    bending = next((r for r in checks if r.id == "moment.column_flange_bending"), None)
+    s = 0.5 * math.sqrt(col.bf * ep.gage)
+    if bending is None or e >= s:
+        return checks
+    clause = (f"AISC Design Guide 4, {COLUMN_TABLE[ep.layout]}, con el borde libre del "
+              "extremo de la columna (patrón propio del programa)")
+    c = Calc(method, combo)
+    L = Kind.LENGTH
+    plates = mc.continuity_plate > 0
+    Y = c.step("Y_c", "", _column_yield_parameter(mc, Calc(method), plates), L,
+               f"AISC Design Guide 4, {COLUMN_TABLE[ep.layout]}")
+    s = c.step("s", r"\frac{1}{2}\sqrt{b_{fc} g}", s, L, clause)
+    ee = c.step("e", "", e, L, clause)
+    h = c.step("h_{ext}", "", max(bolt_rows(beam, ep)) + (beam.d - beam.tf) / 2, L, clause)
+    Ye = c.step("Y_{c,ext}", r"Y_c - \frac{b_{fc}}{2}\frac{h_{ext}}{s}"
+                             r" + \frac{2}{g} h_{ext}(e - s)",
+                max(Y - col.bf / 2 * h / s + 2 / ep.gage * h * (ee - s), 1e-9), L, clause)
+    treq = c.step("t_{fc,req}", r"t_{fc,req}\sqrt{Y_c/Y_{c,ext}}",
+                  bending.demand * math.sqrt(Y / Ye), Kind.THICKNESS, clause)
+    checks = list(checks)
+    checks.append(c.result("end_plate.column_flange_end", clause, treq, col.tf,
+                           Kind.THICKNESS))
+    return checks
 
 
 def _kind(key: str) -> Kind:
@@ -340,14 +450,45 @@ class EndPlateResults:
 
     combos: list[ComboResult]
     seismic: list[CheckResult] = field(default_factory=list)
+    curve: Any = None
+    """The moment-rotation curve (``end_plate_fem.MomentRotation``), once solved."""
+    detailing: list[CheckResult] = field(default_factory=list)
+    """Bolt spacing, edge distances and flange clearance (``bolt_detailing``)."""
 
     @property
     def ok(self) -> bool:
         return (all(r.ok for r in self.combos)
-                and all(c.status.value != "ng" for c in self.seismic))
+                and all(c.status.value != "ng" for c in self.seismic + self.detailing))
 
     def all_checks(self) -> list[CheckResult]:
-        return [c for r in self.combos for c in r.all_checks] + self.seismic
+        return [c for r in self.combos for c in r.all_checks] + self.seismic + self.detailing
+
+
+def bolt_detailing(mc: MomentConnection) -> list[CheckResult]:
+    """Layout of the bolts: spacing (§J3.3), edge distances (§J3.4) in the end plate and
+    in the column flange (its tips and, at a column that ends at the joint, its top),
+    and the clearance of the rows to the beam flanges."""
+    from openfemconex.detailing import bolt_layout, flange_clearance
+    from openfemconex.ep_scene import bolt_rows, plate_height
+
+    beam, ep, col = mc.beam, mc.end_plate, mc.column
+    rows = bolt_rows(beam, ep)
+    g = ep.gage
+    points = [(z, y) for z in rows for y in (-g / 2, g / 2)]
+    top, bottom = plate_height(beam, ep)
+    plate = min(top - max(rows), min(rows) - bottom, (ep.width - g) / 2)
+    flange = (col.bf - g) / 2
+    ends = end_distances(mc)
+    if ends is not None:
+        flange = min(flange, ends[1])
+    out = bolt_layout(points, ep.bolt.diameter,
+                      [("plate", "la placa de extremo", plate),
+                       ("column_flange", "el ala de la columna"
+                        + (" (puntas y tope)" if ends is not None else " (puntas)"), flange)])
+    inner, outer = beam.d / 2 - beam.tf, beam.d / 2
+    gaps = [abs(z) - outer if abs(z) > outer else inner - abs(z) for z in rows]
+    out.append(flange_clearance(min(gaps), ep.bolt.diameter))
+    return out
 
 
 def case_values(data: dict[str, Any], units: UnitSystem) -> dict[str, dict[str, float]]:
@@ -378,12 +519,15 @@ def run(data: dict[str, Any], units: UnitSystem) -> EndPlateResults:
     out = []
     for combo in combinations(data, units):
         column_shear = combo.Vc if mc.panel_zone else None
-        checks = check_moment_connection(mc, combo.V, combo.M, combo.method, combo.name,
-                                         column_shear=column_shear,
-                                         column_axial=abs(combo.Pc), P=combo.P)
+        def check(m, combo=combo, column_shear=column_shear):
+            return check_moment_connection(m, combo.V, combo.M, combo.method, combo.name,
+                                           column_shear=column_shear,
+                                           column_axial=abs(combo.Pc), P=combo.P)
+
+        checks = _column_end_checks(mc, check(mc), combo.method, combo.name, check)
         out.append(ComboResult(combo, checks))
     seismic = seismic_checks(mc) if mc.seismic is not None else []
-    return EndPlateResults(out, seismic)
+    return EndPlateResults(out, seismic, detailing=bolt_detailing(mc))
 
 
 def summary(data: dict[str, Any]) -> str:
@@ -434,6 +578,12 @@ def _data_rows(data: dict[str, Any], mc: MomentConnection) -> list[list[str]]:
     if _text(c.get("doubler_plate")):
         stiff.append(f"placa doble de {c.get('doubler_plate')}")
     rows.append(["Columna rigidizada", ", ".join(stiff) if stiff else "No"])
+    distance = column_top(mc)
+    rows.append(["Extremo de la columna",
+                 "Continua arriba y abajo del nudo" if distance is None else
+                 f"Termina en el nudo, {c.get('column_end_distance') or '0'} sobre el borde "
+                 "superior de la placa"
+                 + (" (§J10: resistencias del alma reducidas)" if mc.column_near_end else "")])
     if data.get("seismic"):
         s = data["seismic"]
         system = "Pórtico especial (SMF)" if (s.get("system") or "smf") == "smf" else \
@@ -515,6 +665,65 @@ def _fem_blocks(side, units: UnitSystem, figures: dict | None = None,
     return blocks
 
 
+def _curve_blocks(curve, units: UnitSystem, figure: str = "", figure_base: str = "") -> list:
+    """The moment-rotation curve, its stiffness and the FR/PR classification."""
+    from openconex.report.builder import fmt
+
+    blocks: list = [("h2", "Curva momento-rotación")]
+    if curve is None:
+        return blocks + [("p", "La curva se calcula con CalculiX: use Análisis › Resolver "
+                               "(se resuelve siempre, aunque no haya combinaciones marcadas).",
+                          "note")]
+    from openfemconex.end_plate_fem import FR_LIMIT, ROTATION_REF, SIMPLE_LIMIT
+
+    M = Kind.MOMENT
+    name = {"FR": "totalmente restringida (FR)", "PR": "parcialmente restringida (PR)",
+            "simple": "simple"}[curve.classification]
+    blocks.append(("p", "Momento solo, creciente hasta 1.5 veces el mayor de las "
+                        "combinaciones, con los pernos pretensados "
+                        f"(T_b = {curve.pretension / 1e3:.0f} kN). La rotación es la del "
+                        "extremo de la viga, sin su deformación elástica, "
+                        + ("respecto de la sección de la columna en el eje de la viga: "
+                           "incluye la distorsión por cortante de la zona de panel. "
+                           if curve.panel_zone else
+                           "respecto del ala de la columna sobre el alma entre las alas de "
+                           "la viga: solo la conexión (placa, pernos y flexión local del "
+                           "ala), sin la zona de panel. ")
+                        + "La flexión del tramo de columna del modelo no se incluye. "
+                        "Clasificación según el comentario de "
+                        f"AISC 360-22 §B3.4: FR si K_s·L/EI ≥ {FR_LIMIT:g}, simple si "
+                        f"≤ {SIMPLE_LIMIT:g}, PR entre ambos.", ""))
+    if figure:
+        blocks.append(("figs", "", [("Curva momento-rotación", f"{figure_base}{figure}")],
+                       False))
+    theta_s = curve.rotation_at(curve.Ms) if curve.Ms > 0 else None
+    M_ref = curve.M_ref
+    rows = [
+        ["Momento de servicio M_s", fmt(curve.Ms, M, units)],
+        ["Rotación en servicio θ_s",
+         f"{1000 * theta_s:.2f} mrad" if theta_s is not None else "—"],
+        ["Rigidez secante K_s = M_s/θ_s", f"{fmt(curve.Ks, M, units)}/rad"],
+        ["Rigidez inicial", f"{fmt(curve.initial_stiffness, M, units)}/rad"],
+        ["Luz de la viga L", fmt(curve.span, Kind.LENGTH, units)],
+        ["K_s·L/EI", f"{curve.stiffness_ratio:.1f}"],
+        ["Clasificación", name],
+    ]
+    alt = curve.alternate
+    if alt is not None:
+        rows.append([f"K_s·L/EI {alt.label} (comparación)",
+                     f"{alt.stiffness_ratio:.1f} ({alt.classification})"])
+    rows += [
+        ["Momento máximo alcanzado", f"{fmt(curve.M_max, M, units)} a "
+                                     f"{1000 * curve.theta_max:.1f} mrad"
+                                     + ("" if curve.converged else " (el modelo no resiste "
+                                                                    "más)")],
+        [f"Momento a {1000 * ROTATION_REF:.0f} mrad",
+         fmt(M_ref, M, units) if M_ref is not None else "no se alcanza"],
+    ]
+    blocks.append(("table", ["Resultado", "Valor"], rows, {1}))
+    return blocks
+
+
 def report_blocks(data: dict[str, Any], results: EndPlateResults, units: UnitSystem,
                   info: dict[str, Any], figures: str = "", figure_base: str = "",
                   picture: bool = False, fem_figures: dict | None = None) -> list:
@@ -573,6 +782,14 @@ def report_blocks(data: dict[str, Any], results: EndPlateResults, units: UnitSys
     if fem_figures.get(""):
         blocks.append(("figs", "Modelo de elementos finitos",
                        [(c, f"{figure_base}{f}") for c, f in fem_figures[""] if f], False))
+    blocks += _curve_blocks(results.curve, units, fem_figures.get("curva", ""), figure_base)
+    if results.detailing:
+        blocks += [("h2", DETAIL_COMBO),
+                   ("p", "Separación mínima entre pernos (§J3.3), distancia mínima a los bordes "
+                         "de la placa y del ala de la columna (§J3.4, Tabla J3.4) y holgura de "
+                         "las filas a las alas de la viga. No dependen de las cargas.", ""),
+                   _checks_block(results.detailing, units),
+                   _traces_block(results.detailing, units)]
     blocks += _loads_blocks(data, results, units, mc.panel_zone)
     for r in results.combos:
         c = r.combo
@@ -602,6 +819,10 @@ def report_blocks(data: dict[str, Any], results: EndPlateResults, units: UnitSys
     rows = [[r.combo.name, "Sí" if r.fem else "No",
              governing([x for side in r.fem for x in side.checks]), governing(r.checks),
              "Cumple" if r.ok else "No cumple"] for r in results.combos]
+    if results.detailing:
+        ok = all(c.status.value != "ng" for c in results.detailing)
+        rows.insert(0, [DETAIL_COMBO, "No", "—", governing(results.detailing),
+                        "Cumple" if ok else "No cumple"])
     if seismic:
         ok = all(c.status.value != "ng" for c in results.seismic)
         rows.append([SEISMIC_COMBO, "No", "—", governing(results.seismic),

@@ -768,4 +768,13 @@ def check_fem(bp: BasePlate, res: Results, ed: Edition = CURRENT,
                 worst = r
         out.append(worst.model_copy(update={"id": "fem.stiffener_weld",
                                             "text_id": "check.fem.stiffener_weld"}))
+    # -- layout of the anchors (no loads: the same in every combination)
+    from openconex.connections.base_plate.interference import _washer_size
+
+    from openfemconex.detailing import anchor_layout
+
+    spacing_clause = (f"{ed.aci} §17.9.2, Tabla 17.9.2(a)" if ed.key == "current"
+                      else f"{ed.aci} §D.8.1")
+    out += anchor_layout([(a.x, a.y) for a in res.anchors], rod.diameter, bp.N, bp.B,
+                         _washer_size(bp), spacing_clause)
     return out

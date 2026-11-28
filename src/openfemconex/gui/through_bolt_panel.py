@@ -500,7 +500,9 @@ class ThroughBoltEditor(QObject):
 
     def run(self) -> list:
         """Analytic results of every combination (``ComboResult``)."""
-        return tbp.run(self.data, self.state.units, self.state.settings.edition)
+        return tbp.with_detailing(self.data, self.state.units,
+                                  tbp.run(self.data, self.state.units,
+                                          self.state.settings.edition))
 
     # ------------------------------------------------------------------ checks
     def calculate(self, keep_fem: bool = False) -> bool:
