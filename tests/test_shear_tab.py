@@ -1,0 +1,254 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 The OpenFEMConex contributors
+"""Single-plate shear connection: project data to the OpenConex engine.
+
+Published capacities (AISC Design Examples v16.1, which OpenConex reproduces):
+
+* II.A-17A, conventional plate, W16X50 to a W14X90 column flange, PL 1/4 × 11 1/2,
+  four 3/4 in. Group 120-N bolts, R_u = 49.6 kips: bolts 58.5, shear yielding 86.4,
+  shear rupture 58.5, block shear 65.3 kips (LRFD).
+* II.A-19A, extended plate, W16X36 to a W14X90 column web, PL 1/2 × 12, 2 × 4 bolts,
+  a = 9 in.: bolts 41.7, shear yielding 180, shear rupture 125, block shear 145 kips,
+  flexural yielding 810 kip-in.
+* II.A-19B, extended plate with V = 75 kips and 60 kips of tension: shear yielding
+  339, tension yielding 509 kips, flexural yielding 1,900 kip-in.
+* II.A-18, conventional plate to a W21X62 girder web with the W18X35 beam coped
+  4 in. × 2 in. at the top.
+
+Only numerical data of the examples are used.
+"""
+
+import copy
+
+import pytest
+from openconex.units import Kind, UnitSystem, from_internal
+
+from openfemconex import shear_tab_project as stp
+from openfemconex.shear_tab_advice import recommendations
+
+UNITS = UnitSystem()
+
+
+def kip(v):
+    return from_internal(v, Kind.FORCE, "kip")
+
+
+def inch(v):
+    return from_internal(v, Kind.LENGTH, "in")
+
+
+def by_id(checks):
+    return {c.id: c for c in checks}
+
+
+def lrfd(results, name="LRFD-2"):
+    return next(r for r in results.combos if r.combo.name == name)
+
+
+def test_template_is_ii_a_17a():
+    res = stp.run(stp.new_connection(), UNITS)
+    assert res.ok
+    combo = lrfd(res)
+    assert kip(combo.combo.V) == pytest.approx(49.6, rel=1e-3)
+    r = by_id(combo.checks)
+    for key, value in (("single_plate.bolts", 58.5), ("single_plate.shear_yielding", 86.4),
+                       ("single_plate.shear_rupture", 58.5),
+                       ("single_plate.block_shear", 65.3)):
+        assert kip(r[key].capacity) == pytest.approx(value, rel=0.01), key
+    # load-independent blocks
+    g = by_id(res.geometry)
+    assert {"shear_tab.rows_max", "shear_tab.a_max", "shear_tab.beam_leh",
+            "shear_tab.plate_fit_top", "shear_tab.plate_fit_bottom"} <= set(g)
+    d = by_id(res.detailing)
+    assert {"detail.bolt_spacing", "detail.bolt_edge_plate_end",
+            "detail.bolt_edge_beam_web"} <= set(d)
+
+
+def ii_a_19a():
+    data = stp.new_connection("II.A-19A")
+    data.update(configuration="extended", beam="W16X36", support="W14X90",
+                support_kind="column_web")
+    data["plate"].update(thickness="1/2 in", length="12 in", a="9 in", lev="1 1/2 in",
+                         leh="1 1/4 in", weld="5/16 in", lines=2, gage="3 in")
+    data["bolts"].update(hole="STD", rows=4, top="3 1/2 in")
+    data["beam_end"]["setback"] = "7 1/2 in"
+    data["cases"] = [{"name": "U", "type": "D", "V": "36 kip"}]
+    data["combinations"] = {"methods": ["LRFD"], "include_code": False,
+                            "custom": [{"name": "U", "method": "LRFD", "factors": {"U": 1.0}}]}
+    return data
+
+
+def test_ii_a_19a_extended_to_column_web():
+    res = stp.run(ii_a_19a(), UNITS)
+    r = by_id(res.combos[0].checks)
+    for key, value in (("extended_plate.bolts", 41.7), ("extended_plate.shear_yielding", 180),
+                       ("extended_plate.shear_rupture", 125),
+                       ("extended_plate.block_shear", 145)):
+        assert kip(r[key].capacity) == pytest.approx(value, rel=0.01), key
+    M = from_internal(r["extended_plate.flexural_yielding"].capacity, Kind.MOMENT, "kip*in")
+    assert M == pytest.approx(810, rel=0.01)
+    # welded to the column web (t_w = 0.440 in.); the beam fits between the flanges
+    assert inch(r["extended_plate.support_thickness"].capacity) == pytest.approx(0.440,
+                                                                                 abs=1e-3)
+    g = by_id(res.geometry)
+    assert g["shear_tab.fit_between_flanges"].status.value == "ok"
+    assert "shear_tab.a_max" not in g  # no conventional limits on the extended plate
+    assert res.ok
+
+
+def test_ii_a_19b_axial_tension():
+    data = stp.new_connection("II.A-19B")
+    data.update(configuration="extended", beam="W18X60", support="W14X90",
+                support_kind="column_web", deformation_considered=False)
+    data["plate"].update(thickness="3/4 in", length="15 in", a="9 3/4 in", lev="1 1/2 in",
+                         leh="2 in", weld="1/2 in", lines=2, gage="3 in")
+    data["bolts"].update(diameter="1 in", hole="STD", rows=5, top="3 in")
+    data["beam_end"]["setback"] = "7 3/4 in"  # beam web edge distance 2 in
+    data["cases"] = [{"name": "U", "type": "D", "V": "75 kip", "P": "-60 kip"}]
+    data["combinations"] = {"methods": ["LRFD"], "include_code": False,
+                            "custom": [{"name": "U", "method": "LRFD", "factors": {"U": 1.0}}]}
+    res = stp.run(data, UNITS)
+    r = by_id(res.combos[0].checks)
+    assert kip(r["extended_plate.shear_yielding"].capacity) == pytest.approx(339, rel=0.01)
+    assert kip(r["extended_plate.tension_yielding"].capacity) == pytest.approx(509, rel=0.01)
+    M = from_internal(r["extended_plate.flexural_yielding"].capacity, Kind.MOMENT, "kip*in")
+    assert M == pytest.approx(1900, rel=0.01)
+    assert "shear_connection.axial_unsupported" not in r
+    # the same plate in compression: buckling of the plate as a cantilever
+    data["cases"][0]["P"] = "60 kip"
+    r = by_id(stp.run(data, UNITS).combos[0].checks)
+    assert "extended_plate.compression" in r
+
+
+def ii_a_18():
+    data = stp.new_connection("II.A-18")
+    data.update(beam="W18X35", support="W21X62", support_kind="girder")
+    data["bolts"]["top"] = "3 1/2 in"
+    data["beam_end"]["cope"] = {"length": "4 in", "top": "2 in", "bottom": ""}
+    data["cases"] = [{"name": "D", "type": "D", "V": "6.5 kip"},
+                     {"name": "L", "type": "L", "V": "20 kip"}]
+    return data
+
+
+def test_ii_a_18_girder_with_cope():
+    res = stp.run(ii_a_18(), UNITS)
+    combo = lrfd(res)
+    assert kip(combo.combo.V) == pytest.approx(39.8, rel=1e-3)
+    r = by_id(combo.checks)
+    assert kip(r["single_plate.bolts"].capacity) == pytest.approx(58.5, rel=0.01)
+    # the support is the girder web
+    t = r["single_plate.support_thickness"]
+    assert inch(t.capacity) == pytest.approx(0.400, abs=1e-3)
+    assert {"coped_beam.flexure", "coped_beam.shear_yielding", "coped_beam.block_shear"} \
+        <= set(r)
+    g = by_id(res.geometry)
+    assert g["shear_tab.cope_depth"].status.value == "ok"
+    assert g["shear_tab.cope_length"].status.value == "ok"
+    assert "detail.bolt_edge_cope" in by_id(res.detailing)
+    assert res.ok
+
+
+def test_girder_without_cope_fails_and_says_why():
+    data = ii_a_18()
+    data["beam_end"]["cope"] = None
+    res = stp.run(data, UNITS)
+    g = by_id(res.geometry)
+    assert g["shear_tab.cope_depth"].status.value == "ng"
+    assert not res.ok
+    advice = recommendations(res.all_checks())
+    assert any("destaje" in text for _, texts in advice for text in texts)
+    # with the beam lowered below the girder fillet no cope is needed
+    data["beam_end"]["top_offset"] = "2 in"
+    assert "shear_tab.cope_depth" not in by_id(stp.run(data, UNITS).geometry)
+
+
+def test_conventional_limits():
+    data = stp.new_connection()
+    data["plate"]["a"] = "4 in"
+    g = by_id(stp.run(data, UNITS).geometry)
+    assert g["shear_tab.a_max"].status.value == "ng"
+    data = stp.new_connection()
+    data["bolts"].update(rows=13)
+    data["plate"]["length"] = "41 1/2 in"
+    data.update(beam="W44X335")
+    g = by_id(stp.run(data, UNITS).geometry)
+    assert g["shear_tab.rows_max"].status.value == "ng"
+    # the bolt line too close to the beam end: 2d in the beam web
+    data = stp.new_connection()
+    data["beam_end"]["setback"] = "1 1/2 in"
+    g = by_id(stp.run(data, UNITS).geometry)
+    assert g["shear_tab.beam_leh"].status.value == "ng"
+
+
+def test_beam_too_wide_for_the_column_web():
+    data = stp.new_connection()
+    data.update(beam="W16X100", support="W8X31", support_kind="column_web")
+    res = stp.run(data, UNITS)
+    assert by_id(res.geometry)["shear_tab.fit_between_flanges"].status.value == "ng"
+
+
+def test_plate_outside_the_beam_web():
+    data = stp.new_connection()
+    data["bolts"]["top"] = "1 1/2 in"  # plate top edge 1/4 in from the top of the beam
+    g = by_id(stp.run(data, UNITS).geometry)
+    assert g["shear_tab.plate_fit_top"].status.value == "ng"
+
+
+def test_short_slots_add_c2_to_the_edge_distance():
+    data = stp.new_connection()
+    data["plate"]["leh"] = "1 1/8 in"  # Table J3.4 asks 1 in. for 3/4 in. bolts
+    std = copy.deepcopy(data)
+    std["bolts"]["hole"] = "STD"
+    ok = by_id(stp.run(std, UNITS).detailing)["detail.bolt_edge_plate_end"]
+    slot = by_id(stp.run(data, UNITS).detailing)["detail.bolt_edge_plate_end"]
+    assert ok.status.value == "ok"
+    assert inch(slot.capacity) == pytest.approx(1.0, abs=1e-3)  # 1 1/8 - C2 = 1/8
+
+
+def test_bolt_spacing_below_minimum_is_an_error():
+    data = stp.new_connection()
+    data["bolts"]["spacing"] = "1 3/4 in"
+    res = stp.run(data, UNITS)
+    assert by_id(res.detailing)["detail.bolt_spacing"].status.value == "ng"
+    assert not res.ok
+    # OpenConex refuses the layout: the report says so instead of failing
+    assert "separación mínima" in res.blocked
+    html = stp.report_html(data, res, UNITS, {"name": "Prueba"})
+    assert "no es construible" in html
+    advice = recommendations(res.all_checks())
+    assert any("2⅔ d" in text for _, texts in advice for text in texts)
+
+
+def test_rotation_demand():
+    data = stp.new_connection()
+    rot = stp.run(data, UNITS).rotation
+    # R = 49.6 kips, L = 30 ft, W16X50 (I = 659 in.4): θ = R L² / (12 E I)
+    expected = 49.6 * 360 ** 2 / (12 * 29000 * 659)
+    assert rot.beam == pytest.approx(expected, rel=2e-3)
+    assert rot.required == pytest.approx(max(0.03, expected))
+    data["rotation"].update(drift_check=True, drift="2 %")
+    rot = stp.run(data, UNITS).rotation
+    assert rot.required == pytest.approx(max(0.03, expected) + 0.02)
+    data["rotation"]["drift"] = ""
+    with pytest.raises(ValueError, match="deriva"):
+        stp.run(data, UNITS)
+
+
+def test_bad_data_messages():
+    data = stp.new_connection()
+    data["bolts"]["hole"] = "OVS"
+    with pytest.raises(ValueError, match="STD"):
+        stp.build(data, UNITS)
+    data = stp.new_connection()
+    data["plate"]["a"] = "1/4 in"
+    with pytest.raises(ValueError, match="fuera de la viga"):
+        stp.build(data, UNITS)
+
+
+def test_report_html():
+    data = ii_a_18()
+    res = stp.run(data, UNITS)
+    html = stp.report_html(data, res, UNITS, {"name": "Prueba"})
+    for text in ("Giro requerido", stp.GEOMETRY_COMBO, "Disposición de pernos",
+                 "Requisitos de instalación", "destaje", "AISC 360-22"):
+        assert text in html, text

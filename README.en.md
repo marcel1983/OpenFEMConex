@@ -62,6 +62,13 @@ from OpenConex.
   axial force of the wall or column) and of the shear by friction or with grout;
   one beam or two opposite beams on the same bolts. For now in the
   interface with analytic checks, a CalculiX model of the end plate and report.
+- **Single-plate shear connection (in progress).** Conventional or extended
+  single plate to a column flange or web or to a girder web with the beam coped:
+  bolt group by the instantaneous center, plate, weld, coped beam and axial load
+  (OpenConex engine, AISC Manual Parts 9, 10 and 12), configuration limits,
+  support geometry, bolt layout and the required rotation, with an optional drift
+  check. For now analytic checks, report and help; the interface and the CalculiX
+  model come next.
 - **Moment end plate (in progress).** Beam to column flange with a flush or
   extended plate (4E, 4ES, 8ES and multiple row): yield lines and bolts with
   prying (Design Guides 16 and 4), column side (flange bending, web, panel zone,

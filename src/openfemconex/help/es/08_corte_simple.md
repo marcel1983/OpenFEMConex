@@ -1,0 +1,216 @@
+# Corte simple con placa
+
+Viga de acero unida a su apoyo con una **placa simple** (*shear tab*): una placa
+soldada en taller al apoyo y atornillada en obra al alma de la viga. La conexión
+transmite la reacción vertical de la viga y, si la hay, su carga axial, y deja
+girar el extremo de la viga para que trabaje como simplemente apoyada.
+
+Las verificaciones analíticas son las del motor de OpenConex (módulo
+`openconex.connections.shear`), que OpenFEMConex llama con los datos del proyecto
+(módulo `openfemconex.shear_tab_project`). OpenFEMConex agrega los límites de la
+configuración que OpenConex no revisa, las condiciones geométricas del apoyo, la
+disposición de pernos y el giro que la conexión debe permitir. El modelo CalculiX
+y la curva momento-giro se agregan en una fase posterior.
+
+Normas: AISC 360-22 y AISC Manual 16.ª ed. (Parte 7 para el grupo de pernos,
+Parte 9 para la viga destajada, Parte 10 para la conexión y Parte 12 para la carga
+axial). Los esquemas de este tema son dibujos propios.
+
+## Configuraciones
+
+![Configuraciones de placa simple](img/es/corte_simple_configuraciones.png)
+
+| Configuración | Líneas de pernos | Distancia a | Cuándo se usa |
+|---|---|---|---|
+| Convencional | 1 | a ≤ 3½ in | Al ala de una columna o al alma de una viga principal. Es la más común. |
+| Extendida | 1 o 2 | Sin límite | Al alma de una columna, con la viga entre las alas: los pernos quedan fuera de las alas para poder montarlos. |
+
+La configuración **convencional** tiene una tabla de diseño en el Manual: si se
+respetan sus límites (número de pernos, distancia a, distancias al borde y espesor
+máximo), la placa es dúctil y la excentricidad se toma como e = a/2. La
+**extendida** no tiene esos límites, y a cambio se revisa la flexión y el pandeo de
+la placa, y que su espesor no pase de t<sub>max</sub> para que fluya antes de que
+se corten los pernos.
+
+Los otros tipos de corte simple (doble ángulo, placa de extremo de corte, asientos
+y placa doblada) se agregarán después.
+
+## Apoyos
+
+![Apoyos de la placa simple](img/es/corte_simple_apoyos.png)
+
+- **Ala de la columna.** El caso más simple: el ala es gruesa y la placa cabe sin
+  más. Se revisa que el ala desarrolle la soldadura.
+- **Alma de la columna.** La viga entra entre las alas de la columna. El programa
+  revisa que el ancho del ala de la viga quepa en la distancia T = d − 2k<sub>des</sub>
+  de la columna. Si los pernos deben quedar fuera de las alas, use la configuración
+  extendida.
+- **Alma de una viga principal.** Con las alas superiores al mismo nivel hay que
+  destajar la viga apoyada. El programa revisa que el destaje libre el ala y el
+  radio de la viga principal (d<sub>c</sub> ≥ k<sub>des</sub> de la principal menos
+  el desnivel, y c ≥ (b<sub>f</sub> − t<sub>w</sub>)/2 − separación + ½ in) y
+  verifica la viga destajada.
+
+Estas tres comprobaciones del apoyo son condiciones geométricas del programa, no
+cláusulas de AISC. La flexión local del alma del apoyo bajo la placa no se revisa
+de forma analítica; la revisa el modelo CalculiX.
+
+## Cómo viaja la fuerza
+
+![Camino de las fuerzas](img/es/corte_simple_fuerzas.png)
+
+- La reacción V llega por el alma de la viga a los pernos. El grupo de pernos se
+  resuelve por **centro instantáneo de rotación** con la excentricidad del Manual:
+  e = a/2 en la convencional; en la extendida, la distancia del apoyo al centro
+  del grupo. Cada perno toma una fuerza distinta, más grande en los extremos.
+- La placa lleva V y un momento V·e hasta la soldadura y el apoyo.
+- El extremo de la viga gira. La conexión es simple porque la placa delgada y los
+  agujeros se deforman y dejan girar sin acumular un momento grande. Si la placa
+  es gruesa, los pernos se cortan antes de que la placa fluya: por eso se limita su
+  espesor.
+- La separación entre el extremo de la viga y el apoyo debe alcanzar para el giro:
+  si el ala inferior toca el apoyo, aparece un momento que el cálculo no considera.
+
+## Datos y cotas
+
+![Cotas que pide el programa](img/es/corte_simple_cotas.png)
+
+### Configuración y perfiles
+
+- **Configuración:** convencional o extendida.
+- **Viga** y **apoyo:** perfiles I del catálogo AISC (W, M, S, HP) con su acero.
+- **Tipo de apoyo:** ala de columna, alma de columna o alma de viga principal. Define
+  qué espesor del apoyo recibe la soldadura (t<sub>f</sub> o t<sub>w</sub>).
+
+### Placa
+
+- **Espesor** t<sub>p</sub> y **largo** de la placa, y su **acero**.
+- **a:** distancia de la cara del apoyo (línea de soldadura) a la primera línea de
+  pernos.
+- **l<sub>ev</sub>:** distancia del perno superior e inferior a los bordes de la placa.
+- **l<sub>eh</sub>:** distancia de la última línea de pernos al extremo de la placa.
+- **Soldadura:** filete a ambos lados de la placa y electrodo.
+- **Líneas y gramil** (solo extendida): una o dos líneas verticales y su separación.
+
+### Pernos
+
+- **Diámetro, grado y roscas** (incluidas N o excluidas X en el plano de corte).
+- **Agujero:** estándar (STD) o de ranura corta horizontal (SSL). La ranura
+  horizontal da tolerancia de montaje y giro; su distancia al extremo pierde C<sub>2</sub>
+  de la Tabla J3.5.
+- **Número de pernos** por línea y **separación** s.
+- **Primer perno:** distancia del tope de la viga al perno superior. Ubica la placa
+  en el alto de la viga.
+
+### Extremo de la viga
+
+- **Separación** (*setback*) entre el extremo de la viga y la cara del apoyo. La
+  distancia del extremo del alma a los pernos es l<sub>eh,viga</sub> = a − separación,
+  y el cálculo le quita ¼ in de tolerancia de largo de la viga.
+- **Desnivel** (solo viga principal): cuánto baja el tope de la viga respecto del
+  tope de la principal.
+- **Destaje:** largo c y profundidad d<sub>c</sub> arriba, y opcionalmente abajo.
+
+### Giro
+
+- **Luz de la viga** L: para calcular el giro de su extremo.
+- **Giro objetivo:** 0.03 rad por defecto. Escriba un número en rad o un
+  porcentaje (3 %).
+- **Revisar deriva** y **deriva de diseño** Δ/h: ver más abajo.
+
+## Estados límite y cómo se calculan
+
+| Elemento | Estado límite | Referencia |
+|---|---|---|
+| Pernos | Cortante del grupo excéntrico por centro instantáneo, con la menor resistencia por perno entre corte, aplastamiento y desgarre en la placa y en el alma | J3.7, J3.11; Manual Parte 7 |
+| Placa | Fluencia por cortante 0.60 F<sub>y</sub> A<sub>gv</sub>, ruptura por cortante 0.60 F<sub>u</sub> A<sub>nv</sub>, bloque de corte | J4.2, J4.3 |
+| Placa extendida | Fluencia por flexión, pandeo lateral (L<sub>b</sub> = a), ruptura por flexión e interacción con el cortante | F11; Manual Parte 10 |
+| Ductilidad | Convencional: t<sub>p</sub> o t<sub>w</sub> ≤ d/2 + 1/16 in. Extendida: t<sub>p</sub> ≤ t<sub>max</sub> = 6M<sub>max</sub>/(F<sub>y</sub>L²) | Manual Parte 10 |
+| Soldadura | Filete w ≥ 5t<sub>p</sub>/8 a ambos lados, y espesor del apoyo que la desarrolla t<sub>min</sub> = 3.09D/F<sub>u</sub> | J2.4; Manual Parte 9 |
+| Viga destajada | Flexión de la sección que queda con pandeo local (destaje superior) o lateral (doble destaje), cortante y bloque de corte del alma | Manual Parte 9; F11; J4 |
+| Viga sin destaje | Fluencia del alma por cortante | J4.2 |
+| Carga axial | Tracción: pernos con la resultante inclinada, fluencia y ruptura de la placa, bloque de corte en las dos direcciones e interacción. Compresión: pandeo de la placa como ménsula con K = 1.2 y L = a | Manual Parte 12; J4.4 |
+
+### Límites de la configuración convencional
+
+Además de los que ya revisa OpenConex (l<sub>eh</sub> de la placa ≥ 2d, l<sub>ev</sub>
+de la Tabla J3.4, espesor máximo y soldadura), el programa revisa:
+
+- entre 2 y 12 pernos en una línea vertical;
+- a ≤ 3½ in;
+- distancia del extremo del alma de la viga a los pernos ≥ 2d, con la tolerancia de
+  largo de ¼ in.
+
+### Geometría y disposición de pernos
+
+Dos bloques que no dependen de las cargas, como en las otras conexiones:
+
+- **Geometría:** los límites anteriores, la placa dentro del alma recta de la viga
+  (entre los radios k<sub>des</sub> de las alas o bajo el destaje) y las condiciones
+  del apoyo.
+- **Disposición de pernos:** separación mínima 2⅔d (§J3.3) y distancia mínima a los
+  bordes de la placa, del extremo del alma y del destaje (§J3.4, Tabla J3.4).
+
+Un perno más cerca que el mínimo siempre es un error. Si la disposición no es
+construible, el programa no calcula las resistencias y lo dice en el reporte.
+
+## Carga axial
+
+![Carga axial en los pernos y la placa](img/es/corte_simple_axial.png)
+
+La carga axial P (positiva en compresión) aparece en vigas colectoras o puntales
+del diafragma, en vigas que arriostran columnas y por los requisitos de integridad
+estructural.
+
+- Con **tracción**, cada perno recibe la resultante de V y N inclinada un ángulo
+  θ = atan(N/V). El aplastamiento y el desgarre se miden en esa dirección, por eso
+  la distancia horizontal al borde pasa a gobernar. La placa se revisa a tracción
+  y con la interacción de axial, flexión y cortante.
+- Con **compresión**, la placa trabaja como una ménsula desde la soldadura y puede
+  pandear.
+
+## Giro requerido
+
+![Giro del extremo de una viga](img/es/corte_simple_giro.png)
+
+Una conexión simple tiene que dejar girar el extremo de la viga lo que la viga
+pide (AISC 360-22 §B3.4a). El extremo de una viga simplemente apoyada con carga
+repartida gira
+
+θ = R·L² / (12·E·I) = (2/3)·(f/E)·(L/d)
+
+donde R es la reacción, L la luz, I la inercia, f la tensión máxima en la viga y d
+su peralte. Una viga de 50 ksi en fluencia con L/d ≈ 24 gira unos 0.028 rad: de
+ahí sale el giro de 0.03 rad con el que el Manual trabaja.
+
+El programa toma como **giro requerido** el mayor entre el giro objetivo (0.03 rad
+por defecto) y el giro calculado con la luz y la reacción máxima de las
+combinaciones. Con el modelo CalculiX (fase posterior) se agrega la curva
+momento-giro, que dice si la conexión es simple (K<sub>s</sub>L/EI ≤ 2), el giro al
+que falla el primer perno y el giro al que el ala toca el apoyo.
+
+## Revisión de deriva
+
+![Deriva de piso y giro de las conexiones de gravedad](img/es/corte_simple_deriva.png)
+
+En un edificio con pórticos sísmicos o arriostramientos, las vigas de gravedad no
+resisten el sismo pero se mueven con el edificio. Cuando el piso se desplaza Δ,
+las columnas se inclinan y cada conexión simple gira aproximadamente la deriva
+Δ/h, además del giro por gravedad. ASCE 7 pide que estos elementos sigan
+soportando la gravedad con la deriva de diseño (compatibilidad de deformaciones).
+
+Con la opción **Revisar deriva**, el giro requerido pasa a ser el de gravedad más
+Δ/h. Es una revisión monotónica: muestra si la conexión alcanza el giro, no la
+degradación por ciclos. No es una conexión precalificada de AISC 358, que no tiene
+conexiones de corte.
+
+## Reporte
+
+El reporte sigue el orden común: datos, giro requerido (y la curva momento-giro
+cuando se resuelve con CalculiX), geometría, disposición de pernos, cargas, las
+verificaciones de cada combinación con su traza de cálculo, y el cierre con
+resumen, recomendaciones, requisitos de instalación y alcance.
+
+Las recomendaciones cuidan la ductilidad: para ganar resistencia proponen más
+pernos, pernos más grandes o una placa más larga antes que una placa más gruesa,
+porque una placa gruesa deja de girar.

@@ -64,6 +64,13 @@ perfiles y los materiales.
   grout; una viga o dos vigas opuestas con los mismos pernos. Por ahora en el
   interfaz con cálculo analítico, modelo CalculiX (placa posterior flexible, o las
   dos vigas opuestas cargadas a la vez en un mismo modelo) y reporte.
+- **Corte simple con placa (en desarrollo).** Placa simple convencional o extendida
+  al ala o al alma de una columna o al alma de una viga principal con la viga
+  destajada: grupo de pernos por centro instantáneo, placa, soldadura, viga
+  destajada y carga axial (motor de OpenConex, Manual AISC Partes 9, 10 y 12),
+  límites de la configuración, geometría del apoyo, disposición de pernos y giro
+  requerido, con revisión opcional de la deriva. Por ahora cálculo analítico,
+  reporte y ayuda; siguen la interfaz y el modelo CalculiX.
 - **Momento con placa de extremo (en desarrollo).** Viga a ala de columna con placa
   al ras o extendida (4E, 4ES, 8ES y multifila): líneas de fluencia y pernos con
   acción de palanca (Guías de Diseño 16 y 4), lado de la columna (flexión del ala,

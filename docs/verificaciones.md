@@ -192,6 +192,35 @@ K_s·L/EI = 23 (FR); solo la conexión da K_s·L/EI = 72. La meseta viene de la
 fluencia del alma en la zona de panel, por debajo de los 1326 kN·m de la placa
 por líneas de fluencia.
 
+## Corte simple con placa
+
+Módulo `openfemconex.shear_tab_project`: placa simple convencional o extendida
+soldada al ala o al alma de una columna o al alma de una viga principal, apernada
+al alma de la viga. Las verificaciones de resistencia son las del motor de
+OpenConex (`openconex.connections.shear`), validado allí contra los ejemplos de
+diseño II.A del AISC; este módulo lleva los datos del proyecto a ese motor, corre
+todas las combinaciones (V y P, LRFD o ASD) y arma el reporte común. La ayuda
+integrada (tema *Corte simple con placa*) explica configuraciones, apoyos, cotas,
+estados límite, carga axial, giro y deriva con esquemas.
+
+| Componente | Verificación |
+|---|---|
+| Pernos | Grupo excéntrico por centro instantáneo (e = a/2 en la convencional) con corte, aplastamiento y desgarre en placa y alma (§J3.7, §J3.11; Manual Parte 7 y tabla 10-9) |
+| Placa | Fluencia y ruptura por cortante, bloque de corte (§J4); extendida: flexión, pandeo lateral, ruptura por flexión e interacción (F11) y t_max (Manual Ec. 10-6, 10-7) |
+| Soldadura y apoyo | w ≥ 5t_p/8 y espesor del apoyo que desarrolla la soldadura (Manual Ec. 9-6) |
+| Viga | Destajada: flexión con pandeo local o lateral, cortante y bloque de corte (Manual Parte 9); sin destaje: fluencia del alma por cortante |
+| Carga axial | Tracción con la resultante inclinada, tracción e interacción de la placa, bloque de corte (Manual Parte 12); compresión de la placa como ménsula (§J4.4, K = 1.2) |
+| Configuración convencional (propio) | 2 a 12 pernos, a ≤ 3½ in, distancia del alma de la viga ≥ 2d con ¼ in de tolerancia (tabla 10-9) |
+| Geometría (propio) | Placa en el alma recta de la viga; viga entre las alas de la columna (b_f ≤ d − 2k_des); destaje que libra el ala de la viga principal |
+| Giro requerido | max(giro objetivo, R·L²/12EI), más la deriva Δ/h con la revisión de deriva |
+
+Si OpenConex rechaza la disposición de los pernos, el reporte lo dice y el bloque
+de disposición muestra la distancia que falta. Las pruebas
+(`tests/test_shear_tab.py`) comprueban con los ejemplos II.A-17A, II.A-18, II.A-19A
+y II.A-19B que los datos del proyecto llegan al motor sin cambios, y las
+comprobaciones propias. Los esquemas de la ayuda se generan con
+`tools/render_shear_tab_help.py`.
+
 ## Disposición de pernos y anclajes
 
 `openfemconex.detailing` revisa en todas las conexiones, sin cargas: separación
@@ -200,7 +229,7 @@ los pernos en cada placa que atraviesan, la holgura d_b + ½ in de las filas a l
 alas de la viga (placa de extremo y pernos pasantes) y, en la placa base, 4 d_a
 entre anclajes (ACI 318-19 Tabla 17.9.2(a), 318-08 §D.8.1) y el mayor de la Tabla
 J3.4 y media arandela al borde de la placa. Demanda = mínimo exigido, capacidad =
-distancia provista. Placa de extremo y pernos pasantes: bloque "Disposición de
+distancia provista. Placa de extremo, corte simple y pernos pasantes: bloque "Disposición de
 pernos" (`EndPlateResults.detailing`, `through_bolt_project.with_detailing`);
 placa base: al final de `checks.check_fem`. Pruebas en `tests/test_detailing.py`.
 

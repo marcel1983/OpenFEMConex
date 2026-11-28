@@ -1,0 +1,161 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 The OpenFEMConex contributors
+"""Recommendations, installation requirements and scope of the single-plate shear
+connection.
+
+The recommendations say what to change for every check that does not pass. In a
+shear tab strength and ductility pull in opposite directions: a thicker plate or
+more bolts add strength but make the connection stiffer and less able to rotate,
+so the advice prefers changes that keep the plate thin (more bolts in the line,
+larger bolts, a longer plate) and says so. All texts are the program's own words,
+not text of AISC.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from openconex.core.checks import CheckResult
+
+__all__ = ["ADVICE", "installation_notes", "limitations", "recommendations"]
+
+# check id prefix -> what to change (first match wins)
+ADVICE: list[tuple[str, str]] = [
+    ("detail.bolt_spacing",
+     "Separe los pernos al menos 2⅔ d, mejor 3 d, o use pernos de menor diámetro."),
+    ("detail.bolt_edge_plate",
+     "Aumente el largo de la placa o la distancia l_ev, o la distancia l_eh al extremo de "
+     "la placa, hasta el mínimo de la Tabla J3.4."),
+    ("detail.bolt_edge_beam_web",
+     "Aumente la distancia a o reduzca la separación de la viga al apoyo: el extremo del "
+     "alma queda demasiado cerca de los pernos."),
+    ("detail.bolt_edge_cope",
+     "Baje el primer perno o reduzca la profundidad del destaje."),
+    ("shear_tab.rows_max",
+     "Con más de 12 pernos la configuración convencional no aplica: use la placa "
+     "extendida o un doble ángulo."),
+    ("shear_tab.rows_min",
+     "Use al menos dos pernos en la línea."),
+    ("shear_tab.a_max",
+     "Acerque la línea de pernos al apoyo (a ≤ 3½ in) o cambie a la configuración "
+     "extendida, que admite a mayor."),
+    ("shear_tab.beam_leh",
+     "Aumente la distancia a o reduzca la separación de la viga al apoyo: el alma de la "
+     "viga necesita 2d al extremo para girar sin desgarrarse."),
+    ("shear_tab.plate_fit",
+     "Mueva el primer perno o acorte la placa para que quede en el alma recta de la viga "
+     "(entre los radios de las alas o bajo el destaje)."),
+    ("shear_tab.fit_between_flanges",
+     "La viga no cabe entre las alas de la columna: destaje sus alas o conecte al ala de "
+     "la columna."),
+    ("shear_tab.cope_depth",
+     "Aumente la profundidad del destaje para librar el ala y el radio de la viga "
+     "principal, o baje la viga."),
+    ("shear_tab.cope_length",
+     "Aumente el largo del destaje para librar el ala de la viga principal."),
+    ("single_plate.max_thickness",
+     "La placa y el alma son gruesos para la configuración convencional: use una placa "
+     "más delgada (con más pernos o pernos más grandes si hace falta resistencia), o la "
+     "configuración extendida, que revisa la ductilidad con t_max."),
+    ("extended_plate.max_thickness",
+     "Reduzca el espesor de la placa por debajo de t_max para que fluya antes que los "
+     "pernos se corten; compense con una placa más larga o más pernos."),
+    ("single_plate.leh", "Aumente l_eh de la placa a 2d como pide la configuración."),
+    ("single_plate.lev", "Aumente l_ev de la placa al mínimo de la Tabla J3.4."),
+    ("single_plate.bolts",
+     "Agregue pernos a la línea, use pernos de mayor diámetro o grado (roscas excluidas), "
+     "o una placa más larga. Evite engrosar la placa: pierde ductilidad."),
+    ("extended_plate.bolts",
+     "Agregue pernos o una segunda línea, o use pernos de mayor diámetro o grado."),
+    ("_plate.weld_size",
+     "Aumente el filete a 5/8 del espesor de la placa, a ambos lados, para que la placa "
+     "fluya antes que la soldadura."),
+    ("_plate.support_thickness",
+     "El apoyo es delgado para la soldadura: reduzca el filete (con una placa más "
+     "delgada) o refuerce el alma del apoyo."),
+    ("_plate.flexural", "Aumente el espesor o el largo de la placa extendida, o reduzca a."),
+    ("_plate.compression",
+     "La placa pandea a compresión: aumente el espesor, reduzca a o agregue "
+     "rigidizadores al apoyo."),
+    ("_plate.interaction", "Aumente el largo o el espesor de la placa."),
+    ("_plate.", "Aumente el largo o el espesor de la placa, o use un acero de mayor "
+                "resistencia; vuelva a revisar los límites de ductilidad."),
+    ("coped_beam.",
+     "Reduzca el largo o la profundidad del destaje, o refuerce el alma destajada con "
+     "una placa doble o un rigidizador longitudinal."),
+    ("shear_connection.beam_shear_yielding",
+     "La viga no resiste el cortante: use una viga con alma más gruesa o más peralte."),
+    ("shear_connection.axial",
+     "Esta carga axial no está prevista para esta conexión: revise el signo de P."),
+]
+
+
+def recommendations(checks: list[CheckResult]) -> list[tuple[str, list[str]]]:
+    """(failing check, [what to change]) for every applicable check that does not pass,
+    the worst first, once per check."""
+    from openfemconex.report import check_title
+
+    out: list[tuple[str, list[str]]] = []
+    seen: set[str] = set()
+    failing = [r for r in checks if r.applicable and r.status.value == "ng"]
+    for r in sorted(failing, key=lambda r: r.ratio / (r.ratio_limit or 1.0), reverse=True):
+        if r.id in seen:
+            continue
+        seen.add(r.id)
+        text = next((a for prefix, a in ADVICE if prefix in r.id),
+                    "Revise los datos que intervienen en esta verificación.")
+        out.append((f"{check_title(r)} ({r.combo}, ratio {r.ratio:.2f})", [text]))
+    return out
+
+
+def installation_notes(data: dict[str, Any], st) -> list[str]:
+    """What the construction must ensure for the analysis to be valid."""
+    hole = st.plate.bolt.hole.value
+    notes = [
+        "Placa soldada en taller al apoyo con filete a ambos lados, del tamaño de los datos. "
+        "No reemplace por un filete de un solo lado: la placa debe poder fluir antes que la "
+        "soldadura.",
+        "Pernos ajustados sin pretensión (snug-tight). La conexión es de aplastamiento: "
+        "no hace falta pretensar salvo que lo pida otra razón (fatiga, vibración, sismo).",
+        f"Separación entre el extremo de la viga y el apoyo de {(data.get('beam_end') or {}).get('setback') or '1/2 in'}: "  # noqa: E501
+        "con la tolerancia de largo de la viga (1/4 in) el alma no debe tocar el apoyo, y el "
+        "ala inferior no debe tocarlo al girar.",
+    ]
+    if hole == "SSL":
+        notes.append("Agujeros de ranura corta horizontales (perpendiculares a la carga) en "
+                     "la placa o en el alma, como supone el cálculo; dan tolerancia de "
+                     "montaje y giro.")
+    if st.cope is not None:
+        notes.append("Destaje con la esquina interior redondeada y sin entallas (AISC "
+                     "360-22 §J1.6); repase con esmeril los cortes con soplete.")
+    if st.support_kind == "column_web":
+        notes.append("Viga entre las alas de la columna: prevea la secuencia de montaje y "
+                     "el espacio para la llave en los pernos de la placa.")
+    if st.drift is not None:
+        notes.append("Conexión de gravedad en una estructura con sistema sísmico: no agregue "
+                     "elementos (ángulos, losas ancladas al ala) que restrinjan el giro "
+                     "supuesto en el cálculo.")
+    return notes
+
+
+def limitations(data: dict[str, Any], st) -> list[str]:
+    """Scope and limitations of the report."""
+    out = [
+        "Placa simple soldada al apoyo y apernada al alma de la viga, configuración "
+        + ("extendida" if st.extended else "convencional") + " del Manual AISC (16.ª ed.) "
+        "Parte 10; resistencias según AISC 360-22.",
+        "Grupo de pernos por centro instantáneo con la excentricidad del Manual; carga "
+        "axial según la Parte 12.",
+        "Las comprobaciones geométricas del apoyo (viga entre alas, destaje que libra la "
+        "viga principal, placa en el alma recta) son condiciones del programa, no "
+        "cláusulas de AISC.",
+        "El giro requerido usa una viga simplemente apoyada con carga repartida "
+        "(θ = R·L²/12EI). El giro disponible se obtiene con el modelo CalculiX.",
+        "La flexión local del alma del apoyo (columna o viga principal) bajo la placa se "
+        "revisa con el modelo CalculiX, no de forma analítica.",
+    ]
+    if st.drift is not None:
+        out.append("La revisión de deriva es monotónica: muestra si la conexión alcanza el "
+                   "giro, no la degradación por ciclos. No es una conexión precalificada "
+                   "AISC 358.")
+    return out

@@ -1,0 +1,780 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 The OpenFEMConex contributors
+"""Simple shear connections with a single plate (shear tab) saved in a project file.
+
+An entry of ``openfemconex.connections`` with ``type`` ``shear_tab`` holds the beam,
+the support (column flange, column web or girder web), the plate, the bolts, the
+beam end (setback and cope), the rotation data and the load cases, as texts with
+units like the rest of the file.
+
+Two configurations of AISC Manual (16th ed.) Part 10 are covered: the conventional
+single plate (one bolt line close to the support) and the extended single plate
+(one or two bolt lines far from the support, typically to a column web with the
+beam between the flanges). The analytic limit states are those of OpenConex
+(:mod:`openconex.connections.shear`): bolt group by the instantaneous centre,
+bearing and tearout, plate shear, block shear, flexure and buckling of the extended
+plate, weld, support thickness, coped beam end, and the axial tension and
+compression of Manual Part 12. OpenFEMConex adds:
+
+* the dimensional limits of the conventional configuration that OpenConex does not
+  check (number of bolts, distance ``a``, beam web edge distance, hole type);
+* geometric checks of the support: the beam fits between the column flanges, the
+  cope clears the girder flange, the plate fits in the beam web;
+* the bolt layout (§J3.3, §J3.4) like every other connection;
+* the rotation that the connection must accommodate, from the beam span and its
+  reaction (and the design story drift when asked); the rotation it can deliver
+  comes from the CalculiX model.
+"""
+
+from __future__ import annotations
+
+import copy
+import datetime as dt
+from dataclasses import dataclass, field
+from typing import Any
+
+from openconex.connections.shear.check import ShearConnection, ShearType, check_shear_connection
+from openconex.connections.shear.coped_beam import CopedBeam
+from openconex.connections.shear.double_angle import _hole_net
+from openconex.connections.shear.double_angle_axial import AxialBeam
+from openconex.connections.shear.extended_single_plate import ExtendedSinglePlate
+from openconex.connections.shear.single_plate import SinglePlate
+from openconex.core.bolting import HoleType
+from openconex.core.checks import CheckResult
+from openconex.core.loads import Forces, Method
+from openconex.core.materials import BOLTS, E_STEEL, ELECTRODES, STEELS
+from openconex.core.model import BoltSpec, IShape, Threads
+from openconex.core.shapes import aisc_shapes
+from openconex.kernel.design import Calc
+from openconex.units import Kind, UnitSystem, parse, to_internal
+
+from openfemconex.detailing import DETAIL_COMBO
+
+__all__ = ["CASE_KEYS", "CONFIGURATIONS", "DEFAULT_ROTATION", "GEOMETRY_COMBO", "METHODS",
+           "SUPPORTS", "TEMPLATE", "TYPE", "Combination", "ComboResult", "Rotation",
+           "ShearTab", "ShearTabResults", "build", "case_values", "combinations",
+           "new_connection", "report_blocks", "report_docx", "report_html", "rotation_demand",
+           "run", "summary"]
+
+TYPE = "shear_tab"
+
+CONFIGURATIONS = {
+    "conventional": "Placa simple convencional",
+    "extended": "Placa simple extendida",
+}
+"""Configurations of AISC Manual Part 10 covered by this connection."""
+
+SUPPORTS = {
+    "column_flange": "Ala de la columna",
+    "column_web": "Alma de la columna",
+    "girder": "Alma de una viga principal",
+}
+"""What the plate is welded to."""
+
+CASE_KEYS = ("V", "P")
+"""Forces of a load case at the beam end: vertical reaction V and axial force P,
+positive in compression (the convention of the other connections)."""
+
+METHODS = ("LRFD", "ASD")
+
+DEFAULT_ROTATION = 0.03
+"""Beam end rotation [rad] assumed by the Manual for simple shear connections."""
+
+GEOMETRY_COMBO = "Geometría"
+"""Name under which the load-independent geometric checks are listed."""
+
+INCH = to_internal(1.0, "in", Kind.LENGTH)
+UNDERRUN = 0.25 * INCH
+"""Beam length underrun subtracted from the beam web edge distances (Manual Part 10)."""
+MANUAL = "AISC Manual 16.ª ed., Parte 10"
+
+TEMPLATE: dict[str, Any] = {
+    "type": TYPE,
+    "name": "Corte simple",
+    "configuration": "conventional",
+    "beam": "W16X50",
+    "beam_grade": "ASTM A992",
+    "support": "W14X90",
+    "support_grade": "ASTM A992",
+    "support_kind": "column_flange",
+    "electrode": "E70XX",
+    "deformation_considered": True,
+    "plate": {"thickness": "1/4 in", "length": "11 1/2 in", "grade": "ASTM A572 Gr. 50",
+              "a": "3 in", "lev": "1 1/4 in", "leh": "1 1/2 in", "weld": "3/16 in",
+              "lines": 1, "gage": ""},
+    "bolts": {"diameter": "3/4 in", "grade": "ASTM F3125 Gr. A325", "threads": "N",
+              "hole": "SSL", "rows": 4, "spacing": "3 in", "top": "3 in"},
+    "beam_end": {"setback": "1/2 in", "top_offset": "", "cope": None},
+    "rotation": {"span": "30 ft", "target": "0.03", "drift_check": False, "drift": ""},
+    "cases": [{"name": "D", "type": "D", "V": "8 kip"},
+              {"name": "L", "type": "L", "V": "25 kip"}],
+    "combinations": {"methods": ["LRFD", "ASD"], "include_code": True},
+}
+"""A new connection: AISC Design Example II.A-17A (W16X50 beam to a W14X90 column
+flange, PL 1/4 × 11 1/2, four 3/4 in. bolts in short-slotted holes)."""
+
+COPE: dict[str, Any] = {"length": "4 in", "top": "2 in", "bottom": ""}
+"""Cope block when the user switches it on."""
+
+
+def new_connection(name: str = "") -> dict[str, Any]:
+    data = copy.deepcopy(TEMPLATE)
+    if name:
+        data["name"] = name
+    return data
+
+
+def _text(value: Any) -> str:
+    return "" if value is None else str(value).strip()
+
+
+class _Reader:
+    def __init__(self, units: UnitSystem) -> None:
+        self.units = units
+
+    def q(self, value: Any, kind: Kind = Kind.LENGTH, default: float | None = None) -> float:
+        text = _text(value)
+        if not text:
+            if default is None:
+                raise ValueError("falta un valor")
+            return default
+        return parse(text, kind, self.units)
+
+    def need(self, block: dict[str, Any], key: str, label: str,
+             kind: Kind = Kind.LENGTH) -> float:
+        if not _text(block.get(key)):
+            raise ValueError(f"falta {label}")
+        return self.q(block.get(key), kind)
+
+
+def _shape(name: str, grade: str, role: str):
+    if grade not in STEELS:
+        raise ValueError(f"acero desconocido: {grade}")
+    try:
+        row = aisc_shapes().get(name)
+    except Exception as exc:
+        raise ValueError(f"perfil no válido para {role}: {name}") from exc
+    if not row.label.upper().startswith(("W", "M", "S", "HP")):
+        raise ValueError(f"{role} debe ser un perfil I: {name}")
+    return row, row.to_ishape(grade)
+
+
+def _ratio(value: Any, label: str) -> float:
+    """A rotation or a drift: a bare number in rad, or a percentage ("2 %")."""
+    text = _text(value).replace(",", ".")
+    if not text:
+        return 0.0
+    try:
+        if text.endswith("%"):
+            return float(text[:-1]) / 100
+        return float(text.removesuffix("rad").strip())
+    except ValueError as exc:
+        raise ValueError(f"{label} no válido: {value!r} (escriba 0.03 o 3 %)") from exc
+
+
+@dataclass(frozen=True)
+class Cope:
+    length: float
+    top: float
+    bottom: float = 0.0
+
+
+@dataclass(frozen=True)
+class ShearTab:
+    """OpenConex model plus what OpenFEMConex needs around it."""
+
+    conn: ShearConnection
+    configuration: str
+    support_kind: str
+    beam: IShape
+    beam_Ix: float
+    beam_A: float
+    support: IShape
+    setback: float
+    top_bolt: float
+    """Top of the beam to the top bolt."""
+    top_offset: float
+    """Top of the girder to the top of the beam (girder support)."""
+    cope: Cope | None
+    span: float
+    target: float
+    drift: float | None
+    """Design story drift ratio, when the drift check is on."""
+
+    @property
+    def plate(self) -> SinglePlate | ExtendedSinglePlate:
+        return self.conn.element  # type: ignore[return-value]
+
+    @property
+    def extended(self) -> bool:
+        return self.configuration == "extended"
+
+    @property
+    def lines(self) -> int:
+        return getattr(self.plate, "lines", 1)
+
+    @property
+    def gage(self) -> float:
+        return getattr(self.plate, "gage", 0.0)
+
+    @property
+    def beam_leh(self) -> float:
+        """End of the beam to the bolt line nearest to it."""
+        return self.plate.a - self.setback
+
+    @property
+    def plate_top(self) -> float:
+        """Top of the beam to the top edge of the plate."""
+        return self.top_bolt - self.plate.lev
+
+    @property
+    def plate_bottom(self) -> float:
+        return self.plate_top + self.plate.length
+
+    def bolt_points(self) -> list[tuple[float, float]]:
+        """Bolt centres (x from the support face, z down from the top of the beam)."""
+        p = self.plate
+        xs = [p.a + i * self.gage for i in range(self.lines)]
+        return [(x, self.top_bolt + j * p.spacing) for x in xs for j in range(p.rows)]
+
+
+def build(data: dict[str, Any], units: UnitSystem) -> ShearTab:
+    """OpenConex model of one ``shear_tab`` entry; ``units`` gives the unit of bare
+    numbers."""
+    r = _Reader(units)
+    T = Kind.THICKNESS
+    configuration = data.get("configuration") or "conventional"
+    if configuration not in CONFIGURATIONS:
+        raise ValueError(f"configuración desconocida: {configuration}")
+    kind = data.get("support_kind") or "column_flange"
+    if kind not in SUPPORTS:
+        raise ValueError(f"apoyo desconocido: {kind}")
+    beam_row, beam = _shape(data.get("beam", ""), data.get("beam_grade") or "ASTM A992",
+                            "la viga")
+    support_row, support = _shape(data.get("support", ""),
+                                  data.get("support_grade") or "ASTM A992",
+                                  "el apoyo")
+    p = data.get("plate") or {}
+    b = data.get("bolts") or {}
+    grade = p.get("grade") or "ASTM A572 Gr. 50"
+    if grade not in STEELS:
+        raise ValueError(f"acero desconocido: {grade}")
+    bolt_grade = b.get("grade") or "ASTM F3125 Gr. A325"
+    if bolt_grade not in BOLTS:
+        raise ValueError(f"grado de perno desconocido: {bolt_grade}")
+    electrode = data.get("electrode") or "E70XX"
+    if electrode not in ELECTRODES:
+        raise ValueError(f"electrodo desconocido: {electrode}")
+    hole = HoleType(b.get("hole") or "STD")
+    if hole not in (HoleType.STANDARD, HoleType.SHORT_SLOT):
+        raise ValueError("la placa simple usa agujeros estándar (STD) o de ranura corta "
+                         "horizontal (SSL)")
+    bolt = BoltSpec(diameter=r.need(b, "diameter", "el diámetro de los pernos"),
+                    grade=bolt_grade, threads=Threads(b.get("threads") or "N"), hole=hole)
+    rows = int(b.get("rows") or 0)
+    if rows < 1:
+        raise ValueError("falta el número de pernos por línea")
+    lines = int(p.get("lines") or 1) if configuration == "extended" else 1
+    if lines not in (1, 2):
+        raise ValueError("la placa extendida lleva 1 o 2 líneas de pernos")
+    beam_end = data.get("beam_end") or {}
+    setback = r.q(beam_end.get("setback"), Kind.LENGTH, 0.5 * INCH)
+    plate_steel = STEELS[grade]
+    common = dict(
+        bolt=bolt, rows=rows, spacing=r.need(b, "spacing", "la separación entre pernos")
+        if rows > 1 else r.q(b.get("spacing"), Kind.LENGTH, 0.0),
+        length=r.need(p, "length", "el largo de la placa"),
+        thickness=r.need(p, "thickness", "el espesor de la placa", T),
+        lev=r.need(p, "lev", "la distancia vertical al borde l_ev"),
+        leh=r.need(p, "leh", "la distancia horizontal al borde l_eh"),
+        a=r.need(p, "a", "la distancia a del apoyo a la línea de pernos"),
+        plate_Fy=plate_steel.Fy, plate_Fu=plate_steel.Fu,
+        beam_tw=beam.tw, beam_Fu=beam.material.Fu,
+        weld=r.need(p, "weld", "el tamaño de la soldadura", T),
+        support_t=support.tf if kind == "column_flange" else support.tw,
+        support_Fu=support.material.Fu,
+        deformation_considered=bool(data.get("deformation_considered", True)))
+    common["beam_leh"] = common["a"] - setback
+    if common["beam_leh"] <= 0:
+        raise ValueError("la línea de pernos queda fuera de la viga: a debe ser mayor que la "
+                         "separación de la viga al apoyo")
+    if configuration == "extended":
+        gage = r.need(p, "gage", "el gramil entre líneas") if lines == 2 else 0.0
+        element: SinglePlate | ExtendedSinglePlate = ExtendedSinglePlate(
+            lines=lines, gage=gage, **common)
+        stype = ShearType.EXTENDED_SINGLE_PLATE
+    else:
+        element = SinglePlate(**common)
+        stype = ShearType.SINGLE_PLATE
+    top_bolt = r.need(b, "top", "la distancia del borde superior de la viga al primer perno")
+    cope = None
+    c = beam_end.get("cope")
+    if c:
+        cope = Cope(r.need(c, "length", "el largo del destaje"),
+                    r.q(c.get("top"), Kind.LENGTH, 0.0), r.q(c.get("bottom"), Kind.LENGTH, 0.0))
+        if cope.top <= 0 and cope.bottom <= 0:
+            raise ValueError("el destaje necesita una profundidad arriba o abajo")
+        if cope.top <= 0:
+            raise ValueError("solo se calcula el destaje superior, o superior e inferior "
+                             "(OpenConex no tiene el destaje solo inferior)")
+    coped = None
+    if cope is not None:
+        coped = CopedBeam(
+            d=beam.d, tw=beam.tw, bf=beam.bf, tf=beam.tf, Fy=beam.material.Fy,
+            Fu=beam.material.Fu, c=cope.length, dc=cope.top, dc_bottom=cope.bottom,
+            setback=setback, rows=rows, lines=lines, spacing=common["spacing"],
+            lev=top_bolt - cope.top, leh=common["beam_leh"], gage=getattr(element, "gage", 0.0),
+            hole=_hole_net(bolt), underrun=UNDERRUN)
+    conn = ShearConnection(
+        type=stype, element=element, beam=beam, support=support,
+        support_element="flange" if kind == "column_flange" else "web", cope=coped,
+        axial_beam=AxialBeam(d=beam.d, tf=beam.tf, Ag=beam_row["A"], Fy=beam.material.Fy),
+        beam_leh=common["beam_leh"])
+    rot = data.get("rotation") or {}
+    target = _ratio(rot.get("target"), "el giro objetivo") or DEFAULT_ROTATION
+    drift = None
+    if rot.get("drift_check"):
+        drift = _ratio(rot.get("drift"), "la deriva de diseño")
+        if drift <= 0:
+            raise ValueError("falta la deriva de piso de diseño (por ejemplo 0.02 o 2 %)")
+    return ShearTab(
+        conn=conn, configuration=configuration, support_kind=kind, beam=beam,
+        beam_Ix=beam_row["Ix"], beam_A=beam_row["A"], support=support, setback=setback,
+        top_bolt=top_bolt, top_offset=r.q(beam_end.get("top_offset"), Kind.LENGTH, 0.0),
+        cope=cope, span=r.q(rot.get("span"), Kind.LENGTH, 0.0), target=target, drift=drift)
+
+
+# -- geometry -----------------------------------------------------------------------------
+def _limit(key: str, clause: str, symbol: str, expression: str, demand: float,
+           capacity: float, kind: Kind = Kind.LENGTH, label: str = "",
+           **values) -> CheckResult:
+    """A geometric limit as a check: the ratio is required/provided (or value/limit)."""
+    c = Calc(Method.LRFD, GEOMETRY_COMBO)
+    c.step(symbol, expression, capacity, kind, clause, **values)
+    if label:
+        c.step(label, "", demand, kind, clause)
+    return c.result(key, clause, demand, capacity, kind)
+
+
+def geometry_checks(st: ShearTab) -> list[CheckResult]:
+    """Load-independent limits of the configuration and of the support.
+
+    * Conventional configuration (Manual Part 10, Table 10-9): 2 to 12 bolts in one
+      vertical line, a ≤ 3½ in., beam web edge distance ≥ 2d (the plate edge
+      distance and the thickness limit are checked by OpenConex).
+    * The plate between the fillets of the beam (or below the cope).
+    * Column web: the beam flange between the column flanges (T distance).
+    * Girder: the cope clears the girder flange and its fillet when the tops are flush.
+    The support checks are geometric conditions of the program, not AISC clauses.
+    """
+    p, beam = st.plate, st.beam
+    d = p.bolt.diameter
+    out: list[CheckResult] = []
+    L = Kind.LENGTH
+    if not st.extended:
+        clause = f"{MANUAL}, tabla 10-9 (configuración convencional)"
+        out.append(_limit("shear_tab.rows_max", clause, "n_{max}", "12", p.rows, 12,
+                          Kind.DIMENSIONLESS))
+        out.append(_limit("shear_tab.rows_min", clause, "n", "", 2, p.rows,
+                          Kind.DIMENSIONLESS, label="n_{min}"))
+        out.append(_limit("shear_tab.a_max", clause, "a_{max}", "3 1/2 in", p.a, 3.5 * INCH,
+                          L))
+        out.append(_limit("shear_tab.beam_leh", clause, "l_{eh,viga}",
+                          "a - setback - 1/4 in", 2 * d, st.beam_leh - UNDERRUN, L,
+                          label="2d"))
+    # the plate between the beam fillets (k_des) or within the coped web
+    top_edge = st.cope.top if st.cope and st.cope.top > 0 else beam.k_des
+    bottom_edge = beam.d - (st.cope.bottom if st.cope and st.cope.bottom > 0 else beam.k_des)
+    clause = "Geometría: la placa dentro del alma recta de la viga (condición del programa)"
+    out.append(_limit("shear_tab.plate_fit_top", clause, "z_{placa}",
+                      "borde superior de la placa desde el tope de la viga", top_edge,
+                      st.plate_top, L, label="k_{des}\\ o\\ d_c"))
+    out.append(_limit("shear_tab.plate_fit_bottom", clause, "d - k_{des}",
+                      "límite inferior del alma recta", st.plate_bottom, bottom_edge, L,
+                      label="z_{inf,placa}"))
+    sup = st.support
+    if st.support_kind == "column_web":
+        T = sup.d - 2 * sup.k_des
+        out.append(_limit("shear_tab.fit_between_flanges",
+                          "Geometría: la viga entra entre las alas de la columna "
+                          "(condición del programa)", "T", "d_c - 2 k_{des,c}", beam.bf, T, L,
+                          label="b_{f,viga}"))
+    if st.support_kind == "girder":
+        clause = ("Geometría: el destaje libra el ala de la viga principal con los topes "
+                  "a nivel más 1/2 in de holgura (condición del programa)")
+        need_dc = sup.k_des - st.top_offset
+        if need_dc > 0:
+            have_dc = st.cope.top if st.cope else 0.0
+            have_c = st.cope.length if st.cope else 0.0
+            out.append(_limit("shear_tab.cope_depth", clause, "d_c", "", need_dc, have_dc, L,
+                              label="k_{des,principal} - desnivel"))
+            need_c = (sup.bf - sup.tw) / 2 - st.setback + 0.5 * INCH
+            out.append(_limit("shear_tab.cope_length", clause, "c", "", need_c, have_c, L,
+                              label="(b_f - t_w)/2 - setback + 1/2 in"))
+    return out
+
+
+def slot_increment(bolt: BoltSpec) -> float:
+    """C2 of AISC 360-22 Table J3.5 for a short slot perpendicular to the edge."""
+    d = bolt.diameter / INCH
+    return (1 / 8 if d <= 1.0 + 1e-6 else 3 / 16) * INCH
+
+
+def bolt_detailing(st: ShearTab) -> list[CheckResult]:
+    """Spacing (§J3.3) and edge distances (§J3.4) in the plate and the beam web."""
+    from openfemconex.detailing import bolt_layout
+
+    p = st.plate
+    points = st.bolt_points()
+    # a horizontal short slot points at the plate end and the beam end: Table J3.5 adds
+    # C2 to the edge distance in that direction (taken off the distance provided)
+    c2 = slot_increment(p.bolt) if p.bolt.hole is HoleType.SHORT_SLOT else 0.0
+    slot = " (menos C_2 de la ranura, Tabla J3.5)" if c2 else ""
+    edges = [("plate_vertical", "los bordes superior e inferior de la placa", p.lev),
+             ("plate_end", "el extremo de la placa" + slot, p.leh - c2),
+             ("beam_web", "el extremo del alma de la viga, con 1/4 in de tolerancia de "
+                          "largo" + slot, st.beam_leh - UNDERRUN - c2)]
+    if st.cope is not None and st.cope.top > 0:
+        edges.append(("cope", "el borde del destaje superior", st.top_bolt - st.cope.top))
+    if st.cope is not None and st.cope.bottom > 0:
+        last = max(z for _, z in points)
+        edges.append(("cope_bottom", "el borde del destaje inferior",
+                      st.beam.d - st.cope.bottom - last))
+    return bolt_layout(points, p.bolt.diameter, edges)
+
+
+# -- rotation -----------------------------------------------------------------------------
+@dataclass
+class Rotation:
+    """Rotation the connection must accommodate (the available one comes from CalculiX)."""
+
+    span: float
+    V: float
+    """Largest beam reaction of the combinations."""
+    beam: float
+    """End rotation of the beam under V, uniform load, simply supported [rad]."""
+    target: float
+    """Target set in the project (default 0.03 rad)."""
+    drift: float | None
+    required: float
+    """max(target, beam) plus the drift when checked."""
+
+
+def rotation_demand(st: ShearTab, V: float) -> Rotation:
+    """Beam end rotation θ = R·L² / (12 E I) of a uniformly loaded simple span with end
+    reaction R = wL/2; the larger of it and the target, plus the story drift ratio
+    when the drift check is on."""
+    beam = V * st.span ** 2 / (12 * E_STEEL * st.beam_Ix) if st.span > 0 else 0.0
+    required = max(st.target, beam) + (st.drift or 0.0)
+    return Rotation(st.span, V, beam, st.target, st.drift, required)
+
+
+# -- loads and checks ---------------------------------------------------------------------
+@dataclass
+class Combination:
+    name: str
+    method: Method = Method.LRFD
+    V: float = 0.0
+    P: float = 0.0
+    factors: dict[str, float] = field(default_factory=dict)
+    source: str = ""
+
+
+@dataclass
+class ComboResult:
+    combo: Combination
+    checks: list[CheckResult] = field(default_factory=list)
+    fem: list = field(default_factory=list)
+    """CalculiX results, when solved (later phases)."""
+
+    @property
+    def all_checks(self) -> list[CheckResult]:
+        return self.checks + [c for side in self.fem for c in side.checks]
+
+    @property
+    def ok(self) -> bool:
+        return all(r.status.value != "ng" for r in self.all_checks)
+
+    @property
+    def worst(self) -> CheckResult | None:
+        return max((r for r in self.all_checks if r.applicable), key=lambda r: r.ratio,
+                   default=None)
+
+
+@dataclass
+class ShearTabResults:
+    combos: list[ComboResult]
+    geometry: list[CheckResult] = field(default_factory=list)
+    detailing: list[CheckResult] = field(default_factory=list)
+    rotation: Rotation | None = None
+    blocked: str = ""
+    """OpenConex refused the bolt layout (the strength checks did not run): its message.
+    The detailing block says which distance is short."""
+    curve: Any = None
+    """The moment-rotation curve, once solved with CalculiX (later phase)."""
+
+    @property
+    def ok(self) -> bool:
+        return (not self.blocked and all(r.ok for r in self.combos)
+                and all(c.status.value != "ng" for c in self.geometry + self.detailing))
+
+    def all_checks(self) -> list[CheckResult]:
+        return ([c for r in self.combos for c in r.all_checks] + self.geometry
+                + self.detailing)
+
+
+def _kind(key: str) -> Kind:
+    return Kind.FORCE
+
+
+def case_values(data: dict[str, Any], units: UnitSystem) -> dict[str, dict[str, float]]:
+    """Forces of each load case, in N."""
+    r = _Reader(units)
+    return {_text(c.get("name")): {k: r.q(c.get(k), _kind(k), 0.0) for k in CASE_KEYS}
+            for c in data.get("cases") or []}
+
+
+def combinations(data: dict[str, Any], units: UnitSystem) -> list[Combination]:
+    from openfemconex.load_cases import factored, load_combinations
+
+    values = case_values(data, units)
+    out = []
+    for combo in load_combinations(data.get("cases") or [], data.get("combinations"),
+                                   METHODS):
+        f = factored(combo, values)
+        out.append(Combination(combo.name, combo.method,
+                               **{k: f.get(k, 0.0) for k in CASE_KEYS},
+                               factors=dict(combo.factors), source=combo.source))
+    return out
+
+
+def run(data: dict[str, Any], units: UnitSystem) -> ShearTabResults:
+    """Analytic checks of every combination, the geometry, the bolt layout and the
+    required rotation."""
+    st = build(data, units)
+    out = []
+    blocked = ""
+    for combo in combinations(data, units):
+        forces = Forces(V2=combo.V, P=combo.P)
+        checks: list[CheckResult] = []
+        if not blocked:
+            try:
+                checks = check_shear_connection(st.conn, forces, combo.method, combo.name)
+            except ValueError as exc:
+                # a bolt closer than the minimum to another bolt or to an edge: report it
+                # in the layout block instead of stopping (rule of every connection)
+                if not str(exc).startswith("Geometría de pernos"):
+                    raise
+                blocked = str(exc)
+        out.append(ComboResult(combo, checks))
+    V = max((abs(r.combo.V) for r in out), default=0.0)
+    return ShearTabResults(out, geometry_checks(st), bolt_detailing(st),
+                           rotation_demand(st, V), blocked)
+
+
+def summary(data: dict[str, Any]) -> str:
+    """One line for the project tree."""
+    conf = CONFIGURATIONS.get(data.get("configuration") or "conventional", "?")
+    sup = SUPPORTS.get(data.get("support_kind") or "column_flange", "?").lower()
+    return f"{data.get('beam', '?')} a {data.get('support', '?')} ({sup}), {conf.lower()}"
+
+
+# -- report -------------------------------------------------------------------------------
+def _data_rows(data: dict[str, Any], st: ShearTab) -> list[list[str]]:
+    p, b = data.get("plate") or {}, data.get("bolts") or {}
+    be = data.get("beam_end") or {}
+    hole = {"STD": "estándar", "SSL": "de ranura corta horizontal"}[st.plate.bolt.hole.value]
+    lines = (f"{st.lines} líneas con gramil {p.get('gage')}" if st.lines == 2
+             else "1 línea")
+    rows = [
+        ["Configuración", CONFIGURATIONS[st.configuration]],
+        ["Viga", f"{data.get('beam')}, {data.get('beam_grade')}"],
+        ["Apoyo", f"{data.get('support')}, {data.get('support_grade')}; "
+                  f"{SUPPORTS[st.support_kind].lower()}"],
+        ["Placa", f"{p.get('thickness')} × {p.get('length')}, {p.get('grade')}; "
+                  f"a = {p.get('a')}, l_ev = {p.get('lev')}, l_eh = {p.get('leh')}"],
+        ["Pernos", f"{b.get('rows')} × {lines}, {b.get('grade')} de {b.get('diameter')} "
+                   f"(roscas {'incluidas' if (b.get('threads') or 'N') == 'N' else 'excluidas'}"
+                   f"), separación {b.get('spacing')}, agujeros {hole}; primer perno a "
+                   f"{b.get('top')} del tope de la viga"],
+        ["Soldadura", f"{data.get('electrode') or 'E70XX'}, filete de {p.get('weld')} a "
+                      "ambos lados de la placa"],
+        ["Extremo de la viga", f"separación al apoyo {be.get('setback') or '1/2 in'}; "
+                               + _cope_text(be.get("cope"))],
+    ]
+    if st.drift is not None:
+        rows.append(["Revisión de deriva", f"deriva de piso de diseño {st.drift:.3f} "
+                                           "(se suma al giro requerido)"])
+    return rows
+
+
+def _cope_text(cope: dict[str, Any] | None) -> str:
+    if not cope:
+        return "sin destaje"
+    text = f"destaje de {cope.get('length')} de largo, {cope.get('top') or '0'} arriba"
+    if _text(cope.get("bottom")):
+        text += f" y {cope.get('bottom')} abajo"
+    return text
+
+
+def _rotation_blocks(rot: Rotation | None, curve, units: UnitSystem) -> list:
+    from openconex.report.builder import fmt
+
+    if rot is None:
+        return []
+    rows = [
+        ["Luz de la viga L", fmt(rot.span, Kind.LENGTH, units) if rot.span else "—"],
+        ["Reacción máxima de las combinaciones R", fmt(rot.V, Kind.FORCE, units)],
+        ["Giro del extremo de la viga θ_v = R·L²/(12 E I)",
+         f"{rot.beam:.4f} rad" if rot.span else "— (falta la luz)"],
+        ["Giro objetivo del proyecto", f"{rot.target:.4f} rad"],
+    ]
+    if rot.drift is not None:
+        rows.append(["Deriva de piso de diseño Δ/h", f"{rot.drift:.4f} rad"])
+    rows.append(["Giro requerido", f"{rot.required:.4f} rad"])
+    text = ("La conexión debe dejar girar el extremo de la viga sin romper pernos ni "
+            "tomar un momento importante. El giro requerido es el mayor del objetivo y del "
+            "giro elástico de una viga simplemente apoyada con carga repartida"
+            + (", más la deriva de piso de diseño" if rot.drift is not None else "")
+            + ". El giro disponible y la curva momento-giro salen del modelo CalculiX.")
+    blocks: list = [("h2", "Giro requerido"), ("p", text, ""),
+                    ("table", ["Dato", "Valor"], rows, {1})]
+    if curve is None:
+        blocks.append(("p", "Curva momento-giro: se agrega cuando la conexión se resuelve "
+                            "con CalculiX.", "note"))
+    return blocks
+
+
+def _loads_blocks(data: dict[str, Any], results: ShearTabResults, units: UnitSystem) -> list:
+    from openconex.report.builder import fmt
+
+    from openfemconex.load_cases import combination_text
+
+    values = case_values(data, units)
+    rows = [[name, str(c.get("type", "")), *[fmt(values[name][k], _kind(k), units)
+                                              for k in CASE_KEYS]]
+            for c in data.get("cases") or [] for name in [_text(c.get("name"))]]
+    combos = [[r.combo.name, r.combo.method.value,
+               combination_text(r.combo.factors) if r.combo.factors else "—",
+               *[fmt(getattr(r.combo, k), _kind(k), units) for k in CASE_KEYS]]
+              for r in results.combos]
+    return [
+        ("h2", "Cargas"),
+        ("p", "Fuerzas en el extremo de la viga: V reacción vertical, P axial positiva en "
+              "compresión.", ""),
+        ("table", ["Caso", "Tipo", *CASE_KEYS], rows, set()),
+        ("table", ["Combinación", "Método", "Factores", *CASE_KEYS], combos, set()),
+    ]
+
+
+def report_blocks(data: dict[str, Any], results: ShearTabResults, units: UnitSystem,
+                  info: dict[str, Any], figures: str = "", figure_base: str = "",
+                  picture: bool = False, fem_figures: dict | None = None) -> list:
+    """Calculation report of one connection: data, the CalculiX model and the
+    moment-rotation curve (when solved), the geometry and bolt layout, the loads, the
+    checks of each combination and the common closing."""
+    from openfemconex.report import (
+        _checks_block,
+        _traces_block,
+        check_title,
+        closing_blocks,
+        governing,
+    )
+    from openfemconex.shear_tab_advice import installation_notes, limitations, recommendations
+
+    st = build(data, units)
+    name = data.get("name") or "Corte simple"
+    solved = any(r.fem for r in results.combos)
+    method = ("Modelo de elementos finitos con CalculiX y verificaciones analíticas."
+              if solved else
+              "Cálculo analítico (sin modelo de elementos finitos: resuelva con CalculiX "
+              "para agregarlo).")
+    live = [x for x in results.all_checks() if x.applicable]
+    worst = max(live, key=lambda x: x.ratio, default=None)
+    blocks: list = [
+        ("h1", f"Reporte de verificación · {name}"),
+        ("ficha", [("Proyecto", str(info.get("name", ""))),
+                   ("Número", str(info.get("number", ""))),
+                   ("Cliente", str(info.get("client", ""))),
+                   ("Conexión", f"{name}: corte simple con "
+                                f"{CONFIGURATIONS[st.configuration].lower()}"),
+                   ("Ingeniero", str(info.get("engineer", ""))),
+                   ("Revisión", str(info.get("revision", ""))),
+                   ("Normas", "AISC 360-22 y AISC Manual 16.ª ed. (Partes 7, 9, 10 y 12)"),
+                   ("Fecha", str(info.get("date") or dt.date.today().isoformat()))]),
+        ("p", method, "note"),
+        ("verdict", results.ok, f". Rige: {check_title(worst)} ({worst.combo}), ratio "
+                                f"{worst.ratio:.2f}." if worst else "."),
+        ("h2", "Datos"),
+        ("table", ["Elemento", "Datos"], _data_rows(data, st), set()),
+    ]
+    if picture:
+        blocks.append(("figs", "Conexión", [("Vista 3D", f"{figure_base}conexion.png")],
+                       False))
+    if figures:
+        blocks.append(("figs", "Esquemas", [
+            ("Cómo viaja la fuerza", f"{figures}/corte_simple_fuerzas.png"),
+            ("Giro del extremo de la viga", f"{figures}/corte_simple_giro.png")], False))
+    blocks += _rotation_blocks(results.rotation, results.curve, units)
+    if results.geometry:
+        blocks += [("h2", GEOMETRY_COMBO),
+                   ("p", "Límites de la configuración y condiciones geométricas del apoyo. "
+                         "No dependen de las cargas.", ""),
+                   _checks_block(results.geometry, units),
+                   _traces_block(results.geometry, units)]
+    if results.detailing:
+        blocks += [("h2", DETAIL_COMBO),
+                   ("p", "Separación mínima entre pernos (§J3.3) y distancia mínima a los "
+                         "bordes de la placa, del alma de la viga y del destaje (§J3.4, "
+                         "Tabla J3.4). No dependen de las cargas.", ""),
+                   _checks_block(results.detailing, units),
+                   _traces_block(results.detailing, units)]
+    if results.blocked:
+        blocks.append(("p", "Las resistencias no se calcularon porque la disposición de los "
+                            f"pernos no es construible: {results.blocked}", "ng"))
+    blocks += _loads_blocks(data, results, units)
+    for r in results.combos:
+        c = r.combo
+        blocks += [("h2", f"Combinación {c.name} ({c.method.value})"),
+                   ("p", f"V = {c.V / 1e3:.1f} kN, P = {c.P / 1e3:.1f} kN.", "")]
+        if r.worst:
+            blocks.append(("verdict", r.ok, f" · rige: {check_title(r.worst)} "
+                                            f"(ratio {r.worst.ratio:.2f})"))
+        if not r.fem:
+            blocks.append(("p", "Esta combinación no se resolvió con CalculiX: solo tiene "
+                                "las verificaciones analíticas.", "note"))
+        blocks += [("h3", "Verificaciones analíticas"),
+                   _checks_block(r.checks, units),
+                   ("h3", "Traza de cálculo"),
+                   _traces_block(r.all_checks, units)]
+    rows = [[r.combo.name, "Sí" if r.fem else "No",
+             governing([x for side in r.fem for x in side.checks]), governing(r.checks),
+             "Cumple" if r.ok else "No cumple"] for r in results.combos]
+    for title, checks in ((DETAIL_COMBO, results.detailing),
+                          (GEOMETRY_COMBO, results.geometry)):
+        if checks:
+            ok = all(c.status.value != "ng" for c in checks)
+            rows.insert(0, [title, "No", "—", governing(checks),
+                            "Cumple" if ok else "No cumple"])
+    blocks += closing_blocks(results.ok, rows, recommendations(results.all_checks()),
+                             installation_notes(data, st), "Requisitos de instalación",
+                             limitations(data, st))
+    return blocks
+
+
+def report_html(data: dict[str, Any], results: ShearTabResults, units: UnitSystem,
+                info: dict[str, Any], figures: str = "", figure_base: str = "",
+                picture: bool = False, fem_figures: dict | None = None) -> str:
+    from openfemconex.report import blocks_to_html
+
+    return blocks_to_html(report_blocks(data, results, units, info, figures, figure_base,
+                                        picture, fem_figures))
+
+
+def report_docx(path, figure_dir, data: dict[str, Any], results: ShearTabResults,
+                units: UnitSystem, info: dict[str, Any], figures: str = "",
+                picture: bool = False, fem_figures: dict | None = None):
+    from openfemconex.report_docx import write_docx
+
+    blocks = report_blocks(data, results, units, info, figures, "", picture, fem_figures)
+    return write_docx(blocks, path, figure_dir)

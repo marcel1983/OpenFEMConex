@@ -1,0 +1,214 @@
+# Single-plate shear connection
+
+A steel beam connected to its support with a **single plate** (shear tab): a plate
+shop-welded to the support and field-bolted to the beam web. The connection
+carries the beam end reaction and, when there is one, its axial force, and lets
+the beam end rotate so that the beam works as simply supported.
+
+The analytic checks are those of the OpenConex engine
+(`openconex.connections.shear`), called by OpenFEMConex with the project data
+(`openfemconex.shear_tab_project`). OpenFEMConex adds the configuration limits that
+OpenConex does not check, the geometric conditions of the support, the bolt layout
+and the rotation the connection must accommodate. The CalculiX model and the
+moment-rotation curve come in a later phase.
+
+Standards: AISC 360-22 and the AISC Manual, 16th ed. (Part 7 for the bolt group,
+Part 9 for the coped beam, Part 10 for the connection and Part 12 for axial load).
+The sketches of this topic are the program's own drawings.
+
+## Configurations
+
+![Single-plate configurations](img/en/corte_simple_configuraciones.png)
+
+| Configuration | Bolt lines | Distance a | When |
+|---|---|---|---|
+| Conventional | 1 | a ≤ 3½ in. | To a column flange or a girder web. The most common. |
+| Extended | 1 or 2 | No limit | To a column web, with the beam between the flanges: the bolts sit beyond the flange tips so they can be installed. |
+
+The **conventional** configuration has a design table in the Manual: within its
+limits (number of bolts, distance a, edge distances and maximum thickness) the
+plate is ductile and the eccentricity is taken as e = a/2. The **extended** plate
+has no such limits; instead its flexure and buckling are checked, and its
+thickness must not exceed t<sub>max</sub> so that it yields before the bolts shear.
+
+The other simple shear types (double angle, shear end plate, seats and bent plate)
+will be added later.
+
+## Supports
+
+![Supports of the single plate](img/en/corte_simple_apoyos.png)
+
+- **Column flange.** The simplest case: the flange is thick and the plate fits. The
+  flange must develop the weld.
+- **Column web.** The beam enters between the column flanges. The program checks
+  that the beam flange width fits in the column T = d − 2k<sub>des</sub>. If the
+  bolts must sit beyond the flange tips, use the extended configuration.
+- **Girder web.** With the top flanges level the supported beam must be coped. The
+  program checks that the cope clears the girder flange and fillet
+  (d<sub>c</sub> ≥ girder k<sub>des</sub> minus the drop, and
+  c ≥ (b<sub>f</sub> − t<sub>w</sub>)/2 − setback + ½ in.) and checks the coped
+  beam.
+
+These three support checks are geometric conditions of the program, not AISC
+clauses. Local bending of the support web under the plate is not checked
+analytically; the CalculiX model checks it.
+
+## How the force flows
+
+![Force path](img/en/corte_simple_fuerzas.png)
+
+- The reaction V reaches the bolts through the beam web. The bolt group is solved
+  by the **instantaneous center of rotation** with the eccentricity of the Manual:
+  e = a/2 for the conventional plate; for the extended plate, the distance from the
+  support to the center of the group. Each bolt takes a different force, larger at
+  the ends.
+- The plate carries V and a moment V·e to the weld and the support.
+- The beam end rotates. The connection is simple because the thin plate and the
+  holes deform and let it rotate without building up a large moment. A thick plate
+  lets the bolts shear before the plate yields: that is why its thickness is
+  limited.
+- The setback must leave room for the rotation: if the bottom flange touches the
+  support, a moment appears that the calculation does not consider.
+
+## Data and dimensions
+
+![Dimensions the program asks for](img/en/corte_simple_cotas.png)
+
+### Configuration and shapes
+
+- **Configuration:** conventional or extended.
+- **Beam** and **support:** I shapes of the AISC catalog (W, M, S, HP) with their
+  steel.
+- **Support type:** column flange, column web or girder web. Sets which support
+  thickness receives the weld (t<sub>f</sub> or t<sub>w</sub>).
+
+### Plate
+
+- Plate **thickness** t<sub>p</sub>, **length** and **steel**.
+- **a:** from the support face (weld line) to the first bolt line.
+- **l<sub>ev</sub>:** from the top and bottom bolts to the plate edges.
+- **l<sub>eh</sub>:** from the last bolt line to the end of the plate.
+- **Weld:** fillet on both sides of the plate, and electrode.
+- **Lines and gage** (extended only): one or two vertical lines and their spacing.
+
+### Bolts
+
+- **Diameter, grade and threads** (included N or excluded X from the shear plane).
+- **Hole:** standard (STD) or horizontal short slot (SSL). The horizontal slot gives
+  erection tolerance and rotation; its end distance loses C<sub>2</sub> of Table J3.5.
+- **Number of bolts** per line and **spacing** s.
+- **First bolt:** from the top of the beam to the top bolt. It places the plate in
+  the beam depth.
+
+### Beam end
+
+- **Setback** between the beam end and the support face. The distance from the end
+  of the web to the bolts is l<sub>eh,beam</sub> = a − setback, less ¼ in. of beam
+  length underrun.
+- **Drop** (girder only): how far the top of the beam is below the top of the
+  girder.
+- **Cope:** length c and depth d<sub>c</sub> at the top, and optionally at the
+  bottom.
+
+### Rotation
+
+- **Beam span** L: for the rotation of its end.
+- **Target rotation:** 0.03 rad by default. Type a number in rad or a percentage
+  (3 %).
+- **Check drift** and **design drift** Δ/h: see below.
+
+## Limit states and how they are calculated
+
+| Element | Limit state | Reference |
+|---|---|---|
+| Bolts | Shear of the eccentric group by the instantaneous center, with the least bolt strength of shear, bearing and tearout in the plate and the web | J3.7, J3.11; Manual Part 7 |
+| Plate | Shear yielding 0.60 F<sub>y</sub> A<sub>gv</sub>, shear rupture 0.60 F<sub>u</sub> A<sub>nv</sub>, block shear | J4.2, J4.3 |
+| Extended plate | Flexural yielding, lateral-torsional buckling (L<sub>b</sub> = a), flexural rupture and interaction with shear | F11; Manual Part 10 |
+| Ductility | Conventional: t<sub>p</sub> or t<sub>w</sub> ≤ d/2 + 1/16 in. Extended: t<sub>p</sub> ≤ t<sub>max</sub> = 6M<sub>max</sub>/(F<sub>y</sub>L²) | Manual Part 10 |
+| Weld | Fillet w ≥ 5t<sub>p</sub>/8 on both sides, and the support thickness that develops it t<sub>min</sub> = 3.09D/F<sub>u</sub> | J2.4; Manual Part 9 |
+| Coped beam | Flexure of the remaining section with local buckling (top cope) or lateral buckling (double cope), shear and block shear of the web | Manual Part 9; F11; J4 |
+| Uncoped beam | Web shear yielding | J4.2 |
+| Axial load | Tension: bolts with the inclined resultant, plate yielding and rupture, block shear in both directions and interaction. Compression: buckling of the plate as a cantilever with K = 1.2 and L = a | Manual Part 12; J4.4 |
+
+### Limits of the conventional configuration
+
+Besides those OpenConex already checks (plate l<sub>eh</sub> ≥ 2d, l<sub>ev</sub>
+of Table J3.4, maximum thickness and weld), the program checks:
+
+- 2 to 12 bolts in one vertical line;
+- a ≤ 3½ in.;
+- distance from the end of the beam web to the bolts ≥ 2d, with the ¼ in. length
+  underrun.
+
+### Geometry and bolt layout
+
+Two blocks that do not depend on the loads, as in the other connections:
+
+- **Geometry:** the limits above, the plate within the flat part of the beam web
+  (between the k<sub>des</sub> fillets or below the cope) and the support
+  conditions.
+- **Bolt layout:** minimum spacing 2⅔d (§J3.3) and minimum distance to the edges of
+  the plate, the end of the web and the cope (§J3.4, Table J3.4).
+
+A bolt closer than the minimum is always an error. If the layout cannot be built,
+the program does not compute the strengths and says so in the report.
+
+## Axial load
+
+![Axial load on the bolts and the plate](img/en/corte_simple_axial.png)
+
+The axial force P (positive in compression) appears in collector or drag beams of
+the diaphragm, in beams that brace columns, and from the structural integrity
+requirements.
+
+- In **tension**, each bolt takes the resultant of V and N at an angle
+  θ = atan(N/V). Bearing and tearout are measured in that direction, so the
+  horizontal edge distance governs. The plate is checked in tension and for the
+  interaction of axial force, flexure and shear.
+- In **compression**, the plate works as a cantilever from the weld and may buckle.
+
+## Required rotation
+
+![End rotation of a beam](img/en/corte_simple_giro.png)
+
+A simple connection must let the beam end rotate as much as the beam needs (AISC
+360-22 §B3.4a). The end of a uniformly loaded simple span rotates
+
+θ = R·L² / (12·E·I) = (2/3)·(f/E)·(L/d)
+
+with R the reaction, L the span, I the moment of inertia, f the maximum stress in
+the beam and d its depth. A 50 ksi beam at yield with L/d ≈ 24 rotates about 0.028
+rad: that is where the 0.03 rad of the Manual comes from.
+
+The program takes as **required rotation** the larger of the target (0.03 rad by
+default) and the rotation from the span and the largest reaction of the
+combinations. With the CalculiX model (later phase) the moment-rotation curve is
+added: whether the connection is simple (K<sub>s</sub>L/EI ≤ 2), the rotation at
+which the first bolt fails and the rotation at which the flange touches the
+support.
+
+## Drift check
+
+![Story drift and rotation of gravity connections](img/en/corte_simple_deriva.png)
+
+In a building with seismic frames or braces, the gravity beams do not resist the
+earthquake but move with the building. When the story drifts Δ, the columns lean
+and each simple connection rotates about the drift ratio Δ/h on top of the gravity
+rotation. ASCE 7 requires these members to keep carrying gravity at the design
+drift (deformation compatibility).
+
+With **Check drift** on, the required rotation becomes the gravity rotation plus
+Δ/h. The check is monotonic: it shows whether the connection reaches the rotation,
+not its cyclic degradation. It is not an AISC 358 prequalified connection; AISC 358
+has no shear connections.
+
+## Report
+
+The report follows the common order: data, required rotation (and the
+moment-rotation curve once solved with CalculiX), geometry, bolt layout, loads,
+the checks of each combination with their calculation trace, and the closing with
+summary, recommendations, installation requirements and scope.
+
+The recommendations protect ductility: to gain strength they suggest more bolts,
+larger bolts or a longer plate before a thicker plate, because a thick plate stops
+rotating.
