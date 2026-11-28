@@ -4,8 +4,10 @@ Viga de acero soldada a una **placa de extremo** que se atornilla al **ala de
 una columna de acero** (eje fuerte). La conexión transmite momento, cortante y
 carga axial de la viga. Las verificaciones analíticas son las del motor de
 OpenConex (módulo `openconex.connections.moment`), que OpenFEMConex llama con
-los datos del proyecto (módulo `openfemconex.end_plate_project`). El modelo
-CalculiX y la curva momento-rotación se agregan sobre estos resultados.
+los datos del proyecto (módulo `openfemconex.end_plate_project`). Encima de
+estos resultados, un modelo CalculiX de la placa, los pernos y el ala de la
+columna da las fuerzas reales en los pernos, las deformaciones plásticas y la
+curva momento-rotación con la clasificación FR, PR o simple.
 
 Normas: AISC 360-22; resistencia de la placa y fuerzas en los pernos según AISC
 Design Guide 16 y Design Guide 4 (8ES); diseño sísmico según AISC 358-22
@@ -79,6 +81,27 @@ El programa clasifica la placa como la Guía de Diseño 16 y revisa:
 Con placas de continuidad, las revisiones del alma no aplican y la flexión del
 ala usa el mecanismo rigidizado.
 
+### Columna en el extremo
+
+En Geometría › Columna, **Columna en el nudo** indica si la columna sigue arriba y abajo o si
+**termina en el nudo**, con la distancia de su tope al borde superior de la
+placa (0 si termina al ras). Con la columna en el extremo:
+
+- Si la fuerza del ala superior de la viga queda a menos de d (peralte de la
+  columna) del tope, la fluencia local del alma usa la mitad del término de k
+  (§J10.2, C_t = 0.5 en la Guía de Diseño 4).
+- Si queda a menos de d/2, también se reducen el aplastamiento (§J10.3) y el
+  pandeo del alma por compresión (§J10.5).
+- Si la fila de pernos superior queda más cerca del tope que la distancia s de
+  la línea de fluencia del ala (s = ½√(b_fc·g)), esa línea no se forma: el borde
+  libre del tope toma su lugar. El programa agrega la verificación **flexión del
+  ala de la columna en su extremo**, con Y_c sin el término b_fc/2·h/s de esa
+  línea y con las diagonales hasta el tope, 2/g·h·(e − s). Es una extensión
+  propia del programa: las tablas de la Guía de Diseño 4 suponen la columna
+  continua.
+- El modelo CalculiX corta la columna en su tope (borde libre) y la sostiene
+  solo por abajo.
+
 ## Diseño sísmico
 
 Las placas 4E (BUEEP), 4ES y 8ES (BSEEP) están precalificadas para pórticos
@@ -91,12 +114,92 @@ bloque no depende de las combinaciones (es LRFD) y aparece en el reporte como
 «AISC 358». Pide la luz libre de la viga entre caras de columna y, para la
 relación columna-viga, la carga axial de la columna.
 
+## Modelo CalculiX
+
+Resolver también arma un modelo de elementos finitos de cada combinación marcada
+en Cargas (módulo `openfemconex.end_plate_fem`):
+
+- **Viga**: un tramo de dos peraltes, elástico, que lleva las fuerzas a la
+  placa. La resistencia de la viga es del diseño del marco (y de AISC 358 si es
+  sísmica): una placa de extremo suele diseñarse para más que el momento
+  plástico de la viga.
+- **Placa de extremo y rigidizadores**: sólidos de acero elastoplástico,
+  soldados a la viga (nodos compartidos).
+- **Columna**: el perfil completo, de acero elastoplástico, sobre la altura de
+  la placa más un peralte de la columna arriba y abajo: ala cercana, alma y ala
+  lejana, con las **placas de continuidad** (a la altura de las alas de la viga,
+  a ambos lados del alma, del ancho indicado o hasta el borde del ala, en todo el
+  peralte) y la **placa doble** del alma si la hay (entre las placas de
+  continuidad, o 6 in más allá de las alas de la viga sin ellas). Todas las
+  piezas comparten nodos, como soldadas. La columna se empotra en sus dos
+  extremos; si termina en el nudo, se corta en su tope (libre) y se sostiene solo
+  por abajo. La placa apoya en el ala por contacto sin fricción y sin tracción.
+- **Pernos**: resortes axiales solo a tracción E·A/L sobre el agarre (placa más
+  ala), entre la arandela y la tuerca en la cara interior del ala; toman el
+  cortante por aplastamiento. Para las verificaciones van ajustados sin
+  pretensión, como en los modelos de resistencia de las Guías de Diseño: la
+  fuerza que dan ya incluye la acción de palanca.
+
+Con el modelo se verifica el perno más cargado a tracción y cortante (§J3.6 y
+§J3.7), la deformación plástica de la placa, de las alas y del alma de la
+columna, de los rigidizadores, de las placas de continuidad y de la placa doble
+(límite 5 %) y las soldaduras de filete (las de las alas con la fuerza repartida
+en el ancho del ala). Una soldadura de penetración completa es tan resistente
+como la viga y no se verifica con el modelo. El alma de la columna, la zona de
+panel y las placas de continuidad se verifican además de forma analítica: el
+tramo de columna del modelo es corto y empotrado, así que el cortante de la zona
+de panel del modelo no es exactamente el del pórtico.
+
+## Curva momento-rotación
+
+Resolver calcula siempre, además, la curva momento-rotación de la conexión: un
+modelo más, con un momento solo que crece en pasos de 5 % hasta 1.5 veces el
+mayor de las combinaciones, y los pernos **pretensados** (la pretensión de la
+Tabla J3.1 de AISC 360, o la fracción de pernos ajustados, como un par de
+fuerzas en un primer paso). La rotación es la del extremo de la viga, sin su
+deformación elástica, respecto de la columna. Hay dos maneras de medirla, y la
+opción **Viga › Curva M-θ solo de la conexión** elige cuál clasifica:
+
+- **Con la zona de panel** (por omisión): respecto de la sección de la columna en
+  el eje de la viga. Incluye la placa, los pernos, la flexión local del ala y la
+  distorsión por cortante de la zona de panel.
+- **Solo la conexión**: respecto del ala de la columna sobre el alma, entre las
+  alas de la viga. Deja fuera la zona de panel, para cuando el análisis del
+  pórtico ya la modela.
+
+En las dos se deja fuera la flexión del tramo corto de columna del modelo. El
+reporte dibuja las dos curvas y da K_s·L/EI de la otra como comparación.
+
+Con la curva se clasifica la conexión según el comentario de AISC 360-22 §B3.4:
+la rigidez secante K_s = M_s/θ_s en el momento de servicio M_s (el mayor de las
+combinaciones ASD o, solo con LRFD, el mayor dividido entre 1.5) se compara con
+la rigidez de la viga, EI/L:
+
+| K_s·L/EI | Conexión |
+|---|---|
+| ≥ 20 | Totalmente restringida (FR) |
+| entre 2 y 20 | Parcialmente restringida (PR) |
+| ≤ 2 | Simple |
+
+El reporte incluye la curva, la rigidez inicial y la secante, la clasificación,
+el momento máximo alcanzado y el momento a 0.02 rad. En la interfaz, Análisis ›
+Curva M-θ la muestra.
+
+## Disposición de pernos
+
+El bloque **Disposición de pernos** revisa siempre la separación entre pernos
+(2⅔ d, §J3.3), su distancia a los bordes de la placa y del ala de la columna
+(Tabla J3.4, §J3.4) y la holgura de las filas a las alas de la viga (d_b + ½ in).
+No depende de las cargas; vea Verificaciones › Disposición de pernos y anclajes.
+
 ## Cargas y reporte
 
 Los casos de carga dan, en la cara de la columna: V, M y P de la viga (P
 positiva en compresión) y, si se revisa la zona de panel, Vc y Pc de la columna.
 Las combinaciones se generan con ASCE 7 en LRFD o ASD, o se escriben a mano.
 
-El reporte sigue el orden común: datos y cargas, verificaciones de cada
-combinación con su traza, el bloque sísmico, y al final el resumen, las
+El reporte sigue el orden común: datos y cargas y, para cada combinación,
+primero el modelo CalculiX (tablas de resultados, fuerzas en cada perno y
+gráficos) y después las verificaciones analíticas con su traza (antes de las
+combinaciones va la curva momento-rotación); el bloque sísmico, y al final el resumen, las
 recomendaciones, los requisitos de instalación y el alcance.

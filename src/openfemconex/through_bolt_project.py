@@ -25,6 +25,7 @@ from openconex.core.shapes import aisc_shapes
 from openconex.units import Kind, UnitSystem, parse
 
 from openfemconex.checks import EDITIONS
+from openfemconex.detailing import DETAIL_COMBO
 from openfemconex.through_bolt import (
     BackPlate,
     ConcreteMember,
@@ -33,6 +34,7 @@ from openfemconex.through_bolt import (
     ShearTransfer,
     Support,
     ThroughBoltConnection,
+    bolt_detailing,
     check_through_bolt,
     forces,
 )
@@ -289,6 +291,16 @@ def run(data: dict[str, Any], units: UnitSystem, edition: str = "current"
     return out
 
 
+def with_detailing(data: dict[str, Any], units: UnitSystem,
+                   results: list[ComboResult]) -> list[ComboResult]:
+    """``results`` headed by the bolt layout checks (``DETAIL_COMBO``), which do not
+    depend on the loads; unchanged if they are there already."""
+    if any(r.combo.name == DETAIL_COMBO for r in results):
+        return results
+    return [ComboResult(Combination(DETAIL_COMBO), bolt_detailing(build(data, units)))] \
+        + list(results)
+
+
 def _fem_blocks(side, units: UnitSystem, figures: dict | None = None, figure_base: str = "",
                reference: tuple[float, float] | None = None) -> list:
     """Results, bolt forces, figures and checks of the CalculiX model of one beam.
@@ -394,7 +406,8 @@ def _loads_blocks(data: dict[str, Any], results: list[ComboResult], conn, units:
                                               for k in keys]]
             for c in data.get("cases") or [] for name in [_text(c.get("name"))]]
     combos = [[r.combo.name, combination_text(r.combo.factors) if r.combo.factors else "—",
-               *[fmt(getattr(r.combo, k), _kind(k), units) for k in keys]] for r in results]
+               *[fmt(getattr(r.combo, k), _kind(k), units) for k in keys]] for r in results
+              if r.combo.name != DETAIL_COMBO]
     return [
         ("h2", "Cargas"),
         ("p", "Casos de carga de servicio en la cara del muro o columna: V positivo hacia "
@@ -447,6 +460,7 @@ def report_blocks(data: dict[str, Any], results: list[ComboResult], units: UnitS
     in front of the 3D picture ``conexion.png`` (with ``picture``) and of the FEM
     figures ``fem_figures`` (see ``scenes.render_through_bolt_figures``).
     """
+    results = with_detailing(data, units, results)
     from openfemconex.report import (
         _checks_block,
         _traces_block,
@@ -491,8 +505,8 @@ def report_blocks(data: dict[str, Any], results: list[ComboResult], units: UnitS
     if solved:
         method = ("Cálculo analítico y modelo de elementos finitos (CalculiX) de las "
                   f"combinaciones resueltas ({len({s.combo for s in solved})} de "
-                  f"{len(results)}). Las verificaciones del concreto son de resistencia "
-                  "(LRFD).")
+                  f"{len([r for r in results if r.combo.name != DETAIL_COMBO])}). Las "
+                  "verificaciones del concreto son de resistencia (LRFD).")
     else:
         method = ("Cálculo analítico (sin modelo de elementos finitos: resuelva con CalculiX "
                   "para agregarlo). Las verificaciones del concreto son de resistencia (LRFD).")
@@ -533,6 +547,14 @@ def report_blocks(data: dict[str, Any], results: list[ComboResult], units: UnitS
     blocks += _loads_blocks(data, results, conn, units)
     for r in results:
         c = r.combo
+        if c.name == DETAIL_COMBO:
+            blocks += [("h2", DETAIL_COMBO),
+                       ("p", "Separación mínima entre pernos (AISC 360 §J3.3), distancia mínima "
+                             "a los bordes de las placas (§J3.4, Tabla J3.4) y holgura de las "
+                             "filas a las alas de la viga. No dependen de las cargas.", ""),
+                       _checks_block(r.checks, units),
+                       _traces_block(r.checks, units)]
+            continue
         blocks.append(("h2", f"Combinación {c.name}"))
         extra = (f"; viga 2: V2 = {c.V2 / 1e3:.0f} kN, M2 = {c.M2 / 1e6:.0f} kN·m"
                  if conn.opposite is not None else "")

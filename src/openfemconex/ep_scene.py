@@ -56,12 +56,13 @@ def _prism(points_xz: list[tuple[float, float]], y0: float, y1: float):
     return poly.extrude((0.0, y1 - y0, 0.0), capping=True)
 
 
-def _column(mc: MomentConnection, height: float) -> list[Part]:
+def _column(mc: MomentConnection, height: float, top: float | None = None) -> list[Part]:
+    """The column from -height/2 to height/2, or up to ``top`` when it ends there."""
     c = mc.column
     d, bf, tf, tw = c.d, c.bf, c.tf, c.tw
-    h = height / 2
-    meshes = [_box(-tf, 0, -bf / 2, bf / 2, -h, h), _box(-d, -d + tf, -bf / 2, bf / 2, -h, h),
-              _box(-d + tf, -tf, -tw / 2, tw / 2, -h, h)]
+    lo, hi = -height / 2, height / 2 if top is None else top
+    meshes = [_box(-tf, 0, -bf / 2, bf / 2, lo, hi), _box(-d, -d + tf, -bf / 2, bf / 2, lo, hi),
+              _box(-d + tf, -tf, -tw / 2, tw / 2, lo, hi)]
     return [Part(m, COLUMN, 1.0, "columna") for m in meshes]
 
 
@@ -151,7 +152,9 @@ def parts(mc: MomentConnection) -> list[Part]:
     assert ep is not None
     top, bottom = plate_height(mc.beam, ep)
     height = max(3.0 * mc.beam.d, 2 * max(top, -bottom) + 2 * mc.column.d)
-    out = _column(mc, height) + _column_plates(mc)
+    distance = getattr(mc, "column_top_distance", None)  # end_plate_project.column_top
+    out = _column(mc, height, None if distance is None else top + distance)
+    out += _column_plates(mc)
     tp = ep.thickness
     out += _end_plate(mc, 0.0, 1.0) + _bolts(mc, -mc.column.tf, tp)
     if mc.two_sided:

@@ -15,10 +15,12 @@ from typing import Any
 
 from openconex.core.materials import ELECTRODES
 from openconex.units import Kind
+from PySide6.QtCore import Signal
 
 from openfemconex import end_plate_project as epp
 from openfemconex.gui.loads import CaseColumn
 from openfemconex.gui.through_bolt_panel import (
+    FemWorker,
     TBField,
     TBForm,
     TBLoadsPanel,
@@ -60,10 +62,20 @@ PAGES: dict[str, list[TBField]] = {
         F(("beam_grade",), "Acero", "steel"),
         F(("span",), "Luz libre entre caras de columna",
           tip="Diseño sísmico (rótula plástica) y clasificación por rigidez"),
+        F(("curve_connection_only",), "Curva M-θ solo de la conexión (sin la zona de panel)",
+          "bool", tip="Sin marcar, la rotación de la curva incluye la distorsión de la zona "
+                      "de panel de la columna; el reporte muestra las dos curvas"),
     ],
     "Columna": [
         F(("column",), "Perfil", "beam", tip="La viga se une al ala (eje fuerte)"),
         F(("column_grade",), "Acero", "steel"),
+        F(CS + ("column_end",), "Columna en el nudo", "choice",
+          (("continuous", "Continua arriba y abajo"),
+           ("top", "Termina en el nudo (extremo superior)")),
+          tip="En el extremo se reducen las resistencias del alma (§J10) y la flexión del "
+              "ala; el modelo CalculiX corta la columna en su tope"),
+        F(CS + ("column_end_distance",), "Tope de la columna sobre el borde superior de la placa",
+          tip="0: la columna termina al ras de la placa"),
     ],
     "Placa de extremo": [
         F(EP + ("layout",), "Disposición", "choice",
@@ -120,8 +132,6 @@ PAGES: dict[str, list[TBField]] = {
           tip="Vacío: penetración completa"),
         F(CS + ("two_sided",), "Vigas a ambos lados de la columna", "bool",
           tip="Revisa el pandeo del alma por compresión (§J10.5)"),
-        F(CS + ("column_near_end",), "Cerca del extremo de la columna", "bool",
-          tip="Fuerza del ala a menos de d de la columna de su extremo (§J10)"),
         F(CS + ("panel_zone",), "Revisar la zona de panel", "bool",
           tip="Con el cortante de piso Vc y la carga axial Pc de cada caso de carga"),
         F(CS + ("panel_zone_inelastic",), "Deformación de la zona de panel considerada",
@@ -175,6 +185,7 @@ class EPForm(TBForm):
             EP + ("pretension",): not _get(data, EP + ("snug_tight",)),
             EP + ("weld_reinforcement",): cjp,
             CS + ("panel_zone_inelastic",): bool(_get(data, CS + ("panel_zone",))),
+            CS + ("column_end_distance",): _get(data, CS + ("column_end",)) == "top",
         }
         seismic = bool(data.get("seismic"))
         bseep = layout in ("extended_4_stiffened", "extended_8_stiffened")
@@ -245,6 +256,9 @@ class EndPlateEditor(ThroughBoltEditor):
     def __init__(self, state) -> None:
         super().__init__(state)
         self.seismic: list = []
+        self.detailing: list = []
+        self.curve = None
+        """Moment-rotation curve (end_plate_fem.MomentRotation) of the last solution."""
 
     @staticmethod
     def load(data: dict[str, Any]) -> dict[str, Any]:
@@ -256,20 +270,33 @@ class EndPlateEditor(ThroughBoltEditor):
     def combination_list(self) -> list:
         return epp.combinations(self.data, self.state.units)
 
+    def curve_panel_zone(self) -> bool:
+        """Whether the moment-rotation curve includes the panel zone."""
+        return not self.data.get("curve_connection_only")
+
+    def span(self) -> float:
+        """Beam span between column faces [mm]."""
+        return epp._Reader(self.state.units).q(self.data.get("span"), Kind.LENGTH)
+
+    def set_curve(self, curve) -> None:
+        self.curve = curve
+        self.results_changed.emit()
+
     def run(self) -> list:
+        self.curve = None
         res = epp.run(self.data, self.state.units)
-        self.seismic = res.seismic
+        self.seismic, self.detailing = res.seismic, res.detailing
         out = list(res.combos)
+        if res.detailing:
+            out.insert(0, epp.ComboResult(epp.Combination(epp.DETAIL_COMBO), res.detailing))
         if res.seismic:
             out.append(epp.ComboResult(epp.Combination(epp.SEISMIC_COMBO), res.seismic))
         return out
 
     def end_plate_results(self) -> epp.EndPlateResults:
-        combos = [r for r in self.results if r.combo.name != epp.SEISMIC_COMBO]
-        return epp.EndPlateResults(combos, self.seismic)
-
-    def fem_sides(self) -> list:
-        return []
+        combos = [r for r in self.results
+                  if r.combo.name not in (epp.SEISMIC_COMBO, epp.DETAIL_COMBO)]
+        return epp.EndPlateResults(combos, self.seismic, self.curve, self.detailing)
 
     def _report_args(self) -> tuple:
         return (self.data, self.end_plate_results(), self.state.units,
@@ -280,12 +307,13 @@ class EndPlateEditor(ThroughBoltEditor):
         folder = help_figures if isinstance(help_figures, str) else (
             self.help_dir() if help_figures else "")
         return epp.report_html(*self._report_args(), figures=folder, figure_base=figure_base,
-                               picture=picture)
+                               picture=picture, fem_figures=fem_figures)
 
     def report_docx(self, path, figure_dir, fem_figures: dict | None = None,
                     picture: bool = True):
         return epp.report_docx(path, figure_dir, *self._report_args(),
-                               figures=self.help_dir(), picture=picture)
+                               figures=self.help_dir(), picture=picture,
+                               fem_figures=fem_figures)
 
     def summary(self) -> str:
         return epp.summary(self.data)
@@ -293,3 +321,40 @@ class EndPlateEditor(ThroughBoltEditor):
     @staticmethod
     def new(name: str) -> dict[str, Any]:
         return copy.deepcopy(epp.new_connection(name))
+
+
+class EndPlateFemWorker(FemWorker):
+    """The CalculiX runs of an end-plate connection: the ticked combinations and then,
+    always, the moment-rotation curve."""
+
+    curve_done = Signal(object)
+    curve_failed = Signal(str)
+
+    def __init__(self, conn, combos: list, out, edition, *, span: float, all_combos: list,
+                 panel_zone: bool = True, **kwargs) -> None:
+        from openfemconex import end_plate_fem as epf
+
+        super().__init__(conn, combos, out, edition, solver=epf.solve_combination, **kwargs)
+        self.span, self.all_combos, self.panel_zone = span, all_combos, panel_zone
+
+    def run(self) -> None:
+        from openfemconex import end_plate_fem as epf
+        from openfemconex.runner import CcxCancelled
+
+        super().run()
+        if self.cancel.is_set():
+            return
+        try:
+            curve = epf.moment_rotation(
+                self.conn, self.span, self.all_combos, self.out, ccx=self.ccx,
+                threads=self.threads, cancel=self.cancel, fast=self.fast,
+                settings=self.settings, panel_zone=self.panel_zone,
+                started=lambda name, sta: self.started_combo.emit(name, str(sta)),
+                progress=lambda text: self.stage.emit(f"{epf.CURVE}: {text}"))
+        except CcxCancelled:
+            self.cancelled.emit()
+            return
+        except Exception as exc:
+            self.curve_failed.emit(f"{type(exc).__name__}: {exc}")
+            return
+        self.curve_done.emit(curve)

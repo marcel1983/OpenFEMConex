@@ -365,6 +365,35 @@ def _plate(conn: ThroughBoltConnection, face: str) -> _Plate:
     return _Plate(bp.thickness, bp.Fy, bp.width, -bp.height / 2, bp.height / 2, None)
 
 
+def bolt_detailing(conn: ThroughBoltConnection) -> list[CheckResult]:
+    """Layout of the through-bolts: spacing (AISC §J3.3), edge distances (§J3.4) in the
+    end plate and in the back plate (or the end plate of the opposite beam), and the
+    clearance of the rows to the beam flanges."""
+    from openfemconex.detailing import bolt_layout, flange_clearance
+
+    beam, ep = conn.beam, conn.end_plate
+    top = bolt_rows(beam, ep)
+    rows = top + [-z for z in top]
+    g = ep.gage
+    points = [(z, y) for z in rows for y in (-g / 2, g / 2)]
+
+    def edge(face: str) -> float:
+        p = _plate(conn, face)
+        return min(p.hi - max(rows), min(rows) - p.lo, (p.width - g) / 2)
+
+    far = ("back_plate", "la placa posterior") if conn.opposite is None else \
+        ("plate", "la placa de la viga opuesta")
+    edges = [("plate", "la placa de extremo", edge(NEAR)), (*far, edge(FAR))]
+    if conn.opposite is not None:  # both are end plates: one check, the tighter one
+        edges = [("plate", "las placas de extremo", min(edges[0][2], edges[1][2]))]
+    out = bolt_layout(points, ep.bolt.diameter, edges)
+    beams = [beam] + ([conn.opposite.beam] if conn.opposite is not None else [])
+    gaps = [abs(z) - b.d / 2 if abs(z) > b.d / 2 else b.d / 2 - b.tf - abs(z)
+            for b in beams for z in rows]
+    out.append(flange_clearance(min(gaps), ep.bolt.diameter))
+    return out
+
+
 def _area(conn: ThroughBoltConnection, face: str, group: str, flange: bool) -> BearingArea:
     """Bearing area of a plate at the top or bottom group, around the compression
     flange (``flange``) or around the washers of the bolt rows."""

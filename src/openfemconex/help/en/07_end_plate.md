@@ -4,8 +4,10 @@ A steel beam welded to an **end plate** that is bolted to the **flange of a
 steel column** (strong axis). The connection carries the moment, shear and axial
 force of the beam. The analytic checks are those of the OpenConex engine
 (`openconex.connections.moment`), which OpenFEMConex calls with the project data
-(`openfemconex.end_plate_project`). The CalculiX model and the moment-rotation
-curve are added on top of these results.
+(`openfemconex.end_plate_project`). On top of these results, a CalculiX model of
+the plate, the bolts and the column flange gives the actual bolt forces, the
+plastic strains and the moment-rotation curve with the FR, PR or simple
+classification.
 
 Standards: AISC 360-22; plate strength and bolt forces after AISC Design Guide
 16 and Design Guide 4 (8ES); seismic design after AISC 358-22 Chapter 6 with
@@ -77,6 +79,26 @@ plate as Design Guide 16 does and checks:
 With continuity plates, the web checks do not apply and the flange bending uses
 the stiffened mechanism.
 
+### Column at its end
+
+In Geometry › Column, **Column at the joint** says whether the column runs above and below or **ends
+at the joint**, with the distance from its top to the top edge of the plate (0
+when it ends flush). With the column at its end:
+
+- When the force of the top beam flange is within d (column depth) of the top,
+  web local yielding takes half of the k term (§J10.2, C_t = 0.5 in Design
+  Guide 4).
+- Within d/2, web crippling (§J10.3) and web compression buckling (§J10.5) are
+  reduced too.
+- When the top bolt row is closer to the top than the distance s of the flange
+  yield line (s = ½√(b_fc·g)), that line cannot form: the free edge at the top
+  takes its place. The program adds the check **column flange bending at its
+  end**, with Y_c without the term b_fc/2·h/s of that line and with the diagonal
+  lines up to the top, 2/g·h·(e − s). This is the program's own extension: the
+  Design Guide 4 tables assume a continuous column.
+- The CalculiX model cuts the column at its top (free edge) and holds it only at
+  the bottom.
+
 ## Seismic design
 
 The 4E (BUEEP), 4ES and 8ES (BSEEP) plates are prequalified for special (SMF)
@@ -89,12 +111,90 @@ panel zone and continuity plates. This block does not depend on the combinations
 of the beam between column faces and, for the column-beam ratio, the column
 axial force.
 
+## CalculiX model
+
+Resolver also builds a finite element model of each combination ticked in Loads
+(`openfemconex.end_plate_fem`):
+
+- **Beam**: a stub two depths long, elastic, that brings the forces to the
+  plate. The beam strength belongs to the frame design (and to AISC 358 when
+  seismic): an end plate is often designed for more than the plastic moment of
+  the beam.
+- **End plate and stiffeners**: elastic-plastic steel solids, welded to the beam
+  (shared nodes).
+- **Column**: the whole section, of elastic-plastic steel, over the height of the
+  plate plus one column depth above and below: near flange, web and far flange,
+  with the **continuity plates** (at the beam flanges, on both sides of the web,
+  of the given width or up to the flange edge, over the full depth) and the web
+  **doubler plate** if any (between the continuity plates, or 6 in beyond the
+  beam flanges without them). All the parts share nodes, as welded. The column is
+  fixed at both ends; a column that ends at the joint is cut at its top, which is
+  free, and held only at the bottom. The plate bears on the flange through frictionless contact
+  without tension.
+- **Bolts**: tension-only axial springs E·A/L over the grip (plate plus flange),
+  between the washer and the nut on the inner face of the flange; they take the shear
+  in bearing. For the checks they are snug tight, without pretension, as in the
+  strength models of the Design Guides: their force already includes prying.
+
+The model checks the most loaded bolt in tension and shear (§J3.6 and §J3.7),
+the plastic strain of the plate, of the column flanges and web, of the
+stiffeners, of the continuity plates and of the doubler plate (5 % limit) and
+the fillet welds (those of the flanges with the force spread over the flange
+width). A complete joint penetration weld is as strong as the beam and is not
+checked with the model. The column web, panel zone and continuity plates are
+also checked analytically: the column segment of the model is short and fixed,
+so the panel zone shear of the model is not exactly that of the frame.
+
+## Moment-rotation curve
+
+Resolver always also computes the moment-rotation curve of the connection: one
+more model, with a moment alone rising in 5 % steps up to 1.5 times the largest
+of the combinations, and the bolts **pretensioned** (the AISC 360 Table J3.1
+pretension, or the snug-tight fraction, as a pair of forces in a first step).
+The rotation is that of the beam end, without its elastic deformation, relative
+to the column. There are two ways to measure it, and the option **Beam › M-θ
+curve of the connection only** picks the one that classifies:
+
+- **With the panel zone** (default): relative to the column section at the beam
+  axis. It includes the plate, the bolts, the local bending of the flange and the
+  shear distortion of the panel zone.
+- **Connection only**: relative to the column flange over the web, between the
+  beam flanges. It leaves the panel zone out, for when the frame analysis already
+  models it.
+
+Both leave out the bending of the short column segment of the model. The report
+draws both curves and gives K_s·L/EI of the other one for comparison.
+
+The curve classifies the connection after the AISC 360-22 §B3.4 Commentary: the
+secant stiffness K_s = M_s/θ_s at the service moment M_s (the largest of the ASD
+combinations or, with LRFD only, the largest divided by 1.5) is compared with the
+beam stiffness EI/L:
+
+| K_s·L/EI | Connection |
+|---|---|
+| ≥ 20 | Fully restrained (FR) |
+| between 2 and 20 | Partially restrained (PR) |
+| ≤ 2 | Simple |
+
+The report includes the curve, the initial and secant stiffness, the
+classification, the largest moment reached and the moment at 0.02 rad. In the
+interface, Analysis › M-θ curve shows it.
+
+## Bolt layout
+
+The **Bolt layout** block always checks the bolt spacing (2⅔ d, §J3.3), the
+edge distances in the plate and in the column flange (Table J3.4, §J3.4) and the
+clearance of the rows to the beam flanges (d_b + ½ in). It does not depend on the
+loads; see Checks › Bolt and anchor layout.
+
 ## Loads and report
 
 Load cases give, at the column face: V, M and P of the beam (P positive in
 compression) and, when the panel zone is checked, Vc and Pc of the column.
 Combinations are generated with ASCE 7 in LRFD or ASD, or typed by hand.
 
-The report follows the common order: data and loads, the checks of each
-combination with their trace, the seismic block, and at the end the summary,
+The report follows the common order: data and loads and, for each
+combination, first the CalculiX model (result tables, the force in each bolt and
+plots) and then the analytic checks with their trace (the moment-rotation curve
+comes before the combinations); the seismic block, and at the end the summary,
 recommendations, installation requirements and scope.
