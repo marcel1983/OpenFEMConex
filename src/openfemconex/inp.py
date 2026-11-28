@@ -32,7 +32,8 @@ import numpy as np
 from openfemconex.mesh import FACE_BOTTOM, FACE_TOP, Mesh
 from openfemconex.model import BasePlateModel, Loads
 
-__all__ = ["AnchorStiffness", "InpNumbering", "anchor_stiffness", "write_inp"]
+__all__ = ["AnchorStiffness", "InpNumbering", "anchor_stiffness", "rod_force",
+           "write_inp"]
 
 
 @dataclass(frozen=True)
@@ -54,6 +55,14 @@ def anchor_stiffness(model: BasePlateModel) -> AnchorStiffness:
     k_lat = 12 * a.E * a.inertia / lb**3
     return AnchorStiffness(axial=k, compression=k if a.leveling_nuts else 1e-3 * k,
                            lateral=k_lat, length=L)
+
+
+def rod_force(model: BasePlateModel, ks: AnchorStiffness, elongation: float) -> float:
+    """Axial force of a rod with free nuts from its elongation: the spring law plus,
+    for a pretensioned bolt, the pretension applied as a pair of forces."""
+    T0 = model.flange.pretension if model.flange is not None else 0.0
+    d = elongation
+    return T0 + (ks.axial * d if d > 0 else ks.compression * d)
 
 
 @dataclass(frozen=True)
@@ -107,7 +116,11 @@ def _material(f: TextIO, name: str, E: float, nu: float,
 
 def write_inp(path: str | Path, model: BasePlateModel, mesh: Mesh, loads: Loads,
               *, increments: int = 200, initial_increment: float = 0.05,
-              knee: bool = False, min_increment: float = 1e-6) -> InpNumbering:
+              knee: bool = False, min_increment: float = 1e-6, max_increment: float = 0.2,
+              history: bool = False) -> InpNumbering:
+    """Write the CalculiX input deck. With ``history`` the load nodes and the rods are
+    printed to the .dat file at every increment (a load-deformation curve); otherwise
+    only at the end of each step."""
     path = Path(path)
     nn = len(mesh.nodes)
     na = len(model.anchors)
@@ -202,7 +215,7 @@ def write_inp(path: str | Path, model: BasePlateModel, mesh: Mesh, loads: Loads,
             # on one translation would add a spurious couple to the model. With a far
             # plate the node is its nut, on the same line along z.
             z = (-c.H - far.thickness if far is not None else -c.H - opp.tp if opp is not None
-                 else model.tp)
+                 else -c.H if model.flange is not None else model.tp)
             f.write(f"{nid}, {a.x:.6f}, {a.y:.6f}, {z:.6f}\n")
 
         # ---- solid elements ----
@@ -216,6 +229,11 @@ def write_inp(path: str | Path, model: BasePlateModel, mesh: Mesh, loads: Loads,
         _nset(f, "CONCBOT", mesh.concrete_bottom_nodes)
         if model.two_faces:
             _nset(f, "CONCENDS", mesh.concrete_end_nodes)
+        if model.flange is not None:
+            _nset(f, "FLANGEHELD", mesh.flange_held_nodes)
+            if mesh.joint_nodes:
+                _nset(f, "JOINT", sorted({int(n) for v in mesh.joint_nodes.values()
+                                          for n in v}))
         if opp is not None:
             _nset(f, "COLTOP2", mesh.opposite.column_top_nodes)
         _nset(f, "FOOTPRINT", mesh.footprint_nodes)
@@ -225,7 +243,11 @@ def write_inp(path: str | Path, model: BasePlateModel, mesh: Mesh, loads: Loads,
         cs, ps = model.column_steel, model.plate_steel
         _material(f, "COLSTEEL", cs.E, cs.nu, cs.plastic_curve())
         _material(f, "PLATESTEEL", ps.E, ps.nu, ps.plastic_curve())
-        _material(f, "CONCRETE", c.E, c.nu)
+        if model.flange is not None:
+            fs = model.flange.steel
+            _material(f, "CONCRETE", fs.E, fs.nu, fs.plastic_curve())
+        else:
+            _material(f, "CONCRETE", c.E, c.nu)
         f.write("*SOLID SECTION, ELSET=COLUMN, MATERIAL=COLSTEEL\n")
         f.write("*SOLID SECTION, ELSET=PLATE, MATERIAL=PLATESTEEL\n")
         f.write("*SOLID SECTION, ELSET=CONCRETE, MATERIAL=CONCRETE\n")
@@ -293,8 +315,9 @@ def write_inp(path: str | Path, model: BasePlateModel, mesh: Mesh, loads: Loads,
         tied = list(zip(anchor_ref, mesh.washer_nodes, mesh.washer_weights)) + [
             (base, wn - down, ww)
             for base, wn, ww in zip(anchor_base, mesh.washer_nodes, mesh.washer_weights)]
-        if model.two_faces:
-            # the nut on the far plate: its node follows the plate face under it
+        if model.free_nuts:
+            # the nut on the far plate (or on the column flange): its node follows the
+            # face under it
             tied += list(zip(anchor_ground, mesh.far_washer_nodes, mesh.far_washer_weights))
         for ref, wn, ww in tied:
             for dof in (1, 2, 3):
@@ -372,7 +395,9 @@ def write_inp(path: str | Path, model: BasePlateModel, mesh: Mesh, loads: Loads,
             f.write(f"*RIGID BODY, NSET=COLTOP2, REF NODE={load_ref2}, ROT NODE={load_rot2}\n")
 
         # ---- boundary conditions ----
-        if not model.two_faces:
+        if model.flange is not None:
+            f.write("*BOUNDARY\nFLANGEHELD, 1, 3\n")
+        elif not model.two_faces:
             f.write("*BOUNDARY\nCONCBOT, 1, 3\nANCHORGND, 1, 3\n")
         else:
             f.write("*BOUNDARY\nCONCENDS, 1, 3\n")
@@ -396,11 +421,23 @@ def write_inp(path: str | Path, model: BasePlateModel, mesh: Mesh, loads: Loads,
                      (load_rot2, 1, -(loads2.Mx + loads2.Vy * h2)),
                      (load_rot2, 2, -(loads2.My - loads2.Vx * h2))]
         rest = [r for r in rest if r[2]]
-        steps = ([axial, rest] if (loads.P > 0 or (loads2 is not None and loads2.P > 0))
-                 and rest else [axial + rest])
+        T0 = model.flange.pretension if model.flange is not None else 0.0
+        if T0 > 0:
+            # Bolt pretension: a pair of forces T0 on the plate under each washer and on
+            # the flange under each nut, in a first step; the tension-only spring adds
+            # its force when the joint opens (T0 + kt·δ, the force of a pretensioned
+            # bolt once the plies separate). Forces on the mesh nodes, with the washer
+            # weights: a dependent node of an *EQUATION takes no load.
+            for wn, ww, fwn, fww in zip(mesh.washer_nodes, mesh.washer_weights,
+                                        mesh.far_washer_nodes, mesh.far_washer_weights):
+                axial += [(int(n), 3, -T0 * float(w)) for n, w in zip(wn, ww)]
+                axial += [(int(n), 3, T0 * float(w)) for n, w in zip(fwn, fww)]
+        steps = ([axial, rest] if (loads.P > 0 or (loads2 is not None and loads2.P > 0)
+                                   or T0 > 0) and rest else [axial + rest])
         for k, cloads in enumerate(steps):
             last = k == len(steps) - 1
-            first, largest = (initial_increment, 0.2) if last else (1.0, 1.0)
+            first, largest = ((min(initial_increment, max_increment), max_increment) if last
+                              else (1.0, 1.0))
             f.write(f"*STEP, INC={increments}\n*STATIC\n{first:.4e}, 1., {min_increment:.1e}, "
                     f"{largest:.4e}\n")
             f.write("*CLOAD\n")
@@ -414,12 +451,17 @@ def write_inp(path: str | Path, model: BasePlateModel, mesh: Mesh, loads: Loads,
                 prints.append(("LUGNODES", "U"))
             if model.two_faces:
                 prints += [("ANCHORGND", "U"), ("CONCENDS", "RF")]
+            elif model.flange is not None:
+                prints += [("ANCHORGND", "U"), ("FLANGEHELD", "RF")]
+                if mesh.joint_nodes:
+                    prints.append(("JOINT", "U"))
             if opp is not None:
                 prints.append(("LOADNODES2", "U"))
             for nset, key in prints:
                 # every increment: if the step stops early the last converged state is
                 # still in the .dat file
-                f.write(f"*NODE PRINT, NSET={nset}\n{key}\n")
+                every = ", FREQUENCY=1" if history else ""
+                f.write(f"*NODE PRINT, NSET={nset}{every}\n{key}\n")
             f.write("*END STEP\n")
 
     return InpNumbering(load_ref, load_rot, anchor_ref, anchor_ground, spring_axial,

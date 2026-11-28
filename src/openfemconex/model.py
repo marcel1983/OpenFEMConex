@@ -330,6 +330,39 @@ class FarPlate:
 
 
 @dataclass(frozen=True)
+class ColumnFlange:
+    """The block is the near flange of a steel I column (moment end plate).
+
+    The model then has the whole column over the length of the block (``concrete.N``):
+    the near flange (the block, of thickness ``concrete.H`` = t_f and width
+    ``concrete.B`` = b_f, in contact with the plate), the web, the far flange down to
+    z = -``d``, the continuity plates and the doubler plate, all of elastic-plastic
+    ``steel``. The rods are bolts whose nuts bear on the inner face of the near
+    flange (z = -t_f), and the column is held at both ends (x = ±N/2), or only at the
+    bottom one when it ends at the joint (``top``).
+    """
+
+    steel: Steel
+    d: float
+    """Column depth [mm]."""
+    tw: float
+    """Thickness of the column web [mm]."""
+    stiffeners: tuple[tuple[float, float, float], ...] = ()
+    """(x of its centre, thickness, width from the web face) of each pair of
+    continuity plates, one on each side of the web [mm]."""
+    doubler: tuple[float, float, float] | None = None
+    """(thickness, x from, x to) of a doubler plate on one face of the web (+y) [mm]."""
+    top: float | None = None
+    """x of the top of a column that ends at the joint (free end, at most ``concrete.N``/2)
+    [mm]; None: the column runs to x = N/2 and is held there too."""
+    joint: tuple[float, float] | None = None
+    """x of the two beam flanges [mm]: the mesh marks the column nodes that measure the
+    rotation of the panel zone and of the column section there."""
+    pretension: float = 0.0
+    """Bolt pretension [N], applied as a pair of forces in a first step."""
+
+
+@dataclass(frozen=True)
 class BasePlateModel:
     section: Section
     column_steel: Steel
@@ -371,11 +404,18 @@ class BasePlateModel:
     """Second column (beam) with its plate on the far face, on the same rods: its plate
     and column are the mirror image below the block (through-bolt connection with an
     opposite beam). Its anchors and concrete are those of this model."""
+    flange: ColumnFlange | None = None
+    """The block is a steel column flange (moment end plate): see ColumnFlange."""
 
     @property
     def two_faces(self) -> bool:
         """The rods cross the block to a plate on its far face (block held at its ends)."""
         return self.far is not None or self.opposite is not None
+
+    @property
+    def free_nuts(self) -> bool:
+        """The rod ends are nuts on a deformable part (not fixed to the ground)."""
+        return self.two_faces or self.flange is not None
 
     @property
     def Lc(self) -> float:
@@ -421,3 +461,5 @@ class BasePlateModel:
                     for a, b in zip(o.anchors, self.anchors, strict=True)):
                 raise ValueError("the opposite plate must have the same anchors")
             replace(o, concrete=self.concrete).validate()
+        if self.flange is not None and self.two_faces:
+            raise ValueError("a column flange has no far plate")

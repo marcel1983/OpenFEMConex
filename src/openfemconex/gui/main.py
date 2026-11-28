@@ -42,7 +42,11 @@ from PySide6.QtWidgets import (
 
 from openfemconex import __version__
 from openfemconex.checks import EDITIONS
+from openfemconex.detailing import DETAIL_COMBO
 from openfemconex.gui.connection_picker import ConnectionPicker, type_icon, type_title
+from openfemconex.gui.end_plate_panel import EndPlateEditor
+from openfemconex.gui.end_plate_window import MODE as EP_MODE
+from openfemconex.gui.end_plate_window import EndPlateWindow
 from openfemconex.gui.help import HelpDialog, about, topics
 from openfemconex.gui.icons import app_icon, icon
 from openfemconex.gui.library import ColumnPanel, MaterialsDialog, SectionsDialog
@@ -62,6 +66,12 @@ from openfemconex.gui.panels import (
 from openfemconex.gui.progress import SolveProgress
 from openfemconex.gui.ribbon import STYLE as RIBBON_STYLE
 from openfemconex.gui.ribbon import Ribbon
+from openfemconex.gui.stages import (
+    StageActions,
+    add_analysis_tab,
+    add_loads_tab,
+    add_report_tab,
+)
 from openfemconex.gui.state import ProjectState
 from openfemconex.gui.theme import apply_theme, settings
 from openfemconex.gui.through_bolt_panel import ThroughBoltEditor
@@ -93,14 +103,16 @@ def plain_math(latex: str) -> str:
     return re.sub(r"\s+", " ", text).strip()
 
 
-class MainWindow(QMainWindow):
+class MainWindow(EndPlateWindow, QMainWindow):
     def __init__(self) -> None:
         super().__init__()
         self.dark = settings().value("dark", False, type=bool)
         self.state = ProjectState()
         self.tb = ThroughBoltEditor(self.state)
+        self.ep = EndPlateEditor(self.state)
         self.mode = "base_plate"
-        """Type of the connection being edited: ``base_plate`` or ``through_bolt``."""
+        """Type of the connection being edited: ``base_plate``, ``through_bolt`` or
+        ``moment_end_plate``."""
         self.worker: SolveWorker | None = None
         self._view = "model"
         self._edges = False
@@ -115,12 +127,14 @@ class MainWindow(QMainWindow):
         self.central.addWidget(self.viewer)
         self.central.addWidget(self.loads)
         self.central.addWidget(self.tb.combinations)
+        self.central.addWidget(self.ep.combinations)
         self.setCentralWidget(self.central)
 
         self._build_status()  # first: the other parts may report through it
         self._build_docks()
         self._build_ribbon()
         self._build_tb_ribbon()
+        self._build_ep_ribbon()
 
         self._refresh_timer = QTimer(self)
         self._refresh_timer.setSingleShot(True)
@@ -138,6 +152,8 @@ class MainWindow(QMainWindow):
         self.state.connections_changed.connect(self._fill_tree)
         self.tb.changed.connect(self._show_tb_view)
         self.tb.results_changed.connect(self._on_tb_results)
+        self.ep.changed.connect(self._show_ep_view)
+        self.ep.results_changed.connect(self._on_ep_results)
         self._on_loaded()
         self._on_changed()
         self._on_results()
@@ -145,6 +161,7 @@ class MainWindow(QMainWindow):
         self.viewer.set_dark(self.dark)
         self.ribbon.setStyleSheet(RIBBON_STYLE)
         self.tb_ribbon.setStyleSheet(RIBBON_STYLE)
+        self.ep_ribbon.setStyleSheet(RIBBON_STYLE)
 
     # ------------------------------------------------------------------ construction
     def _build_docks(self) -> None:
@@ -239,6 +256,13 @@ class MainWindow(QMainWindow):
         self.pages["Refuerzo del pedestal"] = scroll
         self.properties.addWidget(scroll)
         self.analysis_panel = AnalysisPanel(self.state)
+        self.analysis_panel.solve_requested.connect(
+            lambda: {"through_bolt": self.solve_tb, EP_MODE: self.solve_ep}.get(
+                self.mode, self.solve)())
+        self.analysis_panel.stop_requested.connect(
+            lambda: {"through_bolt": self.stop_tb, EP_MODE: lambda: None}.get(
+                self.mode, self.stop)())
+        self.analysis_panel.progress_requested.connect(lambda: self.show_progress())
         self.properties.addWidget(self.analysis_panel)
         self.detail = QTextBrowser()
         self.detail.setOpenExternalLinks(True)
@@ -276,6 +300,7 @@ class MainWindow(QMainWindow):
         self.anchor_forces.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.bottom.addTab(self.anchor_forces, tr("Fuerzas en anclajes"))
         self.bottom.addTab(self.tb.checks, tr("Verificaciones"))
+        self._add_ep_widgets()
         bottom = QDockWidget(tr("Resultados"), self)
         bottom.setObjectName("dockBottom")
         bottom.setWidget(self.bottom)
@@ -340,26 +365,21 @@ class MainWindow(QMainWindow):
         g.add_button("Modelo", icon("view"), lambda: self.show_model(False))
         g.add_button("Malla", icon("mesh"), lambda: self.show_model(True))
 
-        tab = self.ribbon.add_tab("Cargas")
-        g = tab("Cargas")
-        g.add_button("Casos", icon("load"), lambda: self.loads.cases.setFocus())
-        g.add_button("Combinaciones", icon("combo"), lambda: self.loads.combos.setFocus())
-        g.add_button("Editar combinaciones", icon("table"), self.loads.open_editor,
-                     "Combinaciones propias con sus factores, o copia editable de las de "
-                     "ASCE 7")
-
-        tab = self.ribbon.add_tab("Análisis")
-        g = tab("Malla")
-        g.add_button("Ajustes", icon("table"), self.show_analysis_settings)
-        g.add_button("Generar malla", icon("mesh"), lambda: self.show_model(True))
-        g = tab("CalculiX")
-        self.solve_button = g.add_button("Resolver", icon("play"), self.solve,
-                                         "Resuelve las combinaciones marcadas en Cargas")
-        self.stop_button = g.add_button("Detener", icon("stop"), self.stop)
-        self.stop_button.setEnabled(False)
-        g.add_button("Avance", icon("table"), self.show_progress,
-                     "Muestra el avance detallado de CalculiX")
-        g = tab("Resultados")
+        actions = StageActions(
+            cases=lambda: self.loads.cases.setFocus(),
+            combinations=lambda: self.loads.combos.setFocus(),
+            edit_combinations=self.loads.open_editor,
+            settings=self.show_analysis_settings, mesh=lambda: self.show_model(True),
+            solve=self.solve, stop=self.stop, progress=self.show_progress,
+            generate=self.generate_report, open_report=self.open_report,
+            pdf=self.export_pdf, docx=self.export_docx,
+            ficha=lambda: self.show_section("Ficha"),
+            solve_tip="Resuelve con CalculiX las combinaciones marcadas en Cargas y calcula "
+                      "las verificaciones con sus demandas y el camino analítico de la guía")
+        add_loads_tab(self.ribbon, actions)
+        buttons = add_analysis_tab(self.ribbon, actions)
+        self.solve_button, self.stop_button = buttons.solve, buttons.stop
+        g = buttons.results
         self.combo_box = QComboBox()
         self.combo_box.setMinimumWidth(130)
         self.combo_box.textActivated.connect(self.show_results)
@@ -381,17 +401,7 @@ class MainWindow(QMainWindow):
         g.add_button("Resumen", icon("check"), self.show_checks)
         g.add_button("Ver en 3D", icon("results"), lambda: self.show_results())
 
-        tab = self.ribbon.add_tab("Reporte")
-        g = tab("Memoria de cálculo")
-        g.add_button("Generar", icon("report"), self.generate_report)
-        g.add_button("Abrir", icon("browser"), self.open_report,
-                     "Abre el reporte completo en el navegador")
-        g.add_button("Exportar PDF", icon("pdf"), self.export_pdf)
-        g.add_button("Exportar Word", icon("report"), self.export_docx,
-                     "Memoria editable en Word (.docx)")
-        g = tab("Identificación")
-        g.add_button("Ficha", icon("info"), lambda: self.show_section("Ficha"),
-                     "Proyecto, conexión, ingeniero y revisión que encabezan el reporte")
+        add_report_tab(self.ribbon, actions)
         tab = self.ribbon.add_tab("Ayuda")
         g = tab("Ayuda")
         g.add_button("Manual", icon("help"), self.show_help,
@@ -439,34 +449,28 @@ class MainWindow(QMainWindow):
         g = tab("Vista")
         g.add_button("Modelo", icon("view"), self._show_tb_view)
 
-        tab = self.tb_ribbon.add_tab("Cargas")
-        g = tab("Cargas")
-        g.add_button("Casos", icon("load"), lambda: (
-            self.central.setCurrentWidget(self.tb.combinations),
-            self.tb.combinations.cases.setFocus()))
-        g.add_button("Combinaciones", icon("combo"), lambda: (
-            self.central.setCurrentWidget(self.tb.combinations),
-            self.tb.combinations.combos.setFocus()))
-        g.add_button("Editar combinaciones", icon("table"),
-                     lambda: self.tb.combinations.open_editor(),
-                     "Combinaciones propias con sus factores, o copia editable de las de "
-                     "ASCE 7")
-
-        tab = self.tb_ribbon.add_tab("Análisis")
-        g = tab("Malla")
-        g.add_button("Ajustes", icon("table"), self.show_analysis_settings,
-                     "Tamaño de malla, malla rápida, capas, hilos de CalculiX y límite de "
-                     "deformación plástica (los mismos de la placa base)")
-        g = tab("CalculiX")
-        self.tb_solve_button = g.add_button(
-            "Resolver", icon("play"), self.solve_tb,
-            "Calcula las verificaciones analíticas y resuelve con CalculiX las combinaciones "
-            "marcadas en Cargas: placas sobre el concreto, pernos sin adherencia y soldaduras")
-        self.tb_stop_button = g.add_button("Detener", icon("stop"), self.stop_tb)
-        self.tb_stop_button.setEnabled(False)
-        g.add_button("Avance", icon("table"), self.show_progress,
-                     "Muestra el avance detallado de CalculiX")
-        g = tab("Resultados")
+        actions = StageActions(
+            cases=lambda: (self.central.setCurrentWidget(self.tb.combinations),
+                           self.tb.combinations.cases.setFocus()),
+            combinations=lambda: (self.central.setCurrentWidget(self.tb.combinations),
+                                  self.tb.combinations.combos.setFocus()),
+            edit_combinations=lambda: self.tb.combinations.open_editor(),
+            settings=self.show_analysis_settings,
+            solve=self.solve_tb, stop=self.stop_tb, progress=self.show_progress,
+            generate=self.generate_tb_report, open_report=self.open_tb_report,
+            pdf=self.export_tb_pdf, docx=self.export_tb_docx,
+            ficha=lambda: self.show_tb_page("Identificación"),
+            settings_tip="Tamaño de malla, malla rápida, capas, hilos de CalculiX y límite de "
+                         "deformación plástica (los mismos de la placa base)",
+            solve_tip="Calcula las verificaciones analíticas y resuelve con CalculiX las "
+                      "combinaciones marcadas en Cargas: placas sobre el concreto, pernos sin "
+                      "adherencia y soldaduras",
+            ficha_tip="Nombre de la conexión; el proyecto, cliente e ingeniero son los del "
+                      "proyecto")
+        add_loads_tab(self.tb_ribbon, actions)
+        buttons = add_analysis_tab(self.tb_ribbon, actions)
+        self.tb_solve_button, self.tb_stop_button = buttons.solve, buttons.stop
+        g = buttons.results
         self.tb_fem_box = QComboBox()
         self.tb_fem_box.setMinimumWidth(170)
         self.tb_fem_box.textActivated.connect(self.show_tb_fem)
@@ -484,18 +488,7 @@ class MainWindow(QMainWindow):
         g = tab("Verificaciones")
         g.add_button("Resumen", icon("check"), self.show_tb_checks)
 
-        tab = self.tb_ribbon.add_tab("Reporte")
-        g = tab("Memoria de cálculo")
-        g.add_button("Generar", icon("report"), self.generate_tb_report)
-        g.add_button("Abrir", icon("browser"), self.open_tb_report,
-                     "Abre el reporte completo en el navegador")
-        g.add_button("Exportar PDF", icon("pdf"), self.export_tb_pdf)
-        g.add_button("Exportar Word", icon("report"), self.export_tb_docx,
-                     "Reporte editable en Word (.docx), con los mismos gráficos")
-        g = tab("Identificación")
-        g.add_button("Ficha", icon("info"), lambda: self.show_tb_page("Identificación"),
-                     "Nombre de la conexión; el proyecto, cliente e ingeniero son los del "
-                     "proyecto")
+        add_report_tab(self.tb_ribbon, actions)
         tab = self.tb_ribbon.add_tab("Ayuda")
         g = tab("Ayuda")
         g.add_button("Pernos pasantes", icon("help"), lambda: self.show_help(self._tb_topic()),
@@ -505,19 +498,37 @@ class MainWindow(QMainWindow):
         g.add_button("Acerca de", icon("info"), lambda: about(self))
         self.tb_ribbon.tab_changed.connect(self._tb_ribbon_tab)
 
+    def _sync_panel(self) -> None:
+        """The green button of the Análisis panel follows the ribbon of the current type."""
+        prefix = {"through_bolt": "tb_", EP_MODE: "ep_"}.get(getattr(self, "mode", ""), "")
+        solve = getattr(self, f"{prefix}solve_button", None)
+        stop = getattr(self, f"{prefix}stop_button", None)
+        if solve is not None and stop is not None:
+            self.analysis_panel.set_running(stop.isEnabled(), solve.isEnabled())
+
     # ------------------------------------------------------------------ connections
     def set_mode(self, mode: str, index: int = -1) -> None:
         """Edit the base plate (``base_plate``) or connection ``index`` of the list."""
         self.mode = mode
         through = mode == "through_bolt"
-        self.ribbons.setCurrentWidget(self.tb_ribbon if through else self.ribbon)
-        self.viewer.dims.setVisible(not through)
-        self.viewer.numbers.setVisible(not through)
-        self.analysis_panel.set_base_plate(not through)
-        for w, on in ((self.log, True), (self.checks, not through),
-                      (self.anchor_forces, not through), (self.tb.checks, through)):
+        end_plate = mode == EP_MODE
+        base = not (through or end_plate)
+        self.ribbons.setCurrentWidget(self.tb_ribbon if through else
+                                      self.ep_ribbon if end_plate else self.ribbon)
+        self.viewer.dims.setVisible(base)
+        self.viewer.numbers.setVisible(base)
+        self.analysis_panel.set_base_plate(base)
+        for w, on in ((self.log, True), (self.checks, base),
+                      (self.anchor_forces, base), (self.tb.checks, through),
+                      (self.ep.checks, end_plate)):
             self.bottom.setTabVisible(self.bottom.indexOf(w), on)
-        if through:
+        if end_plate:
+            self.ep.set_index(index)
+            self._view = "ep"
+            self.central.setCurrentWidget(self.viewer)
+            self._ep_ribbon_tab(self.ep_ribbon.current())
+            self._show_ep_view(reset=True)
+        elif through:
             self.tb.set_index(index)
             self._view = "tb"
             self.central.setCurrentWidget(self.viewer)
@@ -528,6 +539,7 @@ class MainWindow(QMainWindow):
             self._view = "model"
             self._ribbon_tab(self.ribbon.current())
         self._update_status()
+        self._sync_panel()
         QTimer.singleShot(0, self._fill_tree)  # not inside the click on the tree
 
     def add_connection(self) -> None:
@@ -539,13 +551,17 @@ class MainWindow(QMainWindow):
         index = self.state.add_connection(picker.selected)
         if picker.selected == "base_plate":
             self.set_mode("base_plate")
+        elif picker.selected == EP_MODE:
+            self.set_mode(EP_MODE, index)
+            self.ep_ribbon.select("Geometría")
         else:
             self.set_mode("through_bolt", index)
             self.tb_ribbon.select("Geometría")
 
     def remove_connection(self) -> None:
-        index = self.tb.index if self.mode == "through_bolt" else -1
-        name = (self.tb.data.get("name", "") if index >= 0 else tr("Placa base"))
+        editor = {"through_bolt": self.tb, EP_MODE: self.ep}.get(self.mode)
+        index = editor.index if editor is not None else -1
+        name = (editor.data.get("name", "") if index >= 0 else tr("Placa base"))
         answer = QMessageBox.question(self, tr("Quitar conexión"),
                                       tr("¿Quitar la conexión {name} del proyecto?", name=name))
         if answer != QMessageBox.StandardButton.Yes:
@@ -561,7 +577,13 @@ class MainWindow(QMainWindow):
         if self.state.has_base_plate:
             self.set_mode("base_plate")
         elif self.state.connections():
-            self.set_mode("through_bolt", 0)
+            self.set_mode(self._mode_of(0), 0)
+
+    def _mode_of(self, index: int) -> str:
+        """Editing mode of connection ``index`` of the list."""
+        conns = self.state.connections()
+        kind = conns[index].get("type") if 0 <= index < len(conns) else ""
+        return EP_MODE if kind == EP_MODE else "through_bolt"
 
     def show_tb_page(self, name: str) -> None:
         self.properties.setCurrentWidget(self.tb.pages[name])
@@ -662,6 +684,7 @@ class MainWindow(QMainWindow):
         self._cancelled_run = False
         self.tb_solve_button.setEnabled(False)
         self.tb_stop_button.setEnabled(True)
+        self._sync_panel()
         self.bottom.setCurrentWidget(self.log)
         self.log.appendPlainText(tr("{n} combinaciones con CalculiX ({mesh}, {t} hilos). "
                                     "Salida: {out}", n=len(combos), t=st.threads,
@@ -683,9 +706,9 @@ class MainWindow(QMainWindow):
         self.log.appendPlainText(tr("{name}: resolviendo con CalculiX…", name=name))
         self.solve_progress.combo_started(name, Path(sta))
 
-    def _tb_combo_done(self, name: str, sides: list) -> None:
+    def _tb_combo_done(self, name: str, sides: list, editor=None) -> None:
         units = self.state.units
-        self.tb.attach_fem(name, sides)
+        (editor or self.tb).attach_fem(name, sides)
         res = sides[0].results if sides else None
         checks = [c for s in sides for c in s.checks if c.applicable]
         worst = max(checks, key=lambda r: r.ratio, default=None)
@@ -721,6 +744,7 @@ class MainWindow(QMainWindow):
         self._progress_timer.stop()
         self.tb_solve_button.setEnabled(True)
         self.tb_stop_button.setEnabled(False)
+        self._sync_panel()
         self.progress.hide()
         self._update_status()
         if self.tb.fem_sides():
@@ -889,6 +913,8 @@ class MainWindow(QMainWindow):
         self._fill_tree()
         if self.mode == "through_bolt":
             self._show_tb_view()
+        elif self.mode == EP_MODE:
+            self._show_ep_view()
         elif self._view == "results":
             self.show_results()
         else:
@@ -931,12 +957,16 @@ class MainWindow(QMainWindow):
                                        (self.tb_units_box, self.tb_edition_box)):
             units_box.setCurrentText(units)
             edition_box.setCurrentIndex(max(0, edition_box.findData(edition)))
+        self.ep_units_box.setCurrentText(units)
         self.log.clear()
         self._current_combo = None
         self._view = "model"
-        if self.mode == "through_bolt" and 0 <= self.tb.index < len(self.state.connections()):
-            self.set_mode("through_bolt", self.tb.index)  # same project, new units
-        elif self.mode == "through_bolt" or not self.state.has_base_plate:
+        editor = {"through_bolt": self.tb, EP_MODE: self.ep}.get(self.mode)
+        conns = self.state.connections()
+        if editor is not None and 0 <= editor.index < len(conns) \
+                and self._mode_of(editor.index) == self.mode:
+            self.set_mode(self.mode, editor.index)  # same project, new units
+        elif editor is not None or not self.state.has_base_plate:
             self._select_first()
 
     def _on_changed(self) -> None:
@@ -960,11 +990,12 @@ class MainWindow(QMainWindow):
 
     def _update_status(self) -> None:
         st = self.state
-        if self.mode == "through_bolt":
-            text, color = self.tb.status()
+        if self.mode in ("through_bolt", EP_MODE):
+            text, color = (self.tb if self.mode == "through_bolt" else self.ep).status()
             self.status_label.setText(text)
             self.status_label.setStyleSheet(f"color: {color};" if color else "")
             self.solve_button.setEnabled(False)
+            self._sync_panel()
             return
         if not st.valid:
             text, color = tr("Datos no válidos: {error}", error=st.error), "#d03040"
@@ -985,6 +1016,7 @@ class MainWindow(QMainWindow):
         self.status_label.setText(text)
         self.status_label.setStyleSheet(f"color: {color};" if color else "")
         self.solve_button.setEnabled(st.valid and self.worker is None)
+        self._sync_panel()
 
     def _fill_tree(self) -> None:
         st = self.state
@@ -1001,7 +1033,10 @@ class MainWindow(QMainWindow):
             if self.mode == "base_plate":
                 self._bold(root)
         for i, conn in enumerate(st.connections()):
-            self._fill_tb(top, i, conn)
+            if conn.get("type") == EP_MODE:
+                self._fill_ep(top, i, conn)
+            else:
+                self._fill_tb(top, i, conn)
         top.setExpanded(True)
 
     @staticmethod
@@ -1032,6 +1067,7 @@ class MainWindow(QMainWindow):
             names = [c.name for c in tb_combinations(conn, self.state.units)]
         except Exception:  # the cases are being edited
             names = []
+        names.insert(0, DETAIL_COMBO)
         for name in names:
             res = next((r for r in results if r.combo.name == name), None)
             if res is None or res.worst is None:
@@ -1170,8 +1206,14 @@ class MainWindow(QMainWindow):
             if name < 0:
                 if self.mode != "base_plate":
                     self.set_mode("base_plate")
-            elif self.mode != "through_bolt" or self.tb.index != name:
-                self.set_mode("through_bolt", name)
+            else:
+                mode = self._mode_of(name)
+                editor = self.ep if mode == EP_MODE else self.tb
+                if self.mode != mode or editor.index != name:
+                    self.set_mode(mode, name)
+            return
+        if kind.startswith("ep_"):
+            self._ep_tree_clicked(kind, name)
             return
         if kind.startswith("tb_"):
             index = name[0] if kind == "tb_page" else name
@@ -1186,7 +1228,9 @@ class MainWindow(QMainWindow):
                 self.tb_ribbon.select("Verificación")
             return
         if kind == "info":
-            if self.mode == "through_bolt":
+            if self.mode == EP_MODE:
+                self.show_ep_page("Identificación")
+            elif self.mode == "through_bolt":
                 self.show_tb_page("Identificación")
             else:
                 self.show_section("Ficha")
@@ -1325,12 +1369,15 @@ class MainWindow(QMainWindow):
         self.progress.show()
         self.stop_button.setEnabled(True)
         self.solve_button.setEnabled(False)
+        self._sync_panel()
         self._progress_timer.start()
         self.worker.start()
 
     def stop(self) -> None:
         if getattr(self, "tb_worker", None) is not None:
             self.stop_tb()
+        if getattr(self, "ep_worker", None) is not None:
+            self.stop_ep()
         if self.worker is not None:
             self.worker.cancel.set()
             self.log.appendPlainText(tr("Deteniendo CalculiX…"))
@@ -1350,7 +1397,8 @@ class MainWindow(QMainWindow):
         self.solve_progress.combo_started(name, sta)
 
     def _poll_progress(self) -> None:
-        if self.worker is None and getattr(self, "tb_worker", None) is None:
+        if self.worker is None and getattr(self, "tb_worker", None) is None \
+                and getattr(self, "ep_worker", None) is None:
             return
         if not self.solve_progress.isVisible():
             self.solve_progress.poll()
@@ -1386,6 +1434,7 @@ class MainWindow(QMainWindow):
         self.worker = None
         self._running = None
         self.stop_button.setEnabled(False)
+        self._sync_panel()
         self._update_status()
 
     # ------------------------------------------------------------------ checks and report
@@ -1568,9 +1617,10 @@ class MainWindow(QMainWindow):
         if self.worker is not None:
             self.worker.cancel.set()
             self.worker.wait(5000)
-        if getattr(self, "tb_worker", None) is not None:
-            self.tb_worker.cancel.set()
-            self.tb_worker.wait(5000)
+        for name in ("tb_worker", "ep_worker"):
+            if getattr(self, name, None) is not None:
+                getattr(self, name).cancel.set()
+                getattr(self, name).wait(5000)
         if not self._confirm_discard():
             event.ignore()
             return
