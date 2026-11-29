@@ -55,7 +55,9 @@ AN = ("angles",)
 SE = ("seat",)
 SF = ("stiffener",)
 TA = ("top_angle",)
+BP = ("bent_plate",)
 H_SEAT, H_STIFF = "Asiento no rigidizado", "Asiento rigidizado"
+H_BENT = "Placa doblada esviada"
 BO = ("bolts",)
 BE = ("beam_end",)
 CO = ("beam_end", "cope")
@@ -151,6 +153,28 @@ PAGES: dict[str, list[TBField]] = {
         F(SF + ("seat_plate_weld",), "Filete de la placa de asiento", help=H_STIFF,
           tip="Detalle estándar: 5/16 in"),
     ],
+    "Placas dobladas": [
+        F(BP + ("skew",), "Esviaje", "name", help=H_BENT,
+          tip="Pendiente (6:12) o ángulo (26.6deg) entre la viga y la normal al apoyo"),
+        F(BP + ("thickness",), "Espesor de las placas", help=H_BENT),
+        F(BP + ("grade",), "Acero", "steel", help=H_BENT),
+        F(BP + ("length",), "Largo de las placas", help=H_BENT),
+        F(BP + ("lev",), "lev (perno extremo al borde superior e inferior)", help=H_BENT),
+        F(BP + ("leh",), "leh (fila de pernos al borde de la placa en el apoyo)",
+          help=H_BENT),
+        F(BP + ("row_distance",), "Distancia g entre las filas A y B", help=H_BENT),
+        F(BP + ("load_offset",), "Línea de carga a la fila B (e_B)", help=H_BENT,
+          tip="La placa A toma R·e_B/g y la B el resto"),
+        F(BP + ("plate_a_width",), "Ancho de la placa A en el apoyo", help=H_BENT),
+        F(BP + ("plate_a_leg",), "Ala de la placa A en la viga", help=H_BENT),
+        F(BP + ("plate_b_width",), "Ancho de la placa B en el apoyo", help=H_BENT),
+        F(BP + ("plate_b_leg",), "Ala de la placa B en la viga", help=H_BENT),
+        F(BP + ("bend_radius",), "Radio interior de doblado", help=H_BENT),
+        F(BP + ("weld",), "Filete al alma de la viga", help=H_BENT,
+          tip="En C: la línea vertical y los dos retornos"),
+        F(BP + ("weld_return",), "Largo de cada retorno kl", help=H_BENT),
+        F(BP + ("weld_offset",), "Soldadura vertical a la línea de carga", help=H_BENT),
+    ],
     "Ángulo superior": [
         F(TA + ("size",), "Ángulo de estabilidad", "angle", help=H_SEAT,
           tip="Detalle estándar del Manual: L4X4X1/4; no toma la reacción"),
@@ -217,6 +241,7 @@ class STForm(TBForm):
     HELP_TOPIC = "08"
     SECTIONS = {"Identificación": "Reporte", "Configuración y perfiles": H_SHAPES,
                 "Asiento": H_SEAT, "Asiento rigidizado": H_STIFF, "Ángulo superior": H_SEAT,
+                "Placas dobladas": H_BENT,
                 "Placa": H_PLATE, "Pernos": H_BOLTS, "Extremo de la viga": H_END,
                 "Destaje": H_END, "Giro": H_ROT}
 
@@ -248,12 +273,14 @@ class STForm(TBForm):
         angles = conf == "double_angle"
         ep = conf == "end_plate"
         seated, stiffened = conf == "seated", conf == "stiffened_seat"
+        bent = conf == "bent_plate"
         welded = seated and bool(str(_get(data, SE + ("weld",)) or "").strip())
         bolts = not stiffened and not welded
         two = extended and int(_get(data, PL + ("lines",)) or 1) == 2
         plate = conf in (None, "", "conventional", "extended")
         rules = {
-            **{f.path: not (angles or seated or stiffened) for f in PAGES["Placa"]},
+            **{f.path: not (angles or seated or stiffened or bent) for f in PAGES["Placa"]},
+            **{f.path: bent for f in PAGES["Placas dobladas"]},
             ("electrode",): not angles,
             **{f.path: angles for f in PAGES["Ángulos"]},
             **{f.path: seated for f in PAGES["Asiento"]},

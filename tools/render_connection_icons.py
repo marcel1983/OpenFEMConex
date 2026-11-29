@@ -113,6 +113,26 @@ def shear_stiffened_seat(p):
     box(p, (160, 172, -50, 50, 237, 330), PLATE)
 
 
+def shear_bent_plate(p):
+    import math
+
+    box(p, (-10, 0, -600, 600, -196, 196), STEEL)  # girder along y: web and flanges
+    box(p, (-105, 95, -600, 600, 196, 210), STEEL)
+    box(p, (-105, 95, -600, 600, -210, -196), STEEL)
+    beam = pv.MultiBlock()
+    for bounds in ((30, 900, -95, 95, 186, 200), (30, 900, -95, 95, -200, -186),
+                   (30, 900, -5, 5, -186, 186)):
+        beam.append(pv.Box(bounds=bounds))
+    angle = math.degrees(math.atan2(6, 12))
+    for block in beam:
+        p.add_mesh(block.rotate_z(angle, point=(0, 0, 0)), color=STEEL)
+    box(p, (5, 15, -110, -10, -110, 110), PLATE)  # plate B on the girder web
+    box(p, (5, 15, 10, 120, -110, 110), PLATE)  # plate A
+    for y in (-70, 80):
+        for z in (-70, 0, 70):
+            rod(p, (10, y, z), (1, 0, 0), 40, 10)
+
+
 def moment_end_plate(p):
     column_w(p, -800, 800, "z", d=320, bf=300)
     box(p, (160, 185, -110, 110, -290, 290), PLATE)
@@ -141,6 +161,7 @@ TYPES = {
     "shear_tab": shear_tab,
     "shear_double_angle": shear_double_angle,
     "shear_end_plate": shear_end_plate,
+    "shear_bent_plate": shear_bent_plate,
     "shear_seat": shear_seat,
     "shear_stiffened_seat": shear_stiffened_seat,
     "moment_end_plate": moment_end_plate,
@@ -148,7 +169,7 @@ TYPES = {
 }
 
 
-ZOOM = {"through_bolt": 1.0, "splice": 1.1}
+ZOOM = {"through_bolt": 1.0, "splice": 1.1, "shear_bent_plate": 0.9}
 BELOW = ("shear_seat", "shear_stiffened_seat")
 
 

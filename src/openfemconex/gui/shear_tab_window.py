@@ -47,7 +47,8 @@ ST_FIELDS = ("von Mises", "Deformación plástica", "Desplazamiento", "Modelo")
 """Results of the CalculiX model shown in the 3D view."""
 
 GEOMETRY_PAGES = (("Configuración y perfiles", "column"), ("Placa", "plate"),
-                  ("Ángulos", "plate"), ("Asiento", "plate"), ("Asiento rigidizado", "plate"),
+                  ("Ángulos", "plate"), ("Placas dobladas", "plate"), ("Asiento", "plate"),
+                  ("Asiento rigidizado", "plate"),
                   ("Ángulo superior", "plate"), ("Pernos", "anchor"),
                   ("Extremo de la viga", "column"), ("Destaje", "plate"), ("Giro", "view"))
 
@@ -153,7 +154,8 @@ class ShearTabWindow:
         if name in ("Geometría", "Proyecto"):
             if self.properties.currentWidget() not in self.st.pages.values():
                 first = {"double_angle": "Ángulos", "seated": "Asiento",
-                         "stiffened_seat": "Asiento rigidizado"}
+                         "stiffened_seat": "Asiento rigidizado",
+                         "bent_plate": "Placas dobladas"}
                 page = first.get(self.st.data.get("configuration") or "", "Placa")
                 self.properties.setCurrentWidget(self.st.pages[page])
         elif name == "Análisis":

@@ -1157,6 +1157,10 @@ EN.update({
         "Conventional plate: 3 in. bolt spacing (Table 10-9)",
     "FEM: deformación del perno más exigido": "FEM: deformation of the most loaded bolt",
     "FEM: soldadura de la placa al apoyo": "FEM: weld of the plate to the support",
+    "FEM: deformación del perno al apoyo más exigido":
+        "FEM: deformation of the most loaded bolt to the support",
+    "FEM: perno más traccionado (tracción y corte)":
+        "FEM: bolt with the largest tension (tension and shear)",
     "FEM: deformación plástica de la placa": "FEM: plastic strain of the plate",
     "FEM: deformación plástica del alma de la viga": "FEM: plastic strain of the beam web",
     "FEM: carga alcanzada": "FEM: load reached",
@@ -1185,6 +1189,8 @@ EN.update({
         "The available rotation comes from the moment-rotation curve, computed with "
         "CalculiX: use Analysis › Solve.",
     "rotura del primer perno": "rupture of the first bolt",
+    "rotura por tracción del primer perno": "tensile rupture of the first bolt",
+    "rotura por tracción del primer perno {t} rad": "tensile rupture of the first bolt {t} rad",
     "el ala inferior toca el apoyo": "the bottom flange touches the support",
     "fin de la curva": "end of the curve",
     "el modelo no avanzó más": "the model went no further",
@@ -1346,6 +1352,54 @@ EN.update({
     "lev (perno extremo al borde superior e inferior)":
         "lev (end bolt to the top and bottom edges)",
     "Corte simple con ángulo doble": "Simple shear with double angle",
+    'Placa doblada esviada':
+        'Skewed bent plate',
+    'Placas dobladas':
+        'Bent plates',
+    'Corte simple con placas dobladas esviadas':
+        'Simple shear with skewed bent plates',
+    'Viga esviada con dos placas dobladas soldadas a su alma y empernadas al alma de una viga'
+    ' principal o a una columna, con destaje. Cálculo analítico AISC 360-22 y Manual 16.ª '
+    'ed., Partes 8 y 10; giro requerido.':
+        'Skewed beam with two bent plates welded to its web and bolted to a girder web or a '
+        'column, with cope. Analytic checks per AISC 360-22 and Manual 16th ed., Parts 8 and '
+        '10; required rotation.',
+    'Esviaje':
+        'Skew',
+    'Pendiente (6:12) o ángulo (26.6deg) entre la viga y la normal al apoyo':
+        'Slope (6:12) or angle (26.6deg) between the beam and the normal to the support',
+    'Espesor de las placas':
+        'Plate thickness',
+    'Largo de las placas':
+        'Plate length',
+    'leh (fila de pernos al borde de la placa en el apoyo)':
+        'leh (bolt row to the plate edge on the support)',
+    'Distancia g entre las filas A y B':
+        'Distance g between rows A and B',
+    'Línea de carga a la fila B (e_B)':
+        'Load line to row B (e_B)',
+    'La placa A toma R·e_B/g y la B el resto':
+        'Plate A takes R·e_B/g and plate B the rest',
+    'Ancho de la placa A en el apoyo':
+        'Width of plate A on the support',
+    'Ala de la placa A en la viga':
+        'Leg of plate A on the beam',
+    'Ancho de la placa B en el apoyo':
+        'Width of plate B on the support',
+    'Ala de la placa B en la viga':
+        'Leg of plate B on the beam',
+    'Radio interior de doblado':
+        'Inside bend radius',
+    'Filete al alma de la viga':
+        'Fillet to the beam web',
+    'En C: la línea vertical y los dos retornos':
+        'C-shaped: the vertical line and the two returns',
+    'Largo de cada retorno kl':
+        'Length kl of each return',
+    'Soldadura vertical a la línea de carga':
+        'Vertical weld to the load line',
+    'Corte con placa doblada':
+        'Shear with bent plate',
     'Asiento no rigidizado':
         'Unstiffened seat',
     'Asiento rigidizado':

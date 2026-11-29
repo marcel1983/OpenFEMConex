@@ -271,43 +271,40 @@ def _bolt_r_ult(st: ShearTab) -> float:
                k * b.diameter * p.beam_tw * fu_web)
 
 
-def build_model(st: ShearTab, size: float | None = None, fast: bool = False) -> FemModel:
-    """Hexahedra of the plate and of the beam to midspan, with the bolt holes, the
-    fixed weld line and the loaded faces."""
-    p, b = st.plate, st.beam
+@dataclass
+class _BeamSets:
+    web: np.ndarray
+    """Web nodes between the flanges."""
+    top_faces: list
+    mid: np.ndarray
+    top: np.ndarray
+    bottom: np.ndarray
+    arm: float
+    flange_end: np.ndarray
+    x_end: float
+
+
+def _beam_grid(st: ShearTab, nodes: list, h: float, W: float, x0: float, near_x: list,
+               web_z: list, x_mid: float, shared: dict | None = None
+               ) -> tuple[_Grid, list[float], list[float]]:
+    """Hexahedra of the beam from its end (x0) to midspan, with its cope: fine up to
+    half a depth past the connection (width ``W``), graded beyond. ``near_x`` and
+    ``web_z`` are grid lines the connection needs. Returns the grid, its x lines and
+    the z lines of the web. ``shared`` maps coordinates to ids of nodes the beam shares
+    with a part built before it (the web welded to an end plate)."""
+    b = st.beam
     d, bf, tf, tw = b.d, b.bf, b.tf, b.tw
-    db = p.bolt.diameter
-    h = size or max(db / 3.0, 5.0)
-    if fast:
-        h *= 1.6
-    r = db / 2
-    W = plate_width(st)
-    pts = st.bolt_points()
-    bx = sorted({x for x, _ in pts})
-    bz = sorted({-z for _, z in pts})
-    z_top, z_bot = -st.plate_top, -st.plate_bottom
     cope = st.cope
     c_len = cope.length if cope else 0.0
     c_top = max(cope.top, tf) if cope and cope.top > 0 else 0.0
     c_bot = max(cope.bottom, tf) if cope and cope.bottom > 0 else 0.0
-    span = st.span if st.span > 0 else 24 * d
-    x_mid = max(span / 2, st.setback + W + 3 * d)
-    nodes: list = []
-    # ---------------------------------------------------------------- plate
-    plate = _Grid(nodes, 1)
-    xs = _lines([v + f * r for v in bx for f in (-1, 0, 1)], 0.0, W, h)
-    zs = _lines([v + f * r for v in bz for f in (-1, 0, 1)], z_bot, z_top, h)
-    ys = _lines([], tw / 2, tw / 2 + p.thickness, p.thickness / 2 + 1e-6)
-    plate.fill(xs, ys, zs, lambda cx, cy, cz: True)
-    # ---------------------------------------------------------------- beam
     beam = _Grid(nodes, len(nodes) + 1)
-    x0 = st.setback
+    if shared:
+        beam.ids.update(shared)
     x_fine = x0 + max(W - x0, 0) + d / 2
-    near = [x0, x0 + c_len, W] + [v + f * r for v in bx for f in (-1, 0, 1)]
-    xb = _lines(near + [x_fine], x0, x_fine, h)
+    xb = _lines([x0, x0 + c_len, *near_x, x_fine], x0, x_fine, h)
     xb += _graded(x_fine, x_mid, 1.5 * h, largest=max(2 * d / 3, 4 * h))
-    zw = _lines([v + f * r for v in bz for f in (-1, 0, 1)]
-                + [z_top, z_bot, -c_top if c_top else -tf, -d + c_bot if c_bot else -d + tf],
+    zw = _lines(list(web_z) + [-c_top if c_top else -tf, -d + c_bot if c_bot else -d + tf],
                 -d + tf, -tf, h)
     zb = [-d] + zw + [0.0]
     half = (bf - tw) / 2
@@ -327,25 +324,18 @@ def build_model(st: ShearTab, size: float | None = None, fast: bool = False) -> 
         return True
 
     beam.fill(xb, yb, zb, steel)
-    coords = np.array(nodes, dtype=float)
-    plate_cells = np.array(plate.cells, dtype=int)
-    beam_cells = np.array(beam.cells, dtype=int)
-    plate_ids = np.array(sorted(plate.ids.values()))
+    return beam, xb, zw
+
+
+def _beam_sets(st: ShearTab, coords: np.ndarray, beam: _Grid, xb: list[float], W: float,
+               x_mid: float) -> _BeamSets:
+    """Web nodes, loaded top faces, midspan section, rotation nodes (the web just past
+    the connection, near both flanges) and the end of the bottom flange."""
+    b = st.beam
+    d, tf, tw = b.d, b.tf, b.tw
     beam_ids = np.array(sorted(beam.ids.values()))
-    weld = plate_ids[np.abs(coords[plate_ids - 1, 0]) < EPS]
-    # holes: the nodes within the bolt radius (a 3 x 3 patch on each face)
-    tol = r + 1e-3
-
-    def hole(ids: np.ndarray, x: float, z: float) -> np.ndarray:
-        c = coords[ids - 1]
-        return ids[(np.abs(c[:, 0] - x) <= tol) & (np.abs(c[:, 2] - z) <= tol)]
-
-    web_ids = beam_ids[np.abs(coords[beam_ids - 1, 1]) <= tw / 2 + EPS]
-    web_ids = web_ids[(coords[web_ids - 1, 2] < -tf + EPS)
-                      & (coords[web_ids - 1, 2] > -d + tf - EPS)]
-    plate_holes = [hole(plate_ids, x, -z) for x, z in pts]
-    web_holes = [hole(web_ids, x, -z) for x, z in pts]
-    # gravity load on the top flange faces
+    web = beam_ids[np.abs(coords[beam_ids - 1, 1]) <= tw / 2 + EPS]
+    web = web[(coords[web - 1, 2] < -tf + EPS) & (coords[web - 1, 2] > -d + tf - EPS)]
     top_faces = []
     for cell in beam.cells:
         top = [n for n in cell[4:] if abs(coords[n - 1, 2]) < EPS]
@@ -354,21 +344,73 @@ def build_model(st: ShearTab, size: float | None = None, fast: bool = False) -> 
             area = (c[:, 0].max() - c[:, 0].min()) * (c[:, 1].max() - c[:, 1].min())
             top_faces.append((top, area))
     mid = beam_ids[np.abs(coords[beam_ids - 1, 0] - x_mid) < EPS]
-    # rotation of the beam end: the web just past the plate, near both flanges
     xr = min(xb, key=lambda v: abs(v - (W + d / 4)))
-    at_x = web_ids[np.abs(coords[web_ids - 1, 0] - xr) < EPS]
+    at_x = web[np.abs(coords[web - 1, 0] - xr) < EPS]
     zt, zbm = coords[at_x - 1, 2].max(), coords[at_x - 1, 2].min()
     top_n = at_x[np.abs(coords[at_x - 1, 2] - zt) < EPS]
     bot_n = at_x[np.abs(coords[at_x - 1, 2] - zbm) < EPS]
     bottom = beam_ids[np.abs(coords[beam_ids - 1, 2] + d) < EPS]
     x_end = coords[bottom - 1, 0].min()
     flange_end = bottom[np.abs(coords[bottom - 1, 0] - x_end) < EPS]
+    return _BeamSets(web, top_faces, mid, top_n, bot_n, float(zt - zbm), flange_end,
+                     float(x_end))
+
+
+def build_model(st: ShearTab, size: float | None = None, fast: bool = False) -> FemModel:
+    """Hexahedra of the plate and of the beam to midspan, with the bolt holes, the
+    fixed weld line and the loaded faces (the end plate: :mod:`shear_face_fem`)."""
+    if st.end_plate or st.double_angle:
+        from openfemconex import shear_face_fem
+
+        if st.double_angle:
+            return shear_face_fem.build_angles_model(st, size, fast)
+        return shear_face_fem.build_model(st, size, fast)
+    p, b = st.plate, st.beam
+    d, tw = b.d, b.tw
+    db = p.bolt.diameter
+    h = size or max(db / 3.0, 5.0)
+    if fast:
+        h *= 1.6
+    r = db / 2
+    W = plate_width(st)
+    pts = st.bolt_points()
+    bx = sorted({x for x, _ in pts})
+    bz = sorted({-z for _, z in pts})
+    z_top, z_bot = -st.plate_top, -st.plate_bottom
+    span = st.span if st.span > 0 else 24 * d
+    x_mid = max(span / 2, st.setback + W + 3 * d)
+    nodes: list = []
+    # ---------------------------------------------------------------- plate
+    plate = _Grid(nodes, 1)
+    xs = _lines([v + f * r for v in bx for f in (-1, 0, 1)], 0.0, W, h)
+    zs = _lines([v + f * r for v in bz for f in (-1, 0, 1)], z_bot, z_top, h)
+    ys = _lines([], tw / 2, tw / 2 + p.thickness, p.thickness / 2 + 1e-6)
+    plate.fill(xs, ys, zs, lambda cx, cy, cz: True)
+    # ---------------------------------------------------------------- beam
+    zh = [v + f * r for v in bz for f in (-1, 0, 1)] + [z_top, z_bot]
+    near = [W] + [v + f * r for v in bx for f in (-1, 0, 1)]
+    beam, xb, _ = _beam_grid(st, nodes, h, W, st.setback, near, zh, x_mid)
+    coords = np.array(nodes, dtype=float)
+    plate_cells = np.array(plate.cells, dtype=int)
+    beam_cells = np.array(beam.cells, dtype=int)
+    plate_ids = np.array(sorted(plate.ids.values()))
+    weld = plate_ids[np.abs(coords[plate_ids - 1, 0]) < EPS]
+    # holes: the nodes within the bolt radius (a 3 x 3 patch on each face)
+    tol = r + 1e-3
+
+    def hole(ids: np.ndarray, x: float, z: float) -> np.ndarray:
+        c = coords[ids - 1]
+        return ids[(np.abs(c[:, 0] - x) <= tol) & (np.abs(c[:, 2] - z) <= tol)]
+
+    bs = _beam_sets(st, coords, beam, xb, W, x_mid)
+    plate_holes = [hole(plate_ids, x, -z) for x, z in pts]
+    web_holes = [hole(bs.web, x, -z) for x, z in pts]
     plate_steel = Steel(p.plate_Fy, p.plate_Fu)
     beam_steel = Steel(st.beam.material.Fy, st.beam.material.Fu)
-    return FemModel(coords, plate_cells, beam_cells, weld, top_faces, mid, plate_holes,
-                    web_holes, [(x, -z) for x, z in pts], _bolt_r_ult(st), (top_n, bot_n),
-                    zt - zbm, span, plate_steel, beam_steel, z_top - z_bot,
-                    (z_top + z_bot) / 2, hole_clearance(st), flange_end, float(x_end))
+    return FemModel(coords, plate_cells, beam_cells, weld, bs.top_faces, bs.mid, plate_holes,
+                    web_holes, [(x, -z) for x, z in pts], _bolt_r_ult(st),
+                    (bs.top, bs.bottom), bs.arm, span, plate_steel, beam_steel, z_top - z_bot,
+                    (z_top + z_bot) / 2, hole_clearance(st), bs.flange_end, bs.x_end)
 
 
 # ------------------------------------------------------------------------- the deck
@@ -391,6 +433,11 @@ def write_inp(path: str | Path, m: FemModel, loads: FemLoads, *, increments: int
     ``rotation`` [rad] with the load held, which turns the beam end on the
     connection; every increment is printed."""
     from openfemconex.inp import _material
+
+    face = _face(m)
+    if face is not None:
+        return face.write_inp(path, m, loads, increments=increments, initial=initial,
+                              max_increment=max_increment, rotation=rotation)
 
     path = Path(path)
     n = len(m.nodes)
@@ -498,38 +545,8 @@ def write_inp(path: str | Path, m: FemModel, loads: FemLoads, *, increments: int
                 f.write(f"*GAP, ELSET={name}\n{m.gap:.6e}, {sign}, 0, 0, , "
                         f"{GAP_PENALTY * k1:.6e}\n")
             f.write(f"*SPRING, ELSET=FREE\n1, 1\n{GAP_SOFT * k1:.6e}\n")
-        # the floor braces the top flange laterally (a beam with a slab or a deck)
-        ids = np.unique(m.beam)
-        c = m.nodes[ids - 1]
-        brace = np.setdiff1d(ids[(np.abs(c[:, 1]) < EPS) & (np.abs(c[:, 2]) < EPS)],
-                             m.mid_nodes)
-        f.write("*NSET, NSET=BRACE\n" + ",\n".join(str(v) for v in brace) + "\n")
-        f.write("*BOUNDARY\nWELD, 1, 3\nBRACE, 2, 2\n")
-        f.write(f"{mid_ref}, 2, 2\n{mid_rot}, 1, 3\n")
-        amplitude = ""
-        if rotation is not None:
-            # one step (CalculiX does not carry the gap elements into a second step):
-            # the load up to LOADED, then the turn of the midspan with the load held
-            f.write(f"*AMPLITUDE, NAME=LOAD\n0, 0, {LOADED}, 1, 1, 1\n"
-                    f"*AMPLITUDE, NAME=TURN\n0, 0, {LOADED}, 0, 1, 1\n")
-            amplitude = ", AMPLITUDE=LOAD"
-            increments, initial, max_increment = 4 * increments, 0.02, TURN_INCREMENT
-        f.write(f"*STEP, INC={increments}\n*STATIC\n{initial}, 1.0, 1e-6, {max_increment}\n")
-        # more iterations before a cutback: the bolts soften along the way
-        f.write("*CONTROLS, PARAMETERS=TIME INCREMENTATION\n8, 10, 9, 30, 15, 4, 0, 10\n")
-        if rotation is not None:
-            f.write(f"*BOUNDARY, AMPLITUDE=TURN\n{mid_rot}, 2, 2, {rotation:.6e}\n")
-        f.write(f"*CLOAD{amplitude}\n")
-        total = sum(a for _, a in m.top_faces)
-        q = loads.V / total if total > 0 else 0.0
-        load: dict[int, float] = {}
-        for ids, area in m.top_faces:
-            for nid in ids:
-                load[nid] = load.get(nid, 0.0) - q * area / 4
-        for nid, value in sorted(load.items()):
-            f.write(f"{nid}, 3, {value:.6e}\n")
-        if loads.P:
-            f.write(f"{mid_ref}, 1, {-loads.P:.6e}\n")
+        _beam_step(f, m, loads, mid_ref, mid_rot, rotation, increments, initial,
+                   max_increment)
         prints = ("*NODE PRINT, NSET=BOLTREF\nU\n*NODE PRINT, NSET=ROT\nU\n"
                   "*NODE PRINT, NSET=WELD\nRF\n*NODE PRINT, NSET=MIDREF\nU\n")
         if m.flange_nodes is not None and len(m.flange_nodes):
@@ -537,6 +554,46 @@ def write_inp(path: str | Path, m: FemModel, loads: FemLoads, *, increments: int
         f.write(prints)
         f.write("*NODE FILE\nU\n*EL FILE\nS, PEEQ\n*END STEP\n")
     return path
+
+
+def _beam_step(f, m: FemModel, loads: FemLoads, mid_ref: int, mid_rot: int,
+               rotation: float | None, increments: int, initial: float,
+               max_increment: float) -> None:
+    """Bracing of the top flange, boundary conditions of the support (set WELD) and of
+    the midspan, the step and the gravity load; with ``rotation``, the single step of
+    the moment-rotation curve (the load up to LOADED, then the turn)."""
+    # the floor braces the top flange laterally (a beam with a slab or a deck)
+    ids = np.unique(m.beam)
+    c = m.nodes[ids - 1]
+    brace = np.setdiff1d(ids[(np.abs(c[:, 1]) < EPS) & (np.abs(c[:, 2]) < EPS)],
+                         m.mid_nodes)
+    f.write("*NSET, NSET=BRACE\n" + ",\n".join(str(v) for v in brace) + "\n")
+    f.write("*BOUNDARY\nWELD, 1, 3\nBRACE, 2, 2\n")
+    f.write(f"{mid_ref}, 2, 2\n{mid_rot}, 1, 3\n")
+    amplitude = ""
+    if rotation is not None:
+        # one step (CalculiX does not carry the gap elements into a second step):
+        # the load up to LOADED, then the turn of the midspan with the load held
+        f.write(f"*AMPLITUDE, NAME=LOAD\n0, 0, {LOADED}, 1, 1, 1\n"
+                f"*AMPLITUDE, NAME=TURN\n0, 0, {LOADED}, 0, 1, 1\n")
+        amplitude = ", AMPLITUDE=LOAD"
+        increments, initial, max_increment = 4 * increments, 0.02, TURN_INCREMENT
+    f.write(f"*STEP, INC={increments}\n*STATIC\n{initial}, 1.0, 1e-6, {max_increment}\n")
+    # more iterations before a cutback: the bolts soften along the way
+    f.write("*CONTROLS, PARAMETERS=TIME INCREMENTATION\n8, 10, 9, 30, 15, 4, 0, 10\n")
+    if rotation is not None:
+        f.write(f"*BOUNDARY, AMPLITUDE=TURN\n{mid_rot}, 2, 2, {rotation:.6e}\n")
+    f.write(f"*CLOAD{amplitude}\n")
+    total = sum(a for _, a in m.top_faces)
+    q = loads.V / total if total > 0 else 0.0
+    load: dict[int, float] = {}
+    for ids, area in m.top_faces:
+        for nid in ids:
+            load[nid] = load.get(nid, 0.0) - q * area / 4
+    for nid, value in sorted(load.items()):
+        f.write(f"{nid}, 3, {value:.6e}\n")
+    if loads.P:
+        f.write(f"{mid_ref}, 1, {-loads.P:.6e}\n")
 
 
 # ------------------------------------------------------------------------- results
@@ -575,6 +632,9 @@ class FemResult:
 def bolt_shears(u: dict, m: FemModel) -> list[float]:
     """Deformation of each bolt [mm]: the resultant shear (x, z) of its cube, between
     the web hole and the face that bears on the plate hole past the clearance."""
+    face = _face(m)
+    if face is not None:
+        return face.bolt_shears(u, m)
     n = len(m.nodes)
     out = []
     for k in range(len(m.bolt_xz)):
@@ -588,7 +648,17 @@ def bolt_shears(u: dict, m: FemModel) -> list[float]:
     return out
 
 
+def _face(m: FemModel):
+    """The module of the end-plate model when ``m`` is one, else None."""
+    from openfemconex import shear_face_fem
+
+    return shear_face_fem if isinstance(m, shear_face_fem.FaceModel) else None
+
+
 def read_result(base: Path, m: FemModel, run, method: Method = Method.LRFD) -> FemResult:
+    face = _face(m)
+    if face is not None:
+        return face.read_result(base, m, run, method)
     from openfemconex.results import read_dat, read_frd
 
     dat = read_dat(base.with_suffix(".dat"))
@@ -725,6 +795,9 @@ def _weld_check(st: ShearTab, res: FemResult, m: FemModel, ed: Edition, combo: s
 def fem_checks(st: ShearTab, res: FemResult, m: FemModel, ed: Edition = CURRENT,
                combo: str = "", method: Method = Method.LRFD,
                strain_limit: float = STRAIN_LIMIT) -> list[CheckResult]:
+    face = _face(m)
+    if face is not None:
+        return face.fem_checks(st, res, m, ed, combo, method, strain_limit)
     label = f"{combo} · FEM"
     out = [_bolt_check(st, res, m, ed, label, method),
            _weld_check(st, res, m, ed, label, method),
@@ -843,6 +916,10 @@ class ShearTabCurve:
     """Required rotation [rad] (shear_tab_project.rotation_demand)."""
     converged: bool
     vtu: Path | None = None
+    bolt_tensions: list[float] | None = None
+    """End plate: largest bolt tension at each point [N]."""
+    tension_limit: float = 0.0
+    """End plate: tensile rupture of one bolt, F_nt A_b [N]."""
 
     @staticmethod
     def _cross(values: list[float], limit: float, thetas: list[float]) -> float | None:
@@ -861,6 +938,13 @@ class ShearTabCurve:
         return self._cross(self.bolt_deformations, DELTA_MAX, self.thetas)
 
     @property
+    def theta_tension(self) -> float | None:
+        """End plate: rotation at which the first bolt reaches F_nt A_b in tension."""
+        if not self.bolt_tensions or self.tension_limit <= 0:
+            return None
+        return self._cross(self.bolt_tensions, self.tension_limit, self.thetas)
+
+    @property
     def theta_contact(self) -> float | None:
         """Rotation at which the bottom flange touches the support, None if never."""
         return self._cross(self.flange_closing, self.flange_gap, self.thetas)
@@ -873,17 +957,19 @@ class ShearTabCurve:
     def theta_available(self) -> float:
         """Rotation the connection reaches: the first of the bolt rupture and the
         flange contact, or the end of the curve."""
-        events = [t for t in (self.theta_bolt, self.theta_contact) if t is not None]
+        events = [t for t in (self.theta_bolt, self.theta_contact, self.theta_tension)
+                  if t is not None]
         return min(events) if events else self.theta_max
 
     @property
     def limit(self) -> str:
         """What ends the available rotation."""
-        tb, tc = self.theta_bolt, self.theta_contact
-        if tb is not None and (tc is None or tb <= tc):
-            return "rotura del primer perno"
-        if tc is not None:
-            return "el ala inferior toca el apoyo"
+        events = [(t, text) for t, text in (
+            (self.theta_bolt, "rotura del primer perno"),
+            (self.theta_tension, "rotura por tracción del primer perno"),
+            (self.theta_contact, "el ala inferior toca el apoyo")) if t is not None]
+        if events:
+            return min(events, key=lambda e: e[0])[1]
         return "fin de la curva" if self.converged else "el modelo no avanzó más"
 
     def moment_at(self, theta: float) -> float | None:
@@ -937,6 +1023,9 @@ def curve_checks(curve: ShearTabCurve, method: Method = Method.LRFD) -> list[Che
     if curve.theta_bolt is not None:
         c.step(r"\theta_{perno}", r"\Delta = 0.34\ in", curve.theta_bolt, Kind.DIMENSIONLESS,
                "AISC Manual Parte 7; FEM")
+    if curve.theta_tension is not None:
+        c.step(r"\theta_{T}", r"T = F_{nt}A_b", curve.theta_tension, Kind.DIMENSIONLESS,
+               "AISC 360-22 J3.6; FEM")
     if curve.theta_contact is not None:
         c.step(r"\theta_{ala}", "contacto del ala", curve.theta_contact, Kind.DIMENSIONLESS,
                "FEM")
@@ -1008,8 +1097,11 @@ def moment_rotation(st: ShearTab, combos, workdir: str | Path, *, required: floa
     rots = read_dat_history(dat, "displacements/ROT")
     welds = read_dat_history(dat, "forces/WELD")
     flanges = read_dat_history(dat, "displacements/FLANGE")
+    face = _face(m)
+    tens = read_dat_history(dat, "forces/TENS") if face is not None else []
     top, bot = m.rotation_nodes
     points, shears, defs, closing = [(0.0, 0.0)], [0.0], [0.0], [0.0]
+    tensions = [0.0]
     for k in range(min(len(bolts), len(rots), len(welds))):
         u = rots[k][1]
         ux_t = np.mean([u[i][0] for i in top if i in u])
@@ -1025,6 +1117,9 @@ def moment_rotation(st: ShearTab, combos, workdir: str | Path, *, required: floa
         if theta <= points[-1][0]:
             continue  # the curve goes on with the rotation
         points.append((theta, float(M)))
+        if face is not None:
+            tensions.append(max(face.bolt_tensions(tens[k][1], m), default=0.0)
+                            if k < len(tens) else 0.0)
         shears.append(abs(float(Vk)))
         defs.append(worst)
         closing.append(close)
@@ -1032,7 +1127,10 @@ def moment_rotation(st: ShearTab, combos, workdir: str | Path, *, required: floa
     EI = E_STEEL * st.beam_Ix
     return ShearTabCurve(points, shears, defs, closing, m.flange_gap, V, service_shear(combos),
                          st.span if st.span > 0 else 24 * st.beam.d, EI, required,
-                         run.converged, vtu)
+                         run.converged, vtu,
+                         tensions if face is not None else None,
+                         face.tension_rupture(m) if face is not None and not m.bolt_xz
+                         else 0.0)
 
 
 def curve_figure(curve: ShearTabCurve, path: str | Path, units=None,
@@ -1070,6 +1168,10 @@ def curve_figure(curve: ShearTabCurve, path: str | Path, units=None,
             ax.axvline(1000 * curve.theta_bolt, color="#d03040", lw=1,
                        label=tr("rotura del primer perno {t} rad",
                                 t=f"{curve.theta_bolt:.3f}"))
+        if curve.theta_tension is not None:
+            ax.axvline(1000 * curve.theta_tension, color="#8030c0", lw=1,
+                       label=tr("rotura por tracción del primer perno {t} rad",
+                                t=f"{curve.theta_tension:.3f}"))
         if curve.theta_contact is not None:
             ax.axvline(1000 * curve.theta_contact, color="#555555", lw=1, ls=":",
                        label=tr("el ala toca el apoyo {t} rad", t=f"{curve.theta_contact:.3f}"))
