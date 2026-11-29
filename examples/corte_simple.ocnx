@@ -1,0 +1,206 @@
+{
+  "format_version": 14,
+  "info": {
+    "name": "Ejemplo corte simple",
+    "number": "",
+    "client": "",
+    "engineer": "",
+    "revision": "0",
+    "language": "es",
+    "units": "US"
+  },
+  "openfemconex": {
+    "connections": [
+      {
+        "type": "shear_tab",
+        "name": "CS-1 ala de columna (II.A-17A)",
+        "configuration": "conventional",
+        "beam": "W16X50",
+        "beam_grade": "ASTM A992",
+        "support": "W14X90",
+        "support_grade": "ASTM A992",
+        "support_kind": "column_flange",
+        "electrode": "E70XX",
+        "deformation_considered": true,
+        "plate": {
+          "thickness": "1/4 in",
+          "length": "11 1/2 in",
+          "grade": "ASTM A572 Gr. 50",
+          "a": "3 in",
+          "lev": "1 1/4 in",
+          "leh": "1 1/2 in",
+          "weld": "3/16 in",
+          "lines": 1,
+          "gage": ""
+        },
+        "bolts": {
+          "diameter": "3/4 in",
+          "grade": "ASTM F3125 Gr. A325",
+          "threads": "N",
+          "hole": "SSL",
+          "rows": 4,
+          "spacing": "3 in",
+          "top": "3 in"
+        },
+        "beam_end": {
+          "setback": "1/2 in",
+          "top_offset": "",
+          "cope": null
+        },
+        "rotation": {
+          "span": "30 ft",
+          "target": "0.03",
+          "drift_check": false,
+          "drift": ""
+        },
+        "cases": [
+          {
+            "name": "D",
+            "type": "D",
+            "V": "8 kip"
+          },
+          {
+            "name": "L",
+            "type": "L",
+            "V": "25 kip"
+          }
+        ],
+        "combinations": {
+          "methods": [
+            "LRFD",
+            "ASD"
+          ],
+          "include_code": true
+        }
+      },
+      {
+        "type": "shear_tab",
+        "name": "CS-2 viga principal con destaje (II.A-18)",
+        "configuration": "conventional",
+        "beam": "W18X35",
+        "beam_grade": "ASTM A992",
+        "support": "W21X62",
+        "support_grade": "ASTM A992",
+        "support_kind": "girder",
+        "electrode": "E70XX",
+        "deformation_considered": true,
+        "plate": {
+          "thickness": "1/4 in",
+          "length": "11 1/2 in",
+          "grade": "ASTM A572 Gr. 50",
+          "a": "3 in",
+          "lev": "1 1/4 in",
+          "leh": "1 1/2 in",
+          "weld": "3/16 in",
+          "lines": 1,
+          "gage": ""
+        },
+        "bolts": {
+          "diameter": "3/4 in",
+          "grade": "ASTM F3125 Gr. A325",
+          "threads": "N",
+          "hole": "SSL",
+          "rows": 4,
+          "spacing": "3 in",
+          "top": "3 1/2 in"
+        },
+        "beam_end": {
+          "setback": "1/2 in",
+          "top_offset": "",
+          "cope": {
+            "length": "4 in",
+            "top": "2 in",
+            "bottom": ""
+          }
+        },
+        "rotation": {
+          "span": "30 ft",
+          "target": "0.03",
+          "drift_check": false,
+          "drift": ""
+        },
+        "cases": [
+          {
+            "name": "D",
+            "type": "D",
+            "V": "6.5 kip"
+          },
+          {
+            "name": "L",
+            "type": "L",
+            "V": "20 kip"
+          }
+        ],
+        "combinations": {
+          "methods": [
+            "LRFD",
+            "ASD"
+          ],
+          "include_code": true
+        }
+      },
+      {
+        "type": "shear_tab",
+        "name": "CS-3 extendida al alma de columna (II.A-19A)",
+        "configuration": "extended",
+        "beam": "W16X36",
+        "beam_grade": "ASTM A992",
+        "support": "W14X90",
+        "support_grade": "ASTM A992",
+        "support_kind": "column_web",
+        "electrode": "E70XX",
+        "deformation_considered": true,
+        "plate": {
+          "thickness": "1/2 in",
+          "length": "12 in",
+          "grade": "ASTM A572 Gr. 50",
+          "a": "9 in",
+          "lev": "1 1/2 in",
+          "leh": "1 1/4 in",
+          "weld": "5/16 in",
+          "lines": 2,
+          "gage": "3 in"
+        },
+        "bolts": {
+          "diameter": "3/4 in",
+          "grade": "ASTM F3125 Gr. A325",
+          "threads": "N",
+          "hole": "STD",
+          "rows": 4,
+          "spacing": "3 in",
+          "top": "3 1/2 in"
+        },
+        "beam_end": {
+          "setback": "7 1/2 in",
+          "top_offset": "",
+          "cope": null
+        },
+        "rotation": {
+          "span": "30 ft",
+          "target": "0.03",
+          "drift_check": true,
+          "drift": "2 %"
+        },
+        "cases": [
+          {
+            "name": "D",
+            "type": "D",
+            "V": "6.5 kip"
+          },
+          {
+            "name": "L",
+            "type": "L",
+            "V": "20 kip"
+          }
+        ],
+        "combinations": {
+          "methods": [
+            "LRFD",
+            "ASD"
+          ],
+          "include_code": true
+        }
+      }
+    ]
+  }
+}

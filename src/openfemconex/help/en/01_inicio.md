@@ -42,8 +42,9 @@ that model gives.
 ## Several connections
 
 A project can hold several connections: **Project › Add connection** opens a
-picker with an isometric view of each type (base plate or through-bolts in
-concrete; the others will follow). Each connection appears in the tree with its
+picker with an isometric view of each type (base plate, through-bolts in
+concrete, moment end plate and single-plate shear connection; the splice will
+follow). Each connection appears in the tree with its
 icon; selecting it switches the ribbon and the panels to its type. **Project ›
 New** asks for the type of the first connection.
 
@@ -66,6 +67,16 @@ unit is taken in the project units; it can also be typed with its unit
 
 The status bar says whether the data are valid, whether the results are out of
 date after a change, and which check governs.
+
+## Help with F1
+
+With the cursor in a field of Properties, **F1** opens this help at the section
+that explains that field and how the program calculates it: for example, in the
+hole type of the shear connection it opens the rule of Table 10-9. Outside a field,
+F1 opens the topic of the connection type being edited. It works in every field of
+every connection: if the field has a section that explains its calculation, it
+opens that one; otherwise the subsection of its page in the data section of the
+topic, with a table of what each field is and where the program uses it.
 
 ## Data and units
 

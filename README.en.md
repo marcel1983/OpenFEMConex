@@ -67,8 +67,14 @@ from OpenConex.
   bolt group by the instantaneous center, plate, weld, coped beam and axial load
   (OpenConex engine, AISC Manual Parts 9, 10 and 12), configuration limits,
   support geometry, bolt layout and the required rotation, with an optional drift
-  check. For now analytic checks, report and help; the interface and the CalculiX
-  model come next.
+  check. Interface, analytic checks, CalculiX model (plate, beam and bolts with
+  the Part 7 law), report and help (F1 in each field opens its section) and a
+  moment-rotation curve that is always computed (available rotation and stiffness
+  of a simple connection). Also the shear end plate (with a CalculiX model: contact
+  with the support and bolts in shear and tension, and its moment-rotation curve), the
+  bolted double angle (also with its CalculiX model and curve), the unstiffened and stiffened seats and the skewed bent plates
+  (analytic checks, 3D view and help).
+  Example `examples/corte_simple.ocnx`.
 - **Moment end plate (in progress).** Beam to column flange with a flush or
   extended plate (4E, 4ES, 8ES and multiple row): yield lines and bolts with
   prying (Design Guides 16 and 4), column side (flange bending, web, panel zone,

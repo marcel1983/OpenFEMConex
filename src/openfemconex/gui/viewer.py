@@ -182,6 +182,34 @@ class Viewer(QWidget):
             self.plotter.camera_position = camera
         self.plotter.render()
 
+    def show_shear_tab(self, st, reset: bool = True) -> None:
+        """Single-plate shear connection: support, beam, plate and bolts."""
+        from openfemconex import st_scene
+
+        n = len(st.bolt_points()) + len(st.support_bolt_points())
+        if not self._begin(tr("Corte simple: {n} pernos", n=n)):
+            return
+        camera = None if reset else self.plotter.camera_position
+        st_scene.draw(self.plotter, st)
+        if camera is None:
+            st_scene.isometric(self.plotter)
+        else:
+            self.plotter.camera_position = camera
+        self.plotter.render()
+
+    def show_shear_tab_results(self, vtu: str | Path, st, field: str, label: str,
+                               reset: bool = True) -> None:
+        """One field of a solved shear connection on its deformed shape."""
+        from openfemconex import st_scene
+
+        if not self._begin(tr("Resultados {combo}: {field}", combo=label, field=tr(field))):
+            return
+        camera = None if reset else self.plotter.camera_position
+        st_scene.draw_results(self.plotter, vtu, st, field, reset=camera is None)
+        if camera is not None:
+            self.plotter.camera_position = camera
+        self.plotter.render()
+
     def screenshot(self, path: str | Path) -> Path | None:
         if self.plotter is None:
             return None

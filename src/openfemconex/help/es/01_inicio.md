@@ -42,8 +42,9 @@ ACI 318 con las fuerzas que salen de ese modelo.
 ## Varias conexiones
 
 Un proyecto puede tener varias conexiones: **Proyecto › Agregar conexión** abre
-un selector con la vista isométrica de cada tipo (placa base o pernos pasantes
-en concreto; los demás vendrán). Cada conexión aparece en el árbol con su icono;
+un selector con la vista isométrica de cada tipo (placa base, pernos pasantes
+en concreto, momento con placa de extremo y corte simple con placa; el empalme
+vendrá después). Cada conexión aparece en el árbol con su icono;
 al seleccionarla, el ribbon y los paneles cambian a ese tipo. **Proyecto ›
 Nuevo** pregunta el tipo de la primera conexión.
 
@@ -67,6 +68,16 @@ unidades del proyecto; también puede escribirse con su unidad (`22 in`, `560 mm
 
 La barra de estado dice si los datos son válidos, si los resultados quedaron
 desactualizados por un cambio y qué verificación gobierna.
+
+## Ayuda con F1
+
+Con el cursor en un dato de Propiedades, **F1** abre esta ayuda en la sección que
+explica ese dato y cómo lo calcula el programa: por ejemplo, en el tipo de agujero
+del corte simple abre la regla de la tabla 10-9. Fuera de un dato, F1 abre el tema
+del tipo de conexión que se está editando. Funciona en todos los datos de todas las
+conexiones: si el dato tiene una sección que explica su cálculo, abre esa; si no,
+la subsección de su página en la sección de datos del tema, con una tabla de qué es
+cada dato y dónde lo usa el programa.
 
 ## Datos y unidades
 

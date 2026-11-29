@@ -39,8 +39,31 @@ TYPES = (
                    "Viga con placa de extremo y pernos pasantes en un muro o columna nuevo de "
                    "concreto, con placa posterior corrida o viga opuesta. Cálculo analítico "
                    "y modelo CalculiX de la placa de extremo."),
-    ConnectionType("shear_tab", "Corte simple", "Placa simple a la columna. Próximamente.",
-                   False),
+    ConnectionType("shear_tab", "Corte simple con placa",
+                   "Viga con placa simple (shear tab) soldada al ala o al alma de una columna "
+                   "o al alma de una viga principal, configuración convencional o extendida, "
+                   "con destaje y carga axial. Cálculo analítico AISC 360-22 y Manual 16.ª "
+                   "ed.; giro requerido y revisión de deriva."),
+    ConnectionType("shear_double_angle", "Corte simple con ángulo doble",
+                   "Viga con dos ángulos empernados al alma y al ala o al alma de una columna "
+                   "o al alma de una viga principal, con destaje y carga axial. Cálculo "
+                   "analítico AISC 360-22 y Manual 16.ª ed., Parte 10; giro requerido."),
+    ConnectionType("shear_end_plate", "Corte simple con placa de extremo",
+                   "Viga con placa de extremo soldada a su alma y empernada al ala o al alma "
+                   "de una columna o al alma de una viga principal, con destaje. Cálculo "
+                   "analítico AISC 360-22 y Manual 16.ª ed., Parte 10; giro requerido."),
+    ConnectionType("shear_bent_plate", "Corte simple con placas dobladas esviadas",
+                   "Viga esviada con dos placas dobladas soldadas a su alma y empernadas al "
+                   "alma de una viga principal o a una columna, con destaje. Cálculo analítico "
+                   "AISC 360-22 y Manual 16.ª ed., Partes 8 y 10; giro requerido."),
+    ConnectionType("shear_seat", "Corte simple con asiento",
+                   "Viga apoyada en un ángulo de asiento apernado o soldado al ala o al alma de "
+                   "una columna, con ángulo superior de estabilidad. Cálculo analítico AISC "
+                   "360-22 y Manual 16.ª ed., Parte 10; giro requerido."),
+    ConnectionType("shear_stiffened_seat", "Corte simple con asiento rigidizado",
+                   "Viga apoyada en una placa de asiento sobre un rigidizador soldado al ala o "
+                   "al alma de una columna, con ángulo superior de estabilidad. Cálculo "
+                   "analítico AISC 360-22 y Manual 16.ª ed., Partes 9 y 10; giro requerido."),
     ConnectionType("moment_end_plate", "Momento con placa de extremo",
                    "Viga de acero al ala de una columna con placa de extremo al ras o "
                    "extendida (4E, 4ES, 8ES, multifila), con diseño sísmico AISC 358. "
