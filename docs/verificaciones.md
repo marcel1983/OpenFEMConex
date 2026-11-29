@@ -205,20 +205,21 @@ estados límite, carga axial, giro y deriva con esquemas.
 
 | Componente | Verificación |
 |---|---|
-| Pernos | Grupo excéntrico por centro instantáneo (e = a/2 en la convencional) con corte, aplastamiento y desgarre en placa y alma (§J3.7, §J3.11; Manual Parte 7 y tabla 10-9) |
-| Placa | Fluencia y ruptura por cortante, bloque de corte (§J4); extendida: flexión, pandeo lateral, ruptura por flexión e interacción (F11) y t_max (Manual Ec. 10-6, 10-7) |
+| Pernos | Grupo excéntrico por centro instantáneo (convencional: e de la tabla 10-9, a/2 o a con 6 a 12 pernos en agujero estándar, recalculado aquí sobre el resultado de OpenConex) con corte, aplastamiento y desgarre en placa y alma (§J3.7, §J3.11; Manual Parte 7 y tabla 10-9) |
+| Placa | Fluencia y ruptura por cortante, bloque de corte (§J4); extendida: flexión, pandeo lateral, ruptura por flexión e interacción (F11) y t_max (Manual Ec. 10-6, 10-7) con las excepciones de la Parte 10 (una línea: placa o alma cumplen la tabla 10-9; dos líneas: ambas; l_eh ≥ 2d en placa y alma) |
 | Soldadura y apoyo | w ≥ 5t_p/8 y espesor del apoyo que desarrolla la soldadura (Manual Ec. 9-6) |
 | Viga | Destajada: flexión con pandeo local o lateral, cortante y bloque de corte (Manual Parte 9); sin destaje: fluencia del alma por cortante |
 | Carga axial | Tracción con la resultante inclinada, tracción e interacción de la placa, bloque de corte (Manual Parte 12); compresión de la placa como ménsula (§J4.4, K = 1.2) |
-| Configuración convencional (propio) | 2 a 12 pernos, a ≤ 3½ in, distancia del alma de la viga ≥ 2d con ¼ in de tolerancia (tabla 10-9) |
+| Configuración convencional (propio) | 2 a 12 pernos, a ≤ 3½ in, separación ≤ 3 in, distancia del alma de la viga ≥ 2d con ¼ in de tolerancia; espesor máximo de t_p o t_w de la tabla 10-9 según n y agujero (2-5 SSL sin límite, 2-5 STD y 6-12 SSL d/2 + 1/16 in, 6-12 STD d/2 − 1/16 in), que reemplaza al límite fijo d/2 + 1/16 in de OpenConex |
 | Geometría (propio) | Placa en el alma recta de la viga; viga entre las alas de la columna (b_f ≤ d − 2k_des); destaje que libra el ala de la viga principal |
 | Giro requerido | max(giro objetivo, R·L²/12EI), más la deriva Δ/h con la revisión de deriva |
 
 Si OpenConex rechaza la disposición de los pernos, el reporte lo dice y el bloque
 de disposición muestra la distancia que falta. Las pruebas
 (`tests/test_shear_tab.py`) comprueban con los ejemplos II.A-17A, II.A-18, II.A-19A
-y II.A-19B que los datos del proyecto llegan al motor sin cambios, y las
-comprobaciones propias. Los esquemas de la ayuda se generan con
+y II.A-19B que los datos del proyecto llegan al motor sin cambios, el factor C/n
+con la excentricidad de la tabla 10-9 contra la tabla 10-10b del Manual (1.5 %), y
+las comprobaciones propias. Los esquemas de la ayuda se generan con
 `tools/render_shear_tab_help.py`.
 
 ## Disposición de pernos y anclajes

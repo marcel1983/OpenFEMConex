@@ -252,3 +252,58 @@ def test_report_html():
     for text in ("Giro requerido", stp.GEOMETRY_COMBO, "Disposición de pernos",
                  "Requisitos de instalación", "destaje", "AISC 360-22"):
         assert text in html, text
+
+
+# Manual Table 10-10b, eccentricity reduction factor C/n with the eccentricity of
+# Table 10-9 (e = a/2 = 1 1/2 in., or e = a = 3 in. for 6 to 12 bolts in STD holes)
+@pytest.mark.parametrize("hole, rows, c_n", [
+    ("STD", 4, 0.885), ("STD", 5, 0.916), ("STD", 6, 0.830), ("STD", 9, 0.908),
+    ("STD", 12, 0.942), ("SSL", 6, 0.935), ("SSL", 9, 0.960), ("SSL", 12, 0.967)])
+def test_table_10_9_eccentricity(hole, rows, c_n):
+    data = stp.new_connection()
+    data.update(beam="W44X335")
+    data["bolts"].update(hole=hole, rows=rows)
+    data["plate"]["length"] = f"{3 * (rows - 1) + 2.5} in"
+    bolts = by_id(stp.run(data, UNITS).combos[0].checks)["single_plate.bolts"]
+    steps = {s.symbol: s for s in bolts.steps}
+    assert steps["e"].expression == ("a" if hole == "STD" and rows >= 6 else "a/2")
+    assert steps["C"].value / rows == pytest.approx(c_n, rel=0.015)
+
+
+def test_table_10_9_thickness():
+    data = stp.new_connection()  # 4 bolts in short slots: no thickness limit
+    data["plate"]["thickness"] = "1/2 in"
+    data["plate"]["weld"] = "5/16 in"
+    res = stp.run(data, UNITS)
+    t = by_id(res.geometry)["shear_tab.max_thickness"]
+    assert t.status.value == "ok"
+    assert "single_plate.max_thickness" not in by_id(res.combos[0].checks)
+    data["bolts"]["hole"] = "STD"  # d/2 + 1/16 = 7/16 in., W16X50 t_w = 0.380 in.
+    t = by_id(stp.run(data, UNITS).geometry)["shear_tab.max_thickness"]
+    assert inch(t.capacity) == pytest.approx(7 / 16)
+    assert t.status.value == "ok"  # the beam web meets it
+    data.update(beam="W24X68")  # t_w = 0.415 in.
+    data["bolts"]["rows"] = 6
+    data["plate"]["length"] = "17 1/2 in"
+    t = by_id(stp.run(data, UNITS).geometry)["shear_tab.max_thickness"]
+    assert inch(t.capacity) == pytest.approx(5 / 16)  # d/2 - 1/16
+    assert t.status.value == "ng"
+
+
+def test_bolt_spacing_of_the_table():
+    data = stp.new_connection()
+    data["bolts"]["spacing"] = "3 1/2 in"
+    data["plate"]["length"] = "13 in"
+    g = by_id(stp.run(data, UNITS).geometry)
+    assert g["shear_tab.spacing"].status.value == "ng"
+
+
+def test_extended_plate_exception_to_t_max():
+    data = ii_a_19a()
+    rule = by_id(stp.run(data, UNITS).combos[0].checks)["extended_plate.max_thickness"]
+    assert "excepción" not in rule.clause  # two lines and t_p = 1/2 in. > 7/16 in.
+    data["plate"].update(lines=1, leh="1 1/2 in")
+    data["beam_end"]["setback"] = "7 in"  # beam web l_eh = 2 in. - 1/4 in. ≥ 2d
+    rule = by_id(stp.run(data, UNITS).combos[0].checks)["extended_plate.max_thickness"]
+    assert "excepción" in rule.clause  # one line: the beam web meets Table 10-9
+    assert rule.status.value == "ok"

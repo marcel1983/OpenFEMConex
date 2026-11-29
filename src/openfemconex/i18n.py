@@ -1137,6 +1137,38 @@ EN.update({
     "Distancia mínima de los pernos al borde de la placa posterior":
         "Minimum bolt edge distance in the back plate",
     "Holgura de los pernos a las alas de la viga": "Bolt clearance to the beam flanges",
+    "Distancia mínima de los pernos al borde superior e inferior de la placa":
+        "Minimum bolt edge distance to the top and bottom of the plate",
+    "Distancia mínima de los pernos al extremo de la placa":
+        "Minimum bolt edge distance to the end of the plate",
+    "Distancia mínima de los pernos al extremo del alma de la viga":
+        "Minimum bolt edge distance to the end of the beam web",
+    "Distancia mínima de los pernos al destaje superior":
+        "Minimum bolt edge distance to the top cope",
+    "Distancia mínima de los pernos al destaje inferior":
+        "Minimum bolt edge distance to the bottom cope",
+    "Placa convencional: 12 pernos como máximo (tabla 10-9)":
+        "Conventional plate: 12 bolts at most (Table 10-9)",
+    "Placa convencional: 2 pernos como mínimo (tabla 10-9)":
+        "Conventional plate: 2 bolts at least (Table 10-9)",
+    "Placa convencional: distancia a ≤ 3½ in (tabla 10-9)":
+        "Conventional plate: distance a ≤ 3½ in. (Table 10-9)",
+    "Placa convencional: separación de pernos de 3 in (tabla 10-9)":
+        "Conventional plate: 3 in. bolt spacing (Table 10-9)",
+    "Placa convencional: espesor máximo de la placa o del alma (tabla 10-9)":
+        "Conventional plate: maximum thickness of the plate or the web (Table 10-9)",
+    "Placa convencional: alma de la viga al perno ≥ 2d (tabla 10-9)":
+        "Conventional plate: beam web edge distance ≥ 2d (Table 10-9)",
+    "La placa queda bajo el radio o el destaje superior de la viga":
+        "The plate is below the top fillet or cope of the beam",
+    "La placa queda sobre el radio o el destaje inferior de la viga":
+        "The plate is above the bottom fillet or cope of the beam",
+    "La viga cabe entre las alas de la columna":
+        "The beam fits between the column flanges",
+    "Profundidad del destaje para librar el ala de la viga principal":
+        "Cope depth to clear the girder flange",
+    "Largo del destaje para librar el ala de la viga principal":
+        "Cope length to clear the girder flange",
     "Separación mínima entre anclajes": "Minimum anchor spacing",
     "Distancia mínima de los anclajes al borde de la placa":
         "Minimum anchor edge distance in the plate",

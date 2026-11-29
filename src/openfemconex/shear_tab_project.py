@@ -17,7 +17,12 @@ plate, weld, support thickness, coped beam end, and the axial tension and
 compression of Manual Part 12. OpenFEMConex adds:
 
 * the dimensional limits of the conventional configuration that OpenConex does not
-  check (number of bolts, distance ``a``, beam web edge distance, hole type);
+  check (number of bolts, distance ``a``, bolt spacing, beam web edge distance, hole
+  type);
+* the rule of Manual Table 10-9 by number of bolts and hole type: the eccentricity of
+  the bolt group (``a/2`` or ``a``) and the maximum thickness of the plate or the beam
+  web (none, ``d/2 + 1/16 in.`` or ``d/2 - 1/16 in.``), and the exceptions of Part 10
+  that waive ``t_max`` on the extended plate;
 * geometric checks of the support: the beam fits between the column flanges, the
   cope clears the girder flange, the plate fits in the beam web;
 * the bolt layout (§J3.3, §J3.4) like every other connection;
@@ -45,6 +50,7 @@ from openconex.core.loads import Forces, Method
 from openconex.core.materials import BOLTS, E_STEEL, ELECTRODES, STEELS
 from openconex.core.model import BoltSpec, IShape, Threads
 from openconex.core.shapes import aisc_shapes
+from openconex.kernel.bolt_group import icr_coefficient
 from openconex.kernel.design import Calc
 from openconex.units import Kind, UnitSystem, parse, to_internal
 
@@ -379,6 +385,9 @@ def geometry_checks(st: ShearTab) -> list[CheckResult]:
                           Kind.DIMENSIONLESS, label="n_{min}"))
         out.append(_limit("shear_tab.a_max", clause, "a_{max}", "3 1/2 in", p.a, 3.5 * INCH,
                           L))
+        out.append(_limit("shear_tab.spacing", clause, "s_{max}", "3 in", p.spacing,
+                          3 * INCH, L, label="s"))
+        out.append(table_10_9_thickness(st))
         out.append(_limit("shear_tab.beam_leh", clause, "l_{eh,viga}",
                           "a - setback - 1/4 in", 2 * d, st.beam_leh - UNDERRUN, L,
                           label="2d"))
@@ -411,6 +420,112 @@ def geometry_checks(st: ShearTab) -> list[CheckResult]:
             need_c = (sup.bf - sup.tw) / 2 - st.setback + 0.5 * INCH
             out.append(_limit("shear_tab.cope_length", clause, "c", "", need_c, have_c, L,
                               label="(b_f - t_w)/2 - setback + 1/2 in"))
+    return out
+
+
+# -- Manual Table 10-9 -------------------------------------------------------------------
+TABLE_10_9 = f"{MANUAL}, tabla 10-9"
+
+
+def table_10_9(rows: int, hole: HoleType, diameter: float) -> tuple[str, float | None]:
+    """Eccentricity rule and maximum thickness of the plate or beam web for ``rows``
+    bolts in one vertical line (Manual Table 10-9): ``("a/2" | "a", t_max or None)``.
+
+    * 2 to 5 bolts: e = a/2; short slots need no limit, standard holes d/2 + 1/16 in.
+    * 6 to 12 bolts: short slots e = a/2 and d/2 + 1/16 in.; standard holes e = a and
+      d/2 - 1/16 in.
+    """
+    z = INCH / 16
+    if rows <= 5:
+        return "a/2", (None if hole is HoleType.SHORT_SLOT else diameter / 2 + z)
+    if hole is HoleType.SHORT_SLOT:
+        return "a/2", diameter / 2 + z
+    return "a", diameter / 2 - z
+
+
+def _table_text(rows: int, hole: HoleType) -> str:
+    kind = "ranura corta horizontal" if hole is HoleType.SHORT_SLOT else "agujero estándar"
+    return f"{'2 a 5' if rows <= 5 else '6 a 12'} pernos, {kind}"
+
+
+def table_10_9_thickness(st: ShearTab) -> CheckResult:
+    """Conventional plate: the plate or the beam web meets the thickness of Table 10-9."""
+    p = st.plate
+    _, t_max = table_10_9(p.rows, p.bolt.hole, p.bolt.diameter)
+    c = Calc(Method.LRFD, GEOMETRY_COMBO)
+    t = c.step(r"\min(t_p, t_w)", "", min(p.thickness, p.beam_tw), Kind.THICKNESS,
+               TABLE_10_9)
+    clause = f"{TABLE_10_9} ({_table_text(p.rows, p.bolt.hole)})"
+    if t_max is None:
+        c.step(r"t_{max}", "sin límite", 0.0, Kind.THICKNESS, clause)
+        return c.result("shear_tab.max_thickness", clause, 0.0, 1.0, Kind.DIMENSIONLESS)
+    expr = "d/2 + 1/16 in" if t_max > p.bolt.diameter / 2 else "d/2 - 1/16 in"
+    c.step(r"t_{max}", expr, t_max, Kind.THICKNESS, clause)
+    return c.result("shear_tab.max_thickness", clause, t, t_max, Kind.THICKNESS)
+
+
+def _bolts_e_a(sp: SinglePlate, check: CheckResult, method: Method) -> CheckResult:
+    """The bolt group of OpenConex (e = a/2) redone with e = a (6 to 12 bolts in
+    standard holes, Table 10-9): the bolt strengths are the same, only C changes."""
+    steps = {s.symbol: s for s in check.steps}
+    total = steps[r"\sum r_{n,i}"].value
+    group = [(0.0, sp.spacing * i) for i in range(sp.rows)]
+    yc = sp.spacing * (sp.rows - 1) / 2
+    clause = f"{TABLE_10_9}; AISC 360-22 §J3.7, §J3.11"
+    c = Calc(method, check.combo)
+    c.step(r"\sum r_{n,i}", "", total, Kind.FORCE, "AISC 360-22 §J3.7, §J3.11")
+    e = c.step("e", "a", sp.a, Kind.LENGTH,
+               f"{TABLE_10_9} ({_table_text(sp.rows, sp.bolt.hole)})")
+    C = c.step("C", "IC", icr_coefficient(group, (e, yc)).C,
+               clause="AISC Manual 16.ª ed., Parte 7 (centro instantáneo)")
+    rn = c.step(r"\frac{C}{n}\sum r_{n,i}", "", C / sp.rows * total, Kind.FORCE, clause,
+                n=(sp.rows, Kind.DIMENSIONLESS))
+    return c.result("single_plate.bolts", clause, check.demand, rn, Kind.FORCE)
+
+
+def _extended_exception(st: ShearTab, check: CheckResult, method: Method) -> CheckResult:
+    """Extended plate: t_max is not needed when the exceptions of Part 10 hold (one
+    line: the plate or the beam web meets Table 10-9; two lines: both do; and the plate
+    and beam web edge distances are at least 2d)."""
+    p = st.plate
+    d = p.bolt.diameter
+    _, t_lim = table_10_9(p.rows, p.bolt.hole, d)
+    beam_leh = st.beam_leh - UNDERRUN
+    if p.rows > 12 or min(p.leh, beam_leh) < 2 * d:
+        return check
+    t = min(p.thickness, p.beam_tw) if st.lines == 1 else max(p.thickness, p.beam_tw)
+    if t_lim is not None and t > t_lim + 1e-9:
+        return check
+    clause = f"{MANUAL}, excepción a t_max de la placa extendida; {TABLE_10_9}"
+    c = Calc(method, check.combo)
+    c.step(r"l_{eh}", r"\ge 2d", min(p.leh, beam_leh), Kind.LENGTH, clause,
+           d=(d, Kind.LENGTH))
+    sym = r"\min(t_p, t_w)" if st.lines == 1 else r"\max(t_p, t_w)"
+    c.step(sym, "", t, Kind.THICKNESS, clause)
+    if t_lim is None:
+        c.step(r"t_{max}", "sin límite", 0.0, Kind.THICKNESS, TABLE_10_9)
+        return c.result(check.id, clause, 0.0, 1.0, Kind.DIMENSIONLESS)
+    c.step(r"t_{max}", "tabla 10-9", t_lim, Kind.THICKNESS, TABLE_10_9)
+    return c.result(check.id, clause, t, t_lim, Kind.THICKNESS)
+
+
+def apply_table_10_9(st: ShearTab, checks: list[CheckResult],
+                     method: Method) -> list[CheckResult]:
+    """Replace the simplifications of OpenConex by the rule of Table 10-9: the thickness
+    limit goes to the geometry block, the bolt group takes e = a when the table asks
+    it, and the extended plate drops t_max when the exceptions hold."""
+    p = st.plate
+    rule, _ = table_10_9(p.rows, p.bolt.hole, p.bolt.diameter)
+    out = []
+    for r in checks:
+        if r.id == "single_plate.max_thickness":
+            continue  # shear_tab.max_thickness, in the geometry block
+        if (r.id == "single_plate.bolts" and rule == "a" and not st.extended
+                and any(s.symbol == "e" and s.expression == "a/2" for s in r.steps)):
+            r = _bolts_e_a(p, r, method)
+        if r.id == "extended_plate.max_thickness":
+            r = _extended_exception(st, r, method)
+        out.append(r)
     return out
 
 
@@ -559,7 +674,8 @@ def run(data: dict[str, Any], units: UnitSystem) -> ShearTabResults:
         checks: list[CheckResult] = []
         if not blocked:
             try:
-                checks = check_shear_connection(st.conn, forces, combo.method, combo.name)
+                checks = apply_table_10_9(st, check_shear_connection(
+                    st.conn, forces, combo.method, combo.name), combo.method)
             except ValueError as exc:
                 # a bolt closer than the minimum to another bolt or to an edge: report it
                 # in the layout block instead of stopping (rule of every connection)

@@ -53,10 +53,14 @@ ADVICE: list[tuple[str, str]] = [
      "principal, o baje la viga."),
     ("shear_tab.cope_length",
      "Aumente el largo del destaje para librar el ala de la viga principal."),
-    ("single_plate.max_thickness",
-     "La placa y el alma son gruesos para la configuración convencional: use una placa "
-     "más delgada (con más pernos o pernos más grandes si hace falta resistencia), o la "
-     "configuración extendida, que revisa la ductilidad con t_max."),
+    ("shear_tab.max_thickness",
+     "La placa y el alma son gruesos para la configuración convencional (tabla 10-9): use "
+     "una placa más delgada, agujeros de ranura corta horizontal (con 2 a 5 pernos no "
+     "tienen límite de espesor y con 6 a 12 el límite sube a d/2 + 1/16 in) o pernos más "
+     "grandes, o la configuración extendida, que revisa la ductilidad con t_max."),
+    ("shear_tab.spacing",
+     "La tabla 10-9 supone pernos cada 3 in: baje la separación a 3 in o use la "
+     "configuración extendida."),
     ("extended_plate.max_thickness",
      "Reduzca el espesor de la placa por debajo de t_max para que fluya antes que los "
      "pernos se corten; compense con una placa más larga o más pernos."),

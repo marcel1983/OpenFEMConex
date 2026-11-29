@@ -26,8 +26,9 @@ axial). Los esquemas de este tema son dibujos propios.
 | Extendida | 1 o 2 | Sin límite | Al alma de una columna, con la viga entre las alas: los pernos quedan fuera de las alas para poder montarlos. |
 
 La configuración **convencional** tiene una tabla de diseño en el Manual: si se
-respetan sus límites (número de pernos, distancia a, distancias al borde y espesor
-máximo), la placa es dúctil y la excentricidad se toma como e = a/2. La
+respetan sus límites (número de pernos, distancia a, separación, distancias al borde
+y espesor máximo), la placa es dúctil y la excentricidad del grupo de pernos es la de
+la tabla 10-9 (a/2 o a, ver más abajo). La
 **extendida** no tiene esos límites, y a cambio se revisa la flexión y el pandeo de
 la placa, y que su espesor no pase de t<sub>max</sub> para que fluya antes de que
 se corten los pernos.
@@ -61,8 +62,8 @@ de forma analítica; la revisa el modelo CalculiX.
 
 - La reacción V llega por el alma de la viga a los pernos. El grupo de pernos se
   resuelve por **centro instantáneo de rotación** con la excentricidad del Manual:
-  e = a/2 en la convencional; en la extendida, la distancia del apoyo al centro
-  del grupo. Cada perno toma una fuerza distinta, más grande en los extremos.
+  en la convencional, e = a/2, o e = a con 6 a 12 pernos en agujeros estándar
+  (tabla 10-9); en la extendida, la distancia del apoyo al centro del grupo. Cada perno toma una fuerza distinta, más grande en los extremos.
 - La placa lleva V y un momento V·e hasta la soldadura y el apoyo.
 - El extremo de la viga gira. La conexión es simple porque la placa delgada y los
   agujeros se deforman y dejan girar sin acumular un momento grande. Si la placa
@@ -125,7 +126,7 @@ de forma analítica; la revisa el modelo CalculiX.
 | Pernos | Cortante del grupo excéntrico por centro instantáneo, con la menor resistencia por perno entre corte, aplastamiento y desgarre en la placa y en el alma | J3.7, J3.11; Manual Parte 7 |
 | Placa | Fluencia por cortante 0.60 F<sub>y</sub> A<sub>gv</sub>, ruptura por cortante 0.60 F<sub>u</sub> A<sub>nv</sub>, bloque de corte | J4.2, J4.3 |
 | Placa extendida | Fluencia por flexión, pandeo lateral (L<sub>b</sub> = a), ruptura por flexión e interacción con el cortante | F11; Manual Parte 10 |
-| Ductilidad | Convencional: t<sub>p</sub> o t<sub>w</sub> ≤ d/2 + 1/16 in. Extendida: t<sub>p</sub> ≤ t<sub>max</sub> = 6M<sub>max</sub>/(F<sub>y</sub>L²) | Manual Parte 10 |
+| Ductilidad | Convencional: t<sub>p</sub> o t<sub>w</sub> no pasa del espesor de la tabla 10-9 (ver abajo). Extendida: t<sub>p</sub> ≤ t<sub>max</sub> = 6M<sub>max</sub>/(F<sub>y</sub>L²), salvo las excepciones de la Parte 10 | Manual Parte 10, tabla 10-9 |
 | Soldadura | Filete w ≥ 5t<sub>p</sub>/8 a ambos lados, y espesor del apoyo que la desarrolla t<sub>min</sub> = 3.09D/F<sub>u</sub> | J2.4; Manual Parte 9 |
 | Viga destajada | Flexión de la sección que queda con pandeo local (destaje superior) o lateral (doble destaje), cortante y bloque de corte del alma | Manual Parte 9; F11; J4 |
 | Viga sin destaje | Fluencia del alma por cortante | J4.2 |
@@ -134,12 +135,49 @@ de forma analítica; la revisa el modelo CalculiX.
 ### Límites de la configuración convencional
 
 Además de los que ya revisa OpenConex (l<sub>eh</sub> de la placa ≥ 2d, l<sub>ev</sub>
-de la Tabla J3.4, espesor máximo y soldadura), el programa revisa:
+de la Tabla J3.4 y soldadura), el programa revisa:
 
 - entre 2 y 12 pernos en una línea vertical;
 - a ≤ 3½ in;
+- separación de los pernos de 3 in, la que supone la tabla (una separación menor se
+  acepta hasta el mínimo de 2⅔d y el centro instantáneo se calcula con la real);
 - distancia del extremo del alma de la viga a los pernos ≥ 2d, con la tolerancia de
-  largo de ¼ in.
+  largo de ¼ in;
+- el espesor máximo y la excentricidad de la tabla 10-9.
+
+### Regla de la tabla 10-9
+
+La tabla 10-9 del Manual (16.ª ed.) fija, según el número de pernos n y el tipo de
+agujero, la excentricidad con que se calcula el grupo de pernos y el espesor máximo
+que deben cumplir **la placa o el alma de la viga** (basta uno de los dos) para que la
+conexión sea dúctil:
+
+| Pernos n | Agujero | Excentricidad e | Espesor máximo de t<sub>p</sub> o t<sub>w</sub> |
+|---|---|---|---|
+| 2 a 5 | Ranura corta horizontal (SSL) | a/2 | Sin límite |
+| 2 a 5 | Estándar (STD) | a/2 | d/2 + 1/16 in |
+| 6 a 12 | Ranura corta horizontal (SSL) | a/2 | d/2 + 1/16 in |
+| 6 a 12 | Estándar (STD) | a | d/2 − 1/16 in |
+
+Cómo lo aplica el programa:
+
+- El espesor máximo es una comprobación del bloque de geometría
+  (*Placa convencional: espesor máximo de la placa o del alma*), con el menor de
+  t<sub>p</sub> y t<sub>w</sub>. Con 2 a 5 pernos en ranura corta aparece como
+  cumplida sin límite.
+- Con 6 a 12 pernos en agujeros estándar el grupo de pernos se calcula con e = a: la
+  resistencia de cada perno (corte, aplastamiento y desgarre) es la misma y solo
+  cambia el coeficiente C del centro instantáneo. La traza muestra e = a.
+- Con carga axial de tracción o compresión el grupo de pernos ya se calcula con e = a
+  (Parte 12), como pide el Manual en ese caso.
+- Placa extendida: t<sub>max</sub> no hace falta si, con una línea de pernos, la placa
+  o el alma cumplen el espesor de esta tabla, y con dos líneas, si lo cumplen las dos;
+  en ambos casos l<sub>eh</sub> de la placa y del alma de la viga debe ser ≥ 2d. Si se
+  cumplen, la comprobación de t<sub>max</sub> se reemplaza por esa condición y la traza
+  lo indica.
+
+Las capacidades del grupo de pernos con esta regla coinciden con el factor C/n de la
+tabla 10-10b del Manual dentro de 1.5 %.
 
 ### Geometría y disposición de pernos
 

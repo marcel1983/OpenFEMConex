@@ -27,7 +27,8 @@ The sketches of this topic are the program's own drawings.
 
 The **conventional** configuration has a design table in the Manual: within its
 limits (number of bolts, distance a, edge distances and maximum thickness) the
-plate is ductile and the eccentricity is taken as e = a/2. The **extended** plate
+plate is ductile and the eccentricity of the bolt group is that of Table 10-9 (a/2
+or a, see below). The **extended** plate
 has no such limits; instead its flexure and buckling are checked, and its
 thickness must not exceed t<sub>max</sub> so that it yields before the bolts shear.
 
@@ -59,8 +60,9 @@ analytically; the CalculiX model checks it.
 
 - The reaction V reaches the bolts through the beam web. The bolt group is solved
   by the **instantaneous center of rotation** with the eccentricity of the Manual:
-  e = a/2 for the conventional plate; for the extended plate, the distance from the
-  support to the center of the group. Each bolt takes a different force, larger at
+  for the conventional plate e = a/2, or e = a with 6 to 12 bolts in standard holes
+  (Table 10-9); for the extended plate, the distance from the support to the center
+  of the group. Each bolt takes a different force, larger at
   the ends.
 - The plate carries V and a moment V·e to the weld and the support.
 - The beam end rotates. The connection is simple because the thin plate and the
@@ -124,7 +126,7 @@ analytically; the CalculiX model checks it.
 | Bolts | Shear of the eccentric group by the instantaneous center, with the least bolt strength of shear, bearing and tearout in the plate and the web | J3.7, J3.11; Manual Part 7 |
 | Plate | Shear yielding 0.60 F<sub>y</sub> A<sub>gv</sub>, shear rupture 0.60 F<sub>u</sub> A<sub>nv</sub>, block shear | J4.2, J4.3 |
 | Extended plate | Flexural yielding, lateral-torsional buckling (L<sub>b</sub> = a), flexural rupture and interaction with shear | F11; Manual Part 10 |
-| Ductility | Conventional: t<sub>p</sub> or t<sub>w</sub> ≤ d/2 + 1/16 in. Extended: t<sub>p</sub> ≤ t<sub>max</sub> = 6M<sub>max</sub>/(F<sub>y</sub>L²) | Manual Part 10 |
+| Ductility | Conventional: t<sub>p</sub> or t<sub>w</sub> within the thickness of Table 10-9 (see below). Extended: t<sub>p</sub> ≤ t<sub>max</sub> = 6M<sub>max</sub>/(F<sub>y</sub>L²), except for the exceptions of Part 10 | Manual Part 10, Table 10-9 |
 | Weld | Fillet w ≥ 5t<sub>p</sub>/8 on both sides, and the support thickness that develops it t<sub>min</sub> = 3.09D/F<sub>u</sub> | J2.4; Manual Part 9 |
 | Coped beam | Flexure of the remaining section with local buckling (top cope) or lateral buckling (double cope), shear and block shear of the web | Manual Part 9; F11; J4 |
 | Uncoped beam | Web shear yielding | J4.2 |
@@ -133,12 +135,47 @@ analytically; the CalculiX model checks it.
 ### Limits of the conventional configuration
 
 Besides those OpenConex already checks (plate l<sub>eh</sub> ≥ 2d, l<sub>ev</sub>
-of Table J3.4, maximum thickness and weld), the program checks:
+of Table J3.4 and weld), the program checks:
 
 - 2 to 12 bolts in one vertical line;
 - a ≤ 3½ in.;
+- a bolt spacing of 3 in., the one the table assumes (a smaller spacing is accepted
+  down to the 2⅔d minimum and the instantaneous center uses the actual one);
 - distance from the end of the beam web to the bolts ≥ 2d, with the ¼ in. length
-  underrun.
+  underrun;
+- the maximum thickness and the eccentricity of Table 10-9.
+
+### Rule of Table 10-9
+
+Table 10-9 of the Manual (16th ed.) sets, by the number of bolts n and the hole type,
+the eccentricity used for the bolt group and the maximum thickness that **the plate or
+the beam web** (one of them is enough) must meet for the connection to be ductile:
+
+| Bolts n | Hole | Eccentricity e | Maximum t<sub>p</sub> or t<sub>w</sub> |
+|---|---|---|---|
+| 2 to 5 | Horizontal short slot (SSL) | a/2 | No limit |
+| 2 to 5 | Standard (STD) | a/2 | d/2 + 1/16 in. |
+| 6 to 12 | Horizontal short slot (SSL) | a/2 | d/2 + 1/16 in. |
+| 6 to 12 | Standard (STD) | a | d/2 − 1/16 in. |
+
+How the program applies it:
+
+- The maximum thickness is a check of the geometry block
+  (*Conventional plate: maximum thickness of the plate or the web*), with the lesser
+  of t<sub>p</sub> and t<sub>w</sub>. With 2 to 5 bolts in short slots it shows as met
+  with no limit.
+- With 6 to 12 bolts in standard holes the bolt group is computed with e = a: the
+  strength of each bolt (shear, bearing and tearout) is the same and only the
+  coefficient C of the instantaneous center changes. The trace shows e = a.
+- With axial tension or compression the bolt group is already computed with e = a
+  (Part 12), as the Manual asks in that case.
+- Extended plate: t<sub>max</sub> is not needed if, with one bolt line, the plate or
+  the web meets the thickness of this table, and with two lines, if both do; in both
+  cases l<sub>eh</sub> of the plate and of the beam web must be ≥ 2d. When they hold,
+  the t<sub>max</sub> check is replaced by that condition and the trace says so.
+
+The bolt group capacities with this rule match the C/n factor of Manual Table 10-10b
+within 1.5 %.
 
 ### Geometry and bolt layout
 
