@@ -74,8 +74,10 @@ desactualizados por un cambio y qué verificación gobierna.
 Con el cursor en un dato de Propiedades, **F1** abre esta ayuda en la sección que
 explica ese dato y cómo lo calcula el programa: por ejemplo, en el tipo de agujero
 del corte simple abre la regla de la tabla 10-9. Fuera de un dato, F1 abre el tema
-del tipo de conexión que se está editando. Funciona en todas las conexiones; en el
-corte simple cada dato tiene su propia sección, en las demás cada página.
+del tipo de conexión que se está editando. Funciona en todos los datos de todas las
+conexiones: si el dato tiene una sección que explica su cálculo, abre esa; si no,
+la subsección de su página en la sección de datos del tema, con una tabla de qué es
+cada dato y dónde lo usa el programa.
 
 ## Datos y unidades
 

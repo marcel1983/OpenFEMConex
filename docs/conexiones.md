@@ -64,5 +64,9 @@ del widget con el foco hasta encontrarlas y `gui.help.find_section` traduce el
 título al idioma activo por su posición: los temas de cada idioma tienen las mismas
 secciones en el mismo orden (lo comprueba `tests/test_shear_tab_gui.py`). En los
 formularios de `TBForm` esto se declara con `HELP_TOPIC`, `SECTIONS` (por página) y
-el atributo `help` del campo; en la placa base, con `BASE_PLATE_HELP` de
-`gui/main.py`. Un tipo nuevo debe declarar los suyos.
+el atributo `help` del campo (todos los campos lo tienen); en la placa base, con
+`FIELD_HELP` de `gui/panels.py` (por página o bloque, o `página/clave` para un campo
+con su propia sección, que puede estar en otro tema). Cada tema de conexión tiene
+una sección de datos con una subsección por página que explica cada dato y dónde lo
+usa el programa. `tests/test_shear_tab_gui.py` comprueba que la sección de cada
+campo existe en su tema. Un tipo nuevo debe declarar los suyos.

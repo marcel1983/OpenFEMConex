@@ -275,11 +275,61 @@ def test_f1_in_the_other_connections(window, monkeypatch):
     widget = window.ep.forms["Columna"].widgets[("column",)]
     topic, section = f1_on(window, widget, monkeypatch)
     assert topics()[topic][0] == "Momento con placa de extremo"
-    assert section == "Columna en el extremo"
+    assert section == "Lado de la columna"
+    window.show_ep_page("Pernos")
+    widget = window.ep.forms["Pernos"].widgets[("end_plate", "snug_tight")]
+    assert f1_on(window, widget, monkeypatch)[1] == "Pernos"
     # outside any field: the topic of the connection type
     window.tree.setFocus()
     topic, section = f1_on(window, window.tree, monkeypatch)
     assert topics()[topic][0] == "Momento con placa de extremo" and section == ""
+
+
+def test_f1_on_the_fields_of_the_base_plate_and_the_through_bolts(window, monkeypatch):
+    window.set_mode("base_plate")
+    window.show_section("Anclajes")
+    hef = window.forms["Anclajes"].widgets["hef"]
+    topic, section = f1_on(window, hef, monkeypatch)
+    assert topics()[topic][0] == "Verificaciones" and section == "Anclajes"
+    washer = window.forms["Anclajes"].widgets["washer_thickness"]
+    topic, section = f1_on(window, washer, monkeypatch)
+    assert topics()[topic][0] == "Solución con CalculiX" and section == "Anclajes"
+    window.show_section("Llave de cortante")
+    width = window.lug_form.widgets["width"]
+    assert f1_on(window, width, monkeypatch)[1] == "Llave de cortante"
+    index = window.state.add_connection("through_bolt")
+    window.set_mode("through_bolt", index)
+    window.show_tb_page("Cortante")
+    mu = window.tb.forms["Cortante"].widgets[("shear", "mu")]
+    topic, section = f1_on(window, mu, monkeypatch)
+    assert topics()[topic][0] == "Pernos pasantes en concreto"
+    assert section == "1. Cortante: por fricción o con grout"
+
+
+def test_every_field_names_a_section_of_its_topic():
+    """The help of each field is a heading of its topic (Spanish), and the topic has
+    the same headings in English, so F1 opens the right place in both languages."""
+    from openfemconex.gui import end_plate_panel, shear_tab_panel, through_bolt_panel
+    from openfemconex.gui.panels import FIELD_HELP
+
+    def section_of(topic):
+        return headings(next(text for name, text in topics_by_file("es")
+                             if name.startswith(topic)))
+
+    for module, topic in ((through_bolt_panel, "06"), (end_plate_panel, "07"),
+                          (shear_tab_panel, "08")):
+        known = section_of(topic)
+        for page, fields in module.PAGES.items():
+            for f in fields:
+                assert f.help in known, (topic, page, f.label, f.help)
+    for key, (topic, section) in FIELD_HELP.items():
+        assert section in section_of(topic), (key, topic, section)
+
+
+def topics_by_file(lang):
+    from openfemconex.gui.help import _files
+
+    return _files(lang)
 
 
 def test_help_dialog_scrolls_to_the_section(qtbot):

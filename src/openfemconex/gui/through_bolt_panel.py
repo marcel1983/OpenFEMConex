@@ -57,6 +57,9 @@ class TBField:
     options: tuple[tuple[str, str], ...] = ()
     """choice: (value, label) pairs."""
     tip: str = ""
+    help: str = ""
+    """Help section (Spanish heading of the connection's topic) that F1 opens for this
+    field; empty: the section of its page."""
 
     @property
     def key(self) -> str:
@@ -76,74 +79,85 @@ EP = ("end_plate",)
 BP = ("back_plate",)
 MB = ("member",)
 SH = ("shear",)
+H_UI, H_PATH, H_SHEAR = "En la interfaz", "Camino de las fuerzas", \
+    "1. Cortante: por fricción o con grout"
+H_CONCRETE, H_FLEX, H_OPPOSITE = "2. Sección de concreto", "3. Flexión del muro o columna", \
+    "4. Conexión opuesta"
+H_EP, H_BP, H_MB, H_DATA_SHEAR = "Viga y placa de extremo", "Placa posterior", \
+    "Muro o columna", "Cortante"
+"""Sections of help topic 06 (Spanish headings) that F1 opens for the fields."""
 PAGES: dict[str, list[TBField]] = {
     "Identificación": [
         TBField(("name",), "Nombre de la conexión", "name",
-                tip="Por ejemplo: PP-1, muro eje 3"),
+                tip="Por ejemplo: PP-1, muro eje 3", help=H_UI),
     ],
     "Viga": [
-        TBField(("beam",), "Perfil", "beam", tip="Perfiles W, M, S y HP del catálogo AISC"),
-        TBField(("beam_grade",), "Acero", "steel"),
+        TBField(("beam",), "Perfil", "beam", tip="Perfiles W, M, S y HP del catálogo AISC",
+                help=H_PATH),
+        TBField(("beam_grade",), "Acero", "steel", help=H_EP),
     ],
     "Placa de extremo": [
         TBField(EP + ("layout",), "Disposición", "choice",
-                tuple((k.value, v) for k, v in tbp.LAYOUTS.items())),
-        TBField(EP + ("width",), "Ancho bp"),
-        TBField(EP + ("thickness",), "Espesor tp"),
-        TBField(EP + ("grade",), "Acero", "steel"),
-        TBField(EP + ("bolt_diameter",), "Diámetro de los pernos"),
-        TBField(EP + ("bolt_grade",), "Grado de los pernos", "bolt"),
-        TBField(EP + ("gage",), "Gramil g"),
-        TBField(EP + ("pf",), "pf (fila interior a la cara del patín)"),
+                tuple((k.value, v) for k, v in tbp.LAYOUTS.items()), help=H_EP),
+        TBField(EP + ("width",), "Ancho bp", help=H_EP),
+        TBField(EP + ("thickness",), "Espesor tp", help=H_EP),
+        TBField(EP + ("grade",), "Acero", "steel", help=H_EP),
+        TBField(EP + ("bolt_diameter",), "Diámetro de los pernos", help=H_EP),
+        TBField(EP + ("bolt_grade",), "Grado de los pernos", "bolt", help=H_EP),
+        TBField(EP + ("gage",), "Gramil g", help=H_EP),
+        TBField(EP + ("pf",), "pf (fila interior a la cara del patín)", help=H_EP),
         TBField(EP + ("pb",), "pb (entre filas interiores)",
-                tip="Solo para las disposiciones con dos filas entre los patines"),
+                tip="Solo para las disposiciones con dos filas entre los patines", help=H_EP),
         TBField(EP + ("pf_o",), "pf,o (fila exterior al patín)",
-                tip="Placas extendidas"),
-        TBField(EP + ("pext",), "Extensión pext", tip="Placas extendidas"),
+                tip="Placas extendidas", help=H_EP),
+        TBField(EP + ("pext",), "Extensión pext", tip="Placas extendidas", help=H_EP),
         TBField(EP + ("web_weld",), "Filete del alma",
-                tip="Vacío: soldadura de penetración completa"),
+                tip="Vacío: soldadura de penetración completa", help=H_EP),
         TBField(EP + ("flange_weld",), "Filete de los patines",
-                tip="Vacío: soldadura de penetración completa"),
+                tip="Vacío: soldadura de penetración completa", help=H_EP),
     ],
     "Placa posterior": [
-        TBField(BP + ("width",), "Ancho"),
-        TBField(BP + ("height",), "Alto", tip="Vacío: el alto de la placa de extremo + 50 mm"),
-        TBField(BP + ("thickness",), "Espesor"),
-        TBField(BP + ("grade",), "Acero", "steel"),
+        TBField(BP + ("width",), "Ancho", help=H_BP),
+        TBField(BP + ("height",), "Alto", tip="Vacío: el alto de la placa de extremo + 50 mm",
+                help=H_BP),
+        TBField(BP + ("thickness",), "Espesor", help=H_CONCRETE),
+        TBField(BP + ("grade",), "Acero", "steel", help=H_BP),
         TBField(BP + ("washer",), "Diámetro de arandela",
-                tip="Vacío: el núcleo de apoyo es la placa misma"),
+                tip="Vacío: el núcleo de apoyo es la placa misma", help=H_CONCRETE),
     ],
     "Muro o columna": [
-        TBField(MB + ("kind",), "Tipo", "choice", (("wall", "Muro"), ("column", "Columna"))),
-        TBField(MB + ("thickness",), "Espesor h (dirección de los pernos)"),
+        TBField(MB + ("kind",), "Tipo", "choice", (("wall", "Muro"), ("column", "Columna")),
+                help=H_MB),
+        TBField(MB + ("thickness",), "Espesor h (dirección de los pernos)", help=H_MB),
         TBField(MB + ("width",), "Ancho de la columna",
-                tip="Solo columnas; un muro es continuo a los lados"),
-        TBField(MB + ("fc",), "f'c"),
-        TBField(MB + ("cover",), "Recubrimiento libre"),
-        TBField(MB + ("vertical_diameter",), "Barras verticales, diámetro"),
-        TBField(MB + ("vertical_spacing",), "Barras verticales, separación"),
-        TBField(MB + ("horizontal_diameter",), "Barras horizontales, diámetro"),
-        TBField(MB + ("horizontal_spacing",), "Barras horizontales, separación"),
-        TBField(MB + ("fy",), "fy del refuerzo"),
+                tip="Solo columnas; un muro es continuo a los lados", help=H_MB),
+        TBField(MB + ("fc",), "f'c", help=H_CONCRETE),
+        TBField(MB + ("cover",), "Recubrimiento libre", help=H_FLEX),
+        TBField(MB + ("vertical_diameter",), "Barras verticales, diámetro", help=H_FLEX),
+        TBField(MB + ("vertical_spacing",), "Barras verticales, separación", help=H_FLEX),
+        TBField(MB + ("horizontal_diameter",), "Barras horizontales, diámetro", help=H_FLEX),
+        TBField(MB + ("horizontal_spacing",), "Barras horizontales, separación", help=H_FLEX),
+        TBField(MB + ("fy",), "fy del refuerzo", help=H_FLEX),
         TBField(MB + ("cross_ties",), "Estribos que cruzan el espesor", "bool",
-                tip="El puntal se revisa con βs = 0.75 en vez de 0.4"),
+                tip="El puntal se revisa con βs = 0.75 en vez de 0.4", help=H_FLEX),
         TBField(MB + ("top",), "Distancia al extremo superior",
-                tip="Vacío: el elemento continúa"),
+                tip="Vacío: el elemento continúa", help=H_MB),
         TBField(MB + ("bottom",), "Distancia al extremo inferior",
-                tip="Vacío: el elemento continúa"),
-        TBField(MB + ("axial",), "Carga axial (compresión +)"),
+                tip="Vacío: el elemento continúa", help=H_MB),
+        TBField(MB + ("axial",), "Carga axial (compresión +)", help=H_FLEX),
     ],
     "Viga opuesta": [
-        TBField(("opposite", "beam"), "Perfil", "beam"),
-        TBField(("opposite", "beam_grade"), "Acero", "steel"),
+        TBField(("opposite", "beam"), "Perfil", "beam", help=H_OPPOSITE),
+        TBField(("opposite", "beam_grade"), "Acero", "steel", help=H_OPPOSITE),
     ],
     "Cortante": [
         TBField(SH + ("type",), "Transferencia", "choice",
-                (("friction", "Fricción"), ("grout", "Grout en las camisas"))),
-        TBField(SH + ("mu",), "Coeficiente de fricción μ", "float"),
-        TBField(SH + ("grout_length",), "Largo con grout ℓg"),
-        TBField(SH + ("grout_fc",), "f'c del grout", tip="Vacío: el f'c del concreto"),
-        TBField(SH + ("gap",), "Holgura g entre placa y grout"),
+                (("friction", "Fricción"), ("grout", "Grout en las camisas")), help=H_SHEAR),
+        TBField(SH + ("mu",), "Coeficiente de fricción μ", "float", help=H_SHEAR),
+        TBField(SH + ("grout_length",), "Largo con grout ℓg", help=H_DATA_SHEAR),
+        TBField(SH + ("grout_fc",), "f'c del grout", tip="Vacío: el f'c del concreto",
+                help=H_DATA_SHEAR),
+        TBField(SH + ("gap",), "Holgura g entre placa y grout", help=H_DATA_SHEAR),
     ],
 }
 NOTES = {
@@ -188,9 +202,10 @@ class TBForm(QWidget):
     HELP_TOPIC = "06"
     """File prefix of the help topic of this connection type (F1)."""
     SECTIONS: dict[str, str] = {
-        "Identificación": "En la interfaz", "Viga": "Datos", "Placa de extremo": "Datos",
-        "Placa posterior": "Datos", "Muro o columna": "3. Flexión del muro o columna",
-        "Viga opuesta": "4. Conexión opuesta", "Cortante": "1. Cortante: por fricción o con grout",
+        "Identificación": "En la interfaz", "Viga": "Viga y placa de extremo",
+        "Placa de extremo": "Viga y placa de extremo", "Placa posterior": "Placa posterior",
+        "Muro o columna": "Muro o columna", "Viga opuesta": "4. Conexión opuesta",
+        "Cortante": "Cortante",
     }
     """Help section (Spanish heading) of each page; a field may name its own (F1)."""
 
