@@ -170,7 +170,9 @@ def test_solve_with_calculix(window, qtbot, tmp_path):
     qtbot.waitUntil(lambda: getattr(window, "ep_worker", None) is None, timeout=900_000)
     sides = window.ep.fem_sides()
     assert sides and sides[0][1].results.converged
-    assert any(r.id.startswith("end_plate.fem_") for r in window.ep.results[0].all_checks)
+    # the bolt layout block comes first; the FEM checks join the combination's block
+    assert any(r.id.startswith("end_plate.fem_")
+               for res in window.ep.results for r in res.all_checks)
     assert window.ep.curve is not None and len(window.ep.curve.points) > 3
     path = window.generate_ep_report()
     html = path.read_text(encoding="utf-8")
