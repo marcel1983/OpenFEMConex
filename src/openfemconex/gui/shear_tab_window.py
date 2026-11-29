@@ -6,9 +6,9 @@ A mixin of :class:`openfemconex.gui.main.MainWindow`, like the end plate: its ri
 (the same stages as the other connection types), the pages of data in the
 Properties dock, the 3D view, the calculation behind "Resolver", the report and its
 branch of the project tree. The window keeps one :class:`ShearTabEditor` in
-``self.st`` and edits it while ``self.mode`` is ``shear_tab``. The CalculiX model
-and the moment-rotation curve come in a later phase: "Resolver" runs the analytic
-checks and gives the required rotation.
+``self.st`` and edits it while ``self.mode`` is ``shear_tab``. "Resolver" runs the
+analytic checks, gives the required rotation and solves with CalculiX the
+combinations ticked in Cargas (:mod:`openfemconex.shear_tab_fem`).
 """
 
 from __future__ import annotations
@@ -17,6 +17,8 @@ import re
 import shutil
 from pathlib import Path
 
+from openconex.report.builder import fmt
+from openconex.units import Kind
 from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QColor, QDesktopServices, QPageLayout, QPageSize, QTextDocument
 from PySide6.QtPrintSupport import QPrinter
@@ -35,9 +37,14 @@ from openfemconex.gui.stages import (
     add_report_tab,
 )
 from openfemconex.i18n import tr
+from openfemconex.report import check_title
+from openfemconex.runner import CcxError, find_ccx
 
 MODE = stp.TYPE
 """``MainWindow.mode`` while a shear connection is edited."""
+
+ST_FIELDS = ("von Mises", "Deformación plástica", "Desplazamiento", "Modelo")
+"""Results of the CalculiX model shown in the 3D view."""
 
 GEOMETRY_PAGES = (("Configuración y perfiles", "column"), ("Placa", "plate"),
                   ("Pernos", "anchor"), ("Extremo de la viga", "column"),
@@ -80,21 +87,31 @@ class ShearTabWindow:
                                   self.st.combinations.combos.setFocus()),
             edit_combinations=lambda: self.st.combinations.open_editor(),
             settings=self.show_analysis_settings,
-            solve=self.solve_st, stop=lambda: None, progress=self.show_progress,
+            solve=self.solve_st, stop=self.stop_st, progress=self.show_progress,
             generate=self.generate_st_report, open_report=self.open_st_report,
             pdf=self.export_st_pdf, docx=self.export_st_docx,
             ficha=lambda: self.show_st_page("Identificación"),
-            settings_tip="Tamaño de malla, hilos de CalculiX y límite de deformación "
-                         "plástica (el modelo CalculiX del corte simple llega en una fase "
-                         "posterior)",
+            settings_tip="Tamaño de malla, malla rápida, hilos de CalculiX y límite de "
+                         "deformación plástica (los mismos de las otras conexiones)",
             solve_tip="Calcula las verificaciones de AISC 360-22 y del Manual (Partes 7, 9, "
                       "10 y 12) para todas las combinaciones, la geometría, la disposición "
-                      "de pernos y el giro requerido",
+                      "de pernos y el giro requerido, y resuelve con CalculiX las "
+                      "combinaciones marcadas en Cargas: placa, alma de la viga y pernos",
             ficha_tip="Nombre de la conexión; el proyecto, cliente e ingeniero son los del "
                       "proyecto")
         add_loads_tab(self.st_ribbon, actions)
         buttons = add_analysis_tab(self.st_ribbon, actions)
         self.st_solve_button, self.st_stop_button = buttons.solve, buttons.stop
+        g = buttons.results
+        self.st_fem_box = QComboBox()
+        self.st_fem_box.setMinimumWidth(170)
+        self.st_fem_box.textActivated.connect(self.show_st_fem)
+        g.add_widget("Combinación", self.st_fem_box)
+        self.st_field_box = QComboBox()
+        for name in ST_FIELDS:
+            self.st_field_box.addItem(tr(name), name)
+        self.st_field_box.activated.connect(lambda _: self.show_st_fem())
+        g.add_widget("Resultado", self.st_field_box)
         buttons.results.add_button("Giro requerido", icon("view"), self.show_st_rotation,
                                    "Giro que la conexión debe permitir: objetivo, giro de la "
                                    "viga y deriva")
@@ -156,8 +173,31 @@ class ShearTabWindow:
             self.st.checks.selectRow(0)
 
     def _on_st_results(self) -> None:
+        current = self.st_fem_box.currentText()
+        labels = [label for label, _ in self.st.fem_sides()]
+        self.st_fem_box.clear()
+        self.st_fem_box.addItems(labels)
+        if current in labels:
+            self.st_fem_box.setCurrentText(current)
         self._update_status()
         self._fill_tree()
+
+    def show_st_fem(self, label: str | None = None) -> None:
+        """Results of the CalculiX model of one combination in the 3D view."""
+        sides = dict(self.st.fem_sides())
+        label = label or self.st_fem_box.currentText()
+        side = sides.get(label)
+        if side is None or side.vtu is None or not side.vtu.exists():
+            return
+        try:
+            st = self.st.connection()
+        except Exception:
+            return
+        self.st_fem_box.setCurrentText(label)
+        self.central.setCurrentWidget(self.viewer)
+        self._view = "st_fem"
+        self.viewer.show_shear_tab_results(side.vtu, st, str(self.st_field_box.currentData()),
+                                           label)
 
     @staticmethod
     def _st_topic() -> int:
@@ -177,7 +217,9 @@ class ShearTabWindow:
 
     def solve_st(self) -> None:
         """Analytic checks of every combination, the geometry, the bolt layout and the
-        required rotation (the CalculiX model comes in a later phase)."""
+        required rotation, then CalculiX for the combinations checked in Cargas."""
+        if getattr(self, "st_worker", None) is not None:
+            return
         if not self.st.calculate():
             QMessageBox.warning(self, tr("Resolver"), tr("No se pudo calcular: {error}",
                                                           error=self.st.error))
@@ -192,6 +234,94 @@ class ShearTabWindow:
         if text:
             self.log.appendPlainText(text)
         self.show_st_checks()
+        if self.st.blocked:
+            return
+        self._solve_st_fem()
+
+    def _solve_st_fem(self) -> None:
+        from openfemconex import shear_tab_fem as sf
+        from openfemconex.checks import EDITIONS
+        from openfemconex.gui.through_bolt_panel import FemWorker
+        from openfemconex.model import MeshSettings
+
+        try:
+            find_ccx(self.state.settings.ccx)
+        except CcxError as exc:
+            QMessageBox.warning(self, "CalculiX", tr(
+                "Verificaciones analíticas listas; el modelo CalculiX no se resolvió: "
+                "{error}", error=exc))
+            return
+        chosen = set(self.st.combinations.selected())
+        combos = [c for c in self.st.combination_list() if c.name in chosen and (c.V or c.P)]
+        if not combos:
+            return
+        st = self.state.settings
+        mesh = MeshSettings(size_fine=st.size, plate_layers=st.layers, fast=st.fast)
+        worker = FemWorker(self.st.connection(), combos, self.st.fem_dir(),
+                           EDITIONS["current"], ccx=st.ccx, fast=st.fast, threads=st.threads,
+                           settings=mesh, strain_limit=st.strain_limit,
+                           solver=sf.solve_combination)
+        worker.stage.connect(self._tb_stage)
+        worker.started_combo.connect(self._tb_combo_started)
+        worker.combo_done.connect(self._st_combo_done)
+        worker.combo_failed.connect(self._tb_combo_failed)
+        worker.cancelled.connect(self._cancelled)
+        worker.finished.connect(self._st_solve_finished)
+        self.st_worker = worker
+        self._cancelled_run = False
+        self.st_solve_button.setEnabled(False)
+        self.st_stop_button.setEnabled(True)
+        self._sync_panel()
+        self.bottom.setCurrentWidget(self.log)
+        self.log.appendPlainText(tr("{n} combinaciones con CalculiX ({mesh}, {t} hilos). "
+                                    "Salida: {out}", n=len(combos), t=st.threads,
+                                    out=self.st.fem_dir(),
+                                    mesh=tr("malla rápida") if st.fast else tr("malla normal")))
+        self.solve_progress.start(len(combos), 0, 0, st.threads)
+        self.progress.setValue(0)
+        self.progress.show()
+        self._progress_timer.start()
+        worker.start()
+
+    def _st_combo_done(self, name: str, sides: list) -> None:
+        self.st.attach_fem(name, sides)
+        units = self.state.units
+        res = sides[0].results if sides else None
+        checks = [c for s in sides for c in s.checks if c.applicable]
+        worst = max(checks, key=lambda r: r.ratio, default=None)
+        if res is None:
+            summary = f"{name}: " + tr("sin carga")
+        else:
+            summary = (
+                f"{name}: " + (tr("convergió") if res.converged else
+                               tr("NO convergió ({pct} % de la carga)",
+                                  pct=f"{100 * res.fraction:.0f}"))
+                + tr(" en {s} s. Momento en la soldadura {m}, giro {r} rad.",
+                     s=f"{res.seconds:.0f}", m=fmt(res.M, Kind.MOMENT, units),
+                     r=f"{res.rotation:.4f}")
+                + (tr(" Gobierna {check}: {ratio}.", check=check_title(worst),
+                      ratio=f"{worst.ratio:.2f}") if worst else ""))
+        self.log.appendPlainText(summary)
+        self.solve_progress.combo_finished(summary)
+
+    def stop_st(self) -> None:
+        if getattr(self, "st_worker", None) is not None:
+            self.st_worker.cancel.set()
+            self.log.appendPlainText(tr("Deteniendo CalculiX…"))
+
+    def _st_solve_finished(self) -> None:
+        self.st_worker = None
+        self.solve_progress.finished(self._cancelled_run)
+        self._progress_timer.stop()
+        self.st_solve_button.setEnabled(True)
+        self.st_stop_button.setEnabled(False)
+        self._sync_panel()
+        self.progress.hide()
+        self._update_status()
+        if self.st.fem_sides():
+            self.st_ribbon.select("Análisis")
+            self.show_st_fem(self.st.fem_sides()[0][0])
+            self.show_st_checks()
 
     def show_st_rotation(self) -> None:
         if self.st.rotation is None or self.st.stale:
@@ -200,8 +330,8 @@ class ShearTabWindow:
                     "No se pudo calcular: {error}", error=self.st.error))
                 return
         QMessageBox.information(self, tr("Giro requerido"), self._rotation_text() + "\n\n" + tr(
-            "La curva momento-giro, que dice qué giro alcanza la conexión, se agrega con el "
-            "modelo CalculiX."))
+            "El modelo CalculiX da el giro de cada combinación resuelta (árbol del proyecto "
+            "y reporte); la curva momento-giro llega en la siguiente fase."))
 
     # ------------------------------------------------------------------ report
     def _st_report_ready(self) -> bool:
@@ -228,16 +358,41 @@ class ShearTabWindow:
             return False
         return True
 
+    def _st_fem_figures(self, folder: Path) -> dict:
+        """Figures of the CalculiX models (model, mesh, stresses, strains and
+        displacements) rendered into ``folder``."""
+        from PySide6.QtWidgets import QApplication
+
+        from openfemconex import st_scene
+
+        sides = [s for _, s in self.st.fem_sides()]
+        if not sides:
+            return {}
+        if self.viewer.plotter is None:
+            self.log.appendPlainText(tr("Reporte sin gráficos: el visor 3D (OpenGL) no está "
+                                        "disponible."))
+            return {}
+        self.status_label.setText(tr("Generando los gráficos del reporte…"))
+        QApplication.processEvents()
+        errors: list[str] = []
+        figures = st_scene.render_figures(folder, sides, self.st.connection(), errors=errors)
+        for error in errors:
+            self.log.appendPlainText(tr("No se pudieron generar los gráficos del reporte: "
+                                        "{error}", error=error))
+        return figures
+
     def generate_st_report(self) -> Path | None:
         if not self._st_report_ready():
             return None
         folder = self._st_report_dir()
         picture = self._st_picture(folder)
+        figures = self._st_fem_figures(folder)
         help_dir = folder / "esquemas"
         help_dir.mkdir(exist_ok=True)
         for png in Path(self.st.help_dir()).glob("corte_simple_*.png"):
             shutil.copy2(png, help_dir / png.name)
-        html = self.st.report_html(figure_base="", help_figures="esquemas", picture=picture)
+        html = self.st.report_html(figure_base="", help_figures="esquemas", picture=picture,
+                                   fem_figures=figures)
         path = folder / "reporte.html"
         path.write_text(html, encoding="utf-8")
         self.status_label.setText(tr("Reporte escrito en {path}", path=path))
@@ -259,7 +414,8 @@ class ShearTabWindow:
         if not path:
             return None
         picture = self._st_picture(folder)
-        out = self.st.report_docx(Path(path), folder, picture=picture)
+        out = self.st.report_docx(Path(path), folder, picture=picture,
+                                  fem_figures=self._st_fem_figures(folder))
         self.log.appendPlainText(tr("Word escrito en {path}", path=out))
         self.status_label.setText(tr("Word escrito en {path}", path=out))
         return out
@@ -275,7 +431,8 @@ class ShearTabWindow:
             return None
         picture = self._st_picture(folder)
         base = QUrl.fromLocalFile(str(folder.resolve())).toString() + "/"
-        html = self.st.report_html(figure_base=base, picture=picture)
+        html = self.st.report_html(figure_base=base, picture=picture,
+                                   fem_figures=self._st_fem_figures(folder))
         html = html.replace("<details>", "<details open>")
         printer = QPrinter(QPrinter.PrinterMode.HighResolution)
         printer.setOutputFormat(QPrinter.OutputFormat.PdfFormat)
@@ -321,15 +478,25 @@ class ShearTabWindow:
             child = QTreeWidgetItem(loads, [f"{name}: {text}"])
             child.setForeground(0, QColor(color))
             child.setData(0, Qt.ItemDataRole.UserRole, ("st_checks", index))
+        if current and self.st.fem_sides():
+            fem = QTreeWidgetItem(item, [tr("Modelo CalculiX")])
+            for label, side in self.st.fem_sides():
+                r = side.results
+                child = QTreeWidgetItem(fem, [tr("{combo}: giro {r} rad", combo=side.combo,
+                                                 r=f"{r.rotation:.4f}")])
+                child.setData(0, Qt.ItemDataRole.UserRole, ("st_fem", (index, label)))
         item.setExpanded(current)
 
     def _st_tree_clicked(self, kind: str, name) -> None:
-        index = name[0] if kind == "st_page" else name
+        index = name[0] if kind in ("st_page", "st_fem") else name
         if self.mode != MODE or self.st.index != index:
             self.set_mode(MODE, index)
         if kind == "st_page":
             self.st_ribbon.select("Geometría")
             self.show_st_page(name[1])
+        elif kind == "st_fem":
+            self.st_ribbon.select("Análisis")
+            self.show_st_fem(name[1])
         elif kind == "st_loads":
             self.st_ribbon.select("Cargas")
         else:

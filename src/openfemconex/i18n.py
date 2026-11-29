@@ -1155,6 +1155,18 @@ EN.update({
         "Conventional plate: distance a ≤ 3½ in. (Table 10-9)",
     "Placa convencional: separación de pernos de 3 in (tabla 10-9)":
         "Conventional plate: 3 in. bolt spacing (Table 10-9)",
+    "FEM: deformación del perno más exigido": "FEM: deformation of the most loaded bolt",
+    "FEM: soldadura de la placa al apoyo": "FEM: weld of the plate to the support",
+    "FEM: deformación plástica de la placa": "FEM: plastic strain of the plate",
+    "FEM: deformación plástica del alma de la viga": "FEM: plastic strain of the beam web",
+    "FEM: carga alcanzada": "FEM: load reached",
+    "Modelo CalculiX": "CalculiX model",
+    "{combo}: giro {r} rad": "{combo}: rotation {r} rad",
+    " en {s} s. Momento en la soldadura {m}, giro {r} rad.":
+        " in {s} s. Moment at the weld {m}, rotation {r} rad.",
+    "Modelo": "Model",
+    "Deformación plástica equivalente: máx. {p} % en la placa, {b} % en la viga":
+        "Equivalent plastic strain: max. {p} % in the plate, {b} % in the beam",
     "Placa convencional: espesor máximo de la placa o del alma (tabla 10-9)":
         "Conventional plate: maximum thickness of the plate or the web (Table 10-9)",
     "Placa convencional: alma de la viga al perno ≥ 2d (tabla 10-9)":
@@ -1331,10 +1343,10 @@ EN.update({
         "Shear tab: {n} combinations calculated.",
     "La disposición de pernos no es construible: {error}":
         "The bolt layout cannot be built: {error}",
-    "La curva momento-giro, que dice qué giro alcanza la conexión, se agrega con el modelo "
-    "CalculiX.":
-        "The moment-rotation curve, which tells the rotation the connection reaches, comes "
-        "with the CalculiX model.",
+    "El modelo CalculiX da el giro de cada combinación resuelta (árbol del proyecto y "
+    "reporte); la curva momento-giro llega en la siguiente fase.":
+        "The CalculiX model gives the rotation of each solved combination (project tree and "
+        "report); the moment-rotation curve comes in the next phase.",
     "No cumple: {check} ({combo})": "Fails: {check} ({combo})",
     "Separación mínima entre anclajes": "Minimum anchor spacing",
     "Distancia mínima de los anclajes al borde de la placa":

@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 The OpenFEMConex contributors
-"""3D picture of a single-plate shear connection (PyVista meshes, no solver).
+"""3D picture of a single-plate shear connection (PyVista meshes) and the pictures of
+its CalculiX results.
 
 Axes: x along the beam (the face of the support at x = 0, the beam towards +x), y
 across the beam, z up with z = 0 at the top of the beam. The plate lies against one
@@ -9,10 +10,12 @@ side of the beam web (y > 0). Units: mm.
 
 from __future__ import annotations
 
+import numpy as np
+
 from openfemconex.shear_tab_project import ShearTab
 from openfemconex.tb_scene import BOLT, PLATE, STEEL, Part, _box
 
-__all__ = ["draw", "isometric", "parts", "plate_width"]
+__all__ = ["draw", "draw_results", "isometric", "parts", "plate_width", "render_figures"]
 
 SUPPORT = "#a9b7c8"
 
@@ -109,3 +112,106 @@ def isometric(plotter) -> None:
     # from the side of the plate (+y), a little above the beam
     plotter.view_vector((0.9, 1.0, 0.45), viewup=(0.0, 0.0, 1.0))
     plotter.reset_camera()
+
+
+# ------------------------------------------------------------------ CalculiX results
+RESULT_SCALE = 5.0
+"""Default magnification of the displacements in the result pictures (the deflection
+of the beam is large next to the slip of the bolts)."""
+
+
+def draw_results(plotter, vtu, st: ShearTab, field: str = "von Mises",
+                 scale: float = RESULT_SCALE, reset: bool = True, edges: bool = False,
+                 whole: bool = False) -> None:
+    """One field of a solved model on its deformed shape (displacements × ``scale``),
+    with the support drawn as solved (fixed). ``field`` is a key of
+    ``scenes.FIELDS``; ``"Modelo"`` draws the parts in colour (with ``edges``, the
+    mesh). Only the connection and the beam next to it, unless ``whole``."""
+    import pyvista as pv
+
+    from openfemconex.scenes import FIELDS
+
+    grid = pv.read(str(vtu))
+    if not whole:
+        reach = plate_width(st) + 1.5 * st.beam.d
+        grid = grid.extract_cells(np.nonzero(grid.cell_centers().points[:, 0] < reach)[0])
+    for p in _support(st, 1.6 * st.beam.d):
+        plotter.add_mesh(p.mesh, color=p.color, opacity=0.35, show_edges=False)
+    if field == "Modelo":
+        colours = {1: PLATE, 2: STEEL}
+        for part, colour in colours.items():
+            piece = grid.threshold((part - 0.5, part + 0.5), scalars="part")
+            plotter.add_mesh(piece, color=colour, show_edges=edges, edge_color="#404040",
+                             line_width=0.5)
+    else:
+        name, title, cmap = FIELDS[field]
+        if "U" in grid.point_data and scale:
+            grid = grid.warp_by_vector("U", factor=scale)
+        if name == "U":
+            grid.point_data["|U|"] = np.linalg.norm(grid.point_data["U"], axis=1)
+            name = "|U|"
+        plotter.add_mesh(grid, scalars=name, cmap=cmap, show_edges=False,
+                         scalar_bar_args={"title": title, "color": "black", "vertical": True,
+                                          "position_x": 0.86, "position_y": 0.15})
+    if reset:
+        isometric(plotter)
+
+
+def render_figures(out, sides: list, st: ShearTab, *, scale: float = RESULT_SCALE,
+                   size: tuple[int, int] = (1100, 800),
+                   errors: list[str] | None = None) -> dict[str, list[tuple[str, str]]]:
+    """Report figures of the CalculiX models (``shear_tab_fem.FemSide`` with a .vtu):
+    under ``""`` the model and its mesh, under each .vtu file name the von Mises
+    stress, the plastic strain and the displacements. Without PyVista or OpenGL it
+    returns what it could draw."""
+    from pathlib import Path
+
+    from openfemconex.i18n import tr
+    from openfemconex.scenes import FIELDS, _save_trimmed
+
+    try:
+        import pyvista as pv
+    except ImportError as exc:
+        if errors is not None:
+            errors.append(f"PyVista: {exc}")
+        return {}
+    out = Path(out)
+    out.mkdir(parents=True, exist_ok=True)
+    figures: dict[str, list[tuple[str, str]]] = {}
+
+    def shot(name: str, field: str, vtu, edges: bool = False) -> str:
+        plotter = pv.Plotter(off_screen=True, window_size=list(size))
+        try:
+            plotter.set_background("white")
+            draw_results(plotter, vtu, st, field, scale, edges=edges)
+            _save_trimmed(plotter.screenshot(None, return_img=True), out / name)
+        finally:
+            plotter.close()
+        return name
+
+    solved = [s for s in sides if s.vtu is not None and Path(s.vtu).exists()]
+    try:
+        if solved:
+            first = solved[0].vtu
+            figures[""] = [
+                (tr("Modelo de elementos finitos (vista isométrica)"),
+                 shot("fem_modelo.png", "Modelo", first)),
+                (tr("Malla de elementos finitos (vista isométrica)"),
+                 shot("fem_malla.png", "Modelo", first, True))]
+        for side in solved:
+            vtu, r = Path(side.vtu), side.results
+            stem = "fem_" + "".join(ch if ch.isalnum() else "_" for ch in vtu.stem)
+            entries = [
+                ("von Mises", tr("Esfuerzo de von Mises (deformada × {s})", s=f"{scale:g}")),
+                ("Deformación plástica", tr(
+                    "Deformación plástica equivalente: máx. {p} % en la placa, {b} % en la "
+                    "viga", p=f"{100 * r.plate_peeq:.2f}", b=f"{100 * r.beam_peeq:.2f}")),
+                ("Desplazamiento", tr("Desplazamiento total (deformada × {s})",
+                                      s=f"{scale:g}"))]
+            figures[vtu.name] = [
+                (caption, shot(f"{stem}_{FIELDS[field][0]}.png", field, vtu))
+                for field, caption in entries]
+    except Exception as exc:  # no OpenGL context: the report goes without (some) figures
+        if errors is not None:
+            errors.append(f"{type(exc).__name__}: {exc}")
+    return figures

@@ -64,6 +64,23 @@ ADVICE: list[tuple[str, str]] = [
     ("extended_plate.max_thickness",
      "Reduzca el espesor de la placa por debajo de t_max para que fluya antes que los "
      "pernos se corten; compense con una placa más larga o más pernos."),
+    ("shear_tab.fem_bolt",
+     "En el modelo CalculiX un perno llega a su deformación de rotura: agregue pernos, use "
+     "pernos de mayor diámetro o grado, o agujeros de ranura corta horizontal, que dan "
+     "holgura para el giro."),
+    ("shear_tab.fem_weld",
+     "La soldadura recibe el momento que la placa transmite en el modelo: aumente el "
+     "filete (5/8 del espesor de la placa desarrolla la placa) o use una placa más "
+     "delgada, que gira con menos momento."),
+    ("shear_tab.fem_plate_strain",
+     "La placa se plastifica demasiado en el modelo: aumente su espesor o su largo, o "
+     "reduzca la distancia a."),
+    ("shear_tab.fem_beam_strain",
+     "El alma de la viga se plastifica demasiado junto a los pernos: revise el "
+     "aplastamiento en el alma, la separación al extremo y el destaje."),
+    ("shear_tab.fem_converged",
+     "El modelo no llegó a la carga completa: la conexión no la resiste o falta "
+     "refinar la malla. Revise las verificaciones analíticas y la deformación plástica."),
     ("single_plate.leh", "Aumente l_eh de la placa a 2d como pide la configuración."),
     ("single_plate.lev", "Aumente l_ev de la placa al mínimo de la Tabla J3.4."),
     ("single_plate.bolts",
@@ -155,8 +172,13 @@ def limitations(data: dict[str, Any], st) -> list[str]:
         "cláusulas de AISC.",
         "El giro requerido usa una viga simplemente apoyada con carga repartida "
         "(θ = R·L²/12EI). El giro disponible se obtiene con el modelo CalculiX.",
-        "La flexión local del alma del apoyo (columna o viga principal) bajo la placa se "
-        "revisa con el modelo CalculiX, no de forma analítica.",
+        "Modelo CalculiX: placa y viga elastoplásticas (hexaedros), la placa empotrada en la "
+        "cara del apoyo, la viga hasta el centro del vano con simetría, el ala superior "
+        "arriostrada lateralmente por el piso, y cada perno como resortes entre la placa "
+        "y el alma con la ley carga-deformación del Manual Parte 7, con la resistencia "
+        "disponible (φ R_ult o R_ult/Ω) y la holgura horizontal de los agujeros.",
+        "El apoyo (columna o viga principal) se modela rígido: su flexión local bajo la "
+        "placa no se revisa en esta versión.",
     ]
     if st.drift is not None:
         out.append("La revisión de deriva es monotónica: muestra si la conexión alcanza el "

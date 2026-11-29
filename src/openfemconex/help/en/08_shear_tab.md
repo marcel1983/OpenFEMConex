@@ -9,8 +9,9 @@ The analytic checks are those of the OpenConex engine
 (`openconex.connections.shear`), called by OpenFEMConex with the project data
 (`openfemconex.shear_tab_project`). OpenFEMConex adds the configuration limits that
 OpenConex does not check, the geometric conditions of the support, the bolt layout
-and the rotation the connection must accommodate. The CalculiX model and the
-moment-rotation curve come in a later phase.
+and the rotation the connection must accommodate, and solves the connection with
+a CalculiX model (section **CalculiX model**). The moment-rotation curve comes in a
+later phase.
 
 To add one: **Project › Add connection › Single-plate shear connection**. The
 example `examples/corte_simple.ocnx` has three: to a column flange, to a girder
@@ -56,8 +57,8 @@ will be added later.
   beam.
 
 These three support checks are geometric conditions of the program, not AISC
-clauses. Local bending of the support web under the plate is not checked
-analytically; the CalculiX model checks it.
+clauses. Local bending of the support web under the plate is not checked in this
+version: the CalculiX model takes the support as rigid.
 
 ## How the force flows
 
@@ -224,8 +225,8 @@ rad: that is where the 0.03 rad of the Manual comes from.
 
 The program takes as **required rotation** the larger of the target (0.03 rad by
 default) and the rotation from the span and the largest reaction of the
-combinations. With the CalculiX model (later phase) the moment-rotation curve is
-added: whether the connection is simple (K<sub>s</sub>L/EI ≤ 2), the rotation at
+combinations. The CalculiX model gives the rotation the beam end reaches with
+each combination; a later phase adds the moment-rotation curve: whether the connection is simple (K<sub>s</sub>L/EI ≤ 2), the rotation at
 which the first bolt fails and the rotation at which the flange touches the
 support.
 
@@ -244,6 +245,54 @@ With **Check drift** on, the required rotation becomes the gravity rotation plus
 not its cyclic degradation. It is not an AISC 358 prequalified connection; AISC 358
 has no shear connections.
 
+## CalculiX model
+
+![CalculiX model of the shear tab and bolt law](img/en/corte_simple_modelo.png)
+
+**Analysis › Solve** solves with CalculiX the combinations ticked in **Loads**,
+after the analytic checks. The model is:
+
+- **Plate and beam** in elastic-plastic hexahedra (bilinear steel with its
+  F<sub>y</sub> and F<sub>u</sub>). The plate is fixed at the support face, along
+  the weld line; the support (column flange or web, girder) is taken as rigid.
+- **Beam** from its end, with its cope if any, to midspan (the span of the
+  Rotation page; without a span, 24 depths). At midspan the section stays plane
+  and does not rotate (symmetry). The load is distributed on the top flange and
+  adds up to the reaction V; the axial load P is applied at midspan. The floor
+  braces the top flange laterally.
+- **Bolts**: each bolt joins the plate and the web with two springs, horizontal
+  and vertical, over the edge of its holes. They follow the load-deformation law of
+  the AISC Manual Part 7, R = R<sub>d</sub>(1 − e<sup>−10Δ</sup>)<sup>0.55</sup>
+  with Δ in inches, up to Δ<sub>max</sub> = 0.34 in. R<sub>ult</sub> is the least of
+  bolt shear (F<sub>nv</sub>A<sub>b</sub>) and bearing on the plate and on the web
+  (2.4 d t F<sub>u</sub>, or 3.0 when deformation is not a consideration), and
+  R<sub>d</sub> is the available strength φR<sub>ult</sub> (φ = 0.75, LRFD) or
+  R<sub>ult</sub>/Ω (Ω = 2.00, ASD). The group thus reaches its available strength
+  when the most loaded bolt reaches Δ<sub>max</sub>, the same criterion as the
+  instantaneous center of rotation method.
+- **Hole clearance**: horizontally the bolt slides freely half the clearance of the
+  plate hole (horizontal short slot or standard) plus half that of the web
+  (standard) before it bears. Vertically there is no clearance: the beam hangs on
+  the bolts from erection. The clearance lets the connection rotate with little
+  moment; that is why the Manual asks for short slots with thicker parts
+  (Table 10-9).
+
+With the forces of the model the program checks:
+
+- **Most loaded bolt**: its deformation past the clearance against
+  Δ<sub>max</sub> = 0.34 in. Edge tearout stays analytic.
+- **Weld**: the force per unit length where it is largest, with the reactions of
+  the weld line summed over stretches of a tenth of the plate length (one node
+  alone would show the peak at the fixed corner), with the directional strength
+  increase of §J2.4.
+- **Plastic strain** of the plate and of the beam web against the limit set in
+  Analysis (5 % by default).
+
+The model also gives the **moment** the connection takes at the weld and its
+**eccentricity** e = M/V, which the report compares with the design one (a/2 or a
+of Table 10-9), and the **rotation** of the beam end. With the fast mesh one
+combination takes about 5 minutes.
+
 ## In the interface
 
 - **Geometry**: pages Configuration and shapes, Plate, Bolts, Beam end, Cope (with
@@ -254,19 +303,22 @@ has no shear connections.
 - **Loads**: service cases with V and P and their LRFD or ASD combinations, as in
   the other connections.
 - **Analysis › Solve**: computes every combination, the geometry, the bolt layout
-  and the required rotation, shown in the log and in **Required rotation**. If the
-  bolt layout cannot be built, the status bar says so and the layout block shows
-  which distance is short.
+  and the required rotation, shown in the log and in **Required rotation**, and
+  solves with CalculiX the combinations ticked in Loads. **Combination** and
+  **Result** show the von Mises stress, the plastic strain, the displacement or the
+  model in the 3D view. If the bolt layout cannot be built, the status bar says so,
+  the layout block shows which distance is short and CalculiX does not run.
 - **Checks**: the table with the Geometry and Bolt layout blocks first and then
   each combination; selecting a row shows its trace.
 - **Report**: HTML, PDF and Word.
 
 ## Report
 
-The report follows the common order: data, required rotation (and the
-moment-rotation curve once solved with CalculiX), geometry, bolt layout, loads,
-the checks of each combination with their calculation trace, and the closing with
-summary, recommendations, installation requirements and scope.
+The report follows the common order: data, the finite element model and its mesh,
+required rotation, geometry, bolt layout, loads and, for each combination, first
+the CalculiX model (results, plots and the checks with its forces) and then the
+analytic checks with their calculation trace; at the end the summary,
+recommendations, installation requirements and scope.
 
 The recommendations protect ductility: to gain strength they suggest more bolts,
 larger bolts or a longer plate before a thicker plate, because a thick plate stops

@@ -9,8 +9,9 @@ Las verificaciones analíticas son las del motor de OpenConex (módulo
 `openconex.connections.shear`), que OpenFEMConex llama con los datos del proyecto
 (módulo `openfemconex.shear_tab_project`). OpenFEMConex agrega los límites de la
 configuración que OpenConex no revisa, las condiciones geométricas del apoyo, la
-disposición de pernos y el giro que la conexión debe permitir. El modelo CalculiX
-y la curva momento-giro se agregan en una fase posterior.
+disposición de pernos y el giro que la conexión debe permitir, y resuelve la
+conexión con un modelo CalculiX (sección **Modelo CalculiX**). La curva momento-giro
+se agrega en una fase posterior.
 
 Para agregarla: **Proyecto › Agregar conexión › Corte simple con placa**. El
 ejemplo `examples/corte_simple.ocnx` tiene tres: al ala de una columna, a una viga
@@ -59,7 +60,7 @@ y placa doblada) se agregarán después.
 
 Estas tres comprobaciones del apoyo son condiciones geométricas del programa, no
 cláusulas de AISC. La flexión local del alma del apoyo bajo la placa no se revisa
-de forma analítica; la revisa el modelo CalculiX.
+en esta versión: el modelo CalculiX toma el apoyo como rígido.
 
 ## Cómo viaja la fuerza
 
@@ -228,7 +229,8 @@ ahí sale el giro de 0.03 rad con el que el Manual trabaja.
 
 El programa toma como **giro requerido** el mayor entre el giro objetivo (0.03 rad
 por defecto) y el giro calculado con la luz y la reacción máxima de las
-combinaciones. Con el modelo CalculiX (fase posterior) se agrega la curva
+combinaciones. El modelo CalculiX da el giro que alcanza el extremo de la viga con
+cada combinación; en una fase posterior se agrega la curva
 momento-giro, que dice si la conexión es simple (K<sub>s</sub>L/EI ≤ 2), el giro al
 que falla el primer perno y el giro al que el ala toca el apoyo.
 
@@ -247,6 +249,54 @@ Con la opción **Revisar deriva**, el giro requerido pasa a ser el de gravedad m
 degradación por ciclos. No es una conexión precalificada de AISC 358, que no tiene
 conexiones de corte.
 
+## Modelo CalculiX
+
+![Modelo CalculiX del corte simple y ley de los pernos](img/es/corte_simple_modelo.png)
+
+**Análisis › Resolver** resuelve con CalculiX las combinaciones marcadas en
+**Cargas**, después de las verificaciones analíticas. El modelo es:
+
+- **Placa y viga** en hexaedros elastoplásticos (acero bilineal con su F<sub>y</sub>
+  y F<sub>u</sub>). La placa está empotrada en la cara del apoyo, en la línea de la
+  soldadura; el apoyo (ala o alma de la columna, viga principal) se toma rígido.
+- **Viga** desde su extremo, con el destaje si lo tiene, hasta el centro del vano
+  (la luz de la página Giro; sin luz, 24 peraltes). En el centro del vano la
+  sección se mantiene plana y sin giro (simetría). La carga es repartida sobre el
+  ala superior y suma la reacción V; la carga axial P se aplica en el centro del
+  vano. El piso arriostra lateralmente el ala superior.
+- **Pernos**: cada perno une la placa y el alma con dos resortes, horizontal y
+  vertical, sobre el contorno de sus agujeros. Siguen la ley carga-deformación del
+  Manual AISC Parte 7, R = R<sub>d</sub>(1 − e<sup>−10Δ</sup>)<sup>0.55</sup> con Δ
+  en pulgadas, hasta Δ<sub>max</sub> = 0.34 in. R<sub>ult</sub> es la menor entre el
+  corte del perno (F<sub>nv</sub>A<sub>b</sub>) y el aplastamiento en la placa y en el
+  alma (2.4 d t F<sub>u</sub>, o 3.0 sin considerar la deformación), y R<sub>d</sub>
+  es la resistencia disponible φR<sub>ult</sub> (φ = 0.75, LRFD) o
+  R<sub>ult</sub>/Ω (Ω = 2.00, ASD). Así el grupo llega a su resistencia disponible
+  cuando el perno más exigido llega a Δ<sub>max</sub>, el mismo criterio del método
+  del centro instantáneo de rotación.
+- **Holgura de los agujeros**: en horizontal el perno se desliza libre la mitad de
+  la holgura del agujero de la placa (ranura corta horizontal o estándar) más la
+  mitad de la del alma (estándar) antes de apoyar. En vertical no hay holgura: la
+  viga cuelga de los pernos desde el montaje. La holgura es la que deja girar la
+  conexión con poco momento; por eso el Manual pide ranura corta con espesores
+  mayores (tabla 10-9).
+
+Con las fuerzas del modelo el programa revisa:
+
+- **Perno más exigido**: su deformación más allá de la holgura contra
+  Δ<sub>max</sub> = 0.34 in. El desgarre del borde sigue siendo analítico.
+- **Soldadura**: la fuerza por unidad de largo donde es mayor, con las reacciones
+  de la línea de soldadura sumadas en tramos de un décimo del largo de la placa (un
+  nodo solo mostraría el pico de la esquina empotrada), con el aumento direccional
+  de §J2.4.
+- **Deformación plástica** de la placa y del alma de la viga contra el límite de
+  Análisis (5 % por defecto).
+
+El modelo muestra también el **momento** que la conexión toma en la soldadura y su
+**excentricidad** e = M/V, que el reporte compara con la del diseño (a/2 o a de la
+tabla 10-9), y el **giro** del extremo de la viga. Con malla rápida una combinación
+tarda unos 5 minutos.
+
 ## En la interfaz
 
 - **Geometría**: páginas Configuración y perfiles, Placa, Pernos, Extremo de la
@@ -258,17 +308,21 @@ conexiones de corte.
   las otras conexiones.
 - **Análisis › Resolver**: calcula todas las combinaciones, la geometría, la
   disposición de pernos y el giro requerido, que se ve en el registro y en
-  **Giro requerido**. Si la disposición de pernos no es construible, la barra de
-  estado lo dice y el bloque de disposición muestra qué distancia falta.
+  **Giro requerido**, y resuelve con CalculiX las combinaciones marcadas en Cargas.
+  **Combinación** y **Resultado** muestran en la vista 3D el esfuerzo de von Mises,
+  la deformación plástica, el desplazamiento o el modelo. Si la disposición de
+  pernos no es construible, la barra de estado lo dice, el bloque de disposición
+  muestra qué distancia falta y CalculiX no corre.
 - **Verificación**: la tabla con los bloques Geometría y Disposición de pernos
   primero y luego cada combinación; al elegir una fila se ve su traza.
 - **Reporte**: HTML, PDF y Word.
 
 ## Reporte
 
-El reporte sigue el orden común: datos, giro requerido (y la curva momento-giro
-cuando se resuelve con CalculiX), geometría, disposición de pernos, cargas, las
-verificaciones de cada combinación con su traza de cálculo, y el cierre con
+El reporte sigue el orden común: datos, el modelo de elementos finitos y su malla,
+giro requerido, geometría, disposición de pernos, cargas y, en cada combinación,
+primero el modelo CalculiX (resultados, gráficos y verificaciones con sus fuerzas)
+y después las verificaciones analíticas con su traza de cálculo; al final el
 resumen, recomendaciones, requisitos de instalación y alcance.
 
 Las recomendaciones cuidan la ductilidad: para ganar resistencia proponen más

@@ -222,6 +222,31 @@ con la excentricidad de la tabla 10-9 contra la tabla 10-10b del Manual (1.5 %),
 las comprobaciones propias. Los esquemas de la ayuda se generan con
 `tools/render_shear_tab_help.py`.
 
+### Modelo CalculiX del corte simple
+
+Módulo `openfemconex.shear_tab_fem`: placa y viga (hasta el centro del vano, con su
+destaje) en hexaedros C3D8I elastoplásticos, la placa empotrada en la cara del
+apoyo (rígido), el ala superior arriostrada lateralmente y cada perno como dos
+resortes no lineales (x, z) entre cuerpos rígidos de los contornos de sus agujeros
+en la placa y en el alma. La ley de los resortes es la de la Parte 7 del Manual,
+R = R_d (1 − e^(−10Δ))^0.55 hasta Δ_max = 0.34 in, con R_d = φR_ult o R_ult/Ω
+(R_ult = mín(F_nv A_b, k d t F_u) en placa y alma) y, en horizontal, la holgura de
+los agujeros con el perno centrado.
+
+| Verificación | Criterio |
+|---|---|
+| `shear_tab.fem_bolt` | Deformación del perno más exigido, más allá de la holgura, ≤ Δ_max = 0.34 in (equivale al criterio del centro instantáneo con R_d) |
+| `shear_tab.fem_weld` | Filetes con la mayor fuerza por unidad de largo de las reacciones de la línea de soldadura, en tramos de L/10 (§J2.4) |
+| `shear_tab.fem_plate_strain`, `shear_tab.fem_beam_strain` | Deformación plástica equivalente ≤ límite de Análisis (5 %) |
+| `shear_tab.fem_converged` | Aparece solo si CalculiX no llegó a la carga completa |
+
+El reporte da además el momento en la soldadura, la excentricidad e = M/V contra
+la del diseño y el giro del extremo de la viga. `tests/test_shear_tab_fem.py`
+comprueba la ley de los pernos, la malla, el archivo .inp y, con CalculiX, el
+ejemplo II.A-17A: la reacción en la soldadura igual a V, la excentricidad entre
+a/2 y un empotramiento, los pernos lejos de Δ_max y el giro de una viga
+simplemente apoyada.
+
 ## Disposición de pernos y anclajes
 
 `openfemconex.detailing` revisa en todas las conexiones, sin cargas: separación

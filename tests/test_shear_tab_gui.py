@@ -26,6 +26,8 @@ def window(qtbot, monkeypatch):
     w = MainWindow()
     qtbot.addWidget(w)
     monkeypatch.setattr(w, "_confirm_discard", lambda: True)
+    # CalculiX is tested on its own (test_fem_run_through_the_worker uses a fake solver)
+    monkeypatch.setattr(w, "_solve_st_fem", lambda: None)
     return w
 
 
@@ -146,6 +148,57 @@ def test_example_file_is_valid():
     data = json.loads(EXAMPLE.read_text(encoding="utf-8"))
     for c in data["openfemconex"]["connections"]:
         assert stp.run(c, UnitSystem()).ok
+
+
+# -- CalculiX ------------------------------------------------------------------------
+def fake_side(window, name="LRFD-2"):
+    from openfemconex import shear_tab_fem as sf
+
+    st = window.st.connection()
+    m = sf.build_model(st, fast=True)
+    res = sf.FemResult(True, 1.0, [50e3] * 4, [1.0, 2.0, 1.5, 1.0], 220e3, 0.0, 17e6, 1500.0,
+                       600.0, 0.028, 0.003, 0.001, 120.0, 12)
+    return sf.FemSide("viga", name, res, m, sf.fem_checks(st, res, m, combo=name))
+
+
+def test_fem_results_in_the_tree_and_the_report(window, tmp_path):
+    add_shear_tab(window)
+    window.state.path = tmp_path / "p.ocnx"
+    window.solve_st()
+    window._st_combo_done("LRFD-2", [fake_side(window)])
+    assert [label for label, _ in window.st.fem_sides()] == ["LRFD-2 · viga"]
+    texts = walk(window.tree.topLevelItem(0), [])
+    assert "Modelo CalculiX" in texts
+    assert any(t.startswith("LRFD-2: giro 0.0280") for t in texts)
+    assert "fem_bolt" not in window.status_label.text()
+    html = window.generate_st_report().read_text(encoding="utf-8")
+    combo = html.split("Combinación LRFD-2")[1]
+    assert combo.index("Modelo CalculiX") < combo.index("Verificaciones analíticas")
+    assert "FEM: deformación del perno más exigido" in combo
+    assert "Excentricidad e = M/V" in combo
+
+
+def test_fem_run_through_the_worker(window, monkeypatch, qtbot):
+    from openfemconex import shear_tab_fem as sf
+    from openfemconex.gui import shear_tab_window as stw
+    from openfemconex.gui.shear_tab_window import ShearTabWindow
+
+    add_shear_tab(window)
+    calls = []
+
+    def solver(st, combo, out, **kwargs):
+        calls.append(combo.name)
+        return [fake_side(window, combo.name)]
+
+    monkeypatch.setattr(sf, "solve_combination", solver)
+    monkeypatch.setattr(stw, "find_ccx", lambda path=None: "ccx")
+    monkeypatch.setattr(window, "_solve_st_fem",
+                        lambda: ShearTabWindow._solve_st_fem(window))
+    window.solve_st()
+    qtbot.waitUntil(lambda: getattr(window, "st_worker", None) is None, timeout=20000)
+    assert calls and set(calls) <= {c.name for c in window.st.combination_list()}
+    assert window.st_fem_box.count() == len(calls)
+    assert window.st_solve_button.isEnabled()
 
 
 # -- F1 ------------------------------------------------------------------------------------

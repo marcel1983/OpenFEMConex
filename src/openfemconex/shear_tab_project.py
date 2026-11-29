@@ -206,6 +206,7 @@ class ShearTab:
     target: float
     drift: float | None
     """Design story drift ratio, when the drift check is on."""
+    electrode: str = "E70XX"
 
     @property
     def plate(self) -> SinglePlate | ExtendedSinglePlate:
@@ -347,7 +348,8 @@ def build(data: dict[str, Any], units: UnitSystem) -> ShearTab:
         conn=conn, configuration=configuration, support_kind=kind, beam=beam,
         beam_Ix=beam_row["Ix"], beam_A=beam_row["A"], support=support, setback=setback,
         top_bolt=top_bolt, top_offset=r.q(beam_end.get("top_offset"), Kind.LENGTH, 0.0),
-        cope=cope, span=r.q(rot.get("span"), Kind.LENGTH, 0.0), target=target, drift=drift)
+        cope=cope, span=r.q(rot.get("span"), Kind.LENGTH, 0.0), target=target, drift=drift,
+        electrode=electrode)
 
 
 # -- geometry -----------------------------------------------------------------------------
@@ -784,12 +786,62 @@ def _loads_blocks(data: dict[str, Any], results: ShearTabResults, units: UnitSys
     ]
 
 
+def _fem_blocks(side, units: UnitSystem, figures: dict | None, figure_base: str,
+                eccentricity: float | None) -> list:
+    """Results, figures and checks of the CalculiX model of one combination.
+    ``eccentricity`` is the one of the analytic design (Manual Part 10), for comparison."""
+    from openconex.report.builder import fmt
+
+    from openfemconex.report import _checks_block
+    from openfemconex.shear_tab_fem import DELTA_MAX
+
+    r, m = side.results, side.model
+    F, L = Kind.FORCE, Kind.LENGTH
+    e = abs(r.M) / r.V if r.V else 0.0
+    worst = max(range(len(r.bolt_deformations)), key=lambda i: r.bolt_deformations[i],
+                default=None)
+    rows = [["Cortante en la soldadura V", fmt(r.V, F, units), "—"],
+            ["Fuerza axial en la soldadura N (tracción +)",
+             fmt(r.N if abs(r.N) > 1e-4 * r.V else 0.0, F, units), "—"],
+            ["Momento en la soldadura M", fmt(r.M, Kind.MOMENT, units), "—"],
+            ["Excentricidad e = M/V", fmt(e, L, units),
+             fmt(eccentricity, L, units) if eccentricity is not None else "—"],
+            ["Giro del extremo de la viga", f"{r.rotation:.4f} rad", "—"],
+            ["Holgura horizontal de cada perno", fmt(m.gap, L, units), "—"]]
+    if worst is not None:
+        rows += [["Perno más deformado: fuerza", fmt(r.bolt_forces[worst], F, units), "—"],
+                 ["Perno más deformado: deformación (más allá de la holgura)",
+                  fmt(r.bolt_deformations[worst], L, units),
+                  "máx. " + fmt(DELTA_MAX, L, units)]]
+    rows += [["Soldadura: fuerza normal por unidad de largo",
+              fmt(r.weld_normal, Kind.FORCE_PER_LENGTH, units), "—"],
+             ["Soldadura: fuerza cortante por unidad de largo",
+              fmt(r.weld_shear, Kind.FORCE_PER_LENGTH, units), "—"],
+             ["Deformación plástica máxima de la placa", f"{100 * r.plate_peeq:.2f} %", "—"],
+             ["Deformación plástica máxima de la viga", f"{100 * r.beam_peeq:.2f} %", "—"],
+             ["Incrementos y tiempo de CalculiX", f"{r.increments}, {r.seconds:.0f} s", "—"]]
+    state = ([] if r.converged else
+             [("p", f"El análisis no convergió: llegó al {100 * r.fraction:.0f} % de la "
+                    "carga. Los resultados son los del último incremento resuelto.", "ng")])
+    vtu = getattr(side, "vtu", None)
+    figs = [(c, f"{figure_base}{f}") for c, f in (figures or {}).get(
+        vtu.name if vtu is not None else "", []) if f]
+    out = [("h3", "Modelo CalculiX"), *state,
+           ("table", ["Resultado", "FEM", "Diseño analítico"], rows, {1, 2})]
+    if figs:
+        out.append(("figs", "Resultados del modelo", figs, False))
+    out += [("h3", "Verificaciones con demandas del FEM"), _checks_block(side.checks, units)]
+    return out
+
+
 def report_blocks(data: dict[str, Any], results: ShearTabResults, units: UnitSystem,
                   info: dict[str, Any], figures: str = "", figure_base: str = "",
                   picture: bool = False, fem_figures: dict | None = None) -> list:
     """Calculation report of one connection: data, the CalculiX model and the
     moment-rotation curve (when solved), the geometry and bolt layout, the loads, the
     checks of each combination and the common closing."""
+    from openconex.report.builder import fmt
+
     from openfemconex.report import (
         _checks_block,
         _traces_block,
@@ -825,13 +877,19 @@ def report_blocks(data: dict[str, Any], results: ShearTabResults, units: UnitSys
         ("h2", "Datos"),
         ("table", ["Elemento", "Datos"], _data_rows(data, st), set()),
     ]
+    fem_figures = fem_figures or {}
     if picture:
         blocks.append(("figs", "Conexión", [("Vista 3D", f"{figure_base}conexion.png")],
                        False))
+    if fem_figures.get(""):
+        blocks.append(("figs", "Modelo de elementos finitos",
+                       [(c, f"{figure_base}{f}") for c, f in fem_figures[""] if f], False))
     if figures:
         blocks.append(("figs", "Esquemas", [
             ("Cómo viaja la fuerza", f"{figures}/corte_simple_fuerzas.png"),
-            ("Giro del extremo de la viga", f"{figures}/corte_simple_giro.png")], False))
+            ("Giro del extremo de la viga", f"{figures}/corte_simple_giro.png")]
+            + ([("Modelo CalculiX y ley de los pernos", f"{figures}/corte_simple_modelo.png")]
+               if solved else []), False))
     blocks += _rotation_blocks(results.rotation, results.curve, units)
     if results.geometry:
         blocks += [("h2", GEOMETRY_COMBO),
@@ -853,10 +911,14 @@ def report_blocks(data: dict[str, Any], results: ShearTabResults, units: UnitSys
     for r in results.combos:
         c = r.combo
         blocks += [("h2", f"Combinación {c.name} ({c.method.value})"),
-                   ("p", f"V = {c.V / 1e3:.1f} kN, P = {c.P / 1e3:.1f} kN.", "")]
+                   ("p", f"V = {fmt(c.V, Kind.FORCE, units)}, "
+                         f"P = {fmt(c.P, Kind.FORCE, units)}.", "")]
         if r.worst:
             blocks.append(("verdict", r.ok, f" · rige: {check_title(r.worst)} "
                                             f"(ratio {r.worst.ratio:.2f})"))
+        for side in r.fem:
+            blocks += _fem_blocks(side, units, fem_figures, figure_base,
+                                  _design_eccentricity(st, r.checks))
         if not r.fem:
             blocks.append(("p", "Esta combinación no se resolvió con CalculiX: solo tiene "
                                 "las verificaciones analíticas.", "note"))
@@ -877,6 +939,16 @@ def report_blocks(data: dict[str, Any], results: ShearTabResults, units: UnitSys
                              installation_notes(data, st), "Requisitos de instalación",
                              limitations(data, st))
     return blocks
+
+
+def _design_eccentricity(st: ShearTab, checks: list[CheckResult]) -> float | None:
+    """The eccentricity e of the bolt group in the analytic design (Table 10-9)."""
+    for c in checks:
+        if c.id.endswith(".bolts"):
+            for step in c.steps:
+                if step.symbol == "e":
+                    return step.value
+    return None
 
 
 def report_html(data: dict[str, Any], results: ShearTabResults, units: UnitSystem,

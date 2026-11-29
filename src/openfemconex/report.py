@@ -114,6 +114,11 @@ TITLES = {
     "shear_tab.rows_min": "Placa convencional: 2 pernos como mínimo (tabla 10-9)",
     "shear_tab.a_max": "Placa convencional: distancia a ≤ 3½ in (tabla 10-9)",
     "shear_tab.spacing": "Placa convencional: separación de pernos de 3 in (tabla 10-9)",
+    "shear_tab.fem_bolt": "FEM: deformación del perno más exigido",
+    "shear_tab.fem_weld": "FEM: soldadura de la placa al apoyo",
+    "shear_tab.fem_plate_strain": "FEM: deformación plástica de la placa",
+    "shear_tab.fem_beam_strain": "FEM: deformación plástica del alma de la viga",
+    "shear_tab.fem_converged": "FEM: carga alcanzada",
     "shear_tab.max_thickness": "Placa convencional: espesor máximo de la placa o del alma "
                                "(tabla 10-9)",
     "shear_tab.beam_leh": "Placa convencional: alma de la viga al perno ≥ 2d (tabla 10-9)",

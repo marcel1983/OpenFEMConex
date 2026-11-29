@@ -70,7 +70,8 @@ perfiles y los materiales.
   destajada y carga axial (motor de OpenConex, Manual AISC Partes 9, 10 y 12),
   límites de la configuración, geometría del apoyo, disposición de pernos y giro
   requerido, con revisión opcional de la deriva. Interfaz, cálculo analítico,
-  reporte y ayuda (F1 en cada dato abre su sección); sigue el modelo CalculiX.
+  modelo CalculiX (placa, viga y pernos con la ley de la Parte 7), reporte y
+  ayuda (F1 en cada dato abre su sección); sigue la curva momento-giro.
   Ejemplo `examples/corte_simple.ocnx`.
 - **Momento con placa de extremo (en desarrollo).** Viga a ala de columna con placa
   al ras o extendida (4E, 4ES, 8ES y multifila): líneas de fluencia y pernos con
