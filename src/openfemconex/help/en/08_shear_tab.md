@@ -12,6 +12,11 @@ OpenConex does not check, the geometric conditions of the support, the bolt layo
 and the rotation the connection must accommodate. The CalculiX model and the
 moment-rotation curve come in a later phase.
 
+To add one: **Project › Add connection › Single-plate shear connection**. The
+example `examples/corte_simple.ocnx` has three: to a column flange, to a girder
+with a coped beam and extended to a column web. With the cursor in a field, **F1**
+opens the section of this help that explains it.
+
 Standards: AISC 360-22 and the AISC Manual, 16th ed. (Part 7 for the bolt group,
 Part 9 for the coped beam, Part 10 for the connection and Part 12 for axial load).
 The sketches of this topic are the program's own drawings.
@@ -238,6 +243,23 @@ With **Check drift** on, the required rotation becomes the gravity rotation plus
 Δ/h. The check is monotonic: it shows whether the connection reaches the rotation,
 not its cyclic degradation. It is not an AISC 358 prequalified connection; AISC 358
 has no shear connections.
+
+## In the interface
+
+- **Geometry**: pages Configuration and shapes, Plate, Bolts, Beam end, Cope (with
+  the check box that turns it on) and Rotation. Fields that do not apply are
+  greyed out: lines and gage only for the extended plate, drop only with a girder,
+  drift only with the check on. The 3D view shows the support, the beam with its
+  cope, the plate and the bolts.
+- **Loads**: service cases with V and P and their LRFD or ASD combinations, as in
+  the other connections.
+- **Analysis › Solve**: computes every combination, the geometry, the bolt layout
+  and the required rotation, shown in the log and in **Required rotation**. If the
+  bolt layout cannot be built, the status bar says so and the layout block shows
+  which distance is short.
+- **Checks**: the table with the Geometry and Bolt layout blocks first and then
+  each combination; selecting a row shows its trace.
+- **Report**: HTML, PDF and Word.
 
 ## Report
 

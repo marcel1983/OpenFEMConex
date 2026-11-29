@@ -12,6 +12,11 @@ configuración que OpenConex no revisa, las condiciones geométricas del apoyo, 
 disposición de pernos y el giro que la conexión debe permitir. El modelo CalculiX
 y la curva momento-giro se agregan en una fase posterior.
 
+Para agregarla: **Proyecto › Agregar conexión › Corte simple con placa**. El
+ejemplo `examples/corte_simple.ocnx` tiene tres: al ala de una columna, a una viga
+principal con destaje y extendida al alma de una columna. Con el cursor en un dato,
+**F1** abre la sección de esta ayuda que lo explica.
+
 Normas: AISC 360-22 y AISC Manual 16.ª ed. (Parte 7 para el grupo de pernos,
 Parte 9 para la viga destajada, Parte 10 para la conexión y Parte 12 para la carga
 axial). Los esquemas de este tema son dibujos propios.
@@ -241,6 +246,23 @@ Con la opción **Revisar deriva**, el giro requerido pasa a ser el de gravedad m
 Δ/h. Es una revisión monotónica: muestra si la conexión alcanza el giro, no la
 degradación por ciclos. No es una conexión precalificada de AISC 358, que no tiene
 conexiones de corte.
+
+## En la interfaz
+
+- **Geometría**: páginas Configuración y perfiles, Placa, Pernos, Extremo de la
+  viga, Destaje (con la casilla que lo activa) y Giro. Los datos que no aplican se
+  apagan: líneas y gramil solo en la extendida, desnivel solo con viga principal,
+  deriva solo con la revisión marcada. La vista 3D muestra el apoyo, la viga con
+  su destaje, la placa y los pernos.
+- **Cargas**: casos de servicio con V y P y sus combinaciones LRFD o ASD, como en
+  las otras conexiones.
+- **Análisis › Resolver**: calcula todas las combinaciones, la geometría, la
+  disposición de pernos y el giro requerido, que se ve en el registro y en
+  **Giro requerido**. Si la disposición de pernos no es construible, la barra de
+  estado lo dice y el bloque de disposición muestra qué distancia falta.
+- **Verificación**: la tabla con los bloques Geometría y Disposición de pernos
+  primero y luego cada combinación; al elegir una fila se ve su traza.
+- **Reporte**: HTML, PDF y Word.
 
 ## Reporte
 

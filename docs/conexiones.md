@@ -9,11 +9,11 @@ reporte, para que el usuario trabaje igual con cualquiera.
 |---|---|---|---|---|
 | Placa base | `base_plate` | DG1 (camino de la guía) | Sí | Completo |
 | Pernos pasantes en concreto | `through_bolt` | AISC 360, ACI 318 | Sí (placa de extremo, placa posterior o viga opuesta) | Completo |
-| Corte simple con placa (convencional y extendida) | `shear_tab` | AISC 360-22 y Manual 16.ª ed. Partes 7, 9, 10 y 12 (motor de OpenConex) | No (fase posterior) | Analítico, geometría, giro requerido, reporte y ayuda; falta la interfaz (`shear_tab_project.py`) |
+| Corte simple con placa (convencional y extendida) | `shear_tab` | AISC 360-22 y Manual 16.ª ed. Partes 7, 9, 10 y 12 (motor de OpenConex) | No (fase posterior) | Interfaz (`gui/shear_tab_panel.py`, `gui/shear_tab_window.py`, `st_scene.py`), analítico, geometría, giro requerido, reporte y ayuda con F1 por dato (`shear_tab_project.py`) |
 | Momento con placa de extremo | `moment_end_plate` | AISC 360-22, DG16/DG4 y AISC 358-22 (motor de OpenConex) | Sí (`end_plate_fem`: placa, columna completa con placas de continuidad y placa doble, pernos, rigidizadores) | Interfaz, analítico, CalculiX, curva momento-rotación con clasificación FR/PR, reporte y ayuda |
 | Empalme de viga con cubreplacas | `splice` | No | No | Deshabilitado en el selector |
 
-El empalme solo tiene el icono en el selector; corte simple ya calcula desde el proyecto pero aún no aparece en la interfaz. La placa de extremo (`end_plate_project.py`, `gui/end_plate_panel.py`, `gui/end_plate_window.py`, `ep_scene.py`) reutiliza los formularios, el editor de cargas y la tabla de verificaciones de los pernos pasantes (`ThroughBoltEditor` con sus propias `PAGES`, `FORM` y `LOADS`). Antes de su modelo
+El empalme solo tiene el icono en el selector. El corte simple sigue el mismo esquema que la placa de extremo (editor `ShearTabEditor`, ventana `ShearTabWindow`); su botón Resolver corre por ahora solo el cálculo analítico. La placa de extremo (`end_plate_project.py`, `gui/end_plate_panel.py`, `gui/end_plate_window.py`, `ep_scene.py`) reutiliza los formularios, el editor de cargas y la tabla de verificaciones de los pernos pasantes (`ThroughBoltEditor` con sus propias `PAGES`, `FORM` y `LOADS`). Antes de su modelo
 CalculiX hace falta definir su alcance (qué estados límite, qué se modela con
 elementos sólidos y qué como resortes, cómo se apoya y se carga) igual que se
 hizo con los pernos pasantes.
@@ -53,3 +53,16 @@ así que los tres tienen el mismo contenido.
 Los requisitos de instalación se escriben con palabras propias, ligadas a cada
 hipótesis del modelo (por ejemplo, "el modelo supone contacto continuo bajo la
 placa": mortero sin vacíos). No se copia texto de AISC ni de ACI.
+
+## Ayuda con F1 (`MainWindow.context_help`)
+
+Todas las conexiones abren la ayuda en la sección del dato que tiene el cursor.
+Cada página de datos lleva las propiedades Qt `help_topic` (prefijo del archivo
+del tema, por ejemplo `"08"`) y `help_section` (el título de la sección en el texto
+en español); un campo puede tener su propia `help_section`. F1 sube por los padres
+del widget con el foco hasta encontrarlas y `gui.help.find_section` traduce el
+título al idioma activo por su posición: los temas de cada idioma tienen las mismas
+secciones en el mismo orden (lo comprueba `tests/test_shear_tab_gui.py`). En los
+formularios de `TBForm` esto se declara con `HELP_TOPIC`, `SECTIONS` (por página) y
+el atributo `help` del campo; en la placa base, con `BASE_PLATE_HELP` de
+`gui/main.py`. Un tipo nuevo debe declarar los suyos.

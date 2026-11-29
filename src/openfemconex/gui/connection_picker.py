@@ -39,8 +39,11 @@ TYPES = (
                    "Viga con placa de extremo y pernos pasantes en un muro o columna nuevo de "
                    "concreto, con placa posterior corrida o viga opuesta. Cálculo analítico "
                    "y modelo CalculiX de la placa de extremo."),
-    ConnectionType("shear_tab", "Corte simple", "Placa simple a la columna. Próximamente.",
-                   False),
+    ConnectionType("shear_tab", "Corte simple con placa",
+                   "Viga con placa simple (shear tab) soldada al ala o al alma de una columna "
+                   "o al alma de una viga principal, configuración convencional o extendida, "
+                   "con destaje y carga axial. Cálculo analítico AISC 360-22 y Manual 16.ª "
+                   "ed.; giro requerido y revisión de deriva."),
     ConnectionType("moment_end_plate", "Momento con placa de extremo",
                    "Viga de acero al ala de una columna con placa de extremo al ras o "
                    "extendida (4E, 4ES, 8ES, multifila), con diseño sísmico AISC 358. "

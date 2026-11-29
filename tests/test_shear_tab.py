@@ -276,7 +276,7 @@ def test_table_10_9_thickness():
     data["plate"]["weld"] = "5/16 in"
     res = stp.run(data, UNITS)
     t = by_id(res.geometry)["shear_tab.max_thickness"]
-    assert t.status.value == "ok"
+    assert not t.applicable and t.status.value != "ng"  # "no rige"
     assert "single_plate.max_thickness" not in by_id(res.combos[0].checks)
     data["bolts"]["hole"] = "STD"  # d/2 + 1/16 = 7/16 in., W16X50 t_w = 0.380 in.
     t = by_id(stp.run(data, UNITS).geometry)["shear_tab.max_thickness"]

@@ -1,0 +1,304 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 The OpenFEMConex contributors
+"""Panels of a single-plate shear connection: data forms, loads, checks and traces.
+
+Built on the widgets of the through-bolt connection (same forms, loads editor,
+checks table and trace), like the end plate; the pages of data, the load columns,
+the calculation and the help sections of each field (F1) are its own.
+"""
+
+from __future__ import annotations
+
+import copy
+from dataclasses import dataclass
+from typing import Any
+
+from openconex.core.materials import ELECTRODES
+from openconex.units import Kind
+from PySide6.QtWidgets import QComboBox, QSpinBox, QWidget
+
+from openfemconex import shear_tab_project as stp
+from openfemconex.detailing import DETAIL_COMBO
+from openfemconex.gui.loads import CaseColumn
+from openfemconex.gui.through_bolt_panel import (
+    TBField,
+    TBForm,
+    TBLoadsPanel,
+    ThroughBoltEditor,
+    ThroughBoltLoads,
+    _get,
+)
+from openfemconex.i18n import tr
+from openfemconex.report import check_title
+
+__all__ = ["PAGES", "STField", "ShearTabEditor"]
+
+THICKNESS = {"thickness", "weld"}
+
+
+@dataclass(frozen=True)
+class STField(TBField):
+    help: str = ""
+    """Section of help topic 08 (its Spanish heading) that F1 opens for this field."""
+    maximum: int = 12
+    """``int`` fields: largest value."""
+
+    def quantity_kind(self) -> Kind:
+        return Kind.THICKNESS if self.key in THICKNESS else Kind.LENGTH
+
+
+PL = ("plate",)
+BO = ("bolts",)
+BE = ("beam_end",)
+CO = ("beam_end", "cope")
+RO = ("rotation",)
+F = STField
+H_SHAPES, H_PLATE, H_BOLTS = "Configuración y perfiles", "Placa", "Pernos"
+H_END, H_ROT = "Extremo de la viga", "Giro"
+PAGES: dict[str, list[TBField]] = {
+    "Identificación": [
+        F(("name",), "Nombre de la conexión", "name", tip="Por ejemplo: CS-1, eje B-3",
+          help="Reporte"),
+    ],
+    "Configuración y perfiles": [
+        F(("configuration",), "Configuración", "choice",
+          tuple(stp.CONFIGURATIONS.items()), help="Configuraciones",
+          tip="Convencional: una línea de pernos cerca del apoyo (a ≤ 3½ in). Extendida: "
+              "una o dos líneas lejos del apoyo, típica al alma de una columna"),
+        F(("beam",), "Viga", "beam", tip="Perfiles W, M, S y HP del catálogo AISC",
+          help=H_SHAPES),
+        F(("beam_grade",), "Acero de la viga", "steel", help=H_SHAPES),
+        F(("support_kind",), "Tipo de apoyo", "choice", tuple(stp.SUPPORTS.items()),
+          help="Apoyos", tip="Define qué espesor del apoyo recibe la soldadura"),
+        F(("support",), "Apoyo (columna o viga principal)", "beam", help=H_SHAPES),
+        F(("support_grade",), "Acero del apoyo", "steel", help=H_SHAPES),
+    ],
+    "Placa": [
+        F(PL + ("thickness",), "Espesor tp", help="Regla de la tabla 10-9",
+          tip="La placa o el alma de la viga deben cumplir el espesor máximo de la tabla "
+              "10-9 (convencional) o t_max (extendida)"),
+        F(PL + ("length",), "Largo de la placa", help=H_PLATE),
+        F(PL + ("grade",), "Acero", "steel", help=H_PLATE),
+        F(PL + ("a",), "a (cara del apoyo a la primera línea de pernos)", help=H_PLATE,
+          tip="Convencional: a ≤ 3½ in"),
+        F(PL + ("lev",), "lev (perno extremo al borde superior e inferior)", help=H_PLATE),
+        F(PL + ("leh",), "leh (última línea de pernos al extremo de la placa)", help=H_PLATE,
+          tip="Convencional: al menos 2d"),
+        F(PL + ("lines",), "Líneas de pernos", "choice", ((1, "Una"), (2, "Dos")),
+          help=H_PLATE, tip="Solo placa extendida"),
+        F(PL + ("gage",), "Gramil entre líneas", help=H_PLATE, tip="Con dos líneas"),
+        F(PL + ("weld",), "Filete a ambos lados de la placa", help=H_PLATE,
+          tip="Al menos 5tp/8 para que la placa fluya antes que la soldadura"),
+        F(("electrode",), "Electrodo", "choice", tuple((k, k) for k in ELECTRODES),
+          help=H_PLATE),
+    ],
+    "Pernos": [
+        F(BO + ("diameter",), "Diámetro", help=H_BOLTS),
+        F(BO + ("grade",), "Grado", "bolt", help=H_BOLTS),
+        F(BO + ("threads",), "Rosca", "choice",
+          (("N", "Incluida en el plano de corte (N)"), ("X", "Excluida (X)")), help=H_BOLTS),
+        F(BO + ("hole",), "Agujero en la placa", "choice",
+          (("STD", "Estándar (STD)"), ("SSL", "Ranura corta horizontal (SSL)")),
+          help="Regla de la tabla 10-9",
+          tip="Los dos tipos que admite el Manual para la placa simple; la ranura da "
+              "giro y tolerancia, y cambia la excentricidad y el espesor máximo"),
+        F(BO + ("rows",), "Número de pernos por línea", "int", help=H_BOLTS,
+          tip="Convencional: 2 a 12", maximum=24),
+        F(BO + ("spacing",), "Separación s", help=H_BOLTS,
+          tip="Convencional: 3 in; mínimo 2⅔d"),
+        F(BO + ("top",), "Primer perno desde el tope de la viga", help=H_BOLTS,
+          tip="Ubica la placa en el alto de la viga"),
+        F(("deformation_considered",), "Deformación en el agujero considerada", "bool",
+          help="Estados límite y cómo se calculan",
+          tip="Aplastamiento 2.4dtFu (marcado) o 3.0dtFu (§J3.11)"),
+    ],
+    "Extremo de la viga": [
+        F(BE + ("setback",), "Separación de la viga al apoyo (setback)", help=H_END,
+          tip="Deja espacio para el giro; l_eh de la viga = a − separación"),
+        F(BE + ("top_offset",), "Desnivel bajo el tope de la viga principal", help=H_END,
+          tip="Solo apoyo en viga principal; 0: topes al mismo nivel"),
+    ],
+    "Destaje": [
+        F(CO + ("length",), "Largo del destaje c", help=H_END),
+        F(CO + ("top",), "Profundidad arriba dc", help=H_END),
+        F(CO + ("bottom",), "Profundidad abajo", help=H_END, tip="Vacío: sin destaje abajo"),
+    ],
+    "Giro": [
+        F(RO + ("span",), "Luz de la viga L", help="Giro requerido",
+          tip="Para el giro de su extremo con la reacción mayor"),
+        F(RO + ("target",), "Giro objetivo", "name", help="Giro requerido",
+          tip="En rad (0.03) o en porcentaje (3 %)"),
+        F(RO + ("drift_check",), "Revisar deriva de piso", "bool", help="Revisión de deriva"),
+        F(RO + ("drift",), "Deriva de diseño Δ/h", "name", help="Revisión de deriva",
+          tip="En rad (0.02) o en porcentaje (2 %)"),
+    ],
+}
+NOTES = {
+    "Placa": "a, lev y leh se miden como en el esquema de cotas de la ayuda (F1).",
+    "Destaje": "Con el apoyo en una viga principal y los topes al mismo nivel, el destaje "
+               "debe librar el ala y el radio de la principal.",
+    "Giro": "El giro requerido es el mayor entre el objetivo y el de la viga con su luz y "
+            "la reacción mayor, más la deriva si se revisa.",
+}
+
+
+class STForm(TBForm):
+    TOGGLES = {"Destaje": (CO, "La viga tiene destaje", stp.COPE)}
+    NOTES = NOTES
+    HELP_TOPIC = "08"
+    SECTIONS = {"Identificación": "Reporte", "Configuración y perfiles": H_SHAPES,
+                "Placa": H_PLATE, "Pernos": H_BOLTS, "Extremo de la viga": H_END,
+                "Destaje": H_END, "Giro": H_ROT}
+
+    def _make(self, f: TBField) -> QWidget:
+        if f.kind == "int":
+            spin = QSpinBox()
+            spin.setRange(1, getattr(f, "maximum", 12))
+            spin.valueChanged.connect(lambda v, f=f: self._commit(f, int(v)))
+            return spin
+        return super()._make(f)
+
+    def refresh(self, data: dict[str, Any]) -> None:
+        super().refresh(data)
+        self._loading = True
+        try:
+            for f in self.fields:
+                w = self.widgets[f.path]
+                if isinstance(w, QSpinBox):
+                    value = _get(data, f.path)
+                    w.setValue(int(value) if str(value).strip() else 1)
+                elif isinstance(w, QComboBox) and f.kind == "choice" and f.path[-1] == "lines":
+                    w.setCurrentIndex(max(0, w.findData(int(_get(data, f.path) or 1))))
+        finally:
+            self._loading = False
+
+    def _enable(self, data: dict[str, Any]) -> None:
+        extended = data.get("configuration") == "extended"
+        two = extended and int(_get(data, PL + ("lines",)) or 1) == 2
+        rules = {
+            PL + ("lines",): extended, PL + ("gage",): two,
+            BE + ("top_offset",): data.get("support_kind") == "girder",
+            RO + ("drift",): bool(_get(data, RO + ("drift_check",))),
+        }
+        for path, on in rules.items():
+            if path in self.widgets:
+                self.widgets[path].setEnabled(on)
+
+
+class ShearTabLoads(ThroughBoltLoads):
+    """Cases and combinations of the shear connection being edited (LRFD or ASD)."""
+
+    columns = (CaseColumn("V", "V"), CaseColumn("P", "P"))
+    methods = stp.METHODS
+    result_heads = ("V", "P")
+
+    def combinations(self):
+        from openfemconex.load_cases import load_combinations
+
+        data = self.editor.data
+        combos = {c.name: c for c in load_combinations(data.get("cases") or [],
+                                                       self.options(), self.methods)}
+        return [(combos[c.name], [(c.V, Kind.FORCE), (c.P, Kind.FORCE)])
+                for c in stp.combinations(data, self.units)]
+
+    def hidden(self) -> set[str]:
+        return set()
+
+
+class STLoadsPanel(TBLoadsPanel):
+    """The Loads tab of a shear connection."""
+
+    def __init__(self, editor: ShearTabEditor) -> None:
+        super(TBLoadsPanel, self).__init__(ShearTabLoads(editor), intro=(
+            "Casos de carga de servicio en el extremo de la viga: las combinaciones ASCE 7 "
+            "(LRFD o ASD) se generan de sus tipos y se pueden editar o agregar propias. V es "
+            "la reacción vertical y P la carga axial, positiva en compresión. Un número sin "
+            "unidad se toma en las unidades del proyecto."))
+
+    def result_heads_hidden(self) -> None:
+        pass  # V and P are always shown
+
+
+class ShearTabEditor(ThroughBoltEditor):
+    """The widgets of the shear connection selected in the project tree."""
+
+    PAGES = PAGES
+    FORM = STForm
+    LOADS = STLoadsPanel
+
+    def __init__(self, state) -> None:
+        super().__init__(state)
+        self.geometry: list = []
+        self.detailing: list = []
+        self.rotation: stp.Rotation | None = None
+        self.blocked = ""
+
+    @staticmethod
+    def load(data: dict[str, Any]) -> dict[str, Any]:
+        return data
+
+    def connection(self) -> stp.ShearTab:
+        return stp.build(self.data, self.state.units)
+
+    def combination_list(self) -> list:
+        return stp.combinations(self.data, self.state.units)
+
+    def run(self) -> list:
+        res = stp.run(self.data, self.state.units)
+        self.geometry, self.detailing = res.geometry, res.detailing
+        self.rotation, self.blocked = res.rotation, res.blocked
+        out = list(res.combos)
+        out.insert(0, stp.ComboResult(stp.Combination(DETAIL_COMBO), res.detailing))
+        out.insert(0, stp.ComboResult(stp.Combination(stp.GEOMETRY_COMBO), res.geometry))
+        return out
+
+    def shear_tab_results(self) -> stp.ShearTabResults:
+        combos = [r for r in self.results
+                  if r.combo.name not in (stp.GEOMETRY_COMBO, DETAIL_COMBO)]
+        return stp.ShearTabResults(combos, self.geometry, self.detailing, self.rotation,
+                                   self.blocked)
+
+    def status(self) -> tuple[str, str]:
+        text, color = super().status()
+        strength = [r.worst for r in self.results if r.worst is not None
+                    and r.combo.name not in (stp.GEOMETRY_COMBO, DETAIL_COMBO)]
+        if color in ("#2e9e4f", "#d03040") and not self.error and strength:
+            # the geometric limits sit at their value by design: the strength governs
+            worst = max(strength, key=lambda c: c.ratio)
+            ok = all(r.ok for r in self.results)
+            text = tr("Cumple" if ok else "No cumple") + ". " + tr(
+                "Gobierna: {check}, ratio {ratio} ({combo})", check=check_title(worst),
+                ratio=f"{worst.ratio:.2f}", combo=worst.combo)
+            if not ok:
+                bad = next(c for r in self.results for c in r.all_checks
+                           if c.status.value == "ng")
+                text += ". " + tr("No cumple: {check} ({combo})", check=check_title(bad),
+                                  combo=bad.combo)
+        if self.results and not self.stale and self.blocked:
+            text = tr("Disposición de pernos no construible: {error}", error=self.blocked)
+            color = "#d03040"
+        return text, color
+
+    def _report_args(self) -> tuple:
+        return (self.data, self.shear_tab_results(), self.state.units,
+                self.state.data.get("info", {}))
+
+    def report_html(self, figure_base: str = "", help_figures: bool | str = True,
+                    fem_figures: dict | None = None, picture: bool = True) -> str:
+        folder = help_figures if isinstance(help_figures, str) else (
+            self.help_dir() if help_figures else "")
+        return stp.report_html(*self._report_args(), figures=folder, figure_base=figure_base,
+                               picture=picture, fem_figures=fem_figures)
+
+    def report_docx(self, path, figure_dir, fem_figures: dict | None = None,
+                    picture: bool = True):
+        return stp.report_docx(path, figure_dir, *self._report_args(),
+                               figures=self.help_dir(), picture=picture,
+                               fem_figures=fem_figures)
+
+    def summary(self) -> str:
+        return stp.summary(self.data)
+
+    @staticmethod
+    def new(name: str) -> dict[str, Any]:
+        return copy.deepcopy(stp.new_connection(name))

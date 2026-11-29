@@ -159,8 +159,10 @@ class ProjectState(QObject):
     @staticmethod
     def _new_connection(kind: str, existing: list[dict[str, Any]]) -> dict[str, Any]:
         from openfemconex import end_plate_project as ep_project
+        from openfemconex import shear_tab_project as st_project
 
-        projects = {tb_project.TYPE: (tb_project, "PP"), ep_project.TYPE: (ep_project, "PE")}
+        projects = {tb_project.TYPE: (tb_project, "PP"), ep_project.TYPE: (ep_project, "PE"),
+                    st_project.TYPE: (st_project, "CS")}
         if kind not in projects:
             raise ValueError(f"tipo de conexión desconocido: {kind}")
         module, prefix = projects[kind]

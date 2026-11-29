@@ -1169,6 +1169,173 @@ EN.update({
         "Cope depth to clear the girder flange",
     "Largo del destaje para librar el ala de la viga principal":
         "Cope length to clear the girder flange",
+    "Acero de la viga":
+        "Beam steel",
+    "Acero del apoyo":
+        "Support steel",
+    "Agujero en la placa":
+        "Hole in the plate",
+    "Al menos 5tp/8 para que la placa fluya antes que la soldadura":
+        "At least 5tp/8 so that the plate yields before the weld",
+    "Ala de la columna":
+        "Column flange",
+    "Alma de la columna":
+        "Column web",
+    "Alma de una viga principal":
+        "Girder web",
+    "Aplastamiento 2.4dtFu (marcado) o 3.0dtFu (§J3.11)":
+        "Bearing 2.4dtFu (checked) or 3.0dtFu (§J3.11)",
+    "Apoyo (columna o viga principal)":
+        "Support (column or girder)",
+    "Con dos líneas":
+        "With two lines",
+    "Con el apoyo en una viga principal y los topes al mismo nivel, el destaje debe librar el "
+    "ala y el radio de la principal.":
+        "With a girder support and the tops flush, the cope must clear the girder flange and "
+        "fillet.",
+    "Configuración":
+        "Configuration",
+    "Configuración y perfiles":
+        "Configuration and shapes",
+    "Convencional: 2 a 12":
+        "Conventional: 2 to 12",
+    "Convencional: 3 in; mínimo 2⅔d":
+        "Conventional: 3 in.; minimum 2⅔d",
+    "Convencional: a ≤ 3½ in":
+        "Conventional: a ≤ 3½ in.",
+    "Convencional: al menos 2d":
+        "Conventional: at least 2d",
+    "Convencional: una línea de pernos cerca del apoyo (a ≤ 3½ in). Extendida: una o dos "
+    "líneas lejos del apoyo, típica al alma de una columna":
+        "Conventional: one bolt line close to the support (a ≤ 3½ in.). Extended: one or two "
+        "lines far from the support, typical to a column web",
+    "Define qué espesor del apoyo recibe la soldadura":
+        "Sets which support thickness receives the weld",
+    "Deformación en el agujero considerada":
+        "Deformation at the hole considered",
+    "Deja espacio para el giro; l_eh de la viga = a − separación":
+        "Leaves room for the rotation; beam l_eh = a − setback",
+    "Deriva de diseño Δ/h":
+        "Design drift Δ/h",
+    "Desnivel bajo el tope de la viga principal":
+        "Drop below the top of the girder",
+    "Destaje":
+        "Cope",
+    "Dos":
+        "Two",
+    "El giro requerido es el mayor entre el objetivo y el de la viga con su luz y la reacción "
+    "mayor, más la deriva si se revisa.":
+        "The required rotation is the larger of the target and that of the beam with its span "
+        "and the largest reaction, plus the drift when checked.",
+    "En rad (0.02) o en porcentaje (2 %)":
+        "In rad (0.02) or as a percentage (2 %)",
+    "En rad (0.03) o en porcentaje (3 %)":
+        "In rad (0.03) or as a percentage (3 %)",
+    "Estándar (STD)":
+        "Standard (STD)",
+    "Extremo de la viga":
+        "Beam end",
+    "Filete a ambos lados de la placa":
+        "Fillet on both sides of the plate",
+    "Giro":
+        "Rotation",
+    "Giro objetivo":
+        "Target rotation",
+    "Gramil entre líneas":
+        "Gage between lines",
+    "La placa o el alma de la viga deben cumplir el espesor máximo de la tabla 10-9 "
+    "(convencional) o t_max (extendida)":
+        "The plate or the beam web must meet the maximum thickness of Table 10-9 "
+        "(conventional) or t_max (extended)",
+    "La viga tiene destaje":
+        "The beam is coped",
+    "Largo de la placa":
+        "Plate length",
+    "Largo del destaje c":
+        "Cope length c",
+    "Los dos tipos que admite el Manual para la placa simple; la ranura da giro y tolerancia, "
+    "y cambia la excentricidad y el espesor máximo":
+        "The two types the Manual allows for the single plate; the slot gives rotation and "
+        "tolerance, and changes the eccentricity and the maximum thickness",
+    "Luz de la viga L":
+        "Beam span L",
+    "Líneas de pernos":
+        "Bolt lines",
+    "Número de pernos por línea":
+        "Number of bolts per line",
+    "Para el giro de su extremo con la reacción mayor":
+        "For its end rotation with the largest reaction",
+    "Placa simple convencional":
+        "Conventional single plate",
+    "Placa simple extendida":
+        "Extended single plate",
+    "Por ejemplo: CS-1, eje B-3":
+        "For example: CS-1, grid B-3",
+    "Primer perno desde el tope de la viga":
+        "First bolt from the top of the beam",
+    "Profundidad abajo":
+        "Bottom depth",
+    "Profundidad arriba dc":
+        "Top depth dc",
+    "Ranura corta horizontal (SSL)":
+        "Horizontal short slot (SSL)",
+    "Revisar deriva de piso":
+        "Check story drift",
+    "Separación de la viga al apoyo (setback)":
+        "Setback of the beam from the support",
+    "Separación s":
+        "Spacing s",
+    "Solo apoyo en viga principal; 0: topes al mismo nivel":
+        "Girder support only; 0: tops flush",
+    "Solo placa extendida":
+        "Extended plate only",
+    "Tipo de apoyo":
+        "Support type",
+    "Ubica la placa en el alto de la viga":
+        "Places the plate in the beam depth",
+    "Una":
+        "One",
+    "Vacío: sin destaje abajo":
+        "Empty: no bottom cope",
+    "a (cara del apoyo a la primera línea de pernos)":
+        "a (support face to the first bolt line)",
+    "a, lev y leh se miden como en el esquema de cotas de la ayuda (F1).":
+        "a, lev and leh are measured as in the dimensions sketch of the help (F1).",
+    "leh (última línea de pernos al extremo de la placa)":
+        "leh (last bolt line to the end of the plate)",
+    "lev (perno extremo al borde superior e inferior)":
+        "lev (end bolt to the top and bottom edges)",
+    "Corte simple con placa":
+        "Single-plate shear connection",
+    "Viga con placa simple (shear tab) soldada al ala o al alma de una columna o al alma de "
+    "una viga principal, configuración convencional o extendida, con destaje y carga axial. "
+    "Cálculo analítico AISC 360-22 y Manual 16.ª ed.; giro requerido y revisión de deriva.":
+        "Beam with a single plate (shear tab) welded to a column flange or web or to a girder "
+        "web, conventional or extended configuration, with cope and axial load. Analytic AISC "
+        "360-22 and Manual 16th ed. checks; required rotation and drift check.",
+    "Giro requerido":
+        "Required rotation",
+    "Corte simple: {n} pernos":
+        "Shear tab: {n} bolts",
+    "Disposición de pernos no construible: {error}":
+        "Bolt layout cannot be built: {error}",
+    "objetivo {t} rad":
+        "target {t} rad",
+    "viga {b} rad":
+        "beam {b} rad",
+    "deriva {d} rad":
+        "drift {d} rad",
+    "Giro requerido {r} rad ({parts}).":
+        "Required rotation {r} rad ({parts}).",
+    "Corte simple: {n} combinaciones calculadas.":
+        "Shear tab: {n} combinations calculated.",
+    "La disposición de pernos no es construible: {error}":
+        "The bolt layout cannot be built: {error}",
+    "La curva momento-giro, que dice qué giro alcanza la conexión, se agrega con el modelo "
+    "CalculiX.":
+        "The moment-rotation curve, which tells the rotation the connection reaches, comes "
+        "with the CalculiX model.",
+    "No cumple: {check} ({combo})": "Fails: {check} ({combo})",
     "Separación mínima entre anclajes": "Minimum anchor spacing",
     "Distancia mínima de los anclajes al borde de la placa":
         "Minimum anchor edge distance in the plate",

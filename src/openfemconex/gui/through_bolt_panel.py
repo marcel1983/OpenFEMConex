@@ -185,6 +185,14 @@ class TBForm(QWidget):
     """Pages with a check box that switches an optional block on (its key, the text
     and the block written when it is switched on)."""
     NOTES: dict[str, str] = NOTES
+    HELP_TOPIC = "06"
+    """File prefix of the help topic of this connection type (F1)."""
+    SECTIONS: dict[str, str] = {
+        "Identificación": "En la interfaz", "Viga": "Datos", "Placa de extremo": "Datos",
+        "Placa posterior": "Datos", "Muro o columna": "3. Flexión del muro o columna",
+        "Viga opuesta": "4. Conexión opuesta", "Cortante": "1. Cortante: por fricción o con grout",
+    }
+    """Help section (Spanish heading) of each page; a field may name its own (F1)."""
 
     def __init__(self, editor: ThroughBoltEditor, title: str, fields: list[TBField]) -> None:
         super().__init__()
@@ -192,10 +200,12 @@ class TBForm(QWidget):
         self.fields = fields
         self.widgets: dict[tuple[str, ...], QWidget] = {}
         self._loading = False
+        self.setProperty("help_topic", self.HELP_TOPIC)
+        self.setProperty("help_section", self.SECTIONS.get(title, ""))
         layout = QVBoxLayout(self)
         layout.addWidget(QLabel(f"<b>{tr(title)}</b>"))
         self.toggle: QCheckBox | None = None
-        self.block = ""
+        self.block: str | tuple[str, ...] = ""
         if title in self.TOGGLES:
             self.block, text, self._default = self.TOGGLES[title]
             self.toggle = QCheckBox(tr(text))
@@ -206,6 +216,8 @@ class TBForm(QWidget):
         for f in fields:
             w = self._make(f)
             w.setToolTip(tr(f.tip))
+            if getattr(f, "help", ""):
+                w.setProperty("help_section", f.help)
             self.widgets[f.path] = w
             form.addRow(tr(f.label), w)
         if title in self.NOTES:
@@ -259,20 +271,27 @@ class TBForm(QWidget):
             value = with_unit(value, f.quantity_kind(), self.editor.state.units)
         self.editor.update(f.path, value)
 
+    @property
+    def _block_path(self) -> tuple[str, ...]:
+        return self.block if isinstance(self.block, tuple) else (self.block,)
+
+    def _block_on(self, data: dict[str, Any]) -> bool:
+        return bool(_get(data, self._block_path))
+
     def _block_toggled(self, on: bool) -> None:
         if not self._loading:
-            self.editor.update((self.block,), copy.deepcopy(self._default) if on else None)
+            self.editor.update(self._block_path, copy.deepcopy(self._default) if on else None)
 
     def refresh(self, data: dict[str, Any]) -> None:
         self._loading = True
         try:
             if self.toggle is not None:
-                self.toggle.setChecked(bool(data.get(self.block)))
+                self.toggle.setChecked(self._block_on(data))
             for f in self.fields:
                 value = _get(data, f.path)
                 w = self.widgets[f.path]
                 if self.toggle is not None:
-                    w.setEnabled(bool(data.get(self.block)))
+                    w.setEnabled(self._block_on(data))
                 if isinstance(w, QComboBox):
                     if f.kind == "choice":
                         w.setCurrentIndex(max(0, w.findData(value)))

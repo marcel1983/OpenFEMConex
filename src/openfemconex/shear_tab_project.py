@@ -458,7 +458,8 @@ def table_10_9_thickness(st: ShearTab) -> CheckResult:
     clause = f"{TABLE_10_9} ({_table_text(p.rows, p.bolt.hole)})"
     if t_max is None:
         c.step(r"t_{max}", "sin límite", 0.0, Kind.THICKNESS, clause)
-        return c.result("shear_tab.max_thickness", clause, 0.0, 1.0, Kind.DIMENSIONLESS)
+        return c.result("shear_tab.max_thickness", clause, t, t, Kind.THICKNESS,
+                        applicable=False)
     expr = "d/2 + 1/16 in" if t_max > p.bolt.diameter / 2 else "d/2 - 1/16 in"
     c.step(r"t_{max}", expr, t_max, Kind.THICKNESS, clause)
     return c.result("shear_tab.max_thickness", clause, t, t_max, Kind.THICKNESS)
@@ -504,7 +505,7 @@ def _extended_exception(st: ShearTab, check: CheckResult, method: Method) -> Che
     c.step(sym, "", t, Kind.THICKNESS, clause)
     if t_lim is None:
         c.step(r"t_{max}", "sin límite", 0.0, Kind.THICKNESS, TABLE_10_9)
-        return c.result(check.id, clause, 0.0, 1.0, Kind.DIMENSIONLESS)
+        return c.result(check.id, clause, t, t, Kind.THICKNESS, applicable=False)
     c.step(r"t_{max}", "tabla 10-9", t_lim, Kind.THICKNESS, TABLE_10_9)
     return c.result(check.id, clause, t, t_lim, Kind.THICKNESS)
 

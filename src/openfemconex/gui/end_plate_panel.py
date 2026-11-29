@@ -171,6 +171,13 @@ class EPForm(TBForm):
     TOGGLES = {"Diseño sísmico": ("seismic", "Conexión sísmica precalificada (AISC 358)",
                                   epp.SEISMIC)}
     NOTES = NOTES
+    HELP_TOPIC = "07"
+    SECTIONS = {
+        "Identificación": "Cargas y reporte", "Viga": "Curva momento-rotación",
+        "Columna": "Columna en el extremo", "Placa de extremo": "Configuraciones",
+        "Pernos": "Placa gruesa o delgada", "Soldaduras": "Cómo viaja la fuerza",
+        "Rigidización de la columna": "Lado de la columna", "Diseño sísmico": "Diseño sísmico",
+    }
 
     def _enable(self, data: dict[str, Any]) -> None:
         layout = str(_get(data, EP + ("layout",)) or "")
