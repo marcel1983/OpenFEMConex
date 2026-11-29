@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from importlib import resources
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QTextCursor
 from PySide6.QtWidgets import (
     QDialog,
@@ -105,17 +105,21 @@ class HelpDialog(QDialog):
             self.page.setMarkdown(self._topics[row][1])
             if self._section:
                 self.go_to(self._section)
-                self._section = ""
+
+    def showEvent(self, event) -> None:  # noqa: N802 (Qt API)
+        super().showEvent(event)
+        if self._section:  # once laid out, the page can scroll to the section
+            section, self._section = self._section, ""
+            QTimer.singleShot(0, lambda: self.go_to(section))
 
     def go_to(self, heading: str) -> bool:
         """Scroll the page so that the section ``heading`` is at the top."""
         block = self.page.document().begin()
         while block.isValid():
             if block.blockFormat().headingLevel() > 0 and block.text().strip() == heading:
-                cursor = QTextCursor(block)
-                self.page.moveCursor(QTextCursor.MoveOperation.End)
-                self.page.setTextCursor(cursor)
-                self.page.ensureCursorVisible()
+                self.page.setTextCursor(QTextCursor(block))
+                top = self.page.document().documentLayout().blockBoundingRect(block).top()
+                self.page.verticalScrollBar().setValue(int(top))
                 return True
             block = block.next()
         return False

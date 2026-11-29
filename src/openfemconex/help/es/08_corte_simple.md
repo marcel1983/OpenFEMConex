@@ -168,8 +168,8 @@ Cómo lo aplica el programa:
 
 - El espesor máximo es una comprobación del bloque de geometría
   (*Placa convencional: espesor máximo de la placa o del alma*), con el menor de
-  t<sub>p</sub> y t<sub>w</sub>. Con 2 a 5 pernos en ranura corta aparece como
-  cumplida sin límite.
+  t<sub>p</sub> y t<sub>w</sub>. Con 2 a 5 pernos en ranura corta no hay límite y
+  la comprobación aparece como "no rige".
 - Con 6 a 12 pernos en agujeros estándar el grupo de pernos se calcula con e = a: la
   resistencia de cada perno (corte, aplastamiento y desgarre) es la misma y solo
   cambia el coeficiente C del centro instantáneo. La traza muestra e = a.

@@ -167,8 +167,8 @@ How the program applies it:
 
 - The maximum thickness is a check of the geometry block
   (*Conventional plate: maximum thickness of the plate or the web*), with the lesser
-  of t<sub>p</sub> and t<sub>w</sub>. With 2 to 5 bolts in short slots it shows as met
-  with no limit.
+  of t<sub>p</sub> and t<sub>w</sub>. With 2 to 5 bolts in short slots there is no limit
+  and the check shows as "does not apply".
 - With 6 to 12 bolts in standard holes the bolt group is computed with e = a: the
   strength of each bolt (shear, bearing and tearout) is the same and only the
   coefficient C of the instantaneous center changes. The trace shows e = a.

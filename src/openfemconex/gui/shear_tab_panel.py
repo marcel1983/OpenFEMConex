@@ -260,10 +260,12 @@ class ShearTabEditor(ThroughBoltEditor):
 
     def status(self) -> tuple[str, str]:
         text, color = super().status()
-        strength = [r.worst for r in self.results if r.worst is not None
-                    and r.combo.name not in (stp.GEOMETRY_COMBO, DETAIL_COMBO)]
+        strength = [c for r in self.results
+                    if r.combo.name not in (stp.GEOMETRY_COMBO, DETAIL_COMBO)
+                    for c in r.all_checks
+                    if c.applicable and c.kind not in (Kind.LENGTH, Kind.THICKNESS)]
         if color in ("#2e9e4f", "#d03040") and not self.error and strength:
-            # the geometric limits sit at their value by design: the strength governs
+            # the dimensional limits sit at their value by design: a strength governs
             worst = max(strength, key=lambda c: c.ratio)
             ok = all(r.ok for r in self.results)
             text = tr("Cumple" if ok else "No cumple") + ". " + tr(

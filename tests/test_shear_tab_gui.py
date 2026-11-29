@@ -209,6 +209,7 @@ def test_help_dialog_scrolls_to_the_section(qtbot):
     qtbot.addWidget(dialog)
     dialog.resize(800, 400)
     dialog.show()
-    assert dialog.go_to(heading)
+    qtbot.waitUntil(lambda: dialog.page.verticalScrollBar().value() > 0)
     assert dialog.page.textCursor().block().text() == heading
+    assert dialog.go_to(heading)
     assert not dialog.go_to("No existe")
