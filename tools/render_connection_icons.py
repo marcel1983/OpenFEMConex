@@ -69,6 +69,20 @@ def shear_tab(p):
         rod(p, (290, 0, z), (0, 1, 0), 50, 10)
 
 
+def shear_double_angle(p):
+    column_w(p, -700, 700, "z", d=320, bf=300)
+    for y in (-1, 1):  # the two angles: one leg on the beam web, one on the flange
+        y0, y1 = sorted((y * 5, y * 13))
+        box(p, (160, 260, y0, y1, -150, 150), PLATE)
+        y0, y1 = sorted((y * 5, y * 70))
+        box(p, (160, 168, y0, y1, -150, 150), PLATE)
+    column_w(p, 180, 1100, "x", d=450, bf=190, tf=14, tw=9)
+    for z in (-100, 0, 100):
+        rod(p, (225, 0, z), (0, 1, 0), 60, 10)
+        for y in (-45, 45):
+            rod(p, (160, y, z), (1, 0, 0), 40, 10)
+
+
 def moment_end_plate(p):
     column_w(p, -800, 800, "z", d=320, bf=300)
     box(p, (160, 185, -110, 110, -290, 290), PLATE)
@@ -95,6 +109,7 @@ TYPES = {
     "base_plate": base_plate,
     "through_bolt": through_bolt,
     "shear_tab": shear_tab,
+    "shear_double_angle": shear_double_angle,
     "moment_end_plate": moment_end_plate,
     "splice": splice,
 }

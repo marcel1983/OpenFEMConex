@@ -84,7 +84,7 @@ from openfemconex.gui.stages import (
     add_loads_tab,
     add_report_tab,
 )
-from openfemconex.gui.state import ProjectState
+from openfemconex.gui.state import SHEAR_CONFIGURATIONS, ProjectState
 from openfemconex.gui.theme import apply_theme, settings
 from openfemconex.gui.through_bolt_panel import ThroughBoltEditor
 from openfemconex.gui.viewer import FIELDS, Viewer
@@ -597,7 +597,7 @@ class MainWindow(EndPlateWindow, ShearTabWindow, QMainWindow):
         elif picker.selected == EP_MODE:
             self.set_mode(EP_MODE, index)
             self.ep_ribbon.select("Geometría")
-        elif picker.selected == ST_MODE:
+        elif picker.selected == ST_MODE or picker.selected in SHEAR_CONFIGURATIONS:
             self.set_mode(ST_MODE, index)
             self.st_ribbon.select("Geometría")
         else:

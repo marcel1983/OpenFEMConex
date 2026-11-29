@@ -78,6 +78,29 @@ def test_solve_fills_checks_tree_and_rotation(window):
     assert any(t.startswith("Geometría: ") and "ratio" in t for t in texts)
 
 
+def test_double_angle_from_the_dialog_to_the_report(window, tmp_path):
+    """The double angle of the Agregar conexión dialog is a shear connection with the
+    angles page on and the plate page off; Resolver gives the checks of OpenConex and
+    the report describes the angles (Design Example II.A-1A)."""
+    index = window.state.add_connection("shear_double_angle")
+    data = window.state.connections()[index]
+    assert data["type"] == "shear_tab" and data["configuration"] == "double_angle"
+    window.set_mode("shear_tab", index)
+    window.state.path = tmp_path / "p.ocnx"
+    assert window.st.forms["Ángulos"].widgets[("angles", "size")].isEnabled()
+    assert not window.st.forms["Placa"].widgets[("plate", "thickness")].isEnabled()
+    window.solve_st()
+    assert all(r.ok for r in window.st.results)
+    ids = {c.id for r in window.st.results for c in r.checks}
+    assert {"double_angle.bolts_beam", "double_angle.bolts_support",
+            "shear_tab.angle_length_min", "detail.bolt_spacing_support"} <= ids
+    lrfd = next(r for r in window.st.results if r.combo.name == "LRFD-2")
+    bolts = next(c for c in lrfd.checks if c.id == "double_angle.bolts_beam")
+    assert bolts.capacity / 4448.2216 == pytest.approx(282, rel=0.01)  # II.A-1A
+    html = window.generate_st_report().read_text(encoding="utf-8")
+    assert "2L5X3-1/2X5/16" in html
+
+
 def test_hole_type_and_bolts_from_the_forms(window):
     index = add_shear_tab(window)
     window.solve_st()

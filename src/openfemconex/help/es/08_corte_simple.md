@@ -39,8 +39,47 @@ la tabla 10-9 (a/2 o a, ver más abajo). La
 la placa, y que su espesor no pase de t<sub>max</sub> para que fluya antes de que
 se corten los pernos.
 
-Los otros tipos de corte simple (doble ángulo, placa de extremo de corte, asientos
-y placa doblada) se agregarán después.
+El **ángulo doble** (sección siguiente) se elige en el mismo dato. Los otros tipos
+de corte simple (placa de extremo de corte, asientos y placa doblada) se agregarán
+después.
+
+## Ángulo doble
+
+![Ángulo doble empernado](img/es/corte_simple_angulo_doble.png)
+
+Dos ángulos iguales, uno a cada lado del alma de la viga: un ala de cada ángulo va
+empernada al alma de la viga (los pernos trabajan a **corte doble**) y la otra al
+apoyo, con dos líneas de pernos a **corte simple**. El talón de los ángulos queda
+contra la cara del apoyo. Se agrega con **Proyecto › Agregar conexión › Corte simple
+con ángulo doble**, que parte del ejemplo II.A-1A del Manual (W36X231 a una W14X90,
+2L5X3-1/2X5/16 de 23½ in con ocho pernos de 3/4 in).
+
+Datos (página **Ángulos**): el perfil L del catálogo AISC, su acero, qué ala va al
+apoyo (corta o larga), el largo l y las distancias al borde l<sub>ev</sub> (arriba y
+abajo), l<sub>eh</sub> en el ala de la viga y l<sub>eh</sub> en el ala del apoyo.
+De ahí salen:
+
+- la línea de pernos de la viga a = ala en la viga − l<sub>eh</sub>, medida desde
+  la cara del apoyo, y la distancia al extremo de la viga a − separación;
+- el gramil entre las dos líneas del apoyo, g = 2 (ala en el apoyo −
+  l<sub>eh</sub>) + t<sub>w</sub>.
+
+Verificaciones (OpenConex, Manual Parte 10, AISC 360-22):
+
+- transferencia del corte en cada lado: para cada perno, el menor entre su corte,
+  el aplastamiento o desgarramiento en los ángulos y en el alma de la viga o en el
+  apoyo (§J3.7 y §J3.11);
+- fluencia y ruptura por cortante de los ángulos (§J4.2) y bloque de cortante en
+  cada ala (§J4.3);
+- con carga axial de tracción, las revisiones de la Parte 12 para el ángulo doble.
+
+OpenFEMConex agrega: el largo l ≥ T/2 de la viga (estabilidad en el montaje), el
+espesor t ≤ 5/8 in (los ángulos deben doblarse para dar el giro del extremo), que
+las dos líneas del apoyo quepan en el ala de la columna, que los ángulos queden en
+el alma recta de la viga, y la disposición de pernos en las dos alas (§J3.3, §J3.4).
+El giro requerido se calcula como en la placa simple. El modelo CalculiX y la curva
+momento-giro del ángulo doble llegarán en una fase posterior: por ahora
+**Resolver** hace solo el cálculo analítico.
 
 ## Apoyos
 

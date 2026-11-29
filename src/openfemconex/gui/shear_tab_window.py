@@ -47,7 +47,7 @@ ST_FIELDS = ("von Mises", "Deformación plástica", "Desplazamiento", "Modelo")
 """Results of the CalculiX model shown in the 3D view."""
 
 GEOMETRY_PAGES = (("Configuración y perfiles", "column"), ("Placa", "plate"),
-                  ("Pernos", "anchor"), ("Extremo de la viga", "column"),
+                  ("Ángulos", "plate"), ("Pernos", "anchor"), ("Extremo de la viga", "column"),
                   ("Destaje", "plate"), ("Giro", "view"))
 
 
@@ -151,7 +151,9 @@ class ShearTabWindow:
                                       else self.viewer)
         if name in ("Geometría", "Proyecto"):
             if self.properties.currentWidget() not in self.st.pages.values():
-                self.properties.setCurrentWidget(self.st.pages["Placa"])
+                angles = self.st.data.get("configuration") == "double_angle"
+                self.properties.setCurrentWidget(self.st.pages["Ángulos" if angles
+                                                               else "Placa"])
         elif name == "Análisis":
             self.properties.setCurrentWidget(self.analysis_panel)
             self.bottom.setCurrentWidget(self.log)
@@ -248,6 +250,11 @@ class ShearTabWindow:
         from openfemconex.gui.shear_tab_panel import ShearTabFemWorker
         from openfemconex.model import MeshSettings
 
+        if self.st.data.get("configuration") == "double_angle":
+            self.log.appendPlainText(tr(
+                "Ángulo doble: verificaciones analíticas listas; su modelo CalculiX llega "
+                "en una fase posterior."))
+            return
         try:
             find_ccx(self.state.settings.ccx)
         except CcxError as exc:

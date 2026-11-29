@@ -21,7 +21,10 @@ SUPPORT = "#a9b7c8"
 
 
 def plate_width(st: ShearTab) -> float:
-    """Horizontal size of the plate: a, the gage between lines and l_eh."""
+    """Horizontal size of the plate (a, the gage between lines and l_eh) or of the leg
+    of the angles on the beam web."""
+    if st.double_angle:
+        return st.legs[0]
     p = st.plate
     return p.a + (st.lines - 1) * st.gage + p.leh
 
@@ -94,12 +97,52 @@ def _plate_and_bolts(st: ShearTab) -> list[Part]:
     return out
 
 
+def _angles_and_bolts(st: ShearTab) -> list[Part]:
+    """The two angles (heel on the support face), the bolts through the beam web and
+    the bolts through the support legs."""
+    import pyvista as pv
+
+    p, tw = st.plate, st.beam.tw
+    t = p.thickness
+    leg_beam, leg_support = st.legs
+    z0, z1 = -st.plate_bottom, -st.plate_top
+    out = []
+    for side in (-1, 1):
+        y_in, y_out = sorted((side * tw / 2, side * (tw / 2 + t)))
+        out.append(Part(_box(0.0, leg_beam, y_in, y_out, z0, z1), PLATE, 1.0, "ángulos"))
+        y_in, y_out = sorted((side * tw / 2, side * (tw / 2 + leg_support)))
+        out.append(Part(_box(0.0, t, y_in, y_out, z0, z1), PLATE, 1.0, "ángulos"))
+    db = p.bolt.diameter
+    half = tw / 2 + t + 0.9 * db
+    for x, z in st.bolt_points():
+        out.append(Part(pv.Cylinder(center=(x, 0.0, -z), direction=(0, 1, 0), radius=db / 2,
+                                    height=2 * half, resolution=24), BOLT, 1.0, "pernos"))
+        for yn in (-half + 0.45 * db, half - 0.45 * db):
+            out.append(Part(pv.Cylinder(center=(x, yn, -z), direction=(0, 1, 0),
+                                        radius=0.85 * db, height=0.9 * db, resolution=6),
+                            BOLT, 1.0, "pernos"))
+    if st.support_kind == "column_flange":
+        back = st.support.tf
+    else:
+        back = st.support.tw
+    for y, z in st.support_bolt_points():
+        x0, x1 = -back - 0.9 * db, t + 0.9 * db
+        out.append(Part(pv.Cylinder(center=((x0 + x1) / 2, y, -z), direction=(1, 0, 0),
+                                    radius=db / 2, height=x1 - x0, resolution=24),
+                        BOLT, 1.0, "pernos"))
+        for xn in (x0 + 0.45 * db, x1 - 0.45 * db):
+            out.append(Part(pv.Cylinder(center=(xn, y, -z), direction=(1, 0, 0),
+                                        radius=0.85 * db, height=0.9 * db, resolution=6),
+                            BOLT, 1.0, "pernos"))
+    return out
+
+
 def parts(st: ShearTab) -> list[Part]:
     """Meshes of the support, the beam, the plate and the bolts."""
     b = st.beam
     length = max(2.2 * b.d, plate_width(st) + 2 * b.d / 2)
-    return _support(st, max(3.0 * b.d, st.support.d)) + _beam(st, length) + \
-        _plate_and_bolts(st)
+    connection = _angles_and_bolts(st) if st.double_angle else _plate_and_bolts(st)
+    return _support(st, max(3.0 * b.d, st.support.d)) + _beam(st, length) + connection
 
 
 def draw(plotter, st: ShearTab) -> None:

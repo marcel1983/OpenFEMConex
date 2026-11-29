@@ -181,6 +181,11 @@ def _get(data: dict[str, Any], path: tuple[str, ...]) -> Any:
     return node
 
 
+def _angle_labels() -> list[str]:
+    """Angles (L) of the AISC catalogue."""
+    return list(aisc_shapes().labels("L"))
+
+
 def _beam_labels() -> list[str]:
     db = aisc_shapes()
     out: list[str] = []
@@ -243,16 +248,16 @@ class TBForm(QWidget):
         layout.addStretch(1)
 
     def _make(self, f: TBField) -> QWidget:
-        if f.kind in ("choice", "steel", "bolt", "beam"):
+        if f.kind in ("choice", "steel", "bolt", "beam", "angle"):
             box = QComboBox()
             if f.kind == "choice":
                 for value, label in f.options:
                     box.addItem(tr(label), value)
                 box.activated.connect(lambda i, f=f, b=box: self._commit(f, b.itemData(i)))
                 return box
-            if f.kind == "beam":
+            if f.kind in ("beam", "angle"):
                 box.setEditable(True)
-                box.addItems(_beam_labels())
+                box.addItems(_beam_labels() if f.kind == "beam" else _angle_labels())
                 box.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
                 completer = box.completer()
                 completer.setFilterMode(Qt.MatchFlag.MatchContains)

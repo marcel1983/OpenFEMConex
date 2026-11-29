@@ -1345,6 +1345,32 @@ EN.update({
         "leh (last bolt line to the end of the plate)",
     "lev (perno extremo al borde superior e inferior)":
         "lev (end bolt to the top and bottom edges)",
+    "Corte simple con ángulo doble": "Simple shear with double angle",
+    "Viga con dos ángulos empernados al alma y al ala o al alma de una columna o al alma de "
+    "una viga principal, con destaje y carga axial. Cálculo analítico AISC 360-22 y Manual "
+    "16.ª ed., Parte 10; giro requerido.":
+        "Beam with two angles bolted to its web and to a column flange or web or a girder "
+        "web, with cope and axial load. Analytic checks per AISC 360-22 and Manual 16th ed., "
+        "Part 10; required rotation.",
+    "Ángulo doble empernado": "Bolted double angle",
+    "Ángulos": "Angles",
+    "Ángulo": "Angle",
+    "Perfil L del catálogo AISC; los dos ángulos son iguales":
+        "L shape of the AISC catalogue; both angles are equal",
+    "Ala en el apoyo": "Leg on the support",
+    "Ala corta": "Short leg",
+    "Ala larga": "Long leg",
+    "La otra ala va empernada al alma de la viga": "The other leg is bolted to the beam web",
+    "Largo l de los ángulos": "Length l of the angles",
+    "Al menos T/2 de la viga": "At least T/2 of the beam",
+    "leh en el ala de la viga (perno al borde del ala)":
+        "leh on the beam leg (bolt to the edge of the leg)",
+    "leh en el ala del apoyo (perno al borde del ala)":
+        "leh on the support leg (bolt to the edge of the leg)",
+    "Agujero en la placa o los ángulos": "Hole in the plate or the angles",
+    "Ángulo doble: verificaciones analíticas listas; su modelo CalculiX llega en una fase "
+    "posterior.":
+        "Double angle: analytic checks done; its CalculiX model comes in a later phase.",
     "Corte simple con placa":
         "Single-plate shear connection",
     "Viga con placa simple (shear tab) soldada al ala o al alma de una columna o al alma de "

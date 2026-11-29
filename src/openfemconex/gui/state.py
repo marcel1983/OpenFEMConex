@@ -43,6 +43,10 @@ TEMPLATE: dict[str, Any] = {
 }
 
 
+SHEAR_CONFIGURATIONS = {"shear_double_angle": "double_angle"}
+"""Types of the Agregar conexión dialog that are a configuration of the simple shear
+connection (``shear_tab``)."""
+
 class ProjectState(QObject):
     """Project data as an editable JSON tree, validated through OpenConex on every change."""
 
@@ -163,6 +167,9 @@ class ProjectState(QObject):
 
         projects = {tb_project.TYPE: (tb_project, "PP"), ep_project.TYPE: (ep_project, "PE"),
                     st_project.TYPE: (st_project, "CS")}
+        configuration = SHEAR_CONFIGURATIONS.get(kind, "")
+        if configuration:
+            kind = st_project.TYPE
         if kind not in projects:
             raise ValueError(f"tipo de conexión desconocido: {kind}")
         module, prefix = projects[kind]
@@ -170,6 +177,8 @@ class ProjectState(QObject):
         n = sum(1 for c in existing if c.get("type") == kind) + 1
         while f"{prefix}-{n}" in names:
             n += 1
+        if configuration:
+            return module.new_connection(f"{prefix}-{n}", configuration)
         return module.new_connection(f"{prefix}-{n}")
 
     def add_connection(self, kind: str) -> int:

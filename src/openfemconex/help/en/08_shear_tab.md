@@ -38,8 +38,45 @@ or a, see below). The **extended** plate
 has no such limits; instead its flexure and buckling are checked, and its
 thickness must not exceed t<sub>max</sub> so that it yields before the bolts shear.
 
-The other simple shear types (double angle, shear end plate, seats and bent plate)
-will be added later.
+The **double angle** (next section) is chosen in the same field. The other simple
+shear types (shear end plate, seats and bent plate) will be added later.
+
+## Double angle
+
+![Bolted double angle](img/en/corte_simple_angulo_doble.png)
+
+Two equal angles, one on each side of the beam web: one leg of each angle is bolted
+to the beam web (the bolts work in **double shear**) and the other to the support,
+with two bolt lines in **single shear**. The heel of the angles bears on the face of
+the support. It is added with **Project › Add connection › Simple shear with double
+angle**, which starts from Manual example II.A-1A (W36X231 to a W14X90,
+2L5X3-1/2X5/16, 23½ in long, with eight 3/4 in bolts).
+
+Data (page **Angles**): the L shape of the AISC catalogue, its steel, which leg goes
+on the support (short or long), the length l and the edge distances l<sub>ev</sub>
+(top and bottom), l<sub>eh</sub> on the beam leg and l<sub>eh</sub> on the support
+leg. From them:
+
+- the beam bolt line a = leg on the beam − l<sub>eh</sub>, measured from the support
+  face, and the distance to the beam end a − setback;
+- the gage between the two support lines, g = 2 (leg on the support −
+  l<sub>eh</sub>) + t<sub>w</sub>.
+
+Checks (OpenConex, Manual Part 10, AISC 360-22):
+
+- shear transfer on each side: for each bolt, the least of its shear, the bearing or
+  tearout on the angles and on the beam web or the support (§J3.7 and §J3.11);
+- shear yielding and rupture of the angles (§J4.2) and block shear on each leg
+  (§J4.3);
+- with axial tension, the Part 12 checks of the double angle.
+
+OpenFEMConex adds: the length l ≥ T/2 of the beam (stability during erection), the
+thickness t ≤ 5/8 in (the angles must bend to give the end rotation), that the two
+support lines fit on the column flange, that the angles stay on the flat web of the
+beam, and the bolt layout on both legs (§J3.3, §J3.4). The required rotation is
+computed as for the single plate. The CalculiX model and the moment-rotation curve of
+the double angle come in a later phase: for now **Solve** does only the analytic
+checks.
 
 ## Supports
 

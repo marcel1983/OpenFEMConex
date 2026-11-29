@@ -44,6 +44,10 @@ TYPES = (
                    "o al alma de una viga principal, configuración convencional o extendida, "
                    "con destaje y carga axial. Cálculo analítico AISC 360-22 y Manual 16.ª "
                    "ed.; giro requerido y revisión de deriva."),
+    ConnectionType("shear_double_angle", "Corte simple con ángulo doble",
+                   "Viga con dos ángulos empernados al alma y al ala o al alma de una columna "
+                   "o al alma de una viga principal, con destaje y carga axial. Cálculo "
+                   "analítico AISC 360-22 y Manual 16.ª ed., Parte 10; giro requerido."),
     ConnectionType("moment_end_plate", "Momento con placa de extremo",
                    "Viga de acero al ala de una columna con placa de extremo al ras o "
                    "extendida (4E, 4ES, 8ES, multifila), con diseño sísmico AISC 358. "

@@ -222,6 +222,25 @@ con la excentricidad de la tabla 10-9 contra la tabla 10-10b del Manual (1.5 %),
 las comprobaciones propias. Los esquemas de la ayuda se generan con
 `tools/render_shear_tab_help.py`.
 
+### Ángulo doble empernado
+
+`configuration: double_angle` con el bloque `angles` (perfil L, acero, ala en el
+apoyo, largo, l_ev, l_eh en cada ala). OpenConex (`double_angle.py`) da la
+transferencia del corte en cada lado (por perno, el menor entre corte del perno y
+aplastamiento o desgarramiento en ángulos, alma o apoyo, §J3.7 y §J3.11), la
+fluencia y ruptura por cortante de los ángulos (§J4.2) y el bloque de cortante de
+cada ala (§J4.3); con tracción axial, la Parte 12. OpenFEMConex agrega:
+
+| Verificación | Criterio |
+|---|---|
+| `shear_tab.angle_length_min` | l ≥ T/2 = (d − 2 k_des)/2 de la viga (Manual Parte 10) |
+| `shear_tab.angle_thickness_max` | t ≤ 5/8 in, para que los ángulos se doblen y den el giro (Manual Parte 10) |
+| `shear_tab.support_gage_fit` | Gramil del apoyo g = 2 (ala − l_eh) + t_w ≤ b_f de la columna (condición del programa) |
+| `detail.bolt_*` | Separación y distancias al borde en el ala de la viga y en el ala del apoyo (`detail.bolt_spacing_support` es el gramil del apoyo) |
+
+`tests/test_shear_tab_gui.py` reproduce el ejemplo II.A-1A (φR_n de los pernos
+282 kips). El modelo CalculiX del ángulo doble queda para una fase posterior.
+
 ### Modelo CalculiX del corte simple
 
 Módulo `openfemconex.shear_tab_fem`: placa y viga (hasta el centro del vano, con su

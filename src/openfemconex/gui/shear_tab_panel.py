@@ -51,6 +51,7 @@ class STField(TBField):
 
 
 PL = ("plate",)
+AN = ("angles",)
 BO = ("bolts",)
 BE = ("beam_end",)
 CO = ("beam_end", "cope")
@@ -95,12 +96,28 @@ PAGES: dict[str, list[TBField]] = {
         F(("electrode",), "Electrodo", "choice", tuple((k, k) for k in ELECTRODES),
           help=H_PLATE),
     ],
+    "Ángulos": [
+        F(AN + ("size",), "Ángulo", "angle", help="Ángulo doble",
+          tip="Perfil L del catálogo AISC; los dos ángulos son iguales"),
+        F(AN + ("grade",), "Acero", "steel", help="Ángulo doble"),
+        F(AN + ("osl",), "Ala en el apoyo", "choice",
+          (("short", "Ala corta"), ("long", "Ala larga")), help="Ángulo doble",
+          tip="La otra ala va empernada al alma de la viga"),
+        F(AN + ("length",), "Largo l de los ángulos", help="Ángulo doble",
+          tip="Al menos T/2 de la viga"),
+        F(AN + ("lev",), "lev (perno extremo al borde superior e inferior)",
+          help="Ángulo doble"),
+        F(AN + ("leh_beam",), "leh en el ala de la viga (perno al borde del ala)",
+          help="Ángulo doble"),
+        F(AN + ("leh_support",), "leh en el ala del apoyo (perno al borde del ala)",
+          help="Ángulo doble"),
+    ],
     "Pernos": [
         F(BO + ("diameter",), "Diámetro", help=H_BOLTS),
         F(BO + ("grade",), "Grado", "bolt", help=H_BOLTS),
         F(BO + ("threads",), "Rosca", "choice",
           (("N", "Incluida en el plano de corte (N)"), ("X", "Excluida (X)")), help=H_BOLTS),
-        F(BO + ("hole",), "Agujero en la placa", "choice",
+        F(BO + ("hole",), "Agujero en la placa o los ángulos", "choice",
           (("STD", "Estándar (STD)"), ("SSL", "Ranura corta horizontal (SSL)")),
           help="Regla de la tabla 10-9",
           tip="Los dos tipos que admite el Manual para la placa simple; la ranura da "
@@ -177,8 +194,11 @@ class STForm(TBForm):
 
     def _enable(self, data: dict[str, Any]) -> None:
         extended = data.get("configuration") == "extended"
+        angles = data.get("configuration") == "double_angle"
         two = extended and int(_get(data, PL + ("lines",)) or 1) == 2
         rules = {
+            **{f.path: not angles for f in PAGES["Placa"]},
+            **{f.path: angles for f in PAGES["Ángulos"]},
             PL + ("lines",): extended, PL + ("gage",): two,
             BE + ("top_offset",): data.get("support_kind") == "girder",
             RO + ("drift",): bool(_get(data, RO + ("drift_check",))),
