@@ -15,12 +15,14 @@ from typing import Any
 
 from openconex.core.materials import ELECTRODES
 from openconex.units import Kind
+from PySide6.QtCore import Signal
 from PySide6.QtWidgets import QComboBox, QSpinBox, QWidget
 
 from openfemconex import shear_tab_project as stp
 from openfemconex.detailing import DETAIL_COMBO
 from openfemconex.gui.loads import CaseColumn
 from openfemconex.gui.through_bolt_panel import (
+    FemWorker,
     TBField,
     TBForm,
     TBLoadsPanel,
@@ -30,6 +32,7 @@ from openfemconex.gui.through_bolt_panel import (
 )
 from openfemconex.i18n import tr
 from openfemconex.report import check_title
+from openfemconex.shear_tab_fem import CURVE
 
 __all__ = ["PAGES", "STField", "ShearTabEditor"]
 
@@ -232,6 +235,8 @@ class ShearTabEditor(ThroughBoltEditor):
         self.detailing: list = []
         self.rotation: stp.Rotation | None = None
         self.blocked = ""
+        self.curve = None
+        """The moment-rotation curve (``shear_tab_fem.ShearTabCurve``) once solved."""
 
     @staticmethod
     def load(data: dict[str, Any]) -> dict[str, Any]:
@@ -244,6 +249,7 @@ class ShearTabEditor(ThroughBoltEditor):
         return stp.combinations(self.data, self.state.units)
 
     def run(self) -> list:
+        self.curve = None
         res = stp.run(self.data, self.state.units)
         self.geometry, self.detailing = res.geometry, res.detailing
         self.rotation, self.blocked = res.rotation, res.blocked
@@ -254,9 +260,22 @@ class ShearTabEditor(ThroughBoltEditor):
 
     def shear_tab_results(self) -> stp.ShearTabResults:
         combos = [r for r in self.results
-                  if r.combo.name not in (stp.GEOMETRY_COMBO, DETAIL_COMBO)]
+                  if r.combo.name not in (stp.GEOMETRY_COMBO, DETAIL_COMBO, CURVE)]
         return stp.ShearTabResults(combos, self.geometry, self.detailing, self.rotation,
-                                   self.blocked)
+                                   self.blocked, self.curve)
+
+    def set_curve(self, curve) -> None:
+        """Keep the curve and put its checks (rotation capacity, stiffness) in the table
+        as the block ``Curva momento-giro``."""
+        from openfemconex import shear_tab_fem as sf
+
+        self.curve = curve
+        self.results = [r for r in self.results if r.combo.name != CURVE]
+        if curve is not None:
+            self.results.append(stp.ComboResult(stp.Combination(CURVE),
+                                                sf.curve_checks(curve)))
+        self._fill_checks()
+        self.results_changed.emit()
 
     def status(self) -> tuple[str, str]:
         text, color = super().status()
@@ -304,3 +323,40 @@ class ShearTabEditor(ThroughBoltEditor):
     @staticmethod
     def new(name: str) -> dict[str, Any]:
         return copy.deepcopy(stp.new_connection(name))
+
+
+class ShearTabFemWorker(FemWorker):
+    """The CalculiX runs of a shear connection: the ticked combinations and then,
+    always, the moment-rotation curve."""
+
+    curve_done = Signal(object)
+    curve_failed = Signal(str)
+
+    def __init__(self, conn, combos: list, out, edition, *, all_combos: list,
+                 required: float, **kwargs) -> None:
+        from openfemconex import shear_tab_fem as sf
+
+        super().__init__(conn, combos, out, edition, solver=sf.solve_combination, **kwargs)
+        self.all_combos, self.required = all_combos, required
+
+    def run(self) -> None:
+        from openfemconex import shear_tab_fem as sf
+        from openfemconex.runner import CcxCancelled
+
+        super().run()
+        if self.cancel.is_set():
+            return
+        try:
+            curve = sf.moment_rotation(
+                self.conn, self.all_combos, self.out, required=self.required, ccx=self.ccx,
+                threads=self.threads, cancel=self.cancel, fast=self.fast,
+                settings=self.settings,
+                started=lambda name, sta: self.started_combo.emit(name, str(sta)),
+                progress=lambda text: self.stage.emit(f"{sf.CURVE}: {text}"))
+        except CcxCancelled:
+            self.cancelled.emit()
+            return
+        except Exception as exc:
+            self.curve_failed.emit(f"{type(exc).__name__}: {exc}")
+            return
+        self.curve_done.emit(curve)

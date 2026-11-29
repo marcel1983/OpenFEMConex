@@ -78,6 +78,14 @@ ADVICE: list[tuple[str, str]] = [
     ("shear_tab.fem_beam_strain",
      "El alma de la viga se plastifica demasiado junto a los pernos: revise el "
      "aplastamiento en el alma, la separación al extremo y el destaje."),
+    ("shear_tab.rotation_capacity",
+     "La conexión no alcanza el giro requerido: use agujeros de ranura corta horizontal, "
+     "una placa más delgada, más separación entre la viga y el apoyo (si toca el ala) o "
+     "pernos de mayor diámetro; una placa más corta (menos pernos) también gira más."),
+    ("shear_tab.simple_stiffness",
+     "La conexión es demasiado rígida para suponerla simple (K_s·L/EI > 2): use una placa "
+     "más delgada, agujeros de ranura corta o menos pernos, o diséñela como parcialmente "
+     "restringida con su momento."),
     ("shear_tab.fem_converged",
      "El modelo no llegó a la carga completa: la conexión no la resiste o falta "
      "refinar la malla. Revise las verificaciones analíticas y la deformación plástica."),
@@ -174,9 +182,10 @@ def limitations(data: dict[str, Any], st) -> list[str]:
         "(θ = R·L²/12EI). El giro disponible se obtiene con el modelo CalculiX.",
         "Modelo CalculiX: placa y viga elastoplásticas (hexaedros), la placa empotrada en la "
         "cara del apoyo, la viga hasta el centro del vano con simetría, el ala superior "
-        "arriostrada lateralmente por el piso, y cada perno como resortes entre la placa "
-        "y el alma con la ley carga-deformación del Manual Parte 7, con la resistencia "
-        "disponible (φ R_ult o R_ult/Ω) y la holgura horizontal de los agujeros.",
+        "arriostrada lateralmente por el piso, y cada perno como un cubo elastoplástico a "
+        "corte entre la placa y el alma con la ley carga-deformación del Manual Parte 7, "
+        "con la resistencia disponible (φ R_ult o R_ult/Ω) y la holgura "
+        "horizontal de los agujeros.",
         "El apoyo (columna o viga principal) se modela rígido: su flexión local bajo la "
         "placa no se revisa en esta versión.",
     ]

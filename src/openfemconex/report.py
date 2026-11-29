@@ -119,6 +119,9 @@ TITLES = {
     "shear_tab.fem_plate_strain": "FEM: deformación plástica de la placa",
     "shear_tab.fem_beam_strain": "FEM: deformación plástica del alma de la viga",
     "shear_tab.fem_converged": "FEM: carga alcanzada",
+    "shear_tab.rotation_capacity": "Curva momento-giro: giro disponible contra el requerido",
+    "shear_tab.simple_stiffness": "Curva momento-giro: rigidez de conexión simple "
+                                  "(K_s·L/EI ≤ 2)",
     "shear_tab.max_thickness": "Placa convencional: espesor máximo de la placa o del alma "
                                "(tabla 10-9)",
     "shear_tab.beam_leh": "Placa convencional: alma de la viga al perno ≥ 2d (tabla 10-9)",

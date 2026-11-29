@@ -178,6 +178,31 @@ def test_fem_results_in_the_tree_and_the_report(window, tmp_path):
     assert "Excentricidad e = M/V" in combo
 
 
+def synthetic_curve():
+    from openfemconex import shear_tab_fem as sf
+
+    return sf.ShearTabCurve(
+        points=[(0.0, 0.0), (0.01, 10e6), (0.02, 18e6), (0.04, 22e6), (0.06, 23e6)],
+        shears=[0, 100e3, 200e3, 220e3, 220e3], bolt_deformations=[0, 1, 3, 6, 10.0],
+        flange_closing=[0, 2, 4, 8, 12.0], flange_gap=12.7, V=220e3, Vs=150e3,
+        span=9144.0, EI=200e3 * 2.743e8, required=0.03, converged=True)
+
+
+def test_curve_in_the_table_and_the_report(window, tmp_path):
+    add_shear_tab(window)
+    window.state.path = tmp_path / "p.ocnx"
+    window.solve_st()
+    window._st_curve_done(synthetic_curve())
+    rows = [window.st.checks.item(r, 0).text() for r in range(window.st.checks.rowCount())]
+    assert rows.count("Curva momento-giro") == 2
+    html = window.generate_st_report().read_text(encoding="utf-8")
+    assert "<h2>Curva momento-giro</h2>" in html.replace("h2 ", "h2")
+    assert "curva_momento_giro.png" in html
+    assert "Giro al romper el primer perno" in html
+    window.st.calculate()  # new analytic results drop the curve
+    assert window.st.curve is None
+
+
 def test_fem_run_through_the_worker(window, monkeypatch, qtbot):
     from openfemconex import shear_tab_fem as sf
     from openfemconex.gui import shear_tab_window as stw
@@ -191,6 +216,7 @@ def test_fem_run_through_the_worker(window, monkeypatch, qtbot):
         return [fake_side(window, combo.name)]
 
     monkeypatch.setattr(sf, "solve_combination", solver)
+    monkeypatch.setattr(sf, "moment_rotation", lambda *a, **k: synthetic_curve())
     monkeypatch.setattr(stw, "find_ccx", lambda path=None: "ccx")
     monkeypatch.setattr(window, "_solve_st_fem",
                         lambda: ShearTabWindow._solve_st_fem(window))
@@ -199,6 +225,8 @@ def test_fem_run_through_the_worker(window, monkeypatch, qtbot):
     assert calls and set(calls) <= {c.name for c in window.st.combination_list()}
     assert window.st_fem_box.count() == len(calls)
     assert window.st_solve_button.isEnabled()
+    assert window.st.curve is not None  # always, after the combinations
+    assert "Curva momento-giro" in window.log.toPlainText()
 
 
 # -- F1 ------------------------------------------------------------------------------------

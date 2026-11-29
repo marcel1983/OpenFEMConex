@@ -68,8 +68,9 @@ from OpenConex.
   (OpenConex engine, AISC Manual Parts 9, 10 and 12), configuration limits,
   support geometry, bolt layout and the required rotation, with an optional drift
   check. Interface, analytic checks, CalculiX model (plate, beam and bolts with
-  the Part 7 law), report and help (F1 in each field opens its section); the
-  moment-rotation curve comes next. Example `examples/corte_simple.ocnx`.
+  the Part 7 law), report and help (F1 in each field opens its section) and a
+  moment-rotation curve that is always computed (available rotation and stiffness
+  of a simple connection). Example `examples/corte_simple.ocnx`.
 - **Moment end plate (in progress).** Beam to column flange with a flush or
   extended plate (4E, 4ES, 8ES and multiple row): yield lines and bolts with
   prying (Design Guides 16 and 4), column side (flange bending, web, panel zone,

@@ -634,11 +634,20 @@ class ShearTabResults:
     @property
     def ok(self) -> bool:
         return (not self.blocked and all(r.ok for r in self.combos)
-                and all(c.status.value != "ng" for c in self.geometry + self.detailing))
+                and all(c.status.value != "ng" for c in self.geometry + self.detailing
+                        + self.curve_checks()))
+
+    def curve_checks(self) -> list[CheckResult]:
+        """Rotation capacity and stiffness from the moment-rotation curve."""
+        if self.curve is None:
+            return []
+        from openfemconex.shear_tab_fem import curve_checks
+
+        return curve_checks(self.curve)
 
     def all_checks(self) -> list[CheckResult]:
         return ([c for r in self.combos for c in r.all_checks] + self.geometry
-                + self.detailing)
+                + self.detailing + self.curve_checks())
 
 
 def _kind(key: str) -> Kind:
@@ -736,8 +745,13 @@ def _cope_text(cope: dict[str, Any] | None) -> str:
     return text
 
 
-def _rotation_blocks(rot: Rotation | None, curve, units: UnitSystem) -> list:
+def _rotation_blocks(rot: Rotation | None, curve, units: UnitSystem,
+                     figure: str = "") -> list:
+    """Required rotation and, once solved, the moment-rotation curve (``figure``: its
+    picture)."""
     from openconex.report.builder import fmt
+
+    from openfemconex.report import _checks_block, _traces_block
 
     if rot is None:
         return []
@@ -761,6 +775,37 @@ def _rotation_blocks(rot: Rotation | None, curve, units: UnitSystem) -> list:
     if curve is None:
         blocks.append(("p", "Curva momento-giro: se agrega cuando la conexión se resuelve "
                             "con CalculiX.", "note"))
+        return blocks
+    from openfemconex.shear_tab_fem import CURVE, curve_checks
+
+    name = {"FR": "totalmente restringida (FR)", "PR": "parcialmente restringida (PR)",
+            "simple": "simple"}[curve.classification]
+    rows = [
+        ["Reacción mantenida mientras gira", fmt(curve.V, Kind.FORCE, units)],
+        ["Giro al romper el primer perno (Δ = 0.34 in)",
+         f"{curve.theta_bolt:.4f} rad" if curve.theta_bolt is not None else
+         f"no llega hasta {curve.theta_max:.4f} rad"],
+        ["Giro al tocar el ala inferior el apoyo",
+         f"{curve.theta_contact:.4f} rad" if curve.theta_contact is not None else
+         f"no llega hasta {curve.theta_max:.4f} rad"],
+        ["Giro disponible", f"{curve.theta_available:.4f} rad ({curve.limit})"],
+        ["Giro requerido", f"{curve.required:.4f} rad"],
+        ["Momento máximo en la soldadura", fmt(curve.M_max, Kind.MOMENT, units)],
+        ["Rigidez de servicio K_s·L/EI", f"{curve.stiffness_ratio:.2f}: {name}"],
+    ]
+    text = ("Curva momento-giro del modelo CalculiX: la viga se carga hasta la mayor "
+            "reacción de las combinaciones y luego, con esa carga, se hace girar su "
+            "extremo sobre la conexión. Los pernos llevan su resistencia nominal R_ult (el "
+            "comportamiento real, no la resistencia de diseño). El giro disponible es el "
+            "primero entre la rotura del primer perno y el contacto del ala con el apoyo. "
+            "La rigidez K_s es la secante con la reacción de servicio; K_s·L/EI ≤ 2 es una "
+            "conexión simple (AISC 360-22, Comentario B3.4).")
+    checks = curve_checks(curve)
+    blocks += [("h2", CURVE), ("p", text, ""), ("table", ["Dato", "Valor"], rows, {1})]
+    if figure:
+        blocks.append(("figs", "Curva", [("Momento en la soldadura contra el giro", figure)],
+                       False))
+    blocks += [_checks_block(checks, units), _traces_block(checks, units)]
     return blocks
 
 
@@ -890,7 +935,9 @@ def report_blocks(data: dict[str, Any], results: ShearTabResults, units: UnitSys
             ("Giro del extremo de la viga", f"{figures}/corte_simple_giro.png")]
             + ([("Modelo CalculiX y ley de los pernos", f"{figures}/corte_simple_modelo.png")]
                if solved else []), False))
-    blocks += _rotation_blocks(results.rotation, results.curve, units)
+    blocks += _rotation_blocks(results.rotation, results.curve, units,
+                               f"{figure_base}{fem_figures['curva']}"
+                               if fem_figures.get("curva") else "")
     if results.geometry:
         blocks += [("h2", GEOMETRY_COMBO),
                    ("p", "Límites de la configuración y condiciones geométricas del apoyo. "
@@ -929,6 +976,13 @@ def report_blocks(data: dict[str, Any], results: ShearTabResults, units: UnitSys
     rows = [[r.combo.name, "Sí" if r.fem else "No",
              governing([x for side in r.fem for x in side.checks]), governing(r.checks),
              "Cumple" if r.ok else "No cumple"] for r in results.combos]
+    curve_list = results.curve_checks()
+    if curve_list:
+        from openfemconex.shear_tab_fem import CURVE
+
+        ok = all(c.status.value != "ng" for c in curve_list)
+        rows.insert(0, [CURVE, "Sí", governing(curve_list), "—",
+                        "Cumple" if ok else "No cumple"])
     for title, checks in ((DETAIL_COMBO, results.detailing),
                           (GEOMETRY_COMBO, results.geometry)):
         if checks:

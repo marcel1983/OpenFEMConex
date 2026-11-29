@@ -10,8 +10,8 @@ Las verificaciones analíticas son las del motor de OpenConex (módulo
 (módulo `openfemconex.shear_tab_project`). OpenFEMConex agrega los límites de la
 configuración que OpenConex no revisa, las condiciones geométricas del apoyo, la
 disposición de pernos y el giro que la conexión debe permitir, y resuelve la
-conexión con un modelo CalculiX (sección **Modelo CalculiX**). La curva momento-giro
-se agrega en una fase posterior.
+conexión con un modelo CalculiX (sección **Modelo CalculiX**), que también da la
+curva momento-giro (sección **Curva momento-giro**).
 
 Para agregarla: **Proyecto › Agregar conexión › Corte simple con placa**. El
 ejemplo `examples/corte_simple.ocnx` tiene tres: al ala de una columna, a una viga
@@ -229,10 +229,8 @@ ahí sale el giro de 0.03 rad con el que el Manual trabaja.
 
 El programa toma como **giro requerido** el mayor entre el giro objetivo (0.03 rad
 por defecto) y el giro calculado con la luz y la reacción máxima de las
-combinaciones. El modelo CalculiX da el giro que alcanza el extremo de la viga con
-cada combinación; en una fase posterior se agrega la curva
-momento-giro, que dice si la conexión es simple (K<sub>s</sub>L/EI ≤ 2), el giro al
-que falla el primer perno y el giro al que el ala toca el apoyo.
+combinaciones. La **curva momento-giro** del modelo CalculiX da el giro disponible y
+dice si la conexión es simple (K<sub>s</sub>L/EI ≤ 2).
 
 ## Revisión de deriva
 
@@ -264,8 +262,10 @@ conexiones de corte.
   sección se mantiene plana y sin giro (simetría). La carga es repartida sobre el
   ala superior y suma la reacción V; la carga axial P se aplica en el centro del
   vano. El piso arriostra lateralmente el ala superior.
-- **Pernos**: cada perno une la placa y el alma con dos resortes, horizontal y
-  vertical, sobre el contorno de sus agujeros. Siguen la ley carga-deformación del
+- **Pernos**: cada perno es un pequeño cubo de un material elastoplástico que une
+  el contorno del agujero del alma con el del agujero de la placa y trabaja a corte
+  en el plano de la placa: su fuerza sigue, sobre el deslizamiento resultante
+  (horizontal y vertical), la ley carga-deformación del
   Manual AISC Parte 7, R = R<sub>d</sub>(1 − e<sup>−10Δ</sup>)<sup>0.55</sup> con Δ
   en pulgadas, hasta Δ<sub>max</sub> = 0.34 in. R<sub>ult</sub> es la menor entre el
   corte del perno (F<sub>nv</sub>A<sub>b</sub>) y el aplastamiento en la placa y en el
@@ -297,6 +297,46 @@ El modelo muestra también el **momento** que la conexión toma en la soldadura 
 tabla 10-9), y el **giro** del extremo de la viga. Con malla rápida una combinación
 tarda unos 5 minutos.
 
+## Curva momento-giro
+
+Después de las combinaciones, **Resolver** calcula siempre la curva momento-giro
+con un modelo más:
+
+1. La viga se carga hasta la mayor reacción de las combinaciones (como una
+   combinación más).
+2. Con esa carga, la sección del centro del vano gira hasta dos veces el giro
+   requerido (al menos 0.06 rad), y el extremo de la viga gira sobre la conexión.
+   La viga lejos de la conexión queda elástica: su rótula plástica no es parte de
+   la conexión.
+
+Los pernos llevan aquí su resistencia nominal R<sub>ult</sub> (cómo se comporta la
+conexión, no su resistencia de diseño). Todo va en una sola corrida: la carga sube
+en el primer 20 % y después gira el centro del vano con la carga fija.
+
+![Curva momento-giro (esquema)](img/es/corte_simple_curva.png)
+
+La curva típica tiene tres tramos: primero la placa y los pernos se deforman
+elásticamente; después la curva se aplana mientras los pernos recorren la holgura
+horizontal de los agujeros (casi sin aumentar el momento); y al apoyar los pernos
+el momento vuelve a subir y se curva a medida que los pernos se acercan a su
+resistencia. De la curva salen:
+
+- **Giro al romper el primer perno**: cuando su deformación más allá de la holgura
+  llega a Δ<sub>max</sub> = 0.34 in.
+- **Giro al tocar el ala**: cuando el extremo del ala inferior recorre la
+  separación entre la viga y el apoyo (el modelo no tiene contacto: desde ahí la
+  conexión ya no es simple).
+- **Giro disponible** θ<sub>u</sub>: el primero de los dos, o el final de la curva.
+  La verificación pide θ<sub>u</sub> ≥ giro requerido (AISC 360-22 §B3.4a).
+- **Rigidez** K<sub>s</sub> = M<sub>s</sub>/θ<sub>s</sub> con la reacción de servicio
+  (la mayor ASD, o la mayor LRFD / 1.5): K<sub>s</sub>L/EI ≤ 2 es una conexión
+  simple, ≥ 20 totalmente restringida y entre ambas parcialmente restringida
+  (Comentario B3.4). La verificación pide K<sub>s</sub>L/EI ≤ 2.
+
+**Análisis › Curva M-θ** la muestra con el giro requerido, la rotura del primer
+perno, el contacto del ala y las rectas K·L/EI = 2 y 20. Va también en el reporte,
+después del giro requerido.
+
 ## En la interfaz
 
 - **Geometría**: páginas Configuración y perfiles, Placa, Pernos, Extremo de la
@@ -312,7 +352,8 @@ tarda unos 5 minutos.
   **Combinación** y **Resultado** muestran en la vista 3D el esfuerzo de von Mises,
   la deformación plástica, el desplazamiento o el modelo. Si la disposición de
   pernos no es construible, la barra de estado lo dice, el bloque de disposición
-  muestra qué distancia falta y CalculiX no corre.
+  muestra qué distancia falta y CalculiX no corre. **Curva M-θ** muestra la curva
+  momento-giro.
 - **Verificación**: la tabla con los bloques Geometría y Disposición de pernos
   primero y luego cada combinación; al elegir una fila se ve su traza.
 - **Reporte**: HTML, PDF y Word.
@@ -320,7 +361,7 @@ tarda unos 5 minutos.
 ## Reporte
 
 El reporte sigue el orden común: datos, el modelo de elementos finitos y su malla,
-giro requerido, geometría, disposición de pernos, cargas y, en cada combinación,
+giro requerido y curva momento-giro, geometría, disposición de pernos, cargas y, en cada combinación,
 primero el modelo CalculiX (resultados, gráficos y verificaciones con sus fuerzas)
 y después las verificaciones analíticas con su traza de cálculo; al final el
 resumen, recomendaciones, requisitos de instalación y alcance.

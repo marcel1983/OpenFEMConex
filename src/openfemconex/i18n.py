@@ -1160,6 +1160,34 @@ EN.update({
     "FEM: deformación plástica de la placa": "FEM: plastic strain of the plate",
     "FEM: deformación plástica del alma de la viga": "FEM: plastic strain of the beam web",
     "FEM: carga alcanzada": "FEM: load reached",
+    "Curva momento-giro: giro disponible contra el requerido":
+        "Moment-rotation curve: available against required rotation",
+    "Curva momento-giro: rigidez de conexión simple (K_s·L/EI ≤ 2)":
+        "Moment-rotation curve: stiffness of a simple connection (K_s·L/EI ≤ 2)",
+    "Curva momento-giro": "Moment-rotation curve",
+    "giro requerido {t} rad": "required rotation {t} rad",
+    "rotura del primer perno {t} rad": "first bolt rupture {t} rad",
+    "el ala toca el apoyo {t} rad": "flange touches the support {t} rad",
+    "servicio: K_s·L/EI = {k}": "service: K_s·L/EI = {k}",
+    "Giro θ [mrad]": "Rotation θ [mrad]",
+    "Momento en la soldadura M [{unit}]": "Moment at the weld M [{unit}]",
+    "Curva momento-giro: giro disponible {t} rad ({limit}), requerido {r} rad; "
+    "K_s·L/EI = {k}: {name}.":
+        "Moment-rotation curve: available rotation {t} rad ({limit}), required {r} rad; "
+        "K_s·L/EI = {k}: {name}.",
+    "Curva momento-giro: no se pudo resolver: {error}":
+        "Moment-rotation curve: could not be solved: {error}",
+    "Después, la curva momento-giro (un modelo más).":
+        "Then the moment-rotation curve (one more model).",
+    "Giro disponible {t} rad ({limit}).": "Available rotation {t} rad ({limit}).",
+    "El giro disponible sale de la curva momento-giro, que se calcula con CalculiX: use "
+    "Análisis › Resolver.":
+        "The available rotation comes from the moment-rotation curve, computed with "
+        "CalculiX: use Analysis › Solve.",
+    "rotura del primer perno": "rupture of the first bolt",
+    "el ala inferior toca el apoyo": "the bottom flange touches the support",
+    "fin de la curva": "end of the curve",
+    "el modelo no avanzó más": "the model went no further",
     "Modelo CalculiX": "CalculiX model",
     "{combo}: giro {r} rad": "{combo}: rotation {r} rad",
     " en {s} s. Momento en la soldadura {m}, giro {r} rad.":

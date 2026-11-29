@@ -226,9 +226,15 @@ las comprobaciones propias. Los esquemas de la ayuda se generan con
 
 Módulo `openfemconex.shear_tab_fem`: placa y viga (hasta el centro del vano, con su
 destaje) en hexaedros C3D8I elastoplásticos, la placa empotrada en la cara del
-apoyo (rígido), el ala superior arriostrada lateralmente y cada perno como dos
-resortes no lineales (x, z) entre cuerpos rígidos de los contornos de sus agujeros
-en la placa y en el alma. La ley de los resortes es la de la Parte 7 del Manual,
+apoyo (rígido), el ala superior arriostrada lateralmente y cada perno como un cubo
+C3D8 de un material elastoplástico a corte entre cuerpos rígidos de los contornos de
+sus agujeros en la placa y en el alma (CalculiX sigue los resortes no lineales con
+su rigidez secante y no converge cuando el perno empieza a apoyar tras la holgura;
+la plasticidad da la tangente consistente). El cubo de lado b sigue la ley sobre el
+deslizamiento resultante (x, z): G = k₁/b, τ = F/b², σ_vM = √3 τ y
+ε_p = γ_p/√3. La holgura horizontal son dos elementos GAPUNI (+x y −x) entre la cara
+del cubo y el agujero de la placa, con un resorte blando mientras está abierta. La
+ley es la de la Parte 7 del Manual,
 R = R_d (1 − e^(−10Δ))^0.55 hasta Δ_max = 0.34 in, con R_d = φR_ult o R_ult/Ω
 (R_ult = mín(F_nv A_b, k d t F_u) en placa y alma) y, en horizontal, la holgura de
 los agujeros con el perno centrado.
@@ -246,6 +252,26 @@ comprueba la ley de los pernos, la malla, el archivo .inp y, con CalculiX, el
 ejemplo II.A-17A: la reacción en la soldadura igual a V, la excentricidad entre
 a/2 y un empotramiento, los pernos lejos de Δ_max y el giro de una viga
 simplemente apoyada.
+
+### Curva momento-giro del corte simple
+
+Se calcula siempre, después de las combinaciones, en una sola corrida de CalculiX
+(`shear_tab_fem.moment_rotation`): los pernos con su resistencia nominal R_ult, la
+viga elástica más allá de la conexión, la mayor reacción V aplicada hasta el
+20 % del paso (amplitud LOAD) y luego, con V sostenida, la sección del centro del
+vano girada hasta máx(2 θ_req, 0.06 rad) (amplitud TURN). CalculiX no lleva los
+elementos GAPUNI a un segundo paso, por eso todo va en un paso con amplitudes. Cada
+incremento da un punto (θ, M en la soldadura).
+
+| Verificación | Criterio |
+|---|---|
+| `shear_tab.rotation_capacity` | Giro requerido θ_req ≤ giro disponible: el menor entre la rotura del primer perno (deformación = Δ_max) y el contacto del ala inferior con el apoyo (el extremo del ala recorre la separación) |
+| `shear_tab.simple_stiffness` | K_s·L/EI ≤ 2 (conexión simple), con K_s = M_s/θ_s a la reacción de servicio (mayor ASD, o mayor LRFD/1.5); ≥ 20 sería FR |
+
+`tests/test_shear_tab_fem.py` comprueba los eventos y la rigidez sobre una curva
+sintética, el archivo .inp y, con CalculiX, que la curva del ejemplo II.A-17A
+converge hasta el final, que el ala inferior toca el apoyo antes de romper un perno
+y que el giro disponible supera al requerido.
 
 ## Disposición de pernos y anclajes
 

@@ -375,7 +375,7 @@ TEXTS = {
                        c3="el ala de la principal"),
         "modelo": dict(
             load="carga repartida: reacción = V", brace="ala superior arriostrada por el piso",
-            bolts="cada perno: resortes x y z", bolts2="entre la placa y el alma",
+            bolts="cada perno: cubo a corte (x, z)", bolts2="entre la placa y el alma",
             weld1="placa empotrada", weld2="en el apoyo",
             mid1="centro del vano:", mid2="simetría",
             dmax="Δmax = 0.34 in", rd="R_d = φ·R_ult (LRFD) o R_ult/Ω (ASD)",
@@ -420,7 +420,7 @@ TEXTS = {
                        c1="thin web;", c2="cope to clear", c3="the girder flange"),
         "modelo": dict(
             load="distributed load: reaction = V", brace="top flange braced by the floor",
-            bolts="each bolt: x and z springs", bolts2="between the plate and the web",
+            bolts="each bolt: cube in shear (x, z)", bolts2="between the plate and the web",
             weld1="plate fixed", weld2="at the support",
             mid1="midspan:", mid2="symmetry",
             dmax="Δmax = 0.34 in.", rd="R_d = φ·R_ult (LRFD) or R_ult/Ω (ASD)",
@@ -456,6 +456,31 @@ def main() -> None:
                 page.locator(".card").screenshot(path=str(path))
                 print(path)
         browser.close()
+    curve_figures()
+
+
+def curve_figures() -> None:
+    """The moment-rotation curve of the help: a schematic curve (own drawing, not a
+    result) with the events the program marks."""
+    from openfemconex import i18n
+    from openfemconex.shear_tab_fem import ShearTabCurve, curve_figure
+
+    thetas = [0.0, 0.005, 0.01, 0.015, 0.02, 0.025, 0.03, 0.035, 0.04, 0.045, 0.05, 0.055,
+              0.06, 0.07, 0.08]
+    moments = [0, 3.4, 6.8, 10.2, 13.4, 16.5, 17.0, 17.4, 24.0, 28.5, 31.5, 33.6, 35.1,
+               37.2, 38.6]
+    defs = [0, 0.1, 0.2, 0.3, 0.4, 0.6, 0.7, 0.8, 1.4, 2.0, 2.6, 3.3, 4.0, 5.6, 7.4]
+    curve = ShearTabCurve(
+        points=[(t, m * 1e6) for t, m in zip(thetas, moments)],
+        shears=[0, 44e3, 88e3, 132e3, 176e3] + [220e3] * 10,
+        bolt_deformations=defs, flange_closing=[t * 220 for t in thetas], flange_gap=12.7,
+        V=220e3, Vs=150e3, span=9144.0, EI=200e3 * 3.0e8, required=0.03, converged=True)
+    for lang in TEXTS:
+        i18n.set_language(lang)
+        path = OUT / lang / "corte_simple_curva.png"
+        curve_figure(curve, path)
+        print(path)
+    i18n.set_language("es")
 
 
 if __name__ == "__main__":

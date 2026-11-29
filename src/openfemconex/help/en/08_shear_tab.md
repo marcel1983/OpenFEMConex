@@ -10,8 +10,8 @@ The analytic checks are those of the OpenConex engine
 (`openfemconex.shear_tab_project`). OpenFEMConex adds the configuration limits that
 OpenConex does not check, the geometric conditions of the support, the bolt layout
 and the rotation the connection must accommodate, and solves the connection with
-a CalculiX model (section **CalculiX model**). The moment-rotation curve comes in a
-later phase.
+a CalculiX model (section **CalculiX model**), which also gives the
+moment-rotation curve (section **Moment-rotation curve**).
 
 To add one: **Project › Add connection › Single-plate shear connection**. The
 example `examples/corte_simple.ocnx` has three: to a column flange, to a girder
@@ -225,10 +225,9 @@ rad: that is where the 0.03 rad of the Manual comes from.
 
 The program takes as **required rotation** the larger of the target (0.03 rad by
 default) and the rotation from the span and the largest reaction of the
-combinations. The CalculiX model gives the rotation the beam end reaches with
-each combination; a later phase adds the moment-rotation curve: whether the connection is simple (K<sub>s</sub>L/EI ≤ 2), the rotation at
-which the first bolt fails and the rotation at which the flange touches the
-support.
+combinations. The **moment-rotation curve** of the CalculiX model gives the
+available rotation and tells whether the connection is simple
+(K<sub>s</sub>L/EI ≤ 2).
 
 ## Drift check
 
@@ -260,8 +259,10 @@ after the analytic checks. The model is:
   and does not rotate (symmetry). The load is distributed on the top flange and
   adds up to the reaction V; the axial load P is applied at midspan. The floor
   braces the top flange laterally.
-- **Bolts**: each bolt joins the plate and the web with two springs, horizontal
-  and vertical, over the edge of its holes. They follow the load-deformation law of
+- **Bolts**: each bolt is a small cube of an elastic-plastic material that joins
+  the edge of the web hole to the edge of the plate hole and works in shear in the
+  plane of the plate: its force follows, on the resultant slip (horizontal and
+  vertical), the load-deformation law of
   the AISC Manual Part 7, R = R<sub>d</sub>(1 − e<sup>−10Δ</sup>)<sup>0.55</sup>
   with Δ in inches, up to Δ<sub>max</sub> = 0.34 in. R<sub>ult</sub> is the least of
   bolt shear (F<sub>nv</sub>A<sub>b</sub>) and bearing on the plate and on the web
@@ -293,6 +294,46 @@ The model also gives the **moment** the connection takes at the weld and its
 of Table 10-9), and the **rotation** of the beam end. With the fast mesh one
 combination takes about 5 minutes.
 
+## Moment-rotation curve
+
+After the combinations, **Solve** always computes the moment-rotation curve with
+one more model:
+
+1. The beam is loaded up to the largest reaction of the combinations (like one more
+   combination).
+2. With that load held, the midspan section turns up to twice the required
+   rotation (at least 0.06 rad), and the beam end turns on the connection. The beam
+   away from the connection stays elastic: its plastic hinge is not part of the
+   connection.
+
+Here the bolts carry their nominal strength R<sub>ult</sub> (how the connection
+behaves, not its design strength). It is all one run: the load goes up in the first
+20 % and then the midspan turns with the load held.
+
+![Moment-rotation curve (schematic)](img/en/corte_simple_curva.png)
+
+The typical curve has three stretches: first the plate and the bolts deform
+elastically; then the curve flattens while the bolts travel across the horizontal
+clearance of the holes (the moment hardly grows); and once the bolts bear, the
+moment rises again and bends over as the bolts approach their strength. From the
+curve:
+
+- **Rotation at the first bolt rupture**: when its deformation past the clearance
+  reaches Δ<sub>max</sub> = 0.34 in.
+- **Rotation at flange contact**: when the end of the bottom flange closes the gap
+  between the beam and the support (the model has no contact: from there on the
+  connection is no longer simple).
+- **Available rotation** θ<sub>u</sub>: the first of the two, or the end of the
+  curve. The check asks θ<sub>u</sub> ≥ required rotation (AISC 360-22 §B3.4a).
+- **Stiffness** K<sub>s</sub> = M<sub>s</sub>/θ<sub>s</sub> at the service reaction
+  (the largest ASD one, or the largest LRFD / 1.5): K<sub>s</sub>L/EI ≤ 2 is a simple
+  connection, ≥ 20 fully restrained and in between partially restrained
+  (Commentary B3.4). The check asks K<sub>s</sub>L/EI ≤ 2.
+
+**Analysis › M-θ curve** shows it with the required rotation, the first bolt
+rupture, the flange contact and the K·L/EI = 2 and 20 lines. It also goes in the
+report, after the required rotation.
+
 ## In the interface
 
 - **Geometry**: pages Configuration and shapes, Plate, Bolts, Beam end, Cope (with
@@ -307,7 +348,8 @@ combination takes about 5 minutes.
   solves with CalculiX the combinations ticked in Loads. **Combination** and
   **Result** show the von Mises stress, the plastic strain, the displacement or the
   model in the 3D view. If the bolt layout cannot be built, the status bar says so,
-  the layout block shows which distance is short and CalculiX does not run.
+  the layout block shows which distance is short and CalculiX does not run. **M-θ
+  curve** shows the moment-rotation curve.
 - **Checks**: the table with the Geometry and Bolt layout blocks first and then
   each combination; selecting a row shows its trace.
 - **Report**: HTML, PDF and Word.
@@ -315,7 +357,7 @@ combination takes about 5 minutes.
 ## Report
 
 The report follows the common order: data, the finite element model and its mesh,
-required rotation, geometry, bolt layout, loads and, for each combination, first
+required rotation and moment-rotation curve, geometry, bolt layout, loads and, for each combination, first
 the CalculiX model (results, plots and the checks with its forces) and then the
 analytic checks with their calculation trace; at the end the summary,
 recommendations, installation requirements and scope.
