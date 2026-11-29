@@ -1157,6 +1157,10 @@ EN.update({
         "Conventional plate: 3 in. bolt spacing (Table 10-9)",
     "FEM: deformación del perno más exigido": "FEM: deformation of the most loaded bolt",
     "FEM: soldadura de la placa al apoyo": "FEM: weld of the plate to the support",
+    "FEM: deformación del perno al apoyo más exigido":
+        "FEM: deformation of the most loaded bolt to the support",
+    "FEM: perno más traccionado (tracción y corte)":
+        "FEM: bolt with the largest tension (tension and shear)",
     "FEM: deformación plástica de la placa": "FEM: plastic strain of the plate",
     "FEM: deformación plástica del alma de la viga": "FEM: plastic strain of the beam web",
     "FEM: carga alcanzada": "FEM: load reached",
@@ -1185,6 +1189,8 @@ EN.update({
         "The available rotation comes from the moment-rotation curve, computed with "
         "CalculiX: use Analysis › Solve.",
     "rotura del primer perno": "rupture of the first bolt",
+    "rotura por tracción del primer perno": "tensile rupture of the first bolt",
+    "rotura por tracción del primer perno {t} rad": "tensile rupture of the first bolt {t} rad",
     "el ala inferior toca el apoyo": "the bottom flange touches the support",
     "fin de la curva": "end of the curve",
     "el modelo no avanzó más": "the model went no further",
@@ -1237,8 +1243,8 @@ EN.update({
         "Configuration",
     "Configuración y perfiles":
         "Configuration and shapes",
-    "Convencional: 2 a 12":
-        "Conventional: 2 to 12",
+    "Convencional: 2 a 12; asiento: filas de dos pernos (1 o 2)":
+        "Conventional: 2 to 12; seat: rows of two bolts (1 or 2)",
     "Convencional: 3 in; mínimo 2⅔d":
         "Conventional: 3 in.; minimum 2⅔d",
     "Convencional: a ≤ 3½ in":
@@ -1331,8 +1337,8 @@ EN.update({
         "Extended plate only",
     "Tipo de apoyo":
         "Support type",
-    "Ubica la placa en el alto de la viga":
-        "Places the plate in the beam depth",
+    "Ubica la placa en el alto de la viga; asiento: desde el tope del asiento":
+        "Places the plate in the beam depth; seat: from the top of the seat",
     "Una":
         "One",
     "Vacío: sin destaje abajo":
@@ -1346,6 +1352,185 @@ EN.update({
     "lev (perno extremo al borde superior e inferior)":
         "lev (end bolt to the top and bottom edges)",
     "Corte simple con ángulo doble": "Simple shear with double angle",
+    'Placa doblada esviada':
+        'Skewed bent plate',
+    'Placas dobladas':
+        'Bent plates',
+    'Corte simple con placas dobladas esviadas':
+        'Simple shear with skewed bent plates',
+    'Viga esviada con dos placas dobladas soldadas a su alma y empernadas al alma de una viga'
+    ' principal o a una columna, con destaje. Cálculo analítico AISC 360-22 y Manual 16.ª '
+    'ed., Partes 8 y 10; giro requerido.':
+        'Skewed beam with two bent plates welded to its web and bolted to a girder web or a '
+        'column, with cope. Analytic checks per AISC 360-22 and Manual 16th ed., Parts 8 and '
+        '10; required rotation.',
+    'Esviaje':
+        'Skew',
+    'Pendiente (6:12) o ángulo (26.6deg) entre la viga y la normal al apoyo':
+        'Slope (6:12) or angle (26.6deg) between the beam and the normal to the support',
+    'Espesor de las placas':
+        'Plate thickness',
+    'Largo de las placas':
+        'Plate length',
+    'leh (fila de pernos al borde de la placa en el apoyo)':
+        'leh (bolt row to the plate edge on the support)',
+    'Distancia g entre las filas A y B':
+        'Distance g between rows A and B',
+    'Línea de carga a la fila B (e_B)':
+        'Load line to row B (e_B)',
+    'La placa A toma R·e_B/g y la B el resto':
+        'Plate A takes R·e_B/g and plate B the rest',
+    'Ancho de la placa A en el apoyo':
+        'Width of plate A on the support',
+    'Ala de la placa A en la viga':
+        'Leg of plate A on the beam',
+    'Ancho de la placa B en el apoyo':
+        'Width of plate B on the support',
+    'Ala de la placa B en la viga':
+        'Leg of plate B on the beam',
+    'Radio interior de doblado':
+        'Inside bend radius',
+    'Filete al alma de la viga':
+        'Fillet to the beam web',
+    'En C: la línea vertical y los dos retornos':
+        'C-shaped: the vertical line and the two returns',
+    'Largo de cada retorno kl':
+        'Length kl of each return',
+    'Soldadura vertical a la línea de carga':
+        'Vertical weld to the load line',
+    'Corte con placa doblada':
+        'Shear with bent plate',
+    'Asiento no rigidizado':
+        'Unstiffened seat',
+    'Asiento rigidizado':
+        'Stiffened seat',
+    'Asiento':
+        'Seat',
+    'Ángulo superior':
+        'Top angle',
+    'Corte simple con asiento':
+        'Simple shear with seat',
+    'Corte simple con asiento rigidizado':
+        'Simple shear with stiffened seat',
+    'Ángulo de asiento':
+        'Seat angle',
+    'Perfil L del catálogo AISC; la viga apoya en su ala horizontal':
+        'L shape of the AISC catalogue; the beam bears on its horizontal leg',
+    'Ala horizontal (de apoyo de la viga)':
+        'Horizontal leg (the beam bears on it)',
+    'La otra ala va contra el apoyo':
+        'The other leg goes against the support',
+    'Largo del ángulo':
+        'Angle length',
+    'A lo ancho del ala inferior de la viga':
+        'Across the bottom flange of the beam',
+    'Gramil de los pernos del ala vertical':
+        'Gage of the bolts in the vertical leg',
+    'Dos pernos por fila, centrados en el ángulo':
+        'Two bolts per row, centred on the angle',
+    'Filete al apoyo (vacío: apernado)':
+        'Fillet to the support (empty: bolted)',
+    'Soldado en cada extremo del ala vertical en vez de pernos':
+        'Welded along each end of the vertical leg instead of bolts',
+    'Ancho W del rigidizador':
+        'Stiffener width W',
+    'Desde la cara del apoyo; da el largo de apoyo de la viga':
+        'From the support face; it gives the bearing length of the beam',
+    'Largo l del rigidizador':
+        'Stiffener length l',
+    'Vertical; da el largo de la soldadura al apoyo':
+        'Vertical; it gives the length of the weld to the support',
+    'Espesor del rigidizador':
+        'Stiffener thickness',
+    'Filete del rigidizador al apoyo':
+        'Fillet of the stiffener to the support',
+    'A ambos lados del rigidizador':
+        'On both sides of the stiffener',
+    'Asientos a ambos lados del alma del apoyo':
+        'Seats on both sides of the support web',
+    'Exige más espesor del alma (Manual ec. 9-7)':
+        'Needs a thicker web (Manual Eq. 9-7)',
+    'Espesor de la placa de asiento':
+        'Seat plate thickness',
+    'Detalle estándar: 3/8 in':
+        'Standard detail: 3/8 in',
+    'Ancho de la placa de asiento':
+        'Seat plate width',
+    'Vacío: W + 1 in':
+        'Empty: W + 1 in',
+    'Filete de la placa de asiento':
+        'Seat plate fillet',
+    'Detalle estándar: 5/16 in':
+        'Standard detail: 5/16 in',
+    'Ángulo de estabilidad':
+        'Stability angle',
+    'Detalle estándar del Manual: L4X4X1/4; no toma la reacción':
+        'Standard Manual detail: L4X4X1/4; it takes no part of the reaction',
+    'Al menos 4 in':
+        'At least 4 in',
+    'Pernos por ala':
+        'Bolts per leg',
+    'Asiento apernado: al menos 2':
+        'Bolted seat: at least 2',
+    'Filete (asiento soldado)':
+        'Fillet (welded seat)',
+    'Vacío: 3/16 in':
+        'Empty: 3/16 in',
+    'Viga apoyada en un ángulo de asiento apernado o soldado al ala o al alma de una '
+    'columna, con ángulo superior de estabilidad. Cálculo analítico AISC 360-22 y Manual '
+    '16.ª ed., Parte 10; giro requerido.':
+        'Beam on a seat angle bolted or welded to a column flange or web, with a top '
+        'stability angle. Analytic checks per AISC 360-22 and Manual 16th ed., Part 10; '
+        'required rotation.',
+    'Viga apoyada en una placa de asiento sobre un rigidizador soldado al ala o al alma de '
+    'una columna, con ángulo superior de estabilidad. Cálculo analítico AISC 360-22 y '
+    'Manual 16.ª ed., Partes 9 y 10; giro requerido.':
+        'Beam on a seat plate over a stiffener welded to a column flange or web, with a top'
+        ' stability angle. Analytic checks per AISC 360-22 and Manual 16th ed., Parts 9 and'
+        ' 10; required rotation.',
+    'Asiento: el asiento sobre el apoyo':
+        'Seat: the seat fits on the support',
+    'El asiento cabe en el apoyo':
+        'The seat fits on the support',
+    'Distancia mínima de los pernos al borde inferior del ala vertical del asiento':
+        'Minimum edge distance of the bolts to the bottom of the seat vertical leg',
+    'Distancia mínima de los pernos a los extremos del ángulo de asiento':
+        'Minimum edge distance of the bolts to the ends of the seat angle',
+    "Corte simple con placa de extremo": "Simple shear with end plate",
+    "Viga con placa de extremo soldada a su alma y empernada al ala o al alma de una columna "
+    "o al alma de una viga principal, con destaje. Cálculo analítico AISC 360-22 y Manual "
+    "16.ª ed., Parte 10; giro requerido.":
+        "Beam with an end plate welded to its web and bolted to a column flange or web or a "
+        "girder web, with cope. Analytic checks per AISC 360-22 and Manual 16th ed., Part 10; "
+        "required rotation.",
+    "Placa de extremo a corte": "Shear end plate",
+    "Ancho de la placa bp": "Plate width bp",
+    "Solo placa de extremo: l_eh = (bp − g)/2 a cada borde lateral":
+        "End plate only: l_eh = (bp − g)/2 to each side edge",
+    "Placa extendida con dos líneas; placa de extremo: 3½ a 5½ in":
+        "Extended plate with two lines; end plate: 3½ to 5½ in",
+    "Ángulo doble: largo de los ángulos ≥ T/2 de la viga":
+        "Double angle: angle length ≥ T/2 of the beam",
+    "Ángulo doble: espesor de los ángulos ≤ 5/8 in":
+        "Double angle: angle thickness ≤ 5/8 in",
+    "Ángulo doble: pernos del apoyo dentro del ala de la columna":
+        "Double angle: support bolts within the column flange",
+    "Separación mínima entre los pernos del apoyo":
+        "Minimum spacing of the support bolts",
+    "Distancia mínima de los pernos al borde del ala en el apoyo":
+        "Minimum edge distance of the bolts on the support leg",
+    "Placa de extremo: largo de la placa ≥ T/2 de la viga":
+        "End plate: plate length ≥ T/2 of the beam",
+    "Placa de extremo: espesor ≤ 3/8 in":
+        "End plate: thickness ≤ 3/8 in",
+    "Placa de extremo: espesor ≥ 1/4 in":
+        "End plate: thickness ≥ 1/4 in",
+    "Placa de extremo: gramil ≤ 5½ in":
+        "End plate: gage ≤ 5½ in",
+    "Placa de extremo: gramil ≥ 3½ in":
+        "End plate: gage ≥ 3½ in",
+    "Placa de extremo: la placa cabe en el apoyo":
+        "End plate: the plate fits on the support",
     "Viga con dos ángulos empernados al alma y al ala o al alma de una columna o al alma de "
     "una viga principal, con destaje y carga axial. Cálculo analítico AISC 360-22 y Manual "
     "16.ª ed., Parte 10; giro requerido.":
@@ -1368,9 +1553,8 @@ EN.update({
     "leh en el ala del apoyo (perno al borde del ala)":
         "leh on the support leg (bolt to the edge of the leg)",
     "Agujero en la placa o los ángulos": "Hole in the plate or the angles",
-    "Ángulo doble: verificaciones analíticas listas; su modelo CalculiX llega en una fase "
-    "posterior.":
-        "Double angle: analytic checks done; its CalculiX model comes in a later phase.",
+    "{c}: verificaciones analíticas listas; su modelo CalculiX llega en una fase posterior.":
+        "{c}: analytic checks done; its CalculiX model comes in a later phase.",
     "Corte simple con placa":
         "Single-plate shear connection",
     "Viga con placa simple (shear tab) soldada al ala o al alma de una columna o al alma de "

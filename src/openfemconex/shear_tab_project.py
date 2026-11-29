@@ -11,7 +11,10 @@ Three configurations of AISC Manual (16th ed.) Part 10 are covered: the conventi
 single plate (one bolt line close to the support), the extended single plate (one or
 two bolt lines far from the support, typically to a column web with the beam between
 the flanges) and the all-bolted double angle (``configuration`` ``double_angle``,
-with the ``angles`` block instead of ``plate``; analytic checks only for now).
+with the ``angles`` block instead of ``plate``) and the shear end plate
+(``configuration`` ``end_plate``: the plate welded to the beam end and bolted to the
+support with two vertical bolt lines; ``plate`` holds its width and gage). The double
+angle and the end plate have analytic checks only for now.
 The analytic limit states are those of OpenConex
 (:mod:`openconex.connections.shear`): bolt group by the instantaneous centre,
 bearing and tearout, plate shear, block shear, flexure and buckling of the extended
@@ -37,15 +40,32 @@ from __future__ import annotations
 
 import copy
 import datetime as dt
+import math
 from dataclasses import dataclass, field
 from typing import Any
 
+from openconex.connections.shear.bent_plate import BentPlate, SkewedBentPlate, parse_skew
 from openconex.connections.shear.check import ShearConnection, ShearType, check_shear_connection
 from openconex.connections.shear.coped_beam import CopedBeam
 from openconex.connections.shear.double_angle import DoubleAngle, _hole_net
 from openconex.connections.shear.double_angle_axial import AxialBeam
+from openconex.connections.shear.end_plate import EndPlate
 from openconex.connections.shear.extended_single_plate import ExtendedSinglePlate
+from openconex.connections.shear.seated import (
+    TOP_ANGLE_BOLTS,
+    TOP_ANGLE_LEG,
+    TOP_ANGLE_LENGTH,
+    TOP_ANGLE_THICKNESS,
+    TOP_ANGLE_WELD,
+    SeatedAngle,
+)
 from openconex.connections.shear.single_plate import SinglePlate
+from openconex.connections.shear.stiffened_seat import (
+    SEAT_PLATE_THICKNESS,
+    SEAT_PLATE_WELD,
+    StiffenedSeat,
+    seat_plate_width,
+)
 from openconex.core.bolting import HoleType
 from openconex.core.checks import CheckResult
 from openconex.core.loads import Forces, Method
@@ -70,8 +90,18 @@ CONFIGURATIONS = {
     "conventional": "Placa simple convencional",
     "extended": "Placa simple extendida",
     "double_angle": "Ángulo doble empernado",
+    "end_plate": "Placa de extremo a corte",
+    "seated": "Asiento no rigidizado",
+    "stiffened_seat": "Asiento rigidizado",
+    "bent_plate": "Placa doblada esviada",
 }
 """Configurations of AISC Manual Part 10 covered by this connection."""
+
+SEATS = ("seated", "stiffened_seat")
+"""Configurations where the beam bears on a seat instead of being bolted by its web."""
+
+NO_FEM = (*SEATS, "bent_plate")
+"""Configurations without a CalculiX model yet (analytic checks only)."""
 
 SUPPORTS = {
     "column_flange": "Ala de la columna",
@@ -142,18 +172,131 @@ DOUBLE_ANGLE: dict[str, Any] = {
 """What a double angle changes in TEMPLATE: Design Example II.A-1A (W36X231 beam to a
 W14X90 column flange, R = 37.5 kip dead + 113 kip live)."""
 
+END_PLATE: dict[str, Any] = {
+    "configuration": "end_plate", "beam": "W18X50", "support": "W21X62",
+    "support_kind": "girder",
+    "plate": {"thickness": "1/4 in", "length": "8 1/2 in", "width": "8 in",
+              "gage": "5 1/2 in", "grade": "ASTM A572 Gr. 50", "lev": "1 1/4 in",
+              "weld": "3/16 in", "a": "", "leh": "", "lines": 1},
+    "bolts": {"diameter": "3/4 in", "grade": "ASTM F3125 Gr. A325", "threads": "N",
+              "hole": "STD", "rows": 3, "spacing": "3 in", "top": "3 1/2 in"},
+    "beam_end": {"setback": "", "top_offset": "",
+                 "cope": {"length": "4 1/2 in", "top": "2 in", "bottom": ""}},
+    "rotation": {"span": "30 ft", "target": "0.03", "drift_check": False, "drift": ""},
+    "cases": [{"name": "D", "type": "D", "V": "10 kip"},
+              {"name": "L", "type": "L", "V": "30 kip"}],
+}
+"""What a shear end plate changes in TEMPLATE: Design Example II.A-11A (W18X50 beam to
+a W21X62 girder web, PL 1/4 × 8 1/2, three rows of 3/4 in. bolts on a 5 1/2 in. gage,
+R = 10 kip dead + 30 kip live). The top flange is coped so the beam clears the girder
+flange."""
+
+TOP_ANGLE: dict[str, Any] = {"size": "L4X4X1/4", "length": "4 in", "bolts": 2, "weld": ""}
+"""Stability angle on the top flange of a seated beam (standard detail of Manual Part
+10: L4×4×1/4, two bolts in each leg or a 3/16 in. weld)."""
+
+SEATED: dict[str, Any] = {
+    "configuration": "seated", "beam": "W16X50", "support": "W14X90",
+    "support_kind": "column_web",
+    "seat": {"size": "L6X4X5/8", "grade": "ASTM A36", "osl": "short", "length": "8 in",
+             "gage": "5 1/2 in", "weld": ""},
+    "top_angle": TOP_ANGLE,
+    "bolts": {"diameter": "3/4 in", "grade": "ASTM F3125 Gr. A490", "threads": "N",
+              "hole": "STD", "rows": 2, "spacing": "2 1/2 in", "top": "2 in"},
+    "beam_end": {"setback": "1/2 in", "top_offset": "", "cope": None},
+    "rotation": {"span": "30 ft", "target": "0.03", "drift_check": False, "drift": ""},
+    "cases": [{"name": "D", "type": "D", "V": "9 kip"},
+              {"name": "L", "type": "L", "V": "27.5 kip"}],
+}
+"""What an unstiffened seat changes in TEMPLATE: Design Example II.A-12A (W16X50 on an
+L6X4X5/8 seat 8 in. long, 4 in. outstanding leg, A36, bolted to a W14X90 column web with
+four 3/4 in. Group 120 bolts; R = 9 kip dead + 27.5 kip live). ``seat.osl`` is the
+outstanding (horizontal) leg; ``bolts.rows`` counts rows of two bolts and ``bolts.top``
+is measured from the top of the seat. A ``seat.weld`` welds the vertical leg to the
+support instead of bolting it."""
+
+STIFFENED_SEAT: dict[str, Any] = {
+    "configuration": "stiffened_seat", "beam": "W21X68", "support": "W14X90",
+    "support_kind": "column_web",
+    "stiffener": {"width": "7 in", "length": "15 in", "thickness": "5/8 in",
+                  "grade": "ASTM A572 Gr. 50", "weld": "5/16 in", "two_sided": False,
+                  "seat_plate_width": "", "seat_plate_thickness": "3/8 in",
+                  "seat_plate_weld": "5/16 in"},
+    "top_angle": TOP_ANGLE,
+    "beam_end": {"setback": "1/2 in", "top_offset": "", "cope": None},
+    "rotation": {"span": "30 ft", "target": "0.03", "drift_check": False, "drift": ""},
+    "cases": [{"name": "D", "type": "D", "V": "21.5 kip"},
+              {"name": "L", "type": "L", "V": "62 kip"}],
+}
+"""What a stiffened seat changes in TEMPLATE: Design Examples II.A-14 and II.A-15
+(W21X68 on a PL 5/8 × 7 × 15 stiffener with 5/16 in. welds, A572 Gr. 50, to a W14X90
+column web; R = 21.5 kip dead + 62 kip live). An empty ``seat_plate_width`` takes the
+stiffener width plus 1 in."""
+
+BENT_PLATE: dict[str, Any] = {
+    "configuration": "bent_plate", "beam": "W16X77", "support": "W27X94",
+    "support_kind": "girder",
+    "bent_plate": {"skew": "6:12", "thickness": "3/8 in", "grade": "ASTM A36",
+                   "length": "8 1/2 in", "lev": "1 1/4 in", "leh": "1 1/4 in",
+                   "weld": "1/4 in", "weld_return": "2 1/2 in", "weld_offset": "3 5/8 in",
+                   "row_distance": "6 in", "load_offset": "2 1/4 in",
+                   "plate_a_width": "7 1/4 in", "plate_b_width": "6 3/4 in",
+                   "plate_a_leg": "4 7/16 in", "plate_b_leg": "3 9/16 in",
+                   "bend_radius": "9/16 in"},
+    "bolts": {"diameter": "7/8 in", "grade": "ASTM F3125 Gr. A325", "threads": "N",
+              "hole": "STD", "rows": 3, "spacing": "3 in", "top": "3 in"},
+    "beam_end": {"setback": "1/2 in", "top_offset": "",
+                 "cope": {"length": "5 in", "top": "1 1/2 in", "bottom": ""}},
+    "rotation": {"span": "30 ft", "target": "0.03", "drift_check": False, "drift": ""},
+    "cases": [{"name": "D", "type": "D", "V": "13.3 kip"},
+              {"name": "L", "type": "L", "V": "40 kip"}],
+}
+"""What a skewed double bent plate changes in TEMPLATE: the plates, bolts and loads of
+Design Example II.A-10 (W16X77 beam to a W27X94 girder web, skew 6:12, PL 3/8 A36
+bent plates 8 1/2 in. long, three 7/8 in. bolts in each row, rows 6 in. apart with
+the load line 2 1/4 in. from row B; R = 13.3 kip dead + 40 kip live). The elevation
+of the beam (flush tops) and the cope that clears the girder flange are the
+program's own choice."""
+
+CONFIGURATION_TEMPLATES: dict[str, dict[str, Any]] = {
+    "double_angle": DOUBLE_ANGLE, "end_plate": END_PLATE, "seated": SEATED,
+    "stiffened_seat": STIFFENED_SEAT, "bent_plate": BENT_PLATE}
+NAMES = {"double_angle": "Corte con ángulo doble", "end_plate": "Corte con placa de extremo",
+         "seated": "Corte con asiento", "stiffened_seat": "Corte con asiento rigidizado",
+         "bent_plate": "Corte con placa doblada"}
+
 COPE: dict[str, Any] = {"length": "4 in", "top": "2 in", "bottom": ""}
 """Cope block when the user switches it on."""
 
 
 def new_connection(name: str = "", configuration: str = "") -> dict[str, Any]:
     data = copy.deepcopy(TEMPLATE)
-    if configuration == "double_angle":
-        data.update(copy.deepcopy(DOUBLE_ANGLE))
-        data["name"] = "Corte con ángulo doble"
+    if configuration in CONFIGURATION_TEMPLATES:
+        data.update(copy.deepcopy(CONFIGURATION_TEMPLATES[configuration]))
+        data["name"] = NAMES[configuration]
     if name:
         data["name"] = name
     return data
+
+
+def fill_configuration(data: dict[str, Any], configuration: str) -> None:
+    """Add the blocks and fields that ``configuration`` needs and ``data`` lacks, from
+    its template (when the user switches the configuration of a connection). A seat
+    also takes the bolt rows of its template: they are rows of two bolts measured from
+    the top of the seat."""
+    template = CONFIGURATION_TEMPLATES.get(configuration, {})
+    for key in ("angles", "seat", "stiffener", "top_angle", "bent_plate"):
+        if key in template and not data.get(key):
+            data[key] = copy.deepcopy(template[key])
+    if configuration == "seated":  # rows of two bolts measured from the top of the seat
+        bolts = data.setdefault("bolts", {})
+        for key in ("rows", "spacing", "top"):
+            bolts[key] = template["bolts"][key]
+    if configuration == "end_plate":
+        plate = data.setdefault("plate", {})
+        for key in ("width", "gage"):
+            if not str(plate.get(key) or "").strip():
+                plate[key] = template["plate"][key]
 
 
 def _text(value: Any) -> str:
@@ -233,13 +376,22 @@ class ShearTab:
     drift: float | None
     """Design story drift ratio, when the drift check is on."""
     electrode: str = "E70XX"
+    top_angle: str = ""
+    """Seats: AISC label of the stability angle on the top flange."""
     angle: str = ""
     """Double angle: AISC label of each angle."""
     legs: tuple[float, float] = (0.0, 0.0)
-    """Double angle: (leg on the beam web, leg on the support)."""
+    """Double angle: (leg on the beam web, leg on the support). Seat angle: (outstanding
+    leg, vertical leg). Stiffened seat: (stiffener width W, stiffener length l)."""
+    width: float = 0.0
+    """End plate: width of the plate. Bolted seat: gage of its two bolt lines."""
+    bolt_spacing: float = 0.0
+    """Bolted seat: vertical spacing of its two rows."""
+    skew: float = 0.0
+    """Skewed bent plate: angle between the beam and the normal to the support [rad]."""
 
     @property
-    def plate(self) -> SinglePlate | ExtendedSinglePlate | DoubleAngle:
+    def plate(self) -> SinglePlate | ExtendedSinglePlate | DoubleAngle | EndPlate:
         """The connection element: the plate, or the pair of angles."""
         return self.conn.element  # type: ignore[return-value]
 
@@ -252,24 +404,75 @@ class ShearTab:
         return self.configuration == "double_angle"
 
     @property
+    def end_plate(self) -> bool:
+        return self.configuration == "end_plate"
+
+    @property
+    def bent_plate(self) -> bool:
+        return self.configuration == "bent_plate"
+
+    @property
+    def bolt(self) -> BoltSpec:
+        """The bolts of the connection (of plate B for the bent plates)."""
+        if self.bent_plate:
+            return self.plate.plate_b.bolt  # type: ignore[union-attr]
+        return self.plate.bolt  # type: ignore[union-attr]
+
+    def bent_rows(self) -> tuple[float, float]:
+        """Skewed bent plate: y of bolt rows A and B on the support face, the load line
+        (beam web centreline) at y = 0, row B at -e_B and row A at g - e_B."""
+        sbp = self.plate
+        return (sbp.row_distance - sbp.load_offset, -sbp.load_offset)  # type: ignore
+
+    @property
+    def seat(self) -> bool:
+        """The beam bears on a seat (unstiffened or stiffened)."""
+        return self.configuration in SEATS
+
+    @property
+    def bolted_seat(self) -> bool:
+        return self.configuration == "seated" and self.plate.support_weld <= 0  # type: ignore
+
+    @property
+    def seat_rows(self) -> int:
+        """Bolted seat: rows of two bolts in the vertical leg."""
+        return self.plate.bolts // 2 if self.bolted_seat else 0  # type: ignore[union-attr]
+
+    @property
     def a(self) -> float:
         """Support face to the bolt line in the beam web (the angle heel is on the
-        support face)."""
+        support face); 0 for the end plate and the seats, which have no bolts in the
+        beam web."""
+        if self.end_plate or self.seat or self.bent_plate:
+            return 0.0
         if self.double_angle:
             return self.legs[0] - self.plate.leh_beam  # type: ignore[union-attr]
         return self.plate.a  # type: ignore[union-attr]
 
     @property
     def support_gage(self) -> float:
-        """Double angle: gage between the two bolt lines in the support legs."""
+        """Double angle and end plate: gage between the two bolt lines in the
+        support."""
+        if self.end_plate:
+            return self.width - 2 * self.plate.leh  # type: ignore[union-attr]
+        if self.bolted_seat:
+            return self.width
         if not self.double_angle:
             return 0.0
         return 2 * (self.legs[1] - self.plate.leh_support) + self.beam.tw  # type: ignore
 
     def support_bolt_points(self) -> list[tuple[float, float]]:
-        """Double angle: bolt centres in the support (y across the beam web, z down
-        from the top of the beam)."""
-        if not self.double_angle:
+        """Double angle and end plate: bolt centres in the support (y across the beam
+        web, z down from the top of the beam)."""
+        if self.bent_plate:
+            p = self.plate.plate_b  # type: ignore[union-attr]
+            return [(y, self.top_bolt + j * p.spacing) for y in self.bent_rows()
+                    for j in range(p.rows)]
+        if self.bolted_seat:
+            g, s = self.width / 2, self.bolt_spacing
+            return [(y, self.beam.d + self.top_bolt + j * s) for y in (-g, g)
+                    for j in range(self.seat_rows)]
+        if not (self.double_angle or self.end_plate):
             return []
         g = self.support_gage / 2
         p = self.plate
@@ -290,15 +493,27 @@ class ShearTab:
 
     @property
     def plate_top(self) -> float:
-        """Top of the beam to the top edge of the plate."""
+        """Top of the beam to the top edge of the plate (seats: the top of the seat, at
+        the bottom of the beam)."""
+        if self.seat:
+            return self.beam.d
+        if self.bent_plate:
+            return self.top_bolt - self.plate.plate_b.lev  # type: ignore[union-attr]
         return self.top_bolt - self.plate.lev
 
     @property
     def plate_bottom(self) -> float:
+        if self.seat:  # the vertical leg of the angle or the stiffener length
+            return self.plate_top + self.legs[1]
+        if self.bent_plate:
+            return self.plate_top + self.plate.plate_b.length  # type: ignore[union-attr]
         return self.plate_top + self.plate.length
 
     def bolt_points(self) -> list[tuple[float, float]]:
-        """Bolt centres (x from the support face, z down from the top of the beam)."""
+        """Bolt centres in the beam web (x from the support face, z down from the top
+        of the beam); none for the end plate, the seats and the bent plates."""
+        if self.end_plate or self.seat or self.bent_plate:
+            return []
         p = self.plate
         xs = [self.a + i * self.gage for i in range(self.lines)]
         return [(x, self.top_bolt + j * p.spacing) for x in xs for j in range(p.rows)]
@@ -333,7 +548,7 @@ def build(data: dict[str, Any], units: UnitSystem) -> ShearTab:
         raise ValueError(f"electrodo desconocido: {electrode}")
     hole = HoleType(b.get("hole") or "STD")
     if hole not in (HoleType.STANDARD, HoleType.SHORT_SLOT):
-        raise ValueError("la placa simple usa agujeros estándar (STD) o de ranura corta "
+        raise ValueError("la conexión usa agujeros estándar (STD) o de ranura corta "
                          "horizontal (SSL)")
     bolt = BoltSpec(diameter=r.need(b, "diameter", "el diámetro de los pernos"),
                     grade=bolt_grade, threads=Threads(b.get("threads") or "N"), hole=hole)
@@ -345,9 +560,18 @@ def build(data: dict[str, Any], units: UnitSystem) -> ShearTab:
         raise ValueError("la placa extendida lleva 1 o 2 líneas de pernos")
     beam_end = data.get("beam_end") or {}
     setback = r.q(beam_end.get("setback"), Kind.LENGTH, 0.5 * INCH)
+    if configuration in SEATS:
+        return _seat_connection(data, r, configuration, kind, beam_row, beam, support, bolt,
+                                rows, setback, electrode)
+    if configuration == "bent_plate":
+        return _bent_plate_connection(data, r, kind, beam_row, beam, support, bolt, rows,
+                                      setback, electrode)
     plate_steel = STEELS[grade]
     if configuration == "double_angle":
         p = data.get("angles") or {}
+    ep = configuration == "end_plate"
+    if ep:  # the beam is welded to the plate: its end sits on the plate
+        setback = r.need(p, "thickness", "el espesor de la placa", T)
     common = dict(
         bolt=bolt, rows=rows, spacing=r.need(b, "spacing", "la separación entre pernos")
         if rows > 1 else r.q(b.get("spacing"), Kind.LENGTH, 0.0),
@@ -356,9 +580,9 @@ def build(data: dict[str, Any], units: UnitSystem) -> ShearTab:
         if configuration != "double_angle" else 0.0,
         lev=r.need(p, "lev", "la distancia vertical al borde l_ev"),
         leh=r.need(p, "leh", "la distancia horizontal al borde l_eh")
-        if configuration != "double_angle" else 0.0,
+        if configuration not in ("double_angle", "end_plate") else 0.0,
         a=r.need(p, "a", "la distancia a del apoyo a la línea de pernos")
-        if configuration != "double_angle" else 0.0,
+        if configuration not in ("double_angle", "end_plate") else 0.0,
         plate_Fy=plate_steel.Fy, plate_Fu=plate_steel.Fu,
         beam_tw=beam.tw, beam_Fu=beam.material.Fu,
         weld=r.need(p, "weld", "el tamaño de la soldadura", T)
@@ -369,11 +593,14 @@ def build(data: dict[str, Any], units: UnitSystem) -> ShearTab:
     if configuration == "double_angle":
         common["a"] = _angle_legs(p)[0] - r.need(p, "leh_beam", "l_eh del ala en la viga")
     common["beam_leh"] = common["a"] - setback
-    if common["beam_leh"] <= 0:
+    if common["beam_leh"] <= 0 and not ep:
         raise ValueError("la línea de pernos queda fuera de la viga: a debe ser mayor que la "
                          "separación de la viga al apoyo")
-    angle, legs = "", (0.0, 0.0)
-    if configuration == "double_angle":
+    angle, legs, width = "", (0.0, 0.0), 0.0
+    if ep:
+        element, width = _end_plate(p, r, common)
+        stype = ShearType.END_PLATE
+    elif configuration == "double_angle":
         element, angle, legs = _double_angle(data, r, bolt, rows, common, beam, support, kind)
         stype = ShearType.DOUBLE_ANGLE
     elif configuration == "extended":
@@ -385,22 +612,13 @@ def build(data: dict[str, Any], units: UnitSystem) -> ShearTab:
         element = SinglePlate(**common)
         stype = ShearType.SINGLE_PLATE
     top_bolt = r.need(b, "top", "la distancia del borde superior de la viga al primer perno")
-    cope = None
-    c = beam_end.get("cope")
-    if c:
-        cope = Cope(r.need(c, "length", "el largo del destaje"),
-                    r.q(c.get("top"), Kind.LENGTH, 0.0), r.q(c.get("bottom"), Kind.LENGTH, 0.0))
-        if cope.top <= 0 and cope.bottom <= 0:
-            raise ValueError("el destaje necesita una profundidad arriba o abajo")
-        if cope.top <= 0:
-            raise ValueError("solo se calcula el destaje superior, o superior e inferior "
-                             "(OpenConex no tiene el destaje solo inferior)")
+    cope = _cope(beam_end, r)
     coped = None
     if cope is not None:
         coped = CopedBeam(
             d=beam.d, tw=beam.tw, bf=beam.bf, tf=beam.tf, Fy=beam.material.Fy,
             Fu=beam.material.Fu, c=cope.length, dc=cope.top, dc_bottom=cope.bottom,
-            setback=setback, rows=rows, lines=lines, spacing=common["spacing"],
+            setback=setback, rows=0 if ep else rows, lines=lines, spacing=common["spacing"],
             lev=top_bolt - cope.top, leh=common["beam_leh"], gage=getattr(element, "gage", 0.0),
             hole=_hole_net(bolt), underrun=UNDERRUN)
     da = configuration == "double_angle"
@@ -408,9 +626,33 @@ def build(data: dict[str, Any], units: UnitSystem) -> ShearTab:
         type=stype, element=element, beam=beam, support=support,
         support_element="flange" if kind == "column_flange" else "web", cope=coped,
         axial_beam=AxialBeam(d=beam.d, tf=beam.tf, Ag=beam_row["A"], Fy=beam.material.Fy),
-        beam_leh=common["beam_leh"],
+        beam_leh=None if ep else common["beam_leh"],
         gage=2 * (legs[1] - element.leh_support) + beam.tw if da else 0.0,
         outstanding_leg=legs[1] if da else 0.0)
+    return ShearTab(
+        conn=conn, configuration=configuration, support_kind=kind, beam=beam,
+        beam_Ix=beam_row["Ix"], beam_A=beam_row["A"], support=support, setback=setback,
+        top_bolt=top_bolt, top_offset=r.q(beam_end.get("top_offset"), Kind.LENGTH, 0.0),
+        cope=cope, electrode=electrode, angle=angle, legs=legs, width=width,
+        **_rotation(data, r))
+
+
+def _cope(beam_end: dict[str, Any], r: _Reader) -> Cope | None:
+    c = beam_end.get("cope")
+    if not c:
+        return None
+    cope = Cope(r.need(c, "length", "el largo del destaje"),
+                r.q(c.get("top"), Kind.LENGTH, 0.0), r.q(c.get("bottom"), Kind.LENGTH, 0.0))
+    if cope.top <= 0 and cope.bottom <= 0:
+        raise ValueError("el destaje necesita una profundidad arriba o abajo")
+    if cope.top <= 0:
+        raise ValueError("solo se calcula el destaje superior, o superior e inferior "
+                         "(OpenConex no tiene el destaje solo inferior)")
+    return cope
+
+
+def _rotation(data: dict[str, Any], r: _Reader) -> dict[str, Any]:
+    """span, target and drift of the rotation block."""
     rot = data.get("rotation") or {}
     target = _ratio(rot.get("target"), "el giro objetivo") or DEFAULT_ROTATION
     drift = None
@@ -418,12 +660,174 @@ def build(data: dict[str, Any], units: UnitSystem) -> ShearTab:
         drift = _ratio(rot.get("drift"), "la deriva de diseño")
         if drift <= 0:
             raise ValueError("falta la deriva de piso de diseño (por ejemplo 0.02 o 2 %)")
+    return {"span": r.q(rot.get("span"), Kind.LENGTH, 0.0), "target": target, "drift": drift}
+
+
+def _bent_plate_connection(data: dict[str, Any], r: _Reader, kind: str, beam_row,
+                           beam: IShape, support: IShape, bolt: BoltSpec, rows: int,
+                           setback: float, electrode: str) -> ShearTab:
+    """Skewed double bent plate (Manual Part 10, Design Example II.A-10): two bent
+    plates welded to the faces of the beam web and bolted to the support, the skew
+    taken by the bends. The reaction splits between the two bolt rows by statics: plate
+    A takes R e_B/g, e_B the load line to row B and g the distance between the rows."""
+    T, L = Kind.THICKNESS, Kind.LENGTH
+    p = data.get("bent_plate") or {}
+    grade = p.get("grade") or "ASTM A36"
+    if grade not in STEELS:
+        raise ValueError(f"acero desconocido: {grade}")
+    skew = _text(p.get("skew"))
+    try:
+        angle = parse_skew(skew)
+    except ValueError as exc:
+        raise ValueError(f"esviaje no válido: {skew!r} (escriba 6:12 o 26.6deg)") from exc
+    if not 0 < angle < math.radians(60):
+        raise ValueError("el esviaje debe estar entre 0 y 60°")
+    g = r.need(p, "row_distance", "la distancia g entre las dos filas de pernos")
+    e_b = r.need(p, "load_offset", "la distancia e_B de la línea de carga a la fila B")
+    if not 0 < e_b < g:
+        raise ValueError("la línea de carga debe quedar entre las dos filas de pernos "
+                         "(0 < e_B < g)")
+    steel = STEELS[grade]
+    support_t = support.tf if kind == "column_flange" else support.tw
+    b = data.get("bolts") or {}
+    common = dict(
+        thickness=r.need(p, "thickness", "el espesor de las placas", T),
+        plate_Fy=steel.Fy, plate_Fu=steel.Fu,
+        length=r.need(p, "length", "el largo de las placas"), rows=rows,
+        spacing=r.need(b, "spacing", "la separación entre pernos") if rows > 1 else 0.0,
+        lev=r.need(p, "lev", "la distancia vertical al borde l_ev"),
+        leh=r.need(p, "leh", "la distancia horizontal al borde l_eh"), bolt=bolt,
+        weld=r.need(p, "weld", "el tamaño de la soldadura", T),
+        weld_return=r.q(p.get("weld_return"), L, 0.0),
+        weld_offset=r.need(p, "weld_offset", "la distancia de la soldadura a la línea de "
+                                             "carga"),
+        FEXX=ELECTRODES[electrode].FEXX, beam_tw=beam.tw, beam_Fu=beam.material.Fu,
+        support_t=support_t, support_Fu=support.material.Fu,
+        bend_radius=r.q(p.get("bend_radius"), L, 0.0),
+        deformation_considered=bool(data.get("deformation_considered", True)))
+    plates = {}
+    for side in ("a", "b"):
+        plates[side] = BentPlate(
+            width=r.need(p, f"plate_{side}_width", f"el ancho de la placa {side.upper()}"),
+            leg_beam=r.need(p, f"plate_{side}_leg", f"el ala en la viga de la placa "
+                                                    f"{side.upper()}"), **common)
+    element = SkewedBentPlate(plate_a=plates["a"], plate_b=plates["b"], share_a=e_b / g,
+                              skew=skew, row_distance=g, load_offset=e_b)
+    beam_end = data.get("beam_end") or {}
+    cope = _cope(beam_end, r)
+    coped = None
+    if cope is not None:
+        coped = CopedBeam(
+            d=beam.d, tw=beam.tw, bf=beam.bf, tf=beam.tf, Fy=beam.material.Fy,
+            Fu=beam.material.Fu, c=cope.length, dc=cope.top, dc_bottom=cope.bottom,
+            setback=setback, rows=0, hole=_hole_net(bolt), underrun=UNDERRUN)
+    conn = ShearConnection(type=ShearType.SKEWED_BENT_PLATE, element=element, beam=beam,
+                           support=support,
+                           support_element="flange" if kind == "column_flange" else "web",
+                           cope=coped)
+    return ShearTab(
+        conn=conn, configuration="bent_plate", support_kind=kind, beam=beam,
+        beam_Ix=beam_row["Ix"], beam_A=beam_row["A"], support=support, setback=setback,
+        top_bolt=r.need(b, "top", "la distancia del borde superior de la viga al primer "
+                                  "perno"),
+        top_offset=r.q(beam_end.get("top_offset"), L, 0.0), cope=cope, electrode=electrode,
+        skew=angle, **_rotation(data, r))
+
+
+def _seat_connection(data: dict[str, Any], r: _Reader, configuration: str, kind: str,
+                     beam_row, beam: IShape, support: IShape, bolt: BoltSpec, rows: int,
+                     setback: float, electrode: str) -> ShearTab:
+    """Seated connections: the beam bottom flange bears on a seat angle bolted or welded
+    to the column (``seated``) or on a seat plate over a welded stiffener
+    (``stiffened_seat``); a stability angle on the top flange keeps the beam upright."""
+    if kind == "girder":
+        raise ValueError("los asientos se calculan sobre el ala o el alma de una columna")
+    T, L = Kind.THICKNESS, Kind.LENGTH
+    support_t = support.tf if kind == "column_flange" else support.tw
+    top = data.get("top_angle") or {}
+    top_row = _angle(top) if top.get("size") else None
+    top_leg = min(float(top_row["d"]), float(top_row["b"])) if top_row else TOP_ANGLE_LEG
+    top_args = dict(
+        top_angle_leg=top_leg,
+        top_angle_thickness=float(top_row["t"]) if top_row else TOP_ANGLE_THICKNESS,
+        top_angle_length=r.q(top.get("length"), L, TOP_ANGLE_LENGTH),
+        top_angle_bolts=int(top.get("bolts") or TOP_ANGLE_BOLTS),
+        top_angle_weld=r.q(top.get("weld"), T, TOP_ANGLE_WELD))
+    beam_args = dict(beam_d=beam.d, beam_tw=beam.tw, beam_tf=beam.tf, beam_kdes=beam.k_des,
+                     beam_Fy=beam.material.Fy, support_t=support_t,
+                     support_Fu=support.material.Fu, FEXX=ELECTRODES[electrode].FEXX)
+    angle, legs, width = "", (0.0, 0.0), 0.0
+    if configuration == "seated":
+        p = data.get("seat") or {}
+        grade = p.get("grade") or "ASTM A36"
+        if grade not in STEELS:
+            raise ValueError(f"acero desconocido: {grade}")
+        row = _angle(p)
+        short, long_ = sorted((float(row["d"]), float(row["b"])))
+        legs = (short, long_) if (p.get("osl") or "short") == "short" else (long_, short)
+        weld = r.q(p.get("weld"), T, 0.0)
+        if weld <= 0 and rows not in (1, 2):
+            raise ValueError("el asiento apernado lleva 1 o 2 filas de dos pernos")
+        element: SeatedAngle | StiffenedSeat = SeatedAngle(
+            length=r.need(p, "length", "el largo del ángulo de asiento"),
+            thickness=float(row["t"]), leg=legs[0], Fy=STEELS[grade].Fy, bolt=bolt,
+            bolts=2 * rows, angle_Fu=STEELS[grade].Fu, setback=setback + UNDERRUN,
+            support_weld=weld, vertical_leg=legs[1], **beam_args, **top_args)
+        stype, angle = ShearType.SEATED, row.label
+        width = r.need(p, "gage", "el gramil de los pernos del asiento") if weld <= 0 else 0.0
+    else:
+        p = data.get("stiffener") or {}
+        grade = p.get("grade") or "ASTM A572 Gr. 50"
+        if grade not in STEELS:
+            raise ValueError(f"acero desconocido: {grade}")
+        top_args.pop("top_angle_bolts")
+        element = StiffenedSeat(
+            width=r.need(p, "width", "el ancho W del rigidizador"),
+            length=r.need(p, "length", "el largo l del rigidizador"),
+            thickness=r.need(p, "thickness", "el espesor del rigidizador", T),
+            stiffener_Fy=STEELS[grade].Fy, weld=r.need(p, "weld", "la soldadura del "
+                                                       "rigidizador", T),
+            two_sided=bool(p.get("two_sided")), setback=setback, underrun=UNDERRUN,
+            seat_plate_width=r.q(p.get("seat_plate_width"), L, 0.0),
+            seat_plate_thickness=r.q(p.get("seat_plate_thickness"), T, SEAT_PLATE_THICKNESS),
+            seat_plate_weld=r.q(p.get("seat_plate_weld"), T, SEAT_PLATE_WELD),
+            top_angle_bolts=0, **beam_args, **top_args)
+        stype = ShearType.STIFFENED_SEAT
+        legs = (element.width, element.length)
+    beam_end = data.get("beam_end") or {}
+    cope = _cope(beam_end, r)
+    coped = None
+    if cope is not None:
+        coped = CopedBeam(
+            d=beam.d, tw=beam.tw, bf=beam.bf, tf=beam.tf, Fy=beam.material.Fy,
+            Fu=beam.material.Fu, c=cope.length, dc=cope.top, dc_bottom=cope.bottom,
+            setback=setback, rows=0, hole=_hole_net(bolt), underrun=UNDERRUN)
+    conn = ShearConnection(type=stype, element=element, beam=beam, support=support,
+                           support_element="flange" if kind == "column_flange" else "web",
+                           cope=coped)
+    b = data.get("bolts") or {}
     return ShearTab(
         conn=conn, configuration=configuration, support_kind=kind, beam=beam,
         beam_Ix=beam_row["Ix"], beam_A=beam_row["A"], support=support, setback=setback,
-        top_bolt=top_bolt, top_offset=r.q(beam_end.get("top_offset"), Kind.LENGTH, 0.0),
-        cope=cope, span=r.q(rot.get("span"), Kind.LENGTH, 0.0), target=target, drift=drift,
-        electrode=electrode, angle=angle, legs=legs)
+        top_bolt=r.q(b.get("top"), L, 0.0) if configuration == "seated" else 0.0,
+        top_offset=0.0, cope=cope, electrode=electrode, angle=angle, legs=legs, width=width,
+        top_angle=top_row.label if top_row else "",
+        bolt_spacing=r.q(b.get("spacing"), L, 0.0) if rows > 1 else 0.0, **_rotation(data, r))
+
+
+def _end_plate(p: dict[str, Any], r: _Reader, common: dict[str, Any]) -> tuple[EndPlate, float]:
+    """The shear end plate: two vertical bolt lines at gage ``g`` centred on the beam
+    web, l_eh = (width - g)/2 to the side edges; fillet welds on both sides of the beam
+    web over the plate length."""
+    width = r.need(p, "width", "el ancho de la placa")
+    gage = r.need(p, "gage", "el gramil entre las dos líneas de pernos")
+    if gage >= width:
+        raise ValueError("el gramil debe ser menor que el ancho de la placa")
+    keys = ("bolt", "rows", "spacing", "length", "thickness", "lev", "plate_Fy",
+            "plate_Fu", "weld", "beam_tw", "beam_Fu", "support_t", "support_Fu",
+            "deformation_considered")
+    element = EndPlate(leh=(width - gage) / 2, **{k: common[k] for k in keys})
+    return element, width
 
 
 def _angle_legs(block: dict[str, Any]) -> tuple[float, float]:
@@ -491,12 +895,18 @@ def geometry_checks(st: ShearTab) -> list[CheckResult]:
     * Girder: the cope clears the girder flange and its fillet when the tops are flush.
     The support checks are geometric conditions of the program, not AISC clauses.
     """
+    if st.seat:
+        return _seat_limits(st)
     p, beam = st.plate, st.beam
-    d = p.bolt.diameter
+    d = st.bolt.diameter
     out: list[CheckResult] = []
     L = Kind.LENGTH
-    if st.double_angle:
+    if st.bent_plate:
+        pass  # its limits are those of OpenConex (weld, plate thickness) and the fit below
+    elif st.double_angle:
         out += _double_angle_limits(st)
+    elif st.end_plate:
+        out += _end_plate_limits(st)
     elif not st.extended:
         clause = f"{MANUAL}, tabla 10-9 (configuración convencional)"
         out.append(_limit("shear_tab.rows_max", clause, "n_{max}", "12", p.rows, 12,
@@ -561,6 +971,62 @@ def _double_angle_limits(st: ShearTab) -> list[CheckResult]:
                           "Geometría: las dos líneas de pernos del apoyo dentro del ala de la "
                           "columna (condición del programa)", "b_f", "", st.support_gage,
                           sup.bf, L, label="g_{apoyo}"))
+    return out
+
+
+def _end_plate_limits(st: ShearTab) -> list[CheckResult]:
+    """Shear end plate (Manual Part 10): the plate at least half the T dimension of the
+    beam, 1/4 to 3/8 in. thick so it bends and gives the end rotation, the gage between
+    3 1/2 and 5 1/2 in., and the plate on the support flange or between the flanges of a
+    column web."""
+    p, beam, sup = st.plate, st.beam, st.support
+    L, Th = Kind.LENGTH, Kind.THICKNESS
+    clause = f"{MANUAL} (placa de extremo a corte)"
+    T = beam.d - 2 * beam.k_des
+    g = st.support_gage
+    out = [_limit("shear_tab.plate_length_min", clause, "T/2", "(d - 2 k_{des})/2",
+                  T / 2, p.length, L, label="l"),
+           _limit("shear_tab.plate_thickness_max", clause, "t_{max}", "3/8 in",
+                  p.thickness, 3 / 8 * INCH, Th, label="t_p"),
+           _limit("shear_tab.plate_thickness_min", clause, "t_p", "", 0.25 * INCH,
+                  p.thickness, Th, label="t_{min} = 1/4 in"),
+           _limit("shear_tab.gage_max", clause, "g_{max}", "5 1/2 in", g, 5.5 * INCH, L,
+                  label="g"),
+           _limit("shear_tab.gage_min", clause, "g", "", 3.5 * INCH, g, L,
+                  label="g_{min} = 3 1/2 in")]
+    fit = "Geometría: la placa de extremo sobre el apoyo (condición del programa)"
+    if st.support_kind == "column_flange":
+        out.append(_limit("shear_tab.plate_width_fit", fit, "b_f", "", st.width, sup.bf, L,
+                          label="b_p"))
+    elif st.support_kind == "column_web":
+        out.append(_limit("shear_tab.plate_width_fit", fit, "T_c", "d_c - 2 k_{des,c}",
+                          st.width, sup.d - 2 * sup.k_des, L, label="b_p"))
+    return out
+
+
+def _seat_limits(st: ShearTab) -> list[CheckResult]:
+    """Seats: the seat on the column flange or between the column flanges, and the beam
+    between the flanges when it frames to the web (conditions of the program; the
+    limit states of the seat are those of OpenConex)."""
+    beam, sup = st.beam, st.support
+    L = Kind.LENGTH
+    out = []
+    if st.configuration == "seated":
+        across, label = st.plate.length, "L_{asiento}"  # type: ignore[union-attr]
+    else:
+        across, label = seat_plate_width(st.plate), r"b_{placa\ de\ asiento}"  # type: ignore
+    fit = "Geometría: el asiento sobre el apoyo (condición del programa)"
+    if st.support_kind == "column_flange":
+        out.append(_limit("shear_tab.seat_width_fit", fit, "b_f", "", across, sup.bf, L,
+                          label=label))
+    else:
+        T = sup.d - 2 * sup.k_des
+        out.append(_limit("shear_tab.seat_width_fit", fit, "T_c", "d_c - 2 k_{des,c}",
+                          across, T, L, label=label))
+        out.append(_limit("shear_tab.fit_between_flanges",
+                          "Geometría: la viga entra entre las alas de la columna "
+                          "(condición del programa)", "T", "d_c - 2 k_{des,c}", beam.bf, T, L,
+                          label="b_{f,viga}"))
     return out
 
 
@@ -656,6 +1122,8 @@ def apply_table_10_9(st: ShearTab, checks: list[CheckResult],
     """Replace the simplifications of OpenConex by the rule of Table 10-9: the thickness
     limit goes to the geometry block, the bolt group takes e = a when the table asks
     it, and the extended plate drops t_max when the exceptions hold."""
+    if st.configuration not in ("conventional", "extended"):
+        return checks
     p = st.plate
     rule, _ = table_10_9(p.rows, p.bolt.hole, p.bolt.diameter)
     out = []
@@ -686,6 +1154,12 @@ def bolt_detailing(st: ShearTab) -> list[CheckResult]:
     points = st.bolt_points()
     if st.double_angle:
         return _double_angle_detailing(st, points)
+    if st.end_plate:
+        return _end_plate_detailing(st)
+    if st.seat:
+        return _seat_detailing(st)
+    if st.bent_plate:
+        return _bent_plate_detailing(st)
     # a horizontal short slot points at the plate end and the beam end: Table J3.5 adds
     # C2 to the edge distance in that direction (taken off the distance provided)
     c2 = slot_increment(p.bolt) if p.bolt.hole is HoleType.SHORT_SLOT else 0.0
@@ -724,6 +1198,46 @@ def _double_angle_detailing(st: ShearTab, points) -> list[CheckResult]:
             r = r.model_copy(update={"id": "detail.bolt_spacing_support"})
         out.append(r)
     return out
+
+
+def _end_plate_detailing(st: ShearTab) -> list[CheckResult]:
+    """Spacing and edge distances of the two bolt lines of the end plate."""
+    from openfemconex.detailing import bolt_layout
+
+    p = st.plate
+    c2 = slot_increment(p.bolt) if p.bolt.hole is HoleType.SHORT_SLOT else 0.0
+    slot = " (menos C_2 de la ranura, Tabla J3.5)" if c2 else ""
+    edges = [("plate_vertical", "los bordes superior e inferior de la placa", p.lev),
+             ("plate_end", "los bordes laterales de la placa" + slot, p.leh - c2)]
+    return bolt_layout(st.support_bolt_points(), p.bolt.diameter, edges)
+
+
+def _bent_plate_detailing(st: ShearTab) -> list[CheckResult]:
+    """Spacing and edge distances of the two bolt rows in the support legs."""
+    from openfemconex.detailing import bolt_layout
+
+    p = st.plate.plate_b  # type: ignore[union-attr]
+    c2 = slot_increment(p.bolt) if p.bolt.hole is HoleType.SHORT_SLOT else 0.0
+    slot = " (menos C_2 de la ranura, Tabla J3.5)" if c2 else ""
+    edges = [("plate_vertical", "los bordes superior e inferior de las placas", p.lev),
+             ("plate_end", "el borde de las placas en el apoyo" + slot, p.leh - c2)]
+    return bolt_layout(st.support_bolt_points(), p.bolt.diameter, edges)
+
+
+def _seat_detailing(st: ShearTab) -> list[CheckResult]:
+    """Bolted seat: spacing and edge distances in the vertical leg of the angle (a
+    welded seat has no bolts)."""
+    from openfemconex.detailing import bolt_layout
+
+    if not st.bolted_seat:
+        return []
+    p = st.plate
+    points = st.support_bolt_points()
+    last = max(z for _, z in points) - st.beam.d
+    edges = [("seat_bottom", "el borde inferior del ala vertical del asiento",
+              st.legs[1] - last),
+             ("seat_end", "los extremos del ángulo de asiento", (p.length - st.width) / 2)]
+    return bolt_layout(points, p.bolt.diameter, edges)
 
 
 # -- rotation -----------------------------------------------------------------------------
@@ -874,6 +1388,10 @@ def summary(data: dict[str, Any]) -> str:
 
 # -- report -------------------------------------------------------------------------------
 def _data_rows(data: dict[str, Any], st: ShearTab) -> list[list[str]]:
+    if st.seat:
+        return _seat_rows(data, st)
+    if st.bent_plate:
+        return _bent_plate_rows(data, st)
     p, b = data.get("plate") or {}, data.get("bolts") or {}
     be = data.get("beam_end") or {}
     hole = {"STD": "estándar", "SSL": "de ranura corta horizontal"}[st.plate.bolt.hole.value]
@@ -904,6 +1422,91 @@ def _data_rows(data: dict[str, Any], st: ShearTab) -> list[list[str]]:
         rows[4][1] = rows[4][1].replace(" × 1 línea", " en el alma de la viga (corte doble) y "
                                         f"2 × {b.get('rows')} en el apoyo (corte simple)")
         del rows[5]
+    if st.end_plate:
+        rows[3] = ["Placa de extremo",
+                   f"{p.get('thickness')} × {p.get('width')} × {p.get('length')}, "
+                   f"{p.get('grade')}; gramil {p.get('gage')}, l_ev = {p.get('lev')}"]
+        rows[4][1] = rows[4][1].replace(" × 1 línea", " × 2 líneas en el apoyo (corte simple)")
+        rows[5][1] = rows[5][1].replace("ambos lados de la placa", "ambos lados del alma de la "
+                                        "viga")
+        rows[6][1] = "extremo soldado a la placa; " + _cope_text(be.get("cope"))
+    if st.drift is not None:
+        rows.append(["Revisión de deriva", f"deriva de piso de diseño {st.drift:.3f} "
+                                           "(se suma al giro requerido)"])
+    return rows
+
+
+def _bent_plate_rows(data: dict[str, Any], st: ShearTab) -> list[list[str]]:
+    b, be = data.get("bolts") or {}, data.get("beam_end") or {}
+    g = data.get("bent_plate") or {}
+    sbp = st.plate
+    threads = "incluidas" if (b.get("threads") or "N") == "N" else "excluidas"
+    hole = {"STD": "estándar", "SSL": "de ranura corta horizontal"}[st.bolt.hole.value]
+    rows = [
+        ["Configuración", CONFIGURATIONS[st.configuration]],
+        ["Viga", f"{data.get('beam')}, {data.get('beam_grade')}; esviaje {g.get('skew')} "
+                 f"({math.degrees(st.skew):.1f}°)"],
+        ["Apoyo", f"{data.get('support')}, {data.get('support_grade')}; "
+                  f"{SUPPORTS[st.support_kind].lower()}"],
+        ["Placas dobladas", f"PL {g.get('thickness')} × {g.get('length')}, {g.get('grade')}; "
+                            f"A: ancho {g.get('plate_a_width')}, ala en la viga "
+                            f"{g.get('plate_a_leg')}; B: ancho {g.get('plate_b_width')}, ala "
+                            f"en la viga {g.get('plate_b_leg')}; l_ev = {g.get('lev')}, "
+                            f"l_eh = {g.get('leh')}"],
+        ["Pernos", f"{b.get('rows')} por fila en las filas A y B, {b.get('grade')} de "
+                   f"{b.get('diameter')} (roscas {threads}), separación {b.get('spacing')}, "
+                   f"agujeros {hole}; primer perno a {b.get('top')} del tope de la viga"],
+        ["Reparto de la reacción", f"filas a g = {g.get('row_distance')}, línea de carga a "
+                                   f"e_B = {g.get('load_offset')} de la fila B: la placa A toma "
+                                   f"{100 * sbp.share_a:.1f} % y la B {100 * sbp.share_b:.1f} %"],
+        ["Soldadura", f"{data.get('electrode') or 'E70XX'}, filete de {g.get('weld')} en C "
+                      f"(retornos de {g.get('weld_return') or '0'}) al alma de la viga, a "
+                      f"{g.get('weld_offset')} de la línea de carga"],
+        ["Extremo de la viga", f"separación al apoyo {be.get('setback') or '1/2 in'}; "
+                               + _cope_text(be.get("cope"))],
+    ]
+    if st.drift is not None:
+        rows.append(["Revisión de deriva", f"deriva de piso de diseño {st.drift:.3f} "
+                                           "(se suma al giro requerido)"])
+    return rows
+
+
+def _seat_rows(data: dict[str, Any], st: ShearTab) -> list[list[str]]:
+    b, be = data.get("bolts") or {}, data.get("beam_end") or {}
+    t = data.get("top_angle") or {}
+    rows = [
+        ["Configuración", CONFIGURATIONS[st.configuration]],
+        ["Viga", f"{data.get('beam')}, {data.get('beam_grade')}"],
+        ["Apoyo", f"{data.get('support')}, {data.get('support_grade')}; "
+                  f"{SUPPORTS[st.support_kind].lower()}"],
+    ]
+    if st.configuration == "seated":
+        g = data.get("seat") or {}
+        osl = "corta" if (g.get("osl") or "short") == "short" else "larga"
+        rows.append(["Ángulo de asiento", f"{st.angle} × {g.get('length')}, {g.get('grade')}, "
+                                          f"ala {osl} horizontal"])
+        if st.bolted_seat:
+            threads = "incluidas" if (b.get("threads") or "N") == "N" else "excluidas"
+            rows.append(["Pernos", f"{st.seat_rows} × 2 en el ala vertical, {b.get('grade')} "
+                                   f"de {b.get('diameter')} (roscas {threads}), gramil "
+                                   f"{g.get('gage')}, separación {b.get('spacing')}; primera "
+                                   f"fila a {b.get('top')} del tope del asiento"])
+        else:
+            rows.append(["Soldadura", f"{data.get('electrode') or 'E70XX'}, filete de "
+                                      f"{g.get('weld')} en cada extremo del ala vertical"])
+    else:
+        g = data.get("stiffener") or {}
+        two = "; asientos a ambos lados del alma" if g.get("two_sided") else ""
+        rows += [["Rigidizador", f"PL {g.get('thickness')} × {g.get('width')} × "
+                                 f"{g.get('length')}, {g.get('grade')}{two}"],
+                 ["Placa de asiento", f"{g.get('seat_plate_thickness') or '3/8 in'} × "
+                                      f"{g.get('seat_plate_width') or 'W + 1 in'}"],
+                 ["Soldadura", f"{data.get('electrode') or 'E70XX'}, filete de "
+                               f"{g.get('weld')} a ambos lados del rigidizador"]]
+    rows += [["Ángulo superior", f"{st.top_angle or 'L4X4X1/4'} × {t.get('length') or '4 in'}"
+                                 ", de estabilidad (no toma la reacción)"],
+             ["Extremo de la viga", f"separación al apoyo {be.get('setback') or '1/2 in'}; "
+                                    + _cope_text(be.get("cope"))]]
     if st.drift is not None:
         rows.append(["Revisión de deriva", f"deriva de piso de diseño {st.drift:.3f} "
                                            "(se suma al giro requerido)"])
@@ -962,6 +1565,12 @@ def _rotation_blocks(rot: Rotation | None, curve, units: UnitSystem,
         ["Giro al tocar el ala inferior el apoyo",
          f"{curve.theta_contact:.4f} rad" if curve.theta_contact is not None else
          f"no llega hasta {curve.theta_max:.4f} rad"],
+    ]
+    if curve.bolt_tensions is not None:
+        rows.append(["Giro al romper un perno por tracción (T = F_nt A_b)",
+                     f"{curve.theta_tension:.4f} rad" if curve.theta_tension is not None
+                     else f"no llega hasta {curve.theta_max:.4f} rad"])
+    rows += [
         ["Giro disponible", f"{curve.theta_available:.4f} rad ({curve.limit})"],
         ["Giro requerido", f"{curve.required:.4f} rad"],
         ["Momento máximo en la soldadura", fmt(curve.M_max, Kind.MOMENT, units)],
@@ -971,7 +1580,8 @@ def _rotation_blocks(rot: Rotation | None, curve, units: UnitSystem,
             "reacción de las combinaciones y luego, con esa carga, se hace girar su "
             "extremo sobre la conexión. Los pernos llevan su resistencia nominal R_ult (el "
             "comportamiento real, no la resistencia de diseño). El giro disponible es el "
-            "primero entre la rotura del primer perno y el contacto del ala con el apoyo. "
+            "primero entre la rotura del primer perno y el contacto del ala con el apoyo "
+            "(en la placa de extremo, también la rotura por tracción de un perno). "
             "La rigidez K_s es la secante con la reacción de servicio; K_s·L/EI ≤ 2 es una "
             "conexión simple (AISC 360-22, Comentario B3.4).")
     checks = curve_checks(curve)
@@ -1019,24 +1629,34 @@ def _fem_blocks(side, units: UnitSystem, figures: dict | None, figure_base: str,
     e = abs(r.M) / r.V if r.V else 0.0
     worst = max(range(len(r.bolt_deformations)), key=lambda i: r.bolt_deformations[i],
                 default=None)
-    rows = [["Cortante en la soldadura V", fmt(r.V, F, units), "—"],
-            ["Fuerza axial en la soldadura N (tracción +)",
+    face = getattr(r, "bolt_tensions", None) is not None  # the end plate on the support
+    at = "en el apoyo" if face else "en la soldadura"
+    rows = [[f"Cortante {at} V", fmt(r.V, F, units), "—"],
+            [f"Fuerza axial {at} N (tracción +)",
              fmt(r.N if abs(r.N) > 1e-4 * r.V else 0.0, F, units), "—"],
-            ["Momento en la soldadura M", fmt(r.M, Kind.MOMENT, units), "—"],
+            [f"Momento {at} M", fmt(r.M, Kind.MOMENT, units), "—"],
             ["Excentricidad e = M/V", fmt(e, L, units),
              fmt(eccentricity, L, units) if eccentricity is not None else "—"],
-            ["Giro del extremo de la viga", f"{r.rotation:.4f} rad", "—"],
-            ["Holgura horizontal de cada perno", fmt(m.gap, L, units), "—"]]
+            ["Giro del extremo de la viga", f"{r.rotation:.4f} rad", "—"]]
+    if not face or m.bolt_xz:
+        rows.append(["Holgura horizontal de cada perno" + (" en el alma" if face else ""),
+                     fmt(m.gap, L, units), "—"])
     if worst is not None:
         rows += [["Perno más deformado: fuerza", fmt(r.bolt_forces[worst], F, units), "—"],
-                 ["Perno más deformado: deformación (más allá de la holgura)",
+                 ["Perno más deformado: deformación" + ("" if face else
+                                                        " (más allá de la holgura)"),
                   fmt(r.bolt_deformations[worst], L, units),
                   "máx. " + fmt(DELTA_MAX, L, units)]]
-    rows += [["Soldadura: fuerza normal por unidad de largo",
-              fmt(r.weld_normal, Kind.FORCE_PER_LENGTH, units), "—"],
-             ["Soldadura: fuerza cortante por unidad de largo",
-              fmt(r.weld_shear, Kind.FORCE_PER_LENGTH, units), "—"],
-             ["Deformación plástica máxima de la placa", f"{100 * r.plate_peeq:.2f} %", "—"],
+    if face:
+        rows.append(["Tracción máxima de un perno al apoyo (con el efecto palanca)"
+                     + (", informativa" if m.bolt_xz else ""),
+                     fmt(max(r.bolt_tensions, default=0.0), F, units), "—"])
+    else:
+        rows += [["Soldadura: fuerza normal por unidad de largo",
+                  fmt(r.weld_normal, Kind.FORCE_PER_LENGTH, units), "—"],
+                 ["Soldadura: fuerza cortante por unidad de largo",
+                  fmt(r.weld_shear, Kind.FORCE_PER_LENGTH, units), "—"]]
+    rows += [["Deformación plástica máxima de la placa", f"{100 * r.plate_peeq:.2f} %", "—"],
              ["Deformación plástica máxima de la viga", f"{100 * r.beam_peeq:.2f} %", "—"],
              ["Incrementos y tiempo de CalculiX", f"{r.increments}, {r.seconds:.0f} s", "—"]]
     state = ([] if r.converged else
@@ -1104,8 +1724,9 @@ def report_blocks(data: dict[str, Any], results: ShearTabResults, units: UnitSys
         blocks.append(("figs", "Modelo de elementos finitos",
                        [(c, f"{figure_base}{f}") for c, f in fem_figures[""] if f], False))
     if figures:
+        plate = st.configuration in ("conventional", "extended")
         blocks.append(("figs", "Esquemas", [
-            ("Cómo viaja la fuerza", f"{figures}/corte_simple_fuerzas.png"),
+            ("Cómo viaja la fuerza", f"{figures}/corte_simple_fuerzas.png")] * plate + [
             ("Giro del extremo de la viga", f"{figures}/corte_simple_giro.png")]
             + ([("Modelo CalculiX y ley de los pernos", f"{figures}/corte_simple_modelo.png")]
                if solved else []), False))
