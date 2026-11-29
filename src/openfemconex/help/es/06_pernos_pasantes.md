@@ -188,10 +188,51 @@ combinación toma unos minutos.
 
 ## Datos
 
-| Dato | Descripción |
+Cada página de **Geometría** y lo que el programa hace con cada dato. **F1** en un
+dato abre la sección que lo explica.
+
+### Viga y placa de extremo
+
+| Dato | Qué es y cómo se usa |
 |---|---|
-| Viga y placa frontal | Perfil, disposición de pernos (Guías de Diseño 16 y 4), espesor, soldaduras |
-| Placa posterior | Ancho, alto, espesor, acero, diámetro de arandela |
-| Muro o columna | Tipo, espesor (en la dirección de los pernos), ancho de columna, f'c, recubrimiento, barras verticales y horizontales de cada cara, distancia a los extremos, carga axial |
-| Viga opuesta | Perfil y placa de extremo con los mismos pernos; cargas V2, M2, P2 |
-| Cortante | Fricción (μ) o grout (largo ℓg, f'c del grout, holgura g) |
+| Perfil, acero | Perfil W, M, S o HP de la viga. Su peralte d y el espesor del patín tf dan el brazo z = d − tf entre patines (ver **Camino de las fuerzas**) |
+| Disposición | Placa al ras o extendida, con una o dos filas por patín (Guías de Diseño 16 y 4). Fija qué pernos toman la tracción del patín |
+| Ancho bp, espesor tp, acero | Placa frontal: flexión por líneas de fluencia (Guías de Diseño 16 y 4) y área cargada A1 sobre el concreto |
+| Diámetro y grado de los pernos | Tracción (J3.6), y con grout también cortante y flexión sobre la holgura (J3.7) |
+| Gramil g, pf, pb, pf,o, pext | Posición de las filas respecto de los patines: líneas de fluencia de la placa, palanca de los pernos y separación y distancia al borde (J3.3, J3.4) |
+| Filete del alma, filete de los patines | Vacío: penetración completa. Con filete se revisa contra la fuerza del patín y el cortante (J2.4) |
+
+### Placa posterior
+
+| Dato | Qué es y cómo se usa |
+|---|---|
+| Ancho, alto | La placa corrida en la cara opuesta. Vacío en el alto: el de la placa de extremo + 50 mm |
+| Espesor, acero | Su flexión limita el área que apoya: A1 = núcleo más un voladizo l con φ Fy tp²/4 = fp l²/2 (ver **2. Sección de concreto**) |
+| Diámetro de arandela | Núcleo de apoyo alrededor de cada perno. Vacío: el núcleo es la placa misma |
+
+### Muro o columna
+
+| Dato | Qué es y cómo se usa |
+|---|---|
+| Tipo, ancho de la columna | Un muro es continuo a los lados; en una columna su ancho recorta A2, el perímetro de punzonamiento (αs = 40 o 20) y la sección para la flexión |
+| Espesor h | En la dirección de los pernos: largo libre de los pernos, brazo del puntal y sección de flexión |
+| f'c | Aplastamiento (§22.8), punzonamiento (§22.6), puntal y nodos (Cap. 23) |
+| Recubrimiento, barras verticales y horizontales, fy | Tensores verticales de cada cara dentro de b_eff, su desarrollo ℓd, el hendimiento y la flexión fuera de la conexión (ver **3. Flexión del muro o columna**) |
+| Estribos que cruzan el espesor | El puntal se revisa con βs = 0.75 en vez de 0.4 |
+| Distancia al extremo superior e inferior | Vacío: el elemento continúa. Con un extremo cerca se recortan A2, el perímetro de punzonamiento, la altura del hendimiento y el largo para desarrollar las barras |
+| Carga axial | Compresión positiva: entra en la flexión de la sección de la columna (P-M) |
+
+### Viga opuesta
+
+| Dato | Qué es y cómo se usa |
+|---|---|
+| Perfil, acero | La viga del otro lado: su placa de extremo reemplaza a la placa posterior y comparte los pernos (ver **4. Conexión opuesta**). Sus cargas V2, M2 y P2 van en **Cargas** |
+
+### Cortante
+
+| Dato | Qué es y cómo se usa |
+|---|---|
+| Transferencia | Fricción bajo la compresión o grout en las camisas (ver **1. Cortante: por fricción o con grout**) |
+| Coeficiente de fricción μ | φ μ C ≥ Vu con la compresión C de la cara |
+| Largo con grout ℓg, f'c del grout | Apoyo del perno en el grout, V/n ≤ φ 0.85 f'cg d ℓ con ℓ = mín(ℓg, 4d). Vacío en f'c: el del concreto |
+| Holgura g entre placa y grout | Brazo g/2 de la flexión del perno |

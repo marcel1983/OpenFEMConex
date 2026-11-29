@@ -182,10 +182,51 @@ minutes.
 
 ## Data
 
-| Data | Description |
+Each page of **Geometry** and what the program does with each field. **F1** on a
+field opens the section that explains it.
+
+### Beam and end plate
+
+| Field | What it is and how it is used |
 |---|---|
-| Beam and end plate | Shape, bolt layout (Design Guides 16 and 4), thickness, welds |
-| Back plate | Width, height, thickness, steel, washer diameter |
-| Wall or column | Kind, thickness (along the bolts), column width, f'c, cover, vertical and horizontal bars at each face, distance to the ends, axial force |
-| Opposite beam | Shape and end plate with the same bolts; loads V2, M2, P2 |
-| Shear | Friction (μ) or grout (length ℓg, grout f'c, gap g) |
+| Shape, steel | W, M, S or HP shape of the beam. Its depth d and flange thickness tf give the lever arm z = d − tf between flanges (see **Load path**) |
+| Layout | Flush or extended plate, with one or two rows per flange (Design Guides 16 and 4). It sets which bolts take the flange tension |
+| Width bp, thickness tp, steel | End plate: yield-line bending (Design Guides 16 and 4) and loaded area A1 on the concrete |
+| Bolt diameter and grade | Tension (J3.6), and with grout also shear and bending over the gap (J3.7) |
+| Gage g, pf, pb, pf,o, pext | Position of the rows with respect to the flanges: plate yield lines, bolt prying and spacing and edge distance (J3.3, J3.4) |
+| Web fillet, flange fillets | Empty: complete joint penetration. A fillet is checked against the flange force and the shear (J2.4) |
+
+### Back plate
+
+| Field | What it is and how it is used |
+|---|---|
+| Width, height | The continuous plate on the opposite face. Empty height: that of the end plate + 50 mm |
+| Thickness, steel | Its bending limits the bearing area: A1 = core plus an overhang l with φ Fy tp²/4 = fp l²/2 (see **2. Concrete section**) |
+| Washer diameter | Bearing core around each bolt. Empty: the core is the plate itself |
+
+### Wall or column
+
+| Field | What it is and how it is used |
+|---|---|
+| Kind, column width | A wall is continuous to the sides; in a column its width trims A2, the punching perimeter (αs = 40 or 20) and the section in flexure |
+| Thickness h | Along the bolts: free length of the bolts, lever arm of the strut and section in flexure |
+| f'c | Bearing (§22.8), punching (§22.6), strut and nodes (Ch. 23) |
+| Cover, vertical and horizontal bars, fy | Vertical ties at each face within b_eff, their development ℓd, splitting and flexure away from the connection (see **3. Flexure of the wall or column**) |
+| Ties across the thickness | The strut is checked with βs = 0.75 instead of 0.4 |
+| Distance to the top and bottom end | Empty: the member goes on. With an end nearby, A2, the punching perimeter, the splitting height and the length to develop the bars are trimmed |
+| Axial force | Compression positive: it enters the flexure of the column section (P-M) |
+
+### Opposite beam
+
+| Field | What it is and how it is used |
+|---|---|
+| Shape, steel | The beam on the other side: its end plate replaces the back plate and shares the bolts (see **4. Opposite connection**). Its loads V2, M2 and P2 go in **Loads** |
+
+### Shear
+
+| Field | What it is and how it is used |
+|---|---|
+| Transfer | Friction under the compression or grout in the sleeves (see **1. Shear: by friction or with grout**) |
+| Friction coefficient μ | φ μ C ≥ Vu with the compression C of the face |
+| Grouted length ℓg, grout f'c | Bearing of the bolt on the grout, V/n ≤ φ 0.85 f'cg d ℓ with ℓ = min(ℓg, 4d). Empty f'c: that of the concrete |
+| Gap g between plate and grout | Lever arm g/2 of the bolt bending |

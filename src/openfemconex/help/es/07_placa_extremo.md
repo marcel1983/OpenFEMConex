@@ -203,3 +203,70 @@ primero el modelo CalculiX (tablas de resultados, fuerzas en cada perno y
 gráficos) y después las verificaciones analíticas con su traza (antes de las
 combinaciones va la curva momento-rotación); el bloque sísmico, y al final el resumen, las
 recomendaciones, los requisitos de instalación y el alcance.
+
+## Datos
+
+Cada página de **Geometría** y lo que el programa hace con cada dato. **F1** en un
+dato abre la sección que lo explica.
+
+### Viga
+
+| Dato | Qué es y cómo se usa |
+|---|---|
+| Perfil, acero | Perfil W, M, S o HP. Su peralte d y el espesor del ala t<sub>f</sub> dan la fuerza de ala F<sub>fu</sub> = M/(d − t<sub>f</sub>) (ver **Cómo viaja la fuerza**) |
+| Luz libre entre caras de columna | Ubica la rótula plástica del diseño sísmico y da la rigidez EI/L con la que se clasifica la curva (ver **Curva momento-rotación**) |
+| Curva M-θ solo de la conexión | Sin marcar, la rotación incluye la zona de panel; marcada, solo la conexión |
+
+### Columna
+
+| Dato | Qué es y cómo se usa |
+|---|---|
+| Perfil, acero | La viga se une al ala (eje fuerte). Flexión del ala, alma y zona de panel (ver **Lado de la columna**) |
+| Columna en el nudo, tope sobre la placa | Continua o terminada en el nudo: reduce las resistencias del alma y cambia las líneas de fluencia del ala (ver **Columna en el extremo**) |
+
+### Placa de extremo
+
+| Dato | Qué es y cómo se usa |
+|---|---|
+| Disposición | Al ras o extendida, con 1 a 3 filas por ala y rigidizadores (ver **Configuraciones**) |
+| Ancho b<sub>p</sub>, espesor t<sub>p</sub>, acero | Líneas de fluencia de la placa y clasificación gruesa o delgada (ver **Placa gruesa o delgada**); cortante de la extensión (§J4.2) |
+| Gramil g, p<sub>f,i</sub>, p<sub>b</sub>, p<sub>f,o</sub>, extensión | Posición de las filas: entran en el mecanismo de líneas de fluencia de la placa y del ala de la columna, y en la separación y distancias al borde (§J3.3, §J3.4) |
+| p<sub>s,o</sub>, p<sub>s</sub>, espesor del rigidizador entre filas | Placas al ras con rigidizador: su mecanismo rigidizado |
+| Mismo patrón en las dos alas | Momento reversible. Sin marcar, el ala comprimida lleva solo dos pernos |
+
+### Pernos
+
+| Dato | Qué es y cómo se usa |
+|---|---|
+| Diámetro, grado, rosca | Tracción y cortante de los pernos (§J3.6, §J3.7); la rosca en el plano de corte (N) o excluida (X) cambia F<sub>nv</sub> |
+| Ajustados sin pretensión | La fuerza de pretensión de la palanca es una fracción de la de la Tabla J3.1; en la curva M-θ los pernos van con esa fuerza |
+| Pretensión T<sub>b</sub> | Vacío: la de la Tabla J3.1. Entra en la palanca y en la curva M-θ |
+
+### Soldaduras
+
+| Dato | Qué es y cómo se usa |
+|---|---|
+| Electrodo | F<sub>EXX</sub> de los filetes (§J2.4) |
+| Filete de las alas | Vacío: penetración completa (CJP). Con filete se revisa con la fuerza de ala |
+| Filete de refuerzo de la CJP | Con alas CJP, N = t<sub>f</sub> + 2w en la fluencia local y el aplastamiento del alma de la columna |
+| Filete del alma | A cortante, y a tracción cerca de los pernos traccionados |
+
+### Rigidización de la columna
+
+| Dato | Qué es y cómo se usa |
+|---|---|
+| Placas de continuidad: espesor, ancho, filete | Un par a la altura de cada ala de la viga. Toman lo que el alma no alcanza (§J10.8, Guía de Diseño 13) y cambian la flexión del ala al mecanismo rigidizado |
+| Placa doble: espesor, filete | Suma espesor al alma en la zona de panel (§J10.6) |
+| Vigas a ambos lados | Agrega el pandeo del alma por compresión (§J10.5) |
+| Revisar la zona de panel | Con el cortante de piso Vc y la carga axial Pc de cada caso de carga |
+| Deformación de la zona de panel considerada | Usa las ecuaciones J10-11 y J10-12 (§J10.6) |
+
+### Datos del diseño sísmico
+
+| Dato | Qué es y cómo se usa |
+|---|---|
+| Sistema | Pórtico especial (SMF) o intermedio (IMF): límites de precalificación y esbeltez (AISC 358 cap. 6, AISC 341) |
+| Carga de gravedad factorada, cortante de gravedad adicional | Cortante en la rótula plástica junto con el momento probable |
+| Carga axial de la columna, la columna sigue arriba | Relación de momentos columna-viga |
+| Espesor del rigidizador de la extensión | Placas 4ES y 8ES (BSEEP) |
+| Cortante de piso Vc, alturas al punto de inflexión | Zona de panel del SMF y proyección de los momentos de columna al eje de la viga |

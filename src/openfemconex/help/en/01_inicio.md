@@ -73,9 +73,10 @@ date after a change, and which check governs.
 With the cursor in a field of Properties, **F1** opens this help at the section
 that explains that field and how the program calculates it: for example, in the
 hole type of the shear connection it opens the rule of Table 10-9. Outside a field,
-F1 opens the topic of the connection type being edited. It works in every
-connection; in the shear connection each field has its own section, in the others
-each page.
+F1 opens the topic of the connection type being edited. It works in every field of
+every connection: if the field has a section that explains its calculation, it
+opens that one; otherwise the subsection of its page in the data section of the
+topic, with a table of what each field is and where the program uses it.
 
 ## Data and units
 

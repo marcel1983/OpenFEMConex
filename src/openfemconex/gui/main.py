@@ -59,6 +59,7 @@ from openfemconex.gui.help import HelpDialog, about, topics
 from openfemconex.gui.icons import app_icon, icon
 from openfemconex.gui.library import ColumnPanel, MaterialsDialog, SectionsDialog
 from openfemconex.gui.panels import (
+    FIELD_HELP,
     HAIRPIN_FIELDS,
     LUG_FIELDS,
     PEDESTAL_FIELDS,
@@ -83,7 +84,7 @@ from openfemconex.gui.stages import (
     add_loads_tab,
     add_report_tab,
 )
-from openfemconex.gui.state import ProjectState
+from openfemconex.gui.state import SHEAR_CONFIGURATIONS, ProjectState
 from openfemconex.gui.theme import apply_theme, settings
 from openfemconex.gui.through_bolt_panel import ThroughBoltEditor
 from openfemconex.gui.viewer import FIELDS, Viewer
@@ -114,17 +115,7 @@ def plain_math(latex: str) -> str:
     return re.sub(r"\s+", " ", text).strip()
 
 
-BASE_PLATE_HELP = {
-    "Ficha": ("01", "Datos y unidades"),
-    "Columna": ("02", "Columnas, perfiles armados y materiales"),
-    "Placa": ("05", "Contacto placa-concreto"),
-    "Anclajes": ("05", "Anclajes"),
-    "Concreto": ("03", ""),
-    "Soldadura": ("02", "Datos que agrega OpenFEMConex"),
-    "Rigidizadores": ("02", "Datos que agrega OpenFEMConex"),
-    "Llave de cortante": ("05", "Llave de cortante y cargas"),
-    "Refuerzo del pedestal": ("02", "Datos que agrega OpenFEMConex"),
-}
+BASE_PLATE_HELP = {k: v for k, v in FIELD_HELP.items() if "/" not in k}
 """Help topic (file prefix) and section of each page of the base plate (F1)."""
 
 
@@ -606,7 +597,7 @@ class MainWindow(EndPlateWindow, ShearTabWindow, QMainWindow):
         elif picker.selected == EP_MODE:
             self.set_mode(EP_MODE, index)
             self.ep_ribbon.select("Geometría")
-        elif picker.selected == ST_MODE:
+        elif picker.selected == ST_MODE or picker.selected in SHEAR_CONFIGURATIONS:
             self.set_mode(ST_MODE, index)
             self.st_ribbon.select("Geometría")
         else:

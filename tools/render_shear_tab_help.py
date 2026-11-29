@@ -274,6 +274,69 @@ SUPPORTS = Template(f"""
  </g>
 </svg>""")
 
+
+def _law_path() -> str:
+    """Part 7 bolt law after the hole clearance, in the coordinates of the graph."""
+    import math
+
+    pts = ["M40 200", "L70 198"]
+    for k in range(1, 41):
+        d = 0.34 * k / 40
+        f = (1 - math.exp(-10 * d)) ** 0.55
+        pts.append(f"L{70 + 160 * k / 40:.1f} {198 - 148 * f:.1f}")
+    pts.append("L262 52.6")
+    return " ".join(pts)
+
+
+MODEL = Template(f"""
+<svg width="720" height="290" viewBox="0 0 720 290">{DEFS}
+ <g>
+  <rect x="20" y="20" width="14" height="200" fill="url(#hatch)" class="sup"/>
+  <rect class="flg" x="40" y="52" width="320" height="7"/>
+  <rect class="flg" x="40" y="171" width="320" height="7"/>
+  <rect class="web" x="40" y="59" width="320" height="112" opacity=".7"/>
+  <rect class="plate" x="34" y="72" width="52" height="88" opacity=".9"/>
+  <path class="weld" d="M34 72l6 0l-6 6z M34 160l6 0l-6 -6z"/>
+  {_bolts(64, (86, 106, 126, 146))}
+  <line x1="360" y1="20" x2="360" y2="215" class="dash"/>
+  <g class="lv">
+   <line x1="100" y1="26" x2="100" y2="49" marker-end="url(#av)"/>
+   <line x1="160" y1="26" x2="160" y2="49" marker-end="url(#av)"/>
+   <line x1="220" y1="26" x2="220" y2="49" marker-end="url(#av)"/>
+   <line x1="280" y1="26" x2="280" y2="49" marker-end="url(#av)"/>
+   <line x1="340" y1="26" x2="340" y2="49" marker-end="url(#av)"/>
+   <line x1="100" y1="26" x2="340" y2="26"/>
+  </g>
+  <text x="150" y="18" class="lbl">$load</text>
+  <path d="M120 52l-5 -7h10z M250 52l-5 -7h10z" class="s"/>
+  <text x="112" y="84" class="m">$brace</text>
+  <line x1="64" y1="146" x2="112" y2="236" class="dim"/>
+  <text x="112" y="250" class="lbl">$bolts</text>
+  <text x="112" y="266" class="m">$bolts2</text>
+  <text x="2" y="236" class="m">$weld1</text>
+  <text x="2" y="252" class="m">$weld2</text>
+  <text x="300" y="232" class="m">$mid1</text>
+  <text x="300" y="248" class="m">$mid2</text>
+ </g>
+ <g transform="translate(410 10)">
+  <line x1="40" y1="200" x2="275" y2="200" class="dim" marker-end="url(#ad)"/>
+  <line x1="40" y1="200" x2="40" y2="25" class="dim" marker-end="url(#ad)"/>
+  <line x1="40" y1="52.6" x2="262" y2="52.6" class="dash"/>
+  <path d="{_law_path()}" class="ls"/>
+  <line x1="230" y1="52" x2="230" y2="200" class="dash"/>
+  <path class="gap" d="M40 205H70"/>
+  <text x="44" y="222" class="lbl">g</text>
+  <text x="200" y="222" class="lbl">$dmax</text>
+  <text x="46" y="45" class="lbl">$rd</text>
+  <text x="96" y="150" class="m">$law1</text>
+  <text x="96" y="166" class="m">$law2</text>
+  <text x="150" y="242" class="m">$x</text>
+  <text x="0" y="16" class="m">$y</text>
+  <text x="0" y="262" class="m">$gap1</text>
+  <text x="0" y="278" class="m">$gap2</text>
+ </g>
+</svg>""")
+
 TEXTS = {
     "es": {
         "configuraciones": dict(
@@ -310,6 +373,16 @@ TEXTS = {
                        b3="el alma se dobla bajo la placa", c="c · viga principal",
                        c1="alma delgada;", c2="destaje para salvar",
                        c3="el ala de la principal"),
+        "modelo": dict(
+            load="carga repartida: reacción = V", brace="ala superior arriostrada por el piso",
+            bolts="cada perno: cubo a corte (x, z)", bolts2="entre la placa y el alma",
+            weld1="placa empotrada", weld2="en el apoyo",
+            mid1="centro del vano:", mid2="simetría",
+            dmax="Δmax = 0.34 in", rd="R_d = φ·R_ult (LRFD) o R_ult/Ω (ASD)",
+            law1="R = R_d (1 − e^(−10Δ))^0.55", law2="Manual AISC, Parte 7",
+            x="deformación del perno", y="fuerza del perno",
+            gap1="g: holgura horizontal del agujero (ranura corta o",
+            gap2="estándar); en vertical el perno ya apoya"),
     },
     "en": {
         "configuraciones": dict(
@@ -345,12 +418,22 @@ TEXTS = {
                        b2="bolts beyond the tips = extended",
                        b3="the web bends under the plate", c="c · girder",
                        c1="thin web;", c2="cope to clear", c3="the girder flange"),
+        "modelo": dict(
+            load="distributed load: reaction = V", brace="top flange braced by the floor",
+            bolts="each bolt: cube in shear (x, z)", bolts2="between the plate and the web",
+            weld1="plate fixed", weld2="at the support",
+            mid1="midspan:", mid2="symmetry",
+            dmax="Δmax = 0.34 in.", rd="R_d = φ·R_ult (LRFD) or R_ult/Ω (ASD)",
+            law1="R = R_d (1 − e^(−10Δ))^0.55", law2="AISC Manual, Part 7",
+            x="bolt deformation", y="bolt force",
+            gap1="g: horizontal hole clearance (short slot or",
+            gap2="standard); vertically the bolt already bears"),
     },
 }
 
 FIGURES = {
     "configuraciones": CONFIGURATIONS, "cotas": DIMENSIONS, "fuerzas": FORCES,
-    "giro": ROTATION, "deriva": DRIFT, "axial": AXIAL, "apoyos": SUPPORTS,
+    "giro": ROTATION, "deriva": DRIFT, "axial": AXIAL, "apoyos": SUPPORTS, "modelo": MODEL,
 }
 
 
@@ -373,6 +456,31 @@ def main() -> None:
                 page.locator(".card").screenshot(path=str(path))
                 print(path)
         browser.close()
+    curve_figures()
+
+
+def curve_figures() -> None:
+    """The moment-rotation curve of the help: a schematic curve (own drawing, not a
+    result) with the events the program marks."""
+    from openfemconex import i18n
+    from openfemconex.shear_tab_fem import ShearTabCurve, curve_figure
+
+    thetas = [0.0, 0.005, 0.01, 0.015, 0.02, 0.025, 0.03, 0.035, 0.04, 0.045, 0.05, 0.055,
+              0.06, 0.07, 0.08]
+    moments = [0, 3.4, 6.8, 10.2, 13.4, 16.5, 17.0, 17.4, 24.0, 28.5, 31.5, 33.6, 35.1,
+               37.2, 38.6]
+    defs = [0, 0.1, 0.2, 0.3, 0.4, 0.6, 0.7, 0.8, 1.4, 2.0, 2.6, 3.3, 4.0, 5.6, 7.4]
+    curve = ShearTabCurve(
+        points=[(t, m * 1e6) for t, m in zip(thetas, moments)],
+        shears=[0, 44e3, 88e3, 132e3, 176e3] + [220e3] * 10,
+        bolt_deformations=defs, flange_closing=[t * 220 for t in thetas], flange_gap=12.7,
+        V=220e3, Vs=150e3, span=9144.0, EI=200e3 * 3.0e8, required=0.03, converged=True)
+    for lang in TEXTS:
+        i18n.set_language(lang)
+        path = OUT / lang / "corte_simple_curva.png"
+        curve_figure(curve, path)
+        print(path)
+    i18n.set_language("es")
 
 
 if __name__ == "__main__":
