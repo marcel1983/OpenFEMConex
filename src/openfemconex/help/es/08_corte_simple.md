@@ -39,9 +39,8 @@ la tabla 10-9 (a/2 o a, ver más abajo). La
 la placa, y que su espesor no pase de t<sub>max</sub> para que fluya antes de que
 se corten los pernos.
 
-El **ángulo doble**, la **placa de extremo a corte** y los **asientos** (secciones
-siguientes) se eligen en el mismo dato. La placa doblada esviada se agregará
-después.
+El **ángulo doble**, la **placa de extremo a corte**, los **asientos** y la **placa
+doblada esviada** (secciones siguientes) se eligen en el mismo dato.
 
 ## Ángulo doble
 
@@ -191,6 +190,43 @@ Verificaciones (OpenConex, Manual Partes 9 y 10, AISC 360-22):
 OpenFEMConex agrega que la placa de asiento quepa en el ala o entre las alas de la
 columna y que la viga quepa entre las alas. El modelo CalculiX llegará en una fase
 posterior.
+
+## Placa doblada esviada
+
+![Placas dobladas esviadas](img/es/corte_simple_placa_doblada.png)
+
+Cuando la viga llega esviada al apoyo, dos placas dobladas, una a cada cara del alma
+de la viga, toman el ángulo: cada una tiene un ala soldada al alma de la viga
+(filete en C, con retornos arriba y abajo) y otra empernada al apoyo. Las dos filas
+de pernos, A y B, quedan separadas una distancia g en la cara del apoyo, y la línea
+de carga (el eje del alma) a e<sub>B</sub> de la fila B. Por estática la placa A
+toma R·e<sub>B</sub>/g y la B el resto. Se agrega con **Proyecto › Agregar conexión ›
+Corte simple con placas dobladas esviadas**, que parte del ejemplo II.A-10 del
+Manual (W16X77 al alma de una W27X94 con esviaje 6:12, placas de 3/8 in A36 de 8½
+in, tres pernos de 7/8 in por fila). La cota de la viga y el destaje de la
+plantilla son del programa.
+
+Datos (página **Placas dobladas**): el esviaje (6:12, 26.6deg o en radianes), el
+espesor, el acero y el largo de las placas, l<sub>ev</sub> y l<sub>eh</sub>, g y
+e<sub>B</sub>, el ancho y el ala en la viga de cada placa, el radio de doblado, el
+filete, el largo de los retornos y la distancia de la soldadura vertical a la línea
+de carga.
+
+Verificaciones (OpenConex, Manual Partes 8 y 10, AISC 360-22), en cada placa con su
+parte de la reacción:
+
+- pernos: el corte del perno y el aplastamiento o desgarramiento en la placa y el
+  aplastamiento en el apoyo (§J3.7, §J3.11);
+- fluencia y ruptura por cortante y bloque de cortante (§J4.2, §J4.3);
+- la soldadura en C por el centro instantáneo (tabla 8-8);
+- el espesor mínimo del alma de la viga para la soldadura (Manual ec. 9-3) y el
+  espesor de la placa para el tamaño del filete (§J2.2b).
+
+OpenFEMConex agrega que las placas queden en el alma recta de la viga (o bajo el
+destaje), el destaje que libra la viga principal, y la disposición de los pernos de
+las dos filas (§J3.3, §J3.4). Cada placa se revisa como una placa recta equivalente
+y el reparto es una hipótesis estática. La vista 3D gira la viga con el esviaje. El
+modelo CalculiX llegará en una fase posterior.
 
 ## Apoyos
 

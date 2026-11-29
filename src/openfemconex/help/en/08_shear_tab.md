@@ -38,8 +38,8 @@ or a, see below). The **extended** plate
 has no such limits; instead its flexure and buckling are checked, and its
 thickness must not exceed t<sub>max</sub> so that it yields before the bolts shear.
 
-The **double angle**, the **shear end plate** and the **seats** (next sections) are
-chosen in the same field. The skewed bent plate will be added later.
+The **double angle**, the **shear end plate**, the **seats** and the **skewed bent
+plate** (next sections) are chosen in the same field.
 
 ## Double angle
 
@@ -183,6 +183,42 @@ Checks (OpenConex, Manual Parts 9 and 10, AISC 360-22):
 OpenFEMConex adds that the seat plate fits on the column flange or between the
 column flanges and that the beam fits between the flanges. The CalculiX model comes
 in a later phase.
+
+## Skewed bent plate
+
+![Skewed bent plates](img/en/corte_simple_placa_doblada.png)
+
+When the beam frames at a skew to the support, two bent plates, one on each face of
+the beam web, take the angle: each has a leg welded to the beam web (C-shaped fillet
+with returns at the top and the bottom) and another bolted to the support. The two
+bolt rows, A and B, are a distance g apart on the support face, and the load line
+(the web centreline) is at e<sub>B</sub> from row B. By statics plate A takes
+R·e<sub>B</sub>/g and plate B the rest. It is added with **Project › Add connection ›
+Simple shear with skewed bent plates**, which starts from Manual example II.A-10
+(W16X77 to the web of a W27X94 with a 6:12 skew, 3/8 in A36 plates 8½ in long,
+three 7/8 in bolts per row). The elevation of the beam and the cope of the template
+are the program's own.
+
+Data (page **Bent plates**): the skew (6:12, 26.6deg or in radians), the thickness,
+steel and length of the plates, l<sub>ev</sub> and l<sub>eh</sub>, g and
+e<sub>B</sub>, the width and the beam leg of each plate, the bend radius, the fillet,
+the length of the returns and the distance from the vertical weld to the load line.
+
+Checks (OpenConex, Manual Parts 8 and 10, AISC 360-22), on each plate with its share
+of the reaction:
+
+- bolts: the bolt shear and the bearing or tearout on the plate and the bearing on
+  the support (§J3.7, §J3.11);
+- shear yielding and rupture and block shear (§J4.2, §J4.3);
+- the C-shaped weld by the instantaneous centre (Table 8-8);
+- the minimum beam web thickness for the weld (Manual Eq. 9-3) and the plate
+  thickness for the fillet size (§J2.2b).
+
+OpenFEMConex adds that the plates stay on the flat web of the beam (or below the
+cope), the cope that clears the girder, and the layout of the bolts of both rows
+(§J3.3, §J3.4). Each plate is checked as an equivalent straight plate and the split
+is a statics hypothesis. The 3D view turns the beam by the skew. The CalculiX model
+comes in a later phase.
 
 ## Supports
 

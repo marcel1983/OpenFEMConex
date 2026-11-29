@@ -91,6 +91,14 @@ ADVICE: list[tuple[str, str]] = [
     ("shear_tab.fem_converged",
      "El modelo no llegó a la carga completa: la conexión no la resiste o falta "
      "refinar la malla. Revise las verificaciones analíticas y la deformación plástica."),
+    ("skewed_bent_plate.beam_web_thickness",
+     "El alma de la viga es delgada para ese filete: use un filete menor con placas más "
+     "largas."),
+    ("skewed_bent_plate.plate_thickness",
+     "Use placas más gruesas o un filete menor (§J2.2b)."),
+    ("skewed_bent_plate.",
+     "Use placas más gruesas o más largas, o más pernos por fila; acercar la línea de carga "
+     "al centro entre las filas reparte mejor la reacción."),
     ("double_angle.bolts",
      "Agregue pernos con ángulos más largos, o use pernos de mayor diámetro o grado."),
     ("double_angle.",
@@ -200,6 +208,13 @@ def installation_notes(data: dict[str, Any], st) -> list[str]:
                  "debe doblarse para dar el giro).", snug,
                  "Corte de la viga a escuadra: la placa debe quedar plana contra el apoyo; "
                  "rellene con lainas si queda una abertura."]
+    elif st.bent_plate:
+        notes = ["Placas dobladas en frío al ángulo del esviaje con el radio interior de los "
+                 "datos, soldadas en taller a ambas caras del alma con el filete en C de los "
+                 "datos (retornos incluidos).", snug,
+                 "Las dos filas de pernos a la distancia g y la línea de carga (eje del alma) "
+                 "a e_B de la fila B, como supone el reparto de la reacción entre las "
+                 "placas.", gap]
     elif st.seat:
         notes = ["Asiento montado antes que la viga, a la cota exacta: el ala inferior debe "
                  "apoyar en todo el ancho del asiento.",
@@ -273,6 +288,9 @@ SCOPE = {
               "superior de estabilidad",
     "stiffened_seat": "Asiento rigidizado soldado al apoyo con ángulo superior de "
                       "estabilidad",
+    "bent_plate": "Placas dobladas esviadas soldadas al alma de la viga y empernadas al "
+                  "apoyo, con el reparto estático de la reacción entre las dos filas de "
+                  "pernos",
 }
 
 
@@ -289,6 +307,10 @@ def _analytic_limitations(st) -> list[str]:
            "(θ = R·L²/12EI)."]
     if st.seat:
         out.append("Solo carga vertical: el asiento no toma carga axial.")
+    if st.bent_plate:
+        out.append("Solo carga vertical. El reparto entre las placas es una hipótesis "
+                   "estática (Manual, ejemplo II.A-10), no un análisis de rigidez, y cada "
+                   "placa se revisa como una placa recta equivalente.")
     if st.drift is not None:
         out.append("La revisión de deriva es monotónica y no es una conexión precalificada "
                    "AISC 358.")

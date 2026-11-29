@@ -289,6 +289,20 @@ asiento. OpenFEMConex agrega:
 flexión 95.5 kips con el k_des exacto, pernos 4 × 22.5 kips) y II.A-14/15 (soldadura
 139 kips, aplastamiento 295 kips). No hay modelo CalculiX todavía.
 
+### Placa doblada esviada
+
+`configuration: bent_plate` con el bloque `bent_plate` (esviaje, espesor, acero,
+largo, l_ev, l_eh, `row_distance` g, `load_offset` e_B, ancho y ala en la viga de las
+placas A y B, radio de doblado, filete, retornos y `weld_offset`). La placa A toma
+R·e_B/g. OpenConex (`bent_plate.py`) revisa en cada placa los pernos (corte,
+aplastamiento y desgarramiento en la placa, aplastamiento en el apoyo), la fluencia y
+ruptura por cortante, el bloque de cortante y la soldadura en C por el centro
+instantáneo (tabla 8-8), y el espesor del alma (ec. 9-3) y de la placa (§J2.2b).
+OpenFEMConex agrega el ajuste de las placas al alma recta o bajo el destaje, el
+destaje que libra la viga principal y la disposición de los pernos de las dos filas
+(`detail.bolt_*`). `tests/test_shear_tab_gui.py` reproduce II.A-10 con las placas de
+3/8 in (ruptura 53.9, bloque 56.1, soldadura 64.2 kips en la placa B).
+
 ### Modelo CalculiX del corte simple
 
 Módulo `openfemconex.shear_tab_fem`: placa y viga (hasta el centro del vano, con su

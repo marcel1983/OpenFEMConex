@@ -156,11 +156,38 @@ def test_seats_from_the_dialog_to_the_report(window, tmp_path, kind, page, expec
     assert "Ángulo superior" in html
 
 
+def test_skewed_bent_plate_from_the_dialog_to_the_report(window, tmp_path):
+    """The skewed bent plates of the Agregar conexión dialog: their page on; Resolver
+    splits the reaction 37.5/62.5 % between the plates (e_B/g) and gives the checks of
+    OpenConex (Design Example II.A-10 with the 3/8 in. plates)."""
+    index = window.state.add_connection("shear_bent_plate")
+    data = window.state.connections()[index]
+    assert data["configuration"] == "bent_plate"
+    window.set_mode("shear_tab", index)
+    window.state.path = tmp_path / "p.ocnx"
+    assert window.st.forms["Placas dobladas"].widgets[("bent_plate", "skew")].isEnabled()
+    assert not window.st.forms["Placa"].widgets[("plate", "thickness")].isEnabled()
+    window.solve_st()
+    assert all(r.ok for r in window.st.results)
+    lrfd = next(r for r in window.st.results if r.combo.name == "LRFD-2")
+    checks = {c.id: c for c in lrfd.checks}
+    kips = {k: c.capacity / 4448.2216 for k, c in checks.items()}
+    assert checks["skewed_bent_plate.plate_b.bolts"].demand / 4448.2216 == pytest.approx(
+        0.625 * 80, rel=0.01)
+    for key, value in (("plate_b.shear_rupture", 53.9), ("plate_b.block_shear", 56.1),
+                       ("plate_b.weld", 64.2)):
+        assert kips[f"skewed_bent_plate.{key}"] == pytest.approx(value, rel=0.01)
+    ids = {c.id for r in window.st.results for c in r.checks}
+    assert "detail.bolt_spacing" in ids
+    html = window.generate_st_report().read_text(encoding="utf-8")
+    assert "Reparto de la reacción" in html and "37.5 %" in html
+
+
 def test_switching_the_configuration_fills_its_data(window):
     """A conventional plate switched to a double angle or a seat gets the blocks of that
     configuration from its template and still solves."""
     index = add_shear_tab(window)
-    for conf in ("double_angle", "end_plate", "seated", "stiffened_seat"):
+    for conf in ("double_angle", "end_plate", "seated", "stiffened_seat", "bent_plate"):
         window.st.update(("configuration",), conf)
         data = window.state.connections()[index]
         assert data["configuration"] == conf

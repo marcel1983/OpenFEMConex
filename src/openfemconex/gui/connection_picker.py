@@ -52,6 +52,10 @@ TYPES = (
                    "Viga con placa de extremo soldada a su alma y empernada al ala o al alma "
                    "de una columna o al alma de una viga principal, con destaje. Cálculo "
                    "analítico AISC 360-22 y Manual 16.ª ed., Parte 10; giro requerido."),
+    ConnectionType("shear_bent_plate", "Corte simple con placas dobladas esviadas",
+                   "Viga esviada con dos placas dobladas soldadas a su alma y empernadas al "
+                   "alma de una viga principal o a una columna, con destaje. Cálculo analítico "
+                   "AISC 360-22 y Manual 16.ª ed., Partes 8 y 10; giro requerido."),
     ConnectionType("shear_seat", "Corte simple con asiento",
                    "Viga apoyada en un ángulo de asiento apernado o soldado al ala o al alma de "
                    "una columna, con ángulo superior de estabilidad. Cálculo analítico AISC "
