@@ -92,6 +92,27 @@ def shear_end_plate(p):
             rod(p, (180, y, z), (1, 0, 0), 50, 12)
 
 
+def shear_seat(p):
+    column_w(p, -700, 700, "z", d=320, bf=300)
+    column_w(p, 170, 1100, "x", d=450, bf=190, tf=14, tw=9)
+    box(p, (160, 260, -100, 100, -241, -225), PLATE)  # seat angle under the beam
+    box(p, (160, 176, -100, 100, -400, -241), PLATE)
+    box(p, (160, 260, -50, 50, 225, 237), PLATE)  # stability angle on the top flange
+    box(p, (160, 172, -50, 50, 237, 330), PLATE)
+    for z in (-290, -360):
+        for y in (-60, 60):
+            rod(p, (170, y, z), (1, 0, 0), 40, 10)
+
+
+def shear_stiffened_seat(p):
+    column_w(p, -700, 700, "z", d=320, bf=300)
+    column_w(p, 170, 1100, "x", d=450, bf=190, tf=14, tw=9)
+    box(p, (160, 340, -110, 110, -243, -225), PLATE)  # seat plate
+    box(p, (160, 340, -9, 9, -560, -243), PLATE)  # stiffener
+    box(p, (160, 260, -50, 50, 225, 237), PLATE)
+    box(p, (160, 172, -50, 50, 237, 330), PLATE)
+
+
 def moment_end_plate(p):
     column_w(p, -800, 800, "z", d=320, bf=300)
     box(p, (160, 185, -110, 110, -290, 290), PLATE)
@@ -120,12 +141,15 @@ TYPES = {
     "shear_tab": shear_tab,
     "shear_double_angle": shear_double_angle,
     "shear_end_plate": shear_end_plate,
+    "shear_seat": shear_seat,
+    "shear_stiffened_seat": shear_stiffened_seat,
     "moment_end_plate": moment_end_plate,
     "splice": splice,
 }
 
 
 ZOOM = {"through_bolt": 1.0, "splice": 1.1}
+BELOW = ("shear_seat", "shear_stiffened_seat")
 
 
 def main() -> None:
@@ -135,6 +159,9 @@ def main() -> None:
         p.set_background("white")
         draw(p)
         tb_scene.isometric(p)
+        if name in BELOW:  # the seat is under the beam: look at it from below
+            p.view_vector((0.9, 1.0, -0.3), viewup=(0.0, 0.0, 1.0))
+            p.reset_camera()
         p.camera.zoom(ZOOM.get(name, 1.25))
         p.screenshot(str(OUT / f"{name}.png"), transparent_background=True)
         p.close()

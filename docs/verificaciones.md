@@ -265,6 +265,30 @@ kips, fluencia 128, ruptura 86.3, bloque 93.8, soldadura 67.9 kips, con 0.5 % de
 diferencia por el redondeo de los agujeros). El modelo CalculiX queda para una fase
 posterior.
 
+### Asientos
+
+`configuration: seated` con el bloque `seat` (ángulo, acero, `osl` = ala horizontal,
+largo, gramil y `weld` si va soldado; `bolts.rows` son filas de dos pernos y
+`bolts.top` se mide desde el tope del asiento) o `stiffened_seat` con el bloque
+`stiffener` (W, l, espesor, acero, filete, `two_sided`, placa de asiento); los dos con
+`top_angle` (perfil, largo, pernos por ala, filete). OpenConex (`seated.py`,
+`stiffened_seat.py`) da el largo de apoyo (Manual ec. 10-1 a 10-3), la fluencia por
+cortante y la flexión del ala horizontal, los pernos o la soldadura del ala vertical
+(tabla 10-6), el ancho mínimo del rigidizador (tabla 9-4), su soldadura (tabla
+10-8), su espesor, el espesor del apoyo (ec. 9-6, 9-7), el aplastamiento de la placa
+de asiento (§J7.1) y los detalles estándar del ángulo superior y de la placa de
+asiento. OpenFEMConex agrega:
+
+| Verificación | Criterio |
+|---|---|
+| `shear_tab.seat_width_fit` | Largo del asiento (o ancho de la placa de asiento) ≤ b_f de la columna o ≤ T entre sus alas (condición del programa) |
+| `shear_tab.fit_between_flanges` | Viga entre las alas de la columna, apoyo en el alma |
+| `detail.bolt_*` | Asiento apernado: separación, borde inferior del ala vertical y extremos del ángulo |
+
+`tests/test_shear_tab_gui.py` reproduce II.A-12A (fluencia por cortante 108 kips,
+flexión 95.5 kips con el k_des exacto, pernos 4 × 22.5 kips) y II.A-14/15 (soldadura
+139 kips, aplastamiento 295 kips). No hay modelo CalculiX todavía.
+
 ### Modelo CalculiX del corte simple
 
 Módulo `openfemconex.shear_tab_fem`: placa y viga (hasta el centro del vano, con su

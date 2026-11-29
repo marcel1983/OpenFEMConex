@@ -141,6 +141,11 @@ TITLES = {
     "shear_tab.gage_max": "Placa de extremo: gramil ≤ 5½ in",
     "shear_tab.gage_min": "Placa de extremo: gramil ≥ 3½ in",
     "shear_tab.plate_width_fit": "Placa de extremo: la placa cabe en el apoyo",
+    "shear_tab.seat_width_fit": "El asiento cabe en el apoyo",
+    "detail.bolt_edge_seat_bottom":
+        "Distancia mínima de los pernos al borde inferior del ala vertical del asiento",
+    "detail.bolt_edge_seat_end": "Distancia mínima de los pernos a los extremos del ángulo de "
+                                 "asiento",
     "detail.anchor_spacing": "Separación mínima entre anclajes",
     "detail.anchor_plate_edge": "Distancia mínima de los anclajes al borde de la placa",
     "end_plate.column_flange_end": "Flexión del ala de la columna en su extremo (borde libre)",

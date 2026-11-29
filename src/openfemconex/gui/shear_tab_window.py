@@ -47,8 +47,9 @@ ST_FIELDS = ("von Mises", "Deformación plástica", "Desplazamiento", "Modelo")
 """Results of the CalculiX model shown in the 3D view."""
 
 GEOMETRY_PAGES = (("Configuración y perfiles", "column"), ("Placa", "plate"),
-                  ("Ángulos", "plate"), ("Pernos", "anchor"), ("Extremo de la viga", "column"),
-                  ("Destaje", "plate"), ("Giro", "view"))
+                  ("Ángulos", "plate"), ("Asiento", "plate"), ("Asiento rigidizado", "plate"),
+                  ("Ángulo superior", "plate"), ("Pernos", "anchor"),
+                  ("Extremo de la viga", "column"), ("Destaje", "plate"), ("Giro", "view"))
 
 
 class ShearTabWindow:
@@ -151,9 +152,10 @@ class ShearTabWindow:
                                       else self.viewer)
         if name in ("Geometría", "Proyecto"):
             if self.properties.currentWidget() not in self.st.pages.values():
-                angles = self.st.data.get("configuration") == "double_angle"
-                self.properties.setCurrentWidget(self.st.pages["Ángulos" if angles
-                                                               else "Placa"])
+                first = {"double_angle": "Ángulos", "seated": "Asiento",
+                         "stiffened_seat": "Asiento rigidizado"}
+                page = first.get(self.st.data.get("configuration") or "", "Placa")
+                self.properties.setCurrentWidget(self.st.pages[page])
         elif name == "Análisis":
             self.properties.setCurrentWidget(self.analysis_panel)
             self.bottom.setCurrentWidget(self.log)
@@ -250,15 +252,11 @@ class ShearTabWindow:
         from openfemconex.gui.shear_tab_panel import ShearTabFemWorker
         from openfemconex.model import MeshSettings
 
-        if self.st.data.get("configuration") == "double_angle":
+        conf = self.st.data.get("configuration")
+        if conf in stp.NO_FEM:
             self.log.appendPlainText(tr(
-                "Ángulo doble: verificaciones analíticas listas; su modelo CalculiX llega "
-                "en una fase posterior."))
-            return
-        if self.st.data.get("configuration") == "end_plate":
-            self.log.appendPlainText(tr(
-                "Placa de extremo a corte: verificaciones analíticas listas; su modelo "
-                "CalculiX llega en una fase posterior."))
+                "{c}: verificaciones analíticas listas; su modelo CalculiX llega en una fase "
+                "posterior.", c=tr(stp.CONFIGURATIONS[conf])))
             return
         try:
             find_ccx(self.state.settings.ccx)

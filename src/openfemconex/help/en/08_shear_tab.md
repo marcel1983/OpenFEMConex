@@ -38,8 +38,8 @@ or a, see below). The **extended** plate
 has no such limits; instead its flexure and buckling are checked, and its
 thickness must not exceed t<sub>max</sub> so that it yields before the bolts shear.
 
-The **double angle** and the **shear end plate** (next sections) are chosen in the
-same field. The other simple shear types (seats and bent plate) will be added later.
+The **double angle**, the **shear end plate** and the **seats** (next sections) are
+chosen in the same field. The skewed bent plate will be added later.
 
 ## Double angle
 
@@ -112,6 +112,77 @@ stays on the flat web of the beam, and the bolt layout (§J3.3, §J3.4). With
 horizontal short slots the slot points to the side edges, and C<sub>2</sub> is taken
 off l<sub>eh</sub>. The CalculiX model and the moment-rotation curve of the end plate
 come in a later phase: for now **Solve** does only the analytic checks.
+
+## Unstiffened seat
+
+![Unstiffened seat](img/en/corte_simple_asiento.png)
+
+The bottom flange of the beam bears on the horizontal leg of a seat angle whose
+vertical leg is bolted (two bolts per row, one or two rows) or welded (fillet along
+each end of the vertical leg) to a column flange or web. A **top stability angle** on
+the top flange holds the beam laterally; it takes no part of the reaction and must
+let the beam rotate. It is added with **Project › Add connection › Simple shear with
+seat**, which starts from Manual example II.A-12A (W16X50 on an 8 in L6X4X5/8, 4 in
+leg horizontal, bolted with four 3/4 in bolts to the web of a W14X90).
+
+Data (page **Seat**): the angle, its steel, which leg is horizontal, its length, the
+gage of the bolts and, if welded, the fillet to the support. In **Bolts**, the number
+of rows of two bolts and the first row measured from the top of the seat. In **Top
+angle**: the shape, its length and the bolts per leg (or the fillet if the seat is
+welded).
+
+Checks (OpenConex, Manual Part 10, AISC 360-22):
+
+- bearing length required by web local yielding and web local crippling of the beam
+  (Manual Eq. 10-1 to 10-3, from §J10.2 and §J10.3), not less than k<sub>des</sub>,
+  against the available one: horizontal leg − setback − length underrun (1/4 in);
+- shear yielding of the horizontal leg, 0.60 F<sub>y</sub> L t (§J4.2);
+- flexure of the horizontal leg at the critical section t + 3/8 in from the heel,
+  with the arm e = setback + l<sub>b</sub>/2 − t − 3/8 in;
+- bolts in the vertical leg: n times the least of the bolt shear and the bearing on
+  the angle and on the support (§J3.7, §J3.11); or, if welded, the fillet by the
+  elastic method of Table 10-6;
+- top angle: that it meets the standard detail (4 in L4X4X1/4 with two bolts per leg
+  or a 3/16 in fillet).
+
+OpenFEMConex adds that the seat fits on the column flange or between the column
+flanges, that the beam fits between the flanges when it frames to the web, and the
+layout of the bolts in the vertical leg (§J3.3, §J3.4: spacing, bottom edge of the
+leg and ends of the angle). The seat takes no axial load. The CalculiX model comes in
+a later phase: for now **Solve** does only the analytic checks.
+
+## Stiffened seat
+
+![Stiffened seat](img/en/corte_simple_asiento_rigidizado.png)
+
+The beam bears on a seat plate welded on a vertical stiffener of width W and length
+l, both welded to a column flange or web; it also has the top stability angle. It is
+added with **Project › Add connection › Simple shear with stiffened seat**, which
+starts from Manual examples II.A-14 and II.A-15 (W21X68 on a PL 5/8 × 7 × 15
+stiffener with 5/16 in fillets, to the web of a W14X90).
+
+Data (page **Stiffened seat**): width W, length l, thickness and steel of the
+stiffener, its fillet to the support, whether there are seats on both sides of the
+support web, and the seat plate (thickness, width and fillet; empty takes the
+standard detail).
+
+Checks (OpenConex, Manual Parts 9 and 10, AISC 360-22):
+
+- minimum stiffener width for web local yielding and web local crippling of the
+  beam, with the constants of Table 9-4 (Eq. J10-3 and J10-5), plus the setback and
+  the length underrun;
+- weld of the stiffener to the support, two lines of length l with e = 0.8 W
+  (elastic method of Table 10-8);
+- stiffener thickness, at least 1.5 w and F<sub>y,beam</sub> t<sub>w</sub> /
+  F<sub>y,stiffener</sub>;
+- support thickness that develops the weld, 3.09 D/F<sub>u</sub> (6.19
+  D/F<sub>u</sub> with seats on both sides of the web; Manual Eq. 9-6 and 9-7);
+- bearing of the seat plate on the stiffener, 1.8 F<sub>y</sub> A (§J7.1), and the
+  standard detail of the seat plate and of the top angle.
+
+OpenFEMConex adds that the seat plate fits on the column flange or between the
+column flanges and that the beam fits between the flanges. The CalculiX model comes
+in a later phase.
 
 ## Supports
 

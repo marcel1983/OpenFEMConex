@@ -27,6 +27,8 @@ def plate_width(st: ShearTab) -> float:
         return st.legs[0]
     if st.end_plate:
         return st.plate.thickness
+    if st.seat:
+        return st.legs[0]
     p = st.plate
     return p.a + (st.lines - 1) * st.gage + p.leh
 
@@ -135,6 +137,32 @@ def _end_plate_and_bolts(st: ShearTab) -> list[Part]:
     return out + _support_bolts(st, p.thickness)
 
 
+def _seat_and_angles(st: ShearTab) -> list[Part]:
+    """The seat under the bottom flange (angle, or seat plate on its stiffener), its
+    bolts, and the stability angle on the top flange."""
+    p, d = st.plate, st.beam.d
+    out: list[Part] = []
+    if st.configuration == "seated":
+        t, half = p.thickness, p.length / 2
+        out += [Part(_box(0.0, st.legs[0], -half, half, -d - t, -d), PLATE, 1.0, "asiento"),
+                Part(_box(0.0, t, -half, half, -d - st.legs[1], -d - t), PLATE, 1.0,
+                     "asiento")]
+        if st.bolted_seat:
+            out += _support_bolts(st, t)
+    else:
+        from openconex.connections.shear.stiffened_seat import seat_plate_width
+
+        tsp, half = p.seat_plate_thickness, seat_plate_width(p) / 2
+        out += [Part(_box(0.0, p.width, -half, half, -d - tsp, -d), PLATE, 1.0, "asiento"),
+                Part(_box(0.0, p.width, -p.thickness / 2, p.thickness / 2, -d - p.length,
+                          -d - tsp), PLATE, 1.0, "rigidizador")]
+    # stability angle: one leg on the top flange, the other against the support
+    leg, ta, half = p.top_angle_leg, p.top_angle_thickness, p.top_angle_length / 2
+    out += [Part(_box(0.0, leg, -half, half, 0.0, ta), PLATE, 1.0, "ángulo superior"),
+            Part(_box(0.0, ta, -half, half, ta, leg), PLATE, 1.0, "ángulo superior")]
+    return out
+
+
 def _support_bolts(st: ShearTab, t: float) -> list[Part]:
     """Bolts along x through the support and a part of thickness ``t`` on its face."""
     import pyvista as pv
@@ -165,6 +193,8 @@ def parts(st: ShearTab) -> list[Part]:
         connection = _angles_and_bolts(st)
     elif st.end_plate:
         connection = _end_plate_and_bolts(st)
+    elif st.seat:
+        connection = _seat_and_angles(st)
     else:
         connection = _plate_and_bolts(st)
     return _support(st, max(3.0 * b.d, st.support.d)) + _beam(st, length) + connection

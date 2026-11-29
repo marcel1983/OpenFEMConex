@@ -39,9 +39,9 @@ la tabla 10-9 (a/2 o a, ver más abajo). La
 la placa, y que su espesor no pase de t<sub>max</sub> para que fluya antes de que
 se corten los pernos.
 
-El **ángulo doble** y la **placa de extremo a corte** (secciones siguientes) se
-eligen en el mismo dato. Los otros tipos de corte simple (asientos y placa doblada)
-se agregarán después.
+El **ángulo doble**, la **placa de extremo a corte** y los **asientos** (secciones
+siguientes) se eligen en el mismo dato. La placa doblada esviada se agregará
+después.
 
 ## Ángulo doble
 
@@ -120,6 +120,77 @@ horizontal la ranura apunta a los bordes laterales, y C<sub>2</sub> se descuenta
 l<sub>eh</sub>. El modelo CalculiX y la curva momento-giro de la placa de extremo
 llegarán en una fase posterior: por ahora **Resolver** hace solo el cálculo
 analítico.
+
+## Asiento no rigidizado
+
+![Asiento no rigidizado](img/es/corte_simple_asiento.png)
+
+La viga apoya su ala inferior en el ala horizontal de un ángulo de asiento, cuya ala
+vertical va apernada (dos pernos por fila, una o dos filas) o soldada (filete en cada
+extremo del ala vertical) al ala o al alma de una columna. Un **ángulo superior de
+estabilidad** en el ala superior sostiene la viga lateralmente; no toma la reacción y
+debe dejarla girar. Se agrega con **Proyecto › Agregar conexión › Corte simple con
+asiento**, que parte del ejemplo II.A-12A del Manual (W16X50 sobre un L6X4X5/8 de 8 in,
+ala de 4 in horizontal, apernado con cuatro pernos de 3/4 in al alma de una W14X90).
+
+Datos (página **Asiento**): el ángulo, su acero, qué ala es horizontal, su largo, el
+gramil de los pernos y, si va soldado, el filete al apoyo. En **Pernos**, el número de
+filas de dos pernos y la primera fila medida desde el tope del asiento. En **Ángulo
+superior**: el perfil, su largo y los pernos por ala (o el filete si el asiento va
+soldado).
+
+Verificaciones (OpenConex, Manual Parte 10, AISC 360-22):
+
+- largo de apoyo requerido por fluencia local y aplastamiento del alma de la viga
+  (Manual ec. 10-1 a 10-3, de §J10.2 y §J10.3), no menor que k<sub>des</sub>, contra
+  el disponible: ala horizontal − separación − tolerancia de largo (1/4 in);
+- fluencia por cortante del ala horizontal, 0.60 F<sub>y</sub> L t (§J4.2);
+- flexión del ala horizontal en la sección crítica a t + 3/8 in del talón, con el
+  brazo e = separación + l<sub>b</sub>/2 − t − 3/8 in;
+- pernos del ala vertical: n veces el menor entre el corte del perno y el
+  aplastamiento en el ángulo y en el apoyo (§J3.7, §J3.11); o, si va soldado, el
+  filete por el método elástico de la tabla 10-6;
+- ángulo superior: que cumpla el detalle estándar (L4X4X1/4 de 4 in con dos pernos
+  por ala o filete de 3/16 in).
+
+OpenFEMConex agrega que el asiento quepa en el ala o entre las alas de la columna,
+que la viga quepa entre las alas cuando llega al alma, y la disposición de los
+pernos del ala vertical (§J3.3, §J3.4: separación, borde inferior del ala y extremos
+del ángulo). El asiento no toma carga axial. El modelo CalculiX llegará en una fase
+posterior: por ahora **Resolver** hace solo el cálculo analítico.
+
+## Asiento rigidizado
+
+![Asiento rigidizado](img/es/corte_simple_asiento_rigidizado.png)
+
+La viga apoya en una placa de asiento soldada sobre un rigidizador vertical de ancho
+W y largo l, los dos soldados al ala o al alma de una columna; también lleva el
+ángulo superior de estabilidad. Se agrega con **Proyecto › Agregar conexión › Corte
+simple con asiento rigidizado**, que parte de los ejemplos II.A-14 y II.A-15 del
+Manual (W21X68 sobre un rigidizador PL 5/8 × 7 × 15 con filetes de 5/16 in, al alma
+de una W14X90).
+
+Datos (página **Asiento rigidizado**): ancho W, largo l, espesor y acero del
+rigidizador, su filete al apoyo, si hay asientos a ambos lados del alma del apoyo,
+y la placa de asiento (espesor, ancho y filete; vacío toma el detalle estándar).
+
+Verificaciones (OpenConex, Manual Partes 9 y 10, AISC 360-22):
+
+- ancho mínimo del rigidizador por fluencia local y aplastamiento del alma de la
+  viga, con las constantes de la tabla 9-4 (ec. J10-3 y J10-5), más la separación y
+  la tolerancia de largo;
+- soldadura del rigidizador al apoyo, dos líneas de largo l con e = 0.8 W (método
+  elástico de la tabla 10-8);
+- espesor del rigidizador, al menos 1.5 w y F<sub>y,viga</sub> t<sub>w</sub> /
+  F<sub>y,rigidizador</sub>;
+- espesor del apoyo que desarrolla la soldadura, 3.09 D/F<sub>u</sub> (6.19
+  D/F<sub>u</sub> con asientos a ambos lados del alma; Manual ec. 9-6 y 9-7);
+- aplastamiento de la placa de asiento sobre el rigidizador, 1.8 F<sub>y</sub> A
+  (§J7.1), y el detalle estándar de la placa de asiento y del ángulo superior.
+
+OpenFEMConex agrega que la placa de asiento quepa en el ala o entre las alas de la
+columna y que la viga quepa entre las alas. El modelo CalculiX llegará en una fase
+posterior.
 
 ## Apoyos
 

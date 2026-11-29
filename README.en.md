@@ -70,8 +70,8 @@ from OpenConex.
   check. Interface, analytic checks, CalculiX model (plate, beam and bolts with
   the Part 7 law), report and help (F1 in each field opens its section) and a
   moment-rotation curve that is always computed (available rotation and stiffness
-  of a simple connection). Also the bolted double angle and the shear end plate (analytic checks, 3D view
-  and help).
+  of a simple connection). Also the bolted double angle, the shear end plate and the unstiffened and
+  stiffened seats (analytic checks, 3D view and help).
   Example `examples/corte_simple.ocnx`.
 - **Moment end plate (in progress).** Beam to column flange with a flush or
   extended plate (4E, 4ES, 8ES and multiple row): yield lines and bolts with
