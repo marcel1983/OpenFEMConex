@@ -222,13 +222,134 @@ con la excentricidad de la tabla 10-9 contra la tabla 10-10b del Manual (1.5 %),
 las comprobaciones propias. Los esquemas de la ayuda se generan con
 `tools/render_shear_tab_help.py`.
 
+### Ángulo doble empernado
+
+`configuration: double_angle` con el bloque `angles` (perfil L, acero, ala en el
+apoyo, largo, l_ev, l_eh en cada ala). OpenConex (`double_angle.py`) da la
+transferencia del corte en cada lado (por perno, el menor entre corte del perno y
+aplastamiento o desgarramiento en ángulos, alma o apoyo, §J3.7 y §J3.11), la
+fluencia y ruptura por cortante de los ángulos (§J4.2) y el bloque de cortante de
+cada ala (§J4.3); con tracción axial, la Parte 12. OpenFEMConex agrega:
+
+| Verificación | Criterio |
+|---|---|
+| `shear_tab.angle_length_min` | l ≥ T/2 = (d − 2 k_des)/2 de la viga (Manual Parte 10) |
+| `shear_tab.angle_thickness_max` | t ≤ 5/8 in, para que los ángulos se doblen y den el giro (Manual Parte 10) |
+| `shear_tab.support_gage_fit` | Gramil del apoyo g = 2 (ala − l_eh) + t_w ≤ b_f de la columna (condición del programa) |
+| `detail.bolt_*` | Separación y distancias al borde en el ala de la viga y en el ala del apoyo (`detail.bolt_spacing_support` es el gramil del apoyo) |
+
+`tests/test_shear_tab_gui.py` reproduce el ejemplo II.A-1A (φR_n de los pernos
+282 kips).
+
+Modelo CalculiX (`shear_face_fem.build_angles_model`): los dos ángulos en hexaedros con
+el ala sobre el apoyo en contacto (como la placa de extremo) y el ala sobre el alma
+unida por pernos a corte doble (cubo entre el agujero del alma y los de ambos ángulos,
+R_ult = mín(2F_nv A_b, 2 × 2.4 d t F_u, 2.4 d t_w F_u), holgura horizontal como en la
+placa simple).
+
+| Verificación | Criterio |
+|---|---|
+| `shear_tab.fem_bolt` | Perno del alma más deformado ≤ Δ_max = 0.34 in |
+| `shear_tab.fem_bolt_support` | Perno al apoyo más deformado ≤ Δ_max |
+| `shear_tab.fem_bolt_tension` | Informativa (no aplica): tracción y corte del perno al apoyo más traccionado; el apoyo rígido exagera el efecto palanca y el Manual diseña estos pernos solo a corte |
+| `shear_tab.fem_plate_strain`, `shear_tab.fem_beam_strain` | PEEQ ≤ límite de Análisis |
+
+II.A-1A con malla rápida: LRFD (226 kips) en unos 5 min; pernos al apoyo a 0.37 de
+Δ_max y del alma a 0.32; tracción informativa del perno superior ≈ 20 kips.
+
+### Placa de extremo a corte
+
+`configuration: end_plate`; el bloque `plate` lleva `thickness`, `length`, `width`,
+`gage`, `grade`, `lev` y `weld` (`a` y `leh` no se usan: l_eh = (ancho − g)/2), y la
+separación de la viga al apoyo es el espesor de la placa. OpenConex (`end_plate.py`)
+da la transferencia del corte por fila de dos pernos (corte del perno, aplastamiento o
+desgarramiento en la placa y en el apoyo, §J3.7 y §J3.11), la fluencia y ruptura por
+cortante de la placa (§J4.2), el bloque de cortante (§J4.3), la soldadura al alma
+2 r_w (l − 2w) (§J2.4) y el espesor mínimo del alma (Manual ec. 9-3); con destaje, la
+sección destajada sin pernos en el alma. OpenFEMConex agrega:
+
+| Verificación | Criterio |
+|---|---|
+| `shear_tab.plate_length_min` | l ≥ T/2 = (d − 2 k_des)/2 de la viga (Manual Parte 10) |
+| `shear_tab.plate_thickness_min`, `shear_tab.plate_thickness_max` | 1/4 in ≤ t_p ≤ 3/8 in, para que la placa se doble y dé el giro (Manual Parte 10) |
+| `shear_tab.gage_min`, `shear_tab.gage_max` | 3½ in ≤ g ≤ 5½ in (Manual Parte 10) |
+| `shear_tab.plate_width_fit` | Ancho ≤ b_f de la columna (ala) o ≤ T de la columna (alma) (condición del programa) |
+| `detail.bolt_*` | Separación y distancias al borde superior, inferior y laterales (con SSL se descuenta C_2 de l_eh) |
+
+`tests/test_shear_tab_gui.py` reproduce el ejemplo II.A-11A (φR_n de los pernos 96.4
+kips, fluencia 128, ruptura 86.3, bloque 93.8, soldadura 67.9 kips, con 0.5 % de
+diferencia por el redondeo de los agujeros).
+
+Modelo CalculiX (`shear_face_fem.py`, el resto en `shear_tab_fem.py`): la placa entre
+la cara del apoyo (x = 0) y la viga, que comparte los nodos del alma con la placa
+(soldadura rígida); cada nodo de la cara apoya con un GAPUNI que comprime y no
+tracciona (suavizado `SMOOTH`); cada perno es un parche rígido del agujero con un
+resorte axial E·A_b/agarre y un cubo de material de perno a corte (ley de la Parte 7
+con R_ult = mín(F_nv A_b, 2.4 d t F_u de la placa y del apoyo)). La viga queda
+elástica más allá de la placa también en las combinaciones (su flexión en el centro
+del vano no es de la conexión). El apoyo es rígido.
+
+| Verificación | Criterio |
+|---|---|
+| `shear_tab.fem_bolt` | Deformación del perno más exigido ≤ Δ_max = 0.34 in (Manual Parte 7) |
+| `shear_tab.fem_bolt_tension` | Perno más traccionado con su corte: f_t ≤ φF'_nt, F'_nt = 1.3F_nt − F_nt f_v/(φF_nv) ≤ F_nt (§J3.8) |
+| `shear_tab.fem_plate_strain`, `shear_tab.fem_beam_strain` | PEEQ ≤ límite de Análisis (5 %) |
+
+La curva momento-giro agrega el evento de rotura por tracción de un perno (T =
+F_nt A_b). II.A-11A con malla rápida: LRFD-2 (60 kips) en unos 90 s, giro 0.028 rad,
+e = M/V ≈ 1.5 in, tracción del perno superior ≈ 12 kips.
+
+### Asientos
+
+`configuration: seated` con el bloque `seat` (ángulo, acero, `osl` = ala horizontal,
+largo, gramil y `weld` si va soldado; `bolts.rows` son filas de dos pernos y
+`bolts.top` se mide desde el tope del asiento) o `stiffened_seat` con el bloque
+`stiffener` (W, l, espesor, acero, filete, `two_sided`, placa de asiento); los dos con
+`top_angle` (perfil, largo, pernos por ala, filete). OpenConex (`seated.py`,
+`stiffened_seat.py`) da el largo de apoyo (Manual ec. 10-1 a 10-3), la fluencia por
+cortante y la flexión del ala horizontal, los pernos o la soldadura del ala vertical
+(tabla 10-6), el ancho mínimo del rigidizador (tabla 9-4), su soldadura (tabla
+10-8), su espesor, el espesor del apoyo (ec. 9-6, 9-7), el aplastamiento de la placa
+de asiento (§J7.1) y los detalles estándar del ángulo superior y de la placa de
+asiento. OpenFEMConex agrega:
+
+| Verificación | Criterio |
+|---|---|
+| `shear_tab.seat_width_fit` | Largo del asiento (o ancho de la placa de asiento) ≤ b_f de la columna o ≤ T entre sus alas (condición del programa) |
+| `shear_tab.fit_between_flanges` | Viga entre las alas de la columna, apoyo en el alma |
+| `detail.bolt_*` | Asiento apernado: separación, borde inferior del ala vertical y extremos del ángulo |
+
+`tests/test_shear_tab_gui.py` reproduce II.A-12A (fluencia por cortante 108 kips,
+flexión 95.5 kips con el k_des exacto, pernos 4 × 22.5 kips) y II.A-14/15 (soldadura
+139 kips, aplastamiento 295 kips). No hay modelo CalculiX todavía.
+
+### Placa doblada esviada
+
+`configuration: bent_plate` con el bloque `bent_plate` (esviaje, espesor, acero,
+largo, l_ev, l_eh, `row_distance` g, `load_offset` e_B, ancho y ala en la viga de las
+placas A y B, radio de doblado, filete, retornos y `weld_offset`). La placa A toma
+R·e_B/g. OpenConex (`bent_plate.py`) revisa en cada placa los pernos (corte,
+aplastamiento y desgarramiento en la placa, aplastamiento en el apoyo), la fluencia y
+ruptura por cortante, el bloque de cortante y la soldadura en C por el centro
+instantáneo (tabla 8-8), y el espesor del alma (ec. 9-3) y de la placa (§J2.2b).
+OpenFEMConex agrega el ajuste de las placas al alma recta o bajo el destaje, el
+destaje que libra la viga principal y la disposición de los pernos de las dos filas
+(`detail.bolt_*`). `tests/test_shear_tab_gui.py` reproduce II.A-10 con las placas de
+3/8 in (ruptura 53.9, bloque 56.1, soldadura 64.2 kips en la placa B).
+
 ### Modelo CalculiX del corte simple
 
 Módulo `openfemconex.shear_tab_fem`: placa y viga (hasta el centro del vano, con su
 destaje) en hexaedros C3D8I elastoplásticos, la placa empotrada en la cara del
-apoyo (rígido), el ala superior arriostrada lateralmente y cada perno como dos
-resortes no lineales (x, z) entre cuerpos rígidos de los contornos de sus agujeros
-en la placa y en el alma. La ley de los resortes es la de la Parte 7 del Manual,
+apoyo (rígido), el ala superior arriostrada lateralmente y cada perno como un cubo
+C3D8 de un material elastoplástico a corte entre cuerpos rígidos de los contornos de
+sus agujeros en la placa y en el alma (CalculiX sigue los resortes no lineales con
+su rigidez secante y no converge cuando el perno empieza a apoyar tras la holgura;
+la plasticidad da la tangente consistente). El cubo de lado b sigue la ley sobre el
+deslizamiento resultante (x, z): G = k₁/b, τ = F/b², σ_vM = √3 τ y
+ε_p = γ_p/√3. La holgura horizontal son dos elementos GAPUNI (+x y −x) entre la cara
+del cubo y el agujero de la placa, con un resorte blando mientras está abierta. La
+ley es la de la Parte 7 del Manual,
 R = R_d (1 − e^(−10Δ))^0.55 hasta Δ_max = 0.34 in, con R_d = φR_ult o R_ult/Ω
 (R_ult = mín(F_nv A_b, k d t F_u) en placa y alma) y, en horizontal, la holgura de
 los agujeros con el perno centrado.
@@ -246,6 +367,26 @@ comprueba la ley de los pernos, la malla, el archivo .inp y, con CalculiX, el
 ejemplo II.A-17A: la reacción en la soldadura igual a V, la excentricidad entre
 a/2 y un empotramiento, los pernos lejos de Δ_max y el giro de una viga
 simplemente apoyada.
+
+### Curva momento-giro del corte simple
+
+Se calcula siempre, después de las combinaciones, en una sola corrida de CalculiX
+(`shear_tab_fem.moment_rotation`): los pernos con su resistencia nominal R_ult, la
+viga elástica más allá de la conexión, la mayor reacción V aplicada hasta el
+20 % del paso (amplitud LOAD) y luego, con V sostenida, la sección del centro del
+vano girada hasta máx(2 θ_req, 0.06 rad) (amplitud TURN). CalculiX no lleva los
+elementos GAPUNI a un segundo paso, por eso todo va en un paso con amplitudes. Cada
+incremento da un punto (θ, M en la soldadura).
+
+| Verificación | Criterio |
+|---|---|
+| `shear_tab.rotation_capacity` | Giro requerido θ_req ≤ giro disponible: el menor entre la rotura del primer perno (deformación = Δ_max) y el contacto del ala inferior con el apoyo (el extremo del ala recorre la separación) |
+| `shear_tab.simple_stiffness` | K_s·L/EI ≤ 2 (conexión simple), con K_s = M_s/θ_s a la reacción de servicio (mayor ASD, o mayor LRFD/1.5); ≥ 20 sería FR |
+
+`tests/test_shear_tab_fem.py` comprueba los eventos y la rigidez sobre una curva
+sintética, el archivo .inp y, con CalculiX, que la curva del ejemplo II.A-17A
+converge hasta el final, que el ala inferior toca el apoyo antes de romper un perno
+y que el giro disponible supera al requerido.
 
 ## Disposición de pernos y anclajes
 

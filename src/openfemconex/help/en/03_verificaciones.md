@@ -64,3 +64,69 @@ after the checks table.
 
 They are estimates for one change at a time: the finite element model
 redistributes the forces, so solve again after changing the data.
+
+## Base plate data
+
+Each page of the base plate **Geometry** and where each field goes. **F1** on a
+field opens the section that explains it.
+
+### Plate
+
+| Field | What it is and how it is used |
+|---|---|
+| Length N, width B | N along the column depth. They set the area A1 of bearing (J8) and the plate overhangs |
+| Thickness tp | The plate of the model (hexahedra in layers): its plastic strain and its bending under the anchor tension. It adds to the anchor length and to the lever of the bending with welded washers |
+| Steel | Fy and Fu of the plate and its law in the model (Geometry › Library › Materials) |
+
+### Anchors
+
+| Field | What it is and how it is used |
+|---|---|
+| Diameter, grade | Steel in tension and shear (ACI 17.6.1, 17.7.1), pullout and side-face blowout; stiffness E·A/L of the spring of each anchor |
+| Anchors per side, distance f, spacing between the ends | Position of the anchors: lever of the tension, projected areas of breakout (ANc, AVc) and minimum spacing 4 d_a (§17.9.2) |
+| Embedment hef | Breakout in tension and pryout, side-face blowout and the length L = hef + grout + tp of the spring |
+| Welded washers, thickness | With washers the shear goes through the anchors in bending (AISC J3.7 and J3.8); without them it goes by friction (see **Anchors** in Solution) |
+
+### Concrete
+
+| Field | What it is and how it is used |
+|---|---|
+| f'c | Bearing (J8), all of ACI chapter 17 and the modulus Ec = 4700 √f'c of the block of the model |
+| Ratio A2/A1 | Increases bearing by √(A2/A1) ≤ 2 (J8) |
+| Pedestal length and width | Edge distances of the breakout in tension and in shear and the pedestal section. Empty: concrete without nearby edges |
+| Grout thickness | Adds to the anchor length and to the lever of their bending with welded washers |
+| Shear through the grout | The anchor steel in shear is multiplied by 0.80 (§17.7.1.2.1) |
+| Cracked concrete | The ψc factors of breakout, pullout and shear |
+| Friction μ | Friction of the contact in the model and the friction check of the shear |
+
+### Weld
+
+| Field | What it is and how it is used |
+|---|---|
+| Fillet size, electrode | Column-plate weld with the directional increase (J2.4). Empty: the minimum fillet of Table J2.4. Complete joint penetration (CJP) is checked with the base metal (see **Data added by OpenFEMConex**) |
+
+### Stiffeners
+
+| Field | What it is and how it is used |
+|---|---|
+| Layout, count | Where they go around the column (web, edges, radial) |
+| Length, height at the column and at the end, thickness, steel | Plates of the model: their plastic strain and the slenderness of the free edge |
+| Fillet size | Weld to the column and to the plate (J2.4). Empty: minimum of Table J2.4 |
+
+### Shear lug
+
+| Field | What it is and how it is used |
+|---|---|
+| Direction | Strong axis, weak axis or both (cross lug) |
+| Width, embedment, thickness, steel | Bearing on the concrete below the grout, bending and shear of the lug; in the model, a spring of stiffness Ec × width |
+| Fillet to the plate | Weld of the lug to the plate, on both faces (J2.4) |
+
+### Pedestal reinforcement
+
+| Field | What it is and how it is used |
+|---|---|
+| Longitudinal bars, diameter, fy, top termination | Anchor reinforcement in tension when within 0.5·hef and developed above the cone (§17.5.2.1, l_dh or l_d per §25.4); axial-flexure and minimum ratio of the pedestal |
+| Cover, ties (diameter, spacing, legs) | Locate the bars; the area of the top ties is the anchor reinforcement in shear |
+| Top ties that take shear | Anchor reinforcement in shear near the top |
+| Pedestal height | The shear adds V·h to the moment at its base |
+| U hairpins: count, diameter, fy, distance to each leg, length, cover | Anchor reinforcement in tension without a pedestal: legs within 0.5·hef, development above the cone (the bend) and below the cone (the legs) |

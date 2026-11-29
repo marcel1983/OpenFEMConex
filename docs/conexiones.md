@@ -9,7 +9,7 @@ reporte, para que el usuario trabaje igual con cualquiera.
 |---|---|---|---|---|
 | Placa base | `base_plate` | DG1 (camino de la guía) | Sí | Completo |
 | Pernos pasantes en concreto | `through_bolt` | AISC 360, ACI 318 | Sí (placa de extremo, placa posterior o viga opuesta) | Completo |
-| Corte simple con placa (convencional y extendida) | `shear_tab` | AISC 360-22 y Manual 16.ª ed. Partes 7, 9, 10 y 12 (motor de OpenConex) | Sí (`shear_tab_fem`: placa y viga hasta el centro del vano, pernos con la ley de la Parte 7 y la holgura de los agujeros; apoyo rígido) | Interfaz (`gui/shear_tab_panel.py`, `gui/shear_tab_window.py`, `st_scene.py`), analítico, geometría, giro requerido, CalculiX con verificaciones de pernos, soldadura y deformación plástica, reporte y ayuda con F1 por dato (`shear_tab_project.py`); falta la curva momento-giro |
+| Corte simple con placa (convencional y extendida) con ángulo doble empernado (`configuration: double_angle`, bloque `angles`; en el diálogo, tipo `shear_double_angle`) con placa de extremo a corte (`configuration: end_plate`; tipo `shear_end_plate`) y con asientos no rigidizado y rigidizado (`configuration: seated` con bloque `seat`, `stiffened_seat` con bloque `stiffener`, ambos con `top_angle`; tipos `shear_seat` y `shear_stiffened_seat`) y con placas dobladas esviadas (`configuration: bent_plate`, bloque `bent_plate`; tipo `shear_bent_plate`) | `shear_tab` | AISC 360-22 y Manual 16.ª ed. Partes 7, 9, 10 y 12 (motor de OpenConex) | Sí para la placa simple (`shear_tab_fem`: placa y viga hasta el centro del vano, pernos con la ley de la Parte 7 y la holgura de los agujeros; apoyo rígido) y la placa de extremo y el ángulo doble (`shear_face_fem`: contacto con el apoyo y pernos a tracción y corte; en el ángulo doble, pernos del alma a corte doble); los demás tipos, analíticos | Interfaz (`gui/shear_tab_panel.py`, `gui/shear_tab_window.py`, `st_scene.py`), analítico, geometría, giro requerido, CalculiX con verificaciones de pernos, soldadura y deformación plástica, curva momento-giro siempre calculada (giro disponible y rigidez K_s·L/EI), reporte y ayuda con F1 por dato (`shear_tab_project.py`) |
 | Momento con placa de extremo | `moment_end_plate` | AISC 360-22, DG16/DG4 y AISC 358-22 (motor de OpenConex) | Sí (`end_plate_fem`: placa, columna completa con placas de continuidad y placa doble, pernos, rigidizadores) | Interfaz, analítico, CalculiX, curva momento-rotación con clasificación FR/PR, reporte y ayuda |
 | Empalme de viga con cubreplacas | `splice` | No | No | Deshabilitado en el selector |
 
@@ -64,5 +64,9 @@ del widget con el foco hasta encontrarlas y `gui.help.find_section` traduce el
 título al idioma activo por su posición: los temas de cada idioma tienen las mismas
 secciones en el mismo orden (lo comprueba `tests/test_shear_tab_gui.py`). En los
 formularios de `TBForm` esto se declara con `HELP_TOPIC`, `SECTIONS` (por página) y
-el atributo `help` del campo; en la placa base, con `BASE_PLATE_HELP` de
-`gui/main.py`. Un tipo nuevo debe declarar los suyos.
+el atributo `help` del campo (todos los campos lo tienen); en la placa base, con
+`FIELD_HELP` de `gui/panels.py` (por página o bloque, o `página/clave` para un campo
+con su propia sección, que puede estar en otro tema). Cada tema de conexión tiene
+una sección de datos con una subsección por página que explica cada dato y dónde lo
+usa el programa. `tests/test_shear_tab_gui.py` comprueba que la sección de cada
+campo existe en su tema. Un tipo nuevo debe declarar los suyos.

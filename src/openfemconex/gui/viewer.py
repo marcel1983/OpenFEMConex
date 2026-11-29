@@ -186,7 +186,8 @@ class Viewer(QWidget):
         """Single-plate shear connection: support, beam, plate and bolts."""
         from openfemconex import st_scene
 
-        if not self._begin(tr("Corte simple: {n} pernos", n=len(st.bolt_points()))):
+        n = len(st.bolt_points()) + len(st.support_bolt_points())
+        if not self._begin(tr("Corte simple: {n} pernos", n=n)):
             return
         camera = None if reset else self.plotter.camera_position
         st_scene.draw(self.plotter, st)

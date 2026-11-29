@@ -129,6 +129,33 @@ SECTIONS: dict[str, list[Field]] = {
 }
 
 
+FIELD_HELP: dict[str, tuple[str, str]] = {
+    "Ficha": ("01", "Datos y unidades"),
+    "Columna": ("02", "Columnas, perfiles armados y materiales"),
+    "Placa": ("03", "Placa"),
+    "Anclajes": ("03", "Anclajes"),
+    "Anclajes/rows_weak_axis": ("02", "Datos que agrega OpenFEMConex"),
+    "Anclajes/washer_thickness": ("05", "Anclajes"),
+    "Concreto": ("03", "Concreto"),
+    "Concreto/friction_mu": ("05", "Contacto placa-concreto"),
+    "Soldadura": ("03", "Soldadura"),
+    "Rigidizadores": ("03", "Rigidizadores"),
+    "Llave de cortante": ("03", "Llave de cortante"),
+    "Refuerzo del pedestal": ("03", "Refuerzo del pedestal"),
+    "Horquillas en U": ("03", "Refuerzo del pedestal"),
+}
+"""Help (topic file prefix, Spanish heading) that F1 opens for the base plate fields:
+by page or block title, or ``title/key`` for a field with its own section."""
+
+
+def set_field_help(widget: QWidget, title: str, key: str) -> None:
+    """Help properties (F1) of the widget of field ``key`` on page ``title``."""
+    topic, section = FIELD_HELP.get(f"{title}/{key}") or FIELD_HELP.get(title, ("", ""))
+    if topic:
+        widget.setProperty("help_topic", topic)
+        widget.setProperty("help_section", section)
+
+
 class FormPanel(QWidget):
     """A form bound to fields of the project; edits go to the state when committed."""
 
@@ -148,6 +175,7 @@ class FormPanel(QWidget):
         for field in fields:
             widget = self._make(field)
             widget.setToolTip(tr(field.tip))
+            set_field_help(widget, title, field.key)
             self.widgets[field.key] = widget
             form.addRow(tr(field.label), widget)
         state.loaded.connect(self.refresh)
@@ -465,8 +493,10 @@ class BlockForm(QWidget):
                 w = QLineEdit()
                 w.editingFinished.connect(self._commit)
             w.setToolTip(tr(f.tip))
+            set_field_help(w, title, f.key)
             self.widgets[f.key] = w
             form.addRow(tr(f.label), w)
+        set_field_help(self.enabled, title, "")
         state.loaded.connect(self.refresh)
         state.changed.connect(self._update_choices)
         self.refresh()

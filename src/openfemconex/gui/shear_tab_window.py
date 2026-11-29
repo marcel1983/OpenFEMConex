@@ -47,8 +47,10 @@ ST_FIELDS = ("von Mises", "Deformación plástica", "Desplazamiento", "Modelo")
 """Results of the CalculiX model shown in the 3D view."""
 
 GEOMETRY_PAGES = (("Configuración y perfiles", "column"), ("Placa", "plate"),
-                  ("Pernos", "anchor"), ("Extremo de la viga", "column"),
-                  ("Destaje", "plate"), ("Giro", "view"))
+                  ("Ángulos", "plate"), ("Placas dobladas", "plate"), ("Asiento", "plate"),
+                  ("Asiento rigidizado", "plate"),
+                  ("Ángulo superior", "plate"), ("Pernos", "anchor"),
+                  ("Extremo de la viga", "column"), ("Destaje", "plate"), ("Giro", "view"))
 
 
 class ShearTabWindow:
@@ -112,6 +114,9 @@ class ShearTabWindow:
             self.st_field_box.addItem(tr(name), name)
         self.st_field_box.activated.connect(lambda _: self.show_st_fem())
         g.add_widget("Resultado", self.st_field_box)
+        g.add_button("Curva M-θ", icon("view"), self.show_st_curve,
+                     "Curva momento-giro de la conexión: giro disponible contra el requerido "
+                     "y rigidez (simple, PR o FR)")
         buttons.results.add_button("Giro requerido", icon("view"), self.show_st_rotation,
                                    "Giro que la conexión debe permitir: objetivo, giro de la "
                                    "viga y deriva")
@@ -148,7 +153,11 @@ class ShearTabWindow:
                                       else self.viewer)
         if name in ("Geometría", "Proyecto"):
             if self.properties.currentWidget() not in self.st.pages.values():
-                self.properties.setCurrentWidget(self.st.pages["Placa"])
+                first = {"double_angle": "Ángulos", "seated": "Asiento",
+                         "stiffened_seat": "Asiento rigidizado",
+                         "bent_plate": "Placas dobladas"}
+                page = first.get(self.st.data.get("configuration") or "", "Placa")
+                self.properties.setCurrentWidget(self.st.pages[page])
         elif name == "Análisis":
             self.properties.setCurrentWidget(self.analysis_panel)
             self.bottom.setCurrentWidget(self.log)
@@ -239,11 +248,18 @@ class ShearTabWindow:
         self._solve_st_fem()
 
     def _solve_st_fem(self) -> None:
-        from openfemconex import shear_tab_fem as sf
+        """CalculiX for the combinations ticked in Cargas and, always, the
+        moment-rotation curve."""
         from openfemconex.checks import EDITIONS
-        from openfemconex.gui.through_bolt_panel import FemWorker
+        from openfemconex.gui.shear_tab_panel import ShearTabFemWorker
         from openfemconex.model import MeshSettings
 
+        conf = self.st.data.get("configuration")
+        if conf in stp.NO_FEM:
+            self.log.appendPlainText(tr(
+                "{c}: verificaciones analíticas listas; su modelo CalculiX llega en una fase "
+                "posterior.", c=tr(stp.CONFIGURATIONS[conf])))
+            return
         try:
             find_ccx(self.state.settings.ccx)
         except CcxError as exc:
@@ -252,15 +268,19 @@ class ShearTabWindow:
                 "{error}", error=exc))
             return
         chosen = set(self.st.combinations.selected())
-        combos = [c for c in self.st.combination_list() if c.name in chosen and (c.V or c.P)]
-        if not combos:
+        every = self.st.combination_list()
+        combos = [c for c in every if c.name in chosen and (c.V or c.P)]
+        if not any(c.V for c in every) or self.st.rotation is None:
             return
         st = self.state.settings
         mesh = MeshSettings(size_fine=st.size, plate_layers=st.layers, fast=st.fast)
-        worker = FemWorker(self.st.connection(), combos, self.st.fem_dir(),
-                           EDITIONS["current"], ccx=st.ccx, fast=st.fast, threads=st.threads,
-                           settings=mesh, strain_limit=st.strain_limit,
-                           solver=sf.solve_combination)
+        worker = ShearTabFemWorker(self.st.connection(), combos, self.st.fem_dir(),
+                                   EDITIONS["current"], all_combos=every,
+                                   required=self.st.rotation.required, ccx=st.ccx,
+                                   fast=st.fast, threads=st.threads, settings=mesh,
+                                   strain_limit=st.strain_limit)
+        worker.curve_done.connect(self._st_curve_done)
+        worker.curve_failed.connect(self._st_curve_failed)
         worker.stage.connect(self._tb_stage)
         worker.started_combo.connect(self._tb_combo_started)
         worker.combo_done.connect(self._st_combo_done)
@@ -277,7 +297,8 @@ class ShearTabWindow:
                                     "Salida: {out}", n=len(combos), t=st.threads,
                                     out=self.st.fem_dir(),
                                     mesh=tr("malla rápida") if st.fast else tr("malla normal")))
-        self.solve_progress.start(len(combos), 0, 0, st.threads)
+        self.log.appendPlainText(tr("Después, la curva momento-giro (un modelo más)."))
+        self.solve_progress.start(len(combos) + 1, 0, 0, st.threads)
         self.progress.setValue(0)
         self.progress.show()
         self._progress_timer.start()
@@ -304,6 +325,46 @@ class ShearTabWindow:
         self.log.appendPlainText(summary)
         self.solve_progress.combo_finished(summary)
 
+    def _st_curve_done(self, curve) -> None:
+        self.st.set_curve(curve)
+        name = {"FR": tr("totalmente restringida (FR)"),
+                "PR": tr("parcialmente restringida (PR)"),
+                "simple": tr("simple")}[curve.classification]
+        text = tr("Curva momento-giro: giro disponible {t} rad ({limit}), requerido {r} rad; "
+                  "K_s·L/EI = {k}: {name}.", t=f"{curve.theta_available:.4f}",
+                  limit=tr(curve.limit), r=f"{curve.required:.4f}",
+                  k=f"{curve.stiffness_ratio:.2f}", name=name)
+        self.log.appendPlainText(text)
+        self.solve_progress.combo_finished(text)
+
+    def _st_curve_failed(self, msg: str) -> None:
+        text = tr("Curva momento-giro: no se pudo resolver: {error}", error=msg)
+        self.log.appendPlainText(text)
+        self.solve_progress.combo_finished(text)
+
+    def show_st_curve(self) -> None:
+        """The moment-rotation curve in a window."""
+        from PySide6.QtGui import QPixmap
+        from PySide6.QtWidgets import QDialog, QLabel, QVBoxLayout
+
+        from openfemconex.shear_tab_fem import curve_figure
+
+        curve = self.st.curve
+        if curve is None:
+            QMessageBox.information(self, tr("Curva momento-giro"), tr(
+                "La curva se calcula con CalculiX: use Análisis › Resolver."))
+            return
+        path = curve_figure(curve, self.st.fem_dir() / "curva_momento_giro.png",
+                            self.state.units)
+        dialog = QDialog(self)
+        dialog.setWindowTitle(tr("Curva momento-giro"))
+        layout = QVBoxLayout(dialog)
+        picture = QLabel()
+        picture.setPixmap(QPixmap(str(path)))
+        layout.addWidget(picture)
+        dialog.show()
+        self._curve_dialog = dialog
+
     def stop_st(self) -> None:
         if getattr(self, "st_worker", None) is not None:
             self.st_worker.cancel.set()
@@ -329,9 +390,15 @@ class ShearTabWindow:
                 QMessageBox.warning(self, tr("Giro requerido"), tr(
                     "No se pudo calcular: {error}", error=self.st.error))
                 return
-        QMessageBox.information(self, tr("Giro requerido"), self._rotation_text() + "\n\n" + tr(
-            "El modelo CalculiX da el giro de cada combinación resuelta (árbol del proyecto "
-            "y reporte); la curva momento-giro llega en la siguiente fase."))
+        text = self._rotation_text()
+        curve = self.st.curve
+        if curve is not None:
+            text += "\n\n" + tr("Giro disponible {t} rad ({limit}).",
+                                 t=f"{curve.theta_available:.4f}", limit=tr(curve.limit))
+        else:
+            text += "\n\n" + tr("El giro disponible sale de la curva momento-giro, que se "
+                                 "calcula con CalculiX: use Análisis › Resolver.")
+        QMessageBox.information(self, tr("Giro requerido"), text)
 
     # ------------------------------------------------------------------ report
     def _st_report_ready(self) -> bool:
@@ -365,17 +432,24 @@ class ShearTabWindow:
 
         from openfemconex import st_scene
 
+        figures: dict = {}
+        if self.st.curve is not None:  # a matplotlib picture: no OpenGL needed
+            from openfemconex.shear_tab_fem import curve_figure
+
+            curve_figure(self.st.curve, folder / "curva_momento_giro.png", self.state.units)
+            figures["curva"] = "curva_momento_giro.png"
         sides = [s for _, s in self.st.fem_sides()]
         if not sides:
-            return {}
+            return figures
         if self.viewer.plotter is None:
             self.log.appendPlainText(tr("Reporte sin gráficos: el visor 3D (OpenGL) no está "
                                         "disponible."))
-            return {}
+            return figures
         self.status_label.setText(tr("Generando los gráficos del reporte…"))
         QApplication.processEvents()
         errors: list[str] = []
-        figures = st_scene.render_figures(folder, sides, self.st.connection(), errors=errors)
+        figures.update(st_scene.render_figures(folder, sides, self.st.connection(),
+                                               errors=errors))
         for error in errors:
             self.log.appendPlainText(tr("No se pudieron generar los gráficos del reporte: "
                                         "{error}", error=error))
