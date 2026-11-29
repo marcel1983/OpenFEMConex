@@ -76,9 +76,9 @@ OpenFEMConex agrega: el largo l ≥ T/2 de la viga (estabilidad en el montaje), 
 espesor t ≤ 5/8 in (los ángulos deben doblarse para dar el giro del extremo), que
 las dos líneas del apoyo quepan en el ala de la columna, que los ángulos queden en
 el alma recta de la viga, y la disposición de pernos en las dos alas (§J3.3, §J3.4).
-El giro requerido se calcula como en la placa simple. El modelo CalculiX y la curva
-momento-giro del ángulo doble llegarán en una fase posterior: por ahora
-**Resolver** hace solo el cálculo analítico.
+El giro requerido se calcula como en la placa simple. **Resolver** agrega el modelo
+CalculiX del ángulo doble y su curva momento-giro (ver **Modelo CalculiX › Ángulo
+doble**).
 
 ## Placa de extremo a corte
 
@@ -504,11 +504,36 @@ La placa de extremo cambia el modelo donde la conexión toca el apoyo:
 
 Con las fuerzas del modelo el programa revisa la deformación del perno más exigido
 (Δ<sub>max</sub> = 0.34 in), el **perno más traccionado** con su corte (tracción y
-corte combinados, §J3.9: F'<sub>nt</sub> = 1.3F<sub>nt</sub> −
+corte combinados, §J3.8: F'<sub>nt</sub> = 1.3F<sub>nt</sub> −
 F<sub>nt</sub>/(φF<sub>nv</sub>) f<sub>v</sub> ≤ F<sub>nt</sub>) y la deformación
 plástica de la placa y de la viga. En la curva momento-giro se agrega un evento: el
 **giro al romper un perno por tracción**, cuando su tracción llega a
 F<sub>nt</sub>A<sub>b</sub>.
+
+### Ángulo doble
+
+El ángulo doble junta las dos ideas: el ala de cada ángulo sobre el alma de la viga
+se une a ella como la placa simple, y el ala sobre el apoyo como la placa de
+extremo.
+
+- **Ángulos** en hexaedros elastoplásticos, cada uno con sus dos alas (el talón
+  contra la cara del apoyo). Las alas sobre el apoyo apoyan por contacto sin
+  fricción.
+- **Pernos del alma**: un cubo de material de perno entre el agujero del alma y los
+  agujeros de los dos ángulos, a **corte doble**: R<sub>ult</sub> = el menor entre
+  2F<sub>nv</sub>A<sub>b</sub>, el aplastamiento en los dos ángulos
+  (2 × 2.4 d t F<sub>u</sub>) y en el alma (2.4 d t<sub>w</sub> F<sub>u</sub>),
+  con la holgura horizontal de los agujeros estándar.
+- **Pernos al apoyo**: como en la placa de extremo, a corte simple (R<sub>ult</sub>
+  = el menor entre F<sub>nv</sub>A<sub>b</sub> y el aplastamiento en el ángulo y en
+  el apoyo) y a tracción con su rigidez axial.
+
+El programa revisa la deformación del perno más exigido del alma y la del perno más
+exigido al apoyo (Δ<sub>max</sub> = 0.34 in) y la deformación plástica de los
+ángulos y de la viga. La **tracción de los pernos al apoyo es informativa**: con el
+apoyo rígido y los pernos como resortes rígidos el modelo exagera el efecto palanca
+de las alas delgadas, y el Manual diseña esos pernos solo a corte; por eso tampoco
+corta la curva momento-giro.
 
 ## Curva momento-giro
 

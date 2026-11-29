@@ -22,8 +22,13 @@ def end_plate():
     return data, stp.build(data, US)
 
 
-def test_end_plate_has_a_calculix_model():
-    assert "end_plate" not in stp.NO_FEM
+def double_angle():
+    data = stp.new_connection(configuration="double_angle")
+    return data, stp.build(data, US)
+
+
+def test_end_plate_and_double_angle_have_a_calculix_model():
+    assert "end_plate" not in stp.NO_FEM and "double_angle" not in stp.NO_FEM
 
 
 def test_mesh_of_the_end_plate():
@@ -111,3 +116,75 @@ def test_solve_the_end_plate(tmp_path):
     ids = {c.id for c in sides[0].checks}
     assert {"shear_tab.fem_bolt", "shear_tab.fem_bolt_tension"} <= ids
     assert sides[0].vtu.exists()
+
+
+# -- double angle ---------------------------------------------------------------------
+def test_mesh_of_the_double_angle():
+    _, st = double_angle()  # II.A-1A: 2L5x3-1/2x5/16, short leg on the support, 8 rows
+    m = sf.build_model(st, fast=True)
+    assert isinstance(m, ff.FaceModel)
+    t = st.plate.thickness
+    # both support legs rest on the support face
+    assert np.allclose(m.nodes[m.face_nodes - 1, 0], 0.0)
+    assert m.face_areas.sum() == pytest.approx(2 * st.legs[1] * st.plate.length, rel=1e-6)
+    assert set(np.sign(m.nodes[m.face_nodes - 1, 1])) == {-1.0, 1.0}
+    # 16 bolts to the support, 8 through the web: their holes in both angles
+    assert len(m.bolt_yz) == 16 and len(m.bolt_xz) == 8
+    assert all(len(h) == 27 for h in m.plate_holes + m.web_holes)
+    assert all(len(h) == 54 for h in m.leg_holes)
+    for holes in m.leg_holes:
+        y = m.nodes[holes - 1, 1]
+        assert (y > 0).any() and (y < 0).any()
+        assert np.all(np.abs(y) - st.beam.tw / 2 <= t + 1e-3)
+    # angles and beam are bolted, not welded
+    assert not set(m.plate.ravel()) & set(m.beam.ravel())
+    assert len(m.nodes) == (m.mesh_nodes + len(m.face_nodes) + ff.BOLT_NODES * 16
+                            + ff.WEB_NODES * 8)
+    # 3/4 in A325-N: single shear 23.9 kips to the support, double shear 47.7 kips in
+    # the web (bearing on two 5/16 in angles 2 × 2.4 × 0.75 × 0.3125 × 65 = 73 kips)
+    assert m.r_ult / KIP == pytest.approx(0.4418 * 54, rel=0.02)
+    assert m.web_r_ult / KIP == pytest.approx(2 * 0.4418 * 54, rel=0.02)
+    assert m.gap == pytest.approx(1 / 16 * INCH)  # standard holes: 1/32 in each
+    assert m.flange_gap == pytest.approx(st.setback, abs=1e-3)
+
+
+def test_double_angle_deck(tmp_path):
+    _, st = double_angle()
+    m = sf.build_model(st, fast=True)
+    text = sf.write_inp(tmp_path / "a.inp", m, sf.FemLoads("LRFD", 226 * KIP)).read_text()
+    for card in ("*SOLID SECTION, ELSET=WEBBOLTS, MATERIAL=WEBLAW", "*GAP, ELSET=GAPPOS",
+                 "*SPRING, ELSET=CLAMP", "*SPRING, ELSET=TENSION", "*GAP, ELSET=CONTACT1"):
+        assert card in text
+    # support bolts: hole and cube; web bolts: angles, web and the cube past the gap
+    assert text.count("*RIGID BODY") == 2 * 16 + 3 * 8 + 1
+    ids = m.web_bolt_ids(0)
+    assert f"*RIGID BODY, NSET=WA1, REF NODE={ids[0]}, ROT NODE={ids[1]}" in text
+
+
+def test_tension_is_informative_for_the_double_angle():
+    _, st = double_angle()
+    m = sf.build_model(st, fast=True)
+    n = len(m.bolt_yz) + len(m.bolt_xz)
+    res = ff.FaceResult(True, 1.0, [60e3] * n, [3.0] * n, 1000e3, 0.0, 90e6, 0.0, 0.0,
+                        0.005, 0.01, 0.0, bolt_tensions=[200e3] + [0.0] * 15)
+    checks = {c.id: c for c in sf.fem_checks(st, res, m, combo="LRFD")}
+    assert {"shear_tab.fem_bolt", "shear_tab.fem_bolt_support"} <= set(checks)
+    tension = checks["shear_tab.fem_bolt_tension"]
+    assert tension.demand > tension.capacity and tension.status.value == "n/a"
+    assert all(c.status.value != "ng" for c in checks.values())
+
+
+@pytest.mark.ccx
+@pytest.mark.skipif(shutil.which("ccx") is None, reason="CalculiX no está instalado")
+def test_solve_the_double_angle(tmp_path):
+    data, st = double_angle()
+    combo = max(stp.combinations(data, US), key=lambda c: c.V)
+    sides = sf.solve_combination(st, combo, tmp_path, fast=True)
+    r = sides[0].results
+    assert r.converged and r.V == pytest.approx(combo.V, rel=1e-3)
+    ns = len(st.support_bolt_points())
+    # the support bolts share the reaction (single shear), the web bolts too (double)
+    assert sum(r.bolt_forces[:ns]) == pytest.approx(r.V, rel=0.15)
+    assert sum(r.bolt_forces[ns:]) == pytest.approx(r.V, rel=0.15)
+    assert max(r.bolt_deformations) < 0.5 * sf.DELTA_MAX
+    assert all(c.status.value != "ng" for c in sides[0].checks)
