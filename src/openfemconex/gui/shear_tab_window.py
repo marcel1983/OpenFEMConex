@@ -47,8 +47,10 @@ ST_FIELDS = ("von Mises", "Deformación plástica", "Desplazamiento", "Modelo")
 """Results of the CalculiX model shown in the 3D view."""
 
 GEOMETRY_PAGES = (("Configuración y perfiles", "column"), ("Placa", "plate"),
-                  ("Pernos", "anchor"), ("Extremo de la viga", "column"),
-                  ("Destaje", "plate"), ("Giro", "view"))
+                  ("Ángulos", "plate"), ("Placas dobladas", "plate"), ("Asiento", "plate"),
+                  ("Asiento rigidizado", "plate"),
+                  ("Ángulo superior", "plate"), ("Pernos", "anchor"),
+                  ("Extremo de la viga", "column"), ("Destaje", "plate"), ("Giro", "view"))
 
 
 class ShearTabWindow:
@@ -151,7 +153,11 @@ class ShearTabWindow:
                                       else self.viewer)
         if name in ("Geometría", "Proyecto"):
             if self.properties.currentWidget() not in self.st.pages.values():
-                self.properties.setCurrentWidget(self.st.pages["Placa"])
+                first = {"double_angle": "Ángulos", "seated": "Asiento",
+                         "stiffened_seat": "Asiento rigidizado",
+                         "bent_plate": "Placas dobladas"}
+                page = first.get(self.st.data.get("configuration") or "", "Placa")
+                self.properties.setCurrentWidget(self.st.pages[page])
         elif name == "Análisis":
             self.properties.setCurrentWidget(self.analysis_panel)
             self.bottom.setCurrentWidget(self.log)
@@ -248,6 +254,12 @@ class ShearTabWindow:
         from openfemconex.gui.shear_tab_panel import ShearTabFemWorker
         from openfemconex.model import MeshSettings
 
+        conf = self.st.data.get("configuration")
+        if conf in stp.NO_FEM:
+            self.log.appendPlainText(tr(
+                "{c}: verificaciones analíticas listas; su modelo CalculiX llega en una fase "
+                "posterior.", c=tr(stp.CONFIGURATIONS[conf])))
+            return
         try:
             find_ccx(self.state.settings.ccx)
         except CcxError as exc:

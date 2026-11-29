@@ -36,7 +36,7 @@ from openfemconex.shear_tab_fem import CURVE
 
 __all__ = ["PAGES", "STField", "ShearTabEditor"]
 
-THICKNESS = {"thickness", "weld"}
+THICKNESS = {"thickness", "weld", "seat_plate_thickness", "seat_plate_weld"}
 
 
 @dataclass(frozen=True)
@@ -51,6 +51,13 @@ class STField(TBField):
 
 
 PL = ("plate",)
+AN = ("angles",)
+SE = ("seat",)
+SF = ("stiffener",)
+TA = ("top_angle",)
+BP = ("bent_plate",)
+H_SEAT, H_STIFF = "Asiento no rigidizado", "Asiento rigidizado"
+H_BENT = "Placa doblada esviada"
 BO = ("bolts",)
 BE = ("beam_end",)
 CO = ("beam_end", "cope")
@@ -81,6 +88,8 @@ PAGES: dict[str, list[TBField]] = {
           tip="La placa o el alma de la viga deben cumplir el espesor máximo de la tabla "
               "10-9 (convencional) o t_max (extendida)"),
         F(PL + ("length",), "Largo de la placa", help=H_PLATE),
+        F(PL + ("width",), "Ancho de la placa bp", help="Placa de extremo a corte",
+          tip="Solo placa de extremo: l_eh = (bp − g)/2 a cada borde lateral"),
         F(PL + ("grade",), "Acero", "steel", help=H_PLATE),
         F(PL + ("a",), "a (cara del apoyo a la primera línea de pernos)", help=H_PLATE,
           tip="Convencional: a ≤ 3½ in"),
@@ -89,28 +98,109 @@ PAGES: dict[str, list[TBField]] = {
           tip="Convencional: al menos 2d"),
         F(PL + ("lines",), "Líneas de pernos", "choice", ((1, "Una"), (2, "Dos")),
           help=H_PLATE, tip="Solo placa extendida"),
-        F(PL + ("gage",), "Gramil entre líneas", help=H_PLATE, tip="Con dos líneas"),
+        F(PL + ("gage",), "Gramil entre líneas", help=H_PLATE,
+          tip="Placa extendida con dos líneas; placa de extremo: 3½ a 5½ in"),
         F(PL + ("weld",), "Filete a ambos lados de la placa", help=H_PLATE,
           tip="Al menos 5tp/8 para que la placa fluya antes que la soldadura"),
         F(("electrode",), "Electrodo", "choice", tuple((k, k) for k in ELECTRODES),
           help=H_PLATE),
+    ],
+    "Ángulos": [
+        F(AN + ("size",), "Ángulo", "angle", help="Ángulo doble",
+          tip="Perfil L del catálogo AISC; los dos ángulos son iguales"),
+        F(AN + ("grade",), "Acero", "steel", help="Ángulo doble"),
+        F(AN + ("osl",), "Ala en el apoyo", "choice",
+          (("short", "Ala corta"), ("long", "Ala larga")), help="Ángulo doble",
+          tip="La otra ala va empernada al alma de la viga"),
+        F(AN + ("length",), "Largo l de los ángulos", help="Ángulo doble",
+          tip="Al menos T/2 de la viga"),
+        F(AN + ("lev",), "lev (perno extremo al borde superior e inferior)",
+          help="Ángulo doble"),
+        F(AN + ("leh_beam",), "leh en el ala de la viga (perno al borde del ala)",
+          help="Ángulo doble"),
+        F(AN + ("leh_support",), "leh en el ala del apoyo (perno al borde del ala)",
+          help="Ángulo doble"),
+    ],
+    "Asiento": [
+        F(SE + ("size",), "Ángulo de asiento", "angle", help=H_SEAT,
+          tip="Perfil L del catálogo AISC; la viga apoya en su ala horizontal"),
+        F(SE + ("grade",), "Acero", "steel", help=H_SEAT),
+        F(SE + ("osl",), "Ala horizontal (de apoyo de la viga)", "choice",
+          (("short", "Ala corta"), ("long", "Ala larga")), help=H_SEAT,
+          tip="La otra ala va contra el apoyo"),
+        F(SE + ("length",), "Largo del ángulo", help=H_SEAT,
+          tip="A lo ancho del ala inferior de la viga"),
+        F(SE + ("gage",), "Gramil de los pernos del ala vertical", help=H_SEAT,
+          tip="Dos pernos por fila, centrados en el ángulo"),
+        F(SE + ("weld",), "Filete al apoyo (vacío: apernado)", help=H_SEAT,
+          tip="Soldado en cada extremo del ala vertical en vez de pernos"),
+    ],
+    "Asiento rigidizado": [
+        F(SF + ("width",), "Ancho W del rigidizador", help=H_STIFF,
+          tip="Desde la cara del apoyo; da el largo de apoyo de la viga"),
+        F(SF + ("length",), "Largo l del rigidizador", help=H_STIFF,
+          tip="Vertical; da el largo de la soldadura al apoyo"),
+        F(SF + ("thickness",), "Espesor del rigidizador", help=H_STIFF),
+        F(SF + ("grade",), "Acero", "steel", help=H_STIFF),
+        F(SF + ("weld",), "Filete del rigidizador al apoyo", help=H_STIFF,
+          tip="A ambos lados del rigidizador"),
+        F(SF + ("two_sided",), "Asientos a ambos lados del alma del apoyo", "bool",
+          help=H_STIFF, tip="Exige más espesor del alma (Manual ec. 9-7)"),
+        F(SF + ("seat_plate_thickness",), "Espesor de la placa de asiento", help=H_STIFF,
+          tip="Detalle estándar: 3/8 in"),
+        F(SF + ("seat_plate_width",), "Ancho de la placa de asiento", help=H_STIFF,
+          tip="Vacío: W + 1 in"),
+        F(SF + ("seat_plate_weld",), "Filete de la placa de asiento", help=H_STIFF,
+          tip="Detalle estándar: 5/16 in"),
+    ],
+    "Placas dobladas": [
+        F(BP + ("skew",), "Esviaje", "name", help=H_BENT,
+          tip="Pendiente (6:12) o ángulo (26.6deg) entre la viga y la normal al apoyo"),
+        F(BP + ("thickness",), "Espesor de las placas", help=H_BENT),
+        F(BP + ("grade",), "Acero", "steel", help=H_BENT),
+        F(BP + ("length",), "Largo de las placas", help=H_BENT),
+        F(BP + ("lev",), "lev (perno extremo al borde superior e inferior)", help=H_BENT),
+        F(BP + ("leh",), "leh (fila de pernos al borde de la placa en el apoyo)",
+          help=H_BENT),
+        F(BP + ("row_distance",), "Distancia g entre las filas A y B", help=H_BENT),
+        F(BP + ("load_offset",), "Línea de carga a la fila B (e_B)", help=H_BENT,
+          tip="La placa A toma R·e_B/g y la B el resto"),
+        F(BP + ("plate_a_width",), "Ancho de la placa A en el apoyo", help=H_BENT),
+        F(BP + ("plate_a_leg",), "Ala de la placa A en la viga", help=H_BENT),
+        F(BP + ("plate_b_width",), "Ancho de la placa B en el apoyo", help=H_BENT),
+        F(BP + ("plate_b_leg",), "Ala de la placa B en la viga", help=H_BENT),
+        F(BP + ("bend_radius",), "Radio interior de doblado", help=H_BENT),
+        F(BP + ("weld",), "Filete al alma de la viga", help=H_BENT,
+          tip="En C: la línea vertical y los dos retornos"),
+        F(BP + ("weld_return",), "Largo de cada retorno kl", help=H_BENT),
+        F(BP + ("weld_offset",), "Soldadura vertical a la línea de carga", help=H_BENT),
+    ],
+    "Ángulo superior": [
+        F(TA + ("size",), "Ángulo de estabilidad", "angle", help=H_SEAT,
+          tip="Detalle estándar del Manual: L4X4X1/4; no toma la reacción"),
+        F(TA + ("length",), "Largo", help=H_SEAT, tip="Al menos 4 in"),
+        F(TA + ("bolts",), "Pernos por ala", "int", help=H_SEAT, maximum=4,
+          tip="Asiento apernado: al menos 2"),
+        F(TA + ("weld",), "Filete (asiento soldado)", help=H_SEAT,
+          tip="Vacío: 3/16 in"),
     ],
     "Pernos": [
         F(BO + ("diameter",), "Diámetro", help=H_BOLTS),
         F(BO + ("grade",), "Grado", "bolt", help=H_BOLTS),
         F(BO + ("threads",), "Rosca", "choice",
           (("N", "Incluida en el plano de corte (N)"), ("X", "Excluida (X)")), help=H_BOLTS),
-        F(BO + ("hole",), "Agujero en la placa", "choice",
+        F(BO + ("hole",), "Agujero en la placa o los ángulos", "choice",
           (("STD", "Estándar (STD)"), ("SSL", "Ranura corta horizontal (SSL)")),
           help="Regla de la tabla 10-9",
           tip="Los dos tipos que admite el Manual para la placa simple; la ranura da "
               "giro y tolerancia, y cambia la excentricidad y el espesor máximo"),
         F(BO + ("rows",), "Número de pernos por línea", "int", help=H_BOLTS,
-          tip="Convencional: 2 a 12", maximum=24),
+          tip="Convencional: 2 a 12; asiento: filas de dos pernos (1 o 2)",
+          maximum=24),
         F(BO + ("spacing",), "Separación s", help=H_BOLTS,
           tip="Convencional: 3 in; mínimo 2⅔d"),
         F(BO + ("top",), "Primer perno desde el tope de la viga", help=H_BOLTS,
-          tip="Ubica la placa en el alto de la viga"),
+          tip="Ubica la placa en el alto de la viga; asiento: desde el tope del asiento"),
         F(("deformation_considered",), "Deformación en el agujero considerada", "bool",
           help="Estados límite y cómo se calculan",
           tip="Aplastamiento 2.4dtFu (marcado) o 3.0dtFu (§J3.11)"),
@@ -150,6 +240,8 @@ class STForm(TBForm):
     NOTES = NOTES
     HELP_TOPIC = "08"
     SECTIONS = {"Identificación": "Reporte", "Configuración y perfiles": H_SHAPES,
+                "Asiento": H_SEAT, "Asiento rigidizado": H_STIFF, "Ángulo superior": H_SEAT,
+                "Placas dobladas": H_BENT,
                 "Placa": H_PLATE, "Pernos": H_BOLTS, "Extremo de la viga": H_END,
                 "Destaje": H_END, "Giro": H_ROT}
 
@@ -177,9 +269,29 @@ class STForm(TBForm):
 
     def _enable(self, data: dict[str, Any]) -> None:
         extended = data.get("configuration") == "extended"
+        conf = data.get("configuration")
+        angles = conf == "double_angle"
+        ep = conf == "end_plate"
+        seated, stiffened = conf == "seated", conf == "stiffened_seat"
+        bent = conf == "bent_plate"
+        welded = seated and bool(str(_get(data, SE + ("weld",)) or "").strip())
+        bolts = not stiffened and not welded
         two = extended and int(_get(data, PL + ("lines",)) or 1) == 2
+        plate = conf in (None, "", "conventional", "extended")
         rules = {
-            PL + ("lines",): extended, PL + ("gage",): two,
+            **{f.path: not (angles or seated or stiffened or bent) for f in PAGES["Placa"]},
+            **{f.path: bent for f in PAGES["Placas dobladas"]},
+            ("electrode",): not angles,
+            **{f.path: angles for f in PAGES["Ángulos"]},
+            **{f.path: seated for f in PAGES["Asiento"]},
+            SE + ("gage",): seated and not welded,
+            **{f.path: stiffened for f in PAGES["Asiento rigidizado"]},
+            **{f.path: seated or stiffened for f in PAGES["Ángulo superior"]},
+            TA + ("bolts",): seated and not welded, TA + ("weld",): stiffened or welded,
+            **{f.path: bolts for f in PAGES["Pernos"]},
+            PL + ("lines",): extended, PL + ("gage",): two or ep, PL + ("width",): ep,
+            PL + ("a",): plate, PL + ("leh",): plate,
+            BE + ("setback",): not ep,
             BE + ("top_offset",): data.get("support_kind") == "girder",
             RO + ("drift",): bool(_get(data, RO + ("drift_check",))),
         }
@@ -241,6 +353,11 @@ class ShearTabEditor(ThroughBoltEditor):
     @staticmethod
     def load(data: dict[str, Any]) -> dict[str, Any]:
         return data
+
+    def update(self, path: tuple[str, ...], value: Any) -> None:
+        if path == ("configuration",):  # the blocks the new configuration needs
+            stp.fill_configuration(self.data, value)
+        super().update(path, value)
 
     def connection(self) -> stp.ShearTab:
         return stp.build(self.data, self.state.units)

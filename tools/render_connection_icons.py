@@ -69,6 +69,70 @@ def shear_tab(p):
         rod(p, (290, 0, z), (0, 1, 0), 50, 10)
 
 
+def shear_double_angle(p):
+    column_w(p, -700, 700, "z", d=320, bf=300)
+    for y in (-1, 1):  # the two angles: one leg on the beam web, one on the flange
+        y0, y1 = sorted((y * 5, y * 13))
+        box(p, (160, 260, y0, y1, -150, 150), PLATE)
+        y0, y1 = sorted((y * 5, y * 70))
+        box(p, (160, 168, y0, y1, -150, 150), PLATE)
+    column_w(p, 180, 1100, "x", d=450, bf=190, tf=14, tw=9)
+    for z in (-100, 0, 100):
+        rod(p, (225, 0, z), (0, 1, 0), 60, 10)
+        for y in (-45, 45):
+            rod(p, (160, y, z), (1, 0, 0), 40, 10)
+
+
+def shear_end_plate(p):
+    column_w(p, -700, 700, "z", d=320, bf=300)
+    box(p, (160, 185, -120, 120, -180, 180), PLATE)  # the end plate, welded to the beam
+    column_w(p, 185, 1100, "x", d=450, bf=140, tf=14, tw=9)
+    for z in (-120, 0, 120):
+        for y in (-90, 90):
+            rod(p, (180, y, z), (1, 0, 0), 50, 12)
+
+
+def shear_seat(p):
+    column_w(p, -700, 700, "z", d=320, bf=300)
+    column_w(p, 170, 1100, "x", d=450, bf=190, tf=14, tw=9)
+    box(p, (160, 260, -100, 100, -241, -225), PLATE)  # seat angle under the beam
+    box(p, (160, 176, -100, 100, -400, -241), PLATE)
+    box(p, (160, 260, -50, 50, 225, 237), PLATE)  # stability angle on the top flange
+    box(p, (160, 172, -50, 50, 237, 330), PLATE)
+    for z in (-290, -360):
+        for y in (-60, 60):
+            rod(p, (170, y, z), (1, 0, 0), 40, 10)
+
+
+def shear_stiffened_seat(p):
+    column_w(p, -700, 700, "z", d=320, bf=300)
+    column_w(p, 170, 1100, "x", d=450, bf=190, tf=14, tw=9)
+    box(p, (160, 340, -110, 110, -243, -225), PLATE)  # seat plate
+    box(p, (160, 340, -9, 9, -560, -243), PLATE)  # stiffener
+    box(p, (160, 260, -50, 50, 225, 237), PLATE)
+    box(p, (160, 172, -50, 50, 237, 330), PLATE)
+
+
+def shear_bent_plate(p):
+    import math
+
+    box(p, (-10, 0, -600, 600, -196, 196), STEEL)  # girder along y: web and flanges
+    box(p, (-105, 95, -600, 600, 196, 210), STEEL)
+    box(p, (-105, 95, -600, 600, -210, -196), STEEL)
+    beam = pv.MultiBlock()
+    for bounds in ((30, 900, -95, 95, 186, 200), (30, 900, -95, 95, -200, -186),
+                   (30, 900, -5, 5, -186, 186)):
+        beam.append(pv.Box(bounds=bounds))
+    angle = math.degrees(math.atan2(6, 12))
+    for block in beam:
+        p.add_mesh(block.rotate_z(angle, point=(0, 0, 0)), color=STEEL)
+    box(p, (5, 15, -110, -10, -110, 110), PLATE)  # plate B on the girder web
+    box(p, (5, 15, 10, 120, -110, 110), PLATE)  # plate A
+    for y in (-70, 80):
+        for z in (-70, 0, 70):
+            rod(p, (10, y, z), (1, 0, 0), 40, 10)
+
+
 def moment_end_plate(p):
     column_w(p, -800, 800, "z", d=320, bf=300)
     box(p, (160, 185, -110, 110, -290, 290), PLATE)
@@ -95,12 +159,18 @@ TYPES = {
     "base_plate": base_plate,
     "through_bolt": through_bolt,
     "shear_tab": shear_tab,
+    "shear_double_angle": shear_double_angle,
+    "shear_end_plate": shear_end_plate,
+    "shear_bent_plate": shear_bent_plate,
+    "shear_seat": shear_seat,
+    "shear_stiffened_seat": shear_stiffened_seat,
     "moment_end_plate": moment_end_plate,
     "splice": splice,
 }
 
 
-ZOOM = {"through_bolt": 1.0, "splice": 1.1}
+ZOOM = {"through_bolt": 1.0, "splice": 1.1, "shear_bent_plate": 0.9}
+BELOW = ("shear_seat", "shear_stiffened_seat")
 
 
 def main() -> None:
@@ -110,6 +180,9 @@ def main() -> None:
         p.set_background("white")
         draw(p)
         tb_scene.isometric(p)
+        if name in BELOW:  # the seat is under the beam: look at it from below
+            p.view_vector((0.9, 1.0, -0.3), viewup=(0.0, 0.0, 1.0))
+            p.reset_camera()
         p.camera.zoom(ZOOM.get(name, 1.25))
         p.screenshot(str(OUT / f"{name}.png"), transparent_background=True)
         p.close()

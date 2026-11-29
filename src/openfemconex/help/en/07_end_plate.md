@@ -198,3 +198,70 @@ combination, first the CalculiX model (result tables, the force in each bolt and
 plots) and then the analytic checks with their trace (the moment-rotation curve
 comes before the combinations); the seismic block, and at the end the summary,
 recommendations, installation requirements and scope.
+
+## Data
+
+Each page of **Geometry** and what the program does with each field. **F1** on a
+field opens the section that explains it.
+
+### Beam
+
+| Field | What it is and how it is used |
+|---|---|
+| Shape, steel | W, M, S or HP shape. Its depth d and flange thickness t<sub>f</sub> give the flange force F<sub>fu</sub> = M/(d − t<sub>f</sub>) (see **Load path**) |
+| Clear span between column faces | Locates the plastic hinge of the seismic design and gives the stiffness EI/L that classifies the curve (see **Moment-rotation curve**) |
+| M-θ curve of the connection only | Unchecked, the rotation includes the panel zone; checked, only the connection |
+
+### Column
+
+| Field | What it is and how it is used |
+|---|---|
+| Shape, steel | The beam frames into the flange (strong axis). Flange bending, web and panel zone (see **Column side**) |
+| Column at the joint, top above the plate | Continuous or ending at the joint: it reduces the web strengths and changes the flange yield lines (see **Column at its end**) |
+
+### End plate
+
+| Field | What it is and how it is used |
+|---|---|
+| Layout | Flush or extended, with 1 to 3 rows per flange and stiffeners (see **Layouts**) |
+| Width b<sub>p</sub>, thickness t<sub>p</sub>, steel | Plate yield lines and the thick or thin classification (see **Thick or thin plate**); shear of the extension (§J4.2) |
+| Gage g, p<sub>f,i</sub>, p<sub>b</sub>, p<sub>f,o</sub>, extension | Position of the rows: they enter the yield-line mechanism of the plate and of the column flange, and the spacing and edge distances (§J3.3, §J3.4) |
+| p<sub>s,o</sub>, p<sub>s</sub>, thickness of the stiffener between rows | Flush plates with a stiffener: their stiffened mechanism |
+| Same pattern at both flanges | Reversible moment. Unchecked, the compression flange has only two bolts |
+
+### Bolts
+
+| Field | What it is and how it is used |
+|---|---|
+| Diameter, grade, threads | Bolt tension and shear (§J3.6, §J3.7); threads included in the shear plane (N) or excluded (X) change F<sub>nv</sub> |
+| Snug-tight | The pretension of the prying action is a fraction of that of Table J3.1; in the M-θ curve the bolts carry that force |
+| Pretension T<sub>b</sub> | Empty: that of Table J3.1. It enters the prying action and the M-θ curve |
+
+### Welds
+
+| Field | What it is and how it is used |
+|---|---|
+| Electrode | F<sub>EXX</sub> of the fillets (§J2.4) |
+| Flange fillet | Empty: complete joint penetration (CJP). A fillet is checked with the flange force |
+| Reinforcing fillet of the CJP | With CJP flanges, N = t<sub>f</sub> + 2w in the local yielding and crippling of the column web |
+| Web fillet | In shear, and in tension near the tension bolts |
+
+### Column stiffening
+
+| Field | What it is and how it is used |
+|---|---|
+| Continuity plates: thickness, width, fillet | One pair at each beam flange. They take what the web cannot (§J10.8, Design Guide 13) and switch the flange bending to the stiffened mechanism |
+| Doubler plate: thickness, fillet | Adds thickness to the web in the panel zone (§J10.6) |
+| Beams on both sides | Adds web compression buckling (§J10.5) |
+| Check the panel zone | With the story shear Vc and the axial force Pc of each load case |
+| Panel-zone deformation considered | Uses equations J10-11 and J10-12 (§J10.6) |
+
+### Seismic design data
+
+| Field | What it is and how it is used |
+|---|---|
+| System | Special (SMF) or intermediate (IMF) moment frame: prequalification and slenderness limits (AISC 358 ch. 6, AISC 341) |
+| Factored gravity load, additional gravity shear | Shear at the plastic hinge together with the probable moment |
+| Column axial force, column continues above | Column-beam moment ratio |
+| Thickness of the extension stiffener | 4ES and 8ES plates (BSEEP) |
+| Story shear Vc, heights to the inflection point | SMF panel zone and projection of the column moments to the beam axis |
