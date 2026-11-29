@@ -1157,6 +1157,10 @@ EN.update({
         "Conventional plate: 3 in. bolt spacing (Table 10-9)",
     "FEM: deformación del perno más exigido": "FEM: deformation of the most loaded bolt",
     "FEM: soldadura de la placa al apoyo": "FEM: weld of the plate to the support",
+    "FEM: deformación del perno al apoyo más exigido":
+        "FEM: deformation of the most loaded bolt to the support",
+    "FEM: perno más traccionado (tracción y corte)":
+        "FEM: bolt with the largest tension (tension and shear)",
     "FEM: deformación plástica de la placa": "FEM: plastic strain of the plate",
     "FEM: deformación plástica del alma de la viga": "FEM: plastic strain of the beam web",
     "FEM: carga alcanzada": "FEM: load reached",
@@ -1185,6 +1189,8 @@ EN.update({
         "The available rotation comes from the moment-rotation curve, computed with "
         "CalculiX: use Analysis › Solve.",
     "rotura del primer perno": "rupture of the first bolt",
+    "rotura por tracción del primer perno": "tensile rupture of the first bolt",
+    "rotura por tracción del primer perno {t} rad": "tensile rupture of the first bolt {t} rad",
     "el ala inferior toca el apoyo": "the bottom flange touches the support",
     "fin de la curva": "end of the curve",
     "el modelo no avanzó más": "the model went no further",

@@ -74,9 +74,8 @@ OpenFEMConex adds: the length l ≥ T/2 of the beam (stability during erection),
 thickness t ≤ 5/8 in (the angles must bend to give the end rotation), that the two
 support lines fit on the column flange, that the angles stay on the flat web of the
 beam, and the bolt layout on both legs (§J3.3, §J3.4). The required rotation is
-computed as for the single plate. The CalculiX model and the moment-rotation curve of
-the double angle come in a later phase: for now **Solve** does only the analytic
-checks.
+computed as for the single plate. **Solve** adds the CalculiX model of the double
+angle and its moment-rotation curve (see **CalculiX model › Double angle**).
 
 ## Shear end plate
 
@@ -110,8 +109,8 @@ in (the plate must bend to give the end rotation), the gage between 3½ and 5½ 
 that the plate fits on the column flange or between the column flanges, that it
 stays on the flat web of the beam, and the bolt layout (§J3.3, §J3.4). With
 horizontal short slots the slot points to the side edges, and C<sub>2</sub> is taken
-off l<sub>eh</sub>. The CalculiX model and the moment-rotation curve of the end plate
-come in a later phase: for now **Solve** does only the analytic checks.
+off l<sub>eh</sub>. **Solve** adds the CalculiX model of the end plate and its
+moment-rotation curve (see **CalculiX model › End plate**).
 
 ## Unstiffened seat
 
@@ -473,6 +472,56 @@ The model also gives the **moment** the connection takes at the weld and its
 of Table 10-9), and the **rotation** of the beam end. With the fast mesh one
 combination takes about 5 minutes.
 
+### End plate
+
+The end plate changes the model where the connection meets the support:
+
+- **Plate** between the support face and the beam end, in elastic-plastic
+  hexahedra. The web shares its nodes with the plate over its whole length: the
+  welds are taken as rigid and are checked analytically.
+- **Contact**: each node of the plate face rests on the support through a gap
+  element that presses and does not pull (no friction). As the beam end rotates,
+  the lower part of the plate presses on the support and the upper part lifts off;
+  that contact is what pries on the top bolts.
+- **Bolts to the support**: the edge of each hole is a rigid body. Outwards it is
+  held by a spring with the axial stiffness of the bolt, E·A<sub>b</sub>/grip
+  (plate plus support); in the plane of the face, by a cube of bolt material with
+  the Part 7 law and R<sub>ult</sub> = the least of F<sub>nv</sub>A<sub>b</sub> and
+  bearing on the plate and on the support (2.4 d t F<sub>u</sub>).
+- The support is rigid. A real girder or column web bends and lets the plate rotate
+  more: the tension the model gives is on the safe side.
+
+With the forces of the model the program checks the deformation of the most loaded
+bolt (Δ<sub>max</sub> = 0.34 in), the **bolt with the largest tension** with its
+shear (combined tension and shear, §J3.8: F'<sub>nt</sub> = 1.3F<sub>nt</sub> −
+F<sub>nt</sub>/(φF<sub>nv</sub>) f<sub>v</sub> ≤ F<sub>nt</sub>) and the plastic
+strain of the plate and of the beam. The moment-rotation curve gets one more event:
+the **rotation at the tensile rupture of a bolt**, when its tension reaches
+F<sub>nt</sub>A<sub>b</sub>.
+
+### Double angle
+
+The double angle joins both ideas: the leg of each angle on the beam web is joined
+to it as the single plate, and the leg on the support as the end plate.
+
+- **Angles** in elastic-plastic hexahedra, each with its two legs (the heel against
+  the support face). The legs on the support rest on it by contact without friction.
+- **Web bolts**: a cube of bolt material between the web hole and the holes of both
+  angles, in **double shear**: R<sub>ult</sub> = the least of
+  2F<sub>nv</sub>A<sub>b</sub>, bearing on both angles (2 × 2.4 d t F<sub>u</sub>)
+  and on the web (2.4 d t<sub>w</sub> F<sub>u</sub>), with the horizontal clearance
+  of the standard holes.
+- **Bolts to the support**: as in the end plate, in single shear (R<sub>ult</sub> =
+  the least of F<sub>nv</sub>A<sub>b</sub> and bearing on the angle and on the
+  support) and in tension with their axial stiffness.
+
+The program checks the deformation of the most loaded web bolt and of the most
+loaded bolt to the support (Δ<sub>max</sub> = 0.34 in) and the plastic strain of the
+angles and of the beam. The **tension of the bolts to the support is informative**:
+with a rigid support and the bolts as stiff springs the model overstates the prying
+of the thin legs, and the Manual designs those bolts for shear only; so it does not
+end the moment-rotation curve either.
+
 ## Moment-rotation curve
 
 After the combinations, **Solve** always computes the moment-rotation curve with
@@ -502,8 +551,9 @@ curve:
 - **Rotation at flange contact**: when the end of the bottom flange closes the gap
   between the beam and the support (the model has no contact: from there on the
   connection is no longer simple).
-- **Available rotation** θ<sub>u</sub>: the first of the two, or the end of the
-  curve. The check asks θ<sub>u</sub> ≥ required rotation (AISC 360-22 §B3.4a).
+- **Available rotation** θ<sub>u</sub>: the first of the two (for the end plate,
+  also the tensile rupture of a bolt), or the end of the curve. The check asks
+  θ<sub>u</sub> ≥ required rotation (AISC 360-22 §B3.4a).
 - **Stiffness** K<sub>s</sub> = M<sub>s</sub>/θ<sub>s</sub> at the service reaction
   (the largest ASD one, or the largest LRFD / 1.5): K<sub>s</sub>L/EI ≤ 2 is a simple
   connection, ≥ 20 fully restrained and in between partially restrained

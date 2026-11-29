@@ -116,6 +116,8 @@ TITLES = {
     "shear_tab.spacing": "Placa convencional: separación de pernos de 3 in (tabla 10-9)",
     "shear_tab.fem_bolt": "FEM: deformación del perno más exigido",
     "shear_tab.fem_weld": "FEM: soldadura de la placa al apoyo",
+    "shear_tab.fem_bolt_tension": "FEM: perno más traccionado (tracción y corte)",
+    "shear_tab.fem_bolt_support": "FEM: deformación del perno al apoyo más exigido",
     "shear_tab.fem_plate_strain": "FEM: deformación plástica de la placa",
     "shear_tab.fem_beam_strain": "FEM: deformación plástica del alma de la viga",
     "shear_tab.fem_converged": "FEM: carga alcanzada",
