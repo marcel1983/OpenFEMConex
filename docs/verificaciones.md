@@ -262,8 +262,26 @@ sección destajada sin pernos en el alma. OpenFEMConex agrega:
 
 `tests/test_shear_tab_gui.py` reproduce el ejemplo II.A-11A (φR_n de los pernos 96.4
 kips, fluencia 128, ruptura 86.3, bloque 93.8, soldadura 67.9 kips, con 0.5 % de
-diferencia por el redondeo de los agujeros). El modelo CalculiX queda para una fase
-posterior.
+diferencia por el redondeo de los agujeros).
+
+Modelo CalculiX (`shear_face_fem.py`, el resto en `shear_tab_fem.py`): la placa entre
+la cara del apoyo (x = 0) y la viga, que comparte los nodos del alma con la placa
+(soldadura rígida); cada nodo de la cara apoya con un GAPUNI que comprime y no
+tracciona (suavizado `SMOOTH`); cada perno es un parche rígido del agujero con un
+resorte axial E·A_b/agarre y un cubo de material de perno a corte (ley de la Parte 7
+con R_ult = mín(F_nv A_b, 2.4 d t F_u de la placa y del apoyo)). La viga queda
+elástica más allá de la placa también en las combinaciones (su flexión en el centro
+del vano no es de la conexión). El apoyo es rígido.
+
+| Verificación | Criterio |
+|---|---|
+| `shear_tab.fem_bolt` | Deformación del perno más exigido ≤ Δ_max = 0.34 in (Manual Parte 7) |
+| `shear_tab.fem_bolt_tension` | Perno más traccionado con su corte: f_t ≤ φF'_nt, F'_nt = 1.3F_nt − F_nt f_v/(φF_nv) ≤ F_nt (§J3.9) |
+| `shear_tab.fem_plate_strain`, `shear_tab.fem_beam_strain` | PEEQ ≤ límite de Análisis (5 %) |
+
+La curva momento-giro agrega el evento de rotura por tracción de un perno (T =
+F_nt A_b). II.A-11A con malla rápida: LRFD-2 (60 kips) en unos 90 s, giro 0.028 rad,
+e = M/V ≈ 1.5 in, tracción del perno superior ≈ 12 kips.
 
 ### Asientos
 

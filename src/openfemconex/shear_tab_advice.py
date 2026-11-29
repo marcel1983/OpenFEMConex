@@ -74,6 +74,10 @@ ADVICE: list[tuple[str, str]] = [
      "La soldadura recibe el momento que la placa transmite en el modelo: aumente el "
      "filete (5/8 del espesor de la placa desarrolla la placa) o use una placa más "
      "delgada, que gira con menos momento."),
+    ("shear_tab.fem_bolt_tension",
+     "En el modelo la placa de extremo hace palanca sobre los pernos superiores al girar "
+     "la viga: use una placa más delgada o más corta (gira con menos momento), un gramil "
+     "mayor o pernos de mayor grado o diámetro."),
     ("shear_tab.fem_plate_strain",
      "La placa se plastifica demasiado en el modelo: aumente su espesor o su largo, o "
      "reduzca la distancia a."),
@@ -254,6 +258,8 @@ def limitations(data: dict[str, Any], st) -> list[str]:
     """Scope and limitations of the report."""
     if st.configuration in NO_FEM:
         return _analytic_limitations(st)
+    if st.end_plate:
+        return _end_plate_limitations(st)
     out = [
         "Placa simple soldada al apoyo y apernada al alma de la viga, configuración "
         + ("extendida" if st.extended else "convencional") + " del Manual AISC (16.ª ed.) "
@@ -292,6 +298,30 @@ SCOPE = {
                   "apoyo, con el reparto estático de la reacción entre las dos filas de "
                   "pernos",
 }
+
+
+def _end_plate_limitations(st) -> list[str]:
+    out = [f"{SCOPE['end_plate']}, según el Manual AISC (16.ª ed.) Partes 9 y 10; "
+           "resistencias según AISC 360-22 con el motor de OpenConex.",
+           "Las comprobaciones geométricas del apoyo son condiciones del programa, no "
+           "cláusulas de AISC.",
+           "El giro requerido usa una viga simplemente apoyada con carga repartida "
+           "(θ = R·L²/12EI). El giro disponible se obtiene con el modelo CalculiX.",
+           "Modelo CalculiX: placa y viga elastoplásticas (hexaedros), el alma unida a la "
+           "placa en todo su largo (las soldaduras se revisan analíticamente), la cara de "
+           "la placa apoyada en el apoyo por contacto sin fricción (comprime, no tracciona), "
+           "la viga hasta el centro del vano con simetría y el ala superior arriostrada. "
+           "Cada perno al apoyo toma la tracción con su rigidez axial E·A_b/agarre (el "
+           "efecto palanca sale del contacto) y el corte con un cubo elastoplástico que "
+           "sigue la ley carga-deformación del Manual Parte 7.",
+           "El apoyo (columna o viga principal) se modela rígido: su flexión local, que en "
+           "la realidad deja girar más a la placa y reduce la tracción de los pernos, no se "
+           "incluye; los resultados de tracción quedan del lado seguro.",
+           "Pernos ajustados sin pretensión: el modelo no incluye pretensión."]
+    if st.drift is not None:
+        out.append("La revisión de deriva es monotónica y no es una conexión precalificada "
+                   "AISC 358.")
+    return out
 
 
 def _analytic_limitations(st) -> list[str]:

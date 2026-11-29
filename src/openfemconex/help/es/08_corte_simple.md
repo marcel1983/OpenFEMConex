@@ -116,9 +116,8 @@ OpenFEMConex agrega: el largo l ≥ T/2 de la viga, el espesor entre 1/4 y 3/8 i
 que la placa quepa en el ala o entre las alas de la columna, que quede en el alma
 recta de la viga y la disposición de pernos (§J3.3, §J3.4). Con ranura corta
 horizontal la ranura apunta a los bordes laterales, y C<sub>2</sub> se descuenta de
-l<sub>eh</sub>. El modelo CalculiX y la curva momento-giro de la placa de extremo
-llegarán en una fase posterior: por ahora **Resolver** hace solo el cálculo
-analítico.
+l<sub>eh</sub>. **Resolver** agrega el modelo CalculiX de la placa de extremo y su
+curva momento-giro (ver **Modelo CalculiX › Placa de extremo**).
 
 ## Asiento no rigidizado
 
@@ -483,6 +482,34 @@ El modelo muestra también el **momento** que la conexión toma en la soldadura 
 tabla 10-9), y el **giro** del extremo de la viga. Con malla rápida una combinación
 tarda unos 5 minutos.
 
+### Placa de extremo
+
+La placa de extremo cambia el modelo donde la conexión toca el apoyo:
+
+- **Placa** entre la cara del apoyo y el extremo de la viga, en hexaedros
+  elastoplásticos. El alma comparte los nodos con la placa en todo su largo: las
+  soldaduras se toman rígidas y se revisan analíticamente.
+- **Contacto**: cada nodo de la cara de la placa apoya en el apoyo con un elemento
+  de separación que comprime y no tracciona (sin fricción). Cuando el extremo de la
+  viga gira, la parte baja de la placa aprieta el apoyo y la parte alta se separa;
+  ese contacto es el que hace palanca sobre los pernos superiores.
+- **Pernos al apoyo**: el contorno de cada agujero es un cuerpo rígido. Hacia afuera
+  lo sujeta un resorte con la rigidez axial del perno, E·A<sub>b</sub>/agarre (placa
+  más apoyo); en el plano de la cara, un cubo de material de perno con la ley de la
+  Parte 7 y R<sub>ult</sub> = el menor entre F<sub>nv</sub>A<sub>b</sub> y el
+  aplastamiento en la placa y en el apoyo (2.4 d t F<sub>u</sub>).
+- El apoyo es rígido. En la realidad un alma de viga principal o de columna se
+  dobla y deja girar más a la placa: la tracción que da el modelo queda del lado
+  seguro.
+
+Con las fuerzas del modelo el programa revisa la deformación del perno más exigido
+(Δ<sub>max</sub> = 0.34 in), el **perno más traccionado** con su corte (tracción y
+corte combinados, §J3.9: F'<sub>nt</sub> = 1.3F<sub>nt</sub> −
+F<sub>nt</sub>/(φF<sub>nv</sub>) f<sub>v</sub> ≤ F<sub>nt</sub>) y la deformación
+plástica de la placa y de la viga. En la curva momento-giro se agrega un evento: el
+**giro al romper un perno por tracción**, cuando su tracción llega a
+F<sub>nt</sub>A<sub>b</sub>.
+
 ## Curva momento-giro
 
 Después de las combinaciones, **Resolver** calcula siempre la curva momento-giro
@@ -512,7 +539,8 @@ resistencia. De la curva salen:
 - **Giro al tocar el ala**: cuando el extremo del ala inferior recorre la
   separación entre la viga y el apoyo (el modelo no tiene contacto: desde ahí la
   conexión ya no es simple).
-- **Giro disponible** θ<sub>u</sub>: el primero de los dos, o el final de la curva.
+- **Giro disponible** θ<sub>u</sub>: el primero de los dos (en la placa de extremo,
+  también la rotura por tracción de un perno), o el final de la curva.
   La verificación pide θ<sub>u</sub> ≥ giro requerido (AISC 360-22 §B3.4a).
 - **Rigidez** K<sub>s</sub> = M<sub>s</sub>/θ<sub>s</sub> con la reacción de servicio
   (la mayor ASD, o la mayor LRFD / 1.5): K<sub>s</sub>L/EI ≤ 2 es una conexión

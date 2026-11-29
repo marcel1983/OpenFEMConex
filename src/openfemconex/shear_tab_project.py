@@ -100,7 +100,7 @@ CONFIGURATIONS = {
 SEATS = ("seated", "stiffened_seat")
 """Configurations where the beam bears on a seat instead of being bolted by its web."""
 
-NO_FEM = ("double_angle", "end_plate", *SEATS, "bent_plate")
+NO_FEM = ("double_angle", *SEATS, "bent_plate")
 """Configurations without a CalculiX model yet (analytic checks only)."""
 
 SUPPORTS = {
@@ -1565,6 +1565,12 @@ def _rotation_blocks(rot: Rotation | None, curve, units: UnitSystem,
         ["Giro al tocar el ala inferior el apoyo",
          f"{curve.theta_contact:.4f} rad" if curve.theta_contact is not None else
          f"no llega hasta {curve.theta_max:.4f} rad"],
+    ]
+    if curve.bolt_tensions is not None:
+        rows.append(["Giro al romper un perno por tracción (T = F_nt A_b)",
+                     f"{curve.theta_tension:.4f} rad" if curve.theta_tension is not None
+                     else f"no llega hasta {curve.theta_max:.4f} rad"])
+    rows += [
         ["Giro disponible", f"{curve.theta_available:.4f} rad ({curve.limit})"],
         ["Giro requerido", f"{curve.required:.4f} rad"],
         ["Momento máximo en la soldadura", fmt(curve.M_max, Kind.MOMENT, units)],
@@ -1574,7 +1580,8 @@ def _rotation_blocks(rot: Rotation | None, curve, units: UnitSystem,
             "reacción de las combinaciones y luego, con esa carga, se hace girar su "
             "extremo sobre la conexión. Los pernos llevan su resistencia nominal R_ult (el "
             "comportamiento real, no la resistencia de diseño). El giro disponible es el "
-            "primero entre la rotura del primer perno y el contacto del ala con el apoyo. "
+            "primero entre la rotura del primer perno y el contacto del ala con el apoyo "
+            "(en la placa de extremo, también la rotura por tracción de un perno). "
             "La rigidez K_s es la secante con la reacción de servicio; K_s·L/EI ≤ 2 es una "
             "conexión simple (AISC 360-22, Comentario B3.4).")
     checks = curve_checks(curve)
@@ -1622,24 +1629,32 @@ def _fem_blocks(side, units: UnitSystem, figures: dict | None, figure_base: str,
     e = abs(r.M) / r.V if r.V else 0.0
     worst = max(range(len(r.bolt_deformations)), key=lambda i: r.bolt_deformations[i],
                 default=None)
-    rows = [["Cortante en la soldadura V", fmt(r.V, F, units), "—"],
-            ["Fuerza axial en la soldadura N (tracción +)",
+    face = getattr(r, "bolt_tensions", None) is not None  # the end plate on the support
+    at = "en el apoyo" if face else "en la soldadura"
+    rows = [[f"Cortante {at} V", fmt(r.V, F, units), "—"],
+            [f"Fuerza axial {at} N (tracción +)",
              fmt(r.N if abs(r.N) > 1e-4 * r.V else 0.0, F, units), "—"],
-            ["Momento en la soldadura M", fmt(r.M, Kind.MOMENT, units), "—"],
+            [f"Momento {at} M", fmt(r.M, Kind.MOMENT, units), "—"],
             ["Excentricidad e = M/V", fmt(e, L, units),
              fmt(eccentricity, L, units) if eccentricity is not None else "—"],
-            ["Giro del extremo de la viga", f"{r.rotation:.4f} rad", "—"],
-            ["Holgura horizontal de cada perno", fmt(m.gap, L, units), "—"]]
+            ["Giro del extremo de la viga", f"{r.rotation:.4f} rad", "—"]]
+    if not face:
+        rows.append(["Holgura horizontal de cada perno", fmt(m.gap, L, units), "—"])
     if worst is not None:
         rows += [["Perno más deformado: fuerza", fmt(r.bolt_forces[worst], F, units), "—"],
-                 ["Perno más deformado: deformación (más allá de la holgura)",
+                 ["Perno más deformado: deformación" + ("" if face else
+                                                        " (más allá de la holgura)"),
                   fmt(r.bolt_deformations[worst], L, units),
                   "máx. " + fmt(DELTA_MAX, L, units)]]
-    rows += [["Soldadura: fuerza normal por unidad de largo",
-              fmt(r.weld_normal, Kind.FORCE_PER_LENGTH, units), "—"],
-             ["Soldadura: fuerza cortante por unidad de largo",
-              fmt(r.weld_shear, Kind.FORCE_PER_LENGTH, units), "—"],
-             ["Deformación plástica máxima de la placa", f"{100 * r.plate_peeq:.2f} %", "—"],
+    if face:
+        rows.append(["Tracción máxima de un perno (con el efecto palanca)",
+                     fmt(max(r.bolt_tensions, default=0.0), F, units), "—"])
+    else:
+        rows += [["Soldadura: fuerza normal por unidad de largo",
+                  fmt(r.weld_normal, Kind.FORCE_PER_LENGTH, units), "—"],
+                 ["Soldadura: fuerza cortante por unidad de largo",
+                  fmt(r.weld_shear, Kind.FORCE_PER_LENGTH, units), "—"]]
+    rows += [["Deformación plástica máxima de la placa", f"{100 * r.plate_peeq:.2f} %", "—"],
              ["Deformación plástica máxima de la viga", f"{100 * r.beam_peeq:.2f} %", "—"],
              ["Incrementos y tiempo de CalculiX", f"{r.increments}, {r.seconds:.0f} s", "—"]]
     state = ([] if r.converged else
