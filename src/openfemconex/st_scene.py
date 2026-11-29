@@ -27,6 +27,10 @@ def plate_width(st: ShearTab) -> float:
         return st.legs[0]
     if st.end_plate:
         return st.plate.thickness
+    if st.seat:
+        return st.legs[0]
+    if st.bent_plate:
+        return max(st.plate.plate_a.leg_beam, st.plate.plate_b.leg_beam)
     p = st.plate
     return p.a + (st.lines - 1) * st.gage + p.leh
 
@@ -135,11 +139,60 @@ def _end_plate_and_bolts(st: ShearTab) -> list[Part]:
     return out + _support_bolts(st, p.thickness)
 
 
+def _seat_and_angles(st: ShearTab) -> list[Part]:
+    """The seat under the bottom flange (angle, or seat plate on its stiffener), its
+    bolts, and the stability angle on the top flange."""
+    p, d = st.plate, st.beam.d
+    out: list[Part] = []
+    if st.configuration == "seated":
+        t, half = p.thickness, p.length / 2
+        out += [Part(_box(0.0, st.legs[0], -half, half, -d - t, -d), PLATE, 1.0, "asiento"),
+                Part(_box(0.0, t, -half, half, -d - st.legs[1], -d - t), PLATE, 1.0,
+                     "asiento")]
+        if st.bolted_seat:
+            out += _support_bolts(st, t)
+    else:
+        from openconex.connections.shear.stiffened_seat import seat_plate_width
+
+        tsp, half = p.seat_plate_thickness, seat_plate_width(p) / 2
+        out += [Part(_box(0.0, p.width, -half, half, -d - tsp, -d), PLATE, 1.0, "asiento"),
+                Part(_box(0.0, p.width, -p.thickness / 2, p.thickness / 2, -d - p.length,
+                          -d - tsp), PLATE, 1.0, "rigidizador")]
+    # stability angle: one leg on the top flange, the other against the support
+    leg, ta, half = p.top_angle_leg, p.top_angle_thickness, p.top_angle_length / 2
+    out += [Part(_box(0.0, leg, -half, half, 0.0, ta), PLATE, 1.0, "ángulo superior"),
+            Part(_box(0.0, ta, -half, half, ta, leg), PLATE, 1.0, "ángulo superior")]
+    return out
+
+
+def _bent_plates(st: ShearTab) -> list[Part]:
+    """The two bent plates: a leg on the support face through each bolt row and a leg
+    along the skewed beam web, welded to it (the bend drawn as a sharp corner)."""
+    sbp, tw = st.plate, st.beam.tw
+    s, c = np.sin(st.skew), np.cos(st.skew)
+    z0, z1 = -st.plate_bottom, -st.plate_top
+    out: list[Part] = []
+    for bp, y_row, side in ((sbp.plate_a, st.bent_rows()[0], 1),
+                            (sbp.plate_b, st.bent_rows()[1], -1)):
+        t = bp.thickness
+        offset = side * (tw / 2 + t / 2)  # plate mid-plane from the web centreline
+        # where the leg on the web meets the leg on the support (x = t on the face)
+        x0 = (t + offset * s) / c
+        corner = (x0 * c - offset * s, x0 * s + offset * c)
+        edge = y_row + np.sign(y_row - corner[1]) * bp.leh
+        lo, hi = sorted((corner[1], edge))
+        out.append(Part(_box(0.0, t, lo, hi, z0, z1), PLATE, 1.0, "placas dobladas"))
+        leg = _box(x0, x0 + bp.leg_beam, offset - t / 2, offset + t / 2, z0, z1)
+        out.append(Part(leg.rotate_z(np.degrees(st.skew), point=(0.0, 0.0, 0.0)), PLATE, 1.0,
+                        "placas dobladas"))
+    return out + _support_bolts(st, sbp.plate_b.thickness)
+
+
 def _support_bolts(st: ShearTab, t: float) -> list[Part]:
     """Bolts along x through the support and a part of thickness ``t`` on its face."""
     import pyvista as pv
 
-    db = st.plate.bolt.diameter
+    db = st.bolt.diameter
     out = []
     if st.support_kind == "column_flange":
         back = st.support.tf
@@ -165,9 +218,26 @@ def parts(st: ShearTab) -> list[Part]:
         connection = _angles_and_bolts(st)
     elif st.end_plate:
         connection = _end_plate_and_bolts(st)
+    elif st.seat:
+        connection = _seat_and_angles(st)
+    elif st.bent_plate:
+        connection = _bent_plates(st)
     else:
         connection = _plate_and_bolts(st)
-    return _support(st, max(3.0 * b.d, st.support.d)) + _beam(st, length) + connection
+    return _support(st, max(3.0 * b.d, st.support.d)) + _skewed_beam(st, length) + connection
+
+
+def _skewed_beam(st: ShearTab, length: float) -> list[Part]:
+    """The beam, turned about z by the skew (square cut, its end corner at the setback)."""
+    if not st.skew:
+        return _beam(st, length)
+    import dataclasses
+
+    s, c = np.sin(st.skew), np.cos(st.skew)
+    start = (st.setback + st.beam.bf / 2 * s) / c
+    beam = _beam(dataclasses.replace(st, setback=start), length)
+    return [Part(p.mesh.rotate_z(np.degrees(st.skew), point=(0.0, 0.0, 0.0)), p.color,
+                 p.opacity, p.name) for p in beam]
 
 
 def draw(plotter, st: ShearTab) -> None:

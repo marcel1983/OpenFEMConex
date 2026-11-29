@@ -39,9 +39,8 @@ la tabla 10-9 (a/2 o a, ver más abajo). La
 la placa, y que su espesor no pase de t<sub>max</sub> para que fluya antes de que
 se corten los pernos.
 
-El **ángulo doble** y la **placa de extremo a corte** (secciones siguientes) se
-eligen en el mismo dato. Los otros tipos de corte simple (asientos y placa doblada)
-se agregarán después.
+El **ángulo doble**, la **placa de extremo a corte**, los **asientos** y la **placa
+doblada esviada** (secciones siguientes) se eligen en el mismo dato.
 
 ## Ángulo doble
 
@@ -77,9 +76,9 @@ OpenFEMConex agrega: el largo l ≥ T/2 de la viga (estabilidad en el montaje), 
 espesor t ≤ 5/8 in (los ángulos deben doblarse para dar el giro del extremo), que
 las dos líneas del apoyo quepan en el ala de la columna, que los ángulos queden en
 el alma recta de la viga, y la disposición de pernos en las dos alas (§J3.3, §J3.4).
-El giro requerido se calcula como en la placa simple. El modelo CalculiX y la curva
-momento-giro del ángulo doble llegarán en una fase posterior: por ahora
-**Resolver** hace solo el cálculo analítico.
+El giro requerido se calcula como en la placa simple. **Resolver** agrega el modelo
+CalculiX del ángulo doble y su curva momento-giro (ver **Modelo CalculiX › Ángulo
+doble**).
 
 ## Placa de extremo a corte
 
@@ -117,9 +116,116 @@ OpenFEMConex agrega: el largo l ≥ T/2 de la viga, el espesor entre 1/4 y 3/8 i
 que la placa quepa en el ala o entre las alas de la columna, que quede en el alma
 recta de la viga y la disposición de pernos (§J3.3, §J3.4). Con ranura corta
 horizontal la ranura apunta a los bordes laterales, y C<sub>2</sub> se descuenta de
-l<sub>eh</sub>. El modelo CalculiX y la curva momento-giro de la placa de extremo
-llegarán en una fase posterior: por ahora **Resolver** hace solo el cálculo
-analítico.
+l<sub>eh</sub>. **Resolver** agrega el modelo CalculiX de la placa de extremo y su
+curva momento-giro (ver **Modelo CalculiX › Placa de extremo**).
+
+## Asiento no rigidizado
+
+![Asiento no rigidizado](img/es/corte_simple_asiento.png)
+
+La viga apoya su ala inferior en el ala horizontal de un ángulo de asiento, cuya ala
+vertical va apernada (dos pernos por fila, una o dos filas) o soldada (filete en cada
+extremo del ala vertical) al ala o al alma de una columna. Un **ángulo superior de
+estabilidad** en el ala superior sostiene la viga lateralmente; no toma la reacción y
+debe dejarla girar. Se agrega con **Proyecto › Agregar conexión › Corte simple con
+asiento**, que parte del ejemplo II.A-12A del Manual (W16X50 sobre un L6X4X5/8 de 8 in,
+ala de 4 in horizontal, apernado con cuatro pernos de 3/4 in al alma de una W14X90).
+
+Datos (página **Asiento**): el ángulo, su acero, qué ala es horizontal, su largo, el
+gramil de los pernos y, si va soldado, el filete al apoyo. En **Pernos**, el número de
+filas de dos pernos y la primera fila medida desde el tope del asiento. En **Ángulo
+superior**: el perfil, su largo y los pernos por ala (o el filete si el asiento va
+soldado).
+
+Verificaciones (OpenConex, Manual Parte 10, AISC 360-22):
+
+- largo de apoyo requerido por fluencia local y aplastamiento del alma de la viga
+  (Manual ec. 10-1 a 10-3, de §J10.2 y §J10.3), no menor que k<sub>des</sub>, contra
+  el disponible: ala horizontal − separación − tolerancia de largo (1/4 in);
+- fluencia por cortante del ala horizontal, 0.60 F<sub>y</sub> L t (§J4.2);
+- flexión del ala horizontal en la sección crítica a t + 3/8 in del talón, con el
+  brazo e = separación + l<sub>b</sub>/2 − t − 3/8 in;
+- pernos del ala vertical: n veces el menor entre el corte del perno y el
+  aplastamiento en el ángulo y en el apoyo (§J3.7, §J3.11); o, si va soldado, el
+  filete por el método elástico de la tabla 10-6;
+- ángulo superior: que cumpla el detalle estándar (L4X4X1/4 de 4 in con dos pernos
+  por ala o filete de 3/16 in).
+
+OpenFEMConex agrega que el asiento quepa en el ala o entre las alas de la columna,
+que la viga quepa entre las alas cuando llega al alma, y la disposición de los
+pernos del ala vertical (§J3.3, §J3.4: separación, borde inferior del ala y extremos
+del ángulo). El asiento no toma carga axial. El modelo CalculiX llegará en una fase
+posterior: por ahora **Resolver** hace solo el cálculo analítico.
+
+## Asiento rigidizado
+
+![Asiento rigidizado](img/es/corte_simple_asiento_rigidizado.png)
+
+La viga apoya en una placa de asiento soldada sobre un rigidizador vertical de ancho
+W y largo l, los dos soldados al ala o al alma de una columna; también lleva el
+ángulo superior de estabilidad. Se agrega con **Proyecto › Agregar conexión › Corte
+simple con asiento rigidizado**, que parte de los ejemplos II.A-14 y II.A-15 del
+Manual (W21X68 sobre un rigidizador PL 5/8 × 7 × 15 con filetes de 5/16 in, al alma
+de una W14X90).
+
+Datos (página **Asiento rigidizado**): ancho W, largo l, espesor y acero del
+rigidizador, su filete al apoyo, si hay asientos a ambos lados del alma del apoyo,
+y la placa de asiento (espesor, ancho y filete; vacío toma el detalle estándar).
+
+Verificaciones (OpenConex, Manual Partes 9 y 10, AISC 360-22):
+
+- ancho mínimo del rigidizador por fluencia local y aplastamiento del alma de la
+  viga, con las constantes de la tabla 9-4 (ec. J10-3 y J10-5), más la separación y
+  la tolerancia de largo;
+- soldadura del rigidizador al apoyo, dos líneas de largo l con e = 0.8 W (método
+  elástico de la tabla 10-8);
+- espesor del rigidizador, al menos 1.5 w y F<sub>y,viga</sub> t<sub>w</sub> /
+  F<sub>y,rigidizador</sub>;
+- espesor del apoyo que desarrolla la soldadura, 3.09 D/F<sub>u</sub> (6.19
+  D/F<sub>u</sub> con asientos a ambos lados del alma; Manual ec. 9-6 y 9-7);
+- aplastamiento de la placa de asiento sobre el rigidizador, 1.8 F<sub>y</sub> A
+  (§J7.1), y el detalle estándar de la placa de asiento y del ángulo superior.
+
+OpenFEMConex agrega que la placa de asiento quepa en el ala o entre las alas de la
+columna y que la viga quepa entre las alas. El modelo CalculiX llegará en una fase
+posterior.
+
+## Placa doblada esviada
+
+![Placas dobladas esviadas](img/es/corte_simple_placa_doblada.png)
+
+Cuando la viga llega esviada al apoyo, dos placas dobladas, una a cada cara del alma
+de la viga, toman el ángulo: cada una tiene un ala soldada al alma de la viga
+(filete en C, con retornos arriba y abajo) y otra empernada al apoyo. Las dos filas
+de pernos, A y B, quedan separadas una distancia g en la cara del apoyo, y la línea
+de carga (el eje del alma) a e<sub>B</sub> de la fila B. Por estática la placa A
+toma R·e<sub>B</sub>/g y la B el resto. Se agrega con **Proyecto › Agregar conexión ›
+Corte simple con placas dobladas esviadas**, que parte del ejemplo II.A-10 del
+Manual (W16X77 al alma de una W27X94 con esviaje 6:12, placas de 3/8 in A36 de 8½
+in, tres pernos de 7/8 in por fila). La cota de la viga y el destaje de la
+plantilla son del programa.
+
+Datos (página **Placas dobladas**): el esviaje (6:12, 26.6deg o en radianes), el
+espesor, el acero y el largo de las placas, l<sub>ev</sub> y l<sub>eh</sub>, g y
+e<sub>B</sub>, el ancho y el ala en la viga de cada placa, el radio de doblado, el
+filete, el largo de los retornos y la distancia de la soldadura vertical a la línea
+de carga.
+
+Verificaciones (OpenConex, Manual Partes 8 y 10, AISC 360-22), en cada placa con su
+parte de la reacción:
+
+- pernos: el corte del perno y el aplastamiento o desgarramiento en la placa y el
+  aplastamiento en el apoyo (§J3.7, §J3.11);
+- fluencia y ruptura por cortante y bloque de cortante (§J4.2, §J4.3);
+- la soldadura en C por el centro instantáneo (tabla 8-8);
+- el espesor mínimo del alma de la viga para la soldadura (Manual ec. 9-3) y el
+  espesor de la placa para el tamaño del filete (§J2.2b).
+
+OpenFEMConex agrega que las placas queden en el alma recta de la viga (o bajo el
+destaje), el destaje que libra la viga principal, y la disposición de los pernos de
+las dos filas (§J3.3, §J3.4). Cada placa se revisa como una placa recta equivalente
+y el reparto es una hipótesis estática. La vista 3D gira la viga con el esviaje. El
+modelo CalculiX llegará en una fase posterior.
 
 ## Apoyos
 
@@ -376,6 +482,59 @@ El modelo muestra también el **momento** que la conexión toma en la soldadura 
 tabla 10-9), y el **giro** del extremo de la viga. Con malla rápida una combinación
 tarda unos 5 minutos.
 
+### Placa de extremo
+
+La placa de extremo cambia el modelo donde la conexión toca el apoyo:
+
+- **Placa** entre la cara del apoyo y el extremo de la viga, en hexaedros
+  elastoplásticos. El alma comparte los nodos con la placa en todo su largo: las
+  soldaduras se toman rígidas y se revisan analíticamente.
+- **Contacto**: cada nodo de la cara de la placa apoya en el apoyo con un elemento
+  de separación que comprime y no tracciona (sin fricción). Cuando el extremo de la
+  viga gira, la parte baja de la placa aprieta el apoyo y la parte alta se separa;
+  ese contacto es el que hace palanca sobre los pernos superiores.
+- **Pernos al apoyo**: el contorno de cada agujero es un cuerpo rígido. Hacia afuera
+  lo sujeta un resorte con la rigidez axial del perno, E·A<sub>b</sub>/agarre (placa
+  más apoyo); en el plano de la cara, un cubo de material de perno con la ley de la
+  Parte 7 y R<sub>ult</sub> = el menor entre F<sub>nv</sub>A<sub>b</sub> y el
+  aplastamiento en la placa y en el apoyo (2.4 d t F<sub>u</sub>).
+- El apoyo es rígido. En la realidad un alma de viga principal o de columna se
+  dobla y deja girar más a la placa: la tracción que da el modelo queda del lado
+  seguro.
+
+Con las fuerzas del modelo el programa revisa la deformación del perno más exigido
+(Δ<sub>max</sub> = 0.34 in), el **perno más traccionado** con su corte (tracción y
+corte combinados, §J3.8: F'<sub>nt</sub> = 1.3F<sub>nt</sub> −
+F<sub>nt</sub>/(φF<sub>nv</sub>) f<sub>v</sub> ≤ F<sub>nt</sub>) y la deformación
+plástica de la placa y de la viga. En la curva momento-giro se agrega un evento: el
+**giro al romper un perno por tracción**, cuando su tracción llega a
+F<sub>nt</sub>A<sub>b</sub>.
+
+### Ángulo doble
+
+El ángulo doble junta las dos ideas: el ala de cada ángulo sobre el alma de la viga
+se une a ella como la placa simple, y el ala sobre el apoyo como la placa de
+extremo.
+
+- **Ángulos** en hexaedros elastoplásticos, cada uno con sus dos alas (el talón
+  contra la cara del apoyo). Las alas sobre el apoyo apoyan por contacto sin
+  fricción.
+- **Pernos del alma**: un cubo de material de perno entre el agujero del alma y los
+  agujeros de los dos ángulos, a **corte doble**: R<sub>ult</sub> = el menor entre
+  2F<sub>nv</sub>A<sub>b</sub>, el aplastamiento en los dos ángulos
+  (2 × 2.4 d t F<sub>u</sub>) y en el alma (2.4 d t<sub>w</sub> F<sub>u</sub>),
+  con la holgura horizontal de los agujeros estándar.
+- **Pernos al apoyo**: como en la placa de extremo, a corte simple (R<sub>ult</sub>
+  = el menor entre F<sub>nv</sub>A<sub>b</sub> y el aplastamiento en el ángulo y en
+  el apoyo) y a tracción con su rigidez axial.
+
+El programa revisa la deformación del perno más exigido del alma y la del perno más
+exigido al apoyo (Δ<sub>max</sub> = 0.34 in) y la deformación plástica de los
+ángulos y de la viga. La **tracción de los pernos al apoyo es informativa**: con el
+apoyo rígido y los pernos como resortes rígidos el modelo exagera el efecto palanca
+de las alas delgadas, y el Manual diseña esos pernos solo a corte; por eso tampoco
+corta la curva momento-giro.
+
 ## Curva momento-giro
 
 Después de las combinaciones, **Resolver** calcula siempre la curva momento-giro
@@ -405,7 +564,8 @@ resistencia. De la curva salen:
 - **Giro al tocar el ala**: cuando el extremo del ala inferior recorre la
   separación entre la viga y el apoyo (el modelo no tiene contacto: desde ahí la
   conexión ya no es simple).
-- **Giro disponible** θ<sub>u</sub>: el primero de los dos, o el final de la curva.
+- **Giro disponible** θ<sub>u</sub>: el primero de los dos (en la placa de extremo,
+  también la rotura por tracción de un perno), o el final de la curva.
   La verificación pide θ<sub>u</sub> ≥ giro requerido (AISC 360-22 §B3.4a).
 - **Rigidez** K<sub>s</sub> = M<sub>s</sub>/θ<sub>s</sub> con la reacción de servicio
   (la mayor ASD, o la mayor LRFD / 1.5): K<sub>s</sub>L/EI ≤ 2 es una conexión
