@@ -74,6 +74,9 @@ ADVICE: list[tuple[str, str]] = [
      "La soldadura recibe el momento que la placa transmite en el modelo: aumente el "
      "filete (5/8 del espesor de la placa desarrolla la placa) o use una placa más "
      "delgada, que gira con menos momento."),
+    ("shear_tab.fem_bolt_support",
+     "Un perno al apoyo llega a su deformación de rotura en el modelo: agregue filas de "
+     "pernos o use pernos de mayor diámetro o grado."),
     ("shear_tab.fem_bolt_tension",
      "En el modelo la placa de extremo hace palanca sobre los pernos superiores al girar "
      "la viga: use una placa más delgada o más corta (gira con menos momento), un gramil "
@@ -260,6 +263,8 @@ def limitations(data: dict[str, Any], st) -> list[str]:
         return _analytic_limitations(st)
     if st.end_plate:
         return _end_plate_limitations(st)
+    if st.double_angle:
+        return _double_angle_limitations(st)
     out = [
         "Placa simple soldada al apoyo y apernada al alma de la viga, configuración "
         + ("extendida" if st.extended else "convencional") + " del Manual AISC (16.ª ed.) "
@@ -317,6 +322,32 @@ def _end_plate_limitations(st) -> list[str]:
            "El apoyo (columna o viga principal) se modela rígido: su flexión local, que en "
            "la realidad deja girar más a la placa y reduce la tracción de los pernos, no se "
            "incluye; los resultados de tracción quedan del lado seguro.",
+           "Pernos ajustados sin pretensión: el modelo no incluye pretensión."]
+    if st.drift is not None:
+        out.append("La revisión de deriva es monotónica y no es una conexión precalificada "
+                   "AISC 358.")
+    return out
+
+
+def _double_angle_limitations(st) -> list[str]:
+    out = [f"{SCOPE['double_angle']}, según el Manual AISC (16.ª ed.) Partes 9 y 10; "
+           "resistencias según AISC 360-22 con el motor de OpenConex.",
+           "Las comprobaciones geométricas del apoyo son condiciones del programa, no "
+           "cláusulas de AISC.",
+           "El giro requerido usa una viga simplemente apoyada con carga repartida "
+           "(θ = R·L²/12EI). El giro disponible se obtiene con el modelo CalculiX.",
+           "Modelo CalculiX: ángulos y viga elastoplásticos (hexaedros), las alas de los "
+           "ángulos apoyadas en el apoyo por contacto sin fricción, la viga hasta el centro "
+           "del vano con simetría y el ala superior arriostrada. Los pernos del alma "
+           "trabajan a corte doble con la ley carga-deformación del Manual Parte 7 y la "
+           "holgura horizontal de los agujeros; los pernos al apoyo, a corte simple con la "
+           "misma ley y a tracción con su rigidez axial.",
+           "La tracción de los pernos al apoyo es informativa: con el apoyo rígido y los "
+           "pernos como resortes rígidos el modelo exagera el efecto palanca de las alas "
+           "delgadas, y el Manual diseña esos pernos solo a corte. No corta la curva "
+           "momento-giro.",
+           "El apoyo (columna o viga principal) se modela rígido: su flexión local no se "
+           "revisa en esta versión.",
            "Pernos ajustados sin pretensión: el modelo no incluye pretensión."]
     if st.drift is not None:
         out.append("La revisión de deriva es monotónica y no es una conexión precalificada "

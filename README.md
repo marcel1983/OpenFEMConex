@@ -73,9 +73,9 @@ perfiles y los materiales.
   modelo CalculiX (placa, viga y pernos con la ley de la Parte 7), reporte y
   ayuda (F1 en cada dato abre su sección) y curva momento-giro siempre calculada
   (giro disponible y rigidez de una conexión simple).
-  También placa de extremo a corte (con modelo CalculiX: contacto con el apoyo y
-  tracción de los pernos por efecto palanca, y su curva momento-giro), ángulo doble
-  empernado, asientos no rigidizado y rigidizado y placas dobladas esviadas (cálculo
+  También placa de extremo a corte y ángulo doble empernado (con modelo CalculiX:
+  contacto con el apoyo y pernos a corte y tracción, y su curva momento-giro),
+  asientos no rigidizado y rigidizado y placas dobladas esviadas (cálculo
   analítico, vista 3D y ayuda).
   Ejemplo `examples/corte_simple.ocnx`.
 - **Momento con placa de extremo (en desarrollo).** Viga a ala de columna con placa

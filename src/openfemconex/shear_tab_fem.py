@@ -359,9 +359,11 @@ def _beam_sets(st: ShearTab, coords: np.ndarray, beam: _Grid, xb: list[float], W
 def build_model(st: ShearTab, size: float | None = None, fast: bool = False) -> FemModel:
     """Hexahedra of the plate and of the beam to midspan, with the bolt holes, the
     fixed weld line and the loaded faces (the end plate: :mod:`shear_face_fem`)."""
-    if st.end_plate:
+    if st.end_plate or st.double_angle:
         from openfemconex import shear_face_fem
 
+        if st.double_angle:
+            return shear_face_fem.build_angles_model(st, size, fast)
         return shear_face_fem.build_model(st, size, fast)
     p, b = st.plate, st.beam
     d, tw = b.d, b.tw
@@ -1127,7 +1129,8 @@ def moment_rotation(st: ShearTab, combos, workdir: str | Path, *, required: floa
                          st.span if st.span > 0 else 24 * st.beam.d, EI, required,
                          run.converged, vtu,
                          tensions if face is not None else None,
-                         face.tension_rupture(m) if face is not None else 0.0)
+                         face.tension_rupture(m) if face is not None and not m.bolt_xz
+                         else 0.0)
 
 
 def curve_figure(curve: ShearTabCurve, path: str | Path, units=None,

@@ -100,7 +100,7 @@ CONFIGURATIONS = {
 SEATS = ("seated", "stiffened_seat")
 """Configurations where the beam bears on a seat instead of being bolted by its web."""
 
-NO_FEM = ("double_angle", *SEATS, "bent_plate")
+NO_FEM = (*SEATS, "bent_plate")
 """Configurations without a CalculiX model yet (analytic checks only)."""
 
 SUPPORTS = {
@@ -1638,8 +1638,9 @@ def _fem_blocks(side, units: UnitSystem, figures: dict | None, figure_base: str,
             ["Excentricidad e = M/V", fmt(e, L, units),
              fmt(eccentricity, L, units) if eccentricity is not None else "—"],
             ["Giro del extremo de la viga", f"{r.rotation:.4f} rad", "—"]]
-    if not face:
-        rows.append(["Holgura horizontal de cada perno", fmt(m.gap, L, units), "—"])
+    if not face or m.bolt_xz:
+        rows.append(["Holgura horizontal de cada perno" + (" en el alma" if face else ""),
+                     fmt(m.gap, L, units), "—"])
     if worst is not None:
         rows += [["Perno más deformado: fuerza", fmt(r.bolt_forces[worst], F, units), "—"],
                  ["Perno más deformado: deformación" + ("" if face else
@@ -1647,7 +1648,8 @@ def _fem_blocks(side, units: UnitSystem, figures: dict | None, figure_base: str,
                   fmt(r.bolt_deformations[worst], L, units),
                   "máx. " + fmt(DELTA_MAX, L, units)]]
     if face:
-        rows.append(["Tracción máxima de un perno (con el efecto palanca)",
+        rows.append(["Tracción máxima de un perno al apoyo (con el efecto palanca)"
+                     + (", informativa" if m.bolt_xz else ""),
                      fmt(max(r.bolt_tensions, default=0.0), F, units), "—"])
     else:
         rows += [["Soldadura: fuerza normal por unidad de largo",

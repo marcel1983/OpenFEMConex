@@ -239,7 +239,23 @@ cada ala (§J4.3); con tracción axial, la Parte 12. OpenFEMConex agrega:
 | `detail.bolt_*` | Separación y distancias al borde en el ala de la viga y en el ala del apoyo (`detail.bolt_spacing_support` es el gramil del apoyo) |
 
 `tests/test_shear_tab_gui.py` reproduce el ejemplo II.A-1A (φR_n de los pernos
-282 kips). El modelo CalculiX del ángulo doble queda para una fase posterior.
+282 kips).
+
+Modelo CalculiX (`shear_face_fem.build_angles_model`): los dos ángulos en hexaedros con
+el ala sobre el apoyo en contacto (como la placa de extremo) y el ala sobre el alma
+unida por pernos a corte doble (cubo entre el agujero del alma y los de ambos ángulos,
+R_ult = mín(2F_nv A_b, 2 × 2.4 d t F_u, 2.4 d t_w F_u), holgura horizontal como en la
+placa simple).
+
+| Verificación | Criterio |
+|---|---|
+| `shear_tab.fem_bolt` | Perno del alma más deformado ≤ Δ_max = 0.34 in |
+| `shear_tab.fem_bolt_support` | Perno al apoyo más deformado ≤ Δ_max |
+| `shear_tab.fem_bolt_tension` | Informativa (no aplica): tracción y corte del perno al apoyo más traccionado; el apoyo rígido exagera el efecto palanca y el Manual diseña estos pernos solo a corte |
+| `shear_tab.fem_plate_strain`, `shear_tab.fem_beam_strain` | PEEQ ≤ límite de Análisis |
+
+II.A-1A con malla rápida: LRFD (226 kips) en unos 5 min; pernos al apoyo a 0.37 de
+Δ_max y del alma a 0.32; tracción informativa del perno superior ≈ 20 kips.
 
 ### Placa de extremo a corte
 
@@ -276,7 +292,7 @@ del vano no es de la conexión). El apoyo es rígido.
 | Verificación | Criterio |
 |---|---|
 | `shear_tab.fem_bolt` | Deformación del perno más exigido ≤ Δ_max = 0.34 in (Manual Parte 7) |
-| `shear_tab.fem_bolt_tension` | Perno más traccionado con su corte: f_t ≤ φF'_nt, F'_nt = 1.3F_nt − F_nt f_v/(φF_nv) ≤ F_nt (§J3.9) |
+| `shear_tab.fem_bolt_tension` | Perno más traccionado con su corte: f_t ≤ φF'_nt, F'_nt = 1.3F_nt − F_nt f_v/(φF_nv) ≤ F_nt (§J3.8) |
 | `shear_tab.fem_plate_strain`, `shear_tab.fem_beam_strain` | PEEQ ≤ límite de Análisis (5 %) |
 
 La curva momento-giro agrega el evento de rotura por tracción de un perno (T =

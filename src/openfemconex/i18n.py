@@ -1157,6 +1157,8 @@ EN.update({
         "Conventional plate: 3 in. bolt spacing (Table 10-9)",
     "FEM: deformación del perno más exigido": "FEM: deformation of the most loaded bolt",
     "FEM: soldadura de la placa al apoyo": "FEM: weld of the plate to the support",
+    "FEM: deformación del perno al apoyo más exigido":
+        "FEM: deformation of the most loaded bolt to the support",
     "FEM: perno más traccionado (tracción y corte)":
         "FEM: bolt with the largest tension (tension and shear)",
     "FEM: deformación plástica de la placa": "FEM: plastic strain of the plate",
