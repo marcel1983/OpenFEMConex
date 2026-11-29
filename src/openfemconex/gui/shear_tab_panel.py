@@ -82,6 +82,8 @@ PAGES: dict[str, list[TBField]] = {
           tip="La placa o el alma de la viga deben cumplir el espesor máximo de la tabla "
               "10-9 (convencional) o t_max (extendida)"),
         F(PL + ("length",), "Largo de la placa", help=H_PLATE),
+        F(PL + ("width",), "Ancho de la placa bp", help="Placa de extremo a corte",
+          tip="Solo placa de extremo: l_eh = (bp − g)/2 a cada borde lateral"),
         F(PL + ("grade",), "Acero", "steel", help=H_PLATE),
         F(PL + ("a",), "a (cara del apoyo a la primera línea de pernos)", help=H_PLATE,
           tip="Convencional: a ≤ 3½ in"),
@@ -90,7 +92,8 @@ PAGES: dict[str, list[TBField]] = {
           tip="Convencional: al menos 2d"),
         F(PL + ("lines",), "Líneas de pernos", "choice", ((1, "Una"), (2, "Dos")),
           help=H_PLATE, tip="Solo placa extendida"),
-        F(PL + ("gage",), "Gramil entre líneas", help=H_PLATE, tip="Con dos líneas"),
+        F(PL + ("gage",), "Gramil entre líneas", help=H_PLATE,
+          tip="Placa extendida con dos líneas; placa de extremo: 3½ a 5½ in"),
         F(PL + ("weld",), "Filete a ambos lados de la placa", help=H_PLATE,
           tip="Al menos 5tp/8 para que la placa fluya antes que la soldadura"),
         F(("electrode",), "Electrodo", "choice", tuple((k, k) for k in ELECTRODES),
@@ -195,11 +198,14 @@ class STForm(TBForm):
     def _enable(self, data: dict[str, Any]) -> None:
         extended = data.get("configuration") == "extended"
         angles = data.get("configuration") == "double_angle"
+        ep = data.get("configuration") == "end_plate"
         two = extended and int(_get(data, PL + ("lines",)) or 1) == 2
         rules = {
             **{f.path: not angles for f in PAGES["Placa"]},
             **{f.path: angles for f in PAGES["Ángulos"]},
-            PL + ("lines",): extended, PL + ("gage",): two,
+            PL + ("lines",): extended, PL + ("gage",): two or ep, PL + ("width",): ep,
+            PL + ("a",): not (angles or ep), PL + ("leh",): not (angles or ep),
+            BE + ("setback",): not ep,
             BE + ("top_offset",): data.get("support_kind") == "girder",
             RO + ("drift",): bool(_get(data, RO + ("drift_check",))),
         }

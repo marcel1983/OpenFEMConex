@@ -25,6 +25,8 @@ def plate_width(st: ShearTab) -> float:
     of the angles on the beam web."""
     if st.double_angle:
         return st.legs[0]
+    if st.end_plate:
+        return st.plate.thickness
     p = st.plate
     return p.a + (st.lines - 1) * st.gage + p.leh
 
@@ -121,6 +123,24 @@ def _angles_and_bolts(st: ShearTab) -> list[Part]:
             out.append(Part(pv.Cylinder(center=(x, yn, -z), direction=(0, 1, 0),
                                         radius=0.85 * db, height=0.9 * db, resolution=6),
                             BOLT, 1.0, "pernos"))
+    return out + _support_bolts(st, t)
+
+
+def _end_plate_and_bolts(st: ShearTab) -> list[Part]:
+    """The end plate on the support face (the beam welded to it) and its two bolt
+    lines through the support."""
+    p = st.plate
+    out = [Part(_box(0.0, p.thickness, -st.width / 2, st.width / 2, -st.plate_bottom,
+                     -st.plate_top), PLATE, 1.0, "placa")]
+    return out + _support_bolts(st, p.thickness)
+
+
+def _support_bolts(st: ShearTab, t: float) -> list[Part]:
+    """Bolts along x through the support and a part of thickness ``t`` on its face."""
+    import pyvista as pv
+
+    db = st.plate.bolt.diameter
+    out = []
     if st.support_kind == "column_flange":
         back = st.support.tf
     else:
@@ -141,7 +161,12 @@ def parts(st: ShearTab) -> list[Part]:
     """Meshes of the support, the beam, the plate and the bolts."""
     b = st.beam
     length = max(2.2 * b.d, plate_width(st) + 2 * b.d / 2)
-    connection = _angles_and_bolts(st) if st.double_angle else _plate_and_bolts(st)
+    if st.double_angle:
+        connection = _angles_and_bolts(st)
+    elif st.end_plate:
+        connection = _end_plate_and_bolts(st)
+    else:
+        connection = _plate_and_bolts(st)
     return _support(st, max(3.0 * b.d, st.support.d)) + _beam(st, length) + connection
 
 

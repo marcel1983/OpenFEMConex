@@ -1346,6 +1346,44 @@ EN.update({
     "lev (perno extremo al borde superior e inferior)":
         "lev (end bolt to the top and bottom edges)",
     "Corte simple con ángulo doble": "Simple shear with double angle",
+    "Corte simple con placa de extremo": "Simple shear with end plate",
+    "Viga con placa de extremo soldada a su alma y empernada al ala o al alma de una columna "
+    "o al alma de una viga principal, con destaje. Cálculo analítico AISC 360-22 y Manual "
+    "16.ª ed., Parte 10; giro requerido.":
+        "Beam with an end plate welded to its web and bolted to a column flange or web or a "
+        "girder web, with cope. Analytic checks per AISC 360-22 and Manual 16th ed., Part 10; "
+        "required rotation.",
+    "Placa de extremo a corte": "Shear end plate",
+    "Ancho de la placa bp": "Plate width bp",
+    "Solo placa de extremo: l_eh = (bp − g)/2 a cada borde lateral":
+        "End plate only: l_eh = (bp − g)/2 to each side edge",
+    "Placa extendida con dos líneas; placa de extremo: 3½ a 5½ in":
+        "Extended plate with two lines; end plate: 3½ to 5½ in",
+    "Placa de extremo a corte: verificaciones analíticas listas; su modelo CalculiX llega "
+    "en una fase posterior.":
+        "Shear end plate: analytic checks done; its CalculiX model comes in a later phase.",
+    "Ángulo doble: largo de los ángulos ≥ T/2 de la viga":
+        "Double angle: angle length ≥ T/2 of the beam",
+    "Ángulo doble: espesor de los ángulos ≤ 5/8 in":
+        "Double angle: angle thickness ≤ 5/8 in",
+    "Ángulo doble: pernos del apoyo dentro del ala de la columna":
+        "Double angle: support bolts within the column flange",
+    "Separación mínima entre los pernos del apoyo":
+        "Minimum spacing of the support bolts",
+    "Distancia mínima de los pernos al borde del ala en el apoyo":
+        "Minimum edge distance of the bolts on the support leg",
+    "Placa de extremo: largo de la placa ≥ T/2 de la viga":
+        "End plate: plate length ≥ T/2 of the beam",
+    "Placa de extremo: espesor ≤ 3/8 in":
+        "End plate: thickness ≤ 3/8 in",
+    "Placa de extremo: espesor ≥ 1/4 in":
+        "End plate: thickness ≥ 1/4 in",
+    "Placa de extremo: gramil ≤ 5½ in":
+        "End plate: gage ≤ 5½ in",
+    "Placa de extremo: gramil ≥ 3½ in":
+        "End plate: gage ≥ 3½ in",
+    "Placa de extremo: la placa cabe en el apoyo":
+        "End plate: the plate fits on the support",
     "Viga con dos ángulos empernados al alma y al ala o al alma de una columna o al alma de "
     "una viga principal, con destaje y carga axial. Cálculo analítico AISC 360-22 y Manual "
     "16.ª ed., Parte 10; giro requerido.":

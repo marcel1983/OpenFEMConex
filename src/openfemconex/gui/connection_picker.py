@@ -48,6 +48,10 @@ TYPES = (
                    "Viga con dos ángulos empernados al alma y al ala o al alma de una columna "
                    "o al alma de una viga principal, con destaje y carga axial. Cálculo "
                    "analítico AISC 360-22 y Manual 16.ª ed., Parte 10; giro requerido."),
+    ConnectionType("shear_end_plate", "Corte simple con placa de extremo",
+                   "Viga con placa de extremo soldada a su alma y empernada al ala o al alma "
+                   "de una columna o al alma de una viga principal, con destaje. Cálculo "
+                   "analítico AISC 360-22 y Manual 16.ª ed., Parte 10; giro requerido."),
     ConnectionType("moment_end_plate", "Momento con placa de extremo",
                    "Viga de acero al ala de una columna con placa de extremo al ras o "
                    "extendida (4E, 4ES, 8ES, multifila), con diseño sísmico AISC 358. "

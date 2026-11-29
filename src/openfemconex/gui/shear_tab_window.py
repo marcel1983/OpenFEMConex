@@ -255,6 +255,11 @@ class ShearTabWindow:
                 "Ángulo doble: verificaciones analíticas listas; su modelo CalculiX llega "
                 "en una fase posterior."))
             return
+        if self.st.data.get("configuration") == "end_plate":
+            self.log.appendPlainText(tr(
+                "Placa de extremo a corte: verificaciones analíticas listas; su modelo "
+                "CalculiX llega en una fase posterior."))
+            return
         try:
             find_ccx(self.state.settings.ccx)
         except CcxError as exc:

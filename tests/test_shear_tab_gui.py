@@ -101,6 +101,35 @@ def test_double_angle_from_the_dialog_to_the_report(window, tmp_path):
     assert "2L5X3-1/2X5/16" in html
 
 
+def test_end_plate_from_the_dialog_to_the_report(window, tmp_path):
+    """The shear end plate of the Agregar conexión dialog: width and gage on, a and leh
+    off; Resolver gives the checks of OpenConex (Design Example II.A-11A) and the
+    report describes the plate."""
+    index = window.state.add_connection("shear_end_plate")
+    data = window.state.connections()[index]
+    assert data["type"] == "shear_tab" and data["configuration"] == "end_plate"
+    window.set_mode("shear_tab", index)
+    window.state.path = tmp_path / "p.ocnx"
+    placa = window.st.forms["Placa"].widgets
+    assert placa[("plate", "width")].isEnabled() and placa[("plate", "gage")].isEnabled()
+    assert not placa[("plate", "a")].isEnabled()
+    assert not window.st.forms["Extremo de la viga"].widgets[
+        ("beam_end", "setback")].isEnabled()
+    window.solve_st()
+    assert all(r.ok for r in window.st.results)
+    ids = {c.id for r in window.st.results for c in r.checks}
+    assert {"end_plate.bolts", "end_plate.weld", "coped_beam.flexure",
+            "shear_tab.gage_max", "detail.bolt_edge_plate_end"} <= ids
+    lrfd = next(r for r in window.st.results if r.combo.name == "LRFD-2")
+    kips = {c.id: c.capacity / 4448.2216 for c in lrfd.checks}
+    for key, value in (("end_plate.bolts", 96.4), ("end_plate.shear_yielding", 128),
+                       ("end_plate.shear_rupture", 86.3), ("end_plate.block_shear", 93.8),
+                       ("end_plate.weld", 67.9)):  # II.A-11A
+        assert kips[key] == pytest.approx(value, rel=0.006)
+    html = window.generate_st_report().read_text(encoding="utf-8")
+    assert "Placa de extremo a corte" in html and "gramil 5 1/2 in" in html
+
+
 def test_hole_type_and_bolts_from_the_forms(window):
     index = add_shear_tab(window)
     window.solve_st()

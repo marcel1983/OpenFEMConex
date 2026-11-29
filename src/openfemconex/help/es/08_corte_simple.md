@@ -39,9 +39,9 @@ la tabla 10-9 (a/2 o a, ver más abajo). La
 la placa, y que su espesor no pase de t<sub>max</sub> para que fluya antes de que
 se corten los pernos.
 
-El **ángulo doble** (sección siguiente) se elige en el mismo dato. Los otros tipos
-de corte simple (placa de extremo de corte, asientos y placa doblada) se agregarán
-después.
+El **ángulo doble** y la **placa de extremo a corte** (secciones siguientes) se
+eligen en el mismo dato. Los otros tipos de corte simple (asientos y placa doblada)
+se agregarán después.
 
 ## Ángulo doble
 
@@ -80,6 +80,46 @@ el alma recta de la viga, y la disposición de pernos en las dos alas (§J3.3, �
 El giro requerido se calcula como en la placa simple. El modelo CalculiX y la curva
 momento-giro del ángulo doble llegarán en una fase posterior: por ahora
 **Resolver** hace solo el cálculo analítico.
+
+## Placa de extremo a corte
+
+![Placa de extremo a corte](img/es/corte_simple_placa_extremo.png)
+
+Una placa soldada al extremo del alma de la viga (filete a ambos lados del alma, en
+todo el largo de la placa) y empernada al apoyo con dos líneas verticales de pernos
+a **corte simple**, una a cada lado del alma. El extremo de la viga queda sobre la
+placa, así que la separación al apoyo es el espesor de la placa. Se agrega con
+**Proyecto › Agregar conexión › Corte simple con placa de extremo**, que parte del
+ejemplo II.A-11A del Manual (W18X50 al alma de una W21X62, PL 1/4 × 8 1/2 con seis
+pernos de 3/4 in en gramil de 5½ in y destaje superior para librar el ala de la
+principal).
+
+Datos (página **Placa**): espesor t<sub>p</sub>, largo, ancho b<sub>p</sub>, acero,
+gramil g entre las dos líneas, l<sub>ev</sub> (arriba y abajo) y el filete. La
+distancia a cada borde lateral es l<sub>eh</sub> = (b<sub>p</sub> − g)/2. La
+posición vertical la da el primer perno desde el tope de la viga (página
+**Pernos**).
+
+Verificaciones (OpenConex, Manual Parte 10, AISC 360-22):
+
+- transferencia del corte: por cada fila de dos pernos, el menor entre el corte de
+  los pernos y el aplastamiento o desgarramiento en la placa y en el apoyo (§J3.7 y
+  §J3.11);
+- fluencia y ruptura por cortante de la placa en sus dos secciones verticales por
+  los pernos (§J4.2) y bloque de cortante (§J4.3);
+- la soldadura de la placa al alma, 2 r<sub>w</sub> (l − 2w) (§J2.4), y el espesor
+  mínimo del alma para que esa soldadura desarrolle su resistencia (Manual, ec.
+  9-3);
+- con destaje, la flexión y el cortante de la sección destajada de la viga.
+
+OpenFEMConex agrega: el largo l ≥ T/2 de la viga, el espesor entre 1/4 y 3/8 in
+(la placa debe doblarse para dar el giro del extremo), el gramil entre 3½ y 5½ in,
+que la placa quepa en el ala o entre las alas de la columna, que quede en el alma
+recta de la viga y la disposición de pernos (§J3.3, §J3.4). Con ranura corta
+horizontal la ranura apunta a los bordes laterales, y C<sub>2</sub> se descuenta de
+l<sub>eh</sub>. El modelo CalculiX y la curva momento-giro de la placa de extremo
+llegarán en una fase posterior: por ahora **Resolver** hace solo el cálculo
+analítico.
 
 ## Apoyos
 

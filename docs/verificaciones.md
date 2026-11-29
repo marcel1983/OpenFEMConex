@@ -241,6 +241,30 @@ cada ala (§J4.3); con tracción axial, la Parte 12. OpenFEMConex agrega:
 `tests/test_shear_tab_gui.py` reproduce el ejemplo II.A-1A (φR_n de los pernos
 282 kips). El modelo CalculiX del ángulo doble queda para una fase posterior.
 
+### Placa de extremo a corte
+
+`configuration: end_plate`; el bloque `plate` lleva `thickness`, `length`, `width`,
+`gage`, `grade`, `lev` y `weld` (`a` y `leh` no se usan: l_eh = (ancho − g)/2), y la
+separación de la viga al apoyo es el espesor de la placa. OpenConex (`end_plate.py`)
+da la transferencia del corte por fila de dos pernos (corte del perno, aplastamiento o
+desgarramiento en la placa y en el apoyo, §J3.7 y §J3.11), la fluencia y ruptura por
+cortante de la placa (§J4.2), el bloque de cortante (§J4.3), la soldadura al alma
+2 r_w (l − 2w) (§J2.4) y el espesor mínimo del alma (Manual ec. 9-3); con destaje, la
+sección destajada sin pernos en el alma. OpenFEMConex agrega:
+
+| Verificación | Criterio |
+|---|---|
+| `shear_tab.plate_length_min` | l ≥ T/2 = (d − 2 k_des)/2 de la viga (Manual Parte 10) |
+| `shear_tab.plate_thickness_min`, `shear_tab.plate_thickness_max` | 1/4 in ≤ t_p ≤ 3/8 in, para que la placa se doble y dé el giro (Manual Parte 10) |
+| `shear_tab.gage_min`, `shear_tab.gage_max` | 3½ in ≤ g ≤ 5½ in (Manual Parte 10) |
+| `shear_tab.plate_width_fit` | Ancho ≤ b_f de la columna (ala) o ≤ T de la columna (alma) (condición del programa) |
+| `detail.bolt_*` | Separación y distancias al borde superior, inferior y laterales (con SSL se descuenta C_2 de l_eh) |
+
+`tests/test_shear_tab_gui.py` reproduce el ejemplo II.A-11A (φR_n de los pernos 96.4
+kips, fluencia 128, ruptura 86.3, bloque 93.8, soldadura 67.9 kips, con 0.5 % de
+diferencia por el redondeo de los agujeros). El modelo CalculiX queda para una fase
+posterior.
+
 ### Modelo CalculiX del corte simple
 
 Módulo `openfemconex.shear_tab_fem`: placa y viga (hasta el centro del vano, con su

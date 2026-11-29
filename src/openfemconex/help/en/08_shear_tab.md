@@ -38,8 +38,8 @@ or a, see below). The **extended** plate
 has no such limits; instead its flexure and buckling are checked, and its
 thickness must not exceed t<sub>max</sub> so that it yields before the bolts shear.
 
-The **double angle** (next section) is chosen in the same field. The other simple
-shear types (shear end plate, seats and bent plate) will be added later.
+The **double angle** and the **shear end plate** (next sections) are chosen in the
+same field. The other simple shear types (seats and bent plate) will be added later.
 
 ## Double angle
 
@@ -77,6 +77,41 @@ beam, and the bolt layout on both legs (§J3.3, §J3.4). The required rotation i
 computed as for the single plate. The CalculiX model and the moment-rotation curve of
 the double angle come in a later phase: for now **Solve** does only the analytic
 checks.
+
+## Shear end plate
+
+![Shear end plate](img/en/corte_simple_placa_extremo.png)
+
+A plate welded to the end of the beam web (fillet on both sides of the web, over the
+whole plate length) and bolted to the support with two vertical bolt lines in
+**single shear**, one on each side of the web. The beam end sits on the plate, so the
+setback is the plate thickness. It is added with **Project › Add connection › Simple
+shear with end plate**, which starts from Manual example II.A-11A (W18X50 to the web
+of a W21X62, PL 1/4 × 8 1/2 with six 3/4 in bolts on a 5½ in gage and a top cope to
+clear the girder flange).
+
+Data (page **Plate**): thickness t<sub>p</sub>, length, width b<sub>p</sub>, steel,
+gage g between the two lines, l<sub>ev</sub> (top and bottom) and the fillet. The
+distance to each side edge is l<sub>eh</sub> = (b<sub>p</sub> − g)/2. The vertical
+position is given by the first bolt from the top of the beam (page **Bolts**).
+
+Checks (OpenConex, Manual Part 10, AISC 360-22):
+
+- shear transfer: for each row of two bolts, the least of the bolt shear and the
+  bearing or tearout on the plate and on the support (§J3.7 and §J3.11);
+- shear yielding and rupture of the plate on its two vertical sections through the
+  bolts (§J4.2) and block shear (§J4.3);
+- the weld of the plate to the web, 2 r<sub>w</sub> (l − 2w) (§J2.4), and the
+  minimum web thickness for that weld to develop its strength (Manual, Eq. 9-3);
+- with a cope, flexure and shear of the coped section of the beam.
+
+OpenFEMConex adds: the length l ≥ T/2 of the beam, the thickness between 1/4 and 3/8
+in (the plate must bend to give the end rotation), the gage between 3½ and 5½ in,
+that the plate fits on the column flange or between the column flanges, that it
+stays on the flat web of the beam, and the bolt layout (§J3.3, §J3.4). With
+horizontal short slots the slot points to the side edges, and C<sub>2</sub> is taken
+off l<sub>eh</sub>. The CalculiX model and the moment-rotation curve of the end plate
+come in a later phase: for now **Solve** does only the analytic checks.
 
 ## Supports
 

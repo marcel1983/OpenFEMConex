@@ -83,6 +83,15 @@ def shear_double_angle(p):
             rod(p, (160, y, z), (1, 0, 0), 40, 10)
 
 
+def shear_end_plate(p):
+    column_w(p, -700, 700, "z", d=320, bf=300)
+    box(p, (160, 185, -120, 120, -180, 180), PLATE)  # the end plate, welded to the beam
+    column_w(p, 185, 1100, "x", d=450, bf=140, tf=14, tw=9)
+    for z in (-120, 0, 120):
+        for y in (-90, 90):
+            rod(p, (180, y, z), (1, 0, 0), 50, 12)
+
+
 def moment_end_plate(p):
     column_w(p, -800, 800, "z", d=320, bf=300)
     box(p, (160, 185, -110, 110, -290, 290), PLATE)
@@ -110,6 +119,7 @@ TYPES = {
     "through_bolt": through_bolt,
     "shear_tab": shear_tab,
     "shear_double_angle": shear_double_angle,
+    "shear_end_plate": shear_end_plate,
     "moment_end_plate": moment_end_plate,
     "splice": splice,
 }

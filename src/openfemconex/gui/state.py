@@ -43,7 +43,8 @@ TEMPLATE: dict[str, Any] = {
 }
 
 
-SHEAR_CONFIGURATIONS = {"shear_double_angle": "double_angle"}
+SHEAR_CONFIGURATIONS = {"shear_double_angle": "double_angle",
+                        "shear_end_plate": "end_plate"}
 """Types of the Agregar conexión dialog that are a configuration of the simple shear
 connection (``shear_tab``)."""
 
