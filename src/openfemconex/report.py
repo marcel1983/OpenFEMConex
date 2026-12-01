@@ -24,6 +24,72 @@ __all__ = ["ComboReport", "TITLES", "blocks_to_html", "check_title", "closing_bl
            "render_report", "report_blocks", "write_report"]
 
 TITLES = {
+    "brace.member_yield":
+        "Arriostre: fluencia en tracción del área bruta",
+    "brace.member_rupture":
+        "Arriostre: rotura en tracción del área neta efectiva",
+    "brace.brace_weld":
+        "Arriostre: soldaduras del HSS a la cartela",
+    "brace.hss_wall_shear":
+        "Arriostre: rotura por cortante de la pared del HSS junto a las soldaduras",
+    "brace.gusset_shear_yield":
+        "Cartela: fluencia por cortante junto a las soldaduras del arriostre",
+    "brace.gusset_shear_rupture":
+        "Cartela: rotura por cortante junto a las soldaduras del arriostre",
+    "brace.weld_min_size":
+        "Soldadura arriostre-cartela: tamaño mínimo",
+    "brace.weld_max_size":
+        "Soldadura arriostre-cartela: tamaño máximo",
+    "brace.weld_min_length":
+        "Soldadura arriostre-cartela: largo mínimo",
+    "brace.bolts_angle":
+        "Pernos del arriostre: cortante, aplastamiento y desgarramiento en los ángulos",
+    "brace.bolts_gusset":
+        "Pernos del arriostre: cortante, aplastamiento y desgarramiento en la cartela",
+    "brace.angle_block_shear":
+        "Arriostre: bloque de cortante de los ángulos",
+    "brace.bolt_min_spacing":
+        "Pernos del arriostre: separación mínima",
+    "brace.bolt_max_spacing":
+        "Pernos del arriostre: separación máxima",
+    "brace.bolt_min_edge":
+        "Pernos del arriostre: distancia mínima al extremo del ángulo",
+    "brace.bolt_max_edge":
+        "Pernos del arriostre: distancia máxima al borde",
+    "brace.gusset_bolt_min_edge":
+        "Pernos del arriostre: distancia mínima a los bordes de la cartela",
+    "brace.whitmore_yield":
+        "Cartela: fluencia en tracción de la sección de Whitmore",
+    "brace.whitmore_rupture":
+        "Cartela: rotura en tracción de la sección de Whitmore",
+    "brace.whitmore_buckling":
+        "Cartela: pandeo en compresión (Whitmore y longitud de Thornton)",
+    "brace.gusset_block_shear":
+        "Cartela: bloque de cortante",
+    "brace.weld_plate":
+        "Soldadura cartela-placa base (pico y 1.25 × promedio)",
+    "brace.gusset_plate_edge":
+        "Cartela: borde soldado a la placa base (N, V y M)",
+    "brace.weld_plate_min_size":
+        "Soldadura cartela-placa base: tamaño mínimo",
+    "brace.weld_plate_min_length":
+        "Soldadura cartela-placa base: largo mínimo",
+    "brace.weld_column":
+        "Soldadura cartela-columna (pico y 1.25 × promedio)",
+    "brace.gusset_column_edge":
+        "Cartela: borde soldado a la columna (N, V y M)",
+    "brace.weld_column_min_size":
+        "Soldadura cartela-columna: tamaño mínimo",
+    "brace.weld_column_min_length":
+        "Soldadura cartela-columna: largo mínimo",
+    "brace.column_web_yielding":
+        "Columna: fluencia local del alma bajo la cartela",
+    "brace.column_web_crippling":
+        "Columna: aplastamiento local del alma bajo la cartela",
+    "brace.joint_inside":
+        "Cartela: la unión del arriostre queda dentro de la cartela",
+    "brace.clearance":
+        "Holgura del arriostre a la placa base y a la columna",
     "fem.concrete_bearing": "Aplastamiento del concreto (bloque centrado en la resultante FEM)",
     "fem.plate_plastic_strain": "Deformación plástica equivalente de la placa",
     "fem.plate_bending_tension": "Flexión de la placa por tracción de anclajes",
@@ -162,6 +228,14 @@ TITLES = {
 def check_title(result: CheckResult) -> str:
     if result.id in TITLES:
         return _(TITLES[result.id])
+    parts = result.id.split(".", 2)
+    if parts[0] == "brace" and len(parts) == 3 and f"brace.{parts[2]}" in TITLES:
+        # one brace per face: "brace.+x.whitmore_yield"
+        title = _(TITLES[f"brace.{parts[2]}"])
+        for prefix in ("Arriostre: ", "Brace: "):
+            if title.startswith(prefix):
+                title = title[len(prefix)].upper() + title[len(prefix) + 1:]
+        return _("Arriostre {face}", face=parts[1]) + " — " + title
     title = tr(result.text_id, language())
     if title == result.text_id:
         title = tr(result.text_id, "es")

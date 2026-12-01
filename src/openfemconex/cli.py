@@ -88,7 +88,6 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     from openconex.connections.base_plate.check import check_base_plate
-    from openconex.core.loads import combine
     from openconex.report.builder import fmt
     from openconex.units import Kind
 
@@ -98,7 +97,12 @@ def main(argv: list[str] | None = None) -> int:
     from openfemconex.extras import load_extended
     from openfemconex.i18n import tr
     from openfemconex.mesh import build_mesh
-    from openfemconex.openconex_bridge import dg1_bending, model_of, project_loads
+    from openfemconex.openconex_bridge import (
+        column_forces,
+        dg1_bending,
+        model_of,
+        project_loads,
+    )
     from openfemconex.report import ComboReport, check_title, write_report
     from openfemconex.solve import ColumnOverloaded, solve
 
@@ -108,7 +112,7 @@ def main(argv: list[str] | None = None) -> int:
     set_language(project.info.language)
     model = model_of(project, leveling_nuts=args.leveling_nuts, mu=args.mu, extras=extras)
     free = bool(extras.anchors) or extras.cross is not None or extras.rows_weak
-    combos = project_loads(project)
+    combos = project_loads(project, extras)
     us = project.info.units == "US"
     if args.list:
         for c, ld in combos:
@@ -169,10 +173,19 @@ def main(argv: list[str] | None = None) -> int:
         analytical = []
         if edition.key == "current" and not free:
             try:
-                analytical = check_base_plate(bp, combine(combo, cases), combo.method,
-                                              combo.name)
+                analytical = check_base_plate(bp, column_forces(project, combo, extras, cases),
+                                              combo.method, combo.name)
             except Exception as exc:  # the analytical path must not hide the FEM result
                 print(f"  (camino analítico no disponible: {exc})")
+        if extras.braces:
+            from openfemconex.brace import check_braces
+
+            braces = check_braces(extras.braces, combo, bp.column, project.material_library())
+            print("  Arriostres y cartelas (AISC 360-22, Manual Parte 13):")
+            for r in braces:
+                mark = {"ok": "OK ", "ng": "NO "}.get(r.status.value, "-- ")
+                print(f"    {mark} {r.ratio:5.2f}  {check_title(r)}  [{r.clause}]")
+            analytical = analytical + braces
         advice = advise(bp, res, checks, units, edition, extras)
         for cid, items in advice.items():
             title = next((check_title(r) for r in checks if r.id == cid), cid)

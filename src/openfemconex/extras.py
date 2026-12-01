@@ -20,7 +20,8 @@ from openconex.io.project import FORMAT_VERSION, Project
 from openconex.units import Kind
 
 __all__ = ["KEY", "LAWS", "CrossShape", "Extras", "Hairpins", "MaterialLaw", "PedestalRebar",
-           "StiffenerSpec", "law_from_dict", "load_extended", "parse_extras", "split_data"]
+           "StiffenerSpec", "law_from_dict", "load_extended", "parse_braces", "parse_extras",
+           "split_data"]
 
 KEY = "openfemconex"
 STIFFENER_LAYOUTS = ("alma", "alma y bordes", "bordes", "radial")
@@ -208,6 +209,8 @@ class Extras:
     """Name of the connection (identification card of the report)."""
     rows_weak: bool = False
     """The two anchor rows face the weak axis: at y = ±f, the rods of a row along x."""
+    braces: tuple = ()
+    """Braces reaching the base through gusset plates (:class:`openfemconex.brace.Brace`)."""
 
     def law(self, grade: str) -> MaterialLaw:
         return (self.laws or {}).get(grade) or MaterialLaw()
@@ -289,7 +292,71 @@ def parse_extras(project: Project, ext: dict[str, Any]) -> Extras:
     return Extras(anchors=anchors, pedestal=pedestal, stiffeners=stiffeners, hairpins=hairpins,
                   cross=cross, laws=laws or None, cjp=weld == "cjp",
                   connection=str(ext.get("connection", "")).strip(),
-                  rows_weak=bool(ext.get("rows_weak_axis", False)))
+                  rows_weak=bool(ext.get("rows_weak_axis", False)),
+                  braces=parse_braces(project, ext.get("braces") or ()))
+
+
+def parse_braces(project: Project, items) -> tuple:
+    """Braces of the ``braces`` list (values with units, see ``docs/arriostres.md``)."""
+    from openconex.core.model import BoltSpec, Threads
+
+    from openfemconex.brace import FACES, Brace, BraceBolts, BraceKind, Gusset, section_of
+
+    def q(value: Any, kind: Kind = Kind.LENGTH) -> float:
+        return project.quantity(value, kind)
+
+    out = []
+    seen = set()
+    for item in items:
+        face = str(item.get("face", "+x"))
+        if face not in FACES:
+            raise ValueError(f"cara de arriostre desconocida: {face}")
+        if face in seen:
+            raise ValueError(f"hay dos arriostres en la cara {face}")
+        seen.add(face)
+        angle = float(item.get("angle", 45))
+        if not 15.0 <= angle <= 75.0:
+            raise ValueError("el ángulo del arriostre con la horizontal debe estar entre "
+                             "15° y 75°")
+        kind = BraceKind(item.get("kind", "hss"))
+        section = section_of(str(item["section"]), kind)
+        if kind is BraceKind.HSS:
+            grade = item.get("grade") or ("ASTM A500 Gr. C (round)" if section.round
+                                          else "ASTM A500 Gr. C (rectangular)")
+        else:
+            grade = item.get("grade") or "ASTM A36"
+        g = item.get("gusset") or {}
+        gusset = Gusset(
+            thickness=q(g.get("thickness", "16 mm"), Kind.THICKNESS),
+            length=q(g.get("length", "300 mm")), height=q(g.get("height", "300 mm")),
+            grade=g.get("grade", "ASTM A572 Gr. 50"), edge=q(g.get("edge", "40 mm")),
+            side=q(g.get("side", "40 mm")), clip=q(g.get("clip", "20 mm")),
+            to_column=bool(g.get("to_column", True)), gap=q(g.get("gap", "0 mm")),
+            weld_plate=q(g.get("weld_plate", "8 mm"), Kind.THICKNESS),
+            weld_column=q(g.get("weld_column", "8 mm"), Kind.THICKNESS),
+            k=float(g.get("k", 0.65)))
+        bolts = None
+        if kind is not BraceKind.HSS:
+            b = item.get("bolts") or {}
+            bolt = BoltSpec(diameter=q(b.get("diameter", "3/4 in")),
+                            grade=b.get("grade", "ASTM F3125 Gr. A325"),
+                            threads=Threads(b.get("threads", "N")), bolts=project.bolt_library())
+            bolts = BraceBolts(bolt=bolt, rows=int(b.get("rows", 3)), lines=int(b.get("lines", 1)),
+                               pitch=q(b.get("pitch", "3 in")), gage=q(b.get("gage", "0 mm")),
+                               gage_heel=q(b.get("gage_heel", "0 mm")),
+                               end=q(b.get("end", "1.5 in")))
+            if bolts.rows < 2 or bolts.lines not in (1, 2):
+                raise ValueError("el arriostre de ángulos necesita al menos 2 pernos por línea "
+                                 "y 1 o 2 líneas de gramil")
+        forces = {str(k): q(v, Kind.FORCE) for k, v in (item.get("forces") or {}).items()}
+        out.append(Brace(
+            face=face, angle=angle, section=section, gusset=gusset, tip=q(item["tip"]),
+            grade=grade, weld=q(item.get("weld", "8 mm"), Kind.THICKNESS),
+            weld_length=q(item.get("weld_length", "250 mm")),
+            slot_gap=q(item.get("slot_gap", "3 mm")), bolts=bolts, eb=q(item.get("eb", "0 mm")),
+            electrode=item.get("electrode", "E70XX"), forces=forces,
+            name=str(item.get("name", "")).strip()))
+    return tuple(out)
 
 
 def law_from_dict(m: dict[str, Any], stress) -> MaterialLaw:

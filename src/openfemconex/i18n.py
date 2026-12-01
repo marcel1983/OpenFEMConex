@@ -43,6 +43,73 @@ EN_CONTEXT: dict[tuple[str, str], str] = {
 }
 
 EN: dict[str, str] = {
+    "Arriostre: fluencia en tracción del área bruta":
+        "Brace: tensile yielding of the gross area",
+    "Arriostre: rotura en tracción del área neta efectiva":
+        "Brace: tensile rupture of the effective net area",
+    "Arriostre: soldaduras del HSS a la cartela":
+        "Brace: welds of the HSS to the gusset",
+    "Arriostre: rotura por cortante de la pared del HSS junto a las soldaduras":
+        "Brace: shear rupture of the HSS wall along the welds",
+    "Cartela: fluencia por cortante junto a las soldaduras del arriostre":
+        "Gusset: shear yielding along the brace welds",
+    "Cartela: rotura por cortante junto a las soldaduras del arriostre":
+        "Gusset: shear rupture along the brace welds",
+    "Soldadura arriostre-cartela: tamaño mínimo":
+        "Brace-to-gusset weld: minimum size",
+    "Soldadura arriostre-cartela: tamaño máximo":
+        "Brace-to-gusset weld: maximum size",
+    "Soldadura arriostre-cartela: largo mínimo":
+        "Brace-to-gusset weld: minimum length",
+    "Pernos del arriostre: cortante, aplastamiento y desgarramiento en los ángulos":
+        "Brace bolts: shear, bearing and tearout on the angles",
+    "Pernos del arriostre: cortante, aplastamiento y desgarramiento en la cartela":
+        "Brace bolts: shear, bearing and tearout on the gusset",
+    "Arriostre: bloque de cortante de los ángulos":
+        "Brace: block shear of the angles",
+    "Pernos del arriostre: separación mínima":
+        "Brace bolts: minimum spacing",
+    "Pernos del arriostre: separación máxima":
+        "Brace bolts: maximum spacing",
+    "Pernos del arriostre: distancia mínima al extremo del ángulo":
+        "Brace bolts: minimum distance to the end of the angle",
+    "Pernos del arriostre: distancia máxima al borde":
+        "Brace bolts: maximum edge distance",
+    "Pernos del arriostre: distancia mínima a los bordes de la cartela":
+        "Brace bolts: minimum distance to the gusset edges",
+    "Cartela: fluencia en tracción de la sección de Whitmore":
+        "Gusset: tensile yielding of the Whitmore section",
+    "Cartela: rotura en tracción de la sección de Whitmore":
+        "Gusset: tensile rupture of the Whitmore section",
+    "Cartela: pandeo en compresión (Whitmore y longitud de Thornton)":
+        "Gusset: compression buckling (Whitmore and Thornton length)",
+    "Cartela: bloque de cortante":
+        "Gusset: block shear",
+    "Soldadura cartela-placa base (pico y 1.25 × promedio)":
+        "Gusset-to-base plate weld (peak and 1.25 × average)",
+    "Cartela: borde soldado a la placa base (N, V y M)":
+        "Gusset: edge welded to the base plate (N, V and M)",
+    "Soldadura cartela-placa base: tamaño mínimo":
+        "Gusset-to-base plate weld: minimum size",
+    "Soldadura cartela-placa base: largo mínimo":
+        "Gusset-to-base plate weld: minimum length",
+    "Soldadura cartela-columna (pico y 1.25 × promedio)":
+        "Gusset-to-column weld (peak and 1.25 × average)",
+    "Cartela: borde soldado a la columna (N, V y M)":
+        "Gusset: edge welded to the column (N, V and M)",
+    "Soldadura cartela-columna: tamaño mínimo":
+        "Gusset-to-column weld: minimum size",
+    "Soldadura cartela-columna: largo mínimo":
+        "Gusset-to-column weld: minimum length",
+    "Columna: fluencia local del alma bajo la cartela":
+        "Column: web local yielding under the gusset",
+    "Columna: aplastamiento local del alma bajo la cartela":
+        "Column: web local crippling under the gusset",
+    "Cartela: la unión del arriostre queda dentro de la cartela":
+        "Gusset: the brace joint lies inside the gusset",
+    "Holgura del arriostre a la placa base y a la columna":
+        "Clearance of the brace to the base plate and the column",
+    "Arriostre {face}": "Brace {face}",
     # ribbon: tabs, groups and buttons
     "Proyecto": "Project", "Geometría": "Geometry", "Cargas": "Loads", "Análisis": "Analysis",
     "Verificación": "Checks", "Reporte": "Report", "Ayuda": "Help",

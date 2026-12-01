@@ -37,7 +37,7 @@ from openfemconex.model import (
 
 __all__ = ["dg1_bending", "loads_from_forces", "model_from_base_plate", "model_from_project",
            "model_of",
-           "project_loads", "section_of"]
+           "column_forces", "project_loads", "section_of"]
 
 
 def section_of(column: IShape | HSSShape, cross: CrossShape | None = None) -> Section:
@@ -198,9 +198,22 @@ def loads_from_forces(forces: Forces, name: str) -> Loads:
     return Loads(P=forces.P, Vx=forces.V2, Vy=forces.V3, My=forces.M3, Mx=forces.M2, name=name)
 
 
-def project_loads(project: Project) -> list[tuple[LoadCombination, Loads]]:
+def column_forces(project: Project, combo: LoadCombination, extras: Extras | None = None,
+                  cases: dict[str, Forces] | None = None) -> Forces:
+    """Forces of ``combo`` at the base: the column plus the braces, if any, acting at
+    their work points (:mod:`openfemconex.brace`)."""
+    total = combine(combo, cases if cases is not None else project.case_forces())
+    if extras is not None and extras.braces:
+        from openfemconex.brace import total_brace_forces
+
+        total = total + total_brace_forces(extras.braces, combo, project.base_plate_model().tp)
+    return total
+
+
+def project_loads(project: Project, extras: Extras | None = None
+                  ) -> list[tuple[LoadCombination, Loads]]:
     cases = project.case_forces()
-    return [(c, loads_from_forces(combine(c, cases), c.name))
+    return [(c, loads_from_forces(column_forces(project, c, extras, cases), c.name))
             for c in project.load_combinations()]
 
 

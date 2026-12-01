@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from openconex.connections.base_plate.check import check_base_plate
-from openconex.core.loads import LoadCombination, combine
+from openconex.core.loads import LoadCombination
 from openconex.io.project import Project
 from openconex.report.builder import fmt
 from openconex.units import Kind
@@ -24,7 +24,7 @@ from openfemconex.extras import Extras
 from openfemconex.i18n import tr
 from openfemconex.mesh import Mesh, build_mesh
 from openfemconex.model import BasePlateModel, Loads, MeshSettings
-from openfemconex.openconex_bridge import dg1_bending, model_of, project_loads
+from openfemconex.openconex_bridge import column_forces, dg1_bending, model_of, project_loads
 from openfemconex.report import ComboReport, render_report, report_blocks
 from openfemconex.solve import solve
 from openfemconex.units import display_units
@@ -74,7 +74,7 @@ class Study:
                                        fast=self.settings.fast))
 
     def combinations(self) -> list[tuple[LoadCombination, Loads]]:
-        return project_loads(self.project)
+        return project_loads(self.project, self.extras)
 
     def run(self, combo: LoadCombination, loads: Loads, out: Path, *, mesh: Mesh | None = None,
             model: BasePlateModel | None = None, reuse: bool = True, cancel=None,
@@ -108,13 +108,24 @@ class Study:
         analytical = []
         if self.edition.key == "current" and not free:
             try:
-                analytical = check_base_plate(bp, combine(combo, self.project.case_forces()),
+                analytical = check_base_plate(bp, column_forces(self.project, combo, self.extras),
                                               combo.method, combo.name)
             except Exception:  # the analytical path must not hide the FEM result
                 analytical = []
+        analytical = analytical + self.brace_checks(combo)
         advice = advise(bp, res, checks, display_units(self.project.info), self.edition,
                         self.extras)
         return ComboReport(res, combo.method.value, checks, analytical, reference, advice)
+
+    def brace_checks(self, combo: LoadCombination) -> list:
+        """Checks of the braces and their gussets (:mod:`openfemconex.brace`)."""
+        if not self.extras.braces:
+            return []
+        from openfemconex.brace import check_braces
+
+        column = self.project.base_plate_model().column
+        return check_braces(self.extras.braces, combo, column,
+                            self.project.material_library())
 
     def column_text(self) -> str:
         col = self.project.base_plate_model().column

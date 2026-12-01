@@ -1,0 +1,143 @@
+{
+  "format_version": 9,
+  "info": {
+    "name": "Placa base con arriostres en cartelas",
+    "number": "OFC-0016",
+    "client": "OpenFEMConex",
+    "engineer": "",
+    "revision": "0",
+    "date": "2026-12-01",
+    "language": "es",
+    "units": "SI_kN_m"
+  },
+  "base_plate": {
+    "column": "W12X96",
+    "N": "600 mm",
+    "B": "560 mm",
+    "tp": "50 mm",
+    "plate_grade": "ASTM A572 Gr. 50",
+    "fc": "28 MPa",
+    "A2_over_A1": 2.0,
+    "grout": "40 mm",
+    "rod_diameter": "1.25 in",
+    "rod_grade": "ASTM F1554 Gr. 55",
+    "rods_per_side": 3,
+    "f": "230 mm",
+    "rod_spacing": "200 mm",
+    "hef": "600 mm",
+    "flange_weld": "10 mm",
+    "cracked": true,
+    "shear_lug": {
+      "width": "400 mm",
+      "embedment": "200 mm",
+      "thickness": "50 mm",
+      "weld": "16 mm",
+      "direction": "strong",
+      "grade": "ASTM A572 Gr. 50"
+    }
+  },
+  "cases": [
+    {
+      "name": "D",
+      "type": "D",
+      "P": "450 kN"
+    },
+    {
+      "name": "L",
+      "type": "L",
+      "P": "250 kN"
+    },
+    {
+      "name": "E",
+      "type": "E",
+      "P": "0 kN"
+    }
+  ],
+  "combinations": {
+    "methods": [
+      "LRFD"
+    ],
+    "include_code": false,
+    "custom": [
+      {
+        "name": "LRFD-1",
+        "method": "LRFD",
+        "factors": {
+          "D": 1.2,
+          "L": 0.5,
+          "E": 1.0
+        },
+        "source": "ASCE 7-22 2.3.6 (6)"
+      },
+      {
+        "name": "LRFD-2",
+        "method": "LRFD",
+        "factors": {
+          "D": 0.9,
+          "E": -1.0
+        },
+        "source": "ASCE 7-22 2.3.6 (7), sismo invertido"
+      }
+    ]
+  },
+  "openfemconex": {
+    "connection": "PB-A1",
+    "braces": [
+      {
+        "name": "A1 (HSS)",
+        "face": "+x",
+        "angle": 45,
+        "kind": "hss",
+        "section": "HSS6X6X3/8",
+        "tip": "420 mm",
+        "weld": "8 mm",
+        "weld_length": "250 mm",
+        "slot_gap": "3 mm",
+        "gusset": {
+          "thickness": "19 mm",
+          "length": "400 mm",
+          "height": "350 mm",
+          "edge": "25 mm",
+          "side": "25 mm",
+          "weld_plate": "10 mm",
+          "weld_column": "10 mm"
+        },
+        "forces": {
+          "D": "-20 kN",
+          "E": "400 kN"
+        }
+      },
+      {
+        "name": "A2 (2L)",
+        "face": "-x",
+        "angle": 45,
+        "kind": "double_angle",
+        "section": "L4X4X1/2",
+        "grade": "ASTM A36",
+        "tip": "420 mm",
+        "bolts": {
+          "diameter": "7/8 in",
+          "grade": "ASTM F3125 Gr. A325",
+          "threads": "N",
+          "rows": 4,
+          "lines": 1,
+          "pitch": "3 in",
+          "end": "1.5 in"
+        },
+        "gusset": {
+          "thickness": "16 mm",
+          "length": "400 mm",
+          "height": "350 mm",
+          "edge": "40 mm",
+          "side": "40 mm",
+          "weld_plate": "10 mm",
+          "weld_column": "10 mm"
+        },
+        "forces": {
+          "D": "-20 kN",
+          "E": "-300 kN"
+        }
+      }
+    ]
+  }
+}
