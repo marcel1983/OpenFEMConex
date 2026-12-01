@@ -212,9 +212,12 @@ def _wall_point(model: BasePlateModel, side: float) -> tuple[float, float]:
 
     s = model.section
     if s.kind is SectionKind.HSS_ROUND:
-        r = s.d / 2
-        return model.ex + side * r * 0.7071, model.ey + side * r * 0.7071
-    return model.ex + side * s.d / 2, model.ey + side * 0.3 * s.bf
+        u, v = side * s.d / 2 * 0.7071, side * s.d / 2 * 0.7071
+    else:
+        u, v = side * s.d / 2, side * 0.3 * s.bf
+    # the footprint of an inclined column is its section stretched
+    (a, b), (c, e) = model.footprint_matrix()
+    return model.ex + a * u + b * v, model.ey + c * u + e * v
 
 
 def _targets(model: BasePlateModel, view: str, plane: float) -> dict[str, np.ndarray]:
@@ -234,7 +237,8 @@ def _targets(model: BasePlateModel, view: str, plane: float) -> dict[str, np.nda
         out["weld"] = at(lx, ly, tp)
     else:
         out["plate"] = at(0.7 * N / 2, 0, tp / 2)
-        out["column"] = at(wx, 0, tp + 0.55 * model.Lc)
+        out["column"] = at(wx + model.column_offset(tp + 0.55 * model.Lc)[0], 0,
+                           tp + 0.55 * model.Lc)
         out["weld"] = at(wx + 0.6 * model.weld, 0, tp + 0.6 * model.weld)
         c = model.concrete
         out["concrete"] = at(0.8 * c.N / 2, 0, -0.55 * c.H)

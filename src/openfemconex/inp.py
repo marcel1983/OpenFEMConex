@@ -195,8 +195,9 @@ def write_inp(path: str | Path, model: BasePlateModel, mesh: Mesh, loads: Loads,
         for i, (x, y, z) in enumerate(mesh.nodes, start=1):
             f.write(f"{i}, {x:.6f}, {y:.6f}, {z:.6f}\n")
         f.write("*NODE, NSET=LOADNODES\n")
-        f.write(f"{load_ref}, {model.ex:.6f}, {model.ey:.6f}, {top_z:.6f}\n")
-        f.write(f"{load_rot}, {model.ex:.6f}, {model.ey:.6f}, {top_z:.6f}\n")
+        tx, ty = model.column_offset(top_z)  # the top of an inclined column
+        f.write(f"{load_ref}, {model.ex + tx:.6f}, {model.ey + ty:.6f}, {top_z:.6f}\n")
+        f.write(f"{load_rot}, {model.ex + tx:.6f}, {model.ey + ty:.6f}, {top_z:.6f}\n")
         if opp is not None:
             z2 = -c.H - opp.tp - opp.Lc
             f.write("*NODE, NSET=LOADNODES2\n")
@@ -406,12 +407,16 @@ def write_inp(path: str | Path, model: BasePlateModel, mesh: Mesh, loads: Loads,
         # The axial compression is applied first (the whole plate bears on the concrete)
         # and the moments and shears afterwards, so that the contact zone shrinks
         # gradually instead of having to be found in the first increment.
-        h = top_z  # lever arm from the plate base to the load node
-        Mx_top = loads.Mx + loads.Vy * h
-        My_top = loads.My - loads.Vx * h
+        # The forces act about (ex, ey, 0); at the load node r = (rx, ry, h) from there
+        # (rx = ry = 0 for a vertical column): M_top = M − r × F, F = (Vx, Vy, −P).
+        h = top_z
+        rx, ry = model.column_offset(top_z)
+        Mx_top = loads.Mx + loads.Vy * h + ry * loads.P
+        My_top = loads.My - loads.Vx * h - rx * loads.P
+        Mz_top = loads.Mz - rx * loads.Vy + ry * loads.Vx
         axial = [(load_ref, 3, -loads.P)] if loads.P else []
         rest = [(load_ref, 1, loads.Vx), (load_ref, 2, loads.Vy), (load_rot, 1, Mx_top),
-                (load_rot, 2, My_top)]
+                (load_rot, 2, My_top), (load_rot, 3, Mz_top)]
         if opp is not None:
             # the opposite column in its own axes, mirrored about the block: forces keep
             # x and y and flip z, moments flip x and y

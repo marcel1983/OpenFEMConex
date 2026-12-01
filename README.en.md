@@ -29,7 +29,8 @@ from OpenConex.
 - **Geometry.** AISC W, M, S, HP, rectangular, square and round HSS and Pipe;
   anchors in rows or at coordinates; welded plate washers; stiffeners (W shapes
   and tubes); shear lug; pedestal with reinforcement, 90° or 180° hooks and U
-  hairpins.
+  hairpins; column inclined up to 30° in each plane (x-z, y-z), with the loads in
+  the column axes.
 - **Columns and materials.** Cruciform columns (W-shape and cross shape split in
   two tees); I-shapes built up from plates with an editor and their properties;
   editor of steels and anchor rod grades with a bilinear, elastic-perfectly

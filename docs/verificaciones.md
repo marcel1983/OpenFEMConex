@@ -112,6 +112,33 @@ que con el método de la guía sí. El concreto del modelo es elástico, lo que
 limita cuánto puede extenderse el apoyo; aun así es una diferencia que el
 ingeniero debe conocer al usar placas flexibles.
 
+## Columna inclinada en la placa base
+
+La columna puede inclinarse respecto a la vertical con dos ángulos, uno visto en
+la elevación x-z y otro en la y-z, hasta 30° cada uno. El detalle está en la
+Ayuda (Verificaciones › Columna inclinada). En resumen:
+
+- **Modelo.** La placa se malla con la huella real de la columna, que es la
+  sección cortada por un plano horizontal (d / cos α<sub>x</sub>,
+  b<sub>f</sub> / cos α<sub>y</sub>), y la columna sube por su eje inclinado. La
+  carga entra en la cabeza inclinada con M_top = M − r × F.
+- **Cargas.** Se ingresan en los ejes de la columna, en el punto donde el eje
+  cruza la cara inferior de la placa. Se proyectan a los ejes de la placa
+  (P, Vx, Vy, Mx, My y una torsión Mz alrededor de la vertical) para el modelo y
+  las verificaciones. El reporte muestra ambas.
+- **Soldadura.** La fuerza por unidad de largo se mide sobre el largo real de la
+  huella. La garganta de un filete de catetos iguales en la unión en T oblicua es
+  w·cos(ψ/2) en el lado agudo y w·sin(ψ/2) en el obtuso: el promedio con filetes
+  a ambos lados, la menor con un solo filete. ψ ≥ 60° (AWS D1.1) limita la
+  inclinación.
+- **DG1.** Con las fuerzas proyectadas y un perfil equivalente del tamaño de la
+  huella. Es una aproximación de la guía, que supone la columna vertical.
+- **Validación.** Las pruebas comparan la proyección de cargas con un cálculo
+  vectorial independiente, verifican el equilibrio del modelo de CalculiX
+  inclinado y que a 0° el resultado no cambia. También revisan que la fuerza por
+  unidad de largo de la soldadura con un esfuerzo uniforme dé σ·t/cos α en las
+  paredes cortadas en bisel.
+
 ## Pernos pasantes en concreto
 
 Módulo `openfemconex.through_bolt` (analítico, sin FEM todavía): viga con placa

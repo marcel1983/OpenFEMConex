@@ -98,7 +98,13 @@ def main(argv: list[str] | None = None) -> int:
     from openfemconex.extras import load_extended
     from openfemconex.i18n import tr
     from openfemconex.mesh import build_mesh
-    from openfemconex.openconex_bridge import dg1_bending, model_of, project_loads
+    from openfemconex.openconex_bridge import (
+        dg1_bending,
+        model_of,
+        plate_forces,
+        project_loads,
+        tilted_base_plate,
+    )
     from openfemconex.report import ComboReport, check_title, write_report
     from openfemconex.solve import ColumnOverloaded, solve
 
@@ -108,7 +114,7 @@ def main(argv: list[str] | None = None) -> int:
     set_language(project.info.language)
     model = model_of(project, leveling_nuts=args.leveling_nuts, mu=args.mu, extras=extras)
     free = bool(extras.anchors) or extras.cross is not None or extras.rows_weak
-    combos = project_loads(project)
+    combos = project_loads(project, model)
     us = project.info.units == "US"
     if args.list:
         for c, ld in combos:
@@ -130,7 +136,7 @@ def main(argv: list[str] | None = None) -> int:
     f, fu = (1 / KIP, "kip") if us else (1e-3, "kN")
     s, su = (1 / KSI, "ksi") if us else (1.0, "MPa")
     d, du = (1 / INCH, "in") if us else (1.0, "mm")
-    bp = project.base_plate_model()
+    bp = tilted_base_plate(project.base_plate_model(), model)
     edition = EDITIONS[args.edition]
     cases = project.case_forces()
     units = display_units(project.info)
@@ -169,8 +175,8 @@ def main(argv: list[str] | None = None) -> int:
         analytical = []
         if edition.key == "current" and not free:
             try:
-                analytical = check_base_plate(bp, combine(combo, cases), combo.method,
-                                              combo.name)
+                forces = plate_forces(loads) if model.tilted else combine(combo, cases)
+                analytical = check_base_plate(bp, forces, combo.method, combo.name)
             except Exception as exc:  # the analytical path must not hide the FEM result
                 print(f"  (camino analítico no disponible: {exc})")
         advice = advise(bp, res, checks, units, edition, extras)

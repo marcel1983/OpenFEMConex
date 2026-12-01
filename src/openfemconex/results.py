@@ -133,6 +133,19 @@ class WeldPoint:
     """Force per unit length normal to the plate, positive in tension [N/mm]."""
     shear: float
     """Resultant in-plane shear per unit length [N/mm]."""
+    dihedral: float = 90.0
+    """Acute dihedral angle between the wall and the plate [degrees] (90: vertical
+    column; an inclined column makes a skewed T-joint)."""
+
+
+def _wall_tangent(name: str, station: float, s) -> np.ndarray:
+    """Unit vector along a column wall, in section coordinates."""
+    if name == "pipe":
+        a = station / (s.d / 2 - s.t / 2)
+        return np.array([-math.sin(a), math.cos(a)])
+    if name.startswith(("flange", "wall_x", "cross_web")):
+        return np.array([0.0, 1.0])
+    return np.array([1.0, 0.0])
 
 
 def weld_forces(model: BasePlateModel, mesh: Mesh, stress_ids: np.ndarray,
@@ -148,6 +161,11 @@ def weld_forces(model: BasePlateModel, mesh: Mesh, stress_ids: np.ndarray,
     table[stress_ids] = stress
     sq = table[mesh.weld_quads].mean(axis=1)  # (m, 6): SXX SYY SZZ SXY SYZ SZX
     xy = mesh.weld_quad_xy - np.array([model.ex, model.ey])
+    A = np.array(model.footprint_matrix())
+    axes = model.column_axes()
+    if model.tilted:
+        # an inclined column: walls and stations in the coordinates of its section
+        xy = xy @ np.linalg.inv(A).T
     s = model.section
     step = 1.5 * (mesh.settings.size_wall or mesh.settings.size_fine or 10.0)
     wall = np.empty(len(xy), dtype=object)
@@ -191,13 +209,20 @@ def weld_forces(model: BasePlateModel, mesh: Mesh, stress_ids: np.ndarray,
         for b in np.unique(bins):
             k = np.nonzero(sel)[0][bins == b]
             a = area[k].sum()
-            length = a / thick[k[0]]
+            # length of the weld on the plate: the wall length in the section (its area
+            # there over its thickness), stretched by the footprint map along the wall
+            tangent = _wall_tangent(name, float(station[k].mean()), s)
+            length = (a / np.linalg.det(A) / thick[k[0]]
+                      * float(np.linalg.norm(A @ tangent)))
             fz = (sq[k, 2] * area[k]).sum() / length
             fx = (sq[k, 5] * area[k]).sum() / length
             fy = (sq[k, 4] * area[k]).sum() / length
             c = (mesh.weld_quad_xy[k] * area[k, None]).sum(axis=0) / a
+            normal = np.array([tangent[1], -tangent[0]])
+            nz = abs(float(normal @ np.array([axes[0][2], axes[1][2]])))
             out.append(WeldPoint(name, float(c[0]), float(c[1]), float(thick[k[0]]),
-                                 float(fz), float(np.hypot(fx, fy))))
+                                 float(fz), float(np.hypot(fx, fy)),
+                                 dihedral=90.0 - math.degrees(math.asin(min(1.0, nz)))))
     return out
 
 
@@ -308,6 +333,9 @@ class Results:
     ``web``, ``continuity``, ``doubler``)."""
     column_peeq_element: dict[str, float] = field(default_factory=dict)
     """Of a steel column: largest element-mean PEEQ of each of its regions."""
+    applied_column: dict[str, float] = field(default_factory=dict)
+    """Of an inclined column: the forces as given, in its axes (``applied`` holds their
+    projection on the plate axes, with the torsion Mz about the vertical)."""
 
     def to_json(self, path: str | Path) -> None:
         Path(path).write_text(json.dumps(asdict(self), indent=2))
@@ -473,7 +501,11 @@ def summarize(base: str | Path, model: BasePlateModel, mesh: Mesh, numbering: In
     m_scale = max(abs(My), abs(M_fem), V_lever, 0.01 * max(abs(P), abs(C), T) * model.N, 1.0)
     return Results(
         load=loads.name, converged=converged, load_fraction=fractions[1],
-        applied={"P": loads.P, "Vx": loads.Vx, "Vy": loads.Vy, "Mx": loads.Mx, "My": loads.My},
+        applied={"P": loads.P, "Vx": loads.Vx, "Vy": loads.Vy, "Mx": loads.Mx, "My": loads.My,
+                 **({"Mz": loads.Mz} if loads.Mz else {})},
+        applied_column=({"P": loads.column.P, "Vx": loads.column.Vx, "Vy": loads.column.Vy,
+                         "Mx": loads.column.Mx, "My": loads.column.My}
+                        if loads.column is not None else {}),
         anchors=anchors, anchor_tension_total=float(T),
         bearing_force=C,
         # shear through the contact: what reaches the block minus what the rods bring

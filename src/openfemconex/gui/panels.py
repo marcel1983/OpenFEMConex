@@ -89,6 +89,13 @@ SECTIONS: dict[str, list[Field]] = {
     "Columna": [
         Field("column", "Perfil AISC", "choice", tip="W, M, S, HP, HSS y Pipe del catálogo AISC"),
         Field("column_grade", "Acero", "steel"),
+        Field("column_tilt_x", "Inclinación en x-z (°)", "angle", section="openfemconex",
+              tip="Ángulo del eje de la columna con la vertical visto en el plano x-z "
+                  "(dirección del peralte); positivo hacia +x. Hasta 30°. Las cargas se "
+                  "ingresan en los ejes de la columna"),
+        Field("column_tilt_y", "Inclinación en y-z (°)", "angle", section="openfemconex",
+              tip="Ángulo del eje de la columna con la vertical visto en el plano y-z "
+                  "(dirección de los patines); positivo hacia +y. Hasta 30°"),
     ],
     "Placa": [
         Field("N", "Largo N (dirección del peralte)"),
@@ -135,6 +142,8 @@ FIELD_HELP: dict[str, tuple[str, str]] = {
     "Placa": ("03", "Placa"),
     "Anclajes": ("03", "Anclajes"),
     "Anclajes/rows_weak_axis": ("02", "Datos que agrega OpenFEMConex"),
+    "Columna/column_tilt_x": ("03", "Columna inclinada"),
+    "Columna/column_tilt_y": ("03", "Columna inclinada"),
     "Anclajes/washer_thickness": ("05", "Anclajes"),
     "Concreto": ("03", "Concreto"),
     "Concreto/friction_mu": ("05", "Contacto placa-concreto"),
@@ -226,6 +235,15 @@ class FormPanel(QWidget):
             spin.setRange(1, 12)
             spin.valueChanged.connect(lambda v, f=f: self._commit(f, v))
             return spin
+        if f.kind == "angle":
+            aspin = QDoubleSpinBox()
+            aspin.setRange(-30.0, 30.0)
+            aspin.setDecimals(1)
+            aspin.setSingleStep(1.0)
+            aspin.setSuffix(" °")
+            # 0 removes the key: a vertical column, as in older files
+            aspin.valueChanged.connect(lambda v, f=f: self._commit(f, round(v, 2) or None))
+            return aspin
         if f.kind == "float":
             dspin = QDoubleSpinBox()
             dspin.setRange(0.0, 100.0)
@@ -268,7 +286,7 @@ class FormPanel(QWidget):
                 elif isinstance(w, QSpinBox):
                     w.setValue(int(value))
                 elif isinstance(w, QDoubleSpinBox):
-                    w.setValue(float(value))
+                    w.setValue(float(value or 0.0))
                 elif isinstance(w, QLineEdit):
                     w.setText(str(value))
         finally:

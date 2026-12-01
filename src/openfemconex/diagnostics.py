@@ -76,7 +76,9 @@ def column_usage(model: BasePlateModel, loads: Loads) -> tuple[float, float]:
     moment: above 1 the stub itself collapses and CalculiX cannot converge.
     """
     cap = column_capacity(model)
-    h = model.Lc
+    # an inclined column: its own forces and its length along the axis
+    loads = loads.column or loads
+    h = model.Lc / model.column_axes()[2][2]
     shear = max(abs(loads.Vx) / cap["Vpx"], abs(loads.Vy) / cap["Vpy"])
     my = max(abs(loads.My), abs(loads.My - loads.Vx * h))
     mx = max(abs(loads.Mx), abs(loads.Mx + loads.Vy * h))

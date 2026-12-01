@@ -9,6 +9,7 @@ and the load combinations; this module only maps them to :mod:`openfemconex.mode
 from __future__ import annotations
 
 import math
+from dataclasses import replace
 from pathlib import Path
 
 from openconex.connections.base_plate.check import BasePlate
@@ -36,6 +37,7 @@ from openfemconex.model import (
 )
 
 __all__ = ["dg1_bending", "loads_from_forces", "model_from_base_plate", "model_from_project",
+           "plate_forces", "tilted_base_plate",
            "model_of",
            "project_loads", "section_of"]
 
@@ -190,7 +192,7 @@ def model_from_base_plate(bp: BasePlate, *, mu: float | None = None,
         anchor=anchor, concrete=concrete,
         # the same friction coefficient as the friction check of the project
         contact=ContactSettings(mu=mu if mu is not None else bp.friction_mu),
-        title=title)
+        title=title, tilt_x=extras.tilt[0], tilt_y=extras.tilt[1])
 
 
 def loads_from_forces(forces: Forces, name: str) -> Loads:
@@ -198,10 +200,40 @@ def loads_from_forces(forces: Forces, name: str) -> Loads:
     return Loads(P=forces.P, Vx=forces.V2, Vy=forces.V3, My=forces.M3, Mx=forces.M2, name=name)
 
 
-def project_loads(project: Project) -> list[tuple[LoadCombination, Loads]]:
+def project_loads(project: Project, model: BasePlateModel | None = None,
+                  ) -> list[tuple[LoadCombination, Loads]]:
+    """Combinations of the project; with an inclined column (``model``) the forces, given
+    in its axes, are projected on the plate axes (``Loads.column`` keeps them)."""
     cases = project.case_forces()
-    return [(c, loads_from_forces(combine(c, cases), c.name))
-            for c in project.load_combinations()]
+    out = [(c, loads_from_forces(combine(c, cases), c.name))
+           for c in project.load_combinations()]
+    if model is not None and model.tilted:
+        out = [(c, model.plate_loads(lo)) for c, lo in out]
+    return out
+
+
+def plate_forces(loads: Loads) -> Forces:
+    """OpenConex forces of loads in the plate axes (the analytic checks)."""
+    return Forces(P=loads.P, V2=loads.Vx, V3=loads.Vy, M3=loads.My, M2=loads.Mx, T=loads.Mz)
+
+
+def tilted_base_plate(bp: BasePlate, model: BasePlateModel) -> BasePlate:
+    """The base plate of an inclined column for the DG1 checks: the column takes the
+    size of its footprint on the plate (d and bf stretched along x and y by the
+    footprint map; the small skew of a column inclined about both axes is neglected).
+    A round tube keeps its diameter, the smaller size of its elliptical footprint."""
+    if not model.tilted:
+        return bp
+    col = bp.column
+    (a, _), (_, e) = model.footprint_matrix()
+    if isinstance(col, HSSShape) and col.kind is HSSKind.ROUND:
+        return bp
+    update = {"d": col.d * abs(a)}
+    if isinstance(col, HSSShape):
+        update["width"] = (col.width or col.d) * abs(e)
+    else:
+        update["bf"] = col.bf * abs(e)
+    return replace(bp, column=col.model_copy(update=update))
 
 
 def model_of(project: Project, **kwargs) -> BasePlateModel:
