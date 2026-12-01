@@ -164,7 +164,7 @@ def main(argv: list[str] | None = None) -> int:
                       f"fp = {ref.fp_max * s:.2f} {su}")
         checks = check_fem(bp, res, edition, combo.method, weld_size=args.weld,
                            strain_limit=args.strain_limit, extras=extras,
-                           mu=model.contact.mu)
+                           mu=model.contact.mu, seismic=combo.seismic)
         print(f"  Verificaciones ({edition.aisc}, {edition.aci}):")
         for r in checks:
             mark = {"ok": "OK ", "ng": "NO "}.get(r.status.value, "-- ")
@@ -182,7 +182,7 @@ def main(argv: list[str] | None = None) -> int:
             from openfemconex.brace import braces_of_model
 
             braces = braces_of_model(extras.braces, combo, bp.column, model,
-                                     project.material_library())
+                                     project.material_library(), extras.brace_seismic)
             print("  Arriostres y cartelas (AISC 360-22, Manual Parte 13):")
             for r in braces:
                 mark = {"ok": "OK ", "ng": "NO "}.get(r.status.value, "-- ")

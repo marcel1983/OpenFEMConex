@@ -267,3 +267,33 @@ def test_gusset_geometry_for_the_3d_view():
     project, extras = load_extended(EXAMPLE)
     model = Study(project, extras=extras).model()
     assert [g.face for g in model.gussets] == ["+x", "-x"]
+
+
+def test_fem_model_applies_brace_forces_on_the_gussets(tmp_path):
+    """The gussets are meshed and tied to the plate and the column; the brace forces
+    act on them and the column top takes the rest, so that the totals at the base are
+    those of the combination."""
+    from dataclasses import replace
+
+    from openfemconex.inp import column_loads, write_inp
+
+    project, extras = load_extended(EXAMPLE)
+    study = Study(project, extras=extras)
+    study.settings = replace(study.settings, fast=True)
+    model = study.model()
+    mesh = study.mesh(model)
+    assert "GUSSET" in mesh.parts and len(mesh.gussets) == 2
+    for gi in mesh.gussets:
+        assert len(gi["plate_nodes"]) and gi["plate_faces"]
+        assert len(gi["column_nodes"]) and gi["column_faces"]
+        assert gi["load_weights"].sum() == pytest.approx(1.0)
+    _, loads = study.combinations()[0]
+    assert loads.gusset_forces == pytest.approx((376e3, -324e3))
+    col = column_loads(model, loads, mesh)
+    total = [col.P, col.Vx, col.Vy, col.Mx, col.My]
+    for g, F in zip(model.gussets, loads.gusset_forces):
+        total = [a + b for a, b in zip(total, g.interface(F, model.tp))]
+    assert total == pytest.approx([loads.P, loads.Vx, loads.Vy, loads.Mx, loads.My])
+    write_inp(tmp_path / "m.inp", model, mesh, loads)
+    text = (tmp_path / "m.inp").read_text()
+    assert text.count("*TIE") == 4 and "GUSSETSTEEL2" in text

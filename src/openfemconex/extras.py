@@ -20,8 +20,8 @@ from openconex.io.project import FORMAT_VERSION, Project
 from openconex.units import Kind
 
 __all__ = ["KEY", "LAWS", "CrossShape", "Extras", "Hairpins", "MaterialLaw", "PedestalRebar",
-           "StiffenerSpec", "law_from_dict", "load_extended", "parse_braces", "parse_extras",
-           "split_data"]
+           "StiffenerSpec", "law_from_dict", "load_extended", "parse_brace_system",
+           "parse_braces", "parse_extras", "split_data"]
 
 KEY = "openfemconex"
 STIFFENER_LAYOUTS = ("alma", "alma y bordes", "bordes", "radial")
@@ -211,6 +211,9 @@ class Extras:
     """The two anchor rows face the weak axis: at y = ±f, the rods of a row along x."""
     braces: tuple = ()
     """Braces reaching the base through gusset plates (:class:`openfemconex.brace.Brace`)."""
+    brace_seismic: Any = None
+    """Seismic design of the braces, AISC 341-22
+    (:class:`openfemconex.brace_seismic.BraceSeismic`); None = not seismic."""
 
     def law(self, grade: str) -> MaterialLaw:
         return (self.laws or {}).get(grade) or MaterialLaw()
@@ -293,7 +296,29 @@ def parse_extras(project: Project, ext: dict[str, Any]) -> Extras:
                   cross=cross, laws=laws or None, cjp=weld == "cjp",
                   connection=str(ext.get("connection", "")).strip(),
                   rows_weak=bool(ext.get("rows_weak_axis", False)),
-                  braces=parse_braces(project, ext.get("braces") or ()))
+                  braces=(braces := parse_braces(project, ext.get("braces") or ())),
+                  brace_seismic=parse_brace_system(project, ext.get("brace_system"), braces))
+
+
+def parse_brace_system(project: Project, system: Any, braces: tuple):
+    """Seismic design of the braces (:class:`openfemconex.brace_seismic.BraceSeismic`),
+    or None: ``brace_system`` is ``"OCBF"``, ``"SCBF"`` or empty."""
+    system = str(system or "").strip().upper()
+    if not system or not braces:
+        return None
+    from openfemconex.brace_seismic import SYSTEMS, BraceSeismic, capacity
+
+    if system not in SYSTEMS:
+        raise ValueError(f"sistema de arriostramiento desconocido: {system}")
+    quakes = frozenset(c.name for c in project.cases if c.type.value == "E")
+    combos = project.load_combinations()
+    if system == "OCBF" and quakes and not any(c.overstrength for c in combos):
+        raise ValueError("los arriostres OCBF necesitan las combinaciones con sobrerresistencia: "
+                         "indique Ω0 en Cargas (AISC 341-22 F1.6a)")
+    out = BraceSeismic(system, quakes, project.material_library())
+    for b in braces:
+        capacity(b, system, out.steel(b))  # R_y and R_t must exist
+    return out
 
 
 def parse_braces(project: Project, items) -> tuple:
@@ -355,7 +380,8 @@ def parse_braces(project: Project, items) -> tuple:
             weld_length=q(item.get("weld_length", "250 mm")),
             slot_gap=q(item.get("slot_gap", "3 mm")), bolts=bolts, eb=q(item.get("eb", "0 mm")),
             electrode=item.get("electrode", "E70XX"), forces=forces,
-            name=str(item.get("name", "")).strip()))
+            name=str(item.get("name", "")).strip(), length=q(item.get("length") or 0.0),
+            k=float(item.get("k", 1.0))))
     return tuple(out)
 
 

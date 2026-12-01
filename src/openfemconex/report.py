@@ -90,10 +90,25 @@ TITLES = {
         "Cartela: la unión del arriostre queda dentro de la cartela",
     "brace.clearance":
         "Holgura del arriostre a la placa base y a la columna",
+    "brace.fem_plastic_strain": "Cartela: deformación plástica equivalente (FEM)",
+    "brace.fem_weld_plate": "Soldadura cartela-placa base (FEM, punto más solicitado)",
+    "brace.fem_weld_column": "Soldadura cartela-columna (FEM, punto más solicitado)",
     "brace.on_plate":
         "Cartela: el borde soldado queda dentro de la placa base",
     "brace.anchor_clearance":
         "Cartela: holgura a las arandelas de los anclajes",
+    "brace.seismic_force":
+        "Arriostre: fuerza de diseño por capacidad (AISC 341-22)",
+    "brace.slenderness":
+        "Arriostre SCBF: esbeltez KL/r ≤ 200",
+    "brace.net_area":
+        "Arriostre SCBF: área neta efectiva no menor que el área bruta",
+    "brace.hinge_clearance":
+        "Cartela SCBF: zona libre lineal 2t para la rotación",
+    "brace.weld_plate_ductility":
+        "Soldadura cartela-placa base SCBF: 0.6 RyFy tp/αs",
+    "brace.weld_column_ductility":
+        "Soldadura cartela-columna SCBF: 0.6 RyFy tp/αs",
     "fem.concrete_bearing": "Aplastamiento del concreto (bloque centrado en la resultante FEM)",
     "fem.plate_plastic_strain": "Deformación plástica equivalente de la placa",
     "fem.plate_bending_tension": "Flexión de la placa por tracción de anclajes",

@@ -111,6 +111,54 @@ EN: dict[str, str] = {
         "Gusset: the welded edge stays on the base plate",
     "Cartela: holgura a las arandelas de los anclajes":
         "Gusset: clearance to the anchor plate washers",
+    "Ninguno (fuerzas del análisis)": "None (forces of the analysis)",
+    "OCBF: pórtico arriostrado ordinario (AISC 341-22 F1)":
+        "OCBF: ordinary concentrically braced frame (AISC 341-22 F1)",
+    "SCBF: pórtico arriostrado especial (AISC 341-22 F2)":
+        "SCBF: special concentrically braced frame (AISC 341-22 F2)",
+    "Sistema (todos los arriostres)": "System (all braces)",
+    "Sistema sísmico de todos los arriostres del proyecto: fuerzas de capacidad de AISC "
+    "341-22":
+        "Seismic system of every brace of the project: capacity forces of AISC 341-22",
+    "Longitud del arriostre": "Brace length",
+    "Entre puntos de trabajo; da la resistencia esperada en compresión y KL/r (vacío: C_exp "
+    "= R_y F_y A_g)":
+        "Between work points; gives the expected compressive strength and KL/r (empty: "
+        "C_exp = R_y F_y A_g)",
+    "K del arriostre": "Brace K",
+    "Diseño sísmico de los arriostres": "Seismic design of the braces",
+    "{system} (AISC 341-22): fuerzas de capacidad de los arriostres; anclajes con 0.75 en "
+    "tracción del concreto (ACI 318-19 17.10.5.4)":
+        "{system} (AISC 341-22): capacity forces of the braces; anchors with 0.75 on concrete "
+        "tension (ACI 318-19 17.10.5.4)",
+    "Arriostre: fuerza de diseño por capacidad (AISC 341-22)":
+        "Brace: capacity-design force (AISC 341-22)",
+    "Arriostre SCBF: esbeltez KL/r ≤ 200":
+        "SCBF brace: slenderness KL/r ≤ 200",
+    "Arriostre SCBF: área neta efectiva no menor que el área bruta":
+        "SCBF brace: effective net area not less than the gross area",
+    "Cartela SCBF: zona libre lineal 2t para la rotación":
+        "SCBF gusset: 2t linear clearance for rotation",
+    "Soldadura cartela-placa base SCBF: 0.6 RyFy tp/αs":
+        "SCBF gusset-to-base-plate weld: 0.6 RyFy tp/αs",
+    "Soldadura cartela-columna SCBF: 0.6 RyFy tp/αs":
+        "SCBF gusset-to-column weld: 0.6 RyFy tp/αs",
+    "Use un arriostre de mayor radio de giro o reduzca su longitud no arriostrada.":
+        "Use a brace with a larger radius of gyration or reduce its unbraced length.",
+    "Refuerce la sección neta del arriostre con placas soldadas (AISC 341-22 F2.5b(c)) o use una "
+    "unión sin reducción de área.":
+        "Reinforce the brace net section with welded plates (AISC 341-22 F2.5b(c)) or use a "
+        "connection without area reduction.",
+    "Aleje la punta del arriostre de la línea de restricción de la cartela al menos 2 veces su "
+    "espesor.":
+        "Move the brace end at least twice the gusset thickness away from the restraint line of "
+        "the gusset.",
+    "Aumente el filete de la cartela a la placa para desarrollar 0.6 RyFy tp (AISC 341-22 "
+    "F2.6c.4).":
+        "Increase the gusset-to-plate fillet to develop 0.6 RyFy tp (AISC 341-22 F2.6c.4).",
+    "Aumente el filete de la cartela a la columna para desarrollar 0.6 RyFy tp (AISC 341-22 "
+    "F2.6c.4).":
+        "Increase the gusset-to-column fillet to develop 0.6 RyFy tp (AISC 341-22 F2.6c.4).",
     "ranurado, 4 filetes de {w} × {l}":
         "slotted, 4 fillets of {w} × {l}",
     "{n} pernos de {d} ({grade})":
@@ -172,6 +220,12 @@ EN: dict[str, str] = {
         "Review the bolt spacing and edge distances (AISC 360-22 J3.3 to J3.5).",
     "Aumente el tamaño o el largo del filete (J2.2b).":
         "Increase the fillet size or length (J2.2b).",
+    "Cartela: deformación plástica equivalente (FEM)":
+        "Gusset: equivalent plastic strain (FEM)",
+    "Soldadura cartela-placa base (FEM, punto más solicitado)":
+        "Gusset-to-base plate weld (FEM, most stressed point)",
+    "Soldadura cartela-columna (FEM, punto más solicitado)":
+        "Gusset-to-column weld (FEM, most stressed point)",
     "Holgura del arriostre a la placa base y a la columna":
         "Clearance of the brace to the base plate and the column",
     "Arriostre {face}": "Brace {face}",

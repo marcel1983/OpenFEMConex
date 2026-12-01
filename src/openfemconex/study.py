@@ -104,7 +104,7 @@ class Study:
                 reference = {"T": ref.T, "Y": ref.Y, "fp": ref.fp_max}
         checks = check_fem(bp, res, self.edition, combo.method, weld_size=st.weld_size,
                            strain_limit=st.strain_limit, extras=self.extras,
-                           mu=model.contact.mu)
+                           mu=model.contact.mu, seismic=combo.seismic)
         analytical = []
         if self.edition.key == "current" and not free:
             try:
@@ -126,7 +126,7 @@ class Study:
 
         return braces_of_model(self.extras.braces, combo,
                                self.project.base_plate_model().column, self.model(),
-                               self.project.material_library())
+                               self.project.material_library(), self.extras.brace_seismic)
 
     def column_text(self) -> str:
         col = self.project.base_plate_model().column
@@ -189,6 +189,12 @@ class Study:
                                                 else "") + b.section.label,
                 grade=b.grade, angle=f"{b.angle:g}", joint=joint, t=L(g.thickness),
                 ggrade=g.grade, fixed=fixed)))
+        seismic = self.extras.brace_seismic
+        if seismic is not None and self.extras.braces:
+            rows.append((tr("Diseño sísmico de los arriostres"), tr(
+                "{system} (AISC 341-22): fuerzas de capacidad de los arriostres; anclajes "
+                "con 0.75 en tracción del concreto (ACI 318-19 17.10.5.4)",
+                system=seismic.system)))
         if mesh is not None:
             rows.append((tr("Malla"), tr("{nodes} nodos, {elements} hexaedros C3D8I",
                                          nodes=len(mesh.nodes), elements=mesh.element_count)

@@ -228,6 +228,33 @@ class GussetPlate:
     width: float
     """HSS: size across the gusset plane; angles: short leg."""
     wall: float
+    steel: Steel | None = None
+    """Gusset steel, for the FEM model."""
+    joint: tuple[float, float, float] = (0.0, 0.0, 0.0)
+    """Where the brace force enters the gusset: (s from, s to) along the axis from the
+    work point and the half width of the joint across it."""
+    clip: float = 0.0
+    """The welds start at this distance from the corner."""
+    welded_column: bool = True
+    weld_plate: float = 0.0
+    weld_column: float = 0.0
+    electrode: str = "E70XX"
+
+    def axis_vector(self) -> tuple[float, float, float]:
+        """Unit vector of the brace axis in model axes, away from the work point."""
+        du, dw = self.direction
+        sign = 1.0 if self.face[0] == "+" else -1.0
+        if self.face[1] == "x":
+            return sign * du, 0.0, dw
+        return 0.0, sign * du, dw
+
+    def interface(self, P: float, tp: float) -> tuple[float, float, float, float, float]:
+        """(P, Vx, Vy, Mx, My) at the plate-concrete interface, column axis, of a brace
+        force ``P`` (tension positive) at the work point: the same as
+        :func:`openfemconex.brace.brace_forces`."""
+        fx, fy, fz = (P * c for c in self.axis_vector())
+        z = tp + self.wp[1]
+        return -fz, fx, fy, -z * fy, z * fx
 
     def to_global(self, u: float, w: float, tp: float, axis: tuple[float, float] = (0.0, 0.0),
                   across: float = 0.0) -> tuple[float, float, float]:
@@ -284,6 +311,10 @@ class Loads:
     Mx: float = 0.0
     My: float = 0.0
     name: str = "LOAD"
+    gusset_forces: tuple[float, ...] = ()
+    """Axial force of the brace of each gusset (``BasePlateModel.gussets``), tension
+    positive. They are already included in the forces above (at the interface): the FEM
+    model applies them on the gussets and the rest at the column top."""
     opposite: Loads | None = None
     """Forces of the opposite beam (``BasePlateModel.opposite``), in its own axes: z out
     of the far face, x up, the same signs as these."""
