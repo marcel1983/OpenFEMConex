@@ -97,6 +97,18 @@ TITLES = {
         "Cartela: el borde soldado queda dentro de la placa base",
     "brace.anchor_clearance":
         "Cartela: holgura a las arandelas de los anclajes",
+    "brace.seismic_force":
+        "Arriostre: fuerza de diseño por capacidad (AISC 341-22)",
+    "brace.slenderness":
+        "Arriostre SCBF: esbeltez KL/r ≤ 200",
+    "brace.net_area":
+        "Arriostre SCBF: área neta efectiva no menor que el área bruta",
+    "brace.hinge_clearance":
+        "Cartela SCBF: zona libre lineal 2t para la rotación",
+    "brace.weld_plate_ductility":
+        "Soldadura cartela-placa base SCBF: 0.6 RyFy tp/αs",
+    "brace.weld_column_ductility":
+        "Soldadura cartela-columna SCBF: 0.6 RyFy tp/αs",
     "fem.concrete_bearing": "Aplastamiento del concreto (bloque centrado en la resultante FEM)",
     "fem.plate_plastic_strain": "Deformación plástica equivalente de la placa",
     "fem.plate_bending_tension": "Flexión de la placa por tracción de anclajes",

@@ -1188,8 +1188,9 @@ class MainWindow(EndPlateWindow, ShearTabWindow, QMainWindow):
             "Llave de cortante": (tr(str(bp["shear_lug"].get("direction", "strong")))
                                   if bp.get("shear_lug") else tr("ninguno")),
             "Arriostres": (", ".join(f"{b.get('face')} {b.get('section', '')}"
-                                     for b in st.ext("braces")) if st.ext("braces")
-                           else tr("ninguno")),
+                                     for b in st.ext("braces"))
+                           + (f" ({st.ext('brace_system')})" if st.ext("brace_system") else "")
+                           if st.ext("braces") else tr("ninguno")),
         }
         for name, text in summary.items():
             item = QTreeWidgetItem(geometry, [f"{tr(name)}: {text}"])
