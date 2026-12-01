@@ -560,11 +560,33 @@ def _replace_breakout(out: list[CheckResult], breakout_id: str,
         out.extend(reinforcement)
 
 
+SEISMIC_CONCRETE = ("anchor.concrete_breakout_tension", "anchor.pullout",
+                    "anchor.side_face_blowout", "anchor.side_face_blowout_group")
+"""Concrete strengths in tension reduced in seismic design (ACI 318-19 §17.10.5.4)."""
+
+
+def _seismic_concrete(r: CheckResult) -> CheckResult:
+    """0.75 times the available concrete strength in tension (ACI 318-19 §17.10.5.4)."""
+    if r.id not in SEISMIC_CONCRETE:
+        return r
+    clause = "ACI 318-19 §17.10.5.4"
+    c = _calc(Method.LRFD, r.combo)
+    cap = c.step(r"0.75\,\phi N_n", r"0.75 \times \phi N_n", 0.75 * r.capacity, Kind.FORCE,
+                 clause)
+    return r.model_copy(update={"capacity": cap, "steps": r.steps + tuple(c.steps),
+                                "clause": f"{r.clause}; {clause}"})
+
+
 def check_fem(bp: BasePlate, res: Results, ed: Edition = CURRENT,
               method: Method = Method.LRFD, *, weld_size: float | None = None,
               strain_limit: float = 0.05, supplementary: bool = False,
-              extras: Extras | None = None, mu: float | None = None) -> list[CheckResult]:
+              extras: Extras | None = None, mu: float | None = None,
+              seismic: bool = False) -> list[CheckResult]:
     """All FEM-based checks of one solved combination.
+
+    ``seismic``: the combination includes the earthquake; with a seismic base plate (the
+    ``seismic`` flag of the project or braces of a seismic system) the concrete strengths
+    of the anchors in tension take the factor 0.75 of ACI 318-19 §17.10.5.4.
 
     In the plan of the FEM model x runs along the plate length N and y along B, so
     the group spans are passed to the breakout functions as (span along B, span along N).
@@ -641,6 +663,8 @@ def check_fem(bp: BasePlate, res: Results, ed: Edition = CURRENT,
             out.append(anchor_pullout(area, bp.fc, tmax, ed, bp.cracked, combo))
             if bp.hef:
                 out.extend(_blowout_checks(bp, group, res.anchors, area, ed, combo))
+            if seismic and ed.key == "current" and (bp.seismic or extras.brace_seismic):
+                out[:] = [_seismic_concrete(r) for r in out]
 
     # -- shear
     V = math.hypot(res.applied["Vx"], res.applied["Vy"]) * res.load_fraction

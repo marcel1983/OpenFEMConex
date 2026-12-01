@@ -15,8 +15,9 @@ cartela y el extremo de su arriostre. Las verificaciones (módulo
 reporte, en su propio apartado, y deciden si la conexión cumple igual que las del
 modelo FEM. El modelo CalculiX incluye cada cartela, unida a la placa y a la columna
 por sus bordes soldados, con la fuerza del arriostre aplicada en la unión (sección
-**Modelo CalculiX**). El diseño sísmico (pórticos SCBF y OCBF de AISC 341-22) viene
-en la fase siguiente.
+**Modelo CalculiX**). Con un sistema sísmico (SCBF u OCBF de AISC 341-22) las
+uniones se diseñan con las fuerzas de capacidad de los arriostres (sección **Diseño
+sísmico**).
 
 Normas: AISC 360-22 y AISC Manual 16.ª ed. (Parte 9 para la sección de Whitmore y
 los elementos de conexión, Parte 13 para el método de fuerzas uniformes). Los
@@ -229,6 +230,93 @@ la columna. La flexión local del ala no aplica porque la carga va sobre el alma
   al menos la mitad de la arandela más la mitad del espesor de la cartela más el
   filete. Si no, la arandela choca con la cartela o con su soldadura.
 
+## Diseño sísmico
+
+Con un sistema sísmico, las uniones de los arriostres y la placa base se diseñan con
+las fuerzas que los arriostres pueden entregar (AISC 341-22), no con las del
+análisis. Se elige en **Geometría › Arriostres**, en el recuadro **Diseño sísmico**,
+para todos los arriostres del proyecto: **Ninguno**, **OCBF** (pórtico
+concéntricamente arriostrado ordinario, capítulo F1) o **SCBF** (especial, capítulo
+F2). Cada arriostre lleva además su **longitud** entre puntos de trabajo y su factor
+**K**, para la resistencia esperada en compresión y la esbeltez.
+
+![Zona libre 2t y fuerzas de capacidad](img/es/arriostres_sismico.png)
+
+### Resistencias esperadas
+
+- R_y y R_t de la tabla A3.2 de AISC 341-22: perfiles HSS y tubos (A500 Gr. B 1.4 y
+  1.3; Gr. C 1.3 y 1.2; A53 1.6 y 1.2; A1085 1.25 y 1.15), perfiles laminados como
+  los ángulos (A36 1.5 y 1.2; A572 Gr. 50 1.1 y 1.1) y placas para la cartela (A36
+  1.3; A572 Gr. 50 1.1). Un acero que no está en la tabla da un error.
+- Tracción: T_exp = R_y F_y A_g.
+- Compresión: F_ne del capítulo E de AISC 360-22 con R_y F_y en lugar de F_y y la
+  esbeltez K L/r. En SCBF, C_exp = min(R_y F_y A_g, F_ne A_g/0.877) (F2.3); en OCBF,
+  min(R_y F_y A_g, F_ne A_g) (F1.6a). Sin longitud, C_exp = R_y F_y A_g.
+- Poscrítica (SCBF): 0.3 C_exp.
+- r es el menor radio de giro: del HSS, r_z del ángulo simple y, para el ángulo
+  doble, el menor de la sección de los dos ángulos separados por la cartela (sin
+  la esbeltez modificada de E6).
+- Todas las fuerzas requeridas se dividen por α_s: 1.0 en LRFD y 1.5 en ASD.
+
+### Fuerzas de capacidad
+
+- **SCBF** (F2.3, F2.6c): cada combinación sísmica se reemplaza por dos análisis.
+  Si el proyecto tiene las combinaciones con Ω0, se reemplazan esas y las demás
+  combinaciones sísmicas quedan con las fuerzas del análisis.
+  - **(a)**: cada arriostre a su resistencia esperada: T_exp/α_s si la parte
+    sísmica de su fuerza en la combinación lo tracciona, C_exp/α_s si lo comprime.
+  - **(b)**: los arriostres comprimidos a su resistencia poscrítica 0.3 C_exp/α_s
+    y los traccionados a T_exp/α_s.
+
+  Las combinaciones nuevas se llaman como la original más ` SCBF-a` o ` SCBF-b`.
+  Las fuerzas de la columna son las de la combinación original. La placa base, los
+  anclajes y el modelo CalculiX reciben las fuerzas de capacidad de los arriostres,
+  sumadas a las de la columna (D2.6).
+- **OCBF** (F1.6a): en las combinaciones con sobrerresistencia (Ω0) la fuerza del
+  arriostre es la de la combinación, limitada a T_exp/α_s en tracción y a
+  C_exp/α_s en compresión. El proyecto necesita esas combinaciones: indique Ω0 en
+  **Cargas**.
+
+La primera fila de cada arriostre en estas combinaciones, **Fuerza de diseño por
+capacidad**, muestra R_y, R_t, T_exp, F_ne, C_exp y la fuerza usada. Es una traza,
+no una verificación.
+
+### Verificaciones sísmicas
+
+En las combinaciones de capacidad:
+
+- El arriostre como miembro (fluencia y rotura de la sección neta) no se revisa,
+  porque se diseña con las otras combinaciones (excepción de F2.6c.1 a J4.1). Sus
+  demás estados límite en la unión (soldaduras del HSS, pared del HSS, pernos y
+  bloque de cortante del ángulo) usan R_y F_y y R_t F_u (A3.2).
+- La cartela, sus soldaduras y el alma de la columna se revisan como siempre, con
+  la fuerza de capacidad.
+
+Y además, en SCBF:
+
+- **Esbeltez**: K L/r ≤ 200 (F2.5b(a)), si se dio la longitud.
+- **Área neta efectiva**: A_e ≥ A_g (F2.5b(c)). Un HSS ranurado casi nunca cumple
+  sin refuerzo: hay que reforzar la sección neta con placas soldadas.
+- **Zona libre lineal 2t** (F2.6c.3(b)): la línea de restricción es perpendicular al
+  eje del arriostre y pasa por el extremo de los bordes soldados de la cartela que
+  queda más lejos del punto de trabajo. Del extremo del arriostre a esa línea,
+  medido sobre el eje, debe haber al menos 2 t_g. Así la cartela puede rotar cuando
+  el arriostre pandea fuera del plano. La alternativa de la zona elíptica 8t no
+  se revisa.
+- **Soldaduras de la cartela** a la placa y a la columna (F2.6c.4): resistencia
+  disponible de los dos filetes, por unidad de largo, al menos 0.6 R_y F_y t_g/α_s,
+  con R_y de la placa de la cartela. Esta regla no reemplaza la revisión con las
+  fuerzas del método de fuerzas uniformes, que sigue en la tabla.
+
+### Anclajes en sismo
+
+Con un sistema sísmico, en las combinaciones sísmicas, las resistencias del
+concreto en tracción de los anclajes (arrancamiento, extracción y desprendimiento
+lateral) se multiplican por 0.75 (ACI 318-19 17.10.5.4). Lo mismo ocurre con
+cualquier placa base marcada como sísmica en el proyecto (`"seismic": true` en
+`base_plate`). Los requisitos de ductilidad de 17.10.5.3 (anclaje dúctil, fuerza
+limitada por el mecanismo o con Ω0) no se revisan: el diseñador debe elegir uno.
+
 ## Modelo CalculiX
 
 Cada cartela es un sólido de hexaedros (dos capas en el espesor) con su contorno
@@ -294,11 +382,19 @@ quepan las cartelas, con los anclajes fuera del plano de las cartelas.
 `kind` es `hss`, `angle` o `double_angle`. Con `"to_column": false` la cartela va
 soldada solo a la placa base, separada de la columna por `gap`.
 
+Diseño sísmico: `"brace_system": "SCBF"` (u `"OCBF"`) en el bloque `openfemconex`, y en
+cada arriostre `"length"` (entre puntos de trabajo, con unidades) y `"k"` (1.0 si se
+omite). El ejemplo `examples/placa_base_arriostres_scbf.ocnx` es el mismo pórtico como
+SCBF, con las combinaciones de ASCE 7-22 y Ω0 = 2.
+
 ## Limitaciones
 
 - Solo AISC 360-22, LRFD o ASD según la combinación.
-- Sin requisitos sísmicos todavía: la fuerza del arriostre es la del análisis. Las
-  fuerzas de capacidad y la zona libre 2t de AISC 341 vienen en la fase sísmica.
+- Diseño sísmico: no se revisan la zona libre elíptica 8t, el refuerzo de la sección
+  neta del HSS, la excepción de F2.6c.1(b) (la mayor fuerza que el sistema puede
+  entregar) ni la excepción de F2.6c.4 (soldaduras para las fuerzas y la flexión
+  débil de la cartela). Tampoco las zonas protegidas ni las soldaduras de demanda
+  crítica.
 - No revisa el arriostre como miembro (pandeo global del arriostre, ángulo simple
   excéntrico), ni la excentricidad fuera del plano del ángulo simple.
 - No revisa el pandeo del borde libre de la cartela.

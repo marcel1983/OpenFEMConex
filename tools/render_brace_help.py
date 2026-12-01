@@ -301,6 +301,64 @@ PLATE = Template(f"""
 </svg>
 """)
 
+# ------------------------------------------------------------------ seismic design (AISC 341)
+_S_R = (220 + 10) * math.cos(math.radians(45))  # restraint line: end of the plate weld
+_S_T = _S_R + 34  # brace end, 2t beyond
+SEISMIC = Template(f"""
+<svg width="760" height="370" viewBox="0 0 760 370">{DEFS}
+<g>
+ <text x="0" y="16" class="b">$clear</text>
+ <rect class="plate" x="0" y="306" width="300" height="12"/>
+ <rect class="flg" x="20" y="40" width="12" height="266"/>
+ {_gusset([(32, 306), (220, 306), (32, 140)], -10, 306, 45, _S_T + 20, _S_T + 110, 34)}
+ <path class="weld" d="M38 306h182v-4h-182z M32 146v158h4v-158z"/>
+ {_brace(-10, 306, 45, _S_T, 360, 22)}
+ <line x1="{_pt(-10, 306, 45, _S_R, 175)[0]:.1f}" y1="{_pt(-10, 306, 45, _S_R, 175)[1]:.1f}"
+  x2="{_pt(-10, 306, 45, _S_R, -70)[0]:.1f}" y2="{_pt(-10, 306, 45, _S_R, -70)[1]:.1f}"
+  class="lf"/>
+ <line x1="{_pt(-10, 306, 45, _S_T, 24)[0]:.1f}" y1="{_pt(-10, 306, 45, _S_T, 24)[1]:.1f}"
+  x2="{_pt(-10, 306, 45, _S_T, 52)[0]:.1f}" y2="{_pt(-10, 306, 45, _S_T, 52)[1]:.1f}"
+  class="dash"/>
+ <line x1="{_pt(-10, 306, 45, _S_R, 46)[0]:.1f}" y1="{_pt(-10, 306, 45, _S_R, 46)[1]:.1f}"
+  x2="{_pt(-10, 306, 45, _S_T, 46)[0]:.1f}" y2="{_pt(-10, 306, 45, _S_T, 46)[1]:.1f}"
+  class="dim" marker-start="url(#ad)" marker-end="url(#ad)"/>
+ <text x="{_pt(-10, 306, 45, _S_R + 10, 62)[0]:.1f}"
+  y="{_pt(-10, 306, 45, _S_R + 10, 62)[1]:.1f}" class="lbl">≥ 2t</text>
+ <text x="{_pt(-10, 306, 45, _S_R, 120)[0] + 8:.1f}"
+  y="{_pt(-10, 306, 45, _S_R, 120)[1]:.1f}" class="lbl f">$line</text>
+ <circle cx="220" cy="306" r="4" fill="#8a5cc2"/>
+ <line x1="-10" y1="306" x2="{_pt(-10, 306, 45, 360)[0]:.1f}"
+  y2="{_pt(-10, 306, 45, 360)[1]:.1f}" class="axis"/>
+ <text x="0" y="344" class="m">$clear_note1</text>
+ <text x="0" y="360" class="m">$clear_note2</text>
+</g>
+<g transform="translate(360 0)">
+ <text x="0" y="16" class="b">$cap</text>
+ <rect class="conc" x="20" y="250" width="360" height="30"/>
+ <rect class="plate" x="70" y="238" width="260" height="12"/>
+ <rect class="flg" x="186" y="40" width="10" height="198"/>
+ <rect class="flg" x="204" y="40" width="10" height="198"/>
+ {_gusset([(214, 238), (290, 238), (214, 170)], 200, 238, 45, 95, 140, 18)}
+ {_gusset([(186, 238), (110, 238), (186, 170)], 200, 238, 135, 95, 140, 18)}
+ {_brace(200, 238, 45, 100, 200, 9)}
+ {_brace(200, 238, 135, 100, 200, 9)}
+ <line x1="{_pt(200, 238, 45, 210)[0]:.1f}" y1="{_pt(200, 238, 45, 210)[1]:.1f}"
+  x2="{_pt(200, 238, 45, 250)[0]:.1f}" y2="{_pt(200, 238, 45, 250)[1]:.1f}" class="lt"
+  marker-end="url(#at)"/>
+ <text x="{_pt(200, 238, 45, 205)[0] - 110:.1f}" y="{_pt(200, 238, 45, 250)[1] - 8:.1f}"
+  class="lbl t">T = R_y F_y A_g / α_s</text>
+ <line x1="{_pt(200, 238, 135, 250)[0]:.1f}" y1="{_pt(200, 238, 135, 250)[1]:.1f}"
+  x2="{_pt(200, 238, 135, 210)[0]:.1f}" y2="{_pt(200, 238, 135, 210)[1]:.1f}" class="lc"
+  marker-end="url(#ac)"/>
+ <text x="0" y="{_pt(200, 238, 45, 250)[1] - 8:.1f}" class="lbl c">C / α_s</text>
+ <text x="0" y="300" class="m">$cap_a</text>
+ <text x="0" y="316" class="m">$cap_b</text>
+ <text x="0" y="340" class="m">$cap_c</text>
+ <text x="0" y="356" class="m">$cap_d</text>
+</g>
+</svg>
+""")
+
 TEXTS = {
     "es": {
         "configuraciones": dict(
@@ -322,6 +380,14 @@ TEXTS = {
             title="Fuerzas en la placa base", n1="La fuerza del arriostre actúa en el",
             n2="punto de trabajo y se suma a las fuerzas", n3="de la columna en cada combinación.",
             n4="φ: ángulo con la horizontal; e_b: punto", n5="de trabajo bajo la cara superior"),
+        "sismico": dict(
+            clear="SCBF: zona libre lineal 2t", line="línea de restricción",
+            clear_note1="Perpendicular al arriostre por el extremo de la",
+            clear_note2="soldadura más alejado; t: espesor de la cartela",
+            cap="Fuerzas de capacidad", cap_a="(a) C = C_exp = min(R_y F_y A_g, F_ne A_g/0.877)",
+            cap_b="(b) C = 0.3 C_exp (poscrítica)",
+            cap_c="OCBF: fuerza con Ω0, limitada a R_y F_y A_g/α_s",
+            cap_d="y a min(R_y F_y A_g, F_ne A_g)/α_s; α_s = 1.0 LRFD, 1.5 ASD"),
     },
     "en": {
         "configuraciones": dict(
@@ -343,11 +409,19 @@ TEXTS = {
             title="Forces on the base plate", n1="The brace force acts at the work",
             n2="point and is added to the column forces", n3="in each combination.",
             n4="φ: angle from the horizontal; e_b: work", n5="point below the top face"),
+        "sismico": dict(
+            clear="SCBF: 2t linear clearance", line="restraint line",
+            clear_note1="Perpendicular to the brace through the farthest",
+            clear_note2="end of the welds; t: gusset thickness",
+            cap="Capacity forces", cap_a="(a) C = C_exp = min(R_y F_y A_g, F_ne A_g/0.877)",
+            cap_b="(b) C = 0.3 C_exp (post-buckling)",
+            cap_c="OCBF: force with Ω0, capped at R_y F_y A_g/α_s",
+            cap_d="and min(R_y F_y A_g, F_ne A_g)/α_s; α_s = 1.0 LRFD, 1.5 ASD"),
     },
 }
 
 FIGURES = {"configuraciones": CONFIGURATIONS, "fuerzas": FORCES, "whitmore": WHITMORE,
-           "placa": PLATE}
+           "placa": PLATE, "sismico": SEISMIC}
 
 
 def main() -> None:

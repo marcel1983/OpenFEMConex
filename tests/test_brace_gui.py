@@ -84,3 +84,22 @@ def test_brace_fields_open_their_help_section(window):
     index, heading = find_section("09", str(w.property("help_section")), "en")
     assert heading == "Gusset"
     assert find_section("09", str(ed.forces.property("help_section")), "en")[1] == "Brace loads"
+
+
+def test_seismic_system_and_brace_length(window):
+    window.state.open(EXAMPLE)
+    ed = window.brace_editor
+    box = ed.system
+    box.setCurrentIndex(box.findData("SCBF"))
+    box.activated.emit(box.currentIndex())
+    assert window.state.ext("brace_system") == "SCBF"
+    ed.widgets["length"].setText("5000")
+    ed.widgets["length"].editingFinished.emit()
+    assert window.state.ext("braces")[0]["length"] == "5000 mm"
+    assert window.state.valid, window.state.error
+    names = [c.name for c, _ in window.state.study().combinations()]
+    assert names  # the example has no seismic combinations flagged: nothing replaced
+    assert find_section("09", str(box.property("help_section")), "en")[1] == "Seismic design"
+    box.setCurrentIndex(box.findData(""))
+    box.activated.emit(box.currentIndex())
+    assert window.state.ext("brace_system") is None

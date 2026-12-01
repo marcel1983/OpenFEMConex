@@ -217,7 +217,8 @@ def column_forces(project: Project, combo: LoadCombination, extras: Extras | Non
     if extras is not None and extras.braces:
         from openfemconex.brace import total_brace_forces
 
-        total = total + total_brace_forces(extras.braces, combo, project.base_plate_model().tp)
+        total = total + total_brace_forces(extras.braces, combo, project.base_plate_model().tp,
+                                           extras.brace_seismic)
     return total
 
 
@@ -225,12 +226,18 @@ def project_loads(project: Project, extras: Extras | None = None
                   ) -> list[tuple[LoadCombination, Loads]]:
     cases = project.case_forces()
     out = []
-    for c in project.load_combinations():
+    combos = project.load_combinations()
+    seismic = extras.brace_seismic if extras is not None else None
+    if seismic is not None:
+        from openfemconex.brace_seismic import capacity_combinations
+
+        combos = capacity_combinations(combos, seismic.system)
+    for c in combos:
         loads = loads_from_forces(column_forces(project, c, extras, cases), c.name)
         if extras is not None and extras.braces:
             from openfemconex.brace import brace_axial
 
-            loads = replace(loads, gusset_forces=tuple(brace_axial(b, c)
+            loads = replace(loads, gusset_forces=tuple(brace_axial(b, c, seismic)
                                                        for b in extras.braces))
         out.append((c, loads))
     return out

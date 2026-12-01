@@ -412,6 +412,8 @@ decide el estado de la conexión en la interfaz, el reporte y la línea de coman
 | Soldaduras de la cartela | Pico o 1.25 × promedio (Manual Parte 13) con k_ds (J2.4); tamaño y largo mínimos (J2.2b) |
 | Columna | Fluencia y aplastamiento local del alma bajo H_c, al extremo del miembro (J10.2, J10.3) |
 | Detalles (propio) | Unión dentro de la cartela, holgura de 10 mm del arriostre a la placa y a la columna, separación y bordes de pernos (J3.3 a J3.5), borde soldado dentro de la placa base (e_c + L_p ≤ borde − filete) y holgura de las arandelas de los anclajes al plano de la cartela (d_arandela/2 + t_g/2 + filete) |
+| Sísmico (AISC 341-22, `brace_seismic.py`) | Bloque `brace_system` (OCBF o SCBF) y `length`, `k` por arriostre. R_y, R_t de la tabla A3.2 (HSS propios; perfiles y placas de OpenConex); T_exp = R_y F_y A_g, F_ne del capítulo E con R_y F_y, C_exp = min(R_y F_y A_g, F_ne A_g/0.877) en SCBF y min(R_y F_y A_g, F_ne A_g) en OCBF, poscrítica 0.3 C_exp, todo entre α_s. SCBF: cada combinación sísmica (las Ω0 si existen) se reemplaza por los análisis F2.3(a) y (b) (`capacity_combinations`, sufijos ` SCBF-a`/` SCBF-b`), con el signo de la parte E de la fuerza del arriostre; OCBF: en las combinaciones Ω0 la fuerza se limita a T_exp/α_s y C_exp/α_s (exige Ω0). En esas combinaciones no se revisan la fluencia ni la rotura del arriostre (F2.6c.1), sus demás estados límite usan R_y F_y y R_t F_u (A3.2) y, en SCBF, se revisan KL/r ≤ 200, A_e ≥ A_g, la zona libre lineal 2t (línea perpendicular al eje por el extremo más lejano de los bordes soldados) y los filetes de la cartela para 0.6 R_y F_y t_g/α_s (F2.6c.4). La placa base y el FEM reciben las fuerzas de capacidad (D2.6) |
+| Anclajes en sismo | En combinaciones sísmicas, con arriostres sísmicos o `base_plate.seismic`, el concreto en tracción (arrancamiento, extracción, desprendimiento lateral) por 0.75 (ACI 318-19 17.10.5.4, `checks._seismic_concrete`) |
 
 Las pruebas (`tests/test_brace.py`) comprueban el equilibrio del método de fuerzas
 uniformes (fuerzas y momentos respecto del punto de trabajo), que la geometría ideal
@@ -419,8 +421,12 @@ no deja pares, el caso de cartela solo a la placa, el ancho de Whitmore, los
 factores U del caso 5 contra sus fórmulas, la suma de fuerzas en la placa base del
 ejemplo `examples/placa_base_arriostres.ocnx`, los factores de combinación, la
 cartela fuera de la placa, el anclaje bajo la cartela y la geometría 3D de la cartela.
+`tests/test_brace_seismic.py` comprueba las resistencias esperadas contra cálculo a
+mano, las combinaciones SCBF (a) y (b) y sus fuerzas, el límite OCBF, la zona libre
+2t, la soldadura de F2.6c.4, el factor 0.75 de los anclajes y el ejemplo
+`examples/placa_base_arriostres_scbf.ocnx`.
 `tests/test_brace_gui.py` prueba la página de la interfaz (carga del ejemplo por cara,
-agregar y quitar un arriostre, cambio de tipo y F1).
+agregar y quitar un arriostre, cambio de tipo, sistema sísmico y F1).
 
 ## Disposición de pernos y anclajes
 
@@ -438,5 +444,6 @@ placa base: al final de `checks.check_fem`. Pruebas en `tests/test_detailing.py`
 
 - Rotura del metal base en la soldadura (J4) y soldadura de penetración.
 - Diseño sísmico y verificación ASD del concreto.
-- Arriostres: diseño sísmico (SCBF y OCBF, AISC 341-22); cartelas con columna opuesta.
+- Arriostres: cartelas con columna opuesta; zona libre elíptica 8t, refuerzo de la
+  sección neta y excepciones de F2.6c.1(b) y F2.6c.4 en SCBF.
 - Rigidizadores en HSS rectangular.

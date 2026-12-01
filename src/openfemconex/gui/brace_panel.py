@@ -41,11 +41,15 @@ from openfemconex.gui.state import ProjectState
 from openfemconex.i18n import tr
 from openfemconex.units import convert_text, with_unit
 
-__all__ = ["BRACE_FIELDS", "BraceEditor", "HELP_TOPIC", "default_brace"]
+__all__ = ["BRACE_FIELDS", "BraceEditor", "HELP_TOPIC", "SYSTEMS", "default_brace"]
 
 HELP_TOPIC = "09"
 H_BRACE, H_GUSSET, H_BOLTS, H_LOADS = ("Arriostre", "Cartela", "Pernos del arriostre",
                                        "Cargas del arriostre")
+H_SEISMIC = "Diseño sísmico"
+SYSTEMS = (("", "Ninguno (fuerzas del análisis)"),
+           ("OCBF", "OCBF: pórtico arriostrado ordinario (AISC 341-22 F1)"),
+           ("SCBF", "SCBF: pórtico arriostrado especial (AISC 341-22 F2)"))
 FACES = ("+x", "-x", "+y", "-y")
 KINDS = (("hss", "Tubo HSS o PIPE ranurado y soldado"), ("angle", "Ángulo simple apernado"),
          ("double_angle", "Ángulo doble apernado"))
@@ -122,6 +126,12 @@ BRACE_FIELDS: dict[str, list[BraceField]] = {
            tip="0: la mitad del ala"),
         _f("bolts/end", "Distancia al extremo del ángulo", "1.5 in", only="bolted",
            tip="Del perno más cercano al punto de trabajo al extremo del ángulo"),
+    ],
+    H_SEISMIC: [
+        _f("length", "Longitud del arriostre", "",
+           tip="Entre puntos de trabajo; da la resistencia esperada en compresión y KL/r "
+               "(vacío: C_exp = R_y F_y A_g)"),
+        _f("k", "K del arriostre", 1.0, "number"),
     ],
 }
 
@@ -217,6 +227,15 @@ class BraceEditor(QWidget):
                 form.addRow(label, w)
                 self.widgets[f.key] = w
                 self.rows[f.key] = (label, w)
+            if heading == H_SEISMIC:
+                self.system = QComboBox()
+                for value, text in SYSTEMS:
+                    self.system.addItem(tr(text), value)
+                self.system.setToolTip(tr("Sistema sísmico de todos los arriostres del "
+                                          "proyecto: fuerzas de capacidad de AISC 341-22"))
+                self.system.activated.connect(self._system_changed)
+                self._help(self.system, heading)
+                form.insertRow(0, QLabel(tr("Sistema (todos los arriostres)")), self.system)
             self._help(box, heading)
             self.groups[heading] = box
             layout.addWidget(box)
@@ -330,8 +349,18 @@ class BraceEditor(QWidget):
     def _stored(self) -> list[dict[str, Any]]:
         return list(self.state.ext("braces") or [])
 
+    def _system_changed(self, *_: object) -> None:
+        if not self._loading:
+            self.state.set_ext("brace_system", self.system.currentData() or None)
+
     def refresh(self) -> None:
         """Data of the project just opened."""
+        self._loading = True
+        try:
+            system = str(self.state.ext("brace_system") or "").upper()
+            self.system.setCurrentIndex(max(0, self.system.findData(system)))
+        finally:
+            self._loading = False
         self.items = {b.get("face", "+x"): copy.deepcopy(b) for b in self._stored()}
         if self.items and self.face not in self.items:
             self.face = next(f for f in FACES if f in self.items)
