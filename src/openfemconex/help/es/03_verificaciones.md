@@ -139,7 +139,7 @@ precalificados (AWS D1.1) con ψ de 60° o más. Por eso la inclinación se limi
 columna redonda inclinada en los dos planos llega antes a ese límite. Detalle los
 catetos del lado obtuso para lograr la garganta requerida.
 
-**Límites.** No se pueden combinar rigidizadores con la columna inclinada. Solo
+**Límites.** No se pueden combinar rigidizadores ni arriostres con cartela con la columna inclinada. Solo
 se aplica a la placa base (no a los pernos pasantes ni a las placas de extremo).
 La torsión de la columna (T) no se considera, como en la columna vertical.
 

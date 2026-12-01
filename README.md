@@ -32,6 +32,11 @@ perfiles y los materiales.
   rigidizadores (perfiles W y tubos); llave de cortante; pedestal con refuerzo,
   ganchos de 90° o 180° y horquillas en U; columna inclinada hasta 30° en cada
   plano (x-z, y-z), con las cargas en los ejes de la columna.
+- **Arriostres en la placa base (en desarrollo).** Hasta cuatro arriostres (HSS
+  ranurado o ángulos simples o dobles apernados) que llegan a la base por cartelas:
+  método de fuerzas uniformes, Whitmore, pandeo, bloque de corte, soldaduras y alma
+  de la columna (AISC 360-22, Manual Parte 13); su fuerza se suma a la columna en
+  la placa base. Se editan en Geometría › Arriostres y se dibujan en la vista 3D.
 - **Columnas y materiales.** Columnas cruciformes (perfil W y perfil cruzado en
   dos T); perfiles I armados de placas con editor y propiedades; editor de aceros
   y grados de anclaje con ley constitutiva bilineal, elastoplástica, trilineal o

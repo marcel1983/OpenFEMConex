@@ -13,6 +13,9 @@ Components (CBFEM-style):
   fixed ground node by
   SPRING2 elements: axial (tension only unless leveling nuts) and lateral (engaged
   only with welded plate washers; otherwise shear goes through friction);
+* brace gussets: solids tied (*TIE) to the plate top and the column face along their
+  welded edges; the brace force acts on the joint region of the gusset, along the
+  brace, and the rest of the loads at the column top;
 * loads: a *RIGID BODY at the column top; the forces given at the plate base are
   transferred to the top (moments corrected for the shear lever arm). The axial
   compression is applied in a first step and moments and shears in a second one;
@@ -23,7 +26,7 @@ Components (CBFEM-style):
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TextIO
 
@@ -32,8 +35,8 @@ import numpy as np
 from openfemconex.mesh import FACE_BOTTOM, FACE_TOP, Mesh
 from openfemconex.model import BasePlateModel, Loads
 
-__all__ = ["AnchorStiffness", "InpNumbering", "anchor_stiffness", "rod_force",
-           "write_inp"]
+__all__ = ["AnchorStiffness", "InpNumbering", "anchor_stiffness", "column_loads",
+           "rod_force", "write_inp"]
 
 
 @dataclass(frozen=True)
@@ -112,6 +115,18 @@ def _material(f: TextIO, name: str, E: float, nu: float,
         f.write("*PLASTIC\n")
         for s, e in plastic:
             f.write(f"{s:.6e}, {e:.6e}\n")
+
+
+def column_loads(model: BasePlateModel, loads: Loads, mesh: Mesh | None = None) -> Loads:
+    """The part of ``loads`` applied at the column top: without the brace forces when
+    the gussets are in the mesh (they are applied on the gussets)."""
+    if not model.gussets or mesh is None or not mesh.gussets or not loads.gusset_forces:
+        return loads
+    P, Vx, Vy, Mx, My = loads.P, loads.Vx, loads.Vy, loads.Mx, loads.My
+    for g, F in zip(model.gussets, loads.gusset_forces):
+        dP, dVx, dVy, dMx, dMy = g.interface(F, model.tp)
+        P, Vx, Vy, Mx, My = P - dP, Vx - dVx, Vy - dVy, Mx - dMx, My - dMy
+    return replace(loads, P=P, Vx=Vx, Vy=Vy, Mx=Mx, My=My)
 
 
 def write_inp(path: str | Path, model: BasePlateModel, mesh: Mesh, loads: Loads,
@@ -259,6 +274,12 @@ def write_inp(path: str | Path, model: BasePlateModel, mesh: Mesh, loads: Loads,
             ss = model.stiffener_steel or ps
             _material(f, "STIFFSTEEL", ss.E, ss.nu, ss.plastic_curve())
             f.write("*SOLID SECTION, ELSET=STIFFENER, MATERIAL=STIFFSTEEL\n")
+        for k, (g, gi) in enumerate(zip(model.gussets, mesh.gussets), start=1):
+            gs = g.steel or ps
+            f.write(f"*ELSET, ELSET=GUSSET{k}\n")
+            _write_rows(f, (mesh.first_element["GUSSET"] + gi["elements"]).tolist(), 16)
+            _material(f, f"GUSSETSTEEL{k}", gs.E, gs.nu, gs.plastic_curve())
+            f.write(f"*SOLID SECTION, ELSET=GUSSET{k}, MATERIAL=GUSSETSTEEL{k}\n")
         if opp is not None:
             for part, st in (("PLATE2", opp.plate_steel), ("COLUMN2", opp.column_steel),
                              ("STIFFENER2", opp.stiffener_steel or opp.plate_steel)):
@@ -304,6 +325,20 @@ def write_inp(path: str | Path, model: BasePlateModel, mesh: Mesh, loads: Loads,
             if (opp is not None and opp.contact.mu > 0 and (loads2.Vx or loads2.Vy)
                     and not model.anchor.welded_washers):
                 f.write(f"*FRICTION\n{opp.contact.mu:.4e}, {K / 10:.6e}\n")
+
+        # ---- gussets: welded edges tied to the plate top and the column face ----
+        for k, gi in enumerate(mesh.gussets, start=1):
+            for edge, nodes_, faces in (("P", gi["plate_nodes"], gi["plate_faces"]),
+                                        ("C", gi["column_nodes"], gi["column_faces"])):
+                if not len(nodes_) or not faces:
+                    continue
+                _nset(f, f"G{k}{edge}N", sorted({int(n) for n in nodes_}))
+                f.write(f"*SURFACE, NAME=G{k}{edge}S, TYPE=NODE\nG{k}{edge}N\n")
+                f.write(f"*SURFACE, NAME=G{k}{edge}M, TYPE=ELEMENT\n")
+                for e, face in faces:
+                    f.write(f"{e}, {face}\n")
+                f.write(f"*TIE, NAME=T{k}{edge}, POSITION TOLERANCE=1.0\n"
+                        f"G{k}{edge}S, G{k}{edge}M\n")
 
         # ---- anchors ----
         # The washer reference node follows the area-weighted mean translation of the
@@ -411,12 +446,18 @@ def write_inp(path: str | Path, model: BasePlateModel, mesh: Mesh, loads: Loads,
         # (rx = ry = 0 for a vertical column): M_top = M − r × F, F = (Vx, Vy, −P).
         h = top_z
         rx, ry = model.column_offset(top_z)
-        Mx_top = loads.Mx + loads.Vy * h + ry * loads.P
-        My_top = loads.My - loads.Vx * h - rx * loads.P
-        Mz_top = loads.Mz - rx * loads.Vy + ry * loads.Vx
-        axial = [(load_ref, 3, -loads.P)] if loads.P else []
-        rest = [(load_ref, 1, loads.Vx), (load_ref, 2, loads.Vy), (load_rot, 1, Mx_top),
+        col = column_loads(model, loads, mesh)
+        Mx_top = col.Mx + col.Vy * h + ry * col.P
+        My_top = col.My - col.Vx * h - rx * col.P
+        Mz_top = col.Mz - rx * col.Vy + ry * col.Vx
+        axial = [(load_ref, 3, -col.P)] if col.P else []
+        rest = [(load_ref, 1, col.Vx), (load_ref, 2, col.Vy), (load_rot, 1, Mx_top),
                 (load_rot, 2, My_top), (load_rot, 3, Mz_top)]
+        # the braces pull or push their gussets, at the joint, along their axis
+        for g, gi, P in zip(model.gussets, mesh.gussets, loads.gusset_forces):
+            e = g.axis_vector()
+            for n, w in zip(gi["load_nodes"], gi["load_weights"]):
+                rest += [(int(n), d + 1, P * w * e[d]) for d in range(3) if e[d]]
         if opp is not None:
             # the opposite column in its own axes, mirrored about the block: forces keep
             # x and y and flip z, moments flip x and y
@@ -437,7 +478,7 @@ def write_inp(path: str | Path, model: BasePlateModel, mesh: Mesh, loads: Loads,
                                         mesh.far_washer_nodes, mesh.far_washer_weights):
                 axial += [(int(n), 3, -T0 * float(w)) for n, w in zip(wn, ww)]
                 axial += [(int(n), 3, T0 * float(w)) for n, w in zip(fwn, fww)]
-        steps = ([axial, rest] if (loads.P > 0 or (loads2 is not None and loads2.P > 0)
+        steps = ([axial, rest] if (col.P > 0 or (loads2 is not None and loads2.P > 0)
                                    or T0 > 0) and rest else [axial + rest])
         for k, cloads in enumerate(steps):
             last = k == len(steps) - 1

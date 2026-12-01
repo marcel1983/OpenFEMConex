@@ -96,6 +96,12 @@ class Mesh:
     joint_nodes: dict = field(default_factory=dict)
     """Of a steel column with ``ColumnFlange.joint``: ``top``, ``bottom`` (near face over
     the web at the beam flanges), ``near``, ``far`` (both faces at the beam axis)."""
+    gussets: list[dict] = field(default_factory=list)
+    """Per brace gusset (part GUSSET): ``elements`` (indices in the part), ``plate_nodes``
+    and ``column_nodes`` (node ids on its welded edges, tied to the plate top and the
+    column face), ``plate_faces`` and ``column_faces`` ((element id, face) of the
+    master surfaces), ``plate_u`` and ``column_w`` (position of those nodes along the
+    edge), ``load_nodes`` and ``load_weights`` (where the brace force enters)."""
     opposite: Mesh | None = None
     """With an opposite column: its plate and column, in this mesh's numbering (parts
     PLATE, COLUMN, STIFFENER mean PLATE2, COLUMN2, STIFFENER2 here)."""
@@ -400,6 +406,135 @@ def distorted_elements(nodes: np.ndarray, conn: np.ndarray) -> np.ndarray:
     return np.nonzero(bad)[0]
 
 
+_FACE_EDGES = {"S3": (0, 1), "S4": (1, 2), "S5": (2, 3), "S6": (3, 0)}
+"""Side faces of an extruded hexahedron by the edge of its bottom quad."""
+
+
+def _polygon_quads(poly, size: float) -> tuple[np.ndarray, np.ndarray]:
+    """All-quad mesh of a convex polygon in its plane: (points (n, 2), quads (m, 4))."""
+    import gmsh
+
+    gmsh.initialize(interruptible=False)
+    try:
+        gmsh.option.setNumber("General.Terminal", 0)
+        gmsh.model.add("gusset")
+        occ = gmsh.model.occ
+        pts = [occ.addPoint(u, w, 0, size) for u, w in poly]
+        lines = [occ.addLine(pts[i], pts[(i + 1) % len(pts)]) for i in range(len(pts))]
+        occ.addPlaneSurface([occ.addCurveLoop(lines)])
+        occ.synchronize()
+        for opt, val in (("Mesh.MeshSizeMin", size), ("Mesh.MeshSizeMax", size),
+                         ("Mesh.Algorithm", 8), ("Mesh.RecombineAll", 1),
+                         ("Mesh.RecombinationAlgorithm", 1)):
+            gmsh.option.setNumber(opt, val)
+        gmsh.model.mesh.generate(2)
+        if _has_triangles():
+            gmsh.model.mesh.clear()
+            gmsh.option.setNumber("Mesh.MeshSizeMin", 2 * size)
+            gmsh.option.setNumber("Mesh.MeshSizeMax", 2 * size)
+            gmsh.option.setNumber("Mesh.SubdivisionAlgorithm", 1)
+            gmsh.model.mesh.generate(2)
+        tags, coords, _ = gmsh.model.mesh.getNodes()
+        index = {int(t): i for i, t in enumerate(tags)}
+        quads = []
+        for et, enodes in zip(*gmsh.model.mesh.getElements(2)[::2]):
+            if et != 3:
+                raise MeshError("the gusset mesh is not all quadrilaterals")
+            quads += [[index[int(n)] for n in q] for q in enodes.reshape(-1, 4)]
+    finally:
+        gmsh.finalize()
+    xyz = coords.reshape(-1, 3)
+    used = np.unique(np.asarray(quads))
+    remap = -np.ones(len(xyz), dtype=int)
+    remap[used] = np.arange(len(used))
+    return xyz[used, :2], remap[np.asarray(quads)]
+
+
+def _gussets(model: BasePlateModel, st: MeshSettings, first_node: int, plate: np.ndarray,
+             plate_first: int, plate_top_rows: np.ndarray, column: np.ndarray,
+             column_first: int, nodes: np.ndarray):
+    """Hexahedra of the brace gussets (two layers through the thickness), from
+    ``first_node``. They are not conforming with the plate and the column: the welded
+    edges are tied to them (``*TIE`` in the input deck). Returns (nodes, connectivity,
+    per-gusset data of :attr:`Mesh.gussets`)."""
+    axis = (model.ex, model.ey)
+    out_nodes, out_conn, info = [], [], []
+    nid = first_node
+    count = 0
+    size = max(1.5 * (st.size_fine or 10.0), 10.0)
+    for g in model.gussets:
+        t = g.thickness
+        uw, quads = _polygon_quads(g.outline, size)
+        layers = np.linspace(-t / 2, t / 2, 3)
+        n = len(uw)
+        pts = np.vstack([np.array([g.to_global(u, w, model.tp, axis, a) for u, w in uw])
+                         for a in layers])
+        ids = nid + np.arange(len(pts))
+        conn = np.vstack([np.hstack([ids[k * n + quads], ids[(k + 1) * n + quads]])
+                          for k in range(len(layers) - 1)])
+        allp = np.vstack([nodes, pts])
+        bad = distorted_elements(allp, conn)
+        conn[bad] = np.hstack([conn[bad][:, 3::-1], conn[bad][:, 7:3:-1]])
+        tol = 1e-6 * max(1.0, max(abs(u) for u, _ in g.outline))
+        u, w = uw[:, 0], uw[:, 1]
+        bottom = np.nonzero((np.abs(w) < tol) & (u >= g.clip - tol))[0]
+        side = (np.nonzero((np.abs(u) < tol) & (w >= g.clip - tol))[0] if g.welded_column
+                else np.zeros(0, dtype=int))
+        plate_nodes = np.concatenate([ids[k * n + bottom] for k in range(3)])
+        column_nodes = np.concatenate([ids[k * n + side] for k in range(3)])
+        # load: the region of the joint, along the axis from the work point
+        rel = uw - np.array(g.wp)
+        sa = rel @ np.array(g.direction)
+        ta = rel @ np.array([g.direction[1], -g.direction[0]])
+        s0, s1, half = g.joint
+        band = max(half, 0.0) + 0.5 * size
+        load = np.nonzero((sa >= min(s0, s1) - 0.5 * size) & (sa <= max(s0, s1) + 0.5 * size)
+                          & (np.abs(ta) <= band))[0]
+        if not len(load):
+            load = np.argsort(np.hypot(sa - 0.5 * (s0 + s1), ta))[:4]
+        area = _quad_areas(uw, quads)
+        trib = np.zeros(n)
+        for j in range(4):
+            np.add.at(trib, quads[:, j], area / 4)
+        weights = np.concatenate([trib[load] * f for f in (0.25, 0.5, 0.25)])
+        # master faces: the top of the plate and the face of the column under the edges
+        lo, hi = g.clip - size, max(u[bottom].max(initial=0.0), 0.0) + size
+        sign = 1.0 if g.face[0] == "+" else -1.0
+        k_r, k_a = (0, 1) if g.face[1] == "x" else (1, 0)
+        top = plate[plate_top_rows]
+        c = nodes[top[:, 4:] - 1].mean(axis=1)
+        r = sign * (c[:, k_r] - axis[k_r]) - g.ec
+        a = c[:, k_a] - axis[k_a]
+        sel = (r >= lo) & (r <= hi) & (np.abs(a) <= t / 2 + size)
+        plate_faces = [(int(plate_first + i), "S2") for i in plate_top_rows[sel]]
+        column_faces = []
+        if len(side):
+            hmax = w[side].max() + size
+            pz = nodes[column - 1]
+            for face, (i, j) in _FACE_EDGES.items():
+                pi, pj = pz[:, i], pz[:, j]
+                ri = sign * (pi[:, k_r] - axis[k_r]) - g.ec
+                rj = sign * (pj[:, k_r] - axis[k_r]) - g.ec
+                ai, aj = pi[:, k_a] - axis[k_a], pj[:, k_a] - axis[k_a]
+                zc = pz[:, [i, j, i + 4, j + 4], 2].mean(axis=1) - model.tp
+                ok = ((np.abs(ri) < 0.5) & (np.abs(rj) < 0.5)
+                      & (np.minimum(np.abs(ai), np.abs(aj)) <= t / 2 + size)
+                      & (zc >= g.clip - size) & (zc <= hmax))
+                column_faces += [(int(column_first + e), face) for e in np.nonzero(ok)[0]]
+        info.append(dict(elements=count + np.arange(len(conn)),
+                         plate_nodes=plate_nodes, plate_u=np.tile(u[bottom], 3),
+                         column_nodes=column_nodes, column_w=np.tile(w[side], 3),
+                         plate_faces=plate_faces, column_faces=column_faces,
+                         load_nodes=np.concatenate([ids[k * n + load] for k in range(3)]),
+                         load_weights=weights / weights.sum()))
+        out_nodes.append(pts)
+        out_conn.append(conn)
+        nodes = allp
+        nid += len(pts)
+        count += len(conn)
+    return np.vstack(out_nodes), np.vstack(out_conn), info
+
+
 class MeshError(ValueError):
     pass
 
@@ -651,6 +786,15 @@ def _build_mesh(model: BasePlateModel, settings: MeshSettings) -> Mesh:
         ei, ej, ek = np.meshgrid([0, nx], np.arange(ny + 1), np.arange(len(gz)), indexing="ij")
         conc_ends = kid(ei.ravel(), ej.ravel(), ek.ravel())
 
+    gusset = None
+    if model.gussets and model.opposite is None:
+        so_far = np.vstack(nodes)
+        n_plate_el = len(quads)
+        gusset = _gussets(model, st, len(so_far) + 1, plate, 1,
+                          np.arange((L - 1) * n_plate_el, L * n_plate_el), column,
+                          1 + len(plate), so_far)
+        nodes.append(gusset[0])
+
     # --- numbering and sets ------------------------------------------------------
     parts = {"PLATE": plate, "COLUMN": column}
     if len(stiffener):
@@ -664,6 +808,8 @@ def _build_mesh(model: BasePlateModel, settings: MeshSettings) -> Mesh:
         for name in ("PLATE", "COLUMN", "STIFFENER"):
             if name in sub.parts:
                 parts[name + "2"] = sub.parts[name][:, [4, 5, 6, 7, 0, 1, 2, 3]] + off
+    if gusset is not None:
+        parts["GUSSET"] = gusset[1]
     first, count = {}, 1
     for name, conn in parts.items():
         first[name] = count
@@ -748,4 +894,5 @@ def _build_mesh(model: BasePlateModel, settings: MeshSettings) -> Mesh:
             concrete_bottom_elements=first["CONCRETE"] + np.nonzero(K == 0)[0],
             concrete_end_nodes=conc_ends)),
         **flange_sets,
+        **({} if gusset is None else dict(gussets=gusset[2])),
     )

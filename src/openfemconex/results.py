@@ -15,9 +15,9 @@ from openfemconex.inp import InpNumbering
 from openfemconex.mesh import Mesh
 from openfemconex.model import BasePlateModel, Loads, SectionKind
 
-__all__ = ["AnchorForce", "Results", "WeldPoint", "read_dat", "read_dat_history", "read_frd",
-           "summarize",
-           "stiffener_weld_forces", "von_mises", "weld_forces"]
+__all__ = ["AnchorForce", "Results", "WeldPoint", "gusset_weld_forces", "read_dat",
+           "read_dat_history", "read_frd", "stiffener_weld_forces", "summarize", "von_mises",
+           "weld_forces"]
 
 
 # --------------------------------------------------------------------------- .dat
@@ -274,6 +274,44 @@ def stiffener_weld_forces(model: BasePlateModel, mesh: Mesh, stress_ids: np.ndar
     return out
 
 
+def gusset_weld_forces(model: BasePlateModel, mesh: Mesh, stress_ids: np.ndarray,
+                       stress: np.ndarray) -> list[WeldPoint]:
+    """Forces per unit length along the welded edges of each gusset, from the nodal
+    stresses of the gusset on the edge, through its thickness and in bins of about 1.5
+    elements along the edge. Normal: across the weld (positive in tension); shear: the
+    resultant in the plane of the edge."""
+    if not mesh.gussets:
+        return []
+    table = np.zeros((int(max(stress_ids.max(), len(mesh.nodes))) + 1, 6))
+    table[stress_ids] = stress
+    step = 1.5 * max(1.5 * (mesh.settings.size_fine or 10.0), 10.0)
+    out: list[WeldPoint] = []
+    for k, (g, gi) in enumerate(zip(model.gussets, mesh.gussets), start=1):
+        for name, ids, pos in ((f"placa {k}", gi["plate_nodes"], gi["plate_u"]),
+                               (f"columna {k}", gi["column_nodes"], gi["column_w"])):
+            if not len(ids):
+                continue
+            if name.startswith("placa"):
+                n = np.array([0.0, 0.0, 1.0])
+            else:
+                n = np.array(g.axis_vector())
+                n[2] = 0.0
+                n /= np.linalg.norm(n)
+            sxx, syy, szz, sxy, syz, szx = table[ids].T
+            for b in np.unique(np.floor(pos / step).astype(int)):
+                i = np.floor(pos / step).astype(int) == b
+                ten = np.array([[sxx[i].mean(), sxy[i].mean(), szx[i].mean()],
+                                [sxy[i].mean(), syy[i].mean(), syz[i].mean()],
+                                [szx[i].mean(), syz[i].mean(), szz[i].mean()]])
+                tr_ = ten @ n
+                normal = float(tr_ @ n)
+                shear = float(np.linalg.norm(tr_ - normal * n))
+                p = mesh.nodes[ids[i] - 1].mean(axis=0)
+                out.append(WeldPoint(name, float(p[0]), float(p[1]), g.thickness,
+                                     normal * g.thickness, shear * g.thickness))
+    return out
+
+
 @dataclass
 class Results:
     load: str
@@ -313,6 +351,11 @@ class Results:
     stiffener_weld: list[WeldPoint] = field(default_factory=list)
     stiffener_von_mises_max: float = 0.0
     stiffener_peeq_element: float = 0.0
+    gusset_weld: list[WeldPoint] = field(default_factory=list)
+    """Forces per unit length along the welded edges of the brace gussets: ``wall`` is
+    ``placa k`` or ``columna k`` (k from 1, in the order of the braces)."""
+    gusset_von_mises_max: list[float] = field(default_factory=list)
+    gusset_peeq_element: list[float] = field(default_factory=list)
     mesh: dict[str, int] = field(default_factory=dict)
     solver: dict[str, float] = field(default_factory=dict)
     far_bearing_force: float = 0.0
@@ -462,6 +505,16 @@ def summarize(base: str | Path, model: BasePlateModel, mesh: Mesh, numbering: In
         stiff = {"stiffener_weld": stiffener_weld_forces(model, mesh, sid, sv),
                  "stiffener_von_mises_max": float(vm_table[conn].max()),
                  "stiffener_peeq_element": float(peeq[conn].mean(axis=1).max())}
+    if "GUSSET" in mesh.parts:
+        conn = mesh.parts["GUSSET"]
+        vm_table = np.zeros(len(mesh.nodes) + 1)
+        vm_table[sid] = vm
+        stiff.update(
+            gusset_weld=gusset_weld_forces(model, mesh, sid, sv),
+            gusset_von_mises_max=[float(vm_table[conn[gi["elements"]]].max())
+                                  for gi in mesh.gussets],
+            gusset_peeq_element=[float(peeq[conn[gi["elements"]]].mean(axis=1).max())
+                                 for gi in mesh.gussets])
     far_part = "FARPLATE" if "FARPLATE" in mesh.parts else "PLATE2"
     if far_part in mesh.parts:
         conn = mesh.parts[far_part]

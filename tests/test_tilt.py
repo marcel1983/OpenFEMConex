@@ -176,7 +176,7 @@ def test_project_with_tilt(tmp_path):
     path.write_text(json.dumps(data), encoding="utf-8")
     project, model = model_from_project(path)
     assert (model.tilt_x, model.tilt_y) == (15.0, 0.0)
-    combos = project_loads(project, model)
+    combos = project_loads(project, model=model)
     vertical = project_loads(project)
     for (_, lo), (_, v) in zip(combos, vertical, strict=True):
         assert lo.column == v
@@ -196,7 +196,7 @@ def test_tilted_column_in_calculix(tmp_path):
 
     project, vertical = model_from_project(EXAMPLES / "dg1_3ed_ej_4_7_11.ocnx")
     model = replace(vertical, tilt_x=20.0, tilt_y=10.0)
-    _, loads = project_loads(project, model)[0]
+    _, loads = project_loads(project, model=model)[0]
     res = solve(model, loads, tmp_path, mesh=build_mesh(model, MeshSettings(fast=True)),
                 threads=4)
     assert res.converged

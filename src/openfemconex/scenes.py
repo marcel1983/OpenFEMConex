@@ -32,7 +32,7 @@ FIELDS = {
     "Presión de contacto": ("CPRESS", "Contacto [MPa]", "viridis"),
     "Desplazamiento": ("U", "Desplazamiento [mm]", "cividis"),
 }
-COLORS = {1: "#8fa7c4", 2: "#5b7ba6", 3: "#c8c8c8", 4: "#d98c3f"}
+COLORS = {1: "#8fa7c4", 2: "#5b7ba6", 3: "#c8c8c8", 4: "#d98c3f", 5: "#d98c3f"}
 STYLE = {"text": "black", "dims": "#1f5fa8"}
 """Colours of texts and dimension lines drawn in the scene (the viewer sets them for the
 dark theme)."""
@@ -467,6 +467,74 @@ def _lug(plotter, model: BasePlateModel) -> None:
         plotter.add_mesh(box.extract_feature_edges(), color="#5a1a12", line_width=1.5)
 
 
+GUSSET_COLOR, BRACE_COLOR = "#d98c3f", "#6d8fb8"
+
+
+def _prism(points, along) -> object:
+    """Polygon ``points`` (3D, in order) extruded by the vector ``along``, capped."""
+    import pyvista as pv
+
+    pts = np.asarray(points, dtype=float)
+    face = pv.PolyData(pts, faces=np.array([len(pts), *range(len(pts))]))
+    return face.extrude(np.asarray(along, dtype=float), capping=True)
+
+
+def _brace_profile(g) -> list[list[tuple[float, float]]]:
+    """Cross section of the brace end in (a, b): a in the gusset plane across the
+    axis, b normal to the gusset. One polygon per part (two for a double angle)."""
+    if g.kind == "pipe":
+        r = g.depth / 2
+        return [[(r * np.cos(t), r * np.sin(t)) for t in np.linspace(0, 2 * np.pi, 40)[:-1]]]
+    if g.kind == "hss":
+        h, w = g.depth / 2, g.width / 2
+        return [[(-h, -w), (h, -w), (h, w), (-h, w)]]
+    leg, out, t, c = g.depth, g.width, g.wall, g.thickness / 2
+    angle = [(-leg / 2, c), (leg / 2, c), (leg / 2, c + t), (-leg / 2 + t, c + t),
+             (-leg / 2 + t, c + out), (-leg / 2, c + out)]
+    parts = [angle]
+    if g.kind == "double_angle":
+        parts.append([(a, -b) for a, b in reversed(angle)])
+    return parts
+
+
+def _braces(plotter, model: BasePlateModel, meshed: bool = False) -> None:
+    """Gussets on the base plate and the end of each brace (:mod:`openfemconex.brace`).
+    With ``meshed`` the gussets are part of the drawn mesh: only the braces."""
+    axis = (model.ex, model.ey)
+    for g in model.gussets:
+        t = g.thickness
+
+        def at(u: float, w: float, b: float = 0.0, g=g) -> np.ndarray:
+            return np.array(g.to_global(u, w, model.tp, axis, b))
+
+        normal = at(0, 0, 1) - at(0, 0, 0)
+        if not meshed:
+            plate = _prism([at(u, w, -t / 2) for u, w in g.outline], normal * t)
+            plotter.add_mesh(plate, color=GUSSET_COLOR)
+            plotter.add_mesh(plate.extract_feature_edges(feature_angle=40), color="#5a3a12",
+                             line_width=1.2)
+        du, dw = g.direction
+        pu, pw = dw, -du  # across the axis, in the gusset plane
+        along = (at(g.wp[0] + du, g.wp[1] + dw) - at(*g.wp)) * g.length
+        for part in _brace_profile(g):
+            ring = [at(g.wp[0] + g.start * du + a * pu, g.wp[1] + g.start * dw + a * pw, b)
+                    for a, b in part]
+            if g.kind in ("hss", "pipe"):
+                import pyvista as pv
+
+                pts = np.asarray(ring)
+                tube = pv.PolyData(pts, faces=np.array([len(pts), *range(len(pts))]))
+                tube = tube.extrude(along, capping=False)
+                plotter.add_mesh(tube, color=BRACE_COLOR, opacity=0.85)
+                plotter.add_mesh(tube.extract_feature_edges(feature_angle=40, boundary_edges=True),
+                                 color="#24364d", line_width=1.2)
+            else:
+                solid = _prism(ring, along)
+                plotter.add_mesh(solid, color=BRACE_COLOR)
+                plotter.add_mesh(solid.extract_feature_edges(feature_angle=40),
+                                 color="#24364d", line_width=1.2)
+
+
 def _rebar(plotter, model: BasePlateModel) -> None:
     """Pedestal bars and ties, inside the (transparent) concrete block.
 
@@ -593,6 +661,7 @@ def draw_model(plotter, model: BasePlateModel, mesh: Mesh, edges: bool = False,
     _lug(plotter, model)
     _rebar(plotter, model)
     _hairpins(plotter, model)
+    _braces(plotter, model, meshed=5 in present)
     if not edges:
         draw_welds(plotter, model, grid)
     if dimensions is not None:

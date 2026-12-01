@@ -136,7 +136,7 @@ the program gives an error if any wall falls below 60°. A round column inclined
 in both planes reaches that limit sooner. Detail the legs on the obtuse side to
 achieve the required throat.
 
-**Limits.** Stiffeners cannot be combined with the inclined column. It only
+**Limits.** Stiffeners and gusset braces cannot be combined with the inclined column. It only
 applies to the base plate (not to through-bolts or end plates). The column
 torsion (T) is not considered, as with a vertical column.
 

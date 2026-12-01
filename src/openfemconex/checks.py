@@ -578,11 +578,33 @@ def _replace_breakout(out: list[CheckResult], breakout_id: str,
         out.extend(reinforcement)
 
 
+SEISMIC_CONCRETE = ("anchor.concrete_breakout_tension", "anchor.pullout",
+                    "anchor.side_face_blowout", "anchor.side_face_blowout_group")
+"""Concrete strengths in tension reduced in seismic design (ACI 318-19 §17.10.5.4)."""
+
+
+def _seismic_concrete(r: CheckResult) -> CheckResult:
+    """0.75 times the available concrete strength in tension (ACI 318-19 §17.10.5.4)."""
+    if r.id not in SEISMIC_CONCRETE:
+        return r
+    clause = "ACI 318-19 §17.10.5.4"
+    c = _calc(Method.LRFD, r.combo)
+    cap = c.step(r"0.75\,\phi N_n", r"0.75 \times \phi N_n", 0.75 * r.capacity, Kind.FORCE,
+                 clause)
+    return r.model_copy(update={"capacity": cap, "steps": r.steps + tuple(c.steps),
+                                "clause": f"{r.clause}; {clause}"})
+
+
 def check_fem(bp: BasePlate, res: Results, ed: Edition = CURRENT,
               method: Method = Method.LRFD, *, weld_size: float | None = None,
               strain_limit: float = 0.05, supplementary: bool = False,
-              extras: Extras | None = None, mu: float | None = None) -> list[CheckResult]:
+              extras: Extras | None = None, mu: float | None = None,
+              seismic: bool = False) -> list[CheckResult]:
     """All FEM-based checks of one solved combination.
+
+    ``seismic``: the combination includes the earthquake; with a seismic base plate (the
+    ``seismic`` flag of the project or braces of a seismic system) the concrete strengths
+    of the anchors in tension take the factor 0.75 of ACI 318-19 §17.10.5.4.
 
     In the plan of the FEM model x runs along the plate length N and y along B, so
     the group spans are passed to the breakout functions as (span along B, span along N).
@@ -659,6 +681,8 @@ def check_fem(bp: BasePlate, res: Results, ed: Edition = CURRENT,
             out.append(anchor_pullout(area, bp.fc, tmax, ed, bp.cracked, combo))
             if bp.hef:
                 out.extend(_blowout_checks(bp, group, res.anchors, area, ed, combo))
+            if seismic and ed.key == "current" and (bp.seismic or extras.brace_seismic):
+                out[:] = [_seismic_concrete(r) for r in out]
 
     # -- shear
     V = math.hypot(res.applied["Vx"], res.applied["Vy"]) * res.load_fraction
@@ -787,6 +811,27 @@ def check_fem(bp: BasePlate, res: Results, ed: Edition = CURRENT,
                 worst = r
         out.append(worst.model_copy(update={"id": "fem.stiffener_weld",
                                             "text_id": "check.fem.stiffener_weld"}))
+    # -- brace gussets in the model
+    for k, b in enumerate(extras.braces if res.gusset_peeq_element else (), start=1):
+        pre = f"brace.{b.face}."
+        strain = plate_plastic_strain(res.gusset_peeq_element[k - 1], strain_limit, combo,
+                                      method)
+        out.append(strain.model_copy(update={"id": pre + "fem_plastic_strain",
+                                             "text_id": "check.brace.fem_plastic_strain"}))
+        fexx = (bp.electrodes[b.electrode] if b.electrode in bp.electrodes
+                else ELECTRODES[b.electrode]).FEXX
+        for edge, size in (("placa", b.gusset.weld_plate), ("columna", b.gusset.weld_column)):
+            worst = None
+            for w in res.gusset_weld:
+                if w.wall != f"{edge} {k}":
+                    continue
+                r = fillet_weld_line(w.normal, w.shear, size, fexx, 2, ed, method, combo)
+                if worst is None or r.ratio > worst.ratio:
+                    worst = r
+            if worst is not None:
+                key = "fem_weld_plate" if edge == "placa" else "fem_weld_column"
+                out.append(worst.model_copy(update={"id": pre + key,
+                                                    "text_id": f"check.brace.{key}"}))
     # -- layout of the anchors (no loads: the same in every combination)
     from openconex.connections.base_plate.interference import _washer_size
 
