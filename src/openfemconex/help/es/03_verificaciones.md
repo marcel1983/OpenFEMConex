@@ -72,6 +72,77 @@ redistribuye las fuerzas, así que vuelva a resolver después de cambiar los dat
 Cada página de **Geometría** de la placa base y dónde entra cada dato. **F1** en
 un dato abre la sección que lo explica.
 
+### Columna inclinada
+
+En **Geometría › Columna**, *Inclinación en x-z* e *Inclinación en y-z* giran el
+eje de la columna respecto a la vertical, por ejemplo para una columna inclinada
+o un arriostramiento que llega a la placa. Cada ángulo es el que se ve en esa
+elevación: α<sub>x</sub> en el plano x-z (dirección del peralte d), positivo
+hacia +x; α<sub>y</sub> en el plano y-z (dirección de los patines), positivo
+hacia +y. El eje de la columna es (tan α<sub>x</sub>, tan α<sub>y</sub>, 1) y
+cruza la cara superior de la placa en el centro de la columna. Con 0° en ambos la
+columna es vertical, como antes.
+
+![Columna inclinada: elevaciones y huella sobre la placa](img/es/columna_inclinada_geometria.png)
+
+**Geometría.** El perfil conserva su forma en la sección perpendicular al eje.
+La placa lo corta en un plano horizontal, así que la huella se alarga:
+d / cos α<sub>x</sub> a lo largo de x y b<sub>f</sub> / cos α<sub>y</sub> a lo
+largo de y (con los dos ángulos además se tuerce un poco). El modelo de CalculiX
+malla la placa con esa huella real y sube la columna siguiendo su eje
+inclinado. Los ejes propios de la columna son z<sub>l</sub> a lo largo del eje,
+x<sub>l</sub> en la dirección del peralte (perpendicular al eje, en el plano de
+z<sub>l</sub> y x) e y<sub>l</sub> = z<sub>l</sub> × x<sub>l</sub>.
+
+**Cargas.** Con la columna inclinada, las cargas de **Cargas** se ingresan en los
+ejes de la columna, tal como salen del análisis del pórtico o del arriostramiento.
+P va a lo largo del eje (compresión positiva), V y V eje débil van según
+x<sub>l</sub> e y<sub>l</sub>, y M y M eje débil giran alrededor de
+y<sub>l</sub> y x<sub>l</sub>. Todas actúan en el punto donde el eje cruza la cara
+inferior de la placa. El programa las proyecta a los ejes de la placa:
+
+- fuerza F = V<sub>x</sub>·x<sub>l</sub> + V<sub>y</sub>·y<sub>l</sub> − P·z<sub>l</sub>;
+- momento M = M<sub>x</sub>·x<sub>l</sub> + M<sub>y</sub>·y<sub>l</sub>, trasladado
+  al punto bajo el centro de la columna. Aparece una torsión M<sub>z</sub>
+  alrededor de la vertical cuando hay momento y la columna se inclina en el otro
+  plano.
+
+En el plano x-z, P<sub>z</sub> = P cos α + V sin α y
+H<sub>x</sub> = −P sin α + V cos α. La compresión de una columna inclinada
+empuja la placa también hacia un lado, y ese corte lo toman la fricción, la
+llave de cortante o los anclajes como en cualquier placa base. El reporte
+muestra, en cada combinación, las fuerzas en los dos sistemas de ejes, y la
+pestaña **Cargas** lista las combinaciones ya proyectadas.
+
+![Proyección de las cargas y unión en T oblicua de la soldadura](img/es/columna_inclinada_cargas.png)
+
+**Verificaciones con el FEM.** Usan las fuerzas que da el modelo, que ya incluye
+la geometría inclinada: aplastamiento, anclajes, fricción, deformación plástica
+de la placa y soldadura. La fuerza por unidad de largo de la soldadura se mide en
+el largo real de la huella.
+
+**Camino analítico (DG1).** La guía supone la columna vertical. El programa lo
+aplica con las fuerzas proyectadas a la placa y con un perfil equivalente del
+tamaño de la huella: d / cos α<sub>x</sub> y b<sub>f</sub> / cos α<sub>y</sub>,
+que fijan los voladizos m y n. El tubo redondo conserva su diámetro, que es el
+lado menor de su huella elíptica. Es una aproximación: cuando difiera del FEM,
+mande el FEM.
+
+**Soldadura en una unión en T oblicua.** Cada pared forma con la placa un ángulo
+diedro ψ = 90° − inclinación en el lado agudo y 180° − ψ en el obtuso. Un filete
+de catetos iguales w tiene garganta w·cos(ψ/2) en el lado agudo y w·sin(ψ/2) en el
+obtuso. Con filetes a ambos lados (perfiles I) se usa el promedio de las dos
+gargantas; con un solo filete exterior (tubos) se usa la menor, porque puede caer
+en cualquiera de los dos lados. Los filetes de uniones en T oblicuas son
+precalificados (AWS D1.1) con ψ de 60° o más. Por eso la inclinación se limita a
+30° por eje y el programa da error si alguna pared queda por debajo de 60°. Una
+columna redonda inclinada en los dos planos llega antes a ese límite. Detalle los
+catetos del lado obtuso para lograr la garganta requerida.
+
+**Límites.** No se pueden combinar rigidizadores ni arriostres con cartela con la columna inclinada. Solo
+se aplica a la placa base (no a los pernos pasantes ni a las placas de extremo).
+La torsión de la columna (T) no se considera, como en la columna vertical.
+
 ### Placa
 
 | Dato | Qué es y cómo se usa |

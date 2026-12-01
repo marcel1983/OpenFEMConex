@@ -422,11 +422,16 @@ def plate_bending_tension(T: float, lever: float, width: float, tp: float, Fy: f
 
 def fillet_weld_line(normal: float, shear: float, size: float, FEXX: float, fillets: int = 2,
                      ed: Edition = CURRENT, method: Method = Method.LRFD,
-                     combo: str = "") -> CheckResult:
+                     combo: str = "", dihedral: float = 90.0) -> CheckResult:
     """Fillet weld per unit length with the directional strength increase (J2.4).
 
     ``normal`` (tension positive) and ``shear`` are forces per unit length of wall,
     shared by ``fillets`` welds. Compression is assumed to go in bearing.
+
+    ``dihedral`` is the acute angle ψ between the wall and the plate (an inclined
+    column, a skewed T-joint): an equal-leg fillet has the throat w·cos(ψ/2) on the
+    acute side and w·sin(ψ/2) on the obtuse side. Two fillets take their mean; a single
+    one (a tube welded from outside) the smaller, since it may be on either side.
     """
     clause = f"{ed.aisc} J2.4"
     c = _calc(method, combo)
@@ -437,8 +442,21 @@ def fillet_weld_line(normal: float, shear: float, size: float, FEXX: float, fill
     theta = math.atan2(fn, fv) if r > 0 else 0.0
     kd = c.step("k_{ds}", r"1.0 + 0.50 \sin^{1.5}\theta", 1.0 + 0.5 * math.sin(theta) ** 1.5,
                 clause=clause)
-    rn = c.step("r_n", r"0.60 F_{EXX}\,k_{ds}\,(0.707 w)", 0.6 * FEXX * kd * size / math.sqrt(2),
-                Kind.FORCE_PER_LENGTH, clause)
+    if abs(dihedral - 90.0) > 0.05:
+        skew = "AWS D1.1"
+        psi = math.radians(dihedral)
+        c.step(r"\psi", r"\text{ángulo diedro agudo}", dihedral, clause=skew)
+        if fillets >= 2:
+            te = c.step("t_e", r"w\,[\cos(\psi/2) + \sin(\psi/2)]/2",
+                        size * (math.cos(psi / 2) + math.sin(psi / 2)) / 2, Kind.THICKNESS, skew)
+        else:
+            te = c.step("t_e", r"w\,\min[\cos(\psi/2), \sin(\psi/2)]",
+                        size * min(math.cos(psi / 2), math.sin(psi / 2)), Kind.THICKNESS, skew)
+        rn = c.step("r_n", r"0.60 F_{EXX}\,k_{ds}\,t_e", 0.6 * FEXX * kd * te,
+                    Kind.FORCE_PER_LENGTH, clause)
+    else:
+        rn = c.step("r_n", r"0.60 F_{EXX}\,k_{ds}\,(0.707 w)",
+                    0.6 * FEXX * kd * size / math.sqrt(2), Kind.FORCE_PER_LENGTH, clause)
     cap = c.available(rn, ed.weld, Kind.FORCE_PER_LENGTH, clause, "r_n")
     return c.result("fem.weld", clause, r, cap, Kind.FORCE_PER_LENGTH)
 
@@ -768,7 +786,8 @@ def check_fem(bp: BasePlate, res: Results, ed: Edition = CURRENT,
                 r = cjp_weld_line(w.normal, w.shear, w.thickness, fy_wall, ed, method, combo)
             else:
                 size = weld_size or bp.flange_weld or _min_fillet(min(w.thickness, bp.tp))
-                r = fillet_weld_line(w.normal, w.shear, size, fexx, fillets, ed, method, combo)
+                r = fillet_weld_line(w.normal, w.shear, size, fexx, fillets, ed, method, combo,
+                                     dihedral=w.dihedral)
             if worst is None or r.ratio > worst.ratio:
                 worst = r
         if worst is not None:

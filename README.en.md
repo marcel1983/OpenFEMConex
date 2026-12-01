@@ -29,7 +29,8 @@ from OpenConex.
 - **Geometry.** AISC W, M, S, HP, rectangular, square and round HSS and Pipe;
   anchors in rows or at coordinates; welded plate washers; stiffeners (W shapes
   and tubes); shear lug; pedestal with reinforcement, 90° or 180° hooks and U
-  hairpins.
+  hairpins; column inclined up to 30° in each plane (x-z, y-z), with the loads in
+  the column axes.
 - **Braces at the base plate (in development).** Up to four braces (slotted HSS or
   bolted single or double angles) reaching the base through gusset plates: uniform
   force method, Whitmore, buckling, block shear, welds and column web (AISC 360-22,

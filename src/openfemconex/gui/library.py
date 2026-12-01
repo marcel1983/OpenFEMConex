@@ -41,7 +41,7 @@ from PySide6.QtWidgets import (
 from openfemconex.extras import LAWS, law_from_dict
 from openfemconex.gui.state import ProjectState
 from openfemconex.i18n import tr
-from openfemconex.model import Section, SectionKind
+from openfemconex.model import MAX_TILT, Section, SectionKind
 from openfemconex.units import convert_data, convert_text
 
 I_TYPES = ("W", "M", "S", "HP")
@@ -1077,6 +1077,30 @@ class ColumnPanel(QWidget):
         self.cross.textActivated.connect(self._commit_kind)
         self.cross_label = QLabel(tr("Perfil cruzado"))
         form.addRow(self.cross_label, self.cross)
+        # inclination of the column axis in the two elevations (Help: Columna inclinada)
+        self.tilt: dict[str, QDoubleSpinBox] = {}
+        for key, label, tip in (
+                ("column_tilt_x", "Inclinación en x-z (°)",
+                 "Ángulo del eje de la columna con la vertical visto en el plano x-z (dirección "
+                 "del peralte); positivo hacia +x. Hasta 30°. Las cargas se ingresan en los ejes "
+                 "de la columna"),
+                ("column_tilt_y", "Inclinación en y-z (°)",
+                 "Ángulo del eje de la columna con la vertical visto en el plano y-z (dirección "
+                 "de los patines); positivo hacia +y. Hasta 30°")):
+            spin = QDoubleSpinBox()
+            spin.setRange(-MAX_TILT, MAX_TILT)
+            spin.setDecimals(1)
+            spin.setSingleStep(1.0)
+            spin.setSuffix(" °")
+            spin.setToolTip(tr(tip))
+            spin.setProperty("help_topic", "03")
+            spin.setProperty("help_section", "Columna inclinada")
+            # 0 removes the key: a vertical column, as in older files
+            spin.valueChanged.connect(
+                lambda v, key=key: None if self._loading else
+                self.state.set_ext(key, round(v, 2) or None))
+            self.tilt[key] = spin
+            form.addRow(tr(label), spin)
         buttons = QHBoxLayout()
         sections = QPushButton(tr("Perfiles armados…"))
         sections.clicked.connect(self.edit_sections)
@@ -1125,6 +1149,8 @@ class ColumnPanel(QWidget):
             self._fill(self.cross, custom + i_shape_labels(), str(cross.get("cross", "")))
             self.cross.setVisible(cruciform)
             self.cross_label.setVisible(cruciform)
+            for key, spin in self.tilt.items():
+                spin.setValue(float(st.ext(key) or 0.0))
         finally:
             self._loading = False
         model = self.state.model

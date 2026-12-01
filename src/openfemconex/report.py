@@ -486,6 +486,15 @@ def report_blocks(title: str, edition: Edition, units: UnitSystem, combos: list[
                  f"Mx = {fmt(a['Mx'], Kind.MOMENT, units)}, "
                  f"Vx = {fmt(a['Vx'], Kind.FORCE, units)}, "
                  f"Vy = {fmt(a['Vy'], Kind.FORCE, units)}.")
+        if r.applied_column:
+            # an inclined column: the forces as given and their projection on the plate
+            k = r.applied_column
+            loads = (_("En los ejes de la columna inclinada: P = {P}, My = {My}, Mx = {Mx}, "
+                       "Vx = {Vx}, Vy = {Vy}.", P=fmt(k["P"], Kind.FORCE, units),
+                       My=fmt(k["My"], Kind.MOMENT, units), Mx=fmt(k["Mx"], Kind.MOMENT, units),
+                       Vx=fmt(k["Vx"], Kind.FORCE, units), Vy=fmt(k["Vy"], Kind.FORCE, units))
+                     + " " + _("Proyectadas a los ejes de la placa: ") + loads[:-1]
+                     + f", Mz = {fmt(a.get('Mz', 0.0), Kind.MOMENT, units)}.")
         out += [("h2", _("Combinación {name} ({method})", name=r.load, method=c.method)),
                 ("p", loads, "")]
         if not r.converged:

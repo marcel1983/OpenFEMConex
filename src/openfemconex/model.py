@@ -6,6 +6,10 @@ Global axes: x along the column depth ``d`` (strong-axis bending is a moment
 about y), y along the flange width, z vertical upwards. The plate bottom (the
 contact plane with the grout/concrete) is at z = 0 and the plate centre is at
 x = y = 0.
+
+An inclined column (``BasePlateModel.tilt_x``, ``tilt_y``) keeps these axes for
+the plate, the anchors and the concrete; the column has its own axes (see
+``BasePlateModel.column_axes``).
 """
 
 from __future__ import annotations
@@ -15,6 +19,9 @@ from dataclasses import dataclass, field, replace
 from enum import StrEnum
 
 E_STEEL = 200_000.0
+MAX_TILT = 30.0
+"""Largest inclination of the column per axis [degrees]: the smaller dihedral angle
+of the skewed T-joint of the weld stays at 60° or more."""
 NU_STEEL = 0.3
 
 
@@ -311,6 +318,12 @@ class Loads:
     Mx: float = 0.0
     My: float = 0.0
     name: str = "LOAD"
+    Mz: float = 0.0
+    """Torsion about the vertical (only from the projection of the forces of an
+    inclined column: ``BasePlateModel.plate_loads``)."""
+    column: Loads | None = None
+    """Forces in the axes of an inclined column, as given, when these are their
+    projection on the plate axes."""
     gusset_forces: tuple[float, ...] = ()
     """Axial force of the brace of each gusset (``BasePlateModel.gussets``), tension
     positive. They are already included in the forces above (at the interface): the FEM
@@ -477,6 +490,81 @@ class BasePlateModel:
     opposite beam). Its anchors and concrete are those of this model."""
     flange: ColumnFlange | None = None
     """The block is a steel column flange (moment end plate): see ColumnFlange."""
+    tilt_x: float = 0.0
+    """Inclination of the column axis from the vertical seen in the x-z elevation
+    [degrees], positive when the column leans towards +x."""
+    tilt_y: float = 0.0
+    """Inclination seen in the y-z elevation [degrees], positive towards +y.
+
+    The axis of the column is (tan tilt_x, tan tilt_y, 1); it crosses the top of the
+    plate at (ex, ey). The cross-section keeps its shape perpendicular to the axis, so
+    its footprint on the plate is stretched (``footprint_matrix``)."""
+
+    @property
+    def tilted(self) -> bool:
+        return bool(self.tilt_x or self.tilt_y)
+
+    def column_axes(self) -> tuple[tuple[float, float, float], ...]:
+        """Unit vectors (x_l, y_l, z_l) of the column: z_l along its axis (upwards),
+        x_l the direction of the depth d, perpendicular to the axis in the plane of z_l
+        and the global x, and y_l = z_l × x_l."""
+        tx, ty = math.tan(math.radians(self.tilt_x)), math.tan(math.radians(self.tilt_y))
+        n = math.sqrt(1.0 + tx * tx + ty * ty)
+        d = (tx / n, ty / n, 1.0 / n)
+        dot = d[0]
+        x = (1.0 - dot * d[0], -dot * d[1], -dot * d[2])
+        nx = math.sqrt(sum(c * c for c in x))
+        x = tuple(c / nx for c in x)
+        y = (d[1] * x[2] - d[2] * x[1], d[2] * x[0] - d[0] * x[2], d[0] * x[1] - d[1] * x[0])
+        return x, y, d
+
+    def footprint_matrix(self) -> tuple[tuple[float, float], tuple[float, float]]:
+        """Linear map from section coordinates (u along x_l, v along y_l) to the plan
+        coordinates of the cut of the column by a horizontal plane, relative to the axis."""
+        x, y, d = self.column_axes()
+        rx, ry = d[0] / d[2], d[1] / d[2]
+        return ((x[0] - x[2] * rx, y[0] - y[2] * rx), (x[1] - x[2] * ry, y[1] - y[2] * ry))
+
+    def section_coords(self, x: float, y: float) -> tuple[float, float]:
+        """Section coordinates (u, v) of a plan point (x, y) on the plate top."""
+        (a, b), (c, e) = self.footprint_matrix()
+        dx, dy = x - self.ex, y - self.ey
+        det = a * e - b * c
+        return (e * dx - b * dy) / det, (a * dy - c * dx) / det
+
+    def column_offset(self, z: float) -> tuple[float, float]:
+        """Plan offset of the column axis at height z, from (ex, ey) at the plate top."""
+        h = z - self.tp
+        return (h * math.tan(math.radians(self.tilt_x)),
+                h * math.tan(math.radians(self.tilt_y)))
+
+    def wall_dihedrals(self) -> dict[str, float]:
+        """Smaller dihedral angle [degrees] between the plate and each column wall
+        (90 for a vertical column): the acute side of the skewed T-joint."""
+        x, y, d = self.column_axes()
+        if self.section.kind is SectionKind.HSS_ROUND:
+            return {"pipe": 90.0 - math.degrees(math.acos(min(1.0, d[2])))}
+        out = {"x": 90.0 - math.degrees(math.asin(min(1.0, abs(x[2])))),
+               "y": 90.0 - math.degrees(math.asin(min(1.0, abs(y[2]))))}
+        return out
+
+    def plate_loads(self, loads: Loads) -> Loads:
+        """Forces in the column axes, at the point of its axis at the plate bottom, as
+        forces in the plate axes about (ex, ey, 0); unchanged for a vertical column.
+
+        F = Vx·x_l + Vy·y_l − P·z_l and M = Mx·x_l + My·y_l, moved from the axis point
+        (ex − tp·tan tilt_x, ey − tp·tan tilt_y, 0) to (ex, ey, 0).
+        """
+        if not self.tilted:
+            return loads
+        x, y, d = self.column_axes()
+        F = [loads.Vx * x[i] + loads.Vy * y[i] - loads.P * d[i] for i in range(3)]
+        M = [loads.Mx * x[i] + loads.My * y[i] for i in range(3)]
+        ox, oy = self.column_offset(0.0)
+        # M_ref = M + (P0 − ref) × F, with P0 − ref = (ox, oy, 0)
+        M = [M[0] + oy * F[2], M[1] - ox * F[2], M[2] + ox * F[1] - oy * F[0]]
+        return replace(loads, P=-F[2], Vx=F[0], Vy=F[1], Mx=M[0], My=M[1], Mz=M[2],
+                       column=loads, opposite=loads.opposite)
     gussets: tuple[GussetPlate, ...] = ()
     """Brace gussets on the plate (:mod:`openfemconex.brace`); drawn only for now."""
 
@@ -500,7 +588,9 @@ class BasePlateModel:
         for a in self.anchors:
             if abs(a.x) + r > self.N / 2 or abs(a.y) + r > self.B / 2:
                 raise ValueError(f"washer of anchor at ({a.x:.1f}, {a.y:.1f}) leaves the plate")
-            if self.section.distance(a.x - self.ex, a.y - self.ey) < r:
+            # in section coordinates: the footprint is stretched, so this distance is
+            # at most the one in plan
+            if self.section.distance(*self.section_coords(a.x, a.y)) < r:
                 raise ValueError(f"washer of anchor at ({a.x:.1f}, {a.y:.1f}) overlaps the column")
         for i, a in enumerate(self.anchors):
             for b in self.anchors[i + 1:]:
@@ -536,3 +626,19 @@ class BasePlateModel:
             replace(o, concrete=self.concrete).validate()
         if self.flange is not None and self.two_faces:
             raise ValueError("a column flange has no far plate")
+        if self.tilted:
+            if max(abs(self.tilt_x), abs(self.tilt_y)) > MAX_TILT + 1e-9:
+                raise ValueError(f"la inclinación de la columna está limitada a {MAX_TILT:g}° "
+                                 "por eje")
+            if min(self.wall_dihedrals().values()) < 90.0 - MAX_TILT - 1e-6:
+                raise ValueError("una pared de la columna forma con la placa un ángulo diedro "
+                                 f"menor que {90 - MAX_TILT:g}°: la soldadura de filete en "
+                                 "una unión en T oblicua no es precalificada (AWS D1.1)")
+            if self.stiffeners:
+                raise ValueError("los rigidizadores no están disponibles con la columna "
+                                 "inclinada")
+            if self.two_faces or self.flange is not None:
+                raise ValueError("la columna inclinada es solo para placas base")
+            if self.gussets:
+                raise ValueError("los arriostres con cartela no están disponibles con la "
+                                 "columna inclinada")

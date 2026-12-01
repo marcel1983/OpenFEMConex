@@ -30,7 +30,8 @@ perfiles y los materiales.
 - **Geometría.** Perfiles W, M, S, HP, HSS rectangular, cuadrado y circular y Pipe
   del catálogo AISC; anclajes en filas o por coordenadas; arandelas soldadas;
   rigidizadores (perfiles W y tubos); llave de cortante; pedestal con refuerzo,
-  ganchos de 90° o 180° y horquillas en U.
+  ganchos de 90° o 180° y horquillas en U; columna inclinada hasta 30° en cada
+  plano (x-z, y-z), con las cargas en los ejes de la columna.
 - **Arriostres en la placa base (en desarrollo).** Hasta cuatro arriostres (HSS
   ranurado o ángulos simples o dobles apernados) que llegan a la base por cartelas:
   método de fuerzas uniformes, Whitmore, pandeo, bloque de corte, soldaduras y alma

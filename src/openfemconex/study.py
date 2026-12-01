@@ -24,7 +24,14 @@ from openfemconex.extras import Extras
 from openfemconex.i18n import tr
 from openfemconex.mesh import Mesh, build_mesh
 from openfemconex.model import BasePlateModel, Loads, MeshSettings
-from openfemconex.openconex_bridge import column_forces, dg1_bending, model_of, project_loads
+from openfemconex.openconex_bridge import (
+    column_forces,
+    dg1_bending,
+    model_of,
+    plate_forces,
+    project_loads,
+    tilted_base_plate,
+)
 from openfemconex.report import ComboReport, render_report, report_blocks
 from openfemconex.solve import solve
 from openfemconex.units import display_units
@@ -74,7 +81,11 @@ class Study:
                                        fast=self.settings.fast))
 
     def combinations(self) -> list[tuple[LoadCombination, Loads]]:
-        return project_loads(self.project, self.extras)
+        """The combinations, in the plate axes (projected for an inclined column)."""
+        model = None
+        if any(self.extras.tilt):
+            model = model_of(self.project, extras=self.extras)
+        return project_loads(self.project, self.extras, model)
 
     def run(self, combo: LoadCombination, loads: Loads, out: Path, *, mesh: Mesh | None = None,
             model: BasePlateModel | None = None, reuse: bool = True, cancel=None,
@@ -93,7 +104,9 @@ class Study:
                 "difieren menos de 3 % de la malla normal, pero la soldadura columna-placa puede "
                 "quedar hasta 10 % por debajo y la deformación plástica bastante por debajo. "
                 "Confirme con la malla normal antes de la memoria final."))
-        bp = self.project.base_plate_model()
+        # an inclined column: the DG1 checks with its footprint and the forces in the
+        # plate axes
+        bp = tilted_base_plate(self.project.base_plate_model(), model)
         reference: dict[str, float] = {}
         # free anchors or a cruciform column: the DG1 rigid-plate path does not apply
         free = (bool(self.extras.anchors) or self.extras.cross is not None
@@ -108,8 +121,9 @@ class Study:
         analytical = []
         if self.edition.key == "current" and not free:
             try:
-                analytical = check_base_plate(bp, column_forces(self.project, combo, self.extras),
-                                              combo.method, combo.name)
+                forces = (plate_forces(loads) if model.tilted
+                          else column_forces(self.project, combo, self.extras))
+                analytical = check_base_plate(bp, forces, combo.method, combo.name)
             except Exception:  # the analytical path must not hide the FEM result
                 analytical = []
         braces = self.brace_checks(combo)
@@ -151,11 +165,19 @@ class Study:
                              + cracked),
             (tr("Fricción"), f"μ = {model.contact.mu:g}"),
         ]
+        if model.tilted:
+            psi = min(model.wall_dihedrals().values())
+            rows.insert(1, (tr("Columna inclinada"), tr(
+                "{x}° en x-z y {y}° en y-z respecto a la vertical; cargas en los ejes de la "
+                "columna; ángulo diedro mínimo columna-placa {psi}°",
+                x=f"{model.tilt_x:g}", y=f"{model.tilt_y:g}", psi=f"{psi:.1f}")))
+        anchors_row = 3 if model.tilted else 2
         if self.extras.anchors:
-            rows[2] = (tr("Anclajes"), tr("{n} de {d} ({grade}) en posiciones libres, hef = {hef}",
-                                          n=len(self.extras.anchors),
-                                          d=fmt(bp.rod.diameter, Kind.LENGTH, u),
-                                          grade=bp.rod.grade, hef=fmt(bp.hef, Kind.LENGTH, u)))
+            rows[anchors_row] = (tr("Anclajes"), tr(
+                "{n} de {d} ({grade}) en posiciones libres, hef = {hef}",
+                n=len(self.extras.anchors),
+                d=fmt(bp.rod.diameter, Kind.LENGTH, u),
+                grade=bp.rod.grade, hef=fmt(bp.hef, Kind.LENGTH, u)))
         r = self.extras.pedestal
         if r is not None and bp.pedestal_N and bp.pedestal_B:
             rows.append((tr("Pedestal"), f"{fmt(bp.pedestal_N, Kind.LENGTH, u)} × "

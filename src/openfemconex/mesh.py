@@ -153,6 +153,14 @@ def plan_mesh(model: BasePlateModel, settings: MeshSettings) -> PlanMesh:
         occ = gmsh.model.occ
         rect = occ.addRectangle(-model.N / 2, -model.B / 2, 0, model.N, model.B)
         section = _section_surfaces(occ, model)
+        if model.tilted:
+            # the cut of an inclined column by the plate: its section stretched by the
+            # footprint map, about the axis at (ex, ey)
+            (a, b), (c, e) = model.footprint_matrix()
+            x0, y0 = model.ex, model.ey
+            occ.affineTransform(section, [a, b, 0.0, x0 - a * x0 - b * y0,
+                                          c, e, 0.0, y0 - c * x0 - e * y0,
+                                          0.0, 0.0, 1.0, 0.0])
         rw, rh = model.anchor.washer / 2, model.anchor.hole / 2
         rings, cutters = [], []
         for a in model.anchors:
@@ -698,7 +706,9 @@ def _build_mesh(model: BasePlateModel, settings: MeshSettings) -> Mesh:
         ids[m, members] = next_id + np.arange(len(members))
         next_id += len(members)
         z = model.tp + (zc[m] - model.tp) * scale[members]
-        nodes.append(np.column_stack([xy[members], z]))
+        # an inclined column: each level shifted along its axis
+        dx, dy = model.column_offset(float(zc[m]))
+        nodes.append(np.column_stack([xy[members] + np.array([dx, dy]), z]))
 
     def cid(m: int, i):
         return ids[m, np.asarray(i)]

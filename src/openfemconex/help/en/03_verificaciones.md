@@ -70,6 +70,76 @@ redistributes the forces, so solve again after changing the data.
 Each page of the base plate **Geometry** and where each field goes. **F1** on a
 field opens the section that explains it.
 
+### Inclined column
+
+In **Geometry › Column**, *Inclination in x-z* and *Inclination in y-z* rotate the
+column axis from the vertical, for instance for an inclined column or a brace
+that lands on the plate. Each angle is the one seen in that elevation:
+α<sub>x</sub> in the x-z plane (along the depth d), positive towards +x;
+α<sub>y</sub> in the y-z plane (along the flanges), positive towards +y. The
+column axis is (tan α<sub>x</sub>, tan α<sub>y</sub>, 1) and crosses the top face
+of the plate at the column centre. With 0° in both the column is vertical, as
+before.
+
+![Inclined column: elevations and footprint on the plate](img/en/columna_inclinada_geometria.png)
+
+**Geometry.** The shape keeps its form in the section perpendicular to the axis.
+The plate cuts it in a horizontal plane, so the footprint is stretched:
+d / cos α<sub>x</sub> along x and b<sub>f</sub> / cos α<sub>y</sub> along y (with
+both angles it is also slightly skewed). The CalculiX model meshes the plate with
+that actual footprint and runs the column up along its inclined axis. The
+column's own axes are z<sub>l</sub> along the axis, x<sub>l</sub> along the depth
+(perpendicular to the axis, in the plane of z<sub>l</sub> and x) and
+y<sub>l</sub> = z<sub>l</sub> × x<sub>l</sub>.
+
+**Loads.** With an inclined column, the loads in **Loads** are entered in the
+column axes, as they come from the analysis of the frame or the brace. P goes
+along the axis (compression positive), V and weak-axis V along x<sub>l</sub> and
+y<sub>l</sub>, and M and weak-axis M turn about y<sub>l</sub> and x<sub>l</sub>.
+They all act where the axis crosses the bottom face of the plate. The program
+projects them on the plate axes:
+
+- force F = V<sub>x</sub>·x<sub>l</sub> + V<sub>y</sub>·y<sub>l</sub> − P·z<sub>l</sub>;
+- moment M = M<sub>x</sub>·x<sub>l</sub> + M<sub>y</sub>·y<sub>l</sub>, moved to
+  the point under the column centre. A torsion M<sub>z</sub> about the vertical
+  appears when there is a moment and the column leans in the other plane.
+
+In the x-z plane, P<sub>z</sub> = P cos α + V sin α and
+H<sub>x</sub> = −P sin α + V cos α. The compression of an inclined column also
+pushes the plate sideways, and that shear is taken by friction, the shear lug
+or the anchors as in any base plate. The report shows the forces of each
+combination in both sets of axes, and the **Loads** tab lists the combinations
+already projected.
+
+![Projection of the loads and skewed T-joint of the weld](img/en/columna_inclinada_cargas.png)
+
+**Checks with the FEM.** They use the forces of the model, which already includes
+the inclined geometry: bearing, anchors, friction, plastic strain of the plate
+and weld. The weld force per unit length is measured on the actual length of the
+footprint.
+
+**Analytic path (DG1).** The guide assumes a vertical column. The program applies
+it with the forces projected on the plate and an equivalent shape the size of
+the footprint: d / cos α<sub>x</sub> and b<sub>f</sub> / cos α<sub>y</sub>, which
+set the cantilevers m and n. A round tube keeps its diameter, the smaller side of
+its elliptical footprint. It is an approximation: where it differs from the FEM,
+the FEM governs.
+
+**Weld in a skewed T-joint.** Each wall makes a dihedral angle ψ = 90° −
+inclination with the plate on the acute side and 180° − ψ on the obtuse side. An
+equal-leg fillet w has a throat w·cos(ψ/2) on the acute side and w·sin(ψ/2) on
+the obtuse side. With fillets on both sides (I-shapes) the mean of the two
+throats is used; with a single outside fillet (tubes) the smaller one, since it
+may fall on either side. Fillets in skewed T-joints are prequalified (AWS D1.1)
+with ψ of 60° or more. The inclination is therefore limited to 30° per axis and
+the program gives an error if any wall falls below 60°. A round column inclined
+in both planes reaches that limit sooner. Detail the legs on the obtuse side to
+achieve the required throat.
+
+**Limits.** Stiffeners and gusset braces cannot be combined with the inclined column. It only
+applies to the base plate (not to through-bolts or end plates). The column
+torsion (T) is not considered, as with a vertical column.
+
 ### Plate
 
 | Field | What it is and how it is used |

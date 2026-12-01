@@ -2027,3 +2027,28 @@ EN.update({
         "story shear and axial force of the column, for the panel zone only. A number "
         "without a unit is taken in the project units.",
 })
+
+# inclined column of the base plate
+EN.update({
+    "Inclinación en x-z (°)": "Inclination in x-z (°)",
+    "Inclinación en y-z (°)": "Inclination in y-z (°)",
+    "Ángulo del eje de la columna con la vertical visto en el plano x-z (dirección del "
+    "peralte); positivo hacia +x. Hasta 30°. Las cargas se ingresan en los ejes de la "
+    "columna":
+        "Angle of the column axis from the vertical seen in the x-z plane (along the "
+        "depth); positive towards +x. Up to 30°. The loads are entered in the column axes",
+    "Ángulo del eje de la columna con la vertical visto en el plano y-z (dirección de los "
+    "patines); positivo hacia +y. Hasta 30°":
+        "Angle of the column axis from the vertical seen in the y-z plane (along the "
+        "flanges); positive towards +y. Up to 30°",
+    "Columna inclinada": "Inclined column",
+    "{x}° en x-z y {y}° en y-z respecto a la vertical; cargas en los ejes de la columna; "
+    "ángulo diedro mínimo columna-placa {psi}°":
+        "{x}° in x-z and {y}° in y-z from the vertical; loads in the column axes; smallest "
+        "column-to-plate dihedral angle {psi}°",
+    "En los ejes de la columna inclinada: P = {P}, My = {My}, Mx = {Mx}, Vx = {Vx}, "
+    "Vy = {Vy}.":
+        "In the axes of the inclined column: P = {P}, My = {My}, Mx = {Mx}, Vx = {Vx}, "
+        "Vy = {Vy}.",
+    "Proyectadas a los ejes de la placa: ": "Projected on the plate axes: ",
+})

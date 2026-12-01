@@ -209,6 +209,10 @@ class Extras:
     """Name of the connection (identification card of the report)."""
     rows_weak: bool = False
     """The two anchor rows face the weak axis: at y = ±f, the rods of a row along x."""
+    tilt: tuple[float, float] = (0.0, 0.0)
+    """Inclination of the column from the vertical in the x-z and y-z elevations
+    [degrees] (BasePlateModel.tilt_x, tilt_y). The forces of the project are then in the
+    axes of the column."""
     braces: tuple = ()
     """Braces reaching the base through gusset plates (:class:`openfemconex.brace.Brace`)."""
     brace_seismic: Any = None
@@ -292,10 +296,11 @@ def parse_extras(project: Project, ext: dict[str, Any]) -> Extras:
     weld = str(ext.get("column_weld", "filete")).lower()
     if weld not in ("filete", "cjp"):
         raise ValueError(f"soldadura columna-placa desconocida: {weld}")
+    tilt = (float(ext.get("column_tilt_x") or 0.0), float(ext.get("column_tilt_y") or 0.0))
     return Extras(anchors=anchors, pedestal=pedestal, stiffeners=stiffeners, hairpins=hairpins,
                   cross=cross, laws=laws or None, cjp=weld == "cjp",
                   connection=str(ext.get("connection", "")).strip(),
-                  rows_weak=bool(ext.get("rows_weak_axis", False)),
+                  rows_weak=bool(ext.get("rows_weak_axis", False)), tilt=tilt,
                   braces=(braces := parse_braces(project, ext.get("braces") or ())),
                   brace_seismic=parse_brace_system(project, ext.get("brace_system"), braces))
 
