@@ -447,12 +447,14 @@ def test_anchor_rows_facing_the_weak_axis(window):
 def test_inclined_column_from_the_panel(window):
     st = window.state
     vertical = [lo.P for _, lo in st.study().combinations()]
-    spin = window.forms["Columna"].widgets["column_tilt_x"]
+    spin = window.column_panel.tilt["column_tilt_x"]
     assert spin.property("help_section") == "Columna inclinada"
-    spin.setValue(20.0)
-    assert st.ext("column_tilt_x") == 20.0
+    spin.setValue(30.0)  # the footprint grows onto the washers of the new project
+    assert st.ext("column_tilt_x") == 30.0
+    assert not st.valid and "overlaps the column" in st.error
+    spin.setValue(5.0)
     assert st.valid, st.error
-    assert st.model.tilt_x == 20.0 and st.model.tilted
+    assert st.model.tilt_x == 5.0 and st.model.tilted
     tilted = [lo for _, lo in st.study().combinations()]
     assert [lo.column.P for lo in tilted] == vertical
     spin.setValue(0.0)
