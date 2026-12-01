@@ -768,6 +768,27 @@ def check_fem(bp: BasePlate, res: Results, ed: Edition = CURRENT,
                 worst = r
         out.append(worst.model_copy(update={"id": "fem.stiffener_weld",
                                             "text_id": "check.fem.stiffener_weld"}))
+    # -- brace gussets in the model
+    for k, b in enumerate(extras.braces if res.gusset_peeq_element else (), start=1):
+        pre = f"brace.{b.face}."
+        strain = plate_plastic_strain(res.gusset_peeq_element[k - 1], strain_limit, combo,
+                                      method)
+        out.append(strain.model_copy(update={"id": pre + "fem_plastic_strain",
+                                             "text_id": "check.brace.fem_plastic_strain"}))
+        fexx = (bp.electrodes[b.electrode] if b.electrode in bp.electrodes
+                else ELECTRODES[b.electrode]).FEXX
+        for edge, size in (("placa", b.gusset.weld_plate), ("columna", b.gusset.weld_column)):
+            worst = None
+            for w in res.gusset_weld:
+                if w.wall != f"{edge} {k}":
+                    continue
+                r = fillet_weld_line(w.normal, w.shear, size, fexx, 2, ed, method, combo)
+                if worst is None or r.ratio > worst.ratio:
+                    worst = r
+            if worst is not None:
+                key = "fem_weld_plate" if edge == "placa" else "fem_weld_column"
+                out.append(worst.model_copy(update={"id": pre + key,
+                                                    "text_id": f"check.brace.{key}"}))
     # -- layout of the anchors (no loads: the same in every combination)
     from openconex.connections.base_plate.interference import _washer_size
 

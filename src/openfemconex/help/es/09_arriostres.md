@@ -13,10 +13,10 @@ cualquier campo abre su sección de esta ayuda) o en el archivo del proyecto (se
 cartela y el extremo de su arriostre. Las verificaciones (módulo
 `openfemconex.brace`) son analíticas y salen en la tabla de verificaciones y en el
 reporte, en su propio apartado, y deciden si la conexión cumple igual que las del
-modelo FEM. El modelo CalculiX con la cartela y el diseño sísmico (pórticos SCBF y
-OCBF de AISC 341-22) vienen en las fases siguientes. Mientras tanto, el modelo
-CalculiX de la placa base recibe la fuerza de los arriostres junto con las de la
-columna, en la cabeza de la columna, sin la cartela.
+modelo FEM. El modelo CalculiX incluye cada cartela, unida a la placa y a la columna
+por sus bordes soldados, con la fuerza del arriostre aplicada en la unión (sección
+**Modelo CalculiX**). El diseño sísmico (pórticos SCBF y OCBF de AISC 341-22) viene
+en la fase siguiente.
 
 Normas: AISC 360-22 y AISC Manual 16.ª ed. (Parte 9 para la sección de Whitmore y
 los elementos de conexión, Parte 13 para el método de fuerzas uniformes). Los
@@ -229,6 +229,38 @@ la columna. La flexión local del ala no aplica porque la carga va sobre el alma
   al menos la mitad de la arandela más la mitad del espesor de la cartela más el
   filete. Si no, la arandela choca con la cartela o con su soldadura.
 
+## Modelo CalculiX
+
+Cada cartela es un sólido de hexaedros (dos capas en el espesor) con su contorno
+real, incluida la lengüeta que recibe al arriostre. No comparte nodos con la placa ni
+con la columna: sus bordes soldados, desde el recorte de esquina, quedan **pegados**
+(`*TIE`) a la cara superior de la placa y a la cara exterior del ala de la columna. Si
+la cartela no está soldada a la columna, solo se pega a la placa.
+
+La fuerza del arriostre de cada combinación se reparte sobre los nodos de la zona de
+la unión (el tramo de los filetes del HSS o de los pernos, con su ancho), en la
+dirección del eje del arriostre, que pasa por el punto de trabajo. El resto de las
+cargas (las de la columna) se aplica en la cabeza de la columna. Así las fuerzas
+totales en la base son las mismas que en el camino analítico, pero la placa recibe la
+fuerza del arriostre donde realmente entra: bajo la cartela.
+
+Con el modelo se revisa, además de lo que ya revisa la placa base:
+
+- **Deformación plástica de la cartela**: el mayor promedio por elemento de la
+  deformación plástica equivalente, con el mismo límite que la placa.
+- **Soldaduras de la cartela a la placa y a la columna**: las tensiones del borde
+  soldado de la cartela, integradas en su espesor en tramos de unos 1.5 elementos,
+  dan la fuerza normal y la cortante por unidad de largo. El tramo más cargado se
+  compara con los dos filetes (J2.4, con el aumento por dirección). Como en la
+  soldadura columna-placa, la compresión se supone transmitida por contacto.
+- **Flexión local de la placa bajo la cartela**: la cubre la deformación plástica de
+  la placa y la flexión por la tracción de los anclajes, porque la fuerza del
+  arriostre ya entra por la cartela.
+
+Las revisiones analíticas de la cartela (método de fuerzas uniformes, Whitmore,
+pandeo, bloque de cortante) se mantienen: el modelo no representa los agujeros ni
+los filetes del arriostre.
+
 ## Formato del proyecto
 
 Los arriostres van en la lista `braces` del bloque `openfemconex` del archivo
@@ -270,5 +302,7 @@ soldada solo a la placa base, separada de la columna por `gap`.
 - No revisa el arriostre como miembro (pandeo global del arriostre, ángulo simple
   excéntrico), ni la excentricidad fuera del plano del ángulo simple.
 - No revisa el pandeo del borde libre de la cartela.
-- La placa base revisa la flexión local bajo la cartela solo con el modelo CalculiX
-  (fase 3); el camino analítico de la Guía de Diseño 1 usa las fuerzas totales.
+- El camino analítico de la Guía de Diseño 1 usa las fuerzas totales; la flexión
+  local de la placa bajo la cartela la revisa el modelo CalculiX.
+- El modelo CalculiX no incluye las cartelas cuando hay una columna opuesta (pernos
+  pasantes).

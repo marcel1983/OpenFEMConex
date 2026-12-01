@@ -9,6 +9,7 @@ and the load combinations; this module only maps them to :mod:`openfemconex.mode
 from __future__ import annotations
 
 import math
+from dataclasses import replace
 from pathlib import Path
 
 from openconex.connections.base_plate.check import BasePlate
@@ -190,16 +191,17 @@ def model_from_base_plate(bp: BasePlate, *, mu: float | None = None,
         anchor=anchor, concrete=concrete,
         # the same friction coefficient as the friction check of the project
         contact=ContactSettings(mu=mu if mu is not None else bp.friction_mu),
-        gussets=_gussets(extras.braces, col),
+        gussets=_gussets(bp, extras),
         title=title)
 
 
-def _gussets(braces, column) -> tuple:
-    if not braces:
+def _gussets(bp: BasePlate, extras: Extras) -> tuple:
+    if not extras.braces:
         return ()
     from openfemconex.brace import gusset_plate
 
-    return tuple(gusset_plate(b, column) for b in braces)
+    return tuple(gusset_plate(b, bp.column, steel_of(bp, b.gusset.grade, extras))
+                 for b in extras.braces)
 
 
 def loads_from_forces(forces: Forces, name: str) -> Loads:
@@ -222,8 +224,16 @@ def column_forces(project: Project, combo: LoadCombination, extras: Extras | Non
 def project_loads(project: Project, extras: Extras | None = None
                   ) -> list[tuple[LoadCombination, Loads]]:
     cases = project.case_forces()
-    return [(c, loads_from_forces(column_forces(project, c, extras, cases), c.name))
-            for c in project.load_combinations()]
+    out = []
+    for c in project.load_combinations():
+        loads = loads_from_forces(column_forces(project, c, extras, cases), c.name)
+        if extras is not None and extras.braces:
+            from openfemconex.brace import brace_axial
+
+            loads = replace(loads, gusset_forces=tuple(brace_axial(b, c)
+                                                       for b in extras.braces))
+        out.append((c, loads))
+    return out
 
 
 def model_of(project: Project, **kwargs) -> BasePlateModel:

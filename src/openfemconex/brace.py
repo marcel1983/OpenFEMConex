@@ -278,13 +278,14 @@ def gusset_polygon(brace: Brace, ec: float) -> list[tuple[float, float]]:
     return [(round(u, 9) + 0.0, round(w, 9) + 0.0) for u, w in poly]
 
 
-def gusset_plate(brace: Brace, column) -> GussetPlate:
-    """Geometry of the gusset and of the end of the brace, for the 3D view."""
-    ec = column_edge(column, brace.face, brace.gusset)[0]
-    return gusset_plate_of(brace, ec)
+def gusset_plate(brace: Brace, column, steel=None) -> GussetPlate:
+    """Geometry of the gusset and of the end of the brace, for the 3D view and the FEM
+    model (``steel``: :class:`openfemconex.model.Steel` of the gusset)."""
+    ec, _, welded = column_edge(column, brace.face, brace.gusset)
+    return gusset_plate_of(brace, ec, steel, welded)
 
 
-def gusset_plate_of(brace: Brace, ec: float) -> GussetPlate:
+def gusset_plate_of(brace: Brace, ec: float, steel=None, welded: bool = True) -> GussetPlate:
     f = frame_of(brace, ec)
     sec = brace.section
     j = joint_of(brace)
@@ -294,7 +295,9 @@ def gusset_plate_of(brace: Brace, ec: float) -> GussetPlate:
         face=brace.face, outline=tuple(gusset_polygon(brace, ec)),
         thickness=brace.gusset.thickness, ec=ec, wp=f.wp, direction=f.e, start=brace.tip,
         length=(j.s_start - brace.tip) + 2.5 * max(depth, 100.0), kind=kind, depth=depth,
-        width=sec.width, wall=sec.t)
+        width=sec.width, wall=sec.t, steel=steel, joint=(j.s_end, j.s_start, j.half_width),
+        clip=brace.gusset.clip, welded_column=welded, weld_plate=brace.gusset.weld_plate,
+        weld_column=brace.gusset.weld_column, electrode=brace.electrode)
 
 
 def welded_edges(poly) -> tuple[float, float]:

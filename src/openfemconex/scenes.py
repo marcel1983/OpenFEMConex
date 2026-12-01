@@ -32,7 +32,7 @@ FIELDS = {
     "Presión de contacto": ("CPRESS", "Contacto [MPa]", "viridis"),
     "Desplazamiento": ("U", "Desplazamiento [mm]", "cividis"),
 }
-COLORS = {1: "#8fa7c4", 2: "#5b7ba6", 3: "#c8c8c8", 4: "#d98c3f"}
+COLORS = {1: "#8fa7c4", 2: "#5b7ba6", 3: "#c8c8c8", 4: "#d98c3f", 5: "#d98c3f"}
 STYLE = {"text": "black", "dims": "#1f5fa8"}
 """Colours of texts and dimension lines drawn in the scene (the viewer sets them for the
 dark theme)."""
@@ -493,8 +493,9 @@ def _brace_profile(g) -> list[list[tuple[float, float]]]:
     return parts
 
 
-def _braces(plotter, model: BasePlateModel) -> None:
-    """Gussets on the base plate and the end of each brace (:mod:`openfemconex.brace`)."""
+def _braces(plotter, model: BasePlateModel, meshed: bool = False) -> None:
+    """Gussets on the base plate and the end of each brace (:mod:`openfemconex.brace`).
+    With ``meshed`` the gussets are part of the drawn mesh: only the braces."""
     axis = (model.ex, model.ey)
     for g in model.gussets:
         t = g.thickness
@@ -503,10 +504,11 @@ def _braces(plotter, model: BasePlateModel) -> None:
             return np.array(g.to_global(u, w, model.tp, axis, b))
 
         normal = at(0, 0, 1) - at(0, 0, 0)
-        plate = _prism([at(u, w, -t / 2) for u, w in g.outline], normal * t)
-        plotter.add_mesh(plate, color=GUSSET_COLOR)
-        plotter.add_mesh(plate.extract_feature_edges(feature_angle=40), color="#5a3a12",
-                         line_width=1.2)
+        if not meshed:
+            plate = _prism([at(u, w, -t / 2) for u, w in g.outline], normal * t)
+            plotter.add_mesh(plate, color=GUSSET_COLOR)
+            plotter.add_mesh(plate.extract_feature_edges(feature_angle=40), color="#5a3a12",
+                             line_width=1.2)
         du, dw = g.direction
         pu, pw = dw, -du  # across the axis, in the gusset plane
         along = (at(g.wp[0] + du, g.wp[1] + dw) - at(*g.wp)) * g.length
@@ -655,7 +657,7 @@ def draw_model(plotter, model: BasePlateModel, mesh: Mesh, edges: bool = False,
     _lug(plotter, model)
     _rebar(plotter, model)
     _hairpins(plotter, model)
-    _braces(plotter, model)
+    _braces(plotter, model, meshed=5 in present)
     if not edges:
         draw_welds(plotter, model, grid)
     if dimensions is not None:

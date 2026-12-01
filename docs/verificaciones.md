@@ -404,7 +404,9 @@ decide el estado de la conexión en la interfaz, el reporte y la línea de coman
 | Componente | Verificación |
 |---|---|
 | Fuerzas en la cartela | Método de fuerzas uniformes (Manual Parte 13): centroides ideales que minimizan la excentricidad (Ec. 13-26 a 13-29) y pares por la geometría real (Ec. 13-22, 13-24); solo a la placa: caso especial 3 con e_c |
-| Fuerzas en la placa base | La fuerza del arriostre en el punto de trabajo se suma a la columna en cada combinación (`openconex_bridge.column_forces`), para el FEM y para el camino de la DG1 |
+| Fuerzas en la placa base | La fuerza del arriostre en el punto de trabajo se suma a la columna en cada combinación (`openconex_bridge.column_forces`) para el camino de la DG1 y para las fuerzas totales del FEM (`Loads`, con `Loads.gusset_forces` por cartela) |
+| Modelo CalculiX | Cada cartela es un sólido C3D8I de dos capas (`mesh._gussets`, malla de cuadriláteros de Gmsh del contorno) pegado con `*TIE` a la cara superior de la placa y a la cara del ala de la columna desde el recorte; la fuerza del arriostre se reparte por área tributaria en los nodos de la zona de la unión, a lo largo del eje, y la cabeza de la columna recibe el resto (`inp.column_loads`) |
+| FEM de la cartela | Deformación plástica (mismo límite que la placa) y soldaduras a la placa y a la columna con las tensiones del borde integradas en el espesor, por tramos (`results.gusset_weld_forces`, `fillet_weld_line`) |
 | Arriostre | Fluencia (D2), rotura con U de la tabla D3.1 (caso 5 HSS ranurado; casos 2 y 8 ángulos), filetes del HSS (J2.2b, J2.4), cortante de la pared del HSS y de la cartela (J4.2), grupo de pernos perno a perno (J3.7, J3.11), bloque de corte de los ángulos (J4.3) |
 | Cartela | Whitmore a fluencia y rotura (J4.1), pandeo con K·(L1+L2+L3)/3 (J4.4), bloque de corte (J4.3), bordes soldados con la Ec. 9-1 del Manual |
 | Soldaduras de la cartela | Pico o 1.25 × promedio (Manual Parte 13) con k_ds (J2.4); tamaño y largo mínimos (J2.2b) |
@@ -436,6 +438,5 @@ placa base: al final de `checks.check_fem`. Pruebas en `tests/test_detailing.py`
 
 - Rotura del metal base en la soldadura (J4) y soldadura de penetración.
 - Diseño sísmico y verificación ASD del concreto.
-- Arriostres: modelo CalculiX con la cartela y diseño sísmico (SCBF y OCBF, AISC
-  341-22).
+- Arriostres: diseño sísmico (SCBF y OCBF, AISC 341-22); cartelas con columna opuesta.
 - Rigidizadores en HSS rectangular.

@@ -172,6 +172,12 @@ EN: dict[str, str] = {
         "Review the bolt spacing and edge distances (AISC 360-22 J3.3 to J3.5).",
     "Aumente el tamaño o el largo del filete (J2.2b).":
         "Increase the fillet size or length (J2.2b).",
+    "Cartela: deformación plástica equivalente (FEM)":
+        "Gusset: equivalent plastic strain (FEM)",
+    "Soldadura cartela-placa base (FEM, punto más solicitado)":
+        "Gusset-to-base plate weld (FEM, most stressed point)",
+    "Soldadura cartela-columna (FEM, punto más solicitado)":
+        "Gusset-to-column weld (FEM, most stressed point)",
     "Holgura del arriostre a la placa base y a la columna":
         "Clearance of the brace to the base plate and the column",
     "Arriostre {face}": "Brace {face}",

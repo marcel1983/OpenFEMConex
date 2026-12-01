@@ -90,6 +90,9 @@ TITLES = {
         "Cartela: la unión del arriostre queda dentro de la cartela",
     "brace.clearance":
         "Holgura del arriostre a la placa base y a la columna",
+    "brace.fem_plastic_strain": "Cartela: deformación plástica equivalente (FEM)",
+    "brace.fem_weld_plate": "Soldadura cartela-placa base (FEM, punto más solicitado)",
+    "brace.fem_weld_column": "Soldadura cartela-columna (FEM, punto más solicitado)",
     "brace.on_plate":
         "Cartela: el borde soldado queda dentro de la placa base",
     "brace.anchor_clearance":

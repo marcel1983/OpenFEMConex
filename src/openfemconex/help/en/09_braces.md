@@ -11,10 +11,10 @@ field opens its section of this help) or in the project file (section **Project
 format**). The 3D view and the report figures draw each gusset and the end of its
 brace. The checks (module `openfemconex.brace`) are analytic; they appear in the
 checks table and in their own part of the report, and they decide whether the
-connection passes just like the FEM checks. The CalculiX model with the gusset and the
-seismic design (SCBF and OCBF frames of AISC 341-22) come in the next phases.
-Meanwhile, the CalculiX model of the base plate receives the brace forces together
-with the column forces, at the column head, without the gusset.
+connection passes just like the FEM checks. The CalculiX model includes each gusset,
+joined to the plate and the column along its welded edges, with the brace force
+applied at the joint (section **CalculiX model**). The seismic design (SCBF and OCBF
+frames of AISC 341-22) comes in the next phase.
 
 Codes: AISC 360-22 and AISC Manual 16th ed. (Part 9 for the Whitmore section and the
 connecting elements, Part 13 for the uniform force method). The figures of this topic
@@ -221,6 +221,37 @@ bending does not apply because the load is over the web.
   the washer plus half the gusset thickness plus the fillet. Otherwise the washer hits
   the gusset or its weld.
 
+## CalculiX model
+
+Each gusset is a solid of hexahedra (two layers through the thickness) with its real
+outline, including the tongue that receives the brace. It shares no nodes with the
+plate or the column: its welded edges, from the corner clip, are **tied** (`*TIE`) to
+the top face of the plate and to the outer face of the column flange. If the gusset is
+not welded to the column, it is tied to the plate only.
+
+The brace force of each combination is spread over the nodes of the joint region (the
+length of the HSS fillets or of the bolts, with its width), along the brace axis,
+which passes through the work point. The rest of the loads (those of the column) is
+applied at the column head. The total forces at the base are thus the same as in the
+analytic path, but the plate receives the brace force where it really enters: under
+the gusset.
+
+Besides what the base plate already checks, the model gives:
+
+- **Plastic strain of the gusset**: the largest element mean of the equivalent plastic
+  strain, with the same limit as the plate.
+- **Gusset welds to the plate and to the column**: the stresses of the welded edge of
+  the gusset, integrated through its thickness in bins of about 1.5 elements, give the
+  normal and the shear force per unit length. The most loaded bin is compared with the
+  two fillets (J2.4, with the directional increase). As in the column-to-plate weld,
+  compression is assumed to go in bearing.
+- **Local bending of the plate under the gusset**: covered by the plastic strain of
+  the plate and the bending from the anchor tension, since the brace force now enters
+  through the gusset.
+
+The analytic checks of the gusset (uniform force method, Whitmore, buckling, block
+shear) remain: the model does not represent the holes or the fillets of the brace.
+
 ## Project format
 
 The braces go in the `braces` list of the `openfemconex` block of the `.ocnx` file.
@@ -262,5 +293,7 @@ welded to the base plate only, at `gap` from the column.
 - The brace is not checked as a member (overall buckling, eccentric single angle), nor
   the out-of-plane eccentricity of a single angle.
 - The free edge of the gusset is not checked for buckling.
-- The base plate checks the local bending under the gusset only with the CalculiX model
-  (phase 3); the analytic path of Design Guide 1 uses the total forces.
+- The analytic path of Design Guide 1 uses the total forces; the local bending of the
+  plate under the gusset is checked by the CalculiX model.
+- The CalculiX model leaves the gussets out when there is an opposite column
+  (through-bolts).
