@@ -1,0 +1,128 @@
+{
+  "format_version": 9,
+  "info": {
+    "name": "Placa base con arriostres SCBF",
+    "number": "OFC-0017",
+    "client": "OpenFEMConex",
+    "engineer": "",
+    "revision": "0",
+    "date": "2026-12-01",
+    "language": "es",
+    "units": "SI_kN_m"
+  },
+  "base_plate": {
+    "column": "W12X96",
+    "N": "1000 mm",
+    "B": "560 mm",
+    "tp": "50 mm",
+    "plate_grade": "ASTM A572 Gr. 50",
+    "fc": "28 MPa",
+    "A2_over_A1": 2.0,
+    "grout": "40 mm",
+    "rod_diameter": "1.25 in",
+    "rod_grade": "ASTM F1554 Gr. 55",
+    "rods_per_side": 2,
+    "f": "400 mm",
+    "rod_spacing": "300 mm",
+    "hef": "600 mm",
+    "flange_weld": "10 mm",
+    "cracked": true,
+    "shear_lug": {
+      "width": "400 mm",
+      "embedment": "200 mm",
+      "thickness": "50 mm",
+      "weld": "16 mm",
+      "direction": "strong",
+      "grade": "ASTM A572 Gr. 50"
+    }
+  },
+  "cases": [
+    {
+      "name": "D",
+      "type": "D",
+      "P": "450 kN"
+    },
+    {
+      "name": "L",
+      "type": "L",
+      "P": "250 kN"
+    },
+    {
+      "name": "E",
+      "type": "E",
+      "P": "0 kN"
+    }
+  ],
+  "combinations": {
+    "methods": [
+      "LRFD"
+    ],
+    "include_code": true,
+    "SDS": 1.0,
+    "rho": 1.0,
+    "omega0": 2.0
+  },
+  "openfemconex": {
+    "connection": "PB-A1-SCBF",
+    "braces": [
+      {
+        "name": "A1 (HSS)",
+        "face": "+x",
+        "angle": 45,
+        "kind": "hss",
+        "section": "HSS5X5X5/16",
+        "tip": "460 mm",
+        "weld": "10 mm",
+        "weld_length": "300 mm",
+        "slot_gap": "3 mm",
+        "gusset": {
+          "thickness": "20 mm",
+          "length": "320 mm",
+          "height": "420 mm",
+          "edge": "25 mm",
+          "side": "25 mm",
+          "weld_plate": "16 mm",
+          "weld_column": "16 mm"
+        },
+        "forces": {
+          "D": "-20 kN",
+          "E": "400 kN"
+        },
+        "length": "4000 mm"
+      },
+      {
+        "name": "A2 (2L)",
+        "face": "-x",
+        "angle": 45,
+        "kind": "double_angle",
+        "section": "L3X3X3/8",
+        "grade": "ASTM A36",
+        "tip": "460 mm",
+        "bolts": {
+          "diameter": "7/8 in",
+          "grade": "ASTM F3125 Gr. A325",
+          "threads": "N",
+          "rows": 5,
+          "lines": 1,
+          "pitch": "3 in",
+          "end": "1.5 in"
+        },
+        "gusset": {
+          "thickness": "16 mm",
+          "length": "320 mm",
+          "height": "420 mm",
+          "edge": "40 mm",
+          "side": "40 mm",
+          "weld_plate": "12 mm",
+          "weld_column": "12 mm"
+        },
+        "forces": {
+          "D": "-20 kN",
+          "E": "-300 kN"
+        },
+        "length": "4000 mm"
+      }
+    ],
+    "brace_system": "SCBF"
+  }
+}

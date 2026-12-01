@@ -24,6 +24,91 @@ __all__ = ["ComboReport", "TITLES", "blocks_to_html", "check_title", "closing_bl
            "render_report", "report_blocks", "write_report"]
 
 TITLES = {
+    "brace.member_yield":
+        "Arriostre: fluencia en tracción del área bruta",
+    "brace.member_rupture":
+        "Arriostre: rotura en tracción del área neta efectiva",
+    "brace.brace_weld":
+        "Arriostre: soldaduras del HSS a la cartela",
+    "brace.hss_wall_shear":
+        "Arriostre: rotura por cortante de la pared del HSS junto a las soldaduras",
+    "brace.gusset_shear_yield":
+        "Cartela: fluencia por cortante junto a las soldaduras del arriostre",
+    "brace.gusset_shear_rupture":
+        "Cartela: rotura por cortante junto a las soldaduras del arriostre",
+    "brace.weld_min_size":
+        "Soldadura arriostre-cartela: tamaño mínimo",
+    "brace.weld_max_size":
+        "Soldadura arriostre-cartela: tamaño máximo",
+    "brace.weld_min_length":
+        "Soldadura arriostre-cartela: largo mínimo",
+    "brace.bolts_angle":
+        "Pernos del arriostre: cortante, aplastamiento y desgarramiento en los ángulos",
+    "brace.bolts_gusset":
+        "Pernos del arriostre: cortante, aplastamiento y desgarramiento en la cartela",
+    "brace.angle_block_shear":
+        "Arriostre: bloque de cortante de los ángulos",
+    "brace.bolt_min_spacing":
+        "Pernos del arriostre: separación mínima",
+    "brace.bolt_max_spacing":
+        "Pernos del arriostre: separación máxima",
+    "brace.bolt_min_edge":
+        "Pernos del arriostre: distancia mínima al extremo del ángulo",
+    "brace.bolt_max_edge":
+        "Pernos del arriostre: distancia máxima al borde",
+    "brace.gusset_bolt_min_edge":
+        "Pernos del arriostre: distancia mínima a los bordes de la cartela",
+    "brace.whitmore_yield":
+        "Cartela: fluencia en tracción de la sección de Whitmore",
+    "brace.whitmore_rupture":
+        "Cartela: rotura en tracción de la sección de Whitmore",
+    "brace.whitmore_buckling":
+        "Cartela: pandeo en compresión (Whitmore y longitud de Thornton)",
+    "brace.gusset_block_shear":
+        "Cartela: bloque de cortante",
+    "brace.weld_plate":
+        "Soldadura cartela-placa base (pico y 1.25 × promedio)",
+    "brace.gusset_plate_edge":
+        "Cartela: borde soldado a la placa base (N, V y M)",
+    "brace.weld_plate_min_size":
+        "Soldadura cartela-placa base: tamaño mínimo",
+    "brace.weld_plate_min_length":
+        "Soldadura cartela-placa base: largo mínimo",
+    "brace.weld_column":
+        "Soldadura cartela-columna (pico y 1.25 × promedio)",
+    "brace.gusset_column_edge":
+        "Cartela: borde soldado a la columna (N, V y M)",
+    "brace.weld_column_min_size":
+        "Soldadura cartela-columna: tamaño mínimo",
+    "brace.weld_column_min_length":
+        "Soldadura cartela-columna: largo mínimo",
+    "brace.column_web_yielding":
+        "Columna: fluencia local del alma bajo la cartela",
+    "brace.column_web_crippling":
+        "Columna: aplastamiento local del alma bajo la cartela",
+    "brace.joint_inside":
+        "Cartela: la unión del arriostre queda dentro de la cartela",
+    "brace.clearance":
+        "Holgura del arriostre a la placa base y a la columna",
+    "brace.fem_plastic_strain": "Cartela: deformación plástica equivalente (FEM)",
+    "brace.fem_weld_plate": "Soldadura cartela-placa base (FEM, punto más solicitado)",
+    "brace.fem_weld_column": "Soldadura cartela-columna (FEM, punto más solicitado)",
+    "brace.on_plate":
+        "Cartela: el borde soldado queda dentro de la placa base",
+    "brace.anchor_clearance":
+        "Cartela: holgura a las arandelas de los anclajes",
+    "brace.seismic_force":
+        "Arriostre: fuerza de diseño por capacidad (AISC 341-22)",
+    "brace.slenderness":
+        "Arriostre SCBF: esbeltez KL/r ≤ 200",
+    "brace.net_area":
+        "Arriostre SCBF: área neta efectiva no menor que el área bruta",
+    "brace.hinge_clearance":
+        "Cartela SCBF: zona libre lineal 2t para la rotación",
+    "brace.weld_plate_ductility":
+        "Soldadura cartela-placa base SCBF: 0.6 RyFy tp/αs",
+    "brace.weld_column_ductility":
+        "Soldadura cartela-columna SCBF: 0.6 RyFy tp/αs",
     "fem.concrete_bearing": "Aplastamiento del concreto (bloque centrado en la resultante FEM)",
     "fem.plate_plastic_strain": "Deformación plástica equivalente de la placa",
     "fem.plate_bending_tension": "Flexión de la placa por tracción de anclajes",
@@ -162,6 +247,14 @@ TITLES = {
 def check_title(result: CheckResult) -> str:
     if result.id in TITLES:
         return _(TITLES[result.id])
+    parts = result.id.split(".", 2)
+    if parts[0] == "brace" and len(parts) == 3 and f"brace.{parts[2]}" in TITLES:
+        # one brace per face: "brace.+x.whitmore_yield"
+        title = _(TITLES[f"brace.{parts[2]}"])
+        for prefix in ("Arriostre: ", "Brace: "):
+            if title.startswith(prefix):
+                title = title[len(prefix)].upper() + title[len(prefix) + 1:]
+        return _("Arriostre {face}", face=parts[1]) + " — " + title
     title = tr(result.text_id, language())
     if title == result.text_id:
         title = tr(result.text_id, "es")
@@ -178,6 +271,13 @@ class ComboReport:
     """DG1 stress-block reference: T, Y, fp (internal units)."""
     advice: dict[str, list[str]] = field(default_factory=dict)
     """Recommendations for the checks that do not pass, by check id."""
+    braces: list[CheckResult] = field(default_factory=list)
+    """Checks of the braces and their gussets (:mod:`openfemconex.brace`)."""
+
+    @property
+    def decisive(self) -> list[CheckResult]:
+        """The checks that decide whether the connection passes: FEM and braces."""
+        return self.fem_checks + self.braces
 
 
 _CSS = """
@@ -273,10 +373,15 @@ def _status_word(checks: list[CheckResult]) -> tuple[str, str]:
 def _base_plate_advice(combos: list[ComboReport]) -> list[tuple[str, list[str]]]:
     """Recommendations of every combination, the worst first, one entry per check."""
     items = []
+    from openfemconex.brace import brace_advice
+
     for c in combos:
         for r in c.fem_checks:
             if r.id in c.advice:
                 items.append((r.ratio / (r.ratio_limit or 1.0), r, c.advice[r.id]))
+        for rid, adv in brace_advice(c.braces).items():
+            r = next(x for x in c.braces if x.id == rid)
+            items.append((r.ratio / (r.ratio_limit or 1.0), r, [_(a) for a in adv]))
     out, seen = [], set()
     for _ratio, r, adv in sorted(items, key=lambda t: t[0], reverse=True):
         if r.id in seen:
@@ -351,7 +456,7 @@ def report_blocks(title: str, edition: Edition, units: UnitSystem, combos: list[
     the analytical path, then :func:`closing_blocks` (summary, recommendations,
     installation requirements, limitations)."""
     today = today or dt.date.today()
-    every = [r for c in combos for r in c.fem_checks]
+    every = [r for c in combos for r in c.decisive]
     ok = all(r.status.value != "ng" for r in every)
     worst = max(every, key=lambda r: r.ratio / r.ratio_limit, default=None)
     codes = f"{edition.aisc}, {edition.aci}, {edition.guide}"
@@ -401,9 +506,18 @@ def report_blocks(title: str, edition: Edition, units: UnitSystem, combos: list[
                             "esfuerzos). Sirve para ver dónde coincide con el FEM y dónde no."),
                      "note"),
                     _checks_block(c.analytical, units)]
+        if c.braces:
+            out += [("h3", _("Arriostres y cartelas (AISC 360-22, Manual 16.ª ed. Parte 13)")),
+                    ("p", _("Fuerzas de las cartelas por el método de fuerzas uniformes; la "
+                            "fuerza de cada arriostre también está sumada a las cargas de la "
+                            "placa base de esta combinación."), "note"),
+                    _checks_block(c.braces, units)]
+            if traces:
+                out.append(_traces_block(c.braces, units))
     rows = [[c.results.load, _("Sí") if c.results.converged else _("Incompleto"),
-             governing(c.fem_checks), governing(c.analytical) if c.analytical else "—",
-             _status_word(c.fem_checks)] for c in combos]
+             governing(c.decisive), governing(c.analytical + c.braces)
+             if c.analytical or c.braces else "—",
+             _status_word(c.decisive)] for c in combos]
     out += closing_blocks(ok, rows, _base_plate_advice(combos), installation or [],
                           _("Requisitos de instalación de la placa base"),
                           [_(n) for n in NOTES],

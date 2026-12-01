@@ -9,6 +9,7 @@ and the load combinations; this module only maps them to :mod:`openfemconex.mode
 from __future__ import annotations
 
 import math
+from dataclasses import replace
 from pathlib import Path
 
 from openconex.connections.base_plate.check import BasePlate
@@ -37,7 +38,7 @@ from openfemconex.model import (
 
 __all__ = ["dg1_bending", "loads_from_forces", "model_from_base_plate", "model_from_project",
            "model_of",
-           "project_loads", "section_of"]
+           "column_forces", "project_loads", "section_of"]
 
 
 def section_of(column: IShape | HSSShape, cross: CrossShape | None = None) -> Section:
@@ -190,7 +191,17 @@ def model_from_base_plate(bp: BasePlate, *, mu: float | None = None,
         anchor=anchor, concrete=concrete,
         # the same friction coefficient as the friction check of the project
         contact=ContactSettings(mu=mu if mu is not None else bp.friction_mu),
+        gussets=_gussets(bp, extras),
         title=title)
+
+
+def _gussets(bp: BasePlate, extras: Extras) -> tuple:
+    if not extras.braces:
+        return ()
+    from openfemconex.brace import gusset_plate
+
+    return tuple(gusset_plate(b, bp.column, steel_of(bp, b.gusset.grade, extras))
+                 for b in extras.braces)
 
 
 def loads_from_forces(forces: Forces, name: str) -> Loads:
@@ -198,10 +209,38 @@ def loads_from_forces(forces: Forces, name: str) -> Loads:
     return Loads(P=forces.P, Vx=forces.V2, Vy=forces.V3, My=forces.M3, Mx=forces.M2, name=name)
 
 
-def project_loads(project: Project) -> list[tuple[LoadCombination, Loads]]:
+def column_forces(project: Project, combo: LoadCombination, extras: Extras | None = None,
+                  cases: dict[str, Forces] | None = None) -> Forces:
+    """Forces of ``combo`` at the base: the column plus the braces, if any, acting at
+    their work points (:mod:`openfemconex.brace`)."""
+    total = combine(combo, cases if cases is not None else project.case_forces())
+    if extras is not None and extras.braces:
+        from openfemconex.brace import total_brace_forces
+
+        total = total + total_brace_forces(extras.braces, combo, project.base_plate_model().tp,
+                                           extras.brace_seismic)
+    return total
+
+
+def project_loads(project: Project, extras: Extras | None = None
+                  ) -> list[tuple[LoadCombination, Loads]]:
     cases = project.case_forces()
-    return [(c, loads_from_forces(combine(c, cases), c.name))
-            for c in project.load_combinations()]
+    out = []
+    combos = project.load_combinations()
+    seismic = extras.brace_seismic if extras is not None else None
+    if seismic is not None:
+        from openfemconex.brace_seismic import capacity_combinations
+
+        combos = capacity_combinations(combos, seismic.system)
+    for c in combos:
+        loads = loads_from_forces(column_forces(project, c, extras, cases), c.name)
+        if extras is not None and extras.braces:
+            from openfemconex.brace import brace_axial
+
+            loads = replace(loads, gusset_forces=tuple(brace_axial(b, c, seismic)
+                                                       for b in extras.braces))
+        out.append((c, loads))
+    return out
 
 
 def model_of(project: Project, **kwargs) -> BasePlateModel:
