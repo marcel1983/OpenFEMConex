@@ -6,12 +6,16 @@ of a concentrically braced frame. The force of each brace is added to the column
 forces at the base plate, and the gusset, its welds, the brace joint and the column
 web are checked separately.
 
-The checks are in the module `openfemconex.brace`. This first version is analytic
-and is defined in the project file (section **Project format**). The data panel, the
-3D view, the CalculiX model with the gusset and the seismic design (SCBF and OCBF
-frames of AISC 341-22) come in the next phases. Meanwhile, the CalculiX model of the
-base plate receives the brace forces together with the column forces, at the column
-head, without the gusset.
+The braces are defined in **Geometry › Braces** (one button per face; F1 in any
+field opens its section of this help) or in the project file (section **Project
+format**). The 3D view and the report figures draw each gusset and the end of its
+brace. The checks (module `openfemconex.brace`) are analytic; they appear in the
+checks table and in their own part of the report, and they decide whether the
+connection passes just like the FEM checks. The CalculiX model includes each gusset,
+joined to the plate and the column along its welded edges, with the brace force
+applied at the joint (section **CalculiX model**). With a seismic system (SCBF or OCBF
+of AISC 341-22) the connections are designed for the capacity forces of the braces
+(section **Seismic design**).
 
 Codes: AISC 360-22 and AISC Manual 16th ed. (Part 9 for the Whitmore section and the
 connecting elements, Part 13 for the uniform force method). The figures of this topic
@@ -94,6 +98,11 @@ same frame, one in tension and the other in compression, add their shears. The b
 force of each load case is combined with the same factors as the column forces.
 
 ## Data
+
+In **Geometry › Braces**, the buttons +x, −x, +y and −y pick the face (a dot marks the
+faces with a brace) and the box **Brace on face** adds or removes it. A removed brace
+keeps its data while the project stays open. The bolt fields show only with angles,
+and the slot fields only with HSS.
 
 ### Brace
 
@@ -206,12 +215,133 @@ bending does not apply because the load is over the web.
   adopted by the program).
 - **Bolts**: minimum and maximum spacing, minimum distance to the end of the angle and
   to the gusset edges (J3.3, J3.4, J3.5).
+- **Gusset on the base plate**: the end of the welded edge, e_c + L_p from the column
+  axis, does not pass the plate edge minus the fillet size.
+- **Clearance to the anchor plate washers**: for the anchors whose washer falls along
+  the gusset, the distance from the anchor axis to the gusset plane is at least half
+  the washer plus half the gusset thickness plus the fillet. Otherwise the washer hits
+  the gusset or its weld.
+
+## Seismic design
+
+With a seismic system, the brace connections and the base plate are designed for the
+forces the braces can deliver (AISC 341-22), not for those of the analysis. It is
+chosen in **Geometry › Braces**, in the **Seismic design** box, for every brace of the
+project: **None**, **OCBF** (ordinary concentrically braced frame, Chapter F1) or
+**SCBF** (special, Chapter F2). Each brace also takes its **length** between work
+points and its factor **K**, for its expected compressive strength and slenderness.
+
+![2t clearance and capacity forces](img/en/arriostres_sismico.png)
+
+### Expected strengths
+
+- R_y and R_t of AISC 341-22 Table A3.2: HSS and pipe (A500 Gr. B 1.4 and 1.3;
+  Gr. C 1.3 and 1.2; A53 1.6 and 1.2; A1085 1.25 and 1.15), hot-rolled shapes such
+  as angles (A36 1.5 and 1.2; A572 Gr. 50 1.1 and 1.1) and plates for the gusset
+  (A36 1.3; A572 Gr. 50 1.1). A steel missing from the table gives an error.
+- Tension: T_exp = R_y F_y A_g.
+- Compression: F_ne of AISC 360-22 Chapter E with R_y F_y in place of F_y and the
+  slenderness K L/r. In SCBF, C_exp = min(R_y F_y A_g, F_ne A_g/0.877) (F2.3); in
+  OCBF, min(R_y F_y A_g, F_ne A_g) (F1.6a). Without a length, C_exp = R_y F_y A_g.
+- Post-buckling (SCBF): 0.3 C_exp.
+- r is the least radius of gyration: of the HSS, r_z of a single angle and, for a
+  double angle, the least of the two angles spaced by the gusset (without the
+  modified slenderness of E6).
+- Every required strength is divided by α_s: 1.0 in LRFD and 1.5 in ASD.
+
+### Capacity forces
+
+- **SCBF** (F2.3, F2.6c): each seismic combination is replaced by two analyses.
+  When the project has the combinations with Ω0, those are replaced and the other
+  seismic combinations keep the forces of the analysis.
+  - **(a)**: every brace at its expected strength: T_exp/α_s if the seismic part
+    of its force in the combination pulls it, C_exp/α_s if it pushes it.
+  - **(b)**: the compression braces at their post-buckling strength 0.3 C_exp/α_s
+    and the tension braces at T_exp/α_s.
+
+  The new combinations take the name of the original plus ` SCBF-a` or ` SCBF-b`.
+  The column forces are those of the original combination. The base plate, the
+  anchors and the CalculiX model receive the capacity forces of the braces, added to
+  those of the column (D2.6).
+- **OCBF** (F1.6a): in the overstrength combinations (Ω0) the brace force is that of
+  the combination, capped at T_exp/α_s in tension and C_exp/α_s in compression. The
+  project needs those combinations: give Ω0 in **Loads**.
+
+The first row of each brace in these combinations, **Capacity-design force**, shows
+R_y, R_t, T_exp, F_ne, C_exp and the force used. It is a trace, not a check.
+
+### Seismic checks
+
+In the capacity combinations:
+
+- The brace as a member (yielding and net section rupture) is not checked, because
+  it is designed with the other combinations (F2.6c.1 exception to J4.1). Its other
+  limit states at the connection (HSS welds, HSS wall, bolts and block shear of the
+  angle) use R_y F_y and R_t F_u (A3.2).
+- The gusset, its welds and the column web are checked as always, with the capacity
+  force.
+
+And also, in SCBF:
+
+- **Slenderness**: K L/r ≤ 200 (F2.5b(a)), when the length is given.
+- **Effective net area**: A_e ≥ A_g (F2.5b(c)). A slotted HSS hardly ever complies
+  without reinforcement: the net section must be reinforced with welded plates.
+- **2t linear clearance** (F2.6c.3(b)): the restraint line is perpendicular to the
+  brace axis and passes through the end of the welded edges of the gusset that lies
+  farthest from the work point. From the end of the brace to that line, measured
+  along the axis, there must be at least 2 t_g, so that the gusset can rotate when
+  the brace buckles out of plane. The 8t elliptical alternative is not checked.
+- **Gusset welds** to the plate and to the column (F2.6c.4): available strength of
+  the two fillets, per unit length, at least 0.6 R_y F_y t_g/α_s, with R_y of the
+  gusset plate. This rule does not replace the check with the uniform force method
+  forces, which stays in the table.
+
+### Anchors in seismic design
+
+With a seismic system, in the seismic combinations, the concrete strengths of the
+anchors in tension (breakout, pullout and side-face blowout) are multiplied by 0.75
+(ACI 318-19 17.10.5.4). The same applies to any base plate marked as seismic in the
+project (`"seismic": true` in `base_plate`). The ductility requirements of 17.10.5.3
+(ductile anchor, force limited by the mechanism or with Ω0) are not checked: the
+designer must choose one.
+
+## CalculiX model
+
+Each gusset is a solid of hexahedra (two layers through the thickness) with its real
+outline, including the tongue that receives the brace. It shares no nodes with the
+plate or the column: its welded edges, from the corner clip, are **tied** (`*TIE`) to
+the top face of the plate and to the outer face of the column flange. If the gusset is
+not welded to the column, it is tied to the plate only.
+
+The brace force of each combination is spread over the nodes of the joint region (the
+length of the HSS fillets or of the bolts, with its width), along the brace axis,
+which passes through the work point. The rest of the loads (those of the column) is
+applied at the column head. The total forces at the base are thus the same as in the
+analytic path, but the plate receives the brace force where it really enters: under
+the gusset.
+
+Besides what the base plate already checks, the model gives:
+
+- **Plastic strain of the gusset**: the largest element mean of the equivalent plastic
+  strain, with the same limit as the plate.
+- **Gusset welds to the plate and to the column**: the stresses of the welded edge of
+  the gusset, integrated through its thickness in bins of about 1.5 elements, give the
+  normal and the shear force per unit length. The most loaded bin is compared with the
+  two fillets (J2.4, with the directional increase). As in the column-to-plate weld,
+  compression is assumed to go in bearing.
+- **Local bending of the plate under the gusset**: covered by the plastic strain of
+  the plate and the bending from the anchor tension, since the brace force now enters
+  through the gusset.
+
+The analytic checks of the gusset (uniform force method, Whitmore, buckling, block
+shear) remain: the model does not represent the holes or the fillets of the brace.
 
 ## Project format
 
 The braces go in the `braces` list of the `openfemconex` block of the `.ocnx` file.
 Values carry units. The example `examples/placa_base_arriostres.ocnx` has an HSS on +x
-and a double angle on −x.
+and a double angle on −x, on a plate lengthened along x so that the gussets fit, with
+the anchors off the gusset planes.
 
 ```json
 "openfemconex": {
@@ -219,7 +349,7 @@ and a double angle on −x.
     {"name": "A1", "face": "+x", "angle": 45, "kind": "hss",
      "section": "HSS6X6X3/8", "tip": "420 mm", "eb": "0 mm",
      "weld": "8 mm", "weld_length": "250 mm", "slot_gap": "3 mm",
-     "gusset": {"thickness": "19 mm", "length": "400 mm", "height": "350 mm",
+     "gusset": {"thickness": "19 mm", "length": "320 mm", "height": "350 mm",
                 "edge": "25 mm", "side": "25 mm", "clip": "20 mm",
                 "to_column": true, "weld_plate": "10 mm", "weld_column": "10 mm",
                 "k": 0.65},
@@ -229,7 +359,7 @@ and a double angle on −x.
      "bolts": {"diameter": "7/8 in", "grade": "ASTM F3125 Gr. A325",
                "threads": "N", "rows": 4, "lines": 1, "pitch": "3 in",
                "end": "1.5 in"},
-     "gusset": {"thickness": "16 mm", "length": "400 mm", "height": "350 mm",
+     "gusset": {"thickness": "16 mm", "length": "320 mm", "height": "350 mm",
                 "edge": "40 mm", "side": "40 mm"},
      "forces": {"D": "-20 kN", "E": "-300 kN"}}
   ]
@@ -239,13 +369,22 @@ and a double angle on −x.
 `kind` is `hss`, `angle` or `double_angle`. With `"to_column": false` the gusset is
 welded to the base plate only, at `gap` from the column.
 
+Seismic design: `"brace_system": "SCBF"` (or `"OCBF"`) in the `openfemconex` block, and
+in each brace `"length"` (between work points, with units) and `"k"` (1.0 when
+omitted). The example `examples/placa_base_arriostres_scbf.ocnx` is the same frame as
+an SCBF, with the ASCE 7-22 combinations and Ω0 = 2.
+
 ## Limitations
 
 - AISC 360-22 only, LRFD or ASD as the combination says.
-- No seismic requirements yet: the brace force is that of the analysis. The capacity
-  forces and the 2t free zone of AISC 341 come in the seismic phase.
+- Seismic design: the 8t elliptical clearance, the reinforcement of the HSS net
+  section, the F2.6c.1(b) exception (the largest force the system can deliver) and
+  the F2.6c.4 exception (welds for the forces and weak-axis bending of the gusset) are
+  not checked. Neither are the protected zones nor the demand critical welds.
 - The brace is not checked as a member (overall buckling, eccentric single angle), nor
   the out-of-plane eccentricity of a single angle.
 - The free edge of the gusset is not checked for buckling.
-- The base plate checks the local bending under the gusset only with the CalculiX model
-  (phase 3); the analytic path of Design Guide 1 uses the total forces.
+- The analytic path of Design Guide 1 uses the total forces; the local bending of the
+  plate under the gusset is checked by the CalculiX model.
+- The CalculiX model leaves the gussets out when there is an opposite column
+  (through-bolts).

@@ -74,10 +74,14 @@ from openconex.kernel.design import (
 )
 from openconex.units import Kind, to_internal
 
+from openfemconex.model import GussetPlate
+
 __all__ = [
-    "FACES", "Brace", "BraceBolts", "BraceKind", "BraceSection", "Gusset", "GussetForces",
-    "brace_axial", "brace_forces", "check_brace", "check_braces", "gusset_polygon",
-    "interface_forces", "section_of", "welded_edges", "whitmore",
+    "ADVICE", "FACES", "Brace", "BraceBolts", "BraceKind", "BraceSection", "Gusset",
+    "GussetForces", "anchor_clearance", "brace_advice", "brace_axial", "brace_forces",
+    "braces_of_model", "check_brace", "check_braces", "gusset_plate", "gusset_plate_of",
+    "gusset_polygon", "interface_forces", "net_area", "plate_edges", "section_of", "welded_edges",
+    "whitmore",
 ]
 
 SPEC = "AISC 360-22"
@@ -112,12 +116,29 @@ class BraceSection:
     height: float = 0.0
     """HSS: dimension in the plane of the gusset (H, or D for round)."""
     width: float = 0.0
-    """HSS: dimension perpendicular to the gusset (B, or D for round)."""
+    """HSS: dimension perpendicular to the gusset (B, or D for round); angle: the
+    outstanding (short) leg."""
     round: bool = False
     leg: float = 0.0
     """Angle: connected (long) leg."""
     xbar: float = 0.0
     """Angle: distance from the back of the connected leg to the centroid."""
+    r: float = 0.0
+    """Least radius of gyration: HSS, min(r_x, r_y); one angle, r_z."""
+    i_long: float = 0.0
+    """Angle: moment of inertia of one angle about the centroidal axis parallel to the
+    connected (long) leg."""
+    i_short: float = 0.0
+    """Angle: the same about the axis parallel to the outstanding (short) leg."""
+
+    def radius(self, gap: float = 0.0) -> float:
+        """Least radius of gyration of the brace; a 2L with its angles ``gap`` apart
+        (the gusset thickness), as one section (AISC 360-22 E6 not applied)."""
+        if self.kind is not BraceKind.DOUBLE_ANGLE:
+            return self.r
+        a1 = self.area / 2
+        normal = 2 * (self.i_long + a1 * (self.xbar + gap / 2) ** 2)
+        return math.sqrt(min(normal, 2 * self.i_short) / self.area)
 
 
 def section_of(label: str, kind: BraceKind | str) -> BraceSection:
@@ -129,16 +150,20 @@ def section_of(label: str, kind: BraceKind | str) -> BraceSection:
         if s.type not in ("HSS", "PIPE"):
             raise ValueError(f"{label} no es un perfil HSS o tubo")
         t = p["tdes"]
+        r = min(p["rx"], p["ry"])
         if p.get("OD"):
-            return BraceSection(s.label, kind, p["A"], t, p["OD"], p["OD"], round=True)
-        return BraceSection(s.label, kind, p["A"], t, p["Ht"], p["B"])
+            return BraceSection(s.label, kind, p["A"], t, p["OD"], p["OD"], round=True, r=r)
+        return BraceSection(s.label, kind, p["A"], t, p["Ht"], p["B"], r=r)
     if s.type != "L":
         raise ValueError(f"{label} no es un ángulo")
     long_leg = max(p["d"], p["b"])
     # x is measured from the back of the leg d; for the long leg b > d use y
     xbar = p["x"] if p["d"] >= p["b"] else p["y"]
+    # Iy is about the axis parallel to the leg d, Ix about the one parallel to b
+    i_long, i_short = (p["Iy"], p["Ix"]) if p["d"] >= p["b"] else (p["Ix"], p["Iy"])
     n = 2 if kind is BraceKind.DOUBLE_ANGLE else 1
-    return BraceSection(s.label, kind, n * p["A"], p["t"], leg=long_leg, xbar=xbar)
+    return BraceSection(s.label, kind, n * p["A"], p["t"], width=min(p["d"], p["b"]),
+                        leg=long_leg, xbar=xbar, r=p["rz"], i_long=i_long, i_short=i_short)
 
 
 @dataclass(frozen=True)
@@ -212,6 +237,11 @@ class Brace:
     forces: Mapping[str, float] = field(default_factory=dict)
     """Axial force of each load case, tension positive [N]."""
     name: str = ""
+    length: float = 0.0
+    """Brace length between work points, for its expected compressive strength and
+    slenderness in seismic design (0 = not given)."""
+    k: float = 1.0
+    """Effective length factor of the brace."""
 
     @property
     def theta(self) -> float:
@@ -270,6 +300,28 @@ def gusset_polygon(brace: Brace, ec: float) -> list[tuple[float, float]]:
            f.at(far, half), f.at(far, -half), f.at(j.s_end, half), f.at(j.s_end, -half)]
     poly = _clip(_clip(_hull(pts), 0), 1)
     return [(round(u, 9) + 0.0, round(w, 9) + 0.0) for u, w in poly]
+
+
+def gusset_plate(brace: Brace, column, steel=None) -> GussetPlate:
+    """Geometry of the gusset and of the end of the brace, for the 3D view and the FEM
+    model (``steel``: :class:`openfemconex.model.Steel` of the gusset)."""
+    ec, _, welded = column_edge(column, brace.face, brace.gusset)
+    return gusset_plate_of(brace, ec, steel, welded)
+
+
+def gusset_plate_of(brace: Brace, ec: float, steel=None, welded: bool = True) -> GussetPlate:
+    f = frame_of(brace, ec)
+    sec = brace.section
+    j = joint_of(brace)
+    kind = ("pipe" if sec.round else "hss") if sec.kind is BraceKind.HSS else sec.kind.value
+    depth = sec.height if sec.kind is BraceKind.HSS else sec.leg
+    return GussetPlate(
+        face=brace.face, outline=tuple(gusset_polygon(brace, ec)),
+        thickness=brace.gusset.thickness, ec=ec, wp=f.wp, direction=f.e, start=brace.tip,
+        length=(j.s_start - brace.tip) + 2.5 * max(depth, 100.0), kind=kind, depth=depth,
+        width=sec.width, wall=sec.t, steel=steel, joint=(j.s_end, j.s_start, j.half_width),
+        clip=brace.gusset.clip, welded_column=welded, weld_plate=brace.gusset.weld_plate,
+        weld_column=brace.gusset.weld_column, electrode=brace.electrode)
 
 
 def welded_edges(poly) -> tuple[float, float]:
@@ -473,14 +525,20 @@ def brace_forces(brace: Brace, P: float, plate_thickness: float) -> Forces:
     return Forces(P=-fz, V2=fx, V3=fy, M3=z * fx, M2=-z * fy)
 
 
-def brace_axial(brace: Brace, combo: LoadCombination) -> float:
+def brace_axial(brace: Brace, combo: LoadCombination, seismic=None) -> float:
+    """Axial force of the brace in ``combo`` (tension positive); with ``seismic``
+    (:class:`openfemconex.brace_seismic.BraceSeismic`) the capacity-design force of
+    AISC 341-22 where it applies."""
+    if seismic is not None:
+        return seismic.axial(brace, combo)
     return sum(f * brace.forces.get(case, 0.0) for case, f in combo.factors.items())
 
 
-def total_brace_forces(braces, combo: LoadCombination, plate_thickness: float) -> Forces:
+def total_brace_forces(braces, combo: LoadCombination, plate_thickness: float,
+                       seismic=None) -> Forces:
     total = Forces()
     for b in braces:
-        total = total + brace_forces(b, brace_axial(b, combo), plate_thickness)
+        total = total + brace_forces(b, brace_axial(b, combo, seismic), plate_thickness)
     return total
 
 
@@ -559,11 +617,26 @@ def _hss_U(brace: Brace, tg: float) -> tuple[float, float]:
     return 1 - xbar / l, xbar
 
 
+def net_area(brace: Brace) -> tuple[float, float]:
+    """(A_n, A_e) of the brace at its connection (AISC 360-22 B4.3b, D3)."""
+    sec, g = brace.section, brace.gusset
+    if sec.kind is BraceKind.HSS:
+        an = sec.area - 2 * sec.t * (g.thickness + brace.slot_gap)
+        return an, _hss_U(brace, g.thickness)[0] * an
+    b = brace.bolts
+    n_ang = 2 if sec.kind is BraceKind.DOUBLE_ANGLE else 1
+    an = sec.area - n_ang * b.lines * (b.bolt.hole_dimensions[0] + SIXTEENTH) * sec.t
+    l = (b.rows - 1) * b.pitch
+    u = max(1 - sec.xbar / l if l > 0 else 0.0,
+            0.8 if b.rows >= 4 else 0.6 if b.rows == 3 else 0.0)
+    return an, u * an
+
+
 def _member_checks(brace: Brace, P: float, method: Method, combo: str,
-                   library, ec: float) -> list[CheckResult]:
+                   library, ec: float, steel: SteelGrade | None = None) -> list[CheckResult]:
     sec, g = brace.section, brace.gusset
     pre = f"brace.{brace.face}."
-    st = _grade(brace.grade, library)
+    st = steel or _grade(brace.grade, library)
     gs = _grade(g.grade, library)
     out: list[CheckResult] = []
     T = max(P, 0.0)
@@ -693,14 +766,16 @@ def _bolt_group(brace: Brace, P: float, t: float, Fu: float, edge: float,
 
 
 def check_brace(brace: Brace, P: float, column, method: Method = Method.LRFD,
-                combo: str = "", library: Mapping[str, SteelGrade] | None = None
-                ) -> list[CheckResult]:
-    """All the checks of one brace and its gusset for the brace force ``P``."""
+                combo: str = "", library: Mapping[str, SteelGrade] | None = None,
+                plate_edge: float | None = None,
+                brace_steel: SteelGrade | None = None) -> list[CheckResult]:
+    """All the checks of one brace and its gusset for the brace force ``P``
+    (``brace_steel``: the steel of the brace, e.g. with expected properties)."""
     g = brace.gusset
     pre = f"brace.{brace.face}."
     gs = _grade(g.grade, library)
     ec, col_face, welded = column_edge(column, brace.face, g)
-    out = _member_checks(brace, P, method, combo, library, ec)
+    out = _member_checks(brace, P, method, combo, library, ec, brace_steel)
     lw, lw_in, _, lavg = whitmore(brace, ec)
     # Whitmore in tension and compression
     clause = f"{MANUAL} Part 9 (Whitmore); {SPEC} J4.1(a)"
@@ -773,12 +848,15 @@ def check_brace(brace: Brace, P: float, column, method: Method = Method.LRFD,
         if Hc < 0:
             out.append(_rename(kl.web_local_crippling(column, lcw, -Hc, method, True, combo),
                                pre + "column_web_crippling"))
-    out.extend(_detail_checks(brace, ec, col_face))
+    out.extend(_detail_checks(brace, ec, col_face, plate_edge))
     return out
 
 
-def _detail_checks(brace: Brace, ec: float, col_face: float) -> list[CheckResult]:
-    """The joint inside the gusset, and the brace clear of the plate and the column."""
+def _detail_checks(brace: Brace, ec: float, col_face: float,
+                   plate_edge: float | None = None) -> list[CheckResult]:
+    """The joint inside the gusset, the brace clear of the plate and the column and,
+    with ``plate_edge`` (distance from the column axis to the edge of the base plate on
+    the side of the brace), the gusset on the plate."""
     pre = f"brace.{brace.face}."
     f = frame_of(brace, ec)
     poly = gusset_polygon(brace, ec)
@@ -807,13 +885,143 @@ def _detail_checks(brace: Brace, ec: float, col_face: float) -> list[CheckResult
     gc = c.step("g_c", r"\text{punta del arriostre a la columna}", gap_column, Kind.LENGTH,
                 clause)
     out.append(c.result(pre + "clearance", clause, CLEARANCE, min(gp, gc), Kind.LENGTH))
+    if plate_edge is not None:
+        c = Calc(Method.LRFD)
+        reach = c.step("e_c + L_p", r"\text{borde de la cartela desde el eje de la columna}",
+                       ec + welded_edges(poly)[0], Kind.LENGTH, clause)
+        room = c.step("a_p", r"\text{borde de la placa menos el filete}",
+                      plate_edge - brace.gusset.weld_plate, Kind.LENGTH, clause)
+        out.append(c.result(pre + "on_plate", clause, reach, room, Kind.LENGTH))
     return out
 
 
+def anchor_clearance(brace: Brace, ec: float, anchors, washer: float,
+                     axis: tuple[float, float] = (0.0, 0.0)) -> CheckResult | None:
+    """Plate washers of the anchor rods clear of the gusset and its fillet to the plate.
+
+    ``anchors`` are (x, y) in plan and ``axis`` the column axis, in the same axes.
+    Only the anchors whose washer reaches the length of the gusset on the plate count;
+    None when there is none. The distance from the gusset plane to the rod axis must be
+    at least half the washer plus half the gusset plus the fillet.
+    """
+    poly = gusset_polygon(brace, ec)
+    length = welded_edges(poly)[0]
+    g = brace.gusset
+    sign = 1.0 if brace.face[0] == "+" else -1.0
+    along_x = brace.face[1] == "x"
+    near = []
+    for x, y in anchors:
+        a, b = (x - axis[0], y - axis[1]) if along_x else (y - axis[1], x - axis[0])
+        u = sign * a - ec
+        if -washer / 2 <= u <= length + washer / 2:
+            near.append(abs(b))
+    if not near:
+        return None
+    clause = "Geometría"
+    c = Calc(Method.LRFD)
+    need = c.step(r"d_{req}", r"\frac{d_{arandela}}{2} + \frac{t_g}{2} + w",
+                  washer / 2 + g.thickness / 2 + g.weld_plate, Kind.LENGTH, clause)
+    have = c.step(r"d_{anc}", r"\text{eje del anclaje más cercano al plano de la cartela}",
+                  min(near), Kind.LENGTH, clause)
+    return c.result(f"brace.{brace.face}.anchor_clearance", clause, need, have, Kind.LENGTH)
+
+
+def plate_edges(N: float, B: float, ex: float = 0.0, ey: float = 0.0) -> dict[str, float]:
+    """Distance from the column axis to each edge of the base plate, by brace face
+    (``ex``, ``ey``: the column axis from the plate centre)."""
+    return {"+x": N / 2 - ex, "-x": N / 2 + ex, "+y": B / 2 - ey, "-y": B / 2 + ey}
+
+
 def check_braces(braces, combo: LoadCombination, column,
-                 library: Mapping[str, SteelGrade] | None = None) -> list[CheckResult]:
+                 library: Mapping[str, SteelGrade] | None = None,
+                 edges: Mapping[str, float] | None = None, anchors=(), washer: float = 0.0,
+                 axis: tuple[float, float] = (0.0, 0.0), seismic=None) -> list[CheckResult]:
+    """Checks of every brace for ``combo``; ``edges`` from :func:`plate_edges`,
+    ``anchors``, ``washer`` and ``axis`` for :func:`anchor_clearance` and ``seismic``
+    (:class:`openfemconex.brace_seismic.BraceSeismic`) for AISC 341-22."""
     out: list[CheckResult] = []
     for b in braces:
-        out.extend(check_brace(b, brace_axial(b, combo), column, combo.method, combo.name,
-                               library))
+        if seismic is not None and seismic.applies(combo):
+            out.extend(seismic.checks(b, combo, column, library, (edges or {}).get(b.face)))
+        else:
+            out.extend(check_brace(b, brace_axial(b, combo), column, combo.method, combo.name,
+                                   library, (edges or {}).get(b.face)))
+        if anchors:
+            ec = column_edge(column, b.face, b.gusset)[0]
+            r = anchor_clearance(b, ec, anchors, washer, axis)
+            if r is not None:
+                out.append(r)
+    return out
+
+
+def braces_of_model(braces, combo: LoadCombination, column, model,
+                    library: Mapping[str, SteelGrade] | None = None,
+                    seismic=None) -> list[CheckResult]:
+    """:func:`check_braces` with the plate, the anchors and the column axis of the FEM
+    model (:class:`openfemconex.model.BasePlateModel`)."""
+    return check_braces(braces, combo, column, library,
+                        plate_edges(model.N, model.B, model.ex, model.ey),
+                        [(a.x, a.y) for a in model.anchors], model.anchor.washer,
+                        (model.ex, model.ey), seismic)
+
+
+ADVICE: dict[str, str] = {
+    "member_yield": "Use un perfil de arriostre de mayor área.",
+    "member_rupture": "Use un perfil de mayor área o alargue la unión (filetes más largos o "
+                      "más pernos por línea) para mejorar el factor U.",
+    "brace_weld": "Alargue los filetes del HSS sobre la ranura o aumente su tamaño.",
+    "hss_wall_shear": "Alargue los filetes del HSS sobre la ranura.",
+    "gusset_shear_yield": "Alargue los filetes del HSS o aumente el espesor de la cartela.",
+    "gusset_shear_rupture": "Alargue los filetes del HSS o aumente el espesor de la cartela.",
+    "bolts_angle": "Agregue pernos o use un diámetro o grado mayor.",
+    "bolts_gusset": "Agregue pernos, use un diámetro mayor o aumente el espesor de la "
+                    "cartela.",
+    "angle_block_shear": "Agregue pernos por línea o aumente la distancia al extremo del "
+                         "ángulo.",
+    "whitmore_yield": "Aumente el espesor de la cartela o alargue la unión.",
+    "whitmore_rupture": "Aumente el espesor de la cartela o alargue la unión.",
+    "whitmore_buckling": "Aumente el espesor de la cartela o acerque la unión a la esquina "
+                         "(menor punta) para acortar las longitudes de Thornton.",
+    "gusset_block_shear": "Aumente el espesor de la cartela o alargue la unión.",
+    "weld_plate": "Aumente el filete de la cartela a la placa o alargue la cartela sobre la "
+                  "placa.",
+    "weld_column": "Aumente el filete de la cartela a la columna o aumente su altura.",
+    "gusset_plate_edge": "Aumente el espesor de la cartela o alargue su borde sobre la placa.",
+    "gusset_column_edge": "Aumente el espesor de la cartela o su altura junto a la columna.",
+    "column_web_yielding": "Alargue el borde de la cartela sobre la columna o agregue una "
+                           "placa de refuerzo del alma.",
+    "column_web_crippling": "Alargue el borde de la cartela sobre la columna o agregue "
+                            "rigidizadores del alma.",
+    "joint_inside": "Agrande la cartela (largo, altura o bordes) para que contenga la unión.",
+    "clearance": "Aumente la punta del arriostre para separarlo de la placa y de la columna.",
+    "on_plate": "Agrande la placa base en la dirección del arriostre o acorte la cartela.",
+    "anchor_clearance": "Mueva los anclajes fuera del plano de la cartela (más separación "
+                        "entre anclajes) o reduzca la arandela.",
+    "slenderness": "Use un arriostre de mayor radio de giro o reduzca su longitud no "
+                   "arriostrada.",
+    "net_area": "Refuerce la sección neta del arriostre con placas soldadas (AISC 341-22 "
+                "F2.5b(c)) o use una unión sin reducción de área.",
+    "hinge_clearance": "Aleje la punta del arriostre de la línea de restricción de la cartela "
+                       "al menos 2 veces su espesor.",
+    "weld_plate_ductility": "Aumente el filete de la cartela a la placa para desarrollar "
+                            "0.6 RyFy tp (AISC 341-22 F2.6c.4).",
+    "weld_column_ductility": "Aumente el filete de la cartela a la columna para desarrollar "
+                             "0.6 RyFy tp (AISC 341-22 F2.6c.4).",
+}
+"""Recommendation for a brace check that does not pass, by the key of its id."""
+
+
+def brace_advice(checks) -> dict[str, list[str]]:
+    """Recommendations for the brace checks that do not pass, by check id."""
+    out: dict[str, list[str]] = {}
+    for r in checks:
+        if r.status.value != "ng":
+            continue
+        key = r.id.split(".", 2)[-1]
+        text = ADVICE.get(key) or ("Revise la separación y las distancias a los bordes de los "
+                                   "pernos (AISC 360-22 J3.3 a J3.5)." if "bolt" in key
+                                   else ("Aumente el tamaño o el largo del filete (J2.2b)."
+                                         if "weld" in key else ""))
+        if text:
+            out[r.id] = [text]
     return out

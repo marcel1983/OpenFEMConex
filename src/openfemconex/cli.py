@@ -164,7 +164,7 @@ def main(argv: list[str] | None = None) -> int:
                       f"fp = {ref.fp_max * s:.2f} {su}")
         checks = check_fem(bp, res, edition, combo.method, weld_size=args.weld,
                            strain_limit=args.strain_limit, extras=extras,
-                           mu=model.contact.mu)
+                           mu=model.contact.mu, seismic=combo.seismic)
         print(f"  Verificaciones ({edition.aisc}, {edition.aci}):")
         for r in checks:
             mark = {"ok": "OK ", "ng": "NO "}.get(r.status.value, "-- ")
@@ -177,15 +177,16 @@ def main(argv: list[str] | None = None) -> int:
                                               combo.method, combo.name)
             except Exception as exc:  # the analytical path must not hide the FEM result
                 print(f"  (camino analítico no disponible: {exc})")
+        braces = []
         if extras.braces:
-            from openfemconex.brace import check_braces
+            from openfemconex.brace import braces_of_model
 
-            braces = check_braces(extras.braces, combo, bp.column, project.material_library())
+            braces = braces_of_model(extras.braces, combo, bp.column, model,
+                                     project.material_library(), extras.brace_seismic)
             print("  Arriostres y cartelas (AISC 360-22, Manual Parte 13):")
             for r in braces:
                 mark = {"ok": "OK ", "ng": "NO "}.get(r.status.value, "-- ")
                 print(f"    {mark} {r.ratio:5.2f}  {check_title(r)}  [{r.clause}]")
-            analytical = analytical + braces
         advice = advise(bp, res, checks, units, edition, extras)
         for cid, items in advice.items():
             title = next((check_title(r) for r in checks if r.id == cid), cid)
@@ -193,8 +194,8 @@ def main(argv: list[str] | None = None) -> int:
             for item in items:
                 print(f"    - {item}")
         reports.append(ComboReport(res, combo.method.value, checks, analytical, reference,
-                                   advice))
-        status |= 0 if res.converged and all(r.status.value != "ng" for r in checks) else 1
+                                   advice, braces))
+        status |= 0 if res.converged and all(r.status.value != "ng" for r in checks + braces) else 1
     if reports:
         inputs = [
             ("Columna", model.section.name + f" ({bp.column.grade})"),

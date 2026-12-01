@@ -90,6 +90,25 @@ TITLES = {
         "Cartela: la unión del arriostre queda dentro de la cartela",
     "brace.clearance":
         "Holgura del arriostre a la placa base y a la columna",
+    "brace.fem_plastic_strain": "Cartela: deformación plástica equivalente (FEM)",
+    "brace.fem_weld_plate": "Soldadura cartela-placa base (FEM, punto más solicitado)",
+    "brace.fem_weld_column": "Soldadura cartela-columna (FEM, punto más solicitado)",
+    "brace.on_plate":
+        "Cartela: el borde soldado queda dentro de la placa base",
+    "brace.anchor_clearance":
+        "Cartela: holgura a las arandelas de los anclajes",
+    "brace.seismic_force":
+        "Arriostre: fuerza de diseño por capacidad (AISC 341-22)",
+    "brace.slenderness":
+        "Arriostre SCBF: esbeltez KL/r ≤ 200",
+    "brace.net_area":
+        "Arriostre SCBF: área neta efectiva no menor que el área bruta",
+    "brace.hinge_clearance":
+        "Cartela SCBF: zona libre lineal 2t para la rotación",
+    "brace.weld_plate_ductility":
+        "Soldadura cartela-placa base SCBF: 0.6 RyFy tp/αs",
+    "brace.weld_column_ductility":
+        "Soldadura cartela-columna SCBF: 0.6 RyFy tp/αs",
     "fem.concrete_bearing": "Aplastamiento del concreto (bloque centrado en la resultante FEM)",
     "fem.plate_plastic_strain": "Deformación plástica equivalente de la placa",
     "fem.plate_bending_tension": "Flexión de la placa por tracción de anclajes",
@@ -252,6 +271,13 @@ class ComboReport:
     """DG1 stress-block reference: T, Y, fp (internal units)."""
     advice: dict[str, list[str]] = field(default_factory=dict)
     """Recommendations for the checks that do not pass, by check id."""
+    braces: list[CheckResult] = field(default_factory=list)
+    """Checks of the braces and their gussets (:mod:`openfemconex.brace`)."""
+
+    @property
+    def decisive(self) -> list[CheckResult]:
+        """The checks that decide whether the connection passes: FEM and braces."""
+        return self.fem_checks + self.braces
 
 
 _CSS = """
@@ -347,10 +373,15 @@ def _status_word(checks: list[CheckResult]) -> tuple[str, str]:
 def _base_plate_advice(combos: list[ComboReport]) -> list[tuple[str, list[str]]]:
     """Recommendations of every combination, the worst first, one entry per check."""
     items = []
+    from openfemconex.brace import brace_advice
+
     for c in combos:
         for r in c.fem_checks:
             if r.id in c.advice:
                 items.append((r.ratio / (r.ratio_limit or 1.0), r, c.advice[r.id]))
+        for rid, adv in brace_advice(c.braces).items():
+            r = next(x for x in c.braces if x.id == rid)
+            items.append((r.ratio / (r.ratio_limit or 1.0), r, [_(a) for a in adv]))
     out, seen = [], set()
     for _ratio, r, adv in sorted(items, key=lambda t: t[0], reverse=True):
         if r.id in seen:
@@ -425,7 +456,7 @@ def report_blocks(title: str, edition: Edition, units: UnitSystem, combos: list[
     the analytical path, then :func:`closing_blocks` (summary, recommendations,
     installation requirements, limitations)."""
     today = today or dt.date.today()
-    every = [r for c in combos for r in c.fem_checks]
+    every = [r for c in combos for r in c.decisive]
     ok = all(r.status.value != "ng" for r in every)
     worst = max(every, key=lambda r: r.ratio / r.ratio_limit, default=None)
     codes = f"{edition.aisc}, {edition.aci}, {edition.guide}"
@@ -475,9 +506,18 @@ def report_blocks(title: str, edition: Edition, units: UnitSystem, combos: list[
                             "esfuerzos). Sirve para ver dónde coincide con el FEM y dónde no."),
                      "note"),
                     _checks_block(c.analytical, units)]
+        if c.braces:
+            out += [("h3", _("Arriostres y cartelas (AISC 360-22, Manual 16.ª ed. Parte 13)")),
+                    ("p", _("Fuerzas de las cartelas por el método de fuerzas uniformes; la "
+                            "fuerza de cada arriostre también está sumada a las cargas de la "
+                            "placa base de esta combinación."), "note"),
+                    _checks_block(c.braces, units)]
+            if traces:
+                out.append(_traces_block(c.braces, units))
     rows = [[c.results.load, _("Sí") if c.results.converged else _("Incompleto"),
-             governing(c.fem_checks), governing(c.analytical) if c.analytical else "—",
-             _status_word(c.fem_checks)] for c in combos]
+             governing(c.decisive), governing(c.analytical + c.braces)
+             if c.analytical or c.braces else "—",
+             _status_word(c.decisive)] for c in combos]
     out += closing_blocks(ok, rows, _base_plate_advice(combos), installation or [],
                           _("Requisitos de instalación de la placa base"),
                           [_(n) for n in NOTES],

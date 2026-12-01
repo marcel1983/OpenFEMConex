@@ -51,6 +51,7 @@ from PySide6.QtWidgets import (
 from openfemconex import __version__
 from openfemconex.checks import EDITIONS
 from openfemconex.detailing import DETAIL_COMBO
+from openfemconex.gui.brace_panel import BraceEditor
 from openfemconex.gui.connection_picker import ConnectionPicker, type_icon, type_title
 from openfemconex.gui.end_plate_panel import EndPlateEditor
 from openfemconex.gui.end_plate_window import MODE as EP_MODE
@@ -253,6 +254,12 @@ class MainWindow(EndPlateWindow, ShearTabWindow, QMainWindow):
         scroll.setWidget(holder)
         self.pages["Llave de cortante"] = scroll
         self.properties.addWidget(scroll)
+        self.brace_editor = BraceEditor(self.state)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setWidget(self.brace_editor)
+        self.pages["Arriostres"] = scroll
+        self.properties.addWidget(scroll)
         note = QLabel(tr(
             "Las barras longitudinales a menos de 0.5·hef de los anclajes en tracción y "
             "desarrolladas sobre el cono trabajan como refuerzo de anclaje a tracción; los "
@@ -388,7 +395,7 @@ class MainWindow(EndPlateWindow, ShearTabWindow, QMainWindow):
         for name, pic in (("Columna", "column"), ("Placa", "plate"), ("Anclajes", "anchor"),
                           ("Concreto", "concrete"), ("Soldadura", "weld"),
                           ("Refuerzo del pedestal", "rebar"), ("Rigidizadores", "stiffener"),
-                          ("Llave de cortante", "lug")):
+                          ("Llave de cortante", "lug"), ("Arriostres", "brace")):
             g.add_button(name, icon(pic), lambda n=name: self.show_section(n))
         g = tab("Biblioteca")
         g.add_button("Perfiles", icon("sections"), self.edit_sections,
@@ -1075,10 +1082,10 @@ class MainWindow(EndPlateWindow, ShearTabWindow, QMainWindow):
             text, color = tr("Los resultados están desactualizados: cambió la geometría, las "
                              "cargas o los ajustes. Vuelva a resolver."), "#d08020"
         elif st.reports:
-            worst = max((r for rep in st.reports.values() for r in rep.fem_checks),
+            worst = max((r for rep in st.reports.values() for r in rep.decisive),
                         key=lambda r: r.ratio / r.ratio_limit, default=None)
             ok = all(r.status.value != "ng" for rep in st.reports.values()
-                     for r in rep.fem_checks)
+                     for r in rep.decisive)
             text = tr("Cumple" if ok else "No cumple") + (
                 ". " + tr("Gobierna: {check}, ratio {ratio} ({combo})", check=check_title(worst),
                           ratio=f"{worst.ratio:.2f}", combo=worst.combo) if worst else "")
@@ -1180,6 +1187,10 @@ class MainWindow(EndPlateWindow, ShearTabWindow, QMainWindow):
                               if st.ext("stiffeners") else tr("ninguno")),
             "Llave de cortante": (tr(str(bp["shear_lug"].get("direction", "strong")))
                                   if bp.get("shear_lug") else tr("ninguno")),
+            "Arriostres": (", ".join(f"{b.get('face')} {b.get('section', '')}"
+                                     for b in st.ext("braces"))
+                           + (f" ({st.ext('brace_system')})" if st.ext("brace_system") else "")
+                           if st.ext("braces") else tr("ninguno")),
         }
         for name, text in summary.items():
             item = QTreeWidgetItem(geometry, [f"{tr(name)}: {text}"])
@@ -1198,8 +1209,8 @@ class MainWindow(EndPlateWindow, ShearTabWindow, QMainWindow):
                 elif not rep.results.converged:
                     text, color = tr("no convergió"), "#d03040"
                 else:
-                    worst = max((r.ratio / r.ratio_limit for r in rep.fem_checks), default=0.0)
-                    ok = all(r.status.value != "ng" for r in rep.fem_checks)
+                    worst = max((r.ratio / r.ratio_limit for r in rep.decisive), default=0.0)
+                    ok = all(r.status.value != "ng" for r in rep.decisive)
                     text = (tr("ratio máx. {ratio}", ratio=f"{worst:.2f}")
                             + (tr(" (desactualizado)") if st.stale else ""))
                     color = "#2e9e4f" if ok else "#d03040"
@@ -1216,7 +1227,7 @@ class MainWindow(EndPlateWindow, ShearTabWindow, QMainWindow):
         units = display_units(self.state.project.info)
         self._check_rows = []
         for name, rep in self.state.reports.items():
-            for r in rep.fem_checks:
+            for r in rep.decisive:
                 row = self.checks.rowCount()
                 self.checks.insertRow(row)
                 ok = r.status.value != "ng"
@@ -1487,7 +1498,7 @@ class MainWindow(EndPlateWindow, ShearTabWindow, QMainWindow):
         self._done += 1
         res = report.results
         units = display_units(self.state.project.info)
-        worst = max(report.fem_checks, key=lambda r: r.ratio / r.ratio_limit, default=None)
+        worst = max(report.decisive, key=lambda r: r.ratio / r.ratio_limit, default=None)
         summary = (
             f"{name}: " + (tr("convergió") if res.converged else
                            tr("NO convergió ({pct} % de la carga)",

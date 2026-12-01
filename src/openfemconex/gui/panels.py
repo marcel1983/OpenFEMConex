@@ -143,6 +143,7 @@ FIELD_HELP: dict[str, tuple[str, str]] = {
     "Llave de cortante": ("03", "Llave de cortante"),
     "Refuerzo del pedestal": ("03", "Refuerzo del pedestal"),
     "Horquillas en U": ("03", "Refuerzo del pedestal"),
+    "Arriostres": ("09", "Datos"),
 }
 """Help (topic file prefix, Spanish heading) that F1 opens for the base plate fields:
 by page or block title, or ``title/key`` for a field with its own section."""

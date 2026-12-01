@@ -104,7 +104,7 @@ class Study:
                 reference = {"T": ref.T, "Y": ref.Y, "fp": ref.fp_max}
         checks = check_fem(bp, res, self.edition, combo.method, weld_size=st.weld_size,
                            strain_limit=st.strain_limit, extras=self.extras,
-                           mu=model.contact.mu)
+                           mu=model.contact.mu, seismic=combo.seismic)
         analytical = []
         if self.edition.key == "current" and not free:
             try:
@@ -112,20 +112,21 @@ class Study:
                                               combo.method, combo.name)
             except Exception:  # the analytical path must not hide the FEM result
                 analytical = []
-        analytical = analytical + self.brace_checks(combo)
+        braces = self.brace_checks(combo)
         advice = advise(bp, res, checks, display_units(self.project.info), self.edition,
                         self.extras)
-        return ComboReport(res, combo.method.value, checks, analytical, reference, advice)
+        return ComboReport(res, combo.method.value, checks, analytical, reference, advice,
+                           braces)
 
     def brace_checks(self, combo: LoadCombination) -> list:
         """Checks of the braces and their gussets (:mod:`openfemconex.brace`)."""
         if not self.extras.braces:
             return []
-        from openfemconex.brace import check_braces
+        from openfemconex.brace import braces_of_model
 
-        column = self.project.base_plate_model().column
-        return check_braces(self.extras.braces, combo, column,
-                            self.project.material_library())
+        return braces_of_model(self.extras.braces, combo,
+                               self.project.base_plate_model().column, self.model(),
+                               self.project.material_library(), self.extras.brace_seismic)
 
     def column_text(self) -> str:
         col = self.project.base_plate_model().column
@@ -173,6 +174,27 @@ class Study:
             L = self.length_text
             rows.append((tr("Rigidizadores"), f"{tr(s.layout)}: {L(s.length)} × {L(s.height)} × "
                                               f"{L(s.thickness)} ({s.grade})"))
+        for b in self.extras.braces:
+            L = self.length_text
+            g = b.gusset
+            joint = (tr("ranurado, 4 filetes de {w} × {l}", w=L(b.weld), l=L(b.weld_length))
+                     if b.bolts is None else
+                     tr("{n} pernos de {d} ({grade})", n=b.bolts.rows * b.bolts.lines,
+                        d=L(b.bolts.bolt.diameter), grade=b.bolts.bolt.grade))
+            fixed = (tr("soldada a la placa y a la columna") if g.to_column
+                     else tr("soldada solo a la placa"))
+            rows.append((tr("Arriostre {face}", face=b.face), tr(
+                "{section} ({grade}) a {angle}° de la horizontal, {joint}; cartela de {t} "
+                "({ggrade}), {fixed}", section=("2" if b.section.kind.value == "double_angle"
+                                                else "") + b.section.label,
+                grade=b.grade, angle=f"{b.angle:g}", joint=joint, t=L(g.thickness),
+                ggrade=g.grade, fixed=fixed)))
+        seismic = self.extras.brace_seismic
+        if seismic is not None and self.extras.braces:
+            rows.append((tr("Diseño sísmico de los arriostres"), tr(
+                "{system} (AISC 341-22): fuerzas de capacidad de los arriostres; anclajes "
+                "con 0.75 en tracción del concreto (ACI 318-19 17.10.5.4)",
+                system=seismic.system)))
         if mesh is not None:
             rows.append((tr("Malla"), tr("{nodes} nodos, {elements} hexaedros C3D8I",
                                          nodes=len(mesh.nodes), elements=mesh.element_count)

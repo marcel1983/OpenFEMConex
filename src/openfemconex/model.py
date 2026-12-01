@@ -200,6 +200,73 @@ class Stiffener:
 
 
 @dataclass(frozen=True)
+class GussetPlate:
+    """Gusset of a brace at the base plate, for drawing (and later for the FEM model).
+
+    The outline is in the gusset plane, in (u, w): u along the plate away from the
+    column, from the column-side edge of the gusset at ``ec`` from the column axis, and
+    w up from the top face of the base plate. On faces ±x the plane is y = 0 through the
+    column axis; on ±y it is x = 0.
+    """
+
+    face: str
+    outline: tuple[tuple[float, float], ...]
+    thickness: float
+    ec: float
+    wp: tuple[float, float]
+    """Work point in (u, w)."""
+    direction: tuple[float, float]
+    """Unit vector of the brace axis in (u, w), away from the work point."""
+    start: float
+    """Distance from the work point to the end of the brace."""
+    length: float
+    """Length of brace drawn from its end."""
+    kind: str
+    """``hss``, ``pipe``, ``angle`` or ``double_angle``."""
+    depth: float
+    """HSS: outside size in the gusset plane (diameter if round); angles: long leg."""
+    width: float
+    """HSS: size across the gusset plane; angles: short leg."""
+    wall: float
+    steel: Steel | None = None
+    """Gusset steel, for the FEM model."""
+    joint: tuple[float, float, float] = (0.0, 0.0, 0.0)
+    """Where the brace force enters the gusset: (s from, s to) along the axis from the
+    work point and the half width of the joint across it."""
+    clip: float = 0.0
+    """The welds start at this distance from the corner."""
+    welded_column: bool = True
+    weld_plate: float = 0.0
+    weld_column: float = 0.0
+    electrode: str = "E70XX"
+
+    def axis_vector(self) -> tuple[float, float, float]:
+        """Unit vector of the brace axis in model axes, away from the work point."""
+        du, dw = self.direction
+        sign = 1.0 if self.face[0] == "+" else -1.0
+        if self.face[1] == "x":
+            return sign * du, 0.0, dw
+        return 0.0, sign * du, dw
+
+    def interface(self, P: float, tp: float) -> tuple[float, float, float, float, float]:
+        """(P, Vx, Vy, Mx, My) at the plate-concrete interface, column axis, of a brace
+        force ``P`` (tension positive) at the work point: the same as
+        :func:`openfemconex.brace.brace_forces`."""
+        fx, fy, fz = (P * c for c in self.axis_vector())
+        z = tp + self.wp[1]
+        return -fz, fx, fy, -z * fy, z * fx
+
+    def to_global(self, u: float, w: float, tp: float, axis: tuple[float, float] = (0.0, 0.0),
+                  across: float = 0.0) -> tuple[float, float, float]:
+        """Point of the gusset plane (plus ``across`` normal to it) in model axes."""
+        sign = 1.0 if self.face[0] == "+" else -1.0
+        r = sign * (self.ec + u)
+        if self.face[1] == "x":
+            return axis[0] + r, axis[1] + across, tp + w
+        return axis[0] + across, axis[1] + r, tp + w
+
+
+@dataclass(frozen=True)
 class ShearLug:
     """Shear lug under the plate, centred on the column: it takes the shear in bearing."""
 
@@ -244,6 +311,10 @@ class Loads:
     Mx: float = 0.0
     My: float = 0.0
     name: str = "LOAD"
+    gusset_forces: tuple[float, ...] = ()
+    """Axial force of the brace of each gusset (``BasePlateModel.gussets``), tension
+    positive. They are already included in the forces above (at the interface): the FEM
+    model applies them on the gussets and the rest at the column top."""
     opposite: Loads | None = None
     """Forces of the opposite beam (``BasePlateModel.opposite``), in its own axes: z out
     of the far face, x up, the same signs as these."""
@@ -406,6 +477,8 @@ class BasePlateModel:
     opposite beam). Its anchors and concrete are those of this model."""
     flange: ColumnFlange | None = None
     """The block is a steel column flange (moment end plate): see ColumnFlange."""
+    gussets: tuple[GussetPlate, ...] = ()
+    """Brace gussets on the plate (:mod:`openfemconex.brace`); drawn only for now."""
 
     @property
     def two_faces(self) -> bool:

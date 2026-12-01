@@ -107,9 +107,185 @@ EN: dict[str, str] = {
         "Column: web local crippling under the gusset",
     "Cartela: la unión del arriostre queda dentro de la cartela":
         "Gusset: the brace joint lies inside the gusset",
+    "Cartela: el borde soldado queda dentro de la placa base":
+        "Gusset: the welded edge stays on the base plate",
+    "Cartela: holgura a las arandelas de los anclajes":
+        "Gusset: clearance to the anchor plate washers",
+    "Ninguno (fuerzas del análisis)": "None (forces of the analysis)",
+    "OCBF: pórtico arriostrado ordinario (AISC 341-22 F1)":
+        "OCBF: ordinary concentrically braced frame (AISC 341-22 F1)",
+    "SCBF: pórtico arriostrado especial (AISC 341-22 F2)":
+        "SCBF: special concentrically braced frame (AISC 341-22 F2)",
+    "Sistema (todos los arriostres)": "System (all braces)",
+    "Sistema sísmico de todos los arriostres del proyecto: fuerzas de capacidad de AISC "
+    "341-22":
+        "Seismic system of every brace of the project: capacity forces of AISC 341-22",
+    "Longitud del arriostre": "Brace length",
+    "Entre puntos de trabajo; da la resistencia esperada en compresión y KL/r (vacío: C_exp "
+    "= R_y F_y A_g)":
+        "Between work points; gives the expected compressive strength and KL/r (empty: "
+        "C_exp = R_y F_y A_g)",
+    "K del arriostre": "Brace K",
+    "Diseño sísmico de los arriostres": "Seismic design of the braces",
+    "{system} (AISC 341-22): fuerzas de capacidad de los arriostres; anclajes con 0.75 en "
+    "tracción del concreto (ACI 318-19 17.10.5.4)":
+        "{system} (AISC 341-22): capacity forces of the braces; anchors with 0.75 on concrete "
+        "tension (ACI 318-19 17.10.5.4)",
+    "Arriostre: fuerza de diseño por capacidad (AISC 341-22)":
+        "Brace: capacity-design force (AISC 341-22)",
+    "Arriostre SCBF: esbeltez KL/r ≤ 200":
+        "SCBF brace: slenderness KL/r ≤ 200",
+    "Arriostre SCBF: área neta efectiva no menor que el área bruta":
+        "SCBF brace: effective net area not less than the gross area",
+    "Cartela SCBF: zona libre lineal 2t para la rotación":
+        "SCBF gusset: 2t linear clearance for rotation",
+    "Soldadura cartela-placa base SCBF: 0.6 RyFy tp/αs":
+        "SCBF gusset-to-base-plate weld: 0.6 RyFy tp/αs",
+    "Soldadura cartela-columna SCBF: 0.6 RyFy tp/αs":
+        "SCBF gusset-to-column weld: 0.6 RyFy tp/αs",
+    "Use un arriostre de mayor radio de giro o reduzca su longitud no arriostrada.":
+        "Use a brace with a larger radius of gyration or reduce its unbraced length.",
+    "Refuerce la sección neta del arriostre con placas soldadas (AISC 341-22 F2.5b(c)) o use una "
+    "unión sin reducción de área.":
+        "Reinforce the brace net section with welded plates (AISC 341-22 F2.5b(c)) or use a "
+        "connection without area reduction.",
+    "Aleje la punta del arriostre de la línea de restricción de la cartela al menos 2 veces su "
+    "espesor.":
+        "Move the brace end at least twice the gusset thickness away from the restraint line of "
+        "the gusset.",
+    "Aumente el filete de la cartela a la placa para desarrollar 0.6 RyFy tp (AISC 341-22 "
+    "F2.6c.4).":
+        "Increase the gusset-to-plate fillet to develop 0.6 RyFy tp (AISC 341-22 F2.6c.4).",
+    "Aumente el filete de la cartela a la columna para desarrollar 0.6 RyFy tp (AISC 341-22 "
+    "F2.6c.4).":
+        "Increase the gusset-to-column fillet to develop 0.6 RyFy tp (AISC 341-22 F2.6c.4).",
+    "ranurado, 4 filetes de {w} × {l}":
+        "slotted, 4 fillets of {w} × {l}",
+    "{n} pernos de {d} ({grade})":
+        "{n} bolts of {d} ({grade})",
+    "soldada a la placa y a la columna":
+        "welded to the plate and the column",
+    "soldada solo a la placa":
+        "welded to the plate only",
+    "{section} ({grade}) a {angle}° de la horizontal, {joint}; cartela de {t} ({ggrade}), "
+    "{fixed}":
+        "{section} ({grade}) at {angle}° from the horizontal, {joint}; gusset {t} ({ggrade}), "
+        "{fixed}",
+    "Use un perfil de arriostre de mayor área.":
+        "Use a brace section of larger area.",
+    "Use un perfil de mayor área o alargue la unión (filetes más largos o más pernos por línea) "
+    "para mejorar el factor U.":
+        "Use a section of larger area or lengthen the joint (longer fillets or more bolts per "
+        "line) to improve the factor U.",
+    "Alargue los filetes del HSS sobre la ranura o aumente su tamaño.":
+        "Lengthen the HSS fillets along the slot or increase their size.",
+    "Alargue los filetes del HSS sobre la ranura.":
+        "Lengthen the HSS fillets along the slot.",
+    "Alargue los filetes del HSS o aumente el espesor de la cartela.":
+        "Lengthen the HSS fillets or increase the gusset thickness.",
+    "Agregue pernos o use un diámetro o grado mayor.":
+        "Add bolts or use a larger diameter or grade.",
+    "Agregue pernos, use un diámetro mayor o aumente el espesor de la cartela.":
+        "Add bolts, use a larger diameter or increase the gusset thickness.",
+    "Agregue pernos por línea o aumente la distancia al extremo del ángulo.":
+        "Add bolts per line or increase the distance to the end of the angle.",
+    "Aumente el espesor de la cartela o alargue la unión.":
+        "Increase the gusset thickness or lengthen the joint.",
+    "Aumente el espesor de la cartela o acerque la unión a la esquina (menor punta) para "
+    "acortar las longitudes de Thornton.":
+        "Increase the gusset thickness or move the joint closer to the corner (shorter tip) to "
+        "shorten the Thornton lengths.",
+    "Aumente el filete de la cartela a la placa o alargue la cartela sobre la placa.":
+        "Increase the gusset-to-plate fillet or lengthen the gusset along the plate.",
+    "Aumente el filete de la cartela a la columna o aumente su altura.":
+        "Increase the gusset-to-column fillet or the gusset height.",
+    "Aumente el espesor de la cartela o alargue su borde sobre la placa.":
+        "Increase the gusset thickness or lengthen its edge on the plate.",
+    "Aumente el espesor de la cartela o su altura junto a la columna.":
+        "Increase the gusset thickness or its height along the column.",
+    "Alargue el borde de la cartela sobre la columna o agregue una placa de refuerzo del alma.":
+        "Lengthen the gusset edge on the column or add a web doubler plate.",
+    "Alargue el borde de la cartela sobre la columna o agregue rigidizadores del alma.":
+        "Lengthen the gusset edge on the column or add web stiffeners.",
+    "Agrande la cartela (largo, altura o bordes) para que contenga la unión.":
+        "Enlarge the gusset (length, height or edges) so that it contains the joint.",
+    "Aumente la punta del arriostre para separarlo de la placa y de la columna.":
+        "Increase the brace tip to keep it clear of the plate and the column.",
+    "Agrande la placa base en la dirección del arriostre o acorte la cartela.":
+        "Enlarge the base plate in the direction of the brace or shorten the gusset.",
+    "Mueva los anclajes fuera del plano de la cartela (más separación entre anclajes) o reduzca "
+    "la arandela.":
+        "Move the anchors off the gusset plane (wider anchor spacing) or use a smaller washer.",
+    "Revise la separación y las distancias a los bordes de los pernos (AISC 360-22 J3.3 a J3.5).":
+        "Review the bolt spacing and edge distances (AISC 360-22 J3.3 to J3.5).",
+    "Aumente el tamaño o el largo del filete (J2.2b).":
+        "Increase the fillet size or length (J2.2b).",
+    "Cartela: deformación plástica equivalente (FEM)":
+        "Gusset: equivalent plastic strain (FEM)",
+    "Soldadura cartela-placa base (FEM, punto más solicitado)":
+        "Gusset-to-base plate weld (FEM, most stressed point)",
+    "Soldadura cartela-columna (FEM, punto más solicitado)":
+        "Gusset-to-column weld (FEM, most stressed point)",
     "Holgura del arriostre a la placa base y a la columna":
         "Clearance of the brace to the base plate and the column",
     "Arriostre {face}": "Brace {face}",
+    # braces at the base plate: page Geometría › Arriostres
+    "Arriostre en la cara {face}": "Brace on face {face}", "Arriostres": "Braces",
+    "Arriostre": "Brace", "Cartela": "Gusset", "Pernos del arriostre": "Brace bolts",
+    "Cargas del arriostre": "Brace loads", "(por defecto)": "(default)",
+    "Arriostres diagonales que llegan a la placa base mediante una cartela, uno por cara de "
+    "la columna. Su fuerza se suma a la de la columna en cada combinación y la cartela, sus "
+    "soldaduras y la unión del arriostre se verifican por separado (AISC 360-22, Manual "
+    "16.ª ed. Parte 13).":
+        "Diagonal braces that reach the base plate through a gusset, one per face of the "
+        "column. Their force is added to the column force in each combination, and the "
+        "gusset, its welds and the brace joint are checked separately (AISC 360-22, Manual "
+        "16th ed. Part 13).",
+    "Fuerza axial del arriostre en cada caso de carga (tracción +). Se combina con los "
+    "mismos factores que las fuerzas de la columna.":
+        "Axial force of the brace in each load case (tension +). It is combined with the "
+        "same factors as the column forces.",
+    "Fuerza axial": "Axial force",
+    "Tubo HSS o PIPE ranurado y soldado": "Slotted and welded HSS or pipe",
+    "Ángulo simple apernado": "Bolted single angle",
+    "Ángulo doble apernado": "Bolted double angle",
+    "Ángulo con la horizontal (°)": "Angle from the horizontal (°)",
+    "Entre 15° y 75°": "Between 15° and 75°",
+    "HSS o PIPE del catálogo AISC; para ángulos, el perfil de UN ángulo":
+        "HSS or pipe of the AISC catalog; for angles, the shape of ONE angle",
+    "Vacío: A500 Gr. C para HSS y A36 para ángulos":
+        "Empty: A500 Gr. C for HSS and A36 for angles",
+    "Punta (desde el punto de trabajo)": "Tip (from the work point)",
+    "Distancia del punto de trabajo al extremo del arriostre, a lo largo de su eje":
+        "Distance from the work point to the end of the brace, along its axis",
+    "e_b del punto de trabajo": "e_b of the work point",
+    "Profundidad del punto de trabajo bajo la cara superior de la placa base":
+        "Depth of the work point below the top face of the base plate",
+    "Distancia al extremo del ángulo": "Distance to the end of the angle",
+    "Filete del HSS a la cartela": "Fillet of the HSS to the gusset",
+    "Largo de cada filete (l)": "Length of each fillet (l)",
+    "Holgura de la ranura": "Slot clearance",
+    "Ancho de la ranura menos el espesor de la cartela":
+        "Slot width minus the gusset thickness",
+    "Largo sobre la placa base": "Length on the base plate",
+    "Borde más allá de la unión": "Edge beyond the joint",
+    "Borde a cada lado de la unión": "Edge on each side of the joint",
+    "Recorte de esquina": "Corner clip", "Soldada a la columna": "Welded to the column",
+    "Solo en las caras ±x de una columna I; en otro caso va a la placa sola":
+        "Only on faces ±x of an I-column; otherwise it goes to the plate only",
+    "Separación a la columna": "Gap to the column",
+    "Si no está soldada a la columna": "If not welded to the column",
+    "Filete a la placa base": "Fillet to the base plate",
+    "Filete a la columna": "Fillet to the column",
+    "K de la franja de Whitmore": "K of the Whitmore strip",
+    "Hilos": "Threads",
+    "N: hilos incluidos en el plano de corte; X: excluidos":
+        "N: threads included in the shear plane; X: excluded",
+    "Pernos por línea": "Bolts per line", "Líneas de gramil": "Gage lines", "Paso": "Pitch",
+    "Distancia entre líneas": "Distance between lines",
+    "Gramil desde el talón": "Gage from the heel", "0: la mitad del ala": "0: half the leg",
+    "Del perno más cercano al punto de trabajo al extremo del ángulo":
+        "From the bolt nearest the work point to the end of the angle",
     # ribbon: tabs, groups and buttons
     "Proyecto": "Project", "Geometría": "Geometry", "Cargas": "Loads", "Análisis": "Analysis",
     "Verificación": "Checks", "Reporte": "Report", "Ayuda": "Help",

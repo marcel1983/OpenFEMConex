@@ -33,8 +33,8 @@ from OpenConex.
 - **Braces at the base plate (in development).** Up to four braces (slotted HSS or
   bolted single or double angles) reaching the base through gusset plates: uniform
   force method, Whitmore, buckling, block shear, welds and column web (AISC 360-22,
-  Manual Part 13); their force is added to the column at the base plate. For now it
-  is defined in the project file.
+  Manual Part 13); their force is added to the column at the base plate. They are
+  edited in Geometry › Braces and drawn in the 3D view.
 - **Columns and materials.** Cruciform columns (W-shape and cross shape split in
   two tees); I-shapes built up from plates with an editor and their properties;
   editor of steels and anchor rod grades with a bilinear, elastic-perfectly
