@@ -222,3 +222,48 @@ def test_combination_factor_on_brace_force():
     from openfemconex.brace import brace_axial
 
     assert brace_axial(extras.braces[0], combo) == pytest.approx(800e3)
+
+
+def test_gusset_beyond_the_plate_edge_is_flagged():
+    from openfemconex.brace import plate_edges
+
+    b = hss_brace()
+    ec = COLUMN.d / 2
+    edges = plate_edges(600.0, 560.0)
+    res = {r.id: r for r in check_brace(b, 100e3, COLUMN, plate_edge=edges["+x"])}
+    on = res["brace.+x.on_plate"]
+    assert on.demand == pytest.approx(ec + welded_edges(gusset_polygon(b, ec))[0])
+    assert on.capacity == pytest.approx(300.0 - b.gusset.weld_plate)
+    assert on.status.value == "ng"
+    assert plate_edges(600.0, 560.0, ex=50.0)["-x"] == pytest.approx(350.0)
+
+
+def test_anchor_under_the_gusset_is_flagged():
+    from openfemconex.brace import anchor_clearance
+
+    b = hss_brace()
+    ec = COLUMN.d / 2
+    # one rod on the gusset plane, another clear of its length
+    r = anchor_clearance(b, ec, [(ec + 100.0, 0.0), (-400.0, 0.0)], 80.0)
+    assert r.capacity == pytest.approx(0.0) and r.status.value == "ng"
+    r = anchor_clearance(b, ec, [(ec + 100.0, 150.0)], 80.0)
+    assert r.demand == pytest.approx(40.0 + 19.0 / 2 + b.gusset.weld_plate)
+    assert r.status.value == "ok"
+    assert anchor_clearance(b, ec, [(-400.0, 0.0)], 80.0) is None
+
+
+def test_gusset_geometry_for_the_3d_view():
+    from openfemconex.brace import gusset_plate
+
+    b = hss_brace(face="-x")
+    g = gusset_plate(b, COLUMN)
+    assert g.ec == pytest.approx(COLUMN.d / 2)
+    assert g.outline == tuple(gusset_polygon(b, g.ec))
+    # u runs away from the column: towards -x on face -x, from the plate top
+    x, y, z = g.to_global(10.0, 20.0, tp=50.0)
+    assert (x, y, z) == pytest.approx((-(g.ec + 10.0), 0.0, 70.0))
+    assert g.to_global(0.0, 0.0, 50.0, across=5.0)[1] == pytest.approx(5.0)
+    assert g.direction == pytest.approx((math.sin(b.theta), math.cos(b.theta)))
+    project, extras = load_extended(EXAMPLE)
+    model = Study(project, extras=extras).model()
+    assert [g.face for g in model.gussets] == ["+x", "-x"]

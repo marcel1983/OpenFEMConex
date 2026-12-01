@@ -190,7 +190,16 @@ def model_from_base_plate(bp: BasePlate, *, mu: float | None = None,
         anchor=anchor, concrete=concrete,
         # the same friction coefficient as the friction check of the project
         contact=ContactSettings(mu=mu if mu is not None else bp.friction_mu),
+        gussets=_gussets(extras.braces, col),
         title=title)
+
+
+def _gussets(braces, column) -> tuple:
+    if not braces:
+        return ()
+    from openfemconex.brace import gusset_plate
+
+    return tuple(gusset_plate(b, column) for b in braces)
 
 
 def loads_from_forces(forces: Forces, name: str) -> Loads:

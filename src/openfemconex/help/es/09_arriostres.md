@@ -7,13 +7,16 @@ fuerza de cada arriostre se suma a las fuerzas de la columna en la placa base, y
 la cartela, sus soldaduras, la unión del arriostre y el alma de la columna se
 revisan aparte.
 
-Las verificaciones están en el módulo `openfemconex.brace`. Esta primera versión
-es analítica y se define en el archivo del proyecto (sección **Formato del
-proyecto**). El panel de datos, la vista 3D, el modelo CalculiX con la cartela y el
-diseño sísmico (pórticos SCBF y OCBF de AISC 341-22) vienen en las fases
-siguientes. Mientras tanto, el modelo CalculiX de la placa base recibe la fuerza de
-los arriostres junto con las de la columna, en la cabeza de la columna, sin la
-cartela.
+Los arriostres se definen en **Geometría › Arriostres** (un botón por cara; F1 en
+cualquier campo abre su sección de esta ayuda) o en el archivo del proyecto (sección
+**Formato del proyecto**). La vista 3D y las figuras del reporte dibujan cada
+cartela y el extremo de su arriostre. Las verificaciones (módulo
+`openfemconex.brace`) son analíticas y salen en la tabla de verificaciones y en el
+reporte, en su propio apartado, y deciden si la conexión cumple igual que las del
+modelo FEM. El modelo CalculiX con la cartela y el diseño sísmico (pórticos SCBF y
+OCBF de AISC 341-22) vienen en las fases siguientes. Mientras tanto, el modelo
+CalculiX de la placa base recibe la fuerza de los arriostres junto con las de la
+columna, en la cabeza de la columna, sin la cartela.
 
 Normas: AISC 360-22 y AISC Manual 16.ª ed. (Parte 9 para la sección de Whitmore y
 los elementos de conexión, Parte 13 para el método de fuerzas uniformes). Los
@@ -101,6 +104,11 @@ fuerza del arriostre en cada caso de carga se combina con los mismos factores qu
 las fuerzas de la columna.
 
 ## Datos
+
+En **Geometría › Arriostres**, los botones +x, −x, +y y −y eligen la cara (un punto
+marca las caras con arriostre) y la casilla **Arriostre en la cara** lo agrega o lo
+quita. Al quitarlo, sus datos se conservan mientras el proyecto siga abierto. Los
+campos de pernos aparecen solo con ángulos, y los de la ranura solo con HSS.
 
 ### Arriostre
 
@@ -214,12 +222,19 @@ la columna. La flexión local del ala no aplica porque la carga va sobre el alma
   adoptado por el programa).
 - **Pernos**: separación mínima y máxima, distancia mínima al extremo del ángulo y a
   los bordes de la cartela (J3.3, J3.4, J3.5).
+- **Cartela dentro de la placa base**: el extremo del borde soldado, e_c + L_p desde
+  el eje de la columna, no pasa del borde de la placa menos el tamaño del filete.
+- **Holgura a las arandelas de los anclajes**: para los anclajes cuya arandela cae a
+  lo largo de la cartela, la distancia del eje del anclaje al plano de la cartela es
+  al menos la mitad de la arandela más la mitad del espesor de la cartela más el
+  filete. Si no, la arandela choca con la cartela o con su soldadura.
 
 ## Formato del proyecto
 
 Los arriostres van en la lista `braces` del bloque `openfemconex` del archivo
 `.ocnx`. Los valores llevan unidades. El ejemplo `examples/placa_base_arriostres.ocnx`
-tiene un HSS en +x y un ángulo doble en −x.
+tiene un HSS en +x y un ángulo doble en −x, sobre una placa alargada en x para que
+quepan las cartelas, con los anclajes fuera del plano de las cartelas.
 
 ```json
 "openfemconex": {
@@ -227,7 +242,7 @@ tiene un HSS en +x y un ángulo doble en −x.
     {"name": "A1", "face": "+x", "angle": 45, "kind": "hss",
      "section": "HSS6X6X3/8", "tip": "420 mm", "eb": "0 mm",
      "weld": "8 mm", "weld_length": "250 mm", "slot_gap": "3 mm",
-     "gusset": {"thickness": "19 mm", "length": "400 mm", "height": "350 mm",
+     "gusset": {"thickness": "19 mm", "length": "320 mm", "height": "350 mm",
                 "edge": "25 mm", "side": "25 mm", "clip": "20 mm",
                 "to_column": true, "weld_plate": "10 mm", "weld_column": "10 mm",
                 "k": 0.65},
@@ -237,7 +252,7 @@ tiene un HSS en +x y un ángulo doble en −x.
      "bolts": {"diameter": "7/8 in", "grade": "ASTM F3125 Gr. A325",
                "threads": "N", "rows": 4, "lines": 1, "pitch": "3 in",
                "end": "1.5 in"},
-     "gusset": {"thickness": "16 mm", "length": "400 mm", "height": "350 mm",
+     "gusset": {"thickness": "16 mm", "length": "320 mm", "height": "350 mm",
                 "edge": "40 mm", "side": "40 mm"},
      "forces": {"D": "-20 kN", "E": "-300 kN"}}
   ]

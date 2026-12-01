@@ -6,12 +6,15 @@ of a concentrically braced frame. The force of each brace is added to the column
 forces at the base plate, and the gusset, its welds, the brace joint and the column
 web are checked separately.
 
-The checks are in the module `openfemconex.brace`. This first version is analytic
-and is defined in the project file (section **Project format**). The data panel, the
-3D view, the CalculiX model with the gusset and the seismic design (SCBF and OCBF
-frames of AISC 341-22) come in the next phases. Meanwhile, the CalculiX model of the
-base plate receives the brace forces together with the column forces, at the column
-head, without the gusset.
+The braces are defined in **Geometry › Braces** (one button per face; F1 in any
+field opens its section of this help) or in the project file (section **Project
+format**). The 3D view and the report figures draw each gusset and the end of its
+brace. The checks (module `openfemconex.brace`) are analytic; they appear in the
+checks table and in their own part of the report, and they decide whether the
+connection passes just like the FEM checks. The CalculiX model with the gusset and the
+seismic design (SCBF and OCBF frames of AISC 341-22) come in the next phases.
+Meanwhile, the CalculiX model of the base plate receives the brace forces together
+with the column forces, at the column head, without the gusset.
 
 Codes: AISC 360-22 and AISC Manual 16th ed. (Part 9 for the Whitmore section and the
 connecting elements, Part 13 for the uniform force method). The figures of this topic
@@ -94,6 +97,11 @@ same frame, one in tension and the other in compression, add their shears. The b
 force of each load case is combined with the same factors as the column forces.
 
 ## Data
+
+In **Geometry › Braces**, the buttons +x, −x, +y and −y pick the face (a dot marks the
+faces with a brace) and the box **Brace on face** adds or removes it. A removed brace
+keeps its data while the project stays open. The bolt fields show only with angles,
+and the slot fields only with HSS.
 
 ### Brace
 
@@ -206,12 +214,19 @@ bending does not apply because the load is over the web.
   adopted by the program).
 - **Bolts**: minimum and maximum spacing, minimum distance to the end of the angle and
   to the gusset edges (J3.3, J3.4, J3.5).
+- **Gusset on the base plate**: the end of the welded edge, e_c + L_p from the column
+  axis, does not pass the plate edge minus the fillet size.
+- **Clearance to the anchor plate washers**: for the anchors whose washer falls along
+  the gusset, the distance from the anchor axis to the gusset plane is at least half
+  the washer plus half the gusset thickness plus the fillet. Otherwise the washer hits
+  the gusset or its weld.
 
 ## Project format
 
 The braces go in the `braces` list of the `openfemconex` block of the `.ocnx` file.
 Values carry units. The example `examples/placa_base_arriostres.ocnx` has an HSS on +x
-and a double angle on −x.
+and a double angle on −x, on a plate lengthened along x so that the gussets fit, with
+the anchors off the gusset planes.
 
 ```json
 "openfemconex": {
@@ -219,7 +234,7 @@ and a double angle on −x.
     {"name": "A1", "face": "+x", "angle": 45, "kind": "hss",
      "section": "HSS6X6X3/8", "tip": "420 mm", "eb": "0 mm",
      "weld": "8 mm", "weld_length": "250 mm", "slot_gap": "3 mm",
-     "gusset": {"thickness": "19 mm", "length": "400 mm", "height": "350 mm",
+     "gusset": {"thickness": "19 mm", "length": "320 mm", "height": "350 mm",
                 "edge": "25 mm", "side": "25 mm", "clip": "20 mm",
                 "to_column": true, "weld_plate": "10 mm", "weld_column": "10 mm",
                 "k": 0.65},
@@ -229,7 +244,7 @@ and a double angle on −x.
      "bolts": {"diameter": "7/8 in", "grade": "ASTM F3125 Gr. A325",
                "threads": "N", "rows": 4, "lines": 1, "pitch": "3 in",
                "end": "1.5 in"},
-     "gusset": {"thickness": "16 mm", "length": "400 mm", "height": "350 mm",
+     "gusset": {"thickness": "16 mm", "length": "320 mm", "height": "350 mm",
                 "edge": "40 mm", "side": "40 mm"},
      "forces": {"D": "-20 kN", "E": "-300 kN"}}
   ]

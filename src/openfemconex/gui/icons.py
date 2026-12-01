@@ -133,6 +133,18 @@ def _lug(p: QPainter) -> None:
     p.drawRect(QRectF(27, 26, 10, 24))
 
 
+def _brace(p: QPainter) -> None:
+    """Base plate, column, gusset and a diagonal brace."""
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(STEEL)
+    p.drawRect(QRectF(6, 50, 52, 7))
+    p.drawRect(QRectF(12, 6, 8, 44))
+    p.setBrush(ACCENT)
+    p.drawPolygon(_poly((20, 50), (42, 50), (20, 26)))
+    p.setPen(_pen(STEEL, 7))
+    p.drawLine(QPointF(28, 42), QPointF(56, 12))
+
+
 def _load(p: QPainter) -> None:
     p.setPen(_pen(RED, 6))
     p.drawLine(QPointF(32, 8), QPointF(32, 44))
@@ -280,7 +292,7 @@ def _info(p: QPainter) -> None:
 
 _PAINTERS: dict[str, Callable[[QPainter], None]] = {
     "column": _column, "plate": _plate, "anchor": _anchor, "concrete": _concrete,
-    "weld": _weld, "stiffener": _stiffener, "lug": _lug, "rebar": _rebar,
+    "weld": _weld, "stiffener": _stiffener, "lug": _lug, "brace": _brace, "rebar": _rebar,
     "load": _load, "combo": _combo, "mesh": _mesh, "play": _play,
     "stop": _stop, "results": _results, "check": _check, "table": _table, "report": _report,
     "help": _help, "info": _info, "new": _new, "open": _open, "save": _save,

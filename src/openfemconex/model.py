@@ -200,6 +200,46 @@ class Stiffener:
 
 
 @dataclass(frozen=True)
+class GussetPlate:
+    """Gusset of a brace at the base plate, for drawing (and later for the FEM model).
+
+    The outline is in the gusset plane, in (u, w): u along the plate away from the
+    column, from the column-side edge of the gusset at ``ec`` from the column axis, and
+    w up from the top face of the base plate. On faces ±x the plane is y = 0 through the
+    column axis; on ±y it is x = 0.
+    """
+
+    face: str
+    outline: tuple[tuple[float, float], ...]
+    thickness: float
+    ec: float
+    wp: tuple[float, float]
+    """Work point in (u, w)."""
+    direction: tuple[float, float]
+    """Unit vector of the brace axis in (u, w), away from the work point."""
+    start: float
+    """Distance from the work point to the end of the brace."""
+    length: float
+    """Length of brace drawn from its end."""
+    kind: str
+    """``hss``, ``pipe``, ``angle`` or ``double_angle``."""
+    depth: float
+    """HSS: outside size in the gusset plane (diameter if round); angles: long leg."""
+    width: float
+    """HSS: size across the gusset plane; angles: short leg."""
+    wall: float
+
+    def to_global(self, u: float, w: float, tp: float, axis: tuple[float, float] = (0.0, 0.0),
+                  across: float = 0.0) -> tuple[float, float, float]:
+        """Point of the gusset plane (plus ``across`` normal to it) in model axes."""
+        sign = 1.0 if self.face[0] == "+" else -1.0
+        r = sign * (self.ec + u)
+        if self.face[1] == "x":
+            return axis[0] + r, axis[1] + across, tp + w
+        return axis[0] + across, axis[1] + r, tp + w
+
+
+@dataclass(frozen=True)
 class ShearLug:
     """Shear lug under the plate, centred on the column: it takes the shear in bearing."""
 
@@ -406,6 +446,8 @@ class BasePlateModel:
     opposite beam). Its anchors and concrete are those of this model."""
     flange: ColumnFlange | None = None
     """The block is a steel column flange (moment end plate): see ColumnFlange."""
+    gussets: tuple[GussetPlate, ...] = ()
+    """Brace gussets on the plate (:mod:`openfemconex.brace`); drawn only for now."""
 
     @property
     def two_faces(self) -> bool:

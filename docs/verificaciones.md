@@ -390,11 +390,16 @@ y que el giro disponible supera al requerido.
 
 ## Arriostres en la placa base
 
-Módulo `openfemconex.brace` (fase 1, analítica): hasta cuatro arriostres, uno por
+Módulo `openfemconex.brace` (analítico): hasta cuatro arriostres, uno por
 cara de la columna, llegan a la base por cartelas soldadas a la placa base y, en las
 caras ±x de una columna I, al ala. Solo AISC 360-22 y Manual 16.ª ed. La ayuda
 integrada (tema *Arriostres en la placa base*) explica la geometría, el reparto de
-fuerzas y cada estado límite con esquemas (`tools/render_brace_help.py`).
+fuerzas y cada estado límite con esquemas (`tools/render_brace_help.py`). Se editan en
+Geometría › Arriostres (`gui/brace_panel.py`, F1 por campo al tema 09); la vista 3D y
+las figuras del reporte dibujan la cartela y el extremo del arriostre a partir de
+`BasePlateModel.gussets` (`brace.gusset_plate`, `scenes._braces`). Sus verificaciones
+van en `ComboReport.braces` y, con las del FEM, forman `ComboReport.decisive`, que
+decide el estado de la conexión en la interfaz, el reporte y la línea de comandos.
 
 | Componente | Verificación |
 |---|---|
@@ -404,13 +409,16 @@ fuerzas y cada estado límite con esquemas (`tools/render_brace_help.py`).
 | Cartela | Whitmore a fluencia y rotura (J4.1), pandeo con K·(L1+L2+L3)/3 (J4.4), bloque de corte (J4.3), bordes soldados con la Ec. 9-1 del Manual |
 | Soldaduras de la cartela | Pico o 1.25 × promedio (Manual Parte 13) con k_ds (J2.4); tamaño y largo mínimos (J2.2b) |
 | Columna | Fluencia y aplastamiento local del alma bajo H_c, al extremo del miembro (J10.2, J10.3) |
-| Detalles (propio) | Unión dentro de la cartela, holgura de 10 mm del arriostre a la placa y a la columna, separación y bordes de pernos (J3.3 a J3.5) |
+| Detalles (propio) | Unión dentro de la cartela, holgura de 10 mm del arriostre a la placa y a la columna, separación y bordes de pernos (J3.3 a J3.5), borde soldado dentro de la placa base (e_c + L_p ≤ borde − filete) y holgura de las arandelas de los anclajes al plano de la cartela (d_arandela/2 + t_g/2 + filete) |
 
 Las pruebas (`tests/test_brace.py`) comprueban el equilibrio del método de fuerzas
 uniformes (fuerzas y momentos respecto del punto de trabajo), que la geometría ideal
 no deja pares, el caso de cartela solo a la placa, el ancho de Whitmore, los
 factores U del caso 5 contra sus fórmulas, la suma de fuerzas en la placa base del
-ejemplo `examples/placa_base_arriostres.ocnx` y los factores de combinación.
+ejemplo `examples/placa_base_arriostres.ocnx`, los factores de combinación, la
+cartela fuera de la placa, el anclaje bajo la cartela y la geometría 3D de la cartela.
+`tests/test_brace_gui.py` prueba la página de la interfaz (carga del ejemplo por cara,
+agregar y quitar un arriostre, cambio de tipo y F1).
 
 ## Disposición de pernos y anclajes
 
@@ -428,6 +436,6 @@ placa base: al final de `checks.check_fem`. Pruebas en `tests/test_detailing.py`
 
 - Rotura del metal base en la soldadura (J4) y soldadura de penetración.
 - Diseño sísmico y verificación ASD del concreto.
-- Arriostres: interfaz, vista 3D, modelo CalculiX con la cartela y diseño sísmico (SCBF y
-  OCBF, AISC 341-22).
+- Arriostres: modelo CalculiX con la cartela y diseño sísmico (SCBF y OCBF, AISC
+  341-22).
 - Rigidizadores en HSS rectangular.

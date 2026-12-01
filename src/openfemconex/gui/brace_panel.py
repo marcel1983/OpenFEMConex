@@ -1,0 +1,467 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 The OpenFEMConex contributors
+"""Page of the braces at the base plate (Geometría › Arriostres).
+
+One brace per face of the column (+x, −x, +y, −y). The page edits the ``braces`` list
+of the OpenFEMConex additions (:func:`openfemconex.extras.parse_braces`): a switch per
+face, the brace, its gusset, the bolts of an angle brace and the axial force of the
+brace in each load case. Every field opens its section of help topic 09 with F1.
+"""
+
+from __future__ import annotations
+
+import copy
+from dataclasses import dataclass
+from typing import Any
+
+from openconex.core.materials import BOLTS
+from openconex.core.shapes import aisc_shapes
+from openconex.units import Kind
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import (
+    QButtonGroup,
+    QCheckBox,
+    QComboBox,
+    QCompleter,
+    QFormLayout,
+    QGroupBox,
+    QHBoxLayout,
+    QHeaderView,
+    QLabel,
+    QLineEdit,
+    QPushButton,
+    QSpinBox,
+    QTableWidget,
+    QTableWidgetItem,
+    QVBoxLayout,
+    QWidget,
+)
+
+from openfemconex.gui.state import ProjectState
+from openfemconex.i18n import tr
+from openfemconex.units import convert_text, with_unit
+
+__all__ = ["BRACE_FIELDS", "BraceEditor", "HELP_TOPIC", "default_brace"]
+
+HELP_TOPIC = "09"
+H_BRACE, H_GUSSET, H_BOLTS, H_LOADS = ("Arriostre", "Cartela", "Pernos del arriostre",
+                                       "Cargas del arriostre")
+FACES = ("+x", "-x", "+y", "-y")
+KINDS = (("hss", "Tubo HSS o PIPE ranurado y soldado"), ("angle", "Ángulo simple apernado"),
+         ("double_angle", "Ángulo doble apernado"))
+
+
+@dataclass(frozen=True)
+class BraceField:
+    path: tuple[str, ...]
+    """Key of the value in the brace entry, e.g. ``("gusset", "thickness")``."""
+    label: str
+    default: Any
+    kind: str = "length"
+    """length, thickness, number, int, bool, choice, steel, section, text."""
+    options: tuple[Any, ...] = ()
+    tip: str = ""
+    only: str = ""
+    """``hss`` or ``bolted``: field shown for that kind of brace only."""
+
+    @property
+    def key(self) -> str:
+        return "/".join(self.path)
+
+
+def _f(path: str, *args: Any, **kw: Any) -> BraceField:
+    return BraceField(tuple(path.split("/")), *args, **kw)
+
+
+BRACE_FIELDS: dict[str, list[BraceField]] = {
+    H_BRACE: [
+        _f("name", "Nombre", "", "text"),
+        _f("angle", "Ángulo con la horizontal (°)", 45.0, "number",
+           tip="Entre 15° y 75°"),
+        _f("kind", "Tipo", "hss", "choice", tuple(k for k, _ in KINDS)),
+        _f("section", "Perfil", "HSS6X6X3/8", "section",
+           tip="HSS o PIPE del catálogo AISC; para ángulos, el perfil de UN ángulo"),
+        _f("grade", "Acero", "", "steel",
+           tip="Vacío: A500 Gr. C para HSS y A36 para ángulos"),
+        _f("tip", "Punta (desde el punto de trabajo)", "400 mm",
+           tip="Distancia del punto de trabajo al extremo del arriostre, a lo largo de su eje"),
+        _f("eb", "e_b del punto de trabajo", "0 mm",
+           tip="Profundidad del punto de trabajo bajo la cara superior de la placa base"),
+        _f("weld", "Filete del HSS a la cartela", "8 mm", "thickness", only="hss"),
+        _f("weld_length", "Largo de cada filete (l)", "250 mm", only="hss"),
+        _f("slot_gap", "Holgura de la ranura", "3 mm", only="hss",
+           tip="Ancho de la ranura menos el espesor de la cartela"),
+    ],
+    H_GUSSET: [
+        _f("gusset/thickness", "Espesor", "16 mm", "thickness"),
+        _f("gusset/grade", "Acero", "ASTM A572 Gr. 50", "steel"),
+        _f("gusset/length", "Largo sobre la placa base", "300 mm"),
+        _f("gusset/height", "Alto junto a la columna", "300 mm"),
+        _f("gusset/edge", "Borde más allá de la unión", "40 mm"),
+        _f("gusset/side", "Borde a cada lado de la unión", "40 mm"),
+        _f("gusset/clip", "Recorte de esquina", "20 mm"),
+        _f("gusset/to_column", "Soldada a la columna", True, "bool",
+           tip="Solo en las caras ±x de una columna I; en otro caso va a la placa sola"),
+        _f("gusset/gap", "Separación a la columna", "0 mm",
+           tip="Si no está soldada a la columna"),
+        _f("gusset/weld_plate", "Filete a la placa base", "8 mm", "thickness"),
+        _f("gusset/weld_column", "Filete a la columna", "8 mm", "thickness"),
+        _f("gusset/k", "K de la franja de Whitmore", 0.65, "number"),
+    ],
+    H_BOLTS: [
+        _f("bolts/diameter", "Diámetro", "3/4 in", only="bolted"),
+        _f("bolts/grade", "Grado", "ASTM F3125 Gr. A325", "choice",
+           tuple(b for b in BOLTS if "F1554" not in b), only="bolted"),
+        _f("bolts/threads", "Hilos", "N", "choice", ("N", "X"), only="bolted",
+           tip="N: hilos incluidos en el plano de corte; X: excluidos"),
+        _f("bolts/rows", "Pernos por línea", 3, "int", (2, 12), only="bolted"),
+        _f("bolts/lines", "Líneas de gramil", 1, "int", (1, 2), only="bolted"),
+        _f("bolts/pitch", "Paso", "3 in", only="bolted"),
+        _f("bolts/gage", "Distancia entre líneas", "0 mm", only="bolted"),
+        _f("bolts/gage_heel", "Gramil desde el talón", "0 mm", only="bolted",
+           tip="0: la mitad del ala"),
+        _f("bolts/end", "Distancia al extremo del ángulo", "1.5 in", only="bolted",
+           tip="Del perno más cercano al punto de trabajo al extremo del ángulo"),
+    ],
+}
+
+_KIND_OF = {"length": Kind.LENGTH, "thickness": Kind.THICKNESS}
+
+
+def default_brace(face: str) -> dict[str, Any]:
+    """A new brace on ``face`` with the default values of the fields."""
+    out: dict[str, Any] = {"face": face}
+    for fields in BRACE_FIELDS.values():
+        for f in fields:
+            if f.only == "bolted" or f.default in ("", None):
+                continue
+            _put(out, f.path, f.default)
+    if face in ("+y", "-y"):
+        out["gusset"]["to_column"] = False
+        out["gusset"]["gap"] = "10 mm"
+    return out
+
+
+def _get(data: dict[str, Any], path: tuple[str, ...], default: Any = None) -> Any:
+    for key in path[:-1]:
+        data = data.get(key) or {}
+    return data.get(path[-1], default)
+
+
+def _put(data: dict[str, Any], path: tuple[str, ...], value: Any) -> None:
+    for key in path[:-1]:
+        data = data.setdefault(key, {})
+    if value in ("", None):
+        data.pop(path[-1], None)
+    else:
+        data[path[-1]] = value
+
+
+def _sections() -> list[str]:
+    db = aisc_shapes()
+    return db.labels("HSS") + db.labels("PIPE") + db.labels("L")
+
+
+class BraceEditor(QWidget):
+    """Braces at the base plate: one switch per face and the data of the chosen one."""
+
+    def __init__(self, state: ProjectState) -> None:
+        super().__init__()
+        self.state = state
+        self._loading = False
+        self.face = FACES[0]
+        self.items: dict[str, dict[str, Any]] = {}
+        """Every brace edited in this session by face, also those switched off, so
+        that switching a face off and on again keeps its data."""
+        self.widgets: dict[str, QWidget] = {}
+        self.rows: dict[str, tuple[QLabel, QWidget]] = {}
+        layout = QVBoxLayout(self)
+        intro = QLabel(tr(
+            "Arriostres diagonales que llegan a la placa base mediante una cartela, uno por "
+            "cara de la columna. Su fuerza se suma a la de la columna en cada combinación y "
+            "la cartela, sus soldaduras y la unión del arriostre se verifican por separado "
+            "(AISC 360-22, Manual 16.ª ed. Parte 13)."))
+        intro.setWordWrap(True)
+        layout.addWidget(intro)
+
+        faces = QHBoxLayout()
+        self.face_group = QButtonGroup(self)
+        self.face_group.setExclusive(True)
+        self.face_buttons: dict[str, QPushButton] = {}
+        for face in FACES:
+            b = QPushButton(face)
+            b.setCheckable(True)
+            b.clicked.connect(lambda _=False, f=face: self.select(f))
+            self.face_group.addButton(b)
+            self.face_buttons[face] = b
+            faces.addWidget(b)
+        faces.addStretch(1)
+        layout.addLayout(faces)
+        self.enabled = QCheckBox()
+        bold = self.enabled.font()
+        bold.setBold(True)
+        self.enabled.setFont(bold)
+        self.enabled.toggled.connect(self._toggled)
+        self._help(self.enabled, H_BRACE)
+        layout.addWidget(self.enabled)
+
+        self.groups: dict[str, QGroupBox] = {}
+        for heading, fields in BRACE_FIELDS.items():
+            box = QGroupBox(tr(heading))
+            form = QFormLayout(box)
+            for f in fields:
+                w = self._widget(f)
+                w.setToolTip(tr(f.tip))
+                self._help(w, heading)
+                label = QLabel(tr(f.label))
+                form.addRow(label, w)
+                self.widgets[f.key] = w
+                self.rows[f.key] = (label, w)
+            self._help(box, heading)
+            self.groups[heading] = box
+            layout.addWidget(box)
+
+        box = QGroupBox(tr(H_LOADS))
+        inner = QVBoxLayout(box)
+        note = QLabel(tr("Fuerza axial del arriostre en cada caso de carga (tracción +). Se "
+                         "combina con los mismos factores que las fuerzas de la columna."))
+        note.setWordWrap(True)
+        inner.addWidget(note)
+        self.forces = QTableWidget(0, 2)
+        self.forces.setHorizontalHeaderLabels([tr("Caso"), tr("Fuerza axial")])
+        self.forces.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+        self.forces.verticalHeader().hide()
+        self.forces.itemChanged.connect(self._commit)
+        inner.addWidget(self.forces)
+        self._help(box, H_LOADS)
+        self._help(self.forces, H_LOADS)
+        self.groups[H_LOADS] = box
+        layout.addWidget(box)
+        layout.addStretch(1)
+
+        state.loaded.connect(self.refresh)
+        state.changed.connect(self._sync_external)
+        self.refresh()
+
+    # ------------------------------------------------------------------ widgets
+    @staticmethod
+    def _help(w: QWidget, section: str) -> None:
+        w.setProperty("help_topic", HELP_TOPIC)
+        w.setProperty("help_section", section)
+
+    def _widget(self, f: BraceField) -> QWidget:
+        if f.kind == "choice":
+            w = QComboBox()
+            names = dict(KINDS)
+            for option in f.options:
+                w.addItem(tr(names.get(option, option)), option)
+            w.activated.connect(self._commit)
+            return w
+        if f.kind == "steel":
+            w = QComboBox()
+            if f.default == "":
+                w.addItem(tr("(por defecto)"), "")
+            for name in self.state.steel_names():
+                w.addItem(name, name)
+            w.activated.connect(self._commit)
+            return w
+        if f.kind == "section":
+            w = QComboBox()
+            w.setEditable(True)
+            w.addItems(_sections())
+            w.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
+            w.completer().setCompletionMode(QCompleter.CompletionMode.PopupCompletion)
+            w.completer().setFilterMode(Qt.MatchFlag.MatchContains)
+            w.activated.connect(self._commit)
+            w.lineEdit().editingFinished.connect(self._commit)
+            return w
+        if f.kind == "int":
+            w = QSpinBox()
+            w.setRange(*(f.options or (1, 99)))
+            w.valueChanged.connect(self._commit)
+            return w
+        if f.kind == "bool":
+            w = QCheckBox()
+            w.toggled.connect(self._commit)
+            return w
+        w = QLineEdit()
+        w.editingFinished.connect(self._commit)
+        return w
+
+    def _value(self, f: BraceField) -> Any:
+        w = self.widgets[f.key]
+        if isinstance(w, QComboBox):
+            return w.currentText().strip() if f.kind == "section" else w.currentData()
+        if isinstance(w, QSpinBox):
+            return w.value()
+        if isinstance(w, QCheckBox):
+            return w.isChecked()
+        text = w.text().strip()
+        if not text:
+            return None
+        if f.kind == "number":
+            try:
+                return float(text.replace(",", "."))
+            except ValueError:
+                return text
+        if f.kind == "text":
+            return text
+        return with_unit(text, _KIND_OF[f.kind], self.state.units)
+
+    def _show(self, f: BraceField, value: Any) -> None:
+        w = self.widgets[f.key]
+        if f.default not in ("", None) and value in ("", None):
+            value = f.default
+        if isinstance(w, QComboBox):
+            if f.kind == "section":
+                w.setEditText(str(value or ""))
+            else:
+                w.setCurrentIndex(max(0, w.findData(value if value is not None else "")))
+        elif isinstance(w, QSpinBox):
+            w.setValue(int(value))
+        elif isinstance(w, QCheckBox):
+            w.setChecked(bool(value))
+        elif f.kind in ("length", "thickness"):
+            w.setText(convert_text(str(value), self.state.units) if value else "")
+        else:
+            w.setText("" if value is None else str(value))
+
+    # ------------------------------------------------------------------ state
+    def _stored(self) -> list[dict[str, Any]]:
+        return list(self.state.ext("braces") or [])
+
+    def refresh(self) -> None:
+        """Data of the project just opened."""
+        self.items = {b.get("face", "+x"): copy.deepcopy(b) for b in self._stored()}
+        if self.items and self.face not in self.items:
+            self.face = next(f for f in FACES if f in self.items)
+        self._load_face()
+
+    def _sync_external(self) -> None:
+        # the units or the load cases may have changed: the table of forces follows them
+        if not self._loading:
+            stored = {b.get("face"): b for b in self._stored()}
+            for face, item in stored.items():
+                self.items[face] = copy.deepcopy(item)
+            self._fill_forces(self.items.get(self.face, {}))
+
+    def select(self, face: str) -> None:
+        self.face = face
+        self._load_face()
+
+    def _load_face(self) -> None:
+        self._loading = True
+        try:
+            for face, b in self.face_buttons.items():
+                b.setChecked(face == self.face)
+                on = face in {x.get("face") for x in self._stored()}
+                b.setText(f"{face} ●" if on else face)
+            active = self.face in {x.get("face") for x in self._stored()}
+            self.enabled.setText(tr("Arriostre en la cara {face}", face=self.face))
+            self.enabled.setChecked(active)
+            item = self.items.get(self.face) or default_brace(self.face)
+            for fields in BRACE_FIELDS.values():
+                for f in fields:
+                    self._show(f, _get(item, f.path))
+            self._fill_forces(item)
+        finally:
+            self._loading = False
+        self._enable()
+
+    def _fill_forces(self, item: dict[str, Any]) -> None:
+        loading, self._loading = self._loading, True
+        try:
+            forces = item.get("forces") or {}
+            names = [str(c.get("name", "")) for c in self.state.data.get("cases", [])]
+            names += [n for n in forces if n not in names]
+            self.forces.setRowCount(len(names))
+            for r, name in enumerate(names):
+                cell = QTableWidgetItem(name)
+                cell.setFlags(cell.flags() & ~Qt.ItemFlag.ItemIsEditable)
+                self.forces.setItem(r, 0, cell)
+                value = forces.get(name, "")
+                self.forces.setItem(r, 1, QTableWidgetItem(
+                    convert_text(str(value), self.state.units) if value != "" else ""))
+        finally:
+            self._loading = loading
+
+    def _enable(self) -> None:
+        on = self.enabled.isChecked()
+        kind = self.widgets["kind"].currentData()
+        bolted = kind != "hss"
+        for fields in BRACE_FIELDS.values():
+            for f in fields:
+                label, w = self.rows[f.key]
+                shown = not f.only or (f.only == "hss") != bolted
+                label.setVisible(shown)
+                w.setVisible(shown)
+                w.setEnabled(on)
+        self.groups[H_BOLTS].setVisible(bolted)
+        self.forces.setEnabled(on)
+        to_column = self.widgets["gusset/to_column"].isChecked()
+        self.widgets["gusset/gap"].setEnabled(on and not to_column)
+        self.widgets["gusset/weld_column"].setEnabled(on and to_column)
+
+    def _toggled(self, on: bool) -> None:
+        if not self._loading:
+            if on and self.face not in self.items:
+                self.items[self.face] = default_brace(self.face)
+                self._loading = True
+                try:
+                    for fields in BRACE_FIELDS.values():
+                        for f in fields:
+                            self._show(f, _get(self.items[self.face], f.path))
+                finally:
+                    self._loading = False
+            self._commit()
+        self._enable()
+
+    def current(self) -> dict[str, Any]:
+        """The brace of the selected face as shown in the page."""
+        item = copy.deepcopy(self.items.get(self.face) or default_brace(self.face))
+        item["face"] = self.face
+        kind = self.widgets["kind"].currentData()
+        for fields in BRACE_FIELDS.values():
+            for f in fields:
+                if f.only == "bolted" and kind == "hss":
+                    item.pop("bolts", None)
+                    continue
+                if f.only == "hss" and kind != "hss":
+                    item.pop(f.path[0], None)
+                    continue
+                _put(item, f.path, self._value(f))
+        forces = {}
+        for r in range(self.forces.rowCount()):
+            name, value = self.forces.item(r, 0), self.forces.item(r, 1)
+            text = value.text().strip() if value else ""
+            if name and text:
+                forces[name.text()] = with_unit(text, Kind.FORCE, self.state.units)
+        if forces:
+            item["forces"] = forces
+        else:
+            item.pop("forces", None)
+        return item
+
+    def _commit(self, *_: object) -> None:
+        self._enable()
+        if self._loading:
+            return
+        section = self.widgets["section"]
+        hss = self.widgets["kind"].currentData() == "hss"
+        if section.currentText().upper().startswith("L") == hss:
+            # the section no longer fits the kind of brace: start from a typical one
+            section.setEditText("HSS6X6X3/8" if hss else "L4X4X1/2")
+        self.items[self.face] = self.current()
+        faces = {b.get("face") for b in self._stored()}
+        if self.enabled.isChecked():
+            faces.add(self.face)
+        else:
+            faces.discard(self.face)
+        braces = [self.items[f] for f in FACES if f in faces and f in self.items]
+        self._loading = True
+        try:
+            self.state.set_ext("braces", braces or None)
+        finally:
+            self._loading = False
+        for face, b in self.face_buttons.items():
+            b.setText(f"{face} ●" if face in faces else face)
