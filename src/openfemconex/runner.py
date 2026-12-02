@@ -90,6 +90,37 @@ def run_ccx(inp: str | Path, *, steps: int = 1, threads: int | None = None,
     ccx = find_ccx(executable)
     env = dict(os.environ)
     env["OMP_NUM_THREADS"] = str(threads or max(1, (os.cpu_count() or 2) // 2))
+    original = _with_solver(inp, os.environ.get("OPENFEMCONEX_SOLVER", ""))
+    try:
+        return _run(inp, ccx, env, steps, timeout, cancel)
+    finally:
+        if original is not None:
+            inp.write_text(original)
+
+
+def _with_solver(inp: Path, solver: str) -> str | None:
+    """Ask for ``solver`` (SPOOLES, PASTIX, PARDISO...) in every *STATIC step of ``inp``;
+    returns the original text to put back (the reuse of a solution compares it), or None
+    when nothing changed."""
+    solver = solver.strip().upper()
+    if not solver or solver == "DEFAULT":
+        return None
+    text = inp.read_text()
+    lines = text.splitlines(keepends=True)
+    changed = False
+    for i, line in enumerate(lines):
+        head = line.strip().upper()
+        if head.startswith("*STATIC") and "SOLVER=" not in head.replace(" ", ""):
+            lines[i] = line.rstrip("\r\n") + f", SOLVER={solver}\n"
+            changed = True
+    if not changed:
+        return None
+    inp.write_text("".join(lines))
+    return text
+
+
+def _run(inp: Path, ccx: str, env: dict, steps: int, timeout: float | None,
+         cancel: threading.Event | None) -> CcxRun:
     log = inp.with_suffix(".log")
     for ext in (".sta", ".dat", ".frd", ".cvg"):
         inp.with_suffix(ext).unlink(missing_ok=True)

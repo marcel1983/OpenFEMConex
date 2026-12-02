@@ -125,3 +125,27 @@ def test_stopped_run_is_not_reused(tmp_path, monkeypatch):
     monkeypatch.setattr(solve_mod, "run_ccx", fake_ccx)
     with pytest.raises(Ran):
         solve_mod.solve(model, loads, tmp_path, settings=settings, reuse=True)
+
+
+def test_solver_asked_through_the_environment(tmp_path, monkeypatch):
+    from openfemconex import runner
+
+    inp = tmp_path / "a.inp"
+    text = "*NODE\n1,0,0,0\n*STEP\n*STATIC\n1.,1.\n*END STEP\n*STEP\n*STATIC, SOLVER=SPOOLES\n"
+    inp.write_text(text)
+    seen = []
+
+    def fake(path, ccx, env, steps, timeout, cancel):
+        seen.append(path.read_text())
+        return "run"
+
+    monkeypatch.setattr(runner, "find_ccx", lambda executable=None: "ccx")
+    monkeypatch.setattr(runner, "_run", fake)
+    monkeypatch.setenv("OPENFEMCONEX_SOLVER", "pastix")
+    assert runner.run_ccx(inp) == "run"
+    assert "*STATIC, SOLVER=PASTIX\n" in seen[0]
+    assert "*STATIC, SOLVER=SPOOLES\n" in seen[0]  # an explicit one stays
+    assert inp.read_text() == text  # put back for the reuse of the solution
+    monkeypatch.delenv("OPENFEMCONEX_SOLVER")
+    runner.run_ccx(inp)
+    assert seen[1] == text
