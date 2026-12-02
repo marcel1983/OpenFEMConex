@@ -525,9 +525,10 @@ to it as the single plate, and the leg on the support as the end plate.
 The program checks the deformation of the most loaded web bolt and of the most
 loaded bolt to the support (Δ<sub>max</sub> = 0.34 in) and the plastic strain of the
 angles and of the beam. The **tension of the bolts to the support is informative**:
-with a rigid support and the bolts as stiff springs the model overstates the prying
-of the thin legs, and the Manual designs those bolts for shear only; so it does not
-end the moment-rotation curve either.
+with the snug-tight bolts as stiff springs the model gives the top bolt a local
+prying of the thin legs that hardly changes with the real support (see *Real support
+in the model*), and the Manual designs those bolts for shear only; so it does not end
+the moment-rotation curve either.
 
 ### Real support in the model
 
@@ -558,11 +559,21 @@ it:
   cube bears on that same patch. V, N and M come from the reactions of the ends of
   the segment, with their arm.
 
-With the real support the flange or web bends under the connection: the connection
-rotates with less moment and the prying on the top bolts drops. In the end plate of
-the example (W18X50 to a W21X62 girder, 0.40 in. web) the moment at the face drops
-from 87 to 36 kip·in and the tension of the top bolt from 12.4 to 10.3 kips. The
-program also checks the **plastic strain of the support** with the same Analysis
+With the real support the flange or web bends under the connection and the
+connection takes less moment. Results of the examples with the fast mesh (largest
+LRFD combination):
+
+| Connection | Support | M at the face, rigid → real | Most tensioned bolt | Sum of tensions |
+|---|---|---|---|---|
+| Single plate II.A-17A | W14X90 flange (0.71 in.) | 156 → 156 kip·in | — | — |
+| End plate II.A-11A | W21X62 web (0.40 in.) | 87 → 37 kip·in | 12.4 → 10.4 kips | 54 → 36 kips |
+| Double angle II.A-1A | W14X90 flange (0.71 in.) | 796 → 658 kip·in | 20.5 → 21.0 kips | 174 → 173 kips |
+| Double angle II.A-1A | W14X90 web (0.44 in.) | 796 → 341 kip·in | 21.3 → 20.1 kips | 183 → 104 kips |
+
+A thick flange behaves almost as a rigid support; a thin web cuts the moment and the
+total bolt tension a lot. The tension of the top bolt of the double angle hardly
+changes: it comes from the local prying of the thin angle legs, not from the
+support, so it stays informative. The program also checks the **plastic strain of the support** with the same Analysis
 limit as the plate and the beam. The segment does not include the loads of the
 support itself (column axial load, girder bending) nor other connections at the same
 joint.

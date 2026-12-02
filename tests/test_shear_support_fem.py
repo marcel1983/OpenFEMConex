@@ -75,13 +75,17 @@ def test_single_plate_deck_with_the_real_support(tmp_path):
     text = sf.write_inp(tmp_path / "a.inp", m, sf.FemLoads("LRFD", 50 * KIP)).read_text()
     for card in ("*ELEMENT, TYPE=SPRING2, ELSET=WELDX", "*SPRING, ELSET=WELDZ\n3, 3",
                  "*SOLID SECTION, ELSET=SUPPORT, MATERIAL=SUPPORTSTEEL",
-                 "*NODE PRINT, NSET=WLINE"):
+                 "*NODE PRINT, NSET=WLINE", "*NODE PRINT, NSET=FLANGESUP"):
         assert card in text
     # the weld forces: k times the slip of the support node against the plate node
     a, b = int(m.weld_nodes[0]), int(m.partners[0])
     rf = sf.weld_reactions(m, {}, {a: (0.0, 0.0, 0.0), b: (1e-4, 0.0, -2e-4)})
     assert rf[a] == pytest.approx((m.weld_k * 1e-4, 0.0, -m.weld_k * 2e-4))
     assert set(np.asarray(sf.fixed_nodes(m))) == set(m.support_ends.tolist())
+    # the support in front of the end of the bottom flange, for the contact event
+    front = m.nodes[m.flange_support - 1]
+    assert len(front) and np.allclose(front[:, 0], 0.0)
+    assert np.abs(front[:, 2] + st.beam.d).max() < 2 * st.plate.bolt.diameter
 
 
 def test_forces_from_the_ends_of_the_support():

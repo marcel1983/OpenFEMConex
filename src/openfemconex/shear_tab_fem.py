@@ -278,6 +278,9 @@ class FemModel:
     """Nodes of the mesh (plate, beam, support); the extra nodes come after them."""
     weld_k: float = 0.0
     """Stiffness of each weld spring between the plate and the support [N/mm]."""
+    flange_support: np.ndarray | None = None
+    """Real support: face nodes in front of the end of the bottom flange (the flange
+    closes the gap on them, which move too)."""
 
     @property
     def real_support(self) -> bool:
@@ -444,7 +447,30 @@ def build_model(st: ShearTab, size: float | None = None, fast: bool = False) -> 
         m.support, m.support_steel, m.support_ends = sup.cells, sup.steel, sup.ends
         m.partners = sup.match(coords[weld - 1, 1:])
         m.weld_k = WELD_STIFFNESS * E_STEEL * h
+        m.flange_support = flange_support(sup, m, h)
     return m
+
+
+def flange_support(sup, m: FemModel, h: float) -> np.ndarray:
+    """Face nodes of the support in front of the end of the bottom flange (empty when
+    the support does not reach that far, as a girder web above the flange)."""
+    if m.flange_nodes is None or not len(m.flange_nodes):
+        return np.array([], dtype=int)
+    return sup.nearest(m.nodes[m.flange_nodes - 1, 1:], 2 * h)
+
+
+def _flange_sets(f, m: FemModel) -> str:
+    """NSETs of the end of the bottom flange and of the support in front of it; the
+    NODE PRINT lines that go with them."""
+    prints = ""
+    if m.flange_nodes is not None and len(m.flange_nodes):
+        f.write("*NSET, NSET=FLANGE\n" + ",\n".join(str(v) for v in m.flange_nodes) + "\n")
+        prints += "*NODE PRINT, NSET=FLANGE\nU\n"
+    if m.flange_support is not None and len(m.flange_support):
+        f.write("*NSET, NSET=FLANGESUP\n" + ",\n".join(str(v) for v in m.flange_support)
+                + "\n")
+        prints += "*NODE PRINT, NSET=FLANGESUP\nU\n"
+    return prints
 
 
 def fixed_nodes(m: FemModel) -> np.ndarray:
@@ -595,9 +621,7 @@ def write_inp(path: str | Path, m: FemModel, loads: FemLoads, *, increments: int
         f.write("*NSET, NSET=ROT\n" + ",\n".join(
             str(v) for v in np.concatenate(m.rotation_nodes)) + "\n")
         f.write(f"*NSET, NSET=MIDREF\n{mid_ref}\n")
-        if m.flange_nodes is not None and len(m.flange_nodes):
-            f.write("*NSET, NSET=FLANGE\n" + ",\n".join(str(v) for v in m.flange_nodes)
-                    + "\n")
+        flange_prints = _flange_sets(f, m)
         _material(f, "PLATESTEEL", m.plate_steel.E, m.plate_steel.nu,
                   m.plate_steel.plastic_curve())
         _material(f, "BEAMSTEEL", m.beam_steel.E, m.beam_steel.nu, m.beam_steel.plastic_curve())
@@ -629,9 +653,7 @@ def write_inp(path: str | Path, m: FemModel, loads: FemLoads, *, increments: int
                   "*NODE PRINT, NSET=WELD\nRF\n*NODE PRINT, NSET=MIDREF\nU\n")
         if real:
             prints += "*NODE PRINT, NSET=WLINE\nU\n"
-        if m.flange_nodes is not None and len(m.flange_nodes):
-            prints += "*NODE PRINT, NSET=FLANGE\nU\n"
-        f.write(prints)
+        f.write(prints + flange_prints)
         f.write("*NODE FILE\nU\n*EL FILE\nS, PEEQ\n*END STEP\n")
     return path
 
@@ -1195,6 +1217,7 @@ def moment_rotation(st: ShearTab, combos, workdir: str | Path, *, required: floa
     rots = read_dat_history(dat, "displacements/ROT")
     welds = read_dat_history(dat, "forces/WELD")
     flanges = read_dat_history(dat, "displacements/FLANGE")
+    fronts = read_dat_history(dat, "displacements/FLANGESUP") if m.real_support else []
     face = _face(m)
     tens = read_dat_history(dat, "displacements/TENS") if face is not None else []
     lines = (read_dat_history(dat, "displacements/WLINE")
@@ -1214,7 +1237,10 @@ def moment_rotation(st: ShearTab, combos, workdir: str | Path, *, required: floa
             Vk, _, M = _weld_forces(rf, m)
         worst = max(bolt_shears(bolts[k][1], m), default=0.0)
         uf = flanges[k][1] if k < len(flanges) else {}
+        us = fronts[k][1] if k < len(fronts) else {}
         close = -float(np.mean([v[0] for v in uf.values()])) if uf else 0.0
+        if us:  # the real support moves too: the gap closes on it
+            close += float(np.mean([v[0] for v in us.values()]))
         if theta <= points[-1][0]:
             continue  # the curve goes on with the rotation
         points.append((theta, float(M)))

@@ -85,6 +85,19 @@ class SupportMesh:
                 out[k] = ids[hit[0]]
         return out
 
+    def nearest(self, yz: np.ndarray, tol: float) -> np.ndarray:
+        """Nodes of the face nearest to each (y, z) of ``yz`` (none farther than
+        ``tol``): the part of the support an end of the beam would touch."""
+        ids = np.array(list(self.face.values()), dtype=int)
+        pts = np.array(list(self.face.keys()), dtype=float)
+        out = []
+        for y, z in np.asarray(yz, dtype=float):
+            dist = np.hypot(pts[:, 0] - y, pts[:, 1] - z)
+            k = int(np.argmin(dist))
+            if dist[k] <= tol:
+                out.append(ids[k])
+        return np.unique(np.array(out, dtype=int))
+
     def patch(self, coords: np.ndarray, y: float, z: float, r: float) -> np.ndarray:
         """Nodes of the support part on the face around a hole at (y, z): within ``r``
         across the face, through the thickness."""

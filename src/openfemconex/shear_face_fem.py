@@ -53,6 +53,7 @@ from openfemconex.shear_tab_fem import (
     _beam_grid,
     _beam_sets,
     _beam_step,
+    _flange_sets,
     _Grid,
     _lines,
     _strain,
@@ -60,6 +61,7 @@ from openfemconex.shear_tab_fem import (
     bolt_material,
     bolt_stiffness,
     design_strength,
+    flange_support,
 )
 from openfemconex.shear_tab_project import ShearTab
 
@@ -234,6 +236,7 @@ def _with_support(m: FaceModel, sup, r: float) -> FaceModel:
     m.partners = sup.match(m.nodes[m.face_nodes - 1, 1:])
     m.support_holes = [sup.patch(m.nodes, y, -z, r) for y, z in m.bolt_yz]
     m.weld_nodes = np.concatenate([grounds, sup.ends])
+    m.flange_support = flange_support(sup, m, 2 * r)
     return m
 
 
@@ -440,9 +443,7 @@ def write_inp(path: str | Path, m: FaceModel, loads: FemLoads, *, increments: in
         f.write("*NSET, NSET=ROT\n" + ",\n".join(
             str(v) for v in np.concatenate(m.rotation_nodes)) + "\n")
         f.write(f"*NSET, NSET=MIDREF\n{mid_ref}\n")
-        if m.flange_nodes is not None and len(m.flange_nodes):
-            f.write("*NSET, NSET=FLANGE\n" + ",\n".join(str(v) for v in m.flange_nodes)
-                    + "\n")
+        flange_prints = _flange_sets(f, m)
         _material(f, "PLATESTEEL", m.plate_steel.E, m.plate_steel.nu,
                   m.plate_steel.plastic_curve())
         _material(f, "BEAMSTEEL", m.beam_steel.E, m.beam_steel.nu, m.beam_steel.plastic_curve())
@@ -485,9 +486,7 @@ def write_inp(path: str | Path, m: FaceModel, loads: FemLoads, *, increments: in
         prints = ("*NODE PRINT, NSET=BOLTREF\nU\n*NODE PRINT, NSET=ROT\nU\n"
                   "*NODE PRINT, NSET=WELD\nRF\n*NODE PRINT, NSET=TENS\nU\n"
                   "*NODE PRINT, NSET=MIDREF\nU\n")
-        if m.flange_nodes is not None and len(m.flange_nodes):
-            prints += "*NODE PRINT, NSET=FLANGE\nU\n"
-        f.write(prints)
+        f.write(prints + flange_prints)
         f.write("*NODE FILE\nU\n*EL FILE\nS, PEEQ\n*END STEP\n")
     return path
 
@@ -660,9 +659,9 @@ def _tension_check(res: FaceResult, m: FaceModel, ed: Edition, combo: str,
     k = max(range(len(tensions)), key=lambda i: tensions[i])
     r = rod_combined(tensions[k], res.bolt_forces[k], m.bolt_d, m.bolt_Fnt, m.bolt_Fnv, 0.0,
                      ed, method, combo)
-    # double angle: informative. The model takes the support as rigid and the bolts as
-    # stiff springs, so the prying of the thin legs is overstated; the Manual designs
-    # these bolts for shear only (the angles are flexible enough to rotate)
+    # double angle: informative. With the bolts as stiff springs the top bolt takes a
+    # local prying of the thin legs, which the real support hardly lowers; the Manual
+    # designs these bolts for shear only (the angles are flexible enough to rotate)
     return r.model_copy(update={"id": "shear_tab.fem_bolt_tension",
                                 "text_id": "check.shear_tab.fem_bolt_tension",
                                 "clause": r.clause.split(";")[0] + "; FEM",

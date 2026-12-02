@@ -536,10 +536,11 @@ extremo.
 
 El programa revisa la deformación del perno más exigido del alma y la del perno más
 exigido al apoyo (Δ<sub>max</sub> = 0.34 in) y la deformación plástica de los
-ángulos y de la viga. La **tracción de los pernos al apoyo es informativa**: con el
-apoyo rígido y los pernos como resortes rígidos el modelo exagera el efecto palanca
-de las alas delgadas, y el Manual diseña esos pernos solo a corte; por eso tampoco
-corta la curva momento-giro.
+ángulos y de la viga. La **tracción de los pernos al apoyo es informativa**: con los
+pernos ajustados como resortes rígidos el modelo da en el perno superior una palanca
+local de las alas delgadas que casi no cambia con el apoyo real (ver *Apoyo real en
+el modelo*), y el Manual diseña esos pernos solo a corte; por eso tampoco corta la
+curva momento-giro.
 
 ### Apoyo real en el modelo
 
@@ -570,11 +571,20 @@ del apoyo enfrente:
   se apoya en ese mismo parche. V, N y M se obtienen de las reacciones de los
   extremos del tramo, con su brazo.
 
-Con el apoyo real el ala o el alma se dobla bajo la conexión: la conexión gira con
-menos momento y la palanca sobre los pernos superiores baja. En la placa de extremo
-del ejemplo (W18X50 a una viga principal W21X62, alma de 0.40 in) el momento en la
-cara baja de 87 a 36 kip·in y la tracción del perno superior de 12.4 a 10.3 kips.
-El programa revisa además la **deformación plástica del apoyo** con el mismo límite
+Con el apoyo real el ala o el alma se dobla bajo la conexión y la conexión toma
+menos momento. Resultados de los ejemplos con malla rápida (combinación LRFD mayor):
+
+| Conexión | Apoyo | M en la cara, rígido → real | Perno más traccionado | Suma de tracciones |
+|---|---|---|---|---|
+| Placa simple II.A-17A | ala W14X90 (0.71 in) | 156 → 156 kip·in | — | — |
+| Placa de extremo II.A-11A | alma W21X62 (0.40 in) | 87 → 37 kip·in | 12.4 → 10.4 kips | 54 → 36 kips |
+| Ángulo doble II.A-1A | ala W14X90 (0.71 in) | 796 → 658 kip·in | 20.5 → 21.0 kips | 174 → 173 kips |
+| Ángulo doble II.A-1A | alma W14X90 (0.44 in) | 796 → 341 kip·in | 21.3 → 20.1 kips | 183 → 104 kips |
+
+Un ala gruesa se comporta casi como un apoyo rígido; un alma delgada reduce mucho
+el momento y la tracción total de los pernos. La tracción del perno superior del
+ángulo doble casi no cambia: viene de la palanca local de las alas delgadas de los
+ángulos, no del apoyo, y por eso sigue siendo informativa. El programa revisa además la **deformación plástica del apoyo** con el mismo límite
 de Análisis que la placa y la viga. El tramo no incluye las cargas propias del apoyo
 (carga axial de la columna, flexión de la viga principal) ni otras conexiones en el
 mismo nudo.
