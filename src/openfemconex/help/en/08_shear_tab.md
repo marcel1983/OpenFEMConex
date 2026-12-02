@@ -235,8 +235,9 @@ comes in a later phase.
   beam.
 
 These three support checks are geometric conditions of the program, not AISC
-clauses. Local bending of the support web under the plate is not checked in this
-version: the CalculiX model takes the support as rigid.
+clauses. Local bending of the support flange or web under the connection is not an
+analytic check: the CalculiX model includes the real support and checks its plastic
+strain (see *Real support in the model*).
 
 ## How the force flows
 
@@ -267,6 +268,9 @@ version: the CalculiX model takes the support as rigid.
   steel.
 - **Support type:** column flange, column web or girder web. Sets which support
   thickness receives the weld (t<sub>f</sub> or t<sub>w</sub>).
+- **Rigid support in the CalculiX model:** unticked (recommended) the model includes
+  a real segment of the support; ticked, the support is undeformable as in earlier
+  versions. See *Real support in the model*.
 
 ### Plate
 
@@ -430,8 +434,10 @@ has no shear connections.
 after the analytic checks. The model is:
 
 - **Plate and beam** in elastic-plastic hexahedra (bilinear steel with its
-  F<sub>y</sub> and F<sub>u</sub>). The plate is fixed at the support face, along
-  the weld line; the support (column flange or web, girder) is taken as rigid.
+  F<sub>y</sub> and F<sub>u</sub>). The plate is welded to the support face, which
+  is a real segment of the column or girder (see *Real support in the model*); each
+  node of the weld line is joined to the support node facing it by very stiff
+  springs, which give the forces of the weld.
 - **Beam** from its end, with its cope if any, to midspan (the span of the
   Rotation page; without a span, 24 depths). At midspan the section stays plane
   and does not rotate (symmetry). The load is distributed on the top flange and
@@ -488,8 +494,9 @@ The end plate changes the model where the connection meets the support:
   (plate plus support); in the plane of the face, by a cube of bolt material with
   the Part 7 law and R<sub>ult</sub> = the least of F<sub>nv</sub>A<sub>b</sub> and
   bearing on the plate and on the support (2.4 d t F<sub>u</sub>).
-- The support is rigid. A real girder or column web bends and lets the plate rotate
-  more: the tension the model gives is on the safe side.
+- The **support is the real one** (see *Real support in the model*): the contact and
+  the bolts bear on the flange or web of the support, which bends and lets the plate
+  rotate more, and the bolt tension drops against a rigid support.
 
 With the forces of the model the program checks the deformation of the most loaded
 bolt (Δ<sub>max</sub> = 0.34 in), the **bolt with the largest tension** with its
@@ -521,6 +528,48 @@ angles and of the beam. The **tension of the bolts to the support is informative
 with a rigid support and the bolts as stiff springs the model overstates the prying
 of the thin legs, and the Manual designs those bolts for shear only; so it does not
 end the moment-rotation curve either.
+
+### Real support in the model
+
+![Rigid and real support in the CalculiX model](img/en/corte_simple_apoyo_real.png)
+
+The tests behind the Manual tables were run on real columns and girders, not on an
+undeformable support. So the model includes, by default, a **segment of the
+support** in elastic-plastic hexahedra with the support steel:
+
+- **Column flange:** the whole column (flange on the face, web and far flange) one
+  column depth above and below the connection.
+- **Column web:** the same length of column, with the web on the face between its
+  flanges, which stand out towards the beam.
+- **Girder web:** the girder one depth each side of the connection (at least one beam
+  depth), with the web on the face between its flanges, at the level given by the
+  offset below its top.
+
+The ends of the segment are fixed. The support face carries the same mesh lines as
+the plate or the angles, so each node of the connection has a support node facing
+it:
+
+- **Single plate:** the weld joins each node of the plate edge to the support node by
+  very stiff springs in the three directions; their forces give the weld, the shear
+  V, the axial load and the moment M at the face.
+- **End plate and double angle:** the frictionless contact goes from the plate or the
+  leg to the support, each bolt to the support pulls on a rigid patch of the flange
+  or web around its hole (its axial stiffness E·A<sub>b</sub>/grip), and its shear
+  cube bears on that same patch. V, N and M come from the reactions of the ends of
+  the segment, with their arm.
+
+With the real support the flange or web bends under the connection: the connection
+rotates with less moment and the prying on the top bolts drops. In the end plate of
+the example (W18X50 to a W21X62 girder, 0.40 in. web) the moment at the face drops
+from 87 to 36 kip·in and the tension of the top bolt from 12.4 to 10.3 kips. The
+program also checks the **plastic strain of the support** with the same Analysis
+limit as the plate and the beam. The segment does not include the loads of the
+support itself (column axial load, girder bending) nor other connections at the same
+joint.
+
+Tick **Rigid support in the CalculiX model** (Configuration and shapes page) to go
+back to the undeformable support of earlier versions, for example to compare. The
+model with the real support takes about three times longer.
 
 ## Moment-rotation curve
 

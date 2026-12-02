@@ -44,7 +44,13 @@ from openconex.kernel.design import Resistance, available
 from openconex.units import Kind
 
 from openfemconex.checks import CURRENT, Edition, _calc, fillet_weld_line
-from openfemconex.model import Steel
+from openfemconex.model import E_STEEL, Steel
+from openfemconex.shear_support_fem import (
+    SUPPORT,
+    WELD_STIFFNESS,
+    build_support,
+    uses_real_support,
+)
 from openfemconex.shear_tab_project import ShearTab
 from openfemconex.st_scene import plate_width
 
@@ -259,6 +265,23 @@ class FemModel:
     when the beam end rotates."""
     flange_gap: float = 0.0
     """Distance from the end of the bottom flange to the support face [mm]."""
+    support: np.ndarray | None = None
+    """Connectivity of the support hexahedra (:mod:`shear_support_fem`); None for a
+    rigid support."""
+    support_steel: Steel | None = None
+    support_ends: np.ndarray | None = None
+    """Nodes of the fixed ends of the support segment."""
+    partners: np.ndarray | None = None
+    """Support node facing each node of ``weld_nodes`` (single plate) or of
+    ``face_nodes`` (end plate, double angle); 0 where the support has none."""
+    mesh_nodes: int = 0
+    """Nodes of the mesh (plate, beam, support); the extra nodes come after them."""
+    weld_k: float = 0.0
+    """Stiffness of each weld spring between the plate and the support [N/mm]."""
+
+    @property
+    def real_support(self) -> bool:
+        return self.support is not None
 
 
 def _bolt_r_ult(st: ShearTab) -> float:
@@ -390,6 +413,9 @@ def build_model(st: ShearTab, size: float | None = None, fast: bool = False) -> 
     zh = [v + f * r for v in bz for f in (-1, 0, 1)] + [z_top, z_bot]
     near = [W] + [v + f * r for v in bx for f in (-1, 0, 1)]
     beam, xb, _ = _beam_grid(st, nodes, h, W, st.setback, near, zh, x_mid)
+    sup = None
+    if uses_real_support(st):
+        sup = build_support(st, nodes, ys, zs, h)
     coords = np.array(nodes, dtype=float)
     plate_cells = np.array(plate.cells, dtype=int)
     beam_cells = np.array(beam.cells, dtype=int)
@@ -407,10 +433,44 @@ def build_model(st: ShearTab, size: float | None = None, fast: bool = False) -> 
     web_holes = [hole(bs.web, x, -z) for x, z in pts]
     plate_steel = Steel(p.plate_Fy, p.plate_Fu)
     beam_steel = Steel(st.beam.material.Fy, st.beam.material.Fu)
-    return FemModel(coords, plate_cells, beam_cells, weld, bs.top_faces, bs.mid, plate_holes,
-                    web_holes, [(x, -z) for x, z in pts], _bolt_r_ult(st),
-                    (bs.top, bs.bottom), bs.arm, span, plate_steel, beam_steel, z_top - z_bot,
-                    (z_top + z_bot) / 2, hole_clearance(st), bs.flange_end, bs.x_end)
+    m = FemModel(coords, plate_cells, beam_cells, weld, bs.top_faces, bs.mid, plate_holes,
+                 web_holes, [(x, -z) for x, z in pts], _bolt_r_ult(st),
+                 (bs.top, bs.bottom), bs.arm, span, plate_steel, beam_steel, z_top - z_bot,
+                 (z_top + z_bot) / 2, hole_clearance(st), bs.flange_end, bs.x_end,
+                 mesh_nodes=len(coords))
+    if sup is not None:
+        # the weld: a stiff spring (x, y, z) between each node of the plate edge and the
+        # support node at the same place
+        m.support, m.support_steel, m.support_ends = sup.cells, sup.steel, sup.ends
+        m.partners = sup.match(coords[weld - 1, 1:])
+        m.weld_k = WELD_STIFFNESS * E_STEEL * h
+    return m
+
+
+def fixed_nodes(m: FemModel) -> np.ndarray:
+    """Single plate: the fixed nodes, the weld line on a rigid support or, on a real
+    one, the ends of the support segment (and any node of the weld line the support
+    does not face)."""
+    if not m.real_support:
+        return m.weld_nodes
+    return np.concatenate([m.support_ends, m.weld_nodes[m.partners == 0]])
+
+
+def weld_reactions(m: FemModel, rf: dict, u: dict) -> dict:
+    """Single plate: force of the support on each node of the weld line [N]: the
+    reaction of the fixed node on a rigid support, the force of the weld springs on a
+    real one (k times the displacement of the support node relative to the plate)."""
+    if not m.real_support:
+        return {nid: f for nid, f in rf.items() if nid in set(m.weld_nodes.tolist())}
+    out = {}
+    zero = (0.0, 0.0, 0.0)
+    for nid, partner in zip(m.weld_nodes.tolist(), m.partners.tolist()):
+        if partner:
+            a, b = u.get(nid, zero), u.get(partner, zero)
+            out[nid] = tuple(m.weld_k * (b[i] - a[i]) for i in range(3))
+        elif nid in rf:
+            out[nid] = rf[nid]
+    return out
 
 
 # ------------------------------------------------------------------------- the deck
@@ -471,14 +531,23 @@ def write_inp(path: str | Path, m: FemModel, loads: FemLoads, *, increments: int
         if rotation is not None:
             reach = float(m.nodes[m.plate - 1, 0].max()) + m.plate_length
             far = m.nodes[m.beam - 1, 0].mean(axis=1) > reach
+        real = m.real_support
         for name, cells in (("PLATE", m.plate), ("BEAM", m.beam[~far]),
-                            ("BEAMFAR", m.beam[far])):
+                            ("BEAMFAR", m.beam[far]),
+                            ("SUPPORT", m.support if real else [])):
             if not len(cells):
                 continue
             f.write(f"*ELEMENT, TYPE=C3D8I, ELSET={name}\n")
             for c in cells:
                 eid += 1
                 f.write(f"{eid}, " + ", ".join(str(v) for v in c) + "\n")
+        if real:  # the weld joins the edge of the plate to the face of the support
+            pairs = [(a, b) for a, b in zip(m.weld_nodes.tolist(), m.partners.tolist()) if b]
+            for axis in "XYZ":
+                f.write(f"*ELEMENT, TYPE=SPRING2, ELSET=WELD{axis}\n")
+                for a, b in pairs:
+                    eid += 1
+                    f.write(f"{eid}, {a}, {b}\n")
         gap = m.gap > 0
         f.write("*ELEMENT, TYPE=C3D8, ELSET=BOLTS\n")
         for ids in refs:
@@ -517,7 +586,10 @@ def write_inp(path: str | Path, m: FemModel, loads: FemLoads, *, increments: int
                         f.write(f"2\n{a}, {dof}, 1.0, {b}, {dof}, -1.0\n")
         f.write("*NSET, NSET=MID\n" + ",\n".join(str(v) for v in m.mid_nodes) + "\n")
         f.write(f"*RIGID BODY, NSET=MID, REF NODE={mid_ref}, ROT NODE={mid_rot}\n")
-        f.write("*NSET, NSET=WELD\n" + ",\n".join(str(v) for v in m.weld_nodes) + "\n")
+        f.write("*NSET, NSET=WELD\n" + ",\n".join(str(v) for v in fixed_nodes(m)) + "\n")
+        if real:
+            line = np.concatenate([m.weld_nodes, m.partners[m.partners > 0]])
+            f.write("*NSET, NSET=WLINE\n" + ",\n".join(str(v) for v in line) + "\n")
         f.write("*NSET, NSET=BOLTREF\n" + ",\n".join(f"{i[0]}, {i[2]}, {i[4]}" for i in refs)
                 + "\n")
         f.write("*NSET, NSET=ROT\n" + ",\n".join(
@@ -531,6 +603,12 @@ def write_inp(path: str | Path, m: FemModel, loads: FemLoads, *, increments: int
         _material(f, "BEAMSTEEL", m.beam_steel.E, m.beam_steel.nu, m.beam_steel.plastic_curve())
         f.write("*SOLID SECTION, ELSET=PLATE, MATERIAL=PLATESTEEL\n\n")
         f.write("*SOLID SECTION, ELSET=BEAM, MATERIAL=BEAMSTEEL\n\n")
+        if real:
+            _material(f, "SUPPORTSTEEL", m.support_steel.E, m.support_steel.nu,
+                      m.support_steel.plastic_curve())
+            f.write("*SOLID SECTION, ELSET=SUPPORT, MATERIAL=SUPPORTSTEEL\n\n")
+            for k, axis in enumerate("XYZ", start=1):
+                f.write(f"*SPRING, ELSET=WELD{axis}\n{k}, {k}\n{m.weld_k:.6e}\n")
         if far.any():
             _material(f, "BEAMELASTIC", m.beam_steel.E, m.beam_steel.nu)
             f.write("*SOLID SECTION, ELSET=BEAMFAR, MATERIAL=BEAMELASTIC\n\n")
@@ -549,6 +627,8 @@ def write_inp(path: str | Path, m: FemModel, loads: FemLoads, *, increments: int
                    max_increment)
         prints = ("*NODE PRINT, NSET=BOLTREF\nU\n*NODE PRINT, NSET=ROT\nU\n"
                   "*NODE PRINT, NSET=WELD\nRF\n*NODE PRINT, NSET=MIDREF\nU\n")
+        if real:
+            prints += "*NODE PRINT, NSET=WLINE\nU\n"
         if m.flange_nodes is not None and len(m.flange_nodes):
             prints += "*NODE PRINT, NSET=FLANGE\nU\n"
         f.write(prints)
@@ -624,6 +704,8 @@ class FemResult:
     beam_peeq: float
     seconds: float = 0.0
     increments: int = 0
+    support_peeq: float = 0.0
+    """Largest plastic strain of the real support (0 with a rigid support)."""
 
     def to_dict(self) -> dict:
         return dict(self.__dict__)
@@ -666,13 +748,8 @@ def read_result(base: Path, m: FemModel, run, method: Method = Method.LRFD) -> F
     defs = bolt_shears(dat.get("displacements/BOLTREF", {}), m)
     r = design_strength(m.r_ult, method)
     forces = [bolt_force(r, d) for d in defs]
-    rf = dat.get("forces/WELD", {})
-    V = N = M = 0.0
-    for nid, f in rf.items():
-        z = m.nodes[nid - 1, 2]
-        V += f[2]
-        N += -f[0]  # the support pulls on the plate: reaction -x is tension in the plate
-        M += -f[0] * (z - m.plate_center_z)
+    rf = weld_reactions(m, dat.get("forces/WELD", {}), dat.get("displacements/WLINE", {}))
+    V, N, M = _weld_forces(rf, m)
     fn, fv = _weld_flow(rf, m)
     ur = dat.get("displacements/ROT", {})
     top, bot = m.rotation_nodes
@@ -687,9 +764,24 @@ def read_result(base: Path, m: FemModel, run, method: Method = Method.LRFD) -> F
         peeq[ids[keep] - 1] = values[keep][:, 0]
     plate_peeq = float(peeq[m.plate - 1].mean(axis=1).max()) if len(m.plate) else 0.0
     beam_peeq = float(peeq[m.beam - 1].mean(axis=1).max()) if len(m.beam) else 0.0
+    support_peeq = (float(peeq[m.support - 1].mean(axis=1).max())
+                    if m.real_support and len(m.support) else 0.0)
     return FemResult(run.converged, run.step_time if run.step else 0.0, forces, defs,
                      abs(V), N, M, fn, fv, rotation, plate_peeq, beam_peeq, run.seconds,
-                     run.increments)
+                     run.increments, support_peeq)
+
+
+def _weld_forces(rf: dict, m: FemModel) -> tuple[float, float, float]:
+    """(V, N, M) at the weld line from the forces of the support on its nodes: shear,
+    axial (tension positive: the support pulls on the plate) and moment about the
+    centre of the plate [N, N, N·mm]."""
+    V = N = M = 0.0
+    for nid, f in rf.items():
+        z = m.nodes[nid - 1, 2]
+        V += f[2]
+        N += -f[0]
+        M += -f[0] * (z - m.plate_center_z)
+    return V, N, M
 
 
 def _weld_flow(rf: dict, m: FemModel, parts: int = 10) -> tuple[float, float]:
@@ -714,8 +806,11 @@ def write_vtu(path: Path, m: FemModel, frd: Path | None) -> Path:
     from openfemconex.vtk import _array
 
     n = len(m.nodes)
-    conn = np.vstack([m.plate, m.beam]) - 1
-    part = np.concatenate([np.full(len(m.plate), PLATE), np.full(len(m.beam), BEAM)])
+    blocks_ = [(m.plate, PLATE), (m.beam, BEAM)]
+    if m.real_support:
+        blocks_.append((m.support, SUPPORT))
+    conn = np.vstack([c for c, _ in blocks_]) - 1
+    part = np.concatenate([np.full(len(c), k) for c, k in blocks_])
     fields: dict[str, np.ndarray] = {}
     if frd is not None and Path(frd).exists():
         blocks = read_frd(frd)
@@ -803,6 +898,9 @@ def fem_checks(st: ShearTab, res: FemResult, m: FemModel, ed: Edition = CURRENT,
            _weld_check(st, res, m, ed, label, method),
            _strain("shear_tab.fem_plate_strain", res.plate_peeq, strain_limit, label),
            _strain("shear_tab.fem_beam_strain", res.beam_peeq, strain_limit, label)]
+    if m.real_support:
+        out.append(_strain("shear_tab.fem_support_strain", res.support_peeq, strain_limit,
+                           label))
     if not res.converged:
         c = _calc(method, label)
         c.step(r"\lambda", "fracción de la carga alcanzada", res.fraction)
@@ -1098,7 +1196,9 @@ def moment_rotation(st: ShearTab, combos, workdir: str | Path, *, required: floa
     welds = read_dat_history(dat, "forces/WELD")
     flanges = read_dat_history(dat, "displacements/FLANGE")
     face = _face(m)
-    tens = read_dat_history(dat, "forces/TENS") if face is not None else []
+    tens = read_dat_history(dat, "displacements/TENS") if face is not None else []
+    lines = (read_dat_history(dat, "displacements/WLINE")
+             if face is None and m.real_support else [])
     top, bot = m.rotation_nodes
     points, shears, defs, closing = [(0.0, 0.0)], [0.0], [0.0], [0.0]
     tensions = [0.0]
@@ -1107,10 +1207,11 @@ def moment_rotation(st: ShearTab, combos, workdir: str | Path, *, required: floa
         ux_t = np.mean([u[i][0] for i in top if i in u])
         ux_b = np.mean([u[i][0] for i in bot if i in u])
         theta = float((ux_t - ux_b) / m.rotation_arm)
-        M = Vk = 0.0
-        for nid, f in welds[k][1].items():
-            Vk += f[2]
-            M += -f[0] * (m.nodes[nid - 1, 2] - m.plate_center_z)
+        if face is not None:
+            Vk, _, M = face.connection_forces(welds[k][1], m)
+        else:
+            rf = weld_reactions(m, welds[k][1], lines[k][1] if k < len(lines) else {})
+            Vk, _, M = _weld_forces(rf, m)
         worst = max(bolt_shears(bolts[k][1], m), default=0.0)
         uf = flanges[k][1] if k < len(flanges) else {}
         close = -float(np.mean([v[0] for v in uf.values()])) if uf else 0.0

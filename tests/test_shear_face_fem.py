@@ -2,6 +2,7 @@
 # Copyright (C) 2026 The OpenFEMConex contributors
 """CalculiX model of the shear end plate (shear_face_fem)."""
 
+import math
 import shutil
 
 import numpy as np
@@ -48,8 +49,9 @@ def test_mesh_of_the_end_plate():
     c = m.nodes[np.array(sorted(shared)) - 1]
     assert np.allclose(c[:, 0], tp) and np.all(np.abs(c[:, 1]) <= st.beam.tw / 2 + 1e-3)
     # the cells use only the mesh nodes; the grounds and bolts come after them
-    assert max(m.plate.max(), m.beam.max()) <= m.mesh_nodes
-    assert len(m.nodes) == m.mesh_nodes + len(m.face_nodes) + ff.BOLT_NODES * 6
+    assert max(m.plate.max(), m.beam.max(), m.support.max()) <= m.mesh_nodes
+    # one rotation node per bolt for its patch of the support, after the bolts
+    assert len(m.nodes) == m.mesh_nodes + len(m.face_nodes) + ff.BOLT_NODES * 6 + 6
     # bolt strength: shear 0.442 in² × 54 ksi; bearing on the 1/4 in plate (65 ksi)
     # 2.4 × 0.75 × 0.25 × 65 = 29.3 kips; on the girder web 0.40 in
     assert m.r_ult / KIP == pytest.approx(0.4418 * 54, rel=0.02)
@@ -62,7 +64,10 @@ def test_end_plate_deck(tmp_path):
     V = 60 * KIP
     text = sf.write_inp(tmp_path / "a.inp", m, sf.FemLoads("LRFD-2", V)).read_text()
     assert "*GAP, ELSET=CONTACT1" in text and "*SPRING, ELSET=TENSION" in text
-    assert text.count("*RIGID BODY") == 2 * 6 + 1  # hole and cube of each bolt; midspan
+    # hole, cube and support patch of each bolt; midspan
+    assert text.count("*RIGID BODY") == 3 * 6 + 1
+    assert "*SOLID SECTION, ELSET=SUPPORT, MATERIAL=SUPPORTSTEEL" in text
+    assert "CUBEROT, 1, 3" not in text  # the cubes turn with the support
     assert text.count("*STEP") == 1
     # the beam stays elastic past the plate, also in a combination
     assert "*SOLID SECTION, ELSET=BEAMFAR, MATERIAL=BEAMELASTIC" in text
@@ -79,11 +84,16 @@ def test_bolt_results_from_the_ground_reactions():
     _, st = end_plate()
     m = sf.build_model(st, fast=True)
     ids = [m.bolt_ids(k) for k in range(6)]
-    u = {i[3]: (0.0, 3.0, 4.0) for i in ids}
-    assert ff.bolt_shears(u, m) == pytest.approx([5.0] * 6)
-    rf = {i[2]: (-10e3 * k, 0.0, 0.0) for k, i in enumerate(ids)}
-    rf[ids[0][2]] = (5e3, 0.0, 0.0)  # compression: no tension
-    assert ff.bolt_tensions(rf, m) == pytest.approx([0.0] + [10e3 * k for k in range(1, 6)])
+    # the cube slides against the patch of the support, which moves too
+    u = {i[3]: (0.0, 3.0, 4.0) for i in ids} | {i[2]: (0.0, 1.0, 1.0) for i in ids}
+    assert ff.bolt_shears(u, m) == pytest.approx([math.hypot(2.0, 3.0)] * 6)
+    # tension from the stretch of the bolt between the plate and the support
+    k = m.tension_stiffness
+    u = {i[0]: (0.1 * n, 0.0, 0.0) for n, i in enumerate(ids)} | {
+        i[2]: (0.02, 0.0, 0.0) for i in ids}
+    u[ids[0][0]] = (-0.05, 0.0, 0.0)  # compression: no tension
+    assert ff.bolt_tensions(u, m) == pytest.approx(
+        [0.0] + [k * (0.1 * n - 0.02) for n in range(1, 6)])
 
 
 def test_tension_event_of_the_curve():
@@ -139,7 +149,7 @@ def test_mesh_of_the_double_angle():
     # angles and beam are bolted, not welded
     assert not set(m.plate.ravel()) & set(m.beam.ravel())
     assert len(m.nodes) == (m.mesh_nodes + len(m.face_nodes) + ff.BOLT_NODES * 16
-                            + ff.WEB_NODES * 8)
+                            + ff.WEB_NODES * 8 + 16)
     # 3/4 in A325-N: single shear 23.9 kips to the support, double shear 47.7 kips in
     # the web (bearing on two 5/16 in angles 2 × 2.4 × 0.75 × 0.3125 × 65 = 73 kips)
     assert m.r_ult / KIP == pytest.approx(0.4418 * 54, rel=0.02)
@@ -156,7 +166,7 @@ def test_double_angle_deck(tmp_path):
                  "*SPRING, ELSET=CLAMP", "*SPRING, ELSET=TENSION", "*GAP, ELSET=CONTACT1"):
         assert card in text
     # support bolts: hole and cube; web bolts: angles, web and the cube past the gap
-    assert text.count("*RIGID BODY") == 2 * 16 + 3 * 8 + 1
+    assert text.count("*RIGID BODY") == 3 * 16 + 3 * 8 + 1
     ids = m.web_bolt_ids(0)
     assert f"*RIGID BODY, NSET=WA1, REF NODE={ids[0]}, ROT NODE={ids[1]}" in text
 

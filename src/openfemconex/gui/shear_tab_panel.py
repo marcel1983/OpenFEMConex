@@ -82,6 +82,10 @@ PAGES: dict[str, list[TBField]] = {
           help="Apoyos", tip="Define qué espesor del apoyo recibe la soldadura"),
         F(("support",), "Apoyo (columna o viga principal)", "beam", help=H_SHAPES),
         F(("support_grade",), "Acero del apoyo", "steel", help=H_SHAPES),
+        F(("rigid_support",), "Apoyo rígido en el modelo CalculiX", "bool",
+          help="Apoyo real en el modelo", tip="Sin marcar (recomendado): el modelo incluye "
+          "un tramo de la columna o de la viga principal, que se deforma como en los "
+          "ensayos. Marcado: apoyo indeformable, que exagera la palanca y el momento"),
     ],
     "Placa": [
         F(PL + ("thickness",), "Espesor tp", help="Regla de la tabla 10-9",
@@ -282,6 +286,7 @@ class STForm(TBForm):
             **{f.path: not (angles or seated or stiffened or bent) for f in PAGES["Placa"]},
             **{f.path: bent for f in PAGES["Placas dobladas"]},
             ("electrode",): not angles,
+            ("rigid_support",): conf not in stp.NO_FEM,
             **{f.path: angles for f in PAGES["Ángulos"]},
             **{f.path: seated for f in PAGES["Asiento"]},
             SE + ("gage",): seated and not welded,
