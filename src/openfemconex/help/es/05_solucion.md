@@ -98,10 +98,37 @@ en el primer incremento.
 | Tamaño grueso | 3 × el fino; a lo largo de la columna, 2 × el fino creciendo hacia arriba |
 | Capas | 4 en el espesor de la placa; 10 en el concreto |
 | Malla rápida | Fino ×2 (al menos 15 mm), 3 capas en la placa, 8 en el concreto; la primera altura de la columna se mantiene. Si salen elementos distorsionados se refina sola |
-| Hilos de CalculiX | La mitad de los núcleos |
+| Hilos de CalculiX | La mitad de los núcleos (como máximo, por análisis) |
+| Análisis simultáneos | Automático: la mitad de los procesadores, limitado por la memoria libre |
 | Ejecutable ccx | El indicado, `$OPENFEMCONEX_CCX`, `ccx` del sistema o la copia incluida en el instalador |
 | Soldadura | Filete del proyecto o el mínimo de la Tabla J2.4; CJP si se marca |
 | Fricción | μ del proyecto (0.55 sobre mortero, 0.7 sobre concreto según DG1) |
+
+## Análisis simultáneos
+
+Cada combinación (y la curva momento-rotación de las conexiones que la tienen)
+es un modelo independiente, así que OpenFEMConex corre varios procesos de
+CalculiX a la vez. Rinde más que dar muchos hilos a un solo análisis: el solver
+SPOOLES de CalculiX casi no se acelera con más hilos.
+
+| Ejemplo DG1 4.7 (94 545 ecuaciones, 4 procesadores) | Tiempo |
+|---|---|
+| Una combinación, 1 hilo | 192 s |
+| Una combinación, 2 hilos | 162 s |
+| Una combinación, 4 hilos | 164 s |
+| Dos combinaciones una tras otra, 4 hilos | 311 s |
+| Dos combinaciones a la vez, 2 hilos cada una | 162 s |
+
+- **Análisis simultáneos**: procesos de CalculiX a la vez. *Automático* usa la
+  mitad de los procesadores lógicos (dos hilos por análisis), no más que las
+  combinaciones y no más de uno por cada 1 GB de memoria libre. Con **1** se
+  resuelven una tras otra, como antes.
+- **Hilos de CalculiX**: el máximo de hilos de cada análisis; los procesadores
+  se reparten entre los análisis que corren a la vez.
+- La ventana de avance muestra todos los análisis en curso, cada línea con el
+  nombre de su combinación. **Cancelar** detiene todos.
+- Cada análisis usa su propia memoria (unos 0.5 GB con la malla normal del
+  ejemplo 4.7). Si el equipo se queda sin memoria, baje el número.
 
 ## Archivos que quedan
 

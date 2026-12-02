@@ -391,6 +391,18 @@ class AnalysisPanel(QWidget):
         self.threads.setRange(1, 64)
         self.threads.setValue(state.settings.threads)
         self.threads.valueChanged.connect(lambda v: state.set_setting("threads", v))
+        self.parallel = QSpinBox()
+        self.parallel.setRange(0, 32)
+        self.parallel.setSpecialValueText(tr("Automático"))
+        self.parallel.setValue(state.settings.parallel)
+        self.parallel.setToolTip(tr(
+            "Combinaciones (y la curva momento-rotación) que CalculiX resuelve a la vez, "
+            "cada una en su propio proceso. Automático: la mitad de los procesadores, sin "
+            "pasar de la memoria libre (1 GB por análisis). Con 1 se resuelven una tras otra."))
+        self.parallel.valueChanged.connect(lambda v: state.set_setting("parallel", v))
+        for w in (self.threads, self.parallel):
+            w.setProperty("help_topic", "05")
+            w.setProperty("help_section", "Análisis simultáneos")
         self.nuts = QCheckBox(tr("Los anclajes también toman compresión"))
         self.nuts.toggled.connect(lambda on: state.set_setting("leveling_nuts", on))
         self.strain = QDoubleSpinBox()
@@ -402,6 +414,7 @@ class AnalysisPanel(QWidget):
         form.addRow("", self.fast)
         form.addRow(tr("Capas en el espesor de la placa"), self.layers)
         form.addRow(tr("Hilos de CalculiX"), self.threads)
+        form.addRow(tr("Análisis simultáneos"), self.parallel)
         form.addRow(tr("Tuercas de nivelación"), self.nuts)
         self._form = form
         form.addRow(tr("Límite de deformación plástica"), self.strain)

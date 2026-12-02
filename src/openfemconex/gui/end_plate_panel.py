@@ -343,8 +343,8 @@ class EndPlateEditor(ThroughBoltEditor):
 
 
 class EndPlateFemWorker(FemWorker):
-    """The CalculiX runs of an end-plate connection: the ticked combinations and then,
-    always, the moment-rotation curve."""
+    """The CalculiX runs of an end-plate connection: the ticked combinations and,
+    always, the moment-rotation curve, alongside them."""
 
     curve_done = Signal(object)
     curve_failed = Signal(str)
@@ -353,16 +353,17 @@ class EndPlateFemWorker(FemWorker):
                  panel_zone: bool = True, **kwargs) -> None:
         from openfemconex import end_plate_fem as epf
 
-        super().__init__(conn, combos, out, edition, solver=epf.solve_combination, **kwargs)
+        super().__init__(conn, combos, out, edition, solver=epf.solve_combination,
+                         extra_runs=1, **kwargs)
         self.span, self.all_combos, self.panel_zone = span, all_combos, panel_zone
 
-    def run(self) -> None:
+    def extra_tasks(self) -> list:
+        return [self._curve]
+
+    def _curve(self) -> None:
         from openfemconex import end_plate_fem as epf
         from openfemconex.runner import CcxCancelled
 
-        super().run()
-        if self.cancel.is_set():
-            return
         try:
             curve = epf.moment_rotation(
                 self.conn, self.span, self.all_combos, self.out, ccx=self.ccx,
@@ -371,7 +372,7 @@ class EndPlateFemWorker(FemWorker):
                 started=lambda name, sta: self.started_combo.emit(name, str(sta)),
                 progress=lambda text: self.stage.emit(f"{epf.CURVE}: {text}"))
         except CcxCancelled:
-            self.cancelled.emit()
+            self._stopped.set()
             return
         except Exception as exc:
             self.curve_failed.emit(f"{type(exc).__name__}: {exc}")

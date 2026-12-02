@@ -1292,6 +1292,16 @@ _CONNECTIONS: dict[str, str] = {
         "{n} combinations with CalculiX ({mesh}, {t} threads). Output: {out}",
     "malla rápida": "fast mesh", "malla normal": "normal mesh",
     "{n} combinaciones; CalculiX con {t} hilos.": "{n} combinations; CalculiX with {t} threads.",
+    "{r} análisis de CalculiX a la vez.": "{r} CalculiX analyses at once.",
+    "{k} análisis en curso ({done} de {n} terminados): {names}":
+        "{k} analyses running ({done} of {n} done): {names}",
+    "Análisis simultáneos": "Simultaneous analyses", "Automático": "Automatic",
+    "Combinaciones (y la curva momento-rotación) que CalculiX resuelve a la vez, cada una en "
+    "su propio proceso. Automático: la mitad de los procesadores, sin pasar de la memoria "
+    "libre (1 GB por análisis). Con 1 se resuelven una tras otra.":
+        "Combinations (and the moment-rotation curve) that CalculiX solves at once, each in "
+        "its own process. Automatic: half of the processors, within the free memory (1 GB "
+        "per analysis). With 1 they are solved one after the other.",
     " en {s} s. Tracción total en pernos {t}, compresión {c}.":
         " in {s} s. Total bolt tension {t}, compression {c}.",
     "sin carga": "no load",
@@ -1424,8 +1434,8 @@ EN.update({
         "K_s·L/EI = {k}: {name}.",
     "Curva momento-giro: no se pudo resolver: {error}":
         "Moment-rotation curve: could not be solved: {error}",
-    "Después, la curva momento-giro (un modelo más).":
-        "Then the moment-rotation curve (one more model).",
+    "Además, la curva momento-giro (un modelo más).":
+        "Also the moment-rotation curve (one more model).",
     "Giro disponible {t} rad ({limit}).": "Available rotation {t} rad ({limit}).",
     "El giro disponible sale de la curva momento-giro, que se calcula con CalculiX: use "
     "Análisis › Resolver.":
@@ -1957,8 +1967,8 @@ EN.update({
         "358-22 for every combination, and solves with CalculiX the combinations ticked in "
         "Loads: plate, pretensioned bolts, column flange and welds",
     "Placa de extremo: {n} combinaciones calculadas.": "End plate: {n} combinations checked.",
-    "Después, la curva momento-rotación (un modelo más).":
-        "Then the moment-rotation curve (one more model).",
+    "Además, la curva momento-rotación (un modelo más).":
+        "Also the moment-rotation curve (one more model).",
     "Curva momento-rotación: {n} puntos hasta {m}; K_s·L/EI = {r}: {name}.":
         "Moment-rotation curve: {n} points up to {m}; K_s·L/EI = {r}: {name}.",
     "Curva momento-rotación: no se pudo resolver: {error}":

@@ -12,7 +12,9 @@ separate structured hexahedral grid below the plate, in contact with it.
 
 from __future__ import annotations
 
+import functools
 import math
+import threading
 from dataclasses import dataclass, field, replace
 
 import numpy as np
@@ -24,6 +26,19 @@ __all__ = ["Mesh", "MeshError", "build_mesh", "distorted_elements", "plan_mesh"]
 # C3D8 faces (Abaqus/CalculiX numbering): S1 = nodes 1-2-3-4 (bottom), S2 = 5-8 (top).
 FACE_BOTTOM = "S1"
 FACE_TOP = "S2"
+
+
+_GMSH = threading.RLock()
+
+
+def _gmsh_locked(func):
+    """gmsh keeps one global model: several combinations solved at the same time
+    (see openfemconex.parallel) take turns to mesh."""
+    @functools.wraps(func)
+    def wrapper(*args, **kwargs):
+        with _GMSH:
+            return func(*args, **kwargs)
+    return wrapper
 
 
 @dataclass
@@ -141,6 +156,7 @@ def _section_surfaces(occ, model: BasePlateModel) -> list[tuple[int, int]]:
     return out
 
 
+@_gmsh_locked
 def plan_mesh(model: BasePlateModel, settings: MeshSettings) -> PlanMesh:
     """Quad mesh of the plate plan with Gmsh (OpenCASCADE kernel)."""
     import gmsh
@@ -410,6 +426,7 @@ _FACE_EDGES = {"S3": (0, 1), "S4": (1, 2), "S5": (2, 3), "S6": (3, 0)}
 """Side faces of an extruded hexahedron by the edge of its bottom quad."""
 
 
+@_gmsh_locked
 def _polygon_quads(poly, size: float) -> tuple[np.ndarray, np.ndarray]:
     """All-quad mesh of a convex polygon in its plane: (points (n, 2), quads (m, 4))."""
     import gmsh
