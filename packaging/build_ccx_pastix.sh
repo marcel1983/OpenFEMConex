@@ -146,6 +146,12 @@ if [ ! -f "$PREFIX/include/pastix.h" ] || [ ! -f "$PREFIX/pastix-$PASTIX_VERSION
     -DLAPACKE_DIR="$PREFIX" -DCBLAS_DIR="$PREFIX" -DSCOTCH_DIR="$PREFIX/lib/cmake/scotch" \
     || { grep -B5 -A40 "cblas_dscal" pastix-build/CMakeFiles/CMakeConfigureLog.yaml | tail -120; exit 1; }
   cmake --build pastix-build
+  if [ -n "$EXE" ]; then
+    # the precision generator of PaStiX writes Windows paths with backslashes, which
+    # its install scripts then read as escapes ("include\spm\d_spm.h")
+    find pastix-build -name cmake_install.cmake -exec \
+      perl -pi -e 's{\\(?=[A-Za-z_])}{/}g if /pastix-build/' {} +
+  fi
   cmake --install pastix-build
   touch "$PREFIX/pastix-$PASTIX_VERSION-ilp64"
 fi
