@@ -36,6 +36,9 @@ case "$(uname)" in
     SO=dylib
     GCC=$(ls "$(brew --prefix)"/bin/gcc-[0-9]* | sort -V | tail -1)
     export CC=$GCC CXX=${GCC/gcc-/g++-} FC=${GCC/gcc-/gfortran-}
+    # CalculiX passes ARCH=Darwin, which CalculiX.h does not know; gfortran names
+    # the Fortran routines as on Linux
+    CCX_CFLAGS="-UARCH -DARCH=Linux"
     ;;
   *) SO=so ;;
 esac
@@ -118,7 +121,7 @@ git -C calculix checkout -q -f "$CALCULIX_REF"
 git -C calculix apply "$ROOT/tools/patches/calculix-pastix-reuse.patch"
 rm -rf ccx-build
 cmake -S calculix -B ccx-build --preset gnu-ilp64 -G Ninja "${COMPILERS[@]}" \
-  -DCMAKE_C_FLAGS="$NOFORTIFY" -DSPOOLES=OFF -DPASTIX=ON -DCMAKE_PREFIX_PATH="$PREFIX" \
+  -DCMAKE_C_FLAGS="$NOFORTIFY ${CCX_CFLAGS:-}" -DSPOOLES=OFF -DPASTIX=ON -DCMAKE_PREFIX_PATH="$PREFIX" \
   -DPASTIX_DIR="$PREFIX/lib/cmake/pastix" -DSCOTCH_DIR="$PREFIX/lib/cmake/scotch" \
   -Darpackng_DIR="$PREFIX/lib/cmake/arpackng" -DBLA_VENDOR=OpenBLAS \
   -DBLAS_LIBRARIES="$BLAS" -DLAPACK_LIBRARIES="$BLAS" -DCMAKE_BUILD_RPATH="$PREFIX/lib"
