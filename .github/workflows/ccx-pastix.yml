@@ -49,9 +49,10 @@ jobs:
         with:
           path: deps
           key: ilp64-${{ runner.os }}-${{ env.OPENBLAS_VERSION }}-${{ env.ARPACK_VERSION }}-${{ env.SCOTCH_VERSION }}-${{ env.PASTIX_VERSION }}-2
+          restore-keys: partial-${{ runner.os }}-${{ env.OPENBLAS_VERSION }}-${{ env.ARPACK_VERSION }}-${{ env.SCOTCH_VERSION }}-
 
       - name: OpenBLAS with 64-bit integers
-        if: steps.deps.outputs.cache-hit != 'true'
+        if: hashFiles('deps/lib/libopenblas.so') == ''
         run: |
           git clone --depth 1 -b $OPENBLAS_VERSION https://github.com/OpenMathLib/OpenBLAS.git
           cd OpenBLAS
@@ -61,7 +62,7 @@ jobs:
           ls "$PREFIX/lib" "$PREFIX/include"
 
       - name: ARPACK-ng with 64-bit integers
-        if: steps.deps.outputs.cache-hit != 'true'
+        if: hashFiles('deps/lib/libarpack*') == ''
         run: |
           git clone --depth 1 -b $ARPACK_VERSION https://github.com/opencollab/arpack-ng.git
           cmake -S arpack-ng -B arpack-build -G Ninja -DCMAKE_BUILD_TYPE=Release \
@@ -72,7 +73,7 @@ jobs:
           cmake --build arpack-build && cmake --install arpack-build
 
       - name: Scotch with 64-bit integers
-        if: steps.deps.outputs.cache-hit != 'true'
+        if: hashFiles('deps/include/scotch.h') == ''
         run: |
           git clone --depth 1 -b $SCOTCH_VERSION https://github.com/live-clones/scotch.git
           cmake -S scotch -B scotch-build -G Ninja -DCMAKE_BUILD_TYPE=Release \
@@ -81,8 +82,15 @@ jobs:
             -DBUILD_SHARED_LIBS=OFF -DCMAKE_POSITION_INDEPENDENT_CODE=ON
           cmake --build scotch-build && cmake --install scotch-build
 
-      - name: PaStiX 6.4
+      - name: Keep the libraries built so far
         if: steps.deps.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: deps
+          key: partial-${{ runner.os }}-${{ env.OPENBLAS_VERSION }}-${{ env.ARPACK_VERSION }}-${{ env.SCOTCH_VERSION }}-${{ github.run_id }}
+
+      - name: PaStiX 6.4
+        if: hashFiles('deps/include/pastix.h') == ''
         env:
           PKG_CONFIG_PATH: ${{ github.workspace }}/deps/lib/pkgconfig
         run: |
@@ -93,7 +101,9 @@ jobs:
             -DBUILD_SHARED_LIBS=OFF -DPASTIX_INT64=ON -DPASTIX_ORDERING_SCOTCH=ON \
             -DPASTIX_ORDERING_METIS=OFF -DPASTIX_WITH_MPI=OFF -DPASTIX_WITH_CUDA=OFF \
             -DPASTIX_WITH_STARPU=OFF -DPASTIX_WITH_PARSEC=OFF -DPASTIX_WITH_FORTRAN=OFF \
-            -DBUILD_TESTING=OFF -DBLA_VENDOR=OpenBLAS -DBLA_SIZEOF_INTEGER=8 \
+            -DBUILD_TESTING=OFF -DBLA_VENDOR=OpenBLAS \
+            -DBLAS_LIBRARIES="$PREFIX/lib/libopenblas.so" \
+            -DLAPACK_LIBRARIES="$PREFIX/lib/libopenblas.so" \
             -DLAPACKE_DIR="$PREFIX" -DCBLAS_DIR="$PREFIX" \
             -DSCOTCH_DIR="$PREFIX/lib/cmake/scotch"
           cmake --build pastix-build && cmake --install pastix-build
