@@ -103,13 +103,22 @@ if [ ! -f "$PREFIX/include/scotch.h" ]; then
   cmake --build scotch-build && cmake --install scotch-build
 fi
 
-if [ ! -f "$PREFIX/include/pastix.h" ]; then
+if [ ! -f "$PREFIX/include/pastix.h" ] || [ ! -f "$PREFIX/pastix-$PASTIX_VERSION-blas64" ]; then
   echo "== PaStiX $PASTIX_VERSION"
   rm -rf pastix pastix-build && git clone -q --depth 1 --recursive -b $PASTIX_VERSION \
     https://gitlab.inria.fr/solverstack/pastix.git
+  # PaStiX carries reference cblas.h and lapacke.h with 32-bit integers, but the
+  # OpenBLAS here takes 64-bit ones (what ccx needs): the headers of that OpenBLAS
+  # instead. With the wrong ones cblas_strsm read lda from the wrong place on Apple
+  # (arguments on the stack are packed there) and crashed.
+  for h in cblas lapacke; do
+    for f in pastix/include/$h.h pastix/spm/include/$h.h; do
+      if [ -f "$f" ]; then printf '#include "%s/include/%s.h"\n' "$PREFIX" "$h" > "$f"; fi
+    done
+  done
   cmake -S pastix -B pastix-build -G Ninja -DCMAKE_BUILD_TYPE=Release "${COMPILERS[@]}" \
     -DCMAKE_INSTALL_PREFIX="$PREFIX" -DCMAKE_INSTALL_LIBDIR=lib -DCMAKE_PREFIX_PATH="$PREFIX" \
-    -DCMAKE_C_FLAGS="$NOFORTIFY" -DBUILD_SHARED_LIBS=OFF -DPASTIX_INT64=ON \
+    -DCMAKE_C_FLAGS="$NOFORTIFY -DLAPACK_ILP64" -DBUILD_SHARED_LIBS=OFF -DPASTIX_INT64=ON \
     -DPASTIX_ORDERING_SCOTCH=ON -DPASTIX_ORDERING_METIS=OFF -DPASTIX_WITH_MPI=OFF \
     -DPASTIX_WITH_CUDA=OFF -DPASTIX_WITH_STARPU=OFF -DPASTIX_WITH_PARSEC=OFF \
     -DPASTIX_WITH_FORTRAN=ON -DBUILD_TESTING=OFF -DBLA_VENDOR=OpenBLAS \
@@ -117,6 +126,7 @@ if [ ! -f "$PREFIX/include/pastix.h" ]; then
     -DLAPACKE_DIR="$PREFIX" -DCBLAS_DIR="$PREFIX" -DSCOTCH_DIR="$PREFIX/lib/cmake/scotch" \
     || { grep -B5 -A40 "cblas_dscal" pastix-build/CMakeFiles/CMakeConfigureLog.yaml | tail -120; exit 1; }
   cmake --build pastix-build && cmake --install pastix-build
+  touch "$PREFIX/pastix-$PASTIX_VERSION-blas64"
 fi
 
 echo "== CalculiX $CALCULIX_REF with PaStiX"
