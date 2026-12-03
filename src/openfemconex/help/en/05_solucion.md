@@ -129,6 +129,41 @@ SPOOLES solver of CalculiX hardly speeds up with more threads.
 - Each analysis uses its own memory (about 0.5 GB with the normal mesh of
   example 4.7). If the computer runs out of memory, lower the number.
 
+## Equation solver
+
+In every iteration CalculiX builds and solves a system of linear equations; in
+large models that is nearly all the time. **Analysis → Settings → Equation
+solver** chooses what solves it:
+
+- **SPOOLES** (default): the usual CalculiX solver. It uses **a single thread**
+  even when given more, which is why running combinations in parallel pays off.
+- **PaStiX (multithreaded)**: uses the threads of each analysis. It comes with
+  the installers that include it; otherwise the option is disabled.
+
+Both give **the same results** (same iterations and the same values in the
+.dat). Times measured on 2026-12-03 (the same development version of CalculiX for both, 4 threads):
+
+| Model | Equations | SPOOLES | PaStiX |
+|---|---|---|---|
+| Base plate DG1 4.7 (LRFD-2) | 94,545 | 104 s | 101 s |
+| End plate (LRFD-1) | 393,039 | 540 s | 419 s |
+| Simple shear (LRFD-1) | 183,846 | 36 s | 42 s |
+
+PaStiX wins on large models and on computers with several performance cores;
+on small models or laptops with 2 performance cores it is even. It uses more
+memory (about 0.85 GB against 0.4 GB in example 4.7).
+
+If PaStiX fails (it crashes, runs out of memory or its refinement does not
+converge), the analysis is repeated with SPOOLES on its own and the progress
+window says so; the PaStiX log stays in the *.pastix.log* file.
+
+Details of the included build: PaStiX 6.4 with Scotch and an OpenBLAS **without
+threads of its own** (with a threaded one the threads of PaStiX and of OpenBLAS
+get in each other's way, up to 80 times slower), and a fix to the CalculiX
+bridge to PaStiX, which made a new PaStiX instance on every iteration without
+freeing the previous one (about 300 MB per iteration, until memory ran out).
+Everything is free software compatible with the CalculiX license.
+
 ## Files left behind
 
 In the `*_fem` folder, per combination: `.inp` (input), `.sta` and `.cvg`

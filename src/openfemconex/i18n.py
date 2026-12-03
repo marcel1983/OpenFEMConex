@@ -1296,6 +1296,23 @@ _CONNECTIONS: dict[str, str] = {
     "{k} análisis en curso ({done} de {n} terminados): {names}":
         "{k} analyses running ({done} of {n} done): {names}",
     "Análisis simultáneos": "Simultaneous analyses", "Automático": "Automatic",
+    "Solver de ecuaciones": "Equation solver", "SPOOLES (por defecto)": "SPOOLES (default)",
+    "PaStiX (multihilo)": "PaStiX (multithreaded)",
+    "Esta instalación no trae CalculiX con PaStiX.":
+        "This installation does not include CalculiX with PaStiX.",
+    "Solver de las ecuaciones de CalculiX. SPOOLES usa un hilo; PaStiX usa los hilos "
+    "de cada análisis y rinde más en modelos grandes (22 % menos en la placa "
+    "extremo). Da los mismos resultados; si PaStiX falla, el análisis se repite "
+    "con SPOOLES.":
+        "Solver of the CalculiX equations. SPOOLES uses one thread; PaStiX uses the threads "
+        "of each analysis and pays off in large models (22 % less on the end plate). The "
+        "results are the same; if PaStiX fails, the analysis is repeated with SPOOLES.",
+    "Solver de ecuaciones: PaStiX (multihilo).": "Equation solver: PaStiX (multithreaded).",
+    "PaStiX no está instalado: se usa SPOOLES.": "PaStiX is not installed: SPOOLES is used.",
+    "CalculiX con PaStiX no está instalado; se usó SPOOLES":
+        "CalculiX with PaStiX is not installed; SPOOLES was used",
+    "PaStiX falló; se repitió con SPOOLES (detalle en el .pastix.log)":
+        "PaStiX failed; the run was repeated with SPOOLES (details in the .pastix.log)",
     "Combinaciones (y la curva momento-rotación) que CalculiX resuelve a la vez, cada una en "
     "su propio proceso. Automático: la mitad de los procesadores, sin pasar de la memoria "
     "libre (1 GB por análisis). Cada análisis recibe al menos 2 hilos, así que nunca corren "

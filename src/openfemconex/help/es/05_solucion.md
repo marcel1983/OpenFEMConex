@@ -132,6 +132,41 @@ SPOOLES de CalculiX casi no se acelera con más hilos.
 - Cada análisis usa su propia memoria (unos 0.5 GB con la malla normal del
   ejemplo 4.7). Si el equipo se queda sin memoria, baje el número.
 
+## Solver de ecuaciones
+
+En cada iteración CalculiX arma y resuelve un sistema de ecuaciones lineales; en
+modelos grandes eso es casi todo el tiempo. En **Análisis → Ajustes → Solver de
+ecuaciones** se elige quién lo resuelve:
+
+- **SPOOLES** (por defecto): el solver de siempre de CalculiX. Usa **un solo
+  hilo** aunque se le den más; por eso conviene correr combinaciones en paralelo.
+- **PaStiX (multihilo)**: usa los hilos de cada análisis. Viene en los
+  instaladores que lo traen; si no, la opción aparece deshabilitada.
+
+Los dos dan **los mismos resultados** (mismas iteraciones y los mismos valores
+en el .dat). Tiempos medidos el 2026-12-03 (la misma versión de desarrollo de CalculiX para los dos, 4 hilos):
+
+| Modelo | Ecuaciones | SPOOLES | PaStiX |
+|---|---|---|---|
+| Placa base DG1 4.7 (LRFD-2) | 94 545 | 104 s | 101 s |
+| Placa extremo (LRFD-1) | 393 039 | 540 s | 419 s |
+| Corte simple (LRFD-1) | 183 846 | 36 s | 42 s |
+
+PaStiX gana en los modelos grandes y en equipos con varios núcleos de alto
+rendimiento; en modelos chicos o en portátiles con 2 núcleos de rendimiento
+queda parejo. Usa más memoria (unos 0.85 GB contra 0.4 GB en el ejemplo 4.7).
+
+Si PaStiX falla (se cierra, se queda sin memoria o su refinamiento no converge),
+el análisis se repite solo con SPOOLES y la ventana de avance lo indica; el
+registro de PaStiX queda en el archivo *.pastix.log*.
+
+Detalles de la versión incluida: PaStiX 6.4 con Scotch y un OpenBLAS **sin
+hilos propios** (con uno multihilo los hilos de PaStiX y los de OpenBLAS se
+estorban y fue hasta 80 veces más lento), y una corrección al puente de
+CalculiX con PaStiX, que creaba una instancia nueva de PaStiX en cada iteración
+sin liberar la anterior (unos 300 MB por iteración, hasta agotar la memoria).
+Todo es software libre compatible con la licencia de CalculiX.
+
 ## Archivos que quedan
 
 En la carpeta `*_fem`, por combinación: `.inp` (entrada), `.sta` y `.cvg`

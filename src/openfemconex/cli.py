@@ -71,6 +71,8 @@ def main(argv: list[str] | None = None) -> int:
                      help="malla automática más gruesa que prioriza el tiempo de solución")
     run.add_argument("--threads", type=int)
     run.add_argument("--ccx", help="ejecutable de CalculiX")
+    run.add_argument("--solver", choices=["spooles", "pastix"], default="spooles",
+                     help="solver de ecuaciones (pastix necesita el ccx con PaStiX)")
     run.add_argument("--only-inp", action="store_true", help="solo escribe el .inp")
     run.add_argument("--leveling-nuts", action="store_true",
                      help="los anclajes también toman compresión")
@@ -86,6 +88,10 @@ def main(argv: list[str] | None = None) -> int:
                      help="no renderiza los gráficos del reporte")
     run.add_argument("--list", action="store_true", help="lista las combinaciones y sale")
     args = parser.parse_args(argv)
+    if getattr(args, "solver", None):
+        from openfemconex import runner
+
+        runner.set_solver(args.solver)
 
     from openconex.connections.base_plate.check import check_base_plate
     from openconex.report.builder import fmt

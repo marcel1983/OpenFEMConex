@@ -55,6 +55,8 @@ class Settings:
     """Most threads of one CalculiX run."""
     parallel: int = 0
     """CalculiX runs at the same time; 0 = automatic (see openfemconex.parallel.plan)."""
+    solver: str = "spooles"
+    """Equation solver of CalculiX: "spooles" or "pastix" (see openfemconex.runner)."""
     ccx: str | None = None
 
 

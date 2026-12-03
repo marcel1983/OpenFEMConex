@@ -23,6 +23,28 @@ jobs:
       - name: CalculiX (Linux)
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y calculix-ccx libxcb-cursor0 libegl1 libglu1-mesa libxrender1 libxcursor1 libxft2 libxinerama1
+      # Optional second CalculiX with the multithreaded PaStiX solver (help topic 05)
+      - name: Cache of the PaStiX libraries (Linux)
+        if: runner.os == 'Linux'
+        uses: actions/cache/restore@v4
+        with:
+          path: ccxp/deps
+          # the script skips every library already there, so partial caches help too
+          key: ccx-pastix-deps-${{ matrix.os }}-ob0.3.28seq-dyn-arpack3.9.1-scotch7.0.11-pastix6.4.0-${{ github.run_id }}
+          restore-keys: ccx-pastix-deps-${{ matrix.os }}-ob0.3.28seq-dyn-arpack3.9.1-scotch7.0.11-pastix6.4.0-
+      - name: CalculiX with PaStiX (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y gfortran ninja-build pkg-config bison flex zlib1g-dev libhwloc-dev
+          packaging/build_ccx_pastix.sh ccxp
+          echo "OPENFEMCONEX_CCX_PASTIX=$PWD/ccxp/ccx-pastix/ccx-pastix" >> "$GITHUB_ENV"
+          ldd ccxp/ccx-pastix/ccx-pastix
+      - name: Keep the PaStiX libraries (Linux)
+        if: always() && runner.os == 'Linux'
+        uses: actions/cache/save@v4
+        with:
+          path: ccxp/deps
+          key: ccx-pastix-deps-${{ matrix.os }}-ob0.3.28seq-dyn-arpack3.9.1-scotch7.0.11-pastix6.4.0-${{ github.run_id }}
       - name: CalculiX (Windows and macOS, conda-forge)
         if: runner.os != 'Linux'
         uses: mamba-org/setup-micromamba@v2
