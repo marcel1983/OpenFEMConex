@@ -170,7 +170,7 @@ if [ -n "$EXE" ]; then
   done
   CCX_EXTRA+=(-DOpenMP_gomp_LIBRARY="$gomp")
 fi
-cmake -S calculix -B ccx-build --preset gnu-ilp64 -G Ninja "${COMPILERS[@]}" "${CCX_EXTRA[@]}" \
+cmake -S calculix -B ccx-build --preset gnu-ilp64 -G Ninja "${COMPILERS[@]}" ${CCX_EXTRA[@]+"${CCX_EXTRA[@]}"} \
   -DCMAKE_C_FLAGS="$NOFORTIFY ${CCX_CFLAGS:-}" -DSPOOLES=OFF -DPASTIX=ON -DCMAKE_PREFIX_PATH="$PREFIX" \
   -DPASTIX_DIR="$PREFIX/lib/cmake/pastix" -DSCOTCH_DIR="$PREFIX/lib/cmake/scotch" \
   -Darpackng_DIR="$PREFIX/lib/cmake/arpackng" -DBLA_VENDOR=OpenBLAS \
