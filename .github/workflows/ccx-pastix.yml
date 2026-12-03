@@ -40,8 +40,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y gfortran cmake ninja-build pkg-config bison flex zlib1g-dev \
-            libhwloc-dev libspooles-dev libopenblas-dev libarpack2-dev calculix-ccx \
-            libglu1-mesa libegl1 libxrender1
+            libhwloc-dev calculix-ccx libglu1-mesa libegl1 libxrender1
           nproc; ccx -v 2>&1 | head -3 || true
 
       - name: Cache of the 64-bit integer libraries
@@ -49,16 +48,16 @@ jobs:
         uses: actions/cache@v4
         with:
           path: deps
-          key: ilp64-${{ runner.os }}-${{ env.OPENBLAS_VERSION }}-${{ env.ARPACK_VERSION }}-${{ env.SCOTCH_VERSION }}-${{ env.PASTIX_VERSION }}-1
+          key: ilp64-${{ runner.os }}-${{ env.OPENBLAS_VERSION }}-${{ env.ARPACK_VERSION }}-${{ env.SCOTCH_VERSION }}-${{ env.PASTIX_VERSION }}-2
 
       - name: OpenBLAS with 64-bit integers
         if: steps.deps.outputs.cache-hit != 'true'
         run: |
           git clone --depth 1 -b $OPENBLAS_VERSION https://github.com/OpenMathLib/OpenBLAS.git
           cd OpenBLAS
-          make -j"$(nproc)" INTERFACE64=1 USE_OPENMP=1 DYNAMIC_ARCH=1 NO_SHARED=1 \
+          make -j"$(nproc)" INTERFACE64=1 USE_OPENMP=1 DYNAMIC_ARCH=1 \
             NUM_THREADS=64 > build.log 2>&1 || (tail -50 build.log; exit 1)
-          make PREFIX="$PREFIX" NO_SHARED=1 INTERFACE64=1 install > /dev/null
+          make PREFIX="$PREFIX" INTERFACE64=1 install > /dev/null
           ls "$PREFIX/lib" "$PREFIX/include"
 
       - name: ARPACK-ng with 64-bit integers
@@ -68,8 +67,8 @@ jobs:
           cmake -S arpack-ng -B arpack-build -G Ninja -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_INSTALL_PREFIX="$PREFIX" -DINTERFACE64=ON -DBUILD_SHARED_LIBS=OFF \
             -DMPI=OFF -DICB=OFF -DEXAMPLES=OFF -DTESTS=OFF \
-            -DBLAS_LIBRARIES="$PREFIX/lib/libopenblas.a;gomp" \
-            -DLAPACK_LIBRARIES="$PREFIX/lib/libopenblas.a;gomp"
+            -DBLAS_LIBRARIES="$PREFIX/lib/libopenblas.so" \
+            -DLAPACK_LIBRARIES="$PREFIX/lib/libopenblas.so"
           cmake --build arpack-build && cmake --install arpack-build
 
       - name: Scotch with 64-bit integers
@@ -84,6 +83,8 @@ jobs:
 
       - name: PaStiX 6.4
         if: steps.deps.outputs.cache-hit != 'true'
+        env:
+          PKG_CONFIG_PATH: ${{ github.workspace }}/deps/lib/pkgconfig
         run: |
           git clone --depth 1 --recursive -b $PASTIX_VERSION \
             https://gitlab.inria.fr/solverstack/pastix.git
@@ -92,23 +93,32 @@ jobs:
             -DBUILD_SHARED_LIBS=OFF -DPASTIX_INT64=ON -DPASTIX_ORDERING_SCOTCH=ON \
             -DPASTIX_ORDERING_METIS=OFF -DPASTIX_WITH_MPI=OFF -DPASTIX_WITH_CUDA=OFF \
             -DPASTIX_WITH_STARPU=OFF -DPASTIX_WITH_PARSEC=OFF -DPASTIX_WITH_FORTRAN=OFF \
-            -DBUILD_TESTING=OFF -DBLA_VENDOR=OpenBLAS -DBLA_STATIC=ON \
+            -DBUILD_TESTING=OFF -DBLA_VENDOR=OpenBLAS -DBLA_SIZEOF_INTEGER=8 \
+            -DLAPACKE_DIR="$PREFIX" -DCBLAS_DIR="$PREFIX" \
             -DSCOTCH_DIR="$PREFIX/lib/cmake/scotch"
           cmake --build pastix-build && cmake --install pastix-build
 
       - name: CalculiX with PaStiX (64-bit integers)
+        env:
+          PKG_CONFIG_PATH: ${{ github.workspace }}/deps/lib/pkgconfig
         run: |
           git clone https://github.com/Dhondtguido/CalculiX.git calculix
           git -C calculix checkout ${{ inputs.calculix_ref || '57a4e718102da4af484911f9c3cd753849d454ab' }}
           cmake -S calculix -B ccx-pastix --preset gnu-ilp64 -G Ninja \
             -DSPOOLES=OFF -DPASTIX=ON -DCMAKE_PREFIX_PATH="$PREFIX" \
             -DPASTIX_DIR="$PREFIX/lib/cmake/pastix" -DSCOTCH_DIR="$PREFIX/lib/cmake/scotch" \
-            -Darpackng_DIR="$PREFIX/lib/cmake/arpackng" -DBLA_VENDOR=OpenBLAS -DBLA_STATIC=ON
+            -Darpackng_DIR="$PREFIX/lib/cmake/arpackng" -DBLA_VENDOR=OpenBLAS \
+            -DBLAS_LIBRARIES="$PREFIX/lib/libopenblas.so" \
+            -DLAPACK_LIBRARIES="$PREFIX/lib/libopenblas.so" \
+            -DCMAKE_BUILD_RPATH="$PREFIX/lib"
           cmake --build ccx-pastix
           ls -la ccx-pastix; ldd ccx-pastix/CalculiX || true
 
       - name: CalculiX with SPOOLES (same version)
         run: |
+          # the usual 32-bit integer libraries, installed only now so that PaStiX
+          # cannot pick them up
+          sudo apt-get install -y libspooles-dev libopenblas-dev libarpack2-dev
           cmake -S calculix -B ccx-spooles --preset gnu-lp64 -G Ninja -DSPOOLES=ON
           cmake --build ccx-spooles
 
