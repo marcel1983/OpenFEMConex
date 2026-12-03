@@ -47,6 +47,13 @@ if [ ! -f "$BLAS" ]; then
     LIBNAMESUFFIX=ilp64seq > openblas.log 2>&1 || { tail -50 openblas.log; exit 1; }
   make -C openblas PREFIX="$PREFIX" INTERFACE64=1 USE_THREAD=0 USE_LOCKING=1 \
     LIBNAMESUFFIX=ilp64seq install > /dev/null
+  ls -l "$PREFIX/lib"
+  # the name the installer gave the shared library varies between versions
+  if [ ! -f "$BLAS" ]; then
+    built=$(ls "$PREFIX"/lib/libopenblas*ilp64seq*."$SO"* 2>/dev/null | grep -v '\.a$' | head -1)
+    [ -n "$built" ] || { echo "no shared OpenBLAS was installed"; exit 1; }
+    ln -sf "$(basename "$built")" "$BLAS"
+  fi
 fi
 # the BLAS finders of PaStiX look for "openblas": a link name for them only (what gets
 # linked keeps the soname libopenblas_ilp64seq)
