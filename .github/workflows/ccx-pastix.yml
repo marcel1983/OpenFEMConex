@@ -48,7 +48,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: deps
-          key: ilp64-${{ runner.os }}-${{ env.OPENBLAS_VERSION }}-${{ env.ARPACK_VERSION }}-${{ env.SCOTCH_VERSION }}-${{ env.PASTIX_VERSION }}-2
+          key: ilp64-${{ runner.os }}-${{ env.OPENBLAS_VERSION }}-${{ env.ARPACK_VERSION }}-${{ env.SCOTCH_VERSION }}-${{ env.PASTIX_VERSION }}-3
           restore-keys: partial-${{ runner.os }}-${{ env.OPENBLAS_VERSION }}-${{ env.ARPACK_VERSION }}-${{ env.SCOTCH_VERSION }}-
 
       - name: OpenBLAS with 64-bit integers
@@ -98,6 +98,7 @@ jobs:
             https://gitlab.inria.fr/solverstack/pastix.git
           cmake -S pastix -B pastix-build -G Ninja -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_INSTALL_PREFIX="$PREFIX" -DCMAKE_PREFIX_PATH="$PREFIX" \
+            -DCMAKE_C_FLAGS="-U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0" \
             -DBUILD_SHARED_LIBS=OFF -DPASTIX_INT64=ON -DPASTIX_ORDERING_SCOTCH=ON \
             -DPASTIX_ORDERING_METIS=OFF -DPASTIX_WITH_MPI=OFF -DPASTIX_WITH_CUDA=OFF \
             -DPASTIX_WITH_STARPU=OFF -DPASTIX_WITH_PARSEC=OFF -DPASTIX_WITH_FORTRAN=ON \
@@ -115,6 +116,7 @@ jobs:
           git clone https://github.com/Dhondtguido/CalculiX.git calculix
           git -C calculix checkout ${{ inputs.calculix_ref || '57a4e718102da4af484911f9c3cd753849d454ab' }}
           cmake -S calculix -B ccx-pastix --preset gnu-ilp64 -G Ninja \
+            -DCMAKE_C_FLAGS="-U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0" \
             -DSPOOLES=OFF -DPASTIX=ON -DCMAKE_PREFIX_PATH="$PREFIX" \
             -DPASTIX_DIR="$PREFIX/lib/cmake/pastix" -DSCOTCH_DIR="$PREFIX/lib/cmake/scotch" \
             -Darpackng_DIR="$PREFIX/lib/cmake/arpackng" -DBLA_VENDOR=OpenBLAS \
