@@ -2,11 +2,13 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 The OpenFEMConex contributors
 #
-# Builds CalculiX with the PaStiX solver (multithreaded) for Linux and macOS:
+# Builds CalculiX with the PaStiX solver (multithreaded) for Linux, macOS and Windows
+# (in the UCRT64 shell of MSYS2):
 #
 #     packaging/build_ccx_pastix.sh WORKDIR
 #
-# leaves WORKDIR/ccx-pastix/ccx-pastix, and the libraries in WORKDIR/deps (keep that
+# leaves WORKDIR/ccx-pastix/ccx-pastix (ccx-pastix.exe on Windows, with the DLLs it
+# needs next to it), and the libraries in WORKDIR/deps (keep that
 # folder between builds: nothing is rebuilt when it is complete). Everything is
 # free software that may be shipped with ccx (GPL-2.0-or-later): PaStiX 6.4
 # (LGPL-3.0), Scotch (CeCILL-C), hwloc (BSD), OpenBLAS (BSD), ARPACK-ng (BSD).
@@ -43,8 +45,17 @@ case "$(uname)" in
     # ccx-pastix crashed in strsm_iltucopy_NEOVERSEN1; 0.3.30 knows it
     OPENBLAS_VERSION=v0.3.30
     ;;
+  MINGW*|MSYS*)  # the import library of a DLL is what gets linked
+    SO=dll.a
+    EXE=.exe
+    CCX_CFLAGS="-UARCH -DARCH=Linux"  # CalculiX passes ARCH=Windows otherwise
+    export PATH="$PREFIX/bin:$PATH"
+    ;;
   *) SO=so ;;
 esac
+EXE=${EXE:-}
+# a link name; a copy on Windows, where MSYS2 links are not real ones
+alias_lib() { if [ -n "$EXE" ]; then cp -f "$(dirname "$2")/$1" "$2"; else ln -sf "$1" "$2"; fi; }
 CC=${CC:-gcc} CXX=${CXX:-g++} FC=${FC:-gfortran}
 COMPILERS=(-DCMAKE_C_COMPILER="$CC" -DCMAKE_CXX_COMPILER="$CXX" -DCMAKE_Fortran_COMPILER="$FC")
 BLAS="$PREFIX/lib/libopenblas_ilp64seq.$SO"
@@ -70,15 +81,16 @@ if [ ! -f "$BLAS" ] || [ ! -f "$PREFIX/openblas-$OPENBLAS_VERSION" ]; then
   ls -l "$PREFIX/lib"
   # the name the installer gave the shared library varies between versions
   if [ ! -f "$BLAS" ]; then
-    built=$(ls "$PREFIX"/lib/libopenblas*ilp64seq*."$SO"* 2>/dev/null | grep -v '\.a$' | head -1)
+    built=$(ls "$PREFIX"/lib/libopenblas*ilp64seq*."$SO"* 2>/dev/null \
+      | { if [ "$SO" = dll.a ]; then cat; else grep -v '\.a$'; fi; } | head -1)
     [ -n "$built" ] || { echo "no shared OpenBLAS was installed"; exit 1; }
-    ln -sf "$(basename "$built")" "$BLAS"
+    alias_lib "$(basename "$built")" "$BLAS"
   fi
   touch "$PREFIX/openblas-$OPENBLAS_VERSION"
 fi
 # the BLAS finders of PaStiX look for "openblas": a link name for them only (what gets
 # linked keeps the soname libopenblas_ilp64seq)
-ln -sf "libopenblas_ilp64seq.$SO" "$PREFIX/lib/libopenblas.$SO"
+alias_lib "libopenblas_ilp64seq.$SO" "$PREFIX/lib/libopenblas.$SO"
 
 if ! ls "$PREFIX"/lib*/libarpack* > /dev/null 2>&1; then
   echo "== ARPACK-ng $ARPACK_VERSION"
@@ -146,23 +158,29 @@ cmake -S calculix -B ccx-build --preset gnu-ilp64 -G Ninja "${COMPILERS[@]}" \
   -DBLAS_LIBRARIES="$BLAS" -DLAPACK_LIBRARIES="$BLAS" -DCMAKE_BUILD_RPATH="$PREFIX/lib"
 cmake --build ccx-build
 git -C calculix checkout -q -- .
-mkdir -p ccx-pastix
-cp ccx-build/CalculiX ccx-pastix/ccx-pastix
+rm -rf ccx-pastix && mkdir -p ccx-pastix
+cp "ccx-build/CalculiX$EXE" "ccx-pastix/ccx-pastix$EXE"
+if [ -n "$EXE" ]; then
+  # Windows looks for DLLs next to the program first: everything but the system ones
+  ldd "ccx-pastix/ccx-pastix$EXE" | awk '{print $3}' | grep -v -i -E '^/c/windows|^$|\?' \
+    | while read -r dll; do cp "$dll" ccx-pastix/; done
+  ls -l ccx-pastix
+fi
 
 echo "== One-element check"
 mkdir -p check && cd check
 printf '*NODE\n1,0,0,0\n2,1,0,0\n3,1,1,0\n4,0,1,0\n5,0,0,1\n6,1,0,1\n7,1,1,1\n8,0,1,1\n*ELEMENT,TYPE=C3D8,ELSET=E\n1,1,2,3,4,5,6,7,8\n*MATERIAL,NAME=S\n*ELASTIC\n2.1e5,0.3\n*SOLID SECTION,ELSET=E,MATERIAL=S\n*NSET,NSET=TOP\n5,6,7,8\n*BOUNDARY\n1,1,3\n2,2,3\n3,3\n4,1\n4,3\n*STEP\n*STATIC,SOLVER=PASTIX\n*CLOAD\n5,3,10.\n6,3,10.\n7,3,10.\n8,3,10.\n*NODE PRINT,NSET=TOP\nU\n*END STEP\n' > t.inp
-if ! OMP_NUM_THREADS=2 "$WORK/ccx-pastix/ccx-pastix" -i t > t.log 2>&1; then
+if ! OMP_NUM_THREADS=2 "$WORK/ccx-pastix/ccx-pastix$EXE" -i t > t.log 2>&1; then
   tail -30 t.log
   # where it stopped (the output of a crashed program is cut short by its buffer)
   if command -v lldb > /dev/null; then
     OMP_NUM_THREADS=2 lldb --batch -o run -o "thread backtrace all" -k "thread backtrace all" \
-      -k quit -- "$WORK/ccx-pastix/ccx-pastix" -i t 2>&1 | tail -150
+      -k quit -- "$WORK/ccx-pastix/ccx-pastix$EXE" -i t 2>&1 | tail -150
   elif command -v gdb > /dev/null; then
     OMP_NUM_THREADS=2 gdb -batch -ex run -ex "thread apply all bt" \
-      --args "$WORK/ccx-pastix/ccx-pastix" -i t 2>&1 | tail -150
+      --args "$WORK/ccx-pastix/ccx-pastix$EXE" -i t 2>&1 | tail -150
   fi
   exit 1
 fi
 grep -q "1.904762E-04" t.dat || { cat t.dat; exit 1; }
-echo "ccx-pastix: $WORK/ccx-pastix/ccx-pastix"
+echo "ccx-pastix: $WORK/ccx-pastix/ccx-pastix$EXE"
