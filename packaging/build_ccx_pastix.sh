@@ -133,6 +133,17 @@ cp ccx-build/CalculiX ccx-pastix/ccx-pastix
 echo "== One-element check"
 mkdir -p check && cd check
 printf '*NODE\n1,0,0,0\n2,1,0,0\n3,1,1,0\n4,0,1,0\n5,0,0,1\n6,1,0,1\n7,1,1,1\n8,0,1,1\n*ELEMENT,TYPE=C3D8,ELSET=E\n1,1,2,3,4,5,6,7,8\n*MATERIAL,NAME=S\n*ELASTIC\n2.1e5,0.3\n*SOLID SECTION,ELSET=E,MATERIAL=S\n*NSET,NSET=TOP\n5,6,7,8\n*BOUNDARY\n1,1,3\n2,2,3\n3,3\n4,1\n4,3\n*STEP\n*STATIC,SOLVER=PASTIX\n*CLOAD\n5,3,10.\n6,3,10.\n7,3,10.\n8,3,10.\n*NODE PRINT,NSET=TOP\nU\n*END STEP\n' > t.inp
-OMP_NUM_THREADS=2 "$WORK/ccx-pastix/ccx-pastix" -i t > t.log 2>&1 || { tail -30 t.log; exit 1; }
+if ! OMP_NUM_THREADS=2 "$WORK/ccx-pastix/ccx-pastix" -i t > t.log 2>&1; then
+  tail -30 t.log
+  # where it stopped (the output of a crashed program is cut short by its buffer)
+  if command -v lldb > /dev/null; then
+    OMP_NUM_THREADS=2 lldb --batch -o run -o "thread backtrace all" -k "thread backtrace all" \
+      -k quit -- "$WORK/ccx-pastix/ccx-pastix" -i t 2>&1 | tail -150
+  elif command -v gdb > /dev/null; then
+    OMP_NUM_THREADS=2 gdb -batch -ex run -ex "thread apply all bt" \
+      --args "$WORK/ccx-pastix/ccx-pastix" -i t 2>&1 | tail -150
+  fi
+  exit 1
+fi
 grep -q "1.904762E-04" t.dat || { cat t.dat; exit 1; }
 echo "ccx-pastix: $WORK/ccx-pastix/ccx-pastix"
