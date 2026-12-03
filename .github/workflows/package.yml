@@ -62,6 +62,13 @@ jobs:
         if: runner.os == 'Windows'
         shell: msys2 {0}
         run: |
+          # the OpenMP of GCC (libgomp) comes in a package of its own in MSYS2
+          if [ "$(gcc -print-file-name=libgomp.dll.a)" = libgomp.dll.a ]; then
+            pacman -Fy > /dev/null
+            pkg=$(pacman -F --machinereadable libgomp.dll.a | tr '\0' ' ' | awk '$1 == "ucrt64" {print $2; exit}')
+            echo "libgomp.dll.a comes with: $pkg"
+            pacman -S --noconfirm --needed "$pkg"
+          fi
           packaging/build_ccx_pastix.sh ccxp
           echo "OPENFEMCONEX_CCX_PASTIX=$(cygpath -w "$PWD/ccxp/ccx-pastix/ccx-pastix.exe")" >> "$GITHUB_ENV"
       - name: Keep the PaStiX libraries
