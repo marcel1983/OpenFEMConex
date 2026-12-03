@@ -120,8 +120,10 @@ SPOOLES solver of CalculiX hardly speeds up with more threads.
   of the logical processors (two threads per analysis), no more than the
   combinations and no more than one per 1 GB of free memory. With **1** they
   are solved one after the other, as before.
-- **CalculiX threads**: the most threads of each analysis; the processors are
-  shared among the analyses running at once.
+- Each analysis gets **at least 2 threads**: never more analyses run than half
+  the logical processors, even when a larger number is asked for.
+- **CalculiX threads**: the most threads of each analysis (at least 2); the
+  processors are shared among the analyses running at once.
 - The progress window shows every analysis going on, each line with the name
   of its combination. **Cancel** stops them all.
 - Each analysis uses its own memory (about 0.5 GB with the normal mesh of

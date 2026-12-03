@@ -14,6 +14,7 @@ def test_plan_automatic_uses_two_threads_per_run():
     assert plan(4, 4, 0, cpus=8, memory_gb=None) == Plan(4, 2)
     assert plan(2, 4, 0, cpus=8, memory_gb=None) == Plan(2, 4)
     assert plan(1, 2, 0, cpus=8, memory_gb=None) == Plan(1, 2)  # the threads setting caps
+    assert plan(4, 1, 0, cpus=8, memory_gb=None) == Plan(4, 2)  # but never below two
     assert plan(6, 2, 0, cpus=4, memory_gb=None) == Plan(2, 2)
     assert plan(3, None, 0, cpus=1, memory_gb=None) == Plan(1, 1)
 
@@ -23,6 +24,7 @@ def test_plan_memory_and_user_choice():
     assert plan(8, 4, 0, cpus=16, memory_gb=0.2) == Plan(1, 4)
     assert plan(8, 8, 1, cpus=16) == Plan(1, 8)  # one after the other, as before
     assert plan(2, 8, 5, cpus=16) == Plan(2, 8)  # no more runs than jobs
+    assert plan(8, 8, 8, cpus=8) == Plan(4, 2)  # at least two threads per run
     assert plan(0, 2, 0, cpus=4, memory_gb=None) == Plan(1, 2)
 
 

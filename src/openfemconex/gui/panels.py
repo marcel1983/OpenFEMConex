@@ -388,7 +388,7 @@ class AnalysisPanel(QWidget):
         self.layers.setValue(state.settings.layers)
         self.layers.valueChanged.connect(lambda v: state.set_setting("layers", v))
         self.threads = QSpinBox()
-        self.threads.setRange(1, 64)
+        self.threads.setRange(2, 64)
         self.threads.setValue(state.settings.threads)
         self.threads.valueChanged.connect(lambda v: state.set_setting("threads", v))
         self.parallel = QSpinBox()
@@ -398,7 +398,9 @@ class AnalysisPanel(QWidget):
         self.parallel.setToolTip(tr(
             "Combinaciones (y la curva momento-rotación) que CalculiX resuelve a la vez, "
             "cada una en su propio proceso. Automático: la mitad de los procesadores, sin "
-            "pasar de la memoria libre (1 GB por análisis). Con 1 se resuelven una tras otra."))
+            "pasar de la memoria libre (1 GB por análisis). Cada análisis recibe al menos 2 "
+            "hilos, así que nunca corren más que la mitad de los procesadores. Con 1 se "
+            "resuelven una tras otra."))
         self.parallel.valueChanged.connect(lambda v: state.set_setting("parallel", v))
         for w in (self.threads, self.parallel):
             w.setProperty("help_topic", "05")

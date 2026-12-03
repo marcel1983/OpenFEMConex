@@ -72,23 +72,25 @@ def plan(jobs: int, threads: int | None = None, parallel: int = 0, *,
     """How many ccx runs at once and with how many threads each.
 
     ``threads`` is the most threads of one run (the "CalculiX threads" setting);
-    ``parallel`` the runs at once, 0 for automatic: half the logical processors
-    (two threads per run), no more than the jobs and than the free memory allows.
+    ``parallel`` the runs at once, 0 for automatic: no more than the jobs and than
+    the free memory allows. Every run gets at least two threads, so there are never
+    more runs than half the logical processors, even when more are asked for.
     """
     cpus = cpus or os.cpu_count() or 2
     jobs = max(1, jobs)
+    most = max(1, cpus // THREADS_PER_RUN)
     if parallel > 0:
-        runs = min(parallel, jobs)
+        runs = min(parallel, jobs, most)
     else:
-        runs = min(jobs, max(1, cpus // THREADS_PER_RUN))
+        runs = min(jobs, most)
         if memory_gb == -1.0:
             memory_gb = available_memory_gb()
         if memory_gb is not None:
             runs = min(runs, max(1, int(memory_gb // RUN_MEMORY_GB)))
-    per_run = max(1, cpus // runs)
+    per_run = cpus // runs
     if threads:
         per_run = min(per_run, threads)
-    return Plan(runs, per_run)
+    return Plan(runs, max(per_run, min(THREADS_PER_RUN, cpus)))
 
 
 def run_all(tasks: Iterable[Callable[[], None]], runs: int,

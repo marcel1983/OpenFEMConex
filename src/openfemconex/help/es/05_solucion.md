@@ -123,8 +123,10 @@ SPOOLES de CalculiX casi no se acelera con más hilos.
   mitad de los procesadores lógicos (dos hilos por análisis), no más que las
   combinaciones y no más de uno por cada 1 GB de memoria libre. Con **1** se
   resuelven una tras otra, como antes.
-- **Hilos de CalculiX**: el máximo de hilos de cada análisis; los procesadores
-  se reparten entre los análisis que corren a la vez.
+- Cada análisis recibe **al menos 2 hilos**: nunca corren más análisis que la
+  mitad de los procesadores lógicos, aunque se pida un número mayor.
+- **Hilos de CalculiX**: el máximo de hilos de cada análisis (mínimo 2); los
+  procesadores se reparten entre los análisis que corren a la vez.
 - La ventana de avance muestra todos los análisis en curso, cada línea con el
   nombre de su combinación. **Cancelar** detiene todos.
 - Cada análisis usa su propia memoria (unos 0.5 GB con la malla normal del

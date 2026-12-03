@@ -1298,10 +1298,12 @@ _CONNECTIONS: dict[str, str] = {
     "Análisis simultáneos": "Simultaneous analyses", "Automático": "Automatic",
     "Combinaciones (y la curva momento-rotación) que CalculiX resuelve a la vez, cada una en "
     "su propio proceso. Automático: la mitad de los procesadores, sin pasar de la memoria "
-    "libre (1 GB por análisis). Con 1 se resuelven una tras otra.":
+    "libre (1 GB por análisis). Cada análisis recibe al menos 2 hilos, así que nunca corren "
+    "más que la mitad de los procesadores. Con 1 se resuelven una tras otra.":
         "Combinations (and the moment-rotation curve) that CalculiX solves at once, each in "
         "its own process. Automatic: half of the processors, within the free memory (1 GB "
-        "per analysis). With 1 they are solved one after the other.",
+        "per analysis). Each analysis gets at least 2 threads, so never more than half the "
+        "processors run. With 1 they are solved one after the other.",
     " en {s} s. Tracción total en pernos {t}, compresión {c}.":
         " in {s} s. Total bolt tension {t}, compression {c}.",
     "sin carga": "no load",
