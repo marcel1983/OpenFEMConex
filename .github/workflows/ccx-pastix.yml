@@ -121,6 +121,15 @@ jobs:
           path: deps-p4c
           key: p4c-${{ runner.os }}-d6b493b-${{ env.SCOTCH_VERSION }}-1
 
+      # the precision generator of PaStiX 6.0.1 imports 'imp', gone in Python 3.12
+      - name: Python 3.11 for the PaStiX4CalculiX build only
+        id: py311
+        if: steps.p4c.outputs.cache-hit != 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          update-environment: false
+
       - name: PaStiX4CalculiX (PaStiX 6.0.1 fork that reuses the ordering)
         if: steps.p4c.outputs.cache-hit != 'true'
         env:
@@ -137,7 +146,10 @@ jobs:
             -DBUILD_TESTING=OFF -DBLA_VENDOR=OpenBLAS \
             -DBLAS_LIBRARIES="$PREFIX/lib/libopenblas.so" \
             -DLAPACK_LIBRARIES="$PREFIX/lib/libopenblas.so" \
-            -DLAPACKE_DIR="$PREFIX" -DCBLAS_DIR="$PREFIX" -DSCOTCH_DIR="$PREFIX"
+            -DLAPACKE_DIR="$PREFIX" -DCBLAS_DIR="$PREFIX" -DSCOTCH_DIR="$PREFIX" \
+            -DPYTHON_EXECUTABLE="${{ steps.py311.outputs.python-path }}" \
+            -DPython_EXECUTABLE="${{ steps.py311.outputs.python-path }}" \
+            -DPython3_EXECUTABLE="${{ steps.py311.outputs.python-path }}"
           cmake --build p4c-build && cmake --install p4c-build
           ls deps-p4c/lib deps-p4c/lib/pkgconfig
 
@@ -201,7 +213,15 @@ jobs:
           PASTIX_MIXED_PRECISION=0 python tools/bench_solvers.py --out bench-double \
             --threads ${{ inputs.threads || '4' }} --case placa_base_4_7 \
             --ccx "p4c-double=$PWD/ccx-p4c/CalculiX:PASTIX" || true
+          # PaStiX 6.4 and SPOOLES on the base plate, for the time breakdown
+          python tools/bench_solvers.py --out bench-ref --threads ${{ inputs.threads || '4' }} \
+            --case placa_base_4_7 --ccx "spooles=$PWD/ccx-spooles/CalculiX" \
+            --ccx "pastix=$PWD/ccx-pastix/CalculiX:PASTIX" || true
           for f in bench/*p4c*/*.log; do echo "== $f"; tail -40 "$f"; done
+
+      - name: Where PaStiX spends its time
+        if: always()
+        run: python tools/pastix_times.py bench bench-double bench-ref
 
       - name: Backtrace of a PaStiX failure
         if: always()
@@ -222,3 +242,5 @@ jobs:
             ccx-p4c/CalculiX
             ccx-spooles/CalculiX
             bench/bench.json
+            bench-double/bench.json
+            bench-ref/bench.json
