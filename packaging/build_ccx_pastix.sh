@@ -161,11 +161,21 @@ echo "== CalculiX $CALCULIX_REF with PaStiX"
 git -C calculix checkout -q -f "$CALCULIX_REF"
 git -C calculix apply "$ROOT/tools/patches/calculix-pastix-reuse.patch"
 rm -rf ccx-build
-cmake -S calculix -B ccx-build --preset gnu-ilp64 -G Ninja "${COMPILERS[@]}" \
+CCX_EXTRA=()
+if [ -n "$EXE" ]; then
+  # FindOpenMP of CMake does not detect the OpenMP of MSYS2's GCC by itself
+  gomp=$(cygpath -m "$("$CC" -print-file-name=libgomp.dll.a)")
+  for lang in C CXX Fortran; do
+    CCX_EXTRA+=(-DOpenMP_${lang}_FLAGS=-fopenmp -DOpenMP_${lang}_LIB_NAMES=gomp)
+  done
+  CCX_EXTRA+=(-DOpenMP_gomp_LIBRARY="$gomp")
+fi
+cmake -S calculix -B ccx-build --preset gnu-ilp64 -G Ninja "${COMPILERS[@]}" "${CCX_EXTRA[@]}" \
   -DCMAKE_C_FLAGS="$NOFORTIFY ${CCX_CFLAGS:-}" -DSPOOLES=OFF -DPASTIX=ON -DCMAKE_PREFIX_PATH="$PREFIX" \
   -DPASTIX_DIR="$PREFIX/lib/cmake/pastix" -DSCOTCH_DIR="$PREFIX/lib/cmake/scotch" \
   -Darpackng_DIR="$PREFIX/lib/cmake/arpackng" -DBLA_VENDOR=OpenBLAS \
-  -DBLAS_LIBRARIES="$BLAS" -DLAPACK_LIBRARIES="$BLAS" -DCMAKE_BUILD_RPATH="$PREFIX/lib"
+  -DBLAS_LIBRARIES="$BLAS" -DLAPACK_LIBRARIES="$BLAS" -DCMAKE_BUILD_RPATH="$PREFIX/lib" \
+  || { grep -i -B2 -A25 "openmp" ccx-build/CMakeFiles/CMakeConfigureLog.yaml | tail -80; exit 1; }
 cmake --build ccx-build
 git -C calculix checkout -q -- .
 rm -rf ccx-pastix && mkdir -p ccx-pastix
