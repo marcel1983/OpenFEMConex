@@ -28,7 +28,7 @@ env:
   PREFIX: ${{ github.workspace }}/deps
   OPENBLAS_VERSION: v0.3.28
   ARPACK_VERSION: 3.9.1
-  SCOTCH_VERSION: v7.0.4
+  SCOTCH_VERSION: v7.0.11
   PASTIX_VERSION: v6.4.0
 
 jobs:
@@ -83,7 +83,8 @@ jobs:
           cmake -S scotch -B scotch-build -G Ninja -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_INSTALL_PREFIX="$PREFIX" -DINTSIZE=64 -DBUILD_PTSCOTCH=OFF \
             -DBUILD_LIBESMUMPS=OFF -DBUILD_LIBSCOTCHMETIS=OFF -DENABLE_TESTS=OFF \
-            -DBUILD_SHARED_LIBS=OFF -DCMAKE_POSITION_INDEPENDENT_CODE=ON
+            -DBUILD_SHARED_LIBS=OFF -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
+            -DCMAKE_C_FLAGS="-U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0"
           cmake --build scotch-build && cmake --install scotch-build
 
       - name: Keep the libraries built so far
