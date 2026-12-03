@@ -132,6 +132,8 @@ if [ ! -f "$PREFIX/include/pastix.h" ] || [ ! -f "$PREFIX/pastix-$PASTIX_VERSION
   done
   # the seed of xLARNV is an array of LAPACK integers
   perl -pi -e 's/\bint(\s+)SEED\[4\]/lapack_int$1SEED[4]/' pastix/kernels/*.c
+  # the examples pass int pivots to LAPACKE (an error for GCC 14 and later); not needed
+  perl -pi -e 's/^add_subdirectory\(example\)/# $&/' pastix/CMakeLists.txt
   cmake -S pastix -B pastix-build -G Ninja -DCMAKE_BUILD_TYPE=Release "${COMPILERS[@]}" \
     -DCMAKE_INSTALL_PREFIX="$PREFIX" -DCMAKE_INSTALL_LIBDIR=lib -DCMAKE_PREFIX_PATH="$PREFIX" \
     -DCMAKE_C_FLAGS="$NOFORTIFY -DLAPACK_ILP64" -DBUILD_SHARED_LIBS=OFF -DPASTIX_INT64=ON \
