@@ -53,6 +53,13 @@ if [ ! -f "$BLAS" ]; then
     LIBNAMESUFFIX=ilp64seq > openblas.log 2>&1 || { tail -50 openblas.log; exit 1; }
   make -C openblas CC="$CC" FC="$FC" PREFIX="$PREFIX" INTERFACE64=1 USE_THREAD=0 USE_LOCKING=1 \
     LIBNAMESUFFIX=ilp64seq install > /dev/null
+  ls -l "$PREFIX/lib"
+  # the name the installer gave the shared library varies between versions
+  if [ ! -f "$BLAS" ]; then
+    built=$(ls "$PREFIX"/lib/libopenblas*ilp64seq*."$SO"* 2>/dev/null | grep -v '\.a$' | head -1)
+    [ -n "$built" ] || { echo "no shared OpenBLAS was installed"; exit 1; }
+    ln -sf "$(basename "$built")" "$BLAS"
+  fi
 fi
 # the BLAS finders of PaStiX look for "openblas": a link name for them only (what gets
 # linked keeps the soname libopenblas_ilp64seq)
@@ -92,7 +99,8 @@ if [ ! -f "$PREFIX/include/pastix.h" ]; then
     -DPASTIX_WITH_CUDA=OFF -DPASTIX_WITH_STARPU=OFF -DPASTIX_WITH_PARSEC=OFF \
     -DPASTIX_WITH_FORTRAN=ON -DBUILD_TESTING=OFF -DBLA_VENDOR=OpenBLAS \
     -DBLAS_LIBRARIES="$BLAS" -DLAPACK_LIBRARIES="$BLAS" \
-    -DLAPACKE_DIR="$PREFIX" -DCBLAS_DIR="$PREFIX" -DSCOTCH_DIR="$PREFIX/lib/cmake/scotch"
+    -DLAPACKE_DIR="$PREFIX" -DCBLAS_DIR="$PREFIX" -DSCOTCH_DIR="$PREFIX/lib/cmake/scotch" \
+    || { grep -B5 -A40 "cblas_dscal" pastix-build/CMakeFiles/CMakeConfigureLog.yaml | tail -120; exit 1; }
   cmake --build pastix-build && cmake --install pastix-build
 fi
 
