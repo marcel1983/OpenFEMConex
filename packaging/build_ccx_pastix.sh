@@ -88,7 +88,8 @@ if ! ls "$PREFIX"/lib*/libarpack* > /dev/null 2>&1; then
     -DCMAKE_INSTALL_PREFIX="$PREFIX" -DCMAKE_INSTALL_LIBDIR=lib -DINTERFACE64=ON \
     -DBUILD_SHARED_LIBS=OFF -DMPI=OFF -DICB=OFF -DEXAMPLES=OFF -DTESTS=OFF \
     -DBLAS_LIBRARIES="$BLAS" -DLAPACK_LIBRARIES="$BLAS"
-  cmake --build arpack-build && cmake --install arpack-build
+  cmake --build arpack-build
+  cmake --install arpack-build
 fi
 
 if [ ! -f "$PREFIX/include/scotch.h" ]; then
@@ -100,7 +101,8 @@ if [ ! -f "$PREFIX/include/scotch.h" ]; then
     -DBUILD_PTSCOTCH=OFF -DBUILD_LIBESMUMPS=OFF -DBUILD_LIBSCOTCHMETIS=OFF \
     -DENABLE_TESTS=OFF -DBUILD_SHARED_LIBS=OFF -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
     -DCMAKE_C_FLAGS="$NOFORTIFY"
-  cmake --build scotch-build && cmake --install scotch-build
+  cmake --build scotch-build
+  cmake --install scotch-build
 fi
 
 if [ ! -f "$PREFIX/include/pastix.h" ] || [ ! -f "$PREFIX/pastix-$PASTIX_VERSION-blas64" ]; then
@@ -116,6 +118,8 @@ if [ ! -f "$PREFIX/include/pastix.h" ] || [ ! -f "$PREFIX/pastix-$PASTIX_VERSION
       if [ -f "$f" ]; then printf '#include "%s/include/%s.h"\n' "$PREFIX" "$h" > "$f"; fi
     done
   done
+  # the seed of xLARNV is an array of LAPACK integers
+  perl -pi -e 's/\bint(\s+)SEED\[4\]/lapack_int$1SEED[4]/' pastix/kernels/*.c
   cmake -S pastix -B pastix-build -G Ninja -DCMAKE_BUILD_TYPE=Release "${COMPILERS[@]}" \
     -DCMAKE_INSTALL_PREFIX="$PREFIX" -DCMAKE_INSTALL_LIBDIR=lib -DCMAKE_PREFIX_PATH="$PREFIX" \
     -DCMAKE_C_FLAGS="$NOFORTIFY -DLAPACK_ILP64" -DBUILD_SHARED_LIBS=OFF -DPASTIX_INT64=ON \
@@ -125,7 +129,8 @@ if [ ! -f "$PREFIX/include/pastix.h" ] || [ ! -f "$PREFIX/pastix-$PASTIX_VERSION
     -DBLAS_LIBRARIES="$BLAS" -DLAPACK_LIBRARIES="$BLAS" \
     -DLAPACKE_DIR="$PREFIX" -DCBLAS_DIR="$PREFIX" -DSCOTCH_DIR="$PREFIX/lib/cmake/scotch" \
     || { grep -B5 -A40 "cblas_dscal" pastix-build/CMakeFiles/CMakeConfigureLog.yaml | tail -120; exit 1; }
-  cmake --build pastix-build && cmake --install pastix-build
+  cmake --build pastix-build
+  cmake --install pastix-build
   touch "$PREFIX/pastix-$PASTIX_VERSION-blas64"
 fi
 
