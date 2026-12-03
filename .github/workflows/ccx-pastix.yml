@@ -136,6 +136,8 @@ jobs:
         continue-on-error: true
         env:
           PKG_CONFIG_PATH: ${{ github.workspace }}/deps/lib/pkgconfig
+          # otherwise the generator's warnings end up inside the build rules
+          PYTHONWARNINGS: ignore
         run: |
           git clone https://github.com/Dhondtguido/PaStiX4CalculiX.git p4c
           git -C p4c checkout d6b493bc431ecf860b3578a2ee6a25f392eb44be
@@ -160,6 +162,7 @@ jobs:
         env:
           PKG_CONFIG_PATH: ${{ github.workspace }}/deps-p4c/lib/pkgconfig:${{ github.workspace }}/deps/lib/pkgconfig
         run: |
+          test -f deps-p4c/lib/pkgconfig/pastix.pc || { ls -R deps-p4c | head -30; exit 1; }
           test -d calculix || git clone https://github.com/Dhondtguido/CalculiX.git calculix
           git -C calculix checkout ${{ inputs.calculix_ref || '57a4e718102da4af484911f9c3cd753849d454ab' }}
           cmake -S calculix -B ccx-p4c --preset gnu-ilp64 -G Ninja \
@@ -215,15 +218,18 @@ jobs:
           PASTIX_MIXED_PRECISION=0 python tools/bench_solvers.py --out bench-double \
             --threads ${{ inputs.threads || '4' }} --case placa_base_4_7 \
             --ccx "p4c-double=$PWD/ccx-p4c/CalculiX:PASTIX" || true
-          # PaStiX 6.4 and SPOOLES on the base plate, for the time breakdown
-          python tools/bench_solvers.py --out bench-ref --threads ${{ inputs.threads || '4' }} \
-            --case placa_base_4_7 --ccx "spooles=$PWD/ccx-spooles/CalculiX" \
-            --ccx "pastix=$PWD/ccx-pastix/CalculiX:PASTIX" || true
+          # PaStiX 6.4 (as built it took 486 s) with OpenBLAS kept to one thread inside
+          # each PaStiX thread, on 4 and 1 threads, and SPOOLES on 1 and 4 threads
+          OPENBLAS_NUM_THREADS=1 python tools/bench_solvers.py --out bench-blas1 \
+            --threads ${{ inputs.threads || '4' }} 1 --case placa_base_4_7 \
+            --ccx "pastix-blas1=$PWD/ccx-pastix/CalculiX:PASTIX" || true
+          python tools/bench_solvers.py --out bench-spooles --threads 1 ${{ inputs.threads || '4' }} \
+            --case placa_base_4_7 --ccx "spooles=$PWD/ccx-spooles/CalculiX" || true
           for f in bench/*p4c*/*.log; do echo "== $f"; tail -40 "$f"; done
 
       - name: Where PaStiX spends its time
         if: always()
-        run: python tools/pastix_times.py bench bench-double bench-ref
+        run: python tools/pastix_times.py bench bench-double bench-ref bench-blas1 bench-spooles
 
       - name: Backtrace of a PaStiX failure
         if: always()
@@ -246,3 +252,5 @@ jobs:
             bench/bench.json
             bench-double/bench.json
             bench-ref/bench.json
+            bench-blas1/bench.json
+            bench-spooles/bench.json
