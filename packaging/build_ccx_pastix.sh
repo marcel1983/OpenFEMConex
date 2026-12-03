@@ -32,9 +32,15 @@ CALCULIX_REF=${CALCULIX_REF:-57a4e718102da4af484911f9c3cd753849d454ab}
 JOBS=$(getconf _NPROCESSORS_ONLN 2>/dev/null || sysctl -n hw.ncpu)
 NOFORTIFY="-U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0"  # Scotch aborts in vgraphSeparateGg
 case "$(uname)" in
-  Darwin) SO=dylib ;;
+  Darwin)  # Apple clang has no OpenMP: the GCC of Homebrew for everything
+    SO=dylib
+    GCC=$(ls "$(brew --prefix)"/bin/gcc-[0-9]* | sort -V | tail -1)
+    export CC=$GCC CXX=${GCC/gcc-/g++-} FC=${GCC/gcc-/gfortran-}
+    ;;
   *) SO=so ;;
 esac
+CC=${CC:-gcc} CXX=${CXX:-g++} FC=${FC:-gfortran}
+COMPILERS=(-DCMAKE_C_COMPILER="$CC" -DCMAKE_CXX_COMPILER="$CXX" -DCMAKE_Fortran_COMPILER="$FC")
 BLAS="$PREFIX/lib/libopenblas_ilp64seq.$SO"
 export PKG_CONFIG_PATH="$PREFIX/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
 cd "$WORK"
@@ -43,9 +49,9 @@ if [ ! -f "$BLAS" ]; then
   echo "== OpenBLAS $OPENBLAS_VERSION, 64-bit integers, no threads of its own"
   rm -rf openblas && git clone -q --depth 1 -b $OPENBLAS_VERSION \
     https://github.com/OpenMathLib/OpenBLAS.git openblas
-  make -C openblas -j"$JOBS" INTERFACE64=1 USE_THREAD=0 USE_LOCKING=1 DYNAMIC_ARCH=1 \
+  make -C openblas -j"$JOBS" CC="$CC" FC="$FC" INTERFACE64=1 USE_THREAD=0 USE_LOCKING=1 DYNAMIC_ARCH=1 \
     LIBNAMESUFFIX=ilp64seq > openblas.log 2>&1 || { tail -50 openblas.log; exit 1; }
-  make -C openblas PREFIX="$PREFIX" INTERFACE64=1 USE_THREAD=0 USE_LOCKING=1 \
+  make -C openblas CC="$CC" FC="$FC" PREFIX="$PREFIX" INTERFACE64=1 USE_THREAD=0 USE_LOCKING=1 \
     LIBNAMESUFFIX=ilp64seq install > /dev/null
 fi
 
@@ -53,7 +59,7 @@ if ! ls "$PREFIX"/lib*/libarpack* > /dev/null 2>&1; then
   echo "== ARPACK-ng $ARPACK_VERSION"
   rm -rf arpack-ng arpack-build && git clone -q --depth 1 -b $ARPACK_VERSION \
     https://github.com/opencollab/arpack-ng.git
-  cmake -S arpack-ng -B arpack-build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  cmake -S arpack-ng -B arpack-build -G Ninja -DCMAKE_BUILD_TYPE=Release "${COMPILERS[@]}" \
     -DCMAKE_INSTALL_PREFIX="$PREFIX" -DCMAKE_INSTALL_LIBDIR=lib -DINTERFACE64=ON \
     -DBUILD_SHARED_LIBS=OFF -DMPI=OFF -DICB=OFF -DEXAMPLES=OFF -DTESTS=OFF \
     -DBLAS_LIBRARIES="$BLAS" -DLAPACK_LIBRARIES="$BLAS"
@@ -64,7 +70,7 @@ if [ ! -f "$PREFIX/include/scotch.h" ]; then
   echo "== Scotch $SCOTCH_VERSION"
   rm -rf scotch scotch-build && git clone -q --depth 1 -b $SCOTCH_VERSION \
     https://github.com/live-clones/scotch.git
-  cmake -S scotch -B scotch-build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  cmake -S scotch -B scotch-build -G Ninja -DCMAKE_BUILD_TYPE=Release "${COMPILERS[@]}" \
     -DCMAKE_INSTALL_PREFIX="$PREFIX" -DCMAKE_INSTALL_LIBDIR=lib -DINTSIZE=64 \
     -DBUILD_PTSCOTCH=OFF -DBUILD_LIBESMUMPS=OFF -DBUILD_LIBSCOTCHMETIS=OFF \
     -DENABLE_TESTS=OFF -DBUILD_SHARED_LIBS=OFF -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
@@ -76,7 +82,7 @@ if [ ! -f "$PREFIX/include/pastix.h" ]; then
   echo "== PaStiX $PASTIX_VERSION"
   rm -rf pastix pastix-build && git clone -q --depth 1 --recursive -b $PASTIX_VERSION \
     https://gitlab.inria.fr/solverstack/pastix.git
-  cmake -S pastix -B pastix-build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  cmake -S pastix -B pastix-build -G Ninja -DCMAKE_BUILD_TYPE=Release "${COMPILERS[@]}" \
     -DCMAKE_INSTALL_PREFIX="$PREFIX" -DCMAKE_INSTALL_LIBDIR=lib -DCMAKE_PREFIX_PATH="$PREFIX" \
     -DCMAKE_C_FLAGS="$NOFORTIFY" -DBUILD_SHARED_LIBS=OFF -DPASTIX_INT64=ON \
     -DPASTIX_ORDERING_SCOTCH=ON -DPASTIX_ORDERING_METIS=OFF -DPASTIX_WITH_MPI=OFF \
@@ -92,7 +98,7 @@ echo "== CalculiX $CALCULIX_REF with PaStiX"
 git -C calculix checkout -q -f "$CALCULIX_REF"
 git -C calculix apply "$ROOT/tools/patches/calculix-pastix-reuse.patch"
 rm -rf ccx-build
-cmake -S calculix -B ccx-build --preset gnu-ilp64 -G Ninja \
+cmake -S calculix -B ccx-build --preset gnu-ilp64 -G Ninja "${COMPILERS[@]}" \
   -DCMAKE_C_FLAGS="$NOFORTIFY" -DSPOOLES=OFF -DPASTIX=ON -DCMAKE_PREFIX_PATH="$PREFIX" \
   -DPASTIX_DIR="$PREFIX/lib/cmake/pastix" -DSCOTCH_DIR="$PREFIX/lib/cmake/scotch" \
   -Darpackng_DIR="$PREFIX/lib/cmake/arpackng" -DBLA_VENDOR=OpenBLAS \

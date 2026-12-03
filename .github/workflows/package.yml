@@ -24,8 +24,8 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y calculix-ccx libxcb-cursor0 libegl1 libglu1-mesa libxrender1 libxcursor1 libxft2 libxinerama1
       # Optional second CalculiX with the multithreaded PaStiX solver (help topic 05)
-      - name: Cache of the PaStiX libraries (Linux)
-        if: runner.os == 'Linux'
+      - name: Cache of the PaStiX libraries (Linux and macOS)
+        if: runner.os != 'Windows'
         uses: actions/cache@v4
         with:
           path: ccxp/deps
@@ -37,6 +37,14 @@ jobs:
           packaging/build_ccx_pastix.sh ccxp
           echo "OPENFEMCONEX_CCX_PASTIX=$PWD/ccxp/ccx-pastix/ccx-pastix" >> "$GITHUB_ENV"
           ldd ccxp/ccx-pastix/ccx-pastix
+      - name: CalculiX with PaStiX (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          brew install gcc ninja pkg-config hwloc bison flex
+          export PATH="$(brew --prefix bison)/bin:$(brew --prefix flex)/bin:$PATH"
+          packaging/build_ccx_pastix.sh ccxp
+          echo "OPENFEMCONEX_CCX_PASTIX=$PWD/ccxp/ccx-pastix/ccx-pastix" >> "$GITHUB_ENV"
+          otool -L ccxp/ccx-pastix/ccx-pastix
       - name: CalculiX (Windows and macOS, conda-forge)
         if: runner.os != 'Linux'
         uses: mamba-org/setup-micromamba@v2
