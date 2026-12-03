@@ -16,6 +16,10 @@ on:
       calculix_ref:
         description: "commit or branch of github.com/Dhondtguido/CalculiX"
         default: "57a4e718102da4af484911f9c3cd753849d454ab"
+      spooles:
+        description: "also time SPOOLES"
+        type: boolean
+        default: true
       threads:
         description: "threads to time (space separated)"
         default: "4"
@@ -147,9 +151,18 @@ jobs:
       - name: Time the solvers
         run: |
           python tools/bench_solvers.py --out bench --threads ${{ inputs.threads || '4' }} \
-            --ccx "pastix=$PWD/ccx-pastix/CalculiX:PASTIX" \
-            --ccx "spooles=$PWD/ccx-spooles/CalculiX" || true
+            --ccx "pastix=$PWD/ccx-pastix/CalculiX:PASTIX" ${{ inputs.spooles && '--ccx "spooles=$PWD/ccx-spooles/CalculiX"' || '' }} || true
           for f in bench/*pastix*/*.log; do echo "== $f"; tail -40 "$f"; done
+
+      - name: Backtrace of a PaStiX failure
+        if: always()
+        run: |
+          sudo apt-get install -y gdb > /dev/null
+          cd bench/corte_simple_pastix_4 || exit 0
+          sed -i 's/^\*STATIC\(.*\)$/*STATIC\1, SOLVER=PASTIX/I' LRFD-1.inp
+          grep -i "^\*STATIC" LRFD-1.inp
+          OMP_NUM_THREADS=4 timeout 600 gdb -batch -ex run -ex "bt 40" -ex "info threads" \
+            --args ../../ccx-pastix/CalculiX -i LRFD-1 2>&1 | tail -80 || true
 
       - uses: actions/upload-artifact@v4
         if: always()
