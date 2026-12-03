@@ -86,7 +86,8 @@ if [ ! -f "$PREFIX/include/pastix.h" ]; then
     -DPASTIX_WITH_CUDA=OFF -DPASTIX_WITH_STARPU=OFF -DPASTIX_WITH_PARSEC=OFF \
     -DPASTIX_WITH_FORTRAN=ON -DBUILD_TESTING=OFF -DBLA_VENDOR=OpenBLAS \
     -DBLAS_LIBRARIES="$BLAS" -DLAPACK_LIBRARIES="$BLAS" \
-    -DLAPACKE_DIR="$PREFIX" -DCBLAS_DIR="$PREFIX" -DSCOTCH_DIR="$PREFIX/lib/cmake/scotch"
+    -DLAPACKE_DIR="$PREFIX" -DCBLAS_DIR="$PREFIX" -DSCOTCH_DIR="$PREFIX/lib/cmake/scotch" \
+    || { grep -B5 -A40 "cblas_dscal" pastix-build/CMakeFiles/CMakeConfigureLog.yaml | tail -120; exit 1; }
   cmake --build pastix-build && cmake --install pastix-build
 fi
 
