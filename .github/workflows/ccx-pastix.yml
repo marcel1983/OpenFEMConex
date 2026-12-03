@@ -121,7 +121,8 @@ jobs:
           path: deps-p4c
           key: p4c-${{ runner.os }}-d6b493b-${{ env.SCOTCH_VERSION }}-1
 
-      # the precision generator of PaStiX 6.0.1 imports 'imp', gone in Python 3.12
+      # the precision generator of PaStiX 6.0.1 imports 'imp' (gone in Python 3.12) and
+      # writes rules that Ninja cannot read, hence Make for this build
       - name: Python 3.11 for the PaStiX4CalculiX build only
         id: py311
         if: steps.p4c.outputs.cache-hit != 'true'
@@ -137,7 +138,7 @@ jobs:
         run: |
           git clone https://github.com/Dhondtguido/PaStiX4CalculiX.git p4c
           git -C p4c checkout d6b493bc431ecf860b3578a2ee6a25f392eb44be
-          cmake -S p4c -B p4c-build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+          cmake -S p4c -B p4c-build -G "Unix Makefiles" -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_INSTALL_PREFIX="$PWD/deps-p4c" -DCMAKE_PREFIX_PATH="$PREFIX" \
             -DCMAKE_C_FLAGS="-U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0 -fopenmp" \
             -DBUILD_SHARED_LIBS=OFF -DPASTIX_INT64=ON -DPASTIX_ORDERING_SCOTCH=ON \
@@ -150,7 +151,7 @@ jobs:
             -DPYTHON_EXECUTABLE="${{ steps.py311.outputs.python-path }}" \
             -DPython_EXECUTABLE="${{ steps.py311.outputs.python-path }}" \
             -DPython3_EXECUTABLE="${{ steps.py311.outputs.python-path }}"
-          cmake --build p4c-build && cmake --install p4c-build
+          cmake --build p4c-build -j"$(nproc)" && cmake --install p4c-build
           ls deps-p4c/lib deps-p4c/lib/pkgconfig
 
       - name: CalculiX with PaStiX4CalculiX
