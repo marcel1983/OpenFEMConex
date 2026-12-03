@@ -680,10 +680,12 @@ class ThroughBoltEditor(QObject):
 
 
 class FemWorker(QThread):
-    """Solves the combinations of a connection with CalculiX, one by one.
+    """Solves the combinations of a connection with CalculiX, several at a time (see
+    openfemconex.parallel).
 
     ``solver`` is the ``solve_combination`` of the connection type (through-bolts by
-    default)."""
+    default). Subclasses add runs of their own (a moment-rotation curve) with
+    ``extra_tasks``; they run alongside the combinations."""
 
     combo_done = Signal(str, object)
     combo_failed = Signal(str, str)
@@ -694,34 +696,52 @@ class FemWorker(QThread):
 
     def __init__(self, conn, combos: list, out, edition, ccx: str | None = None,
                  fast: bool = False, threads: int | None = None, settings=None,
-                 strain_limit: float = 0.05, solver=None) -> None:
+                 strain_limit: float = 0.05, solver=None, parallel: int = 0,
+                 extra_runs: int = 0) -> None:
+        from openfemconex.parallel import plan
+
         super().__init__()
         self.solver = solver
         self.conn, self.combos, self.out, self.edition = conn, combos, out, edition
-        self.ccx, self.fast, self.threads = ccx, fast, threads
+        self.ccx, self.fast = ccx, fast
         self.settings, self.strain_limit = settings, strain_limit
         self.cancel = threading.Event()
+        self.plan = plan(len(combos) + extra_runs, threads, parallel)
+        """ccx runs at the same time and threads of each."""
+        self.threads = self.plan.threads
+        self._stopped = threading.Event()
 
-    def run(self) -> None:
+    def extra_tasks(self) -> list:
+        """Runs besides the combinations (callables without arguments)."""
+        return []
+
+    def _solve(self, combo) -> None:
         from openfemconex.runner import CcxCancelled
         from openfemconex.through_bolt_fem import solve_combination
 
         solve_combination = self.solver or solve_combination
-        for combo in self.combos:
-            if self.cancel.is_set():
-                self.cancelled.emit()
-                return
-            try:
-                sides = solve_combination(
-                    self.conn, combo, self.out, ed=self.edition, ccx=self.ccx,
-                    threads=self.threads, cancel=self.cancel, fast=self.fast,
-                    settings=self.settings, strain_limit=self.strain_limit,
-                    started=lambda name, sta: self.started_combo.emit(name, str(sta)),
-                    progress=lambda text, n=combo.name: self.stage.emit(f"{n}: {text}"))
-            except CcxCancelled:
-                self.cancelled.emit()
-                return
-            except Exception as exc:
-                self.combo_failed.emit(combo.name, f"{type(exc).__name__}: {exc}")
-                continue
-            self.combo_done.emit(combo.name, sides)
+        if self.cancel.is_set():
+            return
+        try:
+            sides = solve_combination(
+                self.conn, combo, self.out, ed=self.edition, ccx=self.ccx,
+                threads=self.threads, cancel=self.cancel, fast=self.fast,
+                settings=self.settings, strain_limit=self.strain_limit,
+                started=lambda name, sta: self.started_combo.emit(name, str(sta)),
+                progress=lambda text, n=combo.name: self.stage.emit(f"{n}: {text}"))
+        except CcxCancelled:
+            self._stopped.set()
+            return
+        except Exception as exc:
+            self.combo_failed.emit(combo.name, f"{type(exc).__name__}: {exc}")
+            return
+        self.combo_done.emit(combo.name, sides)
+
+    def run(self) -> None:
+        from openfemconex.parallel import run_all
+
+        # the extra runs (a curve) are the longest: start them first
+        tasks = self.extra_tasks() + [lambda c=c: self._solve(c) for c in self.combos]
+        run_all(tasks, self.plan.runs, self.cancel)
+        if self._stopped.is_set() or self.cancel.is_set():
+            self.cancelled.emit()

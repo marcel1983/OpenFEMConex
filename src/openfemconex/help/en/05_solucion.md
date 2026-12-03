@@ -95,10 +95,39 @@ first increment.
 | Coarse size | 3 × the fine one; along the column, 2 × the fine one growing upwards |
 | Layers | 4 through the plate; 10 in the concrete |
 | Fast mesh | Fine × 2 (at least 15 mm), 3 plate layers, 8 in the concrete; the first column level is kept. It refines itself if distorted elements come out |
-| CalculiX threads | Half of the cores |
+| CalculiX threads | Half of the cores (at most, per analysis) |
+| Simultaneous analyses | Automatic: half of the processors, limited by the free memory |
 | ccx executable | The given one, `$OPENFEMCONEX_CCX`, the system `ccx` or the copy bundled with the installer |
 | Weld | The project fillet or the minimum of Table J2.4; CJP when ticked |
 | Friction | Project μ (0.55 on grout, 0.7 on concrete per DG1) |
+
+## Simultaneous analyses
+
+Each combination (and the moment-rotation curve of the connections that have
+one) is an independent model, so OpenFEMConex runs several CalculiX processes
+at once. This pays off more than giving many threads to one analysis: the
+SPOOLES solver of CalculiX hardly speeds up with more threads.
+
+| DG1 example 4.7 (94,545 equations, 4 processors) | Time |
+|---|---|
+| One combination, 1 thread | 192 s |
+| One combination, 2 threads | 162 s |
+| One combination, 4 threads | 164 s |
+| Two combinations one after the other, 4 threads | 311 s |
+| Two combinations at once, 2 threads each | 162 s |
+
+- **Simultaneous analyses**: CalculiX processes at once. *Automatic* uses half
+  of the logical processors (two threads per analysis), no more than the
+  combinations and no more than one per 1 GB of free memory. With **1** they
+  are solved one after the other, as before.
+- Each analysis gets **at least 2 threads**: never more analyses run than half
+  the logical processors, even when a larger number is asked for.
+- **CalculiX threads**: the most threads of each analysis (at least 2); the
+  processors are shared among the analyses running at once.
+- The progress window shows every analysis going on, each line with the name
+  of its combination. **Cancel** stops them all.
+- Each analysis uses its own memory (about 0.5 GB with the normal mesh of
+  example 4.7). If the computer runs out of memory, lower the number.
 
 ## Files left behind
 

@@ -101,6 +101,14 @@ def describe(inc: Increment, steps: int = 2) -> str:
               it=inc.iterations)
 
 
+@dataclass
+class _Run:
+    sta: Path
+    t0: float
+    seen: int = 0
+    fraction: float = 0.0
+
+
 def _clock(seconds: float) -> str:
     m, s = divmod(int(seconds), 60)
     h, m = divmod(m, 60)
@@ -159,8 +167,8 @@ class SolveProgress(QDialog):
         self._timer = QTimer(self)
         self._timer.setInterval(500)
         self._timer.timeout.connect(self.poll)
-        self._sta: Path | None = None
-        self._seen = 0
+        self._runs: dict[str, _Run] = {}
+        """CalculiX runs going on, by name (several when they run at the same time)."""
         self._done = self._total = 0
         self._t0 = self._tc = 0.0
         self._finished = False
@@ -168,9 +176,11 @@ class SolveProgress(QDialog):
 
     # -- driven by the main window
     def start(self, total: int, elements: int, nodes: int, threads: int,
-              steps: int = 2) -> None:
-        """``steps``: load steps of each run (1 when everything is applied at once)."""
+              steps: int = 2, runs: int = 1) -> None:
+        """``steps``: load steps of each run (1 when everything is applied at once);
+        ``runs``: CalculiX runs at the same time."""
         self._done, self._total, self._finished = 0, total, False
+        self._runs = {}
         self._steps = steps
         self._t0 = time.monotonic()
         self.log.clear()
@@ -185,32 +195,55 @@ class SolveProgress(QDialog):
                         t=threads))
         else:  # each run meshes its own model
             self.add(tr("{n} combinaciones; CalculiX con {t} hilos.", n=total, t=threads))
+        if runs > 1:
+            self.add(tr("{r} análisis de CalculiX a la vez.", r=runs))
         self._timer.start()
         self.show()
         self.raise_()
 
     def combo_started(self, name: str, sta: Path) -> None:
-        self._sta, self._seen = sta, 0
-        self._tc = time.monotonic()
-        self.combo_label.setText(tr("Combinación {i} de {n}: {name}", i=self._done + 1,
-                                    n=self._total, name=name))
+        self._runs[name] = _Run(Path(sta), time.monotonic())
+        self._tc = min(r.t0 for r in self._runs.values())
+        self._label()
         self.stage_label.setText("")
         self.detail_label.setText("")
-        self.combo_bar.setValue(0)
+        if len(self._runs) == 1:
+            self.combo_bar.setValue(0)
         self.add("")
         self.add(tr("— {name} —", name=name))
+
+    def _label(self) -> None:
+        names = list(self._runs)
+        if len(names) > 1:
+            self.combo_label.setText(tr("{k} análisis en curso ({done} de {n} terminados): "
+                                        "{names}", k=len(names), done=self._done,
+                                        n=self._total, names=", ".join(names)))
+        elif names:
+            self.combo_label.setText(tr("Combinación {i} de {n}: {name}", i=self._done + 1,
+                                        n=self._total, name=names[0]))
 
     def stage(self, text: str) -> None:
         self.stage_label.setText(text)
         self.add(text)
-        if text == tr("CalculiX no convergió: se reintenta con la ley de anclaje suavizada"):
-            self._seen = 0
 
-    def combo_finished(self, summary: str) -> None:
+    def combo_finished(self, summary: str, name: str | None = None) -> None:
+        """A combination (or the curve) ended; ``name`` ends its runs (a combination may
+        have run as several models: "LRFD-1", "LRFD-1 viga 2"), else the oldest one."""
+        self.poll()
         self._done += 1
-        self.combo_bar.setValue(1000)
+        if name is None:
+            ended = list(self._runs)[:1]
+        else:
+            ended = [k for k in self._runs if k == name or k.startswith(name + " ")]
+        for k in ended:
+            del self._runs[k]
+        if self._runs:
+            self._tc = min(r.t0 for r in self._runs.values())
+            self._label()
+        else:
+            self.combo_bar.setValue(1000)
         self.add(summary)
-        self._update_total(0.0)
+        self._update_total(self._current())
 
     def finished(self, cancelled: bool = False) -> None:
         self._timer.stop()
@@ -232,27 +265,38 @@ class SolveProgress(QDialog):
         self.time_label.setText(tr("Tiempo: {t} en esta combinación, {all} en total",
                                    t=_clock(now - self._tc) if self._tc else "0:00",
                                    all=_clock(now - self._t0)))
-        if self._sta is None or self._finished:
+        if not self._runs or self._finished:
             return
-        incs = read_increments(self._sta)
-        for inc in incs[self._seen:]:
-            self.add("  " + describe(inc, self._steps))
-        self._seen = len(incs)
-        f = fraction(incs, self._steps)
-        if incs:
-            self.combo_bar.setValue(int(1000 * f))
-            last = incs[-1]
-            it = last_iteration(self._sta.with_suffix(".cvg"))
-            detail = describe(last, self._steps)
-            if it is not None:
-                detail += "\n" + tr("Iteración {i} del incremento siguiente; residuo de fuerza "
-                                    "máximo {r} N", i=it[0], r=f"{it[1]:.3g}")
-            self.detail_label.setText(detail)
-        self._update_total(f)
+        several = len(self._runs) > 1
+        details = []
+        for name, run in self._runs.items():
+            incs = read_increments(run.sta)
+            if len(incs) < run.seen:  # a new run of the same model (a retry)
+                run.seen = 0
+            for inc in incs[run.seen:]:
+                self.add(("  " + f"{name}: " if several else "  ") + describe(inc, self._steps))
+            run.seen = len(incs)
+            run.fraction = fraction(incs, self._steps)
+            if incs:
+                detail = describe(incs[-1], self._steps)
+                it = last_iteration(run.sta.with_suffix(".cvg"))
+                if it is not None:
+                    detail += "\n" + tr("Iteración {i} del incremento siguiente; residuo de "
+                                        "fuerza máximo {r} N", i=it[0], r=f"{it[1]:.3g}")
+                details.append(f"{name}: {detail}" if several else detail)
+        current = self._current()
+        self.combo_bar.setValue(int(1000 * current / max(len(self._runs), 1)))
+        if details:
+            self.detail_label.setText("\n".join(details))
+        self._update_total(current)
+
+    def _current(self) -> float:
+        """Sum of the fractions reached by the runs going on."""
+        return sum(r.fraction for r in self._runs.values())
 
     def _update_total(self, current: float) -> None:
-        total = (self._done + (0.0 if self._done >= self._total else current)) / max(
-            self._total, 1)
+        total = min(self._done + (0.0 if self._done >= self._total else current),
+                    self._total) / max(self._total, 1)
         self.total_bar.setValue(int(1000 * total))
 
     def overall(self) -> float:

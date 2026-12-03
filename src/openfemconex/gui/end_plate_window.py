@@ -22,6 +22,7 @@ from PySide6.QtGui import QColor, QDesktopServices, QPageLayout, QPageSize, QTex
 from PySide6.QtPrintSupport import QPrinter
 from PySide6.QtWidgets import QComboBox, QFileDialog, QMessageBox, QTreeWidgetItem
 
+from openfemconex import end_plate_fem
 from openfemconex import end_plate_project as epp
 from openfemconex.gui.connection_picker import type_icon, type_title
 from openfemconex.gui.help import about, topics
@@ -239,7 +240,8 @@ class EndPlateWindow:
                                    EDITIONS["current"], span=span, all_combos=every,
                                    panel_zone=self.ep.curve_panel_zone(),
                                    ccx=st.ccx, fast=st.fast, threads=st.threads,
-                                   settings=mesh, strain_limit=st.strain_limit)
+                                   parallel=st.parallel, settings=mesh,
+                                   strain_limit=st.strain_limit)
         worker.curve_done.connect(self._ep_curve_done)
         worker.curve_failed.connect(self._ep_curve_failed)
         worker.stage.connect(self._tb_stage)
@@ -255,13 +257,13 @@ class EndPlateWindow:
         self._sync_panel()
         self.bottom.setCurrentWidget(self.log)
         self.log.appendPlainText(tr("{n} combinaciones con CalculiX ({mesh}, {t} hilos). "
-                                    "Salida: {out}", n=len(combos), t=st.threads,
+                                    "Salida: {out}", n=len(combos), t=worker.plan.threads,
                                     out=self.ep.fem_dir(),
                                     mesh=tr("malla rápida") if st.fast else tr("malla normal")))
-        self.log.appendPlainText(tr("Después, la curva momento-rotación (un modelo más)."))
+        self.log.appendPlainText(tr("Además, la curva momento-rotación (un modelo más)."))
         axial = any(c.P > 0 for c in combos)  # then two load steps
-        self.solve_progress.start(len(combos) + 1, 0, 0, st.threads,
-                                  steps=2 if axial else 1)
+        self.solve_progress.start(len(combos) + 1, 0, 0, worker.plan.threads,
+                                  steps=2 if axial else 1, runs=worker.plan.runs)
         self.progress.setValue(0)
         self.progress.show()
         self._progress_timer.start()
@@ -279,12 +281,12 @@ class EndPlateWindow:
                   n=len(curve.points) - 1, m=fmt(curve.M_max, Kind.MOMENT, self.state.units),
                   r=f"{curve.stiffness_ratio:.1f}", name=name)
         self.log.appendPlainText(text)
-        self.solve_progress.combo_finished(text)
+        self.solve_progress.combo_finished(text, end_plate_fem.CURVE)
 
     def _ep_curve_failed(self, msg: str) -> None:
         text = tr("Curva momento-rotación: no se pudo resolver: {error}", error=msg)
         self.log.appendPlainText(text)
-        self.solve_progress.combo_finished(text)
+        self.solve_progress.combo_finished(text, end_plate_fem.CURVE)
 
     def show_ep_curve(self) -> None:
         """The moment-rotation curve in a window."""

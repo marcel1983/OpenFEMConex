@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 The OpenFEMConex contributors
-"""Background thread that solves the selected combinations with CalculiX."""
+"""Background thread that solves the selected combinations with CalculiX, several at
+a time (see openfemconex.parallel)."""
 
 from __future__ import annotations
 
@@ -13,6 +14,7 @@ from openfemconex.diagnostics import diagnose
 from openfemconex.i18n import tr
 from openfemconex.mesh import Mesh
 from openfemconex.model import BasePlateModel
+from openfemconex.parallel import plan, run_all
 from openfemconex.runner import CcxCancelled
 from openfemconex.solve import ColumnOverloaded
 from openfemconex.study import Study
@@ -35,11 +37,15 @@ class SolveWorker(QThread):
         self.study, self.combos, self.out = study, combos, out
         self.model, self.mesh, self.reuse = model, mesh, reuse
         self.cancel = threading.Event()
+        st = study.settings
+        self.plan = plan(len(combos), st.threads, st.parallel)
+        """ccx runs at the same time and threads of each."""
 
     def run(self) -> None:
-        for combo, loads in self.combos:
+        stopped = threading.Event()
+
+        def one(combo, loads) -> None:
             if self.cancel.is_set():
-                self.cancelled.emit()
                 return
             self.started_combo.emit(combo.name)
             for note in diagnose(self.model, loads):
@@ -47,16 +53,22 @@ class SolveWorker(QThread):
             try:
                 report = self.study.run(combo, loads, self.out, mesh=self.mesh,
                                         model=self.model, reuse=self.reuse, cancel=self.cancel,
-                                        progress=lambda text, n=combo.name: self.stage.emit(n,
-                                                                                         text))
+                                        threads=self.plan.threads,
+                                        progress=lambda text, n=combo.name: self.stage.emit(
+                                            n, text))
             except ColumnOverloaded:
                 self.combo_failed.emit(combo.name, tr(
                     "no se resolvió porque la columna no resiste las cargas."))
-                continue
+                return
             except CcxCancelled:
-                self.cancelled.emit()
+                stopped.set()
                 return
             except Exception as exc:
                 self.combo_failed.emit(combo.name, f"{type(exc).__name__}: {exc}")
-                continue
+                return
             self.combo_done.emit(combo.name, report)
+
+        run_all([lambda c=c, ld=ld: one(c, ld) for c, ld in self.combos], self.plan.runs,
+                self.cancel)
+        if stopped.is_set() or self.cancel.is_set():
+            self.cancelled.emit()

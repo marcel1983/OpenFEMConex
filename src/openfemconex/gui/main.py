@@ -726,7 +726,7 @@ class MainWindow(EndPlateWindow, ShearTabWindow, QMainWindow):
         mesh = MeshSettings(size_fine=st.size, plate_layers=st.layers, fast=st.fast)
         worker = FemWorker(self.tb.connection(), combos, self.tb.fem_dir(),
                            EDS.get(st.edition, EDS["current"]), st.ccx, st.fast, st.threads,
-                           settings=mesh, strain_limit=st.strain_limit)
+                           settings=mesh, strain_limit=st.strain_limit, parallel=st.parallel)
         worker.stage.connect(self._tb_stage)
         worker.started_combo.connect(self._tb_combo_started)
         worker.combo_done.connect(self._tb_combo_done)
@@ -740,11 +740,12 @@ class MainWindow(EndPlateWindow, ShearTabWindow, QMainWindow):
         self._sync_panel()
         self.bottom.setCurrentWidget(self.log)
         self.log.appendPlainText(tr("{n} combinaciones con CalculiX ({mesh}, {t} hilos). "
-                                    "Salida: {out}", n=len(combos), t=st.threads,
+                                    "Salida: {out}", n=len(combos), t=worker.plan.threads,
                                     out=self.tb.fem_dir(),
                                     mesh=tr("malla rápida") if st.fast else tr("malla normal")))
         axial = any(c.P > 0 or c.P2 > 0 for c in combos)  # then two load steps
-        self.solve_progress.start(len(combos), 0, 0, st.threads, steps=2 if axial else 1)
+        self.solve_progress.start(len(combos), 0, 0, worker.plan.threads,
+                                  steps=2 if axial else 1, runs=worker.plan.runs)
         self.progress.setValue(0)
         self.progress.show()
         self._progress_timer.start()
@@ -779,12 +780,12 @@ class MainWindow(EndPlateWindow, ShearTabWindow, QMainWindow):
                 + (tr(" Gobierna {check}: {ratio}.", check=check_title(worst),
                       ratio=f"{worst.ratio:.2f}") if worst else ""))
         self.log.appendPlainText(summary)
-        self.solve_progress.combo_finished(summary)
+        self.solve_progress.combo_finished(summary, name)
 
     def _tb_combo_failed(self, name: str, msg: str) -> None:
         text = tr("{name}: no se pudo resolver: {error}", name=name, error=msg)
         self.log.appendPlainText(text)
-        self.solve_progress.combo_finished(text)
+        self.solve_progress.combo_finished(text, name)
 
     def stop_tb(self) -> None:
         if getattr(self, "tb_worker", None) is not None:
@@ -1446,15 +1447,15 @@ class MainWindow(EndPlateWindow, ShearTabWindow, QMainWindow):
         self.worker.combo_warning.connect(
             lambda n, msg: self.log.appendPlainText(tr("Aviso: {msg}", msg=msg)))
         self.worker.cancelled.connect(self._cancelled)
-        self.worker.stage.connect(lambda _n, text: self.solve_progress.stage(text))
+        self.worker.stage.connect(lambda n, text: self.solve_progress.stage(f"{n}: {text}"))
         self.worker.combo_failed.connect(
             lambda n, msg: self.solve_progress.combo_finished(
-                tr("{name}: falló. {msg}", name=n, msg=msg)))
+                tr("{name}: falló. {msg}", name=n, msg=msg), n))
         self.worker.finished.connect(self._solve_finished)
         self._cancelled_run = False
         self._done, self._total = 0, len(combos)
         self.solve_progress.start(len(combos), st.mesh.element_count, len(st.mesh.nodes),
-                                  st.settings.threads)
+                                  self.worker.plan.threads, runs=self.worker.plan.runs)
         self.progress.setValue(0)
         self.progress.show()
         self.stop_button.setEnabled(True)
@@ -1513,7 +1514,7 @@ class MainWindow(EndPlateWindow, ShearTabWindow, QMainWindow):
         if self.state.mesh is not None and self.state.mesh.settings.fast:
             summary += " " + tr("(malla rápida)")
         self.log.appendPlainText(summary)
-        self.solve_progress.combo_finished(summary)
+        self.solve_progress.combo_finished(summary, name)
         self.state.set_report(name, report)
         self.show_results(name)
 

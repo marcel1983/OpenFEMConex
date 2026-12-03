@@ -27,7 +27,7 @@ Un tipo nuevo llena un `StageActions` con lo que hace cada comando y llama a
   ellos. El tipo implementa un `gui.loads.LoadsSource` (dónde guarda sus casos y
   combinaciones) y usa el `LoadsEditor` y el `CombinationsDialog` comunes.
 - **Análisis**: el `AnalysisPanel` común (tamaño de malla, malla rápida, capas,
-  hilos de CalculiX, límite de deformación plástica) con el botón verde
+  hilos de CalculiX, análisis simultáneos, límite de deformación plástica) con el botón verde
   **Resolver**, **Detener** y **Ver avance de CalculiX**; en el ribbon, el mismo
   botón verde. Resolver corre las verificaciones analíticas y el modelo FEM. El
   avance de CalculiX se muestra en `gui.progress.SolveProgress` (incrementos,
