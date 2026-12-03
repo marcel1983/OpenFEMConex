@@ -48,6 +48,9 @@ if [ ! -f "$BLAS" ]; then
   make -C openblas PREFIX="$PREFIX" INTERFACE64=1 USE_THREAD=0 USE_LOCKING=1 \
     LIBNAMESUFFIX=ilp64seq install > /dev/null
 fi
+# the BLAS finders of PaStiX look for "openblas": a link name for them only (what gets
+# linked keeps the soname libopenblas_ilp64seq)
+ln -sf "libopenblas_ilp64seq.$SO" "$PREFIX/lib/libopenblas.$SO"
 
 if ! ls "$PREFIX"/lib*/libarpack* > /dev/null 2>&1; then
   echo "== ARPACK-ng $ARPACK_VERSION"
