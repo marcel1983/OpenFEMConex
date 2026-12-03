@@ -145,8 +145,8 @@ jobs:
       - name: Time the solvers
         run: |
           python tools/bench_solvers.py --out bench --threads ${{ inputs.threads || '4' }} \
-            --ccx "spooles=$PWD/ccx-spooles/CalculiX" \
-            --ccx "pastix=$PWD/ccx-pastix/CalculiX:PASTIX" || true
+            --ccx "pastix=$PWD/ccx-pastix/CalculiX:PASTIX" \
+            --ccx "spooles=$PWD/ccx-spooles/CalculiX" || true
           for f in bench/*pastix*/*.log; do echo "== $f"; tail -40 "$f"; done
 
       - uses: actions/upload-artifact@v4
