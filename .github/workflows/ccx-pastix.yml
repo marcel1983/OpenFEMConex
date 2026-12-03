@@ -34,7 +34,7 @@ env:
 jobs:
   linux:
     runs-on: ubuntu-24.04
-    timeout-minutes: 300
+    timeout-minutes: 240
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -114,11 +114,56 @@ jobs:
             -DSCOTCH_DIR="$PREFIX/lib/cmake/scotch"
           cmake --build pastix-build && cmake --install pastix-build
 
+      - name: Cache of PaStiX4CalculiX
+        id: p4c
+        uses: actions/cache@v4
+        with:
+          path: deps-p4c
+          key: p4c-${{ runner.os }}-d6b493b-${{ env.SCOTCH_VERSION }}-1
+
+      - name: PaStiX4CalculiX (PaStiX 6.0.1 fork that reuses the ordering)
+        if: steps.p4c.outputs.cache-hit != 'true'
+        env:
+          PKG_CONFIG_PATH: ${{ github.workspace }}/deps/lib/pkgconfig
+        run: |
+          git clone https://github.com/Dhondtguido/PaStiX4CalculiX.git p4c
+          git -C p4c checkout d6b493bc431ecf860b3578a2ee6a25f392eb44be
+          cmake -S p4c -B p4c-build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX="$PWD/deps-p4c" -DCMAKE_PREFIX_PATH="$PREFIX" \
+            -DCMAKE_C_FLAGS="-U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0 -fopenmp" \
+            -DBUILD_SHARED_LIBS=OFF -DPASTIX_INT64=ON -DPASTIX_ORDERING_SCOTCH=ON \
+            -DPASTIX_ORDERING_METIS=OFF -DPASTIX_WITH_MPI=OFF -DPASTIX_WITH_CUDA=OFF \
+            -DPASTIX_WITH_STARPU=OFF -DPASTIX_WITH_PARSEC=OFF -DPASTIX_WITH_FORTRAN=OFF \
+            -DBUILD_TESTING=OFF -DBLA_VENDOR=OpenBLAS \
+            -DBLAS_LIBRARIES="$PREFIX/lib/libopenblas.so" \
+            -DLAPACK_LIBRARIES="$PREFIX/lib/libopenblas.so" \
+            -DLAPACKE_DIR="$PREFIX" -DCBLAS_DIR="$PREFIX" -DSCOTCH_DIR="$PREFIX"
+          cmake --build p4c-build && cmake --install p4c-build
+          ls deps-p4c/lib deps-p4c/lib/pkgconfig
+
+      - name: CalculiX with PaStiX4CalculiX
+        continue-on-error: true
+        env:
+          PKG_CONFIG_PATH: ${{ github.workspace }}/deps-p4c/lib/pkgconfig:${{ github.workspace }}/deps/lib/pkgconfig
+        run: |
+          test -d calculix || git clone https://github.com/Dhondtguido/CalculiX.git calculix
+          git -C calculix checkout ${{ inputs.calculix_ref || '57a4e718102da4af484911f9c3cd753849d454ab' }}
+          cmake -S calculix -B ccx-p4c --preset gnu-ilp64 -G Ninja \
+            -DCMAKE_C_FLAGS="-U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0" \
+            -DSPOOLES=OFF -DPASTIX4CALCULIX=ON -DCMAKE_PREFIX_PATH="$PREFIX" \
+            -DSCOTCH_DIR="$PREFIX/lib/cmake/scotch" \
+            -Darpackng_DIR="$PREFIX/lib/cmake/arpackng" -DBLA_VENDOR=OpenBLAS \
+            -DBLAS_LIBRARIES="$PREFIX/lib/libopenblas.so" \
+            -DLAPACK_LIBRARIES="$PREFIX/lib/libopenblas.so" \
+            -DCMAKE_BUILD_RPATH="$PREFIX/lib"
+          cmake --build ccx-p4c
+          ls -la ccx-p4c/CalculiX
+
       - name: CalculiX with PaStiX (64-bit integers)
         env:
           PKG_CONFIG_PATH: ${{ github.workspace }}/deps/lib/pkgconfig
         run: |
-          git clone https://github.com/Dhondtguido/CalculiX.git calculix
+          test -d calculix || git clone https://github.com/Dhondtguido/CalculiX.git calculix
           git -C calculix checkout ${{ inputs.calculix_ref || '57a4e718102da4af484911f9c3cd753849d454ab' }}
           cmake -S calculix -B ccx-pastix --preset gnu-ilp64 -G Ninja \
             -DCMAKE_C_FLAGS="-U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0" \
@@ -152,18 +197,21 @@ jobs:
       - name: Time the solvers
         run: |
           python tools/bench_solvers.py --out bench --threads ${{ inputs.threads || '4' }} \
-            --ccx "pastix=$PWD/ccx-pastix/CalculiX:PASTIX" ${{ inputs.spooles && '--ccx "spooles=$PWD/ccx-spooles/CalculiX"' || '' }} || true
-          for f in bench/*pastix*/*.log; do echo "== $f"; tail -40 "$f"; done
+            --ccx "p4c=$PWD/ccx-p4c/CalculiX:PASTIX" ${{ inputs.spooles && '--ccx "spooles=$PWD/ccx-spooles/CalculiX" --ccx "pastix=$PWD/ccx-pastix/CalculiX:PASTIX"' || '' }} || true
+          PASTIX_MIXED_PRECISION=0 python tools/bench_solvers.py --out bench-double \
+            --threads ${{ inputs.threads || '4' }} --case placa_base_4_7 \
+            --ccx "p4c-double=$PWD/ccx-p4c/CalculiX:PASTIX" || true
+          for f in bench/*p4c*/*.log; do echo "== $f"; tail -40 "$f"; done
 
       - name: Backtrace of a PaStiX failure
         if: always()
         run: |
           sudo apt-get install -y gdb > /dev/null
-          cd bench/corte_simple_pastix_4 || exit 0
+          cd bench/corte_simple_p4c_4 || exit 0
           sed -i 's/^\*STATIC\(.*\)$/*STATIC\1, SOLVER=PASTIX/I' LRFD-1.inp
           grep -i "^\*STATIC" LRFD-1.inp
           OMP_NUM_THREADS=4 timeout 600 gdb -batch -ex run -ex "bt 40" -ex "info threads" \
-            --args ../../ccx-pastix/CalculiX -i LRFD-1 2>&1 | tail -80 || true
+            --args ../../ccx-p4c/CalculiX -i LRFD-1 2>&1 | tail -80 || true
 
       - uses: actions/upload-artifact@v4
         if: always()
@@ -171,5 +219,6 @@ jobs:
           name: ccx-pastix-linux
           path: |
             ccx-pastix/CalculiX
+            ccx-p4c/CalculiX
             ccx-spooles/CalculiX
             bench/bench.json
