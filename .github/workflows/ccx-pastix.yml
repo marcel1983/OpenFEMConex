@@ -133,6 +133,7 @@ jobs:
 
       - name: PaStiX4CalculiX (PaStiX 6.0.1 fork that reuses the ordering)
         if: steps.p4c.outputs.cache-hit != 'true'
+        continue-on-error: true
         env:
           PKG_CONFIG_PATH: ${{ github.workspace }}/deps/lib/pkgconfig
         run: |
