@@ -57,8 +57,9 @@ jobs:
           git clone --depth 1 -b $OPENBLAS_VERSION https://github.com/OpenMathLib/OpenBLAS.git
           cd OpenBLAS
           make -j"$(nproc)" INTERFACE64=1 USE_OPENMP=1 DYNAMIC_ARCH=1 NO_SHARED=1 \
-            NUM_THREADS=64 libs netlib > build.log 2>&1 || (tail -50 build.log; exit 1)
+            NUM_THREADS=64 > build.log 2>&1 || (tail -50 build.log; exit 1)
           make PREFIX="$PREFIX" NO_SHARED=1 INTERFACE64=1 install > /dev/null
+          ls "$PREFIX/lib" "$PREFIX/include"
 
       - name: ARPACK-ng with 64-bit integers
         if: steps.deps.outputs.cache-hit != 'true'
