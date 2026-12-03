@@ -125,9 +125,11 @@ if [ ! -f "$PREFIX/include/pastix.h" ] || [ ! -f "$PREFIX/pastix-$PASTIX_VERSION
   # OpenBLAS here takes 64-bit ones (what ccx needs): the headers of that OpenBLAS
   # instead. With the wrong ones cblas_strsm read lda from the wrong place on Apple
   # (arguments on the stack are packed there) and crashed.
+  inc="$PREFIX/include"
+  if [ -n "$EXE" ]; then inc=$(cygpath -m "$inc"); fi  # D:/... for the compiler
   for h in cblas lapacke; do
     for f in pastix/include/$h.h pastix/spm/include/$h.h; do
-      if [ -f "$f" ]; then printf '#include "%s/include/%s.h"\n' "$PREFIX" "$h" > "$f"; fi
+      if [ -f "$f" ]; then printf '#include "%s/%s.h"\n' "$inc" "$h" > "$f"; fi
     done
   done
   # the seed of xLARNV is an array of LAPACK integers
