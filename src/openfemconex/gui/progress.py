@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from openfemconex import runner
 from openfemconex.i18n import tr
 
 AXIAL_SHARE = 0.1
@@ -119,6 +120,7 @@ class SolveProgress(QDialog):
     """Combination, stage, CalculiX increments and elapsed time; Cancel stops ccx."""
 
     cancel_requested = Signal()
+    _note = Signal(str)
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -173,6 +175,8 @@ class SolveProgress(QDialog):
         self._t0 = self._tc = 0.0
         self._finished = False
         self._steps = 2
+        self._note.connect(self.add)
+        self._listener = lambda inp, note: self._note.emit(f"{Path(inp).stem}: {tr(note)}")
 
     # -- driven by the main window
     def start(self, total: int, elements: int, nodes: int, threads: int,
@@ -197,6 +201,11 @@ class SolveProgress(QDialog):
             self.add(tr("{n} combinaciones; CalculiX con {t} hilos.", n=total, t=threads))
         if runs > 1:
             self.add(tr("{r} análisis de CalculiX a la vez.", r=runs))
+        if runner.solver() == "pastix":
+            self.add(tr("Solver de ecuaciones: PaStiX (multihilo).")
+                     if runner.find_ccx_pastix() else
+                     tr("PaStiX no está instalado: se usa SPOOLES."))
+        runner.add_note_listener(self._listener)
         self._timer.start()
         self.show()
         self.raise_()
@@ -248,6 +257,7 @@ class SolveProgress(QDialog):
     def finished(self, cancelled: bool = False) -> None:
         self._timer.stop()
         self._finished = True
+        runner.remove_note_listener(self._listener)
         self.poll()
         text = tr("Análisis detenido.") if cancelled else tr("Análisis terminado.")
         self.stage_label.setText(text)

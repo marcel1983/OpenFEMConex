@@ -2,7 +2,9 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # PyInstaller spec, one-folder build:  pyinstaller packaging/openfemconex.spec
 #
-# A CalculiX executable is bundled when one is found: $OPENFEMCONEX_CCX or ccx on PATH.
+# A CalculiX executable is bundled when one is found: $OPENFEMCONEX_CCX or ccx on PATH;
+# and the CalculiX with PaStiX of packaging/build_ccx_pastix.sh when $OPENFEMCONEX_CCX_PASTIX
+# names it (optional solver, see openfemconex.runner.find_ccx_pastix).
 import os
 import shutil
 import sys
@@ -38,6 +40,11 @@ if ccx:
         mingw = here.parent / "mingw-w64" / "bin"
         for dll in mingw.glob("*.dll") if mingw.is_dir() else ():
             binaries.append((str(dll), "ccx"))
+ccx_pastix = os.environ.get("OPENFEMCONEX_CCX_PASTIX")
+if ccx_pastix and Path(ccx_pastix).is_file():
+    # its libraries (OpenBLAS as libopenblas_ilp64seq, hwloc, gfortran) are found by
+    # PyInstaller and land next to the others, on the library path of the application
+    binaries.append((ccx_pastix, "ccx-pastix"))
 
 datas = (collect_data_files("openconex") + collect_data_files("pyvista")
          + collect_data_files("latex2mathml") + collect_data_files("pint")

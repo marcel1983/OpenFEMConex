@@ -10,10 +10,20 @@ import subprocess
 import sys
 import threading
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
-__all__ = ["CcxCancelled", "CcxError", "CcxRun", "find_ccx", "read_run", "run_ccx"]
+__all__ = ["SOLVERS", "CcxCancelled", "CcxError", "CcxRun", "find_ccx", "find_ccx_pastix",
+           "read_run", "run_ccx", "set_solver", "solver"]
+
+SOLVERS = ("spooles", "pastix")
+"""Equation solvers the application offers: SPOOLES (the ccx default, one thread) and
+PaStiX (multithreaded; needs the ccx built with PaStiX, bundled as ``ccx-pastix``)."""
+_solver = "spooles"
+_listeners: list = []
+PASTIX_FAILED = ("PASTIX library is not linked", "PaStiX could not converge",
+                 "Solution contains NaN")
+"""What ccx prints when PaStiX cannot solve; the run is then repeated with SPOOLES."""
 
 
 class CcxError(RuntimeError):
@@ -36,6 +46,10 @@ class CcxRun:
     iterations: int
     seconds: float
     log: Path
+    solver: str = "spooles"
+    """Equation solver that produced the results ("pastix" or "spooles")."""
+    note: str = ""
+    """Why the run fell back to SPOOLES, if it did."""
 
     @property
     def base(self) -> Path:
@@ -83,13 +97,123 @@ def _log_says(log: Path, text: str) -> bool:
         return False
 
 
+def set_solver(name: str) -> None:
+    """Equation solver of the following runs: "spooles" (default) or "pastix"."""
+    global _solver
+    if name not in SOLVERS:
+        raise ValueError(f"unknown solver {name!r}; use one of {SOLVERS}")
+    _solver = name
+
+
+def solver() -> str:
+    """Equation solver chosen with :func:`set_solver`."""
+    return _solver
+
+
+def add_note_listener(listener) -> None:
+    """Call ``listener(inp, note)`` when a run falls back from PaStiX to SPOOLES (from
+    the thread of the run)."""
+    _listeners.append(listener)
+
+
+def remove_note_listener(listener) -> None:
+    if listener in _listeners:
+        _listeners.remove(listener)
+
+
+def find_ccx_pastix() -> str | None:
+    """Path of the ccx built with PaStiX, or None when there is none.
+
+    Order: $OPENFEMCONEX_CCX_PASTIX, the copy bundled with the packaged application
+    (``ccx-pastix/ccx-pastix``) and ``ccx-pastix`` on PATH.
+    """
+    name = "ccx-pastix.exe" if os.name == "nt" else "ccx-pastix"
+    bundled = Path(getattr(sys, "_MEIPASS", "")) / "ccx-pastix" / name
+    for c in (os.environ.get("OPENFEMCONEX_CCX_PASTIX"),
+              str(bundled) if bundled.is_file() else None, "ccx-pastix"):
+        if c and (found := shutil.which(c)):
+            return found
+    return None
+
+
 def run_ccx(inp: str | Path, *, steps: int = 1, threads: int | None = None,
             executable: str | None = None, timeout: float | None = None,
-            cancel: threading.Event | None = None) -> CcxRun:
+            cancel: threading.Event | None = None, solver: str | None = None) -> CcxRun:
+    """Run ccx on ``inp``.
+
+    ``solver`` ("spooles" or "pastix"; default the one of :func:`set_solver`) picks the
+    equation solver. PaStiX needs the ccx of :func:`find_ccx_pastix`; without it, or
+    when an ``executable`` is given, or when PaStiX fails (crash, out of memory, no
+    convergence of its own refinement), the run is done with SPOOLES and
+    :attr:`CcxRun.note` says why.
+    """
     inp = Path(inp).resolve()
-    ccx = find_ccx(executable)
     env = dict(os.environ)
     env["OMP_NUM_THREADS"] = str(threads or max(1, (os.cpu_count() or 2) // 2))
+    name = solver or _solver
+    note = ""
+    if name == "pastix" and executable is None:
+        pastix = find_ccx_pastix()
+        if pastix is None:
+            note = "CalculiX con PaStiX no está instalado; se usó SPOOLES"
+        else:
+            # PaStiX runs its own threads; a threaded BLAS inside them oversubscribes
+            pastix_env = dict(env, OPENBLAS_NUM_THREADS="1")
+            original = _with_solver(inp, "PASTIX")
+            try:
+                run, code = _run(inp, pastix, pastix_env, steps, timeout, cancel)
+            finally:
+                if original is not None:
+                    inp.write_text(original)
+            if not _pastix_failed(run, code):
+                return replace(run, solver="pastix")
+            note = "PaStiX falló; se repitió con SPOOLES (detalle en el .pastix.log)"
+            run.log.replace(run.log.with_suffix(".pastix.log"))
+    if note:
+        for listener in list(_listeners):
+            listener(inp, note)
+    ccx = find_ccx(executable)
+    original = _with_solver(inp, os.environ.get("OPENFEMCONEX_SOLVER", ""))
+    try:
+        run, _ = _run(inp, ccx, env, steps, timeout, cancel)
+    finally:
+        if original is not None:
+            inp.write_text(original)
+    return replace(run, note=note)
+
+
+def _pastix_failed(run: CcxRun, code: int) -> bool:
+    """True when the PaStiX run broke down for reasons of PaStiX: its own failures, or
+    a crash (killed, out of memory) instead of the usual *ERROR exit of ccx."""
+    if run.converged:
+        return False
+    text = run.log.read_text(errors="replace") if run.log.exists() else ""
+    return any(t in text for t in PASTIX_FAILED) or (code != 0 and "*ERROR" not in text)
+
+
+def _with_solver(inp: Path, solver: str) -> str | None:
+    """Ask for ``solver`` (SPOOLES, PASTIX, PARDISO...) in every *STATIC step of ``inp``;
+    returns the original text to put back (the reuse of a solution compares it), or None
+    when nothing changed."""
+    solver = solver.strip().upper()
+    if not solver or solver == "DEFAULT":
+        return None
+    text = inp.read_text()
+    lines = text.splitlines(keepends=True)
+    changed = False
+    for i, line in enumerate(lines):
+        head = line.strip().upper()
+        if head.startswith("*STATIC") and "SOLVER=" not in head.replace(" ", ""):
+            lines[i] = line.rstrip("\r\n") + f", SOLVER={solver}\n"
+            changed = True
+    if not changed:
+        return None
+    inp.write_text("".join(lines))
+    return text
+
+
+def _run(inp: Path, ccx: str, env: dict, steps: int, timeout: float | None,
+         cancel: threading.Event | None) -> tuple[CcxRun, int]:
     log = inp.with_suffix(".log")
     for ext in (".sta", ".dat", ".frd", ".cvg"):
         inp.with_suffix(ext).unlink(missing_ok=True)
@@ -122,7 +246,7 @@ def run_ccx(inp: str | Path, *, steps: int = 1, threads: int | None = None,
     if "*ERROR" in text and not inp.with_suffix(".sta").exists():
         first = next(line for line in text.splitlines() if "*ERROR" in line)
         raise CcxError(f"ccx rejected the input: {first.strip()} (see {log})")
-    return read_run(inp, steps, seconds)
+    return read_run(inp, steps, seconds), proc.returncode
 
 
 def read_run(inp: str | Path, steps: int = 1, seconds: float = 0.0) -> CcxRun:

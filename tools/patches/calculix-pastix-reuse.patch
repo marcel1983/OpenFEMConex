@@ -1,0 +1,21 @@
+diff --git a/cmake/compat/pastix/v6.4.0/pastix.c b/cmake/compat/pastix/v6.4.0/pastix.c
+index a632b2f..72c8e25 100644
+--- a/cmake/compat/pastix/v6.4.0/pastix.c
++++ b/cmake/compat/pastix/v6.4.0/pastix.c
+@@ -186,6 +186,16 @@ void pastix_init(double *ad, double *au, double *adb, double *aub,
+     
+     ITG nthread, nthread_v;
+     char *env;
++
++    /* When the sparsity pattern is reused, keep the PaStiX instance (ordering and
++       symbolic factorization) and only point the matrix at the new values, as the
++       PaStiX4CalculiX bridge does. Creating a new instance on every call leaked
++       the previous one (pastix_cleanup frees it only when redo is set). */
++    if(!redo && !firstIter && pastix_data != NULL && spm != NULL){
++        if(spm->values != aupastix && spm->values != NULL) free(spm->values);
++        spm->values = aupastix;
++        return;
++    }
+     
+      /*set MKL_NUM_THREADS to min(CCX_NPROC_EQUATION_SOLVER,OMP_NUM_THREADS)
+      must be done once*/

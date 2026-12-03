@@ -368,6 +368,39 @@ def test_parallel_setting(window):
     assert panel.parallel.text() in ("Automático", "Automatic")
 
 
+def test_solver_setting(window, monkeypatch, tmp_path):
+    from PySide6.QtWidgets import QApplication
+
+    from openfemconex import runner
+    from openfemconex.gui import help as gui_help
+
+    panel = window.analysis_panel
+    assert runner.solver() == "spooles" and panel.solver.currentData() == "spooles"
+    assert panel.solver.property("help_section") == "Solver de ecuaciones"
+    assert gui_help.find_section("05", "Solver de ecuaciones")[1]
+    pastix = panel.solver.model().item(1)
+    assert pastix.isEnabled() == (runner.find_ccx_pastix() is not None)
+    pastix.setEnabled(True)
+    panel.solver.setCurrentIndex(1)
+    try:
+        assert runner.solver() == "pastix" and window.state.settings.solver == "pastix"
+        # the progress window says which solver runs and hears the fallbacks
+        monkeypatch.setattr(runner, "find_ccx_pastix", lambda: None)
+        dialog = window.solve_progress
+        dialog.start(2, 0, 0, 4)
+        assert "SPOOLES" in dialog.log.toPlainText()
+        for listener in list(runner._listeners):
+            listener(tmp_path / "LRFD-1.inp", "PaStiX falló; se repitió con SPOOLES "
+                                              "(detalle en el .pastix.log)")
+        QApplication.processEvents()
+        assert "LRFD-1: " in dialog.log.toPlainText()
+        dialog.finished()
+        assert not runner._listeners
+    finally:
+        panel.solver.setCurrentIndex(0)
+    assert runner.solver() == "spooles"
+
+
 def test_fast_mesh_checkbox(window):
     st = window.state
     window.analysis_panel.fast.setChecked(True)

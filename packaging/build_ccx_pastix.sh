@@ -1,0 +1,110 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 The OpenFEMConex contributors
+#
+# Builds CalculiX with the PaStiX solver (multithreaded) for Linux and macOS:
+#
+#     packaging/build_ccx_pastix.sh WORKDIR
+#
+# leaves WORKDIR/ccx-pastix/ccx-pastix, and the libraries in WORKDIR/deps (keep that
+# folder between builds: nothing is rebuilt when it is complete). Everything is
+# free software that may be shipped with ccx (GPL-2.0-or-later): PaStiX 6.4
+# (LGPL-3.0), Scotch (CeCILL-C), hwloc (BSD), OpenBLAS (BSD), ARPACK-ng (BSD).
+#
+# Two things matter for speed and memory (measured on 2026-12-03, see help topic 05):
+# - tools/patches/calculix-pastix-reuse.patch: the PaStiX bridge of CalculiX made a
+#   new PaStiX instance on every call and kept the old one (~300 MB a call, until the
+#   computer ran out of memory);
+# - OpenBLAS without threads of its own (USE_THREAD=0): PaStiX runs its own threads,
+#   and a threaded BLAS inside them oversubscribes the cores (up to 80 times slower).
+# OpenBLAS is installed as libopenblas_ilp64seq so it never clashes with the
+# libopenblas of the SPOOLES ccx bundled next to it.
+set -euo pipefail
+
+WORK=$(mkdir -p "$1" && cd "$1" && pwd)
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+PREFIX="$WORK/deps"
+OPENBLAS_VERSION=v0.3.28
+ARPACK_VERSION=3.9.1
+SCOTCH_VERSION=v7.0.11
+PASTIX_VERSION=v6.4.0
+CALCULIX_REF=${CALCULIX_REF:-57a4e718102da4af484911f9c3cd753849d454ab}
+JOBS=$(getconf _NPROCESSORS_ONLN 2>/dev/null || sysctl -n hw.ncpu)
+NOFORTIFY="-U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0"  # Scotch aborts in vgraphSeparateGg
+case "$(uname)" in
+  Darwin) SO=dylib ;;
+  *) SO=so ;;
+esac
+BLAS="$PREFIX/lib/libopenblas_ilp64seq.$SO"
+export PKG_CONFIG_PATH="$PREFIX/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
+cd "$WORK"
+
+if [ ! -f "$BLAS" ]; then
+  echo "== OpenBLAS $OPENBLAS_VERSION, 64-bit integers, no threads of its own"
+  rm -rf openblas && git clone -q --depth 1 -b $OPENBLAS_VERSION \
+    https://github.com/OpenMathLib/OpenBLAS.git openblas
+  make -C openblas -j"$JOBS" INTERFACE64=1 USE_THREAD=0 USE_LOCKING=1 DYNAMIC_ARCH=1 \
+    LIBNAMESUFFIX=ilp64seq > openblas.log 2>&1 || { tail -50 openblas.log; exit 1; }
+  make -C openblas PREFIX="$PREFIX" INTERFACE64=1 USE_THREAD=0 USE_LOCKING=1 \
+    LIBNAMESUFFIX=ilp64seq install > /dev/null
+fi
+
+if ! ls "$PREFIX"/lib*/libarpack* > /dev/null 2>&1; then
+  echo "== ARPACK-ng $ARPACK_VERSION"
+  rm -rf arpack-ng arpack-build && git clone -q --depth 1 -b $ARPACK_VERSION \
+    https://github.com/opencollab/arpack-ng.git
+  cmake -S arpack-ng -B arpack-build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_INSTALL_PREFIX="$PREFIX" -DCMAKE_INSTALL_LIBDIR=lib -DINTERFACE64=ON \
+    -DBUILD_SHARED_LIBS=OFF -DMPI=OFF -DICB=OFF -DEXAMPLES=OFF -DTESTS=OFF \
+    -DBLAS_LIBRARIES="$BLAS" -DLAPACK_LIBRARIES="$BLAS"
+  cmake --build arpack-build && cmake --install arpack-build
+fi
+
+if [ ! -f "$PREFIX/include/scotch.h" ]; then
+  echo "== Scotch $SCOTCH_VERSION"
+  rm -rf scotch scotch-build && git clone -q --depth 1 -b $SCOTCH_VERSION \
+    https://github.com/live-clones/scotch.git
+  cmake -S scotch -B scotch-build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_INSTALL_PREFIX="$PREFIX" -DCMAKE_INSTALL_LIBDIR=lib -DINTSIZE=64 \
+    -DBUILD_PTSCOTCH=OFF -DBUILD_LIBESMUMPS=OFF -DBUILD_LIBSCOTCHMETIS=OFF \
+    -DENABLE_TESTS=OFF -DBUILD_SHARED_LIBS=OFF -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
+    -DCMAKE_C_FLAGS="$NOFORTIFY"
+  cmake --build scotch-build && cmake --install scotch-build
+fi
+
+if [ ! -f "$PREFIX/include/pastix.h" ]; then
+  echo "== PaStiX $PASTIX_VERSION"
+  rm -rf pastix pastix-build && git clone -q --depth 1 --recursive -b $PASTIX_VERSION \
+    https://gitlab.inria.fr/solverstack/pastix.git
+  cmake -S pastix -B pastix-build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_INSTALL_PREFIX="$PREFIX" -DCMAKE_INSTALL_LIBDIR=lib -DCMAKE_PREFIX_PATH="$PREFIX" \
+    -DCMAKE_C_FLAGS="$NOFORTIFY" -DBUILD_SHARED_LIBS=OFF -DPASTIX_INT64=ON \
+    -DPASTIX_ORDERING_SCOTCH=ON -DPASTIX_ORDERING_METIS=OFF -DPASTIX_WITH_MPI=OFF \
+    -DPASTIX_WITH_CUDA=OFF -DPASTIX_WITH_STARPU=OFF -DPASTIX_WITH_PARSEC=OFF \
+    -DPASTIX_WITH_FORTRAN=ON -DBUILD_TESTING=OFF -DBLA_VENDOR=OpenBLAS \
+    -DBLAS_LIBRARIES="$BLAS" -DLAPACK_LIBRARIES="$BLAS" \
+    -DLAPACKE_DIR="$PREFIX" -DCBLAS_DIR="$PREFIX" -DSCOTCH_DIR="$PREFIX/lib/cmake/scotch"
+  cmake --build pastix-build && cmake --install pastix-build
+fi
+
+echo "== CalculiX $CALCULIX_REF with PaStiX"
+[ -d calculix ] || git clone -q https://github.com/Dhondtguido/CalculiX.git calculix
+git -C calculix checkout -q -f "$CALCULIX_REF"
+git -C calculix apply "$ROOT/tools/patches/calculix-pastix-reuse.patch"
+rm -rf ccx-build
+cmake -S calculix -B ccx-build --preset gnu-ilp64 -G Ninja \
+  -DCMAKE_C_FLAGS="$NOFORTIFY" -DSPOOLES=OFF -DPASTIX=ON -DCMAKE_PREFIX_PATH="$PREFIX" \
+  -DPASTIX_DIR="$PREFIX/lib/cmake/pastix" -DSCOTCH_DIR="$PREFIX/lib/cmake/scotch" \
+  -Darpackng_DIR="$PREFIX/lib/cmake/arpackng" -DBLA_VENDOR=OpenBLAS \
+  -DBLAS_LIBRARIES="$BLAS" -DLAPACK_LIBRARIES="$BLAS" -DCMAKE_BUILD_RPATH="$PREFIX/lib"
+cmake --build ccx-build
+git -C calculix checkout -q -- .
+mkdir -p ccx-pastix
+cp ccx-build/CalculiX ccx-pastix/ccx-pastix
+
+echo "== One-element check"
+mkdir -p check && cd check
+printf '*NODE\n1,0,0,0\n2,1,0,0\n3,1,1,0\n4,0,1,0\n5,0,0,1\n6,1,0,1\n7,1,1,1\n8,0,1,1\n*ELEMENT,TYPE=C3D8,ELSET=E\n1,1,2,3,4,5,6,7,8\n*MATERIAL,NAME=S\n*ELASTIC\n2.1e5,0.3\n*SOLID SECTION,ELSET=E,MATERIAL=S\n*NSET,NSET=TOP\n5,6,7,8\n*BOUNDARY\n1,1,3\n2,2,3\n3,3\n4,1\n4,3\n*STEP\n*STATIC,SOLVER=PASTIX\n*CLOAD\n5,3,10.\n6,3,10.\n7,3,10.\n8,3,10.\n*NODE PRINT,NSET=TOP\nU\n*END STEP\n' > t.inp
+OMP_NUM_THREADS=2 "$WORK/ccx-pastix/ccx-pastix" -i t > t.log 2>&1 || { tail -30 t.log; exit 1; }
+grep -q "1.904762E-04" t.dat || { cat t.dat; exit 1; }
+echo "ccx-pastix: $WORK/ccx-pastix/ccx-pastix"
