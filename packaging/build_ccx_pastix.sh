@@ -39,6 +39,9 @@ case "$(uname)" in
     # CalculiX passes ARCH=Darwin, which CalculiX.h does not know; gfortran names
     # the Fortran routines as on Linux
     CCX_CFLAGS="-UARCH -DARCH=Linux"
+    # 0.3.28 does not know the Apple M4 of the build machines (its cache sizes) and
+    # ccx-pastix crashed in strsm_iltucopy_NEOVERSEN1; 0.3.30 knows it
+    OPENBLAS_VERSION=v0.3.30
     ;;
   *) SO=so ;;
 esac
@@ -48,7 +51,7 @@ BLAS="$PREFIX/lib/libopenblas_ilp64seq.$SO"
 export PKG_CONFIG_PATH="$PREFIX/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
 cd "$WORK"
 
-if [ ! -f "$BLAS" ]; then
+if [ ! -f "$BLAS" ] || [ ! -f "$PREFIX/openblas-$OPENBLAS_VERSION" ]; then
   echo "== OpenBLAS $OPENBLAS_VERSION, 64-bit integers, no threads of its own"
   rm -rf openblas && git clone -q --depth 1 -b $OPENBLAS_VERSION \
     https://github.com/OpenMathLib/OpenBLAS.git openblas
@@ -71,6 +74,7 @@ if [ ! -f "$BLAS" ]; then
     [ -n "$built" ] || { echo "no shared OpenBLAS was installed"; exit 1; }
     ln -sf "$(basename "$built")" "$BLAS"
   fi
+  touch "$PREFIX/openblas-$OPENBLAS_VERSION"
 fi
 # the BLAS finders of PaStiX look for "openblas": a link name for them only (what gets
 # linked keeps the soname libopenblas_ilp64seq)
