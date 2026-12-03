@@ -43,10 +43,18 @@ if [ ! -f "$BLAS" ]; then
   echo "== OpenBLAS $OPENBLAS_VERSION, 64-bit integers, no threads of its own"
   rm -rf openblas && git clone -q --depth 1 -b $OPENBLAS_VERSION \
     https://github.com/OpenMathLib/OpenBLAS.git openblas
-  make -C openblas -j"$JOBS" INTERFACE64=1 USE_THREAD=0 USE_LOCKING=1 DYNAMIC_ARCH=1 \
-    LIBNAMESUFFIX=ilp64seq > openblas.log 2>&1 || { tail -50 openblas.log; exit 1; }
-  make -C openblas PREFIX="$PREFIX" INTERFACE64=1 USE_THREAD=0 USE_LOCKING=1 \
-    LIBNAMESUFFIX=ilp64seq install > /dev/null
+  # a fixed oldest target (the kernels of every newer CPU still come with DYNAMIC_ARCH):
+  # without it the common code follows the CPU of the build machine, and on some CI
+  # machines the detection left config.h incomplete (GEMM_MULTITHREAD_THRESHOLD)
+  case "$(uname -m)" in
+    x86_64) OBTARGET=PRESCOTT ;;
+    *) OBTARGET=ARMV8 ;;
+  esac
+  OBFLAGS=(INTERFACE64=1 USE_THREAD=0 USE_LOCKING=1 DYNAMIC_ARCH=1 TARGET=$OBTARGET
+           LIBNAMESUFFIX=ilp64seq)
+  make -C openblas -j"$JOBS" "${OBFLAGS[@]}" > openblas.log 2>&1 \
+    || { tail -50 openblas.log; cat openblas/config.h openblas/Makefile.conf; exit 1; }
+  make -C openblas PREFIX="$PREFIX" "${OBFLAGS[@]}" install > /dev/null
   ls -l "$PREFIX/lib"
   # the name the installer gave the shared library varies between versions
   if [ ! -f "$BLAS" ]; then
