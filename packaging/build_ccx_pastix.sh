@@ -105,7 +105,7 @@ if [ ! -f "$PREFIX/include/scotch.h" ]; then
   cmake --install scotch-build
 fi
 
-if [ ! -f "$PREFIX/include/pastix.h" ] || [ ! -f "$PREFIX/pastix-$PASTIX_VERSION-blas64" ]; then
+if [ ! -f "$PREFIX/include/pastix.h" ] || [ ! -f "$PREFIX/pastix-$PASTIX_VERSION-ilp64" ]; then
   echo "== PaStiX $PASTIX_VERSION"
   rm -rf pastix pastix-build && git clone -q --depth 1 --recursive -b $PASTIX_VERSION \
     https://gitlab.inria.fr/solverstack/pastix.git
@@ -131,7 +131,7 @@ if [ ! -f "$PREFIX/include/pastix.h" ] || [ ! -f "$PREFIX/pastix-$PASTIX_VERSION
     || { grep -B5 -A40 "cblas_dscal" pastix-build/CMakeFiles/CMakeConfigureLog.yaml | tail -120; exit 1; }
   cmake --build pastix-build
   cmake --install pastix-build
-  touch "$PREFIX/pastix-$PASTIX_VERSION-blas64"
+  touch "$PREFIX/pastix-$PASTIX_VERSION-ilp64"
 fi
 
 echo "== CalculiX $CALCULIX_REF with PaStiX"
