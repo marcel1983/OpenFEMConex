@@ -28,6 +28,36 @@ THREADS_PER_RUN = 2
 """Threads that pay off in one ccx run with SPOOLES; the rest go to other runs."""
 
 
+def _guard_shape_catalog() -> None:
+    """Let one thread at a time query the AISC shape catalog of OpenConex.
+
+    The catalog is one SQLite connection shared by every thread; combinations that
+    build their models at the same time read rows that were not theirs ("shape not
+    found: W14X90", "W14X90 has no property 'd'"), and the run of that combination
+    failed. Each query (and its row) now completes under a lock.
+    """
+    from openconex.core.shapes import ShapeDatabase
+
+    if getattr(ShapeDatabase, "_openfemconex_lock", None) is not None:
+        return
+    lock = threading.RLock()
+
+    def locked(method):
+        def wrapper(self, *args, **kwargs):
+            with lock:
+                return method(self, *args, **kwargs)
+        wrapper.__name__, wrapper.__doc__ = method.__name__, method.__doc__
+        return wrapper
+
+    for name in ("get", "_row", "labels", "types", "__contains__", "__len__"):
+        if hasattr(ShapeDatabase, name):
+            setattr(ShapeDatabase, name, locked(getattr(ShapeDatabase, name)))
+    ShapeDatabase._openfemconex_lock = lock
+
+
+_guard_shape_catalog()
+
+
 @dataclass(frozen=True)
 class Plan:
     runs: int

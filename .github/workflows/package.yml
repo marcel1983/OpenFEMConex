@@ -24,8 +24,7 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y calculix-ccx libxcb-cursor0 libegl1 libglu1-mesa libxrender1 libxcursor1 libxft2 libxinerama1
       # Optional second CalculiX with the multithreaded PaStiX solver (help topic 05)
-      - name: Cache of the PaStiX libraries (Linux)
-        if: runner.os == 'Linux'
+      - name: Cache of the PaStiX libraries
         uses: actions/cache/restore@v4
         with:
           path: ccxp/deps
@@ -39,8 +38,41 @@ jobs:
           packaging/build_ccx_pastix.sh ccxp
           echo "OPENFEMCONEX_CCX_PASTIX=$PWD/ccxp/ccx-pastix/ccx-pastix" >> "$GITHUB_ENV"
           ldd ccxp/ccx-pastix/ccx-pastix
-      - name: Keep the PaStiX libraries (Linux)
-        if: always() && runner.os == 'Linux'
+      - name: CalculiX with PaStiX (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          brew install gcc ninja pkg-config hwloc bison flex
+          export PATH="$(brew --prefix bison)/bin:$(brew --prefix flex)/bin:$PATH"
+          packaging/build_ccx_pastix.sh ccxp
+          echo "OPENFEMCONEX_CCX_PASTIX=$PWD/ccxp/ccx-pastix/ccx-pastix" >> "$GITHUB_ENV"
+          otool -L ccxp/ccx-pastix/ccx-pastix
+      - name: MSYS2 for CalculiX with PaStiX (Windows)
+        if: runner.os == 'Windows'
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: false
+          install: >-
+            git make perl bison flex
+            mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-gcc-fortran
+            mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-pkgconf mingw-w64-ucrt-x86_64-hwloc
+            mingw-w64-ucrt-x86_64-zlib
+      - name: CalculiX with PaStiX (Windows)
+        if: runner.os == 'Windows'
+        shell: msys2 {0}
+        run: |
+          # the OpenMP of GCC (libgomp) comes in a package of its own in MSYS2
+          if [ "$(gcc -print-file-name=libgomp.dll.a)" = libgomp.dll.a ]; then
+            pacman -Fy > /dev/null
+            pkg=$(pacman -F --machinereadable libgomp.dll.a | tr '\0' ' ' | awk '$1 == "ucrt64" {print $2; exit}')
+            echo "libgomp.dll.a comes with: $pkg"
+            pacman -S --noconfirm --needed "$pkg"
+          fi
+          packaging/build_ccx_pastix.sh ccxp
+          echo "OPENFEMCONEX_CCX_PASTIX=$(cygpath -w "$PWD/ccxp/ccx-pastix/ccx-pastix.exe")" >> "$GITHUB_ENV"
+      - name: Keep the PaStiX libraries
+        if: always()
         uses: actions/cache/save@v4
         with:
           path: ccxp/deps

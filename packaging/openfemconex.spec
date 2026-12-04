@@ -45,6 +45,10 @@ if ccx_pastix and Path(ccx_pastix).is_file():
     # its libraries (OpenBLAS as libopenblas_ilp64seq, hwloc, gfortran) are found by
     # PyInstaller and land next to the others, on the library path of the application
     binaries.append((ccx_pastix, "ccx-pastix"))
+    if ccx_pastix.lower().endswith(".exe"):
+        # on Windows the build script leaves the DLLs it needs next to it
+        for dll in Path(ccx_pastix).parent.glob("*.dll"):
+            binaries.append((str(dll), "ccx-pastix"))
 
 datas = (collect_data_files("openconex") + collect_data_files("pyvista")
          + collect_data_files("latex2mathml") + collect_data_files("pint")

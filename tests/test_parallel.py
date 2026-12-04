@@ -74,3 +74,27 @@ def test_run_all_raises_after_the_others_end():
     with pytest.raises(ValueError):
         run_all([bad, lambda: done.append(1), lambda: done.append(2)], 2)
     assert sorted(done) == [1, 2]
+
+
+def test_shape_catalog_from_several_threads():
+    """Combinations that build their models at the same time read the AISC catalog
+    (one SQLite connection) together."""
+    from openconex.core.shapes import aisc_shapes
+
+    db = aisc_shapes()
+    errors = []
+
+    def work():
+        for _ in range(200):
+            try:
+                s = db.get("W14X90")
+                assert s["d"] > 0 and s["tf"] > 0
+            except Exception as exc:  # noqa: BLE001 - every failure counts
+                errors.append(repr(exc))
+
+    threads = [threading.Thread(target=work) for _ in range(6)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert errors == []
