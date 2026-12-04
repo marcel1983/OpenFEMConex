@@ -182,6 +182,21 @@ class Viewer(QWidget):
             self.plotter.camera_position = camera
         self.plotter.render()
 
+    def show_splice(self, splice, reset: bool = True) -> None:
+        """Beam or column splice: members, fillers, splice plates and bolts."""
+        from openfemconex import sp_scene
+
+        n = 2 * len(sp_scene.flange_bolts(splice)) + len(sp_scene.web_bolts(splice))
+        if not self._begin(tr("Empalme: {n} pernos", n=n)):
+            return
+        camera = None if reset else self.plotter.camera_position
+        sp_scene.draw(self.plotter, splice)
+        if camera is None:
+            sp_scene.isometric(self.plotter)
+        else:
+            self.plotter.camera_position = camera
+        self.plotter.render()
+
     def show_shear_tab(self, st, reset: bool = True) -> None:
         """Single-plate shear connection: support, beam, plate and bolts."""
         from openfemconex import st_scene

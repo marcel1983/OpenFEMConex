@@ -72,8 +72,8 @@ levantamiento de cada uno.
 
 Un proyecto puede tener varias conexiones. **Proyecto › Agregar conexión** (y
 **Proyecto › Nuevo**) abre un selector con la vista isométrica de cada tipo:
-placa base, pernos pasantes en concreto, momento con placa de extremo y, por
-ahora deshabilitados, corte simple y empalme. El árbol del proyecto lista
+placa base, pernos pasantes en concreto, corte simple (siete tipos), momento con
+placa de extremo y empalmes pernados de viga y de columna. El árbol del proyecto lista
 las conexiones con su icono; al seleccionar una, el ribbon, las propiedades,
 la vista 3D y la tabla de verificaciones pasan a ese tipo, con las mismas
 etapas (Geometría, Cargas, Análisis, Verificación, Reporte). **Quitar

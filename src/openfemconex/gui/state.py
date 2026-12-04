@@ -50,6 +50,10 @@ SHEAR_CONFIGURATIONS = {"shear_double_angle": "double_angle",
 """Types of the Agregar conexión dialog that are a configuration of the simple shear
 connection (``shear_tab``)."""
 
+SPLICE_KINDS = ("splice_beam", "splice_column")
+"""Types of the Agregar conexión dialog that are a splice (``splice``): the member and
+the configuration are in ``splice_project.KINDS``."""
+
 class ProjectState(QObject):
     """Project data as an editable JSON tree, validated through OpenConex on every change."""
 
@@ -167,9 +171,19 @@ class ProjectState(QObject):
     def _new_connection(kind: str, existing: list[dict[str, Any]]) -> dict[str, Any]:
         from openfemconex import end_plate_project as ep_project
         from openfemconex import shear_tab_project as st_project
+        from openfemconex import splice_project as sp_project
 
         projects = {tb_project.TYPE: (tb_project, "PP"), ep_project.TYPE: (ep_project, "PE"),
                     st_project.TYPE: (st_project, "CS")}
+        if kind in sp_project.KINDS:
+            member, configuration = sp_project.KINDS[kind]
+            prefix = "EV" if member == "beam" else "EC"
+            names = {c.get("name") for c in existing}
+            n = sum(1 for c in existing if c.get("type") == sp_project.TYPE
+                    and (c.get("member") or "beam") == member) + 1
+            while f"{prefix}-{n}" in names:
+                n += 1
+            return sp_project.new_connection(f"{prefix}-{n}", member, configuration)
         configuration = SHEAR_CONFIGURATIONS.get(kind, "")
         if configuration:
             kind = st_project.TYPE

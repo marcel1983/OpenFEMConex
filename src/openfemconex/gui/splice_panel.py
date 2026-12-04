@@ -1,0 +1,272 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 The OpenFEMConex contributors
+"""Panels of a beam or column splice: data forms, loads, checks and traces.
+
+Built on the widgets of the through-bolt connection, like the end plate and the
+simple shear connection; the pages of data, the load columns, the calculation and
+the help sections of each field (F1, help topic 10) are its own.
+"""
+
+from __future__ import annotations
+
+import copy
+from dataclasses import dataclass
+from typing import Any
+
+from openconex.units import Kind
+from PySide6.QtWidgets import QSpinBox, QWidget
+
+from openfemconex import splice_project as spp
+from openfemconex.detailing import DETAIL_COMBO
+from openfemconex.gui.loads import CaseColumn
+from openfemconex.gui.through_bolt_panel import (
+    TBField,
+    TBForm,
+    TBLoadsPanel,
+    ThroughBoltEditor,
+    ThroughBoltLoads,
+    _get,
+)
+
+__all__ = ["PAGES", "SPField", "SpliceEditor"]
+
+THICKNESS = {"thickness", "inner_thickness"}
+
+
+@dataclass(frozen=True)
+class SPField(TBField):
+    maximum: int = 12
+    """``int`` fields: largest value."""
+
+    def quantity_kind(self) -> Kind:
+        return Kind.THICKNESS if self.key in THICKNESS else Kind.LENGTH
+
+
+FL = ("flange",)
+WB = ("web",)
+F = SPField
+H_UI, H_CONF, H_PATH = "Cargas y reporte", "Configuraciones", "Cómo viaja la fuerza"
+H_MEMBERS, H_FLANGE, H_WEB, H_BOLTS = "Miembros", "Cubreplacas de ala", \
+    "Cubreplacas de alma", "Pernos"
+H_BEARING, H_FILLERS, H_LAYOUT = "Extremos fresados", "Rellenos", "Disposición de pernos"
+"""Sections of help topic 10 (Spanish headings) that F1 opens for the fields."""
+THREADS = (("N", "Incluida en el plano de corte (N)"), ("X", "Excluida (X)"))
+PAGES: dict[str, list[TBField]] = {
+    "Identificación": [
+        F(("name",), "Nombre de la conexión", "name", tip="Por ejemplo: EV-1, eje C",
+          help=H_UI),
+    ],
+    "Miembros": [
+        F(("beam",), "Viga", "beam", tip="Perfiles W, M, S y HP del catálogo AISC",
+          help=H_MEMBERS),
+        F(("beam_grade",), "Acero de la viga", "steel", help=H_MEMBERS),
+        F(("upper",), "Columna superior", "beam", help=H_MEMBERS,
+          tip="Si es de menor peralte que la inferior, lleva los rellenos"),
+        F(("lower",), "Columna inferior", "beam", help=H_MEMBERS),
+        F(("column_grade",), "Acero de las columnas", "steel", help=H_MEMBERS),
+        F(("gap",), "Separación entre extremos", help=H_PATH,
+          tip="Viga: vacío = 1/2 in. Columna con extremos fresados: 0"),
+        F(("finished_ends",), "Extremos fresados (apoyo por contacto)", "bool",
+          help=H_BEARING, tip="La compresión pasa por contacto; las cubreplacas solo toman "
+                              "la tracción neta"),
+        F(("filler_developed",), "Rellenos extendidos y desarrollados (§J5.2)", "bool",
+          help=H_FILLERS, tip="Sin marcar: los pernos que atraviesan rellenos de más de "
+                              "1/4 in se reducen y el relleno se limita a 3/4 in"),
+    ],
+    "Cubreplacas de ala": [
+        F(("plate_grade",), "Acero de las cubreplacas", "steel", help=H_FLANGE),
+        F(FL + ("width",), "Ancho de la cubreplaca exterior", help=H_FLANGE),
+        F(FL + ("thickness",), "Espesor de la cubreplaca exterior", help=H_FLANGE),
+        F(FL + ("inner_width",), "Ancho de cada cubreplaca interior",
+          tip="Vacío: sin cubreplacas interiores (pernos a corte simple)", help=H_FLANGE),
+        F(FL + ("inner_thickness",), "Espesor de las cubreplacas interiores", help=H_FLANGE),
+        F(FL + ("rows",), "Filas de pernos a cada lado", "int", help=H_LAYOUT,
+          tip="Dos pernos por fila, separados por el gramil"),
+        F(FL + ("spacing",), "Paso entre filas", help=H_LAYOUT),
+        F(FL + ("gage",), "Gramil", help=H_LAYOUT),
+        F(FL + ("lev_member",), "Extremo del miembro a la primera fila", help=H_LAYOUT),
+        F(FL + ("lev_plate",), "Última fila al extremo de la cubreplaca", help=H_LAYOUT),
+    ],
+    "Pernos de ala": [
+        F(FL + ("bolt_diameter",), "Diámetro", help=H_BOLTS),
+        F(FL + ("bolt_grade",), "Grado", "bolt", help=H_BOLTS),
+        F(FL + ("bolt_threads",), "Rosca", "choice", THREADS, help=H_BOLTS),
+    ],
+    "Cubreplacas de alma": [
+        F(WB + ("height",), "Altura", help=H_WEB),
+        F(WB + ("thickness",), "Espesor de cada placa", help=H_WEB),
+        F(WB + ("rows",), "Pernos por línea", "int", help=H_LAYOUT),
+        F(WB + ("spacing",), "Paso vertical", help=H_LAYOUT),
+        F(WB + ("columns",), "Líneas a cada lado", "int", maximum=4, help=H_LAYOUT),
+        F(WB + ("column_spacing",), "Separación entre líneas", help=H_LAYOUT),
+        F(WB + ("lev_member",), "Extremo del miembro a la primera línea", help=H_LAYOUT),
+        F(WB + ("leh_plate",), "Última línea al extremo de la placa", help=H_LAYOUT),
+    ],
+    "Pernos de alma": [
+        F(WB + ("bolt_diameter",), "Diámetro", help=H_BOLTS),
+        F(WB + ("bolt_grade",), "Grado", "bolt", help=H_BOLTS),
+        F(WB + ("bolt_threads",), "Rosca", "choice", THREADS, help=H_BOLTS),
+    ],
+}
+NOTES = {
+    "Miembros": "El empalme de viga une dos tramos del mismo perfil; el de columna, dos "
+                "perfiles de la misma serie: los rellenos completan la mitad de la "
+                "diferencia de peralte en cada ala.",
+    "Cubreplacas de ala": "Las mismas cubreplacas y pernos en las dos alas y a los dos lados "
+                          "del empalme. Las distancias se miden como en el esquema de la "
+                          "ayuda (F1).",
+    "Cubreplacas de alma": "Una placa a cada lado del alma, pernos a doble corte. En vigas "
+                           "son obligatorias; en columnas toman el cortante del eje fuerte.",
+}
+WEB_DEFAULT = copy.deepcopy(spp.COLUMN_TEMPLATE["web"])
+
+
+class SPForm(TBForm):
+    TOGGLES = {"Cubreplacas de alma": ("web", "Lleva cubreplacas de alma", WEB_DEFAULT)}
+    NOTES = NOTES
+    HELP_TOPIC = "10"
+    SECTIONS = {"Identificación": H_UI, "Miembros": H_MEMBERS,
+                "Cubreplacas de ala": H_FLANGE, "Pernos de ala": H_BOLTS,
+                "Cubreplacas de alma": H_WEB, "Pernos de alma": H_BOLTS}
+
+    def _make(self, f: TBField) -> QWidget:
+        if f.kind == "int":
+            spin = QSpinBox()
+            spin.setRange(1, getattr(f, "maximum", 12))
+            spin.valueChanged.connect(lambda v, f=f: self._commit(f, int(v)))
+            return spin
+        return super()._make(f)
+
+    def refresh(self, data: dict[str, Any]) -> None:
+        super().refresh(data)
+        self._loading = True
+        try:
+            for f in self.fields:
+                w = self.widgets[f.path]
+                if isinstance(w, QSpinBox):
+                    value = _get(data, f.path)
+                    w.setValue(int(value) if str(value).strip() else 1)
+        finally:
+            self._loading = False
+
+    def _enable(self, data: dict[str, Any]) -> None:
+        beam = (data.get("member") or "beam") == "beam"
+        web = spp.has_web(data)
+        inner = bool(str(_get(data, FL + ("inner_width",)) or "").strip())
+        rules = {
+            ("beam",): beam, ("beam_grade",): beam, ("upper",): not beam,
+            ("lower",): not beam, ("column_grade",): not beam,
+            ("finished_ends",): not beam, ("filler_developed",): not beam,
+            FL + ("inner_width",): beam, FL + ("inner_thickness",): beam and inner,
+            **{f.path: web for f in PAGES["Cubreplacas de alma"] + PAGES["Pernos de alma"]},
+            WB + ("column_spacing",): web and int(_get(data, WB + ("columns",)) or 1) > 1,
+        }
+        for path, on in rules.items():
+            if path in self.widgets:
+                self.widgets[path].setEnabled(on)
+        if self.toggle is not None:
+            self.toggle.setEnabled(not beam)  # a beam splice always has web plates
+
+
+class SpliceLoads(ThroughBoltLoads):
+    """Cases and combinations of the splice being edited (LRFD or ASD)."""
+
+    columns = (CaseColumn("V", "V"), CaseColumn("M", "M", Kind.MOMENT), CaseColumn("P", "P"),
+               CaseColumn("Vw", "Vw"))
+    methods = spp.METHODS
+    result_heads = ("V", "M", "P", "Vw")
+
+    def combinations(self):
+        from openfemconex.load_cases import load_combinations
+
+        data = self.editor.data
+        combos = {c.name: c for c in load_combinations(data.get("cases") or [],
+                                                       self.options(), self.methods)}
+        out = []
+        for c in spp.combinations(data, self.units):
+            values = [(getattr(c, k), Kind.MOMENT if k.startswith("M") else Kind.FORCE)
+                      for k in self.result_heads]
+            out.append((combos[c.name], values))
+        return out
+
+    def hidden(self) -> set[str]:
+        return {"Vw"} if (self.editor.data.get("member") or "beam") == "beam" else set()
+
+
+class SPLoadsPanel(TBLoadsPanel):
+    """The Loads tab of a splice."""
+
+    def __init__(self, editor: SpliceEditor) -> None:
+        super(TBLoadsPanel, self).__init__(SpliceLoads(editor), intro=(
+            "Casos de carga de servicio en la sección del empalme: las combinaciones ASCE 7 "
+            "(LRFD o ASD) se generan de sus tipos y se pueden editar o agregar propias. V y M "
+            "son el cortante y el momento del eje fuerte, P la axial positiva en compresión; "
+            "en columnas, Vw es el cortante del eje débil. Un número sin unidad se toma en "
+            "las unidades del proyecto."))
+        self.result_heads_hidden()
+
+    def result_heads_hidden(self) -> None:
+        beam = (self.source.editor.data.get("member") or "beam") == "beam"
+        heads = [self.combos.horizontalHeaderItem(i).text()
+                 for i in range(self.combos.columnCount())]
+        for i, head in enumerate(heads):
+            if head == "Vw":
+                self.combos.setColumnHidden(i, beam)
+
+
+class SpliceEditor(ThroughBoltEditor):
+    """The widgets of the splice selected in the project tree."""
+
+    PAGES = PAGES
+    FORM = SPForm
+    LOADS = SPLoadsPanel
+
+    def __init__(self, state) -> None:
+        super().__init__(state)
+        self.detailing: list = []
+        self.curve = None
+
+    @staticmethod
+    def load(data: dict[str, Any]) -> dict[str, Any]:
+        return data
+
+    def connection(self):
+        return spp.build(self.data, self.state.units)
+
+    def combination_list(self) -> list:
+        return spp.combinations(self.data, self.state.units)
+
+    def run(self) -> list:
+        res = spp.run(self.data, self.state.units)
+        self.detailing = res.detailing
+        out = list(res.combos)
+        out.insert(0, spp.ComboResult(spp.Combination(DETAIL_COMBO), res.detailing))
+        return out
+
+    def splice_results(self) -> spp.SpliceResults:
+        combos = [r for r in self.results if r.combo.name != DETAIL_COMBO]
+        return spp.SpliceResults(combos, self.detailing, self.curve)
+
+    def _report_args(self) -> tuple:
+        return (self.data, self.splice_results(), self.state.units,
+                self.state.data.get("info", {}))
+
+    def report_html(self, figure_base: str = "", help_figures: bool | str = True,
+                    fem_figures: dict | None = None, picture: bool = True) -> str:
+        folder = help_figures if isinstance(help_figures, str) else (
+            self.help_dir() if help_figures else "")
+        return spp.report_html(*self._report_args(), figures=folder, figure_base=figure_base,
+                               picture=picture, fem_figures=fem_figures)
+
+    def report_docx(self, path, figure_dir, fem_figures: dict | None = None,
+                    picture: bool = True):
+        return spp.report_docx(path, figure_dir, *self._report_args(),
+                               figures=self.help_dir(), picture=picture,
+                               fem_figures=fem_figures)
+
+    def summary(self) -> str:
+        return spp.summary(self.data)
+
+    @staticmethod
+    def new(name: str) -> dict[str, Any]:
+        return copy.deepcopy(spp.new_connection(name))

@@ -68,8 +68,14 @@ TYPES = (
                    "Viga de acero al ala de una columna con placa de extremo al ras o "
                    "extendida (4E, 4ES, 8ES, multifila), con diseño sísmico AISC 358. "
                    "Cálculo analítico AISC 360-22 y Guías de Diseño 16 y 4."),
-    ConnectionType("splice", "Empalme de viga", "Empalme con cubreplacas. Próximamente.",
-                   False),
+    ConnectionType("splice_beam", "Empalme de viga pernado",
+                   "Dos tramos de viga unidos con cubreplacas de ala (exteriores y, si se "
+                   "quiere, interiores) y de alma, todas pernadas. Cálculo analítico AISC "
+                   "360-22 y Manual 16.ª ed., Partes 7 y 11."),
+    ConnectionType("splice_column", "Empalme de columna pernado",
+                   "Columna superior sobre la inferior con cubreplacas de ala pernadas, "
+                   "rellenos para distinto peralte, extremos fresados y cubreplacas de alma "
+                   "opcionales. Cálculo analítico AISC 360-22 y Manual 16.ª ed., Parte 14."),
 )
 """Connection types, in the order of the dialog."""
 
