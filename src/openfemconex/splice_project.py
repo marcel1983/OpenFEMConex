@@ -53,6 +53,11 @@ from openconex.units import Kind, UnitSystem
 
 from openfemconex.detailing import DETAIL_COMBO
 from openfemconex.end_plate_project import _Reader, _shape, _text
+from openfemconex.splice_end_plate import (
+    EndPlateSplice,
+    check_end_plate_splice,
+    end_plate_detailing,
+)
 
 __all__ = ["CASE_KEYS", "CONFIGURATIONS", "KINDS", "MEMBERS", "METHODS", "MEMBER_CONFIGURATIONS",
            "TYPE", "Combination", "ComboResult", "Splice", "SpliceResults", "build",
@@ -68,16 +73,18 @@ CONFIGURATIONS = {
     "welded_plates": "Cubreplacas de ala soldadas",
     "groove": "Soldadura de ranura directa (PJP o CJP)",
     "shop_welded": "Cubreplacas soldadas en taller y pernadas en obra",
+    "end_plate": "Placas de extremo pernadas",
 }
 """Configurations of a splice."""
 
-MEMBER_CONFIGURATIONS = {"beam": ("bolted", "cjp", "welded_plates"),
+MEMBER_CONFIGURATIONS = {"beam": ("bolted", "cjp", "welded_plates", "end_plate"),
                          "column": ("bolted", "groove", "shop_welded")}
 
 KINDS: dict[str, tuple[str, str]] = {
     "splice_beam": ("beam", "bolted"),
     "splice_beam_cjp": ("beam", "cjp"),
     "splice_beam_welded": ("beam", "welded_plates"),
+    "splice_beam_end_plate": ("beam", "end_plate"),
     "splice_column": ("column", "bolted"),
     "splice_column_groove": ("column", "groove"),
     "splice_column_shop": ("column", "shop_welded"),
@@ -88,7 +95,7 @@ CASE_KEYS = ("V", "M", "P", "Vw", "Mw")
 """Forces of a load case at the splice: strong-axis shear and moment, axial force
 (positive in compression) and, for columns, the weak-axis shear and moment."""
 
-Splice = BeamSplice | ColumnSplice | WeldedBeamSplice | WeldedColumnSplice
+Splice = BeamSplice | ColumnSplice | WeldedBeamSplice | WeldedColumnSplice | EndPlateSplice
 
 METHODS = ("LRFD", "ASD")
 
@@ -145,6 +152,12 @@ _WELDED: dict[str, dict[str, Any]] = {
                                  "inner_thickness": ""}},
     "shop_welded": {"weld": {"length": "10 in"}},
     "groove": {"web": None, "upper": "W14X120"},
+    "end_plate": {"end_plate": {
+        "layout": "extended_4", "bolt_diameter": "1 1/8 in",
+        "bolt_grade": "ASTM F3125 Gr. A490", "bolt_threads": "N", "width": "9 in",
+        "thickness": "1 1/4 in", "gage": "5 1/2 in", "pf": "1 3/4 in", "pf_o": "1 3/4 in",
+        "pext": "3 1/2 in", "pb": "", "grade": "ASTM A572 Gr. 50", "flange_weld": "",
+        "web_weld": "5/16 in", "weld_reinforcement": "5/16 in", "snug_tight": False}},
 }
 """What a welded configuration changes in the template of its member."""
 
@@ -159,7 +172,7 @@ def new_connection(name: str = "", member: str = "beam",
     data["configuration"] = configuration
     data["weld"] = copy.deepcopy(WELD_TEMPLATE)
     for key, value in copy.deepcopy(_WELDED.get(configuration, {})).items():
-        if isinstance(value, dict):
+        if isinstance(value, dict) and isinstance(data.get(key), dict):
             data[key].update(value)
         else:
             data[key] = value
@@ -171,6 +184,8 @@ def new_connection(name: str = "", member: str = "beam",
 def wants_curve(data: dict[str, Any]) -> bool:
     """Whether "Resolver" adds the moment-rotation curve: always for beams, for columns
     when ``curve`` is ticked."""
+    if (data.get("configuration") or "bolted") == "end_plate":
+        return False  # its model is the end-plate one, without the curve of the splices
     return (data.get("member") or "beam") == "beam" or bool(data.get("curve"))
 
 
@@ -239,7 +254,7 @@ def has_web(data: dict[str, Any]) -> bool:
     """Whether the splice has bolted web plates: always for bolted and plate-welded
     beams, never for CJP beams, optional for columns."""
     if (data.get("member") or "beam") == "beam":
-        return (data.get("configuration") or "bolted") != "cjp"
+        return (data.get("configuration") or "bolted") not in ("cjp", "end_plate")
     return bool(data.get("web"))
 
 
@@ -254,6 +269,7 @@ def uses(data: dict[str, Any]) -> set[str]:
         "welded_plates": {"flange_plates", "fillet"},
         "groove": {"groove"},
         "shop_welded": {"flange_plates", "flange_bolts", "fillet"},
+        "end_plate": {"end_plate"},
     }[conf]
 
 
@@ -297,6 +313,14 @@ def build(data: dict[str, Any], units: UnitSystem) -> Splice:
     gap = r.q(data.get("gap"), Kind.LENGTH, 12.7 if member == "beam" else 0.0)
     if member == "beam":
         row, beam = _shape(data.get("beam", ""), data.get("beam_grade") or "ASTM A992", "viga")
+        if conf == "end_plate":
+            from openfemconex.end_plate_project import _end_plate
+
+            e = data.get("end_plate") or {}
+            ep = _end_plate(e, r)
+            return EndPlateSplice(beam=beam, beam_Sx=row["Sx"], end_plate=ep,
+                                  FEXX=_electrode(w), plate_grade=e.get("grade")
+                                  or "ASTM A572 Gr. 50")
         if conf == "cjp":
             hole = AccessHole(
                 r.need(w, "access_length", "la longitud de los agujeros de acceso"),
@@ -433,6 +457,8 @@ def is_detailing(check: CheckResult) -> bool:
 
 def check(splice: Splice, c: Combination) -> list[CheckResult]:
     """Limit states of one combination."""
+    if isinstance(splice, EndPlateSplice):
+        return check_end_plate_splice(splice, c.V, c.M, c.P, c.method, c.name)
     if isinstance(splice, BeamSplice):
         return check_beam_splice(splice, c.V, c.M, c.P, c.method, c.name)
     if isinstance(splice, WeldedBeamSplice):
@@ -446,6 +472,9 @@ def check(splice: Splice, c: Combination) -> list[CheckResult]:
 
 def _layout_checks(splice: Splice) -> list[CheckResult]:
     """The layout checks, from a run with no load: they do not depend on it."""
+    if isinstance(splice, EndPlateSplice):
+        return [x.model_copy(update={"combo": DETAIL_COMBO})
+                for x in end_plate_detailing(splice)]
     checks = check(splice, Combination(DETAIL_COMBO))
     return [x.model_copy(update={"combo": DETAIL_COMBO}) for x in checks if is_detailing(x)]
 
@@ -557,6 +586,7 @@ def _data_rows(data: dict[str, Any], splice: Splice) -> list[list[str]]:
     rows = []
     if not is_column(splice):
         gap = "a tope, sin separación" if "access" in groups else \
+            "placas de extremo a tope entre sí" if "end_plate" in groups else \
             f"separación entre extremos {data.get('gap') or '1/2 in'}"
         rows.append(["Viga", f"{data.get('beam')}, {data.get('beam_grade')}; {gap}"])
     else:
@@ -573,6 +603,23 @@ def _data_rows(data: dict[str, Any], splice: Splice) -> list[list[str]]:
                          f"{filler:.1f} mm en cada ala de la columna de menor peralte"
                          + (", extendidos y desarrollados (§J5.2)"
                             if splice.filler_developed else "")])
+    if "end_plate" in groups:
+        e = data.get("end_plate") or {}
+        from openfemconex.end_plate_project import LAYOUTS
+
+        rows.append(["Placas de extremo", f"{LAYOUTS.get(e.get('layout'), e.get('layout'))}, "
+                                          f"{e.get('width')} × {e.get('thickness')}, "
+                                          f"{e.get('grade')}; gramil {e.get('gage')}, "
+                                          f"p_f {e.get('pf')}"
+                                          + (f", p_ext {e.get('pext')}"
+                                             if _text(e.get("pext")) else "")])
+        rows.append(["Pernos", f"{e.get('bolt_diameter')} {e.get('bolt_grade')} "
+                               f"({e.get('bolt_threads') or 'N'})"])
+        welds = [f"alas {e.get('flange_weld')} filete" if _text(e.get("flange_weld"))
+                 else "alas CJP", f"alma {e.get('web_weld')} filete a cada lado"
+                 if _text(e.get("web_weld")) else "alma CJP"]
+        rows.append(["Soldaduras de la viga a la placa", ", ".join(welds)
+                     + f", {w.get('electrode') or 'E70XX'}"])
     if "access" in groups:
         rows.append(["Soldaduras", f"CJP en alas y alma, {w.get('electrode') or 'E70XX'} "
                                    "compatible con el metal base"])
@@ -671,6 +718,54 @@ def _weld_rows(side, units: UnitSystem, analytic: list[CheckResult]) -> list:
     return rows
 
 
+def is_end_plate_side(side) -> bool:
+    """A CalculiX result of an end-plate splice (``end_plate_fem.FemSide``)."""
+    return hasattr(side.results, "anchors")
+
+
+def _end_plate_fem_blocks(side, units: UnitSystem, figures: dict | None,
+                          figure_base: str, analytic: list[CheckResult]) -> list:
+    """Results of the half model of an end-plate splice next to the analytic design."""
+    from openconex.report.builder import fmt
+
+    from openfemconex.report import _checks_block
+
+    res = side.results
+    F, S = Kind.FORCE, Kind.STRESS
+    T_max = max((a.tension for a in res.anchors), default=0.0)
+    rupture = next((c for c in analytic if c.id == "moment.end_plate_bolt_rupture"), None)
+    fem_bolt = next((c for c in side.checks if c.id == "end_plate.fem_bolt_tension"), None)
+    rows = [
+        ["Tracción total en los pernos", fmt(res.anchor_tension_total, F, units), "—"],
+        ["Tracción del perno más cargado (con acción de palanca)", fmt(T_max, F, units),
+         "—"],
+        ["Pernos: demanda / resistencia de diseño",
+         f"{fem_bolt.ratio:.2f}" if fem_bolt else "—",
+         f"{rupture.ratio:.2f} (rotura de pernos)" if rupture else "—"],
+        ["Compresión entre las dos placas", fmt(res.bearing_force, F, units), "—"],
+        ["Presión de contacto máxima", fmt(res.bearing_pressure_max, S, units), "—"],
+        ["von Mises máximo en la placa", fmt(res.plate_von_mises_max, S, units), "—"],
+        ["Deformación plástica de la placa (media por elemento)",
+         f"{100 * res.plate_peeq_element:.2f} %", "—"],
+    ]
+    out = [("h3", "Modelo CalculiX (media unión por simetría)")]
+    if not res.converged:
+        out.append(("p", f"El análisis no convergió: llegó al {100 * res.load_fraction:.0f} % "
+                         "de la carga. Los resultados son los del último incremento "
+                         "resuelto.", "ng"))
+    out.append(("table", ["Resultado", "FEM", "Diseño analítico"], rows, {1, 2}))
+    bolts = [[f"{a.x:.0f}", f"{a.y:.0f}", fmt(a.tension, F, units),
+              fmt(math.hypot(a.Vx, a.Vy), F, units)] for a in res.anchors]
+    out.append(("table", ["x [mm]", "y [mm]", "Tracción", "Cortante"], bolts, {2, 3}))
+    vtu = side.vtu
+    figs = [(c, f"{figure_base}{f}") for c, f in (figures or {}).get(
+        vtu.name if vtu is not None else "", []) if f]
+    if figs:
+        out.append(("figs", "Resultados del modelo", figs, False))
+    return out + [("h3", "Verificaciones con demandas del FEM"),
+                  _checks_block(side.checks, units)]
+
+
 def _fem_blocks(side, units: UnitSystem, figures: dict | None, figure_base: str,
                 analytic: list[CheckResult], method: Method) -> list:
     """Results, figures and checks of the CalculiX model of one combination, next to the
@@ -680,6 +775,8 @@ def _fem_blocks(side, units: UnitSystem, figures: dict | None, figure_base: str,
     from openfemconex.report import _checks_block
     from openfemconex.shear_tab_fem import DELTA_MAX, design_strength
 
+    if is_end_plate_side(side):
+        return _end_plate_fem_blocks(side, units, figures, figure_base, analytic)
     r, m = side.results, side.model
     F, L = Kind.FORCE, Kind.LENGTH
     rows = []
@@ -787,7 +884,9 @@ def report_blocks(data: dict[str, Any], results: SpliceResults, units: UnitSyste
                    ("Conexión", f"{name}: {what}, {conf}"),
                    ("Ingeniero", str(info.get("engineer", ""))),
                    ("Revisión", str(info.get("revision", ""))),
-                   ("Normas", "AISC 360-22 y Manual AISC 16.ª ed. (Partes 7, 8, 11 y 14)"
+                   ("Normas", ("AISC 360-22 y Guía de Diseño 16"
+                               if (data.get("configuration") or "") == "end_plate" else
+                               "AISC 360-22 y Manual AISC 16.ª ed. (Partes 7, 8, 11 y 14)")
                     + ("; AISC 341-22" if (data.get("seismic") or {}).get("system")
                        else "")),
                    ("Fecha", str(info.get("date") or dt.date.today().isoformat()))]),
@@ -802,7 +901,7 @@ def report_blocks(data: dict[str, Any], results: SpliceResults, units: UnitSyste
     if picture:
         blocks.append(("figs", "Conexión", [("Vista 3D", f"{figure_base}conexion.png")],
                        False))
-    if figures:
+    if figures and (data.get("configuration") or "bolted") != "end_plate":
         schemes = [("Cómo viaja la fuerza", f"{figures}/empalme_"
                                             f"{'columna' if column else 'viga'}_fuerzas.png")]
         if (data.get("configuration") or "bolted") != "bolted":

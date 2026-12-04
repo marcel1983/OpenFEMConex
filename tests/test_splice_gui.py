@@ -309,3 +309,18 @@ def test_seismic_page_and_capacity_combinations(window):
     assert window.sp.splice_results().seismic
     texts = walk(window.tree.topLevelItem(0), [])
     assert any(t.startswith("AISC 341-22:") for t in texts)
+
+
+def test_end_plate_beam_splice_pages(window):
+    add_splice(window, "splice_beam_end_plate")
+    data = window.state.connections()[0]
+    assert (data["configuration"], data["name"]) == ("end_plate", "EV-1")
+    plates = window.sp.forms["Placas de extremo"].widgets
+    assert plates[("end_plate", "thickness")].isEnabled()
+    assert plates[("end_plate", "pext")].isEnabled()  # 4E: extended
+    assert not plates[("end_plate", "pb")].isEnabled()
+    assert not window.sp.forms["Pernos de ala"].widgets[("flange", "bolt_diameter")].isEnabled()
+    window.solve_sp()
+    assert window.sp.results and "Cumple" in window.status_label.text()
+    texts = walk(window.tree.topLevelItem(0), [])
+    assert any("placas de extremo" in t.lower() for t in texts)

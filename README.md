@@ -104,7 +104,8 @@ perfiles y los materiales.
   (miembros, cubreplacas, pernos con la ley de la Parte 7, soldaduras y apoyo de los
   extremos fresados), con la curva momento-giro (siempre en vigas, opcional en
   columnas). Diseño sísmico AISC 341-22 (sistema sismorresistente y pórticos
-  especiales). Sigue el empalme con placa de extremo.
+  especiales). Empalme de viga con placas de extremo pernadas (Guía de Diseño 16,
+  con el motor de placa de extremo de OpenConex y medio modelo en CalculiX).
 - **Varias conexiones por proyecto.** **Proyecto › Agregar conexión** abre un
   selector con la vista isométrica de cada tipo; cada conexión tiene sus datos,
   cargas, verificaciones y reporte, y el ribbon cambia según el tipo.

@@ -3,10 +3,10 @@
 A **splice** joins two pieces of one member so that they work as one: two
 pieces of a beam along its span, or the column of one storey on the column
 below. This version has the **bolted splices with splice plates** and the
-**welded** ones (complete or partial joint penetration, fillet-welded plates),
-with the CalculiX finite element model of all of them and the moment-rotation
-curve, and the seismic design of AISC 341-22; the end-plate splice and the butt
-plate between columns come in the next versions.
+**welded** ones (complete or partial joint penetration, fillet-welded plates)
+and those **with end plates**, with the CalculiX finite element model of all of them and the moment-rotation
+curve, and the seismic design of AISC 341-22; the butt plate between columns comes in
+a later version.
 
 The analytic checks are those of the OpenConex engine (module
 `openconex.connections.splice`), which OpenFEMConex calls with the project data
@@ -22,6 +22,7 @@ splices) and 14 (column splices). The sketches of this topic are the program's o
 | Bolted column splice | Outer plate on each flange | Optional, for the strong-axis shear | Fillers if the depths differ; finished ends or not |
 | CJP welded beam splice | Complete-joint-penetration weld | Complete-joint-penetration weld | Beams butted, weld access holes |
 | Beam splice with welded plates | A plate on each flange, fillet-welded to both pieces | Two bolted plates | Gap between the ends |
+| Beam splice with end plates | An end plate welded to each piece, the two bolted to each other | Welded to the plate | Flush or extended (4E, 4ES, 8ES, multiple rows) |
 | PJP or CJP welded column splice | Groove weld | Groove weld or bolted plates | Finished ends or not |
 | Shop-welded, field-bolted column splice | Plate welded to the lower column and bolted to the upper one | Optional | Fillers on the upper column |
 
@@ -102,6 +103,30 @@ In columns, the weak-axis shear and moment (Vw and Mw) are shared half and half
 by the two flanges. The bolts use the elastic method (Manual Part 7, the force
 of the most loaded bolt times the number of bolts) and the plates the peak
 stress T + 6 (Mw/2)/b<sub>p</sub>.
+
+## End-plate splice
+
+Each piece of the beam carries an **end plate** welded in the shop, and the two plates
+are bolted to each other in the field. AISC Design Guide 16 designs this splice like a
+beam-to-column end plate: the plate of the other piece takes the place of the column
+flange. So the program uses the same engine as the **Moment end plate** connection
+(flush, extended 4E, 4ES, 8ES and multiple-row layouts):
+
+- plate yielding by yield lines and bolt rupture with and without prying;
+- shear of the extended part of the plate (yielding and rupture);
+- bolts at the compression flange in shear, with bearing on both plates;
+- welds of the web (and of the flanges, when they are fillets) to the plate.
+
+The axial force becomes an equivalent moment, as in Design Guide 16. There are no column
+checks. The data are on the **End plates** page: layout, width and thickness of each
+plate, gage, distances p<sub>f</sub> and p<sub>b</sub>, extension, bolts and welds; the
+electrode is on **Welds**.
+
+**CalculiX model.** Under moment and axial force, the contact plane between the two
+plates is a plane of symmetry. The model is half of the joint: one piece of beam with
+its plate bearing, without friction, on a rigid plane, and each bolt is a spring of half
+its grip. It is the beam-to-column end-plate model with that plane in place of the
+column. This type has no moment-rotation curve.
 
 ## Limit states
 

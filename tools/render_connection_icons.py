@@ -167,6 +167,10 @@ def splice_beam_welded(p):
     _splice(p, "beam", "welded_plates")
 
 
+def splice_beam_end_plate(p):
+    _splice(p, "beam", "end_plate")
+
+
 def splice_column_groove(p):
     _splice(p, "column", "groove")
 
@@ -189,6 +193,7 @@ TYPES = {
     "splice_column": splice_column,
     "splice_beam_cjp": splice_beam_cjp,
     "splice_beam_welded": splice_beam_welded,
+    "splice_beam_end_plate": splice_beam_end_plate,
     "splice_column_groove": splice_column_groove,
     "splice_column_shop": splice_column_shop,
 }

@@ -444,8 +444,30 @@ Los empalmes soldados usan `openconex.connections.splice.welded`:
 
 Las verificaciones de tamaño, longitud y garganta de las soldaduras van con cada
 combinación (no dependen de las cargas, pero no son de la disposición de pernos). No
-incluye aún empalmes con placa de extremo o placa de apoyo, el modelo CalculiX de los
-empalmes soldados ni AISC 341.
+incluye aún la placa de apoyo entre columnas.
+
+### Empalme de viga con placas de extremo
+
+`splice_end_plate.py` (configuración `end_plate`, bloque `end_plate` del proyecto con
+los mismos campos que la conexión de placa de extremo): cada tramo lleva una placa
+soldada a su extremo y las dos placas se pernan entre sí. La Guía de Diseño 16 diseña
+estos empalmes como una placa de extremo viga-columna, así que las verificaciones son
+las del motor de OpenConex (`openconex.connections.moment.end_plate.end_plate_checks`,
+ids `moment.end_plate_*`, ver la conexión de placa de extremo) con la "columna"
+reemplazada por la placa opuesta: una sección cuyo ala es la placa (su ancho, espesor y
+acero), de modo que el aplastamiento de los pernos de compresión es el de la placa. Los
+estados límite del lado de la columna (flexión del ala, fluencia y aplastamiento del
+alma, zona de panel) no aplican. La disposición (`end_plate_detailing`) verifica §J3.3,
+§J3.4 en las placas y la holgura de las filas a las alas de la viga. No hay curva
+momento-giro para esta configuración.
+
+El modelo CalculiX es medio empalme (`end_plate_fem.splice_half_model`): la viga y su
+placa sobre un plano de simetría rígido en la cara de la placa (contacto con el bloque
+de apoyo de la placa base con f'c = 10⁶ MPa) y los pernos con su resorte EA/t_p hasta
+ese plano, de modo que la tracción y el efecto palanca salen como en la placa real.
+`tests/test_splice_end_plate.py` comprueba que el analítico coincide con el de la
+conexión de placa de extremo con la misma viga y placa, y que la tracción de los pernos
+del FEM queda cerca de M/(d − t_f)/4 por perno.
 
 ### Modelo CalculiX de los empalmes
 

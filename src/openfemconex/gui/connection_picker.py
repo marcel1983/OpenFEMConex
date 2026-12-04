@@ -84,6 +84,10 @@ TYPES = (
                    "Cubreplacas de ala soldadas con filete a los dos tramos y cubreplacas de "
                    "alma pernadas. Cálculo analítico AISC 360-22 (§J2, Tabla D3.1) y Manual "
                    "16.ª ed., Partes 7 y 8."),
+    ConnectionType("splice_beam_end_plate", "Empalme de viga con placas de extremo",
+                   "Una placa soldada al extremo de cada tramo y las dos pernadas entre sí, "
+                   "al ras o extendidas (4E, 4ES, 8ES, multifila). Cálculo analítico AISC "
+                   "360-22 y Guía de Diseño 16."),
     ConnectionType("splice_column_groove", "Empalme de columna soldado PJP o CJP",
                    "Columna superior soldada directamente a la inferior con soldaduras de "
                    "ranura de penetración parcial o completa, extremos fresados. Cálculo "

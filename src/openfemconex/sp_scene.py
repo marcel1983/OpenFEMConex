@@ -12,6 +12,7 @@ from __future__ import annotations
 from openconex.connections.splice.splice import BeamSplice, ColumnSplice
 from openconex.connections.splice.welded import WeldedBeamSplice, WeldedColumnSplice
 
+from openfemconex.splice_end_plate import EndPlateSplice
 from openfemconex.tb_scene import BOLT, PLATE, STEEL, Part, _box
 
 __all__ = ["RESULT_SCALE", "draw", "draw_results", "flange_bolts", "isometric", "parts",
@@ -31,7 +32,7 @@ def _member(shape, x0: float, x1: float) -> list[Part]:
 
 def _shapes(splice):
     """(shape at x < 0, shape at x > 0)."""
-    if isinstance(splice, (BeamSplice, WeldedBeamSplice)):
+    if isinstance(splice, (BeamSplice, WeldedBeamSplice, EndPlateSplice)):
         return splice.beam, splice.beam
     return splice.lower, splice.upper
 
@@ -151,9 +152,50 @@ def _welded_plates(splice: WeldedBeamSplice) -> list[Part]:
     return out + _web_parts(splice, beam, beam)
 
 
+def _end_plates(splice: EndPlateSplice) -> list[Part]:
+    """Two end plates bolted to each other at x = 0, each welded to its beam."""
+    import math
+
+    from openconex.connections.moment.end_plate import STIFFENED_EXTENSION
+
+    from openfemconex.ep_scene import _prism, bolt_rows, plate_height
+
+    beam, ep = splice.beam, splice.end_plate
+    t, db = ep.thickness, ep.bolt.diameter
+    reach = 1.5 * beam.d
+    top, bottom = plate_height(beam, ep)
+    out = _member(beam, -reach, -t) + _member(beam, t, reach)
+    for x0, x1 in ((-t, 0.0), (0.0, t)):
+        out.append(Part(_box(x0, x1, -ep.width / 2, ep.width / 2, bottom, top), PLATE, 1.0,
+                        "placas de extremo"))
+    if ep.layout in STIFFENED_EXTENSION:
+        ts = ep.stiffener_thickness or beam.tw
+        for sign in (-1.0, 1.0):
+            for zs, edge in ((1.0, top), (-1.0, -bottom)):
+                h = edge - beam.d / 2
+                if h <= 13.0:  # the 1/2 in of a plate that is not extended on this side
+                    continue
+                length = h / math.tan(math.radians(30))
+                xs = sign * t
+                pts = [(xs, zs * beam.d / 2), (xs, zs * abs(edge)),
+                       (xs + sign * length, zs * beam.d / 2)]
+                out.append(Part(_prism(pts, -ts / 2, ts / 2), PLATE, 1.0,
+                                "placas de extremo"))
+    for z in bolt_rows(beam, ep):
+        for y in (-ep.gage / 2, ep.gage / 2):
+            out.append(Part(_rod((0.0, y, z), (1, 0, 0), 2 * t + 1.2 * db, db / 2), BOLT, 1.0,
+                            "pernos"))
+            for xn in (-t - 0.45 * db, t + 0.45 * db):
+                out.append(Part(_rod((xn, y, z), (1, 0, 0), 0.9 * db, 0.85 * db, 6), BOLT,
+                                1.0, "pernos"))
+    return out
+
+
 def parts(splice) -> list[Part]:
     """Meshes of the two members, the fillers, the splice plates, the welds and the
     bolts."""
+    if isinstance(splice, EndPlateSplice):
+        return _end_plates(splice)
     if isinstance(splice, WeldedBeamSplice):
         out = _groove(splice) if splice.joint == "cjp" else _welded_plates(splice)
     elif isinstance(splice, WeldedColumnSplice) and splice.joint != "shop_welded":

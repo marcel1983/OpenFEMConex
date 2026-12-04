@@ -2255,6 +2255,25 @@ EN.update({
         "Design for the expected strength R_y F_y Z_x",
     "Vigas de SMF: agrega esa combinación de capacidad":
         "SMF beams: adds that capacity combination",
+    ". Perno más traccionado {t}.": ". Most loaded bolt in tension {t}.",
+    "Placas de extremo": "End plates",
+    "Empalme de viga con placas de extremo": "Beam splice with end plates",
+    "Una placa soldada al extremo de cada tramo y las dos pernadas entre sí, al ras o "
+    "extendidas (4E, 4ES, 8ES, multifila). Cálculo analítico AISC 360-22 y Guía de Diseño 16.":
+        "One plate welded to the end of each piece and the two bolted to each other, flush or "
+        "extended (4E, 4ES, 8ES, multiple rows). Analytic design to AISC 360-22 and Design "
+        "Guide 16.",
+    "Placas de extremo pernadas": "Bolted end plates",
+    "Espesor tp de cada placa": "Thickness tp of each plate",
+    "Diámetro de los pernos": "Bolt diameter",
+    "Grado de los pernos": "Bolt grade",
+    "Filete de las alas a la placa": "Fillet of the flanges to the plate",
+    "Filete del alma a la placa (cada lado)": "Fillet of the web to the plate (each side)",
+    "Espesor del rigidizador": "Stiffener thickness",
+    "Una placa soldada al extremo de cada tramo y las dos pernadas entre sí (Guía de Diseño "
+    "16). El electrodo está en Soldaduras.":
+        "One plate welded to the end of each piece and the two bolted to each other (Design "
+        "Guide 16). The electrode is in Welds.",
     "AISC 341-22: las combinaciones de capacidad se calculan como las demás; las combinaciones "
     "con la carga sísmica amplificada (Ω0) se agregan en Cargas.":
         "AISC 341-22: the capacity combinations are computed like the others; the "

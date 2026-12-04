@@ -41,8 +41,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from openconex.connections.moment.seismic import SHAPES
-from openconex.connections.splice.splice import BeamSplice
-from openconex.connections.splice.welded import WeldedBeamSplice, WeldedColumnSplice
+from openconex.connections.splice.welded import WeldedColumnSplice
 from openconex.core.checks import CheckResult
 from openconex.core.loads import Method
 from openconex.kernel.design import Calc
@@ -106,7 +105,7 @@ def expected_Ry(grade: str) -> float | None:
 
 
 def _column(splice) -> bool:
-    return not isinstance(splice, (BeamSplice, WeldedBeamSplice))
+    return hasattr(splice, "upper")
 
 
 def capacity_combinations(splice, s: SpliceSeismic, combos: list) -> list:
