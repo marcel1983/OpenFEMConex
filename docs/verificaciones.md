@@ -503,7 +503,13 @@ en incrementos de hasta 0.02 del total, con los pernos a R_ult nominal. El momen
 reacción del empotramiento y el giro el de las secciones de medida. Se informan M_max,
 M_u (al llegar el primer perno a Δ_max, o el máximo), M_u/M_p con M_p = F_y Z del
 miembro más débil y K_i·L/EI con K_i secante a M_p/3. Siempre en vigas; en columnas con
-la opción `curve` del proyecto.
+la opción `curve` del proyecto. En la plantilla (W21X62, malla rápida), el empalme CJP
+llega a M_max = 807 kN·m contra M_p = 804 kN·m con K_i·L/EI = 0.99 (resistencia y
+rigidez del miembro); el pernado se detiene en 719 kN·m por la plastificación de las
+alas en la sección neta de los agujeros (§F13.1 analítico: M_n = 706 kN·m), con los
+pernos a 1.1 mm y K_i·L/EI = 0.74. Para que la corrida siga cuando todos los pernos
+llegan a R_ult a la vez, su ley gana un 5 % más allá del final de la curva de la Parte 7
+(`CURVE_HARDENING`); la corrida se detiene cuando el incremento baja de 2·10⁻⁴.
 
 ## Arriostres en la placa base
 
