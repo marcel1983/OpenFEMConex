@@ -220,6 +220,15 @@ def limitations(data: dict[str, Any], splice: Splice) -> list[str]:
         "requisitos sísmicos de AISC 341: llegan en fases posteriores.",
     ]
     if welded:
+        out.append("El modelo CalculiX de los empalmes soldados llega en una fase posterior: "
+                   "este reporte es analítico.")
+    else:
+        out.append("Modelo CalculiX: los pernos siguen la ley de la Parte 7 del Manual con "
+                   "su resistencia de diseño y apoyan sin holgura; los rellenos no se "
+                   "modelan (reducen la resistencia de los pernos, §J5.2); los extremos "
+                   "fresados apoyan sin fricción; el acero de los miembros es elástico a "
+                   "partir de d/4 más allá de las cubreplacas.")
+    if welded:
         out.append("Las soldaduras CJP se verifican por el metal base (Tabla J2.5); no se "
                    "verifican la tenacidad del metal de aporte ni los requisitos de §J1.5 "
                    "para secciones pesadas, que van en las notas de instalación.")

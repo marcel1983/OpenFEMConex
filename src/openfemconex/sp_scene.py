@@ -14,7 +14,8 @@ from openconex.connections.splice.welded import WeldedBeamSplice, WeldedColumnSp
 
 from openfemconex.tb_scene import BOLT, PLATE, STEEL, Part, _box
 
-__all__ = ["draw", "flange_bolts", "isometric", "parts", "web_bolts"]
+__all__ = ["RESULT_SCALE", "draw", "draw_results", "flange_bolts", "isometric", "parts",
+           "render_figures", "web_bolts"]
 
 FILLER = "#c9a86a"
 WELD = "#e8a33a"
@@ -235,3 +236,107 @@ def isometric(plotter) -> None:
     plotter.camera.azimuth = 30
     plotter.camera.elevation = 15
     plotter.reset_camera()
+
+
+# ------------------------------------------------------------------ CalculiX results
+RESULT_SCALE = 10.0
+"""Default magnification of the displacements in the result pictures (the slip of the
+bolts is a fraction of a millimetre)."""
+PART_COLORS = {1: STEEL, 2: STEEL, 3: PLATE, 4: PLATE}
+"""Colours of the parts of the .vtu (``splice_fem``: members, flange and web plates)."""
+
+
+def draw_results(plotter, vtu, splice=None, field: str = "von Mises",
+                 scale: float = RESULT_SCALE, reset: bool = True,
+                 edges: bool = False, whole: bool = False) -> None:
+    """One field of a solved splice (``splice_fem``) on its deformed shape
+    (displacements × ``scale``). ``field`` is a key of ``scenes.FIELDS``; ``"Modelo"``
+    draws the parts in colour (with ``edges``, the mesh). Only the splice zone (the
+    members are elastic past it), unless ``whole``."""
+    import numpy as np
+    import pyvista as pv
+
+    from openfemconex.scenes import FIELDS
+
+    grid = pv.read(str(vtu))
+    if not whole and "near" in grid.cell_data:
+        grid = grid.extract_cells(np.nonzero(grid.cell_data["near"])[0])
+    if field == "Modelo":
+        for part, colour in PART_COLORS.items():
+            piece = grid.threshold((part - 0.5, part + 0.5), scalars="part")
+            if piece.n_cells:
+                plotter.add_mesh(piece, color=colour, show_edges=edges,
+                                 edge_color="#404040", line_width=0.5)
+    else:
+        name, title, cmap = FIELDS[field]
+        if "U" in grid.point_data and scale:
+            grid = grid.warp_by_vector("U", factor=scale)
+        if name == "U":
+            grid.point_data["|U|"] = np.linalg.norm(grid.point_data["U"], axis=1)
+            name = "|U|"
+        plotter.add_mesh(grid, scalars=name, cmap=cmap, show_edges=False,
+                         scalar_bar_args={"title": title, "color": "black", "vertical": True,
+                                          "position_x": 0.86, "position_y": 0.15})
+    if reset:
+        isometric(plotter)
+
+
+def render_figures(out, sides: list, splice=None, *, scale: float = RESULT_SCALE,
+                   size: tuple[int, int] = (1100, 800),
+                   errors: list[str] | None = None) -> dict[str, list[tuple[str, str]]]:
+    """Report figures of the CalculiX models (``splice_fem.FemSide`` with a .vtu): under
+    ``""`` the model and its mesh, under each .vtu file name the von Mises stress, the
+    plastic strain and the displacements. Without PyVista or OpenGL it returns what it
+    could draw."""
+    from pathlib import Path
+
+    from openfemconex.i18n import tr
+    from openfemconex.scenes import FIELDS, _save_trimmed
+
+    try:
+        import pyvista as pv
+    except ImportError as exc:
+        if errors is not None:
+            errors.append(f"PyVista: {exc}")
+        return {}
+    out = Path(out)
+    out.mkdir(parents=True, exist_ok=True)
+    figures: dict[str, list[tuple[str, str]]] = {}
+
+    def shot(name: str, field: str, vtu, edges: bool = False) -> str:
+        plotter = pv.Plotter(off_screen=True, window_size=list(size))
+        try:
+            plotter.set_background("white")
+            draw_results(plotter, vtu, splice, field, scale, edges=edges)
+            _save_trimmed(plotter.screenshot(None, return_img=True), out / name)
+        finally:
+            plotter.close()
+        return name
+
+    solved = [s for s in sides if s.vtu is not None and Path(s.vtu).exists()]
+    try:
+        if solved:
+            first = solved[0].vtu
+            figures[""] = [
+                (tr("Modelo de elementos finitos (vista isométrica)"),
+                 shot("fem_modelo.png", "Modelo", first)),
+                (tr("Malla de elementos finitos (vista isométrica)"),
+                 shot("fem_malla.png", "Modelo", first, True))]
+        for side in solved:
+            vtu, r = Path(side.vtu), side.results
+            stem = "fem_" + "".join(ch if ch.isalnum() else "_" for ch in vtu.stem)
+            entries = [
+                ("von Mises", tr("Esfuerzo de von Mises (deformada × {s})", s=f"{scale:g}")),
+                ("Deformación plástica", tr(
+                    "Deformación plástica equivalente: máx. {p} % en las cubreplacas, {b} % "
+                    "en los miembros", p=f"{100 * r.plate_peeq:.2f}",
+                    b=f"{100 * r.member_peeq:.2f}")),
+                ("Desplazamiento", tr("Desplazamiento total (deformada × {s})",
+                                      s=f"{scale:g}"))]
+            figures[vtu.name] = [
+                (caption, shot(f"{stem}_{FIELDS[field][0]}.png", field, vtu))
+                for field, caption in entries]
+    except Exception as exc:  # no OpenGL context: the report goes without (some) figures
+        if errors is not None:
+            errors.append(f"{type(exc).__name__}: {exc}")
+    return figures

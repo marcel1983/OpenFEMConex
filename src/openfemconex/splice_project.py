@@ -572,6 +572,61 @@ def _loads_blocks(data: dict[str, Any], results: SpliceResults, units: UnitSyste
     ]
 
 
+def _fem_blocks(side, units: UnitSystem, figures: dict | None, figure_base: str,
+                analytic: list[CheckResult], method: Method) -> list:
+    """Results, figures and checks of the CalculiX model of one combination, next to the
+    analytic design of the same combination (``analytic``)."""
+    from openconex.report.builder import fmt
+
+    from openfemconex.report import _checks_block
+    from openfemconex.shear_tab_fem import DELTA_MAX, design_strength
+
+    r, m = side.results, side.model
+    F, L = Kind.FORCE, Kind.LENGTH
+    rows = []
+    for kind, label in (("flange", "de ala"), ("web", "de alma")):
+        idx = [i for i, b in enumerate(m.bolts) if b.kind == kind]
+        if not idx:
+            continue
+        worst = max(idx, key=lambda i: r.bolt_deformations[i])
+        phi_r = design_strength(m.bolts[worst].r_ult, method)
+        group = [c.ratio for c in analytic
+                 if c.id.endswith(f"{kind}_bolts") and c.applicable]
+        rows += [[f"Perno {label} más exigido: fuerza", fmt(r.bolt_forces[worst], F, units),
+                  "—"],
+                 [f"Perno {label} más exigido: deformación", fmt(r.bolt_deformations[worst],
+                                                                  L, units),
+                  "máx. " + fmt(DELTA_MAX, L, units)],
+                 [f"Pernos {label}: fuerza / resistencia de diseño (perno más exigido; "
+                  "grupo en el diseño analítico)",
+                  f"{r.bolt_forces[worst] / phi_r:.2f}" if phi_r > 0 else "—",
+                  f"{max(group):.2f}" if group else "—"]]
+    rows += [["Giro del empalme, eje fuerte (entre secciones a d/4 de las cubreplacas)",
+              f"{r.rotation:.5f} rad", "—"],
+             ["Acortamiento del empalme (entre las mismas secciones)",
+              fmt(r.shortening, L, units), "—"]]
+    if m.contact:
+        rows.append(["Apoyo de los extremos de las columnas (elementos de contacto)",
+                     f"{len(m.contact)} pares de nodos", "—"])
+    rows += [["Deformación plástica máxima de las cubreplacas", f"{100 * r.plate_peeq:.2f} %",
+              "—"],
+             ["Deformación plástica máxima de los miembros", f"{100 * r.member_peeq:.2f} %",
+              "—"],
+             ["Incrementos y tiempo de CalculiX", f"{r.increments}, {r.seconds:.0f} s", "—"]]
+    state = ([] if r.converged else
+             [("p", f"El análisis no convergió: llegó al {100 * r.fraction:.0f} % de la "
+                    "carga. Los resultados son los del último incremento resuelto.", "ng")])
+    vtu = getattr(side, "vtu", None)
+    figs = [(c, f"{figure_base}{f}") for c, f in (figures or {}).get(
+        vtu.name if vtu is not None else "", []) if f]
+    out = [("h3", "Modelo CalculiX"), *state,
+           ("table", ["Resultado", "FEM", "Diseño analítico"], rows, {1, 2})]
+    if figs:
+        out.append(("figs", "Resultados del modelo", figs, False))
+    out += [("h3", "Verificaciones con demandas del FEM"), _checks_block(side.checks, units)]
+    return out
+
+
 def report_blocks(data: dict[str, Any], results: SpliceResults, units: UnitSystem,
                   info: dict[str, Any], figures: str = "", figure_base: str = "",
                   picture: bool = False, fem_figures: dict | None = None) -> list:
@@ -607,7 +662,8 @@ def report_blocks(data: dict[str, Any], results: SpliceResults, units: UnitSyste
                    ("Normas", "AISC 360-22 y Manual AISC 16.ª ed. (Partes 7, 8, 11 y 14)"),
                    ("Fecha", str(info.get("date") or dt.date.today().isoformat()))]),
         ("p", "Modelo de elementos finitos con CalculiX y verificaciones analíticas."
-         if solved else "Cálculo analítico (el modelo CalculiX de los empalmes llega en una "
+         if solved else "Cálculo analítico (sin modelo de elementos finitos: resuelva con "
+                        "CalculiX para agregarlo; los empalmes soldados lo tendrán en una "
                         "fase posterior).", "note"),
         ("verdict", results.ok, f". Rige: {check_title(worst)} ({worst.combo}), ratio "
                                 f"{worst.ratio:.2f}." if worst else "."),
@@ -622,6 +678,8 @@ def report_blocks(data: dict[str, Any], results: SpliceResults, units: UnitSyste
                                             f"{'columna' if column else 'viga'}_fuerzas.png")]
         if (data.get("configuration") or "bolted") != "bolted":
             schemes.append(("Soldaduras", f"{figures}/empalme_soldaduras.png"))
+        if solved:
+            schemes.append(("Modelo CalculiX", f"{figures}/empalme_modelo.png"))
         blocks.append(("figs", "Esquemas", schemes, False))
     if fem_figures.get(""):
         blocks.append(("figs", "Modelo de elementos finitos",
@@ -644,6 +702,11 @@ def report_blocks(data: dict[str, Any], results: SpliceResults, units: UnitSyste
         if r.worst:
             blocks.append(("verdict", r.ok, f" · rige: {check_title(r.worst)} "
                                             f"(ratio {r.worst.ratio:.2f})"))
+        for side in r.fem:
+            blocks += _fem_blocks(side, units, fem_figures, figure_base, r.checks, c.method)
+        if not r.fem:
+            blocks.append(("p", "Esta combinación no se resolvió con CalculiX: solo tiene "
+                                "las verificaciones analíticas.", "note"))
         blocks += [("h3", "Verificaciones analíticas"), _checks_block(r.checks, units),
                    ("h3", "Traza de cálculo"), _traces_block(r.all_checks, units)]
     rows = [[r.combo.name, "Sí" if r.fem else "No",

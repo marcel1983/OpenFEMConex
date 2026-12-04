@@ -1524,8 +1524,8 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, QMainWindow):
         self.solve_progress.combo_started(name, sta)
 
     def _poll_progress(self) -> None:
-        if self.worker is None and getattr(self, "tb_worker", None) is None \
-                and getattr(self, "ep_worker", None) is None:
+        if self.worker is None and all(getattr(self, name, None) is None for name in
+                                       ("tb_worker", "ep_worker", "st_worker", "sp_worker")):
             return
         if not self.solve_progress.isVisible():
             self.solve_progress.poll()
@@ -1746,7 +1746,7 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, QMainWindow):
         if self.worker is not None:
             self.worker.cancel.set()
             self.worker.wait(5000)
-        for name in ("tb_worker", "ep_worker"):
+        for name in ("tb_worker", "ep_worker", "st_worker", "sp_worker"):
             if getattr(self, name, None) is not None:
                 getattr(self, name).cancel.set()
                 getattr(self, name).wait(5000)

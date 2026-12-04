@@ -182,6 +182,56 @@ WELDS = Template(f"""
  </g>
 </svg>""")
 
+# the CalculiX model of a bolted splice: members, plates, bolts, supports and loads
+MODEL = Template(f"""
+<svg width="720" height="460" viewBox="0 0 620 400">{DEFS}
+ <rect x="36" y="70" width="14" height="190" fill="url(#hatch)"/>
+ <rect class="web" x="50" y="92" width="240" height="146"/>
+ <rect class="web" x="300" y="92" width="240" height="146"/>
+ <rect class="flg" x="50" y="80" width="240" height="12"/>
+ <rect class="flg" x="300" y="80" width="240" height="12"/>
+ <rect class="flg" x="50" y="238" width="240" height="12"/>
+ <rect class="flg" x="300" y="238" width="240" height="12"/>
+ <rect x="50" y="80" width="80" height="170" fill="#ffffff" opacity=".45"/>
+ <rect x="460" y="80" width="80" height="170" fill="#ffffff" opacity=".45"/>
+ <rect class="plate" x="180" y="68" width="230" height="12"/>
+ <rect class="plate" x="180" y="250" width="230" height="12"/>
+ <rect class="plate" x="235" y="125" width="120" height="80" opacity=".85"/>
+ {''.join(_bolt_line(x, 62, 98) + _bolt_line(x, 232, 268) for x in (200, 230, 260, 330, 360, 390))}
+ {_dots((255, 335), (140, 165, 190))}
+ <line x1="540" y1="76" x2="540" y2="254" stroke="#1c2227" stroke-width="5"/>
+ <path class="dash" d="M295 165 L540 86 M295 165 L540 165 M295 165 L540 244"/>
+ <circle cx="295" cy="165" r="5" fill="#1c2227"/>
+ <line x1="295" y1="172" x2="295" y2="222" class="lv" marker-end="url(#av)"/>
+ <text x="282" y="236" class="b">V</text>
+ <line x1="450" y1="165" x2="302" y2="165" class="lc" marker-end="url(#ac)"/>
+ <text x="430" y="158" class="b c">P</text>
+ <path d="M288 141 A 25 25 0 1 0 288 189" class="lv" marker-end="url(#av)"/>
+ <text x="248" y="140" class="b">M</text>
+ <text x="36" y="56" class="m">$fixed</text>
+ <text x="60" y="275" class="m">$elastic</text><text x="468" y="275" class="m">$elastic</text>
+ <text x="452" y="56" class="m">$rigid</text>
+ <text x="230" y="296" class="m">$loads</text>
+ <line x1="300" y1="285" x2="296" y2="176" class="dim"/>
+ <g transform="translate(40 318)">
+  <rect class="flg" x="0" y="34" width="120" height="12"/>
+  <rect class="plate" x="0" y="10" width="120" height="12"/>
+  <rect x="52" y="22" width="16" height="12" fill="#e8a33a" stroke="#1c2227"/>
+  <circle cx="44" cy="40" r="2.5" fill="#c0392b"/><circle cx="60" cy="40" r="2.5" fill="#c0392b"/>
+  <circle cx="76" cy="40" r="2.5" fill="#c0392b"/><circle cx="44" cy="16" r="2.5" fill="#1f6fb2"/>
+  <circle cx="60" cy="16" r="2.5" fill="#1f6fb2"/><circle cx="76" cy="16" r="2.5" fill="#1f6fb2"/>
+  <text x="130" y="24" class="m">$bolt</text>
+  <text x="130" y="42" class="m">$patches</text>
+ </g>
+ <g transform="translate(430 326)">
+  <path class="dim" d="M0 60 H150 M0 60 V0"/>
+  <path d="M0 60 C 10 20, 40 8, 140 6" class="ls"/>
+  <path class="dash" d="M140 6 V60"/>
+  <text x="122" y="74" class="m">Δmax</text>
+  <text x="-20" y="-10" class="m">$law</text>
+ </g>
+</svg>""")
+
 TEXTS = {
     "es": {
         "viga_fuerzas": dict(tension="T = M/d − P·Af/A", compression="C = M/d + P·Af/A",
@@ -193,6 +243,12 @@ TEXTS = {
         "cotas": dict(lev_member="lev,m", lev_plate="lev,p", spacing="s", gage="g",
                       width="ancho", gap="separación (eje del empalme)",
                       member="ala del miembro"),
+        "modelo": dict(fixed="extremo empotrado", elastic="elástico",
+                       rigid="sección rígida",
+                       loads="V, M, P en el centro del empalme",
+                       bolt="perno: cubo de material de perno",
+                       patches="nodos del agujero: cuerpos rígidos",
+                       law="R = Rd (1 − e^(−10Δ))^0.55"),
         "soldaduras": dict(access="agujero de acceso", cjp="Viga CJP",
                            cjp_note="metal base de alas y alma", setback="libre",
                            transverse="transversal", plates="Cubreplaca soldada",
@@ -209,6 +265,11 @@ TEXTS = {
                                 upper="upper: shallower", lower="lower"),
         "cotas": dict(lev_member="lev,m", lev_plate="lev,p", spacing="s", gage="g",
                       width="width", gap="gap (splice centreline)", member="member flange"),
+        "modelo": dict(fixed="fixed end", elastic="elastic", rigid="rigid section",
+                       loads="V, M, P at the centre of the splice",
+                       bolt="bolt: cube of bolt material",
+                       patches="nodes of the hole: rigid bodies",
+                       law="R = Rd (1 − e^(−10Δ))^0.55"),
         "soldaduras": dict(access="access hole", cjp="CJP beam",
                            cjp_note="base metal of flanges and web", setback="free",
                            transverse="transverse", plates="Welded plate",
@@ -219,7 +280,7 @@ TEXTS = {
 }
 
 FIGURES = {"viga_fuerzas": BEAM, "columna_fuerzas": COLUMN, "cotas": DIMENSIONS,
-           "soldaduras": WELDS}
+           "soldaduras": WELDS, "modelo": MODEL}
 
 
 def main() -> None:

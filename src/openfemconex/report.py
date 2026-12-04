@@ -206,6 +206,11 @@ TITLES = {
     "shear_tab.fem_plate_strain": "FEM: deformación plástica de la placa",
     "shear_tab.fem_beam_strain": "FEM: deformación plástica del alma de la viga",
     "shear_tab.fem_converged": "FEM: carga alcanzada",
+    "splice.fem_flange_bolt": "FEM: deformación del perno de ala más exigido",
+    "splice.fem_web_bolt": "FEM: deformación del perno de alma más exigido",
+    "splice.fem_plate_strain": "FEM: deformación plástica de las cubreplacas",
+    "splice.fem_member_strain": "FEM: deformación plástica de los miembros",
+    "splice.fem_converged": "FEM: carga alcanzada",
     "shear_tab.rotation_capacity": "Curva momento-giro: giro disponible contra el requerido",
     "shear_tab.simple_stiffness": "Curva momento-giro: rigidez de conexión simple "
                                   "(K_s·L/EI ≤ 2)",
