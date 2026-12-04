@@ -88,7 +88,7 @@ from OpenConex.
   Interface, 3D view, analytic checks, CalculiX model (plate,
   stiffeners, bolts and the whole column with its continuity and doubler plates), moment-rotation curve with the
   FR, PR or simple classification (AISC 360 §B3.4), report and help.
-- **Beam and column splices (in progress).** Bolted splices with splice plates:
+- **Beam and column splices.** Bolted splices with splice plates:
   beam (outer and inner flange plates and web plates) and column (fillers,
   finished ends and optional web plates). Welded splices: CJP beam, beam with
   welded flange plates, PJP or CJP column and shop-welded, field-bolted column.
@@ -99,7 +99,8 @@ from OpenConex.
   and bearing of finished ends), with the moment-rotation curve (always for beams,
   optional for columns). AISC 341-22 seismic design (seismic force-resisting system
   and special moment frames). Beam splice with bolted end plates (Design Guide 16,
-  with the OpenConex end-plate engine and a half model in CalculiX).
+  with the OpenConex end-plate engine and a half model in CalculiX). The butt
+  plate between columns comes in a later version.
 - **Several connections per project.** **Project › Add connection** opens a
   picker with an isometric view of each type; each connection has its own data,
   loads, checks and report, and the ribbon follows its type.

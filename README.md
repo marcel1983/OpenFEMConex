@@ -93,7 +93,7 @@ perfiles y los materiales.
   doble),
   curva momento-rotación con la clasificación FR, PR o simple (AISC 360 §B3.4),
   reporte y ayuda.
-- **Empalmes de vigas y columnas (en desarrollo).** Empalmes pernados con
+- **Empalmes de vigas y columnas.** Empalmes pernados con
   cubreplacas: de viga (cubreplacas de ala exteriores e interiores y de alma) y de
   columna (rellenos, extremos fresados y cubreplacas de alma opcionales). Empalmes
   soldados: viga CJP, viga con cubreplacas soldadas, columna PJP o CJP y columna
@@ -105,7 +105,8 @@ perfiles y los materiales.
   extremos fresados), con la curva momento-giro (siempre en vigas, opcional en
   columnas). Diseño sísmico AISC 341-22 (sistema sismorresistente y pórticos
   especiales). Empalme de viga con placas de extremo pernadas (Guía de Diseño 16,
-  con el motor de placa de extremo de OpenConex y medio modelo en CalculiX).
+  con el motor de placa de extremo de OpenConex y medio modelo en CalculiX). La placa
+  de apoyo entre columnas queda para una versión siguiente.
 - **Varias conexiones por proyecto.** **Proyecto › Agregar conexión** abre un
   selector con la vista isométrica de cada tipo; cada conexión tiene sus datos,
   cargas, verificaciones y reporte, y el ribbon cambia según el tipo.
