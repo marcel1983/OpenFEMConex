@@ -54,10 +54,14 @@ H_MEMBERS, H_FLANGE, H_WEB, H_BOLTS = "Miembros", "Cubreplacas de ala", \
 H_BEARING, H_FILLERS, H_LAYOUT = "Extremos fresados", "Rellenos", "Disposición de pernos"
 H_WELDED, H_WELDS = "Empalmes soldados", "Soldaduras"
 H_CURVE = "Curva momento-giro"
+H_SEISMIC = "Diseño sísmico"
 """Sections of help topic 10 (Spanish headings) that F1 opens for the fields."""
 THREADS = (("N", "Incluida en el plano de corte (N)"), ("X", "Excluida (X)"))
 ELECTRODES = (("E70XX", "E70XX"), ("E80XX", "E80XX"))
 JOINTS = (("pjp", "Penetración parcial (PJP)"), ("cjp", "Penetración completa (CJP)"))
+SYSTEMS = (("", "Sin diseño sísmico"), ("SFRS", "Sistema sismorresistente (§D2.5)"),
+           ("SMF", "Pórtico especial a momento, SMF (§D2.5 y §E3)"))
+SE = ("seismic",)
 PAGES: dict[str, list[TBField]] = {
     "Identificación": [
         F(("name",), "Nombre de la conexión", "name", tip="Por ejemplo: EV-1, eje C",
@@ -135,6 +139,24 @@ PAGES: dict[str, list[TBField]] = {
         F(WD + ("access_length",), "Largo del agujero de acceso", help=H_WELDS),
         F(WD + ("access_height",), "Alto del agujero de acceso", help=H_WELDS),
     ],
+    "Diseño sísmico": [
+        F(SE + ("system",), "Diseño sísmico (AISC 341-22)", "choice", SYSTEMS, help=H_SEISMIC,
+          tip="Agrega las combinaciones de capacidad y los requisitos de AISC 341"),
+        F(SE + ("Ry",), "R_y del acero del miembro", "float", help=H_SEISMIC,
+          tip="0: el de la Tabla A3.2 de AISC 341 para el acero elegido"),
+        F(SE + ("splice_height",), "Empalme sobre la conexión viga-columna inferior",
+          "text", help=H_SEISMIC, tip="§D2.5a: 4 ft (1.2 m) o más; vacío: no se verifica"),
+        F(SE + ("clear_height",), "Altura libre de la columna entre conexiones", "text",
+          help=H_SEISMIC, tip="Si es menor que 8 ft, el empalme va a la mitad de ella"),
+        F(SE + ("story_height",), "Altura del piso H", "text", help=H_SEISMIC,
+          tip="Cortante requerido Mpc/H (§D2.5c) y ΣMpc/H (§E3.6g)"),
+        F(SE + ("distance",), "Cara de la columna al empalme", "text", help=H_SEISMIC,
+          tip="Vigas de SMF: el empalme debe quedar fuera de la zona protegida"),
+        F(SE + ("protected",), "Largo de la zona protegida", "text", help=H_SEISMIC,
+          tip="Desde la cara de la columna, según la conexión precalificada; vacío: 1.5 d"),
+        F(SE + ("expected",), "Diseñar para la resistencia esperada R_y F_y Z_x", "bool",
+          help=H_SEISMIC, tip="Vigas de SMF: agrega esa combinación de capacidad"),
+    ],
 }
 NOTES = {
     "Miembros": "El empalme de viga une dos tramos del mismo perfil; el de columna, dos "
@@ -145,6 +167,8 @@ NOTES = {
                           "ayuda (F1).",
     "Cubreplacas de alma": "Una placa a cada lado del alma, pernos a doble corte. En vigas "
                            "son obligatorias; en columnas toman el cortante del eje fuerte.",
+    "Diseño sísmico": "AISC 341-22: las combinaciones de capacidad se calculan como las demás; las "
+               "combinaciones con la carga sísmica amplificada (Ω0) se agregan en Cargas.",
     "Soldaduras": "Solo se habilitan los datos de la configuración elegida: filetes de las "
                   "cubreplacas soldadas, soldaduras de ranura de las columnas o agujeros de "
                   "acceso de la viga CJP.",
@@ -159,7 +183,7 @@ class SPForm(TBForm):
     SECTIONS = {"Identificación": H_UI, "Miembros": H_MEMBERS,
                 "Cubreplacas de ala": H_FLANGE, "Pernos de ala": H_BOLTS,
                 "Cubreplacas de alma": H_WEB, "Pernos de alma": H_BOLTS,
-                "Soldaduras": H_WELDS}
+                "Soldaduras": H_WELDS, "Diseño sísmico": H_SEISMIC}
 
     def _make(self, f: TBField) -> QWidget:
         if f.kind == "int":
@@ -190,6 +214,8 @@ class SPForm(TBForm):
         pjp = groove and (_get(data, WD + ("joint",)) or "pjp") == "pjp"
         inner = bool(str(_get(data, FL + ("inner_width",)) or "").strip())
         cjp_beam = "access" in groups
+        system = _get(data, SE + ("system",)) or ""
+        seismic, smf = bool(system), system == "SMF"
         rules = {
             ("beam",): beam, ("beam_grade",): beam, ("upper",): not beam,
             ("lower",): not beam, ("column_grade",): not beam,
@@ -210,6 +236,12 @@ class SPForm(TBForm):
             WD + ("joint",): groove,
             WD + ("flange_throat",): pjp, WD + ("web_throat",): pjp,
             WD + ("access_length",): cjp_beam, WD + ("access_height",): cjp_beam,
+            **{SE + (k,): seismic for k in ("Ry", "splice_height", "story_height")},
+            SE + ("splice_height",): seismic and not beam,
+            SE + ("clear_height",): seismic and not beam,
+            SE + ("story_height",): seismic and not beam,
+            SE + ("distance",): smf and beam, SE + ("protected",): smf and beam,
+            SE + ("expected",): smf and beam,
         }
         for path, on in rules.items():
             if path in self.widgets:
@@ -275,6 +307,7 @@ class SpliceEditor(ThroughBoltEditor):
     def __init__(self, state) -> None:
         super().__init__(state)
         self.detailing: list = []
+        self.seismic: list = []
         self.curve = None
         """Moment-rotation curve (splice_fem.SpliceCurve) of the last solution."""
 
@@ -299,15 +332,18 @@ class SpliceEditor(ThroughBoltEditor):
     def run(self) -> list:
         self.curve = None
         res = spp.run(self.data, self.state.units)
-        self.detailing = res.detailing
+        self.detailing, self.seismic = res.detailing, res.seismic
         out = list(res.combos)
         if res.detailing:  # welded splices without bolts have no layout block
             out.insert(0, spp.ComboResult(spp.Combination(DETAIL_COMBO), res.detailing))
+        if res.seismic:
+            out.append(spp.ComboResult(spp.Combination(spp.SEISMIC_COMBO), res.seismic))
         return out
 
     def splice_results(self) -> spp.SpliceResults:
-        combos = [r for r in self.results if r.combo.name != DETAIL_COMBO]
-        return spp.SpliceResults(combos, self.detailing, self.curve)
+        combos = [r for r in self.results
+                  if r.combo.name not in (DETAIL_COMBO, spp.SEISMIC_COMBO)]
+        return spp.SpliceResults(combos, self.detailing, self.curve, self.seismic)
 
     def _report_args(self) -> tuple:
         return (self.data, self.splice_results(), self.state.units,

@@ -213,6 +213,10 @@ TITLES = {
     "splice.fem_converged": "FEM: carga alcanzada",
     "splice.fem_fillet_weld": "FEM: filete de las cubreplacas más exigido",
     "splice.fem_groove_weld": "FEM: soldadura de ranura del ala más traccionada",
+    "splice.seismic_location": "AISC 341: ubicación del empalme de columna",
+    "splice.seismic_pjp_tension": "AISC 341: soldadura PJP en tracción al 200 %",
+    "splice.seismic_smf_cjp": "AISC 341: soldadura CJP en columnas de SMF",
+    "splice.seismic_protected_zone": "AISC 341: empalme fuera de la zona protegida",
     "shear_tab.rotation_capacity": "Curva momento-giro: giro disponible contra el requerido",
     "shear_tab.simple_stiffness": "Curva momento-giro: rigidez de conexión simple "
                                   "(K_s·L/EI ≤ 2)",

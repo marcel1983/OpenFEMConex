@@ -5,8 +5,8 @@ pieces of a beam along its span, or the column of one storey on the column
 below. This version has the **bolted splices with splice plates** and the
 **welded** ones (complete or partial joint penetration, fillet-welded plates),
 with the CalculiX finite element model of all of them and the moment-rotation
-curve; the end-plate splice, the butt plate between columns and the seismic
-requirements of AISC 341 come in the next versions.
+curve, and the seismic design of AISC 341-22; the end-plate splice and the butt
+plate between columns come in the next versions.
 
 The analytic checks are those of the OpenConex engine (module
 `openconex.connections.splice`), which OpenFEMConex calls with the project data
@@ -186,6 +186,42 @@ plastic moment of the weaker member, M<sub>p</sub> = F<sub>y</sub>Z, and the ini
 stiffness K<sub>i</sub> (secant to M<sub>p</sub>/3) relative to that of the uncut
 member over the same length, K<sub>i</sub>·L/EI. The button **Analysis › M-θ curve**
 shows it.
+
+## Seismic design
+
+On the **Seismic design** page choose whether the member belongs to the **seismic
+force-resisting system** (AISC 341-22 §D2.5) or to a **special moment frame** (SMF,
+§D2.5 and §E3). Then the splice is designed for more than the forces of the
+analysis: **Solve** adds **capacity combinations** to those of the project, and they
+go through every check like any other combination.
+
+- **D2.5b** (columns): each flange splice resists at least
+  0.5 R<sub>y</sub>F<sub>y</sub>A<sub>f</sub> of the smaller flange; the combination is
+  the moment that gives that tension in the flange.
+- **D2.5c** (columns, with the storey height H): shear M<sub>pc</sub>/H about each axis,
+  with M<sub>pc</sub> = F<sub>y</sub>Z of the smaller column.
+- **E3.6g** (bolted or shop-welded SMF columns): moment
+  R<sub>y</sub>F<sub>y</sub>Z<sub>x</sub> of the smaller column and shear
+  ΣM<sub>pc</sub>/H.
+- **R<sub>y</sub>F<sub>y</sub>Z<sub>x</sub>** (SMF beams, optional): the splice is
+  designed for the expected strength of the beam.
+
+Forces that come from expected strengths are divided by α<sub>s</sub> (1.0 LRFD, 1.5
+ASD). R<sub>y</sub> comes from Table A3.2 for the member steel, or is typed in. The
+**AISC 341-22** block of the report also checks:
+
+- the **location** of a column splice (§D2.5a): 4 ft (1.2 m) or more above the
+  beam-to-column connection, or half of the clear height when this is under 8 ft;
+- **PJP welds** in tension (§D2.5b): their available strength covers 200 % of the
+  tension of the project combinations with the amplified seismic load (Ω0);
+- welded **SMF** columns (§E3.6g): CJP welds, a throat equal to the flange thickness;
+- **SMF** beam splices (§E3.5c): out of the **protected zone**, whose length from the
+  column face depends on the prequalified connection (empty: 1.5 d).
+
+The required strength of §D2.5b with the amplified seismic load comes from the
+project combinations with Ω0: add them in **Loads**. The installation notes recall the
+pretensioned bolts in standard holes (§D2.2) and the demand-critical welds. Confirm the
+clauses with your copy of AISC 341-22.
 
 ## Bolt layout
 

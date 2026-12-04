@@ -155,6 +155,40 @@ def _weld_notes(data: dict[str, Any], splice: Splice) -> list[str]:
 
 def installation_notes(data: dict[str, Any], splice: Splice) -> list[str]:
     """What the construction must ensure for the analysis to be valid."""
+    notes = _notes(data, splice)
+    if (data.get("seismic") or {}).get("system"):
+        notes += _seismic_notes(data, splice)
+    return notes
+
+
+def _seismic_notes(data: dict[str, Any], splice: Splice) -> list[str]:
+    """AISC 341-22 requirements on the construction of a seismic splice."""
+    welded = isinstance(splice, (WeldedBeamSplice, WeldedColumnSplice))
+    out = []
+    if not (isinstance(splice, WeldedBeamSplice) and splice.joint == "cjp" or
+            isinstance(splice, WeldedColumnSplice) and splice.joint != "shop_welded"):
+        out.append("Sistema sismorresistente (AISC 341-22 §D2.2): pernos de alta "
+                   "resistencia pretensados, en agujeros estándar (o de ranura corta "
+                   "perpendicular a la fuerza), con las superficies de contacto preparadas "
+                   "como Clase A o mejor; no combine pernos y soldaduras en una misma "
+                   "superficie de falla.")
+    if welded:
+        out.append("Soldaduras de demanda crítica (AISC 341-22 §A3.4 y §I2.3): metal de "
+                   "aporte con tenacidad especificada, inspección y ensayos no destructivos "
+                   "según el Capítulo J de AISC 341; retire las platinas de respaldo y de "
+                   "derrame donde AISC 341 lo pide.")
+    if isinstance(splice, (ColumnSplice, WeldedColumnSplice)):
+        out.append("Empalme de columna (AISC 341-22 §D2.5a): a 4 ft (1.2 m) o más de las "
+                   "conexiones viga-columna; si la altura libre es menor que 8 ft (2.4 m), "
+                   "a la mitad de ella.")
+    else:
+        out.append("Empalme de viga de un pórtico especial: fuera de la zona protegida "
+                   "(AISC 341-22 §D1.3 y §E3.5c); no suelde ni fije accesorios dentro de "
+                   "ella.")
+    return out
+
+
+def _notes(data: dict[str, Any], splice: Splice) -> list[str]:
     welded = isinstance(splice, (WeldedBeamSplice, WeldedColumnSplice))
     if isinstance(splice, WeldedBeamSplice) and splice.joint == "cjp" or \
             isinstance(splice, WeldedColumnSplice) and splice.joint != "shop_welded":
@@ -216,9 +250,17 @@ def limitations(data: dict[str, Any], splice: Splice) -> list[str]:
         + (" con su soldadura." if not has_web_plates(splice) else
            " y su parte de la axial con un grupo excéntrico de pernos (centro instantáneo de "
            "rotación)."),
-        "No incluye empalmes con placa de extremo, placas de apoyo entre columnas ni los "
-        "requisitos sísmicos de AISC 341: llegan en fases posteriores.",
+        "No incluye placas de apoyo entre columnas."
+        + ("" if (data.get("seismic") or {}).get("system") else
+           " Sin diseño sísmico: AISC 341-22 se activa en la página Diseño sísmico."),
     ]
+    if (data.get("seismic") or {}).get("system"):
+        out.append("AISC 341-22: combinaciones de capacidad de §D2.5b, §D2.5c y §E3.6g (o la "
+                   "resistencia esperada de la viga) con el motor analítico; ubicación del "
+                   "empalme, soldaduras PJP al 200 % y CJP en pórticos especiales. Las "
+                   "combinaciones con la carga sísmica amplificada son las del proyecto. No "
+                   "se verifican los empalmes de columnas que no son del sistema "
+                   "sismorresistente (§D2.5c para ellas) ni los arriostramientos.")
     if welded:
         out.append("Modelo CalculiX: las soldaduras son resortes rígidos entre los nodos "
                    "que unen (sin su propio material ni tensiones residuales); en las PJP, "

@@ -22,6 +22,7 @@ the report.
 from __future__ import annotations
 
 import copy
+import dataclasses
 import datetime as dt
 import math
 from dataclasses import dataclass, field
@@ -354,6 +355,11 @@ class Combination:
     Mw: float = 0.0
     factors: dict[str, float] = field(default_factory=dict)
     source: str = ""
+    seismic: bool = False
+    overstrength: bool = False
+    """The seismic effect amplified by Ω0 (the "amplified seismic load" of AISC 341)."""
+    capacity: bool = False
+    """A capacity combination of AISC 341 (``splice_seismic``), not of the load cases."""
 
 
 @dataclass
@@ -384,14 +390,16 @@ class SpliceResults:
     """Bolt spacing and edge distances (§J3.3 to §J3.5), independent of the loads."""
     curve: Any = None
     """The moment-rotation curve (``splice_fem.SpliceCurve``), once solved."""
+    seismic: list[CheckResult] = field(default_factory=list)
+    """AISC 341-22 requirements that are not a combination (``splice_seismic``)."""
 
     @property
     def ok(self) -> bool:
         return all(r.ok for r in self.combos) and all(
-            c.status.value != "ng" for c in self.detailing)
+            c.status.value != "ng" for c in self.detailing + self.seismic)
 
     def all_checks(self) -> list[CheckResult]:
-        return [c for r in self.combos for c in r.all_checks] + self.detailing
+        return [c for r in self.combos for c in r.all_checks] + self.detailing + self.seismic
 
 
 def case_values(data: dict[str, Any], units: UnitSystem) -> dict[str, dict[str, float]]:
@@ -412,7 +420,8 @@ def combinations(data: dict[str, Any], units: UnitSystem) -> list[Combination]:
         f = factored(combo, values)
         out.append(Combination(combo.name, combo.method,
                                **{k: f.get(k, 0.0) for k in CASE_KEYS},
-                               factors=dict(combo.factors), source=combo.source))
+                               factors=dict(combo.factors), source=combo.source,
+                               seismic=combo.seismic, overstrength=combo.overstrength))
     return out
 
 
@@ -441,12 +450,59 @@ def _layout_checks(splice: Splice) -> list[CheckResult]:
     return [x.model_copy(update={"combo": DETAIL_COMBO}) for x in checks if is_detailing(x)]
 
 
+def seismic_data(data: dict[str, Any], splice: Splice, units: UnitSystem):
+    """``splice_seismic.SpliceSeismic`` of the entry, or None without seismic design."""
+    from openfemconex import splice_seismic as ss
+
+    s = data.get("seismic") or {}
+    system = s.get("system") or ""
+    if not system:
+        return None
+    if system not in ss.SYSTEMS:
+        raise ValueError(f"sistema sísmico desconocido: {system}")
+    r = _Reader(units)
+    member = data.get("member") or "beam"
+    grade = (data.get("beam_grade") if member == "beam" else data.get("column_grade")) \
+        or "ASTM A992"
+    Ry = float(s.get("Ry") or 0.0) or ss.expected_Ry(grade)
+    if not Ry:
+        raise ValueError(f"AISC 341 no da R_y para {grade}: escríbalo en los datos sísmicos")
+    return ss.SpliceSeismic(
+        system, Ry, splice_height=r.q(s.get("splice_height"), Kind.LENGTH, 0.0),
+        clear_height=r.q(s.get("clear_height"), Kind.LENGTH, 0.0),
+        story_height=r.q(s.get("story_height"), Kind.LENGTH, 0.0),
+        distance=r.q(s.get("distance"), Kind.LENGTH, 0.0),
+        protected=r.q(s.get("protected"), Kind.LENGTH, 0.0),
+        expected=bool(s.get("expected")))
+
+
+def all_combinations(data: dict[str, Any], units: UnitSystem,
+                     splice: Splice | None = None) -> list[Combination]:
+    """The combinations of the load cases and, with seismic design, the capacity
+    combinations of AISC 341-22."""
+    from openfemconex import splice_seismic as ss
+
+    splice = splice or build(data, units)
+    combos = combinations(data, units)
+    s = seismic_data(data, splice, units)
+    if s is None:
+        return combos
+    extra = [dataclasses.replace(c, capacity=True)
+             for c in ss.capacity_combinations(splice, s, combos)]
+    return combos + extra
+
+
 def run(data: dict[str, Any], units: UnitSystem) -> SpliceResults:
-    """Analytic checks of every combination, and the bolt layout once."""
+    """Analytic checks of every combination (with the capacity combinations of AISC 341
+    when the splice is seismic), the bolt layout once and the seismic requirements."""
+    from openfemconex import splice_seismic as ss
+
     splice = build(data, units)
     out = [ComboResult(c, [x for x in check(splice, c) if not is_detailing(x)])
-           for c in combinations(data, units)]
-    return SpliceResults(out, _layout_checks(splice))
+           for c in all_combinations(data, units, splice)]
+    s = seismic_data(data, splice, units)
+    seismic = ss.seismic_checks(splice, s, out) if s is not None else []
+    return SpliceResults(out, _layout_checks(splice), seismic=seismic)
 
 
 def summary(data: dict[str, Any]) -> str:
@@ -671,6 +727,34 @@ def _fem_blocks(side, units: UnitSystem, figures: dict | None, figure_base: str,
     return out
 
 
+SEISMIC_COMBO = "AISC 341-22"
+"""Name of the block of the seismic requirements in the checks table."""
+SEISMIC_SYSTEMS = {"SFRS": "miembro del sistema sismorresistente (§D2.5)",
+                   "SMF": "pórtico especial a momento, SMF (§D2.5 y §E3)"}
+
+
+def _seismic_blocks(data: dict[str, Any], results: SpliceResults, units: UnitSystem) -> list:
+    """The seismic design: system, capacity combinations and the requirements that do
+    not depend on the loads."""
+    from openfemconex.report import _checks_block, _traces_block
+
+    system = (data.get("seismic") or {}).get("system") or ""
+    if not system:
+        return []
+    names = [r.combo.name for r in results.combos if r.combo.capacity]
+    text = (f"Diseño sísmico según AISC 341-22: {SEISMIC_SYSTEMS.get(system, system)}. "
+            "Las resistencias requeridas que vienen de resistencias esperadas se dividen "
+            "por α_s (1.0 LRFD, 1.5 ASD). ")
+    text += (f"Combinaciones de capacidad agregadas: {', '.join(names)} (se verifican como "
+             "las demás, más abajo). " if names else "")
+    text += ("Las combinaciones del proyecto con la carga sísmica amplificada (Ω0) dan la "
+             "resistencia requerida de §D2.5b; agréguelas en Cargas si faltan.")
+    out = [("h2", "Diseño sísmico (AISC 341-22)"), ("p", text, "")]
+    if results.seismic:
+        out += [_checks_block(results.seismic, units), _traces_block(results.seismic, units)]
+    return out
+
+
 def report_blocks(data: dict[str, Any], results: SpliceResults, units: UnitSystem,
                   info: dict[str, Any], figures: str = "", figure_base: str = "",
                   picture: bool = False, fem_figures: dict | None = None) -> list:
@@ -703,7 +787,9 @@ def report_blocks(data: dict[str, Any], results: SpliceResults, units: UnitSyste
                    ("Conexión", f"{name}: {what}, {conf}"),
                    ("Ingeniero", str(info.get("engineer", ""))),
                    ("Revisión", str(info.get("revision", ""))),
-                   ("Normas", "AISC 360-22 y Manual AISC 16.ª ed. (Partes 7, 8, 11 y 14)"),
+                   ("Normas", "AISC 360-22 y Manual AISC 16.ª ed. (Partes 7, 8, 11 y 14)"
+                    + ("; AISC 341-22" if (data.get("seismic") or {}).get("system")
+                       else "")),
                    ("Fecha", str(info.get("date") or dt.date.today().isoformat()))]),
         ("p", "Modelo de elementos finitos con CalculiX y verificaciones analíticas."
          if solved else "Cálculo analítico (sin modelo de elementos finitos: resuelva con "
@@ -735,6 +821,7 @@ def report_blocks(data: dict[str, Any], results: SpliceResults, units: UnitSyste
                          "error de la disposición.", ""),
                    _checks_block(results.detailing, units),
                    _traces_block(results.detailing, units)]
+    blocks += _seismic_blocks(data, results, units)
     if results.curve is not None:
         from openfemconex.splice_fem import curve_blocks
 
@@ -748,6 +835,8 @@ def report_blocks(data: dict[str, Any], results: SpliceResults, units: UnitSyste
         if column:
             text += f", Vw = {c.Vw / 1e3:.1f} kN, Mw = {c.Mw / 1e6:.1f} kN·m"
         blocks += [("h2", f"Combinación {c.name} ({c.method.value})"), ("p", text + ".", "")]
+        if c.capacity:
+            blocks.append(("p", f"Combinación de capacidad: {c.source}.", "note"))
         if r.worst:
             blocks.append(("verdict", r.ok, f" · rige: {check_title(r.worst)} "
                                             f"(ratio {r.worst.ratio:.2f})"))
@@ -761,6 +850,10 @@ def report_blocks(data: dict[str, Any], results: SpliceResults, units: UnitSyste
     rows = [[r.combo.name, "Sí" if r.fem else "No",
              governing([x for side in r.fem for x in side.checks]), governing(r.checks),
              "Cumple" if r.ok else "No cumple"] for r in results.combos]
+    if results.seismic:
+        ok = all(c.status.value != "ng" for c in results.seismic)
+        rows.insert(0, [SEISMIC_COMBO, "No", "—", governing(results.seismic),
+                        "Cumple" if ok else "No cumple"])
     if results.detailing:
         ok = all(c.status.value != "ng" for c in results.detailing)
         rows.insert(0, [DETAIL_COMBO, "No", "—", governing(results.detailing),

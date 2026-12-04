@@ -511,6 +511,36 @@ pernos a 1.1 mm y K_i·L/EI = 0.74. Para que la corrida siga cuando todos los pe
 llegan a R_ult a la vez, su ley gana un 5 % más allá del final de la curva de la Parte 7
 (`CURVE_HARDENING`); la corrida se detiene cuando el incremento baja de 2·10⁻⁴.
 
+### Diseño sísmico de los empalmes (AISC 341-22)
+
+Módulo `openfemconex.splice_seismic`, activado por el bloque `seismic` de la conexión
+(`system`: `SFRS` miembro del sistema sismorresistente, `SMF` pórtico especial a
+momento; `Ry` (0: Tabla A3.2), `splice_height`, `clear_height`, `story_height`,
+`distance`, `protected`, `expected`). Agrega combinaciones de capacidad
+(`Combination.capacity`) que pasan por el motor analítico completo, divididas por α_s
+(1.0 LRFD, 1.5 ASD):
+
+| Combinación | Cuándo | Fuerzas |
+|---|---|---|
+| `D2.5b` | Columnas | M = T·d de la columna superior con T = 0.5 R_y F_y A_f del ala menor (§D2.5b) |
+| `D2.5c` | Columnas con `story_height` | V = M_pc/H, Vw = M_pc,y/H con M_pc = F_y Z de la columna menor (§D2.5c) |
+| `E3.6g` | Columnas de SMF pernadas o soldadas en taller | M = R_y F_y Z_x de la columna menor, V = ΣM_pc/H (§E3.6g) |
+| `RyFyZx` | Vigas de SMF con `expected` | M = R_y F_y Z_x, V el mayor de las combinaciones (§E3) |
+
+Z se calcula con las placas de la sección (sin los filetes del alma: 2 a 5 % menos que
+el catálogo). Requisitos que no son combinaciones (bloque `AISC 341-22`):
+
+| Id | Verificación |
+|---|---|
+| `splice.seismic_location` | Empalme de columna a 4 ft (1.2 m) o más de la conexión viga-columna; con altura libre menor que 8 ft, a la mitad (§D2.5a) |
+| `splice.seismic_pjp_tension` | Soldadura PJP del ala: 2.0 T de la combinación sísmica más exigida (las con Ω0 si las hay) ≤ φR_n (§D2.5b) |
+| `splice.seismic_smf_cjp` | Columnas soldadas de SMF: garganta = espesor del ala, es decir CJP (§E3.6g) |
+| `splice.seismic_protected_zone` | Vigas de SMF: zona protegida (dato, o 1.5 d) ≤ distancia de la cara de la columna al empalme (§E3.5c) |
+
+`tests/test_splice_seismic.py` compara las combinaciones con cálculos a mano con las
+propiedades del catálogo (W14X90 sobre W14X132 y W21X62, A992 con R_y = 1.1). Las
+cláusulas se escribieron con AISC 341-22 a confirmar con la norma.
+
 ## Arriostres en la placa base
 
 Módulo `openfemconex.brace` (analítico): hasta cuatro arriostres, uno por

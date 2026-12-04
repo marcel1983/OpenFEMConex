@@ -4,9 +4,9 @@ Un **empalme** une dos tramos de un mismo miembro para que trabajen como uno sol
 dos tramos de viga en la luz, o la columna de un nivel sobre la del nivel
 inferior. Esta versión trae los empalmes **pernados con cubreplacas** y los
 **soldados** (penetración completa o parcial, cubreplacas con filete), con el
-modelo de elementos finitos de CalculiX de todos ellos y la curva momento-giro; el
-empalme con placa de extremo, la placa de apoyo entre columnas y los requisitos
-sísmicos de AISC 341 llegan en las versiones siguientes.
+modelo de elementos finitos de CalculiX de todos ellos y la curva momento-giro, y el
+diseño sísmico de AISC 341-22; el empalme con placa de extremo y la placa de apoyo
+entre columnas llegan en las versiones siguientes.
 
 Las verificaciones analíticas son las del motor de OpenConex (módulo
 `openconex.connections.splice`), que OpenFEMConex llama con los datos del
@@ -193,6 +193,44 @@ momento plástico del miembro más débil, M<sub>p</sub> = F<sub>y</sub>Z, y la 
 inicial K<sub>i</sub> (secante a M<sub>p</sub>/3) relativa a la del miembro sin
 cortar en el mismo tramo, K<sub>i</sub>·L/EI. El botón **Análisis › Curva M-θ**
 la muestra.
+
+## Diseño sísmico
+
+En la página **Diseño sísmico** se elige si el miembro pertenece al **sistema
+sismorresistente** (AISC 341-22 §D2.5) o a un **pórtico especial a momento** (SMF,
+§D2.5 y §E3). Entonces el empalme se diseña para más que las fuerzas del análisis:
+**Resolver** agrega a las del proyecto unas **combinaciones de capacidad**, que pasan
+por todas las verificaciones como cualquier otra combinación.
+
+- **D2.5b** (columnas): cada ala del empalme resiste al menos
+  0.5 R<sub>y</sub>F<sub>y</sub>A<sub>f</sub> del ala menor; la combinación es el momento
+  que da esa tracción en el ala.
+- **D2.5c** (columnas, con la altura del piso H): cortante M<sub>pc</sub>/H en cada eje,
+  con M<sub>pc</sub> = F<sub>y</sub>Z de la columna menor.
+- **E3.6g** (columnas de SMF pernadas o soldadas en taller): momento
+  R<sub>y</sub>F<sub>y</sub>Z<sub>x</sub> de la columna menor y cortante
+  ΣM<sub>pc</sub>/H.
+- **R<sub>y</sub>F<sub>y</sub>Z<sub>x</sub>** (vigas de SMF, opcional): el empalme se
+  diseña para la resistencia esperada de la viga.
+
+Las fuerzas que vienen de resistencias esperadas se dividen por α<sub>s</sub> (1.0 en
+LRFD, 1.5 en ASD). R<sub>y</sub> sale de la Tabla A3.2 para el acero del miembro, o se
+escribe. Además, el bloque **AISC 341-22** del reporte revisa:
+
+- la **ubicación** del empalme de columna (§D2.5a): 4 ft (1.2 m) o más sobre la conexión
+  viga-columna, o la mitad de la altura libre si esta es menor que 8 ft;
+- las **soldaduras PJP** en tracción (§D2.5b): su resistencia de diseño cubre el 200 %
+  de la tracción de las combinaciones con la carga sísmica amplificada (Ω0) del
+  proyecto;
+- las columnas soldadas de **SMF** (§E3.6g): soldadura CJP, es decir, garganta igual al
+  espesor del ala;
+- los empalmes de viga de **SMF** (§E3.5c): fuera de la **zona protegida**, cuyo largo
+  desde la cara de la columna depende de la conexión precalificada (vacío: 1.5 d).
+
+La resistencia requerida de §D2.5b con la carga sísmica amplificada son las
+combinaciones con Ω0 del proyecto: agréguelas en **Cargas**. Las notas de instalación
+recuerdan los pernos pretensados en agujeros estándar (§D2.2) y las soldaduras de
+demanda crítica. Confirme las cláusulas con su copia de AISC 341-22.
 
 ## Disposición de pernos
 

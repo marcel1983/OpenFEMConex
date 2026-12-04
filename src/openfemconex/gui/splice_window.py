@@ -53,7 +53,8 @@ FEM_CONFIGURATIONS = tuple(spp.CONFIGURATIONS)
 
 GEOMETRY_PAGES = (("Miembros", "column"), ("Cubreplacas de ala", "plate"),
                   ("Pernos de ala", "anchor"), ("Cubreplacas de alma", "plate"),
-                  ("Pernos de alma", "anchor"))
+                  ("Pernos de alma", "anchor"), ("Soldaduras", "weld"),
+                  ("Diseño sísmico", "check"))
 
 
 class SpliceWindow:
@@ -511,11 +512,13 @@ class SpliceWindow:
         loads.setData(0, Qt.ItemDataRole.UserRole, ("sp_loads", index))
         results = self.sp.results if current else []
         try:
-            names = [c.name for c in spp.combinations(conn, self.state.units)]
+            names = [c.name for c in spp.all_combinations(conn, self.state.units)]
         except Exception:  # the cases are being edited
             names = []
         if "flange_bolts" in spp.uses(conn) or spp.has_web(conn):
             names.insert(0, DETAIL_COMBO)  # only splices with bolts
+        if (conn.get("seismic") or {}).get("system"):
+            names.append(spp.SEISMIC_COMBO)
         for name in names:
             res = next((r for r in results if r.combo.name == name), None)
             if res is None or res.worst is None:

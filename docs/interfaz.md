@@ -109,7 +109,9 @@ débil. Resolver corre el cálculo analítico y la disposición de pernos y Calc
 las combinaciones marcadas en Cargas (todas las configuraciones) y la curva
 momento-giro (siempre en vigas; en columnas con la casilla de Miembros); en Análisis ›
 Resultados se elige la combinación y el resultado (von Mises, deformación plástica,
-desplazamiento o la malla) y Curva M-θ muestra la curva. Las columnas se ven
+desplazamiento o la malla) y Curva M-θ muestra la curva. La página Diseño sísmico
+activa AISC 341-22: sus combinaciones de capacidad se suman a las del proyecto en la
+tabla y en el árbol, con el bloque AISC 341-22 de requisitos. Las columnas se ven
 verticales.
 
 La placa base sigue en el bloque `base_plate` de OpenConex (una por proyecto

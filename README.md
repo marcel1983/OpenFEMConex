@@ -103,7 +103,8 @@ perfiles y los materiales.
   `examples/empalmes_soldados.ocnx`. Todos se resuelven además con CalculiX
   (miembros, cubreplacas, pernos con la ley de la Parte 7, soldaduras y apoyo de los
   extremos fresados), con la curva momento-giro (siempre en vigas, opcional en
-  columnas). Siguen el empalme con placa de extremo y AISC 341.
+  columnas). Diseño sísmico AISC 341-22 (sistema sismorresistente y pórticos
+  especiales). Sigue el empalme con placa de extremo.
 - **Varias conexiones por proyecto.** **Proyecto › Agregar conexión** abre un
   selector con la vista isométrica de cada tipo; cada conexión tiene sus datos,
   cargas, verificaciones y reporte, y el ribbon cambia según el tipo.
