@@ -447,7 +447,7 @@ combinación (no dependen de las cargas, pero no son de la disposición de perno
 incluye aún empalmes con placa de extremo o placa de apoyo, el modelo CalculiX de los
 empalmes soldados ni AISC 341.
 
-### Modelo CalculiX de los empalmes pernados
+### Modelo CalculiX de los empalmes
 
 `splice_fem.py` arma el modelo de un empalme pernado (`BeamSplice` o `ColumnSplice`):
 los dos miembros como mallas propias de hexaedros (C3D8I; C3D8 en la parte elástica
@@ -472,6 +472,8 @@ columnas se giran a la vertical en la vista y en el .vtu.
 | `splice.fem_plate_strain` | Deformación plástica equivalente de las cubreplacas ≤ 5 % |
 | `splice.fem_member_strain` | Deformación plástica equivalente de los miembros en la zona del empalme ≤ 5 % |
 | `splice.fem_converged` | Fracción de la carga alcanzada (solo si no convergió) |
+| `splice.fem_fillet_weld` | Filete más cargado de las cubreplacas soldadas: su fuerza (suma de los resortes de la línea) por unidad de longitud, con la resistencia direccional de §J2.4 (`openconex` `fillet_weld_line`); a lo largo del filete la fuerza x es corte, en el transversal la y |
+| `splice.fem_groove_weld` | Tracción de la soldadura de ranura del ala más traccionada: PJP ≤ φ 0.6 F_EXX E b (φ = 0.80, Ω = 1.88); CJP ≤ φ F_y b_f t_f (φ = 0.90, Ω = 1.67), Tabla J2.5 |
 
 El giro y el acortamiento del empalme se miden con los desplazamientos de las alas en
 dos secciones a d/4 más allá de las cubreplacas. `tests/test_splice_fem.py` resuelve el
@@ -479,6 +481,29 @@ empalme de viga de la plantilla (cada perno de ala lleva cerca de T/n, con T = M
 en el diseño analítico; un poco menos porque las cubreplacas de alma toman parte del
 momento) y la columna con extremos fresados a compresión pura (la carga pasa por el
 apoyo y los pernos casi no trabajan).
+
+Soldaduras: cada par de nodos coincidentes que una soldadura une queda atado por tres
+resortes `SPRING2` (x, y, z) de rigidez 20 E h (`TIE_STIFFNESS`, h el tamaño de la
+malla); las fuerzas de cada línea (`WeldLine`) son k Σ(u_a − u_b) con los
+desplazamientos del conjunto `WELDNODES`. CJP: se atan todos los pares de la cara del
+empalme (las vigas CJP llevan sus agujeros de acceso); PJP: solo los de la garganta
+efectiva de alas y alma, el resto apoya por contacto `GAPUNI` cuando los extremos están
+fresados; cubreplacas soldadas: los nodos del borde de la cubreplaca a los del ala en la
+longitud del filete y, si hay filete transversal, los del extremo de la cubreplaca.
+Comparación con el diseño analítico en las plantillas (LRFD, combinación de mayor
+momento, malla rápida): viga con cubreplacas soldadas, fuerza total de los filetes de
+un lado 803 kN contra T = M/d = 839 kN, filete FEM 0.95 contra 0.87 analítico (el FEM
+toma la línea más cargada, el analítico el grupo); viga CJP, tracción del ala 718 kN
+contra 839 kN (el alma soldada toma parte del momento); columna PJP, 211 kN contra
+232 kN; columna soldada en taller, filetes 0.22 contra 0.22.
+
+Curva momento-giro (`moment_rotation`, `SpliceCurve`): el mismo modelo sin cargas, el
+extremo cargado gira (`*BOUNDARY` del nodo de rotación) hasta 1.5 M_p 2L/EI + 0.03 rad
+en incrementos de hasta 0.02 del total, con los pernos a R_ult nominal. El momento es la
+reacción del empotramiento y el giro el de las secciones de medida. Se informan M_max,
+M_u (al llegar el primer perno a Δ_max, o el máximo), M_u/M_p con M_p = F_y Z del
+miembro más débil y K_i·L/EI con K_i secante a M_p/3. Siempre en vigas; en columnas con
+la opción `curve` del proyecto.
 
 ## Arriostres en la placa base
 

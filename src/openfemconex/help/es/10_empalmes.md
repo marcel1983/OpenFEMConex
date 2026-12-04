@@ -4,9 +4,9 @@ Un **empalme** une dos tramos de un mismo miembro para que trabajen como uno sol
 dos tramos de viga en la luz, o la columna de un nivel sobre la del nivel
 inferior. Esta versión trae los empalmes **pernados con cubreplacas** y los
 **soldados** (penetración completa o parcial, cubreplacas con filete), con el
-modelo de elementos finitos de CalculiX para los pernados; el modelo de los
-soldados, el empalme con placa de extremo, la placa de apoyo entre columnas y los
-requisitos sísmicos de AISC 341 llegan en las versiones siguientes.
+modelo de elementos finitos de CalculiX de todos ellos y la curva momento-giro; el
+empalme con placa de extremo, la placa de apoyo entre columnas y los requisitos
+sísmicos de AISC 341 llegan en las versiones siguientes.
 
 Las verificaciones analíticas son las del motor de OpenConex (módulo
 `openconex.connections.splice`), que OpenFEMConex llama con los datos del
@@ -125,8 +125,8 @@ cubreplacas la tensión de pico T + 6 (Mw/2)/b<sub>p</sub>.
 
 ## Modelo CalculiX
 
-En los empalmes **pernados**, **Análisis › Resolver** resuelve además con
-CalculiX las combinaciones marcadas en **Cargas**. El modelo reproduce el camino
+**Análisis › Resolver** resuelve además con CalculiX las combinaciones marcadas
+en **Cargas**, en todas las configuraciones. El modelo reproduce el camino
 de las fuerzas del cálculo analítico, sin nada más que el empalme:
 
 - **Los dos miembros**, de hexaedros, desde el empalme hasta una profundidad y
@@ -145,6 +145,14 @@ de las fuerzas del cálculo analítico, sin nada más que el empalme:
   sus planos con el factor de rellenos, o aplastamiento en el miembro o en las
   cubreplacas). Un resorte rígido a lo largo del perno mantiene las chapas juntas.
   Los pernos apoyan desde el inicio (sin holgura), como en el cálculo analítico.
+- **Las soldaduras**: cada par de nodos que la soldadura une, uno de cada pieza,
+  queda atado por tres resortes muy rígidos (x, y, z). Las CJP atan toda la cara de
+  los dos miembros en la línea del empalme; las PJP solo la garganta efectiva de alas
+  y alma, y el resto de la cara apoya por contacto (sin tracción); los filetes de las
+  cubreplacas atan los nodos del borde de la cubreplaca a los del ala a lo largo de
+  la longitud del filete, y el filete transversal los del extremo de la cubreplaca.
+  La fuerza de cada línea de soldadura es la suma de sus resortes. Las vigas CJP
+  llevan los agujeros de acceso en el alma.
 - **Apoyos y cargas**: el extremo lejano del miembro inferior (o izquierdo) está
   empotrado; el del superior es una sección rígida que recibe las fuerzas aplicadas
   en el centro del empalme, de modo que V, M y P (y Vw, Mw en columnas) son
@@ -155,13 +163,36 @@ más exigido** y **perno de alma más exigido** (su corte contra la resistencia 
 diseño de un perno; pasada la deformación de rotura, Δ<sub>max</sub> = 0.34 in, la
 demanda crece con Δ/Δ<sub>max</sub>), la **deformación plástica** de las
 cubreplacas y de los miembros (límite 5 %) y, si no convergió, la **carga
-alcanzada**. El reporte compara la fuerza del perno más exigido con la del grupo en
+alcanzada**. En los soldados se agregan **FEM: filete de las cubreplacas más
+exigido** (la fuerza de la línea más cargada repartida en su longitud, con la
+resistencia direccional de §J2.4) y **FEM: soldadura de ranura del ala más
+traccionada** (contra 0.6 F<sub>EXX</sub> por la garganta en las PJP, o F<sub>y</sub>
+del ala en las CJP, Tabla J2.5). El reporte compara la fuerza del perno más exigido con la del grupo en
 el diseño analítico y da el giro y el acortamiento del empalme, medidos entre dos
 secciones a un cuarto de la profundidad más allá de las cubreplacas. En
 **Análisis › Resultados** se ven el esfuerzo de von Mises, la deformación plástica,
 el desplazamiento y la malla de cada combinación.
 
 ![Modelo CalculiX de un empalme pernado](img/es/empalme_modelo.png)
+
+## Curva momento-giro
+
+En las **vigas**, **Resolver** agrega siempre un modelo más: la curva momento-giro
+del empalme; en **columnas** se pide con la casilla **Curva momento-giro con
+CalculiX** de **Miembros**. Es el mismo modelo sin otras cargas, con el extremo
+cargado girando poco a poco (momento puro) y los pernos con su resistencia nominal
+R<sub>ult</sub>: describe el comportamiento del empalme, no su resistencia de diseño.
+El giro se mide entre las dos secciones a un cuarto de la profundidad más allá de las
+cubreplacas (incluye la flexión elástica de los miembros en ese tramo) y el giro
+total llega a 1.5 veces el giro elástico de los miembros con M<sub>p</sub> más
+0.03 rad.
+
+El reporte da el momento máximo, el momento alcanzado M<sub>u</sub> (cuando el
+primer perno llega a Δ<sub>max</sub>, o el máximo de la curva), su relación con el
+momento plástico del miembro más débil, M<sub>p</sub> = F<sub>y</sub>Z, y la rigidez
+inicial K<sub>i</sub> (secante a M<sub>p</sub>/3) relativa a la del miembro sin
+cortar en el mismo tramo, K<sub>i</sub>·L/EI. El botón **Análisis › Curva M-θ**
+la muestra.
 
 ## Disposición de pernos
 
@@ -180,10 +211,11 @@ En **Cargas** se escriben los casos de servicio en la sección del empalme (V y 
 del eje fuerte, P positiva en compresión y, en columnas, Vw y Mw del eje débil); las
 combinaciones ASCE 7 en LRFD o ASD se generan de sus tipos y se pueden editar o
 agregar propias. **Análisis › Resolver** calcula todas las combinaciones y la
-disposición de pernos y, en los empalmes pernados, resuelve con CalculiX las
-combinaciones marcadas. El reporte (HTML, PDF o Word) tiene los datos, la vista
+disposición de pernos y resuelve con CalculiX las combinaciones marcadas y la curva
+momento-giro. El reporte (HTML, PDF o Word) tiene los datos, la vista
 3D, el esquema de fuerzas, la disposición de pernos, las cargas, el modelo
-CalculiX de cada combinación resuelta (resultados, figuras y verificaciones), las
+CalculiX de cada combinación resuelta (resultados, figuras y verificaciones), la
+curva momento-giro, las
 verificaciones analíticas con su traza de cálculo, el resumen, las
 recomendaciones, los requisitos de instalación y el alcance.
 
@@ -194,7 +226,8 @@ recomendaciones, los requisitos de instalación y el alcance.
 Viga: perfil W, M, S o HP del catálogo AISC y su acero; los dos tramos son del
 mismo perfil. Columna: perfiles superior e inferior y su acero. La
 **separación** entre extremos vale 1/2 in en vigas si se deja vacía, y 0 en
-columnas.
+columnas. En columnas, **Curva momento-giro con CalculiX** agrega la curva al
+resolver (las vigas la tienen siempre).
 
 ### Cubreplacas de ala
 

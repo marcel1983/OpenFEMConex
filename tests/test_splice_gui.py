@@ -228,6 +228,7 @@ def test_solve_runs_calculix_on_the_ticked_combinations(window, qtbot, monkeypat
                                    splice_fem.fem_checks(splice, res, m, combo=combo.name))]
 
     monkeypatch.setattr(splice_fem, "solve_combination", solver)
+    monkeypatch.setattr(splice_fem, "moment_rotation", fake_curve)
     monkeypatch.setattr(spw, "find_ccx", lambda path=None: "ccx")
     monkeypatch.setattr(window, "_solve_sp_fem", lambda: SpliceWindow._solve_sp_fem(window))
     window.solve_sp()
@@ -237,17 +238,53 @@ def test_solve_runs_calculix_on_the_ticked_combinations(window, qtbot, monkeypat
     assert window.sp_solve_button.isEnabled()
     ids = {c.id for r in window.sp.results for c in r.all_checks}
     assert "splice.fem_flange_bolt" in ids
+    # beams always get the moment-rotation curve
+    assert window.sp.curve is not None
+    assert "Curva momento-giro" in window.log.toPlainText()
     html = window.sp.report_html(help_figures=False, picture=False)
-    assert "Modelo CalculiX" in html
+    assert "Modelo CalculiX" in html and "Curva momento-giro" in html
 
 
-def test_welded_splices_stay_analytic(window, monkeypatch):
+def fake_curve(splice, out, **kwargs):
+    from openfemconex import splice_fem
+
+    points = [(0.0, 0.0), (0.001, 200e6), (0.01, 600e6), (0.03, 700e6)]
+    return splice_fem.SpliceCurve(points, [0.0, 0.5, 4.0, 10.0], 800e6, 2e5 * 1e9, 1000.0,
+                                  True)
+
+
+def test_welded_column_solves_without_the_optional_curve(window, qtbot, monkeypatch):
+    """Welded splices go to CalculiX too; a column gets the curve only when ticked."""
+    from openfemconex import splice_fem
     from openfemconex.gui import splice_window as spw
     from openfemconex.gui.splice_window import SpliceWindow
 
-    add_splice(window, "splice_beam_cjp")
+    add_splice(window, "splice_column_groove")
+    members = window.sp.forms["Miembros"].widgets
+    assert members[("curve",)].isEnabled()
+    assert not window.sp.wants_curve()
+    calls, curves = [], []
+
+    def solver(splice, combo, out, **kwargs):
+        calls.append(combo.name)
+        return []
+
+    monkeypatch.setattr(splice_fem, "solve_combination", solver)
+    monkeypatch.setattr(splice_fem, "moment_rotation",
+                        lambda *a, **k: curves.append(1) or fake_curve(*a, **k))
     monkeypatch.setattr(spw, "find_ccx", lambda path=None: "ccx")
     monkeypatch.setattr(window, "_solve_sp_fem", lambda: SpliceWindow._solve_sp_fem(window))
     window.solve_sp()
-    assert getattr(window, "sp_worker", None) is None
-    assert "fase posterior" in window.log.toPlainText()
+    qtbot.waitUntil(lambda: getattr(window, "sp_worker", None) is None, timeout=20000)
+    assert calls and not curves and window.sp.curve is None
+    members[("curve",)].setChecked(True)
+    assert window.sp.wants_curve() and window.state.connections()[0]["curve"] is True
+    window.solve_sp()
+    qtbot.waitUntil(lambda: getattr(window, "sp_worker", None) is None, timeout=20000)
+    assert curves and window.sp.curve is not None
+
+
+def test_beam_has_no_curve_option(window):
+    add_splice(window, "splice_beam")
+    assert not window.sp.forms["Miembros"].widgets[("curve",)].isEnabled()
+    assert window.sp.wants_curve()

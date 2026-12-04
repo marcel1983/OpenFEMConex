@@ -105,10 +105,12 @@ conexión la mide sin la zona de panel. El ejemplo `examples/placa_extremo.ocnx`
 Los empalmes de viga y de columna tienen en Geometría las páginas Miembros,
 Cubreplacas de ala, Pernos de ala, Cubreplacas de alma, Pernos de alma y Soldaduras.
 Sus cargas son V, M y P en la sección del empalme y, en columnas, Vw y Mw del eje
-débil. Resolver corre el cálculo analítico y la disposición de pernos y, en los
-empalmes pernados, CalculiX en las combinaciones marcadas en Cargas; en Análisis ›
+débil. Resolver corre el cálculo analítico y la disposición de pernos y CalculiX en
+las combinaciones marcadas en Cargas (todas las configuraciones) y la curva
+momento-giro (siempre en vigas; en columnas con la casilla de Miembros); en Análisis ›
 Resultados se elige la combinación y el resultado (von Mises, deformación plástica,
-desplazamiento o la malla). Las columnas se ven verticales.
+desplazamiento o la malla) y Curva M-θ muestra la curva. Las columnas se ven
+verticales.
 
 La placa base sigue en el bloque `base_plate` de OpenConex (una por proyecto
 en esta versión); las demás conexiones van en `"openfemconex": {"connections":

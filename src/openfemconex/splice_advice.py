@@ -220,14 +220,21 @@ def limitations(data: dict[str, Any], splice: Splice) -> list[str]:
         "requisitos sísmicos de AISC 341: llegan en fases posteriores.",
     ]
     if welded:
-        out.append("El modelo CalculiX de los empalmes soldados llega en una fase posterior: "
-                   "este reporte es analítico.")
+        out.append("Modelo CalculiX: las soldaduras son resortes rígidos entre los nodos "
+                   "que unen (sin su propio material ni tensiones residuales); en las PJP, "
+                   "la parte no soldada de los extremos apoya por contacto sin fricción; el "
+                   "acero de los miembros es elástico a partir de d/4 más allá de las "
+                   "cubreplacas o de la línea del empalme.")
     else:
         out.append("Modelo CalculiX: los pernos siguen la ley de la Parte 7 del Manual con "
                    "su resistencia de diseño y apoyan sin holgura; los rellenos no se "
                    "modelan (reducen la resistencia de los pernos, §J5.2); los extremos "
                    "fresados apoyan sin fricción; el acero de los miembros es elástico a "
                    "partir de d/4 más allá de las cubreplacas.")
+    if (data.get("member") or "beam") == "beam" or data.get("curve"):
+        out.append("Curva momento-giro: momento puro con los pernos a su resistencia "
+                   "nominal; es el comportamiento del empalme, no su resistencia de diseño, "
+                   "y no incluye el pandeo local de los miembros.")
     if welded:
         out.append("Las soldaduras CJP se verifican por el metal base (Tabla J2.5); no se "
                    "verifican la tenacidad del metal de aporte ni los requisitos de §J1.5 "
