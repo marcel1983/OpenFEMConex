@@ -423,11 +423,28 @@ exteriores e interiores opcionales, cubreplacas de alma) y de columna (cubreplac
 ala, rellenos con el factor de §J5.2, extremos fresados con aplastamiento §J7 y
 cubreplacas de alma opcionales). Las alas toman M/d más su parte de la axial; el alma,
 el cortante con el grupo excéntrico de la Parte 7; el cortante del eje débil de la
-columna va a los pernos de ala. La prueba `tests/test_splice.py` comprueba que los datos
-dan el mismo modelo y los mismos resultados que el cargador de proyectos de OpenConex, y
-OpenConex valida sus estados límite contra un cálculo independiente al 0.5 % (sin
-ejemplo publicado todavía). No incluye aún empalmes soldados, con placa de extremo o
-placa de apoyo, momento del eje débil, modelo CalculiX ni AISC 341.
+columna (Vw) y su momento (Mw) se reparten por mitades entre las alas: método elástico
+en los pernos y tensión de pico en las cubreplacas. La prueba `tests/test_splice.py`
+comprueba que los datos dan el mismo modelo y los mismos resultados que el cargador de
+proyectos de OpenConex, y OpenConex valida sus estados límite contra un cálculo
+independiente al 0.5 % (sin ejemplo publicado todavía).
+
+Los empalmes soldados usan `openconex.connections.splice.welded`:
+
+- viga CJP (`cjp`): metal base del ala a tracción y del alma a corte (Tabla J2.5) y
+  dimensiones de los agujeros de acceso (§J1.6);
+- viga con cubreplacas soldadas (`welded_plates`): filetes con la Ec. J2-6, límites de
+  §J2.2b, metal base a lo largo del filete (§J4.2), cubreplaca a tracción con U de la
+  Tabla D3.1 y en compresión con K = 0.65; el alma lleva las cubreplacas pernadas;
+- columna PJP o CJP (`groove`): soldadura de ala con la fuerza de pico T + 3 Mw/b_f
+  (φ = 0.80 en tracción normal), garganta mínima de la Tabla J2.3, alma soldada o con
+  cubreplacas pernadas, aplastamiento con extremos fresados;
+- columna soldada en taller y pernada en obra (`shop_welded`): pernos y cubreplaca del
+  lado superior como el empalme pernado, filetes a la columna inferior.
+
+Las verificaciones de tamaño, longitud y garganta de las soldaduras van con cada
+combinación (no dependen de las cargas, pero no son de la disposición de pernos). No
+incluye aún empalmes con placa de extremo o placa de apoyo, modelo CalculiX ni AISC 341.
 
 ## Arriostres en la placa base
 

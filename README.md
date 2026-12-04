@@ -95,10 +95,12 @@ perfiles y los materiales.
   reporte y ayuda.
 - **Empalmes de vigas y columnas (en desarrollo).** Empalmes pernados con
   cubreplacas: de viga (cubreplacas de ala exteriores e interiores y de alma) y de
-  columna (rellenos, extremos fresados y cubreplacas de alma opcionales), con el
-  motor de OpenConex (AISC 360-22 y Manual Partes 7, 11 y 14), disposición de pernos,
-  vista 3D, reporte y ayuda. Ejemplo `examples/empalmes.ocnx`. Siguen los soldados,
-  el modelo CalculiX y AISC 341.
+  columna (rellenos, extremos fresados y cubreplacas de alma opcionales). Empalmes
+  soldados: viga CJP, viga con cubreplacas soldadas, columna PJP o CJP y columna
+  soldada en taller y pernada en obra. Momento del eje débil en columnas. Con el motor
+  de OpenConex (AISC 360-22 y Manual Partes 7, 8, 11 y 14), disposición de pernos,
+  vista 3D, reporte y ayuda. Ejemplos `examples/empalmes.ocnx` y
+  `examples/empalmes_soldados.ocnx`. Siguen el modelo CalculiX y AISC 341.
 - **Varias conexiones por proyecto.** **Proyecto › Agregar conexión** abre un
   selector con la vista isométrica de cada tipo; cada conexión tiene sus datos,
   cargas, verificaciones y reporte, y el ribbon cambia según el tipo.

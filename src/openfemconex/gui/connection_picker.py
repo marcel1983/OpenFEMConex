@@ -76,6 +76,22 @@ TYPES = (
                    "Columna superior sobre la inferior con cubreplacas de ala pernadas, "
                    "rellenos para distinto peralte, extremos fresados y cubreplacas de alma "
                    "opcionales. Cálculo analítico AISC 360-22 y Manual 16.ª ed., Parte 14."),
+    ConnectionType("splice_beam_cjp", "Empalme de viga soldado CJP",
+                   "Dos tramos de viga a tope, alas y alma con soldadura de penetración "
+                   "completa y agujeros de acceso. Cálculo analítico AISC 360-22 (§J1.6, "
+                   "Tabla J2.5)."),
+    ConnectionType("splice_beam_welded", "Empalme de viga con cubreplacas soldadas",
+                   "Cubreplacas de ala soldadas con filete a los dos tramos y cubreplacas de "
+                   "alma pernadas. Cálculo analítico AISC 360-22 (§J2, Tabla D3.1) y Manual "
+                   "16.ª ed., Partes 7 y 8."),
+    ConnectionType("splice_column_groove", "Empalme de columna soldado PJP o CJP",
+                   "Columna superior soldada directamente a la inferior con soldaduras de "
+                   "ranura de penetración parcial o completa, extremos fresados. Cálculo "
+                   "analítico AISC 360-22 (§J1.4, Tablas J2.3 y J2.5)."),
+    ConnectionType("splice_column_shop", "Empalme de columna soldado en taller y pernado",
+                   "Cubreplacas de ala soldadas en taller a la columna inferior y pernadas en "
+                   "obra a la superior, con rellenos. Cálculo analítico AISC 360-22 y Manual "
+                   "16.ª ed., Parte 14."),
 )
 """Connection types, in the order of the dialog."""
 

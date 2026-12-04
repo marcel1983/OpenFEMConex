@@ -13,6 +13,11 @@ from openconex.connections.splice.splice import (
     check_beam_splice,
     check_column_splice,
 )
+from openconex.connections.splice.welded import (
+    WeldedBeamSplice,
+    WeldedColumnSplice,
+    check_welded_column_splice,
+)
 from openconex.core.loads import Method
 from openconex.io.project import Project
 from openconex.io.splice_project import splice_model
@@ -24,6 +29,7 @@ from openfemconex.units import display_units
 
 US = display_units("US")
 EXAMPLE = Path(__file__).parents[1] / "examples" / "empalmes.ocnx"
+WELDED = Path(__file__).parents[1] / "examples" / "empalmes_soldados.ocnx"
 
 
 def kip(v):
@@ -187,3 +193,118 @@ def test_copy_is_independent():
     a["flange"]["rows"] = 9
     assert b["flange"]["rows"] == 4 and copy.deepcopy(a)["name"] == "A"
     assert isinstance(spp.build(b, US), BeamSplice)
+
+
+WELDED_KINDS = ["splice_beam_cjp", "splice_beam_welded", "splice_column_groove",
+                "splice_column_shop"]
+
+
+@pytest.mark.parametrize("kind", WELDED_KINDS)
+def test_welded_kinds_build_run_and_report(kind):
+    member, conf = spp.KINDS[kind]
+    data = spp.new_connection("S", member, conf)
+    assert spp.kind_of(data) == kind
+    splice = spp.build(data, US)
+    assert isinstance(splice, WeldedBeamSplice if member == "beam" else WeldedColumnSplice)
+    res = spp.run(data, US)
+    assert res.ok and res.combos
+    assert spp.CONFIGURATIONS[conf].lower()[:10] in spp.summary(data).lower()
+    html = spp.report_html(data, res, US, {}, figures="esquemas")
+    assert "empalme_soldaduras" in html and "Soldaduras" in html
+    assert "Requisitos de instalación" in html and "WPS" in html
+
+
+def test_welded_plate_beam_checks_the_welds_and_keeps_the_web_bolts():
+    data = spp.new_connection(member="beam", configuration="welded_plates")
+    ids = {c.id for r in spp.run(data, US).combos for c in r.checks}
+    assert {"splice.flange_weld", "splice.flange_weld_base_metal", "splice.web_bolts",
+            "splice.flange_plate_tension_rupture"} <= ids
+    assert "splice.flange_bolts" not in ids
+    res = spp.run(data, US)
+    assert {c.id for c in res.detailing} == {"splice.web_min_spacing", "splice.web_min_edge",
+                                             "splice.web_max_spacing", "splice.web_max_edge"}
+
+
+def test_cjp_beam_has_no_plates_and_checks_the_access_holes():
+    data = spp.new_connection(member="beam", configuration="cjp")
+    assert not spp.has_web(data)
+    res = spp.run(data, US)
+    ids = {c.id for r in res.combos for c in r.checks}
+    assert ids == {"splice.cjp_flange", "splice.cjp_web_shear", "splice.access_hole_length",
+                   "splice.access_hole_height"}
+    assert res.detailing == []
+    data["weld"]["access_length"] = "1 in"  # < 1 1/2 in (§J1.6)
+    assert not spp.run(data, US).ok
+
+
+def test_groove_column_pjp_or_cjp():
+    data = spp.new_connection(member="column", configuration="groove")
+    ids = {c.id for r in spp.run(data, US).combos for c in r.checks}
+    assert {"splice.flange_pjp", "splice.flange_pjp_min_throat", "splice.web_pjp",
+            "splice.column_flange_bearing"} <= ids
+    data["weld"]["joint"] = "cjp"
+    splice = spp.build(data, US)
+    assert splice.joint == "cjp" and splice.flange_throat == 0.0
+    ids = {c.id for r in spp.run(data, US).combos for c in r.checks}
+    assert {"splice.cjp_flange", "splice.cjp_web_shear"} <= ids
+    data["weld"]["joint"] = "otra"
+    with pytest.raises(ValueError, match="junta"):
+        spp.build(data, US)
+
+
+def test_weak_axis_moment_reaches_the_engine():
+    """Mw of a load case goes to M_weak of OpenConex, for bolted and welded columns."""
+    for conf in ("bolted", "shop_welded"):
+        data = spp.new_connection(member="column", configuration=conf)
+        data["cases"] = [{"name": "U", "type": "D", "P": "100 kip", "M": "100 kip*ft",
+                          "Mw": "40 kip*ft"}]
+        data["combinations"] = {"methods": ["LRFD"], "include_code": False,
+                                "custom": [{"name": "U", "method": "LRFD",
+                                            "factors": {"U": 1.0}}]}
+        combo = spp.combinations(data, US)[0]
+        assert combo.Mw == pytest.approx(kip_ft(40))
+        splice = spp.build(data, US)
+        ours = {c.id: c for c in spp.check(splice, combo)}
+        if conf == "bolted":
+            theirs = check_column_splice(splice, 0.0, kip_ft(100), kip(100), Method.LRFD,
+                                         M_weak=kip_ft(40))
+        else:
+            theirs = check_welded_column_splice(splice, 0.0, kip_ft(100), kip(100),
+                                                Method.LRFD, M_weak=kip_ft(40))
+        bolts = next(c for c in theirs if c.id == "splice.upper_flange_bolts")
+        assert ours[bolts.id].demand == pytest.approx(bolts.demand)
+
+
+def test_wrong_configuration_for_the_member():
+    with pytest.raises(ValueError):
+        spp.new_connection(member="beam", configuration="groove")
+    data = spp.new_connection(member="beam", configuration="cjp")
+    data["configuration"] = "shop_welded"
+    with pytest.raises(ValueError, match="configuración"):
+        spp.build(data, US)
+    data = spp.new_connection(member="column", configuration="groove")
+    data["weld"]["electrode"] = "E99XX"
+    with pytest.raises(ValueError, match="electrodo"):
+        spp.build(data, US)
+
+
+def test_welded_example_file_is_valid():
+    data = json.loads(WELDED.read_text(encoding="utf-8"))
+    conns = data["openfemconex"]["connections"]
+    assert [spp.kind_of(c) for c in conns] == WELDED_KINDS
+    for c in conns:
+        res = spp.run(c, US)
+        assert res.combos and res.ok
+
+
+@pytest.mark.parametrize("kind", WELDED_KINDS)
+def test_welded_scene_parts(kind):
+    pytest.importorskip("pyvista")
+    from openfemconex import sp_scene
+
+    member, conf = spp.KINDS[kind]
+    splice = spp.build(spp.new_connection(member=member, configuration=conf), US)
+    names = {p.name for p in sp_scene.parts(splice)}
+    assert {"miembro", "soldaduras"} <= names
+    n_bolts = len(sp_scene.flange_bolts(splice))
+    assert n_bolts == (2 * splice.flange.rows if conf == "shop_welded" else 0)

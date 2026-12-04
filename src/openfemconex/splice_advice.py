@@ -13,12 +13,49 @@ from __future__ import annotations
 from typing import Any
 
 from openconex.connections.splice.splice import BeamSplice, ColumnSplice
+from openconex.connections.splice.welded import WeldedBeamSplice, WeldedColumnSplice
 from openconex.core.checks import CheckResult
+
+Splice = BeamSplice | ColumnSplice | WeldedBeamSplice | WeldedColumnSplice
 
 __all__ = ["ADVICE", "installation_notes", "limitations", "recommendations"]
 
 # check id prefix -> what to change (first match wins)
 ADVICE: list[tuple[str, str]] = [
+    ("splice.flange_weld_min_size", "Aumente el tamaño del filete al mínimo de la Tabla J2.4."),
+    ("splice.lower_flange_weld_min_size",
+     "Aumente el tamaño del filete al mínimo de la Tabla J2.4."),
+    ("splice.flange_weld_max_size", "Reduzca el filete o aumente el espesor de la cubreplaca."),
+    ("splice.lower_flange_weld_max_size",
+     "Reduzca el filete o aumente el espesor de la cubreplaca."),
+    ("splice.flange_weld_length_vs_width",
+     "Alargue las soldaduras longitudinales hasta el ancho de la cubreplaca o agregue la "
+     "soldadura transversal en su extremo."),
+    ("splice.lower_flange_weld_length_vs_width",
+     "Alargue las soldaduras longitudinales hasta el ancho de la cubreplaca o agregue la "
+     "soldadura transversal en su extremo."),
+    ("splice.flange_weld_base_metal",
+     "Alargue las soldaduras o use una cubreplaca más gruesa: el metal base se rompe por "
+     "corte a lo largo del filete."),
+    ("splice.lower_flange_weld_base_metal",
+     "Alargue las soldaduras o use una cubreplaca más gruesa."),
+    ("splice.flange_weld", "Alargue las soldaduras, aumente el filete o agregue la soldadura "
+                           "transversal en el extremo de la cubreplaca."),
+    ("splice.lower_flange_weld", "Alargue las soldaduras a la columna inferior, aumente el "
+                                 "filete o agregue la soldadura transversal."),
+    ("splice.access_hole", "Agrande los agujeros de acceso de la soldadura a los mínimos de "
+                           "§J1.6."),
+    ("splice.cjp_flange", "La soldadura CJP desarrolla el ala: si no alcanza, el perfil no "
+                          "resiste la fuerza; use un perfil mayor o ubique el empalme donde "
+                          "el momento sea menor."),
+    ("splice.cjp_web_shear", "Use un perfil de alma más gruesa o agujeros de acceso más bajos."),
+    ("splice.flange_pjp_min_throat",
+     "Aumente la garganta efectiva de las alas al mínimo de la Tabla J2.3."),
+    ("splice.web_pjp_min_throat",
+     "Aumente la garganta efectiva del alma al mínimo de la Tabla J2.3."),
+    ("splice.flange_pjp", "Aumente la garganta efectiva de las alas o cambie a CJP; con "
+                          "tracciones altas considere cubreplacas."),
+    ("splice.web_pjp", "Aumente la garganta del alma o agregue cubreplacas de alma pernadas."),
     ("splice.flange_min_spacing",
      "Aumente el paso entre filas o el gramil de las alas a por lo menos 2⅔ d (mejor 3 d)."),
     ("splice.flange_min_edge",
@@ -94,23 +131,59 @@ def recommendations(checks: list[CheckResult]) -> list[tuple[str, list[str]]]:
     return out
 
 
-def installation_notes(data: dict[str, Any], splice: BeamSplice | ColumnSplice) -> list[str]:
+def _weld_notes(data: dict[str, Any], splice: Splice) -> list[str]:
+    notes = ["Soldaduras con un procedimiento calificado (WPS) según AWS D1.1, electrodo de "
+             "los datos y soldadores calificados; inspección visual de todas las soldaduras."]
+    if isinstance(splice, WeldedBeamSplice) and splice.joint == "cjp" or \
+            isinstance(splice, WeldedColumnSplice) and splice.joint == "cjp":
+        notes.append("Soldaduras CJP con respaldo o resanado de raíz, inspeccionadas por "
+                     "ultrasonido; precalentamiento según el espesor (AWS D1.1).")
+    if isinstance(splice, WeldedBeamSplice) and splice.joint == "cjp":
+        notes.append("Agujeros de acceso con las dimensiones de los datos, cortados lisos "
+                     "y sin entallas (§J1.6); en perfiles de alas de más de 2 in, aplique "
+                     "además §J1.5 (tenacidad y agujeros esmerilados).")
+    if isinstance(splice, WeldedColumnSplice) and splice.joint == "pjp":
+        notes.append("Garganta efectiva de las PJP según la Tabla J2.1 para el proceso y el "
+                     "bisel elegidos; el bisel se prepara en la columna superior.")
+    if isinstance(splice, WeldedColumnSplice) and splice.joint == "shop_welded" or \
+            isinstance(splice, WeldedBeamSplice) and splice.joint == "plates":
+        notes.append("Cubreplacas soldadas con el filete, la longitud y, si corresponde, la "
+                     "soldadura transversal de los datos; no suelde la cubreplaca a lo "
+                     "largo de la separación entre los miembros.")
+    return notes
+
+
+def installation_notes(data: dict[str, Any], splice: Splice) -> list[str]:
     """What the construction must ensure for the analysis to be valid."""
+    welded = isinstance(splice, (WeldedBeamSplice, WeldedColumnSplice))
+    if isinstance(splice, WeldedBeamSplice) and splice.joint == "cjp" or \
+            isinstance(splice, WeldedColumnSplice) and splice.joint != "shop_welded":
+        notes = _weld_notes(data, splice)
+        if isinstance(splice, WeldedColumnSplice):
+            notes += _column_notes(splice, bolts=False)
+        return notes
     notes = [
         "Agujeros estándar en cubreplacas y miembros, taladrados o punzonados según AISC "
         "360-22 §M2.5; arme las cubreplacas con pasadores antes de colocar los pernos.",
         "Pernos ajustados al menos hasta el contacto firme (snug-tight); preténselos con un "
         "método aprobado si la conexión lleva cargas cíclicas, de fatiga o sísmicas.",
     ]
-    if isinstance(splice, BeamSplice):
+    if welded:
+        notes += _weld_notes(data, splice)
+    if isinstance(splice, (BeamSplice, WeldedBeamSplice)):
         notes.append(
             "Deje entre los extremos de las vigas la separación de los datos: el cálculo "
             "supone que las alas no se tocan y que la compresión pasa por las cubreplacas.")
-        if splice.flange.inner:
+        if isinstance(splice, BeamSplice) and splice.flange.inner:
             notes.append("Cubreplacas interiores a ambos lados del alma, bajo el ala "
                          "superior y sobre la inferior, con los mismos pernos que las "
                          "exteriores.")
         return notes
+    return notes + _column_notes(splice, bolts=True)
+
+
+def _column_notes(splice, bolts: bool) -> list[str]:
+    notes = []
     if splice.finished_ends:
         notes.append(
             "Extremos de las columnas fresados o cortados a escuadra para apoyo por contacto "
@@ -119,7 +192,7 @@ def installation_notes(data: dict[str, Any], splice: BeamSplice | ColumnSplice) 
     else:
         notes.append("Extremos sin fresar: mantenga la separación de los datos; las "
                      "cubreplacas llevan toda la compresión.")
-    if splice.filler > 0.5:
+    if bolts and splice.filler > 0.5:
         notes.append(
             f"Rellenos de {splice.filler:.1f} mm en las alas de la columna de menor "
             "peralte" + (", extendidos más allá de la cubreplaca y conectados con pernos "
@@ -131,22 +204,35 @@ def installation_notes(data: dict[str, Any], splice: BeamSplice | ColumnSplice) 
     return notes
 
 
-def limitations(data: dict[str, Any], splice: BeamSplice | ColumnSplice) -> list[str]:
+def limitations(data: dict[str, Any], splice: Splice) -> list[str]:
     """Scope and limitations of the report."""
+    welded = isinstance(splice, (WeldedBeamSplice, WeldedColumnSplice))
     out = [
-        "Empalme pernado con cubreplacas; verificaciones de AISC 360-22 y del Manual AISC "
-        "16.ª ed. (Partes 7, 11 y 14) con el motor de OpenConex.",
+        ("Empalme soldado" if welded else "Empalme pernado con cubreplacas")
+        + "; verificaciones de AISC 360-22 y del Manual AISC 16.ª ed. (Partes 7, 8, 11 y 14) "
+        "con el motor de OpenConex.",
         "Las alas toman el momento como un par de fuerzas y su parte de la carga axial "
-        "(proporcional al área); el alma toma el cortante y su parte de la axial con un "
-        "grupo excéntrico de pernos (centro instantáneo de rotación).",
-        "No incluye empalmes soldados, empalmes con placa de extremo, placas de apoyo entre "
-        "columnas, momento en el eje débil ni los requisitos sísmicos de AISC 341: llegan "
-        "en fases posteriores.",
+        "(proporcional al área); el alma toma el cortante"
+        + (" con su soldadura." if not has_web_plates(splice) else
+           " y su parte de la axial con un grupo excéntrico de pernos (centro instantáneo de "
+           "rotación)."),
+        "No incluye empalmes con placa de extremo, placas de apoyo entre columnas ni los "
+        "requisitos sísmicos de AISC 341: llegan en fases posteriores.",
     ]
-    if isinstance(splice, ColumnSplice):
-        out.append("El cortante del eje débil lo toman los pernos de ala; sin cubreplacas "
-                   "de alma, el cortante del eje fuerte no se verifica.")
+    if welded:
+        out.append("Las soldaduras CJP se verifican por el metal base (Tabla J2.5); no se "
+                   "verifican la tenacidad del metal de aporte ni los requisitos de §J1.5 "
+                   "para secciones pesadas, que van en las notas de instalación.")
+    if isinstance(splice, (ColumnSplice, WeldedColumnSplice)):
+        out.append("El cortante y el momento del eje débil se reparten por mitades entre las "
+                   "dos alas (método elástico en los pernos, tensión de pico en cubreplacas y "
+                   "soldaduras); sin cubreplacas ni soldadura de alma, el cortante del eje "
+                   "fuerte no se verifica.")
         if not splice.finished_ends:
             out.append("Sin extremos fresados, la flexión se reparte como en las vigas y "
                        "las cubreplacas se revisan en compresión con K = 0.65.")
     return out
+
+
+def has_web_plates(splice: Splice) -> bool:
+    return getattr(splice, "web", None) is not None
