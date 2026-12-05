@@ -444,7 +444,41 @@ Los empalmes soldados usan `openconex.connections.splice.welded`:
 
 Las verificaciones de tamaño, longitud y garganta de las soldaduras van con cada
 combinación (no dependen de las cargas, pero no son de la disposición de pernos). No
-incluye aún empalmes con placa de extremo o placa de apoyo, modelo CalculiX ni AISC 341.
+incluye aún empalmes con placa de extremo o placa de apoyo, el modelo CalculiX de los
+empalmes soldados ni AISC 341.
+
+### Modelo CalculiX de los empalmes pernados
+
+`splice_fem.py` arma el modelo de un empalme pernado (`BeamSplice` o `ColumnSplice`):
+los dos miembros como mallas propias de hexaedros (C3D8I; C3D8 en la parte elástica
+lejana), las cubreplacas de ala exteriores e interiores y las de alma, y cada perno como
+un cubo de "material de perno" entre dos cuerpos rígidos (los nodos del agujero del
+miembro y los de los agujeros de sus cubreplacas) cuyo corte sigue la ley de la Parte 7,
+R = R_d(1 − e^(−10Δ))^0.55, con R_d = φR_ult o R_ult/Ω y
+R_ult = mín(n_s F_nv A_b h_f, k d t F_u del miembro, k d Σt F_u de las cubreplacas)
+(k = 2.4 con deformación considerada, h_f el factor de rellenos de §J5.2 en los pernos
+del miembro con rellenos). Un resorte rígido a lo largo del perno sujeta las chapas; los
+pernos apoyan sin holgura. En columnas con extremos fresados y sin separación, elementos
+GAPUNI unen los nodos coincidentes de los dos extremos (solo compresión, sin fricción).
+El extremo lejano del miembro inferior está empotrado; el del superior es un cuerpo
+rígido con su nodo de referencia en el centro del empalme, donde se aplican V, M, P, Vw
+y Mw de la combinación. Ejes: x a lo largo del miembro, z en el plano del alma; las
+columnas se giran a la vertical en la vista y en el .vtu.
+
+| Id | Verificación |
+|---|---|
+| `splice.fem_flange_bolt` | Corte del perno de ala más deformado ≤ φR_ult (o R_ult/Ω); pasado Δ_max = 0.34 in la demanda es φR_ult Δ/Δ_max |
+| `splice.fem_web_bolt` | Igual para el perno de alma más deformado |
+| `splice.fem_plate_strain` | Deformación plástica equivalente de las cubreplacas ≤ 5 % |
+| `splice.fem_member_strain` | Deformación plástica equivalente de los miembros en la zona del empalme ≤ 5 % |
+| `splice.fem_converged` | Fracción de la carga alcanzada (solo si no convergió) |
+
+El giro y el acortamiento del empalme se miden con los desplazamientos de las alas en
+dos secciones a d/4 más allá de las cubreplacas. `tests/test_splice_fem.py` resuelve el
+empalme de viga de la plantilla (cada perno de ala lleva cerca de T/n, con T = M/d, como
+en el diseño analítico; un poco menos porque las cubreplacas de alma toman parte del
+momento) y la columna con extremos fresados a compresión pura (la carga pasa por el
+apoyo y los pernos casi no trabajan).
 
 ## Arriostres en la placa base
 

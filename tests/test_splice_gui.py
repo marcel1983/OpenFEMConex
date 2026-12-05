@@ -24,6 +24,7 @@ def window(qtbot, monkeypatch):
     w = MainWindow()
     qtbot.addWidget(w)
     monkeypatch.setattr(w, "_confirm_discard", lambda: True)
+    monkeypatch.setattr(w, "_solve_sp_fem", lambda: None)  # no CalculiX in these tests
     return w
 
 
@@ -160,7 +161,7 @@ def test_help_figures_exist():
     for lang in ("es", "en"):
         text = next(t for name, t in _files(lang) if name.startswith("10"))
         figures = re.findall(r"\]\((img/[^)]+)\)", text)
-        assert len(figures) == 4
+        assert len(figures) == 5
         root = Path(__file__).parents[1] / "src" / "openfemconex" / "help"
         for f in figures:
             assert (root / f).exists(), f
@@ -206,3 +207,47 @@ def test_welded_example_opens_and_reports(window, tmp_path):
     window.state.path = tmp_path / "p.ocnx"
     html = window.generate_sp_report().read_text(encoding="utf-8")
     assert "esquemas/empalme_soldaduras.png" in html and "Mw" in html
+
+
+def test_solve_runs_calculix_on_the_ticked_combinations(window, qtbot, monkeypatch):
+    """Resolver hands the ticked combinations of a bolted splice to splice_fem (here a
+    stand-in) and lists the solved ones in Análisis › Resultados."""
+    from openfemconex import splice_fem
+    from openfemconex.gui import splice_window as spw
+    from openfemconex.gui.splice_window import SpliceWindow
+
+    add_splice(window, "splice_beam")
+    m = splice_fem.build_model(window.sp.connection(), fast=True)
+    calls = []
+
+    def solver(splice, combo, out, **kwargs):
+        calls.append(combo.name)
+        n = len(m.bolts)
+        res = splice_fem.FemResult(True, 1.0, [10e3] * n, [0.3] * n, 0.002, 0.1, 0.0, 0.0)
+        return [splice_fem.FemSide("viga", combo.name, res, m,
+                                   splice_fem.fem_checks(splice, res, m, combo=combo.name))]
+
+    monkeypatch.setattr(splice_fem, "solve_combination", solver)
+    monkeypatch.setattr(spw, "find_ccx", lambda path=None: "ccx")
+    monkeypatch.setattr(window, "_solve_sp_fem", lambda: SpliceWindow._solve_sp_fem(window))
+    window.solve_sp()
+    qtbot.waitUntil(lambda: getattr(window, "sp_worker", None) is None, timeout=20000)
+    assert calls and set(calls) <= {c.name for c in window.sp.combination_list()}
+    assert window.sp_fem_box.count() == len(calls)
+    assert window.sp_solve_button.isEnabled()
+    ids = {c.id for r in window.sp.results for c in r.all_checks}
+    assert "splice.fem_flange_bolt" in ids
+    html = window.sp.report_html(help_figures=False, picture=False)
+    assert "Modelo CalculiX" in html
+
+
+def test_welded_splices_stay_analytic(window, monkeypatch):
+    from openfemconex.gui import splice_window as spw
+    from openfemconex.gui.splice_window import SpliceWindow
+
+    add_splice(window, "splice_beam_cjp")
+    monkeypatch.setattr(spw, "find_ccx", lambda path=None: "ccx")
+    monkeypatch.setattr(window, "_solve_sp_fem", lambda: SpliceWindow._solve_sp_fem(window))
+    window.solve_sp()
+    assert getattr(window, "sp_worker", None) is None
+    assert "fase posterior" in window.log.toPlainText()

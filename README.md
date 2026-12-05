@@ -100,7 +100,9 @@ perfiles y los materiales.
   soldada en taller y pernada en obra. Momento del eje débil en columnas. Con el motor
   de OpenConex (AISC 360-22 y Manual Partes 7, 8, 11 y 14), disposición de pernos,
   vista 3D, reporte y ayuda. Ejemplos `examples/empalmes.ocnx` y
-  `examples/empalmes_soldados.ocnx`. Siguen el modelo CalculiX y AISC 341.
+  `examples/empalmes_soldados.ocnx`. Los empalmes pernados se resuelven además con
+  CalculiX (miembros, cubreplacas, pernos con la ley de la Parte 7 y apoyo de los
+  extremos fresados). Siguen el modelo CalculiX de los soldados y AISC 341.
 - **Varias conexiones por proyecto.** **Proyecto › Agregar conexión** abre un
   selector con la vista isométrica de cada tipo; cada conexión tiene sus datos,
   cargas, verificaciones y reporte, y el ribbon cambia según el tipo.

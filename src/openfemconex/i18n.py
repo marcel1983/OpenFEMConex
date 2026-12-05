@@ -2176,3 +2176,18 @@ EN.update({
         "Vy = {Vy}.",
     "Proyectadas a los ejes de la placa: ": "Projected on the plate axes: ",
 })
+
+# beam and column splices: the CalculiX model (phase 3)
+EN.update({
+    "FEM: deformación del perno de ala más exigido":
+        "FEM: deformation of the most loaded flange bolt",
+    "FEM: deformación del perno de alma más exigido":
+        "FEM: deformation of the most loaded web bolt",
+    "FEM: deformación plástica de las cubreplacas": "FEM: plastic strain of the splice plates",
+    "FEM: deformación plástica de los miembros": "FEM: plastic strain of the members",
+    " en {s} s. Perno más deformado {d} mm, giro {r} rad.":
+        " in {s} s. Most deformed bolt {d} mm, rotation {r} rad.",
+    "Deformación plástica equivalente: máx. {p} % en las cubreplacas, {b} % en los "
+    "miembros":
+        "Equivalent plastic strain: max. {p} % in the splice plates, {b} % in the members",
+})

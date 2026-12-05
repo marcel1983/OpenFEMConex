@@ -8,7 +8,8 @@ types), the pages of data in the Properties dock, the 3D view, the calculation
 behind "Resolver", the report and its branch of the project tree. The window keeps
 one :class:`SpliceEditor` in ``self.sp`` and edits it while ``self.mode`` is
 ``splice``. "Resolver" runs the analytic checks of every combination and the bolt
-layout; the CalculiX model of the splices comes in a later phase.
+layout, then CalculiX (:mod:`openfemconex.splice_fem`) for the combinations ticked in
+Cargas of the bolted splices; the welded ones get their model in a later phase.
 """
 
 from __future__ import annotations
@@ -23,6 +24,7 @@ from PySide6.QtPrintSupport import QPrinter
 from PySide6.QtWidgets import QComboBox, QFileDialog, QMessageBox, QTreeWidgetItem
 
 from openfemconex import splice_project as spp
+from openfemconex.checks import EDITIONS
 from openfemconex.detailing import DETAIL_COMBO
 from openfemconex.gui.connection_picker import type_icon, type_title
 from openfemconex.gui.help import about, find_section
@@ -35,9 +37,16 @@ from openfemconex.gui.stages import (
     add_report_tab,
 )
 from openfemconex.i18n import tr
+from openfemconex.report import check_title
+from openfemconex.runner import CcxError, find_ccx
 
 MODE = spp.TYPE
 """``MainWindow.mode`` while a splice is edited."""
+
+SP_FIELDS = ("von Mises", "Deformación plástica", "Desplazamiento", "Modelo")
+"""Results of the CalculiX model shown in the 3D view."""
+FEM_CONFIGURATIONS = ("bolted",)
+"""Configurations with a CalculiX model (the welded ones come in a later phase)."""
 
 GEOMETRY_PAGES = (("Miembros", "column"), ("Cubreplacas de ala", "plate"),
                   ("Pernos de ala", "anchor"), ("Cubreplacas de alma", "plate"),
@@ -80,19 +89,31 @@ class SpliceWindow:
                                   self.sp.combinations.combos.setFocus()),
             edit_combinations=lambda: self.sp.combinations.open_editor(),
             settings=self.show_analysis_settings,
-            solve=self.solve_sp, stop=lambda: None, progress=self.show_progress,
+            solve=self.solve_sp, stop=self.stop_sp, progress=self.show_progress,
             generate=self.generate_sp_report, open_report=self.open_sp_report,
             pdf=self.export_sp_pdf, docx=self.export_sp_docx,
             ficha=lambda: self.show_sp_page("Identificación"),
             settings_tip="Tamaño de malla, malla rápida, hilos de CalculiX y límite de "
                          "deformación plástica (los mismos de las otras conexiones)",
             solve_tip="Calcula las verificaciones de AISC 360-22 y del Manual (Partes 7, 11 "
-                      "y 14) para todas las combinaciones y la disposición de pernos",
+                      "y 14) para todas las combinaciones y la disposición de pernos, y "
+                      "resuelve con CalculiX las combinaciones marcadas en Cargas "
+                      "(empalmes pernados): miembros, cubreplacas y pernos",
             ficha_tip="Nombre de la conexión; el proyecto, cliente e ingeniero son los del "
                       "proyecto")
         add_loads_tab(self.sp_ribbon, actions)
         buttons = add_analysis_tab(self.sp_ribbon, actions)
         self.sp_solve_button, self.sp_stop_button = buttons.solve, buttons.stop
+        g = buttons.results
+        self.sp_fem_box = QComboBox()
+        self.sp_fem_box.setMinimumWidth(170)
+        self.sp_fem_box.textActivated.connect(self.show_sp_fem)
+        g.add_widget("Combinación", self.sp_fem_box)
+        self.sp_field_box = QComboBox()
+        for name in SP_FIELDS:
+            self.sp_field_box.addItem(tr(name), name)
+        self.sp_field_box.activated.connect(lambda _: self.show_sp_fem())
+        g.add_widget("Resultado", self.sp_field_box)
         tab = self.sp_ribbon.add_tab("Verificación")
         g = tab("Verificaciones")
         g.add_button("Resumen", icon("check"), self.show_sp_checks)
@@ -151,8 +172,31 @@ class SpliceWindow:
             self.sp.checks.selectRow(0)
 
     def _on_sp_results(self) -> None:
+        current = self.sp_fem_box.currentText()
+        labels = [label for label, _ in self.sp.fem_sides()]
+        self.sp_fem_box.clear()
+        self.sp_fem_box.addItems(labels)
+        if current in labels:
+            self.sp_fem_box.setCurrentText(current)
         self._update_status()
         self._fill_tree()
+
+    def show_sp_fem(self, label: str | None = None) -> None:
+        """Results of the CalculiX model of one combination in the 3D view."""
+        sides = dict(self.sp.fem_sides())
+        label = label or self.sp_fem_box.currentText()
+        side = sides.get(label)
+        if side is None or side.vtu is None or not side.vtu.exists():
+            return
+        try:
+            splice = self.sp.connection()
+        except Exception:
+            return
+        self.sp_fem_box.setCurrentText(label)
+        self.central.setCurrentWidget(self.viewer)
+        self._view = "sp_fem"
+        self.viewer.show_splice_results(side.vtu, splice, str(self.sp_field_box.currentData()),
+                                        label)
 
     @staticmethod
     def _sp_topic() -> int:
@@ -160,7 +204,10 @@ class SpliceWindow:
 
     # ------------------------------------------------------------------ calculation
     def solve_sp(self) -> None:
-        """Analytic checks of every combination and the bolt layout."""
+        """Analytic checks of every combination and the bolt layout, then CalculiX for
+        the combinations ticked in Cargas."""
+        if getattr(self, "sp_worker", None) is not None:
+            return
         if not self.sp.calculate():
             QMessageBox.warning(self, tr("Resolver"), tr("No se pudo calcular: {error}",
                                                           error=self.sp.error))
@@ -172,9 +219,102 @@ class SpliceWindow:
             self.log.appendPlainText(tr("La disposición de pernos no cumple los mínimos de "
                                         "AISC 360-22 §J3.3/§J3.4: revise el bloque {block}.",
                                         block=DETAIL_COMBO))
-        self.log.appendPlainText(tr("Empalmes: verificaciones analíticas listas; el modelo "
-                                    "CalculiX llega en una fase posterior."))
         self.show_sp_checks()
+        self._solve_sp_fem()
+
+    def _solve_sp_fem(self) -> None:
+        """CalculiX for the combinations ticked in Cargas (bolted splices)."""
+        from openfemconex import splice_fem
+        from openfemconex.gui.through_bolt_panel import FemWorker
+        from openfemconex.model import MeshSettings
+
+        conf = self.sp.data.get("configuration") or "bolted"
+        if conf not in FEM_CONFIGURATIONS:
+            self.log.appendPlainText(tr(
+                "{c}: verificaciones analíticas listas; su modelo CalculiX llega en una fase "
+                "posterior.", c=tr(spp.CONFIGURATIONS[conf])))
+            return
+        try:
+            find_ccx(self.state.settings.ccx)
+        except CcxError as exc:
+            QMessageBox.warning(self, "CalculiX", tr(
+                "Verificaciones analíticas listas; el modelo CalculiX no se resolvió: "
+                "{error}", error=exc))
+            return
+        chosen = set(self.sp.combinations.selected())
+        combos = [c for c in self.sp.combination_list() if c.name in chosen
+                  and any((c.V, c.M, c.P, c.Vw, c.Mw))]
+        if not combos:
+            return
+        st = self.state.settings
+        mesh = MeshSettings(size_fine=st.size, plate_layers=st.layers, fast=st.fast)
+        worker = FemWorker(self.sp.connection(), combos, self.sp.fem_dir(),
+                           EDITIONS["current"], ccx=st.ccx, fast=st.fast, threads=st.threads,
+                           parallel=st.parallel, settings=mesh,
+                           strain_limit=st.strain_limit,
+                           solver=splice_fem.solve_combination)
+        worker.stage.connect(self._tb_stage)
+        worker.started_combo.connect(self._tb_combo_started)
+        worker.combo_done.connect(self._sp_combo_done)
+        worker.combo_failed.connect(self._tb_combo_failed)
+        worker.cancelled.connect(self._cancelled)
+        worker.finished.connect(self._sp_solve_finished)
+        self.sp_worker = worker
+        self._cancelled_run = False
+        self.sp_solve_button.setEnabled(False)
+        self.sp_stop_button.setEnabled(True)
+        self._sync_panel()
+        self.bottom.setCurrentWidget(self.log)
+        self.log.appendPlainText(tr("{n} combinaciones con CalculiX ({mesh}, {t} hilos). "
+                                    "Salida: {out}", n=len(combos), t=worker.plan.threads,
+                                    out=self.sp.fem_dir(),
+                                    mesh=tr("malla rápida") if st.fast else tr("malla normal")))
+        self.solve_progress.start(len(combos), 0, 0, worker.plan.threads,
+                                  runs=worker.plan.runs)
+        self.progress.setValue(0)
+        self.progress.show()
+        self._progress_timer.start()
+        worker.start()
+
+    def _sp_combo_done(self, name: str, sides: list) -> None:
+        self.sp.attach_fem(name, sides)
+        res = sides[0].results if sides else None
+        checks = [c for s in sides for c in s.checks if c.applicable]
+        worst = max(checks, key=lambda r: r.ratio, default=None)
+        if res is None:
+            summary = f"{name}: " + tr("sin carga")
+        else:
+            summary = (
+                f"{name}: " + (tr("convergió") if res.converged else
+                               tr("NO convergió ({pct} % de la carga)",
+                                  pct=f"{100 * res.fraction:.0f}"))
+                + tr(" en {s} s. Perno más deformado {d} mm, giro {r} rad.",
+                     s=f"{res.seconds:.0f}",
+                     d=f"{max(res.bolt_deformations, default=0.0):.3f}",
+                     r=f"{res.rotation:.5f}")
+                + (tr(" Gobierna {check}: {ratio}.", check=check_title(worst),
+                      ratio=f"{worst.ratio:.2f}") if worst else ""))
+        self.log.appendPlainText(summary)
+        self.solve_progress.combo_finished(summary, name)
+
+    def stop_sp(self) -> None:
+        if getattr(self, "sp_worker", None) is not None:
+            self.sp_worker.cancel.set()
+            self.log.appendPlainText(tr("Deteniendo CalculiX…"))
+
+    def _sp_solve_finished(self) -> None:
+        self.sp_worker = None
+        self.solve_progress.finished(self._cancelled_run)
+        self._progress_timer.stop()
+        self.sp_solve_button.setEnabled(True)
+        self.sp_stop_button.setEnabled(False)
+        self._sync_panel()
+        self.progress.hide()
+        self._update_status()
+        if self.sp.fem_sides():
+            self.sp_ribbon.select("Análisis")
+            self.show_sp_fem(self.sp.fem_sides()[0][0])
+            self.show_sp_checks()
 
     # ------------------------------------------------------------------ report
     def _sp_report_ready(self) -> bool:
@@ -201,6 +341,29 @@ class SpliceWindow:
             return False
         return True
 
+    def _sp_fem_figures(self, folder: Path) -> dict:
+        """Figures of the CalculiX models (model, mesh, stresses, strains and
+        displacements) rendered into ``folder``."""
+        from PySide6.QtWidgets import QApplication
+
+        from openfemconex import sp_scene
+
+        sides = [s for _, s in self.sp.fem_sides()]
+        if not sides:
+            return {}
+        if self.viewer.plotter is None:
+            self.log.appendPlainText(tr("Reporte sin gráficos: el visor 3D (OpenGL) no está "
+                                        "disponible."))
+            return {}
+        self.status_label.setText(tr("Generando los gráficos del reporte…"))
+        QApplication.processEvents()
+        errors: list[str] = []
+        figures = sp_scene.render_figures(folder, sides, self.sp.connection(), errors=errors)
+        for error in errors:
+            self.log.appendPlainText(tr("No se pudieron generar los gráficos del reporte: "
+                                        "{error}", error=error))
+        return figures
+
     def generate_sp_report(self) -> Path | None:
         if not self._sp_report_ready():
             return None
@@ -210,7 +373,8 @@ class SpliceWindow:
         help_dir.mkdir(exist_ok=True)
         for png in Path(self.sp.help_dir()).glob("empalme_*.png"):
             shutil.copy2(png, help_dir / png.name)
-        html = self.sp.report_html(figure_base="", help_figures="esquemas", picture=picture)
+        html = self.sp.report_html(figure_base="", help_figures="esquemas", picture=picture,
+                                   fem_figures=self._sp_fem_figures(folder))
         path = folder / "reporte.html"
         path.write_text(html, encoding="utf-8")
         self.status_label.setText(tr("Reporte escrito en {path}", path=path))
@@ -232,7 +396,8 @@ class SpliceWindow:
         if not path:
             return None
         picture = self._sp_picture(folder)
-        out = self.sp.report_docx(Path(path), folder, picture=picture)
+        out = self.sp.report_docx(Path(path), folder, picture=picture,
+                                  fem_figures=self._sp_fem_figures(folder))
         self.log.appendPlainText(tr("Word escrito en {path}", path=out))
         self.status_label.setText(tr("Word escrito en {path}", path=out))
         return out
@@ -248,7 +413,8 @@ class SpliceWindow:
             return None
         picture = self._sp_picture(folder)
         base = QUrl.fromLocalFile(str(folder.resolve())).toString() + "/"
-        html = self.sp.report_html(figure_base=base, picture=picture)
+        html = self.sp.report_html(figure_base=base, picture=picture,
+                                   fem_figures=self._sp_fem_figures(folder))
         html = html.replace("<details>", "<details open>")
         printer = QPrinter(QPrinter.PrinterMode.HighResolution)
         printer.setOutputFormat(QPrinter.OutputFormat.PdfFormat)

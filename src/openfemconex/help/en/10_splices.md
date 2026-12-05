@@ -3,9 +3,10 @@
 A **splice** joins two pieces of one member so that they work as one: two
 pieces of a beam along its span, or the column of one storey on the column
 below. This version has the **bolted splices with splice plates** and the
-**welded** ones (complete or partial joint penetration, fillet-welded plates);
-the end-plate splice, the butt plate between columns, the CalculiX model and the
-seismic requirements of AISC 341 come in the next versions.
+**welded** ones (complete or partial joint penetration, fillet-welded plates),
+with the CalculiX finite element model of the bolted ones; the model of the
+welded ones, the end-plate splice, the butt plate between columns and the seismic
+requirements of AISC 341 come in the next versions.
 
 The analytic checks are those of the OpenConex engine (module
 `openconex.connections.splice`), which OpenFEMConex calls with the project data
@@ -117,6 +118,45 @@ stress T + 6 (Mw/2)/b<sub>p</sub>.
 | CJP welds | Base metal of flanges and web; access holes | Table J2.5, §J1.6 |
 | PJP welds | Weld metal and base metal, minimum throat | Tables J2.3 and J2.5 |
 
+## CalculiX model
+
+For the **bolted** splices, **Analysis › Solve** also solves with CalculiX the
+combinations ticked in **Loads**. The model follows the load path of the analytic
+design, with nothing but the splice in it:
+
+- **The two members**, of hexahedra, from the splice to one and a half depths past
+  the plates. Each member is its own mesh: they touch only through the plates and,
+  in columns with **finished ends**, through the bearing of their ends (contact
+  elements that take compression only, no friction). From a quarter of a depth past
+  the plates the steel stays elastic: the model is about the splice, not about the
+  member away from it.
+- **The splice plates** on the flanges (outer and inner) and on the web. The fillers
+  are not meshed: they reduce the bolt strength as in §J5.2.
+- **The bolts**: each one is a small cube of a "bolt material" between the nodes of
+  the hole in the member and those of the holes in its plates, whose shear follows
+  the load-deformation law of Manual Part 7,
+  R = R<sub>d</sub>(1 − e<sup>−10Δ</sup>)<sup>0.55</sup>, with R<sub>d</sub> the
+  available strength of one bolt (φR<sub>ult</sub> or R<sub>ult</sub>/Ω: shear of its
+  planes with the filler factor, or bearing on the member or on the plates). A stiff
+  spring along the bolt holds the plies together. The bolts bear from the start (no
+  clearance), as in the analytic design.
+- **Supports and loads**: the far end of the lower (or left) member is fixed; that of
+  the upper one is a rigid section that takes the forces applied at the centre of the
+  splice, so V, M and P (and Vw, Mw in columns) are exactly the forces at the splice
+  line.
+
+From the results each combination adds the checks **FEM: most loaded flange bolt**
+and **most loaded web bolt** (its shear against the available strength of one bolt;
+past the rupture deformation, Δ<sub>max</sub> = 0.34 in, the demand grows with
+Δ/Δ<sub>max</sub>), the **plastic strain** of the plates and of the members (5 %
+limit) and, when it did not converge, the **load reached**. The report compares the
+force of the most loaded bolt with that of the group in the analytic design and gives
+the rotation and the shortening of the splice, measured between two sections a
+quarter of a depth past the plates. **Analysis › Results** shows the von Mises
+stress, the plastic strain, the displacement and the mesh of each combination.
+
+![CalculiX model of a bolted splice](img/en/empalme_modelo.png)
+
 ## Bolt layout
 
 Before the combinations, the block **Disposición de pernos** checks the minimum
@@ -134,8 +174,10 @@ In **Loads** write the service load cases at the splice section (strong-axis V
 and M, P positive in compression and, for columns, the weak-axis shear Vw and moment Mw); the
 ASCE 7 combinations in LRFD or ASD are generated from their types and can be
 edited or added. **Analysis › Solve** computes every combination and the bolt
-layout. The report (HTML, PDF or Word) has the data, the 3D view, the force
-sketch, the bolt layout, the loads, the checks with their calculation trace, the
+layout and, for the bolted splices, solves the ticked combinations with CalculiX.
+The report (HTML, PDF or Word) has the data, the 3D view, the force sketch, the
+bolt layout, the loads, the CalculiX model of each solved combination (results,
+figures and checks), the analytic checks with their calculation trace, the
 summary, the recommendations, the installation requirements and the scope.
 
 ## Data

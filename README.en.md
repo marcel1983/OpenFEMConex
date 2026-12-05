@@ -94,8 +94,10 @@ from OpenConex.
   welded flange plates, PJP or CJP column and shop-welded, field-bolted column.
   Weak-axis moment in columns. With the OpenConex engine (AISC 360-22 and Manual
   Parts 7, 8, 11 and 14), bolt layout, 3D view, report and help. Examples
-  `examples/empalmes.ocnx` and `examples/empalmes_soldados.ocnx`. The CalculiX
-  model and AISC 341 follow.
+  `examples/empalmes.ocnx` and `examples/empalmes_soldados.ocnx`. The bolted
+  splices are also solved with CalculiX (members, plates, bolts with the Part 7
+  law and bearing of finished ends). The CalculiX model of the welded ones and
+  AISC 341 follow.
 - **Several connections per project.** **Project › Add connection** opens a
   picker with an isometric view of each type; each connection has its own data,
   loads, checks and report, and the ribbon follows its type.
