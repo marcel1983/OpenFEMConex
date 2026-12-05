@@ -2,16 +2,17 @@
 
 Un **empalme** une dos tramos de un mismo miembro para que trabajen como uno solo:
 dos tramos de viga en la luz, o la columna de un nivel sobre la del nivel
-inferior. Esta versión trae los empalmes **pernados con cubreplacas**; los
-soldados (penetración completa o parcial, cubreplacas con filete), el empalme
-con placa de extremo, la placa de apoyo entre columnas, el modelo CalculiX y los
-requisitos sísmicos de AISC 341 llegan en las versiones siguientes.
+inferior. Esta versión trae los empalmes **pernados con cubreplacas** y los
+**soldados** (penetración completa o parcial, cubreplacas con filete); el
+empalme con placa de extremo, la placa de apoyo entre columnas, el modelo
+CalculiX y los requisitos sísmicos de AISC 341 llegan en las versiones
+siguientes.
 
 Las verificaciones analíticas son las del motor de OpenConex (módulo
 `openconex.connections.splice`), que OpenFEMConex llama con los datos del
 proyecto (módulo `openfemconex.splice_project`). Normas: AISC 360-22 capítulo J
-y §F13.1; Manual AISC 16.ª ed., Partes 7 (grupos de pernos), 11 (empalmes de
-momento) y 14 (empalmes de columna). Los esquemas de este tema son dibujos
+y §F13.1; Manual AISC 16.ª ed., Partes 7 (grupos de pernos), 8 (soldaduras), 11
+(empalmes de momento) y 14 (empalmes de columna). Los esquemas de este tema son dibujos
 propios.
 
 ## Configuraciones
@@ -20,6 +21,10 @@ propios.
 |---|---|---|---|
 | Empalme de viga pernado | Cubreplaca exterior y, opcionalmente, dos interiores (pernos a doble corte) | Dos cubreplacas, una a cada lado del alma | Separación entre los extremos de las vigas |
 | Empalme de columna pernado | Cubreplaca exterior en cada ala | Opcional, para el cortante del eje fuerte | Rellenos si los peraltes difieren; extremos fresados o no |
+| Empalme de viga soldado CJP | Soldadura de penetración completa | Soldadura de penetración completa | Vigas a tope, agujeros de acceso |
+| Empalme de viga con cubreplacas soldadas | Cubreplaca sobre cada ala con filetes a los dos tramos | Dos cubreplacas pernadas | Separación entre los extremos |
+| Empalme de columna soldado PJP o CJP | Soldadura de ranura | Soldadura de ranura o cubreplacas pernadas | Extremos fresados o no |
+| Empalme de columna soldado en taller y pernado | Cubreplaca soldada a la columna inferior y pernada a la superior | Opcional | Rellenos del lado de la columna superior |
 
 Se elige en **Proyecto › Agregar conexión** con los íconos isométricos. Cada
 empalme tiene sus datos, cargas, verificaciones y reporte, como las demás
@@ -65,6 +70,44 @@ el relleno se limita a 3/4 in (§J5.2), salvo que se extienda más allá de la
 cubreplaca y se desarrolle con pernos adicionales (casilla *Rellenos extendidos y
 desarrollados*).
 
+## Empalmes soldados
+
+![Soldaduras de los empalmes](img/es/empalme_soldaduras.png)
+
+Las fuerzas de ala son las mismas que en el empalme pernado. Lo que cambia es
+quién las lleva:
+
+- **Viga CJP.** La soldadura de penetración completa tiene la resistencia del
+  metal base (Tabla J2.5), así que se verifica el ala más delgada a tracción con
+  la mayor fuerza de ala y el alma a corte en la longitud que queda entre los
+  agujeros de acceso. Los agujeros de acceso deben tener al menos el largo y el
+  alto de §J1.6.
+- **Viga con cubreplacas soldadas.** Cada cubreplaca lleva dos filetes
+  longitudinales y, si se quiere, uno transversal en su extremo, a cada lado del
+  empalme. El grupo de filetes usa la Ec. J2-6 (longitudinales y transversales
+  juntos). Además se verifican los tamaños mínimo y máximo y la longitud mínima
+  del filete (§J2.2b) y la rotura por corte del metal base a lo largo del filete.
+  La cubreplaca a tracción usa U de la Tabla D3.1, caso 4 (1.0 con filete
+  transversal). En compresión se toma K = 0.65 sobre la separación más los
+  tramos sin soldar. El alma lleva cubreplacas pernadas, como el empalme pernado.
+- **Columna PJP o CJP.** La columna superior se suelda directamente a la
+  inferior. Con extremos fresados (§J1.4) la compresión pasa por contacto, y las
+  soldaduras de ala toman la tracción más el momento del eje débil como fuerza
+  de pico, T + 3 Mw/b<sub>f</sub>. La PJP en tracción normal a su eje usa
+  φ = 0.80 (Tabla J2.5) y la garganta efectiva no puede ser menor que la de la
+  Tabla J2.3. El alma se suelda o lleva cubreplacas pernadas para el cortante.
+- **Columna soldada en taller y pernada en obra.** Las cubreplacas se sueldan en
+  taller a la columna inferior, que debe ser la de mayor peralte, y se pernan en
+  obra a la superior. Los rellenos van del lado de la columna superior. Del lado
+  pernado se verifica como el empalme pernado y del lado soldado como las
+  cubreplacas soldadas de viga, con la fuerza de ala más Mw/(2 b<sub>p</sub>) y
+  el cortante del eje débil.
+
+En las columnas, el cortante y el momento del eje débil (Vw y Mw) se reparten
+por mitades entre las dos alas. En los pernos se usa el método elástico (Manual
+Parte 7, fuerza del perno más cargado por el número de pernos) y en las
+cubreplacas la tensión de pico T + 6 (Mw/2)/b<sub>p</sub>.
+
 ## Estados límite
 
 | Elemento | Verificación | Referencia |
@@ -76,6 +119,9 @@ desarrollados*).
 | Cubreplacas de alma | Corte, bloque de corte, flexión en la línea de pernos, tracción, que quepan entre los filetes | §J4.2, §J4.3, §J4.5 |
 | Extremos de columna | Aplastamiento de alas y alma | §J7, §J1.4 |
 | Rellenos | Espesor máximo sin desarrollar | §J5.2 |
+| Filetes de cubreplacas | Grupo longitudinal y transversal, tamaños mínimo y máximo, longitud, metal base | §J2.2b, §J2.4, §J4.2 |
+| Soldaduras CJP | Metal base de alas y alma; agujeros de acceso | Tabla J2.5, §J1.6 |
+| Soldaduras PJP | Metal de aporte y metal base, garganta mínima | Tablas J2.3 y J2.5 |
 
 ## Disposición de pernos
 
@@ -91,7 +137,7 @@ proyecto y en el reporte, aunque las resistencias cumplan.
 ## Cargas y reporte
 
 En **Cargas** se escriben los casos de servicio en la sección del empalme (V y M
-del eje fuerte, P positiva en compresión y, en columnas, Vw del eje débil); las
+del eje fuerte, P positiva en compresión y, en columnas, Vw y Mw del eje débil); las
 combinaciones ASCE 7 en LRFD o ASD se generan de sus tipos y se pueden editar o
 agregar propias. **Análisis › Resolver** calcula todas las combinaciones y la
 disposición de pernos. El reporte (HTML, PDF o Word) tiene los datos, la vista
@@ -123,6 +169,20 @@ paso vertical, líneas a cada lado del empalme y su separación, distancias del
 extremo del miembro a la primera línea y de la última línea al extremo de la
 placa. Los pernos se centran en la altura de la placa. En columnas son
 opcionales (casilla *Lleva cubreplacas de alma*).
+
+### Soldaduras
+
+| Dato | Para qué |
+|---|---|
+| Electrodo | Resistencia del metal de aporte, F<sub>EXX</sub> |
+| Tamaño y longitud del filete | Filetes longitudinales de cada borde de la cubreplaca, a un lado del empalme |
+| Filete transversal | Cierra el extremo de la cubreplaca: suma resistencia y hace U = 1.0 |
+| Extremo del miembro al inicio del filete | Tramo sin soldar de la cubreplaca; entra en su longitud de pandeo |
+| Soldadura de ranura | PJP con garganta efectiva o CJP (columnas) |
+| Gargantas efectivas | De alas y alma, según la Tabla J2.1; vacío en el alma si no se suelda |
+| Agujero de acceso | Largo y alto en la viga CJP (§J1.6) |
+
+Solo se habilitan los datos de la configuración elegida.
 
 ### Pernos
 

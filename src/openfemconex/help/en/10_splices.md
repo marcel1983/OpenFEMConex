@@ -2,16 +2,16 @@
 
 A **splice** joins two pieces of one member so that they work as one: two
 pieces of a beam along its span, or the column of one storey on the column
-below. This version has the **bolted splices with splice plates**; the welded
-ones (complete or partial joint penetration, fillet-welded plates), the
-end-plate splice, the butt plate between columns, the CalculiX model and the
+below. This version has the **bolted splices with splice plates** and the
+**welded** ones (complete or partial joint penetration, fillet-welded plates);
+the end-plate splice, the butt plate between columns, the CalculiX model and the
 seismic requirements of AISC 341 come in the next versions.
 
 The analytic checks are those of the OpenConex engine (module
 `openconex.connections.splice`), which OpenFEMConex calls with the project data
 (module `openfemconex.splice_project`). Standards: AISC 360-22 Chapter J and
-§F13.1; AISC Manual 16th ed., Parts 7 (bolt groups), 11 (moment splices) and 14
-(column splices). The sketches of this topic are the program's own drawings.
+§F13.1; AISC Manual 16th ed., Parts 7 (bolt groups), 8 (welds), 11 (moment
+splices) and 14 (column splices). The sketches of this topic are the program's own drawings.
 
 ## Configurations
 
@@ -19,6 +19,10 @@ The analytic checks are those of the OpenConex engine (module
 |---|---|---|---|
 | Bolted beam splice | Outer plate and, optionally, two inner plates (bolts in double shear) | Two plates, one on each side of the web | Gap between the beam ends |
 | Bolted column splice | Outer plate on each flange | Optional, for the strong-axis shear | Fillers if the depths differ; finished ends or not |
+| CJP welded beam splice | Complete-joint-penetration weld | Complete-joint-penetration weld | Beams butted, weld access holes |
+| Beam splice with welded plates | A plate on each flange, fillet-welded to both pieces | Two bolted plates | Gap between the ends |
+| PJP or CJP welded column splice | Groove weld | Groove weld or bolted plates | Finished ends or not |
+| Shop-welded, field-bolted column splice | Plate welded to the lower column and bolted to the upper one | Optional | Fillers on the upper column |
 
 Pick it in **Project › Add connection** from the isometric icons. Each splice
 has its own data, loads, checks and report, like the other connections of the
@@ -63,6 +67,41 @@ them is reduced by 1 − 0.4(t − 0.25) ≥ 0.85 (t in in.) and the filler is l
 to 3/4 in (§J5.2), unless it is extended beyond the plate and developed with
 additional bolts (box *Fillers extended and developed*).
 
+## Welded splices
+
+![Welds of the splices](img/en/empalme_soldaduras.png)
+
+The flange forces are those of the bolted splice. What changes is what carries
+them:
+
+- **CJP beam.** A complete-joint-penetration weld has the strength of the base
+  metal (Table J2.5), so the thinner flange is checked in tension for the larger
+  flange force and the web in shear over the length left between the access
+  holes. The access holes need at least the length and height of §J1.6.
+- **Beam with welded plates.** Each plate has two longitudinal fillet welds and,
+  if wanted, a transverse one at its end, on each side of the splice. The weld
+  group uses Eq. J2-6 (longitudinal and transverse together). The minimum and
+  maximum sizes and the minimum length (§J2.2b) and the shear rupture of the base
+  metal along the weld are checked too. The plate in tension uses U from Table
+  D3.1, case 4 (1.0 with a transverse weld). In compression K = 0.65 over the gap
+  plus the unwelded lengths. The web has bolted plates, as in the bolted splice.
+- **PJP or CJP column.** The upper column is welded straight to the lower one.
+  With finished ends (§J1.4) the compression goes by bearing, and the flange
+  welds take the tension plus the weak-axis moment as a peak force,
+  T + 3 Mw/b<sub>f</sub>. A PJP in tension normal to its axis uses φ = 0.80
+  (Table J2.5) and its effective throat may not be less than that of Table J2.3.
+  The web is welded or has bolted plates for the shear.
+- **Shop-welded, field-bolted column.** The plates are welded in the shop to the
+  lower column, which must be the deeper one, and bolted in the field to the
+  upper one. The fillers go on the upper column. The bolted side is checked as
+  the bolted splice and the welded side as the welded beam plates, with the
+  flange force plus Mw/(2 b<sub>p</sub>) and the weak-axis shear.
+
+In columns, the weak-axis shear and moment (Vw and Mw) are shared half and half
+by the two flanges. The bolts use the elastic method (Manual Part 7, the force
+of the most loaded bolt times the number of bolts) and the plates the peak
+stress T + 6 (Mw/2)/b<sub>p</sub>.
+
 ## Limit states
 
 | Element | Check | Reference |
@@ -74,6 +113,9 @@ additional bolts (box *Fillers extended and developed*).
 | Web plates | Shear, block shear, flexure at the bolt line, tension, fit between the fillets | §J4.2, §J4.3, §J4.5 |
 | Column ends | Bearing of flanges and web | §J7, §J1.4 |
 | Fillers | Largest thickness when not developed | §J5.2 |
+| Plate fillet welds | Longitudinal and transverse group, minimum and maximum sizes, length, base metal | §J2.2b, §J2.4, §J4.2 |
+| CJP welds | Base metal of flanges and web; access holes | Table J2.5, §J1.6 |
+| PJP welds | Weld metal and base metal, minimum throat | Tables J2.3 and J2.5 |
 
 ## Bolt layout
 
@@ -89,7 +131,7 @@ strengths pass.
 ## Loads and report
 
 In **Loads** write the service load cases at the splice section (strong-axis V
-and M, P positive in compression and, for columns, the weak-axis shear Vw); the
+and M, P positive in compression and, for columns, the weak-axis shear Vw and moment Mw); the
 ASCE 7 combinations in LRFD or ASD are generated from their types and can be
 edited or added. **Analysis › Solve** computes every combination and the bolt
 layout. The report (HTML, PDF or Word) has the data, the 3D view, the force
@@ -119,6 +161,20 @@ and vertical pitch, lines on each side of the splice and their spacing,
 distances from the member end to the first line and from the last line to the
 plate end. The bolts are centred on the plate height. For columns they are
 optional (box *Has web plates*).
+
+### Welds
+
+| Data | What for |
+|---|---|
+| Electrode | Weld metal strength, F<sub>EXX</sub> |
+| Fillet size and length | Longitudinal welds along each edge of the plate, on one side of the splice |
+| Transverse fillet | Closes the end of the plate: adds strength and makes U = 1.0 |
+| Member end to the start of the weld | Unwelded length of the plate; it enters its buckling length |
+| Groove weld | PJP with an effective throat or CJP (columns) |
+| Effective throats | Of the flanges and the web, from Table J2.1; blank for the web if not welded |
+| Access hole | Length and height in the CJP beam (§J1.6) |
+
+Only the data of the chosen configuration are enabled.
 
 ### Bolts
 

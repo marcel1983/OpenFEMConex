@@ -40,11 +40,13 @@ def walk(item, texts):
     return texts
 
 
-def test_picker_offers_both_splices(qtbot):
+def test_picker_offers_every_splice(qtbot):
+    from openfemconex.gui.state import SPLICE_KINDS
+
     picker = ConnectionPicker()
     qtbot.addWidget(picker)
-    assert picker.buttons["splice_beam"].isEnabled()
-    assert picker.buttons["splice_column"].isEnabled()
+    for kind in SPLICE_KINDS:
+        assert picker.buttons[kind].isEnabled(), kind
 
 
 def test_new_splices_and_shared_stages(window):
@@ -95,7 +97,7 @@ def test_editing_pages_and_toggles(window):
 def test_beam_splice_has_fixed_web_plates(window):
     add_splice(window, "splice_beam")
     assert not window.sp.forms["Cubreplacas de alma"].toggle.isEnabled()
-    assert window.sp.combinations.source.hidden() == {"Vw"}
+    assert window.sp.combinations.source.hidden() == {"Vw", "Mw"}
     assert not window.sp.forms["Miembros"].widgets[("upper",)].isEnabled()
 
 
@@ -158,7 +160,49 @@ def test_help_figures_exist():
     for lang in ("es", "en"):
         text = next(t for name, t in _files(lang) if name.startswith("10"))
         figures = re.findall(r"\]\((img/[^)]+)\)", text)
-        assert len(figures) == 3
+        assert len(figures) == 4
         root = Path(__file__).parents[1] / "src" / "openfemconex" / "help"
         for f in figures:
             assert (root / f).exists(), f
+
+
+def test_welded_beam_pages(window):
+    add_splice(window, "splice_beam_welded")
+    data = window.state.connections()[0]
+    assert (data["configuration"], data["name"]) == ("welded_plates", "EV-1")
+    flange = window.sp.forms["Cubreplacas de ala"].widgets
+    assert flange[("flange", "width")].isEnabled()
+    assert not flange[("flange", "rows")].isEnabled()
+    assert not window.sp.forms["Pernos de ala"].widgets[("flange", "bolt_diameter")].isEnabled()
+    welds = window.sp.forms["Soldaduras"].widgets
+    assert welds[("weld", "size")].isEnabled() and not welds[("weld", "joint")].isEnabled()
+    assert window.sp.forms["Pernos de alma"].widgets[("web", "bolt_diameter")].isEnabled()
+    window.solve_sp()
+    assert window.sp.results and "Cumple" in window.status_label.text()
+    texts = walk(window.tree.topLevelItem(0), [])
+    assert any("Empalme de viga con cubreplacas soldadas" in t for t in texts)
+
+
+def test_cjp_beam_and_groove_column_pages(window):
+    add_splice(window, "splice_beam_cjp")
+    welds = window.sp.forms["Soldaduras"].widgets
+    assert welds[("weld", "access_length")].isEnabled()
+    assert not welds[("weld", "size")].isEnabled()
+    assert not window.sp.forms["Cubreplacas de alma"].widgets[("web", "height")].isEnabled()
+    assert not window.sp.forms["Miembros"].widgets[("gap",)].isEnabled()
+    add_splice(window, "splice_column_groove")
+    welds = window.sp.forms["Soldaduras"].widgets
+    assert welds[("weld", "flange_throat")].isEnabled()
+    window.sp.update(("weld", "joint"), "cjp")
+    assert not welds[("weld", "flange_throat")].isEnabled()
+    assert window.sp.combinations.source.hidden() == set()
+    window.solve_sp()
+    assert window.sp.results[0].combo.name != "Disposición de pernos"  # no bolts
+
+
+def test_welded_example_opens_and_reports(window, tmp_path):
+    window.state.open(EXAMPLE.with_name("empalmes_soldados.ocnx"))
+    window.set_mode("splice", 3)
+    window.state.path = tmp_path / "p.ocnx"
+    html = window.generate_sp_report().read_text(encoding="utf-8")
+    assert "esquemas/empalme_soldaduras.png" in html and "Mw" in html

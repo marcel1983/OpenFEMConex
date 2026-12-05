@@ -283,7 +283,8 @@ class SpliceWindow:
             names = [c.name for c in spp.combinations(conn, self.state.units)]
         except Exception:  # the cases are being edited
             names = []
-        names.insert(0, DETAIL_COMBO)
+        if "flange_bolts" in spp.uses(conn) or spp.has_web(conn):
+            names.insert(0, DETAIL_COMBO)  # only splices with bolts
         for name in names:
             res = next((r for r in results if r.combo.name == name), None)
             if res is None or res.worst is None:

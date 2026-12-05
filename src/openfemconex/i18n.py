@@ -1120,6 +1120,51 @@ EN: dict[str, str] = {
     # splices
     "Empalme de viga pernado": "Bolted beam splice",
     "Empalme de columna pernado": "Bolted column splice",
+    "Empalme de viga soldado CJP": "CJP welded beam splice",
+    "Empalme de viga con cubreplacas soldadas": "Beam splice with welded flange plates",
+    "Empalme de columna soldado PJP o CJP": "PJP or CJP welded column splice",
+    "Empalme de columna soldado en taller y pernado": "Shop-welded, field-bolted column splice",
+    "Dos tramos de viga a tope, alas y alma con soldadura de penetración completa y "
+    "agujeros de acceso. Cálculo analítico AISC 360-22 (§J1.6, Tabla J2.5).":
+        "Two pieces of a beam butted, flanges and web with complete-joint-penetration welds "
+        "and weld access holes. Analytic checks to AISC 360-22 (§J1.6, Table J2.5).",
+    "Cubreplacas de ala soldadas con filete a los dos tramos y cubreplacas de alma "
+    "pernadas. Cálculo analítico AISC 360-22 (§J2, Tabla D3.1) y Manual 16.ª ed., Partes 7 "
+    "y 8.":
+        "Flange plates fillet-welded to both pieces and bolted web plates. Analytic checks "
+        "to AISC 360-22 (§J2, Table D3.1) and the 16th ed. Manual, Parts 7 and 8.",
+    "Columna superior soldada directamente a la inferior con soldaduras de ranura de "
+    "penetración parcial o completa, extremos fresados. Cálculo analítico AISC 360-22 "
+    "(§J1.4, Tablas J2.3 y J2.5).":
+        "Upper column welded straight to the lower one with partial or complete joint "
+        "penetration groove welds, finished ends. Analytic checks to AISC 360-22 (§J1.4, "
+        "Tables J2.3 and J2.5).",
+    "Cubreplacas de ala soldadas en taller a la columna inferior y pernadas en obra a la "
+    "superior, con rellenos. Cálculo analítico AISC 360-22 y Manual 16.ª ed., Parte 14.":
+        "Flange plates shop-welded to the lower column and field-bolted to the upper one, "
+        "with fillers. Analytic checks to AISC 360-22 and the 16th ed. Manual, Part 14.",
+    "Longitud de cada filete longitudinal": "Length of each longitudinal fillet",
+    "Por borde de la cubreplaca, a un lado del empalme":
+        "Along each plate edge, on one side of the splice",
+    "Cubreplacas soldadas: filete a lo largo de los bordes de la cubreplaca":
+        "Welded plates: fillet along the plate edges",
+    "Filete transversal en el extremo de la cubreplaca": "Transverse fillet at the plate end",
+    "Extremo del miembro al inicio del filete": "Member end to the start of the fillet",
+    "Vacío = 0: el filete empieza en el extremo del miembro":
+        "Blank = 0: the fillet starts at the member end",
+    "Soldadura de ranura": "Groove weld",
+    "Penetración parcial (PJP)": "Partial joint penetration (PJP)",
+    "Garganta efectiva de las alas (PJP)": "Effective throat of the flanges (PJP)",
+    "Garganta efectiva del alma (PJP)": "Effective throat of the web (PJP)",
+    "Según la Tabla J2.1 para el proceso y el bisel":
+        "From Table J2.1 for the process and the groove",
+    "Vacío o 0: el alma no se suelda": "Blank or 0: the web is not welded",
+    "Largo del agujero de acceso": "Access hole length",
+    "Alto del agujero de acceso": "Access hole height",
+    "Solo se habilitan los datos de la configuración elegida: filetes de las cubreplacas "
+    "soldadas, soldaduras de ranura de las columnas o agujeros de acceso de la viga CJP.":
+        "Only the data of the chosen configuration are enabled: fillets of the welded "
+        "plates, groove welds of the columns or access holes of the CJP beam.",
     "Dos tramos de viga unidos con cubreplacas de ala (exteriores y, si se quiere, "
     "interiores) y de alma, todas pernadas. Cálculo analítico AISC 360-22 y Manual 16.ª "
     "ed., Partes 7 y 11.":

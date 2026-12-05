@@ -30,7 +30,7 @@ from openfemconex.gui.through_bolt_panel import (
 
 __all__ = ["PAGES", "SPField", "SpliceEditor"]
 
-THICKNESS = {"thickness", "inner_thickness"}
+THICKNESS = {"thickness", "inner_thickness", "size", "flange_throat", "web_throat"}
 
 
 @dataclass(frozen=True)
@@ -44,13 +44,17 @@ class SPField(TBField):
 
 FL = ("flange",)
 WB = ("web",)
+WD = ("weld",)
 F = SPField
 H_UI, H_CONF, H_PATH = "Cargas y reporte", "Configuraciones", "Cómo viaja la fuerza"
 H_MEMBERS, H_FLANGE, H_WEB, H_BOLTS = "Miembros", "Cubreplacas de ala", \
     "Cubreplacas de alma", "Pernos"
 H_BEARING, H_FILLERS, H_LAYOUT = "Extremos fresados", "Rellenos", "Disposición de pernos"
+H_WELDED, H_WELDS = "Empalmes soldados", "Soldaduras"
 """Sections of help topic 10 (Spanish headings) that F1 opens for the fields."""
 THREADS = (("N", "Incluida en el plano de corte (N)"), ("X", "Excluida (X)"))
+ELECTRODES = (("E70XX", "E70XX"), ("E80XX", "E80XX"))
+JOINTS = (("pjp", "Penetración parcial (PJP)"), ("cjp", "Penetración completa (CJP)"))
 PAGES: dict[str, list[TBField]] = {
     "Identificación": [
         F(("name",), "Nombre de la conexión", "name", tip="Por ejemplo: EV-1, eje C",
@@ -107,6 +111,24 @@ PAGES: dict[str, list[TBField]] = {
         F(WB + ("bolt_grade",), "Grado", "bolt", help=H_BOLTS),
         F(WB + ("bolt_threads",), "Rosca", "choice", THREADS, help=H_BOLTS),
     ],
+    "Soldaduras": [
+        F(WD + ("electrode",), "Electrodo", "choice", ELECTRODES, help=H_WELDS),
+        F(WD + ("size",), "Tamaño del filete", help=H_WELDS,
+          tip="Cubreplacas soldadas: filete a lo largo de los bordes de la cubreplaca"),
+        F(WD + ("length",), "Longitud de cada filete longitudinal", help=H_WELDS,
+          tip="Por borde de la cubreplaca, a un lado del empalme"),
+        F(WD + ("transverse",), "Filete transversal en el extremo de la cubreplaca", "bool",
+          help=H_WELDS),
+        F(WD + ("setback",), "Extremo del miembro al inicio del filete", help=H_WELDS,
+          tip="Vacío = 0: el filete empieza en el extremo del miembro"),
+        F(WD + ("joint",), "Soldadura de ranura", "choice", JOINTS, help=H_WELDS),
+        F(WD + ("flange_throat",), "Garganta efectiva de las alas (PJP)", help=H_WELDS,
+          tip="Según la Tabla J2.1 para el proceso y el bisel"),
+        F(WD + ("web_throat",), "Garganta efectiva del alma (PJP)", help=H_WELDS,
+          tip="Vacío o 0: el alma no se suelda"),
+        F(WD + ("access_length",), "Largo del agujero de acceso", help=H_WELDS),
+        F(WD + ("access_height",), "Alto del agujero de acceso", help=H_WELDS),
+    ],
 }
 NOTES = {
     "Miembros": "El empalme de viga une dos tramos del mismo perfil; el de columna, dos "
@@ -117,6 +139,9 @@ NOTES = {
                           "ayuda (F1).",
     "Cubreplacas de alma": "Una placa a cada lado del alma, pernos a doble corte. En vigas "
                            "son obligatorias; en columnas toman el cortante del eje fuerte.",
+    "Soldaduras": "Solo se habilitan los datos de la configuración elegida: filetes de las "
+                  "cubreplacas soldadas, soldaduras de ranura de las columnas o agujeros de "
+                  "acceso de la viga CJP.",
 }
 WEB_DEFAULT = copy.deepcopy(spp.COLUMN_TEMPLATE["web"])
 
@@ -127,7 +152,8 @@ class SPForm(TBForm):
     HELP_TOPIC = "10"
     SECTIONS = {"Identificación": H_UI, "Miembros": H_MEMBERS,
                 "Cubreplacas de ala": H_FLANGE, "Pernos de ala": H_BOLTS,
-                "Cubreplacas de alma": H_WEB, "Pernos de alma": H_BOLTS}
+                "Cubreplacas de alma": H_WEB, "Pernos de alma": H_BOLTS,
+                "Soldaduras": H_WELDS}
 
     def _make(self, f: TBField) -> QWidget:
         if f.kind == "int":
@@ -152,29 +178,46 @@ class SPForm(TBForm):
     def _enable(self, data: dict[str, Any]) -> None:
         beam = (data.get("member") or "beam") == "beam"
         web = spp.has_web(data)
+        groups = spp.uses(data)
+        plates, bolts = "flange_plates" in groups, "flange_bolts" in groups
+        fillet, groove = "fillet" in groups, "groove" in groups
+        pjp = groove and (_get(data, WD + ("joint",)) or "pjp") == "pjp"
         inner = bool(str(_get(data, FL + ("inner_width",)) or "").strip())
+        cjp_beam = "access" in groups
         rules = {
             ("beam",): beam, ("beam_grade",): beam, ("upper",): not beam,
             ("lower",): not beam, ("column_grade",): not beam,
-            ("finished_ends",): not beam, ("filler_developed",): not beam,
-            FL + ("inner_width",): beam, FL + ("inner_thickness",): beam and inner,
+            ("gap",): not cjp_beam,
+            ("finished_ends",): not beam, ("filler_developed",): not beam and bolts,
+            ("plate_grade",): plates or web,
+            **{f.path: plates for f in PAGES["Cubreplacas de ala"]
+               if f.path != ("plate_grade",)},
+            **{f.path: bolts for f in PAGES["Cubreplacas de ala"][5:]},
+            **{f.path: bolts for f in PAGES["Pernos de ala"]},
+            FL + ("inner_width",): "inner" in groups,
+            FL + ("inner_thickness",): "inner" in groups and inner,
             **{f.path: web for f in PAGES["Cubreplacas de alma"] + PAGES["Pernos de alma"]},
             WB + ("column_spacing",): web and int(_get(data, WB + ("columns",)) or 1) > 1,
+            WD + ("electrode",): fillet or groove,
+            **{WD + (k,): fillet for k in ("size", "length", "transverse", "setback")},
+            WD + ("joint",): groove,
+            WD + ("flange_throat",): pjp, WD + ("web_throat",): pjp,
+            WD + ("access_length",): cjp_beam, WD + ("access_height",): cjp_beam,
         }
         for path, on in rules.items():
             if path in self.widgets:
                 self.widgets[path].setEnabled(on)
         if self.toggle is not None:
-            self.toggle.setEnabled(not beam)  # a beam splice always has web plates
+            self.toggle.setEnabled(not beam)  # beams: always (or never, CJP) web plates
 
 
 class SpliceLoads(ThroughBoltLoads):
     """Cases and combinations of the splice being edited (LRFD or ASD)."""
 
     columns = (CaseColumn("V", "V"), CaseColumn("M", "M", Kind.MOMENT), CaseColumn("P", "P"),
-               CaseColumn("Vw", "Vw"))
+               CaseColumn("Vw", "Vw"), CaseColumn("Mw", "Mw", Kind.MOMENT))
     methods = spp.METHODS
-    result_heads = ("V", "M", "P", "Vw")
+    result_heads = ("V", "M", "P", "Vw", "Mw")
 
     def combinations(self):
         from openfemconex.load_cases import load_combinations
@@ -190,7 +233,7 @@ class SpliceLoads(ThroughBoltLoads):
         return out
 
     def hidden(self) -> set[str]:
-        return {"Vw"} if (self.editor.data.get("member") or "beam") == "beam" else set()
+        return {"Vw", "Mw"} if (self.editor.data.get("member") or "beam") == "beam" else set()
 
 
 class SPLoadsPanel(TBLoadsPanel):
@@ -201,7 +244,8 @@ class SPLoadsPanel(TBLoadsPanel):
             "Casos de carga de servicio en la sección del empalme: las combinaciones ASCE 7 "
             "(LRFD o ASD) se generan de sus tipos y se pueden editar o agregar propias. V y M "
             "son el cortante y el momento del eje fuerte, P la axial positiva en compresión; "
-            "en columnas, Vw es el cortante del eje débil. Un número sin unidad se toma en "
+            "en columnas, Vw y Mw son el cortante y el momento del eje débil. Un número sin "
+            "unidad se toma en "
             "las unidades del proyecto."))
         self.result_heads_hidden()
 
@@ -210,7 +254,7 @@ class SPLoadsPanel(TBLoadsPanel):
         heads = [self.combos.horizontalHeaderItem(i).text()
                  for i in range(self.combos.columnCount())]
         for i, head in enumerate(heads):
-            if head == "Vw":
+            if head in ("Vw", "Mw"):
                 self.combos.setColumnHidden(i, beam)
 
 
@@ -240,7 +284,8 @@ class SpliceEditor(ThroughBoltEditor):
         res = spp.run(self.data, self.state.units)
         self.detailing = res.detailing
         out = list(res.combos)
-        out.insert(0, spp.ComboResult(spp.Combination(DETAIL_COMBO), res.detailing))
+        if res.detailing:  # welded splices without bolts have no layout block
+            out.insert(0, spp.ComboResult(spp.Combination(DETAIL_COMBO), res.detailing))
         return out
 
     def splice_results(self) -> spp.SpliceResults:

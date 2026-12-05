@@ -125,6 +125,63 @@ DIMENSIONS = Template(f"""
  <text x="25" y="62" class="m">$member</text>
 </svg>""")
 
+# welded splices: CJP beam (elevation), welded flange plate (plan), PJP column
+WELDS = Template(f"""
+<svg width="760" height="330" viewBox="0 0 720 310">{DEFS}
+ <g transform="translate(10,20)">
+  <rect class="flg" x="0" y="20" width="200" height="12"/>
+  <rect class="flg" x="0" y="168" width="200" height="12"/>
+  <path class="web" d="M0 32 H90 V44 A10 10 0 0 0 100 54 V146 A10 10 0 0 0 90 156 V168 H0 Z"/>
+  <path class="web" d="M200 32 H110 V44 A10 10 0 0 1 100 54 V146 A10 10 0 0 1 110 156 V168 H200 Z"/>
+  <rect class="weld" x="96" y="20" width="8" height="12"/>
+  <rect class="weld" x="96" y="168" width="8" height="12"/>
+  <rect class="weld" x="97" y="54" width="6" height="92"/>
+  <line x1="130" y1="10" x2="101" y2="24" class="dim"/>
+  <text x="120" y="8" class="m">CJP</text>
+  <line x1="45" y1="12" x2="92" y2="46" class="dim"/>
+  <text x="0" y="8" class="m">$access</text>
+  <text x="0" y="230" class="b">$cjp</text>
+  <text x="0" y="250" class="m">$cjp_note</text>
+ </g>
+ <g transform="translate(250,20)">
+  <rect class="flg" x="0" y="40" width="98" height="120" opacity=".55"/>
+  <rect class="flg" x="104" y="40" width="98" height="120" opacity=".55"/>
+  <rect class="plate" x="30" y="60" width="142" height="80"/>
+  <rect class="weld" x="40" y="54" width="50" height="6"/>
+  <rect class="weld" x="40" y="140" width="50" height="6"/>
+  <rect class="weld" x="112" y="54" width="50" height="6"/>
+  <rect class="weld" x="112" y="140" width="50" height="6"/>
+  <rect class="weld" x="24" y="60" width="6" height="80"/>
+  <rect class="weld" x="172" y="60" width="6" height="80"/>
+  <path class="dim" d="M40 175 H90 M40 169 V181 M90 169 V181"/>
+  <text x="44" y="195" class="lbl">l</text>
+  <path class="dim" d="M30 25 H40 M30 19 V31 M40 19 V31"/>
+  <text x="14" y="15" class="m">$setback</text>
+  <line x1="98" y1="30" x2="98" y2="170" class="dash"/>
+  <line x1="104" y1="30" x2="104" y2="170" class="dash"/>
+  <line x1="150" y1="186" x2="175" y2="142" class="dim"/>
+  <text x="120" y="200" class="m">$transverse</text>
+  <text x="0" y="230" class="b">$plates</text>
+  <text x="0" y="250" class="m">$plates_note</text>
+ </g>
+ <g transform="translate(520,20)">
+  <rect class="flg" x="20" y="0" width="16" height="100"/>
+  <rect class="flg" x="164" y="0" width="16" height="100"/>
+  <rect class="web" x="36" y="0" width="128" height="100"/>
+  <rect class="flg" x="16" y="104" width="20" height="100"/>
+  <rect class="flg" x="164" y="104" width="20" height="100"/>
+  <rect class="web" x="36" y="104" width="128" height="100"/>
+  <path class="weld" d="M20 100 L36 100 L36 92 Z M180 100 L164 100 L164 92 Z"/>
+  <line x1="16" y1="102" x2="184" y2="102" class="gap"/>
+  <path class="dim" d="M8 92 V100 M2 92 H14 M2 100 H14"/>
+  <text x="-8" y="88" class="lbl">E</text>
+  <text x="44" y="60" class="m">$upper</text>
+  <text x="44" y="160" class="m">$lower</text>
+  <text x="0" y="230" class="b">$pjp</text>
+  <text x="0" y="250" class="m">$pjp_note</text>
+ </g>
+</svg>""")
+
 TEXTS = {
     "es": {
         "viga_fuerzas": dict(tension="T = M/d − P·Af/A", compression="C = M/d + P·Af/A",
@@ -136,6 +193,12 @@ TEXTS = {
         "cotas": dict(lev_member="lev,m", lev_plate="lev,p", spacing="s", gage="g",
                       width="ancho", gap="separación (eje del empalme)",
                       member="ala del miembro"),
+        "soldaduras": dict(access="agujero de acceso", cjp="Viga CJP",
+                           cjp_note="metal base de alas y alma", setback="libre",
+                           transverse="transversal", plates="Cubreplaca soldada",
+                           plates_note="filetes longitudinales l a cada lado",
+                           upper="superior", lower="inferior", pjp="Columna PJP",
+                           pjp_note="garganta E, extremos fresados"),
     },
     "en": {
         "viga_fuerzas": dict(tension="T = M/d − P·Af/A", compression="C = M/d + P·Af/A",
@@ -146,10 +209,17 @@ TEXTS = {
                                 upper="upper: shallower", lower="lower"),
         "cotas": dict(lev_member="lev,m", lev_plate="lev,p", spacing="s", gage="g",
                       width="width", gap="gap (splice centreline)", member="member flange"),
+        "soldaduras": dict(access="access hole", cjp="CJP beam",
+                           cjp_note="base metal of flanges and web", setback="free",
+                           transverse="transverse", plates="Welded plate",
+                           plates_note="longitudinal welds l on each side",
+                           upper="upper", lower="lower", pjp="PJP column",
+                           pjp_note="throat E, finished ends"),
     },
 }
 
-FIGURES = {"viga_fuerzas": BEAM, "columna_fuerzas": COLUMN, "cotas": DIMENSIONS}
+FIGURES = {"viga_fuerzas": BEAM, "columna_fuerzas": COLUMN, "cotas": DIMENSIONS,
+           "soldaduras": WELDS}
 
 
 def main() -> None:

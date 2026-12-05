@@ -142,11 +142,12 @@ def moment_end_plate(p):
             rod(p, (175, y, z), (1, 0, 0), 90, 11)
 
 
-def _splice(p, member):
+def _splice(p, member, configuration="bolted"):
     from openfemconex import sp_scene
     from openfemconex.splice_project import build, new_connection
 
-    for part in sp_scene.parts(build(new_connection(member=member), display_units("US"))):
+    data = new_connection(member=member, configuration=configuration)
+    for part in sp_scene.parts(build(data, display_units("US"))):
         p.add_mesh(part.mesh, color=part.color)
 
 
@@ -156,6 +157,22 @@ def splice_beam(p):
 
 def splice_column(p):
     _splice(p, "column")
+
+
+def splice_beam_cjp(p):
+    _splice(p, "beam", "cjp")
+
+
+def splice_beam_welded(p):
+    _splice(p, "beam", "welded_plates")
+
+
+def splice_column_groove(p):
+    _splice(p, "column", "groove")
+
+
+def splice_column_shop(p):
+    _splice(p, "column", "shop_welded")
 
 
 TYPES = {
@@ -170,10 +187,15 @@ TYPES = {
     "moment_end_plate": moment_end_plate,
     "splice_beam": splice_beam,
     "splice_column": splice_column,
+    "splice_beam_cjp": splice_beam_cjp,
+    "splice_beam_welded": splice_beam_welded,
+    "splice_column_groove": splice_column_groove,
+    "splice_column_shop": splice_column_shop,
 }
 
 
-ZOOM = {"through_bolt": 1.0, "splice_beam": 1.3, "splice_column": 1.2,
+ZOOM = {"through_bolt": 1.0, "splice_beam": 1.3, "splice_column": 1.2, "splice_beam_cjp": 1.3,
+        "splice_beam_welded": 1.3, "splice_column_groove": 1.2, "splice_column_shop": 1.2,
         "shear_bent_plate": 0.9}
 BELOW = ("shear_seat", "shear_stiffened_seat")
 
