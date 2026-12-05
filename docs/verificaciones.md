@@ -279,7 +279,7 @@ placa simple).
 | `shear_tab.fem_bolt` | Perno del alma más deformado ≤ Δ_max = 0.34 in |
 | `shear_tab.fem_bolt_support` | Perno al apoyo más deformado ≤ Δ_max |
 | `shear_tab.fem_bolt_tension` | Informativa (no aplica): tracción y corte del perno al apoyo más traccionado; el apoyo rígido exagera el efecto palanca y el Manual diseña estos pernos solo a corte |
-| `shear_tab.fem_plate_strain`, `shear_tab.fem_beam_strain` | PEEQ ≤ límite de Análisis |
+| `shear_tab.fem_plate_strain`, `shear_tab.fem_beam_strain`, `shear_tab.fem_support_strain` (apoyo real) | PEEQ ≤ límite de Análisis |
 
 II.A-1A con malla rápida: LRFD (226 kips) en unos 5 min; pernos al apoyo a 0.37 de
 Δ_max y del alma a 0.32; tracción informativa del perno superior ≈ 20 kips.
@@ -320,7 +320,7 @@ del vano no es de la conexión). El apoyo es rígido.
 |---|---|
 | `shear_tab.fem_bolt` | Deformación del perno más exigido ≤ Δ_max = 0.34 in (Manual Parte 7) |
 | `shear_tab.fem_bolt_tension` | Perno más traccionado con su corte: f_t ≤ φF'_nt, F'_nt = 1.3F_nt − F_nt f_v/(φF_nv) ≤ F_nt (§J3.8) |
-| `shear_tab.fem_plate_strain`, `shear_tab.fem_beam_strain` | PEEQ ≤ límite de Análisis (5 %) |
+| `shear_tab.fem_plate_strain`, `shear_tab.fem_beam_strain`, `shear_tab.fem_support_strain` (apoyo real) | PEEQ ≤ límite de Análisis (5 %) |
 
 La curva momento-giro agrega el evento de rotura por tracción de un perno (T =
 F_nt A_b). II.A-11A con malla rápida: LRFD-2 (60 kips) en unos 90 s, giro 0.028 rad,
@@ -385,7 +385,7 @@ los agujeros con el perno centrado.
 |---|---|
 | `shear_tab.fem_bolt` | Deformación del perno más exigido, más allá de la holgura, ≤ Δ_max = 0.34 in (equivale al criterio del centro instantáneo con R_d) |
 | `shear_tab.fem_weld` | Filetes con la mayor fuerza por unidad de largo de las reacciones de la línea de soldadura, en tramos de L/10 (§J2.4) |
-| `shear_tab.fem_plate_strain`, `shear_tab.fem_beam_strain` | Deformación plástica equivalente ≤ límite de Análisis (5 %) |
+| `shear_tab.fem_plate_strain`, `shear_tab.fem_beam_strain`, `shear_tab.fem_support_strain` (apoyo real) | Deformación plástica equivalente ≤ límite de Análisis (5 %) |
 | `shear_tab.fem_converged` | Aparece solo si CalculiX no llegó a la carga completa |
 
 El reporte da además el momento en la soldadura, la excentricidad e = M/V contra

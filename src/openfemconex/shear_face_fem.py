@@ -36,6 +36,7 @@ from openconex.units import Kind
 
 from openfemconex.checks import CURRENT, Edition, _calc, rod_combined
 from openfemconex.model import E_STEEL, Steel
+from openfemconex.shear_support_fem import build_support, uses_real_support
 from openfemconex.shear_tab_fem import (
     _CUBE,
     BLOCK,
@@ -52,6 +53,7 @@ from openfemconex.shear_tab_fem import (
     _beam_grid,
     _beam_sets,
     _beam_step,
+    _flange_sets,
     _Grid,
     _lines,
     _strain,
@@ -59,6 +61,7 @@ from openfemconex.shear_tab_fem import (
     bolt_material,
     bolt_stiffness,
     design_strength,
+    flange_support,
 )
 from openfemconex.shear_tab_project import ShearTab
 
@@ -91,8 +94,6 @@ class FaceModel(FemModel):
     """Plate nodes on the support face (x = 0), each with its contact gap."""
     face_areas: np.ndarray | None = None
     """Tributary area of each node of ``face_nodes`` [mm²]."""
-    mesh_nodes: int = 0
-    """Nodes of the mesh; the extra nodes (grounds, bolts) come after them."""
     bolt_yz: list[tuple[float, float]] | None = None
     """Bolt centres on the support face (y, z)."""
     bolt_d: float = 0.0
@@ -106,6 +107,9 @@ class FaceModel(FemModel):
     """Double angle: nodes of the holes of both angles around each web bolt."""
     web_r_ult: float = 0.0
     """Double angle: nominal strength of one web bolt (double shear) [N]."""
+    support_holes: list | None = None
+    """Real support: nodes of the support around each bolt to the support (a rigid
+    patch the bolt pulls on and the cube of the bolt shears against)."""
 
     def bolt_ids(self, k: int) -> list[int]:
         """Extra nodes of bolt ``k`` to the support (see BOLT_NODES)."""
@@ -117,6 +121,12 @@ class FaceModel(FemModel):
         first = (self.mesh_nodes + len(self.face_nodes) + BOLT_NODES * len(self.bolt_yz)
                  + WEB_NODES * k + 1)
         return list(range(first, first + WEB_NODES))
+
+    def support_rot(self, k: int) -> int:
+        """Real support: rotation node of the support patch of bolt ``k`` (after the
+        web bolts)."""
+        return (self.mesh_nodes + len(self.face_nodes) + BOLT_NODES * len(self.bolt_yz)
+                + WEB_NODES * len(self.bolt_xz) + k + 1)
 
     @property
     def tension_stiffness(self) -> float:
@@ -169,6 +179,7 @@ def build_model(st: ShearTab, size: float | None = None, fast: bool = False) -> 
               if abs(k[0] - tp) < EPS and abs(k[1]) <= tw / 2 + EPS}
     beam, xb, _ = _beam_grid(st, nodes, h, tp, tp, [], zh, x_mid, shared)
     del probe
+    sup = build_support(st, nodes, ys, zs, h) if uses_real_support(st) else None
     coords = np.array(nodes, dtype=float)
     plate_ids = np.array(sorted(plate.ids.values()))
     face = plate_ids[np.abs(coords[plate_ids - 1, 0]) < EPS]
@@ -183,23 +194,50 @@ def build_model(st: ShearTab, size: float | None = None, fast: bool = False) -> 
     # ---------------------------------------------------------------- extra nodes
     # the contact grounds, on the face nodes, then the bolts
     extra = [coords[face - 1], *_support_bolt_nodes(pts, tp)]
-    coords = np.vstack([coords, *extra])
-    n_face = len(face)
-    grounds = np.arange(mesh_n + 1, mesh_n + n_face + 1)
-    fixed = [grounds]
-    for k in range(len(pts)):
-        first = mesh_n + n_face + BOLT_NODES * k + 1
-        fixed.append(np.array([first + 2, *range(first + 5, first + 9)]))
+    coords = np.vstack([coords, *extra, *_support_rot_nodes(sup, pts, tp)])
     plate_steel = Steel(p.plate_Fy, p.plate_Fu)
     beam_steel = Steel(b.material.Fy, b.material.Fu)
-    return FaceModel(
+    return _with_support(FaceModel(
         coords, np.array(plate.cells, dtype=int), np.array(beam.cells, dtype=int),
-        np.concatenate(fixed), bs.top_faces, bs.mid, holes, [], [],
+        np.array([], dtype=int), bs.top_faces, bs.mid, holes, [], [],
         _r_ult(st), (bs.top, bs.bottom), bs.arm, span, plate_steel, beam_steel,
         z_top - z_bot, (z_top + z_bot) / 2, 0.0, bs.flange_end, bs.x_end,
         face_nodes=face, face_areas=areas, mesh_nodes=mesh_n, bolt_yz=list(pts),
         bolt_d=db, bolt_Fnt=p.bolt.material.Fnt, bolt_Fnv=p.bolt.Fnv, grip=tp + p.support_t,
-        thickness=tp)
+        thickness=tp), sup, r)
+
+
+def _support_rot_nodes(sup, pts, x_face: float) -> list[np.ndarray]:
+    """Real support: the rotation node of the support patch of each bolt (the last
+    extra nodes)."""
+    if sup is None:
+        return []
+    return [np.array([(x_face, y, -z) for y, z in pts])]
+
+
+def _with_support(m: FaceModel, sup, r: float) -> FaceModel:
+    """The fixed nodes of ``m`` and, with a real support ``sup``
+    (:class:`shear_support_fem.SupportMesh`), its cells, the support node facing each
+    node of the face and the support patch of each bolt. With a rigid support the
+    contact grounds and the bolts hold on fixed nodes; with a real one the contact
+    gaps and the bolts hold on the support, and its ends are fixed."""
+    n_face = len(m.face_nodes)
+    grounds = np.arange(m.mesh_nodes + 1, m.mesh_nodes + n_face + 1)
+    fixed = [grounds]
+    if sup is None:
+        for k in range(len(m.bolt_yz)):
+            first = m.mesh_nodes + n_face + BOLT_NODES * k + 1
+            fixed.append(np.array([first + 2, *range(first + 5, first + 9)]))
+        m.weld_nodes = np.concatenate(fixed)
+        return m
+    m.support = sup.cells
+    m.support_steel = sup.steel
+    m.support_ends = sup.ends
+    m.partners = sup.match(m.nodes[m.face_nodes - 1, 1:])
+    m.support_holes = [sup.patch(m.nodes, y, -z, r) for y, z in m.bolt_yz]
+    m.weld_nodes = np.concatenate([grounds, sup.ends])
+    m.flange_support = flange_support(sup, m, 2 * r)
+    return m
 
 
 def _support_bolt_nodes(pts, x_face: float) -> list[np.ndarray]:
@@ -269,6 +307,8 @@ def build_angles_model(st: ShearTab, size: float | None = None,
     zh = [v + f * r for v in bz for f in (-1, 0, 1)] + [z_top, z_bot]
     near = [lw] + [x + f * r for x, _ in web_pts for f in (-1, 0, 1)]
     beam, xb, _ = _beam_grid(st, nodes, h, lw, st.setback, near, zh, x_mid)
+    sup = (build_support(st, nodes, side_lines[1] + side_lines[-1], zs, h)
+           if uses_real_support(st) else None)
     coords = np.array(nodes, dtype=float)
     ids = np.array(sorted(angles.ids.values()))
     c = coords[ids - 1]
@@ -292,22 +332,17 @@ def build_angles_model(st: ShearTab, size: float | None = None,
     for x, z in web_pts:  # as in the single plate
         extra.append(np.array([(x, 0.0, -z)] * 6))
         extra.append(np.array([(x + dx * hb, dy * hb, -z + dz * hb) for dy, dx, dz in _CUBE]))
-    coords = np.vstack([coords, *extra])
-    n_face = len(face)
-    fixed = [np.arange(mesh_n + 1, mesh_n + n_face + 1)]
-    for k in range(len(pts)):
-        first = mesh_n + n_face + BOLT_NODES * k + 1
-        fixed.append(np.array([first + 2, *range(first + 5, first + 9)]))
+    coords = np.vstack([coords, *extra, *_support_rot_nodes(sup, pts, t)])
     r_support, r_web = _angles_r_ult(st)
-    return FaceModel(
+    return _with_support(FaceModel(
         coords, np.array(angles.cells, dtype=int), np.array(beam.cells, dtype=int),
-        np.concatenate(fixed), bs.top_faces, bs.mid, holes, web_holes,
+        np.array([], dtype=int), bs.top_faces, bs.mid, holes, web_holes,
         [(x, -z) for x, z in web_pts], r_support, (bs.top, bs.bottom), bs.arm, span,
         Steel(p.angle_Fy, p.angle_Fu), Steel(b.material.Fy, b.material.Fu),
         z_top - z_bot, (z_top + z_bot) / 2, hole_clearance(st), bs.flange_end, bs.x_end,
         face_nodes=face, face_areas=areas, mesh_nodes=mesh_n, bolt_yz=list(pts),
         bolt_d=db, bolt_Fnt=p.bolt.material.Fnt, bolt_Fnv=p.bolt.Fnv, grip=t + p.support_t,
-        thickness=t, leg_holes=leg_holes, web_r_ult=r_web)
+        thickness=t, leg_holes=leg_holes, web_r_ult=r_web), sup, r)
 
 
 def _tributary(c: np.ndarray, ys: list[float], zs: list[float]) -> np.ndarray:
@@ -346,8 +381,10 @@ def write_inp(path: str | Path, m: FaceModel, loads: FemLoads, *, increments: in
         # flexure at midspan is not part of the connection (and a plastic hinge there
         # would make the model a mechanism)
         far = m.nodes[m.beam - 1, 0].mean(axis=1) > tp + m.plate_length
+        real = m.real_support
         for name, cells in (("PLATE", m.plate), ("BEAM", m.beam[~far]),
-                            ("BEAMFAR", m.beam[far])):
+                            ("BEAMFAR", m.beam[far]),
+                            ("SUPPORT", m.support if real else [])):
             if not len(cells):
                 continue
             f.write(f"*ELEMENT, TYPE=C3D8I, ELSET={name}\n")
@@ -361,9 +398,12 @@ def write_inp(path: str | Path, m: FaceModel, loads: FemLoads, *, increments: in
             f.write(f"{eid}, " + ", ".join(str(v) for v in ids[5:]) + "\n")
         webs = [m.web_bolt_ids(k) for k in range(len(m.bolt_xz))]
         eid = _web_bolt_elements(f, m, webs, eid)
-        # contact of the face on the support: plate node, ground node; the gap closes
+        # contact of the face on the support: plate node, support node (a fixed ground
+        # with a rigid support, or where the real support has no node); the gap closes
         # when the plate moves towards the support (-x)
         grounds = np.arange(m.mesh_nodes + 1, m.mesh_nodes + len(m.face_nodes) + 1)
+        if real:
+            grounds = np.where(m.partners > 0, m.partners, grounds)
         groups: dict[float, list[tuple[int, int]]] = {}
         for node, ground, area in zip(m.face_nodes, grounds, m.face_areas):
             groups.setdefault(round(float(area), 3), []).append((int(node), int(ground)))
@@ -385,24 +425,34 @@ def write_inp(path: str | Path, m: FaceModel, loads: FemLoads, *, increments: in
             f.write("*EQUATION\n")
             for dof in (2, 3):  # the cube shears with the hole across the face
                 f.write(f"2\n{ids[3]}, {dof}, 1.0, {ids[0]}, {dof}, -1.0\n")
+            if real:  # the bolt pulls on and the cube bears against the support
+                patch = np.concatenate([m.support_holes[k], ids[5:9]])
+                f.write(f"*NSET, NSET=S{k + 1}\n" + ",\n".join(str(v) for v in patch) + "\n")
+                f.write(f"*RIGID BODY, NSET=S{k + 1}, REF NODE={ids[2]}, "
+                        f"ROT NODE={m.support_rot(k)}\n*EQUATION\n")
+                for dof in (1, 2, 3):
+                    f.write(f"2\n{ids[4]}, {dof}, 1.0, {m.support_rot(k)}, {dof}, -1.0\n")
         f.write("*NSET, NSET=MID\n" + ",\n".join(str(v) for v in m.mid_nodes) + "\n")
         f.write(f"*RIGID BODY, NSET=MID, REF NODE={mid_ref}, ROT NODE={mid_rot}\n")
         f.write("*NSET, NSET=WELD\n" + ",\n".join(str(v) for v in m.weld_nodes) + "\n")
         f.write("*NSET, NSET=BOLTREF\n" + ",\n".join(
-            [f"{i[3]}" for i in bolts] + [f"{i[0]}, {i[2]}, {i[4]}" for i in webs]) + "\n")
-        f.write("*NSET, NSET=TENS\n" + ",\n".join(f"{i[2]}" for i in bolts) + "\n")
+            [f"{i[2]}, {i[3]}" for i in bolts] + [f"{i[0]}, {i[2]}, {i[4]}" for i in webs])
+            + "\n")
+        f.write("*NSET, NSET=TENS\n" + ",\n".join(f"{i[0]}, {i[2]}" for i in bolts) + "\n")
         f.write("*NSET, NSET=CUBEROT\n" + ",\n".join(f"{i[4]}" for i in bolts) + "\n")
         f.write("*NSET, NSET=ROT\n" + ",\n".join(
             str(v) for v in np.concatenate(m.rotation_nodes)) + "\n")
         f.write(f"*NSET, NSET=MIDREF\n{mid_ref}\n")
-        if m.flange_nodes is not None and len(m.flange_nodes):
-            f.write("*NSET, NSET=FLANGE\n" + ",\n".join(str(v) for v in m.flange_nodes)
-                    + "\n")
+        flange_prints = _flange_sets(f, m)
         _material(f, "PLATESTEEL", m.plate_steel.E, m.plate_steel.nu,
                   m.plate_steel.plastic_curve())
         _material(f, "BEAMSTEEL", m.beam_steel.E, m.beam_steel.nu, m.beam_steel.plastic_curve())
         f.write("*SOLID SECTION, ELSET=PLATE, MATERIAL=PLATESTEEL\n\n")
         f.write("*SOLID SECTION, ELSET=BEAM, MATERIAL=BEAMSTEEL\n\n")
+        if real:
+            _material(f, "SUPPORTSTEEL", m.support_steel.E, m.support_steel.nu,
+                      m.support_steel.plastic_curve())
+            f.write("*SOLID SECTION, ELSET=SUPPORT, MATERIAL=SUPPORTSTEEL\n\n")
         if far.any():
             _material(f, "BEAMELASTIC", m.beam_steel.E, m.beam_steel.nu)
             f.write("*SOLID SECTION, ELSET=BEAMFAR, MATERIAL=BEAMELASTIC\n\n")
@@ -429,15 +479,14 @@ def write_inp(path: str | Path, m: FaceModel, loads: FemLoads, *, increments: in
             f.write(f"*GAP, ELSET=CONTACT{k + 1}\n0.0, -1, 0, 0, , {kc:.6e}, "
                     f"{kc * SMOOTH:.6e}\n")
         f.write(f"*SPRING, ELSET=TENSION\n1, 1\n{m.tension_stiffness:.6e}\n")
-        f.write("*BOUNDARY\nCUBEROT, 1, 3\n")
+        if not real:
+            f.write("*BOUNDARY\nCUBEROT, 1, 3\n")
         _beam_step(f, m, loads, mid_ref, mid_rot, rotation, increments, initial,
                    max_increment)
         prints = ("*NODE PRINT, NSET=BOLTREF\nU\n*NODE PRINT, NSET=ROT\nU\n"
-                  "*NODE PRINT, NSET=WELD\nRF\n*NODE PRINT, NSET=TENS\nRF\n"
+                  "*NODE PRINT, NSET=WELD\nRF\n*NODE PRINT, NSET=TENS\nU\n"
                   "*NODE PRINT, NSET=MIDREF\nU\n")
-        if m.flange_nodes is not None and len(m.flange_nodes):
-            prints += "*NODE PRINT, NSET=FLANGE\nU\n"
-        f.write(prints)
+        f.write(prints + flange_prints)
         f.write("*NODE FILE\nU\n*EL FILE\nS, PEEQ\n*END STEP\n")
     return path
 
@@ -485,13 +534,15 @@ def _web_bolt_elements(f, m: FaceModel, webs: list[list[int]], eid: int) -> int:
 
 def bolt_shears(u: dict, m: FaceModel) -> list[float]:
     """Deformation of each bolt [mm]: for the bolts to the support, the slip (y, z) of
-    the free face of its cube (the other face is fixed); then, for the bolts through
-    the web, the slip (x, z) of the cube past the hole clearance, as in the single
-    plate."""
+    the free face of its cube against the other face (fixed, or moving with the patch
+    of the real support); then, for the bolts through the web, the slip (x, z) of the
+    cube past the hole clearance, as in the single plate."""
     out = []
     for k in range(len(m.bolt_yz)):
-        v = u.get(m.bolt_ids(k)[3])
-        out.append(math.hypot(v[1], v[2]) if v is not None else 0.0)
+        ids = m.bolt_ids(k)
+        v = u.get(ids[3])
+        g = u.get(ids[2], (0.0, 0.0, 0.0)) if m.real_support else (0.0, 0.0, 0.0)
+        out.append(math.hypot(v[1] - g[1], v[2] - g[2]) if v is not None else 0.0)
     for k in range(len(m.bolt_xz)):
         ids = m.web_bolt_ids(k)
         uw, ub = u.get(ids[2]), u.get(ids[4] if m.gap > 0 else ids[0])
@@ -500,11 +551,32 @@ def bolt_shears(u: dict, m: FaceModel) -> list[float]:
     return out
 
 
-def bolt_tensions(rf: dict, m: FaceModel) -> list[float]:
-    """Tension of each bolt [N] from the reaction of its ground (none in compression:
-    the face then bears on the support next to the bolt)."""
-    return [max(-rf.get(m.bolt_ids(k)[2], (0.0, 0.0, 0.0))[0], 0.0)
-            for k in range(len(m.bolt_yz))]
+def bolt_tensions(u: dict, m: FaceModel) -> list[float]:
+    """Tension of each bolt [N] from the stretch of its spring, between the hole patch
+    of the plate and the support (a fixed node, or the patch of the real support);
+    none in compression: the face then bears on the support next to the bolt."""
+    out = []
+    zero = (0.0, 0.0, 0.0)
+    for k in range(len(m.bolt_yz)):
+        ids = m.bolt_ids(k)
+        stretch = u.get(ids[0], zero)[0] - u.get(ids[2], zero)[0]
+        out.append(max(m.tension_stiffness * stretch, 0.0))
+    return out
+
+
+def connection_forces(rf: dict, m) -> tuple[float, float, float]:
+    """(V, N, M) the support takes from the connection, from the reactions of the set
+    WELD: shear, axial (tension positive) and moment about the centre of the plate at
+    the support face [N, N, N·mm]. With a real support the reactions are those of the
+    ends of its segment, so their arm along x counts too."""
+    ends = set(m.support_ends.tolist()) if m.support_ends is not None else set()
+    V = N = M = 0.0
+    for nid, f in rf.items():
+        x, _, z = m.nodes[nid - 1]
+        V += f[2]
+        N += -f[0]
+        M += -f[0] * (z - m.plate_center_z) + (f[2] * x if nid in ends else 0.0)
+    return V, N, M
 
 
 def tension_rupture(m: FaceModel) -> float:
@@ -526,14 +598,8 @@ def read_result(base: Path, m: FaceModel, run, method: Method = Method.LRFD) -> 
     ns = len(m.bolt_yz)
     r, r_web = design_strength(m.r_ult, method), design_strength(m.web_r_ult, method)
     forces = [bolt_force(r if k < ns else r_web, d) for k, d in enumerate(defs)]
-    tensions = bolt_tensions(dat.get("forces/TENS", {}), m)
-    rf = dat.get("forces/WELD", {})
-    V = N = M = 0.0
-    for nid, f in rf.items():
-        z = m.nodes[nid - 1, 2]
-        V += f[2]
-        N += -f[0]
-        M += -f[0] * (z - m.plate_center_z)
+    tensions = bolt_tensions(dat.get("displacements/TENS", {}), m)
+    V, N, M = connection_forces(dat.get("forces/WELD", {}), m)
     ur = dat.get("displacements/ROT", {})
     top, bot = m.rotation_nodes
     ux_t = np.mean([ur[i][0] for i in top if i in ur]) if ur else 0.0
@@ -548,9 +614,11 @@ def read_result(base: Path, m: FaceModel, run, method: Method = Method.LRFD) -> 
         peeq[ids[keep] - 1] = values[keep][:, 0]
     plate_peeq = float(peeq[m.plate - 1].mean(axis=1).max()) if len(m.plate) else 0.0
     beam_peeq = float(peeq[m.beam - 1].mean(axis=1).max()) if len(m.beam) else 0.0
+    support_peeq = (float(peeq[m.support - 1].mean(axis=1).max())
+                    if m.real_support and len(m.support) else 0.0)
     return FaceResult(run.converged, run.step_time if run.step else 0.0, forces, defs,
                       abs(V), N, M, 0.0, 0.0, rotation, plate_peeq, beam_peeq, run.seconds,
-                      run.increments, tensions)
+                      run.increments, support_peeq=support_peeq, bolt_tensions=tensions)
 
 
 def _bolt_check(res: FaceResult, m: FaceModel, ed: Edition, combo: str, method: Method,
@@ -591,9 +659,9 @@ def _tension_check(res: FaceResult, m: FaceModel, ed: Edition, combo: str,
     k = max(range(len(tensions)), key=lambda i: tensions[i])
     r = rod_combined(tensions[k], res.bolt_forces[k], m.bolt_d, m.bolt_Fnt, m.bolt_Fnv, 0.0,
                      ed, method, combo)
-    # double angle: informative. The model takes the support as rigid and the bolts as
-    # stiff springs, so the prying of the thin legs is overstated; the Manual designs
-    # these bolts for shear only (the angles are flexible enough to rotate)
+    # double angle: informative. With the bolts as stiff springs the top bolt takes a
+    # local prying of the thin legs, which the real support hardly lowers; the Manual
+    # designs these bolts for shear only (the angles are flexible enough to rotate)
     return r.model_copy(update={"id": "shear_tab.fem_bolt_tension",
                                 "text_id": "check.shear_tab.fem_bolt_tension",
                                 "clause": r.clause.split(";")[0] + "; FEM",
@@ -610,6 +678,9 @@ def fem_checks(st: ShearTab, res: FaceResult, m: FaceModel, ed: Edition = CURREN
     out += [_tension_check(res, m, ed, label, method),
            _strain("shear_tab.fem_plate_strain", res.plate_peeq, strain_limit, label),
            _strain("shear_tab.fem_beam_strain", res.beam_peeq, strain_limit, label)]
+    if m.real_support:
+        out.append(_strain("shear_tab.fem_support_strain", res.support_peeq, strain_limit,
+                           label))
     if not res.converged:
         c = _calc(method, label)
         c.step(r"\lambda", "fracción de la carga alcanzada", res.fraction)

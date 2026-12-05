@@ -1530,6 +1530,7 @@ EN.update({
         "FEM: bolt with the largest tension (tension and shear)",
     "FEM: deformación plástica de la placa": "FEM: plastic strain of the plate",
     "FEM: deformación plástica del alma de la viga": "FEM: plastic strain of the beam web",
+    "FEM: deformación plástica del apoyo": "FEM: plastic strain of the support",
     "FEM: carga alcanzada": "FEM: load reached",
     "Curva momento-giro: giro disponible contra el requerido":
         "Moment-rotation curve: available against required rotation",
@@ -1972,6 +1973,13 @@ EN.update({
     "placa de tapa en el tope, o use una columna de ala más gruesa.":
         "Extend the column above the plate, add continuity plates or a cap plate at the "
         "top, or use a column with a thicker flange.",
+    "Apoyo rígido en el modelo CalculiX": "Rigid support in the CalculiX model",
+    "Sin marcar (recomendado): el modelo incluye un tramo de la columna o de la viga "
+    "principal, que se deforma como en los ensayos. Marcado: apoyo indeformable, que "
+    "exagera la palanca y el momento":
+        "Unticked (recommended): the model includes a segment of the column or girder, "
+        "which deforms as in the tests. Ticked: an undeformable support, which overstates "
+        "prying and moment",
     "Curva M-θ solo de la conexión (sin la zona de panel)":
         "M-θ curve of the connection only (without the panel zone)",
     "Sin marcar, la rotación de la curva incluye la distorsión de la zona de panel de la "

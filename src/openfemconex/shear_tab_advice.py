@@ -87,6 +87,10 @@ ADVICE: list[tuple[str, str]] = [
     ("shear_tab.fem_beam_strain",
      "El alma de la viga se plastifica demasiado junto a los pernos: revise el "
      "aplastamiento en el alma, la separación al extremo y el destaje."),
+    ("shear_tab.fem_support_strain",
+     "El ala o el alma del apoyo se plastifica demasiado bajo la conexión: use un apoyo "
+     "más grueso, un gramil menor (pernos más cerca del alma de la columna), una placa o "
+     "ángulos más largos (reparten la carga) o una placa de refuerzo en el apoyo."),
     ("shear_tab.rotation_capacity",
      "La conexión no alcanza el giro requerido: use agujeros de ranura corta horizontal, "
      "una placa más delgada, más separación entre la viga y el apoyo (si toca el ala) o "
@@ -276,20 +280,38 @@ def limitations(data: dict[str, Any], st) -> list[str]:
         "cláusulas de AISC.",
         "El giro requerido usa una viga simplemente apoyada con carga repartida "
         "(θ = R·L²/12EI). El giro disponible se obtiene con el modelo CalculiX.",
-        "Modelo CalculiX: placa y viga elastoplásticas (hexaedros), la placa empotrada en la "
+        "Modelo CalculiX: placa y viga elastoplásticas (hexaedros), la placa soldada a la "
         "cara del apoyo, la viga hasta el centro del vano con simetría, el ala superior "
         "arriostrada lateralmente por el piso, y cada perno como un cubo elastoplástico a "
         "corte entre la placa y el alma con la ley carga-deformación del Manual Parte 7, "
         "con la resistencia disponible (φ R_ult o R_ult/Ω) y la holgura "
         "horizontal de los agujeros.",
-        "El apoyo (columna o viga principal) se modela rígido: su flexión local bajo la "
-        "placa no se revisa en esta versión.",
+        support_note(st),
     ]
     if st.drift is not None:
         out.append("La revisión de deriva es monotónica: muestra si la conexión alcanza el "
                    "giro, no la degradación por ciclos. No es una conexión precalificada "
                    "AISC 358.")
     return out
+
+
+def support_note(st) -> str:
+    """How the CalculiX model takes the support (real segment or rigid)."""
+    if getattr(st, "rigid_support", False):
+        return ("El apoyo (columna o viga principal) se modela rígido, como pidió el "
+                "usuario: su flexión local, que en la realidad deja girar más a la conexión "
+                "y reduce la palanca sobre los pernos y el momento, no se incluye.")
+    segment = {"column_flange": "la columna un peralte de columna arriba y abajo de la "
+                                "conexión, con el ala en la cara",
+               "column_web": "la columna un peralte de columna arriba y abajo de la "
+                             "conexión, con el alma en la cara entre sus alas",
+               "girder": "la viga principal un peralte a cada lado de la conexión, con el "
+                         "alma en la cara entre sus alas"}.get(st.support_kind, "")
+    return ("El apoyo real entra en el modelo: " + segment + ", en acero elastoplástico "
+            "y con sus extremos empotrados. Su flexión local entra en el giro, la palanca "
+            "sobre los pernos y el momento, y su deformación plástica se revisa. No incluye "
+            "las cargas propias del apoyo (carga axial de la columna, flexión de la viga "
+            "principal) ni otras conexiones en el mismo nudo.")
 
 
 SCOPE = {
@@ -319,9 +341,7 @@ def _end_plate_limitations(st) -> list[str]:
            "Cada perno al apoyo toma la tracción con su rigidez axial E·A_b/agarre (el "
            "efecto palanca sale del contacto) y el corte con un cubo elastoplástico que "
            "sigue la ley carga-deformación del Manual Parte 7.",
-           "El apoyo (columna o viga principal) se modela rígido: su flexión local, que en "
-           "la realidad deja girar más a la placa y reduce la tracción de los pernos, no se "
-           "incluye; los resultados de tracción quedan del lado seguro.",
+           support_note(st),
            "Pernos ajustados sin pretensión: el modelo no incluye pretensión."]
     if st.drift is not None:
         out.append("La revisión de deriva es monotónica y no es una conexión precalificada "
@@ -342,12 +362,11 @@ def _double_angle_limitations(st) -> list[str]:
            "trabajan a corte doble con la ley carga-deformación del Manual Parte 7 y la "
            "holgura horizontal de los agujeros; los pernos al apoyo, a corte simple con la "
            "misma ley y a tracción con su rigidez axial.",
-           "La tracción de los pernos al apoyo es informativa: con el apoyo rígido y los "
-           "pernos como resortes rígidos el modelo exagera el efecto palanca de las alas "
-           "delgadas, y el Manual diseña esos pernos solo a corte. No corta la curva "
-           "momento-giro.",
-           "El apoyo (columna o viga principal) se modela rígido: su flexión local no se "
-           "revisa en esta versión.",
+           "La tracción de los pernos al apoyo es informativa: con los pernos ajustados "
+           "como resortes rígidos el modelo da en el perno superior una palanca local de "
+           "las alas delgadas, y el Manual diseña esos pernos solo a corte. No corta la "
+           "curva momento-giro.",
+           support_note(st),
            "Pernos ajustados sin pretensión: el modelo no incluye pretensión."]
     if st.drift is not None:
         out.append("La revisión de deriva es monotónica y no es una conexión precalificada "

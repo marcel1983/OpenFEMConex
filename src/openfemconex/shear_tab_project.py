@@ -389,6 +389,9 @@ class ShearTab:
     """Bolted seat: vertical spacing of its two rows."""
     skew: float = 0.0
     """Skewed bent plate: angle between the beam and the normal to the support [rad]."""
+    rigid_support: bool = False
+    """CalculiX model with a rigid support instead of the real one (data key
+    ``rigid_support``, :mod:`openfemconex.shear_support_fem`)."""
 
     @property
     def plate(self) -> SinglePlate | ExtendedSinglePlate | DoubleAngle | EndPlate:
@@ -522,6 +525,13 @@ class ShearTab:
 def build(data: dict[str, Any], units: UnitSystem) -> ShearTab:
     """OpenConex model of one ``shear_tab`` entry; ``units`` gives the unit of bare
     numbers."""
+    import dataclasses
+
+    st = _build(data, units)
+    return dataclasses.replace(st, rigid_support=bool(data.get("rigid_support")))
+
+
+def _build(data: dict[str, Any], units: UnitSystem) -> ShearTab:
     r = _Reader(units)
     T = Kind.THICKNESS
     configuration = data.get("configuration") or "conventional"
