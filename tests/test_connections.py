@@ -161,7 +161,7 @@ def test_picker_shows_every_type_with_its_picture(qtbot):
     qtbot.addWidget(picker)
     assert set(picker.buttons) == {t.key for t in TYPES}
     assert not picker.buttons["base_plate"].isEnabled()
-    assert not picker.buttons["splice"].isEnabled()  # not available yet
+    assert picker.buttons["splice_beam"].isEnabled()
     assert picker.selected == "through_bolt"
     for t in TYPES:
         assert not type_pixmap(t.key).isNull()

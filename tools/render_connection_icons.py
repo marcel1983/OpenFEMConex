@@ -2,7 +2,7 @@
 # Copyright (C) 2026 The OpenFEMConex contributors
 """Render the isometric icons of the connection types (Agregar conexión dialog).
 
-    .venv/bin/python tools/render_connection_icons.py
+    .venv/bin/python tools/render_connection_icons.py [type ...]
 
 Writes ``src/openfemconex/gui/img/connections/<type>.png``. The pictures are drawn
 here from simple boxes and cylinders; they are not taken from any other program.
@@ -142,17 +142,20 @@ def moment_end_plate(p):
             rod(p, (175, y, z), (1, 0, 0), 90, 11)
 
 
-def splice(p):
-    column_w(p, -900, -10, "x", d=460, bf=190, tf=16, tw=9)
-    column_w(p, 10, 900, "x", d=460, bf=190, tf=16, tw=9)
-    box(p, (-260, 260, -95, 95, 230, 246), PLATE)
-    box(p, (-260, 260, -95, 95, -246, -230), PLATE)
-    box(p, (-200, 200, 5, 15, -150, 150), PLATE)
-    box(p, (-200, 200, -15, -5, -150, 150), PLATE)
-    for x in (-200, -120, 120, 200):
-        for y in (-55, 55):
-            rod(p, (x, y, 238), (0, 0, 1), 60, 10)
-            rod(p, (x, y, -238), (0, 0, 1), 60, 10)
+def _splice(p, member):
+    from openfemconex import sp_scene
+    from openfemconex.splice_project import build, new_connection
+
+    for part in sp_scene.parts(build(new_connection(member=member), display_units("US"))):
+        p.add_mesh(part.mesh, color=part.color)
+
+
+def splice_beam(p):
+    _splice(p, "beam")
+
+
+def splice_column(p):
+    _splice(p, "column")
 
 
 TYPES = {
@@ -165,17 +168,22 @@ TYPES = {
     "shear_seat": shear_seat,
     "shear_stiffened_seat": shear_stiffened_seat,
     "moment_end_plate": moment_end_plate,
-    "splice": splice,
+    "splice_beam": splice_beam,
+    "splice_column": splice_column,
 }
 
 
-ZOOM = {"through_bolt": 1.0, "splice": 1.1, "shear_bent_plate": 0.9}
+ZOOM = {"through_bolt": 1.0, "splice_beam": 1.3, "splice_column": 1.2,
+        "shear_bent_plate": 0.9}
 BELOW = ("shear_seat", "shear_stiffened_seat")
 
 
-def main() -> None:
+def main(names: list[str] | None = None) -> None:
+    """Render every icon, or only ``names`` (types given on the command line)."""
     OUT.mkdir(parents=True, exist_ok=True)
     for name, draw in TYPES.items():
+        if names and name not in names:
+            continue
         p = pv.Plotter(off_screen=True, window_size=SIZE)
         p.set_background("white")
         draw(p)
@@ -190,4 +198,6 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    import sys
+
+    main(sys.argv[1:])

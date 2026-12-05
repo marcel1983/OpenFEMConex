@@ -88,6 +88,11 @@ from OpenConex.
   Interface, 3D view, analytic checks, CalculiX model (plate,
   stiffeners, bolts and the whole column with its continuity and doubler plates), moment-rotation curve with the
   FR, PR or simple classification (AISC 360 §B3.4), report and help.
+- **Beam and column splices (in progress).** Bolted splices with splice plates:
+  beam (outer and inner flange plates and web plates) and column (fillers,
+  finished ends and optional web plates), with the OpenConex engine (AISC 360-22
+  and Manual Parts 7, 11 and 14), bolt layout, 3D view, report and help. Example
+  `examples/empalmes.ocnx`. Welded splices, the CalculiX model and AISC 341 follow.
 - **Several connections per project.** **Project › Add connection** opens a
   picker with an isometric view of each type; each connection has its own data,
   loads, checks and report, and the ribbon follows its type.

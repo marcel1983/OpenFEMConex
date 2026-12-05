@@ -415,6 +415,20 @@ sintética, el archivo .inp y, con CalculiX, que la curva del ejemplo II.A-17A
 converge hasta el final, que el ala inferior toca el apoyo antes de romper un perno
 y que el giro disponible supera al requerido.
 
+## Empalmes de vigas y columnas
+
+`splice_project.py` lleva los datos del proyecto al motor de OpenConex
+(`openconex.connections.splice`): empalmes pernados de viga (cubreplacas de ala
+exteriores e interiores opcionales, cubreplacas de alma) y de columna (cubreplacas de
+ala, rellenos con el factor de §J5.2, extremos fresados con aplastamiento §J7 y
+cubreplacas de alma opcionales). Las alas toman M/d más su parte de la axial; el alma,
+el cortante con el grupo excéntrico de la Parte 7; el cortante del eje débil de la
+columna va a los pernos de ala. La prueba `tests/test_splice.py` comprueba que los datos
+dan el mismo modelo y los mismos resultados que el cargador de proyectos de OpenConex, y
+OpenConex valida sus estados límite contra un cálculo independiente al 0.5 % (sin
+ejemplo publicado todavía). No incluye aún empalmes soldados, con placa de extremo o
+placa de apoyo, momento del eje débil, modelo CalculiX ni AISC 341.
+
 ## Arriostres en la placa base
 
 Módulo `openfemconex.brace` (analítico): hasta cuatro arriostres, uno por
@@ -466,6 +480,9 @@ J3.4 y media arandela al borde de la placa. Demanda = mínimo exigido, capacidad
 distancia provista. Placa de extremo, corte simple y pernos pasantes: bloque "Disposición de
 pernos" (`EndPlateResults.detailing`, `through_bolt_project.with_detailing`);
 placa base: al final de `checks.check_fem`. Pruebas en `tests/test_detailing.py`.
+Empalmes: los límites de OpenConex (mínimos de §J3.3 y §J3.4 y máximos de §J3.5 de los
+pernos de ala y de alma, `splice_project.is_detailing`) salen de las combinaciones y
+forman el bloque "Disposición de pernos" (`SpliceResults.detailing`).
 
 ## Pendiente
 

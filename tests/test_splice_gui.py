@@ -1,0 +1,164 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 The OpenFEMConex contributors
+"""Interface of the beam and column splices and their F1 help, without OpenGL."""
+
+import os
+from pathlib import Path
+
+import pytest
+
+pytest.importorskip("PySide6")
+pytest.importorskip("pytestqt")
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+os.environ["OPENFEMCONEX_NO_3D"] = "1"
+
+from openfemconex.gui.connection_picker import ConnectionPicker  # noqa: E402
+from openfemconex.gui.help import _files, headings, topics  # noqa: E402
+from openfemconex.gui.main import MainWindow  # noqa: E402
+
+EXAMPLE = Path(__file__).parents[1] / "examples" / "empalmes.ocnx"
+
+
+@pytest.fixture
+def window(qtbot, monkeypatch):
+    w = MainWindow()
+    qtbot.addWidget(w)
+    monkeypatch.setattr(w, "_confirm_discard", lambda: True)
+    return w
+
+
+def add_splice(window, kind="splice_beam"):
+    index = window.state.add_connection(kind)
+    window.set_mode("splice", index)
+    return index
+
+
+def walk(item, texts):
+    texts.append(item.text(0))
+    for i in range(item.childCount()):
+        walk(item.child(i), texts)
+    return texts
+
+
+def test_picker_offers_both_splices(qtbot):
+    picker = ConnectionPicker()
+    qtbot.addWidget(picker)
+    assert picker.buttons["splice_beam"].isEnabled()
+    assert picker.buttons["splice_column"].isEnabled()
+
+
+def test_new_splices_and_shared_stages(window):
+    i = add_splice(window, "splice_beam")
+    j = add_splice(window, "splice_column")
+    conns = window.state.connections()
+    assert (conns[i]["name"], conns[i]["member"]) == ("EV-1", "beam")
+    assert (conns[j]["name"], conns[j]["member"]) == ("EC-1", "column")
+    assert window.ribbons.currentWidget() is window.sp_ribbon
+    assert {"Cargas", "Análisis", "Reporte"} <= set(window.sp_ribbon._names)
+    assert window.sp.error == ""
+    calls = []
+    window.solve_sp = lambda: calls.append("sp")
+    window.analysis_panel.solve_requested.emit()
+    assert calls == ["sp"]
+
+
+def test_solve_fills_checks_tree_and_status(window):
+    add_splice(window, "splice_column")
+    window.solve_sp()
+    assert window.sp.results and all(r.ok for r in window.sp.results)
+    assert window.sp.results[0].combo.name == "Disposición de pernos"
+    assert window.sp.checks.rowCount() > 20
+    assert "Cumple" in window.status_label.text()
+    texts = walk(window.tree.topLevelItem(0), [])
+    assert any("Empalme de columna pernado" in t for t in texts)
+    assert any(t.startswith("Disposición de pernos: ratio máx.") for t in texts)
+
+
+def test_editing_pages_and_toggles(window):
+    add_splice(window, "splice_column")
+    form = window.sp.forms["Cubreplacas de alma"]
+    assert form.toggle.isEnabled() and form.toggle.isChecked()
+    form.toggle.setChecked(False)
+    assert window.state.connections()[0]["web"] is None
+    assert window.sp.error == ""
+    assert not window.sp.forms["Pernos de alma"].widgets[("web", "bolt_diameter")].isEnabled()
+    form.toggle.setChecked(True)
+    assert window.state.connections()[0]["web"]["rows"] == 3
+    members = window.sp.forms["Miembros"]
+    assert not members.widgets[("beam",)].isEnabled()
+    assert members.widgets[("finished_ends",)].isEnabled()
+    window.sp.update(("flange", "rows"), 2)
+    assert window.state.connections()[0]["flange"]["rows"] == 2
+    assert window.sp.combinations.source.hidden() == set()
+
+
+def test_beam_splice_has_fixed_web_plates(window):
+    add_splice(window, "splice_beam")
+    assert not window.sp.forms["Cubreplacas de alma"].toggle.isEnabled()
+    assert window.sp.combinations.source.hidden() == {"Vw"}
+    assert not window.sp.forms["Miembros"].widgets[("upper",)].isEnabled()
+
+
+def test_bad_layout_shows_as_error(window):
+    add_splice(window, "splice_beam")
+    window.sp.update(("flange", "spacing"), "2 in")
+    window.solve_sp()
+    assert not window.sp.results[0].ok
+    assert "No cumple" in window.status_label.text()
+    assert "Disposición de pernos" in window.log.toPlainText()
+
+
+def test_example_opens_and_reports(window, tmp_path):
+    window.state.open(EXAMPLE)
+    conns = window.state.connections()
+    assert [c["member"] for c in conns] == ["beam", "column"]
+    window.set_mode("splice", 1)
+    window.state.path = tmp_path / "p.ocnx"
+    path = window.generate_sp_report()
+    html = path.read_text(encoding="utf-8")
+    assert "Reporte de verificación" in html and "esquemas/empalme_columna_fuerzas.png" in html
+    assert (path.parent / "esquemas" / "empalme_columna_fuerzas.png").exists()
+    assert window.export_sp_docx(str(tmp_path / "r.docx")).exists()
+    pdf = window.export_sp_pdf(str(tmp_path / "r.pdf"))
+    assert pdf.exists() and pdf.stat().st_size > 10000
+
+
+def test_every_field_names_a_section_of_topic_10():
+    from openfemconex.gui import splice_panel
+
+    spanish = next(text for name, text in _files("es") if name.startswith("10"))
+    known = headings(spanish)
+    for page, fields in splice_panel.PAGES.items():
+        for f in fields:
+            assert f.help in known, (page, f.label, f.help)
+    for section in splice_panel.SPForm.SECTIONS.values():
+        assert section in known
+
+
+def test_f1_on_a_splice_field(window, monkeypatch):
+    add_splice(window, "splice_column")
+    window.show_sp_page("Miembros")
+    widget = window.sp.forms["Miembros"].widgets[("filler_developed",)]
+    calls = []
+    monkeypatch.setattr(window, "show_help", lambda topic=0, section="":
+                        calls.append((topic, section)))
+    window.show()
+    widget.setFocus()
+    from PySide6.QtWidgets import QApplication
+
+    QApplication.processEvents()
+    window.context_help()
+    topic, section = calls[-1]
+    assert topics()[topic][0] == "Empalmes de vigas y columnas" and section == "Rellenos"
+
+
+def test_help_figures_exist():
+    import re
+
+    for lang in ("es", "en"):
+        text = next(t for name, t in _files(lang) if name.startswith("10"))
+        figures = re.findall(r"\]\((img/[^)]+)\)", text)
+        assert len(figures) == 3
+        root = Path(__file__).parents[1] / "src" / "openfemconex" / "help"
+        for f in figures:
+            assert (root / f).exists(), f

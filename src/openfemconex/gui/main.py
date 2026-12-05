@@ -79,13 +79,16 @@ from openfemconex.gui.ribbon import Ribbon
 from openfemconex.gui.shear_tab_panel import ShearTabEditor
 from openfemconex.gui.shear_tab_window import MODE as ST_MODE
 from openfemconex.gui.shear_tab_window import ShearTabWindow
+from openfemconex.gui.splice_panel import SpliceEditor
+from openfemconex.gui.splice_window import MODE as SP_MODE
+from openfemconex.gui.splice_window import SpliceWindow
 from openfemconex.gui.stages import (
     StageActions,
     add_analysis_tab,
     add_loads_tab,
     add_report_tab,
 )
-from openfemconex.gui.state import SHEAR_CONFIGURATIONS, ProjectState
+from openfemconex.gui.state import SHEAR_CONFIGURATIONS, SPLICE_KINDS, ProjectState
 from openfemconex.gui.theme import apply_theme, settings
 from openfemconex.gui.through_bolt_panel import ThroughBoltEditor
 from openfemconex.gui.viewer import FIELDS, Viewer
@@ -120,7 +123,7 @@ BASE_PLATE_HELP = {k: v for k, v in FIELD_HELP.items() if "/" not in k}
 """Help topic (file prefix) and section of each page of the base plate (F1)."""
 
 
-class MainWindow(EndPlateWindow, ShearTabWindow, QMainWindow):
+class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, QMainWindow):
     def __init__(self) -> None:
         super().__init__()
         self.dark = settings().value("dark", False, type=bool)
@@ -128,9 +131,10 @@ class MainWindow(EndPlateWindow, ShearTabWindow, QMainWindow):
         self.tb = ThroughBoltEditor(self.state)
         self.ep = EndPlateEditor(self.state)
         self.st = ShearTabEditor(self.state)
+        self.sp = SpliceEditor(self.state)
         self.mode = "base_plate"
         """Type of the connection being edited: ``base_plate``, ``through_bolt``,
-        ``moment_end_plate`` or ``shear_tab``."""
+        ``moment_end_plate``, ``shear_tab`` or ``splice``."""
         self.worker: SolveWorker | None = None
         self._view = "model"
         self._edges = False
@@ -147,6 +151,7 @@ class MainWindow(EndPlateWindow, ShearTabWindow, QMainWindow):
         self.central.addWidget(self.tb.combinations)
         self.central.addWidget(self.ep.combinations)
         self.central.addWidget(self.st.combinations)
+        self.central.addWidget(self.sp.combinations)
         self.setCentralWidget(self.central)
 
         self._build_status()  # first: the other parts may report through it
@@ -155,6 +160,7 @@ class MainWindow(EndPlateWindow, ShearTabWindow, QMainWindow):
         self._build_tb_ribbon()
         self._build_ep_ribbon()
         self._build_st_ribbon()
+        self._build_sp_ribbon()
 
         self._refresh_timer = QTimer(self)
         self._refresh_timer.setSingleShot(True)
@@ -176,6 +182,8 @@ class MainWindow(EndPlateWindow, ShearTabWindow, QMainWindow):
         self.ep.results_changed.connect(self._on_ep_results)
         self.st.changed.connect(self._show_st_view)
         self.st.results_changed.connect(self._on_st_results)
+        self.sp.changed.connect(self._show_sp_view)
+        self.sp.results_changed.connect(self._on_sp_results)
         self._on_loaded()
         self._on_changed()
         self._on_results()
@@ -185,6 +193,7 @@ class MainWindow(EndPlateWindow, ShearTabWindow, QMainWindow):
         self.tb_ribbon.setStyleSheet(RIBBON_STYLE)
         self.ep_ribbon.setStyleSheet(RIBBON_STYLE)
         self.st_ribbon.setStyleSheet(RIBBON_STYLE)
+        self.sp_ribbon.setStyleSheet(RIBBON_STYLE)
         f1 = QShortcut(QKeySequence(Qt.Key.Key_F1), self)
         f1.setContext(Qt.ShortcutContext.ApplicationShortcut)
         f1.activated.connect(self.context_help)
@@ -290,11 +299,11 @@ class MainWindow(EndPlateWindow, ShearTabWindow, QMainWindow):
         self.analysis_panel = AnalysisPanel(self.state)
         self.analysis_panel.solve_requested.connect(
             lambda: {"through_bolt": self.solve_tb, EP_MODE: self.solve_ep,
-                     ST_MODE: self.solve_st}.get(
+                     ST_MODE: self.solve_st, SP_MODE: self.solve_sp}.get(
                 self.mode, self.solve)())
         self.analysis_panel.stop_requested.connect(
             lambda: {"through_bolt": self.stop_tb, EP_MODE: lambda: None,
-                     ST_MODE: lambda: None}.get(
+                     ST_MODE: lambda: None, SP_MODE: lambda: None}.get(
                 self.mode, self.stop)())
         self.analysis_panel.progress_requested.connect(lambda: self.show_progress())
         self.properties.addWidget(self.analysis_panel)
@@ -342,6 +351,7 @@ class MainWindow(EndPlateWindow, ShearTabWindow, QMainWindow):
         self.bottom.addTab(self.tb.checks, tr("Verificaciones"))
         self._add_ep_widgets()
         self._add_st_widgets()
+        self._add_sp_widgets()
         bottom = QDockWidget(tr("Resultados"), self)
         bottom.setObjectName("dockBottom")
         bottom.setWidget(self.bottom)
@@ -541,7 +551,7 @@ class MainWindow(EndPlateWindow, ShearTabWindow, QMainWindow):
 
     def _sync_panel(self) -> None:
         """The green button of the Análisis panel follows the ribbon of the current type."""
-        prefix = {"through_bolt": "tb_", EP_MODE: "ep_", ST_MODE: "st_"}.get(
+        prefix = {"through_bolt": "tb_", EP_MODE: "ep_", ST_MODE: "st_", SP_MODE: "sp_"}.get(
             getattr(self, "mode", ""), "")
         solve = getattr(self, f"{prefix}solve_button", None)
         stop = getattr(self, f"{prefix}stop_button", None)
@@ -555,18 +565,27 @@ class MainWindow(EndPlateWindow, ShearTabWindow, QMainWindow):
         through = mode == "through_bolt"
         end_plate = mode == EP_MODE
         shear = mode == ST_MODE
-        base = not (through or end_plate or shear)
+        splice = mode == SP_MODE
+        base = not (through or end_plate or shear or splice)
         self.ribbons.setCurrentWidget(self.tb_ribbon if through else
                                       self.ep_ribbon if end_plate else
-                                      self.st_ribbon if shear else self.ribbon)
+                                      self.st_ribbon if shear else
+                                      self.sp_ribbon if splice else self.ribbon)
         self.viewer.dims.setVisible(base)
         self.viewer.numbers.setVisible(base)
         self.analysis_panel.set_base_plate(base)
         for w, on in ((self.log, True), (self.checks, base),
                       (self.anchor_forces, base), (self.tb.checks, through),
-                      (self.ep.checks, end_plate), (self.st.checks, shear)):
+                      (self.ep.checks, end_plate), (self.st.checks, shear),
+                      (self.sp.checks, splice)):
             self.bottom.setTabVisible(self.bottom.indexOf(w), on)
-        if shear:
+        if splice:
+            self.sp.set_index(index)
+            self._view = "sp"
+            self.central.setCurrentWidget(self.viewer)
+            self._sp_ribbon_tab(self.sp_ribbon.current())
+            self._show_sp_view(reset=True)
+        elif shear:
             self.st.set_index(index)
             self._view = "st"
             self.central.setCurrentWidget(self.viewer)
@@ -607,12 +626,16 @@ class MainWindow(EndPlateWindow, ShearTabWindow, QMainWindow):
         elif picker.selected == ST_MODE or picker.selected in SHEAR_CONFIGURATIONS:
             self.set_mode(ST_MODE, index)
             self.st_ribbon.select("Geometría")
+        elif picker.selected in SPLICE_KINDS:
+            self.set_mode(SP_MODE, index)
+            self.sp_ribbon.select("Geometría")
         else:
             self.set_mode("through_bolt", index)
             self.tb_ribbon.select("Geometría")
 
     def remove_connection(self) -> None:
-        editor = {"through_bolt": self.tb, EP_MODE: self.ep, ST_MODE: self.st}.get(self.mode)
+        editor = {"through_bolt": self.tb, EP_MODE: self.ep, ST_MODE: self.st,
+                  SP_MODE: self.sp}.get(self.mode)
         index = editor.index if editor is not None else -1
         name = (editor.data.get("name", "") if index >= 0 else tr("Placa base"))
         answer = QMessageBox.question(self, tr("Quitar conexión"),
@@ -636,7 +659,7 @@ class MainWindow(EndPlateWindow, ShearTabWindow, QMainWindow):
         """Editing mode of connection ``index`` of the list."""
         conns = self.state.connections()
         kind = conns[index].get("type") if 0 <= index < len(conns) else ""
-        return kind if kind in (EP_MODE, ST_MODE) else "through_bolt"
+        return kind if kind in (EP_MODE, ST_MODE, SP_MODE) else "through_bolt"
 
     def show_tb_page(self, name: str) -> None:
         self.properties.setCurrentWidget(self.tb.pages[name])
@@ -971,6 +994,8 @@ class MainWindow(EndPlateWindow, ShearTabWindow, QMainWindow):
             self._show_ep_view()
         elif self.mode == ST_MODE:
             self._show_st_view()
+        elif self.mode == SP_MODE:
+            self._show_sp_view()
         elif self._view == "results":
             self.show_results()
         else:
@@ -996,7 +1021,8 @@ class MainWindow(EndPlateWindow, ShearTabWindow, QMainWindow):
     def show_help(self, topic: int = 0, section: str = "") -> None:
         HelpDialog(self, topic, section).exec()
 
-    HELP_TOPICS = {"base_plate": "02", "through_bolt": "06", EP_MODE: "07", ST_MODE: "08"}
+    HELP_TOPICS = {"base_plate": "02", "through_bolt": "06", EP_MODE: "07", ST_MODE: "08",
+                   SP_MODE: "10"}
     """Help topic (file prefix) of each connection type, for F1 outside a field."""
 
     def context_help(self) -> None:
@@ -1037,10 +1063,12 @@ class MainWindow(EndPlateWindow, ShearTabWindow, QMainWindow):
             edition_box.setCurrentIndex(max(0, edition_box.findData(edition)))
         self.ep_units_box.setCurrentText(units)
         self.st_units_box.setCurrentText(units)
+        self.sp_units_box.setCurrentText(units)
         self.log.clear()
         self._current_combo = None
         self._view = "model"
-        editor = {"through_bolt": self.tb, EP_MODE: self.ep, ST_MODE: self.st}.get(self.mode)
+        editor = {"through_bolt": self.tb, EP_MODE: self.ep, ST_MODE: self.st,
+                  SP_MODE: self.sp}.get(self.mode)
         conns = self.state.connections()
         if editor is not None and 0 <= editor.index < len(conns) \
                 and self._mode_of(editor.index) == self.mode:
@@ -1069,9 +1097,9 @@ class MainWindow(EndPlateWindow, ShearTabWindow, QMainWindow):
 
     def _update_status(self) -> None:
         st = self.state
-        if self.mode in ("through_bolt", EP_MODE, ST_MODE):
+        if self.mode in ("through_bolt", EP_MODE, ST_MODE, SP_MODE):
             text, color = {"through_bolt": self.tb, EP_MODE: self.ep,
-                           ST_MODE: self.st}[self.mode].status()
+                           ST_MODE: self.st, SP_MODE: self.sp}[self.mode].status()
             self.status_label.setText(text)
             self.status_label.setStyleSheet(f"color: {color};" if color else "")
             self.solve_button.setEnabled(False)
@@ -1117,6 +1145,8 @@ class MainWindow(EndPlateWindow, ShearTabWindow, QMainWindow):
                 self._fill_ep(top, i, conn)
             elif conn.get("type") == ST_MODE:
                 self._fill_st(top, i, conn)
+            elif conn.get("type") == SP_MODE:
+                self._fill_sp(top, i, conn)
             else:
                 self._fill_tb(top, i, conn)
         top.setExpanded(True)
@@ -1294,7 +1324,8 @@ class MainWindow(EndPlateWindow, ShearTabWindow, QMainWindow):
                     self.set_mode("base_plate")
             else:
                 mode = self._mode_of(name)
-                editor = {EP_MODE: self.ep, ST_MODE: self.st}.get(mode, self.tb)
+                editor = {EP_MODE: self.ep, ST_MODE: self.st,
+                          SP_MODE: self.sp}.get(mode, self.tb)
                 if self.mode != mode or editor.index != name:
                     self.set_mode(mode, name)
             return
@@ -1303,6 +1334,9 @@ class MainWindow(EndPlateWindow, ShearTabWindow, QMainWindow):
             return
         if kind.startswith("st_"):
             self._st_tree_clicked(kind, name)
+            return
+        if kind.startswith("sp_"):
+            self._sp_tree_clicked(kind, name)
             return
         if kind.startswith("tb_"):
             index = name[0] if kind == "tb_page" else name
@@ -1321,6 +1355,8 @@ class MainWindow(EndPlateWindow, ShearTabWindow, QMainWindow):
                 self.show_ep_page("Identificación")
             elif self.mode == ST_MODE:
                 self.show_st_page("Identificación")
+            elif self.mode == SP_MODE:
+                self.show_sp_page("Identificación")
             elif self.mode == "through_bolt":
                 self.show_tb_page("Identificación")
             else:
@@ -1670,7 +1706,7 @@ class MainWindow(EndPlateWindow, ShearTabWindow, QMainWindow):
         picker = ConnectionPicker(self, title="Nuevo proyecto")
         if not picker.exec() or not picker.selected:
             return
-        self.tb.index = self.ep.index = self.st.index = -1
+        self.tb.index = self.ep.index = self.st.index = self.sp.index = -1
         self.state.new(picker.selected)
         self._select_first()
 
@@ -1688,10 +1724,11 @@ class MainWindow(EndPlateWindow, ShearTabWindow, QMainWindow):
             QMessageBox.critical(self, tr("Abrir proyecto"),
                                  tr("No se pudo abrir {path}:\n{error}", path=path, error=exc))
             return
-        self.tb.index = self.ep.index = self.st.index = -1
+        self.tb.index = self.ep.index = self.st.index = self.sp.index = -1
         self._select_first()
         {"through_bolt": self.tb_ribbon, EP_MODE: self.ep_ribbon,
-         ST_MODE: self.st_ribbon}.get(self.mode, self.ribbon).select("Geometría")
+         ST_MODE: self.st_ribbon, SP_MODE: self.sp_ribbon}.get(
+             self.mode, self.ribbon).select("Geometría")
 
     def save_project(self) -> None:
         if self.state.path is None:

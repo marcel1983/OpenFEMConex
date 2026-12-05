@@ -1117,6 +1117,56 @@ EN: dict[str, str] = {
     "{nodes} nodos, {elements} hexaedros C3D8I": "{nodes} nodes, {elements} C3D8I hexahedra",
     "{n} barras de {d} mm, estribos de {t} mm cada {s} mm, fy = {fy}":
         "{n} bars of {d} mm, ties of {t} mm every {s} mm, fy = {fy}",
+    # splices
+    "Empalme de viga pernado": "Bolted beam splice",
+    "Empalme de columna pernado": "Bolted column splice",
+    "Dos tramos de viga unidos con cubreplacas de ala (exteriores y, si se quiere, "
+    "interiores) y de alma, todas pernadas. Cálculo analítico AISC 360-22 y Manual 16.ª "
+    "ed., Partes 7 y 11.":
+        "Two pieces of a beam joined by flange plates (outer and, if wanted, inner) and web "
+        "plates, all bolted. Analytic checks to AISC 360-22 and the 16th ed. Manual, Parts 7 "
+        "and 11.",
+    "Columna superior sobre la inferior con cubreplacas de ala pernadas, rellenos para "
+    "distinto peralte, extremos fresados y cubreplacas de alma opcionales. Cálculo "
+    "analítico AISC 360-22 y Manual 16.ª ed., Parte 14.":
+        "Upper column on the lower one with bolted flange plates, fillers for different "
+        "depths, finished ends and optional web plates. Analytic checks to AISC 360-22 and "
+        "the 16th ed. Manual, Part 14.",
+    "Empalmes": "Splices",
+    "Miembros": "Members",
+    "Cubreplacas de ala": "Flange plates",
+    "Pernos de ala": "Flange bolts",
+    "Cubreplacas de alma": "Web plates",
+    "Pernos de alma": "Web bolts",
+    "Columna superior": "Upper column",
+    "Columna inferior": "Lower column",
+    "Acero de las columnas": "Column steel",
+    "Acero de las cubreplacas": "Plate steel",
+    "Separación entre extremos": "Gap between the ends",
+    "Extremos fresados (apoyo por contacto)": "Finished ends (bearing)",
+    "Rellenos extendidos y desarrollados (§J5.2)": "Fillers extended and developed (§J5.2)",
+    "Ancho de la cubreplaca exterior": "Width of the outer plate",
+    "Espesor de la cubreplaca exterior": "Thickness of the outer plate",
+    "Ancho de cada cubreplaca interior": "Width of each inner plate",
+    "Espesor de las cubreplacas interiores": "Thickness of the inner plates",
+    "Filas de pernos a cada lado": "Bolt rows on each side",
+    "Paso entre filas": "Pitch between rows",
+    "Extremo del miembro a la primera fila": "Member end to the first row",
+    "Última fila al extremo de la cubreplaca": "Last row to the plate end",
+    "Espesor de cada placa": "Thickness of each plate",
+    "Paso vertical": "Vertical pitch",
+    "Líneas a cada lado": "Lines on each side",
+    "Separación entre líneas": "Spacing between lines",
+    "Extremo del miembro a la primera línea": "Member end to the first line",
+    "Última línea al extremo de la placa": "Last line to the plate end",
+    "Lleva cubreplacas de alma": "Has web plates",
+    "Empalme: {n} pernos": "Splice: {n} bolts",
+    "Empalme: {n} combinaciones calculadas.": "Splice: {n} combinations computed.",
+    "Empalmes: verificaciones analíticas listas; el modelo CalculiX llega en una fase "
+    "posterior.": "Splices: analytic checks done; the CalculiX model comes in a later phase.",
+    "La disposición de pernos no cumple los mínimos de AISC 360-22 §J3.3/§J3.4: revise el "
+    "bloque {block}.": "The bolt layout does not meet the minimums of AISC 360-22 "
+                       "§J3.3/§J3.4: see the block {block}.",
 }
 
 # several connections per project and the through-bolt connection in the interface
