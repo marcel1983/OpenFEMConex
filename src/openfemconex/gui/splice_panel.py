@@ -14,12 +14,14 @@ from dataclasses import dataclass
 from typing import Any
 
 from openconex.units import Kind
+from PySide6.QtCore import Signal
 from PySide6.QtWidgets import QSpinBox, QWidget
 
 from openfemconex import splice_project as spp
 from openfemconex.detailing import DETAIL_COMBO
 from openfemconex.gui.loads import CaseColumn
 from openfemconex.gui.through_bolt_panel import (
+    FemWorker,
     TBField,
     TBForm,
     TBLoadsPanel,
@@ -28,7 +30,7 @@ from openfemconex.gui.through_bolt_panel import (
     _get,
 )
 
-__all__ = ["PAGES", "SPField", "SpliceEditor"]
+__all__ = ["PAGES", "SPField", "SpliceEditor", "SpliceFemWorker"]
 
 THICKNESS = {"thickness", "inner_thickness", "size", "flange_throat", "web_throat"}
 
@@ -51,6 +53,7 @@ H_MEMBERS, H_FLANGE, H_WEB, H_BOLTS = "Miembros", "Cubreplacas de ala", \
     "Cubreplacas de alma", "Pernos"
 H_BEARING, H_FILLERS, H_LAYOUT = "Extremos fresados", "Rellenos", "Disposición de pernos"
 H_WELDED, H_WELDS = "Empalmes soldados", "Soldaduras"
+H_CURVE = "Curva momento-giro"
 """Sections of help topic 10 (Spanish headings) that F1 opens for the fields."""
 THREADS = (("N", "Incluida en el plano de corte (N)"), ("X", "Excluida (X)"))
 ELECTRODES = (("E70XX", "E70XX"), ("E80XX", "E80XX"))
@@ -76,6 +79,9 @@ PAGES: dict[str, list[TBField]] = {
         F(("filler_developed",), "Rellenos extendidos y desarrollados (§J5.2)", "bool",
           help=H_FILLERS, tip="Sin marcar: los pernos que atraviesan rellenos de más de "
                               "1/4 in se reducen y el relleno se limita a 3/4 in"),
+        F(("curve",), "Curva momento-giro con CalculiX", "bool", help=H_CURVE,
+          tip="Las vigas la tienen siempre; en columnas es opcional (un modelo más al "
+              "resolver)"),
     ],
     "Cubreplacas de ala": [
         F(("plate_grade",), "Acero de las cubreplacas", "steel", help=H_FLANGE),
@@ -188,7 +194,8 @@ class SPForm(TBForm):
             ("beam",): beam, ("beam_grade",): beam, ("upper",): not beam,
             ("lower",): not beam, ("column_grade",): not beam,
             ("gap",): not cjp_beam,
-            ("finished_ends",): not beam, ("filler_developed",): not beam and bolts,
+            ("finished_ends",): not beam, ("curve",): not beam,
+            ("filler_developed",): not beam and bolts,
             ("plate_grade",): plates or web,
             **{f.path: plates for f in PAGES["Cubreplacas de ala"]
                if f.path != ("plate_grade",)},
@@ -269,6 +276,15 @@ class SpliceEditor(ThroughBoltEditor):
         super().__init__(state)
         self.detailing: list = []
         self.curve = None
+        """Moment-rotation curve (splice_fem.SpliceCurve) of the last solution."""
+
+    def wants_curve(self) -> bool:
+        """Beams always get the moment-rotation curve; columns when it is ticked."""
+        return spp.wants_curve(self.data)
+
+    def set_curve(self, curve) -> None:
+        self.curve = curve
+        self.results_changed.emit()
 
     @staticmethod
     def load(data: dict[str, Any]) -> dict[str, Any]:
@@ -281,6 +297,7 @@ class SpliceEditor(ThroughBoltEditor):
         return spp.combinations(self.data, self.state.units)
 
     def run(self) -> list:
+        self.curve = None
         res = spp.run(self.data, self.state.units)
         self.detailing = res.detailing
         out = list(res.combos)
@@ -315,3 +332,40 @@ class SpliceEditor(ThroughBoltEditor):
     @staticmethod
     def new(name: str) -> dict[str, Any]:
         return copy.deepcopy(spp.new_connection(name))
+
+
+class SpliceFemWorker(FemWorker):
+    """The CalculiX runs of a splice: the ticked combinations and, when asked for
+    (always for beams), the moment-rotation curve alongside them."""
+
+    curve_done = Signal(object)
+    curve_failed = Signal(str)
+
+    def __init__(self, conn, combos: list, out, edition, *, curve: bool = True,
+                 **kwargs) -> None:
+        from openfemconex import splice_fem
+
+        super().__init__(conn, combos, out, edition, solver=splice_fem.solve_combination,
+                         extra_runs=1 if curve else 0, **kwargs)
+        self.curve = curve
+
+    def extra_tasks(self) -> list:
+        return [self._curve] if self.curve else []
+
+    def _curve(self) -> None:
+        from openfemconex import splice_fem
+        from openfemconex.runner import CcxCancelled
+
+        try:
+            curve = splice_fem.moment_rotation(
+                self.conn, self.out, ccx=self.ccx, threads=self.threads, cancel=self.cancel,
+                fast=self.fast, settings=self.settings,
+                started=lambda name, sta: self.started_combo.emit(name, str(sta)),
+                progress=lambda text: self.stage.emit(f"{splice_fem.CURVE}: {text}"))
+        except CcxCancelled:
+            self._stopped.set()
+            return
+        except Exception as exc:
+            self.curve_failed.emit(f"{type(exc).__name__}: {exc}")
+            return
+        self.curve_done.emit(curve)

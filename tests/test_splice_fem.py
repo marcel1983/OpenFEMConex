@@ -98,10 +98,127 @@ def test_column_model_with_fillers_and_bearing(column):
     assert not loose.contact
 
 
-def test_welded_splices_wait_for_phase_4():
-    data = spp.new_connection("E", "beam", "cjp")
-    with pytest.raises(NotImplementedError):
-        F.build_model(spp.build(data, US))
+def welded(member, conf):
+    return spp.build(spp.new_connection("E", member, conf), US)
+
+
+def test_cjp_beam_is_one_piece_with_access_holes():
+    splice = welded("beam", "cjp")
+    m = F.build_model(splice, fast=True)
+    assert not m.bolts and not len(m.flange_plates) and not m.contact
+    assert [w.kind for w in m.welds] == ["groove", "groove"]
+    assert all(w.size == 0 and w.area > 0 for w in m.welds)  # CJP: base metal
+    # every pair is on the splice line, one node of each member
+    lower = set(np.unique(m.lower).tolist())
+    assert len(m.ties) > 50
+    for a, b in m.ties:
+        assert (a in lower) != (b in lower)
+        assert np.allclose(m.nodes[a - 1], m.nodes[b - 1]) and abs(m.nodes[a - 1, 0]) < 1e-6
+    # no web cell inside the access holes
+    beam = splice.beam
+    half, depth = splice.access_hole.length, splice.access_hole.height
+    cells = m.nodes[m.members - 1].mean(axis=1)
+    web = np.abs(cells[:, 1]) < beam.tw / 2
+    hole = web & (np.abs(cells[:, 0]) < half) & (np.abs(cells[:, 2]) > beam.d / 2 - beam.tf
+                                                  - depth + 1e-6) & (
+        np.abs(cells[:, 2]) < beam.d / 2 - beam.tf)
+    assert not hole.any()
+
+
+def test_welded_plates_have_fillets_on_both_sides():
+    splice = welded("beam", "welded_plates")
+    m = F.build_model(splice, fast=True)
+    fillets = [w for w in m.welds if w.kind == "fillet"]
+    transverse = [w for w in m.welds if w.kind == "transverse"]
+    assert len(fillets) == 8  # two sides, two flanges, two edges
+    weld = splice.plate.weld
+    assert len(transverse) == (4 if weld.transverse else 0)
+    for w in fillets + transverse:
+        assert w.pairs and w.size == pytest.approx(weld.size)
+        for a, b in w.pairs:  # plate node, then the flange face under it
+            assert np.allclose(m.nodes[a - 1][:2], m.nodes[b - 1][:2])
+    assert len([b for b in m.bolts if b.kind == "web"]) > 0
+
+
+def test_pjp_column_ties_only_the_throat():
+    splice = welded("column", "groove")
+    m = F.build_model(splice, fast=True)
+    grooves = [w for w in m.welds if w.kind == "groove"]
+    assert len(grooves) == 2 and all(w.size > 0 for w in grooves)
+    if splice.finished_ends:
+        assert m.contact  # the rest of the face bears
+    tied = {a for a, _ in m.ties} | {b for _, b in m.ties}
+    assert not tied & ({a for a, _ in m.contact} | {b for _, b in m.contact})
+
+
+def test_shop_welded_column_is_welded_below_and_bolted_above():
+    m = F.build_model(welded("column", "shop_welded"), fast=True)
+    assert {b.side for b in m.bolts if b.kind == "flange"} == {1}
+    assert m.welds and all(w.kind in ("fillet", "transverse") for w in m.welds)
+
+
+def test_weld_checks_from_spring_forces():
+    splice = welded("beam", "welded_plates")
+    m = F.build_model(splice, fast=True)
+    forces = [(300e3, 10e3, 5e3) if w.kind == "fillet" else (0.0, 0.0, 0.0)
+              for w in m.welds]
+    res = F.FemResult(True, 1.0, [10e3] * len(m.bolts), [0.2] * len(m.bolts), 0.0, 0.0,
+                      0.0, 0.0, weld_forces=forces)
+    checks = {c.id: c for c in F.fem_checks(splice, res, m)}
+    fillet = checks["splice.fem_fillet_weld"]
+    w = next(w for w in m.welds if w.kind == "fillet")
+    # along the fillet: shear only (no directional increase)... with a little normal
+    assert fillet.demand == pytest.approx(math.hypot(300e3, math.hypot(10e3, 5e3))
+                                          / w.length, rel=1e-6)
+    # a groove weld: tension of the flange against the base metal (CJP)
+    cjp = welded("beam", "cjp")
+    mc = F.build_model(cjp, fast=True)
+    res = F.FemResult(True, 1.0, [], [], 0.0, 0.0, 0.0, 0.0,
+                      weld_forces=[(500e3, 0, 0), (-500e3, 0, 0)])
+    groove = {c.id: c for c in F.fem_checks(cjp, res, mc)}["splice.fem_groove_weld"]
+    wl = mc.welds[0]
+    assert groove.demand == pytest.approx(500e3)
+    assert groove.capacity == pytest.approx(0.9 * wl.Fy * wl.area)
+
+
+def test_weld_forces_sum_the_springs():
+    m = F.build_model(welded("beam", "cjp"), fast=True)
+    wl = m.welds[0]
+    u = {}
+    for a, b in wl.pairs:
+        u[a], u[b] = np.array([1e-3, 0, 0]), np.zeros(3)
+    f = F.weld_forces(u, m)[0]
+    assert f[0] == pytest.approx(F.tie_stiffness(m) * 1e-3 * len(wl.pairs))
+
+
+def test_curve_properties():
+    points = [(0.0, 0.0), (0.001, 200e6), (0.004, 500e6), (0.01, 600e6), (0.02, 650e6)]
+    c = F.SpliceCurve(points, [0.0, 0.5, 3.0, 8.0, 12.0], Mp=900e6, EI=2e5 * 1e9,
+                      length=1000.0, converged=True)
+    # Δ_max = 0.34 in = 8.636 mm: between 8 and 12 mm, from 0.01 to 0.02 rad
+    t = 0.01 + 0.01 * (DELTA_MAX - 8.0) / 4.0
+    assert c.theta_bolt == pytest.approx(t)
+    assert c.M_u == pytest.approx(600e6 + 50e6 * (t - 0.01) / 0.01)
+    assert c.limit == "rotura del primer perno" and c.M_max == pytest.approx(650e6)
+    # secant to Mp/3 = 300e6: between 0.001 and 0.004 rad
+    theta = 0.001 + 0.003 * 100 / 300
+    assert c.K_i == pytest.approx(300e6 / theta)
+    assert c.stiffness_ratio == pytest.approx(c.K_i * 1000 / 2e14)
+    # W21X62 of the template: Zx = 144 in³, Ix = 1330 in⁴ (AISC catalogue); the plates
+    # of the section leave out the fillets of the web
+    I, Z = F.section_properties(spp.build(spp.new_connection("E", "beam"), US).beam)
+    assert Z == pytest.approx(144 * 25.4 ** 3, rel=0.06)
+    assert I == pytest.approx(1330 * 25.4 ** 4, rel=0.06)
+
+
+def test_curve_deck_turns_the_loaded_end(tmp_path, beam):
+    _, m = beam
+    text = F.write_inp(tmp_path / "c.inp", m, F.FemLoads(F.CURVE), rotation=0.05).read_text()
+    assert "*CLOAD" not in text
+    ref = len(m.nodes) + F.BOLT_NODES * len(m.bolts) + 3
+    line = text.split("*BOUNDARY\n")[-1].splitlines()[0].split(",")
+    assert (int(line[0]), int(line[1]), int(line[2])) == (ref + 1, 2, 2)
+    assert float(line[3]) == pytest.approx(-0.05)
 
 
 # -- deck -----------------------------------------------------------------------------
@@ -192,6 +309,38 @@ def test_solve_the_beam_splice(tmp_path):
     assert max(flange) / min(flange) < 1.2  # the bolts of a flange share the force
     assert all(c.status.value == "ok" for c in sides[0].checks)
     assert r.rotation > 0 and sides[0].vtu.exists()
+
+
+@pytest.mark.ccx
+@pytest.mark.skipif(shutil.which("ccx") is None, reason="CalculiX no está instalado")
+def test_solve_the_cjp_beam_splice(tmp_path):
+    """CJP: the flange welds take the force couple of the moment, a little less than
+    T = M/d because the welded web takes its share."""
+    splice = welded("beam", "cjp")
+    data = spp.new_connection("E", "beam", "cjp")
+    combo = max(spp.combinations(data, US), key=lambda c: abs(c.M))
+    side = F.solve_combination(splice, combo, tmp_path, fast=True)[0]
+    r = side.results
+    assert r.converged
+    T = combo.M / splice.beam.d
+    tension = max(f[0] for f in r.weld_forces)
+    assert 0.75 * T < tension < 1.0 * T
+    assert sum(f[0] for f in r.weld_forces) == pytest.approx(0, abs=0.05 * T)
+    ids = {c.id for c in side.checks}
+    assert "splice.fem_groove_weld" in ids
+
+
+@pytest.mark.ccx
+@pytest.mark.skipif(shutil.which("ccx") is None, reason="CalculiX no está instalado")
+def test_curve_of_the_cjp_beam(tmp_path):
+    """A CJP splice is as strong as the member: the curve reaches about M_p and its
+    stiffness is that of the uncut member."""
+    splice = welded("beam", "cjp")
+    c = F.moment_rotation(splice, tmp_path, fast=True)
+    assert len(c.points) > 5 and c.theta_bolt is None
+    assert 0.9 * c.Mp < c.M_max < 1.3 * c.Mp
+    assert 0.7 < c.stiffness_ratio < 1.3
+    assert c.vtu.exists()
 
 
 @pytest.mark.ccx

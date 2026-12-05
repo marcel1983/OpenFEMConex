@@ -9,7 +9,8 @@ behind "Resolver", the report and its branch of the project tree. The window kee
 one :class:`SpliceEditor` in ``self.sp`` and edits it while ``self.mode`` is
 ``splice``. "Resolver" runs the analytic checks of every combination and the bolt
 layout, then CalculiX (:mod:`openfemconex.splice_fem`) for the combinations ticked in
-Cargas of the bolted splices; the welded ones get their model in a later phase.
+Cargas, bolted and welded, and the moment-rotation curve (always for beams, when
+asked for columns).
 """
 
 from __future__ import annotations
@@ -18,6 +19,8 @@ import re
 import shutil
 from pathlib import Path
 
+from openconex.report.builder import fmt
+from openconex.units import Kind
 from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QColor, QDesktopServices, QPageLayout, QPageSize, QTextDocument
 from PySide6.QtPrintSupport import QPrinter
@@ -45,8 +48,8 @@ MODE = spp.TYPE
 
 SP_FIELDS = ("von Mises", "Deformación plástica", "Desplazamiento", "Modelo")
 """Results of the CalculiX model shown in the 3D view."""
-FEM_CONFIGURATIONS = ("bolted",)
-"""Configurations with a CalculiX model (the welded ones come in a later phase)."""
+FEM_CONFIGURATIONS = tuple(spp.CONFIGURATIONS)
+"""Configurations with a CalculiX model: all of them."""
 
 GEOMETRY_PAGES = (("Miembros", "column"), ("Cubreplacas de ala", "plate"),
                   ("Pernos de ala", "anchor"), ("Cubreplacas de alma", "plate"),
@@ -98,7 +101,8 @@ class SpliceWindow:
             solve_tip="Calcula las verificaciones de AISC 360-22 y del Manual (Partes 7, 11 "
                       "y 14) para todas las combinaciones y la disposición de pernos, y "
                       "resuelve con CalculiX las combinaciones marcadas en Cargas "
-                      "(empalmes pernados): miembros, cubreplacas y pernos",
+                      "(miembros, cubreplacas, pernos y soldaduras) y la curva "
+                      "momento-giro",
             ficha_tip="Nombre de la conexión; el proyecto, cliente e ingeniero son los del "
                       "proyecto")
         add_loads_tab(self.sp_ribbon, actions)
@@ -114,6 +118,9 @@ class SpliceWindow:
             self.sp_field_box.addItem(tr(name), name)
         self.sp_field_box.activated.connect(lambda _: self.show_sp_fem())
         g.add_widget("Resultado", self.sp_field_box)
+        g.add_button("Curva M-θ", icon("view"), self.show_sp_curve,
+                     "Curva momento-giro del empalme (siempre en vigas; en columnas si se "
+                     "marca en Miembros)")
         tab = self.sp_ribbon.add_tab("Verificación")
         g = tab("Verificaciones")
         g.add_button("Resumen", icon("check"), self.show_sp_checks)
@@ -223,9 +230,9 @@ class SpliceWindow:
         self._solve_sp_fem()
 
     def _solve_sp_fem(self) -> None:
-        """CalculiX for the combinations ticked in Cargas (bolted splices)."""
-        from openfemconex import splice_fem
-        from openfemconex.gui.through_bolt_panel import FemWorker
+        """CalculiX for the combinations ticked in Cargas and the moment-rotation curve
+        (always for beams, for columns when it is ticked)."""
+        from openfemconex.gui.splice_panel import SpliceFemWorker
         from openfemconex.model import MeshSettings
 
         conf = self.sp.data.get("configuration") or "bolted"
@@ -244,15 +251,17 @@ class SpliceWindow:
         chosen = set(self.sp.combinations.selected())
         combos = [c for c in self.sp.combination_list() if c.name in chosen
                   and any((c.V, c.M, c.P, c.Vw, c.Mw))]
-        if not combos:
+        curve = self.sp.wants_curve()
+        if not combos and not curve:
             return
         st = self.state.settings
         mesh = MeshSettings(size_fine=st.size, plate_layers=st.layers, fast=st.fast)
-        worker = FemWorker(self.sp.connection(), combos, self.sp.fem_dir(),
-                           EDITIONS["current"], ccx=st.ccx, fast=st.fast, threads=st.threads,
-                           parallel=st.parallel, settings=mesh,
-                           strain_limit=st.strain_limit,
-                           solver=splice_fem.solve_combination)
+        worker = SpliceFemWorker(self.sp.connection(), combos, self.sp.fem_dir(),
+                                 EDITIONS["current"], curve=curve, ccx=st.ccx, fast=st.fast,
+                                 threads=st.threads, parallel=st.parallel, settings=mesh,
+                                 strain_limit=st.strain_limit)
+        worker.curve_done.connect(self._sp_curve_done)
+        worker.curve_failed.connect(self._sp_curve_failed)
         worker.stage.connect(self._tb_stage)
         worker.started_combo.connect(self._tb_combo_started)
         worker.combo_done.connect(self._sp_combo_done)
@@ -269,7 +278,9 @@ class SpliceWindow:
                                     "Salida: {out}", n=len(combos), t=worker.plan.threads,
                                     out=self.sp.fem_dir(),
                                     mesh=tr("malla rápida") if st.fast else tr("malla normal")))
-        self.solve_progress.start(len(combos), 0, 0, worker.plan.threads,
+        if curve:
+            self.log.appendPlainText(tr("Además, la curva momento-rotación (un modelo más)."))
+        self.solve_progress.start(len(combos) + int(curve), 0, 0, worker.plan.threads,
                                   runs=worker.plan.runs)
         self.progress.setValue(0)
         self.progress.show()
@@ -296,6 +307,49 @@ class SpliceWindow:
                       ratio=f"{worst.ratio:.2f}") if worst else ""))
         self.log.appendPlainText(summary)
         self.solve_progress.combo_finished(summary, name)
+
+    def _sp_curve_done(self, curve) -> None:
+        from openfemconex.splice_fem import CURVE
+
+        self.sp.set_curve(curve)
+        text = tr("Curva momento-giro: {n} puntos; M_u = {m} ({limit}), M_u/M_p = {r}, "
+                  "K_i·L/EI = {k}.", n=len(curve.points) - 1,
+                  m=fmt(curve.M_u, Kind.MOMENT, self.state.units), limit=tr(curve.limit),
+                  r=f"{curve.M_u / curve.Mp:.2f}" if curve.Mp > 0 else "—",
+                  k=f"{curve.stiffness_ratio:.2f}")
+        self.log.appendPlainText(text)
+        self.solve_progress.combo_finished(text, CURVE)
+
+    def _sp_curve_failed(self, msg: str) -> None:
+        from openfemconex.splice_fem import CURVE
+
+        text = tr("Curva momento-giro: no se pudo resolver: {error}", error=msg)
+        self.log.appendPlainText(text)
+        self.solve_progress.combo_finished(text, CURVE)
+
+    def show_sp_curve(self) -> None:
+        """The moment-rotation curve in a window."""
+        from PySide6.QtGui import QPixmap
+        from PySide6.QtWidgets import QDialog, QLabel, QVBoxLayout
+
+        from openfemconex.splice_fem import curve_figure
+
+        curve = self.sp.curve
+        if curve is None:
+            QMessageBox.information(self, tr("Curva momento-giro"), tr(
+                "La curva se calcula con CalculiX: use Análisis › Resolver (en columnas, "
+                "márquela antes en Miembros)."))
+            return
+        path = curve_figure(curve, self.sp.fem_dir() / "curva_momento_giro.png",
+                            self.state.units)
+        dialog = QDialog(self)
+        dialog.setWindowTitle(tr("Curva momento-giro"))
+        layout = QVBoxLayout(dialog)
+        picture = QLabel()
+        picture.setPixmap(QPixmap(str(path)))
+        layout.addWidget(picture)
+        dialog.show()
+        self._curve_dialog = dialog
 
     def stop_sp(self) -> None:
         if getattr(self, "sp_worker", None) is not None:
@@ -343,7 +397,18 @@ class SpliceWindow:
 
     def _sp_fem_figures(self, folder: Path) -> dict:
         """Figures of the CalculiX models (model, mesh, stresses, strains and
-        displacements) rendered into ``folder``."""
+        displacements) and of the moment-rotation curve (key ``curva``) rendered into
+        ``folder``."""
+        figures = self._sp_model_figures(folder)
+        if self.sp.curve is not None:
+            from openfemconex.splice_fem import curve_figure
+
+            name = "curva_momento_giro.png"
+            curve_figure(self.sp.curve, folder / name, self.state.units)
+            figures["curva"] = name
+        return figures
+
+    def _sp_model_figures(self, folder: Path) -> dict:
         from PySide6.QtWidgets import QApplication
 
         from openfemconex import sp_scene

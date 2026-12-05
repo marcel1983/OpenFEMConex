@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import copy
 import datetime as dt
+import math
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -113,6 +114,7 @@ COLUMN_TEMPLATE: dict[str, Any] = {
     "type": TYPE, "name": "Empalme de columna", "member": "column", "configuration": "bolted",
     "upper": "W14X90", "lower": "W14X132", "column_grade": "ASTM A992",
     "plate_grade": "ASTM A36", "gap": "", "finished_ends": True, "filler_developed": False,
+    "curve": False,
     "flange": {**_BOLT, "rows": 3, "spacing": "3 in", "gage": "5 1/2 in", "width": "14 in",
                "thickness": "1/2 in", "lev_member": "1 1/2 in", "lev_plate": "1 1/2 in",
                "inner_width": "", "inner_thickness": ""},
@@ -163,6 +165,12 @@ def new_connection(name: str = "", member: str = "beam",
     if name:
         data["name"] = name
     return data
+
+
+def wants_curve(data: dict[str, Any]) -> bool:
+    """Whether "Resolver" adds the moment-rotation curve: always for beams, for columns
+    when ``curve`` is ticked."""
+    return (data.get("member") or "beam") == "beam" or bool(data.get("curve"))
 
 
 def kind_of(data: dict[str, Any]) -> str:
@@ -353,7 +361,7 @@ class ComboResult:
     combo: Combination
     checks: list[CheckResult] = field(default_factory=list)
     fem: list = field(default_factory=list)
-    """CalculiX results, when solved (later phases)."""
+    """CalculiX results of this combination (``splice_fem.FemSide``), when solved."""
 
     @property
     def all_checks(self) -> list[CheckResult]:
@@ -375,6 +383,7 @@ class SpliceResults:
     detailing: list[CheckResult] = field(default_factory=list)
     """Bolt spacing and edge distances (§J3.3 to §J3.5), independent of the loads."""
     curve: Any = None
+    """The moment-rotation curve (``splice_fem.SpliceCurve``), once solved."""
 
     @property
     def ok(self) -> bool:
@@ -572,6 +581,40 @@ def _loads_blocks(data: dict[str, Any], results: SpliceResults, units: UnitSyste
     ]
 
 
+def _weld_rows(side, units: UnitSystem, analytic: list[CheckResult]) -> list:
+    """Rows of the welds in the FEM table: the force of the most loaded line, and the
+    FEM check next to the analytic one of the same weld."""
+    from openconex.report.builder import fmt
+
+    r, m = side.results, side.model
+    if not m.welds or not r.weld_forces:
+        return []
+    fem = {c.id: c for c in side.checks}
+    rows = []
+
+    def ratio(fem_id: str, suffixes: tuple[str, ...]) -> list:
+        group = [c.ratio for c in analytic if c.applicable and c.id.endswith(suffixes)]
+        mine = fem.get(fem_id)
+        return [f"{mine.ratio:.2f}" if mine else "—", f"{max(group):.2f}" if group else "—"]
+
+    fillets = [(wl, f) for wl, f in zip(m.welds, r.weld_forces) if wl.kind != "groove"]
+    if fillets:
+        wl, f = max(fillets, key=lambda g: math.hypot(*g[1]) / max(g[0].length, 1e-9))
+        rows += [[f"Filete más cargado ({wl.label}): fuerza resultante",
+                  fmt(math.hypot(*f), Kind.FORCE, units), "—"],
+                 ["Filetes: demanda / resistencia de diseño (línea más exigida; todos "
+                  "los filetes de un lado en el diseño analítico)",
+                  *ratio("splice.fem_fillet_weld", ("flange_weld",))]]
+    grooves = [(wl, f) for wl, f in zip(m.welds, r.weld_forces) if wl.kind == "groove"]
+    if grooves:
+        wl, f = max(grooves, key=lambda g: g[1][0])
+        rows += [[f"Soldadura de ranura más traccionada ({wl.label}): fuerza normal",
+                  fmt(max(f[0], 0.0), Kind.FORCE, units), "—"],
+                 ["Ranura del ala: demanda / resistencia de diseño",
+                  *ratio("splice.fem_groove_weld", ("cjp_flange", "flange_pjp"))]]
+    return rows
+
+
 def _fem_blocks(side, units: UnitSystem, figures: dict | None, figure_base: str,
                 analytic: list[CheckResult], method: Method) -> list:
     """Results, figures and checks of the CalculiX model of one combination, next to the
@@ -601,6 +644,7 @@ def _fem_blocks(side, units: UnitSystem, figures: dict | None, figure_base: str,
                   "grupo en el diseño analítico)",
                   f"{r.bolt_forces[worst] / phi_r:.2f}" if phi_r > 0 else "—",
                   f"{max(group):.2f}" if group else "—"]]
+    rows += _weld_rows(side, units, analytic)
     rows += [["Giro del empalme, eje fuerte (entre secciones a d/4 de las cubreplacas)",
               f"{r.rotation:.5f} rad", "—"],
              ["Acortamiento del empalme (entre las mismas secciones)",
@@ -648,7 +692,7 @@ def report_blocks(data: dict[str, Any], results: SpliceResults, units: UnitSyste
     conf = CONFIGURATIONS[data.get("configuration") or "bolted"].lower()
     what = "empalme de columna" if column else "empalme de viga"
     fem_figures = fem_figures or {}
-    solved = any(r.fem for r in results.combos)
+    solved = any(r.fem for r in results.combos) or results.curve is not None
     live = [x for x in results.all_checks() if x.applicable]
     worst = max(live, key=lambda x: x.ratio, default=None)
     blocks: list = [
@@ -663,8 +707,7 @@ def report_blocks(data: dict[str, Any], results: SpliceResults, units: UnitSyste
                    ("Fecha", str(info.get("date") or dt.date.today().isoformat()))]),
         ("p", "Modelo de elementos finitos con CalculiX y verificaciones analíticas."
          if solved else "Cálculo analítico (sin modelo de elementos finitos: resuelva con "
-                        "CalculiX para agregarlo; los empalmes soldados lo tendrán en una "
-                        "fase posterior).", "note"),
+                        "CalculiX para agregarlo).", "note"),
         ("verdict", results.ok, f". Rige: {check_title(worst)} ({worst.combo}), ratio "
                                 f"{worst.ratio:.2f}." if worst else "."),
         ("h2", "Datos"),
@@ -692,6 +735,12 @@ def report_blocks(data: dict[str, Any], results: SpliceResults, units: UnitSyste
                          "error de la disposición.", ""),
                    _checks_block(results.detailing, units),
                    _traces_block(results.detailing, units)]
+    if results.curve is not None:
+        from openfemconex.splice_fem import curve_blocks
+
+        curve = fem_figures.get("curva", "")
+        blocks += curve_blocks(results.curve, units,
+                               f"{figure_base}{curve}" if curve else "")
     blocks += _loads_blocks(data, results, units, column)
     for r in results.combos:
         c = r.combo

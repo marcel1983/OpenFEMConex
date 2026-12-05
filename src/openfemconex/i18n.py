@@ -2191,3 +2191,30 @@ EN.update({
     "miembros":
         "Equivalent plastic strain: max. {p} % in the splice plates, {b} % in the members",
 })
+
+# beam and column splices: welded CalculiX model and moment-rotation curve (phase 4)
+EN.update({
+    "FEM: filete de las cubreplacas más exigido": "FEM: most loaded splice plate fillet",
+    "FEM: soldadura de ranura del ala más traccionada":
+        "FEM: flange groove weld with the largest tension",
+    "Curva momento-giro con CalculiX": "Moment-rotation curve with CalculiX",
+    "Las vigas la tienen siempre; en columnas es opcional (un modelo más al resolver)":
+        "Beams always have it; for columns it is optional (one more model when solving)",
+    "Curva momento-giro del empalme (siempre en vigas; en columnas si se marca en "
+    "Miembros)":
+        "Moment-rotation curve of the splice (always for beams; for columns when ticked in "
+        "Members)",
+    "Curva momento-giro: {n} puntos; M_u = {m} ({limit}), M_u/M_p = {r}, K_i·L/EI = {k}.":
+        "Moment-rotation curve: {n} points; M_u = {m} ({limit}), M_u/M_p = {r}, "
+        "K_i·L/EI = {k}.",
+    "Curva momento-giro: no se pudo resolver: {error}":
+        "Moment-rotation curve: could not be solved: {error}",
+    "La curva se calcula con CalculiX: use Análisis › Resolver (en columnas, márquela "
+    "antes en Miembros).":
+        "The curve is computed with CalculiX: use Analysis › Solve (for columns, tick it "
+        "first in Members).",
+    "momento plástico del miembro M_p": "plastic moment of the member M_p",
+    "Giro del empalme [mrad]": "Splice rotation [mrad]",
+    "Momento [{unit}]": "Moment [{unit}]",
+    "momento plástico del miembro": "plastic moment of the member",
+})

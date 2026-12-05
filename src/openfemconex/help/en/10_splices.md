@@ -4,8 +4,8 @@ A **splice** joins two pieces of one member so that they work as one: two
 pieces of a beam along its span, or the column of one storey on the column
 below. This version has the **bolted splices with splice plates** and the
 **welded** ones (complete or partial joint penetration, fillet-welded plates),
-with the CalculiX finite element model of the bolted ones; the model of the
-welded ones, the end-plate splice, the butt plate between columns and the seismic
+with the CalculiX finite element model of all of them and the moment-rotation
+curve; the end-plate splice, the butt plate between columns and the seismic
 requirements of AISC 341 come in the next versions.
 
 The analytic checks are those of the OpenConex engine (module
@@ -120,8 +120,8 @@ stress T + 6 (Mw/2)/b<sub>p</sub>.
 
 ## CalculiX model
 
-For the **bolted** splices, **Analysis › Solve** also solves with CalculiX the
-combinations ticked in **Loads**. The model follows the load path of the analytic
+**Analysis › Solve** also solves with CalculiX the combinations ticked in
+**Loads**, in every configuration. The model follows the load path of the analytic
 design, with nothing but the splice in it:
 
 - **The two members**, of hexahedra, from the splice to one and a half depths past
@@ -140,6 +140,13 @@ design, with nothing but the splice in it:
   planes with the filler factor, or bearing on the member or on the plates). A stiff
   spring along the bolt holds the plies together. The bolts bear from the start (no
   clearance), as in the analytic design.
+- **The welds**: each pair of nodes the weld joins, one of each part, is tied by
+  three very stiff springs (x, y, z). CJP welds tie the whole face of the two
+  members at the splice line; PJP welds only the effective throat of the flanges and
+  web, and the rest of the face bears by contact (no tension); the plate fillets tie
+  the nodes of the plate edge to those of the flange along the fillet length, and
+  the transverse fillet those of the plate end. The force of each weld line is the
+  sum of its springs. CJP beams have the weld access holes in the web.
 - **Supports and loads**: the far end of the lower (or left) member is fixed; that of
   the upper one is a rigid section that takes the forces applied at the centre of the
   splice, so V, M and P (and Vw, Mw in columns) are exactly the forces at the splice
@@ -149,13 +156,36 @@ From the results each combination adds the checks **FEM: most loaded flange bolt
 and **most loaded web bolt** (its shear against the available strength of one bolt;
 past the rupture deformation, Δ<sub>max</sub> = 0.34 in, the demand grows with
 Δ/Δ<sub>max</sub>), the **plastic strain** of the plates and of the members (5 %
-limit) and, when it did not converge, the **load reached**. The report compares the
+limit) and, when it did not converge, the **load reached**. Welded splices add
+**FEM: most loaded splice plate fillet** (the force of the most loaded line over its
+length, with the directional strength of §J2.4) and **FEM: flange groove weld with
+the largest tension** (against 0.6 F<sub>EXX</sub> on the throat for PJP, or the
+F<sub>y</sub> of the flange for CJP, Table J2.5). The report compares the
 force of the most loaded bolt with that of the group in the analytic design and gives
 the rotation and the shortening of the splice, measured between two sections a
 quarter of a depth past the plates. **Analysis › Results** shows the von Mises
 stress, the plastic strain, the displacement and the mesh of each combination.
 
 ![CalculiX model of a bolted splice](img/en/empalme_modelo.png)
+
+## Moment-rotation curve
+
+For **beams**, **Solve** always adds one more model: the moment-rotation curve of
+the splice; for **columns** ask for it with the box **Moment-rotation curve with
+CalculiX** in **Members**. It is the same model with no other load, the loaded end
+turned step by step (pure moment) and the bolts at their nominal strength
+R<sub>ult</sub>: it describes the behaviour of the splice, not its design strength.
+The rotation is measured between the two sections a quarter of a depth past the
+plates (it includes the elastic bending of the members over that length) and the
+total turn reaches 1.5 times the elastic rotation of the members at M<sub>p</sub>
+plus 0.03 rad.
+
+The report gives the largest moment, the moment reached M<sub>u</sub> (when the
+first bolt reaches Δ<sub>max</sub>, or the top of the curve), its ratio to the
+plastic moment of the weaker member, M<sub>p</sub> = F<sub>y</sub>Z, and the initial
+stiffness K<sub>i</sub> (secant to M<sub>p</sub>/3) relative to that of the uncut
+member over the same length, K<sub>i</sub>·L/EI. The button **Analysis › M-θ curve**
+shows it.
 
 ## Bolt layout
 
@@ -174,10 +204,11 @@ In **Loads** write the service load cases at the splice section (strong-axis V
 and M, P positive in compression and, for columns, the weak-axis shear Vw and moment Mw); the
 ASCE 7 combinations in LRFD or ASD are generated from their types and can be
 edited or added. **Analysis › Solve** computes every combination and the bolt
-layout and, for the bolted splices, solves the ticked combinations with CalculiX.
+layout and solves with CalculiX the ticked combinations and the moment-rotation
+curve.
 The report (HTML, PDF or Word) has the data, the 3D view, the force sketch, the
 bolt layout, the loads, the CalculiX model of each solved combination (results,
-figures and checks), the analytic checks with their calculation trace, the
+figures and checks), the moment-rotation curve, the analytic checks with their calculation trace, the
 summary, the recommendations, the installation requirements and the scope.
 
 ## Data
@@ -186,7 +217,9 @@ summary, the recommendations, the installation requirements and the scope.
 
 Beam: W, M, S or HP shape of the AISC catalogue and its steel; both pieces have
 the same shape. Column: upper and lower shapes and their steel. The **gap**
-between the ends is 1/2 in for beams when left empty, and 0 for columns.
+between the ends is 1/2 in for beams when left empty, and 0 for columns. For
+columns, **Moment-rotation curve with CalculiX** adds the curve when solving (beams
+always have it).
 
 ### Flange plates
 
