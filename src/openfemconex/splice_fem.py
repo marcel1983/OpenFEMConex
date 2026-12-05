@@ -63,6 +63,7 @@ from openfemconex.shear_tab_fem import (
     bolt_material,
     design_strength,
 )
+from openfemconex.splice_end_plate import EndPlateSplice
 
 __all__ = ["FemLoads", "FemResult", "FemSide", "SpliceModel", "build_model", "fem_checks",
            "solve_combination", "write_inp"]
@@ -990,6 +991,15 @@ def solve_combination(splice, combo, workdir: str | Path, *, ed: Edition = CURRE
     from openfemconex.runner import read_run, run_ccx
     from openfemconex.solve import file_stem
 
+    if isinstance(splice, EndPlateSplice):  # the half model of the end-plate engine
+        from openfemconex import end_plate_fem
+        from openfemconex.model import MeshSettings
+
+        return end_plate_fem.solve_combination(
+            splice.mc, combo, workdir, ed=ed, ccx=ccx, threads=threads, reuse=reuse,
+            cancel=cancel, progress=progress, fast=fast,
+            settings=settings or MeshSettings(fast=fast), strain_limit=strain_limit,
+            started=started, symmetric=True)
     if size is None and settings is not None and settings.size_fine:
         size = settings.size_fine
 

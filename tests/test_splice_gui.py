@@ -288,3 +288,39 @@ def test_beam_has_no_curve_option(window):
     add_splice(window, "splice_beam")
     assert not window.sp.forms["Miembros"].widgets[("curve",)].isEnabled()
     assert window.sp.wants_curve()
+
+
+def test_seismic_page_and_capacity_combinations(window):
+    add_splice(window, "splice_column")
+    form = window.sp.forms["Diseño sísmico"]
+    widgets = form.widgets
+    assert not widgets[("seismic", "story_height")].isEnabled()
+    box = widgets[("seismic", "system")]
+    box.setCurrentIndex(box.findData("SMF"))
+    box.activated.emit(box.currentIndex())
+    assert window.state.connections()[0]["seismic"]["system"] == "SMF"
+    assert widgets[("seismic", "story_height")].isEnabled()
+    assert not widgets[("seismic", "protected")].isEnabled()  # beams only
+    widgets[("seismic", "splice_height")].setText("3 ft")
+    widgets[("seismic", "splice_height")].editingFinished.emit()
+    window.solve_sp()
+    names = [r.combo.name for r in window.sp.results]
+    assert "D2.5b" in names and "AISC 341-22" in names
+    assert window.sp.splice_results().seismic
+    texts = walk(window.tree.topLevelItem(0), [])
+    assert any(t.startswith("AISC 341-22:") for t in texts)
+
+
+def test_end_plate_beam_splice_pages(window):
+    add_splice(window, "splice_beam_end_plate")
+    data = window.state.connections()[0]
+    assert (data["configuration"], data["name"]) == ("end_plate", "EV-1")
+    plates = window.sp.forms["Placas de extremo"].widgets
+    assert plates[("end_plate", "thickness")].isEnabled()
+    assert plates[("end_plate", "pext")].isEnabled()  # 4E: extended
+    assert not plates[("end_plate", "pb")].isEnabled()
+    assert not window.sp.forms["Pernos de ala"].widgets[("flange", "bolt_diameter")].isEnabled()
+    window.solve_sp()
+    assert window.sp.results and "Cumple" in window.status_label.text()
+    texts = walk(window.tree.topLevelItem(0), [])
+    assert any("placas de extremo" in t.lower() for t in texts)

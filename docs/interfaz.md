@@ -73,7 +73,7 @@ levantamiento de cada uno.
 Un proyecto puede tener varias conexiones. **Proyecto › Agregar conexión** (y
 **Proyecto › Nuevo**) abre un selector con la vista isométrica de cada tipo:
 placa base, pernos pasantes en concreto, corte simple (siete tipos), momento con
-placa de extremo y empalmes de viga y de columna (pernados y soldados). El árbol del proyecto lista
+placa de extremo y empalmes de viga y de columna (pernados, soldados y de viga con placas de extremo). El árbol del proyecto lista
 las conexiones con su icono; al seleccionar una, el ribbon, las propiedades,
 la vista 3D y la tabla de verificaciones pasan a ese tipo, con las mismas
 etapas (Geometría, Cargas, Análisis, Verificación, Reporte). **Quitar
@@ -109,7 +109,9 @@ débil. Resolver corre el cálculo analítico y la disposición de pernos y Calc
 las combinaciones marcadas en Cargas (todas las configuraciones) y la curva
 momento-giro (siempre en vigas; en columnas con la casilla de Miembros); en Análisis ›
 Resultados se elige la combinación y el resultado (von Mises, deformación plástica,
-desplazamiento o la malla) y Curva M-θ muestra la curva. Las columnas se ven
+desplazamiento o la malla) y Curva M-θ muestra la curva. La página Diseño sísmico
+activa AISC 341-22: sus combinaciones de capacidad se suman a las del proyecto en la
+tabla y en el árbol, con el bloque AISC 341-22 de requisitos. Las columnas se ven
 verticales.
 
 La placa base sigue en el bloque `base_plate` de OpenConex (una por proyecto

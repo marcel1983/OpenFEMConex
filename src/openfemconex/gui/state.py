@@ -50,7 +50,8 @@ SHEAR_CONFIGURATIONS = {"shear_double_angle": "double_angle",
 """Types of the Agregar conexión dialog that are a configuration of the simple shear
 connection (``shear_tab``)."""
 
-SPLICE_KINDS = ("splice_beam", "splice_beam_cjp", "splice_beam_welded", "splice_column",
+SPLICE_KINDS = ("splice_beam", "splice_beam_cjp", "splice_beam_welded",
+                "splice_beam_end_plate", "splice_column",
                 "splice_column_groove", "splice_column_shop")
 """Types of the Agregar conexión dialog that are a splice (``splice``): the member and
 the configuration are in ``splice_project.KINDS``."""

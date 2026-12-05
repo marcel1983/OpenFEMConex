@@ -97,7 +97,9 @@ from OpenConex.
   `examples/empalmes.ocnx` and `examples/empalmes_soldados.ocnx`. All of them
   are also solved with CalculiX (members, plates, bolts with the Part 7 law, welds
   and bearing of finished ends), with the moment-rotation curve (always for beams,
-  optional for columns). The end-plate splice and AISC 341 follow.
+  optional for columns). AISC 341-22 seismic design (seismic force-resisting system
+  and special moment frames). Beam splice with bolted end plates (Design Guide 16,
+  with the OpenConex end-plate engine and a half model in CalculiX).
 - **Several connections per project.** **Project › Add connection** opens a
   picker with an isometric view of each type; each connection has its own data,
   loads, checks and report, and the ribbon follows its type.

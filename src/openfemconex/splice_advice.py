@@ -16,7 +16,9 @@ from openconex.connections.splice.splice import BeamSplice, ColumnSplice
 from openconex.connections.splice.welded import WeldedBeamSplice, WeldedColumnSplice
 from openconex.core.checks import CheckResult
 
-Splice = BeamSplice | ColumnSplice | WeldedBeamSplice | WeldedColumnSplice
+from openfemconex.splice_end_plate import EndPlateSplice
+
+Splice = BeamSplice | ColumnSplice | WeldedBeamSplice | WeldedColumnSplice | EndPlateSplice
 
 __all__ = ["ADVICE", "installation_notes", "limitations", "recommendations"]
 
@@ -107,6 +109,25 @@ ADVICE: list[tuple[str, str]] = [
      "diseñe sin extremos fresados (las cubreplacas llevan la compresión)."),
     ("splice.column_web_bearing",
      "Revise la superposición de las almas o agregue una placa de apoyo."),
+    ("moment.end_plate_yielding",
+     "Aumente el espesor de las placas de extremo, acerque las filas de pernos a las alas "
+     "(p_f) o pase a una disposición extendida o rigidizada."),
+    ("moment.end_plate_bolt_rupture",
+     "Use pernos de mayor diámetro o grado (A490), una disposición con más filas (8ES) o "
+     "placas más gruesas para reducir la acción de palanca."),
+    ("moment.end_plate_shear",
+     "Aumente el ancho o el espesor de las placas de extremo."),
+    ("moment.end_plate_bolt_shear",
+     "Use pernos de mayor diámetro o agregue filas: el cortante lo toman los pernos del ala "
+     "comprimida."),
+    ("moment.end_plate_web_weld",
+     "Aumente el filete de la soldadura del alma a la placa o use CJP."),
+    ("moment.end_plate_flange_weld",
+     "Aumente el filete de las alas a la placa o use CJP."),
+    ("detail.bolt_flange_clearance",
+     "Aleje las filas de pernos de las alas de la viga (p_f) para dejar espacio a la llave."),
+    ("detail.bolt", "Ajuste el gramil, p_f, la extensión o el ancho de las placas a las "
+                    "distancias mínimas de §J3.3 y §J3.4."),
     ("splice.filler_thickness",
      "Use rellenos extendidos y desarrollados (§J5.2) o una placa de apoyo entre columnas "
      "de peralte muy distinto."),
@@ -155,6 +176,56 @@ def _weld_notes(data: dict[str, Any], splice: Splice) -> list[str]:
 
 def installation_notes(data: dict[str, Any], splice: Splice) -> list[str]:
     """What the construction must ensure for the analysis to be valid."""
+    notes = _end_plate_notes(splice) if isinstance(splice, EndPlateSplice) \
+        else _notes(data, splice)
+    if (data.get("seismic") or {}).get("system"):
+        notes += _seismic_notes(data, splice)
+    return notes
+
+
+def _end_plate_notes(splice: EndPlateSplice) -> list[str]:
+    ep = splice.end_plate
+    notes = [
+        "Placas de extremo soldadas a la viga en taller (alas CJP o con el filete de los "
+        "datos, alma con el filete de los datos), planas y a escuadra: las dos placas deben "
+        "apoyar en toda su superficie, sin separación (AISC Guía de Diseño 16).",
+        "Pernos " + ("ajustados al contacto firme (snug-tight)" if ep.snug_tight else
+                     "pretensados según la Tabla J3.1 con un método aprobado")
+        + " en agujeros estándar; en cargas cíclicas, de fatiga o sísmicas, pretensados.",
+        "Soldaduras con un procedimiento calificado (WPS) según AWS D1.1 y soldadores "
+        "calificados; precaliente según el espesor de la placa.",
+    ]
+    return notes
+
+
+def _seismic_notes(data: dict[str, Any], splice: Splice) -> list[str]:
+    """AISC 341-22 requirements on the construction of a seismic splice."""
+    welded = isinstance(splice, (WeldedBeamSplice, WeldedColumnSplice))
+    out = []
+    if not (isinstance(splice, WeldedBeamSplice) and splice.joint == "cjp" or
+            isinstance(splice, WeldedColumnSplice) and splice.joint != "shop_welded"):
+        out.append("Sistema sismorresistente (AISC 341-22 §D2.2): pernos de alta "
+                   "resistencia pretensados, en agujeros estándar (o de ranura corta "
+                   "perpendicular a la fuerza), con las superficies de contacto preparadas "
+                   "como Clase A o mejor; no combine pernos y soldaduras en una misma "
+                   "superficie de falla.")
+    if welded:
+        out.append("Soldaduras de demanda crítica (AISC 341-22 §A3.4 y §I2.3): metal de "
+                   "aporte con tenacidad especificada, inspección y ensayos no destructivos "
+                   "según el Capítulo J de AISC 341; retire las platinas de respaldo y de "
+                   "derrame donde AISC 341 lo pide.")
+    if isinstance(splice, (ColumnSplice, WeldedColumnSplice)):
+        out.append("Empalme de columna (AISC 341-22 §D2.5a): a 4 ft (1.2 m) o más de las "
+                   "conexiones viga-columna; si la altura libre es menor que 8 ft (2.4 m), "
+                   "a la mitad de ella.")
+    else:
+        out.append("Empalme de viga de un pórtico especial: fuera de la zona protegida "
+                   "(AISC 341-22 §D1.3 y §E3.5c); no suelde ni fije accesorios dentro de "
+                   "ella.")
+    return out
+
+
+def _notes(data: dict[str, Any], splice: Splice) -> list[str]:
     welded = isinstance(splice, (WeldedBeamSplice, WeldedColumnSplice))
     if isinstance(splice, WeldedBeamSplice) and splice.joint == "cjp" or \
             isinstance(splice, WeldedColumnSplice) and splice.joint != "shop_welded":
@@ -207,6 +278,8 @@ def _column_notes(splice, bolts: bool) -> list[str]:
 def limitations(data: dict[str, Any], splice: Splice) -> list[str]:
     """Scope and limitations of the report."""
     welded = isinstance(splice, (WeldedBeamSplice, WeldedColumnSplice))
+    if isinstance(splice, EndPlateSplice):
+        return _end_plate_limitations(data)
     out = [
         ("Empalme soldado" if welded else "Empalme pernado con cubreplacas")
         + "; verificaciones de AISC 360-22 y del Manual AISC 16.ª ed. (Partes 7, 8, 11 y 14) "
@@ -216,9 +289,17 @@ def limitations(data: dict[str, Any], splice: Splice) -> list[str]:
         + (" con su soldadura." if not has_web_plates(splice) else
            " y su parte de la axial con un grupo excéntrico de pernos (centro instantáneo de "
            "rotación)."),
-        "No incluye empalmes con placa de extremo, placas de apoyo entre columnas ni los "
-        "requisitos sísmicos de AISC 341: llegan en fases posteriores.",
+        "No incluye placas de apoyo entre columnas."
+        + ("" if (data.get("seismic") or {}).get("system") else
+           " Sin diseño sísmico: AISC 341-22 se activa en la página Diseño sísmico."),
     ]
+    if (data.get("seismic") or {}).get("system"):
+        out.append("AISC 341-22: combinaciones de capacidad de §D2.5b, §D2.5c y §E3.6g (o la "
+                   "resistencia esperada de la viga) con el motor analítico; ubicación del "
+                   "empalme, soldaduras PJP al 200 % y CJP en pórticos especiales. Las "
+                   "combinaciones con la carga sísmica amplificada son las del proyecto. No "
+                   "se verifican los empalmes de columnas que no son del sistema "
+                   "sismorresistente (§D2.5c para ellas) ni los arriostramientos.")
     if welded:
         out.append("Modelo CalculiX: las soldaduras son resortes rígidos entre los nodos "
                    "que unen (sin su propio material ni tensiones residuales); en las PJP, "
@@ -252,3 +333,24 @@ def limitations(data: dict[str, Any], splice: Splice) -> list[str]:
 
 def has_web_plates(splice: Splice) -> bool:
     return getattr(splice, "web", None) is not None
+
+
+def _end_plate_limitations(data: dict[str, Any]) -> list[str]:
+    out = [
+        "Empalme de viga con placas de extremo pernadas: AISC Guía de Diseño 16 con el motor "
+        "de placa de extremo de OpenConex (fluencia de la placa por líneas de fluencia, "
+        "rotura de pernos con y sin palanca, corte de la extensión, pernos de la zona "
+        "comprimida, soldaduras) y AISC 360-22. La placa opuesta ocupa el lugar del ala de "
+        "la columna: no hay estados límite de la columna.",
+        "La carga axial se convierte en un momento equivalente (Guía de Diseño 16, §2.5.3); "
+        "el cortante lo toman los pernos del lado comprimido.",
+        "Modelo CalculiX: media unión por simetría; la placa apoya sin fricción sobre el "
+        "plano de contacto entre las dos placas y cada perno es un resorte de la mitad de "
+        "su longitud de agarre. Sin curva momento-giro para este tipo.",
+    ]
+    if (data.get("seismic") or {}).get("system"):
+        out.append("AISC 341-22: combinaciones de capacidad y zona protegida como en los "
+                   "demás empalmes de viga; un empalme con placas de extremo en un pórtico "
+                   "especial debe además seguir AISC 358 si cae en una zona de "
+                   "comportamiento inelástico, lo que el programa no verifica.")
+    return out

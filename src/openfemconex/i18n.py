@@ -2218,3 +2218,64 @@ EN.update({
     "Momento [{unit}]": "Moment [{unit}]",
     "momento plástico del miembro": "plastic moment of the member",
 })
+
+# beam and column splices: AISC 341 (phase 5)
+EN.update({
+    "AISC 341: ubicación del empalme de columna": "AISC 341: location of the column splice",
+    "AISC 341: soldadura PJP en tracción al 200 %": "AISC 341: PJP weld in tension at 200 %",
+    "AISC 341: soldadura CJP en columnas de SMF": "AISC 341: CJP weld in SMF columns",
+    "AISC 341: empalme fuera de la zona protegida":
+        "AISC 341: splice out of the protected zone",
+    "Diseño sísmico (AISC 341-22)": "Seismic design (AISC 341-22)",
+    "Agrega las combinaciones de capacidad y los requisitos de AISC 341":
+        "Adds the capacity combinations and the requirements of AISC 341",
+    "Sin diseño sísmico": "No seismic design",
+    "Sistema sismorresistente (§D2.5)": "Seismic force-resisting system (§D2.5)",
+    "Pórtico especial a momento, SMF (§D2.5 y §E3)": "Special moment frame, SMF (§D2.5 and §E3)",
+    "R_y del acero del miembro": "R_y of the member steel",
+    "0: el de la Tabla A3.2 de AISC 341 para el acero elegido":
+        "0: that of AISC 341 Table A3.2 for the chosen steel",
+    "Empalme sobre la conexión viga-columna inferior":
+        "Splice above the beam-to-column connection below",
+    "§D2.5a: 4 ft (1.2 m) o más; vacío: no se verifica":
+        "§D2.5a: 4 ft (1.2 m) or more; empty: not checked",
+    "Altura libre de la columna entre conexiones": "Clear height of the column between connections",
+    "Si es menor que 8 ft, el empalme va a la mitad de ella":
+        "When under 8 ft, the splice goes at half of it",
+    "Altura del piso H": "Storey height H",
+    "Cortante requerido Mpc/H (§D2.5c) y ΣMpc/H (§E3.6g)":
+        "Required shear Mpc/H (§D2.5c) and ΣMpc/H (§E3.6g)",
+    "Cara de la columna al empalme": "Column face to the splice",
+    "Vigas de SMF: el empalme debe quedar fuera de la zona protegida":
+        "SMF beams: the splice must be out of the protected zone",
+    "Largo de la zona protegida": "Length of the protected zone",
+    "Desde la cara de la columna, según la conexión precalificada; vacío: 1.5 d":
+        "From the column face, per the prequalified connection; empty: 1.5 d",
+    "Diseñar para la resistencia esperada R_y F_y Z_x":
+        "Design for the expected strength R_y F_y Z_x",
+    "Vigas de SMF: agrega esa combinación de capacidad":
+        "SMF beams: adds that capacity combination",
+    ". Perno más traccionado {t}.": ". Most loaded bolt in tension {t}.",
+    "Placas de extremo": "End plates",
+    "Empalme de viga con placas de extremo": "Beam splice with end plates",
+    "Una placa soldada al extremo de cada tramo y las dos pernadas entre sí, al ras o "
+    "extendidas (4E, 4ES, 8ES, multifila). Cálculo analítico AISC 360-22 y Guía de Diseño 16.":
+        "One plate welded to the end of each piece and the two bolted to each other, flush or "
+        "extended (4E, 4ES, 8ES, multiple rows). Analytic design to AISC 360-22 and Design "
+        "Guide 16.",
+    "Placas de extremo pernadas": "Bolted end plates",
+    "Espesor tp de cada placa": "Thickness tp of each plate",
+    "Diámetro de los pernos": "Bolt diameter",
+    "Grado de los pernos": "Bolt grade",
+    "Filete de las alas a la placa": "Fillet of the flanges to the plate",
+    "Filete del alma a la placa (cada lado)": "Fillet of the web to the plate (each side)",
+    "Espesor del rigidizador": "Stiffener thickness",
+    "Una placa soldada al extremo de cada tramo y las dos pernadas entre sí (Guía de Diseño "
+    "16). El electrodo está en Soldaduras.":
+        "One plate welded to the end of each piece and the two bolted to each other (Design "
+        "Guide 16). The electrode is in Welds.",
+    "AISC 341-22: las combinaciones de capacidad se calculan como las demás; las combinaciones "
+    "con la carga sísmica amplificada (Ω0) se agregan en Cargas.":
+        "AISC 341-22: the capacity combinations are computed like the others; the "
+        "combinations with the amplified seismic load (Ω0) are added in Loads.",
+})

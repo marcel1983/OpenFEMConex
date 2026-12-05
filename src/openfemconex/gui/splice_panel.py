@@ -17,6 +17,7 @@ from openconex.units import Kind
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import QSpinBox, QWidget
 
+from openfemconex import end_plate_project as epp
 from openfemconex import splice_project as spp
 from openfemconex.detailing import DETAIL_COMBO
 from openfemconex.gui.loads import CaseColumn
@@ -32,7 +33,8 @@ from openfemconex.gui.through_bolt_panel import (
 
 __all__ = ["PAGES", "SPField", "SpliceEditor", "SpliceFemWorker"]
 
-THICKNESS = {"thickness", "inner_thickness", "size", "flange_throat", "web_throat"}
+THICKNESS = {"thickness", "inner_thickness", "size", "flange_throat", "web_throat",
+             "flange_weld", "web_weld", "weld_reinforcement", "stiffener_thickness"}
 
 
 @dataclass(frozen=True)
@@ -54,10 +56,16 @@ H_MEMBERS, H_FLANGE, H_WEB, H_BOLTS = "Miembros", "Cubreplacas de ala", \
 H_BEARING, H_FILLERS, H_LAYOUT = "Extremos fresados", "Rellenos", "Disposición de pernos"
 H_WELDED, H_WELDS = "Empalmes soldados", "Soldaduras"
 H_CURVE = "Curva momento-giro"
+H_SEISMIC = "Diseño sísmico"
+H_END_PLATE = "Empalme con placas de extremo"
 """Sections of help topic 10 (Spanish headings) that F1 opens for the fields."""
 THREADS = (("N", "Incluida en el plano de corte (N)"), ("X", "Excluida (X)"))
 ELECTRODES = (("E70XX", "E70XX"), ("E80XX", "E80XX"))
 JOINTS = (("pjp", "Penetración parcial (PJP)"), ("cjp", "Penetración completa (CJP)"))
+SYSTEMS = (("", "Sin diseño sísmico"), ("SFRS", "Sistema sismorresistente (§D2.5)"),
+           ("SMF", "Pórtico especial a momento, SMF (§D2.5 y §E3)"))
+SE = ("seismic",)
+EP = ("end_plate",)
 PAGES: dict[str, list[TBField]] = {
     "Identificación": [
         F(("name",), "Nombre de la conexión", "name", tip="Por ejemplo: EV-1, eje C",
@@ -135,6 +143,59 @@ PAGES: dict[str, list[TBField]] = {
         F(WD + ("access_length",), "Largo del agujero de acceso", help=H_WELDS),
         F(WD + ("access_height",), "Alto del agujero de acceso", help=H_WELDS),
     ],
+    "Placas de extremo": [
+        F(EP + ("layout",), "Disposición", "choice",
+          tuple((k.value, v) for k, v in epp.LAYOUTS.items()), help=H_END_PLATE),
+        F(EP + ("width",), "Ancho bp", help=H_END_PLATE),
+        F(EP + ("thickness",), "Espesor tp de cada placa", help=H_END_PLATE),
+        F(EP + ("grade",), "Acero", "steel", help=H_END_PLATE),
+        F(EP + ("gage",), "Gramil g", help=H_END_PLATE),
+        F(EP + ("pf",), "pf,i (cara interior del ala a la primera fila)", help=H_END_PLATE),
+        F(EP + ("pb",), "pb (paso entre filas)", help=H_END_PLATE,
+          tip="Disposiciones con dos o más filas dentro del ala, y entre las dos filas "
+              "exteriores de la 8ES"),
+        F(EP + ("pf_o",), "pf,o (cara exterior del ala a la fila exterior)",
+          tip="Placas extendidas", help=H_END_PLATE),
+        F(EP + ("pext",), "Extensión más allá del ala", tip="Placas extendidas",
+          help=H_END_PLATE),
+        F(EP + ("ps_o",), "ps,o (fila exterior al rigidizador)",
+          tip="Al ras con rigidizador entre las filas", help=H_END_PLATE),
+        F(EP + ("stiffener_thickness",), "Espesor del rigidizador",
+          tip="Al ras con rigidizador entre las filas", help=H_END_PLATE),
+        F(EP + ("ps",), "ps (fila al rigidizador)", tip="Al ras con rigidizador interior",
+          help=H_END_PLATE),
+        F(EP + ("symmetric",), "Mismo patrón en las dos alas (momento reversible)", "bool",
+          tip="Sin marcar: solo dos pernos en el ala comprimida", help=H_END_PLATE),
+        F(EP + ("bolt_diameter",), "Diámetro de los pernos", help=H_BOLTS),
+        F(EP + ("bolt_grade",), "Grado de los pernos", "bolt", help=H_BOLTS),
+        F(EP + ("bolt_threads",), "Rosca", "choice", THREADS, help=H_BOLTS),
+        F(EP + ("snug_tight",), "Ajustados sin pretensión (snug-tight)", "bool",
+          tip="La fuerza de pretensión de la acción de palanca es una fracción de la de "
+              "la tabla J3.1", help=H_BOLTS),
+        F(EP + ("flange_weld",), "Filete de las alas a la placa",
+          tip="Vacío: soldadura de penetración completa", help=H_END_PLATE),
+        F(EP + ("weld_reinforcement",), "Filete de refuerzo de la CJP", help=H_END_PLATE),
+        F(EP + ("web_weld",), "Filete del alma a la placa (cada lado)",
+          tip="Vacío: soldadura de penetración completa", help=H_END_PLATE),
+    ],
+    "Diseño sísmico": [
+        F(SE + ("system",), "Diseño sísmico (AISC 341-22)", "choice", SYSTEMS, help=H_SEISMIC,
+          tip="Agrega las combinaciones de capacidad y los requisitos de AISC 341"),
+        F(SE + ("Ry",), "R_y del acero del miembro", "float", help=H_SEISMIC,
+          tip="0: el de la Tabla A3.2 de AISC 341 para el acero elegido"),
+        F(SE + ("splice_height",), "Empalme sobre la conexión viga-columna inferior",
+          "text", help=H_SEISMIC, tip="§D2.5a: 4 ft (1.2 m) o más; vacío: no se verifica"),
+        F(SE + ("clear_height",), "Altura libre de la columna entre conexiones", "text",
+          help=H_SEISMIC, tip="Si es menor que 8 ft, el empalme va a la mitad de ella"),
+        F(SE + ("story_height",), "Altura del piso H", "text", help=H_SEISMIC,
+          tip="Cortante requerido Mpc/H (§D2.5c) y ΣMpc/H (§E3.6g)"),
+        F(SE + ("distance",), "Cara de la columna al empalme", "text", help=H_SEISMIC,
+          tip="Vigas de SMF: el empalme debe quedar fuera de la zona protegida"),
+        F(SE + ("protected",), "Largo de la zona protegida", "text", help=H_SEISMIC,
+          tip="Desde la cara de la columna, según la conexión precalificada; vacío: 1.5 d"),
+        F(SE + ("expected",), "Diseñar para la resistencia esperada R_y F_y Z_x", "bool",
+          help=H_SEISMIC, tip="Vigas de SMF: agrega esa combinación de capacidad"),
+    ],
 }
 NOTES = {
     "Miembros": "El empalme de viga une dos tramos del mismo perfil; el de columna, dos "
@@ -145,6 +206,10 @@ NOTES = {
                           "ayuda (F1).",
     "Cubreplacas de alma": "Una placa a cada lado del alma, pernos a doble corte. En vigas "
                            "son obligatorias; en columnas toman el cortante del eje fuerte.",
+    "Placas de extremo": "Una placa soldada al extremo de cada tramo y las dos pernadas entre "
+                         "sí (Guía de Diseño 16). El electrodo está en Soldaduras.",
+    "Diseño sísmico": "AISC 341-22: las combinaciones de capacidad se calculan como las demás; las "
+               "combinaciones con la carga sísmica amplificada (Ω0) se agregan en Cargas.",
     "Soldaduras": "Solo se habilitan los datos de la configuración elegida: filetes de las "
                   "cubreplacas soldadas, soldaduras de ranura de las columnas o agujeros de "
                   "acceso de la viga CJP.",
@@ -159,7 +224,8 @@ class SPForm(TBForm):
     SECTIONS = {"Identificación": H_UI, "Miembros": H_MEMBERS,
                 "Cubreplacas de ala": H_FLANGE, "Pernos de ala": H_BOLTS,
                 "Cubreplacas de alma": H_WEB, "Pernos de alma": H_BOLTS,
-                "Soldaduras": H_WELDS}
+                "Soldaduras": H_WELDS, "Placas de extremo": H_END_PLATE,
+                "Diseño sísmico": H_SEISMIC}
 
     def _make(self, f: TBField) -> QWidget:
         if f.kind == "int":
@@ -190,10 +256,15 @@ class SPForm(TBForm):
         pjp = groove and (_get(data, WD + ("joint",)) or "pjp") == "pjp"
         inner = bool(str(_get(data, FL + ("inner_width",)) or "").strip())
         cjp_beam = "access" in groups
+        end_plate = "end_plate" in groups
+        layout = str(_get(data, EP + ("layout",)) or "")
+        extended = layout.startswith("extended")
+        system = _get(data, SE + ("system",)) or ""
+        seismic, smf = bool(system), system == "SMF"
         rules = {
             ("beam",): beam, ("beam_grade",): beam, ("upper",): not beam,
             ("lower",): not beam, ("column_grade",): not beam,
-            ("gap",): not cjp_beam,
+            ("gap",): not cjp_beam and not end_plate,
             ("finished_ends",): not beam, ("curve",): not beam,
             ("filler_developed",): not beam and bolts,
             ("plate_grade",): plates or web,
@@ -205,11 +276,26 @@ class SPForm(TBForm):
             FL + ("inner_thickness",): "inner" in groups and inner,
             **{f.path: web for f in PAGES["Cubreplacas de alma"] + PAGES["Pernos de alma"]},
             WB + ("column_spacing",): web and int(_get(data, WB + ("columns",)) or 1) > 1,
-            WD + ("electrode",): fillet or groove,
+            WD + ("electrode",): fillet or groove or end_plate,
+            **{f.path: end_plate for f in PAGES["Placas de extremo"]},
+            EP + ("pf_o",): end_plate and extended, EP + ("pext",): end_plate and extended,
+            EP + ("pb",): end_plate and layout not in ("flush_2", "extended_4",
+                                                       "extended_4_stiffened"),
+            EP + ("ps_o",): end_plate and layout == "flush_4_stiffened_between",
+            EP + ("stiffener_thickness",): end_plate and layout in (
+                "flush_4_stiffened_between", "extended_4_stiffened", "extended_8_stiffened"),
+            EP + ("ps",): end_plate and layout == "flush_4_stiffened_inside",
+            EP + ("weld_reinforcement",): end_plate and not _get(data, EP + ("flange_weld",)),
             **{WD + (k,): fillet for k in ("size", "length", "transverse", "setback")},
             WD + ("joint",): groove,
             WD + ("flange_throat",): pjp, WD + ("web_throat",): pjp,
             WD + ("access_length",): cjp_beam, WD + ("access_height",): cjp_beam,
+            **{SE + (k,): seismic for k in ("Ry", "splice_height", "story_height")},
+            SE + ("splice_height",): seismic and not beam,
+            SE + ("clear_height",): seismic and not beam,
+            SE + ("story_height",): seismic and not beam,
+            SE + ("distance",): smf and beam, SE + ("protected",): smf and beam,
+            SE + ("expected",): smf and beam,
         }
         for path, on in rules.items():
             if path in self.widgets:
@@ -275,6 +361,7 @@ class SpliceEditor(ThroughBoltEditor):
     def __init__(self, state) -> None:
         super().__init__(state)
         self.detailing: list = []
+        self.seismic: list = []
         self.curve = None
         """Moment-rotation curve (splice_fem.SpliceCurve) of the last solution."""
 
@@ -299,15 +386,18 @@ class SpliceEditor(ThroughBoltEditor):
     def run(self) -> list:
         self.curve = None
         res = spp.run(self.data, self.state.units)
-        self.detailing = res.detailing
+        self.detailing, self.seismic = res.detailing, res.seismic
         out = list(res.combos)
         if res.detailing:  # welded splices without bolts have no layout block
             out.insert(0, spp.ComboResult(spp.Combination(DETAIL_COMBO), res.detailing))
+        if res.seismic:
+            out.append(spp.ComboResult(spp.Combination(spp.SEISMIC_COMBO), res.seismic))
         return out
 
     def splice_results(self) -> spp.SpliceResults:
-        combos = [r for r in self.results if r.combo.name != DETAIL_COMBO]
-        return spp.SpliceResults(combos, self.detailing, self.curve)
+        combos = [r for r in self.results
+                  if r.combo.name not in (DETAIL_COMBO, spp.SEISMIC_COMBO)]
+        return spp.SpliceResults(combos, self.detailing, self.curve, self.seismic)
 
     def _report_args(self) -> tuple:
         return (self.data, self.splice_results(), self.state.units,

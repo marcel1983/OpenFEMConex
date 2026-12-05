@@ -53,7 +53,9 @@ FEM_CONFIGURATIONS = tuple(spp.CONFIGURATIONS)
 
 GEOMETRY_PAGES = (("Miembros", "column"), ("Cubreplacas de ala", "plate"),
                   ("Pernos de ala", "anchor"), ("Cubreplacas de alma", "plate"),
-                  ("Pernos de alma", "anchor"))
+                  ("Pernos de alma", "anchor"), ("Placas de extremo", "plate"),
+                  ("Soldaduras", "weld"),
+                  ("Diseño sísmico", "check"))
 
 
 class SpliceWindow:
@@ -202,6 +204,16 @@ class SpliceWindow:
         self.sp_fem_box.setCurrentText(label)
         self.central.setCurrentWidget(self.viewer)
         self._view = "sp_fem"
+        if spp.is_end_plate_side(side):  # the half model of the end-plate engine
+            from openfemconex.scenes import FIELDS
+
+            field = str(self.sp_field_box.currentData())
+            sample = fmt(1000.0, Kind.FORCE, self.state.units, 6).split()
+            self.viewer.show_results(side.vtu, side.model, side.results,
+                                     field if field in FIELDS else "von Mises", 20.0,
+                                     unit_force=float(sample[0]) / 1000.0,
+                                     force_label=sample[-1], reset=True, face="front")
+            return
         self.viewer.show_splice_results(side.vtu, splice, str(self.sp_field_box.currentData()),
                                         label)
 
@@ -294,6 +306,16 @@ class SpliceWindow:
         worst = max(checks, key=lambda r: r.ratio, default=None)
         if res is None:
             summary = f"{name}: " + tr("sin carga")
+        elif spp.is_end_plate_side(sides[0]):
+            summary = (
+                f"{name}: " + (tr("convergió") if res.converged else
+                               tr("NO convergió ({pct} % de la carga)",
+                                  pct=f"{100 * res.load_fraction:.0f}"))
+                + tr(". Perno más traccionado {t}.", t=fmt(
+                    max((a.tension for a in res.anchors), default=0.0), Kind.FORCE,
+                    self.state.units))
+                + (tr(" Gobierna {check}: {ratio}.", check=check_title(worst),
+                      ratio=f"{worst.ratio:.2f}") if worst else ""))
         else:
             summary = (
                 f"{name}: " + (tr("convergió") if res.converged else
@@ -413,8 +435,10 @@ class SpliceWindow:
 
         from openfemconex import sp_scene
 
-        sides = [s for _, s in self.sp.fem_sides()]
-        if not sides:
+        every = [s for _, s in self.sp.fem_sides()]
+        sides = [s for s in every if not spp.is_end_plate_side(s)]
+        plates = [s for s in every if spp.is_end_plate_side(s)]
+        if not every:
             return {}
         if self.viewer.plotter is None:
             self.log.appendPlainText(tr("Reporte sin gráficos: el visor 3D (OpenGL) no está "
@@ -423,7 +447,15 @@ class SpliceWindow:
         self.status_label.setText(tr("Generando los gráficos del reporte…"))
         QApplication.processEvents()
         errors: list[str] = []
-        figures = sp_scene.render_figures(folder, sides, self.sp.connection(), errors=errors)
+        figures = sp_scene.render_figures(folder, sides, self.sp.connection(),
+                                          errors=errors) if sides else {}
+        if plates:
+            from openfemconex.scenes import render_through_bolt_figures
+
+            sample = fmt(1000.0, Kind.FORCE, self.state.units, 6).split()
+            figures.update(render_through_bolt_figures(
+                folder, plates, unit_force=float(sample[0]) / 1000.0, force_label=sample[-1],
+                errors=errors))
         for error in errors:
             self.log.appendPlainText(tr("No se pudieron generar los gráficos del reporte: "
                                         "{error}", error=error))
@@ -511,11 +543,13 @@ class SpliceWindow:
         loads.setData(0, Qt.ItemDataRole.UserRole, ("sp_loads", index))
         results = self.sp.results if current else []
         try:
-            names = [c.name for c in spp.combinations(conn, self.state.units)]
+            names = [c.name for c in spp.all_combinations(conn, self.state.units)]
         except Exception:  # the cases are being edited
             names = []
         if "flange_bolts" in spp.uses(conn) or spp.has_web(conn):
             names.insert(0, DETAIL_COMBO)  # only splices with bolts
+        if (conn.get("seismic") or {}).get("system"):
+            names.append(spp.SEISMIC_COMBO)
         for name in names:
             res = next((r for r in results if r.combo.name == name), None)
             if res is None or res.worst is None:
