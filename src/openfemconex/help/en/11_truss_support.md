@@ -151,3 +151,17 @@ HSS wall, the plates and the stiffeners (5 % limit). The model does not assume r
 plates: the force of each chord reaches the nearest bolt rows, so the bolt with the
 largest tension can be well above the one of the elastic distribution of the analytic
 design.
+
+**Moment-rotation curve** (optional, *Moment-rotation curve of the support* in
+Identification): one more model, with the forces of a combination (the chosen one, or
+the one with the largest moment at the bolt-group centre) growing in proportion up to
+1.5 times the inverse of its largest analytic ratio (between 3 and 10 times). The
+rotation is that of the truss plate relative to the column between the outer bolt
+rows, measured against the opposite face of the column (without its bending); the
+moment, that of the resultant at the bolt-group centre. The report gives the rotation
+under the combination, the secant stiffness K<sub>s</sub> = M/θ, which is the
+rotational spring of the support for the truss model, the initial stiffness and the
+load factor the joint reaches: where the bolt with the largest tension reaches
+F<sub>nt</sub>A<sub>b</sub> (the bolts keep their linear law: the rupture is marked,
+not modelled) or where the model stops because the joint yields. It doubles the
+solution time, so it is off by default.

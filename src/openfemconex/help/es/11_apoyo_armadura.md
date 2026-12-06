@@ -156,3 +156,16 @@ plástica de la pared de la HSS, de las placas y de los atiezadores (límite del
 El modelo no supone placas rígidas: la fuerza de cada cuerda llega a las filas de
 pernos más cercanas, de modo que el perno más traccionado puede ser bastante mayor que
 el de la distribución elástica del diseño analítico.
+
+**Curva momento-giro** (opcional, *Curva momento-giro del apoyo* en Identificación):
+un modelo más, con las fuerzas de una combinación (la elegida, o la de mayor momento
+en el centro de los pernos) creciendo en proporción hasta 1.5 veces la inversa de su
+razón analítica más alta (entre 3 y 10 veces). El giro es el de la placa de armadura
+respecto de la columna entre las filas extremas de pernos, medido contra la cara
+opuesta de la columna (sin su flexión); el momento, el de la resultante en el centro
+de los pernos. El reporte da el giro con la combinación, la rigidez secante
+K<sub>s</sub> = M/θ, que es el resorte de giro del apoyo para el modelo de la
+armadura, la rigidez inicial y el factor de carga que alcanza la unión: donde el
+perno más traccionado llega a F<sub>nt</sub>A<sub>b</sub> (los pernos siguen su ley
+lineal: la rotura se marca, no se modela) o donde el modelo deja de avanzar porque
+la unión fluye. Duplica el tiempo de cálculo, por eso va apagada por omisión.

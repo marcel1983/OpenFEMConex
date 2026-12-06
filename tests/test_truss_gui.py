@@ -217,3 +217,25 @@ def test_w_column_type(window, qtbot):
     window.solve_tr()
     assert window.tr.results[0].combo.name == "Disposición de pernos"
     assert "Cumple" in window.status_label.text()
+
+
+def test_curve_field_and_report(window, tmp_path):
+    """The curve is ticked in Identificación; a solved curve goes to the report and to
+    its window."""
+    from openfemconex import truss_fem
+
+    add_truss(window)
+    form = window.tr.forms["Identificación"]
+    assert not form.widgets[("curve_combination",)].isEnabled()
+    window.tr.update(("curve",), True)
+    form.refresh(window.tr.data)
+    assert form.widgets[("curve_combination",)].isEnabled()
+    window.solve_tr()
+    curve = truss_fem.TrussCurve("LRFD-2", 100e6, [(0.0, 0.0), (0.001, 100e6), (0.003, 200e6)],
+                                 [0.0, 1e3, 2e3], 400e3, True, 2.0)
+    window.tr.set_curve(curve)
+    window.show_tr_curve()
+    assert window._curve_dialog.isVisible()
+    window.state.path = tmp_path / "p.ocnx"
+    html = window.generate_tr_report().read_text(encoding="utf-8")
+    assert "Curva momento-giro" in html and "curva_momento_giro.png" in html

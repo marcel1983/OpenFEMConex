@@ -648,6 +648,21 @@ cercanas, con palanca en los bordes de las placas: 328 kN en el perno más tracc
 supone placas rígidas; la pared de la HSS queda casi elástica (0.36 % de deformación
 plástica, en la zona comprimida). Con 35 y 50 mm el perno cambia menos del 3 %.
 
+Curva momento-giro (`truss_fem.moment_rotation`, opcional con el dato `curve`, y la
+combinación `curve_combination` o, vacía, `governing_combination`: la de mayor |M| de
+la resultante): el mismo modelo con las fuerzas de la combinación × λ, λ de 0 a
+`curve_factor` = 1.5 / (razón analítica más alta), entre 3 y 10, en incrementos fijos
+de 4 %. θ = giro de la placa de armadura (arandelas de las filas extremas) menos el de
+la cara opuesta de la columna en las mismas alturas; M = λ M_R. `TrussCurve` da
+θ(λ = 1), K_s = M/θ (resorte del apoyo para el modelo global), K_i (primer punto) y
+λ_u: la rotura del primer perno (tracción del resorte = F_nt A_b, interpolada) o el
+último incremento resuelto. `tests/test_truss_fem.py` comprueba sus propiedades con
+una curva inventada y, con CalculiX, la curva de la plantilla W. Con el detalle de validación
+(combinación de gravedad, M = 825 kN·m, malla de 80 mm, unos 6 min): θ = 0.12 mrad con
+la combinación, K_s ≈ 6 900 MN·m/rad; la curva se ablanda desde λ ≈ 1.3 (fluencia de la
+pared y de las placas) y el perno superior llega a F_nt A_b en λ = 1.54, coherente con
+la razón FEM 0.89 del perno (φ = 0.75) con la combinación.
+
 Columna W (plantilla, combinación LRFD-2, malla de 80 mm, unos 45 s): converge; la
 fila superior toma la cuerda superior (136 kN) con algo de palanca, 64 kN por perno
 con la malla por omisión, y la W queda elástica. Con la cuerda fuera del grupo de

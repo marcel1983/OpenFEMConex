@@ -2307,6 +2307,30 @@ EN.update({
     "armadura":
         "Equivalent plastic strain: max. {c} % in the W column, {p} % in the truss plate",
     "Apoyo de armadura en columna W": "Truss support on a W column",
+    "Curva momento-giro del apoyo (un modelo CalculiX más)":
+        "Moment-rotation curve of the support (one more CalculiX model)",
+    "Da el resorte de giro del apoyo para el modelo de la armadura":
+        "Gives the rotational spring of the support for the truss model",
+    "Combinación de la curva": "Combination of the curve",
+    "Vacío: la de mayor momento en el centro de los pernos":
+        "Empty: the one with the largest moment at the bolt-group centre",
+    "Curva momento-giro del apoyo (si se marca en Identificación)":
+        "Moment-rotation curve of the support (when ticked in Identification)",
+    "Curva momento-giro: {error}": "Moment-rotation curve: {error}",
+    "Además, la curva momento-giro con {c} (un modelo más).":
+        "Also the moment-rotation curve with {c} (one more model).",
+    "Curva momento-giro ({c}): {n} puntos; K_s = {k} / rad; λ_u = {l} ({limit}).":
+        "Moment-rotation curve ({c}): {n} points; K_s = {k} / rad; λ_u = {l} ({limit}).",
+    "La curva se calcula con CalculiX: márquela en Identificación y use Análisis › "
+    "Resolver.":
+        "The curve is computed with CalculiX: tick it in Identification and use Analysis › "
+        "Solve.",
+    "momento de la combinación {c}": "moment of combination {c}",
+    "rotura del primer perno (λ = {l})": "first bolt rupture (λ = {l})",
+    "Giro del apoyo [mrad]": "Rotation of the support [mrad]",
+    "rotura del primer perno a tracción": "first bolt rupture in tension",
+    "fluencia de la unión: el modelo no avanzó más": "yielding of the joint: the model went "
+                                                     "no further",
     "Armadura soldada a una placa pernada directamente al ala de una columna W; barras y "
     "perfiles editables. AISC 360-22 (Capítulos J y K, §J10) y Manual 16.ª ed., Partes 7, "
     "9 y 13, y modelo CalculiX.":

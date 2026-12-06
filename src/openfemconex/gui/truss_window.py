@@ -114,6 +114,8 @@ class TrussWindow:
             self.tr_field_box.addItem(tr(name), name)
         self.tr_field_box.activated.connect(lambda _: self.show_tr_fem())
         g.add_widget("Resultado", self.tr_field_box)
+        g.add_button("Curva M-θ", icon("view"), self.show_tr_curve,
+                     "Curva momento-giro del apoyo (si se marca en Identificación)")
         tab = self.tr_ribbon.add_tab("Verificación")
         g = tab("Verificaciones")
         g.add_button("Resumen", icon("check"), self.show_tr_checks)
@@ -218,9 +220,9 @@ class TrussWindow:
         self._solve_tr_fem()
 
     def _solve_tr_fem(self) -> None:
-        """CalculiX for the combinations ticked in Cargas."""
-        from openfemconex import truss_fem
-        from openfemconex.gui.through_bolt_panel import FemWorker
+        """CalculiX for the combinations ticked in Cargas and, when it is ticked, the
+        moment-rotation curve."""
+        from openfemconex.gui.truss_panel import TrussFemWorker
         from openfemconex.model import MeshSettings
 
         try:
@@ -232,15 +234,23 @@ class TrussWindow:
             return
         chosen = set(self.tr.combinations.selected())
         combos = [c for c in self.tr.combination_list() if c.name in chosen and c.any_load()]
-        if not combos:
+        curve = None
+        if self.tr.wants_curve():
+            try:
+                curve = trp.curve_combination(self.tr.data, self.state.units)
+            except ValueError as exc:
+                self.log.appendPlainText(tr("Curva momento-giro: {error}", error=exc))
+        if not combos and curve is None:
             return
         st = self.state.settings
         mesh = MeshSettings(size_fine=st.size, plate_layers=st.layers, fast=st.fast)
-        worker = FemWorker(trp.fem_connection(self.tr.data, self.state.units), combos,
-                           self.tr.fem_dir(), EDITIONS["current"], ccx=st.ccx, fast=st.fast,
-                           threads=st.threads, parallel=st.parallel, settings=mesh,
-                           strain_limit=st.strain_limit,
-                           solver=truss_fem.solve_combination)
+        worker = TrussFemWorker(trp.fem_connection(self.tr.data, self.state.units), combos,
+                                self.tr.fem_dir(), EDITIONS["current"], curve=curve,
+                                ccx=st.ccx, fast=st.fast, threads=st.threads,
+                                parallel=st.parallel, settings=mesh,
+                                strain_limit=st.strain_limit)
+        worker.curve_done.connect(self._tr_curve_done)
+        worker.curve_failed.connect(self._tr_curve_failed)
         worker.stage.connect(self._tb_stage)
         worker.started_combo.connect(self._tb_combo_started)
         worker.combo_done.connect(self._tr_combo_done)
@@ -257,8 +267,11 @@ class TrussWindow:
                                     "Salida: {out}", n=len(combos), t=worker.plan.threads,
                                     out=self.tr.fem_dir(),
                                     mesh=tr("malla rápida") if st.fast else tr("malla normal")))
-        self.solve_progress.start(len(combos), 0, 0, worker.plan.threads,
-                                  runs=worker.plan.runs)
+        if curve is not None:
+            self.log.appendPlainText(tr("Además, la curva momento-giro con {c} (un modelo "
+                                        "más).", c=curve.name))
+        self.solve_progress.start(len(combos) + int(curve is not None), 0, 0,
+                                  worker.plan.threads, runs=worker.plan.runs)
         self.progress.setValue(0)
         self.progress.show()
         self._progress_timer.start()
@@ -284,6 +297,49 @@ class TrussWindow:
                       ratio=f"{worst.ratio:.2f}") if worst else ""))
         self.log.appendPlainText(summary)
         self.solve_progress.combo_finished(summary, name)
+
+    def _tr_curve_done(self, curve) -> None:
+        from openfemconex.truss_fem import CURVE
+
+        self.tr.set_curve(curve)
+        text = tr("Curva momento-giro ({c}): {n} puntos; K_s = {k} / rad; λ_u = {l} ({limit}).",
+                  c=curve.combo, n=len(curve.points) - 1,
+                  k=fmt(curve.K_s, Kind.MOMENT, self.state.units),
+                  l=f"{curve.lambda_u:.2f}", limit=tr(curve.limit))
+        self.log.appendPlainText(text)
+        self.solve_progress.combo_finished(text, CURVE)
+
+    def _tr_curve_failed(self, msg: str) -> None:
+        from openfemconex.truss_fem import CURVE
+
+        text = tr("Curva momento-giro: no se pudo resolver: {error}", error=msg)
+        self.log.appendPlainText(text)
+        self.solve_progress.combo_finished(text, CURVE)
+
+    def show_tr_curve(self) -> None:
+        """The moment-rotation curve in a window."""
+        from PySide6.QtGui import QPixmap
+        from PySide6.QtWidgets import QDialog, QLabel, QVBoxLayout
+
+        from openfemconex.truss_fem import curve_figure
+
+        curve = self.tr.curve
+        if curve is None:
+            QMessageBox.information(self, tr("Curva momento-giro"), tr(
+                "La curva se calcula con CalculiX: márquela en Identificación y use "
+                "Análisis › Resolver."))
+            return
+        folder = Path(self.tr.fem_dir())
+        folder.mkdir(parents=True, exist_ok=True)
+        path = curve_figure(curve, folder / "curva_momento_giro.png", self.state.units)
+        dialog = QDialog(self)
+        dialog.setWindowTitle(tr("Curva momento-giro"))
+        layout = QVBoxLayout(dialog)
+        picture = QLabel()
+        picture.setPixmap(QPixmap(str(path)))
+        layout.addWidget(picture)
+        dialog.show()
+        self._curve_dialog = dialog
 
     def stop_tr(self) -> None:
         if getattr(self, "tr_worker", None) is not None:
@@ -337,8 +393,15 @@ class TrussWindow:
         from openfemconex import tr_scene
 
         sides = [s for _, s in self.tr.fem_sides()]
+        figures: dict = {}
+        if self.tr.curve is not None:
+            from openfemconex.truss_fem import curve_figure
+
+            name = "curva_momento_giro.png"
+            curve_figure(self.tr.curve, folder / name, self.state.units)
+            figures["curva"] = name
         if not sides:
-            return {}
+            return figures
         if self.viewer.plotter is None:
             self.log.appendPlainText(tr("Reporte sin gráficos: el visor 3D (OpenGL) no está "
                                         "disponible."))
@@ -346,7 +409,7 @@ class TrussWindow:
         self.status_label.setText(tr("Generando los gráficos del reporte…"))
         QApplication.processEvents()
         errors: list[str] = []
-        figures = tr_scene.render_figures(folder, sides, errors=errors)
+        figures.update(tr_scene.render_figures(folder, sides, errors=errors))
         for error in errors:
             self.log.appendPlainText(tr("No se pudieron generar los gráficos del reporte: "
                                         "{error}", error=error))

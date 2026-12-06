@@ -222,3 +222,54 @@ def test_solve_the_w_column(tmp_path):
     results.combos[1].fem = [side]
     html = trp.report_html(data, results, SI, {"name": "Nave"})
     assert "columna W (ala y alma" in html
+
+
+# ------------------------------------------------------------------------- curve
+def test_curve_properties():
+    """K_s at λ = 1, the first bolt rupture interpolated, the limit."""
+    M = 100e6
+    points = [(0.0, 0.0), (0.001, 50e6), (0.002, 100e6), (0.005, 150e6), (0.010, 200e6)]
+    c = F.TrussCurve("G", M, points, [0.0, 50e3, 100e3, 300e3, 500e3], 400e3, False, 2.0)
+    assert c.theta == pytest.approx(0.002)
+    assert c.K_s == pytest.approx(M / 0.002)
+    assert c.K_i == pytest.approx(50e6 / 0.001)
+    assert c.lambda_bolt == pytest.approx(1.75)
+    assert c.lambda_u == pytest.approx(1.75)
+    assert c.limit == "rotura del primer perno a tracción"
+    c = F.TrussCurve("G", M, points[:3], [0.0, 1.0, 2.0], 400e3, False, 2.0)
+    assert c.lambda_bolt is None and c.lambda_u == pytest.approx(1.0)
+    assert c.limit.startswith("fluencia")
+    blocks = F.curve_blocks(c, SI, "curva.png")
+    assert blocks[0] == ("h2", F.CURVE) and blocks[-1][0] == "figs"
+
+
+def test_curve_combination_and_factor():
+    data, conn, _, combos = w_column()
+    data["curve"] = True
+    best = trp.curve_combination(data, SI)
+    assert best.name == F.governing_combination(conn, combos).name
+    data["curve_combination"] = combos[0].name
+    assert trp.curve_combination(data, SI).name == combos[0].name
+    data["curve_combination"] = "XX"
+    with pytest.raises(ValueError, match="no existe"):
+        trp.curve_combination(data, SI)
+    f = F.curve_factor(conn, best)
+    assert F.CURVE_FACTOR <= f <= F.CURVE_FACTOR_MAX
+
+
+@pytest.mark.ccx
+@pytest.mark.skipif(shutil.which("ccx") is None, reason="CalculiX no está instalado")
+def test_curve_of_the_w_column(tmp_path):
+    """The W template under its governing combination: the curve rises from zero, its
+    secant stiffness is positive and the report shows it."""
+    data, conn, geometry, combos = w_column()
+    combo = F.governing_combination(conn, combos)
+    curve = F.moment_rotation((conn, geometry), combo, tmp_path, size=80.0, fast=True)
+    assert len(curve.points) > 10
+    assert all(t1 >= t0 for (t0, _), (t1, _) in zip(curve.points, curve.points[1:]))
+    assert curve.K_s > 0 and curve.lambda_u >= 1.0
+    assert F.curve_figure(curve, tmp_path / "c.png").exists()
+    results = trp.run(data, SI)
+    results.curve = curve
+    html = trp.report_html(data, results, SI, {"name": "Nave"})
+    assert "Curva momento-giro" in html and "K_s = M/θ" in html

@@ -16,13 +16,14 @@ from typing import Any
 
 from openconex.core.shapes import aisc_shapes
 from openconex.units import Kind
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QComboBox, QCompleter, QSpinBox, QWidget
 
 from openfemconex import truss_project as trp
 from openfemconex.detailing import DETAIL_COMBO
 from openfemconex.gui.loads import CaseColumn
 from openfemconex.gui.through_bolt_panel import (
+    FemWorker,
     TBField,
     TBForm,
     TBLoadsPanel,
@@ -31,7 +32,7 @@ from openfemconex.gui.through_bolt_panel import (
     _get,
 )
 
-__all__ = ["PAGES", "TRField", "TrussEditor"]
+__all__ = ["PAGES", "TRField", "TrussEditor", "TrussFemWorker"]
 
 THICKNESS = {"thickness", "size", "weld_size"}
 
@@ -51,6 +52,7 @@ F = TRField
 H_UI, H_PATH = "Cargas y reporte", "Cómo viaja la fuerza"
 H_COLUMN, H_PLATES, H_BOLTS = "Columna", "Placas", "Pernos"
 H_STIFF, H_MEMBERS = "Atiezadores", "Barras de la armadura"
+H_FEM = "Modelo CalculiX"
 """Sections of help topic 11 (Spanish headings) that F1 opens for the fields."""
 THREADS = (("N", "Incluida en el plano de corte (N)"), ("X", "Excluida (X)"))
 ELECTRODES = (("E70XX", "E70XX"), ("E80XX", "E80XX"))
@@ -84,6 +86,10 @@ PAGES: dict[str, list[TBField]] = {
     "Identificación": [
         F(("name",), "Nombre de la conexión", "name", tip="Por ejemplo: AA-1, eje 3",
           help=H_UI),
+        F(("curve",), "Curva momento-giro del apoyo (un modelo CalculiX más)", "bool",
+          help=H_FEM, tip="Da el resorte de giro del apoyo para el modelo de la armadura"),
+        F(("curve_combination",), "Combinación de la curva", "name", help=H_FEM,
+          tip="Vacío: la de mayor momento en el centro de los pernos"),
     ],
     "Columna": [
         F(("column",), "Columna (HSS rectangular o W)", "hss", help=H_COLUMN,
@@ -229,6 +235,8 @@ class TRForm(TBForm):
         columns = int(_get(data, BO + ("columns",)) or 1)
         if BO + ("gage",) in self.widgets:
             self.widgets[BO + ("gage",)].setEnabled(columns > 1)
+        if ("curve_combination",) in self.widgets:
+            self.widgets[("curve_combination",)].setEnabled(trp.wants_curve(data))
         w = trp.is_w(data)
         for path, widget in self.widgets.items():
             if path[:1] == CP or path == ("process",):
@@ -306,6 +314,15 @@ class TrussEditor(ThroughBoltEditor):
     def __init__(self, state) -> None:
         super().__init__(state)
         self.detailing: list = []
+        self.curve = None
+        """Moment-rotation curve (truss_fem.TrussCurve) of the last solution."""
+
+    def wants_curve(self) -> bool:
+        return trp.wants_curve(self.data)
+
+    def set_curve(self, curve) -> None:
+        self.curve = curve
+        self.results_changed.emit()
 
     @staticmethod
     def load(data: dict[str, Any]) -> dict[str, Any]:
@@ -321,6 +338,7 @@ class TrussEditor(ThroughBoltEditor):
         return trp.combinations(self.data, self.state.units)
 
     def run(self) -> list:
+        self.curve = None
         res = trp.run(self.data, self.state.units)
         self.detailing = res.detailing
         out = list(res.combos)
@@ -329,7 +347,7 @@ class TrussEditor(ThroughBoltEditor):
 
     def truss_results(self) -> trp.TrussResults:
         combos = [r for r in self.results if r.combo.name != DETAIL_COMBO]
-        return trp.TrussResults(combos, self.detailing)
+        return trp.TrussResults(combos, self.detailing, self.curve)
 
     def _report_args(self) -> tuple:
         return (self.data, self.truss_results(), self.state.units,
@@ -354,3 +372,40 @@ class TrussEditor(ThroughBoltEditor):
     @staticmethod
     def new(name: str) -> dict[str, Any]:
         return copy.deepcopy(trp.new_connection(name))
+
+
+class TrussFemWorker(FemWorker):
+    """The CalculiX runs of a truss support: the ticked combinations and, when asked
+    for, the moment-rotation curve alongside them."""
+
+    curve_done = Signal(object)
+    curve_failed = Signal(str)
+
+    def __init__(self, conn, combos: list, out, edition, *, curve=None, **kwargs) -> None:
+        from openfemconex import truss_fem
+
+        super().__init__(conn, combos, out, edition, solver=truss_fem.solve_combination,
+                         extra_runs=1 if curve is not None else 0, **kwargs)
+        self.curve = curve
+        """The combination of the curve, None for no curve."""
+
+    def extra_tasks(self) -> list:
+        return [self._curve] if self.curve is not None else []
+
+    def _curve(self) -> None:
+        from openfemconex import truss_fem
+        from openfemconex.runner import CcxCancelled
+
+        try:
+            curve = truss_fem.moment_rotation(
+                self.conn, self.curve, self.out, ccx=self.ccx, threads=self.threads,
+                cancel=self.cancel, fast=self.fast, settings=self.settings,
+                started=lambda name, sta: self.started_combo.emit(name, str(sta)),
+                progress=lambda text: self.stage.emit(f"{truss_fem.CURVE}: {text}"))
+        except CcxCancelled:
+            self._stopped.set()
+            return
+        except Exception as exc:
+            self.curve_failed.emit(f"{type(exc).__name__}: {exc}")
+            return
+        self.curve_done.emit(curve)

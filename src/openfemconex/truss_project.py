@@ -131,6 +131,7 @@ TEMPLATE: dict[str, Any] = {
          "CI_Vz": "-31 kN", "D_N": "34 kN"},
     ],
     "combinations": {"methods": ["LRFD"]},
+    "curve": False, "curve_combination": "",
 }
 """A new connection: the roof truss support of the validation case of OpenConex
 (HSS12×12×1/4 column, two 3/4 in plates, 18 bolts of 1-1/4 in, stiffeners between the
@@ -455,6 +456,8 @@ class TrussResults:
     combos: list[ComboResult]
     detailing: list[CheckResult] = field(default_factory=list)
     """Bolt spacing and edge distances (§J3.3 to §J3.5), independent of the loads."""
+    curve: Any = None
+    """The moment-rotation curve (``truss_fem.TrussCurve``), once solved."""
 
     @property
     def ok(self) -> bool:
@@ -499,6 +502,27 @@ def run(data: dict[str, Any], units: UnitSystem) -> TrussResults:
     out = [ComboResult(c, check(conn, c)) for c in combinations(data, units)]
     layout = [x.model_copy(update={"combo": DETAIL_COMBO}) for x in detailing_checks(conn)]
     return TrussResults(out, layout)
+
+
+def wants_curve(data: dict[str, Any]) -> bool:
+    """Whether "Resolver" adds the moment-rotation curve of the support (optional,
+    ``curve``)."""
+    return bool(data.get("curve"))
+
+
+def curve_combination(data: dict[str, Any], units: UnitSystem) -> Combination | None:
+    """The combination of the curve: the one named in ``curve_combination`` or, empty,
+    the one with the largest moment at the bolts."""
+    from openfemconex.truss_fem import governing_combination
+
+    combos = combinations(data, units)
+    name = str(data.get("curve_combination") or "").strip()
+    if name:
+        found = next((c for c in combos if c.name == name), None)
+        if found is None:
+            raise ValueError(f"la combinación de la curva no existe: {name}")
+        return found
+    return governing_combination(build(data, units), combos)
 
 
 def fem_connection(data: dict[str, Any], units: UnitSystem) -> tuple:
@@ -686,7 +710,7 @@ def report_blocks(data: dict[str, Any], results: TrussResults, units: UnitSystem
     conn = build(data, units)
     name = data.get("name") or "Apoyo de armadura"
     fem_figures = fem_figures or {}
-    solved = any(r.fem for r in results.combos)
+    solved = any(r.fem for r in results.combos) or results.curve is not None
     live = [x for x in results.all_checks() if x.applicable]
     worst = max(live, key=lambda x: x.ratio, default=None)
     blocks: list = [
@@ -742,6 +766,11 @@ def report_blocks(data: dict[str, Any], results: TrussResults, units: UnitSystem
                                 "las verificaciones analíticas.", "note"))
         blocks += [("h3", "Verificaciones analíticas"), _checks_block(r.checks, units),
                    ("h3", "Traza de cálculo"), _traces_block(r.all_checks, units)]
+    if results.curve is not None:
+        from openfemconex.truss_fem import curve_blocks
+
+        curve = fem_figures.get("curva", "")
+        blocks += curve_blocks(results.curve, units, f"{figure_base}{curve}" if curve else "")
     rows = [[r.combo.name, "Sí" if r.fem else "No",
              governing([x for side in r.fem for x in side.checks]), governing(r.checks),
              "Cumple" if r.ok else "No cumple"] for r in results.combos]
