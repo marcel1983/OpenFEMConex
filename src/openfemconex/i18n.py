@@ -2308,8 +2308,56 @@ EN.update({
         "Computes the checks of AISC 360-22 (Chapters J and K) and of the Manual (Parts 7, 9 "
         "and 13) for every combination and the bolt layout, and solves with CalculiX the "
         "combinations ticked in Loads (column, plates, stiffeners and bolts)",
-    " en {s} s. Perno más traccionado {t}; deformación plástica de la pared de la HSS {p} %.":
-        " in {s} s. Most loaded bolt in tension {t}; plastic strain of the HSS wall {p} %.",
+    " en {s} s. Perno más traccionado {t}; deformación plástica de la columna {p} %.":
+        " in {s} s. Most loaded bolt in tension {t}; plastic strain of the column {p} %.",
+    "Deformación plástica equivalente: máx. {c} % en la columna W, {p} % en la placa de "
+    "armadura":
+        "Equivalent plastic strain: max. {c} % in the W column, {p} % in the truss plate",
+    "Apoyo de armadura en columna W": "Truss support on a W column",
+    "Curva momento-giro del apoyo (un modelo CalculiX más)":
+        "Moment-rotation curve of the support (one more CalculiX model)",
+    "Da el resorte de giro del apoyo para el modelo de la armadura":
+        "Gives the rotational spring of the support for the truss model",
+    "Combinación de la curva": "Combination of the curve",
+    "Vacío: la de mayor momento en el centro de los pernos":
+        "Empty: the one with the largest moment at the bolt-group centre",
+    "Curva momento-giro del apoyo (si se marca en Identificación)":
+        "Moment-rotation curve of the support (when ticked in Identification)",
+    "Curva momento-giro: {error}": "Moment-rotation curve: {error}",
+    "Además, la curva momento-giro con {c} (un modelo más).":
+        "Also the moment-rotation curve with {c} (one more model).",
+    "Curva momento-giro ({c}): {n} puntos; K_s = {k} / rad; λ_u = {l} ({limit}).":
+        "Moment-rotation curve ({c}): {n} points; K_s = {k} / rad; λ_u = {l} ({limit}).",
+    "La curva se calcula con CalculiX: márquela en Identificación y use Análisis › "
+    "Resolver.":
+        "The curve is computed with CalculiX: tick it in Identification and use Analysis › "
+        "Solve.",
+    "momento de la combinación {c}": "moment of combination {c}",
+    "rotura del primer perno (λ = {l})": "first bolt rupture (λ = {l})",
+    "Giro del apoyo [mrad]": "Rotation of the support [mrad]",
+    "rotura del primer perno a tracción": "first bolt rupture in tension",
+    "fluencia de la unión: el modelo no avanzó más": "yielding of the joint: the model went "
+                                                     "no further",
+    "Armadura soldada a una placa pernada directamente al ala de una columna W; barras y "
+    "perfiles editables. AISC 360-22 (Capítulos J y K, §J10) y Manual 16.ª ed., Partes 7, "
+    "9 y 13, y modelo CalculiX.":
+        "Truss welded to a plate bolted directly to the flange of a W column; editable "
+        "members and sections. AISC 360-22 (Chapters J and K, §J10) and the 16th ed. "
+        "Manual, Parts 7, 9 and 13, and a CalculiX model.",
+    "Columna (HSS rectangular o W)": "Column (rectangular HSS or W)",
+    "HSS: la placa de columna va sobre la cara de ancho B. W: la placa de armadura va "
+    "pernada al ala":
+        "HSS: the column plate goes on the face of width B. W: the truss plate is bolted "
+        "to the flange",
+    "La columna W termina en el nudo": "The W column ends at the joint",
+    "Extremo de la columna a menos de su peralte de los pernos (Ec. J10-3 y J10-5)":
+        "Column end within its depth of the bolts (Eq. J10-3 and J10-5)",
+    "HSS rectangular: placa de columna soldada a sus esquinas y atiezadores. W (también "
+    "HP, M o S): la placa de armadura se perna directamente al ala; la placa de columna y "
+    "los atiezadores no se usan.":
+        "Rectangular HSS: column plate welded to its corners and stiffeners. W (also HP, M "
+        "or S): the truss plate is bolted directly to the flange; the column plate and the "
+        "stiffeners are not used.",
     "Modelo de elementos finitos (vista desde la columna)":
         "Finite element model (seen from the column)",
     "Malla de elementos finitos (vista desde la columna)":
@@ -2337,8 +2385,6 @@ EN.update({
     "Cuerda inferior": "Bottom chord",
     "Diagonal": "Diagonal",
     "Montante": "Vertical",
-    "Columna HSS rectangular": "Rectangular HSS column",
-    "La placa va sobre la cara de ancho B": "The plate goes on the face of width B",
     "Acero de la columna": "Column steel",
     "Acero de placas y atiezadores": "Steel of plates and stiffeners",
     "Proceso de la ranura acampanada": "Process of the flare-bevel groove weld",
@@ -2388,17 +2434,14 @@ EN.update({
     "Factor de rezago U (Tabla D3.1)": "Shear lag factor U (Table D3.1)",
     "1 con todos los elementos soldados": "1 with all elements welded",
     "Por ejemplo: AA-1, eje 3": "For example: AA-1, grid 3",
-    "Solo columnas HSS rectangulares en esta versión; la columna W llega en una fase "
-    "posterior.":
-        "Only rectangular HSS columns in this version; the W column comes in a later phase.",
     "Soldada a las dos esquinas de la HSS con ranura acampanada; las distancias se miden "
     "desde el centro del grupo de pernos.":
         "Welded to both corners of the HSS with flare-bevel groove welds; the distances are "
         "measured from the centre of the bolt group.",
     "Filas a paso constante, centradas en el grupo; el gramil separa las columnas, que "
-    "deben quedar fuera de la HSS.":
+    "deben quedar fuera de la HSS (en una W, dentro del ala y a distancia del alma).":
         "Rows at a constant pitch, centred on the group; the gage separates the columns, "
-        "which must be outside the HSS.",
+        "which must be outside the HSS (on a W, within the flange and clear of the web).",
     "Triangulares, uno sobre y otro bajo cada fila de pernos, a los dos lados de la "
     "columna: llevan la tracción del perno a la pared lateral de la HSS.":
         "Triangular, one above and one below each bolt row, on both sides of the column: "

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 The OpenFEMConex contributors
-"""3D picture of the truss support on an HSS column (PyVista meshes, no solver).
+"""3D picture of the truss support on an HSS or W column (PyVista meshes, no solver).
 
 Axes of the joint: the faying surface of the two plates is the plane x = 0, the column
 behind it (x < 0) and the truss in front (x > 0); z up from the bolt-group centroid
@@ -45,7 +45,7 @@ def stiffener_levels(conn: TrussSupport) -> list[float]:
         half = conn.bolts.pitch / 2
         levels = [rows[0] - half] + [z + half for z in rows]
     # the end stiffeners stay on the column plate (at its edge when half a pitch is more)
-    cp, st = conn.column_plate, conn.column.stiffener
+    cp, st = conn.column_plate, getattr(conn.column, "stiffener", None)
     t = st.thickness / 2 if st is not None else 0.0
     return [min(max(z, -cp.bottom + t), cp.top - t) for z in levels]
 
@@ -60,6 +60,14 @@ def _triangle_prism(points, thickness: float):
 
 def _column(conn: TrussSupport) -> list[Part]:
     col, cp = conn.column, conn.column_plate
+    if conn.is_w:  # the near flange is the plate the bolts go through (face at x = 0)
+        s = col.shape
+        z0, z1 = -conn.truss_plate.bottom - 600.0, conn.truss_plate.top + 600.0
+        return [Part(_box(-s.tf, 0.0, -s.bf / 2, s.bf / 2, z0, z1), STEEL, 1.0, "columna"),
+                Part(_box(-s.d + s.tf, -s.tf, -s.tw / 2, s.tw / 2, z0, z1), STEEL, 1.0,
+                     "columna"),
+                Part(_box(-s.d, -s.d + s.tf, -s.bf / 2, s.bf / 2, z0, z1), STEEL, 1.0,
+                     "columna")]
     x1 = -cp.thickness
     x0 = x1 - col.H
     z0, z1 = -cp.bottom - 600.0, cp.top + 600.0
@@ -87,8 +95,9 @@ def parts(conn: TrussSupport, geometry: list | None = None) -> list[Part]:
 
     cp, tp = conn.column_plate, conn.truss_plate
     out = _column(conn)
-    out.append(Part(_box(-cp.thickness, 0.0, -cp.width / 2, cp.width / 2, -cp.bottom, cp.top),
-                    PLATE, 1.0, "placa de columna"))
+    if not conn.is_w:
+        out.append(Part(_box(-cp.thickness, 0.0, -cp.width / 2, cp.width / 2, -cp.bottom,
+                             cp.top), PLATE, 1.0, "placa de columna"))
     out.append(Part(_box(0.0, tp.thickness, -tp.width / 2, tp.width / 2, -tp.bottom, tp.top),
                     PLATE, 1.0, "placa de armadura"))
     d = conn.bolts.bolt.diameter
@@ -101,7 +110,7 @@ def parts(conn: TrussSupport, geometry: list | None = None) -> list[Part]:
             out.append(Part(pv.Cylinder(center=(x, y, z), direction=(1, 0, 0),
                                         radius=0.85 * d, height=2 * d / 3, resolution=6),
                             BOLT, 1.0, "pernos"))
-    st = conn.column.stiffener
+    st = getattr(conn.column, "stiffener", None)
     if st is not None:
         x = -cp.thickness
         B = conn.column.B
@@ -235,13 +244,20 @@ def render_figures(out, sides: list, *, scale: float = RESULT_SCALE,
             vtu, r = Path(side.vtu), side.results
             stem = "fem_" + "".join(ch if ch.isalnum() else "_" for ch in vtu.stem)
             p = r.peeq
-            entries = [
-                ("von Mises", tr("Esfuerzo de von Mises (deformada × {s})", s=f"{scale:g}")),
-                ("Deformación plástica", tr(
+            if len(side.model.stiffeners) or len(side.model.column_plate):
+                plastic = tr(
                     "Deformación plástica equivalente: máx. {c} % en la pared de la HSS, {s} "
                     "% en los atiezadores, {p} % en las placas",
                     c=f"{100 * p['column']:.2f}", s=f"{100 * p['stiffeners']:.2f}",
-                    p=f"{100 * max(p['column_plate'], p['truss_plate']):.2f}")),
+                    p=f"{100 * max(p['column_plate'], p['truss_plate']):.2f}")
+            else:
+                plastic = tr(
+                    "Deformación plástica equivalente: máx. {c} % en la columna W, {p} % en "
+                    "la placa de armadura", c=f"{100 * p['column']:.2f}",
+                    p=f"{100 * p['truss_plate']:.2f}")
+            entries = [
+                ("von Mises", tr("Esfuerzo de von Mises (deformada × {s})", s=f"{scale:g}")),
+                ("Deformación plástica", plastic),
                 ("Desplazamiento", tr("Desplazamiento total (deformada × {s})",
                                       s=f"{scale:g}"))]
             figures[vtu.name] = [

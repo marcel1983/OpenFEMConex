@@ -159,3 +159,117 @@ def test_report_puts_the_fem_first(coarse):
     assert fem < analytic
     assert "FEM: perno más traccionado" in html
     assert "Perno más traccionado (con efecto palanca)" in html
+
+
+# ------------------------------------------------------------------------- W column
+def w_column():
+    data = trp.new_connection("AA-2", trp.KIND_W)
+    conn, geometry = trp.fem_connection(data, SI)
+    return data, conn, geometry, trp.combinations(data, SI)
+
+
+def test_w_column_model_has_no_column_plate():
+    """W column: flanges and web are one body, the truss plate bears on the flange and
+    the bolts go through it; no column plate, stiffeners or column welds."""
+    _, conn, geometry, _ = w_column()
+    m = F.build_model(conn, geometry, size=80.0)
+    s = conn.column.shape
+    assert len(m.column_plate) == 0 and len(m.stiffeners) == 0 and not m.welds
+    assert len(m.bolts) == conn.bolts.rows * conn.bolts.columns
+    for b in m.bolts:  # the column washer is on the flange
+        assert np.all(m.nodes[b.column - 1, 0] >= -s.tf - 1e-6)
+        assert len(b.truss) >= 4
+    assert len(m.surfaces["CPFRONT"][1]) and len(m.surfaces["TPBACK"][1])
+    assert not len(m.surfaces["WALL"][1]) and m.plate_contact
+    # the web is meshed: a cell centre on the column axis, half way through the depth
+    centres = m.nodes[m.column - 1].mean(axis=1)
+    web = (np.abs(centres[:, 1]) < s.tw) & (np.abs(centres[:, 0] + s.d / 2) < s.d / 4)
+    assert web.any()
+
+
+def test_w_column_deck_and_checks(tmp_path):
+    _, conn, geometry, combos = w_column()
+    m = F.build_model(conn, geometry, size=80.0)
+    path = F.write_inp(tmp_path / "w.inp", m, F.fem_loads(conn, combos[1]))
+    text = path.read_text()
+    assert "*SURFACE, NAME=WALL" not in text and "CPBACK" not in text
+    assert text.count("*CONTACT PAIR") == 1
+    n = len(m.bolts)
+    res = F.FemResult(True, 1.0, [50e3] * n, [10e3] * n,
+                      {"column": 0.0, "column_plate": 0.0, "truss_plate": 0.0,
+                       "stiffeners": 0.0}, [], 3.0)
+    ids = {c.id for c in F.fem_checks(conn, res, m, combo="G")}
+    assert "truss.fem_column_plate_strain" not in ids
+    assert "truss.fem_stiffener_strain" not in ids
+    assert {"truss.fem_bolt_tension", "truss.fem_column_strain"} <= ids
+
+
+@pytest.mark.ccx
+@pytest.mark.skipif(shutil.which("ccx") is None, reason="CalculiX no está instalado")
+def test_solve_the_w_column(tmp_path):
+    """The second LRFD combination of the W template: converges, the top row takes the
+    top chord with some prying and the flange stays elastic."""
+    data, conn, geometry, combos = w_column()
+    side = F.solve_combination((conn, geometry), combos[1], tmp_path, size=80.0)[0]
+    r, m = side.results, side.model
+    assert r.converged
+    top = max(b.z for b in m.bolts)
+    t_top = [t for t, b in zip(r.bolt_tension, m.bolts) if b.z == top]
+    chord = 136e3  # top chord of LRFD-2
+    assert chord / 4 < min(t_top) < chord
+    assert r.peeq["column"] < 0.002
+    results = trp.run(data, SI)
+    results.combos[1].fem = [side]
+    html = trp.report_html(data, results, SI, {"name": "Nave"})
+    assert "columna W (ala y alma" in html
+
+
+# ------------------------------------------------------------------------- curve
+def test_curve_properties():
+    """K_s at λ = 1, the first bolt rupture interpolated, the limit."""
+    M = 100e6
+    points = [(0.0, 0.0), (0.001, 50e6), (0.002, 100e6), (0.005, 150e6), (0.010, 200e6)]
+    c = F.TrussCurve("G", M, points, [0.0, 50e3, 100e3, 300e3, 500e3], 400e3, False, 2.0)
+    assert c.theta == pytest.approx(0.002)
+    assert c.K_s == pytest.approx(M / 0.002)
+    assert c.K_i == pytest.approx(50e6 / 0.001)
+    assert c.lambda_bolt == pytest.approx(1.75)
+    assert c.lambda_u == pytest.approx(1.75)
+    assert c.limit == "rotura del primer perno a tracción"
+    c = F.TrussCurve("G", M, points[:3], [0.0, 1.0, 2.0], 400e3, False, 2.0)
+    assert c.lambda_bolt is None and c.lambda_u == pytest.approx(1.0)
+    assert c.limit.startswith("fluencia")
+    blocks = F.curve_blocks(c, SI, "curva.png")
+    assert blocks[0] == ("h2", F.CURVE) and blocks[-1][0] == "figs"
+
+
+def test_curve_combination_and_factor():
+    data, conn, _, combos = w_column()
+    data["curve"] = True
+    best = trp.curve_combination(data, SI)
+    assert best.name == F.governing_combination(conn, combos).name
+    data["curve_combination"] = combos[0].name
+    assert trp.curve_combination(data, SI).name == combos[0].name
+    data["curve_combination"] = "XX"
+    with pytest.raises(ValueError, match="no existe"):
+        trp.curve_combination(data, SI)
+    f = F.curve_factor(conn, best)
+    assert F.CURVE_FACTOR <= f <= F.CURVE_FACTOR_MAX
+
+
+@pytest.mark.ccx
+@pytest.mark.skipif(shutil.which("ccx") is None, reason="CalculiX no está instalado")
+def test_curve_of_the_w_column(tmp_path):
+    """The W template under its governing combination: the curve rises from zero, its
+    secant stiffness is positive and the report shows it."""
+    data, conn, geometry, combos = w_column()
+    combo = F.governing_combination(conn, combos)
+    curve = F.moment_rotation((conn, geometry), combo, tmp_path, size=80.0, fast=True)
+    assert len(curve.points) > 10
+    assert all(t1 >= t0 for (t0, _), (t1, _) in zip(curve.points, curve.points[1:]))
+    assert curve.K_s > 0 and curve.lambda_u >= 1.0
+    assert F.curve_figure(curve, tmp_path / "c.png").exists()
+    results = trp.run(data, SI)
+    results.curve = curve
+    html = trp.report_html(data, results, SI, {"name": "Nave"})
+    assert "Curva momento-giro" in html and "K_s = M/θ" in html

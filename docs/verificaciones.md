@@ -563,7 +563,7 @@ el catálogo). Requisitos que no son combinaciones (bloque `AISC 341-22`):
 propiedades del catálogo (W14X90 sobre W14X132 y W21X62, A992 con R_y = 1.1). Las
 cláusulas se escribieron con AISC 341-22 a confirmar con la norma.
 
-## Apoyo de armadura en columna HSS
+## Apoyo de armadura en columna HSS o W
 
 `truss_project.py` arma el modelo de OpenConex (`openconex.connections.truss.support`)
 con los datos del proyecto: B, H y t de diseño de la HSS del catálogo; área y peralte
@@ -586,6 +586,18 @@ tracción) gobierna la plastificación de la pared de la HSS bajo los atiezadore
 lado del atiezador sobre la pared de 150 mm (la medida del plano) la razón es 1.21, como
 en OpenConex, y no cumple; con 200 mm, el valor por omisión, baja a 0.85 y cumple.
 
+Con una columna W (`truss_project._build_w`, perfiles W, HP, M y S del catálogo) no
+hay placa de columna ni atiezadores: el ala de la W es la placa de los pernos
+(`WColumnSide.face`, ancho b_f, espesor t_f) y su brazo es c = g/2 − t_w/2; el motor
+cambia `truss.column_plate_*` por `truss.column_flange_*` y agrega
+`truss.column_web_compression`, `truss.column_web_crippling` y
+`truss.column_web_tension` (§J10.2 y §J10.3; `column_near_end` para un extremo a
+menos de d). El gramil debe dejar los pernos sobre el ala (g/2 < b_f/2) y fuera del alma
+(g/2 > t_w/2 + d_b/2); la distancia al borde del ala va en la disposición de pernos. `tests/test_truss_support.py` comprueba
+el tipo W de la plantilla (W14X132, nueve filas de dos pernos a 140 mm): verificaciones
+del ala y del alma, sin las de la pared, los atiezadores ni la placa de columna, y sus
+requisitos de instalación y alcance.
+
 ### Modelo CalculiX (`truss_fem.py`)
 
 Hexaedros C3D8I en mallas tensoriales con las mismas líneas para todos los cuerpos
@@ -606,6 +618,10 @@ la malla rápida lo multiplica por 1.6):
 - pernos: arandelas rígidas sobre los nodos de los agujeros de cada placa y, entre
   ellas, un resorte axial E A_b/(t_1 + t_2) y dos de cortante con la rigidez inicial de
   la ley de la Parte 7 (`shear_tab_fem.bolt_stiffness` con φR_ult); sin pretensión;
+- columna W (`_build_w_model`): alas y alma en un solo cuerpo, un hexaedro en cada
+  espesor, la placa de armadura en contacto con el ala y los pernos a través de ella;
+  sin placa de columna, atiezadores ni soldaduras de la columna (no hay
+  `truss.fem_column_plate_strain` ni verificaciones de soldaduras);
 - barras: cuerpo rígido sobre su huella en la cara de la placa de armadura (ancho del
   perfil × peralte/cos θ, como mucho la longitud de soldadura; cada nodo a la barra
   más cercana; fuera de los agujeros), cargado en su punto de trabajo con las fuerzas
@@ -631,6 +647,28 @@ cercanas, con palanca en los bordes de las placas: 328 kN en el perno más tracc
 (razón 0.89) contra 44 kN del reparto elástico del diseño analítico (razón 0.12), que
 supone placas rígidas; la pared de la HSS queda casi elástica (0.36 % de deformación
 plástica, en la zona comprimida). Con 35 y 50 mm el perno cambia menos del 3 %.
+
+Curva momento-giro (`truss_fem.moment_rotation`, opcional con el dato `curve`, y la
+combinación `curve_combination` o, vacía, `governing_combination`: la de mayor |M| de
+la resultante): el mismo modelo con las fuerzas de la combinación × λ, λ de 0 a
+`curve_factor` = 1.5 / (razón analítica más alta), entre 3 y 10, en incrementos fijos
+de 4 %. θ = giro de la placa de armadura (arandelas de las filas extremas) menos el de
+la cara opuesta de la columna en las mismas alturas; M = λ M_R. `TrussCurve` da
+θ(λ = 1), K_s = M/θ (resorte del apoyo para el modelo global), K_i (primer punto) y
+λ_u: la rotura del primer perno (tracción del resorte = F_nt A_b, interpolada) o el
+último incremento resuelto. `tests/test_truss_fem.py` comprueba sus propiedades con
+una curva inventada y, con CalculiX, la curva de la plantilla W. Con el detalle de validación
+(combinación de gravedad, M = 825 kN·m, malla de 80 mm, unos 6 min): θ = 0.12 mrad con
+la combinación, K_s ≈ 6 900 MN·m/rad; la curva se ablanda desde λ ≈ 1.3 (fluencia de la
+pared y de las placas) y el perno superior llega a F_nt A_b en λ = 1.54, coherente con
+la razón FEM 0.89 del perno (φ = 0.75) con la combinación.
+
+Columna W (plantilla, combinación LRFD-2, malla de 80 mm, unos 45 s): converge; la
+fila superior toma la cuerda superior (136 kN) con algo de palanca, 64 kN por perno
+con la malla por omisión, y la W queda elástica. Con la cuerda fuera del grupo de
+pernos (por ejemplo siete filas con la cuerda 240 mm sobre la última) la palanca de la
+placa en voladizo multiplica la tracción del perno: el modelo la muestra y el reparto
+elástico del diseño analítico no.
 
 ## Arriostres en la placa base
 

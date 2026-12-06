@@ -1,4 +1,4 @@
-# Apoyo de armadura en columna HSS
+# Apoyo de armadura en columna HSS o W
 
 El **apoyo de armadura** une el extremo de una armadura de techo a una columna HSS
 rectangular con dos placas pernadas: las barras de la armadura (cuerdas, diagonal y
@@ -6,6 +6,13 @@ montante) se sueldan a la **placa de armadura**, que se perna a la **placa de
 columna**, soldada a la cara de la HSS. Entre las filas de pernos, unos
 **atiezadores** triangulares llevan la tracción de cada perno a las paredes laterales
 de la columna. Es la conexión de apoyo de armaduras de la Parte 13 del Manual AISC.
+
+Con una **columna W** (también HP, M o S) no hay placa de columna ni atiezadores: la
+placa de armadura se perna directamente al ala de la W, que trabaja como la placa de
+columna (acción de palanca, aplastamiento y desgarro), y el alma toma la compresión y
+la tracción de las filas de pernos (fluencia local y aplastamiento del alma, §J10.2 y
+§J10.3, como en la placa de extremo). Es otro tipo en el diálogo Agregar conexión; un
+apoyo HSS pasa a W, y al revés, con solo cambiar el perfil de la columna.
 
 Todo es editable: el perfil y el acero de cada barra (ángulos dobles, HSS, T u otro
 perfil del catálogo), su ángulo y su punto de trabajo, las dos placas, los pernos,
@@ -52,6 +59,7 @@ del plano, M en el plano (positivo con tracción arriba), M fuera del plano y to
 | Columna HSS | Fluencia y aplastamiento de las paredes laterales (§K2.3, §J10.2, §J10.3, Q<sub>f</sub> de §K1.3), plastificación de la pared bajo el atiezador (análisis racional, §J3.13) |
 | Atiezadores | Soldadura a la placa y a la pared, fluencia local como placa transversal (Ec. K1-1) |
 | Placa de columna | Ranura acampanada a las esquinas de la HSS (Tabla J2.2) con V y H |
+| Columna W | Ala: palanca, aplastamiento y desgarro (como placa de columna); alma: fluencia local en compresión y en tracción (§J10.2) y aplastamiento (§J10.3), con la longitud de apoyo de la zona comprimida o de las filas en tracción |
 | Barras | Soldadura del extremo, fluencia y rotura en tracción (§J4.1) |
 
 La disposición de pernos (separación y bordes, §J3.3 a §J3.5) va en un bloque propio
@@ -59,12 +67,18 @@ que no depende de las cargas.
 
 ## Datos
 
-### Columna HSS
+### Columna
 
-Perfil HSS rectangular del catálogo AISC y su acero. La placa va sobre la cara de
-ancho B; las paredes laterales tienen el espesor de diseño t<sub>des</sub>. El axial
-y el momento de la columna en el nudo (Pc y Mc en Cargas) solo corrigen Q<sub>f</sub>:
-la columna como barra se verifica en el análisis global.
+Perfil HSS rectangular o W (HP, M, S) del catálogo AISC y su acero. En una HSS, la
+placa va sobre la cara de ancho B; las paredes laterales tienen el espesor de diseño
+t<sub>des</sub>. El axial y el momento de la columna en el nudo (Pc y Mc en Cargas)
+solo corrigen Q<sub>f</sub>: la columna como barra se verifica en el análisis global.
+
+En una W, la placa de armadura va sobre el ala; los pernos deben quedar dentro del ala
+y el gramil fuera del alma. *La columna W termina en el nudo* marca un extremo de la
+columna a menos de su peralte d de los pernos (Ec. J10-3 y J10-5, resistencias
+menores). La placa de columna, el proceso de la ranura y los atiezadores no se usan y
+quedan desactivados.
 
 ### Placas
 
@@ -131,6 +145,10 @@ El modelo sigue el camino de la fuerza del diseño analítico, solo con la unió
 - **Barras**: cuerpos rígidos sobre su huella en la cara de la placa de armadura,
   cargados en su punto de trabajo con las mismas fuerzas que la resultante analítica.
 
+Con una **columna W**, las alas y el alma forman un solo cuerpo (un hexaedro en cada
+espesor), la placa de armadura se apoya en el ala con el mismo contacto y los pernos
+la atraviesan; no hay placa de columna, atiezadores ni soldaduras de la columna.
+
 Con las demandas del modelo se verifican el perno más traccionado (tracción con
 palanca y cortante, §J3.7), el cortante de los pernos, las soldaduras de los
 atiezadores a la pared y a la placa (resistencia direccional, §J2.4) y la deformación
@@ -138,3 +156,16 @@ plástica de la pared de la HSS, de las placas y de los atiezadores (límite del
 El modelo no supone placas rígidas: la fuerza de cada cuerda llega a las filas de
 pernos más cercanas, de modo que el perno más traccionado puede ser bastante mayor que
 el de la distribución elástica del diseño analítico.
+
+**Curva momento-giro** (opcional, *Curva momento-giro del apoyo* en Identificación):
+un modelo más, con las fuerzas de una combinación (la elegida, o la de mayor momento
+en el centro de los pernos) creciendo en proporción hasta 1.5 veces la inversa de su
+razón analítica más alta (entre 3 y 10 veces). El giro es el de la placa de armadura
+respecto de la columna entre las filas extremas de pernos, medido contra la cara
+opuesta de la columna (sin su flexión); el momento, el de la resultante en el centro
+de los pernos. El reporte da el giro con la combinación, la rigidez secante
+K<sub>s</sub> = M/θ, que es el resorte de giro del apoyo para el modelo de la
+armadura, la rigidez inicial y el factor de carga que alcanza la unión: donde el
+perno más traccionado llega a F<sub>nt</sub>A<sub>b</sub> (los pernos siguen su ley
+lineal: la rotura se marca, no se modela) o donde el modelo deja de avanzar porque
+la unión fluye. Duplica el tiempo de cálculo, por eso va apagada por omisión.

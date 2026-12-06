@@ -1,4 +1,4 @@
-# Truss support on an HSS column
+# Truss support on an HSS or W column
 
 The **truss support** joins the end of a roof truss to a rectangular HSS column with
 two bolted plates: the truss members (chords, diagonal and vertical) are welded to the
@@ -6,6 +6,13 @@ two bolted plates: the truss members (chords, diagonal and vertical) are welded 
 HSS. Between the bolt rows, triangular **stiffeners** carry the tension of each bolt
 to the sidewalls of the column. It is the truss support connection of Part 13 of the
 AISC Manual.
+
+With a **W column** (also HP, M or S) there is no column plate and no stiffeners: the
+truss plate is bolted directly to the flange of the W, which works as the column plate
+(prying, bearing and tearout), and the web takes the compression and the tension of
+the bolt rows (web local yielding and crippling, §J10.2 and §J10.3, as for the end
+plate). It is another type in the Add connection dialog; an HSS support becomes a W
+one, and back, by changing the column shape alone.
 
 Everything is editable: the section and steel of each member (double angles, HSS, T
 or any other shape of the catalogue), its angle and work point, both plates, the
@@ -50,6 +57,7 @@ in-plane M (positive with tension at the top), out-of-plane M and torsion.
 | HSS column | Sidewall yielding and crippling (§K2.3, §J10.2, §J10.3, Q<sub>f</sub> from §K1.3), wall plastification under the stiffener (rational analysis, §J3.13) |
 | Stiffeners | Welds to the plate and to the wall, local yielding as a transverse plate (Eq. K1-1) |
 | Column plate | Flare-bevel groove welds to the HSS corners (Table J2.2) with V and H |
+| W column | Flange: prying, bearing and tearout (as the column plate); web: local yielding in compression and in tension (§J10.2) and crippling (§J10.3), with the bearing length of the compression zone or of the rows in tension |
 | Members | End weld, tensile yielding and rupture (§J4.1) |
 
 The bolt layout (spacing and edges, §J3.3 to §J3.5) is a block of its own that does
@@ -57,12 +65,17 @@ not depend on the loads.
 
 ## Data
 
-### HSS column
+### Column
 
-Rectangular HSS of the AISC catalogue and its steel. The plate goes on the face of
-width B; the sidewalls have the design thickness t<sub>des</sub>. The column axial
-force and moment at the joint (Pc and Mc in Loads) only correct Q<sub>f</sub>: the
-column as a member is checked in the global analysis.
+Rectangular HSS or W (HP, M, S) of the AISC catalogue and its steel. On an HSS the
+plate goes on the face of width B; the sidewalls have the design thickness
+t<sub>des</sub>. The column axial force and moment at the joint (Pc and Mc in Loads)
+only correct Q<sub>f</sub>: the column as a member is checked in the global analysis.
+
+On a W the truss plate goes on the flange; the bolts must stay within the flange and
+the gage clear of the web. *The W column ends at the joint* marks a column end within
+its depth d of the bolts (Eq. J10-3 and J10-5, lower strengths). The column plate, the
+groove process and the stiffeners are not used and are disabled.
 
 ### Plates
 
@@ -127,6 +140,10 @@ The model follows the load path of the analytic design, with only the joint:
 - **Members**: rigid bodies over their footprint on the face of the truss plate,
   loaded at their work point with the same forces as the analytic resultant.
 
+With a **W column** the flanges and the web are one body (one hexahedron through each
+thickness), the truss plate bears on the flange with the same contact and the bolts go
+through it; there is no column plate, no stiffeners and no column welds.
+
 With the demands of the model the program checks the bolt with the largest tension
 (tension with prying and shear, §J3.7), the bolt shear, the welds of the stiffeners to
 the wall and to the plate (directional strength, §J2.4) and the plastic strain of the
@@ -134,3 +151,17 @@ HSS wall, the plates and the stiffeners (5 % limit). The model does not assume r
 plates: the force of each chord reaches the nearest bolt rows, so the bolt with the
 largest tension can be well above the one of the elastic distribution of the analytic
 design.
+
+**Moment-rotation curve** (optional, *Moment-rotation curve of the support* in
+Identification): one more model, with the forces of a combination (the chosen one, or
+the one with the largest moment at the bolt-group centre) growing in proportion up to
+1.5 times the inverse of its largest analytic ratio (between 3 and 10 times). The
+rotation is that of the truss plate relative to the column between the outer bolt
+rows, measured against the opposite face of the column (without its bending); the
+moment, that of the resultant at the bolt-group centre. The report gives the rotation
+under the combination, the secant stiffness K<sub>s</sub> = M/θ, which is the
+rotational spring of the support for the truss model, the initial stiffness and the
+load factor the joint reaches: where the bolt with the largest tension reaches
+F<sub>nt</sub>A<sub>b</sub> (the bolts keep their linear law: the rupture is marked,
+not modelled) or where the model stops because the joint yields. It doubles the
+solution time, so it is off by default.

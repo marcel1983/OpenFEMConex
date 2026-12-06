@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 The OpenFEMConex contributors
-"""Panels of the truss support on an HSS column: data forms, loads, checks and traces.
+"""Panels of the truss support on an HSS or W column: data forms, loads, checks and traces.
 
 Built on the widgets of the through-bolt connection, like the splices; the pages of
 data (one per member, each switched on or off), the load columns (six end forces per
@@ -16,13 +16,14 @@ from typing import Any
 
 from openconex.core.shapes import aisc_shapes
 from openconex.units import Kind
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QComboBox, QCompleter, QSpinBox, QWidget
 
 from openfemconex import truss_project as trp
 from openfemconex.detailing import DETAIL_COMBO
 from openfemconex.gui.loads import CaseColumn
 from openfemconex.gui.through_bolt_panel import (
+    FemWorker,
     TBField,
     TBForm,
     TBLoadsPanel,
@@ -31,7 +32,7 @@ from openfemconex.gui.through_bolt_panel import (
     _get,
 )
 
-__all__ = ["PAGES", "TRField", "TrussEditor"]
+__all__ = ["PAGES", "TRField", "TrussEditor", "TrussFemWorker"]
 
 THICKNESS = {"thickness", "size", "weld_size"}
 
@@ -49,8 +50,9 @@ class TRField(TBField):
 
 F = TRField
 H_UI, H_PATH = "Cargas y reporte", "Cómo viaja la fuerza"
-H_COLUMN, H_PLATES, H_BOLTS = "Columna HSS", "Placas", "Pernos"
+H_COLUMN, H_PLATES, H_BOLTS = "Columna", "Placas", "Pernos"
 H_STIFF, H_MEMBERS = "Atiezadores", "Barras de la armadura"
+H_FEM = "Modelo CalculiX"
 """Sections of help topic 11 (Spanish headings) that F1 opens for the fields."""
 THREADS = (("N", "Incluida en el plano de corte (N)"), ("X", "Excluida (X)"))
 ELECTRODES = (("E70XX", "E70XX"), ("E80XX", "E80XX"))
@@ -84,11 +86,19 @@ PAGES: dict[str, list[TBField]] = {
     "Identificación": [
         F(("name",), "Nombre de la conexión", "name", tip="Por ejemplo: AA-1, eje 3",
           help=H_UI),
+        F(("curve",), "Curva momento-giro del apoyo (un modelo CalculiX más)", "bool",
+          help=H_FEM, tip="Da el resorte de giro del apoyo para el modelo de la armadura"),
+        F(("curve_combination",), "Combinación de la curva", "name", help=H_FEM,
+          tip="Vacío: la de mayor momento en el centro de los pernos"),
     ],
     "Columna": [
-        F(("column",), "Columna HSS rectangular", "hss", help=H_COLUMN,
-          tip="La placa va sobre la cara de ancho B"),
+        F(("column",), "Columna (HSS rectangular o W)", "hss", help=H_COLUMN,
+          tip="HSS: la placa de columna va sobre la cara de ancho B. W: la placa de "
+              "armadura va pernada al ala"),
         F(("column_grade",), "Acero de la columna", "steel", help=H_COLUMN),
+        F(("column_near_end",), "La columna W termina en el nudo", "bool", help=H_COLUMN,
+          tip="Extremo de la columna a menos de su peralte de los pernos (Ec. J10-3 y "
+              "J10-5)"),
         F(("plate_grade",), "Acero de placas y atiezadores", "steel", help=H_PLATES),
         F(("electrode",), "Electrodo", "choice", ELECTRODES, help=H_PLATES),
         F(("process",), "Proceso de la ranura acampanada", "choice", PROCESSES,
@@ -132,12 +142,14 @@ PAGES: dict[str, list[TBField]] = {
     **{trp.ROLES[r][1]: _member_page(r) for r in trp.ROLES},
 }
 NOTES = {
-    "Columna": "Solo columnas HSS rectangulares en esta versión; la columna W llega en "
-               "una fase posterior.",
+    "Columna": "HSS rectangular: placa de columna soldada a sus esquinas y atiezadores. "
+               "W (también HP, M o S): la placa de armadura se perna directamente al ala; "
+               "la placa de columna y los atiezadores no se usan.",
     "Placa de columna": "Soldada a las dos esquinas de la HSS con ranura acampanada; las "
                         "distancias se miden desde el centro del grupo de pernos.",
     "Pernos": "Filas a paso constante, centradas en el grupo; el gramil separa las "
-              "columnas, que deben quedar fuera de la HSS.",
+              "columnas, que deben quedar fuera de la HSS (en una W, dentro del ala y a "
+              "distancia del alma).",
     "Atiezadores": "Triangulares, uno sobre y otro bajo cada fila de pernos, a los dos "
                    "lados de la columna: llevan la tracción del perno a la pared lateral "
                    "de la HSS.",
@@ -148,9 +160,15 @@ NOTES = {
 
 
 def _hss_labels() -> list[str]:
-    """Rectangular HSS of the AISC catalogue."""
+    """Rectangular HSS and W (HP, M, S) shapes of the AISC catalogue."""
     db = aisc_shapes()
-    return [n for n in db.labels("HSS") if n.count("X") == 2]
+    out = [n for n in db.labels("HSS") if n.count("X") == 2]
+    for t in trp.W_TYPES:
+        try:
+            out += db.labels(t)
+        except Exception:
+            continue
+    return out
 
 
 def _section_labels() -> list[str]:
@@ -217,6 +235,18 @@ class TRForm(TBForm):
         columns = int(_get(data, BO + ("columns",)) or 1)
         if BO + ("gage",) in self.widgets:
             self.widgets[BO + ("gage",)].setEnabled(columns > 1)
+        if ("curve_combination",) in self.widgets:
+            self.widgets[("curve_combination",)].setEnabled(trp.wants_curve(data))
+        w = trp.is_w(data)
+        for path, widget in self.widgets.items():
+            if path[:1] == CP or path == ("process",):
+                widget.setEnabled(not w)
+            elif path[:1] == ST and w:
+                widget.setEnabled(False)
+            elif path == ("column_near_end",):
+                widget.setEnabled(w)
+        if self.toggle is not None and self.block == "stiffener":
+            self.toggle.setEnabled(not w)
 
 
 def _columns() -> tuple[CaseColumn, ...]:
@@ -284,6 +314,15 @@ class TrussEditor(ThroughBoltEditor):
     def __init__(self, state) -> None:
         super().__init__(state)
         self.detailing: list = []
+        self.curve = None
+        """Moment-rotation curve (truss_fem.TrussCurve) of the last solution."""
+
+    def wants_curve(self) -> bool:
+        return trp.wants_curve(self.data)
+
+    def set_curve(self, curve) -> None:
+        self.curve = curve
+        self.results_changed.emit()
 
     @staticmethod
     def load(data: dict[str, Any]) -> dict[str, Any]:
@@ -299,6 +338,7 @@ class TrussEditor(ThroughBoltEditor):
         return trp.combinations(self.data, self.state.units)
 
     def run(self) -> list:
+        self.curve = None
         res = trp.run(self.data, self.state.units)
         self.detailing = res.detailing
         out = list(res.combos)
@@ -307,7 +347,7 @@ class TrussEditor(ThroughBoltEditor):
 
     def truss_results(self) -> trp.TrussResults:
         combos = [r for r in self.results if r.combo.name != DETAIL_COMBO]
-        return trp.TrussResults(combos, self.detailing)
+        return trp.TrussResults(combos, self.detailing, self.curve)
 
     def _report_args(self) -> tuple:
         return (self.data, self.truss_results(), self.state.units,
@@ -332,3 +372,40 @@ class TrussEditor(ThroughBoltEditor):
     @staticmethod
     def new(name: str) -> dict[str, Any]:
         return copy.deepcopy(trp.new_connection(name))
+
+
+class TrussFemWorker(FemWorker):
+    """The CalculiX runs of a truss support: the ticked combinations and, when asked
+    for, the moment-rotation curve alongside them."""
+
+    curve_done = Signal(object)
+    curve_failed = Signal(str)
+
+    def __init__(self, conn, combos: list, out, edition, *, curve=None, **kwargs) -> None:
+        from openfemconex import truss_fem
+
+        super().__init__(conn, combos, out, edition, solver=truss_fem.solve_combination,
+                         extra_runs=1 if curve is not None else 0, **kwargs)
+        self.curve = curve
+        """The combination of the curve, None for no curve."""
+
+    def extra_tasks(self) -> list:
+        return [self._curve] if self.curve is not None else []
+
+    def _curve(self) -> None:
+        from openfemconex import truss_fem
+        from openfemconex.runner import CcxCancelled
+
+        try:
+            curve = truss_fem.moment_rotation(
+                self.conn, self.curve, self.out, ccx=self.ccx, threads=self.threads,
+                cancel=self.cancel, fast=self.fast, settings=self.settings,
+                started=lambda name, sta: self.started_combo.emit(name, str(sta)),
+                progress=lambda text: self.stage.emit(f"{truss_fem.CURVE}: {text}"))
+        except CcxCancelled:
+            self._stopped.set()
+            return
+        except Exception as exc:
+            self.curve_failed.emit(f"{type(exc).__name__}: {exc}")
+            return
+        self.curve_done.emit(curve)

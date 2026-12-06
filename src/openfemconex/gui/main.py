@@ -101,7 +101,7 @@ from openfemconex.report import check_title
 from openfemconex.runner import CcxError, find_ccx
 from openfemconex.through_bolt_project import combinations as tb_combinations
 from openfemconex.through_bolt_project import summary as tb_summary
-from openfemconex.truss_project import KIND as TR_KIND
+from openfemconex.truss_project import KINDS as TR_KINDS
 from openfemconex.units import display_units
 
 EDITION_LABELS = {"current": "AISC 360-22 / ACI 318-19", "dg1-2ed": "DG1 2nd ed. (360-05 / 318-08)"}
@@ -648,7 +648,7 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow, QMai
         elif picker.selected == ST_MODE or picker.selected in SHEAR_CONFIGURATIONS:
             self.set_mode(ST_MODE, index)
             self.st_ribbon.select("Geometría")
-        elif picker.selected in (TR_KIND, TR_MODE):
+        elif picker.selected in (*TR_KINDS, TR_MODE):
             self.set_mode(TR_MODE, index)
             self.tr_ribbon.select("Geometría")
         elif picker.selected in SPLICE_KINDS:

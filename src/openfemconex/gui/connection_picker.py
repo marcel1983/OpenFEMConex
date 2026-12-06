@@ -107,6 +107,10 @@ TYPES = (
                    "HSS, con atiezadores entre las filas de pernos; barras y perfiles "
                    "editables. AISC 360-22 (Capítulos J y K) y Manual 16.ª ed., Partes 7, "
                    "9 y 13, y modelo CalculiX."),
+    ConnectionType("truss_support_w", "Apoyo de armadura en columna W",
+                   "Armadura soldada a una placa pernada directamente al ala de una columna "
+                   "W; barras y perfiles editables. AISC 360-22 (Capítulos J y K, §J10) y "
+                   "Manual 16.ª ed., Partes 7, 9 y 13, y modelo CalculiX."),
 )
 """Connection types, in the order of the dialog."""
 

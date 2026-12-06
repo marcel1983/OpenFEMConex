@@ -38,6 +38,7 @@ from openconex.connections.truss.support import (
     Plate,
     Stiffener,
     TrussSupport,
+    WColumnSide,
     check_truss_support,
     detailing_checks,
     resultant,
@@ -45,7 +46,7 @@ from openconex.connections.truss.support import (
 from openconex.core.checks import CheckResult
 from openconex.core.loads import Method
 from openconex.core.materials import BOLTS, ELECTRODES, STEELS
-from openconex.core.model import BoltSpec, Threads
+from openconex.core.model import BoltSpec, IShape, Threads
 from openconex.core.shapes import aisc_shapes
 from openconex.units import Kind, UnitSystem
 
@@ -59,7 +60,12 @@ __all__ = ["CASE_KEYS", "COMPONENTS", "METHODS", "ROLES", "TEMPLATE", "TYPE", "C
 
 TYPE = "truss_support"
 KIND = "truss_support_hss"
-"""Key of the Agregar conexión dialog (and of its icon)."""
+"""Key of the Agregar conexión dialog (and of its icon): HSS column."""
+KIND_W = "truss_support_w"
+"""The same with a W column (the truss plate bolted to its flange)."""
+KINDS = (KIND, KIND_W)
+W_TYPES = ("W", "HP", "M", "S")
+"""Catalogue types taken as a W column."""
 
 ROLES: dict[str, tuple[str, str]] = {
     "top_chord": ("CS", "Cuerda superior"),
@@ -125,22 +131,45 @@ TEMPLATE: dict[str, Any] = {
          "CI_Vz": "-31 kN", "D_N": "34 kN"},
     ],
     "combinations": {"methods": ["LRFD"]},
+    "curve": False, "curve_combination": "",
 }
 """A new connection: the roof truss support of the validation case of OpenConex
 (HSS12×12×1/4 column, two 3/4 in plates, 18 bolts of 1-1/4 in, stiffeners between the
 rows; chords 2L6×6×3/8 and HSS3×3×3/16 diagonal), with illustrative load cases."""
 
 
-def new_connection(name: str = "") -> dict[str, Any]:
-    data = copy.deepcopy(TEMPLATE)
+W_TEMPLATE: dict[str, Any] = {
+    **copy.deepcopy(TEMPLATE),
+    "column": "W14X132", "column_grade": "ASTM A992", "column_near_end": False,
+    "truss_plate": {"width": "400 mm", "thickness": "3/4 in", "top": "1197 mm",
+                    "bottom": "1267 mm", "c": "110 mm"},
+    "bolts": {"bolt_diameter": "1 1/4 in", "bolt_grade": "ASTM F3125 Gr. A325",
+              "bolt_threads": "N", "rows": 9, "columns": 2, "pitch": "270 mm",
+              "gage": "140 mm", "slip_critical": False},
+    "stiffener": None,
+}
+"""A new connection on a W column: the same truss, its plate bolted to the flange of a
+W14X132 (nine rows of two bolts at a 140 mm gage)."""
+
+
+def new_connection(name: str = "", kind: str = KIND) -> dict[str, Any]:
+    data = copy.deepcopy(W_TEMPLATE if kind == KIND_W else TEMPLATE)
     if name:
         data["name"] = name
     return data
 
 
+def is_w(data: dict[str, Any]) -> bool:
+    """Whether the column of an entry is a W (or HP, M, S) shape."""
+    try:
+        return aisc_shapes().get(data.get("column", "")).type in W_TYPES
+    except Exception:
+        return False
+
+
 def kind_of(data: dict[str, Any]) -> str:
     """Key of the Agregar conexión dialog (and of its icon) of an entry."""
-    return KIND
+    return KIND_W if is_w(data) else KIND
 
 
 # -- model ------------------------------------------------------------------------------
@@ -264,27 +293,19 @@ def build(data: dict[str, Any], units: UnitSystem) -> TrussSupport:
     r = _Reader(units)
     FEXX = _electrode(data)
     col_row = _section(data.get("column", ""), "la columna")
+    if col_row.type in W_TYPES:
+        return _build_w(data, r, col_row, FEXX)
     if col_row.type != "HSS" or not col_row.properties.get("Ht"):
-        raise ValueError(f"la columna debe ser un HSS rectangular: {data.get('column')}")
+        raise ValueError(f"la columna debe ser un HSS rectangular o una W: "
+                         f"{data.get('column')}")
     col_steel = _steel(data.get("column_grade") or "ASTM A500 Gr. C (rectangular)",
                        "la columna")
     p = col_row.properties
     B, H = float(p["B"]), float(p["Ht"])
     t = float(p["tdes"])
     plate_steel = _steel(data.get("plate_grade") or "ASTM A572 Gr. 50", "las placas")
-    b = data.get("bolts") or {}
-    grade = b.get("bolt_grade") or "ASTM F3125 Gr. A325"
-    if grade not in BOLTS:
-        raise ValueError(f"grado de perno desconocido: {grade}")
-    bolt = BoltSpec(diameter=r.need(b, "bolt_diameter", "el diámetro de los pernos"),
-                    grade=grade, threads=Threads(b.get("bolt_threads") or "N"))
-    slip = bool(b.get("slip_critical"))
-    columns = _int(b, "columns", "el número de columnas de pernos")
-    layout = BoltLayout(bolt, rows=_int(b, "rows", "el número de filas de pernos"),
-                        columns=columns, pitch=r.need(b, "pitch", "el paso entre filas"),
-                        gage=r.need(b, "gage", "el gramil") if columns > 1 else 0.0,
-                        slip_critical=slip,
-                        pretension=_pretension(bolt) if slip else 0.0)
+    layout = _layout(data, r)
+    columns = layout.columns
     cp_block = data.get("column_plate") or {}
     tp_block = data.get("truss_plate") or {}
     cp = _plate(cp_block, r, plate_steel, "placa de columna")
@@ -316,12 +337,66 @@ def build(data: dict[str, Any], units: UnitSystem) -> TrussSupport:
     column = ColumnSide(B=B, H=H, t=t, Fy=col_steel.Fy, stiffener=stiffener,
                         corner_weld_length=r.q(cp_block.get("corner_weld"), Kind.LENGTH, 0.0)
                         or cp.top + cp.bottom, FEXX=FEXX, process=process)
+    return TrussSupport(_members(data, r, FEXX), layout, cp, tp, col_panel, truss_panel,
+                        column)
+
+
+def _layout(data: dict[str, Any], r: _Reader) -> BoltLayout:
+    b = data.get("bolts") or {}
+    grade = b.get("bolt_grade") or "ASTM F3125 Gr. A325"
+    if grade not in BOLTS:
+        raise ValueError(f"grado de perno desconocido: {grade}")
+    bolt = BoltSpec(diameter=r.need(b, "bolt_diameter", "el diámetro de los pernos"),
+                    grade=grade, threads=Threads(b.get("bolt_threads") or "N"))
+    slip = bool(b.get("slip_critical"))
+    columns = _int(b, "columns", "el número de columnas de pernos")
+    return BoltLayout(bolt, rows=_int(b, "rows", "el número de filas de pernos"),
+                      columns=columns, pitch=r.need(b, "pitch", "el paso entre filas"),
+                      gage=r.need(b, "gage", "el gramil") if columns > 1 else 0.0,
+                      slip_critical=slip, pretension=_pretension(bolt) if slip else 0.0)
+
+
+def _members(data: dict[str, Any], r: _Reader, FEXX: float) -> tuple[MemberEnd, ...]:
     members = tuple(_member(role, block, r, FEXX)
                     for role, block in (data.get("members") or {}).items()
                     if block and role in ROLES)
     if not members:
         raise ValueError("la armadura necesita al menos una barra")
-    return TrussSupport(members, layout, cp, tp, col_panel, truss_panel, column)
+    return members
+
+
+def w_shape(data: dict[str, Any]) -> IShape:
+    """The W column of an entry."""
+    row = _section(data.get("column", ""), "la columna")
+    p = row.properties
+    grade = data.get("column_grade") or "ASTM A992"
+    _steel(grade, "la columna")
+    return IShape(name=row.label, d=float(p["d"]), bf=float(p["bf"]), tf=float(p["tf"]),
+                  tw=float(p["tw"]), k_des=float(p.get("kdes") or p.get("k") or 0.0),
+                  grade=grade)
+
+
+def _build_w(data: dict[str, Any], r: _Reader, row, FEXX: float) -> TrussSupport:
+    """W column: the truss plate is bolted to the flange; no column plate nor
+    stiffeners (their blocks are kept in the entry but not used)."""
+    shape = w_shape(data)
+    layout = _layout(data, r)
+    plate_steel = _steel(data.get("plate_grade") or "ASTM A572 Gr. 50", "las placas")
+    tp_block = data.get("truss_plate") or {}
+    tp = _plate(tp_block, r, plate_steel, "placa de armadura")
+    if layout.columns > 1 and layout.gage / 2 <= shape.tw / 2 + layout.bolt.diameter / 2:
+        raise ValueError("los pernos deben quedar fuera del alma de la columna: aumente el "
+                         "gramil")
+    if layout.columns > 1 and layout.gage / 2 >= shape.bf / 2:
+        raise ValueError("los pernos deben quedar sobre el ala de la columna: reduzca el "
+                         "gramil")
+    column = WColumnSide(shape, near_end=bool(data.get("column_near_end")))
+    c = layout.gage / 2 - shape.tw / 2 if layout.columns > 1 else shape.bf / 4
+    truss_panel = Panel(c=r.need(tp_block, "c", "la distancia de los pernos a la soldadura "
+                                                "de las barras"))
+    face = column.face(max(tp.top, tp.bottom))
+    return TrussSupport(_members(data, r, FEXX), layout, face, tp, Panel(c=c), truss_panel,
+                        column)
 
 
 # -- combinations and checks -------------------------------------------------------------
@@ -381,6 +456,8 @@ class TrussResults:
     combos: list[ComboResult]
     detailing: list[CheckResult] = field(default_factory=list)
     """Bolt spacing and edge distances (§J3.3 to §J3.5), independent of the loads."""
+    curve: Any = None
+    """The moment-rotation curve (``truss_fem.TrussCurve``), once solved."""
 
     @property
     def ok(self) -> bool:
@@ -427,6 +504,27 @@ def run(data: dict[str, Any], units: UnitSystem) -> TrussResults:
     return TrussResults(out, layout)
 
 
+def wants_curve(data: dict[str, Any]) -> bool:
+    """Whether "Resolver" adds the moment-rotation curve of the support (optional,
+    ``curve``)."""
+    return bool(data.get("curve"))
+
+
+def curve_combination(data: dict[str, Any], units: UnitSystem) -> Combination | None:
+    """The combination of the curve: the one named in ``curve_combination`` or, empty,
+    the one with the largest moment at the bolts."""
+    from openfemconex.truss_fem import governing_combination
+
+    combos = combinations(data, units)
+    name = str(data.get("curve_combination") or "").strip()
+    if name:
+        found = next((c for c in combos if c.name == name), None)
+        if found is None:
+            raise ValueError(f"la combinación de la curva no existe: {name}")
+        return found
+    return governing_combination(build(data, units), combos)
+
+
 def fem_connection(data: dict[str, Any], units: UnitSystem) -> tuple:
     """What ``truss_fem.solve_combination`` takes: the model and the member geometry."""
     return build(data, units), member_geometry(data, units)
@@ -448,14 +546,23 @@ def _data_rows(data: dict[str, Any], conn: TrussSupport) -> list[list[str]]:
     b, s = data.get("bolts") or {}, data.get("stiffener")
     col = conn.column
     threads = "rosca excluida" if b.get("bolt_threads") == "X" else "rosca incluida"
-    rows = [
-        ["Columna", f"{data.get('column')}, {data.get('column_grade')} (t de diseño "
-                    f"{col.t:.2f} mm)"],
+    if conn.is_w:
+        sh = col.shape
+        rows = [["Columna", f"{data.get('column')}, {data.get('column_grade')}: ala "
+                            f"{sh.bf:.0f} × {sh.tf:.1f} mm, alma {sh.tw:.1f} mm, k = "
+                            f"{sh.k_des:.1f} mm"
+                 + ("; termina en la unión" if col.near_end else "")],
+                 ["Placa de columna", "No: la placa de armadura se aperna al ala de la W"]]
+    else:
+        rows = [["Columna", f"{data.get('column')}, {data.get('column_grade')} (t de diseño "
+                            f"{col.t:.2f} mm)"]]
+    rows += [] if conn.is_w else [
         ["Placa de columna", f"{cp.get('width')} × {cp.get('thickness')}, "
                              f"{data.get('plate_grade')}; {cp.get('top')} sobre y "
                              f"{cp.get('bottom')} bajo el centro de los pernos; soldada a "
                              f"las esquinas de la HSS con ranura acampanada de "
-                             f"{col.corner_weld_length:.0f} mm por lado ({col.process})"],
+                             f"{col.corner_weld_length:.0f} mm por lado ({col.process})"]]
+    rows += [
         ["Placa de armadura", f"{tp.get('width')} × {tp.get('thickness')}, "
                               f"{data.get('plate_grade')}; {tp.get('top')} sobre y "
                               f"{tp.get('bottom')} bajo el centro de los pernos; pernos a "
@@ -465,7 +572,9 @@ def _data_rows(data: dict[str, Any], conn: TrussSupport) -> list[list[str]]:
                    f"{b.get('bolt_diameter')}, {threads}"
                    + ("; de deslizamiento crítico" if b.get("slip_critical") else "")],
     ]
-    if s:
+    if conn.is_w:
+        pass
+    elif s:
         st = conn.column.stiffener
         rows.append(["Atiezadores", f"triangulares de {s.get('thickness')} entre las filas "
                                     f"de pernos: {st.plate_leg:.0f} mm sobre la placa y "
@@ -551,14 +660,22 @@ def _fem_blocks(side, units: UnitSystem, figures: dict | None, figure_base: str,
         rows.append(["Soldadura de esquina más cargada (placa a la HSS)",
                      fmt(max(corner), F, units), "—"])
     p = r.peeq
-    rows += [["Deformación plástica máxima de la pared de la HSS (zona de la conexión)",
-              f"{100 * p['column']:.2f} %",
-              "razón " + ratio("truss.column_wall_plastification")],
-             ["Deformación plástica máxima de los atiezadores", f"{100 * p['stiffeners']:.2f} %",
-              "razón " + ratio("truss.stiffener_yielding")],
-             ["Deformación plástica máxima de la placa de columna",
-              f"{100 * p['column_plate']:.2f} %", "—"],
-             ["Deformación plástica máxima de la placa de armadura",
+    if not len(m.column_plate):  # W column: flanges and web are one body
+        rows.append(["Deformación plástica máxima de la columna W (ala y alma, zona de la "
+                     "conexión)", f"{100 * p['column']:.2f} %",
+                     "razón " + ratio("truss.column_web_compression",
+                                      "truss.column_web_crippling",
+                                      "truss.column_web_tension")])
+    else:
+        rows += [["Deformación plástica máxima de la pared de la HSS (zona de la conexión)",
+                  f"{100 * p['column']:.2f} %",
+                  "razón " + ratio("truss.column_wall_plastification")],
+                 ["Deformación plástica máxima de los atiezadores",
+                  f"{100 * p['stiffeners']:.2f} %",
+                  "razón " + ratio("truss.stiffener_yielding")],
+                 ["Deformación plástica máxima de la placa de columna",
+                  f"{100 * p['column_plate']:.2f} %", "—"]]
+    rows += [["Deformación plástica máxima de la placa de armadura",
               f"{100 * p['truss_plate']:.2f} %", "—"],
              ["Incrementos y tiempo de CalculiX", f"{r.increments}, {r.seconds:.0f} s", "—"]]
     state = ([] if r.converged else
@@ -593,7 +710,7 @@ def report_blocks(data: dict[str, Any], results: TrussResults, units: UnitSystem
     conn = build(data, units)
     name = data.get("name") or "Apoyo de armadura"
     fem_figures = fem_figures or {}
-    solved = any(r.fem for r in results.combos)
+    solved = any(r.fem for r in results.combos) or results.curve is not None
     live = [x for x in results.all_checks() if x.applicable]
     worst = max(live, key=lambda x: x.ratio, default=None)
     blocks: list = [
@@ -601,8 +718,9 @@ def report_blocks(data: dict[str, Any], results: TrussResults, units: UnitSystem
         ("ficha", [("Proyecto", str(info.get("name", ""))),
                    ("Número", str(info.get("number", ""))),
                    ("Cliente", str(info.get("client", ""))),
-                   ("Conexión", f"{name}: apoyo de armadura en columna HSS con placas "
-                                "pernadas"),
+                   ("Conexión", f"{name}: apoyo de armadura " + (
+                       "apernado al ala de una columna W" if conn.is_w else
+                       "en columna HSS con placas pernadas")),
                    ("Ingeniero", str(info.get("engineer", ""))),
                    ("Revisión", str(info.get("revision", ""))),
                    ("Normas", "AISC 360-22 (Capítulos J y K) y Manual AISC 16.ª ed. (Partes "
@@ -648,6 +766,11 @@ def report_blocks(data: dict[str, Any], results: TrussResults, units: UnitSystem
                                 "las verificaciones analíticas.", "note"))
         blocks += [("h3", "Verificaciones analíticas"), _checks_block(r.checks, units),
                    ("h3", "Traza de cálculo"), _traces_block(r.all_checks, units)]
+    if results.curve is not None:
+        from openfemconex.truss_fem import curve_blocks
+
+        curve = fem_figures.get("curva", "")
+        blocks += curve_blocks(results.curve, units, f"{figure_base}{curve}" if curve else "")
     rows = [[r.combo.name, "Sí" if r.fem else "No",
              governing([x for side in r.fem for x in side.checks]), governing(r.checks),
              "Cumple" if r.ok else "No cumple"] for r in results.combos]

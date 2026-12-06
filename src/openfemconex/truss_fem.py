@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 The OpenFEMConex contributors
-"""CalculiX model of the truss support on an HSS column.
+"""CalculiX model of the truss support on an HSS or W column.
 
 The model follows the load path of the analytic design (``openconex.connections.truss
 .support``), with nothing but the joint in it:
@@ -28,6 +28,10 @@ The model follows the load path of the analytic design (``openconex.connections.
 * the **truss members**: each one is a rigid body over its weld footprint on the front
   face of the truss plate, loaded at its work point with the forces of the combination
   (the same point and the same forces as the resultant of the analytic design).
+
+On a **W column** the truss plate bears on the near flange and the bolts go through
+it: the flanges and the web are one body (one hexahedron through each), with no column
+plate, stiffeners or column welds; the rest is the same.
 
 Axes (those of ``tr_scene``): the faying surface of the two plates is the plane
 x = 0, the column behind it (x < 0) and the truss in front (x > 0); z up from the
@@ -61,13 +65,15 @@ from openfemconex.shear_tab_fem import (
 )
 from openfemconex.tr_scene import stiffener_levels
 
-__all__ = ["FemLoads", "FemResult", "FemSide", "TrussFemModel", "build_model", "fem_checks",
-           "fem_loads", "solve_combination", "write_inp", "write_vtu"]
+__all__ = ["CURVE", "FemLoads", "FemResult", "FemSide", "TrussCurve", "TrussFemModel",
+           "build_model", "curve_blocks", "curve_figure", "fem_checks", "fem_loads",
+           "governing_combination", "moment_rotation", "solve_combination", "write_inp",
+           "write_vtu"]
 
 EPS = 1e-3
 COLUMN, COLUMN_PLATE, TRUSS_PLATE, STIFFENERS = 1, 2, 3, 4
 """Part numbers (cell data ``part`` of the .vtu)."""
-PART_NAMES = {COLUMN: "columna HSS", COLUMN_PLATE: "placa de columna",
+PART_NAMES = {COLUMN: "columna", COLUMN_PLATE: "placa de columna",
               TRUSS_PLATE: "placa de armadura", STIFFENERS: "atiezadores"}
 CONTACT_STIFFNESS = 1 / 20
 """Penalty slope of the contacts, times E per mm (0.05 mm of overclosure at 500 MPa,
@@ -177,6 +183,8 @@ def build_model(conn: TrussSupport, geometry: list, size: float | None = None,
     lines (so that the faces in contact and the welded edges share coordinates), the
     bolts, the member footprints, the welds and the two ends of the column.
     ``geometry``: ``truss_project.member_geometry`` (depth and width of each member)."""
+    if conn.is_w:
+        return _build_w_model(conn, geometry, size, fast)
     col, cp, tp, lay = conn.column, conn.column_plate, conn.truss_plate, conn.bolts
     st = col.stiffener
     d = lay.bolt.diameter
@@ -303,10 +311,7 @@ def build_model(conn: TrussSupport, geometry: list, size: float | None = None,
     # ------------------------------------------------------------- bolts
     grip = cp.thickness + tp.thickness
     area = math.pi * d * d / 4
-    bolt = lay.bolt
-    k_bearing = 2.4 if conn.deformation_considered else 3.0
-    r_ult = min(bolt.Fnv * area, k_bearing * d * min(cp.thickness * cp.Fu,
-                                                      tp.thickness * tp.Fu))
+    r_ult = _bolt_r_ult(conn)
 
     def hole(ids: np.ndarray, y: float, z: float) -> np.ndarray:
         c = coords[ids - 1]
@@ -318,29 +323,9 @@ def build_model(conn: TrussSupport, geometry: list, size: float | None = None,
         if not len(a) or not len(b):
             raise RuntimeError(f"agujero sin nodos en y = {y:.0f}, z = {z:.0f} mm")
         bolts.append(Bolt(y, z, a, b, E_STEEL * area / grip, r_ult))
-    in_holes = set(np.concatenate([b.truss for b in bolts]).tolist())
 
     # ------------------------------------------------------------- members
-    front = tp_ids[np.abs(coords[tp_ids - 1, 0] - tp.thickness) < EPS]
-    owner: dict[int, int] = {}
-    for i in front:
-        if int(i) in in_holes:
-            continue
-        _, y, z = coords[i - 1]
-        best = None
-        for k, (_, zc, a, w) in enumerate(feet):
-            if abs(y) <= w / 2 + EPS and abs(z - zc) <= a + EPS:
-                dist = abs(z - zc)
-                if best is None or dist < best[0]:
-                    best = (dist, k)
-        if best is not None:
-            owner[int(i)] = best[1]
-    members = []
-    for k, (m, _, _, _) in enumerate(feet):
-        ids = np.array(sorted(i for i, o in owner.items() if o == k), dtype=int)
-        if not len(ids):
-            raise RuntimeError(f"la barra {m.role} no toca la placa de armadura")
-        members.append(MemberLoad(m.name, (m.x, 0.0, m.z), ids))
+    members = _member_loads(coords, tp_ids, tp, feet, bolts)
 
     # ------------------------------------------------------------- ends
     bottom = col_ids[np.abs(coords[col_ids - 1, 2] - ze0) < EPS]
@@ -370,6 +355,138 @@ def build_model(conn: TrussSupport, geometry: list, size: float | None = None,
         surfaces, welds, bottom, top, h, _steel(col.Fy, col.Fy * 1.3),
         _steel(cp.Fy, cp.Fu), _steel(tp.Fy, tp.Fu),
         _steel(st.Fy, st.Fy * 1.3) if st is not None else _steel(cp.Fy, cp.Fu), (ze0, ze1))
+
+
+def _member_loads(coords: np.ndarray, tp_ids: np.ndarray, tp, feet: list,
+                  bolts: list) -> list[MemberLoad]:
+    """Front-face nodes of the truss plate under each member footprint (out of the bolt
+    holes; a node under two footprints goes to the nearer member axis)."""
+    in_holes = set(np.concatenate([b.truss for b in bolts]).tolist())
+    front = tp_ids[np.abs(coords[tp_ids - 1, 0] - tp.thickness) < EPS]
+    owner: dict[int, int] = {}
+    for i in front:
+        if int(i) in in_holes:
+            continue
+        _, y, z = coords[i - 1]
+        best = None
+        for k, (_, zc, a, w) in enumerate(feet):
+            if abs(y) <= w / 2 + EPS and abs(z - zc) <= a + EPS:
+                dist = abs(z - zc)
+                if best is None or dist < best[0]:
+                    best = (dist, k)
+        if best is not None:
+            owner[int(i)] = best[1]
+    members = []
+    for k, (m, _, _, _) in enumerate(feet):
+        ids = np.array(sorted(i for i, o in owner.items() if o == k), dtype=int)
+        if not len(ids):
+            raise RuntimeError(f"la barra {m.role} no toca la placa de armadura")
+        members.append(MemberLoad(m.name, (m.x, 0.0, m.z), ids))
+    return members
+
+
+def _bolt_r_ult(conn: TrussSupport) -> float:
+    """Ultimate shear of one bolt for its load-deformation law: bolt shear or bearing of
+    the thinner ply (§J3.10, 2.4 d t Fu with deformation considered)."""
+    cp, tp, d = conn.column_face, conn.truss_plate, conn.bolts.bolt.diameter
+    k_bearing = 2.4 if conn.deformation_considered else 3.0
+    return min(conn.bolts.bolt.Fnv * math.pi * d * d / 4,
+               k_bearing * d * min(cp.thickness * cp.Fu, tp.thickness * tp.Fu))
+
+
+def _build_w_model(conn: TrussSupport, geometry: list, size: float | None,
+                   fast: bool) -> TrussFemModel:
+    """W column: flanges and web of the column as one body (the near flange is the
+    plate the bolts go through, its face on x = 0), the truss plate in contact with it
+    and the bolts through both; no column plate, stiffeners or welds of the column."""
+    s, tp, lay = conn.column.shape, conn.truss_plate, conn.bolts
+    mat = s.material
+    d = lay.bolt.diameter
+    h = max(size or min(max(1.5 * d, 25.0), 50.0), 0.6 * d)
+    if fast:
+        h *= 1.6
+    r = d / 2
+    bf, D, tf, tw = s.bf, s.d, s.tf, s.tw
+    z0, z1 = -tp.bottom, tp.top
+    reach = REACH * max(bf, D)
+    ze0, ze1 = z0 - reach, z1 + reach
+    bolts_yz = [(y, z) for z in lay.row_z() for y in (lay.column_y() if lay.columns > 1
+                                                       else [0.0])]
+    ykeys = [0.0, tp.width / 2, -tp.width / 2, bf / 2, -bf / 2, tw / 2, -tw / 2]
+    ykeys += [y + f * r for y, _ in bolts_yz for f in (-1, 0, 1)]
+    for g in geometry:
+        ykeys += [g.width / 2, -g.width / 2]
+    wide = max(tp.width, bf) / 2
+    ys = _lines(ykeys, -wide, wide, h)
+    zkeys = [z0, z1]
+    zkeys += [z + f * r for _, z in bolts_yz for f in (-1, 0, 1)]
+    feet = _footprints(conn, geometry)
+    for _, zc, a, _ in feet:
+        zkeys += [zc - a, zc + a]
+    zs = _lines(zkeys, z0, z1, h)
+    below = [z0 - v for v in _graded(0.0, reach, h, largest=max(bf / 3, 3 * h))]
+    above = [z1 + v for v in _graded(0.0, reach, h, largest=max(bf / 3, 3 * h))]
+    zs_col = sorted(set(below) | set(zs) | set(above))
+    xs_tp = _lines([], 0.0, tp.thickness, tp.thickness)
+    xs_col = _lines([0.0, -tf, -D + tf, -D], -D, 0.0, h)
+
+    nodes: list = []
+    column = _Grid(nodes, 1)
+
+    def section(cx: float, cy: float, cz: float) -> bool:
+        return abs(cy) < bf / 2 and (cx > -tf or cx < -D + tf or abs(cy) < tw / 2)
+
+    column.fill(xs_col, [y for y in ys if abs(y) <= bf / 2 + EPS], zs_col, section)
+    tplate = _Grid(nodes, len(nodes) + 1)
+    tplate.fill(xs_tp, [y for y in ys if abs(y) <= tp.width / 2 + EPS],
+                [z for z in zs if z0 - EPS <= z <= z1 + EPS], lambda cx, cy, cz: True)
+    coords = np.array(nodes, dtype=float)
+    col_ids, tp_ids = _ids(column), _ids(tplate)
+    flange = col_ids[coords[col_ids - 1, 0] > -tf - EPS]
+
+    col_front = {tuple(np.round(coords[i - 1], 3)): int(i)
+                 for i in col_ids[np.abs(coords[col_ids - 1, 0]) < EPS]}
+    plate_contact = []
+    for j in tp_ids[np.abs(coords[tp_ids - 1, 0]) < EPS]:
+        i = col_front.get(tuple(np.round(coords[j - 1], 3)))
+        if i is not None:
+            plate_contact.append((i, int(j)))
+
+    grip = tf + tp.thickness
+    area = math.pi * d * d / 4
+    r_ult = _bolt_r_ult(conn)
+
+    def hole(ids: np.ndarray, y: float, z: float) -> np.ndarray:
+        c = coords[ids - 1]
+        return ids[(np.abs(c[:, 1] - y) <= r + EPS) & (np.abs(c[:, 2] - z) <= r + EPS)]
+
+    bolts = []
+    for y, z in bolts_yz:
+        a, b = hole(flange, y, z), hole(tp_ids, y, z)
+        if not len(a) or not len(b):
+            raise RuntimeError(f"agujero sin nodos en y = {y:.0f}, z = {z:.0f} mm")
+        bolts.append(Bolt(y, z, a, b, E_STEEL * area / grip, r_ult))
+    members = _member_loads(coords, tp_ids, tp, feet, bolts)
+
+    bottom = col_ids[np.abs(coords[col_ids - 1, 2] - ze0) < EPS]
+    top = col_ids[np.abs(coords[col_ids - 1, 2] - ze1) < EPS]
+    cells = np.array(column.cells, dtype=int)
+    tp_cells = np.array(tplate.cells, dtype=int).reshape(-1, 8)
+    front = np.nonzero(np.abs(coords[cells[:, 1] - 1, 0]) < EPS)[0]
+    front = front[(coords[cells[front, 0] - 1, 2] >= z0 - h - EPS) &
+                  (coords[cells[front, 4] - 1, 2] <= z1 + h + EPS)]
+    back = np.nonzero(np.abs(coords[tp_cells[:, 0] - 1, 0]) < EPS)[0]
+    surfaces = {"CPFRONT": ("COLUMN", front, 4), "TPBACK": ("TRUSSPLATE", back, 6),
+                "WALL": ("COLUMN", np.array([], dtype=int), 4),
+                "CPBACK": ("COLPLATE", np.array([], dtype=int), 6)}
+    cz = coords[cells - 1, 2].mean(axis=1)
+    margin = NEAR * max(bf, D)
+    elastic = (cz < z0 - margin) | (cz > z1 + margin)
+    empty = np.zeros((0, 8), dtype=int)
+    steel = _steel(mat.Fy, mat.Fu)
+    return TrussFemModel(coords, cells, elastic, empty, tp_cells, empty, bolts, members,
+                         plate_contact, surfaces, [], bottom, top, h, steel, steel,
+                         _steel(tp.Fy, tp.Fu), steel, (ze0, ze1))
 
 
 def _footprints(conn: TrussSupport, geometry: list) -> list:
@@ -438,14 +555,16 @@ def tie_stiffness(m: TrussFemModel) -> float:
 
 
 def write_inp(path: str | Path, m: TrussFemModel, loads: FemLoads, *, increments: int = 200,
-              initial: float = 0.25, max_increment: float = 0.5) -> Path:
-    """The CalculiX deck of one combination."""
+              initial: float = 0.25, max_increment: float = 0.5,
+              min_increment: float = 1e-6, extra_print: list[int] | None = None) -> Path:
+    """The CalculiX deck of one combination (``extra_print``: more nodes whose
+    displacements go to the .dat, set FARNODES)."""
     from openfemconex.inp import _material
 
     path = Path(path)
     extra = len(m.nodes)
     with path.open("w") as f:
-        f.write("** OpenFEMConex: truss support on an HSS column\n*NODE, NSET=NALL\n")
+        f.write("** OpenFEMConex: truss support on a column\n*NODE, NSET=NALL\n")
         for i, (x, y, z) in enumerate(m.nodes, start=1):
             f.write(f"{i}, {x:.5f}, {y:.5f}, {z:.5f}\n")
 
@@ -510,6 +629,8 @@ def write_inp(path: str | Path, m: TrussFemModel, loads: FemLoads, *, increments
         _set(f, "ENDREF", [ends["BOTTOM"][0], ends["TOP"][0]])
         if ties:
             _set(f, "WELDNODES", sorted({v for pair in ties for v in pair}))
+        if extra_print:
+            _set(f, "FARNODES", sorted(set(extra_print)))
         for name, steel in (("COLSTEEL", m.column_steel), ("CPSTEEL", m.column_plate_steel),
                             ("TPSTEEL", m.truss_plate_steel), ("STSTEEL", m.stiffener_steel)):
             _material(f, name, steel.E, steel.nu, steel.plastic_curve())
@@ -529,6 +650,8 @@ def write_inp(path: str | Path, m: TrussFemModel, loads: FemLoads, *, increments
             for dof in (1, 2, 3):
                 f.write(f"*SPRING, ELSET=TIE{dof}\n{dof}, {dof}\n{tie_stiffness(m):.6e}\n")
         for name, (body, cells, face) in m.surfaces.items():
+            if not len(cells):
+                continue
             f.write(f"*SURFACE, NAME={name}, TYPE=ELEMENT\n")
             for e in elements[body][cells]:
                 f.write(f"{int(e)}, S{face}\n")
@@ -545,7 +668,8 @@ def write_inp(path: str | Path, m: TrussFemModel, loads: FemLoads, *, increments
         bref, brot = ends["BOTTOM"]
         tref, trot = ends["TOP"]
         f.write(f"*BOUNDARY\n{bref}, 1, 3\n{brot}, 1, 3\n{tref}, 1, 2\n{trot}, 1, 3\n")
-        f.write(f"*STEP, INC={increments}\n*STATIC\n{initial}, 1.0, 1e-6, {max_increment}\n")
+        f.write(f"*STEP, INC={increments}\n*STATIC\n{initial}, 1.0, {min_increment:g}, "
+                f"{max_increment}\n")
         f.write("*CONTROLS, PARAMETERS=TIME INCREMENTATION\n8, 10, 9, 30, 15, 4, 0, 10\n")
         f.write("*CLOAD\n")
         if loads.P:
@@ -558,6 +682,8 @@ def write_inp(path: str | Path, m: TrussFemModel, loads: FemLoads, *, increments
                 if v:
                     f.write(f"{ref if k < 3 else rot}, {k % 3 + 1}, {v:.6e}\n")
         f.write("*NODE PRINT, NSET=BOLTREF\nU\n*NODE PRINT, NSET=ENDREF\nU\n")
+        if extra_print:
+            f.write("*NODE PRINT, NSET=FARNODES\nU\n")
         if ties:
             f.write("*NODE PRINT, NSET=WELDNODES\nU\n")
         f.write("*NODE FILE\nU\n*EL FILE\nS, PEEQ\n*END STEP\n")
@@ -775,10 +901,11 @@ def fem_checks(conn: TrussSupport, res: FemResult, m: TrussFemModel, ed: Edition
                        _weld_check("stiffener_plate", res, m, ed, label, method))
            if c is not None]
     out += [_strain("truss.fem_column_strain", res.peeq["column"], strain_limit, label),
-            _strain("truss.fem_column_plate_strain", res.peeq["column_plate"], strain_limit,
-                    label),
             _strain("truss.fem_truss_plate_strain", res.peeq["truss_plate"], strain_limit,
                     label)]
+    if len(m.column_plate):
+        out.insert(-1, _strain("truss.fem_column_plate_strain", res.peeq["column_plate"],
+                               strain_limit, label))
     if len(m.stiffeners):
         out.append(_strain("truss.fem_stiffener_strain", res.peeq["stiffeners"], strain_limit,
                            label))
@@ -854,3 +981,286 @@ def solve_combination(conn, combo, workdir: str | Path, *, ed: Edition = CURRENT
     return [FemSide("apoyo", combo.name, res, m,
                     fem_checks(support, res, m, ed, combo.name, combo.method, strain_limit),
                     vtu)]
+
+
+# ------------------------------------------------------------------------- curve
+CURVE = "Curva momento-giro"
+"""Name of the moment-rotation run (file stem and progress label)."""
+CURVE_FACTOR = 3.0
+"""Smallest factor of the combination at the end of the curve."""
+CURVE_FACTOR_MAX = 10.0
+
+
+def curve_factor(conn: TrussSupport, combo) -> float:
+    """Load factor at the end of the curve: 1.5 times the inverse of the governing
+    analytic ratio of the combination (past the expected failure), between
+    CURVE_FACTOR and CURVE_FACTOR_MAX."""
+    from openconex.connections.truss.support import check_truss_support
+
+    checks = check_truss_support(conn, combo.forces(), combo.column(), combo.method,
+                                 combo.name)
+    worst = max((c.ratio for c in checks if c.applicable), default=0.0)
+    if worst <= 0:
+        return CURVE_FACTOR
+    return min(max(1.5 / worst, CURVE_FACTOR), CURVE_FACTOR_MAX)
+
+
+@dataclass
+class TrussCurve:
+    """Moment-rotation curve of the support from CalculiX: the forces of one combination
+    grow in proportion from zero to ``factor`` times (``curve_factor``); the moment is the one of
+    their resultant at the bolt-group centroid (λ M) and the rotation, that of the
+    truss plate relative to the column (between the top and bottom bolt rows: the
+    truss washers against the far face of the column, which leaves out the bending of
+    the column itself). The bolts keep their linear law: their rupture is marked where
+    the most loaded one reaches F_nt A_b, not modelled."""
+
+    combo: str
+    M: float
+    """Moment of the resultant of the combination (λ = 1) [N·mm]."""
+    points: list[tuple[float, float]]
+    """(rotation [rad], moment [N·mm]) from (0, 0), one per increment."""
+    bolt_tensions: list[float]
+    """Largest bolt tension at each point [N]."""
+    bolt_rupture: float
+    """F_nt A_b of one bolt [N]."""
+    converged: bool
+    factor: float = CURVE_FACTOR
+    """Load factor at the end of the curve."""
+
+    @property
+    def lambdas(self) -> list[float]:
+        return [m / self.M if self.M else 0.0 for _, m in self.points]
+
+    @property
+    def lambda_bolt(self) -> float | None:
+        """Load factor at which the first bolt reaches F_nt A_b, None if never."""
+        for (l0, t0), (l1, t1) in zip(zip(self.lambdas, self.bolt_tensions),
+                                      zip(self.lambdas[1:], self.bolt_tensions[1:])):
+            if t0 < self.bolt_rupture <= t1:
+                return l0 + (l1 - l0) * (self.bolt_rupture - t0) / (t1 - t0)
+        return None
+
+    @property
+    def lambda_max(self) -> float:
+        """Largest load factor reached (the model stops when the joint yields)."""
+        return max(self.lambdas, default=0.0)
+
+    @property
+    def lambda_u(self) -> float:
+        """Load factor the support reaches: the first bolt rupture or the end of the
+        curve."""
+        return self.lambda_bolt if self.lambda_bolt is not None else self.lambda_max
+
+    @property
+    def limit(self) -> str:
+        if self.lambda_bolt is not None:
+            return "rotura del primer perno a tracción"
+        if self.converged:
+            return "fin de la curva"
+        return "fluencia de la unión: el modelo no avanzó más"
+
+    def rotation_at(self, lam: float) -> float | None:
+        for (t0, _), (t1, _), l0, l1 in zip(self.points, self.points[1:], self.lambdas,
+                                             self.lambdas[1:]):
+            if l0 <= lam <= l1 and l1 > l0:
+                return t0 + (t1 - t0) * (lam - l0) / (l1 - l0)
+        return None
+
+    @property
+    def theta(self) -> float | None:
+        """Rotation under the combination itself (λ = 1)."""
+        return self.rotation_at(1.0)
+
+    @property
+    def K_s(self) -> float:
+        """Secant stiffness under the combination, M / θ (λ = 1) [N·mm/rad]: the spring
+        of the support for the global model."""
+        theta = self.theta
+        return abs(self.M) / theta if theta else 0.0
+
+    @property
+    def K_i(self) -> float:
+        """Initial stiffness, secant to the first point [N·mm/rad]."""
+        for t, m in self.points[1:]:
+            if t > 0:
+                return abs(m) / t
+        return 0.0
+
+
+def _far_nodes(m: TrussFemModel) -> tuple[int, int, float]:
+    """Nodes of the far face of the column, on its axis, at the top and bottom bolt
+    rows, and the distance between them."""
+    c = m.nodes[m.column - 1].reshape(-1, 3)
+    ids = m.column.reshape(-1)
+    x0 = c[:, 0].min()
+    far = np.unique(ids[np.abs(c[:, 0] - x0) < EPS])
+    xyz = m.nodes[far - 1]
+    zs = [b.z for b in m.bolts]
+
+    def nearest(z: float) -> int:
+        d = np.abs(xyz[:, 2] - z) + 10 * np.abs(xyz[:, 1])
+        return int(far[np.argmin(d)])
+
+    top, bottom = nearest(max(zs)), nearest(min(zs))
+    return top, bottom, float(m.nodes[top - 1, 2] - m.nodes[bottom - 1, 2])
+
+
+def _rotation(u: dict, m: TrussFemModel, far: tuple[int, int, float]) -> float:
+    """Rotation of the truss plate relative to the column (positive opening at the top
+    row)."""
+    n = len(m.nodes)
+    top_z, bot_z = max(b.z for b in m.bolts), min(b.z for b in m.bolts)
+    tops = [k for k, b in enumerate(m.bolts) if b.z == top_z]
+    bots = [k for k, b in enumerate(m.bolts) if b.z == bot_z]
+
+    def ux(ks: list[int]) -> float:
+        vals = [u[n + 4 * k + 3][0] for k in ks if n + 4 * k + 3 in u]
+        return float(np.mean(vals)) if vals else 0.0
+
+    plate = (ux(tops) - ux(bots)) / (top_z - bot_z) if top_z > bot_z else 0.0
+    a, b, dz = far
+    column = (u[a][0] - u[b][0]) / dz if a in u and b in u and dz else 0.0
+    return plate - column
+
+
+def moment_rotation(conn, combo, workdir: str | Path, *, ccx: str | None = None,
+                    threads: int | None = None, reuse: bool = True, cancel=None,
+                    progress=None, fast: bool = False, size: float | None = None,
+                    settings=None, started=None) -> TrussCurve:
+    """Solve the moment-rotation curve of the support under ``combo`` (see TrussCurve).
+    ``conn`` is a (TrussSupport, member geometry) pair."""
+    from openconex.connections.truss.support import resultant
+
+    from openfemconex.results import read_dat_history
+    from openfemconex.runner import read_run, run_ccx
+    from openfemconex.solve import file_stem
+
+    def stage(text: str) -> None:
+        if progress is not None:
+            progress(text)
+
+    support, geometry = conn
+    if size is None and settings is not None and getattr(settings, "size_fine", None):
+        size = settings.size_fine
+    workdir = Path(workdir)
+    workdir.mkdir(parents=True, exist_ok=True)
+    stage("Generando la malla")
+    m = build_model(support, geometry, size, fast)
+    base = fem_loads(support, combo)
+    factor = curve_factor(support, combo)
+    loads = FemLoads(CURVE, {k: tuple(factor * v for v in vals)
+                             for k, vals in base.members.items()},
+                     factor * base.P, base.method)
+    far = _far_nodes(m)
+    stem = file_stem(CURVE)
+    inp = workdir / f"{stem}.inp"
+    previous = inp.read_text() if inp.exists() else None
+    # the curve stops where the joint yields: no long creep of tiny increments there
+    write_inp(inp, m, loads, increments=200, initial=0.04, max_increment=0.04,
+              min_increment=2e-3, extra_print=[far[0], far[1]])
+    if started is not None:
+        started(CURVE, workdir / f"{stem}.sta")
+    dat = inp.with_suffix(".dat")
+    if reuse and previous == inp.read_text() and dat.exists():
+        stage("Los datos no cambiaron: se reutiliza la solución anterior")
+        run = read_run(inp)
+    else:
+        stage("CalculiX resolviendo")
+        run = run_ccx(inp, threads=threads, executable=ccx, cancel=cancel)
+    stage("Leyendo los resultados")
+    refs = read_dat_history(dat, "displacements/BOLTREF")
+    cols = read_dat_history(dat, "displacements/FARNODES")
+    R = resultant(support, combo.forces())
+    M = abs(R.M)
+    points, tensions = [(0.0, 0.0)], [0.0]
+    for k, (time, u) in enumerate(refs):
+        both = dict(u)
+        if k < len(cols):
+            both.update(cols[k][1])
+        points.append((float(abs(_rotation(both, m, far))), float(time * factor * M)))
+        t, _ = bolt_forces(u, m, combo.method)
+        tensions.append(float(max(t, default=0.0)))
+    bolt = support.bolts.bolt
+    rupture = BOLTS[bolt.grade].Fnt * math.pi * bolt.diameter ** 2 / 4
+    return TrussCurve(combo.name, M, points, tensions, rupture, run.converged, factor)
+
+
+def governing_combination(conn: TrussSupport, combos: list):
+    """The combination with the largest resultant moment at the bolts (the default of
+    the curve)."""
+    from openconex.connections.truss.support import resultant
+
+    loaded = [c for c in combos if c.any_load()]
+    return max(loaded, key=lambda c: abs(resultant(conn, c.forces()).M), default=None)
+
+
+def curve_figure(curve: TrussCurve, path: str | Path, units=None,
+                 size: tuple[float, float] = (6.4, 4.2)) -> Path:
+    """PNG of the curve with the moment of the combination and the first bolt rupture."""
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from openconex.report.builder import fmt
+    from openconex.units import UnitSystem
+
+    from openfemconex.i18n import tr
+
+    units = units or UnitSystem()
+    value, unit = fmt(1e6, Kind.MOMENT, units, 6).split(maxsplit=1)
+    k = float(value) / 1e6
+    th = [1000 * t for t, _ in curve.points]
+    ms = [k * mm for _, mm in curve.points]
+    fig, ax = plt.subplots(figsize=size, dpi=150)
+    try:
+        ax.plot(th, ms, color="#1f5fa8", lw=2, marker="o", ms=2.5, label="CalculiX")
+        ax.axhline(k * curve.M, color="#2e9e4f", lw=1.2, ls="--",
+                   label=tr("momento de la combinación {c}", c=curve.combo))
+        if curve.lambda_bolt is not None:
+            ax.axhline(k * curve.M * curve.lambda_bolt, color="#d03040", lw=1,
+                       label=tr("rotura del primer perno (λ = {l})",
+                                l=f"{curve.lambda_bolt:.2f}"))
+        ax.set_xlabel(tr("Giro del apoyo [mrad]"))
+        ax.set_ylabel(tr("Momento [{unit}]", unit=unit))
+        ax.set_xlim(left=0)
+        ax.set_ylim(bottom=0, top=max(ms + [k * curve.M]) * 1.15)
+        ax.grid(True, color="#dddddd", lw=0.6)
+        ax.legend(fontsize=7, loc="lower right")
+        fig.tight_layout()
+        fig.savefig(path)
+    finally:
+        plt.close(fig)
+    return Path(path)
+
+
+def curve_blocks(curve: TrussCurve, units, figure: str = "") -> list:
+    """Report blocks of the curve: stiffness for the global model and what limits it."""
+    from openconex.report.builder import fmt
+
+    theta = curve.theta
+    rows = [["Combinación", curve.combo],
+            ["Momento de la combinación en el centro de los pernos M",
+             fmt(curve.M, Kind.MOMENT, units)],
+            ["Giro con la combinación θ", f"{theta:.5f} rad" if theta else "—"],
+            ["Rigidez secante K_s = M/θ (resorte del apoyo en el modelo global)",
+             fmt(curve.K_s, Kind.MOMENT, units) + " / rad"],
+            ["Rigidez inicial K_i", fmt(curve.K_i, Kind.MOMENT, units) + " / rad"],
+            ["Factor de carga alcanzado λ_u (" + curve.limit + ")", f"{curve.lambda_u:.2f}"],
+            ["Rotura del primer perno a tracción (F_nt A_b)",
+             f"λ = {curve.lambda_bolt:.2f}" if curve.lambda_bolt is not None
+             else "no se alcanza"]]
+    out = [("h2", CURVE),
+           ("p", "Las fuerzas de la combinación crecen en proporción hasta "
+                 f"{curve.factor:g} veces; el giro es el de la placa de armadura respecto de "
+                 "la columna entre las filas extremas de pernos (sin la flexión de la "
+                 "columna). Los pernos siguen su ley lineal: su rotura se marca donde el más "
+                 "traccionado llega a F_nt A_b. K_s es el resorte de giro del apoyo para el "
+                 "modelo de la armadura.", "note"),
+           ("table", ["Resultado", "Valor"], rows, {1})]
+    if not curve.converged:
+        out.append(("p", "La curva se detuvo antes del factor previsto: el último punto es "
+                         "el último incremento resuelto.", "ng"))
+    if figure:
+        out.append(("figs", CURVE, [(CURVE, figure)], False))
+    return out

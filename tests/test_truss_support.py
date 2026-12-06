@@ -146,7 +146,7 @@ def test_any_catalogue_section_and_bad_data():
     data = trp.new_connection()
     data["members"]["diagonal"]["section"] = "2L4X4X3/8"
     assert trp.build(data, SI).member("diagonal").area > 0
-    for path, value, text in ((("column",), "W14X90", "HSS rectangular"),
+    for path, value, text in ((("column",), "WT7X45", "HSS rectangular o una W"),
                               (("members", "top_chord", "section"), "XYZ", "perfil no válido"),
                               (("bolts", "gage", ), "200 mm", "fuera de la columna"),
                               (("members", "top_chord", "U"), 1.5, "entre 0 y 1")):
@@ -186,7 +186,8 @@ def test_summary_report_and_docx(tmp_path):
 def test_example_file_is_valid():
     data = json.loads(EXAMPLE.read_text(encoding="utf-8"))
     conns = data["openfemconex"]["connections"]
-    assert [c["type"] for c in conns] == [trp.TYPE, trp.TYPE]
+    assert [c["type"] for c in conns] == [trp.TYPE] * 3
+    assert [trp.kind_of(c) for c in conns] == [trp.KIND, trp.KIND, trp.KIND_W]
     for c in conns:
         res = trp.run(c, SI)
         assert res.combos and res.ok
@@ -213,3 +214,28 @@ def test_scene_parts():
     assert len(tr_scene.bolt_points(conn)) == 18
     assert len([p for p in parts if p.name == "atiezadores"]) == 2 * 10
     assert len([p for p in parts if p.name == "barras"]) == 4
+
+
+def test_w_column_entry():
+    """The W column type: the truss plate bolted to the flange, the web checks of
+    §J10 instead of the HSS wall, its own notes and scope."""
+    from openfemconex import truss_advice
+
+    data = trp.new_connection("AA-2", trp.KIND_W)
+    assert trp.is_w(data) and trp.kind_of(data) == trp.KIND_W
+    assert trp.kind_of(trp.new_connection()) == trp.KIND
+    conn = trp.build(data, SI)
+    assert conn.is_w and conn.column_face.thickness == pytest.approx(conn.column.shape.tf)
+    res = trp.run(data, SI)
+    ids = {c.id for r in res.combos for c in r.checks}
+    assert {"truss.column_web_compression", "truss.column_web_crippling",
+            "truss.column_flange_prying", "truss.column_flange_bearing"} <= ids
+    assert not any(i.startswith(("truss.column_wall", "truss.stiffener",
+                                 "truss.column_plate")) for i in ids)
+    assert all(r.ok for r in res.combos)
+    notes = truss_advice.installation_notes(data, conn)
+    assert "ala de la columna W" in notes[0]
+    assert not any("Atiezadores" in n for n in notes)
+    assert "Columna W" in truss_advice.limitations(data, conn)[0]
+    html = trp.report_html(data, res, SI, {"name": "P"})
+    assert "W14X132" in html
