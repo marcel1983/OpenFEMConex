@@ -108,7 +108,14 @@ pytest.importorskip("pytestqt")
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ["OPENFEMCONEX_NO_3D"] = "1"
 
-from openfemconex.gui.connection_picker import TYPES, ConnectionPicker, type_pixmap  # noqa: E402
+from openfemconex.gui.connection_picker import (  # noqa: E402
+    OTHER_FAMILY,
+    TYPES,
+    ConnectionPicker,
+    families,
+    type_family,
+    type_pixmap,
+)
 from openfemconex.gui.main import MainWindow  # noqa: E402
 from openfemconex.gui.state import ProjectState  # noqa: E402
 
@@ -165,6 +172,27 @@ def test_picker_shows_every_type_with_its_picture(qtbot):
     assert picker.selected == "through_bolt"
     for t in TYPES:
         assert not type_pixmap(t.key).isNull()
+    assert picker.pages.currentIndex() == picker.family_of["through_bolt"]
+
+
+def test_picker_groups_types_by_family_and_fits_the_screen(qtbot):
+    groups = families()
+    assert sorted(t.key for _, ts in groups for t in ts) == sorted(t.key for t in TYPES)
+    assert all(type_family(t.key) != OTHER_FAMILY for t in TYPES)
+    assert type_family("shear_seat") == "Corte simple"
+    assert type_family("splice_column_shop") == "Empalmes"
+    assert type_family("truss_support_hss") == "Apoyos de armadura"
+    picker = ConnectionPicker()
+    qtbot.addWidget(picker)
+    assert picker.family_list.count() == len(groups)
+    assert picker.pages.count() == len(groups)
+    picker.show_family("Empalmes")
+    page = picker.pages.currentWidget().widget()
+    assert page.findChild(type(picker.buttons["splice_beam"]), "type_splice_beam")
+    picker.buttons["splice_beam"].click()
+    assert picker.selected == "splice_beam" and picker.ok.isEnabled()
+    room = picker.screen().availableGeometry().size()
+    assert picker.width() <= room.width() and picker.height() <= room.height()
 
 
 def test_window_edits_and_checks_a_through_bolt_connection(window):

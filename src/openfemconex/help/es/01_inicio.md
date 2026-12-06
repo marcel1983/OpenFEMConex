@@ -42,11 +42,16 @@ ACI 318 con las fuerzas que salen de ese modelo.
 ## Varias conexiones
 
 Un proyecto puede tener varias conexiones: **Proyecto › Agregar conexión** abre
-un selector con la vista isométrica de cada tipo (placa base, pernos pasantes
-en concreto, momento con placa de extremo y corte simple con placa; el empalme
-vendrá después). Cada conexión aparece en el árbol con su icono;
-al seleccionarla, el ribbon y los paneles cambian a ese tipo. **Proyecto ›
-Nuevo** pregunta el tipo de la primera conexión.
+un selector con los tipos agrupados por familia. A la izquierda está la lista de
+familias (placa base, pernos pasantes, corte simple, momento, empalmes...), con
+el número de tipos de cada una; a la derecha, la vista isométrica de cada tipo de
+la familia elegida. Al pasar el ratón por una tarjeta se ve su descripción, un
+clic la elige y un doble clic la agrega. Si la pantalla es pequeña, el selector
+se ajusta a ella y aparece una barra de desplazamiento. Un tipo que no se puede
+agregar (por ejemplo, una segunda placa base) se ve en gris y su nota dice por
+qué. Cada conexión aparece en el árbol con su icono; al seleccionarla, el ribbon
+y los paneles cambian a ese tipo. **Proyecto › Nuevo** pregunta el tipo de la
+primera conexión.
 
 ## Unidades
 

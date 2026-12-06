@@ -71,8 +71,10 @@ levantamiento de cada uno.
 ## Varias conexiones en un proyecto
 
 Un proyecto puede tener varias conexiones. **Proyecto › Agregar conexión** (y
-**Proyecto › Nuevo**) abre un selector con la vista isométrica de cada tipo:
-placa base, pernos pasantes en concreto, corte simple (siete tipos), momento con
+**Proyecto › Nuevo**) abre un selector con los tipos agrupados por familia: una
+lista de familias a la izquierda y, a la derecha, la vista isométrica de cada tipo
+de la familia elegida, en un área con barra de desplazamiento; el diálogo se ajusta
+al tamaño de la pantalla. Las familias son placa base, pernos pasantes en concreto, corte simple (siete tipos), momento con
 placa de extremo y empalmes de viga y de columna (pernados, soldados y de viga con placas de extremo). El árbol del proyecto lista
 las conexiones con su icono; al seleccionar una, el ribbon, las propiedades,
 la vista 3D y la tabla de verificaciones pasan a ese tipo, con las mismas
