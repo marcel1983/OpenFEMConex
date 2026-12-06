@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import copy
 import datetime as dt
+import math
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -426,6 +427,11 @@ def run(data: dict[str, Any], units: UnitSystem) -> TrussResults:
     return TrussResults(out, layout)
 
 
+def fem_connection(data: dict[str, Any], units: UnitSystem) -> tuple:
+    """What ``truss_fem.solve_combination`` takes: the model and the member geometry."""
+    return build(data, units), member_geometry(data, units)
+
+
 def summary(data: dict[str, Any]) -> str:
     """One line for the project tree."""
     members = [ROLES[k][1].lower() for k, v in (data.get("members") or {}).items()
@@ -515,6 +521,60 @@ def _resultant_text(conn: TrussSupport, c: Combination) -> str:
             f"{R.T / 1e6:.1f} kN·m.")
 
 
+def _fem_blocks(side, units: UnitSystem, figures: dict | None, figure_base: str,
+                analytic: list[CheckResult]) -> list:
+    """Results, figures and checks of the CalculiX model of one combination, next to the
+    analytic design of the same combination (``analytic``)."""
+    from openconex.report.builder import fmt
+
+    from openfemconex.report import _checks_block
+
+    r, m = side.results, side.model
+    F, L = Kind.FORCE, Kind.LENGTH
+    by_id = {c.id: c for c in analytic if c.applicable}
+
+    def ratio(*ids: str) -> str:
+        found = [by_id[i].ratio for i in ids if i in by_id]
+        return f"{max(found):.2f}" if found else "—"
+
+    T = max(r.bolt_tension, default=0.0)
+    rows = [["Perno más traccionado (con efecto palanca)", fmt(T, F, units), "—"],
+            ["Perno con más cortante", fmt(max(r.bolt_shear, default=0.0), F, units), "—"],
+            ["Separación máxima entre las placas", fmt(r.gap, L, units), "—"]]
+    wall = [(w, f) for w, f in zip(m.welds, r.weld_forces) if w.kind == "stiffener_wall"]
+    if wall:
+        w, f = max(wall, key=lambda wf: math.hypot(*wf[1]))
+        rows.append(["Atiezador más cargado: fuerza en la soldadura a la pared",
+                     fmt(math.hypot(*f), F, units), "—"])
+    corner = [math.hypot(*f) for w, f in zip(m.welds, r.weld_forces) if w.kind == "corner"]
+    if corner:
+        rows.append(["Soldadura de esquina más cargada (placa a la HSS)",
+                     fmt(max(corner), F, units), "—"])
+    p = r.peeq
+    rows += [["Deformación plástica máxima de la pared de la HSS (zona de la conexión)",
+              f"{100 * p['column']:.2f} %",
+              "razón " + ratio("truss.column_wall_plastification")],
+             ["Deformación plástica máxima de los atiezadores", f"{100 * p['stiffeners']:.2f} %",
+              "razón " + ratio("truss.stiffener_yielding")],
+             ["Deformación plástica máxima de la placa de columna",
+              f"{100 * p['column_plate']:.2f} %", "—"],
+             ["Deformación plástica máxima de la placa de armadura",
+              f"{100 * p['truss_plate']:.2f} %", "—"],
+             ["Incrementos y tiempo de CalculiX", f"{r.increments}, {r.seconds:.0f} s", "—"]]
+    state = ([] if r.converged else
+             [("p", f"El análisis no convergió: llegó al {100 * r.fraction:.0f} % de la "
+                    "carga. Los resultados son los del último incremento resuelto.", "ng")])
+    vtu = getattr(side, "vtu", None)
+    figs = [(c, f"{figure_base}{f}") for c, f in (figures or {}).get(
+        vtu.name if vtu is not None else "", []) if f]
+    out = [("h3", "Modelo CalculiX"), *state,
+           ("table", ["Resultado", "FEM", "Diseño analítico"], rows, {1, 2})]
+    if figs:
+        out.append(("figs", "Resultados del modelo", figs, False))
+    out += [("h3", "Verificaciones con demandas del FEM"), _checks_block(side.checks, units)]
+    return out
+
+
 def report_blocks(data: dict[str, Any], results: TrussResults, units: UnitSystem,
                   info: dict[str, Any], figures: str = "", figure_base: str = "",
                   picture: bool = False, fem_figures: dict | None = None) -> list:
@@ -549,8 +609,8 @@ def report_blocks(data: dict[str, Any], results: TrussResults, units: UnitSystem
                               "7, 9 y 13)"),
                    ("Fecha", str(info.get("date") or dt.date.today().isoformat()))]),
         ("p", "Modelo de elementos finitos con CalculiX y verificaciones analíticas."
-         if solved else "Cálculo analítico (el modelo de elementos finitos de este tipo de "
-                        "conexión llega en una fase posterior).", "note"),
+         if solved else "Cálculo analítico (sin modelo de elementos finitos: resuelva con "
+                        "CalculiX para agregarlo).", "note"),
         ("verdict", results.ok, f". Rige: {check_title(worst)} ({worst.combo}), ratio "
                                 f"{worst.ratio:.2f}." if worst else "."),
         ("h2", "Datos"),
@@ -562,6 +622,9 @@ def report_blocks(data: dict[str, Any], results: TrussResults, units: UnitSystem
     if figures:
         blocks.append(("figs", "Esquemas",
                        [("Cómo viaja la fuerza", f"{figures}/armadura_fuerzas.png")], False))
+    if fem_figures.get(""):
+        blocks.append(("figs", "Modelo de elementos finitos",
+                       [(c, f"{figure_base}{f}") for c, f in fem_figures[""] if f], False))
     if results.detailing:
         blocks += [("h2", DETAIL_COMBO),
                    ("p", "Separación mínima y máxima entre pernos (§J3.3, §J3.5) y distancias "
@@ -578,6 +641,11 @@ def report_blocks(data: dict[str, Any], results: TrussResults, units: UnitSystem
         if r.worst:
             blocks.append(("verdict", r.ok, f" · rige: {check_title(r.worst)} "
                                             f"(ratio {r.worst.ratio:.2f})"))
+        for side in r.fem:
+            blocks += _fem_blocks(side, units, fem_figures, figure_base, r.checks)
+        if not r.fem:
+            blocks.append(("p", "Esta combinación no se resolvió con CalculiX: solo tiene "
+                                "las verificaciones analíticas.", "note"))
         blocks += [("h3", "Verificaciones analíticas"), _checks_block(r.checks, units),
                    ("h3", "Traza de cálculo"), _traces_block(r.all_checks, units)]
     rows = [[r.combo.name, "Sí" if r.fem else "No",

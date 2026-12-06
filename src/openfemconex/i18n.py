@@ -2285,18 +2285,32 @@ EN.update({
 EN.update({
     "Apoyo de armadura en columna HSS": "Truss support on an HSS column",
     "Armadura soldada a una placa pernada a otra placa soldada a una columna HSS, con "
-    "atiezadores entre las filas de pernos; barras y perfiles editables. Cálculo analítico "
-    "AISC 360-22 (Capítulos J y K) y Manual 16.ª ed., Partes 7, 9 y 13.":
+    "atiezadores entre las filas de pernos; barras y perfiles editables. AISC 360-22 "
+    "(Capítulos J y K) y Manual 16.ª ed., Partes 7, 9 y 13, y modelo CalculiX.":
         "Truss welded to a plate bolted to another plate welded to an HSS column, with "
-        "stiffeners between the bolt rows; editable members and sections. Analytic design to "
-        "AISC 360-22 (Chapters J and K) and the 16th ed. Manual, Parts 7, 9 and 13.",
+        "stiffeners between the bolt rows; editable members and sections. AISC 360-22 "
+        "(Chapters J and K) and the 16th ed. Manual, Parts 7, 9 and 13, and a CalculiX "
+        "model.",
     "Apoyo de armadura": "Truss support",
     "Apoyo de armadura: {n} pernos": "Truss support: {n} bolts",
     "Apoyo de armadura: {n} combinaciones calculadas.": "Truss support: {n} combinations "
                                                          "computed.",
-    "Apoyo de armadura: verificaciones analíticas listas; su modelo CalculiX llega en una "
-    "fase posterior.":
-        "Truss support: analytic checks done; its CalculiX model comes in a later phase.",
+    "Calcula las verificaciones de AISC 360-22 (Capítulos J y K) y del Manual (Partes 7, 9 "
+    "y 13) para todas las combinaciones y la disposición de pernos, y resuelve con "
+    "CalculiX las combinaciones marcadas en Cargas (columna, placas, atiezadores y pernos)":
+        "Computes the checks of AISC 360-22 (Chapters J and K) and of the Manual (Parts 7, 9 "
+        "and 13) for every combination and the bolt layout, and solves with CalculiX the "
+        "combinations ticked in Loads (column, plates, stiffeners and bolts)",
+    " en {s} s. Perno más traccionado {t}; deformación plástica de la pared de la HSS {p} %.":
+        " in {s} s. Most loaded bolt in tension {t}; plastic strain of the HSS wall {p} %.",
+    "Modelo de elementos finitos (vista desde la columna)":
+        "Finite element model (seen from the column)",
+    "Malla de elementos finitos (vista desde la columna)":
+        "Finite element mesh (seen from the column)",
+    "Deformación plástica equivalente: máx. {c} % en la pared de la HSS, {s} % en los "
+    "atiezadores, {p} % en las placas":
+        "Equivalent plastic strain: max. {c} % in the HSS wall, {s} % in the stiffeners, "
+        "{p} % in the plates",
     "Camino de las fuerzas y estados límite del apoyo de armadura (F1 en un campo abre su "
     "sección)":
         "Load path and limit states of the truss support (F1 in a field opens its section)",

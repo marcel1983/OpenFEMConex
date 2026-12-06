@@ -112,9 +112,10 @@ perfiles y los materiales.
   Todo editable: perfiles del catálogo para cada barra (cuerdas, diagonal y montante,
   cada una opcional), placas, pernos, atiezadores y columna; las cargas dan las seis
   fuerzas del extremo de cada barra. Motor de OpenConex (AISC 360-22 Capítulos J y K,
-  Manual Partes 7, 9 y 13), disposición de pernos, vista 3D, reporte y ayuda. Ejemplo
-  `examples/apoyo_armadura.ocnx`. El modelo CalculiX y la columna W llegan en una
-  fase siguiente.
+  Manual Partes 7, 9 y 13), disposición de pernos, modelo CalculiX (columna, placas
+  en contacto, atiezadores, pernos y barras) con sus verificaciones, vista 3D, reporte
+  y ayuda. Ejemplo `examples/apoyo_armadura.ocnx`. La columna W llega en una fase
+  siguiente.
 - **Varias conexiones por proyecto.** **Proyecto › Agregar conexión** abre un
   selector con la vista isométrica de cada tipo; cada conexión tiene sus datos,
   cargas, verificaciones y reporte, y el ribbon cambia según el tipo.

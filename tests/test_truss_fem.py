@@ -1,0 +1,161 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 The OpenFEMConex contributors
+"""CalculiX model of the truss support on an HSS column (truss_fem)."""
+
+import math
+import shutil
+
+import numpy as np
+import pytest
+from openconex.connections.truss.support import resultant
+
+from openfemconex import truss_fem as F
+from openfemconex import truss_project as trp
+from openfemconex.tr_scene import stiffener_levels
+from openfemconex.units import display_units
+
+SI = display_units("SI_kN_m")
+GRAVITY = {"CS_N": "252.4 kN", "CS_Vz": "42.7 kN", "CI_N": "-406.3 kN", "CI_Vz": "-93.4 kN",
+           "D_N": "-136.5 kN", "Pc": "-378.7 kN"}
+"""Simultaneous member forces of the drawn detail (LRFD), as in test_truss_support."""
+
+
+def gravity():
+    data = trp.new_connection("AA-1")
+    data["cases"] = [{"name": "U", "type": "D", **GRAVITY}]
+    data["combinations"] = {"methods": ["LRFD"], "include_code": False,
+                            "custom": [{"name": "G", "method": "LRFD", "factors": {"U": 1.0}}]}
+    conn, geometry = trp.fem_connection(data, SI)
+    return conn, geometry, trp.combinations(data, SI)[0]
+
+
+@pytest.fixture(scope="module")
+def coarse():
+    conn, geometry, combo = gravity()
+    return conn, geometry, combo, F.build_model(conn, geometry, size=80.0)
+
+
+def test_the_mesh_has_every_part(coarse):
+    conn, _, _, m = coarse
+    assert len(m.bolts) == 18
+    assert all(len(b.column) >= 4 and len(b.truss) >= 4 for b in m.bolts)
+    assert {ml.role for ml in m.members} == {"top_chord", "bottom_chord", "diagonal"}
+    # a node belongs to one rigid body at most
+    bodies = [set(b.column) for b in m.bolts] + [set(b.truss) for b in m.bolts] + \
+        [set(ml.nodes) for ml in m.members] + [set(m.bottom), set(m.top)]
+    seen: set = set()
+    for body in bodies:
+        assert not seen & body
+        seen |= body
+    for name in ("CPFRONT", "TPBACK", "WALL", "CPBACK"):
+        assert len(m.surfaces[name][1]) > 0
+    # every stiffener is welded on both legs, on both sides of the column
+    levels = stiffener_levels(conn)
+    for kind in ("stiffener_plate", "stiffener_wall"):
+        lines = [w for w in m.welds if w.kind == kind]
+        assert len(lines) == 2 * len(levels) and all(w.pairs for w in lines)
+    assert all(w.pairs for w in m.welds if w.kind == "corner")
+    assert not m.elastic.all() and m.elastic.any()
+
+
+def test_end_stiffeners_stay_on_the_column_plate(coarse):
+    conn = coarse[0]
+    cp, t = conn.column_plate, conn.column.stiffener.thickness
+    levels = stiffener_levels(conn)
+    assert min(levels) >= -cp.bottom + t / 2 - 1e-9 and max(levels) <= cp.top - t / 2 + 1e-9
+    assert len(levels) == conn.bolts.rows + 1
+
+
+def test_loads_are_the_analytic_resultant(coarse):
+    """The member forces of the model, summed at the bolt-group centroid, are the
+    resultant of the analytic design."""
+    conn, _, combo, m = coarse
+    loads = F.fem_loads(conn, combo)
+    R = resultant(conn, combo.forces())
+    force, moment = np.zeros(3), np.zeros(3)
+    for ml in m.members:
+        v = np.array(loads.members[ml.role])
+        force += v[:3]
+        moment += v[3:] + np.cross(ml.point, v[:3])
+    assert force[0] == pytest.approx(R.N)
+    assert force[2] == pytest.approx(R.V)
+    assert moment[1] == pytest.approx(R.M)
+    assert loads.P == pytest.approx(-378.7e3)
+
+
+def test_the_deck(coarse, tmp_path):
+    conn, _, combo, m = coarse
+    text = F.write_inp(tmp_path / "G.inp", m, F.fem_loads(conn, combo)).read_text()
+    assert text.count("*CONTACT PAIR") == 2
+    assert text.count("*RIGID BODY") == 2 * 18 + 3 + 2
+    assert "TYPE=GAPUNI" not in text
+
+
+def test_checks_from_a_result(coarse):
+    """The FEM checks of a made-up result: the bolt with the largest tension, the
+    stiffener welds and the strains."""
+    conn, _, _, m = coarse
+    n = len(m.bolts)
+    res = F.FemResult(True, 1.0, [100e3] + [0.0] * (n - 1), [10e3] * n,
+                      {"column": 0.06, "column_plate": 0.0, "truss_plate": 0.0,
+                       "stiffeners": 0.01},
+                      [(0.0, 50e3, 0.0) if w.kind == "stiffener_wall" else (0.0, 0.0, 0.0)
+                       for w in m.welds])
+    checks = {c.id: c for c in F.fem_checks(conn, res, m, combo="G")}
+    assert set(checks) == {"truss.fem_bolt_tension", "truss.fem_bolt_shear",
+                           "truss.fem_stiffener_wall_weld", "truss.fem_stiffener_plate_weld",
+                           "truss.fem_column_strain", "truss.fem_column_plate_strain",
+                           "truss.fem_truss_plate_strain", "truss.fem_stiffener_strain"}
+    # 1-1/4 in A325-N: φ F'nt A_b with f_rv = 10 kN / A_b
+    ab = math.pi * (1.25 * 25.4) ** 2 / 4
+    assert checks["truss.fem_bolt_tension"].demand == pytest.approx(100e3)
+    assert 0.75 * 620.5 * ab * 0.99 < checks["truss.fem_bolt_tension"].capacity < \
+        0.75 * 620.5 * ab * 1.01
+    assert checks["truss.fem_column_strain"].status.value == "ng"
+    weld = checks["truss.fem_stiffener_wall_weld"]
+    assert weld.demand > 0 and weld.ratio < 1
+
+
+@pytest.mark.ccx
+@pytest.mark.skipif(shutil.which("ccx") is None, reason="CalculiX no está instalado")
+def test_solve_the_drawn_detail(tmp_path):
+    """The gravity combination of the validation detail (200 mm stiffener legs): the top
+    chord pulls the top rows of bolts, the bottom of the plates bears, the HSS wall
+    under the stiffeners stays well below 5 % of plastic strain."""
+    conn, geometry, combo = gravity()
+    side = F.solve_combination((conn, geometry), combo, tmp_path, size=80.0)[0]
+    r, m = side.results, side.model
+    assert r.converged and r.fraction == pytest.approx(1.0)
+    rows = sorted({round(b.z) for b in m.bolts})
+    top = [t for t, b in zip(r.bolt_tension, m.bolts) if round(b.z) == rows[-1]]
+    bottom = [t for t, b in zip(r.bolt_tension, m.bolts) if round(b.z) == rows[0]]
+    # the top chord (252 kN) is taken by the top rows, with prying
+    assert min(top) > 252.4e3 / 2
+    assert max(bottom) < 0.2 * min(top)
+    assert r.peeq["column"] < 0.05
+    ids = {c.id for c in side.checks}
+    assert {"truss.fem_bolt_tension", "truss.fem_column_strain"} <= ids
+    assert side.vtu.exists()
+
+
+def test_report_puts_the_fem_first(coarse):
+    """A combination solved with CalculiX: its model table, its checks and then the
+    analytic ones, in the report."""
+    conn, _, combo, m = coarse
+    data = trp.new_connection("AA-1")
+    data["cases"] = [{"name": "U", "type": "D", **GRAVITY}]
+    data["combinations"] = {"methods": ["LRFD"], "include_code": False,
+                            "custom": [{"name": "G", "method": "LRFD", "factors": {"U": 1.0}}]}
+    results = trp.run(data, SI)
+    n = len(m.bolts)
+    res = F.FemResult(True, 1.0, [300e3] + [0.0] * (n - 1), [10e3] * n,
+                      {"column": 0.004, "column_plate": 0.0, "truss_plate": 0.0,
+                       "stiffeners": 0.001}, [(0.0, 0.0, 0.0)] * len(m.welds), 3.0)
+    side = F.FemSide("apoyo", "G", res, m, F.fem_checks(conn, res, m, combo="G"))
+    results.combos[0].fem = [side]
+    html = trp.report_html(data, results, SI, {"name": "Nave"})
+    assert "Modelo de elementos finitos con CalculiX" in html
+    fem, analytic = html.index("Modelo CalculiX"), html.index("Verificaciones analíticas")
+    assert fem < analytic
+    assert "FEM: perno más traccionado" in html
+    assert "Perno más traccionado (con efecto palanca)" in html

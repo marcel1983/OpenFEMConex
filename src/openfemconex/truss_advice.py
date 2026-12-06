@@ -54,6 +54,24 @@ ADVICE: list[tuple[str, str]] = [
     ("truss.member_yielding", "La barra no alcanza: use un perfil mayor."),
     ("truss.member_rupture", "Suelde todos los elementos de la barra (U = 1) o use un perfil "
                              "mayor."),
+    ("truss.fem_bolt_tension", "El perno más traccionado del modelo CalculiX (con la "
+                               "acción de palanca) no alcanza: aumente el espesor de las "
+                               "placas, ponga un atiezador junto a la fila más cargada o use "
+                               "pernos mayores."),
+    ("truss.fem_bolt_shear", "Use pernos de mayor diámetro o más pernos."),
+    ("truss.fem_stiffener_wall_weld", "Aumente el filete o el lado del atiezador sobre la "
+                                      "pared de la HSS."),
+    ("truss.fem_stiffener_plate_weld", "Aumente el filete o el lado del atiezador sobre la "
+                                       "placa de columna."),
+    ("truss.fem_column_strain", "La pared de la HSS se deforma plásticamente en el modelo: "
+                                "alargue el atiezador sobre la pared, use una HSS de pared más "
+                                "gruesa o agregue una placa de refuerzo."),
+    ("truss.fem_column_plate_strain", "Aumente el espesor de la placa de columna o acerque "
+                                      "los atiezadores."),
+    ("truss.fem_truss_plate_strain", "Aumente el espesor de la placa de armadura."),
+    ("truss.fem_stiffener_strain", "Use atiezadores más gruesos o más largos."),
+    ("truss.fem_converged", "El modelo no llegó a toda la carga: la conexión no la resiste; "
+                            "refuércela según las verificaciones que no cumplen."),
     ("truss.", "Corrija la disposición de pernos para cumplir las distancias de §J3.3 a "
                "§J3.5."),
 ]
@@ -115,7 +133,13 @@ def limitations(data: dict[str, Any], conn: TrussSupport) -> list[str]:
         "La plastificación de la pared de la HSS bajo los atiezadores es un análisis "
         "racional (§J3.13) con la línea de fluencia de la Ec. K2-13 de AISC 360-10; el "
         "panel de placa entre atiezadores, un mecanismo de líneas de fluencia. Ninguno "
-        "tiene un ejemplo publicado: se contrastarán con el modelo CalculiX.",
+        "tiene un ejemplo publicado: el modelo CalculiX los contrasta (deformación plástica "
+        "de la pared, de los atiezadores y de las placas).",
+        "Modelo CalculiX: las barras son cuerpos rígidos sobre su huella en la placa de "
+        "armadura, los pernos resortes (tracción E·A/L, cortante de la ley de la Parte 7 en "
+        "su rigidez inicial) sin pretensión, y la columna es elástica a más de B/4 de las "
+        "placas, con el extremo inferior empotrado y el superior guiado; el momento M_c de "
+        "la columna no se aplica en el modelo.",
         "Las barras se verifican solo en la zona de la conexión (soldadura y tracción del "
         "extremo); el pandeo y la resistencia de las barras van en el análisis global.",
         "Sin bloque de cortante de la placa de armadura alrededor de las soldaduras de las "

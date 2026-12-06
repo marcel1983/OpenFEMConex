@@ -212,6 +212,19 @@ class Viewer(QWidget):
             self.plotter.camera_position = camera
         self.plotter.render()
 
+    def show_truss_results(self, vtu: str | Path, field: str, label: str,
+                           reset: bool = True) -> None:
+        """One field of a solved truss support on its deformed shape."""
+        from openfemconex import tr_scene
+
+        if not self._begin(tr("Resultados {combo}: {field}", combo=label, field=tr(field))):
+            return
+        camera = None if reset else self.plotter.camera_position
+        tr_scene.draw_results(self.plotter, vtu, field, reset=camera is None)
+        if camera is not None:
+            self.plotter.camera_position = camera
+        self.plotter.render()
+
     def show_splice_results(self, vtu: str | Path, splice, field: str, label: str,
                             reset: bool = True) -> None:
         """One field of a solved splice on its deformed shape."""
