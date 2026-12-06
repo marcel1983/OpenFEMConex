@@ -186,6 +186,15 @@ class ProjectState(QObject):
                 n += 1
             return tr_project.new_connection(f"AA-{n}", kind if kind in tr_project.KINDS
                                              else tr_project.KIND)
+        from openfemconex import angle_splice_project as as_project
+
+        if kind in (*as_project.KINDS, as_project.TYPE):
+            names = {c.get("name") for c in existing}
+            n = sum(1 for c in existing if c.get("type") == as_project.TYPE) + 1
+            while f"EA-{n}" in names:
+                n += 1
+            return as_project.new_connection(f"EA-{n}", kind if kind in as_project.KINDS
+                                             else as_project.KIND_2L)
         if kind in sp_project.KINDS:
             member, configuration = sp_project.KINDS[kind]
             prefix = "EV" if member == "beam" else "EC"

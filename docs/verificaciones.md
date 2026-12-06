@@ -670,6 +670,32 @@ pernos (por ejemplo siete filas con la cuerda 240 mm sobre la última) la palanc
 placa en voladizo multiplica la tracción del perno: el modelo la muestra y el reparto
 elástico del diseño analítico no.
 
+## Empalme de angulares sencillos y dobles
+
+`angle_splice_project.py` arma el modelo de OpenConex
+(`openconex.connections.splice.angle`) con los datos del proyecto: alas, espesor, área
+y k_des de cada tramo del catálogo (el tramo B puede tener otro espesor, no otras
+alas), orientación del ala larga (`long_leg`), separación entre espaldas del 2L y
+entre los extremos de los tramos, pernos y un bloque por ala (`v`, `h`) con filas,
+líneas de gramil, distancias longitudinales y la cubreplaca. En L-1 solo se arma el
+ala de `one_leg`; en 2L-2 la placa del ala vertical es la placa central y las
+horizontales son opcionales (`h_plates`); en L-3 y 2L-3 el ángulo de empalme sale de
+`splice_angle`. Las fuerzas N, V_y, V_z, M_y y M_z del miembro se combinan con los
+factores de cada combinación (LRFD o ASD) y el motor las reparte entre las alas
+(distribución elástica de la sección). Las verificaciones, sus cláusulas y su
+validación son las del catálogo `angle_splice.*` de OpenConex; la disposición de
+pernos (§J3.3 a §J3.5, gramil fuera del filete, ajuste en la separación y espesor de
+rellenos) va en el bloque "Disposición de pernos" (`AngleResults.detailing`).
+
+`tests/test_angle_splice.py` comprueba que la plantilla es el caso de validación de un
+proyecto (cuerda inferior 2L6×6×3/8 A36 con 3 in entre espaldas, 2L-1, 28 pernos A325
+de 5/8 in, N = 421 kN LRFD): el grupo del ala vertical da 0.635, frente a 0.631 del
+modelo de elementos finitos independiente de la memoria del proyecto (34.9 frente a
+34.8 kN por perno), que las seis configuraciones se arman y calculan, la interacción
+de la placa de L-1, los rellenos del ángulo anidado con tramos de distinto espesor,
+el deslizamiento crítico y que un paso menor que el mínimo es un error de la
+disposición. El modelo CalculiX llega en la fase siguiente.
+
 ## Arriostres en la placa base
 
 Módulo `openfemconex.brace` (analítico): hasta cuatro arriostres, uno por

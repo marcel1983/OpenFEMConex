@@ -117,6 +117,14 @@ perfiles y los materiales.
   Manual Partes 7, 9 y 13), disposición de pernos, modelo CalculiX (columna, placas
   en contacto, atiezadores, pernos y barras) con sus verificaciones, vista 3D, reporte
   y ayuda. Ejemplo `examples/apoyo_armadura.ocnx` (dos apoyos en HSS y uno en W).
+- **Empalme de angulares sencillos y dobles.** Dos tramos de un L o de un 2L espalda
+  con espalda (cuerdas, diagonales, arriostres) unidos con cubreplacas en una o las dos
+  alas, placa central a doble corte con rellenos o ángulos de empalme interiores, todo
+  pernado (seis configuraciones). Todo editable, con tramos de distinto espesor; las
+  cargas son N, V y M del miembro en la junta, repartidas entre las alas con la
+  distribución elástica de la sección. Motor de OpenConex (AISC 360-22 Capítulos D, H
+  y J, Manual Partes 7 y 9), disposición de pernos, vista 3D, reporte y ayuda. Ejemplo
+  `examples/empalmes_angulares.ocnx`.
 - **Varias conexiones por proyecto.** **Proyecto › Agregar conexión** abre un
   selector con los tipos agrupados por familia y la vista isométrica de cada uno; cada conexión tiene sus datos,
   cargas, verificaciones y reporte, y el ribbon cambia según el tipo.

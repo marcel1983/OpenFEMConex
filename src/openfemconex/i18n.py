@@ -2460,4 +2460,121 @@ EN.update({
         "diagonal, MO vertical; Pc and Mc are the column axial force (tension positive) and "
         "moment at the joint (only for Q_f). The ASCE 7 combinations (LRFD or ASD) are "
         "generated from the types. A number without a unit is taken in the project units.",
+    # bolted splice of single and double angles
+    "Empalme de angular pernado": "Bolted angle splice",
+    "Empalme de angular doble pernado": "Bolted double-angle splice",
+    "Dos tramos de un ángulo sencillo unidos con cubreplacas en una o las dos alas o con un "
+    "ángulo de empalme interior, todo pernado. Cálculo analítico AISC 360-22 (Capítulos D, H "
+    "y J) y Manual 16.ª ed., Partes 7 y 9.":
+        "Two lengths of a single angle joined with splice plates on one or both legs or with "
+        "a nested splice angle, all bolted. Analytic AISC 360-22 (Chapters D, H and J) and "
+        "Manual 16th ed., Parts 7 and 9.",
+    "Cuerda o diagonal de dos ángulos espalda con espalda: cubreplacas por angular, placa "
+    "central a doble corte o ángulos de empalme interiores, con rellenos. Cálculo analítico "
+    "AISC 360-22 (Capítulos D, H y J) y Manual 16.ª ed., Partes 7 y 9.":
+        "Chord or diagonal of two angles back to back: plates per angle, a central plate in "
+        "double shear or nested splice angles, with fillers. Analytic AISC 360-22 (Chapters "
+        "D, H and J) and Manual 16th ed., Parts 7 and 9.",
+    "Empalme de angulares": "Angle splice",
+    "Empalme de angulares: {n} pernos": "Angle splice: {n} bolts",
+    "Empalme de angulares: {n} combinaciones calculadas.":
+        "Angle splice: {n} combinations computed.",
+    "Angulares": "Angles",
+    "Ala vertical": "Vertical leg",
+    "Ala horizontal": "Horizontal leg",
+    "Empalme": "Splice",
+    "L-1: Cubreplaca en un ala": "L-1: Plate on one leg",
+    "L-2: Cubreplacas en ambas alas": "L-2: Plates on both legs",
+    "L-3: Ángulo de empalme interior": "L-3: Nested splice angle",
+    "2L-1: Cubreplacas por angular": "2L-1: Plates per angle",
+    "2L-2: Placa central a doble corte": "2L-2: Central plate in double shear",
+    "2L-3: Ángulos de empalme interiores": "2L-3: Nested splice angles",
+    "Ángulo del tramo A": "Angle of member A",
+    "Ángulo del tramo B": "Angle of member B",
+    "Un ángulo del catálogo AISC; en 2L, cada uno de los dos":
+        "An angle of the AISC catalogue; in a 2L, each of the two",
+    "Vacío: el mismo del tramo A. Con otro espesor se ponen rellenos (§J5.2)":
+        "Empty: the same as member A. With another thickness, fillers are added (§J5.2)",
+    "Acero de los ángulos": "Steel of the angles",
+    "Ala larga (ángulos desiguales)": "Long leg (unequal angles)",
+    "Vertical (la de espalda en 2L)": "Vertical (the back-to-back leg in a 2L)",
+    "Horizontal": "Horizontal",
+    "Separación entre espaldas (2L)": "Gap between the backs (2L)",
+    "La de la placa de nudo de la armadura": "That of the truss gusset plate",
+    "Separación entre los extremos de los tramos": "Gap between the member ends",
+    "Agujero": "Hole",
+    "Agrandado (OVS)": "Oversized (OVS)",
+    "Ranura corta (SSL)": "Short slot (SSL)",
+    "Superficie": "Surface",
+    "Clase A (μ = 0.30)": "Class A (μ = 0.30)",
+    "Clase B (μ = 0.50)": "Class B (μ = 0.50)",
+    "Pretensados; agrega la verificación de deslizamiento (§J3.9)":
+        "Pretensioned; adds the slip check (§J3.9)",
+    "Rellenos desarrollados": "Developed fillers",
+    "Rellenos de más de 1/4 in prolongados y con pernos propios: sin la reducción de §J5.2":
+        "Fillers over 1/4 in extended and with their own bolts: no §J5.2 reduction",
+    "Filas por lado de la junta": "Rows on each side of the joint",
+    "Pernos a lo largo del ángulo en cada tramo": "Bolts along the angle on each member",
+    "1 o 2 líneas a lo largo del ala (Tabla 1-7A del Manual)":
+        "1 or 2 lines along the leg (Manual Table 1-7A)",
+    "Gramil desde el talón (primera línea)": "Gage from the heel (first line)",
+    "Desde la espalda del ala opuesta": "From the back of the other leg",
+    "Del perno extremo al extremo del tramo": "End bolt to the member end",
+    "Distancia longitudinal al borde del ángulo, del lado de la junta":
+        "Longitudinal edge distance on the angle, on the joint side",
+    "Del último perno al extremo de la placa": "Last bolt to the plate end",
+    "Ancho de la cubreplaca": "Width of the splice plate",
+    "Espesor de la cubreplaca": "Thickness of the splice plate",
+    "Del borde de la placa a la primera línea": "Plate edge to the first line",
+    "Vacío: la placa centrada en las líneas de pernos":
+        "Empty: the plate centred on the bolt lines",
+    "Ala empalmada (L-1)": "Spliced leg (L-1)",
+    "Cubreplacas en las alas horizontales (2L-2)": "Plates on the horizontal legs (2L-2)",
+    "Sin ellas, la placa central lleva toda la fuerza":
+        "Without them, the central plate carries the whole force",
+    "Ángulo de empalme (L-3, 2L-3)": "Splice angle (L-3, 2L-3)",
+    "Anidado dentro del ángulo principal; sus alas deben caber dentro":
+        "Nested inside the main angle; its legs must fit inside",
+    "Acero del ángulo de empalme": "Steel of the splice angle",
+    "Por ejemplo: EA-1, cuerda inferior eje 3": "For example: EA-1, bottom chord grid 3",
+    "Tramo A y tramo B a cada lado de la junta. Las alas se llaman vertical (la de espalda "
+    "con espalda en un 2L) y horizontal.":
+        "Member A and member B on each side of the joint. The legs are called vertical (the "
+        "back-to-back one in a 2L) and horizontal.",
+    "Los mismos pernos en todo el empalme; en las configuraciones de placas a los dos lados "
+    "(2L-2) trabajan a doble corte.":
+        "The same bolts in the whole splice; with plates on both sides (2L-2) they work in "
+        "double shear.",
+    "Disposición en cada tramo, igual a los dos lados de la junta. En 2L-2 la placa de esta "
+    "ala es la placa central entre los dos ángulos.":
+        "Layout on each member, the same on both sides of the joint. In 2L-2 the plate of "
+        "this leg is the central plate between the two angles.",
+    "Disposición en cada tramo, igual a los dos lados de la junta.":
+        "Layout on each member, the same on both sides of the joint.",
+    "Cubreplacas (L-1, L-2, 2L-1, 2L-2) o ángulo de empalme anidado (L-3, 2L-3), según la "
+    "configuración.":
+        "Splice plates (L-1, L-2, 2L-1, 2L-2) or a nested splice angle (L-3, 2L-3), "
+        "according to the configuration.",
+    "Calcula las verificaciones de AISC 360-22 (Capítulos D, H y J) y del Manual (Partes 7 "
+    "y 9) para todas las combinaciones y la disposición de pernos":
+        "Computes the checks of AISC 360-22 (Chapters D, H and J) and of the Manual (Parts "
+        "7 and 9) for every combination and the bolt layout",
+    "Tamaño de malla, malla rápida, hilos de CalculiX y límite de deformación plástica (los "
+    "mismos de las otras conexiones)":
+        "Mesh size, fast mesh, CalculiX threads and plastic strain limit (the same as the "
+        "other connections)",
+    "Configuraciones, camino de las fuerzas y estados límite del empalme de angulares (F1 "
+    "en un campo abre su sección)":
+        "Configurations, load path and limit states of the angle splice (F1 in a field "
+        "opens its section)",
+    "Casos de carga de servicio: fuerzas del miembro completo (el L o los dos ángulos del "
+    "2L) en la junta. N axial (tracción positiva), Vy a lo largo de las alas horizontales, "
+    "Vz a lo largo de las verticales, My en el plano de las alas verticales y Mz en el de "
+    "las horizontales. Las combinaciones ASCE 7 (LRFD o ASD) se generan de los tipos. Un "
+    "número sin unidad se toma en las unidades del proyecto.":
+        "Service load cases: forces of the whole member (the L or both angles of the 2L) at "
+        "the joint. N axial (tension positive), Vy along the horizontal legs, Vz along the "
+        "vertical legs, My in the plane of the vertical legs and Mz in that of the "
+        "horizontal legs. The ASCE 7 combinations (LRFD or ASD) are generated from the "
+        "types. A number without a unit is taken in the project units.",
 })

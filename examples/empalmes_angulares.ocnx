@@ -1,0 +1,219 @@
+{
+ "format_version": 14,
+ "info": {
+  "name": "Ejemplo: empalmes de angulares",
+  "number": "OFC-0019",
+  "client": "OpenFEMConex",
+  "engineer": "",
+  "revision": "0",
+  "language": "es",
+  "units": "SI_kN_m"
+ },
+ "openfemconex": {
+  "connections": [
+   {
+    "type": "angle_splice",
+    "name": "EA-1",
+    "configuration": "double_plates",
+    "angle_a": "L6X6X3/8",
+    "angle_b": "",
+    "grade": "ASTM A36",
+    "long_leg": "v",
+    "back_gap": "3 in",
+    "joint_gap": "1/8 in",
+    "plate_grade": "ASTM A572 Gr. 50",
+    "one_leg": "h",
+    "h_plates": true,
+    "splice_angle": "L5X5X3/8",
+    "splice_angle_grade": "ASTM A36",
+    "bolts": {
+     "bolt_diameter": "5/8 in",
+     "bolt_grade": "ASTM F3125 Gr. A325",
+     "bolt_threads": "N",
+     "hole": "STD",
+     "slip_critical": false,
+     "slip_class": "A",
+     "filler_developed": false
+    },
+    "v": {
+     "rows": 3,
+     "lines": 1,
+     "spacing": "50 mm",
+     "gage": "76.2 mm",
+     "gage2": "",
+     "lev_member": "28.75 mm",
+     "lev_plate": "30 mm",
+     "width": "5 1/2 in",
+     "thickness": "5/8 in",
+     "edge": ""
+    },
+    "h": {
+     "rows": 2,
+     "lines": 2,
+     "spacing": "50 mm",
+     "gage": "50 mm",
+     "gage2": "65 mm",
+     "lev_member": "23.4 mm",
+     "lev_plate": "34.5 mm",
+     "width": "5 1/2 in",
+     "thickness": "5/8 in",
+     "edge": ""
+    },
+    "cases": [
+     {
+      "name": "LE1",
+      "type": "D",
+      "N": "421 kN"
+     }
+    ],
+    "combinations": {
+     "methods": [
+      "LRFD"
+     ],
+     "include_code": false,
+     "custom": [
+      {
+       "name": "LE1",
+       "method": "LRFD",
+       "factors": {
+        "LE1": 1.0
+       }
+      }
+     ]
+    }
+   },
+   {
+    "type": "angle_splice",
+    "name": "EA-2",
+    "configuration": "both_legs",
+    "angle_a": "L4X4X3/8",
+    "angle_b": "",
+    "grade": "ASTM A36",
+    "long_leg": "v",
+    "back_gap": "3 in",
+    "joint_gap": "1/8 in",
+    "plate_grade": "ASTM A572 Gr. 50",
+    "one_leg": "h",
+    "h_plates": true,
+    "splice_angle": "L3X3X3/8",
+    "splice_angle_grade": "ASTM A36",
+    "bolts": {
+     "bolt_diameter": "5/8 in",
+     "bolt_grade": "ASTM F3125 Gr. A325",
+     "bolt_threads": "N",
+     "hole": "STD",
+     "slip_critical": false,
+     "slip_class": "A",
+     "filler_developed": false
+    },
+    "v": {
+     "rows": 3,
+     "lines": 1,
+     "spacing": "3 in",
+     "gage": "2 1/2 in",
+     "gage2": "",
+     "lev_member": "1 1/4 in",
+     "lev_plate": "1 1/4 in",
+     "width": "3 1/2 in",
+     "thickness": "3/8 in",
+     "edge": ""
+    },
+    "h": {
+     "rows": 3,
+     "lines": 1,
+     "spacing": "3 in",
+     "gage": "2 1/2 in",
+     "gage2": "",
+     "lev_member": "1 1/4 in",
+     "lev_plate": "1 1/4 in",
+     "width": "3 1/2 in",
+     "thickness": "3/8 in",
+     "edge": ""
+    },
+    "cases": [
+     {
+      "name": "D",
+      "type": "D",
+      "N": "40 kN"
+     },
+     {
+      "name": "L",
+      "type": "L",
+      "N": "60 kN"
+     }
+    ],
+    "combinations": {
+     "methods": [
+      "LRFD"
+     ]
+    }
+   },
+   {
+    "type": "angle_splice",
+    "name": "EA-3",
+    "configuration": "double_central",
+    "angle_a": "L6X6X3/8",
+    "angle_b": "",
+    "grade": "ASTM A36",
+    "long_leg": "v",
+    "back_gap": "3/4 in",
+    "joint_gap": "1/8 in",
+    "plate_grade": "ASTM A572 Gr. 50",
+    "one_leg": "h",
+    "h_plates": true,
+    "splice_angle": "L5X5X3/8",
+    "splice_angle_grade": "ASTM A36",
+    "bolts": {
+     "bolt_diameter": "5/8 in",
+     "bolt_grade": "ASTM F3125 Gr. A325",
+     "bolt_threads": "N",
+     "hole": "STD",
+     "slip_critical": false,
+     "slip_class": "A",
+     "filler_developed": false
+    },
+    "v": {
+     "rows": 3,
+     "lines": 1,
+     "spacing": "50 mm",
+     "gage": "76.2 mm",
+     "gage2": "",
+     "lev_member": "28.75 mm",
+     "lev_plate": "30 mm",
+     "width": "5 1/2 in",
+     "thickness": "1/2 in",
+     "edge": ""
+    },
+    "h": {
+     "rows": 2,
+     "lines": 2,
+     "spacing": "50 mm",
+     "gage": "50 mm",
+     "gage2": "65 mm",
+     "lev_member": "23.4 mm",
+     "lev_plate": "34.5 mm",
+     "width": "5 1/2 in",
+     "thickness": "5/8 in",
+     "edge": ""
+    },
+    "cases": [
+     {
+      "name": "D",
+      "type": "D",
+      "N": "-150 kN"
+     },
+     {
+      "name": "L",
+      "type": "L",
+      "N": "-180 kN"
+     }
+    ],
+    "combinations": {
+     "methods": [
+      "LRFD"
+     ]
+    }
+   }
+  ]
+ }
+}
