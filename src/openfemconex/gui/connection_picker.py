@@ -102,6 +102,11 @@ TYPES = (
                    "Cubreplacas de ala soldadas en taller a la columna inferior y pernadas en "
                    "obra a la superior, con rellenos. Cálculo analítico AISC 360-22 y Manual "
                    "16.ª ed., Parte 14."),
+    ConnectionType("truss_support_hss", "Apoyo de armadura en columna HSS",
+                   "Armadura soldada a una placa pernada a otra placa soldada a una columna "
+                   "HSS, con atiezadores entre las filas de pernos; barras y perfiles "
+                   "editables. Cálculo analítico AISC 360-22 (Capítulos J y K) y Manual "
+                   "16.ª ed., Partes 7, 9 y 13."),
 )
 """Connection types, in the order of the dialog."""
 

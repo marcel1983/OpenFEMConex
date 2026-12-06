@@ -1,0 +1,125 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 The OpenFEMConex contributors
+"""Recommendations, installation requirements and scope of the truss support on an HSS
+column.
+
+The recommendations say what to change for every check that does not pass; they are
+qualitative, so solve again after each change. The installation requirements are what
+the construction must ensure for the assumptions of the analysis to hold. All texts
+are the program's own words, not text of AISC.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from openconex.connections.truss.support import TrussSupport
+from openconex.core.checks import CheckResult
+
+__all__ = ["ADVICE", "installation_notes", "limitations", "recommendations"]
+
+# check id prefix -> what to change (first match wins)
+ADVICE: list[tuple[str, str]] = [
+    ("truss.column_wall_plastification",
+     "La pared de la HSS cede bajo los atiezadores: alargue el lado del atiezador sobre la "
+     "pared, use una columna de pared más gruesa o agregue una placa de refuerzo en la cara "
+     "lateral de la HSS."),
+    ("truss.stiffener_wall_weld", "Aumente el filete o el lado del atiezador sobre la pared "
+                                  "de la HSS."),
+    ("truss.stiffener_plate_weld", "Aumente el filete o el lado del atiezador sobre la placa "
+                                   "de columna."),
+    ("truss.stiffener_yielding", "Use un atiezador más grueso o más largo sobre la pared."),
+    ("truss.column_sidewall", "Las paredes laterales de la HSS no toman la fuerza: alargue la "
+                              "placa de columna, use una HSS de pared más gruesa o agregue "
+                              "placas de refuerzo en las paredes laterales."),
+    ("truss.column_plate_weld", "Aumente la garganta de la ranura acampanada (proceso GMAW) "
+                                "o alargue la placa de columna."),
+    ("truss.column_plate_panel", "Aumente el espesor de la placa de columna o acerque los "
+                                 "atiezadores (menos paso entre filas)."),
+    ("truss.truss_plate_panel", "Aumente el espesor de la placa de armadura o acerque los "
+                                "pernos a la soldadura de las barras."),
+    ("truss.column_plate_prying", "Aumente el espesor de la placa de columna para reducir la "
+                                  "acción de palanca."),
+    ("truss.truss_plate_prying", "Aumente el espesor de la placa de armadura para reducir la "
+                                 "acción de palanca."),
+    ("truss.bolt_tension", "Use pernos de mayor diámetro o grado, o más filas de pernos."),
+    ("truss.bolt_combined", "Use pernos de mayor diámetro o grado, o más pernos."),
+    ("truss.bolt_shear", "Use pernos de mayor diámetro, rosca excluida o más pernos."),
+    ("truss.bolt_slip", "Use más pernos o una superficie de clase B."),
+    ("truss.column_plate_bearing", "Aumente el espesor de la placa de columna."),
+    ("truss.truss_plate_bearing", "Aumente el espesor de la placa de armadura."),
+    ("truss.column_plate_tearout", "Aumente la distancia al borde o el espesor de la placa."),
+    ("truss.truss_plate_tearout", "Aumente la distancia al borde o el espesor de la placa."),
+    ("truss.member_weld", "Alargue las soldaduras de la barra o aumente el filete."),
+    ("truss.member_yielding", "La barra no alcanza: use un perfil mayor."),
+    ("truss.member_rupture", "Suelde todos los elementos de la barra (U = 1) o use un perfil "
+                             "mayor."),
+    ("truss.", "Corrija la disposición de pernos para cumplir las distancias de §J3.3 a "
+               "§J3.5."),
+]
+
+
+def recommendations(checks: list[CheckResult]) -> list[tuple[str, list[str]]]:
+    """(failing check, [what to change]) for every applicable check that does not pass,
+    the worst first, once per check."""
+    from openfemconex.report import check_title
+
+    out: list[tuple[str, list[str]]] = []
+    seen: set[str] = set()
+    failing = [r for r in checks if r.applicable and r.status.value == "ng"]
+    for r in sorted(failing, key=lambda r: r.ratio / (r.ratio_limit or 1.0), reverse=True):
+        if r.id in seen:
+            continue
+        seen.add(r.id)
+        text = next((a for prefix, a in ADVICE if r.id.startswith(prefix)),
+                    "Revise los datos que intervienen en esta verificación.")
+        out.append((f"{check_title(r)} ({r.combo}, ratio {r.ratio:.2f})", [text]))
+    return out
+
+
+def installation_notes(data: dict[str, Any], conn: TrussSupport) -> list[str]:
+    """What the construction must ensure for the analysis to be valid."""
+    notes = [
+        "Placa de columna soldada en taller a las esquinas de la HSS con ranura acampanada "
+        "en todo su largo, del proceso de los datos (la garganta efectiva depende de él, "
+        "Tabla J2.2).",
+        "Barras de la armadura soldadas a su placa con el filete y la longitud de los "
+        "datos, con los ejes de las barras en los puntos de trabajo del modelo.",
+        "Las dos placas planas y en contacto en toda la zona comprimida; pernos en agujeros "
+        "estándar.",
+        "Soldaduras con un procedimiento calificado (WPS) según AWS D1.1, electrodo de los "
+        "datos y soldadores calificados; inspección visual de todas las soldaduras.",
+    ]
+    if conn.column.stiffener is not None:
+        notes.insert(1, "Atiezadores triangulares entre las filas de pernos, soldados a la "
+                        "placa de columna y a la pared lateral de la HSS a los dos lados, con "
+                        "los lados y el filete de los datos; no los suelde a la cara de la "
+                        "HSS bajo la placa.")
+    if conn.bolts.slip_critical:
+        notes.append("Pernos pretensados (Tabla J3.1) con un método aprobado y superficies "
+                     "de contacto de la clase supuesta, sin pintura en la zona de los "
+                     "pernos.")
+    else:
+        notes.append("Pernos ajustados al contacto firme (snug-tight) como mínimo; con "
+                     "cargas que invierten de signo (viento), pretensados.")
+    return notes
+
+
+def limitations(data: dict[str, Any], conn: TrussSupport) -> list[str]:
+    """Scope of the calculation."""
+    return [
+        "Solo columna HSS rectangular con la placa sobre una cara; la columna W llega en una "
+        "fase posterior.",
+        "La columna completa no se verifica como barra: su axial y su momento solo "
+        "corrigen Q_f (§K1.3). Verifíquela en el análisis global.",
+        "La plastificación de la pared de la HSS bajo los atiezadores es un análisis "
+        "racional (§J3.13) con la línea de fluencia de la Ec. K2-13 de AISC 360-10; el "
+        "panel de placa entre atiezadores, un mecanismo de líneas de fluencia. Ninguno "
+        "tiene un ejemplo publicado: se contrastarán con el modelo CalculiX.",
+        "Las barras se verifican solo en la zona de la conexión (soldadura y tracción del "
+        "extremo); el pandeo y la resistencia de las barras van en el análisis global.",
+        "Sin bloque de cortante de la placa de armadura alrededor de las soldaduras de las "
+        "barras ni requisitos sísmicos (AISC 341).",
+        "Las fuerzas de las barras se dan en sus ejes, en los puntos de trabajo del modelo; "
+        "el programa las suma en el centro de los pernos.",
+    ]

@@ -1,0 +1,107 @@
+# Apoyo de armadura en columna HSS
+
+El **apoyo de armadura** une el extremo de una armadura de techo a una columna HSS
+rectangular con dos placas pernadas: las barras de la armadura (cuerdas, diagonal y
+montante) se sueldan a la **placa de armadura**, que se perna a la **placa de
+columna**, soldada a la cara de la HSS. Entre las filas de pernos, unos
+**atiezadores** triangulares llevan la tracción de cada perno a las paredes laterales
+de la columna. Es la conexión de apoyo de armaduras de la Parte 13 del Manual AISC.
+
+Todo es editable: el perfil y el acero de cada barra (ángulos dobles, HSS, T u otro
+perfil del catálogo), su ángulo y su punto de trabajo, las dos placas, los pernos,
+los atiezadores y la columna. Las verificaciones analíticas son las del motor de
+OpenConex (módulo `openconex.connections.truss.support`), que OpenFEMConex llama con
+los datos del proyecto (módulo `openfemconex.truss_project`). Normas: AISC 360-22
+capítulos J y K; Manual AISC 16.ª ed., Partes 7 (grupos de pernos), 9 (acción de
+palanca) y 13. El modelo de elementos finitos de CalculiX de este tipo llega en una
+fase posterior. Los esquemas de este tema son dibujos propios.
+
+## Cómo viaja la fuerza
+
+![Fuerzas en el apoyo de armadura](img/es/armadura_fuerzas.png)
+
+Cada barra entrega en su punto de trabajo seis fuerzas en sus ejes: N axial (tracción
+positiva), V<sub>z</sub> y M<sub>y</sub> en el plano de la armadura, V<sub>y</sub> y
+M<sub>z</sub> fuera de él y M<sub>x</sub> torsión. El programa las suma en el centro
+del grupo de pernos: N (tracción hacia la armadura), V vertical, H horizontal fuera
+del plano, M en el plano (positivo con tracción arriba), M fuera del plano y torsión.
+
+- **Pernos.** La tracción por fila sale del eje neutro elástico del grupo con la zona
+  comprimida de la placa (Manual Parte 7): se busca la posición del eje para la que
+  la compresión del contacto y las tracciones de los pernos equilibran N y M. El
+  cortante V y H se reparte por igual, más la torsión.
+- **Placas.** El panel de placa alrededor de cada perno, entre los atiezadores de
+  arriba y de abajo, forma un mecanismo de líneas de fluencia; la acción de palanca
+  se revisa con el T de la Parte 9 de la misma resistencia. Sin atiezadores, la
+  placa es un T de ancho igual al paso.
+- **Columna.** La compresión del contacto y la tracción de los pernos llegan a las
+  dos paredes laterales de la HSS (§K2.3, que remite a §J10 con t<sub>w</sub> = t).
+  Cada atiezador lleva la tracción de un perno a una pared lateral, que puede
+  plastificarse bajo él.
+- **Barras.** La soldadura del extremo de cada barra toma su N, M<sub>y</sub> y
+  M<sub>z</sub> (método elástico); la barra se revisa a fluencia y rotura en
+  tracción en el extremo.
+
+## Estados límite
+
+| Elemento | Verificaciones |
+|---|---|
+| Pernos | Tracción, cortante, interacción (§J3.7, §J3.8) y deslizamiento si es crítico (§J3.9) |
+| Placas | Líneas de fluencia entre atiezadores, acción de palanca, aplastamiento y desgarro en el agujero (§J3.11) |
+| Columna HSS | Fluencia y aplastamiento de las paredes laterales (§K2.3, §J10.2, §J10.3, Q<sub>f</sub> de §K1.3), plastificación de la pared bajo el atiezador (análisis racional, §J3.13) |
+| Atiezadores | Soldadura a la placa y a la pared, fluencia local como placa transversal (Ec. K1-1) |
+| Placa de columna | Ranura acampanada a las esquinas de la HSS (Tabla J2.2) con V y H |
+| Barras | Soldadura del extremo, fluencia y rotura en tracción (§J4.1) |
+
+La disposición de pernos (separación y bordes, §J3.3 a §J3.5) va en un bloque propio
+que no depende de las cargas.
+
+## Datos
+
+### Columna HSS
+
+Perfil HSS rectangular del catálogo AISC y su acero. La placa va sobre la cara de
+ancho B; las paredes laterales tienen el espesor de diseño t<sub>des</sub>. El axial
+y el momento de la columna en el nudo (Pc y Mc en Cargas) solo corrigen Q<sub>f</sub>:
+la columna como barra se verifica en el análisis global.
+
+### Placas
+
+Ancho, espesor y distancias del centro de los pernos a los bordes superior e inferior
+de cada placa. La placa de columna se suelda a las esquinas de la HSS con ranura
+acampanada (garganta 5/16 R en SMAW, 5/8 R en GMAW o FCAW, con R = 2t; Tabla J2.2);
+la longitud de la ranura es por defecto toda la altura de la placa. En la placa de
+armadura, c es la distancia de los pernos a la soldadura de las barras.
+
+### Pernos
+
+Diámetro, grado y rosca; filas a paso constante y columnas separadas por el gramil,
+fuera de la HSS. Con deslizamiento crítico se agrega esa verificación con la
+pretensión de la Tabla J3.1.
+
+### Atiezadores
+
+Placas triangulares sobre y bajo cada fila de pernos, a los dos lados de la columna:
+un lado soldado a la placa de columna (por defecto, del borde de la placa a la pared)
+y el otro a la pared lateral de la HSS. El lado sobre la pared gobierna la
+plastificación de la pared: dé la medida del plano.
+
+### Barras de la armadura
+
+Una página por barra (cuerda superior, cuerda inferior, diagonal y montante); cada
+una se activa o no. Perfil y acero, ángulo sobre la horizontal (positivo hacia
+arriba, desde la columna hacia la armadura), altura del punto de trabajo sobre el
+centro de los pernos y su distancia a la placa, filete y longitud total de la
+soldadura del extremo, módulo de las soldaduras para M<sub>y</sub> (vacío: dos líneas
+de la mitad de la longitud separadas por el peralte del perfil) y el factor de rezago
+U.
+
+## Cargas y reporte
+
+Casos de carga de servicio con las fuerzas de cada barra en sus ejes, como las da el
+análisis de la armadura (columnas CS, CI, D y MO), y Pc y Mc de la columna; las
+combinaciones ASCE 7 en LRFD o ASD se generan de sus tipos y se pueden editar.
+**Análisis › Resolver** calcula todas las combinaciones. El reporte tiene la ficha,
+los datos, la disposición de pernos, las cargas, la resultante y las verificaciones
+de cada combinación con su traza, y el cierre común: resumen, recomendaciones,
+requisitos de instalación y alcance.

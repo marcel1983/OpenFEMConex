@@ -1,0 +1,237 @@
+{
+  "format_version": 14,
+  "info": {
+    "name": "Ejemplo: apoyo de armadura en columna HSS",
+    "number": "OFC-0018",
+    "client": "OpenFEMConex",
+    "engineer": "",
+    "revision": "0",
+    "language": "es",
+    "units": "SI_kN_m"
+  },
+  "openfemconex": {
+    "connections": [
+      {
+        "type": "truss_support",
+        "name": "AA-1",
+        "column": "HSS12X12X1/4",
+        "column_grade": "ASTM A500 Gr. B (rectangular)",
+        "plate_grade": "ASTM A572 Gr. 50",
+        "electrode": "E70XX",
+        "process": "SMAW",
+        "column_plate": {
+          "width": "800 mm",
+          "thickness": "3/4 in",
+          "top": "1138 mm",
+          "bottom": "1138 mm",
+          "corner_weld": ""
+        },
+        "truss_plate": {
+          "width": "800 mm",
+          "thickness": "3/4 in",
+          "top": "1197 mm",
+          "bottom": "1267 mm",
+          "c": "110 mm"
+        },
+        "bolts": {
+          "bolt_diameter": "1 1/4 in",
+          "bolt_grade": "ASTM F3125 Gr. A325",
+          "bolt_threads": "N",
+          "rows": 9,
+          "columns": 2,
+          "pitch": "270 mm",
+          "gage": "600 mm",
+          "slip_critical": false
+        },
+        "stiffener": {
+          "thickness": "3/8 in",
+          "plate_leg": "",
+          "wall_leg": "200 mm",
+          "size": "5/16 in"
+        },
+        "members": {
+          "top_chord": {
+            "section": "2L6X6X3/8",
+            "grade": "ASTM A36",
+            "angle": 0.0,
+            "z": "1050 mm",
+            "x": "",
+            "weld_size": "5/16 in",
+            "weld_length": "1200 mm",
+            "weld_modulus": "",
+            "U": 1.0
+          },
+          "bottom_chord": {
+            "section": "2L6X6X3/8",
+            "grade": "ASTM A36",
+            "angle": 0.0,
+            "z": "-1150 mm",
+            "x": "",
+            "weld_size": "5/16 in",
+            "weld_length": "1200 mm",
+            "weld_modulus": "",
+            "U": 1.0
+          },
+          "diagonal": {
+            "section": "HSS3X3X3/16",
+            "grade": "ASTM A500 Gr. B (rectangular)",
+            "angle": 53.9,
+            "z": "-1150 mm",
+            "x": "",
+            "weld_size": "1/4 in",
+            "weld_length": "600 mm",
+            "weld_modulus": "",
+            "U": 1.0
+          }
+        },
+        "cases": [
+          {
+            "name": "D",
+            "type": "D",
+            "CS_N": "60 kN",
+            "CS_Vz": "10 kN",
+            "CI_N": "-100 kN",
+            "CI_Vz": "-23 kN",
+            "D_N": "-34 kN",
+            "Pc": "-95 kN"
+          },
+          {
+            "name": "L",
+            "type": "L",
+            "CS_N": "40 kN",
+            "CS_Vz": "7 kN",
+            "CI_N": "-65 kN",
+            "CI_Vz": "-15 kN",
+            "D_N": "-22 kN",
+            "Pc": "-60 kN"
+          },
+          {
+            "name": "W",
+            "type": "W",
+            "CS_N": "-75 kN",
+            "CS_Vz": "13 kN",
+            "CI_N": "145 kN",
+            "CI_Vz": "-31 kN",
+            "D_N": "34 kN"
+          }
+        ],
+        "combinations": {
+          "methods": [
+            "LRFD"
+          ]
+        }
+      },
+      {
+        "type": "truss_support",
+        "name": "AA-2",
+        "column": "HSS12X12X1/2",
+        "column_grade": "ASTM A500 Gr. C (rectangular)",
+        "plate_grade": "ASTM A572 Gr. 50",
+        "electrode": "E70XX",
+        "process": "SMAW",
+        "column_plate": {
+          "width": "800 mm",
+          "thickness": "3/4 in",
+          "top": "1138 mm",
+          "bottom": "1138 mm",
+          "corner_weld": ""
+        },
+        "truss_plate": {
+          "width": "800 mm",
+          "thickness": "3/4 in",
+          "top": "1197 mm",
+          "bottom": "1267 mm",
+          "c": "110 mm"
+        },
+        "bolts": {
+          "bolt_diameter": "1 1/4 in",
+          "bolt_grade": "ASTM F3125 Gr. A325",
+          "bolt_threads": "N",
+          "rows": 9,
+          "columns": 2,
+          "pitch": "270 mm",
+          "gage": "600 mm",
+          "slip_critical": false
+        },
+        "stiffener": null,
+        "members": {
+          "top_chord": {
+            "section": "2L6X6X3/8",
+            "grade": "ASTM A36",
+            "angle": 0.0,
+            "z": "1050 mm",
+            "x": "",
+            "weld_size": "5/16 in",
+            "weld_length": "1200 mm",
+            "weld_modulus": "",
+            "U": 1.0
+          },
+          "bottom_chord": {
+            "section": "2L6X6X3/8",
+            "grade": "ASTM A36",
+            "angle": 0.0,
+            "z": "-1150 mm",
+            "x": "",
+            "weld_size": "5/16 in",
+            "weld_length": "1200 mm",
+            "weld_modulus": "",
+            "U": 1.0
+          },
+          "diagonal": {
+            "section": "HSS3X3X3/16",
+            "grade": "ASTM A500 Gr. B (rectangular)",
+            "angle": 53.9,
+            "z": "-1150 mm",
+            "x": "",
+            "weld_size": "1/4 in",
+            "weld_length": "600 mm",
+            "weld_modulus": "",
+            "U": 1.0
+          },
+          "vertical": {
+            "section": "2L6X6X3/8",
+            "grade": "ASTM A36",
+            "angle": 90.0,
+            "z": "0 mm",
+            "x": "400 mm",
+            "weld_size": "5/16 in",
+            "weld_length": "600 mm",
+            "weld_modulus": "",
+            "U": 1.0
+          }
+        },
+        "cases": [
+          {
+            "name": "D",
+            "type": "D",
+            "CS_N": "40 kN",
+            "CI_N": "-60 kN",
+            "D_N": "-25 kN",
+            "MO_N": "-10 kN"
+          },
+          {
+            "name": "Lr",
+            "type": "Lr",
+            "CS_N": "30 kN",
+            "CI_N": "-45 kN",
+            "D_N": "-18 kN",
+            "MO_N": "-8 kN"
+          },
+          {
+            "name": "W",
+            "type": "W",
+            "CS_N": "-50 kN",
+            "CI_N": "80 kN",
+            "D_N": "22 kN",
+            "MO_N": "9 kN"
+          }
+        ],
+        "combinations": {
+          "methods": [
+            "LRFD"
+          ]
+        }
+      }
+    ]
+  }
+}

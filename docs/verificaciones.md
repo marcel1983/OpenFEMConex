@@ -563,6 +563,29 @@ el catálogo). Requisitos que no son combinaciones (bloque `AISC 341-22`):
 propiedades del catálogo (W14X90 sobre W14X132 y W21X62, A992 con R_y = 1.1). Las
 cláusulas se escribieron con AISC 341-22 a confirmar con la norma.
 
+## Apoyo de armadura en columna HSS
+
+`truss_project.py` arma el modelo de OpenConex (`openconex.connections.truss.support`)
+con los datos del proyecto: B, H y t de diseño de la HSS del catálogo; área y peralte
+de cada barra del catálogo (el módulo de las soldaduras para M_y es, si no se da, el
+de dos líneas de la mitad de la longitud separadas por el peralte); brazo de la placa
+de columna c = g/2 − B/2 y separación libre entre atiezadores = paso − t_s; lado del
+atiezador sobre la placa, por defecto (ancho de la placa − B)/2; ranura acampanada de
+toda la altura de la placa. Las fuerzas de las barras se combinan con los factores de
+cada combinación y el motor las suma en el centro de los pernos (resultante en el
+reporte). Las verificaciones, sus cláusulas y su validación son las de OpenConex
+(catálogo `truss.*`, `hss.*` y `plate.yield_line` de su manual técnico); la
+disposición de pernos (§J3.3 a §J3.5 en las dos placas) va en el bloque
+"Disposición de pernos" (`TrussResults.detailing`).
+
+`tests/test_truss_support.py` comprueba que el modelo del proyecto es el del detalle
+de validación de OpenConex (HSS12×12×1/4, dos placas de 3/4 in, 18 pernos de 1-1/4 in,
+atiezadores de 3/8 in) y que las verificaciones del proyecto son las del motor con las
+mismas fuerzas: con las fuerzas simultáneas del modelo de la nave (cuerda superior en
+tracción) gobierna la plastificación de la pared de la HSS bajo los atiezadores. Con el
+lado del atiezador sobre la pared de 150 mm (la medida del plano) la razón es 1.21, como
+en OpenConex, y no cumple; con 200 mm, el valor por omisión, baja a 0.85 y cumple. El modelo CalculiX de este tipo llega en la fase 3.
+
 ## Arriostres en la placa base
 
 Módulo `openfemconex.brace` (analítico): hasta cuatro arriostres, uno por

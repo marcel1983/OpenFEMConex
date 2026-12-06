@@ -2286,3 +2286,121 @@ EN.update({
         "AISC 341-22: the capacity combinations are computed like the others; the "
         "combinations with the amplified seismic load (Ω0) are added in Loads.",
 })
+
+
+# truss support on an HSS column (phase 2)
+EN.update({
+    "Apoyo de armadura en columna HSS": "Truss support on an HSS column",
+    "Armadura soldada a una placa pernada a otra placa soldada a una columna HSS, con "
+    "atiezadores entre las filas de pernos; barras y perfiles editables. Cálculo analítico "
+    "AISC 360-22 (Capítulos J y K) y Manual 16.ª ed., Partes 7, 9 y 13.":
+        "Truss welded to a plate bolted to another plate welded to an HSS column, with "
+        "stiffeners between the bolt rows; editable members and sections. Analytic design to "
+        "AISC 360-22 (Chapters J and K) and the 16th ed. Manual, Parts 7, 9 and 13.",
+    "Apoyo de armadura": "Truss support",
+    "Apoyo de armadura: {n} pernos": "Truss support: {n} bolts",
+    "Apoyo de armadura: {n} combinaciones calculadas.": "Truss support: {n} combinations "
+                                                         "computed.",
+    "Apoyo de armadura: verificaciones analíticas listas; su modelo CalculiX llega en una "
+    "fase posterior.":
+        "Truss support: analytic checks done; its CalculiX model comes in a later phase.",
+    "Camino de las fuerzas y estados límite del apoyo de armadura (F1 en un campo abre su "
+    "sección)":
+        "Load path and limit states of the truss support (F1 in a field opens its section)",
+    "Calcula las verificaciones de AISC 360-22 (Capítulos J y K) y del Manual (Partes 7, 9 "
+    "y 13) para todas las combinaciones y la disposición de pernos":
+        "Computes the checks of AISC 360-22 (Chapters J and K) and of the Manual (Parts 7, 9 "
+        "and 13) for every combination and the bolt layout",
+    "Opciones de análisis (las mismas de las otras conexiones)":
+        "Analysis options (the same as for the other connections)",
+    "Columna": "Column",
+    "Columnas": "Columns",
+    "Filas": "Rows",
+    "Placa de columna": "Column plate",
+    "Placa de armadura": "Truss plate",
+    "Atiezadores": "Stiffeners",
+    "Cuerda superior": "Top chord",
+    "Cuerda inferior": "Bottom chord",
+    "Diagonal": "Diagonal",
+    "Montante": "Vertical",
+    "Columna HSS rectangular": "Rectangular HSS column",
+    "La placa va sobre la cara de ancho B": "The plate goes on the face of width B",
+    "Acero de la columna": "Column steel",
+    "Acero de placas y atiezadores": "Steel of plates and stiffeners",
+    "Proceso de la ranura acampanada": "Process of the flare-bevel groove weld",
+    "La garganta efectiva depende del proceso (Tabla J2.2)":
+        "The effective throat depends on the process (Table J2.2)",
+    "SMAW (electrodo revestido)": "SMAW (stick electrode)",
+    "GMAW o FCAW (alambre)": "GMAW or FCAW (wire)",
+    "Del centro de los pernos al borde superior": "From the bolt-group centre to the top edge",
+    "Del centro de los pernos al borde inferior":
+        "From the bolt-group centre to the bottom edge",
+    "Longitud de la ranura en cada esquina": "Groove weld length at each corner",
+    "Vacío: toda la altura de la placa": "Empty: the full height of the plate",
+    "De los pernos a la soldadura de las barras": "From the bolts to the member welds",
+    "Brazo del T de la Parte 9 en la placa de armadura":
+        "Arm of the Part 9 tee on the truss plate",
+    "Normalmente 2, una a cada lado de la columna": "Usually 2, one on each side of the column",
+    "Gramil (entre columnas)": "Gage (between columns)",
+    "De deslizamiento crítico": "Slip-critical",
+    "Pretensados, clase A; agrega la verificación de deslizamiento":
+        "Pretensioned, class A; adds the slip check",
+    "Lleva atiezadores entre las filas de pernos": "Has stiffeners between the bolt rows",
+    "Lado sobre la placa de columna": "Leg on the column plate",
+    "Vacío: del borde de la placa a la pared de la HSS":
+        "Empty: from the plate edge to the HSS wall",
+    "Lado sobre la pared de la HSS": "Leg on the HSS wall",
+    "Filete (a los dos lados)": "Fillet (both sides)",
+    "La armadura tiene cuerda superior en este nudo": "The truss has a top chord at this joint",
+    "La armadura tiene cuerda inferior en este nudo":
+        "The truss has a bottom chord at this joint",
+    "La armadura tiene diagonal en este nudo": "The truss has a diagonal at this joint",
+    "La armadura tiene montante en este nudo": "The truss has a vertical at this joint",
+    "Cualquier perfil del catálogo AISC: ángulo doble 2L, HSS, W, T...":
+        "Any shape of the AISC catalogue: double angle 2L, HSS, W, T...",
+    "Ángulo sobre la horizontal [°]": "Angle above the horizontal [°]",
+    "Positivo hacia arriba, medido desde la columna hacia la armadura":
+        "Positive upwards, measured from the column towards the truss",
+    "Altura del punto de trabajo": "Height of the work point",
+    "Sobre el centro de los pernos (negativo: debajo)":
+        "Above the bolt-group centre (negative: below)",
+    "Distancia del punto de trabajo a la placa": "Distance from the work point to the plate",
+    "Vacío = 0: en la cara de la placa de armadura": "Empty = 0: on the face of the truss plate",
+    "Filete del extremo": "End fillet weld",
+    "Longitud total de soldadura": "Total weld length",
+    "Módulo de las soldaduras para M_y": "Modulus of the welds for M_y",
+    "Vacío: dos líneas de la mitad de la longitud separadas por el peralte del perfil":
+        "Empty: two lines of half the length separated by the depth of the section",
+    "Factor de rezago U (Tabla D3.1)": "Shear lag factor U (Table D3.1)",
+    "1 con todos los elementos soldados": "1 with all elements welded",
+    "Por ejemplo: AA-1, eje 3": "For example: AA-1, grid 3",
+    "Solo columnas HSS rectangulares en esta versión; la columna W llega en una fase "
+    "posterior.":
+        "Only rectangular HSS columns in this version; the W column comes in a later phase.",
+    "Soldada a las dos esquinas de la HSS con ranura acampanada; las distancias se miden "
+    "desde el centro del grupo de pernos.":
+        "Welded to both corners of the HSS with flare-bevel groove welds; the distances are "
+        "measured from the centre of the bolt group.",
+    "Filas a paso constante, centradas en el grupo; el gramil separa las columnas, que "
+    "deben quedar fuera de la HSS.":
+        "Rows at a constant pitch, centred on the group; the gage separates the columns, "
+        "which must be outside the HSS.",
+    "Triangulares, uno sobre y otro bajo cada fila de pernos, a los dos lados de la "
+    "columna: llevan la tracción del perno a la pared lateral de la HSS.":
+        "Triangular, one above and one below each bolt row, on both sides of the column: "
+        "they carry the bolt tension to the HSS sidewall.",
+    **{f"Fuerzas de la barra en Cargas, columnas {s} N … {s} Mz.":
+       f"Member forces in Loads, columns {s} N … {s} Mz." for s in ("CS", "CI", "D", "MO")},
+    "Casos de carga de servicio: fuerzas del extremo de cada barra en sus ejes, en su punto "
+    "de trabajo, como las da el análisis de la armadura. N axial (tracción positiva), Vz y My "
+    "en el plano de la armadura, Vy y Mz fuera de él, Mx torsión. CS cuerda superior, CI "
+    "cuerda inferior, D diagonal, MO montante; Pc y Mc son la axial (tracción positiva) y el "
+    "momento de la columna en el nudo (solo para Q_f). Las combinaciones ASCE 7 (LRFD o ASD) "
+    "se generan de los tipos. Un número sin unidad se toma en las unidades del proyecto.":
+        "Service load cases: end forces of each member in its axes, at its work point, as "
+        "the truss analysis gives them. N axial (tension positive), Vz and My in the plane "
+        "of the truss, Vy and Mz out of it, Mx torsion. CS top chord, CI bottom chord, D "
+        "diagonal, MO vertical; Pc and Mc are the column axial force (tension positive) and "
+        "moment at the joint (only for Q_f). The ASCE 7 combinations (LRFD or ASD) are "
+        "generated from the types. A number without a unit is taken in the project units.",
+})
