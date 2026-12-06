@@ -30,7 +30,7 @@ IN = 25.4
 EXAMPLE = Path(__file__).parents[1] / "examples" / "apoyo_armadura.ocnx"
 
 
-def engine_model() -> TrussSupport:
+def engine_model(wall_leg: float = 200.0) -> TrussSupport:
     """The validation detail of OpenConex (tests/truss/test_support.py there), written by
     hand: HSS12×12×1/4 column, two 3/4 in plates, 18 bolts of 1-1/4 in, stiffeners."""
     bolt = BoltSpec(diameter=1.25 * IN, grade="ASTM F3125 Gr. A325")
@@ -38,7 +38,7 @@ def engine_model() -> TrussSupport:
     cp = Plate(800.0, 0.75 * IN, 344.7378646584181, 448.1592240559435, top=1138.0,
                bottom=1138.0)
     tp = Plate(800.0, 0.75 * IN, cp.Fy, cp.Fu, top=1197.0, bottom=1267.0)
-    st = Stiffener(thickness=0.375 * IN, plate_leg=247.6, wall_leg=150.0,  # drawing
+    st = Stiffener(thickness=0.375 * IN, plate_leg=247.6, wall_leg=wall_leg,
                    weld_size=5 / 16 * IN, Fy=cp.Fy, FEXX=482.633)
     col = ColumnSide(B=12 * IN, H=12 * IN, t=0.233 * IN, Fy=317.1588354857447, stiffener=st,
                      corner_weld_length=2276.0, FEXX=482.633)
@@ -95,10 +95,19 @@ def test_project_checks_are_the_engine_checks():
     mine = {c.id: c.ratio for c in res.combos[0].checks}
     assert mine == pytest.approx({c.id: c.ratio for c in direct})
     worst = res.combos[0].worst
-    # the drawn detail: the 1/4 in HSS wall under the stiffeners governs (OpenConex 1.21)
+    # stiffeners 200 mm on the HSS wall (Marcel): the wall still governs, and holds
+    assert worst.id == "truss.column_wall_plastification"
+    assert worst.ratio == pytest.approx(0.854, abs=0.01)
+    assert res.ok
+
+
+def test_the_drawn_150_mm_stiffener_overloads_the_hss_wall():
+    data = gravity_data()
+    data["stiffener"]["wall_leg"] = "150 mm"  # the drawing
+    worst = trp.run(data, SI).combos[0].worst
+    # the 1/4 in HSS wall under the stiffeners governs, as in OpenConex (1.21)
     assert worst.id == "truss.column_wall_plastification"
     assert worst.ratio == pytest.approx(1.21, abs=0.02)
-    assert not res.ok
 
 
 def test_bolt_layout_is_a_block_of_its_own():

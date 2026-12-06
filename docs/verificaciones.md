@@ -582,8 +582,9 @@ disposición de pernos (§J3.3 a §J3.5 en las dos placas) va en el bloque
 de validación de OpenConex (HSS12×12×1/4, dos placas de 3/4 in, 18 pernos de 1-1/4 in,
 atiezadores de 3/8 in) y que las verificaciones del proyecto son las del motor con las
 mismas fuerzas: con las fuerzas simultáneas del modelo de la nave (cuerda superior en
-tracción), gobierna la plastificación de la pared de la HSS bajo los atiezadores con
-1.21, como en OpenConex. El lado del atiezador sobre la pared es de 150 mm, la medida del plano. El modelo CalculiX de este tipo llega en la fase 3.
+tracción) gobierna la plastificación de la pared de la HSS bajo los atiezadores. Con el
+lado del atiezador sobre la pared de 150 mm (la medida del plano) la razón es 1.21, como
+en OpenConex, y no cumple; con 200 mm, el valor por omisión, baja a 0.85 y cumple. El modelo CalculiX de este tipo llega en la fase 3.
 
 ## Arriostres en la placa base
 

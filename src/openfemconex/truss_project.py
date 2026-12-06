@@ -82,7 +82,7 @@ METHODS = ("LRFD", "ASD")
 PROCESSES = ("SMAW", "GMAW")
 
 STIFFENER_DEFAULT: dict[str, Any] = {"thickness": "3/8 in", "plate_leg": "",
-                                     "wall_leg": "150 mm", "size": "5/16 in"}
+                                     "wall_leg": "200 mm", "size": "5/16 in"}
 """Triangular stiffeners of a new connection; ``plate_leg`` empty: from the edge of the
 column plate to the HSS wall."""
 
