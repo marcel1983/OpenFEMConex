@@ -40,6 +40,13 @@ def tr(text: str, context: str = "", **values: object) -> str:
 
 EN_CONTEXT: dict[tuple[str, str], str] = {
     ("column", "Verificación"): "Check",
+    ("family", "Placa base"): "Base plate",
+    ("family", "Pernos pasantes"): "Through-bolts",
+    ("family", "Corte simple"): "Simple shear",
+    ("family", "Momento"): "Moment",
+    ("family", "Empalmes"): "Splices",
+    ("family", "Apoyos de armadura"): "Truss supports",
+    ("family", "Otras"): "Other",
 }
 
 EN: dict[str, str] = {
@@ -1223,10 +1230,10 @@ _CONNECTIONS: dict[str, str] = {
     "Quita del proyecto la conexión seleccionada":
         "Removes the selected connection from the project",
     "¿Quitar la conexión {name} del proyecto?": "Remove connection {name} from the project?",
-    "Elija el tipo de conexión. Un proyecto puede tener varias conexiones; cada una tiene "
-    "sus datos, cargas y reporte.":
-        "Pick the connection type. A project can hold several connections; each one has "
-        "its own data, loads and report.",
+    "Elija la familia a la izquierda y el tipo de conexión a la derecha. Un proyecto "
+    "puede tener varias conexiones; cada una tiene sus datos, cargas y reporte.":
+        "Pick the family on the left and the connection type on the right. A project can "
+        "hold several connections; each one has its own data, loads and report.",
     "(próximamente)": "(coming soon)",
     "Placa base": "Base plate", "Pernos pasantes en concreto": "Through-bolts in concrete",
     "Corte simple": "Shear tab", "Momento con placa de extremo": "Moment end plate",
