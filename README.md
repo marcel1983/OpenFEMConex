@@ -118,7 +118,7 @@ perfiles y los materiales.
   en contacto, atiezadores, pernos y barras) con sus verificaciones, vista 3D, reporte
   y ayuda. Ejemplo `examples/apoyo_armadura.ocnx` (dos apoyos en HSS y uno en W).
 - **Varias conexiones por proyecto.** **Proyecto › Agregar conexión** abre un
-  selector con la vista isométrica de cada tipo; cada conexión tiene sus datos,
+  selector con los tipos agrupados por familia y la vista isométrica de cada uno; cada conexión tiene sus datos,
   cargas, verificaciones y reporte, y el ribbon cambia según el tipo.
 - **Ediciones.** Normas vigentes (AISC 360-22, ACI 318-19) o las de la DG1 2.ª ed.
   (AISC 360-05, ACI 318-08) para reproducir sus ejemplos.
