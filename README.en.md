@@ -101,6 +101,14 @@ from OpenConex.
   and special moment frames). Beam splice with bolted end plates (Design Guide 16,
   with the OpenConex end-plate engine and a half model in CalculiX). The butt
   plate between columns comes in a later version.
+- **Truss support on an HSS column.** Truss welded to a plate bolted to another plate
+  welded to the column, with triangular stiffeners between the bolt rows. Everything is
+  editable: catalogue sections for each member (chords, diagonal and vertical, each
+  optional), plates, bolts, stiffeners and column; the loads give the six end forces
+  of each member. OpenConex engine (AISC 360-22 Chapters J and K, Manual Parts 7, 9
+  and 13), bolt layout, 3D view, report and help. Example
+  `examples/apoyo_armadura.ocnx`. The CalculiX model and the W column come in a later
+  phase.
 - **Several connections per project.** **Project › Add connection** opens a
   picker with an isometric view of each type; each connection has its own data,
   loads, checks and report, and the ribbon follows its type.

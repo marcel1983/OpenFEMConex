@@ -1,0 +1,160 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 The OpenFEMConex contributors
+"""Interface of the truss support on an HSS column and its F1 help, without OpenGL."""
+
+import os
+import re
+from pathlib import Path
+
+import pytest
+
+pytest.importorskip("PySide6")
+pytest.importorskip("pytestqt")
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+os.environ["OPENFEMCONEX_NO_3D"] = "1"
+
+from openfemconex import truss_project as trp  # noqa: E402
+from openfemconex.gui.connection_picker import ConnectionPicker  # noqa: E402
+from openfemconex.gui.help import _files, find_section, headings, topics  # noqa: E402
+from openfemconex.gui.main import MainWindow  # noqa: E402
+
+EXAMPLE = Path(__file__).parents[1] / "examples" / "apoyo_armadura.ocnx"
+
+
+@pytest.fixture
+def window(qtbot, monkeypatch):
+    w = MainWindow()
+    qtbot.addWidget(w)
+    monkeypatch.setattr(w, "_confirm_discard", lambda: True)
+    return w
+
+
+def add_truss(window):
+    index = window.state.add_connection(trp.KIND)
+    window.set_mode(trp.TYPE, index)
+    return index
+
+
+def walk(item, texts):
+    texts.append(item.text(0))
+    for i in range(item.childCount()):
+        walk(item.child(i), texts)
+    return texts
+
+
+def test_picker_offers_the_truss_support(qtbot):
+    picker = ConnectionPicker()
+    qtbot.addWidget(picker)
+    assert picker.buttons[trp.KIND].isEnabled()
+
+
+def test_new_truss_support_and_shared_stages(window):
+    i = add_truss(window)
+    conn = window.state.connections()[i]
+    assert (conn["name"], conn["type"]) == ("AA-1", trp.TYPE)
+    assert window.ribbons.currentWidget() is window.tr_ribbon
+    assert {"Cargas", "Análisis", "Reporte"} <= set(window.tr_ribbon._names)
+    assert window.tr.error == ""
+    calls = []
+    window.solve_tr = lambda: calls.append("tr")
+    window.analysis_panel.solve_requested.emit()
+    assert calls == ["tr"]
+
+
+def test_solve_fills_checks_tree_and_status(window):
+    add_truss(window)
+    window.solve_tr()
+    assert window.tr.results[0].combo.name == "Disposición de pernos"
+    assert window.tr.checks.rowCount() > 30
+    assert "Cumple" in window.status_label.text()
+    assert "fase posterior" in window.log.toPlainText()
+    texts = walk(window.tree.topLevelItem(0), [])
+    assert any("Apoyo de armadura en columna HSS" in t for t in texts)
+    assert any(t.startswith("Disposición de pernos: ratio máx.") for t in texts)
+
+
+def test_member_pages_switch_members_and_load_columns(window):
+    add_truss(window)
+    source = window.tr.combinations.source
+    assert "MO_N" in source.hidden() and "CS_N" not in source.hidden()
+    form = window.tr.forms["Montante"]
+    assert not form.toggle.isChecked()
+    form.toggle.setChecked(True)
+    assert window.state.connections()[0]["members"]["vertical"]["section"] == "2L6X6X3/8"
+    assert "MO_N" not in source.hidden() and window.tr.error == ""
+    diag = window.tr.forms["Diagonal"]
+    diag.toggle.setChecked(False)
+    assert window.state.connections()[0]["members"]["diagonal"] is None
+    assert "D_N" in source.hidden()
+    window.tr.update(("members", "top_chord", "section"), "2L8X8X1/2")
+    assert window.tr.connection().member("top_chord").area > 9000
+
+
+def test_stiffener_toggle_and_bad_layout(window):
+    add_truss(window)
+    form = window.tr.forms["Atiezadores"]
+    assert form.toggle.isChecked()
+    form.toggle.setChecked(False)
+    assert window.state.connections()[0]["stiffener"] is None
+    assert window.tr.connection().column.stiffener is None
+    window.tr.update(("bolts", "pitch"), "60 mm")
+    window.solve_tr()
+    assert not window.tr.results[0].ok
+    assert "No cumple" in window.status_label.text()
+
+
+def test_example_opens_and_reports(window, tmp_path):
+    window.state.open(EXAMPLE)
+    assert [c["type"] for c in window.state.connections()] == [trp.TYPE, trp.TYPE]
+    window.set_mode(trp.TYPE, 1)
+    window.state.path = tmp_path / "p.ocnx"
+    path = window.generate_tr_report()
+    html = path.read_text(encoding="utf-8")
+    assert "Reporte de verificación" in html and "esquemas/armadura_fuerzas.png" in html
+    assert (path.parent / "esquemas" / "armadura_fuerzas.png").exists()
+    assert window.export_tr_docx(str(tmp_path / "r.docx")).exists()
+    pdf = window.export_tr_pdf(str(tmp_path / "r.pdf"))
+    assert pdf.exists() and pdf.stat().st_size > 10000
+
+
+def test_every_field_names_a_section_of_topic_11():
+    from openfemconex.gui import truss_panel
+
+    spanish = next(text for name, text in _files("es") if name.startswith("11"))
+    known = headings(spanish)
+    for page, fields in truss_panel.PAGES.items():
+        for f in fields:
+            assert f.help in known, (page, f.label, f.help)
+    for section in truss_panel.TRForm.SECTIONS.values():
+        assert section in known
+    english = next(text for name, text in _files("en") if name.startswith("11"))
+    assert len(headings(english)) == len(known)
+    assert find_section("11", "Atiezadores", "en")[1] == "Stiffeners"
+
+
+def test_f1_on_a_truss_field(window, monkeypatch):
+    add_truss(window)
+    window.show_tr_page("Atiezadores")
+    widget = window.tr.forms["Atiezadores"].widgets[("stiffener", "wall_leg")]
+    calls = []
+    monkeypatch.setattr(window, "show_help", lambda topic=0, section="":
+                        calls.append((topic, section)))
+    window.show()
+    widget.setFocus()
+    from PySide6.QtWidgets import QApplication
+
+    QApplication.processEvents()
+    window.context_help()
+    topic, section = calls[-1]
+    assert topics()[topic][0] == "Apoyo de armadura en columna HSS"
+    assert section == "Atiezadores"
+
+
+def test_help_figures_exist():
+    for lang in ("es", "en"):
+        text = next(t for name, t in _files(lang) if name.startswith("11"))
+        figures = re.findall(r"\]\((img/[^)]+)\)", text)
+        assert figures
+        root = Path(__file__).parents[1] / "src" / "openfemconex" / "help"
+        for f in figures:
+            assert (root / f).exists(), f

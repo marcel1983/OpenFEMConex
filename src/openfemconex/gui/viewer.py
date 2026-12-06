@@ -197,6 +197,21 @@ class Viewer(QWidget):
             self.plotter.camera_position = camera
         self.plotter.render()
 
+    def show_truss(self, conn, geometry, reset: bool = True) -> None:
+        """Truss support on an HSS column: column, plates, stiffeners, bolts and members."""
+        from openfemconex import tr_scene
+
+        n = len(tr_scene.bolt_points(conn))
+        if not self._begin(tr("Apoyo de armadura: {n} pernos", n=n)):
+            return
+        camera = None if reset else self.plotter.camera_position
+        tr_scene.draw(self.plotter, conn, geometry)
+        if camera is None:
+            tr_scene.isometric(self.plotter)
+        else:
+            self.plotter.camera_position = camera
+        self.plotter.render()
+
     def show_splice_results(self, vtu: str | Path, splice, field: str, label: str,
                             reset: bool = True) -> None:
         """One field of a solved splice on its deformed shape."""

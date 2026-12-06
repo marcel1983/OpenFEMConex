@@ -179,6 +179,15 @@ def splice_column_shop(p):
     _splice(p, "column", "shop_welded")
 
 
+def truss_support_hss(p):
+    from openfemconex import tr_scene
+    from openfemconex.truss_project import new_connection
+
+    conn, geometry = tr_scene.scene_data(new_connection(), display_units("SI"))
+    for part in tr_scene.parts(conn, geometry):
+        p.add_mesh(part.mesh, color=part.color)
+
+
 TYPES = {
     "base_plate": base_plate,
     "through_bolt": through_bolt,
@@ -196,12 +205,13 @@ TYPES = {
     "splice_beam_end_plate": splice_beam_end_plate,
     "splice_column_groove": splice_column_groove,
     "splice_column_shop": splice_column_shop,
+    "truss_support_hss": truss_support_hss,
 }
 
 
 ZOOM = {"through_bolt": 1.0, "splice_beam": 1.3, "splice_column": 1.2, "splice_beam_cjp": 1.3,
         "splice_beam_welded": 1.3, "splice_column_groove": 1.2, "splice_column_shop": 1.2,
-        "shear_bent_plate": 0.9}
+        "shear_bent_plate": 0.9, "truss_support_hss": 0.95}
 BELOW = ("shear_seat", "shear_stiffened_seat")
 
 
@@ -214,7 +224,12 @@ def main(names: list[str] | None = None) -> None:
         p = pv.Plotter(off_screen=True, window_size=SIZE)
         p.set_background("white")
         draw(p)
-        tb_scene.isometric(p)
+        if name == "truss_support_hss":
+            from openfemconex import tr_scene
+
+            tr_scene.isometric(p)
+        else:
+            tb_scene.isometric(p)
         if name in BELOW:  # the seat is under the beam: look at it from below
             p.view_vector((0.9, 1.0, -0.3), viewup=(0.0, 0.0, 1.0))
             p.reset_camera()
