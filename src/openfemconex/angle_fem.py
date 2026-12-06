@@ -773,3 +773,214 @@ def solve_combination(s: AngleSplice, combo, workdir: str | Path, *, ed: Edition
     vtu = write_vtu(workdir / f"{stem}.vtu", m, frd)
     return [FemSide("empalme", combo.name, res, m,
                     fem_checks(s, res, m, ed, combo.name, combo.method, strain_limit), vtu)]
+
+
+# ------------------------------------------------------------------------- the curve
+CURVE = "Curva fuerza-alargamiento"
+
+
+@dataclass
+class AngleCurve:
+    """Axial force-elongation curve of the splice from CalculiX: the loaded end pulled
+    along the member with no other force, the bolts with their nominal strength R_ult
+    (the behaviour of the splice, not its design strength). The elongation is the one
+    of the splice between the two measuring sections."""
+
+    points: list[tuple[float, float]]
+    """(elongation [mm], force [N]) from (0, 0), one per increment."""
+    bolt_deformations: list[float]
+    """Largest bolt deformation at each point [mm]."""
+    Py: float
+    """Yield force of the weaker member, F_y A_g [N]."""
+    EA: float
+    """Axial stiffness of the weaker member [N]."""
+    length: float
+    """Distance between the measuring sections [mm]."""
+    converged: bool
+    vtu: Path | None = None
+
+    @property
+    def delta_bolt(self) -> float | None:
+        """Elongation at which the first bolt reaches Δ_max (its rupture), None if
+        never."""
+        values = self.bolt_deformations
+        ds = [d for d, _ in self.points]
+        for (v0, d0), (v1, d1) in zip(zip(values, ds), zip(values[1:], ds[1:])):
+            if v0 < DELTA_MAX <= v1:
+                return d0 + (d1 - d0) * (DELTA_MAX - v0) / (v1 - v0)
+        return None
+
+    def force_at(self, delta: float) -> float | None:
+        for (d0, f0), (d1, f1) in zip(self.points, self.points[1:]):
+            if d0 <= delta <= d1 and d1 > d0:
+                return f0 + (f1 - f0) * (delta - d0) / (d1 - d0)
+        return None
+
+    @property
+    def N_max(self) -> float:
+        return max((abs(f) for _, f in self.points), default=0.0)
+
+    @property
+    def N_u(self) -> float:
+        """Force the splice reaches: at the rupture of the first bolt, or the largest."""
+        if self.delta_bolt is not None:
+            at = self.force_at(self.delta_bolt)
+            if at is not None:
+                return abs(at)
+        return self.N_max
+
+    @property
+    def limit(self) -> str:
+        if self.delta_bolt is not None:
+            return "rotura del primer perno"
+        if self.converged:
+            return "fin de la curva"
+        if self.N_max >= 0.95 * self.Py:
+            return "fluencia del miembro"
+        return "el modelo no avanzó más"
+
+    @property
+    def K_i(self) -> float:
+        """Initial stiffness, secant to a third of the yield force [N/mm]."""
+        target = self.Py / 3
+        for (d0, f0), (d1, f1) in zip(self.points, self.points[1:]):
+            if abs(f0) <= target <= abs(f1) and d1 > d0:
+                d = d0 + (d1 - d0) * (target - abs(f0)) / (abs(f1) - abs(f0))
+                return target / d if d > 0 else 0.0
+        d, f = self.points[-1] if self.points else (0.0, 0.0)
+        return abs(f) / d if d > 0 else 0.0
+
+    @property
+    def stiffness_ratio(self) -> float:
+        """K_i over the stiffness of the member between the measuring sections, EA/L:
+        1 means the splice is as stiff as the uncut member over that length."""
+        return self.K_i * self.length / self.EA if self.EA > 0 else 0.0
+
+
+def curve_target(m: AngleModel, Py: float, EA: float) -> float:
+    """Pull of the loaded end for the curve: one and a half times the elastic elongation
+    of the members at the yield force, plus two and a half times Δ_max for the bolts."""
+    return 1.5 * Py * 2 * m.reach / EA + 2.5 * DELTA_MAX
+
+
+def force_elongation(s: AngleSplice, workdir: str | Path, *, ccx: str | None = None,
+                     threads: int | None = None, reuse: bool = True, cancel=None,
+                     progress=None, fast: bool = False, size: float | None = None,
+                     settings=None, started=None) -> AngleCurve:
+    """Solve the force-elongation curve (see AngleCurve)."""
+    from openfemconex.model import E_STEEL
+    from openfemconex.results import read_dat_history
+    from openfemconex.runner import read_run, run_ccx
+    from openfemconex.solve import file_stem
+    from openfemconex.splice_fem import _hardening_tail
+
+    def stage(text: str) -> None:
+        if progress is not None:
+            progress(text)
+
+    if size is None and settings is not None and settings.size_fine:
+        size = settings.size_fine
+    workdir = Path(workdir)
+    workdir.mkdir(parents=True, exist_ok=True)
+    stage("Generando la malla")
+    m = build_model(s, size, fast)
+    weak = min((s.member_a, s.member_b), key=lambda a: a.Fy * a.area)
+    Py, EA = weak.Fy * weak.area * s.angles, E_STEEL * weak.area * s.angles
+    stem = file_stem(CURVE)
+    inp = workdir / f"{stem}.inp"
+    previous = inp.read_text() if inp.exists() else None
+    write_inp(inp, m, FemLoads(CURVE), elongation=curve_target(m, Py, EA),
+              hardening=_hardening_tail)
+    if started is not None:
+        started(CURVE, workdir / f"{stem}.sta")
+    frd, dat = inp.with_suffix(".frd"), inp.with_suffix(".dat")
+    if reuse and previous == inp.read_text() and frd.exists() and dat.exists():
+        stage("Los datos no cambiaron: se reutiliza la solución anterior")
+        run = read_run(inp)
+    else:
+        stage("CalculiX resolviendo")
+        run = run_ccx(inp, threads=threads, executable=ccx, cancel=cancel)
+    stage("Leyendo los resultados")
+    reactions = read_dat_history(dat, "forces/FIXREF")
+    sections = read_dat_history(dat, "displacements/SECTIONS")
+    bolts = read_dat_history(dat, "displacements/BOLTREF")
+    fixref = len(m.nodes) + BOLT_NODES * len(m.bolts) + 1
+    points, deformations = [(0.0, 0.0)], [0.0]
+    for k, (_, rf) in enumerate(reactions):
+        d = elongation(sections[k][1] if k < len(sections) else {}, m)
+        force = abs(float(rf[fixref][0])) if fixref in rf else 0.0
+        points.append((d, force))
+        defs = bolt_shears(bolts[k][1], m) if k < len(bolts) else []
+        deformations.append(max(defs, default=0.0))
+    vtu = write_vtu(workdir / f"{stem}.vtu", m, frd)
+    return AngleCurve(points, deformations, Py, EA, 2 * m.measure, run.converged, vtu)
+
+
+def curve_figure(curve: AngleCurve, path: str | Path, units=None,
+                 size: tuple[float, float] = (6.4, 4.2)) -> Path:
+    """PNG of the curve with the yield force of the member and the rupture of the first
+    bolt."""
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from openconex.report.builder import fmt
+    from openconex.units import UnitSystem
+
+    from openfemconex.i18n import tr
+
+    units = units or UnitSystem()
+    value, unit = fmt(1e3, Kind.FORCE, units, 6).split(maxsplit=1)
+    k = float(value) / 1e3
+    ds = [d for d, _ in curve.points]
+    fs = [k * f for _, f in curve.points]
+    fig, ax = plt.subplots(figsize=size, dpi=150)
+    try:
+        ax.plot(ds, fs, color="#1f5fa8", lw=2, marker="o", ms=2.5, label="CalculiX")
+        ax.axhline(k * curve.Py, color="#2e9e4f", lw=1.2, ls="--",
+                   label=tr("fluencia del miembro P_y = F_y A_g"))
+        if curve.delta_bolt is not None:
+            ax.axvline(curve.delta_bolt, color="#d03040", lw=1,
+                       label=tr("rotura del primer perno {d} mm", d=f"{curve.delta_bolt:.1f}"))
+        ax.set_xlabel(tr("Alargamiento del empalme [mm]"))
+        ax.set_ylabel(tr("Fuerza axial [{unit}]", unit=unit))
+        ax.set_xlim(left=0)
+        ax.set_ylim(bottom=0, top=max(fs + [k * curve.Py]) * 1.15)
+        ax.grid(True, color="#dddddd", lw=0.6)
+        ax.legend(fontsize=7, loc="lower right")
+        fig.tight_layout()
+        fig.savefig(path)
+    finally:
+        plt.close(fig)
+    return Path(path)
+
+
+def curve_blocks(curve: AngleCurve, units, figure: str = "") -> list:
+    """Report blocks of the curve: what limits it, N_u against P_y and the stiffness."""
+    from openconex.report.builder import fmt
+
+    F = Kind.FORCE
+    rows = [["Fuerza máxima de la curva", fmt(curve.N_max, F, units)],
+            ["Fuerza alcanzada N_u (" + curve.limit + ")", fmt(curve.N_u, F, units)],
+            ["Fluencia del miembro más débil P_y = F_y A_g", fmt(curve.Py, F, units)],
+            ["N_u / P_y", f"{curve.N_u / curve.Py:.2f}" if curve.Py > 0 else "—"],
+            ["Alargamiento con la rotura del primer perno",
+             fmt(curve.delta_bolt, Kind.LENGTH, units) if curve.delta_bolt is not None
+             else "no se alcanza"],
+            ["Rigidez inicial K_i (secante a P_y/3)", fmt(curve.K_i, F, units) + " / mm"],
+            ["K_i · L / EA (L entre las secciones de medida; 1 = miembro sin cortar)",
+             f"{curve.stiffness_ratio:.2f}"]]
+    out = [("h2", CURVE),
+           ("p", "Alargamiento del empalme bajo tracción pura, con los pernos a su "
+                 "resistencia nominal R_ult (el comportamiento del empalme, no su "
+                 "resistencia de diseño). Se mide entre dos secciones a un cuarto de ala "
+                 "más allá de las placas; incluye el alargamiento elástico de los ángulos "
+                 "en ese tramo. Da el resorte axial del empalme para el modelo de la "
+                 "estructura.", "note"),
+           ("table", ["Resultado", "Valor"], rows, {1})]
+    if not curve.converged:
+        out.append(("p", "La curva se detuvo antes del alargamiento previsto: el último "
+                         "punto es el último incremento resuelto.", "ng"))
+    if figure:
+        out.append(("figs", CURVE, [(CURVE, figure)], False))
+    return out

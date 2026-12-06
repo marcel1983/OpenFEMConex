@@ -143,6 +143,17 @@ razón supera 1) y la deformación plástica de los ángulos y de los elementos 
 sola ala empalmada (L-1) la placa trabaja a flexión fuera de su plano: si no resiste,
 el modelo no llega a toda la carga y lo marca.
 
+**Curva fuerza-alargamiento** (opcional, *Identificación*): un modelo más en el que el
+extremo del tramo B se estira a lo largo del miembro, sin otras fuerzas, hasta una vez y
+media el alargamiento elástico de fluencia más 2.5 Δ<sub>máx</sub> de los pernos. El
+alargamiento se mide entre dos secciones a un cuarto de ala más allá de las placas.
+El reporte da la fuerza alcanzada N<sub>u</sub> (con la rotura del primer perno, cuando
+su deformación llega a Δ<sub>máx</sub>, o la mayor de la curva) frente a la fluencia
+del miembro P<sub>y</sub> = F<sub>y</sub> A<sub>g</sub>, y la rigidez inicial K<sub>i</sub>
+(secante a P<sub>y</sub>/3) comparada con EA/L del miembro sin cortar. K<sub>i</sub> es
+el resorte axial del empalme para el modelo de la estructura (por ejemplo, la flecha
+de una armadura).
+
 ## Validación
 
 El caso de un proyecto real (2L6×6×3/8 A36 con 3 in entre espaldas, configuración

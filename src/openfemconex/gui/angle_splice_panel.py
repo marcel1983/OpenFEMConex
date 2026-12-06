@@ -16,12 +16,14 @@ from dataclasses import dataclass
 from typing import Any
 
 from openconex.units import Kind
+from PySide6.QtCore import Signal
 from PySide6.QtWidgets import QSpinBox, QWidget
 
 from openfemconex import angle_splice_project as asp
 from openfemconex.detailing import DETAIL_COMBO
 from openfemconex.gui.loads import CaseColumn
 from openfemconex.gui.through_bolt_panel import (
+    FemWorker,
     TBField,
     TBForm,
     TBLoadsPanel,
@@ -30,7 +32,7 @@ from openfemconex.gui.through_bolt_panel import (
     _get,
 )
 
-__all__ = ["PAGES", "ASField", "AngleSpliceEditor"]
+__all__ = ["PAGES", "ASField", "AngleFemWorker", "AngleSpliceEditor"]
 
 THICKNESS = {"thickness"}
 
@@ -47,6 +49,7 @@ class ASField(TBField):
 F = ASField
 H_UI, H_CONFIG, H_ANGLES = "Cargas y reporte", "Configuraciones", "Angulares"
 H_BOLTS, H_LEGS, H_SPLICE = "Pernos", "Pernos de cada ala", "Cubreplacas y ángulo de empalme"
+H_FEM = "Modelo CalculiX"
 """Sections of help topic 12 (Spanish headings) that F1 opens for the fields."""
 CONFIG = tuple((key, f"{short}: {title}") for key, (short, title)
                in asp.CONFIGURATIONS.items())
@@ -85,6 +88,9 @@ PAGES: dict[str, list[TBField]] = {
     "Identificación": [
         F(("name",), "Nombre de la conexión", "name", tip="Por ejemplo: EA-1, cuerda "
                                                           "inferior eje 3", help=H_UI),
+        F(("curve",), "Curva fuerza-alargamiento del empalme (un modelo CalculiX más)",
+          "bool", help=H_FEM, tip="Da el resorte axial del empalme para el modelo de la "
+                                  "estructura"),
     ],
     "Angulares": [
         F(("configuration",), "Configuración", "choice", CONFIG, help=H_CONFIG),
@@ -250,11 +256,18 @@ class AngleSpliceEditor(ThroughBoltEditor):
         super().__init__(state)
         self.detailing: list = []
         self.curve = None
-        """Force-deformation curve of the last solution (F4)."""
+        """Force-elongation curve (angle_fem.AngleCurve) of the last solution."""
 
     @staticmethod
     def load(data: dict[str, Any]) -> dict[str, Any]:
         return data
+
+    def wants_curve(self) -> bool:
+        return asp.wants_curve(self.data)
+
+    def set_curve(self, curve) -> None:
+        self.curve = curve
+        self.results_changed.emit()
 
     def connection(self):
         return asp.build(self.data, self.state.units)
@@ -297,3 +310,41 @@ class AngleSpliceEditor(ThroughBoltEditor):
     @staticmethod
     def new(name: str) -> dict[str, Any]:
         return copy.deepcopy(asp.new_connection(name))
+
+
+class AngleFemWorker(FemWorker):
+    """The CalculiX runs of an angle splice: the ticked combinations and, when asked
+    for, the force-elongation curve alongside them."""
+
+    curve_done = Signal(object)
+    curve_failed = Signal(str)
+
+    def __init__(self, conn, combos: list, out, edition, *, curve: bool = False,
+                 **kwargs) -> None:
+        from openfemconex import angle_fem
+
+        super().__init__(conn, combos, out, edition, solver=angle_fem.solve_combination,
+                         extra_runs=1 if curve else 0, **kwargs)
+        self.curve = curve
+        """Whether to solve the curve too."""
+
+    def extra_tasks(self) -> list:
+        return [self._curve] if self.curve else []
+
+    def _curve(self) -> None:
+        from openfemconex import angle_fem
+        from openfemconex.runner import CcxCancelled
+
+        try:
+            curve = angle_fem.force_elongation(
+                self.conn, self.out, ccx=self.ccx, threads=self.threads,
+                cancel=self.cancel, fast=self.fast, settings=self.settings,
+                started=lambda name, sta: self.started_combo.emit(name, str(sta)),
+                progress=lambda text: self.stage.emit(f"{angle_fem.CURVE}: {text}"))
+        except CcxCancelled:
+            self._stopped.set()
+            return
+        except Exception as exc:
+            self.curve_failed.emit(f"{type(exc).__name__}: {exc}")
+            return
+        self.curve_done.emit(curve)

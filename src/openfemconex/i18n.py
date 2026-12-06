@@ -2594,4 +2594,25 @@ EN.update({
         "7 and 9) for every combination and the bolt layout, and solves with CalculiX the "
         "combinations ticked in Loads (angles, splice plates or angles, and bolts)",
     "Modelo de elementos finitos": "Finite element model",
+    "Curva fuerza-alargamiento": "Force-elongation curve",
+    "Curva fuerza-alargamiento del empalme (un modelo CalculiX más)":
+        "Force-elongation curve of the splice (one more CalculiX model)",
+    "Da el resorte axial del empalme para el modelo de la estructura":
+        "Gives the axial spring of the splice for the model of the structure",
+    "Además, la curva fuerza-alargamiento (un modelo más).":
+        "Also the force-elongation curve (one more model).",
+    "Curva fuerza-alargamiento: {n} puntos; N_u = {nu} ({limit}), N_u / P_y = {r}; "
+    "K_i = {k} / mm.":
+        "Force-elongation curve: {n} points; N_u = {nu} ({limit}), N_u / P_y = {r}; "
+        "K_i = {k} / mm.",
+    "Curva fuerza-alargamiento: no se pudo resolver: {error}":
+        "Force-elongation curve: could not be solved: {error}",
+    "Curva N-δ": "N-δ curve",
+    "Curva fuerza-alargamiento del empalme (márquela en Identificación)":
+        "Force-elongation curve of the splice (tick it in Identificación)",
+    "fluencia del miembro": "member yielding",
+    "fluencia del miembro P_y = F_y A_g": "member yield P_y = F_y A_g",
+    "rotura del primer perno {d} mm": "first bolt rupture {d} mm",
+    "Alargamiento del empalme [mm]": "Splice elongation [mm]",
+    "Fuerza axial [{unit}]": "Axial force [{unit}]",
 })

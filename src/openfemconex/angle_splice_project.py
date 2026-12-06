@@ -53,7 +53,7 @@ from openfemconex.end_plate_project import _Reader, _text
 __all__ = ["CASE_KEYS", "CONFIGURATIONS", "KINDS", "METHODS", "TEMPLATE", "TYPE",
            "AngleResults", "ComboResult", "Combination", "build", "case_values",
            "combinations", "is_double", "kind_of", "new_connection", "report_blocks",
-           "report_docx", "report_html", "run", "summary"]
+           "report_docx", "report_html", "run", "summary", "wants_curve"]
 
 TYPE = "angle_splice"
 KIND_L = "splice_angle"
@@ -93,7 +93,7 @@ TEMPLATE: dict[str, Any] = {
     "type": TYPE, "name": "Empalme de angulares",
     "configuration": "double_plates",
     "angle_a": "L6X6X3/8", "angle_b": "", "grade": "ASTM A36", "long_leg": "v",
-    "back_gap": "3 in", "joint_gap": "1/8 in",
+    "back_gap": "3 in", "joint_gap": "1/8 in", "curve": False,
     "plate_grade": "ASTM A572 Gr. 50",
     "one_leg": "h", "h_plates": True,
     "splice_angle": "L5X5X3/8", "splice_angle_grade": "ASTM A36",
@@ -132,6 +132,12 @@ def new_connection(name: str = "", kind: str = KIND_2L) -> dict[str, Any]:
     if name:
         data["name"] = name
     return data
+
+
+def wants_curve(data: dict[str, Any]) -> bool:
+    """Whether "Resolver" adds the force-elongation curve of the splice (optional,
+    ``curve``)."""
+    return bool(data.get("curve"))
 
 
 def is_double(data: dict[str, Any]) -> bool:
@@ -512,7 +518,7 @@ def report_blocks(data: dict[str, Any], results: AngleResults, units: UnitSystem
     conn = build(data, units)
     name = data.get("name") or "Empalme de angulares"
     fem_figures = fem_figures or {}
-    solved = any(r.fem for r in results.combos)
+    solved = any(r.fem for r in results.combos) or results.curve is not None
     live = [x for x in results.all_checks() if x.applicable]
     worst = max(live, key=lambda x: x.ratio, default=None)
     short, title = CONFIGURATIONS[str(data.get("configuration"))]
@@ -571,6 +577,11 @@ def report_blocks(data: dict[str, Any], results: AngleResults, units: UnitSystem
                                 "las verificaciones analíticas.", "note"))
         blocks += [("h3", "Verificaciones analíticas"), _checks_block(r.checks, units),
                    ("h3", "Traza de cálculo"), _traces_block(r.all_checks, units)]
+    if results.curve is not None:
+        from openfemconex.angle_fem import curve_blocks
+
+        curve = fem_figures.get("curva", "")
+        blocks += curve_blocks(results.curve, units, f"{figure_base}{curve}" if curve else "")
     rows = [[r.combo.name, "Sí" if r.fem else "No",
              governing([x for side in r.fem for x in side.checks]), governing(r.checks),
              "Cumple" if r.ok else "No cumple"] for r in results.combos]
