@@ -583,8 +583,7 @@ de validación de OpenConex (HSS12×12×1/4, dos placas de 3/4 in, 18 pernos de 
 atiezadores de 3/8 in) y que las verificaciones del proyecto son las del motor con las
 mismas fuerzas: con las fuerzas simultáneas del modelo de la nave (cuerda superior en
 tracción), gobierna la plastificación de la pared de la HSS bajo los atiezadores con
-1.21, como en OpenConex. El lado del atiezador sobre la pared (150 mm) es un supuesto
-hasta tener la medida del plano. El modelo CalculiX de este tipo llega en la fase 3.
+1.21, como en OpenConex. El lado del atiezador sobre la pared es de 150 mm, la medida del plano. El modelo CalculiX de este tipo llega en la fase 3.
 
 ## Arriostres en la placa base
 
