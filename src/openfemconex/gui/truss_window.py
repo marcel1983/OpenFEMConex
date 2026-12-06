@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 The OpenFEMConex contributors
-"""The main-window part of the truss support on an HSS column.
+"""The main-window part of the truss support on an HSS or W column.
 
 A mixin of :class:`openfemconex.gui.main.MainWindow`, like the splices: its ribbon (the
 same stages as the other connection types), the pages of data in the Properties dock,
@@ -277,7 +277,7 @@ class TrussWindow:
                                tr("NO convergió ({pct} % de la carga)",
                                   pct=f"{100 * res.fraction:.0f}"))
                 + tr(" en {s} s. Perno más traccionado {t}; deformación plástica de la "
-                     "pared de la HSS {p} %.", s=f"{res.seconds:.0f}",
+                     "columna {p} %.", s=f"{res.seconds:.0f}",
                      t=fmt(max(res.bolt_tension, default=0.0), Kind.FORCE, self.state.units),
                      p=f"{100 * res.peeq['column']:.2f}")
                 + (tr(" Gobierna {check}: {ratio}.", check=check_title(worst),

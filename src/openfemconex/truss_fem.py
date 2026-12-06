@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 The OpenFEMConex contributors
-"""CalculiX model of the truss support on an HSS column.
+"""CalculiX model of the truss support on an HSS or W column.
 
 The model follows the load path of the analytic design (``openconex.connections.truss
 .support``), with nothing but the joint in it:
@@ -28,6 +28,10 @@ The model follows the load path of the analytic design (``openconex.connections.
 * the **truss members**: each one is a rigid body over its weld footprint on the front
   face of the truss plate, loaded at its work point with the forces of the combination
   (the same point and the same forces as the resultant of the analytic design).
+
+On a **W column** the truss plate bears on the near flange and the bolts go through
+it: the flanges and the web are one body (one hexahedron through each), with no column
+plate, stiffeners or column welds; the rest is the same.
 
 Axes (those of ``tr_scene``): the faying surface of the two plates is the plane
 x = 0, the column behind it (x < 0) and the truss in front (x > 0); z up from the
@@ -67,7 +71,7 @@ __all__ = ["FemLoads", "FemResult", "FemSide", "TrussFemModel", "build_model", "
 EPS = 1e-3
 COLUMN, COLUMN_PLATE, TRUSS_PLATE, STIFFENERS = 1, 2, 3, 4
 """Part numbers (cell data ``part`` of the .vtu)."""
-PART_NAMES = {COLUMN: "columna HSS", COLUMN_PLATE: "placa de columna",
+PART_NAMES = {COLUMN: "columna", COLUMN_PLATE: "placa de columna",
               TRUSS_PLATE: "placa de armadura", STIFFENERS: "atiezadores"}
 CONTACT_STIFFNESS = 1 / 20
 """Penalty slope of the contacts, times E per mm (0.05 mm of overclosure at 500 MPa,
@@ -177,6 +181,8 @@ def build_model(conn: TrussSupport, geometry: list, size: float | None = None,
     lines (so that the faces in contact and the welded edges share coordinates), the
     bolts, the member footprints, the welds and the two ends of the column.
     ``geometry``: ``truss_project.member_geometry`` (depth and width of each member)."""
+    if conn.is_w:
+        return _build_w_model(conn, geometry, size, fast)
     col, cp, tp, lay = conn.column, conn.column_plate, conn.truss_plate, conn.bolts
     st = col.stiffener
     d = lay.bolt.diameter
@@ -303,10 +309,7 @@ def build_model(conn: TrussSupport, geometry: list, size: float | None = None,
     # ------------------------------------------------------------- bolts
     grip = cp.thickness + tp.thickness
     area = math.pi * d * d / 4
-    bolt = lay.bolt
-    k_bearing = 2.4 if conn.deformation_considered else 3.0
-    r_ult = min(bolt.Fnv * area, k_bearing * d * min(cp.thickness * cp.Fu,
-                                                      tp.thickness * tp.Fu))
+    r_ult = _bolt_r_ult(conn)
 
     def hole(ids: np.ndarray, y: float, z: float) -> np.ndarray:
         c = coords[ids - 1]
@@ -318,29 +321,9 @@ def build_model(conn: TrussSupport, geometry: list, size: float | None = None,
         if not len(a) or not len(b):
             raise RuntimeError(f"agujero sin nodos en y = {y:.0f}, z = {z:.0f} mm")
         bolts.append(Bolt(y, z, a, b, E_STEEL * area / grip, r_ult))
-    in_holes = set(np.concatenate([b.truss for b in bolts]).tolist())
 
     # ------------------------------------------------------------- members
-    front = tp_ids[np.abs(coords[tp_ids - 1, 0] - tp.thickness) < EPS]
-    owner: dict[int, int] = {}
-    for i in front:
-        if int(i) in in_holes:
-            continue
-        _, y, z = coords[i - 1]
-        best = None
-        for k, (_, zc, a, w) in enumerate(feet):
-            if abs(y) <= w / 2 + EPS and abs(z - zc) <= a + EPS:
-                dist = abs(z - zc)
-                if best is None or dist < best[0]:
-                    best = (dist, k)
-        if best is not None:
-            owner[int(i)] = best[1]
-    members = []
-    for k, (m, _, _, _) in enumerate(feet):
-        ids = np.array(sorted(i for i, o in owner.items() if o == k), dtype=int)
-        if not len(ids):
-            raise RuntimeError(f"la barra {m.role} no toca la placa de armadura")
-        members.append(MemberLoad(m.name, (m.x, 0.0, m.z), ids))
+    members = _member_loads(coords, tp_ids, tp, feet, bolts)
 
     # ------------------------------------------------------------- ends
     bottom = col_ids[np.abs(coords[col_ids - 1, 2] - ze0) < EPS]
@@ -370,6 +353,138 @@ def build_model(conn: TrussSupport, geometry: list, size: float | None = None,
         surfaces, welds, bottom, top, h, _steel(col.Fy, col.Fy * 1.3),
         _steel(cp.Fy, cp.Fu), _steel(tp.Fy, tp.Fu),
         _steel(st.Fy, st.Fy * 1.3) if st is not None else _steel(cp.Fy, cp.Fu), (ze0, ze1))
+
+
+def _member_loads(coords: np.ndarray, tp_ids: np.ndarray, tp, feet: list,
+                  bolts: list) -> list[MemberLoad]:
+    """Front-face nodes of the truss plate under each member footprint (out of the bolt
+    holes; a node under two footprints goes to the nearer member axis)."""
+    in_holes = set(np.concatenate([b.truss for b in bolts]).tolist())
+    front = tp_ids[np.abs(coords[tp_ids - 1, 0] - tp.thickness) < EPS]
+    owner: dict[int, int] = {}
+    for i in front:
+        if int(i) in in_holes:
+            continue
+        _, y, z = coords[i - 1]
+        best = None
+        for k, (_, zc, a, w) in enumerate(feet):
+            if abs(y) <= w / 2 + EPS and abs(z - zc) <= a + EPS:
+                dist = abs(z - zc)
+                if best is None or dist < best[0]:
+                    best = (dist, k)
+        if best is not None:
+            owner[int(i)] = best[1]
+    members = []
+    for k, (m, _, _, _) in enumerate(feet):
+        ids = np.array(sorted(i for i, o in owner.items() if o == k), dtype=int)
+        if not len(ids):
+            raise RuntimeError(f"la barra {m.role} no toca la placa de armadura")
+        members.append(MemberLoad(m.name, (m.x, 0.0, m.z), ids))
+    return members
+
+
+def _bolt_r_ult(conn: TrussSupport) -> float:
+    """Ultimate shear of one bolt for its load-deformation law: bolt shear or bearing of
+    the thinner ply (§J3.10, 2.4 d t Fu with deformation considered)."""
+    cp, tp, d = conn.column_face, conn.truss_plate, conn.bolts.bolt.diameter
+    k_bearing = 2.4 if conn.deformation_considered else 3.0
+    return min(conn.bolts.bolt.Fnv * math.pi * d * d / 4,
+               k_bearing * d * min(cp.thickness * cp.Fu, tp.thickness * tp.Fu))
+
+
+def _build_w_model(conn: TrussSupport, geometry: list, size: float | None,
+                   fast: bool) -> TrussFemModel:
+    """W column: flanges and web of the column as one body (the near flange is the
+    plate the bolts go through, its face on x = 0), the truss plate in contact with it
+    and the bolts through both; no column plate, stiffeners or welds of the column."""
+    s, tp, lay = conn.column.shape, conn.truss_plate, conn.bolts
+    mat = s.material
+    d = lay.bolt.diameter
+    h = max(size or min(max(1.5 * d, 25.0), 50.0), 0.6 * d)
+    if fast:
+        h *= 1.6
+    r = d / 2
+    bf, D, tf, tw = s.bf, s.d, s.tf, s.tw
+    z0, z1 = -tp.bottom, tp.top
+    reach = REACH * max(bf, D)
+    ze0, ze1 = z0 - reach, z1 + reach
+    bolts_yz = [(y, z) for z in lay.row_z() for y in (lay.column_y() if lay.columns > 1
+                                                       else [0.0])]
+    ykeys = [0.0, tp.width / 2, -tp.width / 2, bf / 2, -bf / 2, tw / 2, -tw / 2]
+    ykeys += [y + f * r for y, _ in bolts_yz for f in (-1, 0, 1)]
+    for g in geometry:
+        ykeys += [g.width / 2, -g.width / 2]
+    wide = max(tp.width, bf) / 2
+    ys = _lines(ykeys, -wide, wide, h)
+    zkeys = [z0, z1]
+    zkeys += [z + f * r for _, z in bolts_yz for f in (-1, 0, 1)]
+    feet = _footprints(conn, geometry)
+    for _, zc, a, _ in feet:
+        zkeys += [zc - a, zc + a]
+    zs = _lines(zkeys, z0, z1, h)
+    below = [z0 - v for v in _graded(0.0, reach, h, largest=max(bf / 3, 3 * h))]
+    above = [z1 + v for v in _graded(0.0, reach, h, largest=max(bf / 3, 3 * h))]
+    zs_col = sorted(set(below) | set(zs) | set(above))
+    xs_tp = _lines([], 0.0, tp.thickness, tp.thickness)
+    xs_col = _lines([0.0, -tf, -D + tf, -D], -D, 0.0, h)
+
+    nodes: list = []
+    column = _Grid(nodes, 1)
+
+    def section(cx: float, cy: float, cz: float) -> bool:
+        return abs(cy) < bf / 2 and (cx > -tf or cx < -D + tf or abs(cy) < tw / 2)
+
+    column.fill(xs_col, [y for y in ys if abs(y) <= bf / 2 + EPS], zs_col, section)
+    tplate = _Grid(nodes, len(nodes) + 1)
+    tplate.fill(xs_tp, [y for y in ys if abs(y) <= tp.width / 2 + EPS],
+                [z for z in zs if z0 - EPS <= z <= z1 + EPS], lambda cx, cy, cz: True)
+    coords = np.array(nodes, dtype=float)
+    col_ids, tp_ids = _ids(column), _ids(tplate)
+    flange = col_ids[coords[col_ids - 1, 0] > -tf - EPS]
+
+    col_front = {tuple(np.round(coords[i - 1], 3)): int(i)
+                 for i in col_ids[np.abs(coords[col_ids - 1, 0]) < EPS]}
+    plate_contact = []
+    for j in tp_ids[np.abs(coords[tp_ids - 1, 0]) < EPS]:
+        i = col_front.get(tuple(np.round(coords[j - 1], 3)))
+        if i is not None:
+            plate_contact.append((i, int(j)))
+
+    grip = tf + tp.thickness
+    area = math.pi * d * d / 4
+    r_ult = _bolt_r_ult(conn)
+
+    def hole(ids: np.ndarray, y: float, z: float) -> np.ndarray:
+        c = coords[ids - 1]
+        return ids[(np.abs(c[:, 1] - y) <= r + EPS) & (np.abs(c[:, 2] - z) <= r + EPS)]
+
+    bolts = []
+    for y, z in bolts_yz:
+        a, b = hole(flange, y, z), hole(tp_ids, y, z)
+        if not len(a) or not len(b):
+            raise RuntimeError(f"agujero sin nodos en y = {y:.0f}, z = {z:.0f} mm")
+        bolts.append(Bolt(y, z, a, b, E_STEEL * area / grip, r_ult))
+    members = _member_loads(coords, tp_ids, tp, feet, bolts)
+
+    bottom = col_ids[np.abs(coords[col_ids - 1, 2] - ze0) < EPS]
+    top = col_ids[np.abs(coords[col_ids - 1, 2] - ze1) < EPS]
+    cells = np.array(column.cells, dtype=int)
+    tp_cells = np.array(tplate.cells, dtype=int).reshape(-1, 8)
+    front = np.nonzero(np.abs(coords[cells[:, 1] - 1, 0]) < EPS)[0]
+    front = front[(coords[cells[front, 0] - 1, 2] >= z0 - h - EPS) &
+                  (coords[cells[front, 4] - 1, 2] <= z1 + h + EPS)]
+    back = np.nonzero(np.abs(coords[tp_cells[:, 0] - 1, 0]) < EPS)[0]
+    surfaces = {"CPFRONT": ("COLUMN", front, 4), "TPBACK": ("TRUSSPLATE", back, 6),
+                "WALL": ("COLUMN", np.array([], dtype=int), 4),
+                "CPBACK": ("COLPLATE", np.array([], dtype=int), 6)}
+    cz = coords[cells - 1, 2].mean(axis=1)
+    margin = NEAR * max(bf, D)
+    elastic = (cz < z0 - margin) | (cz > z1 + margin)
+    empty = np.zeros((0, 8), dtype=int)
+    steel = _steel(mat.Fy, mat.Fu)
+    return TrussFemModel(coords, cells, elastic, empty, tp_cells, empty, bolts, members,
+                         plate_contact, surfaces, [], bottom, top, h, steel, steel,
+                         _steel(tp.Fy, tp.Fu), steel, (ze0, ze1))
 
 
 def _footprints(conn: TrussSupport, geometry: list) -> list:
@@ -445,7 +560,7 @@ def write_inp(path: str | Path, m: TrussFemModel, loads: FemLoads, *, increments
     path = Path(path)
     extra = len(m.nodes)
     with path.open("w") as f:
-        f.write("** OpenFEMConex: truss support on an HSS column\n*NODE, NSET=NALL\n")
+        f.write("** OpenFEMConex: truss support on a column\n*NODE, NSET=NALL\n")
         for i, (x, y, z) in enumerate(m.nodes, start=1):
             f.write(f"{i}, {x:.5f}, {y:.5f}, {z:.5f}\n")
 
@@ -529,6 +644,8 @@ def write_inp(path: str | Path, m: TrussFemModel, loads: FemLoads, *, increments
             for dof in (1, 2, 3):
                 f.write(f"*SPRING, ELSET=TIE{dof}\n{dof}, {dof}\n{tie_stiffness(m):.6e}\n")
         for name, (body, cells, face) in m.surfaces.items():
+            if not len(cells):
+                continue
             f.write(f"*SURFACE, NAME={name}, TYPE=ELEMENT\n")
             for e in elements[body][cells]:
                 f.write(f"{int(e)}, S{face}\n")
@@ -775,10 +892,11 @@ def fem_checks(conn: TrussSupport, res: FemResult, m: TrussFemModel, ed: Edition
                        _weld_check("stiffener_plate", res, m, ed, label, method))
            if c is not None]
     out += [_strain("truss.fem_column_strain", res.peeq["column"], strain_limit, label),
-            _strain("truss.fem_column_plate_strain", res.peeq["column_plate"], strain_limit,
-                    label),
             _strain("truss.fem_truss_plate_strain", res.peeq["truss_plate"], strain_limit,
                     label)]
+    if len(m.column_plate):
+        out.insert(-1, _strain("truss.fem_column_plate_strain", res.peeq["column_plate"],
+                               strain_limit, label))
     if len(m.stiffeners):
         out.append(_strain("truss.fem_stiffener_strain", res.peeq["stiffeners"], strain_limit,
                            label))

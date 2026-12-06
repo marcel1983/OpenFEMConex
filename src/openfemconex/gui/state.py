@@ -179,12 +179,13 @@ class ProjectState(QObject):
                     st_project.TYPE: (st_project, "CS")}
         from openfemconex import truss_project as tr_project
 
-        if kind in (tr_project.KIND, tr_project.TYPE):
+        if kind in (*tr_project.KINDS, tr_project.TYPE):
             names = {c.get("name") for c in existing}
             n = sum(1 for c in existing if c.get("type") == tr_project.TYPE) + 1
             while f"AA-{n}" in names:
                 n += 1
-            return tr_project.new_connection(f"AA-{n}")
+            return tr_project.new_connection(f"AA-{n}", kind if kind in tr_project.KINDS
+                                             else tr_project.KIND)
         if kind in sp_project.KINDS:
             member, configuration = sp_project.KINDS[kind]
             prefix = "EV" if member == "beam" else "EC"

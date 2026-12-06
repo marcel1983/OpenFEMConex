@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 The OpenFEMConex contributors
-"""Panels of the truss support on an HSS column: data forms, loads, checks and traces.
+"""Panels of the truss support on an HSS or W column: data forms, loads, checks and traces.
 
 Built on the widgets of the through-bolt connection, like the splices; the pages of
 data (one per member, each switched on or off), the load columns (six end forces per
@@ -49,7 +49,7 @@ class TRField(TBField):
 
 F = TRField
 H_UI, H_PATH = "Cargas y reporte", "Cómo viaja la fuerza"
-H_COLUMN, H_PLATES, H_BOLTS = "Columna HSS", "Placas", "Pernos"
+H_COLUMN, H_PLATES, H_BOLTS = "Columna", "Placas", "Pernos"
 H_STIFF, H_MEMBERS = "Atiezadores", "Barras de la armadura"
 """Sections of help topic 11 (Spanish headings) that F1 opens for the fields."""
 THREADS = (("N", "Incluida en el plano de corte (N)"), ("X", "Excluida (X)"))
@@ -86,9 +86,13 @@ PAGES: dict[str, list[TBField]] = {
           help=H_UI),
     ],
     "Columna": [
-        F(("column",), "Columna HSS rectangular", "hss", help=H_COLUMN,
-          tip="La placa va sobre la cara de ancho B"),
+        F(("column",), "Columna (HSS rectangular o W)", "hss", help=H_COLUMN,
+          tip="HSS: la placa de columna va sobre la cara de ancho B. W: la placa de "
+              "armadura va pernada al ala"),
         F(("column_grade",), "Acero de la columna", "steel", help=H_COLUMN),
+        F(("column_near_end",), "La columna W termina en el nudo", "bool", help=H_COLUMN,
+          tip="Extremo de la columna a menos de su peralte de los pernos (Ec. J10-3 y "
+              "J10-5)"),
         F(("plate_grade",), "Acero de placas y atiezadores", "steel", help=H_PLATES),
         F(("electrode",), "Electrodo", "choice", ELECTRODES, help=H_PLATES),
         F(("process",), "Proceso de la ranura acampanada", "choice", PROCESSES,
@@ -132,12 +136,14 @@ PAGES: dict[str, list[TBField]] = {
     **{trp.ROLES[r][1]: _member_page(r) for r in trp.ROLES},
 }
 NOTES = {
-    "Columna": "Solo columnas HSS rectangulares en esta versión; la columna W llega en "
-               "una fase posterior.",
+    "Columna": "HSS rectangular: placa de columna soldada a sus esquinas y atiezadores. "
+               "W (también HP, M o S): la placa de armadura se perna directamente al ala; "
+               "la placa de columna y los atiezadores no se usan.",
     "Placa de columna": "Soldada a las dos esquinas de la HSS con ranura acampanada; las "
                         "distancias se miden desde el centro del grupo de pernos.",
     "Pernos": "Filas a paso constante, centradas en el grupo; el gramil separa las "
-              "columnas, que deben quedar fuera de la HSS.",
+              "columnas, que deben quedar fuera de la HSS (en una W, dentro del ala y a "
+              "distancia del alma).",
     "Atiezadores": "Triangulares, uno sobre y otro bajo cada fila de pernos, a los dos "
                    "lados de la columna: llevan la tracción del perno a la pared lateral "
                    "de la HSS.",
@@ -148,9 +154,15 @@ NOTES = {
 
 
 def _hss_labels() -> list[str]:
-    """Rectangular HSS of the AISC catalogue."""
+    """Rectangular HSS and W (HP, M, S) shapes of the AISC catalogue."""
     db = aisc_shapes()
-    return [n for n in db.labels("HSS") if n.count("X") == 2]
+    out = [n for n in db.labels("HSS") if n.count("X") == 2]
+    for t in trp.W_TYPES:
+        try:
+            out += db.labels(t)
+        except Exception:
+            continue
+    return out
 
 
 def _section_labels() -> list[str]:
@@ -217,6 +229,16 @@ class TRForm(TBForm):
         columns = int(_get(data, BO + ("columns",)) or 1)
         if BO + ("gage",) in self.widgets:
             self.widgets[BO + ("gage",)].setEnabled(columns > 1)
+        w = trp.is_w(data)
+        for path, widget in self.widgets.items():
+            if path[:1] == CP or path == ("process",):
+                widget.setEnabled(not w)
+            elif path[:1] == ST and w:
+                widget.setEnabled(False)
+            elif path == ("column_near_end",):
+                widget.setEnabled(w)
+        if self.toggle is not None and self.block == "stiffener":
+            self.toggle.setEnabled(not w)
 
 
 def _columns() -> tuple[CaseColumn, ...]:

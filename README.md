@@ -107,15 +107,16 @@ perfiles y los materiales.
   especiales). Empalme de viga con placas de extremo pernadas (Guía de Diseño 16,
   con el motor de placa de extremo de OpenConex y medio modelo en CalculiX). La placa
   de apoyo entre columnas queda para una versión siguiente.
-- **Apoyo de armadura en columna HSS.** Armadura soldada a una placa pernada a otra
-  placa soldada a la columna, con atiezadores triangulares entre las filas de pernos.
+- **Apoyo de armadura en columna HSS o W.** Armadura soldada a una placa pernada a otra
+  placa soldada a la columna HSS, con atiezadores triangulares entre las filas de
+  pernos, o pernada directamente al ala de una columna W (fluencia local y
+  aplastamiento del alma, §J10).
   Todo editable: perfiles del catálogo para cada barra (cuerdas, diagonal y montante,
   cada una opcional), placas, pernos, atiezadores y columna; las cargas dan las seis
   fuerzas del extremo de cada barra. Motor de OpenConex (AISC 360-22 Capítulos J y K,
   Manual Partes 7, 9 y 13), disposición de pernos, modelo CalculiX (columna, placas
   en contacto, atiezadores, pernos y barras) con sus verificaciones, vista 3D, reporte
-  y ayuda. Ejemplo `examples/apoyo_armadura.ocnx`. La columna W llega en una fase
-  siguiente.
+  y ayuda. Ejemplo `examples/apoyo_armadura.ocnx` (dos apoyos en HSS y uno en W).
 - **Varias conexiones por proyecto.** **Proyecto › Agregar conexión** abre un
   selector con la vista isométrica de cada tipo; cada conexión tiene sus datos,
   cargas, verificaciones y reporte, y el ribbon cambia según el tipo.

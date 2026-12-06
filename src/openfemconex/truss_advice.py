@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 The OpenFEMConex contributors
 """Recommendations, installation requirements and scope of the truss support on an HSS
-column.
+or W column.
 
 The recommendations say what to change for every check that does not pass; they are
 qualitative, so solve again after each change. The installation requirements are what
@@ -50,6 +50,20 @@ ADVICE: list[tuple[str, str]] = [
     ("truss.truss_plate_bearing", "Aumente el espesor de la placa de armadura."),
     ("truss.column_plate_tearout", "Aumente la distancia al borde o el espesor de la placa."),
     ("truss.truss_plate_tearout", "Aumente la distancia al borde o el espesor de la placa."),
+    ("truss.column_web_compression", "El alma de la W cede bajo la compresión de la placa: "
+                                     "agregue atiezadores de continuidad o una placa de "
+                                     "refuerzo del alma, o use una W de alma más gruesa."),
+    ("truss.column_web_crippling", "El alma de la W se aplasta: agregue atiezadores de "
+                                   "continuidad o use una W de alma más gruesa."),
+    ("truss.column_web_tension", "El alma de la W cede bajo la tracción de los pernos: "
+                                 "agregue atiezadores de continuidad o reparta los pernos "
+                                 "en más filas."),
+    ("truss.column_flange_bearing", "El ala de la columna es delgada para el aplastamiento: "
+                                    "use una W de ala más gruesa o pernos mayores."),
+    ("truss.column_flange_tearout", "Aumente la distancia al borde del ala o use una W de "
+                                    "ala más gruesa."),
+    ("truss.column_flange", "Aumente el ala de la columna (otra W) o agregue placas de "
+                            "respaldo; reduzca el gramil para bajar la palanca."),
     ("truss.member_weld", "Alargue las soldaduras de la barra o aumente el filete."),
     ("truss.member_yielding", "La barra no alcanza: use un perfil mayor."),
     ("truss.member_rupture", "Suelde todos los elementos de la barra (U = 1) o use un perfil "
@@ -97,18 +111,24 @@ def recommendations(checks: list[CheckResult]) -> list[tuple[str, list[str]]]:
 
 def installation_notes(data: dict[str, Any], conn: TrussSupport) -> list[str]:
     """What the construction must ensure for the analysis to be valid."""
+    if conn.is_w:
+        first = ("Placa de armadura apoyada directamente sobre el ala de la columna W, con "
+                 "los agujeros del ala en la disposición de los datos (gramil dentro del "
+                 "ala, a distancia del alma para la llave).")
+    else:
+        first = ("Placa de columna soldada en taller a las esquinas de la HSS con ranura "
+                 "acampanada en todo su largo, del proceso de los datos (la garganta "
+                 "efectiva depende de él, Tabla J2.2).")
     notes = [
-        "Placa de columna soldada en taller a las esquinas de la HSS con ranura acampanada "
-        "en todo su largo, del proceso de los datos (la garganta efectiva depende de él, "
-        "Tabla J2.2).",
+        first,
         "Barras de la armadura soldadas a su placa con el filete y la longitud de los "
         "datos, con los ejes de las barras en los puntos de trabajo del modelo.",
-        "Las dos placas planas y en contacto en toda la zona comprimida; pernos en agujeros "
-        "estándar.",
+        "La placa y la cara de apoyo planas y en contacto en toda la zona comprimida; "
+        "pernos en agujeros estándar.",
         "Soldaduras con un procedimiento calificado (WPS) según AWS D1.1, electrodo de los "
         "datos y soldadores calificados; inspección visual de todas las soldaduras.",
     ]
-    if conn.column.stiffener is not None:
+    if getattr(conn.column, "stiffener", None) is not None:
         notes.insert(1, "Atiezadores triangulares entre las filas de pernos, soldados a la "
                         "placa de columna y a la pared lateral de la HSS a los dos lados, con "
                         "los lados y el filete de los datos; no los suelde a la cara de la "
@@ -125,9 +145,31 @@ def installation_notes(data: dict[str, Any], conn: TrussSupport) -> list[str]:
 
 def limitations(data: dict[str, Any], conn: TrussSupport) -> list[str]:
     """Scope of the calculation."""
+    if conn.is_w:
+        return [
+            "Columna W con la placa de armadura pernada a su ala, sin placa de columna ni "
+            "atiezadores. El ala se verifica como placa (aplastamiento, desgarro, palanca y "
+            "panel) y el alma con la fluencia local y el aplastamiento (§J10.2, §J10.3) "
+            "frente a la fuerza de compresión y de tracción de las filas de pernos.",
+            "La columna completa no se verifica como barra; verifíquela en el análisis "
+            "global. Sin atiezadores de continuidad ni placas de refuerzo del alma: si el "
+            "alma no cumple, agréguelos y revíselos aparte.",
+            "Modelo CalculiX: alas y alma de la W con un hexaedro en el espesor, la placa de "
+            "armadura en contacto con el ala, los pernos resortes (tracción E·A/L, cortante "
+            "de la ley de la Parte 7 en su rigidez inicial) sin pretensión, y la columna "
+            "elástica a más de un cuarto de su peralte de la placa, con el extremo inferior "
+            "empotrado y el superior guiado; el momento M_c de la columna no se aplica.",
+            "Las barras se verifican solo en la zona de la conexión (soldadura y tracción "
+            "del extremo); el pandeo y la resistencia de las barras van en el análisis "
+            "global.",
+            "Sin bloque de cortante de la placa de armadura alrededor de las soldaduras de "
+            "las barras ni requisitos sísmicos (AISC 341).",
+            "Las fuerzas de las barras se dan en sus ejes, en los puntos de trabajo del "
+            "modelo; el programa las suma en el centro de los pernos.",
+        ]
     return [
-        "Solo columna HSS rectangular con la placa sobre una cara; la columna W llega en una "
-        "fase posterior.",
+        "Columna HSS rectangular con la placa sobre una cara (la columna W es el otro tipo "
+        "de apoyo).",
         "La columna completa no se verifica como barra: su axial y su momento solo "
         "corrigen Q_f (§K1.3). Verifíquela en el análisis global.",
         "La plastificación de la pared de la HSS bajo los atiezadores es un análisis "

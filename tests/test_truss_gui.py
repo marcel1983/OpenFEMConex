@@ -106,7 +106,7 @@ def test_stiffener_toggle_and_bad_layout(window):
 
 def test_example_opens_and_reports(window, tmp_path):
     window.state.open(EXAMPLE)
-    assert [c["type"] for c in window.state.connections()] == [trp.TYPE, trp.TYPE]
+    assert [c["type"] for c in window.state.connections()] == [trp.TYPE] * 3
     window.set_mode(trp.TYPE, 1)
     window.state.path = tmp_path / "p.ocnx"
     path = window.generate_tr_report()
@@ -147,7 +147,7 @@ def test_f1_on_a_truss_field(window, monkeypatch):
     QApplication.processEvents()
     window.context_help()
     topic, section = calls[-1]
-    assert topics()[topic][0] == "Apoyo de armadura en columna HSS"
+    assert topics()[topic][0] == "Apoyo de armadura en columna HSS o W"
     assert section == "Atiezadores"
 
 
@@ -194,3 +194,26 @@ def test_solve_runs_calculix_on_the_ticked_combinations(window, qtbot, monkeypat
     assert "truss.fem_bolt_tension" in ids
     html = window.tr.report_html(help_figures=False, picture=False)
     assert "Modelo CalculiX" in html
+
+
+def test_w_column_type(window, qtbot):
+    """The W column type from the picker: its own template, the column plate and the
+    stiffeners off, the end-of-column option on, and it solves."""
+    picker = ConnectionPicker()
+    qtbot.addWidget(picker)
+    assert picker.buttons[trp.KIND_W].isEnabled()
+    index = window.state.add_connection(trp.KIND_W)
+    window.set_mode(trp.TYPE, index)
+    conn = window.state.connections()[index]
+    assert conn["column"] == "W14X132" and conn["type"] == trp.TYPE
+    assert window.tr.connection().is_w
+    plate = window.tr.forms["Placa de columna"]
+    assert not any(w.isEnabled() for w in plate.widgets.values())
+    stiff = window.tr.forms["Atiezadores"]
+    assert not stiff.toggle.isEnabled()
+    column = window.tr.forms["Columna"]
+    assert column.widgets[("column_near_end",)].isEnabled()
+    assert not column.widgets[("process",)].isEnabled()
+    window.solve_tr()
+    assert window.tr.results[0].combo.name == "Disposición de pernos"
+    assert "Cumple" in window.status_label.text()
