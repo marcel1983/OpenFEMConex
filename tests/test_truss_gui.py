@@ -26,6 +26,7 @@ def window(qtbot, monkeypatch):
     w = MainWindow()
     qtbot.addWidget(w)
     monkeypatch.setattr(w, "_confirm_discard", lambda: True)
+    monkeypatch.setattr(w, "_solve_tr_fem", lambda: None)  # no CalculiX in these tests
     return w
 
 
@@ -67,7 +68,7 @@ def test_solve_fills_checks_tree_and_status(window):
     assert window.tr.results[0].combo.name == "Disposición de pernos"
     assert window.tr.checks.rowCount() > 30
     assert "Cumple" in window.status_label.text()
-    assert "fase posterior" in window.log.toPlainText()
+    assert "combinaciones calculadas" in window.log.toPlainText()
     texts = walk(window.tree.topLevelItem(0), [])
     assert any("Apoyo de armadura en columna HSS" in t for t in texts)
     assert any(t.startswith("Disposición de pernos: ratio máx.") for t in texts)
@@ -158,3 +159,38 @@ def test_help_figures_exist():
         root = Path(__file__).parents[1] / "src" / "openfemconex" / "help"
         for f in figures:
             assert (root / f).exists(), f
+
+
+def test_solve_runs_calculix_on_the_ticked_combinations(window, qtbot, monkeypatch):
+    """Resolver hands the ticked combinations to truss_fem (here a stand-in) and lists the
+    solved ones in Análisis › Resultados; the report puts the FEM first."""
+    from openfemconex import truss_fem
+    from openfemconex.gui import truss_window as trw
+    from openfemconex.gui.truss_window import TrussWindow
+
+    add_truss(window)
+    conn, geometry = trp.fem_connection(window.tr.data, window.state.units)
+    m = truss_fem.build_model(conn, geometry, size=80.0)
+    calls = []
+
+    def solver(pair, combo, out, **kwargs):
+        calls.append(combo.name)
+        n = len(m.bolts)
+        res = truss_fem.FemResult(True, 1.0, [50e3] * n, [5e3] * n,
+                                  {"column": 0.001, "column_plate": 0.0, "truss_plate": 0.0,
+                                   "stiffeners": 0.0}, [(0.0, 0.0, 0.0)] * len(m.welds))
+        return [truss_fem.FemSide("apoyo", combo.name, res, m,
+                                  truss_fem.fem_checks(pair[0], res, m, combo=combo.name))]
+
+    monkeypatch.setattr(truss_fem, "solve_combination", solver)
+    monkeypatch.setattr(trw, "find_ccx", lambda path=None: "ccx")
+    monkeypatch.setattr(window, "_solve_tr_fem", lambda: TrussWindow._solve_tr_fem(window))
+    window.solve_tr()
+    qtbot.waitUntil(lambda: getattr(window, "tr_worker", None) is None, timeout=20000)
+    assert calls and set(calls) <= {c.name for c in window.tr.combination_list()}
+    assert window.tr_fem_box.count() == len(calls)
+    assert window.tr_solve_button.isEnabled()
+    ids = {c.id for r in window.tr.results for c in r.all_checks}
+    assert "truss.fem_bolt_tension" in ids
+    html = window.tr.report_html(help_figures=False, picture=False)
+    assert "Modelo CalculiX" in html

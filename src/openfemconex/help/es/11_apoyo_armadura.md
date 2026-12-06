@@ -13,8 +13,9 @@ los atiezadores y la columna. Las verificaciones analíticas son las del motor d
 OpenConex (módulo `openconex.connections.truss.support`), que OpenFEMConex llama con
 los datos del proyecto (módulo `openfemconex.truss_project`). Normas: AISC 360-22
 capítulos J y K; Manual AISC 16.ª ed., Partes 7 (grupos de pernos), 9 (acción de
-palanca) y 13. El modelo de elementos finitos de CalculiX de este tipo llega en una
-fase posterior. Los esquemas de este tema son dibujos propios.
+palanca) y 13. Las combinaciones marcadas en Cargas se resuelven además con un modelo
+de elementos finitos de CalculiX (módulo `openfemconex.truss_fem`, sección *Modelo
+CalculiX*). Los esquemas de este tema son dibujos propios.
 
 ## Cómo viaja la fuerza
 
@@ -101,7 +102,39 @@ U.
 Casos de carga de servicio con las fuerzas de cada barra en sus ejes, como las da el
 análisis de la armadura (columnas CS, CI, D y MO), y Pc y Mc de la columna; las
 combinaciones ASCE 7 en LRFD o ASD se generan de sus tipos y se pueden editar.
-**Análisis › Resolver** calcula todas las combinaciones. El reporte tiene la ficha,
-los datos, la disposición de pernos, las cargas, la resultante y las verificaciones
-de cada combinación con su traza, y el cierre común: resumen, recomendaciones,
-requisitos de instalación y alcance.
+**Análisis › Resolver** calcula todas las combinaciones y resuelve con CalculiX las
+marcadas. El reporte tiene la ficha, los datos, el modelo de elementos finitos, la
+disposición de pernos, las cargas y, en cada combinación, primero los resultados del
+modelo CalculiX (tabla, figuras y verificaciones con sus demandas) y después las
+verificaciones analíticas con su traza; al final, el cierre común: resumen,
+recomendaciones, requisitos de instalación y alcance.
+
+## Modelo CalculiX
+
+El modelo sigue el camino de la fuerza del diseño analítico, solo con la unión:
+
+- **Columna**: las cuatro paredes de la HSS (un hexaedro C3D8I en el espesor), una
+  anchura B por encima y por debajo de la placa de columna; a más de B/4 de la placa
+  la columna es elástica (la columna se verifica en el análisis global). Extremo
+  inferior empotrado, superior guiado: solo se mueve a lo largo de la columna, donde se
+  aplica P<sub>c</sub>. El momento M<sub>c</sub> no entra en el modelo.
+- **Placa de columna**: apoyada en la pared de la HSS (contacto nodo a superficie sin
+  fricción) y soldada a las dos esquinas (resortes rígidos).
+- **Atiezadores**: triángulos horizontales soldados a la placa y a la pared lateral
+  (resortes rígidos en los dos lados). Un atiezador de los extremos que caería fuera
+  de la placa se pone en su borde.
+- **Placa de armadura**: apoyada en la placa de columna (el mismo contacto).
+- **Pernos**: un resorte a lo largo del perno (E·A<sub>b</sub>/L, ajustado sin
+  pretensión, como los modelos de resistencia de la Parte 9: la tracción ya incluye la
+  palanca) y dos de cortante (rigidez inicial de la ley de la Parte 7) entre dos
+  arandelas rígidas.
+- **Barras**: cuerpos rígidos sobre su huella en la cara de la placa de armadura,
+  cargados en su punto de trabajo con las mismas fuerzas que la resultante analítica.
+
+Con las demandas del modelo se verifican el perno más traccionado (tracción con
+palanca y cortante, §J3.7), el cortante de los pernos, las soldaduras de los
+atiezadores a la pared y a la placa (resistencia direccional, §J2.4) y la deformación
+plástica de la pared de la HSS, de las placas y de los atiezadores (límite del 5 %).
+El modelo no supone placas rígidas: la fuerza de cada cuerda llega a las filas de
+pernos más cercanas, de modo que el perno más traccionado puede ser bastante mayor que
+el de la distribución elástica del diseño analítico.

@@ -13,8 +13,9 @@ bolts, the stiffeners and the column. The analytic checks are those of the OpenC
 engine (module `openconex.connections.truss.support`), which OpenFEMConex calls with
 the project data (module `openfemconex.truss_project`). Standards: AISC 360-22
 Chapters J and K; AISC Manual 16th ed., Parts 7 (bolt groups), 9 (prying action) and
-13. The CalculiX finite element model of this type comes in a later phase. The
-sketches of this topic are the program's own drawings.
+13. The combinations ticked in Loads are also solved with a CalculiX finite element
+model (module `openfemconex.truss_fem`, section *CalculiX model*). The sketches of
+this topic are the program's own drawings.
 
 ## How the force travels
 
@@ -98,7 +99,38 @@ depth of the section) and the shear lag factor U.
 Service load cases with the forces of each member in its axes, as the truss analysis
 gives them (columns CS, CI, D and MO), and the column Pc and Mc; the ASCE 7 LRFD or
 ASD combinations are generated from their types and can be edited. **Analysis ›
-Solve** computes every combination. The report has the data sheet, the data, the
-bolt layout, the loads, the resultant and the checks of each combination with their
-trace, and the common closing: summary, recommendations, installation requirements and
-scope.
+Solve** computes every combination and solves the ticked ones with CalculiX. The
+report has the data sheet, the data, the finite element model, the bolt layout, the
+loads and, for each combination, first the results of the CalculiX model (table,
+figures and checks with its demands) and then the analytic checks with their trace;
+at the end, the common closing: summary, recommendations, installation requirements
+and scope.
+
+## CalculiX model
+
+The model follows the load path of the analytic design, with only the joint:
+
+- **Column**: the four walls of the HSS (one C3D8I hexahedron through the wall), one
+  width B above and below the column plate; beyond B/4 from the plate the column is
+  elastic (the column is checked in the global analysis). Bottom end fixed, top end
+  guided: it only moves along the column, where P<sub>c</sub> is applied. The moment
+  M<sub>c</sub> is not applied in the model.
+- **Column plate**: bearing on the HSS wall (frictionless node-to-surface contact) and
+  welded to both corners (stiff springs).
+- **Stiffeners**: horizontal triangles welded to the plate and to the sidewall (stiff
+  springs on both legs). An end stiffener that would fall off the plate goes at its
+  edge.
+- **Truss plate**: bearing on the column plate (the same contact).
+- **Bolts**: a spring along the bolt (E·A<sub>b</sub>/L, snug tight without
+  pretension, as the strength models of Part 9: the tension already includes prying)
+  and two shear springs (first stiffness of the Part 7 law) between two rigid washers.
+- **Members**: rigid bodies over their footprint on the face of the truss plate,
+  loaded at their work point with the same forces as the analytic resultant.
+
+With the demands of the model the program checks the bolt with the largest tension
+(tension with prying and shear, §J3.7), the bolt shear, the welds of the stiffeners to
+the wall and to the plate (directional strength, §J2.4) and the plastic strain of the
+HSS wall, the plates and the stiffeners (5 % limit). The model does not assume rigid
+plates: the force of each chord reaches the nearest bolt rows, so the bolt with the
+largest tension can be well above the one of the elastic distribution of the analytic
+design.

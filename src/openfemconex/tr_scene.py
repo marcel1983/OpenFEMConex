@@ -17,7 +17,8 @@ from openconex.connections.truss.support import TrussSupport
 
 from openfemconex.tb_scene import BOLT, PLATE, STEEL, Part, _box
 
-__all__ = ["MEMBER_LENGTH", "bolt_points", "draw", "isometric", "parts"]
+__all__ = ["MEMBER_LENGTH", "bolt_points", "draw", "draw_results", "isometric", "parts",
+           "render_figures", "results_view", "stiffener_levels"]
 
 WELD = "#e8a33a"
 MEMBER_LENGTH = 1500.0
@@ -35,12 +36,18 @@ def bolt_points(conn: TrussSupport) -> list[tuple[float, float]]:
 
 def stiffener_levels(conn: TrussSupport) -> list[float]:
     """z of the stiffeners: between the bolt rows and half a pitch beyond the end rows,
-    so every bolt has a stiffener above and below."""
+    so every bolt has a stiffener above and below (an end stiffener that would fall off
+    the column plate goes at its edge)."""
     rows = conn.bolts.row_z()
     if len(rows) < 2:
-        return [rows[0] - conn.bolts.pitch / 2, rows[0] + conn.bolts.pitch / 2]
-    half = conn.bolts.pitch / 2
-    return [rows[0] - half] + [z + half for z in rows]
+        levels = [rows[0] - conn.bolts.pitch / 2, rows[0] + conn.bolts.pitch / 2]
+    else:
+        half = conn.bolts.pitch / 2
+        levels = [rows[0] - half] + [z + half for z in rows]
+    # the end stiffeners stay on the column plate (at its edge when half a pitch is more)
+    cp, st = conn.column_plate, conn.column.stiffener
+    t = st.thickness / 2 if st is not None else 0.0
+    return [min(max(z, -cp.bottom + t), cp.top - t) for z in levels]
 
 
 def _triangle_prism(points, thickness: float):
@@ -130,3 +137,117 @@ def scene_data(data: dict[str, Any], units) -> tuple[TrussSupport, list]:
 
     return tp.build(data, units), tp.member_geometry(data, units)
 
+
+
+# ------------------------------------------------------------------------- results
+RESULT_SCALE = 20.0
+"""Default magnification of the displacements in the result pictures."""
+PART_COLORS = {1: STEEL, 2: PLATE, 3: PLATE, 4: PLATE}
+"""Colours of the parts of the .vtu (``truss_fem``: column, the two plates and the
+stiffeners)."""
+
+
+def draw_results(plotter, vtu, field: str = "von Mises", scale: float = RESULT_SCALE,
+                 reset: bool = True, edges: bool = False, whole: bool = False) -> None:
+    """One field of a solved truss support (``truss_fem``) on its deformed shape
+    (displacements × ``scale``). ``field`` is a key of ``scenes.FIELDS``; ``"Modelo"``
+    draws the parts in colour (with ``edges``, the mesh). Only the joint (the column is
+    elastic past it), unless ``whole``."""
+    import numpy as np
+    import pyvista as pv
+
+    from openfemconex.scenes import FIELDS
+
+    grid = pv.read(str(vtu))
+    if not whole and "near" in grid.cell_data:
+        grid = grid.extract_cells(np.nonzero(grid.cell_data["near"])[0])
+    if field == "Modelo":
+        for part, colour in PART_COLORS.items():
+            piece = grid.threshold((part - 0.5, part + 0.5), scalars="part")
+            if piece.n_cells:
+                plotter.add_mesh(piece, color=colour, show_edges=edges,
+                                 edge_color="#404040", line_width=0.5)
+    else:
+        name, title, cmap = FIELDS[field]
+        if "U" in grid.point_data and scale:
+            grid = grid.warp_by_vector("U", factor=scale)
+        if name == "U":
+            grid.point_data["|U|"] = np.linalg.norm(grid.point_data["U"], axis=1)
+            name = "|U|"
+        plotter.add_mesh(grid, scalars=name, cmap=cmap, show_edges=False,
+                         scalar_bar_args={"title": title, "color": "black", "vertical": True,
+                                          "position_x": 0.86, "position_y": 0.15})
+    if reset:
+        results_view(plotter)
+
+
+def results_view(plotter) -> None:
+    """From behind the column plate, on the side of a stiffener: the HSS wall, the
+    stiffeners and the back of the column plate show."""
+    plotter.view_xz()
+    plotter.camera.azimuth = -125
+    plotter.camera.elevation = 25
+    plotter.reset_camera()
+
+
+def render_figures(out, sides: list, *, scale: float = RESULT_SCALE,
+                   size: tuple[int, int] = (1100, 800),
+                   errors: list[str] | None = None) -> dict[str, list[tuple[str, str]]]:
+    """Report figures of the CalculiX models (``truss_fem.FemSide`` with a .vtu): under
+    ``""`` the model and its mesh, under each .vtu file name the von Mises stress, the
+    plastic strain and the displacements. Without PyVista or OpenGL it returns what it
+    could draw."""
+    from pathlib import Path
+
+    from openfemconex.i18n import tr
+    from openfemconex.scenes import FIELDS, _save_trimmed
+
+    try:
+        import pyvista as pv
+    except ImportError as exc:
+        if errors is not None:
+            errors.append(f"PyVista: {exc}")
+        return {}
+    out = Path(out)
+    out.mkdir(parents=True, exist_ok=True)
+    figures: dict[str, list[tuple[str, str]]] = {}
+
+    def shot(name: str, field: str, vtu, edges: bool = False) -> str:
+        plotter = pv.Plotter(off_screen=True, window_size=list(size))
+        try:
+            plotter.set_background("white")
+            draw_results(plotter, vtu, field, scale, edges=edges)
+            _save_trimmed(plotter.screenshot(None, return_img=True), out / name)
+        finally:
+            plotter.close()
+        return name
+
+    solved = [s for s in sides if s.vtu is not None and Path(s.vtu).exists()]
+    try:
+        if solved:
+            first = solved[0].vtu
+            figures[""] = [
+                (tr("Modelo de elementos finitos (vista desde la columna)"),
+                 shot("fem_modelo.png", "Modelo", first)),
+                (tr("Malla de elementos finitos (vista desde la columna)"),
+                 shot("fem_malla.png", "Modelo", first, True))]
+        for side in solved:
+            vtu, r = Path(side.vtu), side.results
+            stem = "fem_" + "".join(ch if ch.isalnum() else "_" for ch in vtu.stem)
+            p = r.peeq
+            entries = [
+                ("von Mises", tr("Esfuerzo de von Mises (deformada × {s})", s=f"{scale:g}")),
+                ("Deformación plástica", tr(
+                    "Deformación plástica equivalente: máx. {c} % en la pared de la HSS, {s} "
+                    "% en los atiezadores, {p} % en las placas",
+                    c=f"{100 * p['column']:.2f}", s=f"{100 * p['stiffeners']:.2f}",
+                    p=f"{100 * max(p['column_plate'], p['truss_plate']):.2f}")),
+                ("Desplazamiento", tr("Desplazamiento total (deformada × {s})",
+                                      s=f"{scale:g}"))]
+            figures[vtu.name] = [
+                (caption, shot(f"{stem}_{FIELDS[field][0]}.png", field, vtu))
+                for field, caption in entries]
+    except Exception as exc:  # no OpenGL context: the report goes without (some) figures
+        if errors is not None:
+            errors.append(f"{type(exc).__name__}: {exc}")
+    return figures

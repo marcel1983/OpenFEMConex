@@ -7,8 +7,8 @@ same stages as the other connection types), the pages of data in the Properties 
 the 3D view, the calculation behind "Resolver", the report and its branch of the
 project tree. The window keeps one :class:`TrussEditor` in ``self.tr`` and edits it
 while ``self.mode`` is ``truss_support``. "Resolver" runs the analytic checks of every
-combination and the bolt layout; the CalculiX model of this type comes in a later
-phase.
+combination and the bolt layout, then CalculiX (:mod:`openfemconex.truss_fem`) for the
+combinations ticked in Cargas.
 """
 
 from __future__ import annotations
@@ -17,12 +17,15 @@ import re
 import shutil
 from pathlib import Path
 
+from openconex.report.builder import fmt
+from openconex.units import Kind
 from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QColor, QDesktopServices, QPageLayout, QPageSize, QTextDocument
 from PySide6.QtPrintSupport import QPrinter
 from PySide6.QtWidgets import QComboBox, QFileDialog, QMessageBox, QTreeWidgetItem
 
 from openfemconex import truss_project as trp
+from openfemconex.checks import EDITIONS
 from openfemconex.detailing import DETAIL_COMBO
 from openfemconex.gui.connection_picker import type_icon, type_title
 from openfemconex.gui.help import about, find_section
@@ -35,9 +38,14 @@ from openfemconex.gui.stages import (
     add_report_tab,
 )
 from openfemconex.i18n import tr
+from openfemconex.report import check_title
+from openfemconex.runner import CcxError, find_ccx
 
 MODE = trp.TYPE
 """``MainWindow.mode`` while a truss support is edited."""
+
+TR_FIELDS = ("von Mises", "Deformación plástica", "Desplazamiento", "Modelo")
+"""Results of the CalculiX model shown in the 3D view."""
 
 GEOMETRY_PAGES = (("Columna", "column"), ("Placa de columna", "plate"),
                   ("Placa de armadura", "plate"), ("Pernos", "anchor"),
@@ -81,19 +89,31 @@ class TrussWindow:
                                   self.tr.combinations.combos.setFocus()),
             edit_combinations=lambda: self.tr.combinations.open_editor(),
             settings=self.show_analysis_settings,
-            solve=self.solve_tr, stop=lambda: None, progress=self.show_progress,
+            solve=self.solve_tr, stop=self.stop_tr, progress=self.show_progress,
             generate=self.generate_tr_report, open_report=self.open_tr_report,
             pdf=self.export_tr_pdf, docx=self.export_tr_docx,
             ficha=lambda: self.show_tr_page("Identificación"),
-            settings_tip="Opciones de análisis (las mismas de las otras conexiones)",
+            settings_tip="Tamaño de malla, malla rápida, hilos de CalculiX y límite de "
+                         "deformación plástica (los mismos de las otras conexiones)",
             solve_tip="Calcula las verificaciones de AISC 360-22 (Capítulos J y K) y del "
                       "Manual (Partes 7, 9 y 13) para todas las combinaciones y la "
-                      "disposición de pernos",
+                      "disposición de pernos, y resuelve con CalculiX las combinaciones "
+                      "marcadas en Cargas (columna, placas, atiezadores y pernos)",
             ficha_tip="Nombre de la conexión; el proyecto, cliente e ingeniero son los del "
                       "proyecto")
         add_loads_tab(self.tr_ribbon, actions)
         buttons = add_analysis_tab(self.tr_ribbon, actions)
         self.tr_solve_button, self.tr_stop_button = buttons.solve, buttons.stop
+        g = buttons.results
+        self.tr_fem_box = QComboBox()
+        self.tr_fem_box.setMinimumWidth(170)
+        self.tr_fem_box.textActivated.connect(self.show_tr_fem)
+        g.add_widget("Combinación", self.tr_fem_box)
+        self.tr_field_box = QComboBox()
+        for name in TR_FIELDS:
+            self.tr_field_box.addItem(tr(name), name)
+        self.tr_field_box.activated.connect(lambda _: self.show_tr_fem())
+        g.add_widget("Resultado", self.tr_field_box)
         tab = self.tr_ribbon.add_tab("Verificación")
         g = tab("Verificaciones")
         g.add_button("Resumen", icon("check"), self.show_tr_checks)
@@ -152,8 +172,26 @@ class TrussWindow:
             self.tr.checks.selectRow(0)
 
     def _on_tr_results(self) -> None:
+        current = self.tr_fem_box.currentText()
+        labels = [label for label, _ in self.tr.fem_sides()]
+        self.tr_fem_box.clear()
+        self.tr_fem_box.addItems(labels)
+        if current in labels:
+            self.tr_fem_box.setCurrentText(current)
         self._update_status()
         self._fill_tree()
+
+    def show_tr_fem(self, label: str | None = None) -> None:
+        """Results of the CalculiX model of one combination in the 3D view."""
+        sides = dict(self.tr.fem_sides())
+        label = label or self.tr_fem_box.currentText()
+        side = sides.get(label)
+        if side is None or side.vtu is None or not side.vtu.exists():
+            return
+        self.tr_fem_box.setCurrentText(label)
+        self.central.setCurrentWidget(self.viewer)
+        self._view = "tr_fem"
+        self.viewer.show_truss_results(side.vtu, str(self.tr_field_box.currentData()), label)
 
     @staticmethod
     def _tr_topic() -> int:
@@ -161,7 +199,10 @@ class TrussWindow:
 
     # ------------------------------------------------------------------ calculation
     def solve_tr(self) -> None:
-        """Analytic checks of every combination and the bolt layout."""
+        """Analytic checks of every combination and the bolt layout, then CalculiX for
+        the combinations ticked in Cargas."""
+        if getattr(self, "tr_worker", None) is not None:
+            return
         if not self.tr.calculate():
             QMessageBox.warning(self, tr("Resolver"), tr("No se pudo calcular: {error}",
                                                           error=self.tr.error))
@@ -173,9 +214,95 @@ class TrussWindow:
             self.log.appendPlainText(tr("La disposición de pernos no cumple los mínimos de "
                                         "AISC 360-22 §J3.3/§J3.4: revise el bloque {block}.",
                                         block=DETAIL_COMBO))
-        self.log.appendPlainText(tr("Apoyo de armadura: verificaciones analíticas listas; su "
-                                    "modelo CalculiX llega en una fase posterior."))
         self.show_tr_checks()
+        self._solve_tr_fem()
+
+    def _solve_tr_fem(self) -> None:
+        """CalculiX for the combinations ticked in Cargas."""
+        from openfemconex import truss_fem
+        from openfemconex.gui.through_bolt_panel import FemWorker
+        from openfemconex.model import MeshSettings
+
+        try:
+            find_ccx(self.state.settings.ccx)
+        except CcxError as exc:
+            QMessageBox.warning(self, "CalculiX", tr(
+                "Verificaciones analíticas listas; el modelo CalculiX no se resolvió: "
+                "{error}", error=exc))
+            return
+        chosen = set(self.tr.combinations.selected())
+        combos = [c for c in self.tr.combination_list() if c.name in chosen and c.any_load()]
+        if not combos:
+            return
+        st = self.state.settings
+        mesh = MeshSettings(size_fine=st.size, plate_layers=st.layers, fast=st.fast)
+        worker = FemWorker(trp.fem_connection(self.tr.data, self.state.units), combos,
+                           self.tr.fem_dir(), EDITIONS["current"], ccx=st.ccx, fast=st.fast,
+                           threads=st.threads, parallel=st.parallel, settings=mesh,
+                           strain_limit=st.strain_limit,
+                           solver=truss_fem.solve_combination)
+        worker.stage.connect(self._tb_stage)
+        worker.started_combo.connect(self._tb_combo_started)
+        worker.combo_done.connect(self._tr_combo_done)
+        worker.combo_failed.connect(self._tb_combo_failed)
+        worker.cancelled.connect(self._cancelled)
+        worker.finished.connect(self._tr_solve_finished)
+        self.tr_worker = worker
+        self._cancelled_run = False
+        self.tr_solve_button.setEnabled(False)
+        self.tr_stop_button.setEnabled(True)
+        self._sync_panel()
+        self.bottom.setCurrentWidget(self.log)
+        self.log.appendPlainText(tr("{n} combinaciones con CalculiX ({mesh}, {t} hilos). "
+                                    "Salida: {out}", n=len(combos), t=worker.plan.threads,
+                                    out=self.tr.fem_dir(),
+                                    mesh=tr("malla rápida") if st.fast else tr("malla normal")))
+        self.solve_progress.start(len(combos), 0, 0, worker.plan.threads,
+                                  runs=worker.plan.runs)
+        self.progress.setValue(0)
+        self.progress.show()
+        self._progress_timer.start()
+        worker.start()
+
+    def _tr_combo_done(self, name: str, sides: list) -> None:
+        self.tr.attach_fem(name, sides)
+        res = sides[0].results if sides else None
+        checks = [c for s in sides for c in s.checks if c.applicable]
+        worst = max(checks, key=lambda r: r.ratio, default=None)
+        if res is None:
+            summary = f"{name}: " + tr("sin carga")
+        else:
+            summary = (
+                f"{name}: " + (tr("convergió") if res.converged else
+                               tr("NO convergió ({pct} % de la carga)",
+                                  pct=f"{100 * res.fraction:.0f}"))
+                + tr(" en {s} s. Perno más traccionado {t}; deformación plástica de la "
+                     "pared de la HSS {p} %.", s=f"{res.seconds:.0f}",
+                     t=fmt(max(res.bolt_tension, default=0.0), Kind.FORCE, self.state.units),
+                     p=f"{100 * res.peeq['column']:.2f}")
+                + (tr(" Gobierna {check}: {ratio}.", check=check_title(worst),
+                      ratio=f"{worst.ratio:.2f}") if worst else ""))
+        self.log.appendPlainText(summary)
+        self.solve_progress.combo_finished(summary, name)
+
+    def stop_tr(self) -> None:
+        if getattr(self, "tr_worker", None) is not None:
+            self.tr_worker.cancel.set()
+            self.log.appendPlainText(tr("Deteniendo CalculiX…"))
+
+    def _tr_solve_finished(self) -> None:
+        self.tr_worker = None
+        self.solve_progress.finished(self._cancelled_run)
+        self._progress_timer.stop()
+        self.tr_solve_button.setEnabled(True)
+        self.tr_stop_button.setEnabled(False)
+        self._sync_panel()
+        self.progress.hide()
+        self._update_status()
+        if self.tr.fem_sides():
+            self.tr_ribbon.select("Análisis")
+            self.show_tr_fem(self.tr.fem_sides()[0][0])
+            self.show_tr_checks()
 
     # ------------------------------------------------------------------ report
     def _tr_report_ready(self) -> bool:
@@ -202,6 +329,29 @@ class TrussWindow:
             return False
         return True
 
+    def _tr_fem_figures(self, folder: Path) -> dict:
+        """Figures of the CalculiX models (model, mesh, stresses, strains and
+        displacements) rendered into ``folder``."""
+        from PySide6.QtWidgets import QApplication
+
+        from openfemconex import tr_scene
+
+        sides = [s for _, s in self.tr.fem_sides()]
+        if not sides:
+            return {}
+        if self.viewer.plotter is None:
+            self.log.appendPlainText(tr("Reporte sin gráficos: el visor 3D (OpenGL) no está "
+                                        "disponible."))
+            return {}
+        self.status_label.setText(tr("Generando los gráficos del reporte…"))
+        QApplication.processEvents()
+        errors: list[str] = []
+        figures = tr_scene.render_figures(folder, sides, errors=errors)
+        for error in errors:
+            self.log.appendPlainText(tr("No se pudieron generar los gráficos del reporte: "
+                                        "{error}", error=error))
+        return figures
+
     def generate_tr_report(self) -> Path | None:
         if not self._tr_report_ready():
             return None
@@ -211,7 +361,8 @@ class TrussWindow:
         help_dir.mkdir(exist_ok=True)
         for png in Path(self.tr.help_dir()).glob("armadura_*.png"):
             shutil.copy2(png, help_dir / png.name)
-        html = self.tr.report_html(figure_base="", help_figures="esquemas", picture=picture)
+        html = self.tr.report_html(figure_base="", help_figures="esquemas", picture=picture,
+                                   fem_figures=self._tr_fem_figures(folder))
         path = folder / "reporte.html"
         path.write_text(html, encoding="utf-8")
         self.status_label.setText(tr("Reporte escrito en {path}", path=path))
@@ -233,7 +384,8 @@ class TrussWindow:
         if not path:
             return None
         picture = self._tr_picture(folder)
-        out = self.tr.report_docx(Path(path), folder, picture=picture)
+        out = self.tr.report_docx(Path(path), folder, picture=picture,
+                                  fem_figures=self._tr_fem_figures(folder))
         self.log.appendPlainText(tr("Word escrito en {path}", path=out))
         self.status_label.setText(tr("Word escrito en {path}", path=out))
         return out
@@ -249,7 +401,8 @@ class TrussWindow:
             return None
         picture = self._tr_picture(folder)
         base = QUrl.fromLocalFile(str(folder.resolve())).toString() + "/"
-        html = self.tr.report_html(figure_base=base, picture=picture)
+        html = self.tr.report_html(figure_base=base, picture=picture,
+                                   fem_figures=self._tr_fem_figures(folder))
         html = html.replace("<details>", "<details open>")
         printer = QPrinter(QPrinter.PrinterMode.HighResolution)
         printer.setOutputFormat(QPrinter.OutputFormat.PdfFormat)

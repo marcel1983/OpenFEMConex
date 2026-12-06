@@ -584,7 +584,53 @@ atiezadores de 3/8 in) y que las verificaciones del proyecto son las del motor c
 mismas fuerzas: con las fuerzas simultáneas del modelo de la nave (cuerda superior en
 tracción) gobierna la plastificación de la pared de la HSS bajo los atiezadores. Con el
 lado del atiezador sobre la pared de 150 mm (la medida del plano) la razón es 1.21, como
-en OpenConex, y no cumple; con 200 mm, el valor por omisión, baja a 0.85 y cumple. El modelo CalculiX de este tipo llega en la fase 3.
+en OpenConex, y no cumple; con 200 mm, el valor por omisión, baja a 0.85 y cumple.
+
+### Modelo CalculiX (`truss_fem.py`)
+
+Hexaedros C3D8I en mallas tensoriales con las mismas líneas para todos los cuerpos
+(las caras en contacto y los bordes soldados coinciden), tamaño ≈ 1.5 d_b (25 a 50 mm;
+la malla rápida lo multiplica por 1.6):
+
+- columna HSS: las cuatro paredes, un elemento en el espesor, B por encima y por debajo
+  de la placa de columna; elástica a más de B/4 de la placa (C3D8). Extremo inferior
+  empotrado (cuerpo rígido), superior guiado (solo desplazamiento a lo largo de la
+  columna, con P_c). M_c no se aplica;
+- placa de columna sobre la pared (contacto nodo a superficie, presión lineal con
+  E/20 por mm y σ∞ = 0.5 MPa, sin fricción) y soldada a las esquinas (resortes de
+  20 E h en las tres direcciones); placa de armadura sobre la placa de columna (el
+  mismo contacto);
+- atiezadores triangulares horizontales (escalera de hexaedros) soldados con resortes
+  a la placa y a la pared lateral; un atiezador de los extremos que caería fuera de la
+  placa va en su borde (`tr_scene.stiffener_levels`);
+- pernos: arandelas rígidas sobre los nodos de los agujeros de cada placa y, entre
+  ellas, un resorte axial E A_b/(t_1 + t_2) y dos de cortante con la rigidez inicial de
+  la ley de la Parte 7 (`shear_tab_fem.bolt_stiffness` con φR_ult); sin pretensión;
+- barras: cuerpo rígido sobre su huella en la cara de la placa de armadura (ancho del
+  perfil × peralte/cos θ, como mucho la longitud de soldadura; cada nodo a la barra
+  más cercana; fuera de los agujeros), cargado en su punto de trabajo con las fuerzas
+  de `support.resultant` (`fem_loads`).
+
+| Id | Verificación con demandas del FEM |
+|---|---|
+| `truss.fem_bolt_tension` | Perno más traccionado (la tracción del modelo ya incluye la palanca) con su cortante: φF'nt A_b (§J3.7) |
+| `truss.fem_bolt_shear` | Cortante del perno más exigido ≤ φF_nv A_b (§J3.7) |
+| `truss.fem_stiffener_wall_weld` | Soldadura del atiezador a la pared más cargada: fuerza de sus resortes repartida en el lado, dos filetes, resistencia direccional (§J2.4) |
+| `truss.fem_stiffener_plate_weld` | Igual, soldadura del atiezador a la placa de columna |
+| `truss.fem_column_strain` | Deformación plástica equivalente de la pared de la HSS (zona no elástica) ≤ 5 % |
+| `truss.fem_column_plate_strain`, `truss.fem_truss_plate_strain`, `truss.fem_stiffener_strain` | Ídem en las placas y los atiezadores |
+| `truss.fem_converged` | Fracción de la carga alcanzada (si no converge) |
+
+`tests/test_truss_fem.py` comprueba la malla (cada perno con sus dos agujeros, cada
+atiezador soldado en sus dos lados, ningún nodo en dos cuerpos rígidos), que las
+fuerzas del modelo suman la resultante analítica, el archivo de CalculiX y las
+verificaciones de un resultado inventado; con CalculiX resuelve la combinación de
+gravedad del detalle (atiezadores de 200 mm). Resultado con la malla por omisión
+(17 800 nodos, 3 min): la cuerda superior (252 kN) la toman las filas de pernos más
+cercanas, con palanca en los bordes de las placas: 328 kN en el perno más traccionado
+(razón 0.89) contra 44 kN del reparto elástico del diseño analítico (razón 0.12), que
+supone placas rígidas; la pared de la HSS queda casi elástica (0.36 % de deformación
+plástica, en la zona comprimida). Con 35 y 50 mm el perno cambia menos del 3 %.
 
 ## Arriostres en la placa base
 
