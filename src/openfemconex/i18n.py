@@ -2577,4 +2577,21 @@ EN.update({
         "vertical legs, My in the plane of the vertical legs and Mz in that of the "
         "horizontal legs. The ASCE 7 combinations (LRFD or ASD) are generated from the "
         "types. A number without a unit is taken in the project units.",
+    "FEM: perno más exigido del ala vertical": "FEM: most loaded bolt of the vertical leg",
+    "FEM: perno más exigido del ala horizontal": "FEM: most loaded bolt of the horizontal leg",
+    "FEM: deformación plástica de las placas o ángulos de empalme":
+        "FEM: plastic strain of the splice plates or angles",
+    "FEM: deformación plástica de los ángulos": "FEM: plastic strain of the angles",
+    "Deformación plástica equivalente: máx. {m} % en los ángulos, {e} % en los elementos de "
+    "empalme": "Equivalent plastic strain: max. {m} % in the angles, {e} % in the splice "
+               "elements",
+    " en {s} s. Perno más cargado {f}; deformación plástica de los ángulos {p} %.":
+        " in {s} s. Most loaded bolt {f}; plastic strain of the angles {p} %.",
+    "Calcula las verificaciones de AISC 360-22 (Capítulos D, H y J) y del Manual (Partes 7 "
+    "y 9) para todas las combinaciones y la disposición de pernos, y resuelve con CalculiX "
+    "las combinaciones marcadas en Cargas (ángulos, placas o ángulos de empalme y pernos)":
+        "Computes the checks of AISC 360-22 (Chapters D, H and J) and of the Manual (Parts "
+        "7 and 9) for every combination and the bolt layout, and solves with CalculiX the "
+        "combinations ticked in Loads (angles, splice plates or angles, and bolts)",
+    "Modelo de elementos finitos": "Finite element model",
 })

@@ -694,7 +694,41 @@ modelo de elementos finitos independiente de la memoria del proyecto (34.9 frent
 34.8 kN por perno), que las seis configuraciones se arman y calculan, la interacción
 de la placa de L-1, los rellenos del ángulo anidado con tramos de distinto espesor,
 el deslizamiento crítico y que un paso menor que el mínimo es un error de la
-disposición. El modelo CalculiX llega en la fase siguiente.
+disposición.
+
+### Modelo CalculiX (`angle_fem.py`)
+
+Hexaedros C3D8I en mallas tensoriales con las mismas líneas para todos los cuerpos
+(tamaño d_b/2, mínimo 6 mm; la malla rápida lo multiplica por 1.6), un elemento en el
+espesor:
+
+- los dos tramos (un ángulo, o los dos del 2L, a cada lado de la junta), sin redondeo
+  del talón, hasta dos alas más allá del empalme; elásticos (C3D8) a más de un cuarto
+  de ala de las placas;
+- cubreplacas en la cara exterior de las alas, placa central entre las espaldas (los
+  rellenos no se mallan) o ángulo de empalme en la esquina interior, del espesor del
+  tramo más grueso;
+- pernos: un cubo de material con la ley de la Parte 7 y la resistencia disponible de
+  un plano de corte (φ R_ult o R_ult/Ω; R_ult = min(F_nv A_b h_f, k d t F_u del ángulo y
+  de la placa), con la mitad del aplastamiento de la placa central para cada plano de
+  un perno a doble corte), entre los nodos del agujero del ángulo y los del elemento
+  (cuerpos rígidos); un resorte rígido a lo largo del perno y otros contra el giro
+  relativo de las chapas alrededor de los ejes normales al perno (sin ellos, un ala
+  con una sola línea de pernos no converge);
+- extremo del tramo A empotrado (cuerpo rígido); extremo del tramo B rígido, con N,
+  V_y y V_z en el centroide del miembro y los momentos M_y + V_z L y −M_z − V_y L, que
+  dan M_y y M_z en la junta.
+
+Las verificaciones con las demandas del modelo son `angle_splice.fem_v_bolt` y
+`angle_splice.fem_h_bolt` (el perno más deformado de cada ala, su fuerza de la ley de
+la Parte 7 contra φ R_ult; pasado Δ_max = 0.34 in la demanda crece con Δ/Δ_max),
+`angle_splice.fem_element_strain` y `angle_splice.fem_member_strain` (deformación
+plástica, 5 %) y `angle_splice.fem_converged`. `tests/test_angle_fem.py` resuelve la
+cuerda de la plantilla con la malla rápida: 33.8 kN en el perno más cargado (34.8 kN
+en el modelo independiente de la memoria y 34.9 kN en el diseño analítico), la suma de
+los cortantes de los pernos de un lado igual a N y ninguna deformación plástica. Con la
+malla normal, los esfuerzos de von Mises promedio por elemento son unos 190 MPa en los
+ángulos y 217 MPa en las placas (222 y 224 MPa en la memoria).
 
 ## Arriostres en la placa base
 

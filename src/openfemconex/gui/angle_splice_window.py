@@ -7,7 +7,8 @@ A mixin of :class:`openfemconex.gui.main.MainWindow`, like the truss support: it
 dock, the 3D view, the calculation behind "Resolver", the report and its branch of the
 project tree. The window keeps one :class:`AngleSpliceEditor` in ``self.ang`` and edits
 it while ``self.mode`` is ``angle_splice``. "Resolver" runs the analytic checks of
-every combination and the bolt layout.
+every combination and the bolt layout, then CalculiX (:mod:`openfemconex.angle_fem`) for
+the combinations ticked in Cargas.
 """
 
 from __future__ import annotations
@@ -16,12 +17,15 @@ import re
 import shutil
 from pathlib import Path
 
+from openconex.report.builder import fmt
+from openconex.units import Kind
 from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QColor, QDesktopServices, QPageLayout, QPageSize, QTextDocument
 from PySide6.QtPrintSupport import QPrinter
 from PySide6.QtWidgets import QComboBox, QFileDialog, QMessageBox, QTreeWidgetItem
 
 from openfemconex import angle_splice_project as asp
+from openfemconex.checks import EDITIONS
 from openfemconex.detailing import DETAIL_COMBO
 from openfemconex.gui.connection_picker import type_icon, type_title
 from openfemconex.gui.help import about, find_section
@@ -34,6 +38,8 @@ from openfemconex.gui.stages import (
     add_report_tab,
 )
 from openfemconex.i18n import tr
+from openfemconex.report import check_title
+from openfemconex.runner import CcxError, find_ccx
 
 MODE = asp.TYPE
 """``MainWindow.mode`` while an angle splice is edited."""
@@ -41,6 +47,8 @@ MODE = asp.TYPE
 GEOMETRY_PAGES = (("Angulares", "column"), ("Pernos", "anchor"), ("Ala vertical", "plate"),
                   ("Ala horizontal", "plate"), ("Empalme", "plate"))
 HELP_TOPIC = "12"
+ANG_FIELDS = ("von Mises", "Deformación plástica", "Desplazamiento", "Modelo")
+"""Results of the CalculiX model shown in the 3D view."""
 
 
 class AngleSpliceWindow:
@@ -79,7 +87,7 @@ class AngleSpliceWindow:
                                   self.ang.combinations.combos.setFocus()),
             edit_combinations=lambda: self.ang.combinations.open_editor(),
             settings=self.show_analysis_settings,
-            solve=self.solve_ang, stop=lambda: None, progress=self.show_progress,
+            solve=self.solve_ang, stop=self.stop_ang, progress=self.show_progress,
             generate=self.generate_ang_report, open_report=self.open_ang_report,
             pdf=self.export_ang_pdf, docx=self.export_ang_docx,
             ficha=lambda: self.show_ang_page("Identificación"),
@@ -87,12 +95,23 @@ class AngleSpliceWindow:
                          "deformación plástica (los mismos de las otras conexiones)",
             solve_tip="Calcula las verificaciones de AISC 360-22 (Capítulos D, H y J) y del "
                       "Manual (Partes 7 y 9) para todas las combinaciones y la disposición "
-                      "de pernos",
+                      "de pernos, y resuelve con CalculiX las combinaciones marcadas en "
+                      "Cargas (ángulos, placas o ángulos de empalme y pernos)",
             ficha_tip="Nombre de la conexión; el proyecto, cliente e ingeniero son los del "
                       "proyecto")
         add_loads_tab(self.ang_ribbon, actions)
         buttons = add_analysis_tab(self.ang_ribbon, actions)
         self.ang_solve_button, self.ang_stop_button = buttons.solve, buttons.stop
+        g = buttons.results
+        self.ang_fem_box = QComboBox()
+        self.ang_fem_box.setMinimumWidth(170)
+        self.ang_fem_box.textActivated.connect(self.show_ang_fem)
+        g.add_widget("Combinación", self.ang_fem_box)
+        self.ang_field_box = QComboBox()
+        for name in ANG_FIELDS:
+            self.ang_field_box.addItem(tr(name), name)
+        self.ang_field_box.activated.connect(lambda _: self.show_ang_fem())
+        g.add_widget("Resultado", self.ang_field_box)
         tab = self.ang_ribbon.add_tab("Verificación")
         g = tab("Verificaciones")
         g.add_button("Resumen", icon("check"), self.show_ang_checks)
@@ -152,8 +171,27 @@ class AngleSpliceWindow:
             self.ang.checks.selectRow(0)
 
     def _on_ang_results(self) -> None:
+        current = self.ang_fem_box.currentText()
+        labels = [label for label, _ in self.ang.fem_sides()]
+        self.ang_fem_box.clear()
+        self.ang_fem_box.addItems(labels)
+        if current in labels:
+            self.ang_fem_box.setCurrentText(current)
         self._update_status()
         self._fill_tree()
+
+    def show_ang_fem(self, label: str | None = None) -> None:
+        """Results of the CalculiX model of one combination in the 3D view."""
+        sides = dict(self.ang.fem_sides())
+        label = label or self.ang_fem_box.currentText()
+        side = sides.get(label)
+        if side is None or side.vtu is None or not side.vtu.exists():
+            return
+        self.ang_fem_box.setCurrentText(label)
+        self.central.setCurrentWidget(self.viewer)
+        self._view = "ang_fem"
+        self.viewer.show_angle_splice_results(side.vtu, str(self.ang_field_box.currentData()),
+                                              label)
 
     @staticmethod
     def _ang_topic() -> int:
@@ -161,7 +199,10 @@ class AngleSpliceWindow:
 
     # ------------------------------------------------------------------ calculation
     def solve_ang(self) -> None:
-        """Analytic checks of every combination and the bolt layout."""
+        """Analytic checks of every combination and the bolt layout, then CalculiX for
+        the combinations ticked in Cargas."""
+        if getattr(self, "ang_worker", None) is not None:
+            return
         if not self.ang.calculate():
             QMessageBox.warning(self, tr("Resolver"), tr("No se pudo calcular: {error}",
                                                           error=self.ang.error))
@@ -175,6 +216,93 @@ class AngleSpliceWindow:
                                         "AISC 360-22 §J3.3/§J3.4: revise el bloque {block}.",
                                         block=DETAIL_COMBO))
         self.show_ang_checks()
+        self._solve_ang_fem()
+
+    def _solve_ang_fem(self) -> None:
+        """CalculiX for the combinations ticked in Cargas."""
+        from openfemconex import angle_fem
+        from openfemconex.gui.through_bolt_panel import FemWorker
+        from openfemconex.model import MeshSettings
+
+        try:
+            find_ccx(self.state.settings.ccx)
+        except CcxError as exc:
+            QMessageBox.warning(self, "CalculiX", tr(
+                "Verificaciones analíticas listas; el modelo CalculiX no se resolvió: "
+                "{error}", error=exc))
+            return
+        chosen = set(self.ang.combinations.selected())
+        combos = [c for c in self.ang.combination_list() if c.name in chosen and c.any_load()]
+        if not combos:
+            return
+        st = self.state.settings
+        mesh = MeshSettings(size_fine=st.size, plate_layers=st.layers, fast=st.fast)
+        worker = FemWorker(self.ang.connection(), combos, self.ang.fem_dir(),
+                           EDITIONS["current"], ccx=st.ccx, fast=st.fast, threads=st.threads,
+                           parallel=st.parallel, settings=mesh, strain_limit=st.strain_limit,
+                           solver=angle_fem.solve_combination)
+        worker.stage.connect(self._tb_stage)
+        worker.started_combo.connect(self._tb_combo_started)
+        worker.combo_done.connect(self._ang_combo_done)
+        worker.combo_failed.connect(self._tb_combo_failed)
+        worker.cancelled.connect(self._cancelled)
+        worker.finished.connect(self._ang_solve_finished)
+        self.ang_worker = worker
+        self._cancelled_run = False
+        self.ang_solve_button.setEnabled(False)
+        self.ang_stop_button.setEnabled(True)
+        self._sync_panel()
+        self.bottom.setCurrentWidget(self.log)
+        self.log.appendPlainText(tr("{n} combinaciones con CalculiX ({mesh}, {t} hilos). "
+                                    "Salida: {out}", n=len(combos), t=worker.plan.threads,
+                                    out=self.ang.fem_dir(),
+                                    mesh=tr("malla rápida") if st.fast else tr("malla normal")))
+        self.solve_progress.start(len(combos), 0, 0, worker.plan.threads,
+                                  runs=worker.plan.runs)
+        self.progress.setValue(0)
+        self.progress.show()
+        self._progress_timer.start()
+        worker.start()
+
+    def _ang_combo_done(self, name: str, sides: list) -> None:
+        self.ang.attach_fem(name, sides)
+        res = sides[0].results if sides else None
+        checks = [c for s in sides for c in s.checks if c.applicable]
+        worst = max(checks, key=lambda r: r.ratio, default=None)
+        if res is None:
+            summary = f"{name}: " + tr("sin carga")
+        else:
+            summary = (
+                f"{name}: " + (tr("convergió") if res.converged else
+                               tr("NO convergió ({pct} % de la carga)",
+                                  pct=f"{100 * res.fraction:.0f}"))
+                + tr(" en {s} s. Perno más cargado {f}; deformación plástica de los "
+                     "ángulos {p} %.", s=f"{res.seconds:.0f}",
+                     f=fmt(max(res.bolt_forces, default=0.0), Kind.FORCE, self.state.units),
+                     p=f"{100 * res.member_peeq:.2f}")
+                + (tr(" Gobierna {check}: {ratio}.", check=check_title(worst),
+                      ratio=f"{worst.ratio:.2f}") if worst else ""))
+        self.log.appendPlainText(summary)
+        self.solve_progress.combo_finished(summary, name)
+
+    def stop_ang(self) -> None:
+        if getattr(self, "ang_worker", None) is not None:
+            self.ang_worker.cancel.set()
+            self.log.appendPlainText(tr("Deteniendo CalculiX…"))
+
+    def _ang_solve_finished(self) -> None:
+        self.ang_worker = None
+        self.solve_progress.finished(self._cancelled_run)
+        self._progress_timer.stop()
+        self.ang_solve_button.setEnabled(True)
+        self.ang_stop_button.setEnabled(False)
+        self._sync_panel()
+        self.progress.hide()
+        self._update_status()
+        if self.ang.fem_sides():
+            self.ang_ribbon.select("Análisis")
+            self.show_ang_fem(self.ang.fem_sides()[0][0])
+            self.show_ang_checks()
 
     # ------------------------------------------------------------------ report
     def _ang_report_ready(self) -> bool:
@@ -201,6 +329,28 @@ class AngleSpliceWindow:
             return False
         return True
 
+    def _ang_fem_figures(self, folder: Path) -> dict:
+        """Figures of the CalculiX models rendered into ``folder``."""
+        from PySide6.QtWidgets import QApplication
+
+        from openfemconex import angle_scene
+
+        sides = [s for _, s in self.ang.fem_sides()]
+        if not sides:
+            return {}
+        if self.viewer.plotter is None:
+            self.log.appendPlainText(tr("Reporte sin gráficos: el visor 3D (OpenGL) no está "
+                                        "disponible."))
+            return {}
+        self.status_label.setText(tr("Generando los gráficos del reporte…"))
+        QApplication.processEvents()
+        errors: list[str] = []
+        figures = angle_scene.render_figures(folder, sides, errors=errors)
+        for error in errors:
+            self.log.appendPlainText(tr("No se pudieron generar los gráficos del reporte: "
+                                        "{error}", error=error))
+        return figures
+
     def generate_ang_report(self) -> Path | None:
         if not self._ang_report_ready():
             return None
@@ -210,7 +360,8 @@ class AngleSpliceWindow:
         help_dir.mkdir(exist_ok=True)
         for png in Path(self.ang.help_dir()).glob("angulares_*.png"):
             shutil.copy2(png, help_dir / png.name)
-        html = self.ang.report_html(figure_base="", help_figures="esquemas", picture=picture)
+        html = self.ang.report_html(figure_base="", help_figures="esquemas", picture=picture,
+                                    fem_figures=self._ang_fem_figures(folder))
         path = folder / "reporte.html"
         path.write_text(html, encoding="utf-8")
         self.status_label.setText(tr("Reporte escrito en {path}", path=path))
@@ -232,7 +383,8 @@ class AngleSpliceWindow:
         if not path:
             return None
         picture = self._ang_picture(folder)
-        out = self.ang.report_docx(Path(path), folder, picture=picture)
+        out = self.ang.report_docx(Path(path), folder, picture=picture,
+                                   fem_figures=self._ang_fem_figures(folder))
         self.log.appendPlainText(tr("Word escrito en {path}", path=out))
         self.status_label.setText(tr("Word escrito en {path}", path=out))
         return out
@@ -248,7 +400,8 @@ class AngleSpliceWindow:
             return None
         picture = self._ang_picture(folder)
         base = QUrl.fromLocalFile(str(folder.resolve())).toString() + "/"
-        html = self.ang.report_html(figure_base=base, picture=picture)
+        html = self.ang.report_html(figure_base=base, picture=picture,
+                                    fem_figures=self._ang_fem_figures(folder))
         html = html.replace("<details>", "<details open>")
         printer = QPrinter(QPrinter.PrinterMode.HighResolution)
         printer.setOutputFormat(QPrinter.OutputFormat.PdfFormat)

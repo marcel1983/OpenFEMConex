@@ -65,6 +65,18 @@ ADVICE: list[tuple[str, str]] = [
                                    "angular: aléjelo de la espalda."),
     ("angle_splice.h_gage_fillet", "El gramil del ala horizontal cae sobre el chaflán del "
                                    "angular: aléjelo de la espalda."),
+    ("angle_splice.fem_v_bolt", "El perno más cargado del ala vertical en el modelo "
+                                "CalculiX no alcanza: use pernos mayores o más filas."),
+    ("angle_splice.fem_h_bolt", "El perno más cargado del ala horizontal en el modelo "
+                                "CalculiX no alcanza: use pernos mayores o más filas."),
+    ("angle_splice.fem_element_strain", "Las placas o ángulos de empalme se deforman "
+                                        "plásticamente en el modelo: aumente su espesor o su "
+                                        "ancho."),
+    ("angle_splice.fem_member_strain", "Los ángulos se deforman plásticamente en el modelo: "
+                                       "empalme las dos alas o use un perfil mayor."),
+    ("angle_splice.fem_converged", "El modelo no llegó a toda la carga: el empalme no la "
+                                   "resiste; refuércelo según las verificaciones que no "
+                                   "cumplen."),
     ("angle_splice.", "Corrija la disposición de pernos para cumplir las distancias de §J3.3 "
                       "a §J3.5."),
 ]
@@ -130,4 +142,9 @@ def limitations(data: dict[str, Any], conn: AngleSplice) -> list[str]:
         "más cercanas a la junta); la placa de un solo lado, con la interacción de §H1 por "
         "la excentricidad.",
         "Rellenos según §J5.2; sin requisitos sísmicos (AISC 341).",
+        "Modelo CalculiX: ángulos y elementos de empalme con un hexaedro en el espesor, sin "
+        "redondeo del talón ni rellenos; los pernos son cubos con la ley de la Parte 7 "
+        "entre los agujeros, sin holgura ni pretensión, y las chapas se mantienen juntas "
+        "con resortes rígidos en cada perno (sin contacto entre ellas). El desgarro y el "
+        "bloque de cortante se verifican solo en el diseño analítico.",
     ]

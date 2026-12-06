@@ -26,6 +26,7 @@ def window(qtbot, monkeypatch):
     w = MainWindow()
     qtbot.addWidget(w)
     monkeypatch.setattr(w, "_confirm_discard", lambda: True)
+    monkeypatch.setattr(w, "_solve_ang_fem", lambda: None)  # no CalculiX in these tests
     return w
 
 
@@ -167,3 +168,36 @@ def test_tree_click_opens_the_leg_page(window):
     assert window.properties.currentWidget() is window.ang.pages["Ala horizontal"]
     window._ang_tree_clicked("ang_loads", 0)
     assert window.central.currentWidget() is window.ang.combinations
+
+
+def test_solve_runs_calculix_on_the_ticked_combinations(window, qtbot, monkeypatch):
+    """Resolver hands the ticked combinations to angle_fem (here a stand-in) and lists
+    the solved ones in Análisis › Resultados; the report puts the FEM first."""
+    from openfemconex import angle_fem
+    from openfemconex.gui import angle_splice_window as asw
+    from openfemconex.gui.angle_splice_window import AngleSpliceWindow
+
+    add(window)
+    m = angle_fem.build_model(window.ang.connection(), fast=True)
+    calls = []
+
+    def solver(conn, combo, out, **kwargs):
+        calls.append(combo.name)
+        n = len(m.bolts)
+        res = angle_fem.FemResult(True, 1.0, [33e3] * n, [1.0] * n, 2.0, 0.0, 0.0)
+        return [angle_fem.FemSide("empalme", combo.name, res, m,
+                                  angle_fem.fem_checks(conn, res, m, combo=combo.name))]
+
+    monkeypatch.setattr(angle_fem, "solve_combination", solver)
+    monkeypatch.setattr(asw, "find_ccx", lambda path=None: "ccx")
+    monkeypatch.setattr(window, "_solve_ang_fem",
+                        lambda: AngleSpliceWindow._solve_ang_fem(window))
+    window.solve_ang()
+    qtbot.waitUntil(lambda: getattr(window, "ang_worker", None) is None, timeout=20000)
+    assert calls == ["LE1"]
+    assert window.ang_fem_box.count() == 1
+    assert window.ang_solve_button.isEnabled()
+    ids = {c.id for r in window.ang.results for c in r.all_checks}
+    assert "angle_splice.fem_v_bolt" in ids
+    html = window.ang.report_html(help_figures=False, picture=False)
+    assert "Modelo CalculiX" in html

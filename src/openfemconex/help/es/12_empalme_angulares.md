@@ -11,7 +11,9 @@ separación entre espaldas, los pernos, la disposición en cada ala y las cubrep
 el ángulo de empalme. Las verificaciones analíticas son las del motor de OpenConex
 (módulo `openconex.connections.splice.angle`), que OpenFEMConex llama con los datos
 del proyecto (módulo `openfemconex.angle_splice_project`). Normas: AISC 360-22
-capítulos D, H y J; Manual AISC 16.ª ed., Partes 7 (grupos de pernos) y 9. Los
+capítulos D, H y J; Manual AISC 16.ª ed., Partes 7 (grupos de pernos) y 9. Las
+combinaciones marcadas en Cargas se resuelven además con un modelo de elementos
+finitos de CalculiX (módulo `openfemconex.angle_fem`, sección *Modelo CalculiX*). Los
 esquemas de este tema son dibujos propios.
 
 ## Configuraciones
@@ -106,10 +108,40 @@ acero.
 Casos de carga de servicio con N, V<sub>y</sub>, V<sub>z</sub>, M<sub>y</sub> y
 M<sub>z</sub> del miembro en la junta; las combinaciones ASCE 7 en LRFD o ASD se
 generan de sus tipos y se pueden editar. **Análisis › Resolver** calcula todas las
-combinaciones y la disposición. El reporte tiene la ficha, los datos, la vista 3D, los
-esquemas, la disposición de pernos, las cargas y, en cada combinación, la fuerza de
-cada ala y las verificaciones con su traza; al final, el cierre común: resumen,
+combinaciones y la disposición, y resuelve con CalculiX las combinaciones marcadas. El
+reporte tiene la ficha, los datos, la vista 3D, los esquemas, el modelo de elementos
+finitos, la disposición de pernos, las cargas y, en cada combinación, la fuerza de cada
+ala, primero los resultados del modelo CalculiX (tabla, figuras y verificaciones con
+sus demandas) y después las verificaciones analíticas con su traza; al final, el cierre común: resumen,
 recomendaciones, requisitos de instalación y alcance.
+
+## Modelo CalculiX
+
+El modelo sigue el camino de la fuerza del diseño analítico, solo con el empalme:
+
+- **Ángulos**: los dos tramos (un ángulo, o los dos del 2L, a cada lado de la junta)
+  con un hexaedro C3D8I en el espesor, hasta dos alas más allá del empalme; a más de un
+  cuarto de ala de las placas son elásticos. Los tramos solo se tocan a través de las
+  placas; sin redondeo del talón.
+- **Elementos de empalme**: las cubreplacas en la cara exterior de las alas, la placa
+  central entre las espaldas del 2L o el ángulo de empalme en la esquina interior. Los
+  rellenos no se mallan: reducen la resistencia del perno como en §J5.2.
+- **Pernos**: un cubo pequeño de un material que sigue la ley carga-deformación de la
+  Parte 7 del Manual con la resistencia disponible de un perno en ese plano (cortante,
+  reducido por rellenos, y aplastamiento en el ángulo y en la placa), cortado entre el
+  agujero del ángulo y el de la placa (cuerpos rígidos). Un perno de la placa central a
+  doble corte es un cubo por ángulo. Resortes rígidos a lo largo del perno y contra el
+  giro relativo de las chapas las mantienen juntas.
+- **Apoyos y cargas**: el extremo del tramo A empotrado; el extremo del tramo B es una
+  sección rígida con las fuerzas de la combinación en el centroide del miembro y los
+  momentos que dan M<sub>y</sub> y M<sub>z</sub> en la junta.
+
+Con las demandas del modelo se verifican el perno más cargado de cada ala (su cortante
+de la ley de la Parte 7 contra la resistencia disponible; pasado Δ<sub>máx</sub> la
+razón supera 1) y la deformación plástica de los ángulos y de los elementos de empalme
+(límite del 5 %). El desgarro y el bloque de cortante siguen siendo analíticos. Con una
+sola ala empalmada (L-1) la placa trabaja a flexión fuera de su plano: si no resiste,
+el modelo no llega a toda la carga y lo marca.
 
 ## Validación
 
@@ -117,5 +149,8 @@ El caso de un proyecto real (2L6×6×3/8 A36 con 3 in entre espaldas, configurac
 2L-1, 28 pernos A325 de 5/8 in, N = 421 kN LRFD) da 34.9 kN por perno y una razón de
 0.635 en el grupo más cargado, frente a 34.8 kN y 0.631 de un cálculo independiente
 por elementos finitos; el aplastamiento (108.9 kN) y el desgarro (73.0 kN) por perno
-coinciden. La tracción de un ángulo sencillo reproduce el Ejemplo de Diseño D.2 del
+coinciden. El modelo CalculiX de ese caso da 33.8 kN en el perno más cargado (34.8 kN
+en la memoria), esfuerzos de von Mises promedio por elemento de unos 190 MPa en los
+ángulos y 217 MPa en las placas (222 y 224 MPa en la memoria) y ninguna deformación
+plástica. La tracción de un ángulo sencillo reproduce el Ejemplo de Diseño D.2 del
 Manual (U = 0.869).
