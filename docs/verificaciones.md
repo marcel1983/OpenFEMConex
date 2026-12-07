@@ -778,7 +778,10 @@ espesor), su acero (vacío: ASTM A500 Gr. C del perfil), el acero de las placas,
 `finished_ends` y el bloque de la configuración: `flange` (R-1, C-1, C-2: b, tamaño y
 espesor de las bridas, pernos en el círculo o por línea y paso; C-1 usa las líneas de
 `sides`), `groove` (W-1: CJP o PJP con su garganta y la transición), `butt` (P-1) o
-`through` (K-1: placa, segunda placa en cruz, filetes, separación y holgura). Los
+`through` (K-1: placa, segunda placa en cruz, filetes, separación y holgura) o `side`
+(S-1, solo rectangulares: caras `faces` `both`, `z` o `y`, `gap`, `bolt_type` `through`
+o `blind` con los datos del fabricante `blind_*`, y por par `_z`/`_y` espesor, ancho,
+filas, líneas, paso, gramil y distancias al extremo del tubo y de la placa). Los
 filetes de los tubos a las placas van en `weld`. Las fuerzas N, V_y, V_z, T, M_y y M_z
 de la junta se combinan con los factores de cada combinación (LRFD o ASD); todas las
 configuraciones toman las seis, con N en tracción y en compresión. Las verificaciones,
@@ -787,7 +790,14 @@ de Diseño 24 de AISC, 2.ª ed., ejemplos 7.2, 7.3 y 7.4 dentro del 1 %); la dis
 (pernos, espacio para la llave, tamaños mínimos de soldadura, alineación, tamaños de
 placa) va en el bloque "Disposición de pernos" (`HSSResults.detailing`).
 
-`tests/test_hss_splice.py` comprueba que las seis plantillas se arman, calculan y
+En S-1 N, M_y y M_z se reparten elásticamente entre las cubreplacas como sección
+propia, V_y va a las de ±z, V_z a las de ±y y T como flujo de corte (Bredt); un perno
+pasante tiene un plano de corte por cara, un perno ciego la resistencia del fabricante;
+los rellenos siguen §J5.2. En columnas sísmicas `hss_splice.seismic_side_bolts` no
+cumple: §D2.2 pide pernos pretensados, imposibles con pernos pasantes ajustados o
+ciegos.
+
+`tests/test_hss_splice.py` comprueba que las siete plantillas se arman, calculan y
 cumplen, que la brida redonda reproduce el número de pernos del ejemplo 7.3 de la guía
 (n = 5.58 con P_u = 150 kips), que cada configuración toma las seis fuerzas en
 tracción y en compresión, que una brida rectangular rechaza un tubo redondo y al revés,
@@ -796,8 +806,8 @@ que el mínimo es un error de la disposición con su recomendación.
 
 ### Modelo CalculiX (`hss_fem.py`)
 
-Para las bridas (R-1, C-1, C-2) y la placa de tope (P-1); W-1 y K-1 son solo
-analíticos (`FEM_CONFIGURATIONS`). Una sola malla de hexaedros (polar en los tubos
+Para las bridas (R-1, C-1, C-2), la placa de tope (P-1) y las cubreplacas laterales
+(S-1); W-1 y K-1 son solo analíticos (`FEM_CONFIGURATIONS`). Una sola malla de hexaedros (polar en los tubos
 redondos) con líneas en las paredes, los bordes de las placas y los agujeros, de modo
 que el extremo de cada tubo y su placa comparten coordenadas; un C3D8I en el espesor de
 la pared y de la placa; tamaño h = 0.08 del tubo mayor entre 6 y 25 mm (≥ d/2),
@@ -817,6 +827,22 @@ con ensayos a rotura), `fem_bolt_shear`, `fem_weld_a` y `fem_weld_b` (§J2.4 con
 ajuste por cara de las fuerzas de las estaciones, `weld_forces`; el pico de una estación
 va al reporte), `fem_tube_strain` y `fem_plate_strain` (5 %) y `fem_converged`.
 
+S-1 (`_side_model`): los tubos a la separación `gap`, cada cubreplaca una malla propia
+(un C3D8I en el espesor) con el relleno unido a ella; líneas de malla en los bordes de
+los agujeros. Cada perno y cara es un conector SPRING2 entre el cuerpo rígido del
+agujero de la cubreplaca y el de la pared, a lo largo del perno (eje y o z, E A_b/agarre
+con agarre = placa + relleno + pared) y dos al corte con la ley de la Parte 7 y
+R_ult = min(un plano de corte o el del fabricante, 2.4 d t F_u de la placa o la pared);
+un perno pasante son dos conectores. Contacto nudo a superficie entre cada cubreplaca
+(cara interior) y las paredes; con `finished_ends` y `gap` 0 también entre los extremos
+de los tubos. Verificaciones: `fem_bolt_shear` contra la resistencia de un plano de corte
+(o la del fabricante, `_side_bolt_shear` de OpenConex), `fem_bolt_tension` (solo pernos
+pasantes), deformaciones y convergencia. Con la plantilla (HSS8×8×1/2, 4 caras, malla
+rápida, unos 55 s por combinación): a tracción pura de 500 kN cada conector toma 21.1 kN
+de media (analítico N/24 = 20.8 kN); con M_y = 60 kN·m los pernos de ±z llevan 33 kN
+(analítico 38 kN) y los de ±y 21.5 kN (analítico 13.4 kN): el modelo reparte más en las
+cubreplacas de ±y; con la regla del mayor, gobierna el mayor por verificación.
+
 `tests/test_hss_fem.py` arma las cuatro configuraciones (volúmenes positivos, caras y
 perímetro de la soldadura), escribe el archivo con y sin pretensión, comprueba el
 ajuste de la soldadura y resuelve el ejemplo 7.4 de la guía con brida de 1 in y la
@@ -829,7 +855,7 @@ guía, 0.62 a 0.94); por eso las plantillas usan bridas de 1 in (C-1, C-2) y 1 1
 
 ### Curva momento-giro (`hss_fem.moment_rotation`)
 
-Vigas siempre; columnas con el dato `curve`; solo R-1, C-1, C-2 y P-1. El mismo modelo
+Vigas siempre; columnas con el dato `curve`; solo R-1, C-1, C-2, P-1 y S-1. El mismo modelo
 sin cargas: el nudo de giro del extremo B gira alrededor de y hasta 1.5 M_p L/EI + 0.03
 rad (incrementos de 0.05 hasta 2e-4), con cada incremento impreso. El momento es la
 reacción en el extremo fijo y el giro, el del extremo B (incluye la flexión elástica de
@@ -838,7 +864,10 @@ su tracción llega a F_nt A_b, marcada y no modelada; o el máximo), M_p = F_y Z
 más débil (`kernel.hss_section.tube_section`), K_i secante a M_p/3 y K_i·L/EI. Plantillas
 (malla normal): C-1 HSS8×4×3/8 M_u/M_p 0.55 (M_max 1.16 M_p), K_i·L/EI 0.73; C-2 0.84 y
 0.84; R-1 0.99 y 0.81; P-1 sin pernos, M_max 1.22 M_p, 1.38. `tests/test_hss_fem.py`
-resuelve la viga de la plantilla C-1 con la malla rápida.
+resuelve la viga de la plantilla C-1 con la malla rápida. En S-1 los pernos trabajan a
+corte (`HSSCurve.shear`): la rotura se marca cuando el cortante del perno más cargado
+llega a F_nv A_b (o la resistencia nominal del fabricante); la plantilla (malla rápida,
+unos 3 min) llega a M_u/M_p 0.88 con K_i·L/EI 0.51.
 
 ### AISC 341-22 (`hss_seismic.py`)
 

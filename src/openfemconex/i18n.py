@@ -2411,6 +2411,7 @@ EN.update({
     "rotura del primer perno (λ = {l})": "first bolt rupture (λ = {l})",
     "Giro del apoyo [mrad]": "Rotation of the support [mrad]",
     "rotura del primer perno a tracción": "first bolt rupture in tension",
+    "rotura del primer perno a cortante": "first bolt rupture in shear",
     "fluencia de la unión: el modelo no avanzó más": "yielding of the joint: the model went "
                                                      "no further",
     "Armadura soldada a una placa pernada directamente al ala de una columna W; barras y "

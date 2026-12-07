@@ -44,9 +44,6 @@ ADVICE: list[tuple[str, str]] = [
                        "grueso."),
     (P + "side_shear_path", "Agregue cubreplacas en el otro par de caras: el corte en esa "
                             "dirección no tiene por dónde pasar."),
-    (P + "fem_side_", "Las cubreplacas o sus pernos no alcanzan en el modelo CalculiX: "
-                      "aumente el espesor de las cubreplacas, el diámetro o el número de "
-                      "pernos."),
     (P + "tube_a_net", "Alargue los filetes (menos rezago de cortante) o use un tubo más "
                        "grueso."),
     (P + "tube_b_net", "Alargue los filetes (menos rezago de cortante) o use un tubo más "
@@ -292,6 +289,16 @@ def limitations(data: dict[str, Any], conn: HSSSplice) -> list[str]:
                    + (tr(" Atiezadores como placas de hexaedros en escalones, unidos al tubo "
                          "y a la placa con resortes rígidos.") if stiffener_layout(conn)
                       else ""))
+    elif conn.kind is HSSSpliceKind.SIDE_PLATES:
+        out.append("Modelo CalculiX: tubos y cubreplacas con un hexaedro C3D8I en el espesor "
+                   "(los rellenos unidos a su cubreplaca), plásticos junto a la junta y "
+                   "elásticos lejos; cada perno, en cada cara, como resortes entre el "
+                   "agujero de la cubreplaca y el de la pared (uno a lo largo del perno y "
+                   "dos de corte con la ley de perno), ajustado sin pretensión, y contacto "
+                   "entre las cubreplacas y las paredes. Un perno pasante son dos de estos "
+                   "conectores, uno por cara. Con extremos terminados y sin separación, los "
+                   "tubos se apoyan entre sí por contacto. En pernos ciegos el modelo no "
+                   "verifica la tracción del perno (el dato del fabricante no está).")
     else:
         out.append("Esta configuración no tiene modelo CalculiX: solo diseño analítico.")
     if conn.kind.value in ("round_flange", "flange_two_sides", "flange_four_sides",
@@ -299,6 +306,11 @@ def limitations(data: dict[str, Any], conn: HSSSplice) -> list[str]:
         out.append("Curva momento-giro (vigas siempre; columnas si se marca): momento puro "
                    "M_y sin factores con el mismo modelo; la rotura del primer perno se "
                    "marca cuando su tracción llega a F_nt A_b, no se modela.")
+    elif conn.kind is HSSSpliceKind.SIDE_PLATES:
+        out.append("Curva momento-giro (vigas siempre; columnas si se marca): momento puro "
+                   "M_y sin factores con el mismo modelo; la rotura del primer perno se "
+                   "marca cuando su cortante llega a su resistencia nominal (F_nv A_b, o la "
+                   "del fabricante en pernos ciegos), no se modela.")
     if data.get("member", "column") == "column":
         out.append("AISC 341-22 solo para columnas (§D2.5 y §E3.6g): las combinaciones de "
                    "capacidad son analíticas (sin modelo CalculiX). Sin fatiga.")

@@ -193,7 +193,7 @@ Casos de carga de servicio con N, V<sub>y</sub>, V<sub>z</sub>, T, M<sub>y</sub>
 M<sub>z</sub> en la junta; las combinaciones ASCE 7 en LRFD o ASD se generan de sus
 tipos y se pueden editar. **Análisis › Resolver** calcula todas las combinaciones y la
 disposición y luego resuelve con CalculiX las combinaciones marcadas en *Cargas* (solo
-bridas R-1, C-1, C-2 y placa de tope P-1). En **Análisis › Resultados** se elige la
+bridas R-1, C-1, C-2, placa de tope P-1 y cubreplacas S-1). En **Análisis › Resultados** se elige la
 combinación y el resultado (von Mises, deformación plástica, desplazamiento o el
 modelo). El reporte tiene la ficha, los datos, la vista 3D, los esquemas, el modelo de
 elementos finitos, la disposición, las cargas y, en cada combinación, primero el modelo
@@ -249,17 +249,36 @@ palanca del modelo baja mucho: en el ejemplo 7.3 (P<sub>u</sub> = 150 kips) con 
 cartelas basta una brida de 3/4 in para la tracción FEM del perno, contra 1 1/2 in sin
 ellas.
 
+**Cubreplacas laterales (S-1) en el modelo.** Los dos tubos quedan uno frente al otro a
+la separación de los datos y cada cubreplaca es una placa de hexaedros (uno en su
+espesor) apoyada en su cara; el relleno, donde un tubo es más chico, se une a su
+cubreplaca. Cada perno, en cada cara, une el agujero de la cubreplaca con el de la pared
+(cuerpos rígidos) con un resorte a lo largo del perno, E A<sub>b</sub>/agarre, y dos al
+corte con la ley de la Parte 7 (su resistencia: un plano de corte, o la del fabricante
+en pernos ciegos, o el aplastamiento en la placa o la pared); un perno pasante son dos
+de esos conectores, uno por cara, como en el diseño analítico. Las cubreplacas se apoyan
+en las paredes por contacto; con extremos terminados y sin separación, los extremos de
+los tubos también. Se verifican el cortante del perno más cargado contra la resistencia
+de un plano de corte (o la del fabricante), su tracción con el cortante (§J3.7; no en
+pernos ciegos, sin dato del fabricante), y la deformación plástica de tubos y
+cubreplacas. En la plantilla, a tracción pura cada conector toma N/24 como en el
+diseño analítico (21.1 kN contra 20.8 kN con 500 kN); con M<sub>y</sub> el modelo carga
+más las cubreplacas de ±y que el reparto elástico y menos las de ±z.
+
 ## Curva momento-giro
 
 Un modelo CalculiX más, con la misma malla, en el que el extremo del tubo B gira
 alrededor de y (el sentido de un M<sub>y</sub> positivo) sin otras fuerzas ni factores,
 hasta una vez y media el giro elástico de los tubos con M<sub>p</sub> más 0.03 rad. Las
 vigas siempre la tienen; en una columna se marca en *Identificación*. Solo para las
-configuraciones con modelo CalculiX (R-1, C-1, C-2 y P-1). La curva da:
+configuraciones con modelo CalculiX (R-1, C-1, C-2, P-1 y S-1). La curva da:
 
 - **M<sub>u</sub>**: el momento con la rotura del primer perno (cuando su tracción llega
   a F<sub>nt</sub> A<sub>b</sub>; la rotura se marca, no se modela) o el mayor de la
-  curva, frente a **M<sub>p</sub> = F<sub>y</sub> Z** del tubo más débil.
+  curva, frente a **M<sub>p</sub> = F<sub>y</sub> Z** del tubo más débil. En S-1 los
+  pernos trabajan a corte: la rotura se marca cuando el cortante del perno más
+  cargado llega a F<sub>nv</sub> A<sub>b</sub> (o a la resistencia nominal del
+  fabricante en pernos ciegos).
 - **K<sub>i</sub>**: la rigidez inicial, secante a M<sub>p</sub>/3, y K<sub>i</sub>·L/EI
   (L, el largo del modelo; 1 es el tubo sin cortar). El giro incluye la flexión elástica
   de los dos tramos de tubo del modelo. Sirve como resorte de giro del empalme en el
@@ -320,4 +339,5 @@ Las cubreplacas laterales (S-1) no tienen ejemplo publicado del empalme completo
 verificaciones aplican las ecuaciones de §J3, §J4, §J5.2 y §D3, comprobadas con cálculo
 manual (corte del perno de la Tabla 7-1 del Manual, aplastamiento, desgarro, rellenos) y
 con el equilibrio del reparto de N, M, V y T (`tests/splice/test_hss_side_plates.py` en
-OpenConex).
+OpenConex). El modelo CalculiX reproduce el reparto a tracción pura (N/24 por conector en
+la plantilla, dentro del 5 %).

@@ -33,7 +33,7 @@ con los tipos agrupados por familia y la vista isométrica de cada uno.
 | Momento con placa de extremo | 4E, 4ES, 8ES y multifila; columna en el nudo; sísmica precalificada | AISC 360-22, Guías de Diseño 4, 16 y 39, AISC 358-22 | Sí | M-θ con clasificación FR/PR |
 | Empalmes de perfiles W | Pernados con cubreplacas, soldados (CJP, PJP, cubreplacas), placas de extremo, placa de tope con atiezadores | AISC 360-22, Manual Partes 7, 8, 11 y 14, AISC 341-22 | Sí | M-θ |
 | Empalmes de angulares L y 2L | Seis configuraciones con cubreplacas, placa central o ángulos de empalme | AISC 360-22 Cap. D, H y J | Sí | N-δ |
-| Empalmes de tubos HSS | Brida redonda, bridas en dos o cuatro lados, CJP/PJP, placa de tope, placa pasante; atiezadores (cartelas) | AISC 360-22, Guía de Diseño 24, AISC 341-22 | Bridas y placa de tope | M-θ |
+| Empalmes de tubos HSS | Brida redonda, bridas en dos o cuatro lados, CJP/PJP, placa de tope, placa pasante, cubreplacas laterales (pernos pasantes o ciegos); atiezadores (cartelas) | AISC 360-22, Guía de Diseño 24, AISC 341-22 | Bridas, placa de tope y cubreplacas | M-θ |
 | Apoyo de armadura en columna | Columna HSS (placa pernada con atiezadores) o W (al ala) | AISC 360-22 Cap. J y K, Manual Partes 7, 9 y 13 | Sí | M-θ opcional |
 | Columna sobre viga | Placa base apernada al ala, con atiezadores, soldada, columna arriba y abajo; columna W o HSS, vertical o inclinada | AISC 360-22 §J10, Guías de Diseño 9 y 13 | Columnas W y HSS rectangulares | M-θ opcional |
 
@@ -237,13 +237,15 @@ fuerza-alargamiento opcional (fuerza alcanzada y resorte axial del empalme), vis
 
 <details><summary><b>Empalme de tubos HSS redondos, rectangulares y cuadrados</b></summary>
 
-Vigas y columnas. Seis configuraciones: brida redonda pernada, bridas rectangulares con pernos en dos
+Vigas y columnas. Siete configuraciones: brida redonda pernada, bridas rectangulares con pernos en dos
 o en cuatro lados, soldadura directa CJP o PJP, placa de tope entre tubos (con
-cambio de sección) y placa pasante ranurada, simple o en cruz. Todo editable; cada
+cambio de sección) y placa pasante ranurada, simple o en cruz, y cubreplacas laterales empernadas en dos o
+cuatro caras de tubos rectangulares, con pernos pasantes o ciegos (datos del
+fabricante). Todo editable; cada
 configuración toma N en tracción y compresión, los dos cortantes, la torsión y los
 dos momentos. Motor de OpenConex (AISC 360-22 Capítulos D a K, Manual Partes 7 y 9 y
 Guía de Diseño 24 de AISC), disposición de pernos y soldaduras, modelo CalculiX de
-las bridas y de la placa de tope (tubos, placas con contacto, pernos y soldaduras),
+las bridas, de la placa de tope y de las cubreplacas laterales (tubos, placas con contacto, pernos y soldaduras),
 curva momento-giro (vigas siempre, columnas opcional), AISC 341-22 §D2.5 y §E3.6g
 para columnas, vista 3D, reporte (FEM primero) y ayuda. Atiezadores (cartelas) opcionales en R-1, C-1,
 C-2 y P-1, en el empalme W con placas 4ES/8ES y en la placa de tope entre columnas W

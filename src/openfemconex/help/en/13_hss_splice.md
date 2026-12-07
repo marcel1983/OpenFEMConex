@@ -190,7 +190,7 @@ Service load cases with N, V<sub>y</sub>, V<sub>z</sub>, T, M<sub>y</sub> and
 M<sub>z</sub> at the joint; the ASCE 7 combinations in LRFD or ASD are generated from
 their types and can be edited. **Analysis › Solve** computes every combination and the
 layout and then solves with CalculiX the combinations ticked in *Loads* (flanges R-1,
-C-1, C-2 and butt plate P-1 only). **Analysis › Results** picks the combination and the
+C-1, C-2, butt plate P-1 and side plates S-1 only). **Analysis › Results** picks the combination and the
 result (von Mises, plastic strain, displacement or the model). The report has the data
 sheet, the data, the 3D view, the sketches, the finite element model, the layout, the
 loads and, for each combination, first the CalculiX model (results, figures and checks
@@ -242,17 +242,35 @@ averaged over h<sub>st</sub>, on two fillets (§J2.4). With stiffeners the pryin
 model drops a lot: in Example 7.3 (P<sub>u</sub> = 150 kips) with six ribs a 3/4 in
 flange is enough for the FEM bolt tension, against 1 1/2 in without them.
 
+**Side plates (S-1) in the model.** The two tubes face each other at the gap of the data
+and each side plate is a plate of hexahedra (one through its thickness) bearing on its
+face; the filler, where one tube is smaller, is joined to its plate. Each bolt, at each
+face, joins the hole of the plate to that of the wall (rigid bodies) with a spring along
+the bolt, E A<sub>b</sub>/grip, and two in shear with the Part 7 law (its strength: one
+shear plane, or the manufacturer's for blind bolts, or bearing on the plate or the
+wall); a through bolt is two such connectors, one per face, as in the analytic design.
+The plates bear on the walls by contact; with finished ends and no gap, so do the tube
+ends. Checked are the shear of the most loaded bolt against one shear plane (or the
+manufacturer's strength), its tension with the shear (§J3.7; not for blind bolts, with
+no manufacturer's value), and the plastic strain of tubes and plates. In the template,
+under pure tension each connector takes N/24 as in the analytic design (21.1 kN against
+20.8 kN for 500 kN); under M<sub>y</sub> the model loads the ±y plates more than the
+elastic share and the ±z plates less.
+
 ## Moment-rotation curve
 
 One more CalculiX model, on the same mesh, in which the end of tube B turns about y (the
 sense of a positive M<sub>y</sub>) with no other force and no factors, up to one and a
 half times the elastic rotation of the tubes at M<sub>p</sub> plus 0.03 rad. Beams always
 have it; for a column it is ticked in *Identification*. Only for the configurations with
-a CalculiX model (R-1, C-1, C-2 and P-1). The curve gives:
+a CalculiX model (R-1, C-1, C-2, P-1 and S-1). The curve gives:
 
 - **M<sub>u</sub>**: the moment at the rupture of the first bolt (when its tension reaches
   F<sub>nt</sub> A<sub>b</sub>; the rupture is marked, not modelled) or the largest of
-  the curve, against **M<sub>p</sub> = F<sub>y</sub> Z** of the weaker tube.
+  the curve, against **M<sub>p</sub> = F<sub>y</sub> Z** of the weaker tube. In S-1
+  the bolts work in shear: the rupture is marked when the shear of the most loaded
+  bolt reaches F<sub>nv</sub> A<sub>b</sub> (or the manufacturer's nominal strength
+  for blind bolts).
 - **K<sub>i</sub>**: the initial stiffness, secant to M<sub>p</sub>/3, and
   K<sub>i</sub>·L/EI (L, the length of the model; 1 is the uncut tube). The rotation
   includes the elastic bending of the two tube lengths of the model. It serves as the
@@ -312,4 +330,5 @@ it with the CalculiX model.
 Side plates (S-1) have no published example of the whole splice: the checks apply the
 equations of §J3, §J4, §J5.2 and §D3, verified by hand calculation (bolt shear from
 Manual Table 7-1, bearing, tearout, fillers) and by the equilibrium of the share of N,
-M, V and T (`tests/splice/test_hss_side_plates.py` in OpenConex).
+M, V and T (`tests/splice/test_hss_side_plates.py` in OpenConex). The CalculiX model reproduces the share under pure
+tension (N/24 per connector in the template, within 5 %).
