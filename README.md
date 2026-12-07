@@ -150,7 +150,8 @@ perfiles y los materiales.
   placa y en el ala, alma de la viga (§J10.1 a §J10.5), atiezadores y torsión de la
   viga; disposición de pernos; modelo CalculiX para columnas W y HSS rectangulares
   (viga, atiezadores, placa con contacto, pernos y soldadura) y curva momento-giro
-  opcional; vista 3D, reporte (FEM primero) y ayuda. La columna inclinada viene después.
+  opcional; columna inclinada hasta 30° por eje (filete oblicuo); vista 3D, reporte (FEM
+  primero) y ayuda.
   Ejemplo
   `examples/columna_sobre_viga.ocnx`.
 - **Varias conexiones por proyecto.** **Proyecto › Agregar conexión** abre un

@@ -125,6 +125,10 @@ class Weld:
     """Plate element of the column section (flange, web, wall) of each station."""
     position: list[float] = field(default_factory=list)
     """Coordinate of each station along its face [mm]."""
+    dihedral: float = 90.0
+    """Acute dihedral angle between the walls and the plate (inclined column)."""
+    both_sides: bool = True
+    """Fillets on both faces of each wall (a W); an HSS is welded from outside."""
 
 
 @dataclass
@@ -158,6 +162,8 @@ class CBFemModel:
     welded: bool = True
     """False for a CJP weld (no weld check)."""
     milled: bool = False
+    lean: tuple[float, float] = (0.0, 0.0)
+    """(tan tilt_x, tan tilt_y) of the upper column: its axis is (lean_x, lean_y, 1)."""
 
     @property
     def ties(self) -> list[tuple[int, int]]:
@@ -340,6 +346,16 @@ def build_model(conn: ColumnOnBeam, size: float | None = None,
             x0 < cx < x1 and y0 < cy < y1 for x0, x1, y0, y1 in rects))
         col_grids.append((side, col, sgn, gc, z0, z0 + sgn * H))
     coords = np.array(nodes, dtype=float)
+    # an inclined upper column: its vertical prism (the footprint stretched by the cut)
+    # sheared along its axis, so its section across the axis is the true one
+    lean = (math.tan(math.radians(getattr(conn, "tilt_x", 0.0))),
+            math.tan(math.radians(getattr(conn, "tilt_y", 0.0))))
+    for side, _, _, gc, z0, _ in col_grids:
+        if side == "top" and any(lean):
+            ids = _ids(gc) - 1
+            rise = coords[ids, 2] - z0
+            coords[ids, 0] += lean[0] * rise
+            coords[ids, 1] += lean[1] * rise
     beam_ids = _ids(gb)
 
     def at_z(ids: np.ndarray, z: float) -> dict:
@@ -402,9 +418,12 @@ def build_model(conn: ColumnOnBeam, size: float | None = None,
             faces.append(k)
             position.append(float(x if x1 - x0 >= y1 - y0 else y))
         w = conn.weld
+        size = getattr(conn, "weld_size", 0.0) or w.size
         welds.append(Weld(side, pairs, stations, [length[n_] for n_ in station_nodes],
                           [[index[j] for j in neigh[n_]] for n_ in station_nodes], sgn,
-                          w.size, w.FEXX, faces, position))
+                          size, w.FEXX, faces, position,
+                          getattr(conn, "weld_dihedral", 90.0) if side == "top" else 90.0,
+                          col.is_w))
 
     # ------------------------------------------------------------- contact and bolts
     contact: list[tuple[int, int]] = []
@@ -475,7 +494,7 @@ def build_model(conn: ColumnOnBeam, size: float | None = None,
         np.vstack(plate_cells_list) if plate_cells_list else np.zeros((0, 8), dtype=int),
         np.vstack(col_cells_list), np.concatenate(col_elastic), bolts, welds, contact,
         surfaces, ends_beam, ends, (x0, x1), h, beam_steel, col_steel, pst,
-        conn.weld.kind == "fillet", conn.milled)
+        conn.weld.kind == "fillet", conn.milled, lean)
 
 
 # ------------------------------------------------------------------------- loads
@@ -494,18 +513,28 @@ class FemLoads:
 KEYS = ("N", "Vx", "Vy", "Mx", "My", "T")
 
 
-def fem_loads(combo) -> FemLoads:
-    """Forces of a ``column_on_beam_project.Combination``."""
+def fem_loads(combo, conn: ColumnOnBeam | None = None) -> FemLoads:
+    """Forces of a ``column_on_beam_project.Combination`` in beam axes (those of an
+    inclined column, given in its axes, projected with ``conn``)."""
     v = combo.values
     top = tuple(v.get(k, 0.0) for k in KEYS)
+    if conn is not None and (getattr(conn, "tilt_x", 0.0) or getattr(conn, "tilt_y", 0.0)):
+        from openconex.connections.column_on_beam.support import ColumnBaseForces
+
+        from openfemconex.column_on_beam_project import beam_axes
+
+        f = beam_axes(conn, ColumnBaseForces(**dict(zip(KEYS, top))))
+        top = (f.N, f.Vx, f.Vy, f.Mx, f.My, f.T)
     bottom = (tuple(v.get(f"{k}i", 0.0) for k in KEYS) if getattr(combo, "lower_forces",
                                                                    False) else top)
     return FemLoads(combo.name, top, bottom, combo.method)
 
 
-def end_loads(forces: tuple[float, ...], sgn: float, H: float) -> dict[tuple[str, int], float]:
+def end_loads(forces: tuple[float, ...], sgn: float, H: float,
+              lean: tuple[float, float] = (0.0, 0.0)) -> dict[tuple[str, int], float]:
     """Forces (``ref``) and moments (``rot``) at the loaded end of a column, a signed
-    distance ``H`` along z from the plate, that give ``forces`` at the plate.
+    distance ``H`` along z from the plate (and ``lean`` · H across it for an inclined column),
+    that give ``forces`` at the plate.
 
     Above the beam (``sgn`` +1) N pulls the column up; below it (−1) it pulls it down,
     and the moments are mirrored (M_x and M_y change sign under z → −z)."""
@@ -513,7 +542,7 @@ def end_loads(forces: tuple[float, ...], sgn: float, H: float) -> dict[tuple[str
     F = np.array([Vx, Vy, sgn * N])
     M = np.array([sgn * Mx, sgn * My, T])
     # moment at the plate = moment at the end + (end − plate) × F
-    lever = np.cross(np.array([0.0, 0.0, H]), F)
+    lever = np.cross(np.array([lean[0] * H, lean[1] * H, H]), F)
     Mend = M - lever
     out = {("ref", 1): F[0], ("ref", 2): F[1], ("ref", 3): F[2],
            ("rot", 1): Mend[0], ("rot", 2): Mend[1], ("rot", 3): Mend[2]}
@@ -550,7 +579,9 @@ def write_inp(path: str | Path, m: CBFemModel, loads: FemLoads, *, increments: i
         beam_refs = [(node(x, 0.0, 0.0), node(x, 0.0, 0.0)) for x in m.beam_x]
         col_refs = {}
         for side, (_, (px, py, pz), H) in m.column_ends.items():
-            col_refs[side] = (node(px, py, pz + H), node(px, py, pz + H))
+            lx, ly = m.lean if side == "top" else (0.0, 0.0)
+            point = (px + lx * H, py + ly * H, pz + H)
+            col_refs[side] = (node(*point), node(*point))
         groups = (("NEARBEAM", m.beam[~m.beam_elastic]), ("FARBEAM", m.beam[m.beam_elastic]),
                   ("STIFF", m.stiffeners), ("PLATES", m.plates),
                   ("NEARCOL", m.columns[~m.column_elastic]),
@@ -659,7 +690,8 @@ def write_inp(path: str | Path, m: CBFemModel, loads: FemLoads, *, increments: i
             forces = loads.top if side == "top" else (loads.bottom or loads.top)
             ref, rot = col_refs[side]
             sgn = 1.0 if side == "top" else -1.0
-            for (which, dof), v in end_loads(forces, sgn, H).items():
+            lean = m.lean if side == "top" else (0.0, 0.0)
+            for (which, dof), v in end_loads(forces, sgn, H, lean).items():
                 if abs(v) > 1e-9:
                     f.write(f"{ref if which == 'ref' else rot}, {dof}, {v:.6e}\n")
         if m.bolts:
@@ -923,7 +955,14 @@ def _weld_check(w: Weld, res: FemResult, m: CBFemModel, ed: Edition, combo: str,
     normal, shear = res.weld.get(w.side, (0.0, 0.0))
     if not m.milled:
         normal = abs(normal)
-    r = fillet_weld_line(normal, shear, w.size, w.FEXX, 1, ed, method, combo)
+    if abs(w.dihedral - 90.0) > 0.05:
+        # skewed T-joint: two fillets per wall of a W (the mean throat) or one outside
+        # an HSS (the smaller); the line force is that of the wall
+        n = 2 if w.both_sides else 1
+        r = fillet_weld_line(n * normal, n * shear, w.size, w.FEXX, n, ed, method, combo,
+                             dihedral=w.dihedral)
+    else:
+        r = fillet_weld_line(normal, shear, w.size, w.FEXX, 1, ed, method, combo)
     id_ = f"{P}.fem_column_weld" if w.side == "top" else f"{P}.lower.fem_column_weld"
     return r.model_copy(update={"id": id_, "text_id": f"check.{P}.fem_column_weld"})
 
@@ -992,7 +1031,7 @@ def solve_combination(conn: ColumnOnBeam, combo, workdir: str | Path, *,
     inp = workdir / f"{stem}.inp"
     previous = inp.read_text() if inp.exists() else None
     stage(tr("Escribiendo el archivo de CalculiX (.inp)"))
-    write_inp(inp, m, fem_loads(combo))
+    write_inp(inp, m, fem_loads(combo, conn))
     done = workdir / f"{stem}.json"
     if started is not None:
         started(combo.name, workdir / f"{stem}.sta")
@@ -1111,7 +1150,7 @@ class CBCurve:
 def _bending(conn: ColumnOnBeam, axis: str) -> tuple[float, float]:
     """(M_p, EI) of the upper column about the beam axis ``axis`` [N·mm, N·mm²], from its
     rectangles (no fillets or corner radii)."""
-    col = conn.column
+    col = getattr(conn, "true_column", None) or conn.column
     Z = I_ = 0.0
     for x0, x1, y0, y1 in _rects(col, 0.0):
         a0, a1, b = (x0, x1, y1 - y0) if axis == "y" else (y0, y1, x1 - x0)

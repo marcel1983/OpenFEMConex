@@ -18,7 +18,7 @@ from openconex.core.materials import STEELS
 from openconex.core.shapes import aisc_shapes
 from openconex.units import Kind
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import QComboBox, QCompleter, QSpinBox, QWidget
+from PySide6.QtWidgets import QComboBox, QCompleter, QDoubleSpinBox, QSpinBox, QWidget
 
 from openfemconex import column_on_beam_project as cp
 from openfemconex.detailing import DETAIL_COMBO
@@ -52,6 +52,7 @@ F = CBField
 H_UI, H_CONFIG, H_SHAPES = "Cargas y reporte", "Configuraciones", "Perfiles"
 H_BEAM, H_PLATE, H_WELD, H_STIFF = "Viga", "Placa y pernos", "Soldadura", "Atiezadores"
 H_CURVE = "Curva momento-giro"
+H_TILT = "Columna inclinada"
 """Sections of help topic 14 (Spanish headings) that F1 opens for the fields."""
 AXES = (("y", "y (M_y, en el plano de la viga)"), ("x", "x (M_x, alrededor del eje de la viga)"),
         ("xy", "Los dos"))
@@ -96,6 +97,12 @@ PAGES: dict[str, list[TBField]] = {
           tip="A lo ancho de la viga (y); 0 con la columna centrada sobre el alma"),
         F(("milled",), "Extremo de la columna cepillado (compresión por contacto)", "bool",
           help=H_SHAPES, tip="§J1.4 y §M2.6: la soldadura solo toma tracción y corte"),
+        F(("tilt_x",), "Inclinación de la columna en x-z (°)", "tilt", help=H_TILT,
+          tip="Ángulo con la vertical visto en la elevación a lo largo de la viga; "
+              "positivo hacia +x. Máximo 30°"),
+        F(("tilt_y",), "Inclinación de la columna en y-z (°)", "tilt", help=H_TILT,
+          tip="Ángulo con la vertical visto en la elevación a lo ancho; positivo hacia "
+              "+y. Máximo 30°"),
     ],
     "Viga": [
         F(BS + ("end_distance",), "Distancia del eje de la columna al extremo de la viga",
@@ -184,6 +191,14 @@ class CBForm(TBForm):
                 "Placa y pernos": H_PLATE, "Soldadura": H_WELD, "Atiezadores": H_STIFF}
 
     def _make(self, f: TBField) -> QWidget:
+        if f.kind == "tilt":
+            angle = QDoubleSpinBox()
+            angle.setRange(-30.0, 30.0)
+            angle.setDecimals(1)
+            angle.setSingleStep(1.0)
+            angle.setSuffix(" °")
+            angle.valueChanged.connect(lambda v, f=f: self._commit(f, round(v, 2)))
+            return angle
         if f.kind == "int":
             spin = QSpinBox()
             spin.setRange(getattr(f, "minimum", 1), getattr(f, "maximum", 12))
@@ -248,6 +263,7 @@ def enabled(data: dict[str, Any]) -> dict[tuple[str, ...], bool]:
         WE + ("size",): fillet,
         ST + ("use",): config in ("welded", "through"),
         ("curve",): cp.has_fem(data),
+        ("tilt_x",): not through, ("tilt_y",): not through,
         ("curve_axes",): cp.wants_curve(data),
     }
     for f in PAGES["Placa y pernos"]:
@@ -303,7 +319,8 @@ class CBLoadsPanel(TBLoadsPanel):
             "axial (tracción positiva, compresión negativa), Vx y Vy cortantes, Mx momento "
             "alrededor del eje de la viga, My momento en el plano de la viga, T torsión de "
             "la columna; Mb momento de la viga en la columna (§J10.4). En A-4 con fuerzas "
-            "propias, Ni a Ti son las de la columna inferior. Las combinaciones ASCE 7 "
+            "propias, Ni a Ti son las de la columna inferior. Con la columna inclinada, N, "
+            "V y M van en ejes de la columna (N a lo largo de su eje). Las combinaciones ASCE 7 "
             "(LRFD o ASD) se generan de los tipos. Un número sin unidad se toma en las "
             "unidades del proyecto."))
 

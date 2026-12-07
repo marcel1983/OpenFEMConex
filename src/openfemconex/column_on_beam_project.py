@@ -36,8 +36,10 @@ OpenConex (:mod:`openconex.connections.column_on_beam.support`).
 from __future__ import annotations
 
 import copy
+import dataclasses
 import datetime as dt
-from dataclasses import dataclass, field
+import math
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from openconex.connections.column_on_beam.support import (
@@ -108,6 +110,7 @@ BASE: dict[str, Any] = {
     "eccentricity": "0 in", "milled": False, "plate_grade": "ASTM A572 Gr. 50",
     "plate": dict(_PLATE), "bolts": dict(_BOLTS), "weld": dict(_WELD),
     "stiffeners": dict(_STIFF), "lower_forces": False, "curve": False, "curve_axes": "y",
+    "tilt_x": 0.0, "tilt_y": 0.0,
     "cases": [{"name": "D", "type": "D", "N": "-200 kN", "My": "15 kN·m", "Mb": "60 kN·m"},
               {"name": "L", "type": "L", "N": "-250 kN", "My": "25 kN·m", "Vx": "15 kN",
                "Mb": "80 kN·m"},
@@ -242,8 +245,98 @@ def _optional(r: _Reader, value: Any) -> float | None:
     return r.q(value, Kind.LENGTH) if _text(value) else None
 
 
+@dataclass(frozen=True)
+class TiltedColumnOnBeam(ColumnOnBeam):
+    """A column on a beam whose (upper) column leans ``tilt_x`` and ``tilt_y`` degrees
+    from the vertical in the x-z and y-z elevations (the convention of the inclined
+    base plate column). ``column`` is its footprint on the plate (the section stretched
+    by the cut, :func:`openfemconex.model.footprint_matrix`), ``true_column`` the shape
+    itself, and the weld size the one of a square fillet with the throat of the skewed
+    T-joint (``weld_dihedral``, the acute dihedral angle ψ)."""
+
+    tilt_x: float = 0.0
+    tilt_y: float = 0.0
+    true_column: ColumnSection | None = None
+    weld_size: float = 0.0
+    """Leg w of the fillet as given (``weld.size`` holds the equivalent one)."""
+    weld_dihedral: float = 90.0
+
+
+def tilt(data: dict[str, Any]) -> tuple[float, float]:
+    """(tilt_x, tilt_y) of the upper column [degrees]."""
+    def angle(key: str) -> float:
+        value = data.get(key)
+        if value is None:
+            return 0.0
+        try:
+            return float(str(value).replace("°", "").strip() or 0.0)
+        except ValueError as exc:
+            raise ValueError(f"inclinación de la columna no válida: {value}") from exc
+
+    return angle("tilt_x"), angle("tilt_y")
+
+
+def is_tilted(data: dict[str, Any]) -> bool:
+    return any(abs(a) > 1e-9 for a in tilt(data))
+
+
+def _skewed_throat(size: float, dihedral: float, both_sides: bool) -> float:
+    """Throat of an equal-leg fillet in a skewed T-joint of acute dihedral ψ: w cos(ψ/2)
+    on the acute side and w sin(ψ/2) on the obtuse one; the mean with fillets on both
+    faces (a W), the smaller with one (an HSS welded from outside)."""
+    psi = math.radians(dihedral)
+    a, b = math.cos(psi / 2), math.sin(psi / 2)
+    return size * ((a + b) / 2 if both_sides else min(a, b))
+
+
+def _tilted(conn: ColumnOnBeam, tx: float, ty: float) -> TiltedColumnOnBeam:
+    """The model of an inclined column (see TiltedColumnOnBeam)."""
+    from openfemconex.model import MAX_TILT, footprint_matrix, wall_dihedrals
+
+    if max(abs(tx), abs(ty)) > MAX_TILT + 1e-9:
+        raise ValueError(f"la inclinación de la columna está limitada a {MAX_TILT:g}° por "
+                         "eje")
+    if conn.through:
+        raise ValueError("la columna inclinada no se combina con A-4 (columna arriba y "
+                         "abajo de la viga)")
+    col = conn.column
+    angles = wall_dihedrals(tx, ty)
+    psi = angles["pipe"] if col.is_round else min(angles["x"], angles["y"])
+    if psi < 90.0 - MAX_TILT - 1e-6:
+        raise ValueError("una pared de la columna forma con la placa un ángulo diedro menor "
+                         f"que {90 - MAX_TILT:g}°: la soldadura de filete en una unión en T "
+                         "oblicua no es precalificada (AWS D1.1)")
+    footprint = col
+    if not col.is_round:
+        (a, _), (_, e) = footprint_matrix(tx, ty)
+        along, across = (a, e) if col.web_along_beam else (e, a)
+        shape = col.shape.model_copy(update={"d": col.shape.d * abs(along),
+                                             "bf": col.shape.bf * abs(across)})
+        footprint = replace(col, shape=shape)
+    w = conn.weld
+    size = w.size
+    if w.kind == "fillet":
+        te = _skewed_throat(w.size, psi, col.is_w)
+        w = replace(w, size=te * math.sqrt(2))
+    fields = {f.name: getattr(conn, f.name) for f in dataclasses.fields(ColumnOnBeam)}
+    fields.update(column=footprint, weld=w)
+    return TiltedColumnOnBeam(**fields, tilt_x=tx, tilt_y=ty, true_column=col,
+                              weld_size=size, weld_dihedral=psi)
+
+
 def build(data: dict[str, Any], units: UnitSystem) -> ColumnOnBeam:
-    """The OpenConex model of a project entry."""
+    """The OpenConex model of a project entry (``TiltedColumnOnBeam`` when the column
+    is inclined)."""
+    conn = _build(data, units)
+    if is_tilted(data):
+        try:
+            return _tilted(conn, *tilt(data))
+        except ValueError as exc:
+            raise ValueError(_SPANISH.get(str(exc), str(exc))) from exc
+    return conn
+
+
+def _build(data: dict[str, Any], units: UnitSystem) -> ColumnOnBeam:
     r = _Reader(units)
     config = str(data.get("configuration") or "bolted")
     if config not in CONFIGURATIONS:
@@ -433,10 +526,49 @@ def combinations(data: dict[str, Any], units: UnitSystem) -> list[Combination]:
     return out
 
 
+def beam_axes(conn: ColumnOnBeam, forces: ColumnBaseForces) -> ColumnBaseForces:
+    """Forces of an inclined column, given in its own axes (N along the axis, V_x and
+    V_y across it, M_x, M_y about x_l and y_l, T about the axis) at the point of the axis
+    on the top of the plate, in beam axes at the same point; unchanged for a vertical
+    column."""
+    tx, ty = getattr(conn, "tilt_x", 0.0), getattr(conn, "tilt_y", 0.0)
+    if not (tx or ty):
+        return forces
+    from openfemconex.model import column_axes
+
+    x, y, z = column_axes(tx, ty)
+    f = forces
+    F = [f.Vx * x[i] + f.Vy * y[i] + f.N * z[i] for i in range(3)]
+    M = [f.Mx * x[i] + f.My * y[i] + f.T * z[i] for i in range(3)]
+    return ColumnBaseForces(N=F[2], Vx=F[0], Vy=F[1], Mx=M[0], My=M[1], T=M[2])
+
+
+def _skew_steps(conn: ColumnOnBeam, r: CheckResult) -> CheckResult:
+    """The fillet of an inclined column in the trace of its weld check."""
+    from openconex.kernel.design import Calc
+
+    c = Calc(Method.LRFD, r.combo)
+    clause = "AWS D1.1 (unión en T oblicua)"
+    psi = c.step(r"\psi", r"\text{ángulo diedro agudo pared-placa}", conn.weld_dihedral,
+                 clause=clause, tilt_x=(conn.tilt_x, Kind.DIMENSIONLESS),
+                 tilt_y=(conn.tilt_y, Kind.DIMENSIONLESS))
+    both = conn.true_column.is_w
+    te = c.step("t_e", r"w\,[\cos(\psi/2) + \sin(\psi/2)]/2" if both
+                else r"w\,\min[\cos(\psi/2), \sin(\psi/2)]",
+                _skewed_throat(conn.weld_size, psi, both), Kind.THICKNESS, clause,
+                w=(conn.weld_size, Kind.THICKNESS))
+    c.step("w_{eq}", r"\sqrt{2}\,t_e", te * math.sqrt(2), Kind.THICKNESS, clause)
+    return r.model_copy(update={"steps": tuple(c.steps) + tuple(r.steps)})
+
+
 def check(conn: ColumnOnBeam, c: Combination) -> list[CheckResult]:
-    """Limit states of one combination."""
-    return check_column_on_beam(conn, c.forces(), c.method, c.name, beam=c.beam(),
-                                lower=c.lower())
+    """Limit states of one combination (the forces of an inclined column projected on
+    the beam axes)."""
+    out = check_column_on_beam(conn, beam_axes(conn, c.forces()), c.method, c.name,
+                               beam=c.beam(), lower=c.lower())
+    if isinstance(conn, TiltedColumnOnBeam) and conn.weld.kind == "fillet":
+        out = [_skew_steps(conn, r) if r.id == f"{P}.column_weld" else r for r in out]
+    return out
 
 
 def run(data: dict[str, Any], units: UnitSystem) -> ColumnOnBeamResults:
@@ -454,6 +586,12 @@ def summary(data: dict[str, Any]) -> str:
     col = _text(data.get("column")) or "?"
     beam = _text(data.get("beam")) or "?"
     text = f"{col} sobre {beam}, {short} {title.lower()}"
+    try:
+        tx, ty = tilt(data)
+    except ValueError:
+        tx = ty = 0.0
+    if tx or ty:
+        text += f", inclinada {tx:g}° / {ty:g}°"
     if config in PLATED:
         b = data.get("bolts") or {}
         try:
@@ -473,6 +611,14 @@ def _data_rows(data: dict[str, Any], conn: ColumnOnBeam) -> list[list[str]]:
             ["Columna", f"{col.shape.name}, {col.shape.grade}"
              + ("" if col.is_round else f"; {orient}")
              + f"; huella {col.length:.0f} × {col.width:.0f} mm (a lo largo × a lo ancho)"]]
+    if isinstance(conn, TiltedColumnOnBeam):
+        true = conn.true_column
+        rows.append(["Columna inclinada",
+                     f"{conn.tilt_x:g}° en la elevación x-z y {conn.tilt_y:g}° en la y-z "
+                     f"(con la vertical); sección {true.length:.0f} × {true.width:.0f} mm "
+                     "perpendicular al eje. Las fuerzas de las cargas están en ejes de la "
+                     "columna y se proyectan a los de la viga en la placa; ángulo diedro "
+                     f"agudo de la soldadura ψ = {conn.weld_dihedral:.1f}°."])
     if conn.through:
         low = conn.lower_column or col
         rows.append(["Columna inferior", f"{low.shape.name}"

@@ -157,3 +157,44 @@ def test_moment_rotation_curve(tmp_path):
     assert path.exists()
     html = cp.report_html(data, cp.ColumnOnBeamResults([], [], [curve]), SI, {})
     assert "Curva momento-giro (M_y)" in html
+
+
+def test_inclined_column_is_sheared_along_its_axis():
+    import math
+
+    data, _ = conn_of("bolted")
+    data.update(tilt_x=20.0, tilt_y=10.0)
+    data["plate"]["length"] = "18 in"
+    conn = cp.build(data, SI)
+    m = F.build_model(conn)
+    assert m.lean == pytest.approx((math.tan(math.radians(20)), math.tan(math.radians(10))))
+    nodes = m.nodes[np.unique(m.columns) - 1]
+    z0 = nodes[:, 2].min()
+    top = nodes[nodes[:, 2] > z0 + 1]
+    # every column node lies on the footprint moved along the axis
+    dx = top[:, 0] - m.lean[0] * (top[:, 2] - z0)
+    assert dx.min() >= -conn.column.length / 2 - 1e-6
+    assert dx.max() <= conn.column.length / 2 + 1e-6
+    assert m.welds[0].dihedral < 90 and m.welds[0].size == conn.weld_size
+
+
+@pytest.mark.ccx
+@pytest.mark.skipif(shutil.which("ccx") is None, reason="CalculiX no está instalado")
+def test_inclined_column_solves_with_the_projected_load(tmp_path):
+    data, _ = conn_of("bolted", [{"name": "D", "type": "D", "N": "-300 kN"}])
+    data["tilt_x"] = 20.0
+    data["plate"]["length"] = "18 in"
+    conn = cp.build(data, SI)
+    combo = cp.combinations(data, SI)[0]
+    sides = F.solve_combination(conn, combo, tmp_path, threads=2)
+    r, m = sides[0].results, sides[0].model
+    assert r.converged
+    from openfemconex.results import read_dat
+
+    dat = read_dat(sides[0].vtu.with_suffix(".dat"))
+    total = sum(F.weld_stations(dat["displacements/WELDNODES"], m, m.welds[0]))
+    f = cp.beam_axes(conn, combo.forces())
+    assert total == pytest.approx([f.Vx, f.Vy, f.N], rel=0.01, abs=50)
+    analytic = {c.id: c for c in cp.check(conn, combo)}
+    a = analytic["column_on_beam.bolt_shear"].demand
+    assert 0.8 * a < max(r.bolt_shear) < 1.4 * a

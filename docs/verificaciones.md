@@ -919,6 +919,21 @@ M_u (rotura del primer perno a F_nt A_b, marcada), M_p = F_y Z de la columna (de
 rectángulos), K_i secante a M_p/3 sin el giro elástico de la columna, y
 K_i L/EI.
 
+### Columna inclinada
+
+`tilt_x` y `tilt_y` (grados, la convención de la placa base: ángulo con la vertical en
+las elevaciones x-z e y-z; hasta 30° por eje, no en A-4). `build` devuelve
+`TiltedColumnOnBeam`: la columna del motor es su huella en la placa (d y b_f
+estirados por `model.footprint_matrix`), `true_column` la sección real, y el filete
+del motor el equivalente de la garganta de la unión en T oblicua (ψ = ángulo diedro
+agudo de `model.wall_dihedrals`; t_e = w [cos(ψ/2) + sin(ψ/2)]/2 en una W, w
+min[cos(ψ/2), sin(ψ/2)] en un HSS; w_eq = √2 t_e, con los pasos en la traza de
+`column_weld`). Las fuerzas de las cargas están en ejes de la columna
+(`model.column_axes`) y `beam_axes` las proyecta a los de la viga en la placa. En
+`cb_fem` la columna es el prisma de la huella cizallado por (tan tilt_x, tan tilt_y),
+la carga va en la cabeza con el brazo inclinado y `fem_column_weld` usa el filete real
+con ψ (`checks.fillet_weld_line`).
+
 `tests/test_column_on_beam.py` comprueba que las cuatro plantillas se arman, calculan
 y cumplen, que los datos llegan al motor (orientación, excentricidad, extremo
 cepillado, deslizamiento crítico con su pretensión, restricciones de la viga), que M_b
@@ -930,7 +945,8 @@ comprueba la malla de las cuatro plantillas (soldadura alrededor de todo el cont
 agujeros con nudos, superficies de contacto), las cargas en el extremo de la columna,
 y (con `ccx`) que la plantilla A-1 converge con la fuerza total de la soldadura igual a
 la carga y el perno más cargado cerca del analítico, y la curva momento-giro. La
-columna inclinada va en la fase siguiente.
+columna inclinada: `tests/test_cb_fem.py` (cizallado, carga proyectada y equilibrio
+de la soldadura) y `tests/test_column_on_beam.py` (huella, filete oblicuo, límites).
 
 ## Arriostres en la placa base
 

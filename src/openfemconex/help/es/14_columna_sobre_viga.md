@@ -13,8 +13,8 @@ OpenFEMConex llama con los datos del proyecto (módulo
 AISC 16.ª ed., Partes 7 y 9; Guías de Diseño 9 (torsión) y 13 (atiezadores) de AISC.
 Los esquemas de este tema son dibujos propios. Las columnas W y HSS rectangulares o
 cuadradas tienen además un modelo CalculiX y una curva momento-giro opcional; las HSS
-redondas se verifican solo con el diseño analítico. La columna inclinada llega en la
-fase siguiente.
+redondas se verifican solo con el diseño analítico. La columna puede llegar inclinada
+(sección *Columna inclinada*).
 
 ## Configuraciones
 
@@ -117,6 +117,30 @@ Siempre en A-2, opcionales en A-3 y A-4. Pares (uno bajo el eje de la columna o 
 sus caras), ancho de cada atiezador desde el alma, espesor, recorte de la esquina,
 filete al alma (en las dos caras; vacío: no se verifica) y si son de altura completa.
 
+## Columna inclinada
+
+En *Perfiles*, la inclinación de la columna con la vertical vista en las dos elevaciones:
+x-z (a lo largo de la viga, positiva hacia +x) e y-z (a lo ancho, positiva hacia +y), la
+misma convención de la columna inclinada de la placa base. Hasta 30° por eje; no se
+combina con A-4.
+
+- **Cargas en ejes de la columna**: N a lo largo de su eje (tracción positiva), V<sub>x</sub>
+  y V<sub>y</sub> perpendiculares a él, M<sub>x</sub> y M<sub>y</sub> alrededor de esos
+  ejes y T alrededor del eje, en el punto donde el eje corta la cara superior de la placa.
+  El programa las proyecta a los ejes de la viga: una compresión de una columna inclinada
+  da un cortante horizontal en la placa y los pernos.
+- **Huella**: la columna conserva su sección perpendicular al eje, así que su corte con la
+  placa se estira (1/cos del ángulo en cada dirección). Las verificaciones analíticas
+  usan esa huella: soldadura, apoyo en el alma, placa y atiezadores.
+- **Soldadura**: la unión en T es oblicua. Un filete de lados iguales tiene la garganta
+  w cos(ψ/2) del lado agudo y w sin(ψ/2) del obtuso (ψ, el ángulo diedro agudo entre la
+  pared y la placa). En una W, con filete en las dos caras, se toma la media; en un HSS,
+  soldado por fuera, la menor. ψ debe ser al menos 60° para que la junta sea precalificada
+  (AWS D1.1), lo que limita la inclinación.
+- **Modelo CalculiX**: la columna es el prisma de la huella cizallado a lo largo del eje,
+  de modo que su sección perpendicular es la real; la carga va en la cabeza, sobre el eje
+  inclinado.
+
 ## Cargas y reporte
 
 Casos de carga de servicio con N, V<sub>x</sub>, V<sub>y</sub>, M<sub>x</sub>,
@@ -196,5 +220,8 @@ se comparó con el diseño analítico en las plantillas (W10X49 sobre W18X50, pl
 1 in, 4 pernos de 3/4 in): con N = 150 kN de tracción y M<sub>y</sub> = 30 kN·m, el
 perno más cargado da 108 kN en el FEM y 83 kN en el analítico con palanca (el FEM
 gobierna); con atiezadores (A-2) 91 kN frente a 87 kN; la soldadura de la columna,
-390 N/mm frente a 377 N/mm. La comparación con los ejemplos de diseño de AISC (§J10) y
+390 N/mm frente a 377 N/mm. Columna inclinada 20° (A-1, compresión de 300 kN en su
+eje): cortante horizontal de 103 kN en la placa; cortante del perno más cargado 29 kN en
+el FEM y 26 kN en el analítico, y la fuerza total de la soldadura del modelo igual a la
+carga proyectada. La comparación con los ejemplos de diseño de AISC (§J10) y
 con un proyecto real queda pendiente.
