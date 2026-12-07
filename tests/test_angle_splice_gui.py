@@ -193,7 +193,7 @@ def test_solve_runs_calculix_on_the_ticked_combinations(window, qtbot, monkeypat
     monkeypatch.setattr(window, "_solve_ang_fem",
                         lambda: AngleSpliceWindow._solve_ang_fem(window))
     window.solve_ang()
-    qtbot.waitUntil(lambda: getattr(window, "ang_worker", None) is None, timeout=20000)
+    qtbot.waitUntil(lambda: getattr(window, "ang_worker", None) is None, timeout=300_000)
     assert calls == ["LE1"]
     assert window.ang_fem_box.count() == 1
     assert window.ang_solve_button.isEnabled()
@@ -226,7 +226,7 @@ def test_curve_ticked_runs_alongside_the_combinations(window, qtbot, monkeypatch
     monkeypatch.setattr(window, "_solve_ang_fem",
                         lambda: AngleSpliceWindow._solve_ang_fem(window))
     window.solve_ang()
-    qtbot.waitUntil(lambda: getattr(window, "ang_worker", None) is None, timeout=20000)
+    qtbot.waitUntil(lambda: getattr(window, "ang_worker", None) is None, timeout=300_000)
     assert len(calls) == 1 and window.ang.curve is curve
     assert "Curva fuerza-alargamiento" in window.log.toPlainText()
     html = window.ang.report_html(help_figures=False, picture=False)

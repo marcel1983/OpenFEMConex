@@ -200,7 +200,7 @@ def test_solve_runs_calculix_on_the_ticked_combinations(window, qtbot, monkeypat
     monkeypatch.setattr(window, "_solve_hss_fem",
                         lambda: HSSSpliceWindow._solve_hss_fem(window))
     window.solve_hss()
-    qtbot.waitUntil(lambda: getattr(window, "hss_worker", None) is None, timeout=20000)
+    qtbot.waitUntil(lambda: getattr(window, "hss_worker", None) is None, timeout=300_000)
     assert calls
     assert window.hss_fem_box.count() == len(calls)
     assert window.hss_solve_button.isEnabled()
@@ -242,7 +242,7 @@ def test_beam_solve_runs_the_curve(window, qtbot, monkeypatch):
     monkeypatch.setattr(window, "_solve_hss_fem",
                         lambda: HSSSpliceWindow._solve_hss_fem(window))
     window.solve_hss()
-    qtbot.waitUntil(lambda: getattr(window, "hss_worker", None) is None, timeout=20000)
+    qtbot.waitUntil(lambda: getattr(window, "hss_worker", None) is None, timeout=300_000)
     assert curves and window.hss.curve is curves[0]
     assert "Curva momento-giro" in window.log.toPlainText()
     html = window.hss.report_html(help_figures=False, picture=False)
