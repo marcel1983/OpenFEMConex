@@ -275,6 +275,71 @@ SUPPORTS = Template(f"""
 </svg>""")
 
 
+REAL_SUPPORT = Template(f"""
+<svg width="800" height="350" viewBox="0 0 800 350">{DEFS}
+ <text x="14" y="22" class="b">$rigid</text>
+ <g transform="translate(20 30)">
+  <rect x="40" y="10" width="34" height="250" fill="url(#hatch)"/>
+  <line x1="74" y1="10" x2="74" y2="260" class="sup"/>
+  <polygon class="plate" points="80,55 88,56 82,205 74,205"/>
+  <rect class="web" x="88" y="60" width="120" height="140" opacity=".55"/>
+  <rect class="flg" x="92" y="40" width="116" height="7"/>
+  <rect class="flg" x="92" y="213" width="116" height="7"/>
+  <line x1="60" y1="80" x2="96" y2="80" class="bolt"/>
+  <line x1="60" y1="130" x2="94" y2="130" class="bolt"/>
+  <line x1="60" y1="180" x2="92" y2="180" class="bolt"/>
+  <line x1="104" y1="80" x2="140" y2="80" class="lt" marker-end="url(#at)"/>
+  <text x="144" y="84" class="lbl t">$tension</text>
+  <line x1="100" y1="236" x2="76" y2="208" class="lc" marker-end="url(#ac)"/>
+  <text x="88" y="250" class="lbl c">$contact</text>
+  <text x="0" y="276" class="m">$r1</text>
+  <text x="0" y="292" class="m">$r2</text>
+ </g>
+ <g transform="translate(270 30)">
+  <text x="-6" y="-8" class="b">$real</text>
+  <rect x="44" y="4" width="22" height="12" fill="url(#hatch)"/>
+  <rect x="44" y="254" width="22" height="12" fill="url(#hatch)"/>
+  <rect class="flg" x="52" y="16" width="14" height="238"/>
+  <path d="M66 16 C66 60 80 70 80 82 C80 120 66 170 64 205 C63 230 66 240 66 254"
+        class="dash" style="stroke:#c0392b;stroke-width:1.6"/>
+  <polygon class="plate" points="80,58 88,59 82,207 74,207" opacity=".9"/>
+  <rect class="web" x="88" y="60" width="110" height="140" opacity=".55"/>
+  <rect class="flg" x="92" y="40" width="106" height="7"/>
+  <rect class="flg" x="92" y="213" width="106" height="7"/>
+  <line x1="50" y1="82" x2="96" y2="82" class="bolt"/>
+  <line x1="50" y1="130" x2="94" y2="130" class="bolt"/>
+  <line x1="50" y1="180" x2="92" y2="180" class="bolt"/>
+  <line x1="104" y1="82" x2="128" y2="82" class="lt" marker-end="url(#at)"/>
+  <text x="132" y="86" class="lbl t">$tension2</text>
+  <text x="74" y="10" class="m">$fixed</text>
+  <text x="74" y="276" class="m">$fixed</text>
+  <text x="-6" y="296" class="m">$s1</text>
+  <text x="-6" y="312" class="m">$s2</text>
+ </g>
+ <g transform="translate(540 30)">
+  <text x="0" y="-8" class="b">$kinds</text>
+  <rect class="flg" x="20" y="14" width="60" height="6"/>
+  <rect class="web" x="47" y="20" width="6" height="40"/>
+  <rect class="flg" x="20" y="60" width="60" height="6"/>
+  <rect class="plate" x="40" y="66" width="20" height="5"/>
+  <rect class="web" x="47" y="71" width="6" height="26" opacity=".55"/>
+  <text x="96" y="40" class="m">$k1</text><text x="96" y="56" class="m">$k1b</text>
+  <rect class="flg" x="20" y="116" width="6" height="56"/>
+  <rect class="flg" x="74" y="116" width="6" height="56"/>
+  <rect class="web" x="26" y="141" width="48" height="6"/>
+  <rect class="plate" x="40" y="147" width="20" height="5"/>
+  <rect class="web" x="47" y="152" width="6" height="24" opacity=".55"/>
+  <text x="96" y="140" class="m">$k2</text><text x="96" y="156" class="m">$k2b</text>
+  <rect class="flg" x="10" y="200" width="80" height="6"/>
+  <rect class="web" x="10" y="206" width="80" height="34"/>
+  <rect class="flg" x="10" y="240" width="80" height="6"/>
+  <rect class="plate" x="40" y="214" width="20" height="18" opacity=".9"/>
+  <text x="96" y="220" class="m">$k3</text><text x="96" y="236" class="m">$k3b</text>
+  <text x="0" y="276" class="m">$k4</text><text x="0" y="292" class="m">$k5</text>
+ </g>
+</svg>""")
+
+
 def _law_path() -> str:
     """Part 7 bolt law after the hole clearance, in the coordinates of the graph."""
     import math
@@ -383,6 +448,16 @@ TEXTS = {
             x="deformación del perno", y="fuerza del perno",
             gap1="g: holgura horizontal del agujero (ranura corta o",
             gap2="estándar); en vertical el perno ya apoya"),
+        "apoyo_real": dict(
+            rigid="Apoyo rígido", tension="T grande", contact="contacto (palanca)",
+            r1="el apoyo no se deforma: toda la", r2="palanca va a los pernos superiores",
+            real="Apoyo real (por defecto)", tension2="T menor", fixed="extremo fijo",
+            s1="un tramo del apoyo con sus extremos fijos:",
+            s2="el ala o el alma se dobla y la palanca baja",
+            kinds="Tramo modelado", k1="ala de columna:", k1b="±1 peralte de columna",
+            k2="alma de columna:", k2b="entre las alas", k3="viga principal:",
+            k3b="±1 peralte a cada lado", k4="acero elastoplástico del apoyo;",
+            k5="sus extremos empotrados"),
     },
     "en": {
         "configuraciones": dict(
@@ -428,12 +503,23 @@ TEXTS = {
             x="bolt deformation", y="bolt force",
             gap1="g: horizontal hole clearance (short slot or",
             gap2="standard); vertically the bolt already bears"),
+        "apoyo_real": dict(
+            rigid="Rigid support", tension="large T", contact="contact (prying)",
+            r1="the support does not deform: all the", r2="prying goes to the top bolts",
+            real="Real support (default)", tension2="smaller T", fixed="fixed end",
+            s1="a segment of the support with fixed ends:",
+            s2="the flange or web bends and prying drops",
+            kinds="Modelled segment", k1="column flange:", k1b="±1 column depth",
+            k2="column web:", k2b="between the flanges", k3="girder:",
+            k3b="±1 depth each side", k4="elastic-plastic support steel;",
+            k5="its ends fixed"),
     },
 }
 
 FIGURES = {
     "configuraciones": CONFIGURATIONS, "cotas": DIMENSIONS, "fuerzas": FORCES,
     "giro": ROTATION, "deriva": DRIFT, "axial": AXIAL, "apoyos": SUPPORTS, "modelo": MODEL,
+    "apoyo_real": REAL_SUPPORT,
 }
 
 
@@ -442,6 +528,7 @@ def main() -> None:
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--chromium", help="Chrome or Chromium executable")
+    parser.add_argument("--only", nargs="*", help="render only these figures (no curve)")
     args = parser.parse_args()
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=args.chromium)
@@ -449,6 +536,8 @@ def main() -> None:
         for lang, texts in TEXTS.items():
             (OUT / lang).mkdir(parents=True, exist_ok=True)
             for name, template in FIGURES.items():
+                if args.only and name not in args.only:
+                    continue
                 svg = template.substitute(texts[name])
                 page.set_content(f"<!doctype html><meta charset=utf-8>{STYLE}"
                                  f"<div class=card>{svg}</div>")
@@ -456,7 +545,8 @@ def main() -> None:
                 page.locator(".card").screenshot(path=str(path))
                 print(path)
         browser.close()
-    curve_figures()
+    if not args.only:
+        curve_figures()
 
 
 def curve_figures() -> None:

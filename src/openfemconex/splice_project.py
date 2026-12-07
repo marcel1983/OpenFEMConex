@@ -318,7 +318,7 @@ def build(data: dict[str, Any], units: UnitSystem) -> Splice:
             from openfemconex.end_plate_project import _end_plate
 
             e = data.get("end_plate") or {}
-            ep = _end_plate(e, r)
+            ep = _end_plate(e, r, stiffener_slenderness=True)
             return EndPlateSplice(beam=beam, beam_Sx=row["Sx"], end_plate=ep,
                                   FEXX=_electrode(w), plate_grade=e.get("grade")
                                   or "ASTM A572 Gr. 50")
@@ -593,7 +593,7 @@ def _data_rows(data: dict[str, Any], splice: Splice) -> list[list[str]]:
                             if splice.filler_developed else "")])
     if "end_plate" in groups:
         e = data.get("end_plate") or {}
-        from openfemconex.end_plate_project import LAYOUTS
+        from openfemconex.end_plate_project import LAYOUTS, stiffener_row
 
         rows.append(["Placas de extremo", f"{LAYOUTS.get(e.get('layout'), e.get('layout'))}, "
                                           f"{e.get('width')} × {e.get('thickness')}, "
@@ -608,6 +608,7 @@ def _data_rows(data: dict[str, Any], splice: Splice) -> list[list[str]]:
                  if _text(e.get("web_weld")) else "alma CJP"]
         rows.append(["Soldaduras de la viga a la placa", ", ".join(welds)
                      + f", {w.get('electrode') or 'E70XX'}"])
+        rows += stiffener_row(e)
     if "access" in groups:
         rows.append(["Soldaduras", f"CJP en alas y alma, {w.get('electrode') or 'E70XX'} "
                                    "compatible con el metal base"])

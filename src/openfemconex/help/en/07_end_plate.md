@@ -226,7 +226,8 @@ field opens the section that explains it.
 | Layout | Flush or extended, with 1 to 3 rows per flange and stiffeners (see **Layouts**) |
 | Width b<sub>p</sub>, thickness t<sub>p</sub>, steel | Plate yield lines and the thick or thin classification (see **Thick or thin plate**); shear of the extension (§J4.2) |
 | Gage g, p<sub>f,i</sub>, p<sub>b</sub>, p<sub>f,o</sub>, extension | Position of the rows: they enter the yield-line mechanism of the plate and of the column flange, and the spacing and edge distances (§J3.3, §J3.4) |
-| p<sub>s,o</sub>, p<sub>s</sub>, thickness of the stiffener between rows | Flush plates with a stiffener: their stiffened mechanism |
+| p<sub>s,o</sub>, p<sub>s</sub>, stiffener thickness | Flush plates with a stiffener: their stiffened mechanism. In 4ES, 1/3 and 8ES, the thickness t<sub>s</sub> of the extension stiffener (empty: that of the beam web) |
+| Stiffener steel, length and fillets | 4ES, 1/3 and 8ES: t<sub>s</sub> ≥ t<sub>bw</sub> F<sub>yb</sub>/F<sub>ys</sub> (Design Guide 39, Eq. 3-36); length ≥ h<sub>st</sub>/tan 30° with h<sub>st</sub> = extension (Eq. 4-4; empty: that value); fillet to the plate that develops the tensile yield and to the flange that develops the shear yield of the stiffener (§3.7.5; empty: CJP). The slenderness (Eq. 3-37) is checked in seismic design and always in splices |
 | Same pattern at both flanges | Reversible moment. Unchecked, the compression flange has only two bolts |
 
 ### Bolts

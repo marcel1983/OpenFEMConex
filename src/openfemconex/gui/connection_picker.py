@@ -135,6 +135,18 @@ TYPES = (
     ConnectionType("splice_hss_through_plate", "Empalme de HSS con placa pasante",
                    "Placa ranurada en los dos tubos y soldada a sus paredes, simple o en "
                    "cruz. AISC 360-22 (Tabla D3.1) y Guía de Diseño 24."),
+    ConnectionType("column_on_beam_bolted", "Columna sobre viga con placa apernada",
+                   "Columna W o HSS soldada a una placa base apernada al ala superior de "
+                   "una viga W. AISC 360-22 §J10, Manual Partes 7 y 9."),
+    ConnectionType("column_on_beam_stiffened", "Columna sobre viga con atiezadores",
+                   "Placa base apernada al ala con atiezadores de apoyo a los dos lados del "
+                   "alma bajo la columna. AISC 360-22 §J10.8 y Guía de Diseño 13."),
+    ConnectionType("column_on_beam_welded", "Columna soldada sobre viga",
+                   "Columna W o HSS soldada directamente al ala superior de la viga, con "
+                   "atiezadores opcionales. AISC 360-22 §J2 y §J10."),
+    ConnectionType("column_on_beam_through", "Columna arriba y abajo de la viga",
+                   "La viga pasa entre una columna superior y una inferior con placas "
+                   "apernadas a las dos alas; pandeo del alma por compresión (§J10.5)."),
     ConnectionType("truss_support_hss", "Apoyo de armadura en columna HSS",
                    "Armadura soldada a una placa pernada a otra placa soldada a una columna "
                    "HSS, con atiezadores entre las filas de pernos; barras y perfiles "
@@ -170,6 +182,7 @@ FAMILIES = (
     ("moment_", "Momento"),
     ("splice_", "Empalmes"),
     ("truss_", "Apoyos de armadura"),
+    ("column_on_beam_", "Columna sobre viga"),
 )
 """Families of the dialog, in order: key prefix and Spanish name. A new type goes to
 the first family whose prefix starts its key, or to "Otras"."""

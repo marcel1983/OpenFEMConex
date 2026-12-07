@@ -41,12 +41,14 @@ from openfemconex.gui.state import ProjectState
 from openfemconex.i18n import tr
 from openfemconex.units import convert_text, with_unit
 
-__all__ = ["BRACE_FIELDS", "BraceEditor", "HELP_TOPIC", "SYSTEMS", "default_brace"]
+__all__ = ["BRACE_FIELDS", "BraceEditor", "HELP_TOPIC", "H_REINFORCEMENT", "SYSTEMS",
+           "default_brace"]
 
 HELP_TOPIC = "09"
 H_BRACE, H_GUSSET, H_BOLTS, H_LOADS = ("Arriostre", "Cartela", "Pernos del arriostre",
                                        "Cargas del arriostre")
 H_SEISMIC = "Diseño sísmico"
+H_REINFORCEMENT = "Refuerzo de la sección neta"
 SYSTEMS = (("", "Ninguno (fuerzas del análisis)"),
            ("OCBF", "OCBF: pórtico arriostrado ordinario (AISC 341-22 F1)"),
            ("SCBF", "SCBF: pórtico arriostrado especial (AISC 341-22 F2)"))
@@ -126,6 +128,21 @@ BRACE_FIELDS: dict[str, list[BraceField]] = {
            tip="0: la mitad del ala"),
         _f("bolts/end", "Distancia al extremo del ángulo", "1.5 in", only="bolted",
            tip="Del perno más cercano al punto de trabajo al extremo del ángulo"),
+    ],
+    H_REINFORCEMENT: [
+        _f("reinforcement/thickness", "Espesor de cada placa (vacío: sin refuerzo)", "",
+           "thickness",
+           tip="HSS rectangular: una placa en cada pared paralela a la cartela; ángulos: una "
+               "placa en la cara exterior del ala saliente de cada ángulo (AISC 341-22 "
+               "F2.5b(c))"),
+        _f("reinforcement/width", "Ancho de cada placa", ""),
+        _f("reinforcement/before", "Largo del lado de la cartela", "",
+           tip="Desde la sección reducida (fin de la ranura o perno más lejano) hacia el "
+               "extremo del arriostre"),
+        _f("reinforcement/beyond", "Largo más allá de la sección reducida", ""),
+        _f("reinforcement/grade", "Acero de las placas", "", "steel",
+           tip="Vacío: ASTM A572 Gr. 50"),
+        _f("reinforcement/weld", "Filete de las placas", "", "thickness"),
     ],
     H_SEISMIC: [
         _f("length", "Longitud del arriostre", "",
@@ -465,6 +482,8 @@ class BraceEditor(QWidget):
             text = value.text().strip() if value else ""
             if name and text:
                 forces[name.text()] = with_unit(text, Kind.FORCE, self.state.units)
+        if not item.get("reinforcement", {}).get("thickness"):
+            item.pop("reinforcement", None)  # no plates: nothing else to keep
         if forces:
             item["forces"] = forces
         else:

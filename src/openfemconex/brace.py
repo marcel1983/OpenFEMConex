@@ -78,10 +78,10 @@ from openfemconex.model import GussetPlate
 
 __all__ = [
     "ADVICE", "FACES", "Brace", "BraceBolts", "BraceKind", "BraceSection", "Gusset",
-    "GussetForces", "anchor_clearance", "brace_advice", "brace_axial", "brace_forces",
-    "braces_of_model", "check_brace", "check_braces", "gusset_plate", "gusset_plate_of",
-    "gusset_polygon", "interface_forces", "net_area", "plate_edges", "section_of", "welded_edges",
-    "whitmore",
+    "GussetForces", "Reinforcement", "ReinforcementLayout", "anchor_clearance", "brace_advice",
+    "brace_axial", "brace_forces", "braces_of_model", "check_brace", "check_braces",
+    "gusset_plate", "gusset_plate_of", "gusset_polygon", "interface_forces", "net_area",
+    "plate_edges", "reinforcement_layout", "section_of", "welded_edges", "whitmore",
 ]
 
 SPEC = "AISC 360-22"
@@ -215,6 +215,32 @@ class Gusset:
 
 
 @dataclass(frozen=True)
+class Reinforcement:
+    """Plates welded on the brace across its reduced section (AISC 341-22 F2.5b(c)).
+
+    Rectangular HSS: one plate on each wall parallel to the gusset (the walls that are
+    not slotted). Angles: one plate on the outer face of the outstanding leg of each
+    angle. Each plate is centred on its wall or leg, crosses the reduced section (the
+    end of the slot, or the bolt farthest from the work point) and is welded to the
+    brace with a fillet along each long edge: ``before`` on the gusset side of the
+    reduced section and ``beyond`` past it.
+    """
+
+    thickness: float
+    width: float
+    before: float
+    """Length of the plate (and of its welds) on the gusset side of the reduced section."""
+    beyond: float
+    """Length of the plate (and of its welds) past the reduced section."""
+    grade: str = "ASTM A572 Gr. 50"
+    weld: float = 8.0
+
+    @property
+    def length(self) -> float:
+        return self.before + self.beyond
+
+
+@dataclass(frozen=True)
 class Brace:
     face: str
     angle: float
@@ -242,6 +268,8 @@ class Brace:
     slenderness in seismic design (0 = not given)."""
     k: float = 1.0
     """Effective length factor of the brace."""
+    reinforcement: Reinforcement | None = None
+    """Plates on the net section of the brace (AISC 341-22 F2.5b(c))."""
 
     @property
     def theta(self) -> float:
@@ -321,7 +349,17 @@ def gusset_plate_of(brace: Brace, ec: float, steel=None, welded: bool = True) ->
         length=(j.s_start - brace.tip) + 2.5 * max(depth, 100.0), kind=kind, depth=depth,
         width=sec.width, wall=sec.t, steel=steel, joint=(j.s_end, j.s_start, j.half_width),
         clip=brace.gusset.clip, welded_column=welded, weld_plate=brace.gusset.weld_plate,
-        weld_column=brace.gusset.weld_column, electrode=brace.electrode)
+        weld_column=brace.gusset.weld_column, electrode=brace.electrode,
+        reinforcement=_drawn_reinforcement(brace))
+
+
+def _drawn_reinforcement(brace: Brace) -> tuple[float, float, float, float] | None:
+    """(s from, s to, width, thickness) of the reinforcing plates, for the 3D view."""
+    lay = reinforcement_layout(brace)
+    if lay is None:
+        return None
+    r = brace.reinforcement
+    return (lay.s_reduced - r.before, lay.s_reduced + r.beyond, r.width, r.thickness)
 
 
 def welded_edges(poly) -> tuple[float, float]:
@@ -617,19 +655,174 @@ def _hss_U(brace: Brace, tg: float) -> tuple[float, float]:
     return 1 - xbar / l, xbar
 
 
-def net_area(brace: Brace) -> tuple[float, float]:
-    """(A_n, A_e) of the brace at its connection (AISC 360-22 B4.3b, D3)."""
+def _net_brace(brace: Brace) -> tuple[float, float, float, float]:
+    """(A_n, U, x̄, l) of the brace alone at its reduced section (B4.3b, D3)."""
     sec, g = brace.section, brace.gusset
     if sec.kind is BraceKind.HSS:
         an = sec.area - 2 * sec.t * (g.thickness + brace.slot_gap)
-        return an, _hss_U(brace, g.thickness)[0] * an
+        U, xbar = _hss_U(brace, g.thickness)
+        return an, U, xbar, brace.weld_length
     b = brace.bolts
     n_ang = 2 if sec.kind is BraceKind.DOUBLE_ANGLE else 1
     an = sec.area - n_ang * b.lines * (b.bolt.hole_dimensions[0] + SIXTEENTH) * sec.t
     l = (b.rows - 1) * b.pitch
     u = max(1 - sec.xbar / l if l > 0 else 0.0,
             0.8 if b.rows >= 4 else 0.6 if b.rows == 3 else 0.0)
-    return an, u * an
+    return an, u, sec.xbar, l
+
+
+@dataclass(frozen=True)
+class ReinforcementLayout:
+    """Where the reinforcing plates of a brace sit (see :class:`Reinforcement`)."""
+
+    count: int
+    """Number of plates: two on an HSS or a double angle, one on a single angle."""
+    area: float
+    """Area of all the plates across the reduced section."""
+    distance: float
+    """From the plane of the connection (the gusset centre for an HSS, the back of the
+    connected leg for angles) to the centroid of a plate, the x̄ of the plate."""
+    flat: float
+    """Flat width of the wall (H − 3t) or the outstanding leg that receives a plate."""
+    wall: float
+    """Thickness of the wall or leg under the plate."""
+    room: float
+    """Length of the brace on the gusset side of the reduced section, from its end."""
+    s_reduced: float
+    """Reduced section along the brace axis, from the work point."""
+
+
+def reinforcement_layout(brace: Brace) -> ReinforcementLayout | None:
+    """Layout of the reinforcing plates of ``brace``; None without reinforcement."""
+    r = brace.reinforcement
+    if r is None:
+        return None
+    sec = brace.section
+    s_red = joint_of(brace).s_start
+    if sec.kind is BraceKind.HSS:
+        if sec.round:
+            raise ValueError("el refuerzo de la sección neta solo se modela en HSS "
+                             "rectangulares y en ángulos")
+        n = 2
+        distance = sec.width / 2 + r.thickness / 2
+        flat = sec.height - 3 * sec.t
+    else:
+        n = 2 if sec.kind is BraceKind.DOUBLE_ANGLE else 1
+        distance = sec.width / 2
+        flat = sec.width
+    return ReinforcementLayout(n, n * r.thickness * r.width, distance, flat, sec.t,
+                               s_red - brace.tip, s_red)
+
+
+def net_area(brace: Brace) -> tuple[float, float]:
+    """(A_n, A_e) of the brace at its connection (AISC 360-22 B4.3b, D3), with the
+    reinforcing plates when there are some: ``A_e = U (A_n + A_r)``, ``U = 1 − x̄/l``
+    with the x̄ of the brace and the plates together."""
+    an, U, xbar, l = _net_brace(brace)
+    lay = reinforcement_layout(brace)
+    if lay is None:
+        return an, U * an
+    total = an + lay.area
+    xr = (an * xbar + lay.area * lay.distance) / total
+    Ur = max(1 - xr / l, 0.0) if l > 0 else 0.0
+    return total, Ur * total
+
+
+REINFORCEMENT_CLAUSE = "AISC 341-22 F2.5b(c)"
+
+
+def _reinforced_steps(c: Calc, brace: Brace, an: float, xbar: float, l: float, ae: float,
+                      Fu: float, library) -> tuple[float, float]:
+    """Steps of the effective net area with the reinforcing plates; (A_e, F_u) of the
+    reinforced section (F_u: the lesser of the brace and the plates)."""
+    lay = reinforcement_layout(brace)
+    if lay is None:
+        return ae, Fu
+    r = brace.reinforcement
+    clause = f"{SPEC} D3; {REINFORCEMENT_CLAUSE}"
+    ar = c.step("A_r", r"n_r t_r b_r", lay.area, Kind.AREA, clause,
+                n_r=(lay.count, Kind.DIMENSIONLESS), t_r=(r.thickness, Kind.THICKNESS),
+                b_r=(r.width, Kind.LENGTH))
+    xr = c.step(r"\bar{x}_r", r"\frac{A_n \bar{x} + A_r d_r}{A_n + A_r}",
+                (an * xbar + ar * lay.distance) / (an + ar), Kind.LENGTH, clause,
+                d_r=(lay.distance, Kind.LENGTH))
+    U = c.step("U_r", r"1 - \bar{x}_r/l", max(1 - xr / l, 0.0) if l > 0 else 0.0,
+               clause=clause, l=(l, Kind.LENGTH))
+    ae = c.step("A_e", "U_r (A_n + A_r)", U * (an + ar), Kind.AREA, clause)
+    fu = c.step("F_u", r"\min(F_{u,arriostre},\ F_{u,placa})",
+                min(Fu, _grade(r.grade, library).Fu), Kind.STRESS, clause)
+    return ae, fu
+
+
+def reinforcement_checks(brace: Brace, P: float, method: Method, combo: str, library,
+                         steel: SteelGrade | None = None,
+                         force: float | None = None, label: str = "") -> list[CheckResult]:
+    """Checks of the reinforcing plates of ``brace``: the fillets and the base metal on
+    each side of the reduced section and the detailing of the plates.
+
+    Each plate takes its share of ``P`` by area at the reduced section, or ``force``
+    (per plate) when given: the expected strength of the plate in seismic design.
+    """
+    lay = reinforcement_layout(brace)
+    if lay is None:
+        return []
+    r = brace.reinforcement
+    pre = f"brace.{brace.face}."
+    st = steel or _grade(brace.grade, library)
+    rs = _grade(r.grade, library)
+    an = _net_brace(brace)[0]
+    out: list[CheckResult] = []
+    FEXX = ELECTRODES[brace.electrode].FEXX
+    a1 = r.thickness * r.width
+    for side, length in (("near", r.before), ("far", r.beyond)):
+        clause = f"{SPEC} J2.4; {REINFORCEMENT_CLAUSE}"
+        c = Calc(method, combo)
+        if force is None:
+            demand = c.step("R_r", r"|P| \frac{t_r b_r}{A_n + A_r}",
+                            abs(P) * a1 / (an + lay.area), Kind.FORCE, clause,
+                            P=(P, Kind.FORCE), A_n=(an, Kind.AREA), A_r=(lay.area, Kind.AREA))
+        else:
+            demand = c.step("R_r", label, force, Kind.FORCE, clause)
+        le = c.step("l_e", r"\beta l\ (l > 100 w)",
+                    kw.fillet_effective_length(r.weld, length, True), Kind.LENGTH, clause,
+                    l=(length, Kind.LENGTH))
+        rn = c.step("R_n", r"2 \times 0.60 F_{EXX} (0.707 w) l_e",
+                    2 * 0.6 * FEXX * r.weld / math.sqrt(2) * le, Kind.FORCE, clause,
+                    w=(r.weld, Kind.THICKNESS))
+        out.append(c.result(pre + f"reinforcement_weld_{side}", clause, demand,
+                            c.available(rn, WELD, Kind.FORCE, clause), Kind.FORCE))
+        # base metal along the two fillets: the thinner of the brace wall and the plate
+        if lay.wall * st.Fu <= r.thickness * rs.Fu:
+            t, Fu = lay.wall, st.Fu
+        else:
+            t, Fu = r.thickness, rs.Fu
+        out.append(_rename(ke.shear_rupture(2 * length * t, Fu, demand, method, combo),
+                           pre + f"reinforcement_base_metal_{side}",
+                           f"{SPEC} J4.2(b); {REINFORCEMENT_CLAUSE}"))
+    out.extend(_rename(x, pre + "reinforcement_weld_" + x.id.split(".")[-1])
+               for x in kw.fillet_size_checks(r.weld, min(r.before, r.beyond),
+                                              min(lay.wall, r.thickness), r.thickness))
+    # detailing: the plate and its fillets on the flat of the wall or leg, the welds
+    # at least as long as the distance between them and the plate on the brace
+    clause = "Geometría"
+    c = Calc(Method.LRFD)
+    need = c.step("b_r + 2w", r"b_r + 2 w", r.width + 2 * r.weld, Kind.LENGTH, clause,
+                  b_r=(r.width, Kind.LENGTH), w=(r.weld, Kind.THICKNESS))
+    flat = c.step("b_{plano}", (r"H - 3t" if brace.section.kind is BraceKind.HSS
+                                else r"\text{ala saliente}"), lay.flat, Kind.LENGTH, clause)
+    out.append(c.result(pre + "reinforcement_fit", clause, need, flat, Kind.LENGTH))
+    clause = f"{SPEC} J2.2b"
+    c = Calc(Method.LRFD)
+    lmin = c.step("l", r"\min(l_{antes},\ l_{después})", min(r.before, r.beyond),
+                  Kind.LENGTH, clause)
+    out.append(c.result(pre + "reinforcement_weld_vs_width", clause, r.width, lmin,
+                        Kind.LENGTH))
+    c = Calc(Method.LRFD)
+    room = c.step("l_{disp}", r"\text{del extremo del arriostre a la sección reducida}",
+                  lay.room, Kind.LENGTH, "Geometría")
+    out.append(c.result(pre + "reinforcement_on_brace", "Geometría", r.before, room,
+                        Kind.LENGTH))
+    return out
 
 
 def _member_checks(brace: Brace, P: float, method: Method, combo: str,
@@ -656,9 +849,11 @@ def _member_checks(brace: Brace, P: float, method: Method, combo: str,
         else:
             U = c.step("U", r"1 - \bar{x}/l", U, clause=clause, l=(brace.weld_length, Kind.LENGTH))
         ae = c.step("A_e", "U A_n", U * an, Kind.AREA, clause)
-        rn = c.step("R_n", "F_u A_e", st.Fu * ae, Kind.FORCE, f"{SPEC} Eq. D2-2")
+        ae, Fu = _reinforced_steps(c, brace, an, xbar, brace.weld_length, ae, st.Fu, library)
+        rn = c.step("R_n", "F_u A_e", Fu * ae, Kind.FORCE, f"{SPEC} Eq. D2-2")
         out.append(c.result(pre + "member_rupture", clause, T,
                             c.available(rn, TENSION_RUPTURE, Kind.FORCE, clause), Kind.FORCE))
+        out.extend(reinforcement_checks(brace, P, method, combo, library, st))
         # four longitudinal fillets along the slot
         FEXX = ELECTRODES[brace.electrode].FEXX
         clause = f"{SPEC} J2.2b, J2.4"
@@ -698,9 +893,11 @@ def _member_checks(brace: Brace, P: float, method: Method, combo: str,
                 0.8 if b.rows >= 4 else 0.6 if b.rows == 3 else 0.0, clause=clause)
     U = c.step("U", r"\max(U_2, U_8)", max(u2, u8), clause=clause)
     ae = c.step("A_e", "U A_n", U * an, Kind.AREA, clause)
-    rn = c.step("R_n", "F_u A_e", st.Fu * ae, Kind.FORCE, f"{SPEC} Eq. D2-2")
+    ae, Fu = _reinforced_steps(c, brace, an, sec.xbar, l, ae, st.Fu, library)
+    rn = c.step("R_n", "F_u A_e", Fu * ae, Kind.FORCE, f"{SPEC} Eq. D2-2")
     out.append(c.result(pre + "member_rupture", clause, T,
                         c.available(rn, TENSION_RUPTURE, Kind.FORCE, clause), Kind.FORCE))
+    out.extend(reinforcement_checks(brace, P, method, combo, library, st))
     planes = n_ang
     out.append(_bolt_group(brace, P, sec.t * n_ang, st.Fu, b.end, planes, method,
                            combo, pre + "bolts_angle"))
@@ -878,6 +1075,11 @@ def _detail_checks(brace: Brace, ec: float, col_face: float,
     heel = sec.height / 2 if sec.kind is BraceKind.HSS else (
         brace.bolts.gage_heel or sec.leg / 2) if brace.bolts else 0.0
     corners = [f.at(brace.tip, half), f.at(brace.tip, -heel)]
+    lay = reinforcement_layout(brace)
+    if lay is not None and sec.kind is not BraceKind.HSS:
+        # the plate on the outstanding leg stands out of the heel
+        corners.append(f.at(lay.s_reduced - brace.reinforcement.before,
+                            -heel - brace.reinforcement.thickness))
     gap_plate = min(p[1] for p in corners)
     gap_column = min(p[0] for p in corners) - col_face
     c = Calc(Method.LRFD)
@@ -1000,7 +1202,23 @@ ADVICE: dict[str, str] = {
     "slenderness": "Use un arriostre de mayor radio de giro o reduzca su longitud no "
                    "arriostrada.",
     "net_area": "Refuerce la sección neta del arriostre con placas soldadas (AISC 341-22 "
-                "F2.5b(c)) o use una unión sin reducción de área.",
+                "F2.5b(c)): agregue o engrose las placas de refuerzo, o use una unión sin "
+                "reducción de área.",
+    "reinforcement_grade": "Use placas de refuerzo de un acero con F_y no menor que el del "
+                           "arriostre (AISC 341-22 F2.5b(c)).",
+    "reinforcement_weld_near": "Alargue las placas de refuerzo hacia la cartela o aumente "
+                               "su filete.",
+    "reinforcement_weld_far": "Alargue las placas de refuerzo más allá de la sección "
+                              "reducida o aumente su filete.",
+    "reinforcement_base_metal_near": "Alargue las placas de refuerzo hacia la cartela.",
+    "reinforcement_base_metal_far": "Alargue las placas de refuerzo más allá de la sección "
+                                    "reducida.",
+    "reinforcement_fit": "Use placas de refuerzo más angostas o un filete menor: placa y "
+                         "filetes deben caber en la parte plana de la pared o del ala.",
+    "reinforcement_weld_vs_width": "Cada filete de la placa de refuerzo debe ser al menos "
+                                   "tan largo como el ancho de la placa (J2.2b).",
+    "reinforcement_on_brace": "Acorte la placa de refuerzo del lado de la cartela: no puede "
+                              "pasar del extremo del arriostre.",
     "hinge_clearance": "Aleje la punta del arriostre de la línea de restricción de la cartela "
                        "al menos 2 veces su espesor.",
     "weld_plate_ductility": "Aumente el filete de la cartela a la placa para desarrollar "

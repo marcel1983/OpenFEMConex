@@ -197,3 +197,57 @@ def test_moment_rotation_of_the_beam_template(tmp_path):
                           {"name": "P"})
     assert "Curva momento-giro" in html and "M_u / M_p" in html
     assert F.curve_figure(c, tmp_path / "c.png", SI).exists()
+
+
+def _ribbed(config: str, **stiffeners):
+    data = hp.new_connection("x", f"splice_hss_{config}")
+    data["stiffeners"] = {**hp.STIFFENERS, **stiffeners}
+    return data
+
+
+@pytest.mark.parametrize("config", F.FEM_CONFIGURATIONS)
+def test_stiffeners_are_meshed_and_tied(config, tmp_path):
+    from openconex.connections.splice.hss import stiffener_layout
+
+    data = _ribbed(config)
+    conn = hp.build(data, SI)
+    m = F.build_model(conn, fast=True)
+    ribs = stiffener_layout(conn)
+    assert len(m.ribs) and len(m.rib_welds) == len(ribs)
+    assert all(w.pairs for w in m.rib_welds)
+    # every stiffener node lies on the side of its tube, between the plate and L_st
+    xs = m.nodes[np.unique(m.ribs) - 1, 0]
+    assert xs.min() > m.ends[0] and xs.max() < m.ends[1]
+    deck = F.write_inp(tmp_path / "r.inp", m, F.fem_loads(hp.combinations(data, SI)[0]))
+    text = deck.read_text()
+    assert "ELSET=RIBS" in text and "*MATERIAL, NAME=RIBSTEEL" in text
+    plain = F.build_model(hp.build(hp.new_connection("x", f"splice_hss_{config}"), SI),
+                          fast=True)
+    assert not len(plain.ribs) and not plain.rib_ties
+
+
+@pytest.mark.ccx
+@pytest.mark.skipif(shutil.which("ccx") is None, reason="CalculiX no está instalado")
+def test_dg24_example_7_3_with_ribs_needs_a_much_thinner_flange(tmp_path):
+    """DG24 Ex. 7.3 (HSS6.625×0.375, six 7/8 in bolts, P_u = 150 kips) needs t_p ≥
+    0.610 in without stiffeners (and 1 1/2 in with the elastic prying of the model). With
+    a 1/2 in rib between each pair of bolts a 3/4 in flange carries it: the FEM bolt
+    tension (elastic prying included) passes and neither the ribs nor the flange
+    yield."""
+    data = _ribbed("round_flange")
+    data["flange"]["thickness_a"] = "3/4 in"
+    data["cases"] = [{"name": "P", "type": "D", "N": "150 kip"}]
+    data["combinations"] = {"methods": ["LRFD"], "include_code": False,
+                            "custom": [{"name": "P", "method": "LRFD",
+                                        "factors": {"P": 1.0}}]}
+    conn, combo = hp.build(data, US), hp.combinations(data, US)[0]
+    side = F.solve_combination(conn, combo, tmp_path, fast=True)[0]
+    r = side.results
+    assert r.converged
+    per_bolt = 150 * 4448.22 / 6
+    assert per_bolt < max(r.bolt_tension) < 1.8 * per_bolt
+    assert r.peeq["stiffeners"] < 0.002 and r.peeq["plates"] < 0.002
+    ids = {c.id: c for c in side.checks}
+    assert ids["hss_splice.fem_bolt_tension"].ratio < 1.0
+    assert ids["hss_splice.fem_stiffener_weld_a"].ratio < 1.0
+    assert "hss_splice.fem_stiffener_strain" in ids

@@ -40,7 +40,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
-from openconex.connections.splice.hss import HSSSplice, bolt_positions
+from openconex.connections.splice.hss import HSSSplice, bolt_positions, stiffener_layout
 from openconex.core.checks import CheckResult
 from openconex.core.loads import Method
 from openconex.core.materials import BOLTS
@@ -68,9 +68,10 @@ FEM_CONFIGURATIONS = ("round_flange", "flange_two_sides", "flange_four_sides", "
 """Configurations with a CalculiX model; the direct groove weld (W-1) and the through
 plate (K-1) are analytic only."""
 EPS = 1e-3
-TUBE_A, TUBE_B, PLATE_A, PLATE_B = 1, 2, 3, 4
+TUBE_A, TUBE_B, PLATE_A, PLATE_B, RIBS = 1, 2, 3, 4, 5
 """Part numbers (cell data ``part`` of the .vtu); the butt plate is ``PLATE_A``."""
-PART_NAMES = {TUBE_A: "tubo A", TUBE_B: "tubo B", PLATE_A: "placa A", PLATE_B: "placa B"}
+PART_NAMES = {TUBE_A: "tubo A", TUBE_B: "tubo B", PLATE_A: "placa A", PLATE_B: "placa B",
+              RIBS: "atiezadores"}
 CONTACT_STIFFNESS = 1 / 20
 """Penalty slope of the contact, times E per mm (as in the truss support)."""
 CONTACT_TENSION = 0.5
@@ -122,6 +123,22 @@ class Weld:
 
 
 @dataclass
+class RibWeld:
+    """The weld of one stiffener to the plate: (stiffener, plate) node pairs tied by
+    stiff springs along its height."""
+
+    side: str
+    pairs: list[tuple[int, int]]
+    length: float
+    """Weld length on the plate (the stiffener height h_st) [mm]."""
+    sign: float
+    """+1 when the plate is on the +x side of the stiffener (tube A), −1 otherwise."""
+    size: float
+    """Fillet on each side (0: CJP)."""
+    FEXX: float
+
+
+@dataclass
 class HSSFemModel:
     """Mesh, sets and data of the CalculiX model of one HSS splice."""
 
@@ -149,6 +166,12 @@ class HSSFemModel:
     plate_steel: Steel
     pretension: float = 0.0
     """Bolt pretension T_b [N] applied in a first step (0: snug tight)."""
+    ribs: np.ndarray = field(default_factory=lambda: np.zeros((0, 8), dtype=int))
+    """Connectivity of the hexahedra of the stiffeners (one through their thickness)."""
+    rib_ties: list[tuple[int, int]] = field(default_factory=list)
+    """(stiffener, tube or plate) node pairs: the welds of the stiffeners."""
+    rib_welds: list[RibWeld] = field(default_factory=list)
+    rib_steel: Steel | None = None
 
     @property
     def steps(self) -> int:
@@ -160,7 +183,7 @@ class HSSFemModel:
 
     @property
     def ties(self) -> list[tuple[int, int]]:
-        return [p for w in self.welds for p in w.pairs]
+        return [p for w in self.welds for p in w.pairs] + self.rib_ties
 
 
 class _PolarGrid(_Grid):
@@ -251,6 +274,10 @@ def build_model(s: HSSSplice, size: float | None = None, fast: bool = False,
     xs_b = sorted({xb + v for v in _graded(0.0, reach, min(h, 0.5 * big),
                                            largest=max(big / 3, 2 * h))} | {xb})
     nodes: list = []
+    joint = s.flange if flange else s.butt
+    stiff = getattr(joint, "stiffeners", None)
+    ribs = stiffener_layout(s) if stiff is not None else []
+    ts = stiff.thickness if stiff is not None else 0.0
     if rnd:
         Ra, Rb = a.d / 2, b.d / 2
         r0 = 0.5 * min(Ra - a.t, Rb - b.t)
@@ -258,6 +285,11 @@ def build_model(s: HSSSplice, size: float | None = None, fast: bool = False,
         rkeys = [Ra - a.t, Ra, Rb - b.t, Rb, r0, width / 2]
         if bolts_yz:
             rkeys += [rho_b - r, rho_b, rho_b + r]
+        rib_dth = {}
+        for rb in ribs:
+            R = (a if rb.side == "a" else b).d / 2
+            rkeys.append(R + rb.height)
+            rib_dth[id(rb)] = ts / (2 * (R + rb.height / 2))
         rs = _lines(rkeys, r0, width / 2, h)
         n_th = max(24, math.ceil(2 * math.pi * max(Ra, rho_b) / h))
         th_keys = [2 * math.pi * i / n_th for i in range(n_th + 1)]
@@ -265,6 +297,9 @@ def build_model(s: HSSSplice, size: float | None = None, fast: bool = False,
             th = math.atan2(z, y) % (2 * math.pi)
             dth = r / rho_b
             th_keys += [th - dth, th, th + dth]
+        for rb in ribs:
+            th = math.atan2(rb.z, rb.y) % (2 * math.pi)
+            th_keys += [th - rib_dth[id(rb)], th + rib_dth[id(rb)]]
         ths = _lines([t % (2 * math.pi) for t in th_keys], 0.0, 2 * math.pi,
                      2 * math.pi / n_th)
 
@@ -288,6 +323,13 @@ def build_model(s: HSSSplice, size: float | None = None, fast: bool = False,
         for y, z in bolts_yz:
             ykeys += [y - r, y, y + r]
             zkeys += [z - r, z, z + r]
+        for rb in ribs:
+            if abs(rb.uz) > 0.5:  # on a ±z face: thickness along y
+                ykeys += [rb.y - ts / 2, rb.y + ts / 2]
+                zkeys.append(rb.z + rb.uz * rb.height)
+            else:
+                zkeys += [rb.z - ts / 2, rb.z + ts / 2]
+                ykeys.append(rb.y + rb.uy * rb.height)
         Y = _lines(ykeys, -width / 2, width / 2, h)
         Z = _lines(zkeys, -depth / 2, depth / 2, h)
 
@@ -317,6 +359,28 @@ def build_model(s: HSSSplice, size: float | None = None, fast: bool = False,
         gpb.fill([x_plates[1], x_plates[2]], Y, Z, disc)
     else:
         gpa.fill([x_plates[0], x_plates[1]], Y, Z, disc)
+    rib_grids = []
+    for rb in ribs:
+        tube = a if rb.side == "a" else b
+        face = xa if rb.side == "a" else xb
+        sgn = -1.0 if rb.side == "a" else 1.0
+        g = grid()
+
+        def keep(cx, c1, c2, rb=rb, tube=tube, face=face, sgn=sgn) -> bool:
+            dx = sgn * (cx - face)
+            if rnd:
+                sv = c1 - tube.d / 2
+                th = math.atan2(rb.z, rb.y)
+                lat_ok = abs((c2 - th + math.pi) % (2 * math.pi) - math.pi) < rib_dth[id(rb)]
+            else:
+                dy, dz = c1 - rb.y, c2 - rb.z
+                sv = dy * rb.uy + dz * rb.uz
+                lat_ok = abs(-dy * rb.uz + dz * rb.uy) < ts / 2
+            return (lat_ok and 0.0 < sv < rb.height
+                    and 0.0 < dx < rb.length * (1.0 - sv / rb.height) + 0.5 * h)
+
+        g.fill(xs_a if rb.side == "a" else xs_b, Y, Z, keep)
+        rib_grids.append((rb, g))
     coords = np.array(nodes, dtype=float)
     ida, idb, idpa = _ids(ga), _ids(gb), _ids(gpa)
     idpb = _ids(gpb) if gpb.ids else np.array([], dtype=int)
@@ -381,6 +445,31 @@ def build_model(s: HSSSplice, size: float | None = None, fast: bool = False,
         welds = [weld("a", ida, idpa, xa, a, p.weld_a.size, p.weld_a.FEXX, 1.0),
                  weld("b", idb, idpa, xb, b, p.weld_b.size, p.weld_b.FEXX, -1.0)]
 
+    # ------------------------------------------------------------- stiffeners
+    rib_cells: list[np.ndarray] = []
+    rib_ties: list[tuple[int, int]] = []
+    rib_welds: list[RibWeld] = []
+    for rb, g in rib_grids:
+        if not g.cells:
+            continue
+        rib_cells.append(_cells(g))
+        tube_ids = (ga if rb.side == "a" else gb).ids
+        face = xa if rb.side == "a" else xb
+        plate = gpa if (rb.side == "a" or not flange) else gpb
+        to_plate = []
+        for key, i in g.ids.items():
+            j = tube_ids.get(key)
+            if j is not None:
+                rib_ties.append((i, j))
+            if abs(key[0] - face) < EPS:
+                k = plate.ids.get(key)
+                if k is not None:
+                    rib_ties.append((i, k))
+                    to_plate.append((i, k))
+        rib_welds.append(RibWeld(rb.side, to_plate, rb.height,
+                                 1.0 if rb.side == "a" else -1.0, stiff.plate_weld,
+                                 stiff.FEXX))
+
     # ------------------------------------------------------------- contact and bolts
     contact: list[tuple[int, int]] = []
     bolts: list[Bolt] = []
@@ -424,10 +513,14 @@ def build_model(s: HSSSplice, size: float | None = None, fast: bool = False,
     margin = NEAR * big
     elastic = (cx < xa - margin) | (cx > xb + margin)
     steel = (s.flange.plate_a if flange else s.butt.plate)  # type: ignore[union-attr]
+    rib_steel = (Steel(Fy=stiff.Fy, Fu=max(steel.Fu, 1.1 * stiff.Fy)) if stiff is not None
+                 else None)
     return HSSFemModel(coords, ca, cb, pa_cells, pb_cells, elastic, bolts, welds, contact,
                        surfaces, fixed, loaded, (x0, x1), h, _tube_steel(a), _tube_steel(b),
                        Steel(Fy=steel.Fy, Fu=steel.Fu),
-                       bolt_pretension(s) if pretension and flange else 0.0)
+                       bolt_pretension(s) if pretension and flange else 0.0,
+                       np.vstack(rib_cells) if rib_cells else np.zeros((0, 8), dtype=int),
+                       rib_ties, rib_welds, rib_steel)
 
 
 # ------------------------------------------------------------------------- loads
@@ -482,7 +575,7 @@ def write_inp(path: str | Path, m: HSSFemModel, loads: FemLoads, *, increments: 
                 for name, x in (("FIXED", m.ends[0]), ("LOADED", m.ends[1]))}
         near, far = m.tubes[~m.elastic], m.tubes[m.elastic]
         groups = (("NEARTUBE", near), ("FARTUBE", far), ("PLATEA", m.plate_a),
-                  ("PLATEB", m.plate_b))
+                  ("PLATEB", m.plate_b), ("RIBS", m.ribs))
         start = {}
         eid = 0
         for name, cells in groups:
@@ -520,11 +613,13 @@ def write_inp(path: str | Path, m: HSSFemModel, loads: FemLoads, *, increments: 
         _set(f, "WELDNODES", sorted({v for pair in ties for v in pair}))
         if m.contact:
             _set(f, "CONTACTNODES", sorted({v for pair in m.contact for v in pair}))
-        for name, steel in (("STEELA", m.steel_a), ("PLSTEEL", m.plate_steel)):
-            _material(f, name, steel.E, steel.nu, steel.plastic_curve())
+        for name, steel in (("STEELA", m.steel_a), ("PLSTEEL", m.plate_steel),
+                            ("RIBSTEEL", m.rib_steel)):
+            if steel is not None:
+                _material(f, name, steel.E, steel.nu, steel.plastic_curve())
         _material(f, "ELASTIC", m.steel_a.E, m.steel_a.nu)
         mats = {"NEARTUBE": "STEELA", "FARTUBE": "ELASTIC", "PLATEA": "PLSTEEL",
-                "PLATEB": "PLSTEEL"}
+                "PLATEB": "PLSTEEL", "RIBS": "RIBSTEEL"}
         for name, cells in groups:
             if len(cells):
                 f.write(f"*SOLID SECTION, ELSET={name}, MATERIAL={mats[name]}\n\n")
@@ -612,6 +707,9 @@ class FemResult:
     increments: int = 0
     weld_peak: dict = field(default_factory=dict)
     """Side -> (normal, shear) of the most loaded station (informative)."""
+    rib_weld: dict = field(default_factory=dict)
+    """Side -> (normal, shear) mean line force of the most loaded stiffener-to-plate
+    weld [N/mm]: tension positive."""
 
     def to_dict(self) -> dict:
         return dict(self.__dict__)
@@ -646,6 +744,22 @@ def weld_stations(u: dict, m: HSSFemModel, w: Weld) -> list[np.ndarray]:
         force *= k
         force[0] *= w.sign
         out.append(force)
+    return out
+
+
+def rib_weld_forces(u: dict, m: HSSFemModel) -> dict[str, tuple[float, float]]:
+    """(normal, shear) mean line force of the most loaded stiffener-to-plate weld of
+    each side [N/mm]: the force of its springs over the stiffener height."""
+    k = tie_stiffness(m)
+    out: dict[str, tuple[float, float]] = {}
+    for w in m.rib_welds:
+        force = np.zeros(3)
+        for a, b in w.pairs:
+            if a in u and b in u:
+                force += np.asarray(u[b][:3]) - np.asarray(u[a][:3])
+        force *= k / max(w.length, EPS)
+        pair = (float(w.sign * force[0]), float(math.hypot(force[1], force[2])))
+        out[w.side] = _worst([out.get(w.side, (0.0, 0.0)), pair])
     return out
 
 
@@ -706,7 +820,10 @@ def _peeq(frd: dict, m: HSSFemModel) -> dict[str, float]:
         return float(peeq[cells - 1].mean(axis=1).max()) if len(cells) else 0.0
 
     plates = np.vstack([c for c in (m.plate_a, m.plate_b) if len(c)])
-    return {"tubes": worst(m.tubes[~m.elastic]), "plates": worst(plates)}
+    out = {"tubes": worst(m.tubes[~m.elastic]), "plates": worst(plates)}
+    if len(m.ribs):
+        out["stiffeners"] = worst(m.ribs)
+    return out
 
 
 def read_result(base: Path, m: HSSFemModel, run, method: Method = Method.LRFD) -> FemResult:
@@ -723,7 +840,8 @@ def read_result(base: Path, m: HSSFemModel, run, method: Method = Method.LRFD) -
         if a in u and b in u:
             gap = max(gap, float(u[b][0] - u[a][0]))
     return FemResult(run.converged, run.step_time if run.step == m.steps else 0.0, tensions, shears,
-                     welds, _peeq(frd, m), gap, run.seconds, run.increments, peaks)
+                     welds, _peeq(frd, m), gap, run.seconds, run.increments, peaks,
+                     rib_weld_forces(uw, m))
 
 
 def write_vtu(path: Path, m: HSSFemModel, frd: Path | None) -> Path:
@@ -732,7 +850,7 @@ def write_vtu(path: Path, m: HSSFemModel, frd: Path | None) -> Path:
 
     n = len(m.nodes)
     blocks_ = [(m.tube_a, TUBE_A), (m.tube_b, TUBE_B), (m.plate_a, PLATE_A),
-               (m.plate_b, PLATE_B)]
+               (m.plate_b, PLATE_B), (m.ribs, RIBS)]
     conn = np.vstack([c for c, _ in blocks_ if len(c)]) - 1
     part = np.concatenate([np.full(len(c), p) for c, p in blocks_ if len(c)])
     near = np.concatenate([~m.elastic, np.ones(len(conn) - len(m.tubes), bool)]).astype(int)
@@ -833,6 +951,16 @@ def _weld_check(w: Weld, res: FemResult, ed: Edition, combo: str,
     return r.model_copy(update={"id": id_, "text_id": f"check.{id_}"})
 
 
+def _rib_weld_check(side: str, size: float, FEXX: float, res: FemResult, ed: Edition,
+                    combo: str, method: Method) -> CheckResult:
+    """The stiffener-to-plate weld of the most loaded stiffener of one side: its mean
+    line force over h_st on the two fillets (§J2.4)."""
+    normal, shear = res.rib_weld.get(side, (0.0, 0.0))
+    r = fillet_weld_line(normal, shear, size, FEXX, 2, ed, method, combo)
+    id_ = f"{P}.fem_stiffener_weld_{side}"
+    return r.model_copy(update={"id": id_, "text_id": f"check.{id_}"})
+
+
 def fem_checks(s: HSSSplice, res: FemResult, m: HSSFemModel, ed: Edition = CURRENT,
                combo: str = "", method: Method = Method.LRFD,
                strain_limit: float = STRAIN_LIMIT,
@@ -843,6 +971,15 @@ def fem_checks(s: HSSSplice, res: FemResult, m: HSSFemModel, ed: Edition = CURRE
     out += [_weld_check(w, res, ed, label, method) for w in m.welds]
     out += [_strain(f"{P}.fem_tube_strain", res.peeq["tubes"], strain_limit, label),
             _strain(f"{P}.fem_plate_strain", res.peeq["plates"], strain_limit, label)]
+    if "stiffeners" in res.peeq:
+        out.append(_strain(f"{P}.fem_stiffener_strain", res.peeq["stiffeners"],
+                           strain_limit, label))
+    fillets = {}
+    for w in m.rib_welds:
+        if w.size > 0:
+            fillets[w.side] = (w.size, w.FEXX)
+    out += [_rib_weld_check(side, size, fexx, res, ed, label, method)
+            for side, (size, fexx) in sorted(fillets.items())]
     if not res.converged:
         c = _calc(method, label)
         c.step(r"\lambda", "fracción de la carga alcanzada", res.fraction)

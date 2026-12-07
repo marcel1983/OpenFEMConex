@@ -99,6 +99,14 @@ def _plate_steel(Fy: float, Fu: float) -> Steel:
     return Steel(Fy=Fy, Fu=Fu, name=grade)
 
 
+def _stiffener_steel(ep) -> Steel:
+    """Steel of the stiffeners: that of the plate, or the grade of ``stiffener_Fy``."""
+    if not ep.stiffener_Fy or abs(ep.stiffener_Fy - ep.Fy) < 0.5:
+        return _plate_steel(ep.Fy, ep.Fu)
+    grade = min(STEELS, key=lambda g: abs(STEELS[g].Fy - ep.stiffener_Fy))
+    return _plate_steel(ep.stiffener_Fy, STEELS[grade].Fu)
+
+
 def bolt_pretension(mc: MomentConnection) -> float:
     """Bolt pretension T_b [N]: the given one, Table J3.1, or its snug-tight fraction
     (the values OpenConex uses for the end-plate design)."""
@@ -122,6 +130,9 @@ def _stiffeners(mc: MomentConnection, ex: float, top: float, bottom: float
                 ) -> tuple[Stiffener, ...]:
     beam, ep = mc.beam, mc.end_plate
     ts = max(ep.stiffener_thickness, beam.tw)
+    if ep.layout in STIFFENED_EXTENSION:
+        # the extension stiffener of the data (empty: the beam web thickness)
+        ts = ep.stiffener_thickness or beam.tw
     out = []
     if ep.layout in STIFFENED_EXTENSION:
         # triangular plate in line with the web, 30° to the flange (DG4): from the face
@@ -132,7 +143,7 @@ def _stiffeners(mc: MomentConnection, ex: float, top: float, bottom: float
             h = abs(edge - ex) - beam.d / 2
             if h <= 0:
                 continue
-            length = h / math.tan(math.radians(30))
+            length = ep.stiffener_length or h / math.tan(math.radians(30))
             out.append(Stiffener(origin=(ex + sign * beam.d / 2, 0.0), direction=(sign, 0.0),
                                  length=h, thickness=ts, height=length,
                                  end_height=min(INCH, 0.5 * length),
@@ -228,9 +239,10 @@ def fem_model(mc: MomentConnection, pretension: bool = False,
         section=section, column_steel=stub, N=N, B=B, tp=ep.thickness,
         plate_steel=_plate_steel(ep.Fy, ep.Fu), anchors=anchors, anchor=spec,
         concrete=concrete, ex=ex, stiffeners=stiffeners,
-        stiffener_steel=_plate_steel(ep.Fy, ep.Fu) if stiffeners else None,
+        stiffener_steel=_stiffener_steel(ep) if stiffeners else None,
         weld=ep.web_weld or 0.0, cjp=not (ep.web_weld or ep.flange_weld),
-        stiffener_weld=ep.web_weld or 0.0, column_length=STUB * beam.d,
+        stiffener_weld=(ep.stiffener_flange_weld if ep.layout in STIFFENED_EXTENSION
+                        else 0.0) or ep.web_weld or 0.0, column_length=STUB * beam.d,
         # steel on steel: 0.05 mm of overclosure at 500 MPa, no friction (the bolts
         # take the shear in bearing)
         contact=ContactSettings(mu=0.0, stiffness=E_STEEL / 20.0, tension=0.5),

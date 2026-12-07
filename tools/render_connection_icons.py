@@ -223,6 +223,17 @@ def _hss_splice(p, kind):
         p.add_mesh(part.mesh, color=part.color)
 
 
+def _column_on_beam(p, kind):
+    from openfemconex import cb_scene
+    from openfemconex.column_on_beam_project import new_connection
+
+    conn = cb_scene.scene_data(new_connection("", kind), display_units("SI"))
+    for part in cb_scene.parts(conn):
+        p.add_mesh(part.mesh, color=part.color, opacity=part.opacity)
+
+
+COLUMNS_ON_BEAM = ("column_on_beam_bolted", "column_on_beam_stiffened",
+                   "column_on_beam_welded", "column_on_beam_through")
 HSS_SPLICES = ("splice_hss_round_flange", "splice_hss_flange_two_sides",
                "splice_hss_flange_four_sides", "splice_hss_groove", "splice_hss_butt_plate",
                "splice_hss_through_plate")
@@ -248,6 +259,7 @@ TYPES = {
     "splice_angle": splice_angle,
     "splice_double_angle": splice_double_angle,
     **{k: (lambda p, k=k: _hss_splice(p, k)) for k in HSS_SPLICES},
+    **{k: (lambda p, k=k: _column_on_beam(p, k)) for k in COLUMNS_ON_BEAM},
     "truss_support_hss": truss_support_hss,
     "truss_support_w": truss_support_w,
 }
@@ -257,7 +269,7 @@ ZOOM = {"through_bolt": 1.0, "splice_beam": 1.3, "splice_column": 1.2, "splice_b
         "splice_beam_welded": 1.3, "splice_column_groove": 1.2, "splice_column_shop": 1.2,
         "shear_bent_plate": 0.9, "truss_support_hss": 0.95,
         "truss_support_w": 0.95, "splice_angle": 1.1, "splice_double_angle": 1.05,
-        **dict.fromkeys(HSS_SPLICES, 0.95)}
+        **dict.fromkeys(HSS_SPLICES, 0.95), **dict.fromkeys(COLUMNS_ON_BEAM, 1.0)}
 BELOW = ("shear_seat", "shear_stiffened_seat")
 
 
@@ -274,6 +286,10 @@ def main(names: list[str] | None = None) -> None:
             from openfemconex import tr_scene
 
             tr_scene.isometric(p)
+        elif name in COLUMNS_ON_BEAM:
+            from openfemconex import cb_scene
+
+            cb_scene.isometric(p)
         elif name in HSS_SPLICES:
             from openfemconex import hss_scene
 
