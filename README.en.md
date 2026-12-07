@@ -129,7 +129,9 @@ from OpenConex.
   Design Guide 24), bolt and weld layout, CalculiX model of the flanges and of the butt
   plate (tubes, plates with contact, bolts and welds), moment-rotation curve (beams
   always, columns optional), AISC 341-22 §D2.5 and §E3.6g for columns, 3D view, report
-  (FEM first) and help. Example `examples/empalmes_hss.ocnx`.
+  (FEM first) and help. Optional stiffeners (ribs) in R-1, C-1, C-2 and P-1 and in the W
+  splice with 4ES/8ES plates (Design Guide 39). Examples `examples/empalmes_hss.ocnx`
+  and `examples/empalmes_atiezadores.ocnx`.
 - **Column supported on a beam** (W or HSS column on the top flange of a W beam). Four
   configurations: base plate bolted to the flange, with bearing stiffeners, column
   welded to the flange and column above and below the beam. Column in either

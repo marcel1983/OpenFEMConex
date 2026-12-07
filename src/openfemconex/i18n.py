@@ -2390,6 +2390,17 @@ EN.update({
     "Placa de columna": "Column plate",
     "Placa de armadura": "Truss plate",
     "Atiezadores": "Stiffeners",
+    "El de la placa": "That of the plate",
+    "Acero del rigidizador": "Stiffener steel",
+    "Largo del rigidizador de la extensión": "Length of the extension stiffener",
+    "Filete del rigidizador a la placa (a cada lado)":
+        "Fillet of the stiffener to the plate (each side)",
+    "Filete del rigidizador al ala (a cada lado)":
+        "Fillet of the stiffener to the flange (each side)",
+    "Al ras con rigidizador entre las filas; en 4ES, 1/3 y 8ES el de la extensión (vacío: "
+    "el espesor del alma de la viga)":
+        "Flush with a stiffener between the rows; in 4ES, 1/3 and 8ES the extension "
+        "stiffener (empty: the beam web thickness)",
     "Cuerda superior": "Top chord",
     "Cuerda inferior": "Bottom chord",
     "Diagonal": "Diagonal",
@@ -2740,6 +2751,41 @@ EN.update({
     "Largo de cada filete": "Length of each fillet",
     "Separación entre los extremos de los tubos": "Gap between the tube ends",
     "Holgura de la ranura": "Slot clearance",
+    "Atiezadores": "Stiffeners",
+    "Lleva atiezadores (cartelas)": "Has stiffeners (ribs)",
+    "Espesor t_s": "Thickness t_s",
+    "Guía de Diseño 39: al menos el espesor de la pared por F_y del tubo / F_ys":
+        "Design Guide 39: at least the wall thickness times F_y of the tube / F_ys",
+    "El de las placas": "That of the plates",
+    "Alto h_st desde la cara del tubo": "Height h_st from the tube face",
+    "Vacío: hasta el borde de la placa": "Empty: up to the plate edge",
+    "Largo L_st a lo largo del tubo": "Length L_st along the tube",
+    "Vacío: h_st/tan 30° (Guía de Diseño 39, Ec. 4-4)":
+        "Empty: h_st/tan 30° (Design Guide 39, Eq. 4-4)",
+    "Filete a la placa (a cada lado)": "Fillet to the plate (each side)",
+    "Vacío: CJP. Debe desarrollar la fluencia en tracción del atiezador":
+        "Empty: CJP. It must develop the tensile yield of the stiffener",
+    "Filete al tubo (a cada lado)": "Fillet to the tube (each side)",
+    "Vacío: CJP. Debe desarrollar la fluencia en corte del atiezador":
+        "Empty: CJP. It must develop the shear yield of the stiffener",
+    "Entre pernos consecutivos (bridas)": "Between consecutive bolts (flanges)",
+    "Uno cada n espacios entre pernos": "One every n gaps between bolts",
+    "1: entre todos los pernos consecutivos de la línea o del círculo":
+        "1: between all consecutive bolts of the line or the circle",
+    "En línea con las paredes del tubo (C-1, C-2)": "In line with the tube walls (C-1, C-2)",
+    "En los extremos de cada cara con pernos": "At the ends of each bolted face",
+    "Atiezadores por cara (P-1; en total si es redondo)":
+        "Stiffeners per face (P-1; in all if round)",
+    "En el tubo menor, sobre el desfase de las paredes":
+        "On the smaller tube, over the wall offset",
+    "Cartelas soldadas al tubo y a la placa (R-1, C-1, C-2 en los dos tubos; P-1 en el tubo "
+    "menor). Espesor, esbeltez, largo y soldaduras según la Guía de Diseño 39; la brida "
+    "entre atiezadores se calcula con líneas de fluencia (interpretación del programa) y el "
+    "modelo CalculiX la confirma.":
+        "Ribs welded to the tube and to the plate (R-1, C-1, C-2 on both tubes; P-1 on the "
+        "smaller tube). Thickness, slenderness, length and welds per Design Guide 39; the "
+        "flange between stiffeners is computed with yield lines (an interpretation of the "
+        "program) and the CalculiX model confirms it.",
     "Tubo A (inferior en una columna, izquierdo en una viga) y tubo B a cada lado de la "
     "junta. Ejes: x a lo largo del miembro, y a lo ancho (B), z a lo alto (H).":
         "Tube A (the lower one of a column, the left one of a beam) and tube B on each "

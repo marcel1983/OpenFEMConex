@@ -136,7 +136,9 @@ perfiles y los materiales.
   Guía de Diseño 24 de AISC), disposición de pernos y soldaduras, modelo CalculiX de
   las bridas y de la placa de tope (tubos, placas con contacto, pernos y soldaduras),
   curva momento-giro (vigas siempre, columnas opcional), AISC 341-22 §D2.5 y §E3.6g
-  para columnas, vista 3D, reporte (FEM primero) y ayuda. Ejemplo `examples/empalmes_hss.ocnx`.
+  para columnas, vista 3D, reporte (FEM primero) y ayuda. Atiezadores (cartelas) opcionales en R-1, C-1,
+  C-2 y P-1 y en el empalme W con placas 4ES/8ES (Guía de Diseño 39). Ejemplos
+  `examples/empalmes_hss.ocnx` y `examples/empalmes_atiezadores.ocnx`.
 - **Columna apoyada sobre una viga** (columna W o HSS sobre el ala superior de una viga
   W). Cuatro configuraciones: placa base apernada al ala, con atiezadores de apoyo,
   columna soldada al ala y columna arriba y abajo de la viga. Columna en cualquier
