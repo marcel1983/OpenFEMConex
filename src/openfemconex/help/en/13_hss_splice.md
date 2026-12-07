@@ -114,10 +114,48 @@ weld lines per plate and tube, gap between the tube ends and slot clearance.
 Service load cases with N, V<sub>y</sub>, V<sub>z</sub>, T, M<sub>y</sub> and
 M<sub>z</sub> at the joint; the ASCE 7 combinations in LRFD or ASD are generated from
 their types and can be edited. **Analysis › Solve** computes every combination and the
-layout. The report has the data sheet, the data, the 3D view, the sketches, the layout,
-the loads and, for each combination, the analytic checks with their trace; at the end,
-the common closing: summary, recommendations, installation requirements and scope. The
-CalculiX finite element model and the moment-rotation curve come in a later phase.
+layout and then solves with CalculiX the combinations ticked in *Loads* (flanges R-1,
+C-1, C-2 and butt plate P-1 only). **Analysis › Results** picks the combination and the
+result (von Mises, plastic strain, displacement or the model). The report has the data
+sheet, the data, the 3D view, the sketches, the finite element model, the layout, the
+loads and, for each combination, first the CalculiX model (results, figures and checks
+with its demands) and then the analytic checks with their trace; at the end, the common
+closing: summary, recommendations, installation requirements and scope. The
+moment-rotation curve comes in a later phase.
+
+## CalculiX model
+
+The model reproduces the joint with a length of tube on each side:
+
+- **Tubes and plates**: C3D8I hexahedra on a single mesh, so that the face of the tube
+  and that of its plate share nodes; one element through the wall and the plate. Round
+  tubes use a polar mesh. Up to a quarter of the tube from the joint the steel is
+  plastic; farther, elastic, with a total length of one tube width on each side.
+- **Welds**: stiff springs between the nodes of the tube end and those of the plate,
+  grouped in stations along the perimeter. For the check, the force per unit length of
+  the stations of each face is replaced by its best-fit line (the linear distribution of
+  the elastic method): the local peak at the stiff corners of the tube, which a fillet
+  redistributes, is left out. The report also gives that peak.
+- **Bolts**: springs between the holes of the two flanges (rigid bodies), axial
+  E A<sub>b</sub>/grip and in shear with the Part 7 stiffness. Snug tight, without
+  pretension, as in the design guides.
+- **Contact**: between the two flanges (node to surface, linear law); the flanges
+  separate where tension opens them and bear where there is compression. The butt plate
+  is a single plate between the two tubes.
+- **Supports and loads**: the end of tube A fixed; that of tube B is a rigid section
+  with N, V, T and the moments that give M<sub>y</sub> and M<sub>z</sub> at the joint.
+
+The demands of the model check the shear of the most loaded bolt, the weld of each tube
+to its plate (directional strength of §J2.4), the plastic strain of the tubes and the
+plates (5 % limit), that the model reaches the whole load, and the **FEM tension of the
+most loaded bolt** with its shear (F'<sub>nt</sub> of §J3.7). That tension includes the
+elastic prying of the model at the factored load, larger than that of the methods of
+Design Guide 24 (Thornton and Igarashi, calibrated with tests to failure), and is checked
+on top of them: it is conservative and usually governs, so it asks for thicker flanges
+than the guide. For instance, in Example 7.4 with a 1 in flange (thicker than
+t<sub>c</sub>, no prying in the guide) the model gives about 128 kN per bolt against
+91 kN without prying; the templates use thicker flanges than the examples for that
+reason.
 
 ## Validation
 

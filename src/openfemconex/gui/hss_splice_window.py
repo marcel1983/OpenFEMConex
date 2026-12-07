@@ -7,7 +7,8 @@ A mixin of :class:`openfemconex.gui.main.MainWindow`, like the truss support: it
 dock, the 3D view, the calculation behind "Resolver", the report and its branch of the
 project tree. The window keeps one :class:`HSSSpliceEditor` in ``self.hss`` and edits
 it while ``self.mode`` is ``hss_splice``. "Resolver" runs the analytic checks of
-every combination and the bolt layout.
+every combination and the bolt layout, then CalculiX (:mod:`openfemconex.hss_fem`) for
+the combinations ticked in Cargas (flanges and butt plate).
 """
 
 from __future__ import annotations
@@ -16,12 +17,15 @@ import re
 import shutil
 from pathlib import Path
 
+from openconex.report.builder import fmt
+from openconex.units import Kind
 from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QColor, QDesktopServices, QPageLayout, QPageSize, QTextDocument
 from PySide6.QtPrintSupport import QPrinter
 from PySide6.QtWidgets import QComboBox, QFileDialog, QMessageBox, QTreeWidgetItem
 
 from openfemconex import hss_splice_project as hp
+from openfemconex.checks import EDITIONS
 from openfemconex.detailing import DETAIL_COMBO
 from openfemconex.gui.connection_picker import type_icon, type_title
 from openfemconex.gui.help import about, find_section
@@ -35,6 +39,8 @@ from openfemconex.gui.stages import (
     add_report_tab,
 )
 from openfemconex.i18n import tr
+from openfemconex.report import check_title
+from openfemconex.runner import CcxError, find_ccx
 
 MODE = hp.TYPE
 """``MainWindow.mode`` while an HSS splice is edited."""
@@ -43,6 +49,8 @@ GEOMETRY_PAGES = (("Tubos", "column"), ("Pernos", "anchor"), ("Bridas", "plate")
                   ("Soldaduras", "plate"), ("Placa de tope", "plate"),
                   ("Placa pasante", "plate"))
 HELP_TOPIC = "13"
+HSS_FIELDS = ("von Mises", "Deformación plástica", "Desplazamiento", "Modelo")
+"""Results of the CalculiX model shown in the 3D view."""
 
 
 class HSSSpliceWindow:
@@ -81,7 +89,7 @@ class HSSSpliceWindow:
                                   self.hss.combinations.combos.setFocus()),
             edit_combinations=lambda: self.hss.combinations.open_editor(),
             settings=self.show_analysis_settings,
-            solve=self.solve_hss, stop=lambda: None, progress=self.show_progress,
+            solve=self.solve_hss, stop=self.stop_hss, progress=self.show_progress,
             generate=self.generate_hss_report, open_report=self.open_hss_report,
             pdf=self.export_hss_pdf, docx=self.export_hss_docx,
             ficha=lambda: self.show_hss_page("Identificación"),
@@ -89,12 +97,23 @@ class HSSSpliceWindow:
                          "deformación plástica (los mismos de las otras conexiones)",
             solve_tip="Calcula las verificaciones de AISC 360-22 (Capítulos D a K), del Manual "
                       "(Partes 7 y 9) y de la Guía de Diseño 24 para todas las combinaciones "
-                      "y la disposición",
+                      "y la disposición, y resuelve con CalculiX las combinaciones marcadas "
+                      "en Cargas (bridas y placa de tope)",
             ficha_tip="Nombre de la conexión; el proyecto, cliente e ingeniero son los del "
                       "proyecto")
         add_loads_tab(self.hss_ribbon, actions)
         buttons = add_analysis_tab(self.hss_ribbon, actions)
         self.hss_solve_button, self.hss_stop_button = buttons.solve, buttons.stop
+        g = buttons.results
+        self.hss_fem_box = QComboBox()
+        self.hss_fem_box.setMinimumWidth(170)
+        self.hss_fem_box.textActivated.connect(self.show_hss_fem)
+        g.add_widget("Combinación", self.hss_fem_box)
+        self.hss_field_box = QComboBox()
+        for name in HSS_FIELDS:
+            self.hss_field_box.addItem(tr(name), name)
+        self.hss_field_box.activated.connect(lambda _: self.show_hss_fem())
+        g.add_widget("Resultado", self.hss_field_box)
         tab = self.hss_ribbon.add_tab("Verificación")
         g = tab("Verificaciones")
         g.add_button("Resumen", icon("check"), self.show_hss_checks)
@@ -154,8 +173,27 @@ class HSSSpliceWindow:
             self.hss.checks.selectRow(0)
 
     def _on_hss_results(self) -> None:
+        current = self.hss_fem_box.currentText()
+        labels = [label for label, _ in self.hss.fem_sides()]
+        self.hss_fem_box.clear()
+        self.hss_fem_box.addItems(labels)
+        if current in labels:
+            self.hss_fem_box.setCurrentText(current)
         self._update_status()
         self._fill_tree()
+
+    def show_hss_fem(self, label: str | None = None) -> None:
+        """Results of the CalculiX model of one combination in the 3D view."""
+        sides = dict(self.hss.fem_sides())
+        label = label or self.hss_fem_box.currentText()
+        side = sides.get(label)
+        if side is None or side.vtu is None or not side.vtu.exists():
+            return
+        self.hss_fem_box.setCurrentText(label)
+        self.central.setCurrentWidget(self.viewer)
+        self._view = "hss_fem"
+        self.viewer.show_hss_splice_results(side.vtu, str(self.hss_field_box.currentData()),
+                                            label)
 
     @staticmethod
     def _hss_topic() -> int:
@@ -163,7 +201,10 @@ class HSSSpliceWindow:
 
     # ------------------------------------------------------------------ calculation
     def solve_hss(self) -> None:
-        """Analytic checks of every combination and the bolt layout."""
+        """Analytic checks of every combination and the bolt layout, then CalculiX for
+        the combinations ticked in Cargas."""
+        if getattr(self, "hss_worker", None) is not None:
+            return
         if not self.hss.calculate():
             QMessageBox.warning(self, tr("Resolver"), tr("No se pudo calcular: {error}",
                                                           error=self.hss.error))
@@ -177,6 +218,98 @@ class HSSSpliceWindow:
                                         "360-22 (pernos o soldaduras): revise el bloque "
                                         "{block}.", block=DETAIL_COMBO))
         self.show_hss_checks()
+        self._solve_hss_fem()
+
+    def _solve_hss_fem(self) -> None:
+        """CalculiX for the combinations ticked in Cargas (flanges and butt plate)."""
+        from openfemconex import hss_fem
+        from openfemconex.gui.through_bolt_panel import FemWorker
+        from openfemconex.model import MeshSettings
+
+        if hp.kind_of(self.hss.data).removeprefix("splice_hss_") \
+                not in hss_fem.FEM_CONFIGURATIONS:
+            self.log.appendPlainText(tr("Esta configuración se verifica solo con el diseño "
+                                        "analítico (sin modelo CalculiX)."))
+            return
+        try:
+            find_ccx(self.state.settings.ccx)
+        except CcxError as exc:
+            QMessageBox.warning(self, "CalculiX", tr(
+                "Verificaciones analíticas listas; el modelo CalculiX no se resolvió: "
+                "{error}", error=exc))
+            return
+        chosen = set(self.hss.combinations.selected())
+        combos = [c for c in self.hss.combination_list() if c.name in chosen and c.any_load()]
+        if not combos:
+            return
+        st = self.state.settings
+        mesh = MeshSettings(size_fine=st.size, plate_layers=st.layers, fast=st.fast)
+        worker = FemWorker(self.hss.connection(), combos, self.hss.fem_dir(),
+                           EDITIONS["current"], ccx=st.ccx, fast=st.fast, threads=st.threads,
+                           parallel=st.parallel, settings=mesh, strain_limit=st.strain_limit,
+                           solver=hss_fem.solve_combination)
+        worker.stage.connect(self._tb_stage)
+        worker.started_combo.connect(self._tb_combo_started)
+        worker.combo_done.connect(self._hss_combo_done)
+        worker.combo_failed.connect(self._tb_combo_failed)
+        worker.cancelled.connect(self._cancelled)
+        worker.finished.connect(self._hss_solve_finished)
+        self.hss_worker = worker
+        self._cancelled_run = False
+        self.hss_solve_button.setEnabled(False)
+        self.hss_stop_button.setEnabled(True)
+        self._sync_panel()
+        self.bottom.setCurrentWidget(self.log)
+        self.log.appendPlainText(tr("{n} combinaciones con CalculiX ({mesh}, {t} hilos). "
+                                    "Salida: {out}", n=len(combos), t=worker.plan.threads,
+                                    out=self.hss.fem_dir(),
+                                    mesh=tr("malla rápida") if st.fast else tr("malla normal")))
+        self.solve_progress.start(len(combos), 0, 0, worker.plan.threads,
+                                  runs=worker.plan.runs)
+        self.progress.setValue(0)
+        self.progress.show()
+        self._progress_timer.start()
+        worker.start()
+
+    def _hss_combo_done(self, name: str, sides: list) -> None:
+        self.hss.attach_fem(name, sides)
+        res = sides[0].results if sides else None
+        checks = [c for s in sides for c in s.checks if c.applicable]
+        worst = max(checks, key=lambda r: r.ratio, default=None)
+        if res is None:
+            summary = f"{name}: " + tr("sin carga")
+        else:
+            summary = (
+                f"{name}: " + (tr("convergió") if res.converged else
+                               tr("NO convergió ({pct} % de la carga)",
+                                  pct=f"{100 * res.fraction:.0f}"))
+                + tr(" en {s} s. Perno más traccionado {f}; deformación plástica de los "
+                     "tubos {p} %.", s=f"{res.seconds:.0f}",
+                     f=fmt(max(res.bolt_tension, default=0.0), Kind.FORCE, self.state.units),
+                     p=f"{100 * res.peeq['tubes']:.2f}")
+                + (tr(" Gobierna {check}: {ratio}.", check=check_title(worst),
+                      ratio=f"{worst.ratio:.2f}") if worst else ""))
+        self.log.appendPlainText(summary)
+        self.solve_progress.combo_finished(summary, name)
+
+    def stop_hss(self) -> None:
+        if getattr(self, "hss_worker", None) is not None:
+            self.hss_worker.cancel.set()
+            self.log.appendPlainText(tr("Deteniendo CalculiX…"))
+
+    def _hss_solve_finished(self) -> None:
+        self.hss_worker = None
+        self.solve_progress.finished(self._cancelled_run)
+        self._progress_timer.stop()
+        self.hss_solve_button.setEnabled(True)
+        self.hss_stop_button.setEnabled(False)
+        self._sync_panel()
+        self.progress.hide()
+        self._update_status()
+        if self.hss.fem_sides():
+            self.hss_ribbon.select("Análisis")
+            self.show_hss_fem(self.hss.fem_sides()[0][0])
+            self.show_hss_checks()
 
     # ------------------------------------------------------------------ report
     def _hss_report_ready(self) -> bool:
@@ -203,6 +336,28 @@ class HSSSpliceWindow:
             return False
         return True
 
+    def _hss_fem_figures(self, folder: Path) -> dict:
+        """Figures of the CalculiX models rendered into ``folder``."""
+        from PySide6.QtWidgets import QApplication
+
+        from openfemconex import hss_scene
+
+        sides = [s for _, s in self.hss.fem_sides()]
+        if not sides:
+            return {}
+        if self.viewer.plotter is None:
+            self.log.appendPlainText(tr("Reporte sin gráficos: el visor 3D (OpenGL) no está "
+                                        "disponible."))
+            return {}
+        self.status_label.setText(tr("Generando los gráficos del reporte…"))
+        QApplication.processEvents()
+        errors: list[str] = []
+        figures = hss_scene.render_figures(folder, sides, errors=errors)
+        for error in errors:
+            self.log.appendPlainText(tr("No se pudieron generar los gráficos del reporte: "
+                                        "{error}", error=error))
+        return figures
+
     def generate_hss_report(self) -> Path | None:
         if not self._hss_report_ready():
             return None
@@ -212,7 +367,8 @@ class HSSSpliceWindow:
         help_dir.mkdir(exist_ok=True)
         for png in Path(self.hss.help_dir()).glob("hss_*.png"):
             shutil.copy2(png, help_dir / png.name)
-        html = self.hss.report_html(figure_base="", help_figures="esquemas", picture=picture)
+        html = self.hss.report_html(figure_base="", help_figures="esquemas", picture=picture,
+                                    fem_figures=self._hss_fem_figures(folder))
         path = folder / "reporte.html"
         path.write_text(html, encoding="utf-8")
         self.status_label.setText(tr("Reporte escrito en {path}", path=path))
@@ -234,7 +390,8 @@ class HSSSpliceWindow:
         if not path:
             return None
         picture = self._hss_picture(folder)
-        out = self.hss.report_docx(Path(path), folder, picture=picture)
+        out = self.hss.report_docx(Path(path), folder, picture=picture,
+                                   fem_figures=self._hss_fem_figures(folder))
         self.log.appendPlainText(tr("Word escrito en {path}", path=out))
         self.status_label.setText(tr("Word escrito en {path}", path=out))
         return out
@@ -250,7 +407,8 @@ class HSSSpliceWindow:
             return None
         picture = self._hss_picture(folder)
         base = QUrl.fromLocalFile(str(folder.resolve())).toString() + "/"
-        html = self.hss.report_html(figure_base=base, picture=picture)
+        html = self.hss.report_html(figure_base=base, picture=picture,
+                                    fem_figures=self._hss_fem_figures(folder))
         html = html.replace("<details>", "<details open>")
         printer = QPrinter(QPrinter.PrinterMode.HighResolution)
         printer.setOutputFormat(QPrinter.OutputFormat.PdfFormat)

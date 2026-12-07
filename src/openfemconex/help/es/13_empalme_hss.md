@@ -116,11 +116,51 @@ holgura de la ranura.
 Casos de carga de servicio con N, V<sub>y</sub>, V<sub>z</sub>, T, M<sub>y</sub> y
 M<sub>z</sub> en la junta; las combinaciones ASCE 7 en LRFD o ASD se generan de sus
 tipos y se pueden editar. **Análisis › Resolver** calcula todas las combinaciones y la
-disposición. El reporte tiene la ficha, los datos, la vista 3D, los esquemas, la
-disposición, las cargas y, en cada combinación, las verificaciones analíticas con su
-traza; al final, el cierre común: resumen, recomendaciones, requisitos de instalación
-y alcance. El modelo de elementos finitos con CalculiX y la curva momento-giro llegan en
-una fase siguiente.
+disposición y luego resuelve con CalculiX las combinaciones marcadas en *Cargas* (solo
+bridas R-1, C-1, C-2 y placa de tope P-1). En **Análisis › Resultados** se elige la
+combinación y el resultado (von Mises, deformación plástica, desplazamiento o el
+modelo). El reporte tiene la ficha, los datos, la vista 3D, los esquemas, el modelo de
+elementos finitos, la disposición, las cargas y, en cada combinación, primero el modelo
+CalculiX (resultados, figuras y verificaciones con sus demandas) y después las
+verificaciones analíticas con su traza; al final, el cierre común: resumen,
+recomendaciones, requisitos de instalación y alcance. La curva momento-giro llega en una
+fase siguiente.
+
+## Modelo CalculiX
+
+El modelo reproduce la junta con un tramo de tubo a cada lado:
+
+- **Tubos y placas**: hexaedros C3D8I sobre una sola malla, de modo que la cara del
+  tubo y la de su placa comparten nudos; un elemento en el espesor de la pared y de la
+  placa. Los tubos redondos usan una malla polar. Hasta un cuarto del tubo de la junta
+  el acero es plástico; más lejos, elástico, con un largo total de un ancho de tubo a
+  cada lado.
+- **Soldaduras**: resortes rígidos entre los nudos del extremo del tubo y los de la
+  placa, agrupados en estaciones a lo largo del perímetro. Para la verificación, la
+  fuerza por unidad de largo de las estaciones de cada cara se reemplaza por su recta de
+  mejor ajuste (la distribución lineal del método elástico): el pico local de las
+  esquinas rígidas del tubo, que un filete redistribuye, queda fuera. El reporte da
+  también ese pico.
+- **Pernos**: resortes entre los agujeros de las dos bridas (cuerpos rígidos), axial
+  E A<sub>b</sub>/agarre y al corte con la rigidez de la Parte 7. Ajustados sin
+  pretensión, como en las guías de diseño.
+- **Contacto**: entre las dos bridas (nudo a superficie, ley lineal); las bridas se
+  separan donde la tracción las abre y se apoyan donde hay compresión. La placa de tope
+  es una sola placa entre los dos tubos.
+- **Apoyos y cargas**: el extremo del tubo A empotrado; el del tubo B es una sección
+  rígida con N, V, T y los momentos que dan M<sub>y</sub> y M<sub>z</sub> en la junta.
+
+Con las demandas del modelo se verifican el cortante del perno más exigido, la
+soldadura de cada tubo a su placa (resistencia direccional de §J2.4), la deformación
+plástica de los tubos y de las placas (límite del 5 %) y que el modelo llegue a toda la
+carga, y la **tracción FEM del perno más cargado** con su cortante (F'<sub>nt</sub> de
+§J3.7). Esa tracción incluye la palanca elástica del modelo a carga mayorada, mayor que
+la de los métodos de la Guía de Diseño 24 (Thornton e Igarashi, calibrados con ensayos
+hasta la rotura), y se verifica además de ellos: es conservadora y suele gobernar, de
+modo que pide bridas más gruesas que la guía. Por ejemplo, en el ejemplo 7.4 con brida
+de 1 in (más gruesa que t<sub>c</sub>, sin palanca en la guía) el modelo da unos
+128 kN por perno contra 91 kN sin palanca; las plantillas usan bridas más gruesas que
+las de los ejemplos por eso.
 
 ## Validación
 

@@ -766,8 +766,41 @@ cumplen, que la brida redonda reproduce el número de pernos del ejemplo 7.3 de 
 (n = 5.58 con P_u = 150 kips), que cada configuración toma las seis fuerzas en
 tracción y en compresión, que una brida rectangular rechaza un tubo redondo y al revés,
 las caras de C-1, la placa de tope con cambio de sección, la PJP y que un paso menor
-que el mínimo es un error de la disposición con su recomendación. El modelo CalculiX
-y la curva momento-giro van en una fase siguiente.
+que el mínimo es un error de la disposición con su recomendación. La curva
+momento-giro va en una fase siguiente.
+
+### Modelo CalculiX (`hss_fem.py`)
+
+Para las bridas (R-1, C-1, C-2) y la placa de tope (P-1); W-1 y K-1 son solo
+analíticos (`FEM_CONFIGURATIONS`). Una sola malla de hexaedros (polar en los tubos
+redondos) con líneas en las paredes, los bordes de las placas y los agujeros, de modo
+que el extremo de cada tubo y su placa comparten coordenadas; un C3D8I en el espesor de
+la pared y de la placa; tamaño h = 0.08 del tubo mayor entre 6 y 25 mm (≥ d/2),
+× 1.6 con la malla rápida. Los tubos son plásticos hasta 0.25 del tubo de la junta y
+elásticos más lejos, con un largo de un tubo a cada lado. Soldaduras: resortes de
+20·E·h entre los nudos del tubo y de la placa, en estaciones a lo largo del perímetro.
+Pernos: SPRING2 entre los cuerpos rígidos de los dos agujeros, axial E A_b/agarre y al
+corte con la rigidez de la Parte 7 (`bolt_stiffness`); ajustados sin pretensión
+(`build_model(pretension=True)` agrega la pretensión de la Tabla J3.1 en un primer paso,
+para la curva). Contacto nudo a superficie entre las bridas (E/20 por mm, σ∞ 0.5 MPa).
+Extremo del tubo A empotrado y el del B rígido con N, V, T, M_y + V_z L y −M_z − V_y L.
+
+Verificaciones: `hss_splice.fem_bolt_tension` (perno más traccionado con su cortante,
+F'nt de §J3.7, con la palanca elástica del modelo; gobierna, `PRYING_GOVERNS`, por
+decisión de diseño: es conservadora frente a Thornton e Igarashi de la guía, calibradas
+con ensayos a rotura), `fem_bolt_shear`, `fem_weld_a` y `fem_weld_b` (§J2.4 con la recta de mejor
+ajuste por cara de las fuerzas de las estaciones, `weld_forces`; el pico de una estación
+va al reporte), `fem_tube_strain` y `fem_plate_strain` (5 %) y `fem_converged`.
+
+`tests/test_hss_fem.py` arma las cuatro configuraciones (volúmenes positivos, caras y
+perímetro de la soldadura), escribe el archivo con y sin pretensión, comprueba el
+ajuste de la soldadura y resuelve el ejemplo 7.4 de la guía con brida de 1 in y la
+malla rápida: unos 128 kN por perno (91 kN sin palanca), sin deformación plástica. Con
+las plantillas (LRFD-2) el modelo converge en 6 a 22 s; la soldadura FEM queda entre
+0.57 y 0.99 (analítico 0.47 a 0.78). La tracción FEM de los pernos con las bridas de
+los ejemplos (5/8 a 3/4 in) daba 1.10 a 1.23 de φR_n (analítico, con la palanca de la
+guía, 0.62 a 0.94); por eso las plantillas usan bridas de 1 in (C-1, C-2) y 1 1/4 in
+(R-1): 0.68, 0.81 y 0.93.
 
 ## Arriostres en la placa base
 
