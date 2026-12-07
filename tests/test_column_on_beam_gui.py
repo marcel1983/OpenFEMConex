@@ -118,7 +118,7 @@ def test_bad_layout_and_bad_data(window):
 
 def test_example_opens_and_reports(window, tmp_path):
     window.state.open(EXAMPLE)
-    assert [c["type"] for c in window.state.connections()] == [cp.TYPE] * 4
+    assert [c["type"] for c in window.state.connections()] == [cp.TYPE] * 5
     window.set_mode(cp.TYPE, 3)
     window.state.path = tmp_path / "p.ocnx"
     path = window.generate_cb_report()
@@ -259,3 +259,19 @@ def test_solve_runs_the_curves(window, qtbot, monkeypatch):
     assert "Curva momento-giro y" in window.log.toPlainText()
     html = window.cb.report_html(help_figures=False, picture=False)
     assert "Curva momento-giro (M_y)" in html and "Curva momento-giro (M_x)" in html
+
+
+def test_inclined_column_fields(window):
+    add(window)
+    form = window.cb.forms["Perfiles"]
+    spin = form.widgets[("tilt_x",)]
+    assert spin.isEnabled() and spin.maximum() == 30.0
+    spin.setValue(15.0)
+    assert window.cb.data["tilt_x"] == 15.0
+    window.cb.data["plate"]["length"] = "18 in"
+    window.solve_cb()
+    assert "inclinada 15° / 0°" in window.cb.summary()
+    assert any(c.id == "column_on_beam.column_weld" and c.steps[0].symbol == r"\psi"
+               for r in window.cb.results for c in r.checks)
+    window.cb.update(("configuration",), "through")
+    assert not form.widgets[("tilt_x",)].isEnabled()

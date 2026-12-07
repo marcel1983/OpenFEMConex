@@ -25,6 +25,41 @@ of the skewed T-joint of the weld stays at 60° or more."""
 NU_STEEL = 0.3
 
 
+def column_axes(tilt_x: float, tilt_y: float) -> tuple[tuple[float, float, float], ...]:
+    """Unit vectors (x_l, y_l, z_l) of a column inclined ``tilt_x`` and ``tilt_y``
+    degrees from the vertical in the x-z and y-z elevations: z_l along its axis
+    (tan tilt_x, tan tilt_y, 1) upwards, x_l perpendicular to the axis in the plane of
+    z_l and the global x, and y_l = z_l × x_l."""
+    tx, ty = math.tan(math.radians(tilt_x)), math.tan(math.radians(tilt_y))
+    n = math.sqrt(1.0 + tx * tx + ty * ty)
+    d = (tx / n, ty / n, 1.0 / n)
+    dot = d[0]
+    x = (1.0 - dot * d[0], -dot * d[1], -dot * d[2])
+    nx = math.sqrt(sum(c * c for c in x))
+    x = tuple(c / nx for c in x)
+    y = (d[1] * x[2] - d[2] * x[1], d[2] * x[0] - d[0] * x[2], d[0] * x[1] - d[1] * x[0])
+    return x, y, d
+
+
+def footprint_matrix(tilt_x: float, tilt_y: float
+                     ) -> tuple[tuple[float, float], tuple[float, float]]:
+    """Linear map from section coordinates (u along x_l, v along y_l) to the plan
+    coordinates of the cut of an inclined column by a horizontal plane."""
+    x, y, d = column_axes(tilt_x, tilt_y)
+    rx, ry = d[0] / d[2], d[1] / d[2]
+    return ((x[0] - x[2] * rx, y[0] - y[2] * rx), (x[1] - x[2] * ry, y[1] - y[2] * ry))
+
+
+def wall_dihedrals(tilt_x: float, tilt_y: float) -> dict[str, float]:
+    """Smaller dihedral angle [degrees] between a horizontal plate and the walls of an
+    inclined column whose normals are x_l ("x") and y_l ("y"), and of a round tube
+    ("pipe")."""
+    x, y, d = column_axes(tilt_x, tilt_y)
+    return {"x": 90.0 - math.degrees(math.asin(min(1.0, abs(x[2])))),
+            "y": 90.0 - math.degrees(math.asin(min(1.0, abs(y[2])))),
+            "pipe": 90.0 - math.degrees(math.acos(min(1.0, d[2])))}
+
+
 def min_fillet(t: float) -> float:
     """Minimum fillet size for the thinner part joined (AISC 360 Table J2.4) [mm]."""
     t_in = t / 25.4
@@ -508,25 +543,13 @@ class BasePlateModel:
         return bool(self.tilt_x or self.tilt_y)
 
     def column_axes(self) -> tuple[tuple[float, float, float], ...]:
-        """Unit vectors (x_l, y_l, z_l) of the column: z_l along its axis (upwards),
-        x_l the direction of the depth d, perpendicular to the axis in the plane of z_l
-        and the global x, and y_l = z_l × x_l."""
-        tx, ty = math.tan(math.radians(self.tilt_x)), math.tan(math.radians(self.tilt_y))
-        n = math.sqrt(1.0 + tx * tx + ty * ty)
-        d = (tx / n, ty / n, 1.0 / n)
-        dot = d[0]
-        x = (1.0 - dot * d[0], -dot * d[1], -dot * d[2])
-        nx = math.sqrt(sum(c * c for c in x))
-        x = tuple(c / nx for c in x)
-        y = (d[1] * x[2] - d[2] * x[1], d[2] * x[0] - d[0] * x[2], d[0] * x[1] - d[1] * x[0])
-        return x, y, d
+        """Unit vectors (x_l, y_l, z_l) of the column (see :func:`column_axes`)."""
+        return column_axes(self.tilt_x, self.tilt_y)
 
     def footprint_matrix(self) -> tuple[tuple[float, float], tuple[float, float]]:
         """Linear map from section coordinates (u along x_l, v along y_l) to the plan
         coordinates of the cut of the column by a horizontal plane, relative to the axis."""
-        x, y, d = self.column_axes()
-        rx, ry = d[0] / d[2], d[1] / d[2]
-        return ((x[0] - x[2] * rx, y[0] - y[2] * rx), (x[1] - x[2] * ry, y[1] - y[2] * ry))
+        return footprint_matrix(self.tilt_x, self.tilt_y)
 
     def section_coords(self, x: float, y: float) -> tuple[float, float]:
         """Section coordinates (u, v) of a plan point (x, y) on the plate top."""

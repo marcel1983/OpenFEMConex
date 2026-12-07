@@ -155,6 +155,74 @@ def test_us_units():
 def test_example_has_the_four_configurations():
     data = json.loads(EXAMPLE.read_text(encoding="utf-8"))
     conns = data["openfemconex"]["connections"]
-    assert sorted(c["configuration"] for c in conns) == sorted(cp.CONFIGURATIONS)
+    assert {c["configuration"] for c in conns} == set(cp.CONFIGURATIONS)
+    assert any(cp.is_tilted(c) for c in conns)  # CV-5, inclined
     for c in conns:
         assert cp.run(c, SI).ok, c["name"]
+
+
+# -- inclined column --------------------------------------------------------------------
+def tilted(tx: float, ty: float = 0.0, kind: str = "column_on_beam_bolted",
+           cases: list | None = None) -> dict:
+    data = cp.new_connection("x", kind)
+    data.update(tilt_x=tx, tilt_y=ty)
+    if "plate" in data:
+        data["plate"]["length"] = "18 in"
+    if cases is not None:
+        data["cases"] = cases
+        data["combinations"] = {"methods": ["LRFD"]}
+    return data
+
+
+def test_inclined_column_stretches_its_footprint_and_skews_the_weld():
+    import math
+
+    vertical = cp.build(tilted(0.0), SI)
+    conn = cp.build(tilted(20.0), SI)
+    assert isinstance(conn, cp.TiltedColumnOnBeam) and not isinstance(
+        vertical, cp.TiltedColumnOnBeam)
+    c = math.cos(math.radians(20.0))
+    assert conn.column.length == pytest.approx(vertical.column.length / c)
+    assert conn.column.width == pytest.approx(vertical.column.width)
+    assert conn.weld_dihedral == pytest.approx(70.0)
+    # a W has fillets on both faces: the mean throat w [cos 35° + sin 35°] / 2
+    w = vertical.weld.size
+    te = w * (math.cos(math.radians(35)) + math.sin(math.radians(35))) / 2
+    assert conn.weld.size == pytest.approx(te * math.sqrt(2))
+    # an HSS welded from outside: the smaller, w sin 35°
+    hss = cp.build(tilted(20.0, kind="column_on_beam_welded"), SI)
+    w = cp.build(tilted(0.0, kind="column_on_beam_welded"), SI).weld.size
+    assert hss.weld.size == pytest.approx(w * math.sin(math.radians(35)) * math.sqrt(2))
+    assert "inclinada 20° / 0°" in cp.summary(tilted(20.0))
+
+
+def test_inclined_column_forces_are_projected_on_the_beam_axes():
+    import math
+
+    data = tilted(20.0, cases=[{"name": "D", "type": "D", "N": "-300 kN"}])
+    conn = cp.build(data, SI)
+    combo = cp.combinations(data, SI)[0]
+    f = cp.beam_axes(conn, combo.forces())
+    N = combo.values["N"]
+    assert f.N == pytest.approx(N * math.cos(math.radians(20)))
+    assert f.Vx == pytest.approx(N * math.sin(math.radians(20)))
+    assert f.My == pytest.approx(0.0, abs=1e-6)
+    checks = {c.id: c for c in cp.check(conn, combo)}
+    # the horizontal component reaches the bolts in shear
+    assert checks["column_on_beam.bolt_shear"].demand == pytest.approx(abs(f.Vx) / 4)
+    steps = [s.symbol for s in checks["column_on_beam.column_weld"].steps]
+    assert steps[:3] == [r"\psi", "t_e", "w_{eq}"]
+    html = cp.report_html(data, cp.run(data, SI), SI, {})
+    assert "Columna inclinada" in html
+
+
+def test_inclined_column_limits():
+    with pytest.raises(ValueError, match="30°"):
+        cp.build(tilted(35.0), SI)
+    # a round tube leaning both ways meets the plate at less than 60°
+    with pytest.raises(ValueError, match="diedro"):
+        cp.build({**tilted(25.0, 25.0), "column": "HSS8.625X0.375"}, SI)
+    with pytest.raises(ValueError, match="A-4"):
+        cp.build(tilted(10.0, kind="column_on_beam_through"), SI)
+    with pytest.raises(ValueError, match="no válida"):
+        cp.build({**tilted(0.0), "tilt_x": "abc"}, SI)

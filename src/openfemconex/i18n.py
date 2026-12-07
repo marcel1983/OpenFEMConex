@@ -3159,4 +3159,18 @@ EN.update({  # butt plate between W columns (splice_column_butt)
     "atiezadores. No depende de las cargas.":
         "Size of the butt plate: room for both columns, their fillets and the stiffeners. "
         "It does not depend on the loads.",
+    "Inclinación de la columna en x-z (°)": "Column inclination in x-z (°)",
+    "Inclinación de la columna en y-z (°)": "Column inclination in y-z (°)",
+    "Ángulo con la vertical visto en la elevación a lo largo de la viga; positivo hacia "
+    "+x. Máximo 30°":
+        "Angle from the vertical seen in the elevation along the beam; positive towards "
+        "+x. At most 30°",
+    "Ángulo con la vertical visto en la elevación a lo ancho; positivo hacia +y. Máximo "
+    "30°":
+        "Angle from the vertical seen in the elevation across the beam; positive towards "
+        "+y. At most 30°",
+    "Gira la cabeza de la columna bajo momento puro: da el resorte de giro del apoyo para "
+    "el modelo de la estructura":
+        "Turns the column top under pure moment: gives the rotational spring of the "
+        "support for the model of the structure",
 })

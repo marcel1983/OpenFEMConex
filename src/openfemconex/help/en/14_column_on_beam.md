@@ -13,7 +13,7 @@ Standards: AISC 360-22 §J10 and Chapter J; AISC Manual 16th ed., Parts 7 and 9;
 Design Guides 9 (torsion) and 13 (stiffeners). The sketches of this topic are the
 program's own drawings. W columns and rectangular or square HSS also have a CalculiX
 model and an optional moment-rotation curve; round HSS are checked with the analytic
-design only. The inclined column comes in the next phase.
+design only. The column may be inclined (section *Inclined column*).
 
 ## Configurations
 
@@ -113,6 +113,30 @@ Always in A-2, optional in A-3 and A-4. Pairs (one under the column axis or two 
 faces), width of each stiffener from the web, thickness, corner clip, fillet to the web
 (both faces; empty: not checked) and whether they are full depth.
 
+## Inclined column
+
+In *Shapes*, the inclination of the column from the vertical seen in both elevations: x-z
+(along the beam, positive towards +x) and y-z (across it, positive towards +y), the same
+convention as the inclined column of the base plate. Up to 30° per axis; not combined with
+A-4.
+
+- **Loads in column axes**: N along its axis (tension positive), V<sub>x</sub> and
+  V<sub>y</sub> across it, M<sub>x</sub> and M<sub>y</sub> about those axes and T about
+  the axis, at the point where the axis meets the top of the plate. The program projects
+  them on the beam axes: the compression of an inclined column gives a horizontal shear on
+  the plate and the bolts.
+- **Footprint**: the column keeps its section across the axis, so its cut by the plate is
+  stretched (1/cos of the angle in each direction). The analytic checks use that
+  footprint: weld, bearing on the web, plate and stiffeners.
+- **Weld**: the T-joint is skewed. An equal-leg fillet has the throat w cos(ψ/2) on the
+  acute side and w sin(ψ/2) on the obtuse one (ψ, the acute dihedral angle between the
+  wall and the plate). On a W, with fillets on both faces, the mean is taken; on an HSS,
+  welded from outside, the smaller. ψ must be at least 60° for a prequalified joint
+  (AWS D1.1), which limits the inclination.
+- **CalculiX model**: the column is the prism of the footprint sheared along the axis, so
+  its section across the axis is the true one; the load acts on the top, on the inclined
+  axis.
+
 ## Loads and report
 
 Service load cases with the column N, V<sub>x</sub>, V<sub>y</sub>, M<sub>x</sub>,
@@ -191,5 +215,8 @@ stiffeners as a column and beam torsion. The CalculiX model was compared with th
 design on the templates (W10X49 on W18X50, 1 in plate, 4 bolts of 3/4 in): with
 N = 150 kN tension and M<sub>y</sub> = 30 kN·m, the most loaded bolt gives 108 kN in the
 FEM and 83 kN in the analytic design with prying (the FEM governs); with stiffeners (A-2)
-91 kN against 87 kN; the column weld, 390 N/mm against 377 N/mm. The comparison with the
+91 kN against 87 kN; the column weld, 390 N/mm against 377 N/mm. Column inclined 20°
+(A-1, 300 kN compression along its axis): 103 kN horizontal shear on the plate; shear of
+the most loaded bolt 29 kN in the FEM and 26 kN in the analytic design, and the total
+force of the model weld equal to the projected load. The comparison with the
 AISC design examples (§J10) and with a real project is pending.

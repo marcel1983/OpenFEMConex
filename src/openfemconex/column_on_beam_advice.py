@@ -153,9 +153,10 @@ def installation_notes(data: dict[str, Any], conn: ColumnOnBeam) -> list[str]:
 def limitations(data: dict[str, Any], conn: ColumnOnBeam) -> list[str]:
     """Scope of the calculation."""
     out = [
-        "Columna vertical sobre el ala superior de una viga W. Las fuerzas son las del "
-        "extremo de la columna en la placa (ejes de la viga); la resistencia de la columna "
-        "y de la viga como miembros va en el análisis global.",
+        "Columna vertical o inclinada (hasta 30° por eje, no en A-4) sobre el ala superior "
+        "de una viga W. Las fuerzas son las del extremo de la columna en la placa: en ejes "
+        "de la viga, o de la columna si está inclinada (se proyectan a los de la viga). La "
+        "resistencia de la columna y de la viga como miembros va en el análisis global.",
         "Pernos con el eje neutro elástico de la Parte 7 del Manual (zona en contacto "
         "igual al traslape de la placa con el ala) y efecto palanca de la Parte 9 en la "
         "placa y en el ala de la viga.",

@@ -141,8 +141,8 @@ from OpenConex.
   9 and 13): weld, bolts with prying on the plate and the flange, beam web (§J10.1 to
   §J10.5), stiffeners and beam torsion; bolt layout; CalculiX model for W and rectangular
   HSS columns (beam, stiffeners, plate with contact, bolts and weld) and optional
-  moment-rotation curve; 3D view, report (FEM first) and help. The inclined column comes
-  later. Example
+  moment-rotation curve; column inclined up to 30° per axis (skewed fillet); 3D view,
+  report (FEM first) and help. Example
   `examples/columna_sobre_viga.ocnx`.
 - **Several connections per project.** **Project › Add connection** opens a
   picker with an isometric view of each type; each connection has its own data,

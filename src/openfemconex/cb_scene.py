@@ -35,6 +35,27 @@ def bolt_points(conn: ColumnOnBeam) -> list[tuple[float, float]]:
     return [(x, conn.eccentricity + y) for x in b.xs() for y in b.ys()]
 
 
+def _lean(parts: list[Part], z0: float, lean: tuple[float, float]) -> list[Part]:
+    """Shear the meshes of an inclined column about its foot at height ``z0``."""
+    if not any(lean):
+        return parts
+    for p in parts:
+        pts = p.mesh.points.copy()
+        rise = pts[:, 2] - z0
+        pts[:, 0] += lean[0] * rise
+        pts[:, 1] += lean[1] * rise
+        p.mesh.points = pts
+    return parts
+
+
+def leaning(conn: ColumnOnBeam) -> tuple[float, float]:
+    """(tan tilt_x, tan tilt_y) of the upper column."""
+    import math
+
+    return (math.tan(math.radians(getattr(conn, "tilt_x", 0.0))),
+            math.tan(math.radians(getattr(conn, "tilt_y", 0.0))))
+
+
 def _column(col: ColumnSection, e: float, z0: float, z1: float, name: str) -> list[Part]:
     import pyvista as pv
 
@@ -76,7 +97,8 @@ def parts(conn: ColumnOnBeam) -> list[Part]:
     out = _beam(conn, BEAM_LENGTH * s.d)
     H = COLUMN_LENGTH * s.d
     tp = conn.plate_thickness
-    out += _column(conn.column, e, tp, tp + H, "columna")
+    # an inclined column: its footprint (conn.column) sheared along the axis
+    out += _lean(_column(conn.column, e, tp, tp + H, "columna"), tp, leaning(conn))
     if conn.through:
         low = conn.lower_column or conn.column
         out += _column(low, e, -s.d - tp - H, -s.d - tp, "columna inferior")
