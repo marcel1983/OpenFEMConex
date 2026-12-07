@@ -166,6 +166,16 @@ def _weld_notes(data: dict[str, Any], splice: Splice) -> list[str]:
     if isinstance(splice, WeldedColumnSplice) and splice.joint == "pjp":
         notes.append("Garganta efectiva de las PJP según la Tabla J2.1 para el proceso y el "
                      "bisel elegidos; el bisel se prepara en la columna superior.")
+    if isinstance(splice, WeldedColumnSplice) and splice.joint == "butt_plate":
+        notes.append("Placa de tope plana, con las caras de apoyo fresadas o planas dentro de "
+                     "las tolerancias de §M2.6; cada columna soldada a ella con filete todo "
+                     "alrededor del tamaño de los datos (alas por fuera y por dentro, puntas "
+                     "y alma a ambos lados).")
+        if splice.butt.stiffeners is not None:
+            notes.append("Atiezadores sobre la columna de menor peralte, alineados con los "
+                         "datos, con los recortes de esquina (clips) para no cruzar los "
+                         "filetes de la columna; soldados a la placa y al ala con los "
+                         "filetes de los datos o con CJP cuando quedan vacíos.")
     if isinstance(splice, WeldedColumnSplice) and splice.joint == "shop_welded" or \
             isinstance(splice, WeldedBeamSplice) and splice.joint == "plates":
         notes.append("Cubreplacas soldadas con el filete, la longitud y, si corresponde, la "
@@ -289,7 +299,13 @@ def limitations(data: dict[str, Any], splice: Splice) -> list[str]:
         + (" con su soldadura." if not has_web_plates(splice) else
            " y su parte de la axial con un grupo excéntrico de pernos (centro instantáneo de "
            "rotación)."),
-        "No incluye placas de apoyo entre columnas."
+        ("Placa de tope: el ala de la columna menor carga la placa como una franja en "
+         "voladizo sobre el desfase hasta el ala de la mayor (interpretación del programa; "
+         "con atiezadores, la franja entre ellos trabaja por líneas de fluencia, nunca por "
+         "debajo del voladizo), y los atiezadores siguen las reglas de la Guía de Diseño "
+         "39 con el ala de la columna como miembro."
+         if isinstance(splice, WeldedColumnSplice) and splice.joint == "butt_plate" else
+         "No incluye placas de apoyo entre columnas.")
         + ("" if (data.get("seismic") or {}).get("system") else
            " Sin diseño sísmico: AISC 341-22 se activa en la página Diseño sísmico."),
     ]

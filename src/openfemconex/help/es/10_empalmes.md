@@ -5,8 +5,8 @@ dos tramos de viga en la luz, o la columna de un nivel sobre la del nivel
 inferior. Esta versión trae los empalmes **pernados con cubreplacas** y los
 **soldados** (penetración completa o parcial, cubreplacas con filete) y los
 **con placas de extremo**, con el modelo de elementos finitos de CalculiX de todos
-ellos y la curva momento-giro, y el diseño sísmico de AISC 341-22; la placa de apoyo entre columnas llega en una versión
-siguiente.
+ellos y la curva momento-giro, y el diseño sísmico de AISC 341-22, y la **placa de tope
+entre columnas** de distinto peralte, con atiezadores opcionales.
 
 Las verificaciones analíticas son las del motor de OpenConex (módulo
 `openconex.connections.splice`), que OpenFEMConex llama con los datos del
@@ -26,6 +26,7 @@ propios.
 | Empalme de viga con placas de extremo | Placa de extremo soldada a cada tramo, las dos pernadas entre sí | Soldado a la placa | Al ras o extendida (4E, 4ES, 8ES, multifila) |
 | Empalme de columna soldado PJP o CJP | Soldadura de ranura | Soldadura de ranura o cubreplacas pernadas | Extremos fresados o no |
 | Empalme de columna soldado en taller y pernado | Cubreplaca soldada a la columna inferior y pernada a la superior | Opcional | Rellenos del lado de la columna superior |
+| Empalme de columna con placa de tope | Cada columna soldada con filete a una placa entre ellas | Filete a la placa; cubreplacas pernadas opcionales | Columnas de distinto peralte; atiezadores opcionales sobre la menor |
 
 Se elige en **Proyecto › Agregar conexión** con los íconos isométricos. Cada
 empalme tiene sus datos, cargas, verificaciones y reporte, como las demás
@@ -58,8 +59,8 @@ Con los extremos fresados o cortados a escuadra para apoyo por contacto (§J1.4 
 §M2.6), se verifica el aplastamiento de las alas y del alma de la columna sobre
 la otra (§J7, R<sub>n</sub> = 1.8 F<sub>y</sub> A<sub>pb</sub>) en el área en
 que se superponen. Si las alas no se superponen (peraltes muy distintos), el
-aplastamiento da capacidad nula: use una placa de apoyo (próxima versión) o
-desmarque la opción. Sin fresar, las cubreplacas llevan también la compresión y
+aplastamiento da capacidad nula: use una placa de tope (configuración **Empalme de
+columna con placa de tope**) o desmarque la opción. Sin fresar, las cubreplacas llevan también la compresión y
 se revisan como columnas cortas sobre la separación con K = 0.65.
 
 ### Rellenos
@@ -137,6 +138,62 @@ es un plano de simetría. El modelo es media unión: un tramo de viga con su pla
 apoya, sin fricción, sobre un plano rígido, y cada perno es un resorte de la mitad de
 su longitud de agarre. Es el modelo de la placa de extremo viga-columna con ese plano en
 lugar de la columna. Este tipo no tiene curva momento-giro.
+
+## Placa de tope entre columnas
+
+![Placa de tope con atiezadores](img/es/empalme_placa_tope.png)
+
+Cuando las columnas tienen peraltes muy distintos, las alas no se superponen y no
+pueden apoyar una sobre otra. La **placa de tope** se coloca entre las dos: cada
+columna se suelda a ella con filete todo alrededor (alas por fuera y por dentro,
+puntas y alma a ambos lados), y el ala de la columna menor apoya sobre la placa a
+una distancia e de la línea de centro del ala de la mayor,
+e = [(d<sub>l</sub> − t<sub>f,l</sub>) − (d<sub>s</sub> − t<sub>f,s</sub>)]/2.
+
+Lo que se verifica (motor de OpenConex, `WeldedColumnSplice` con `joint="butt_plate"`):
+
+- **Flexión de la placa.** La fuerza de ala F = máx(T, C) más el pico del eje débil
+  3 Mw/b<sub>f</sub>, repartida en el ancho del ala de la columna menor (q = F/b<sub>f</sub>),
+  carga una franja de placa en voladizo sobre e: q·e ≤ φ F<sub>y</sub> t<sub>p</sub>²/4
+  (§J4.5, φ = 0.90). Es una interpretación del programa: no hay un ejemplo publicado de
+  esta placa.
+- **Corte de la placa**: q ≤ φ 0.6 F<sub>y</sub> t<sub>p</sub> (§J4.2).
+- **Filetes de cada columna** (§J2.4 con la resistencia direccional): en cada ala, la
+  fuerza de ala (la tracción; también la compresión si los extremos no están fresados)
+  más el pico del eje débil, normal al filete, y el cortante del eje débil a lo largo,
+  sobre 2b<sub>f</sub> − t<sub>w</sub>; en el alma, el cortante del eje fuerte y la parte
+  del alma de la tracción, sobre 2(d − 2t<sub>f</sub>). Además, el tamaño mínimo de la
+  Tabla J2.4.
+- **Aplastamiento** del ala de la columna menor sobre la placa con extremos fresados,
+  1.8 F<sub>y</sub> A<sub>pb</sub> (§J7).
+- **Tamaño de la placa**: ancho al menos el ala más ancha más dos filetes; largo al menos
+  el peralte de la columna mayor más dos filetes, y lo que piden los atiezadores. Va en el
+  bloque de disposición (no depende de las cargas).
+
+**Atiezadores (cartelas).** Opcionales (casilla *Lleva atiezadores* de la página
+**Atiezadores**): placas triangulares sobre la cara exterior de cada ala de la columna
+menor, en planos paralelos al alma, soldadas al ala y a la placa. Se colocan *n* por ala
+(al menos 2: los exteriores en las puntas del ala). Su alto vale por defecto la mitad de
+la diferencia de peraltes (llegan a la cara exterior del ala de la columna mayor) y su
+largo h<sub>st</sub>/tan 30° (Guía de Diseño 39, Ec. 4-4). Con ellos la placa trabaja
+como una franja apoyada en la línea del ala mayor y en los atiezadores: el programa busca
+el mecanismo de líneas de fluencia de menor carga entre dos atiezadores a la distancia
+libre s = (b<sub>f</sub> − n t<sub>s</sub>)/(n − 1) y nunca toma menos que el voladizo
+sin atiezadores (interpretación del programa). Cada atiezador se revisa con las reglas
+de la Guía de Diseño 39 tomando el ala de la columna como el miembro: espesor
+(Ec. 3-36), esbeltez (Ec. 3-37), largo (Ec. 4-4), corte del ala a lo largo del
+atiezador, filete a la placa que desarrolla su fluencia en tracción y filete al ala que
+desarrolla su fluencia en corte (§3.7.5; vacío = CJP), y que llegue al ala de la
+columna mayor.
+
+**Modelo CalculiX.** La placa es una malla de hexaedros entre los dos extremos; cada
+columna se ata a ella en toda su sección extrema (filete más apoyo) y los atiezadores son
+triángulos escalonados sobre la misma malla, atados al ala y a la placa. El FEM agrega
+**FEM: filete más exigido de una columna a la placa de tope** (fuerza normal de tracción
+y cortante de cada ala y del alma, en su longitud de filete), la **deformación plástica de
+la placa** y la **de los atiezadores**. Con e del orden de t<sub>p</sub> la placa trabaja
+más a corte que a flexión y el FEM suele dar menos que el voladizo analítico; rige el
+mayor de los dos.
 
 ## Estados límite
 
@@ -326,6 +383,14 @@ opcionales (casilla *Lleva cubreplacas de alma*).
 | Agujero de acceso | Largo y alto en la viga CJP (§J1.6) |
 
 Solo se habilitan los datos de la configuración elegida.
+
+### Placa de tope y atiezadores
+
+**Placa de tope**: espesor, ancho (a lo largo de las alas), largo (a lo largo del alma),
+acero y filete de cada columna todo alrededor; el electrodo está en **Soldaduras**.
+**Atiezadores**: número por ala, espesor, acero (vacío: el de la placa), alto y largo
+(vacíos: hasta el ala de la columna mayor y h/tan 30°) y filetes a la placa y al ala
+(vacíos: CJP).
 
 ### Pernos
 

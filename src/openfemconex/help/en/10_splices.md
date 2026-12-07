@@ -5,8 +5,8 @@ pieces of a beam along its span, or the column of one storey on the column
 below. This version has the **bolted splices with splice plates** and the
 **welded** ones (complete or partial joint penetration, fillet-welded plates)
 and those **with end plates**, with the CalculiX finite element model of all of them and the moment-rotation
-curve, and the seismic design of AISC 341-22; the butt plate between columns comes in
-a later version.
+curve, and the seismic design of AISC 341-22, and the **butt plate between columns** of
+different depth, with optional stiffeners.
 
 The analytic checks are those of the OpenConex engine (module
 `openconex.connections.splice`), which OpenFEMConex calls with the project data
@@ -25,6 +25,7 @@ splices) and 14 (column splices). The sketches of this topic are the program's o
 | Beam splice with end plates | An end plate welded to each piece, the two bolted to each other | Welded to the plate | Flush or extended (4E, 4ES, 8ES, multiple rows) |
 | PJP or CJP welded column splice | Groove weld | Groove weld or bolted plates | Finished ends or not |
 | Shop-welded, field-bolted column splice | Plate welded to the lower column and bolted to the upper one | Optional | Fillers on the upper column |
+| Column splice with butt plate | Each column fillet-welded to a plate between them | Fillet to the plate; optional bolted plates | Columns of different depth; optional stiffeners on the shallower one |
 
 Pick it in **Project › Add connection** from the isometric icons. Each splice
 has its own data, loads, checks and report, like the other connections of the
@@ -57,7 +58,8 @@ With the ends finished or cut square for bearing (§J1.4 and §M2.6), the bearin
 of the flanges and web of one column on the other is checked (§J7,
 R<sub>n</sub> = 1.8 F<sub>y</sub> A<sub>pb</sub>) over the area where they
 overlap. If the flanges do not overlap (very different depths) the bearing
-strength is zero: use a butt plate (next version) or untick the option. Without
+strength is zero: use a butt plate (configuration **Column splice with butt plate**)
+or untick the option. Without
 finished ends the plates also carry the compression and are checked as short
 columns over the gap with K = 0.65.
 
@@ -131,6 +133,59 @@ plates is a plane of symmetry. The model is half of the joint: one piece of beam
 its plate bearing, without friction, on a rigid plane, and each bolt is a spring of half
 its grip. It is the beam-to-column end-plate model with that plane in place of the
 column. This type has no moment-rotation curve.
+
+## Butt plate between columns
+
+![Butt plate with stiffeners](img/en/empalme_placa_tope.png)
+
+When the columns have very different depths, the flanges do not overlap and cannot bear
+on each other. The **butt plate** goes between them: each column is fillet-welded to it
+all around (flanges outside and inside, tips and both sides of the web), and the flange
+of the shallower column bears on the plate at a distance e from the centre line of the
+deeper flange, e = [(d<sub>l</sub> − t<sub>f,l</sub>) − (d<sub>s</sub> − t<sub>f,s</sub>)]/2.
+
+What is checked (OpenConex engine, `WeldedColumnSplice` with `joint="butt_plate"`):
+
+- **Plate flexure.** The flange force F = max(T, C) plus the weak-axis peak
+  3 Mw/b<sub>f</sub>, spread over the flange width of the shallower column
+  (q = F/b<sub>f</sub>), loads a plate strip cantilevered over e:
+  q·e ≤ φ F<sub>y</sub> t<sub>p</sub>²/4 (§J4.5, φ = 0.90). This is a program
+  interpretation: there is no published example of this plate.
+- **Plate shear**: q ≤ φ 0.6 F<sub>y</sub> t<sub>p</sub> (§J4.2).
+- **Fillets of each column** (§J2.4 with the directional strength): on each flange, the
+  flange force (the tension; the compression too without finished ends) plus the
+  weak-axis peak, normal to the fillet, and the weak-axis shear along it, over
+  2b<sub>f</sub> − t<sub>w</sub>; on the web, the strong-axis shear and the web share of
+  the tension, over 2(d − 2t<sub>f</sub>). Also the minimum size of Table J2.4.
+- **Bearing** of the shallower flange on the plate with finished ends,
+  1.8 F<sub>y</sub> A<sub>pb</sub> (§J7).
+- **Plate size**: width at least the wider flange plus two fillets; length at least the
+  depth of the deeper column plus two fillets, and what the stiffeners need. It goes in
+  the layout block (it does not depend on the loads).
+
+**Stiffeners (ribs).** Optional (box *Has stiffeners* on the **Stiffeners** page):
+triangular plates on the outer face of each flange of the shallower column, in planes
+parallel to the web, welded to the flange and to the plate; *n* per flange (at least 2:
+the outer ones at the flange tips). Their height defaults to half the depth difference
+(they reach the outer face of the deeper flange) and their length to
+h<sub>st</sub>/tan 30° (Design Guide 39, Eq. 4-4). With them the plate works as a strip
+supported on the deeper flange line and on the stiffeners: the program finds the
+yield-line mechanism with the least load between two stiffeners at the clear spacing
+s = (b<sub>f</sub> − n t<sub>s</sub>)/(n − 1) and never takes less than the plain
+cantilever (program interpretation). Each stiffener is checked with the rules of Design
+Guide 39 taking the column flange as the member: thickness (Eq. 3-36), slenderness
+(Eq. 3-37), length (Eq. 4-4), shear of the flange along the stiffener, fillet to the
+plate that develops its tensile yielding and fillet to the flange that develops its
+shear yielding (§3.7.5; blank = CJP), and that it reaches the deeper flange.
+
+**CalculiX model.** The plate is a mesh of hexahedra between the two ends; each column
+is tied to it over its whole end section (fillet plus bearing), and the stiffeners are
+staircase triangles on the same mesh, tied to the flange and to the plate. The FEM adds
+**FEM: most loaded fillet of a column to the butt plate** (normal tension and shear of
+each flange and of the web over its fillet length), the **plastic strain of the plate**
+and **of the stiffeners**. With e of the order of t<sub>p</sub> the plate works more in
+shear than in bending and the FEM usually gives less than the analytic cantilever; the
+larger of the two governs.
 
 ## Limit states
 
@@ -315,6 +370,14 @@ optional (box *Has web plates*).
 | Access hole | Length and height in the CJP beam (§J1.6) |
 
 Only the data of the chosen configuration are enabled.
+
+### Butt plate and stiffeners
+
+**Butt plate**: thickness, width (along the flanges), length (along the web), steel and
+the all-around fillet of each column; the electrode is on the **Welds** page.
+**Stiffeners**: number per flange, thickness, steel (blank: the plate one), height and
+length (blank: up to the deeper flange and h/tan 30°) and fillets to the plate and to
+the flange (blank: CJP).
 
 ### Bolts
 

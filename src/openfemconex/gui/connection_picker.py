@@ -102,6 +102,10 @@ TYPES = (
                    "Cubreplacas de ala soldadas en taller a la columna inferior y pernadas en "
                    "obra a la superior, con rellenos. Cálculo analítico AISC 360-22 y Manual "
                    "16.ª ed., Parte 14."),
+    ConnectionType("splice_column_butt", "Empalme de columna con placa de tope",
+                   "Columnas de distinto peralte soldadas con filete a una placa de tope "
+                   "entre ellas, con atiezadores opcionales sobre la menor. Cálculo "
+                   "analítico AISC 360-22 (§J2, §J4, §J7) y Guía de Diseño 39, y CalculiX."),
     ConnectionType("splice_angle", "Empalme de angular pernado",
                    "Dos tramos de un ángulo sencillo unidos con cubreplacas en una o las dos "
                    "alas o con un ángulo de empalme interior, todo pernado. Cálculo "

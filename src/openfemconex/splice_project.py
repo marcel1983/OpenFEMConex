@@ -38,10 +38,13 @@ from openconex.connections.splice.splice import (
 )
 from openconex.connections.splice.welded import (
     AccessHole,
+    ButtPlate,
+    ButtStiffeners,
     PlateWeld,
     WeldedBeamSplice,
     WeldedColumnSplice,
     WeldedPlate,
+    butt_plate_detailing,
     check_welded_beam_splice,
     check_welded_column_splice,
 )
@@ -75,11 +78,12 @@ CONFIGURATIONS = {
     "groove": "Soldadura de ranura directa (PJP o CJP)",
     "shop_welded": "Cubreplacas soldadas en taller y pernadas en obra",
     "end_plate": "Placas de extremo pernadas",
+    "butt_plate": "Placa de tope entre columnas",
 }
 """Configurations of a splice."""
 
 MEMBER_CONFIGURATIONS = {"beam": ("bolted", "cjp", "welded_plates", "end_plate"),
-                         "column": ("bolted", "groove", "shop_welded")}
+                         "column": ("bolted", "groove", "shop_welded", "butt_plate")}
 
 KINDS: dict[str, tuple[str, str]] = {
     "splice_beam": ("beam", "bolted"),
@@ -89,6 +93,7 @@ KINDS: dict[str, tuple[str, str]] = {
     "splice_column": ("column", "bolted"),
     "splice_column_groove": ("column", "groove"),
     "splice_column_shop": ("column", "shop_welded"),
+    "splice_column_butt": ("column", "butt_plate"),
 }
 """Types of the Agregar conexión dialog: (member, configuration)."""
 
@@ -153,6 +158,10 @@ _WELDED: dict[str, dict[str, Any]] = {
                                  "inner_thickness": ""}},
     "shop_welded": {"weld": {"length": "10 in"}},
     "groove": {"web": None, "upper": "W14X120"},
+    "butt_plate": {"upper": "W12X53", "lower": "W14X90", "web": None, "butt": {
+        "thickness": "1 3/4 in", "width": "16 in", "depth": "16 in",
+        "grade": "ASTM A572 Gr. 50",
+        "weld_upper": "5/16 in", "weld_lower": "5/16 in"}, "stiffeners": None},
     "end_plate": {"end_plate": {
         "layout": "extended_4", "bolt_diameter": "1 1/8 in",
         "bolt_grade": "ASTM F3125 Gr. A490", "bolt_threads": "N", "width": "9 in",
@@ -161,6 +170,14 @@ _WELDED: dict[str, dict[str, Any]] = {
         "web_weld": "5/16 in", "weld_reinforcement": "5/16 in", "snug_tight": False}},
 }
 """What a welded configuration changes in the template of its member."""
+
+STIFFENERS: dict[str, Any] = {
+    "thickness": "5/8 in", "grade": "", "height": "", "length": "", "plate_weld": "1/2 in",
+    "member_weld": "1/2 in", "count": 2,
+}
+"""Stiffeners (cartelas) of a new butt plate, when ticked: on the shallower column, welded
+to its flanges and to the plate; ``count`` per flange, ``height`` and ``length`` empty
+for the defaults (to the deeper flange, h/tan 30°), ``grade`` empty for the plate one."""
 
 
 def new_connection(name: str = "", member: str = "beam",
@@ -271,6 +288,7 @@ def uses(data: dict[str, Any]) -> set[str]:
         "groove": {"groove"},
         "shop_welded": {"flange_plates", "flange_bolts", "fillet"},
         "end_plate": {"end_plate"},
+        "butt_plate": {"butt"},
     }[conf]
 
 
@@ -291,6 +309,45 @@ def _plate_weld(w: dict[str, Any], r: _Reader) -> PlateWeld:
                      length=r.need(w, "length", "la longitud de las soldaduras de filete"),
                      FEXX=_electrode(w), transverse=bool(w.get("transverse")),
                      setback=r.q(w.get("setback"), Kind.LENGTH, 0.0))
+
+
+def stiffened(data: dict[str, Any]) -> bool:
+    """Whether a butt-plate splice carries stiffeners (``stiffeners`` block present)."""
+    return (data.get("configuration") or "") == "butt_plate" and bool(data.get("stiffeners"))
+
+
+def _butt(data: dict[str, Any], r: _Reader, plate_grade: str, FEXX: float) -> ButtPlate:
+    b = data.get("butt") or {}
+    grade = b.get("grade") or plate_grade
+    if grade not in STEELS:
+        raise ValueError(f"acero desconocido: {grade}")
+    steel = STEELS[grade]
+    ribs = None
+    if stiffened(data):
+        st = data["stiffeners"]
+        rib_grade = st.get("grade") or grade
+        if rib_grade not in STEELS:
+            raise ValueError(f"acero desconocido: {rib_grade}")
+        count = _count(st, "count", "el número de atiezadores por ala", 2)
+        if count < 2:
+            raise ValueError("hacen falta al menos 2 atiezadores por ala")
+        T = Kind.THICKNESS
+        ribs = ButtStiffeners(
+            thickness=r.need(st, "thickness", "el espesor de los atiezadores", T),
+            Fy=STEELS[rib_grade].Fy, FEXX=FEXX,
+            plate_weld=r.q(st.get("plate_weld"), T, 0.0),
+            member_weld=r.q(st.get("member_weld"), T, 0.0),
+            height=r.q(st.get("height"), Kind.LENGTH, 0.0),
+            length=r.q(st.get("length"), Kind.LENGTH, 0.0), count=count)
+    T = Kind.THICKNESS
+    return ButtPlate(
+        thickness=r.need(b, "thickness", "el espesor de la placa de tope", T),
+        width=r.need(b, "width", "el ancho de la placa de tope"),
+        depth=r.need(b, "depth", "el largo de la placa de tope"),
+        Fy=steel.Fy, Fu=steel.Fu, FEXX=FEXX,
+        weld_upper=r.need(b, "weld_upper", "la soldadura de la columna superior", T),
+        weld_lower=r.need(b, "weld_lower", "la soldadura de la columna inferior", T),
+        stiffeners=ribs)
 
 
 def build(data: dict[str, Any], units: UnitSystem) -> Splice:
@@ -355,6 +412,10 @@ def build(data: dict[str, Any], units: UnitSystem) -> Splice:
                                  Kind.THICKNESS) if pjp else 0.0,
             web_throat=r.q(w.get("web_throat"), Kind.THICKNESS, 0.0) if pjp else 0.0,
             web=web, finished_ends=finished, gap=gap)
+    if conf == "butt_plate":
+        return WeldedColumnSplice(upper=upper, lower=lower, joint="butt_plate",
+                                  butt=_butt(data, r, grade, _electrode(w)), web=web,
+                                  finished_ends=finished, gap=0.0)
     flange = _flange(f, r, steel.Fy, steel.Fu)
     if conf == "shop_welded":
         return WeldedColumnSplice(upper=upper, lower=lower, joint="shop_welded", flange=flange,
@@ -464,7 +525,9 @@ def _layout_checks(splice: Splice) -> list[CheckResult]:
         return [x.model_copy(update={"combo": DETAIL_COMBO})
                 for x in end_plate_detailing(splice)]
     checks = check(splice, Combination(DETAIL_COMBO))
-    return [x.model_copy(update={"combo": DETAIL_COMBO}) for x in checks if is_detailing(x)]
+    plate = butt_plate_detailing(splice) if isinstance(splice, WeldedColumnSplice) else []
+    return [x.model_copy(update={"combo": DETAIL_COMBO})
+            for x in [c for c in checks if is_detailing(c)] + plate]
 
 
 def seismic_data(data: dict[str, Any], splice: Splice, units: UnitSystem):
@@ -581,7 +644,7 @@ def _data_rows(data: dict[str, Any], splice: Splice) -> list[list[str]]:
         filler = splice.filler
         rows.append(["Columnas", f"{data.get('upper')} sobre {data.get('lower')}, "
                                  f"{data.get('column_grade')}"])
-        plates = "las soldaduras" if "groove" in groups else "las cubreplacas"
+        plates = "las soldaduras" if groups & {"groove", "butt"} else "las cubreplacas"
         rows.append(["Extremos", "Fresados para apoyo por contacto (§J1.4, §M2.6)"
                      if splice.finished_ends else
                      f"Sin fresar, separación {data.get('gap') or '0'}: {plates} "
@@ -609,6 +672,8 @@ def _data_rows(data: dict[str, Any], splice: Splice) -> list[list[str]]:
         rows.append(["Soldaduras de la viga a la placa", ", ".join(welds)
                      + f", {w.get('electrode') or 'E70XX'}"])
         rows += stiffener_row(e)
+    if "butt" in groups:
+        rows += butt_rows(data)
     if "access" in groups:
         rows.append(["Soldaduras", f"CJP en alas y alma, {w.get('electrode') or 'E70XX'} "
                                    "compatible con el metal base"])
@@ -640,9 +705,36 @@ def _data_rows(data: dict[str, Any], splice: Splice) -> list[list[str]]:
         wb = data.get("web") or {}
         rows.append(["Cubreplacas de alma", _plates_text(wb, True)])
         rows.append(["Pernos de alma", _bolts_text(wb)])
-    elif is_column(splice) and "groove" not in groups:
+    elif is_column(splice) and not groups & {"groove", "butt"}:
         rows.append(["Cubreplacas de alma", "No (el cortante del eje fuerte lo toman las "
                                             "cubreplacas de ala por fricción y contacto)"])
+    return rows
+
+
+def butt_rows(data: dict[str, Any]) -> list[list[str]]:
+    """Rows of the butt plate and its stiffeners in the data table."""
+    b = data.get("butt") or {}
+    w = data.get("weld") or {}
+    grade = b.get("grade") or data.get("plate_grade") or "ASTM A572 Gr. 50"
+    rows = [["Placa de tope", f"{b.get('width')} × {b.get('depth')} × {b.get('thickness')}, "
+                              f"{grade}"],
+            ["Soldaduras de las columnas a la placa",
+             f"filete todo alrededor, {w.get('electrode') or 'E70XX'}: columna superior "
+             f"{b.get('weld_upper')}, inferior {b.get('weld_lower')}"]]
+    st = data.get("stiffeners") if stiffened(data) else None
+    if st:
+        height = st.get("height") or "hasta el ala de la columna mayor"
+        length = st.get("length") or "h/tan 30°"
+        welds = ", ".join(t for t in (
+            f"a la placa {st.get('plate_weld')}" if _text(st.get("plate_weld")) else
+            "a la placa CJP", f"al ala {st.get('member_weld')}"
+            if _text(st.get("member_weld")) else "al ala CJP"))
+        rows.append(["Atiezadores (cartelas)",
+                     f"{st.get('count') or 2} por ala sobre la columna menor, "
+                     f"{st.get('thickness')}, {st.get('grade') or grade}; alto {height}, "
+                     f"largo {length}; filetes {welds}"])
+    else:
+        rows.append(["Atiezadores (cartelas)", "No"])
     return rows
 
 
@@ -900,9 +992,12 @@ def report_blocks(data: dict[str, Any], results: SpliceResults, units: UnitSyste
     if fem_figures.get(""):
         blocks.append(("figs", "Modelo de elementos finitos",
                        [(c, f"{figure_base}{f}") for c, f in fem_figures[""] if f], False))
+    butt = "butt" in uses(data)
     if results.detailing:
         blocks += [("h2", DETAIL_COMBO),
-                   ("p", "Separación mínima y máxima entre pernos (§J3.3, §J3.5) y distancias "
+                   ("p", "Tamaño de la placa de tope: espacio para las dos columnas, sus "
+                         "filetes y los atiezadores. No depende de las cargas." if butt else
+                         "Separación mínima y máxima entre pernos (§J3.3, §J3.5) y distancias "
                          "a los bordes de las cubreplacas y del miembro (§J3.4, Tabla J3.4). "
                          "No dependen de las cargas: un perno fuera de estos límites es un "
                          "error de la disposición.", ""),

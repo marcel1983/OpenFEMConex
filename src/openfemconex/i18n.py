@@ -3084,3 +3084,52 @@ EN.update({
         "the full compression.",
     "Perfiles": "Shapes",
 })
+
+EN.update({  # butt plate between W columns (splice_column_butt)
+    "Placa de tope entre columnas": "Butt plate between columns",
+    "Placa de tope": "Butt plate",
+    "Empalme de columna con placa de tope": "Column splice with butt plate",
+    "Columnas de distinto peralte soldadas con filete a una placa de tope entre ellas, con "
+    "atiezadores opcionales sobre la menor. Cálculo analítico AISC 360-22 (§J2, §J4, §J7) y "
+    "Guía de Diseño 39, y CalculiX.":
+        "Columns of different depth fillet-welded to a butt plate between them, with "
+        "optional stiffeners on the shallower one. Analytic design to AISC 360-22 (§J2, "
+        "§J4, §J7) and Design Guide 39, and CalculiX.",
+    "Espesor de la placa": "Plate thickness",
+    "Ancho (a lo largo de las alas)": "Width (along the flanges)",
+    "Largo (a lo largo del alma)": "Length (along the web)",
+    "Al menos el peralte de la columna mayor más sus filetes":
+        "At least the depth of the deeper column plus its fillets",
+    "Acero de la placa": "Plate steel",
+    "Filete de la columna superior (todo alrededor)": "Fillet of the upper column (all around)",
+    "Filete de la columna inferior (todo alrededor)": "Fillet of the lower column (all around)",
+    "Atiezadores por ala": "Stiffeners per flange",
+    "Al menos 2: los exteriores en las puntas del ala de la columna menor":
+        "At least 2: the outer ones at the flange tips of the shallower column",
+    "Guía de Diseño 39 Ec. 3-36: al menos t_f F_y,col / F_y,st":
+        "Design Guide 39 Eq. 3-36: at least t_f F_y,col / F_y,st",
+    "Alto h_st desde el ala": "Height h_st from the flange",
+    "Vacío: hasta la cara exterior del ala de la columna mayor":
+        "Empty: up to the outer face of the deeper column flange",
+    "Largo L_st a lo largo de la columna": "Length L_st along the column",
+    "Filete a la placa (a cada lado)": "Fillet to the plate (each side)",
+    "Filete al ala (a cada lado)": "Fillet to the flange (each side)",
+    "Placa entre dos columnas de distinto peralte, cada una soldada a ella con filete todo "
+    "alrededor. El ala de la columna menor apoya sobre la placa en voladizo hasta el ala de "
+    "la mayor. El electrodo está en Soldaduras.":
+        "Plate between two columns of different depth, each fillet-welded to it all "
+        "around. The flange of the shallower column bears on the plate, which cantilevers "
+        "to the flange of the deeper one. The electrode is on the Welds page.",
+    "Cartelas sobre la columna menor, soldadas a sus alas y a la placa: la placa trabaja "
+    "entre ellas (líneas de fluencia, interpretación del programa).":
+        "Ribs on the shallower column, welded to its flanges and to the plate: the plate "
+        "works between them (yield lines, program interpretation).",
+    "FEM: filete más exigido de una columna a la placa de tope":
+        "FEM: most loaded fillet of a column to the butt plate",
+    "Soldaduras de las columnas a la placa": "Welds of the columns to the plate",
+    "Atiezadores (cartelas)": "Stiffeners (ribs)",
+    "Tamaño de la placa de tope: espacio para las dos columnas, sus filetes y los "
+    "atiezadores. No depende de las cargas.":
+        "Size of the butt plate: room for both columns, their fillets and the stiffeners. "
+        "It does not depend on the loads.",
+})

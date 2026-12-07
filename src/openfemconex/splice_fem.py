@@ -40,7 +40,11 @@ from pathlib import Path
 
 import numpy as np
 from openconex.connections.splice.splice import BeamSplice, ColumnSplice, filler_factor
-from openconex.connections.splice.welded import WeldedBeamSplice, WeldedColumnSplice
+from openconex.connections.splice.welded import (
+    WeldedBeamSplice,
+    WeldedColumnSplice,
+    butt_ribs,
+)
 from openconex.core.checks import CheckResult
 from openconex.core.loads import Method
 from openconex.kernel.design import Resistance
@@ -70,9 +74,10 @@ __all__ = ["FemLoads", "FemResult", "FemSide", "SpliceModel", "build_model", "fe
            "solve_combination", "write_inp"]
 
 EPS = 1e-3
-LOWER, UPPER, FLANGE_PLATES, WEB_PLATES = 1, 2, 3, 4
+LOWER, UPPER, FLANGE_PLATES, WEB_PLATES, RIBS = 1, 2, 3, 4, 5
 """Part numbers (cell data ``part`` of the .vtu): the lower (left) member, the upper
-(right) member, the flange plates and the web plates."""
+(right) member, the flange plates (or the butt plate), the web plates and the
+stiffeners of a butt plate."""
 BOLT_NODES = 12
 """Extra nodes of each bolt: member ref, member rot, plate ref, plate rot and the 8
 corners of the cube (the first 4 on the member side)."""
@@ -143,6 +148,9 @@ class SpliceModel:
     """``WeldLine`` of the model (fillets of the plates and groove welds)."""
     ties: list[tuple[int, int]] = field(default_factory=list)
     """Node pairs joined by stiff springs (every weld)."""
+    ribs: np.ndarray = field(default_factory=lambda: np.zeros((0, 8), dtype=int))
+    """Hexahedra of the stiffeners of a butt plate (staircase triangles)."""
+    rib_steel: Steel | None = None
 
     @property
     def members(self) -> np.ndarray:
@@ -194,8 +202,10 @@ class WeldLine:
     member) joined by stiff springs, whose forces give the weld demand."""
 
     kind: str
-    """``fillet`` (along the force), ``transverse`` (fillet across the force), or
-    ``groove`` (a flange groove weld at the splice line)."""
+    """``fillet`` (along the force), ``transverse`` (fillet across the force),
+    ``groove`` (a flange groove weld at the splice line) or ``butt`` (the fillets of one
+    flange or of the web of a column all around it on a butt plate: x is normal to
+    them)."""
     label: str
     pairs: list[tuple[int, int]]
     length: float
@@ -230,6 +240,10 @@ class _Layout:
     FEXX: float = 0.0
     access: tuple[float, float] = (0.0, 0.0)
     """Length and height of the access holes of a CJP beam."""
+    butt: object = None
+    """``ButtPlate`` of a butt-plate column splice (the gap is its thickness)."""
+    ribs: tuple = ()
+    """``ButtRib`` of the butt plate."""
 
 
 def _layout(splice) -> _Layout:
@@ -253,6 +267,10 @@ def _layout(splice) -> _Layout:
         return _Layout(left, right, splice.gap, (p.width, p.thickness, p.Fy, p.Fu), (L, L),
                        (wd, wd), "")
     # WeldedColumnSplice
+    if splice.joint == "butt_plate":
+        bp = splice.butt
+        return _Layout(left, right, bp.thickness, None, (0.0, 0.0), (None, None), "butt",
+                       FEXX=bp.FEXX, butt=bp, ribs=tuple(butt_ribs(splice)))
     if splice.joint == "shop_welded":
         fl, wd = splice.flange, splice.weld
         joint = "contact" if splice.finished_ends and splice.gap < EPS else ""
@@ -289,7 +307,8 @@ def build_model(splice, size: float | None = None, fast: bool = False) -> Splice
     column = isinstance(splice, (ColumnSplice, WeldedColumnSplice))
     L_left, L_right = lay.plate_lengths
     Lw = w.length if w is not None else 0.0
-    fine = g / 2 + max(L_left, L_right, Lw, lay.access[0]) + dmax / 4
+    rib_length = max((rib.length for rib in lay.ribs), default=0.0)
+    fine = g / 2 + max(L_left, L_right, Lw, lay.access[0], rib_length) + dmax / 4
     reach = fine + 1.25 * dmax
 
     # ------------------------------------------------------------- grid lines
@@ -306,6 +325,7 @@ def build_model(splice, size: float | None = None, fast: bool = False) -> Splice
             keys += [g / 2 + wd.setback, g / 2 + wd.setback + wd.length]
         if lay.access[0]:
             keys.append(lay.access[0])
+        keys += [g / 2 + rib.length for rib in lay.ribs if rib.upper == (sign > 0)]
         out = _lines(keys, g / 2, fine, h)
         return out + _graded(fine, reach, 1.5 * h, largest=max(dmax / 3, 4 * h))
 
@@ -318,6 +338,11 @@ def build_model(splice, size: float | None = None, fast: bool = False) -> Splice
         if lay.web_throat:
             ykeys += [s.tw / 2 - lay.web_throat, -s.tw / 2 + lay.web_throat]
     ykeys += [y + f * r for _, y in fb for f in (-1, 0, 1)]
+    bp = lay.butt
+    ts = bp.stiffeners.thickness if bp is not None and bp.stiffeners is not None else 0.0
+    if bp is not None:
+        ykeys += [bp.width / 2, -bp.width / 2] + [rib.y + f * ts / 2 for rib in lay.ribs
+                                                  for f in (-1, 1)]
     inner = fl is not None and fl.inner and isinstance(splice, BeamSplice)
     if inner:
         ykeys += [s * (fl.gage / 2 + f * fl.inner_width / 2) for s in (-1, 1) for f in (-1, 1)]
@@ -334,6 +359,9 @@ def build_model(splice, size: float | None = None, fast: bool = False) -> Splice
             zkeys.append(zs * (left.d / 2 - left.tf - fl.inner_thickness))
     if w is not None:
         zkeys += [w.height / 2, -w.height / 2] + [z + f * r for _, z in wb for f in (-1, 0, 1)]
+    if bp is not None:
+        zkeys += [bp.depth / 2, -bp.depth / 2] + [rib.z + rib.sign * rib.height
+                                                  for rib in lay.ribs]
     nodes: list = []
     # ------------------------------------------------------------- members
     hole = lay.access if lay.access[0] else None
@@ -365,6 +393,26 @@ def build_model(splice, size: float | None = None, fast: bool = False) -> Splice
                 yc = ys * fl.gage / 2
                 yy = _lines(ykeys, yc - fl.inner_width / 2, yc + fl.inner_width / 2, h)
                 inner_grids.append((zs, _plate(nodes, xf, yy, zz)))
+    if bp is not None:  # the butt plate between the two column ends
+        flange_grids.append(_plate(nodes, _lines([], -g / 2, g / 2, h),
+                                   _lines(ykeys, -bp.width / 2, bp.width / 2, h),
+                                   _lines(zkeys, -bp.depth / 2, bp.depth / 2, h)))
+    rib_grids = []
+    for rib in lay.ribs:  # staircase triangles on the outer face of the shallower flange
+        side = 1 if rib.upper else -1
+        xr = [v for v in (xs_r if side > 0 else xs_l)
+              if g / 2 - EPS <= side * v <= g / 2 + rib.length + EPS]
+        z0, z1 = rib.z, rib.z + rib.sign * rib.height
+        zr = _lines(zkeys, min(z0, z1), max(z0, z1), h)
+        yr = _lines(ykeys, rib.y - ts / 2, rib.y + ts / 2, h)
+
+        def keep(cx, cy, cz, rib=rib):
+            return (abs(cx) - g / 2) / rib.length + (abs(cz) - abs(rib.z)) / rib.height \
+                <= 1.0 + EPS
+
+        grid = _Grid(nodes, len(nodes) + 1)
+        grid.fill(sorted(xr), yr, zr, keep)
+        rib_grids.append((rib, grid))
     web_grids = []
     tw_max = max(left.tw, right.tw)
     if w is not None:
@@ -510,6 +558,19 @@ def build_model(splice, size: float | None = None, fast: bool = False) -> Splice
                 welds.append(WeldLine("groove", f"ranura del ala {'+' if zs > 0 else '−'}",
                                       groove[zs], min(left.bf, right.bf), lay.flange_throat,
                                       lay.FEXX, thin.bf * thin.tf, thin.material.Fy))
+    if bp is not None:
+        welds += _butt_welds(coords, lo_ids, up_ids, flange_grids[-1], left, right, bp, g)
+        plate_at = by_position(_ids(flange_grids[-1]))
+        for rib, grid in rib_grids:
+            shape, ids = (right, up_ids) if rib.upper else (left, lo_ids)
+            member_at = by_position(ids)
+            x_face = (1 if rib.upper else -1) * g / 2
+            for i in _ids(grid):
+                x, y, z = (round(v, 3) for v in coords[i - 1])
+                if abs(x - x_face) < EPS and (x, y, z) in plate_at:
+                    ties.append((int(i), plate_at[(x, y, z)]))
+                elif abs(z - round(rib.z, 3)) < EPS and (x, y, z) in member_at:
+                    ties.append((int(i), member_at[(x, y, z)]))
     for wl in welds:
         if wl.kind != "groove":
             ties += wl.pairs
@@ -531,13 +592,48 @@ def build_model(splice, size: float | None = None, fast: bool = False) -> Splice
     flange_cells = np.array([c for cells in plates for c in cells], dtype=int).reshape(-1, 8)
     web_cells = np.array([c for gr in web_grids for c in gr.cells], dtype=int).reshape(-1, 8)
     plate_steel = Steel(lay.plate[2], lay.plate[3]) if lay.plate else \
-        Steel(left.material.Fy, left.material.Fu)
+        Steel(bp.Fy, bp.Fu) if bp is not None else Steel(left.material.Fy, left.material.Fu)
+    rib_cells = np.array([c for _, gr in rib_grids for c in gr.cells],
+                         dtype=int).reshape(-1, 8)
+    rib_steel = None
+    if bp is not None and bp.stiffeners is not None:
+        from openconex.core.materials import STEELS
+
+        Fy = bp.stiffeners.Fy
+        Fu = next((m.Fu for m in STEELS.values() if abs(m.Fy - Fy) < 1e-6), bp.Fu)
+        rib_steel = Steel(Fy, Fu)
     return SpliceModel(coords, lower_cells, upper_cells, flange_cells, web_cells, elastic,
                        bolts, fixed, loaded, contact, h,
                        Steel(left.material.Fy, left.material.Fu),
                        Steel(right.material.Fy, right.material.Fu), plate_steel, column,
                        reach, tuple(sections), (left.d - left.tf, right.d - right.tf), fine,
-                       welds, ties)
+                       welds, ties, rib_cells, rib_steel)
+
+
+def _butt_welds(coords, lo_ids, up_ids, plate, left, right, bp, g) -> list[WeldLine]:
+    """Fillets of each column all around it on the butt plate: the end-face nodes of each
+    flange and of the web tied to the plate. Pairs are ordered so that the force along x
+    is the tension of the weld."""
+    plate_at = {tuple(np.round(coords[i - 1], 3)): int(i) for i in _ids(plate)}
+    out = []
+    for shape, ids, sign, size, name in ((left, lo_ids, -1, bp.weld_lower, "inferior"),
+                                         (right, up_ids, 1, bp.weld_upper, "superior")):
+        face = ids[np.abs(coords[ids - 1, 0] - sign * g / 2) < EPS]
+        groups = {"+": [], "−": [], "alma": []}
+        for i in face:
+            key = tuple(np.round(coords[i - 1], 3))
+            j = plate_at.get(key)
+            if j is None:
+                continue
+            z = coords[i - 1, 2]
+            part = "alma" if abs(z) < shape.d / 2 - shape.tf - EPS else ("+" if z > 0 else "−")
+            groups[part].append((int(i), j) if sign > 0 else (j, int(i)))
+        for part, pairs in groups.items():
+            web = part == "alma"
+            length = 2 * (shape.d - 2 * shape.tf) if web else 2 * shape.bf - shape.tw
+            label = f"columna {name}, " + ("alma" if web else f"ala {part}")
+            out.append(WeldLine("butt", label, pairs, length, size, bp.FEXX))
+    return out
 
 
 # ------------------------------------------------------------------------- the deck
@@ -608,7 +704,7 @@ def write_inp(path: str | Path, m: SpliceModel, loads: FemLoads, *, increments: 
         nl = len(m.lower)
         sets = (("NEARLOWER", m.lower[~m.elastic[:nl]]), ("NEARUPPER", m.upper[~m.elastic[nl:]]),
                 ("FAR", m.members[m.elastic]), ("FLANGEPL", m.flange_plates),
-                ("WEBPL", m.web_plates))
+                ("WEBPL", m.web_plates), ("RIBS", m.ribs))
         for name, cells in sets:
             if not len(cells):
                 continue
@@ -665,6 +761,9 @@ def write_inp(path: str | Path, m: SpliceModel, loads: FemLoads, *, increments: 
         for name, steel in (("LOWERSTEEL", m.lower_steel), ("UPPERSTEEL", m.upper_steel),
                             ("PLATESTEEL", m.plate_steel)):
             _material(f, name, steel.E, steel.nu, steel.plastic_curve())
+        if len(m.ribs):
+            rib = m.rib_steel or m.plate_steel
+            _material(f, "RIBSTEEL", rib.E, rib.nu, rib.plastic_curve())
         _material(f, "ELASTIC", m.lower_steel.E, m.lower_steel.nu)
         f.write("*SOLID SECTION, ELSET=NEARLOWER, MATERIAL=LOWERSTEEL\n\n")
         f.write("*SOLID SECTION, ELSET=NEARUPPER, MATERIAL=UPPERSTEEL\n\n")
@@ -674,6 +773,8 @@ def write_inp(path: str | Path, m: SpliceModel, loads: FemLoads, *, increments: 
             f.write("*SOLID SECTION, ELSET=FLANGEPL, MATERIAL=PLATESTEEL\n\n")
         if len(m.web_plates):
             f.write("*SOLID SECTION, ELSET=WEBPL, MATERIAL=PLATESTEEL\n\n")
+        if len(m.ribs):
+            f.write("*SOLID SECTION, ELSET=RIBS, MATERIAL=RIBSTEEL\n\n")
         for k, r in enumerate(laws):
             strength = r if rotation is not None else design_strength(r, loads.method)
             E, curve = bolt_material(strength, BLOCK)
@@ -741,6 +842,8 @@ class FemResult:
     weld_forces: list = field(default_factory=list)
     """Force of each ``WeldLine`` of the model, (Fx, Fy, Fz) [N]: what the plate (or
     the upper member) pulls from the member (or the lower one)."""
+    rib_peeq: float = 0.0
+    """Largest element-mean plastic strain of the stiffeners of a butt plate."""
 
     def to_dict(self) -> dict:
         return dict(self.__dict__)
@@ -763,7 +866,7 @@ def bolt_shears(u: dict, m: SpliceModel) -> list[float]:
     return out
 
 
-def _peeq(frd: dict, m: SpliceModel) -> tuple[float, float]:
+def _peeq(frd: dict, m: SpliceModel) -> tuple[float, float, float]:
     n = len(m.nodes)
     peeq = np.zeros(n)
     if "PE" in frd:
@@ -774,7 +877,8 @@ def _peeq(frd: dict, m: SpliceModel) -> tuple[float, float]:
     member = float(peeq[near - 1].mean(axis=1).max()) if len(near) else 0.0
     plates = [c for c in (m.flange_plates, m.web_plates) if len(c)]
     plate = max((float(peeq[c - 1].mean(axis=1).max()) for c in plates), default=0.0)
-    return member, plate
+    ribs = float(peeq[m.ribs - 1].mean(axis=1).max()) if len(m.ribs) else 0.0
+    return member, plate, ribs
 
 
 def read_result(base: Path, m: SpliceModel, run, method: Method = Method.LRFD) -> FemResult:
@@ -784,10 +888,11 @@ def read_result(base: Path, m: SpliceModel, run, method: Method = Method.LRFD) -
     defs = bolt_shears(dat.get("displacements/BOLTREF", {}), m)
     forces = [bolt_force(design_strength(b.r_ult, method), d) for b, d in zip(m.bolts, defs)]
     rotation, shortening = section_motion(dat.get("displacements/SECTIONS", {}), m)
-    member, plate = _peeq(read_frd(base.with_suffix(".frd")), m)
+    member, plate, ribs = _peeq(read_frd(base.with_suffix(".frd")), m)
     welds = weld_forces(dat.get("displacements/WELDNODES", {}), m)
     return FemResult(run.converged, run.step_time if run.step else 0.0, forces, defs,
-                     rotation, shortening, member, plate, run.seconds, run.increments, welds)
+                     rotation, shortening, member, plate, run.seconds, run.increments, welds,
+                     ribs)
 
 
 def weld_forces(u: dict, m: SpliceModel) -> list[tuple[float, float, float]]:
@@ -835,11 +940,11 @@ def write_vtu(path: Path, m: SpliceModel, frd: Path | None) -> Path:
 
     n = len(m.nodes)
     blocks_ = [(m.lower, LOWER), (m.upper, UPPER), (m.flange_plates, FLANGE_PLATES),
-               (m.web_plates, WEB_PLATES)]
+               (m.web_plates, WEB_PLATES), (m.ribs, RIBS)]
     conn = np.vstack([c for c, _ in blocks_ if len(c)]) - 1
     part = np.concatenate([np.full(len(c), p) for c, p in blocks_ if len(c)])
-    near = np.concatenate([~m.elastic, np.ones(len(m.flange_plates) + len(m.web_plates),
-                                                bool)]).astype(int)
+    near = np.concatenate([~m.elastic, np.ones(len(m.flange_plates) + len(m.web_plates)
+                                                + len(m.ribs), bool)]).astype(int)
     fields: dict[str, np.ndarray] = {}
     if frd is not None and Path(frd).exists():
         blocks = read_frd(frd)
@@ -913,7 +1018,12 @@ def _weld_checks(res: FemResult, m: SpliceModel, ed: Edition, combo: str,
     loaded flange groove weld, from the forces of the weld springs."""
     out = []
     fillets = []
+    butt = []
     for wl, (fx, fy, fz) in zip(m.welds, res.weld_forces):
+        if wl.kind == "butt" and wl.length > 0:  # x normal to the weld, tension only
+            butt.append(fillet_weld_line(fx / wl.length, math.hypot(fy, fz) / wl.length,
+                                         wl.size, wl.FEXX, 1, ed, method, combo))
+            continue
         if wl.kind == "groove" or wl.length <= 0:
             continue
         if wl.kind == "fillet":  # along x: the force along the weld is shear
@@ -927,6 +1037,10 @@ def _weld_checks(res: FemResult, m: SpliceModel, ed: Edition, combo: str,
         worst = max(fillets, key=lambda r: r.ratio)
         out.append(worst.model_copy(update={"id": "splice.fem_fillet_weld",
                                             "text_id": "check.splice.fem_fillet_weld"}))
+    if butt:
+        worst = max(butt, key=lambda r: r.ratio)
+        out.append(worst.model_copy(update={"id": "splice.fem_butt_weld",
+                                            "text_id": "check.splice.fem_butt_weld"}))
     grooves = [(wl, f) for wl, f in zip(m.welds, res.weld_forces) if wl.kind == "groove"]
     if grooves:
         wl, (fx, _, _) = max(grooves, key=lambda g: g[1][0])
@@ -956,6 +1070,8 @@ def fem_checks(splice, res: FemResult, m: SpliceModel, ed: Edition = CURRENT,
         out += _weld_checks(res, m, ed, label, method)
     if len(m.flange_plates) or len(m.web_plates):
         out.append(_strain("splice.fem_plate_strain", res.plate_peeq, strain_limit, label))
+    if len(m.ribs):
+        out.append(_strain("splice.fem_stiffener_strain", res.rib_peeq, strain_limit, label))
     out.append(_strain("splice.fem_member_strain", res.member_peeq, strain_limit, label))
     if not res.converged:
         out.append(unconverged("splice.fem_converged", res.fraction, label, method))

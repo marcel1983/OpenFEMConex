@@ -368,6 +368,172 @@
           "stiffener_plate_weld": "3/8 in",
           "stiffener_flange_weld": "3/8 in"
         }
+      },
+      {
+        "type": "splice",
+        "name": "ET-5 Columna W con placa de tope sin atiezadores",
+        "member": "column",
+        "configuration": "butt_plate",
+        "upper": "W12X53",
+        "lower": "W14X90",
+        "column_grade": "ASTM A992",
+        "plate_grade": "ASTM A36",
+        "gap": "",
+        "finished_ends": true,
+        "filler_developed": false,
+        "curve": false,
+        "flange": {
+          "bolt_diameter": "7/8 in",
+          "bolt_grade": "ASTM F3125 Gr. A325",
+          "bolt_threads": "N",
+          "rows": 3,
+          "spacing": "3 in",
+          "gage": "5 1/2 in",
+          "width": "14 in",
+          "thickness": "1/2 in",
+          "lev_member": "1 1/2 in",
+          "lev_plate": "1 1/2 in",
+          "inner_width": "",
+          "inner_thickness": ""
+        },
+        "web": null,
+        "cases": [
+          {
+            "name": "D",
+            "type": "D",
+            "P": "180 kip",
+            "V": "4 kip",
+            "M": "20 kip*ft"
+          },
+          {
+            "name": "L",
+            "type": "L",
+            "P": "120 kip",
+            "V": "6 kip",
+            "M": "30 kip*ft"
+          },
+          {
+            "name": "W",
+            "type": "W",
+            "P": "-60 kip",
+            "V": "15 kip",
+            "M": "140 kip*ft",
+            "Vw": "10 kip"
+          }
+        ],
+        "combinations": {
+          "methods": [
+            "LRFD"
+          ]
+        },
+        "weld": {
+          "electrode": "E70XX",
+          "size": "5/16 in",
+          "length": "12 in",
+          "transverse": true,
+          "setback": "",
+          "joint": "pjp",
+          "flange_throat": "3/8 in",
+          "web_throat": "1/4 in",
+          "access_length": "1 1/2 in",
+          "access_height": "3/4 in"
+        },
+        "butt": {
+          "thickness": "1 3/4 in",
+          "width": "16 in",
+          "depth": "16 in",
+          "grade": "ASTM A572 Gr. 50",
+          "weld_upper": "5/16 in",
+          "weld_lower": "5/16 in"
+        },
+        "stiffeners": null
+      },
+      {
+        "type": "splice",
+        "name": "ET-6 Columna W con placa de tope y atiezadores",
+        "member": "column",
+        "configuration": "butt_plate",
+        "upper": "W12X53",
+        "lower": "W14X90",
+        "column_grade": "ASTM A992",
+        "plate_grade": "ASTM A36",
+        "gap": "",
+        "finished_ends": true,
+        "filler_developed": false,
+        "curve": false,
+        "flange": {
+          "bolt_diameter": "7/8 in",
+          "bolt_grade": "ASTM F3125 Gr. A325",
+          "bolt_threads": "N",
+          "rows": 3,
+          "spacing": "3 in",
+          "gage": "5 1/2 in",
+          "width": "14 in",
+          "thickness": "1/2 in",
+          "lev_member": "1 1/2 in",
+          "lev_plate": "1 1/2 in",
+          "inner_width": "",
+          "inner_thickness": ""
+        },
+        "web": null,
+        "cases": [
+          {
+            "name": "D",
+            "type": "D",
+            "P": "180 kip",
+            "V": "4 kip",
+            "M": "20 kip*ft"
+          },
+          {
+            "name": "L",
+            "type": "L",
+            "P": "120 kip",
+            "V": "6 kip",
+            "M": "30 kip*ft"
+          },
+          {
+            "name": "W",
+            "type": "W",
+            "P": "-60 kip",
+            "V": "15 kip",
+            "M": "140 kip*ft",
+            "Vw": "10 kip"
+          }
+        ],
+        "combinations": {
+          "methods": [
+            "LRFD"
+          ]
+        },
+        "weld": {
+          "electrode": "E70XX",
+          "size": "5/16 in",
+          "length": "12 in",
+          "transverse": true,
+          "setback": "",
+          "joint": "pjp",
+          "flange_throat": "3/8 in",
+          "web_throat": "1/4 in",
+          "access_length": "1 1/2 in",
+          "access_height": "3/4 in"
+        },
+        "butt": {
+          "thickness": "1 1/4 in",
+          "width": "16 in",
+          "depth": "16 in",
+          "grade": "ASTM A572 Gr. 50",
+          "weld_upper": "5/16 in",
+          "weld_lower": "5/16 in"
+        },
+        "stiffeners": {
+          "thickness": "5/8 in",
+          "grade": "",
+          "height": "",
+          "length": "",
+          "plate_weld": "1/2 in",
+          "member_weld": "1/2 in",
+          "count": 3
+        }
       }
     ]
   }

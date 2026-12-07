@@ -54,6 +54,7 @@ FEM_CONFIGURATIONS = tuple(spp.CONFIGURATIONS)
 GEOMETRY_PAGES = (("Miembros", "column"), ("Cubreplacas de ala", "plate"),
                   ("Pernos de ala", "anchor"), ("Cubreplacas de alma", "plate"),
                   ("Pernos de alma", "anchor"), ("Placas de extremo", "plate"),
+                  ("Placa de tope", "plate"), ("Atiezadores", "plate"),
                   ("Soldaduras", "weld"),
                   ("Diseño sísmico", "check"))
 
@@ -546,8 +547,8 @@ class SpliceWindow:
             names = [c.name for c in spp.all_combinations(conn, self.state.units)]
         except Exception:  # the cases are being edited
             names = []
-        if "flange_bolts" in spp.uses(conn) or spp.has_web(conn):
-            names.insert(0, DETAIL_COMBO)  # only splices with bolts
+        if spp.uses(conn) & {"flange_bolts", "butt"} or spp.has_web(conn):
+            names.insert(0, DETAIL_COMBO)  # bolt layout, or the size of a butt plate
         if (conn.get("seismic") or {}).get("system"):
             names.append(spp.SEISMIC_COMBO)
         for name in names:

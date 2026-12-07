@@ -160,8 +160,10 @@ def test_example_with_stiffeners_passes():
         if c["type"] == hp.TYPE:
             assert hp.stiffened(c)
             kinds.add(c["configuration"])
-        else:
+        elif c["configuration"] == "end_plate":
             assert c["end_plate"]["layout"] == "extended_4_stiffened"
+        else:
+            assert c["configuration"] == "butt_plate"  # W columns, with and without ribs
     assert kinds == {"round_flange", "flange_four_sides", "butt_plate"}
 
 

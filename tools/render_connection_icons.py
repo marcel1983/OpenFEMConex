@@ -179,6 +179,16 @@ def splice_column_shop(p):
     _splice(p, "column", "shop_welded")
 
 
+def splice_column_butt(p):
+    from openfemconex import sp_scene
+    from openfemconex.splice_project import STIFFENERS, build, new_connection
+
+    data = new_connection(member="column", configuration="butt_plate")
+    data["stiffeners"] = dict(STIFFENERS, count=3)
+    for part in sp_scene.parts(build(data, display_units("US"))):
+        p.add_mesh(part.mesh, color=part.color)
+
+
 def truss_support_hss(p):
     from openfemconex import tr_scene
     from openfemconex.truss_project import new_connection
@@ -256,6 +266,7 @@ TYPES = {
     "splice_beam_end_plate": splice_beam_end_plate,
     "splice_column_groove": splice_column_groove,
     "splice_column_shop": splice_column_shop,
+    "splice_column_butt": splice_column_butt,
     "splice_angle": splice_angle,
     "splice_double_angle": splice_double_angle,
     **{k: (lambda p, k=k: _hss_splice(p, k)) for k in HSS_SPLICES},
@@ -267,6 +278,7 @@ TYPES = {
 
 ZOOM = {"through_bolt": 1.0, "splice_beam": 1.3, "splice_column": 1.2, "splice_beam_cjp": 1.3,
         "splice_beam_welded": 1.3, "splice_column_groove": 1.2, "splice_column_shop": 1.2,
+        "splice_column_butt": 1.2,
         "shear_bent_plate": 0.9, "truss_support_hss": 0.95,
         "truss_support_w": 0.95, "splice_angle": 1.1, "splice_double_angle": 1.05,
         **dict.fromkeys(HSS_SPLICES, 0.95), **dict.fromkeys(COLUMNS_ON_BEAM, 1.0)}
