@@ -49,6 +49,7 @@ from openconex.units import Kind, UnitSystem
 
 from openfemconex.detailing import DETAIL_COMBO
 from openfemconex.end_plate_project import _Reader, _text
+from openfemconex.i18n import tr
 from openfemconex.verdict import CheckSet, summary_row
 
 __all__ = ["CASE_KEYS", "CONFIGURATIONS", "KINDS", "METHODS", "TEMPLATE", "TYPE",
@@ -362,20 +363,21 @@ def summary(data: dict[str, Any]) -> str:
     angle = _text(data.get("angle_a")) or "?"
     member = f"2{angle}" if config in DOUBLE else angle
     b = data.get("bolts") or {}
-    return f"{member}, {short} {title.lower()}, pernos de {b.get('bolt_diameter', '?')}"
+    return f"{member}, {short} {tr(title).lower()}" + tr(", pernos de {d}",
+                                                         d=b.get("bolt_diameter", "?"))
 
 
 # -- report ----------------------------------------------------------------------------
 def _leg_text(key: str, block: dict[str, Any], sp, conn: AngleSplice) -> str:
-    lines = (f"{sp.lines} líneas (gramil {block.get('gage')} desde el talón, "
-             f"{block.get('gage2')} entre líneas)" if sp.lines > 1
-             else f"1 línea a {block.get('gage')} del talón")
-    text = (f"{sp.rows} filas por lado a {block.get('spacing')}, {lines}; a "
-            f"{block.get('lev_member')} del extremo del tramo y {block.get('lev_plate')} "
-            f"del extremo de la placa")
+    lines = (tr("{lines} líneas (gramil {gage} desde el talón, {gage2} entre líneas)",
+                lines=sp.lines, gage=block.get("gage"), gage2=block.get("gage2"))
+             if sp.lines > 1 else tr("1 línea a {gage} del talón", gage=block.get("gage")))
+    text = tr("{rows} filas por lado a {s}, {lines}; a {member} del extremo del tramo y "
+              "{plate} del extremo de la placa", rows=sp.rows, s=block.get("spacing"),
+              lines=lines, member=block.get("lev_member"), plate=block.get("lev_plate"))
     if not conn.kind.nested:
-        where = ("placa central entre las alas verticales" if conn.central(key)
-                 else "cubreplaca")
+        where = tr("placa central entre las alas verticales" if conn.central(key)
+                   else "cubreplaca")
         text += f"; {where} {block.get('width')} × {block.get('thickness')}"
     return text
 
@@ -385,20 +387,23 @@ def _data_rows(data: dict[str, Any], conn: AngleSplice) -> list[list[str]]:
     short, title = CONFIGURATIONS[config]
     a, b = conn.member_a, conn.member_b
     bo = data.get("bolts") or {}
-    threads = "rosca excluida" if bo.get("bolt_threads") == "X" else "rosca incluida"
-    member = "2L espalda con espalda" if conn.kind.double else "L sencillo"
-    rows = [["Configuración", f"{short}: {title}"],
-            ["Miembro", f"{member}; tramo A {a.name}" + (
-                f", tramo B {b.name}" if b is not a else " a los dos lados")
-             + f", {data.get('grade')}; ala vertical {a.leg_v:.1f} mm, horizontal "
-               f"{a.leg_h:.1f} mm"]]
+    threads = tr("rosca excluida" if bo.get("bolt_threads") == "X" else "rosca incluida")
+    member = tr("2L espalda con espalda" if conn.kind.double else "L sencillo")
+    parts = (tr("tramo A {a}, tramo B {b}", a=a.name, b=b.name) if b is not a
+             else tr("tramo A {a} a los dos lados", a=a.name))
+    rows = [["Configuración", f"{short}: {tr(title)}"],
+            ["Miembro", tr("{member}; {parts}, {grade}; ala vertical {v} mm, horizontal "
+                           "{h} mm", member=member, parts=parts, grade=data.get("grade"),
+                           v=f"{a.leg_v:.1f}", h=f"{a.leg_h:.1f}")]]
     if conn.kind.double:
         rows.append(["Separación entre espaldas", f"{data.get('back_gap')}"])
     rows.append(["Separación entre tramos", f"{data.get('joint_gap')}"])
-    rows.append(["Pernos", f"{bo.get('bolt_grade')} de {bo.get('bolt_diameter')}, {threads}, "
-                           f"agujero {bo.get('hole') or 'STD'}"
-                 + (f"; de deslizamiento crítico, clase {bo.get('slip_class') or 'A'}"
-                    if conn.slip_critical else "") + f"; {bolt_count(conn)} en total"])
+    rows.append(["Pernos", tr("{grade} de {d}, {threads}, agujero {hole}",
+                              grade=bo.get("bolt_grade"), d=bo.get("bolt_diameter"),
+                              threads=threads, hole=bo.get("hole") or "STD")
+                 + (tr("; de deslizamiento crítico, clase {cls}",
+                       cls=bo.get("slip_class") or "A") if conn.slip_critical else "")
+                 + tr("; {n} en total", n=bolt_count(conn))])
     for key, sp in conn.legs():
         rows.append([LEGS[key], _leg_text(key, data.get(key) or {}, sp, conn)])
     if conn.kind.nested:
@@ -437,10 +442,10 @@ def _legs_text(conn: AngleSplice, c: Combination) -> str:
     parts = []
     for side, member in (("A", conn.member_a), ("B", conn.member_b)):
         lf = leg_forces(conn, member, c.forces(), c.method, c.name)
-        legs = ", ".join(f"{LEGS[k].lower()} {v.F / 1e3:.1f} kN" for k, v in lf.items())
-        parts.append(f"tramo {side}: {legs}")
-    per = " por angular" if conn.kind.double else ""
-    return f"Fuerza axial de cada ala{per} — " + "; ".join(parts) + "."
+        legs = ", ".join(f"{tr(LEGS[k]).lower()} {v.F / 1e3:.1f} kN" for k, v in lf.items())
+        parts.append(tr("tramo {side}: {legs}", side=side, legs=legs))
+    per = tr(" por angular") if conn.kind.double else ""
+    return tr("Fuerza axial de cada ala{per} — ", per=per) + "; ".join(parts) + "."
 
 
 def _fem_blocks(side, units: UnitSystem, figures: dict | None, figure_base: str,
@@ -460,9 +465,10 @@ def _fem_blocks(side, units: UnitSystem, figures: dict | None, figure_base: str,
             continue
         found = [by_id[i].ratio for i in (f"angle_splice.{leg}_bolts_a",
                                           f"angle_splice.{leg}_bolts_b") if i in by_id]
-        rows.append([f"Perno más cargado del {LEGS[leg].lower()} (un plano de corte)",
+        rows.append([tr("Perno más cargado del {leg} (un plano de corte)",
+                        leg=tr(LEGS[leg]).lower()),
                      fmt(max(forces), Kind.FORCE, units),
-                     f"razón {max(found):.2f}" if found else "—"])
+                     tr("razón {ratio}", ratio=f"{max(found):.2f}") if found else "—"])
     rows += [["Alargamiento del empalme (entre las secciones de medida)",
               fmt(r.elongation, Kind.LENGTH, units), "—"],
              ["Deformación plástica máxima de los ángulos (zona del empalme)",
@@ -471,8 +477,9 @@ def _fem_blocks(side, units: UnitSystem, figures: dict | None, figure_base: str,
               f"{100 * r.element_peeq:.2f} %", "—"],
              ["Incrementos y tiempo de CalculiX", f"{r.increments}, {r.seconds:.0f} s", "—"]]
     state = ([] if r.converged else
-             [("p", f"El análisis no convergió: llegó al {100 * r.fraction:.0f} % de la "
-                    "carga. Los resultados son los del último incremento resuelto.", "ng")])
+             [("p", tr("El análisis no convergió: llegó al {percent} % de la carga. Los "
+                       "resultados son los del último incremento resuelto.",
+                       percent=f"{100 * r.fraction:.0f}"), "ng")])
     vtu = getattr(side, "vtu", None)
     figs = [(c, f"{figure_base}{f}") for c, f in (figures or {}).get(
         vtu.name if vtu is not None else "", []) if f]
@@ -503,20 +510,21 @@ def report_blocks(data: dict[str, Any], results: AngleResults, units: UnitSystem
     )
 
     conn = build(data, units)
-    name = data.get("name") or "Empalme de angulares"
+    name = data.get("name") or tr("Empalme de angulares")
     fem_figures = fem_figures or {}
     solved = any(r.fem for r in results.combos) or results.curve is not None
     live = [x for x in results.all_checks() if x.applicable]
     worst = max(live, key=lambda x: x.ratio, default=None)
     short, title = CONFIGURATIONS[str(data.get("configuration"))]
     blocks: list = [
-        ("h1", f"Reporte de verificación · {name}"),
+        ("h1", tr("Reporte de verificación · {name}", name=name)),
         ("ficha", [("Proyecto", str(info.get("name", ""))),
                    ("Número", str(info.get("number", ""))),
                    ("Cliente", str(info.get("client", ""))),
-                   ("Conexión", f"{name}: empalme apernado de "
-                                f"{'angulares dobles' if conn.kind.double else 'angular'}, "
-                                f"{short} {title.lower()}"),
+                   ("Conexión", tr("{name}: empalme apernado de {member}, {short} {title}",
+                                   name=name, member=tr("angulares dobles" if conn.kind.double
+                                                        else "angular"),
+                                   short=short, title=tr(title).lower())),
                    ("Ingeniero", str(info.get("engineer", ""))),
                    ("Revisión", str(info.get("revision", ""))),
                    ("Normas", "AISC 360-22 (Capítulos D, H y J) y Manual AISC 16.ª ed. "
@@ -524,8 +532,9 @@ def report_blocks(data: dict[str, Any], results: AngleResults, units: UnitSystem
                    ("Fecha", str(info.get("date") or dt.date.today().isoformat()))]),
         ("p", "Modelo de elementos finitos con CalculiX y verificaciones analíticas."
          if solved else "Cálculo analítico.", "note"),
-        ("verdict", results.ok, f". Rige: {check_title(worst)} ({worst.combo}), ratio "
-                                f"{worst.ratio:.2f}." if worst else "."),
+        ("verdict", results.ok, tr(". Rige: {check} ({combo}), ratio {ratio}.",
+                                   check=check_title(worst), combo=tr(worst.combo),
+                                   ratio=f"{worst.ratio:.2f}") if worst else "."),
         ("h2", "Datos"),
         ("table", ["Elemento", "Datos"], _data_rows(data, conn), set()),
     ]
@@ -552,11 +561,13 @@ def report_blocks(data: dict[str, Any], results: AngleResults, units: UnitSystem
     blocks += _loads_blocks(data, results, units)
     for r in results.combos:
         c = r.combo
-        blocks += [("h2", f"Combinación {c.name} ({c.method.value})"),
+        blocks += [("h2", tr("Combinación {name} ({method})", name=c.name,
+                             method=c.method.value)),
                    ("p", _legs_text(conn, c), "")]
         if r.worst:
-            blocks.append(("verdict", r.ok, f" · rige: {check_title(r.worst)} "
-                                            f"(ratio {r.worst.ratio:.2f})"))
+            blocks.append(("verdict", r.ok, tr(" · rige: {check} (ratio {ratio})",
+                                               check=check_title(r.worst),
+                                               ratio=f"{r.worst.ratio:.2f}")))
         for side in r.fem:
             blocks += _fem_blocks(side, units, fem_figures, figure_base, r.checks)
         if not r.fem:

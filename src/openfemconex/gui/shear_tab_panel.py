@@ -31,7 +31,7 @@ from openfemconex.gui.through_bolt_panel import (
     _get,
 )
 from openfemconex.i18n import tr
-from openfemconex.report import check_title
+from openfemconex.report import check_title, combo_text
 from openfemconex.shear_tab_fem import CURVE
 
 __all__ = ["PAGES", "STField", "ShearTabEditor"]
@@ -411,12 +411,12 @@ class ShearTabEditor(ThroughBoltEditor):
             ok = all(r.ok for r in self.results)
             text = tr("Cumple" if ok else "No cumple") + ". " + tr(
                 "Gobierna: {check}, ratio {ratio} ({combo})", check=check_title(worst),
-                ratio=f"{worst.ratio:.2f}", combo=worst.combo)
+                ratio=f"{worst.ratio:.2f}", combo=combo_text(worst.combo))
             if not ok:
                 bad = next(c for r in self.results for c in r.all_checks
                            if c.status.value == "ng")
                 text += ". " + tr("No cumple: {check} ({combo})", check=check_title(bad),
-                                  combo=bad.combo)
+                                  combo=combo_text(bad.combo))
         if self.results and not self.stale and self.blocked:
             text = tr("Disposición de pernos no construible: {error}", error=self.blocked)
             color = "#d03040"

@@ -64,6 +64,7 @@ from openconex.units import Kind, UnitSystem
 
 from openfemconex.detailing import DETAIL_COMBO
 from openfemconex.end_plate_project import _Reader, _text
+from openfemconex.i18n import tr
 from openfemconex.verdict import CheckSet, passes, summary_row
 
 __all__ = ["CASE_KEYS", "CONFIGURATIONS", "KINDS", "LOWER_KEYS", "METHODS", "TYPE",
@@ -585,20 +586,21 @@ def summary(data: dict[str, Any]) -> str:
     short, title = CONFIGURATIONS.get(config, ("?", "?"))
     col = _text(data.get("column")) or "?"
     beam = _text(data.get("beam")) or "?"
-    text = f"{col} sobre {beam}, {short} {title.lower()}"
+    text = tr("{col} sobre {beam}, {short} {title}", col=col, beam=beam, short=short,
+              title=tr(title).lower())
     try:
         tx, ty = tilt(data)
     except ValueError:
         tx = ty = 0.0
     if tx or ty:
-        text += f", inclinada {tx:g}° / {ty:g}°"
+        text += tr(", inclinada {tx}° / {ty}°", tx=f"{tx:g}", ty=f"{ty:g}")
     if config in PLATED:
         b = data.get("bolts") or {}
         try:
             n = int(b.get("rows") or 0) * int(b.get("columns") or 0)
         except (TypeError, ValueError):
             n = 0
-        text += f", {n} pernos de {b.get('bolt_diameter', '?')}"
+        text += tr(", {n} pernos de {d}", n=n, d=b.get("bolt_diameter", "?"))
     return text
 
 
@@ -606,64 +608,74 @@ def summary(data: dict[str, Any]) -> str:
 def _data_rows(data: dict[str, Any], conn: ColumnOnBeam) -> list[list[str]]:
     short, title = CONFIGURATIONS[str(data.get("configuration"))]
     col = conn.column
-    orient = ORIENTATIONS["along" if col.web_along_beam else "across"]
-    rows = [["Configuración", f"{short}: {title}"],
+    orient = tr(ORIENTATIONS["along" if col.web_along_beam else "across"])
+    rows = [["Configuración", f"{short}: {tr(title)}"],
             ["Columna", f"{col.shape.name}, {col.shape.grade}"
              + ("" if col.is_round else f"; {orient}")
-             + f"; huella {col.length:.0f} × {col.width:.0f} mm (a lo largo × a lo ancho)"]]
+             + tr("; huella {length} × {width} mm (a lo largo × a lo ancho)",
+                  length=f"{col.length:.0f}", width=f"{col.width:.0f}")]]
     if isinstance(conn, TiltedColumnOnBeam):
         true = conn.true_column
         rows.append(["Columna inclinada",
-                     f"{conn.tilt_x:g}° en la elevación x-z y {conn.tilt_y:g}° en la y-z "
-                     f"(con la vertical); sección {true.length:.0f} × {true.width:.0f} mm "
-                     "perpendicular al eje. Las fuerzas de las cargas están en ejes de la "
-                     "columna y se proyectan a los de la viga en la placa; ángulo diedro "
-                     f"agudo de la soldadura ψ = {conn.weld_dihedral:.1f}°."])
+                     tr("{tx}° en la elevación x-z y {ty}° en la y-z (con la vertical); "
+                        "sección {length} × {width} mm perpendicular al eje. Las fuerzas "
+                        "de las cargas están en ejes de la columna y se proyectan a los de "
+                        "la viga en la placa; ángulo diedro agudo de la soldadura "
+                        "ψ = {psi}°.", tx=f"{conn.tilt_x:g}", ty=f"{conn.tilt_y:g}",
+                        length=f"{true.length:.0f}", width=f"{true.width:.0f}",
+                        psi=f"{conn.weld_dihedral:.1f}")])
     if conn.through:
         low = conn.lower_column or col
-        rows.append(["Columna inferior", f"{low.shape.name}"
-                     + (" (la misma de arriba)" if conn.lower_column is None else "")])
+        rows.append(["Columna inferior", tr("{name} (la misma de arriba)", name=low.shape.name)
+                     if conn.lower_column is None else low.shape.name])
     b = conn.beam
     s = data.get("beam_side") or {}
     restraint = ("alas arriostradas lateralmente en la columna" if b.flanges_braced_at_load
-                 else f"largo no arriostrado de las alas {_text(s.get('unbraced_length'))}"
+                 else tr("largo no arriostrado de las alas {length}",
+                         length=_text(s.get("unbraced_length")))
                  if b.unbraced_length is not None else "alas sin arriostrar declaradas")
-    torsion = (f"restricciones a torsión a {_text(s.get('torsion_span'))}"
+    torsion = (tr("restricciones a torsión a {span}", span=_text(s.get("torsion_span")))
                if b.torsion_span is not None else "sin restricciones a torsión declaradas")
-    end = (f"columna a {_text(s.get('end_distance'))} del extremo de la viga"
+    end = (tr("columna a {distance} del extremo de la viga",
+              distance=_text(s.get("end_distance")))
            if b.end_distance is not None else "columna en el vano")
-    rows.append(["Viga", f"{b.shape.name}, {b.shape.grade}; {end}; {restraint}; {torsion}"])
+    rows.append(["Viga", f"{b.shape.name}, {b.shape.grade}; {tr(end)}; {tr(restraint)}; "
+                         f"{tr(torsion)}"])
     if conn.eccentricity:
-        rows.append(["Excentricidad", f"{_text(data.get('eccentricity'))} del eje de la "
-                                      "columna al alma de la viga"])
+        rows.append(["Excentricidad", tr("{e} del eje de la columna al alma de la viga",
+                                         e=_text(data.get("eccentricity")))])
     rows.append(["Extremo de la columna", "cepillado: la compresión pasa por contacto"
                  if conn.milled else "sin cepillar: la compresión pasa por la soldadura"])
     w = data.get("weld") or {}
     rows.append(["Soldadura de la columna", "CJP de penetración completa"
                  if conn.weld.kind == "cjp" else
-                 f"filete de {w.get('size')} alrededor de la columna, "
-                 f"{w.get('electrode') or 'E70XX'}"])
+                 tr("filete de {size} alrededor de la columna, {electrode}",
+                    size=w.get("size"), electrode=w.get("electrode") or "E70XX")])
     if conn.plate is not None and conn.bolts is not None:
         p = data.get("plate") or {}
         bo = data.get("bolts") or {}
-        threads = "rosca excluida" if bo.get("bolt_threads") == "X" else "rosca incluida"
+        threads = tr("rosca excluida" if bo.get("bolt_threads") == "X" else "rosca incluida")
         rows += [["Placa base", f"{p.get('length')} × {p.get('width')} × "
                                 f"{p.get('thickness')}, {data.get('plate_grade')}"],
-                 ["Pernos", f"{conn.bolts.count} {bo.get('bolt_grade')} de "
-                            f"{bo.get('bolt_diameter')}: {conn.bolts.rows} filas a "
-                            f"{bo.get('pitch')} a lo largo de la viga y "
-                            f"{conn.bolts.columns} a {bo.get('gage')} a lo ancho; {threads}, "
-                            f"agujero {bo.get('hole') or 'STD'}"
-                  + ("; de deslizamiento crítico, clase A" if conn.bolts.slip_critical
+                 ["Pernos", tr("{n} {grade} de {d}: {rows} filas a {pitch} a lo largo de "
+                               "la viga y {cols} a {gage} a lo ancho; {threads}, agujero "
+                               "{hole}", n=conn.bolts.count, grade=bo.get("bolt_grade"),
+                               d=bo.get("bolt_diameter"), rows=conn.bolts.rows,
+                               pitch=bo.get("pitch"), cols=conn.bolts.columns,
+                               gage=bo.get("gage"), threads=threads,
+                               hole=bo.get("hole") or "STD")
+                  + (tr("; de deslizamiento crítico, clase A") if conn.bolts.slip_critical
                      else "")]]
     if conn.stiffeners is not None:
         t = data.get("stiffeners") or {}
         st = conn.stiffeners
         rows.append(["Atiezadores de apoyo",
-                     f"{st.pairs} par{'es' if st.pairs == 2 else ''} de {t.get('width')} × "
-                     f"{t.get('thickness')}, recorte {t.get('clip')}, "
-                     + ("altura completa" if st.full_depth else "media altura")
-                     + (f", filete de {t.get('weld_size')} al alma" if st.weld_size else "")
+                     tr("{n} pares de {width} × {t}, recorte {clip}" if st.pairs == 2 else
+                        "{n} par de {width} × {t}, recorte {clip}", n=st.pairs,
+                        width=t.get("width"), t=t.get("thickness"), clip=t.get("clip"))
+                     + ", " + tr("altura completa" if st.full_depth else "media altura")
+                     + (tr(", filete de {size} al alma", size=t.get("weld_size"))
+                        if st.weld_size else "")
                      + f", {data.get('plate_grade')}"])
     return rows
 
@@ -688,12 +700,12 @@ def _loads_blocks(data: dict[str, Any], results: ColumnOnBeamResults,
             "arriba. N axial (tracción positiva), Vx y Vy cortantes, Mx momento alrededor "
             "del eje de la viga (torsión de la viga), My momento en el plano de la viga, T "
             "torsión de la columna. Mb es el momento de la viga en la columna (pandeo "
-            "lateral del alma, §J10.4).")
+            "lateral del alma, §J10.4).",)
     if lower_forces(data):
-        text += " Las columnas terminadas en i son las fuerzas de la columna inferior."
+        text += ("Las columnas terminadas en i son las fuerzas de la columna inferior.",)
     elif str(data.get("configuration")) == "through":
-        text += " La columna inferior toma las mismas fuerzas que la superior."
-    return [("h2", "Cargas"), ("p", text, ""),
+        text += ("La columna inferior toma las mismas fuerzas que la superior.",)
+    return [("h2", "Cargas"), ("p", " ".join(tr(t) for t in text), ""),
             ("table", ["Caso", "Tipo", *keys], rows, set()),
             ("table", ["Combinación", "Método", "Factores", *keys], combos, set())]
 
@@ -712,19 +724,19 @@ def _fem_blocks(side, units: UnitSystem, figures: dict | None, figure_base: str,
 
     def ratio(*ids: str) -> str:
         found = [by_id[i].ratio for i in ids if i in by_id]
-        return f"razón {max(found):.2f}" if found else "—"
+        return tr("razón {r}", r=f"{max(found):.2f}") if found else "—"
 
     rows = []
     sides = sorted({b.side for b in side.model.bolts}, key=lambda v: v != "top")
     for where in sides:
         pre = f"{P}." if where == "top" else f"{P}.lower."
-        label = "" if where == "top" else " (columna inferior)"
+        label = "" if where == "top" else " " + tr("(columna inferior)")
         ks = [k for k, b in enumerate(side.model.bolts) if b.side == where]
-        rows += [[f"Tracción del perno más cargado, con palanca{label}",
+        rows += [[tr("Tracción del perno más cargado, con palanca") + label,
                   fmt(max(r.bolt_tension[k] for k in ks), F, units),
                   ratio(pre + "bolt_tension", pre + "bolt_combined", pre + "plate_prying",
                         pre + "flange_prying")],
-                 [f"Cortante del perno más cargado{label}",
+                 [tr("Cortante del perno más cargado") + label,
                   fmt(max(r.bolt_shear[k] for k in ks), F, units),
                   ratio(pre + "bolt_shear")]]
     if side.model.contact:
@@ -735,21 +747,27 @@ def _fem_blocks(side, units: UnitSystem, figures: dict | None, figure_base: str,
             n, v = r.weld[where]
             pn, pv = r.weld_peak.get(where, (n, v))
             pre = f"{P}." if where == "top" else f"{P}.lower."
-            label = "la columna" if where == "top" else "la columna inferior"
-            rows.append([f"Soldadura de {label}: fuerza normal y cortante por unidad de "
-                         "largo (recta de ajuste por elemento; pico en una estación)",
-                         f"{fmt(n, Q, units)}, {fmt(v, Q, units)} "
-                         f"(pico {fmt(pn, Q, units)}, {fmt(pv, Q, units)})",
+            rows.append([tr("Soldadura de la columna: fuerza normal y cortante por unidad "
+                            "de largo (recta de ajuste por elemento; pico en una estación)"
+                            if where == "top" else
+                            "Soldadura de la columna inferior: fuerza normal y cortante por "
+                            "unidad de largo (recta de ajuste por elemento; pico en una "
+                            "estación)"),
+                         tr("{n}, {v} (pico {pn}, {pv})", n=fmt(n, Q, units),
+                            v=fmt(v, Q, units), pn=fmt(pn, Q, units), pv=fmt(pv, Q, units)),
                          ratio(pre + "column_weld")])
-    names = {"beam": "la viga (zona de la junta)", "column": "la columna",
-             "plate": "las placas", "stiffeners": "los atiezadores"}
-    rows += [[f"Deformación plástica máxima de {names[k]}", f"{100 * v:.2f} %", "—"]
+    names = {"beam": "Deformación plástica máxima de la viga (zona de la junta)",
+             "column": "Deformación plástica máxima de la columna",
+             "plate": "Deformación plástica máxima de las placas",
+             "stiffeners": "Deformación plástica máxima de los atiezadores"}
+    rows += [[names[k], f"{100 * v:.2f} %", "—"]
              for k, v in r.peeq.items()]
     rows.append(["Incrementos y tiempo de CalculiX", f"{r.increments}, {r.seconds:.0f} s",
                  "—"])
     state = ([] if r.converged else
-             [("p", f"El análisis no convergió: llegó al {100 * r.fraction:.0f} % de la "
-                    "carga. Los resultados son los del último incremento resuelto.", "ng")])
+             [("p", tr("El análisis no convergió: llegó al {pct} % de la carga. Los "
+                       "resultados son los del último incremento resuelto.",
+                       pct=f"{100 * r.fraction:.0f}"), "ng")])
     vtu = getattr(side, "vtu", None)
     figs = [(c, f"{figure_base}{f}") for c, f in (figures or {}).get(
         vtu.name if vtu is not None else "", []) if f]
@@ -787,11 +805,12 @@ def report_blocks(data: dict[str, Any], results: ColumnOnBeamResults, units: Uni
     worst = max(live, key=lambda x: x.ratio, default=None)
     short, title = CONFIGURATIONS[str(data.get("configuration"))]
     blocks: list = [
-        ("h1", f"Reporte de verificación · {name}"),
+        ("h1", tr("Reporte de verificación · {name}", name=name)),
         ("ficha", [("Proyecto", str(info.get("name", ""))),
                    ("Número", str(info.get("number", ""))),
                    ("Cliente", str(info.get("client", ""))),
-                   ("Conexión", f"{name}: columna sobre viga, {short} {title.lower()}"),
+                   ("Conexión", tr("{name}: columna sobre viga, {short} {title}", name=name,
+                                   short=short, title=tr(title).lower())),
                    ("Ingeniero", str(info.get("engineer", ""))),
                    ("Revisión", str(info.get("revision", ""))),
                    ("Normas", "AISC 360-22 (Capítulo J, §J10), Manual AISC 16.ª ed. "
@@ -799,8 +818,9 @@ def report_blocks(data: dict[str, Any], results: ColumnOnBeamResults, units: Uni
                    ("Fecha", str(info.get("date") or dt.date.today().isoformat()))]),
         ("p", "Modelo de elementos finitos con CalculiX y verificaciones analíticas."
          if solved else "Cálculo analítico.", "note"),
-        ("verdict", results.ok, f". Rige: {check_title(worst)} ({worst.combo}), ratio "
-                                f"{worst.ratio:.2f}." if worst else "."),
+        ("verdict", results.ok, tr(". Rige: {check} ({combo}), ratio {ratio}.",
+                                   check=check_title(worst), combo=tr(worst.combo),
+                                   ratio=f"{worst.ratio:.2f}") if worst else "."),
         ("h2", "Datos"),
         ("table", ["Elemento", "Datos"], _data_rows(data, conn), set()),
     ]
@@ -826,10 +846,12 @@ def report_blocks(data: dict[str, Any], results: ColumnOnBeamResults, units: Uni
     blocks += _loads_blocks(data, results, units)
     for r in results.combos:
         c = r.combo
-        blocks.append(("h2", f"Combinación {c.name} ({c.method.value})"))
+        blocks.append(("h2", tr("Combinación {name} ({method})", name=c.name,
+                                method=c.method.value)))
         if r.worst:
-            blocks.append(("verdict", r.ok, f" · rige: {check_title(r.worst)} "
-                                            f"(ratio {r.worst.ratio:.2f})"))
+            blocks.append(("verdict", r.ok, tr(" · rige: {check} (ratio {ratio})",
+                                               check=check_title(r.worst),
+                                               ratio=f"{r.worst.ratio:.2f}")))
         for side in r.fem:
             blocks += _fem_blocks(side, units, fem_figures, figure_base, r.checks)
         if not r.fem:

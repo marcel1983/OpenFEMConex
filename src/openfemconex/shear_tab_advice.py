@@ -17,6 +17,7 @@ from typing import Any
 
 from openconex.core.checks import CheckResult
 
+from openfemconex.i18n import tr
 from openfemconex.shear_tab_project import NO_FEM
 
 __all__ = ["ADVICE", "installation_notes", "limitations", "recommendations"]
@@ -198,7 +199,8 @@ def recommendations(checks: list[CheckResult]) -> list[tuple[str, list[str]]]:
         seen.add(r.id)
         text = next((a for prefix, a in ADVICE if prefix in r.id),
                     "Revise los datos que intervienen en esta verificación.")
-        out.append((f"{check_title(r)} ({r.combo}, ratio {r.ratio:.2f})", [text]))
+        out.append((tr("{check} ({combo}, ratio {ratio})", check=check_title(r), combo=tr(r.combo),
+                          ratio=f"{r.ratio:.2f}"), [text]))
     return out
 
 
@@ -207,9 +209,9 @@ def installation_notes(data: dict[str, Any], st) -> list[str]:
     setback = (data.get("beam_end") or {}).get("setback") or "1/2 in"
     snug = ("Pernos ajustados sin pretensión (snug-tight). La conexión es de aplastamiento: "
             "no hace falta pretensar salvo que lo pida otra razón (fatiga, vibración, sismo).")
-    gap = (f"Separación entre el extremo de la viga y el apoyo de {setback}: con la "
-           "tolerancia de largo de la viga (1/4 in) el alma no debe tocar el apoyo, y el ala "
-           "inferior no debe tocarlo al girar.")
+    gap = tr("Separación entre el extremo de la viga y el apoyo de {setback}: con la "
+             "tolerancia de largo de la viga (1/4 in) el alma no debe tocar el apoyo, y el "
+             "ala inferior no debe tocarlo al girar.", setback=setback)
     if st.double_angle:
         notes = ["Ángulos iguales a ambos lados del alma, con el talón contra la cara del "
                  "apoyo.", snug, gap]
@@ -270,9 +272,9 @@ def limitations(data: dict[str, Any], st) -> list[str]:
     if st.double_angle:
         return _double_angle_limitations(st)
     out = [
-        "Placa simple soldada al apoyo y apernada al alma de la viga, configuración "
-        + ("extendida" if st.extended else "convencional") + " del Manual AISC (16.ª ed.) "
-        "Parte 10; resistencias según AISC 360-22.",
+        tr("Placa simple soldada al apoyo y apernada al alma de la viga, configuración "
+           "{configuration} del Manual AISC (16.ª ed.) Parte 10; resistencias según AISC "
+           "360-22.", configuration=tr("extendida" if st.extended else "convencional")),
         "Grupo de pernos por centro instantáneo con la excentricidad del Manual; carga "
         "axial según la Parte 12.",
         "Las comprobaciones geométricas del apoyo (viga entre alas, destaje que libra la "
@@ -307,11 +309,16 @@ def support_note(st) -> str:
                              "conexión, con el alma en la cara entre sus alas",
                "girder": "la viga principal un peralte a cada lado de la conexión, con el "
                          "alma en la cara entre sus alas"}.get(st.support_kind, "")
-    return ("El apoyo real entra en el modelo: " + segment + ", en acero elastoplástico "
-            "y con sus extremos empotrados. Su flexión local entra en el giro, la palanca "
-            "sobre los pernos y el momento, y su deformación plástica se revisa. No incluye "
-            "las cargas propias del apoyo (carga axial de la columna, flexión de la viga "
-            "principal) ni otras conexiones en el mismo nudo.")
+    return tr("El apoyo real entra en el modelo: {segment}, en acero elastoplástico y con "
+              "sus extremos empotrados. Su flexión local entra en el giro, la palanca sobre "
+              "los pernos y el momento, y su deformación plástica se revisa. No incluye las "
+              "cargas propias del apoyo (carga axial de la columna, flexión de la viga "
+              "principal) ni otras conexiones en el mismo nudo.", segment=tr(segment))
+
+
+def _scope(configuration: str) -> str:
+    return tr("{scope}, según el Manual AISC (16.ª ed.) Partes 9 y 10; resistencias según "
+              "AISC 360-22 con el motor de OpenConex.", scope=tr(SCOPE[configuration]))
 
 
 SCOPE = {
@@ -328,8 +335,7 @@ SCOPE = {
 
 
 def _end_plate_limitations(st) -> list[str]:
-    out = [f"{SCOPE['end_plate']}, según el Manual AISC (16.ª ed.) Partes 9 y 10; "
-           "resistencias según AISC 360-22 con el motor de OpenConex.",
+    out = [_scope("end_plate"),
            "Las comprobaciones geométricas del apoyo son condiciones del programa, no "
            "cláusulas de AISC.",
            "El giro requerido usa una viga simplemente apoyada con carga repartida "
@@ -350,8 +356,7 @@ def _end_plate_limitations(st) -> list[str]:
 
 
 def _double_angle_limitations(st) -> list[str]:
-    out = [f"{SCOPE['double_angle']}, según el Manual AISC (16.ª ed.) Partes 9 y 10; "
-           "resistencias según AISC 360-22 con el motor de OpenConex.",
+    out = [_scope("double_angle"),
            "Las comprobaciones geométricas del apoyo son condiciones del programa, no "
            "cláusulas de AISC.",
            "El giro requerido usa una viga simplemente apoyada con carga repartida "
@@ -378,8 +383,7 @@ def _double_angle_limitations(st) -> list[str]:
 
 def _analytic_limitations(st) -> list[str]:
     """Scope of the configurations without a CalculiX model yet."""
-    out = [f"{SCOPE[st.configuration]}, según el Manual AISC (16.ª ed.) Partes 9 y 10; "
-           "resistencias según AISC 360-22 con el motor de OpenConex.",
+    out = [_scope(st.configuration),
            "Cálculo analítico: el modelo CalculiX y la curva momento-giro de esta "
            "configuración llegarán en una versión posterior, así que el giro disponible no "
            "se calcula.",

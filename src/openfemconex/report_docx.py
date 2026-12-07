@@ -75,6 +75,9 @@ def _figures(doc, items: list[tuple[str, str]], figure_dir: Path, width_cm: floa
 
 def write_docx(blocks: list[Block], path: str | Path, figure_dir: str | Path) -> Path:
     """Word document of the report; the figures are read from ``figure_dir``."""
+    from openfemconex.report import translate_blocks
+
+    blocks = translate_blocks(blocks)
     path, figure_dir = Path(path), Path(figure_dir)
     doc = Document()
     section = doc.sections[0]

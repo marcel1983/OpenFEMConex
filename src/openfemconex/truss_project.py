@@ -52,6 +52,7 @@ from openconex.units import Kind, UnitSystem
 
 from openfemconex.detailing import DETAIL_COMBO
 from openfemconex.end_plate_project import _Reader, _text
+from openfemconex.i18n import tr
 from openfemconex.verdict import CheckSet, summary_row
 
 __all__ = ["CASE_KEYS", "COMPONENTS", "METHODS", "ROLES", "TEMPLATE", "TYPE", "Combination",
@@ -520,12 +521,12 @@ def fem_connection(data: dict[str, Any], units: UnitSystem) -> tuple:
 
 def summary(data: dict[str, Any]) -> str:
     """One line for the project tree."""
-    members = [ROLES[k][1].lower() for k, v in (data.get("members") or {}).items()
+    members = [tr(ROLES[k][1]).lower() for k, v in (data.get("members") or {}).items()
                if v and k in ROLES]
     b = data.get("bolts") or {}
     n = int(b.get("rows") or 0) * int(b.get("columns") or 0)
-    return (f"{data.get('column', '?')}, {n} pernos de {b.get('bolt_diameter', '?')}; "
-            + ", ".join(members))
+    return (tr("{column}, {n} pernos de {d}; ", column=data.get("column", "?"), n=n,
+               d=b.get("bolt_diameter", "?")) + ", ".join(members))
 
 
 # -- report ----------------------------------------------------------------------------
@@ -533,52 +534,61 @@ def _data_rows(data: dict[str, Any], conn: TrussSupport) -> list[list[str]]:
     cp, tp = data.get("column_plate") or {}, data.get("truss_plate") or {}
     b, s = data.get("bolts") or {}, data.get("stiffener")
     col = conn.column
-    threads = "rosca excluida" if b.get("bolt_threads") == "X" else "rosca incluida"
+    threads = tr("rosca excluida" if b.get("bolt_threads") == "X" else "rosca incluida")
     if conn.is_w:
         sh = col.shape
-        rows = [["Columna", f"{data.get('column')}, {data.get('column_grade')}: ala "
-                            f"{sh.bf:.0f} × {sh.tf:.1f} mm, alma {sh.tw:.1f} mm, k = "
-                            f"{sh.k_des:.1f} mm"
-                 + ("; termina en la unión" if col.near_end else "")],
+        rows = [["Columna", tr("{column}, {grade}: ala {bf} × {tf} mm, alma {tw} mm, k = {k} mm",
+                               column=data.get("column"), grade=data.get("column_grade"),
+                               bf=f"{sh.bf:.0f}", tf=f"{sh.tf:.1f}", tw=f"{sh.tw:.1f}",
+                               k=f"{sh.k_des:.1f}")
+                 + (tr("; termina en la unión") if col.near_end else "")],
                  ["Placa de columna", "No: la placa de armadura se aperna al ala de la W"]]
     else:
-        rows = [["Columna", f"{data.get('column')}, {data.get('column_grade')} (t de diseño "
-                            f"{col.t:.2f} mm)"]]
+        rows = [["Columna", tr("{column}, {grade} (t de diseño {t} mm)",
+                               column=data.get("column"), grade=data.get("column_grade"),
+                               t=f"{col.t:.2f}")]]
     rows += [] if conn.is_w else [
-        ["Placa de columna", f"{cp.get('width')} × {cp.get('thickness')}, "
-                             f"{data.get('plate_grade')}; {cp.get('top')} sobre y "
-                             f"{cp.get('bottom')} bajo el centro de los pernos; soldada a "
-                             f"las esquinas de la HSS con ranura acampanada de "
-                             f"{col.corner_weld_length:.0f} mm por lado ({col.process})"]]
+        ["Placa de columna", tr("{width} × {t}, {grade}; {top} sobre y {bottom} bajo el centro "
+                                "de los pernos; soldada a las esquinas de la HSS con ranura "
+                                "acampanada de {length} mm por lado ({process})",
+                                width=cp.get("width"), t=cp.get("thickness"),
+                                grade=data.get("plate_grade"), top=cp.get("top"),
+                                bottom=cp.get("bottom"),
+                                length=f"{col.corner_weld_length:.0f}", process=col.process)]]
     rows += [
-        ["Placa de armadura", f"{tp.get('width')} × {tp.get('thickness')}, "
-                              f"{data.get('plate_grade')}; {tp.get('top')} sobre y "
-                              f"{tp.get('bottom')} bajo el centro de los pernos; pernos a "
-                              f"{tp.get('c')} de la soldadura de las barras"],
-        ["Pernos", f"{b.get('rows')} filas × {b.get('columns')} columnas, paso "
-                   f"{b.get('pitch')}, gramil {b.get('gage')}; {b.get('bolt_grade')} de "
-                   f"{b.get('bolt_diameter')}, {threads}"
-                   + ("; de deslizamiento crítico" if b.get("slip_critical") else "")],
+        ["Placa de armadura", tr("{width} × {t}, {grade}; {top} sobre y {bottom} bajo el "
+                                 "centro de los pernos; pernos a {c} de la soldadura de las "
+                                 "barras", width=tp.get("width"), t=tp.get("thickness"),
+                                 grade=data.get("plate_grade"), top=tp.get("top"),
+                                 bottom=tp.get("bottom"), c=tp.get("c"))],
+        ["Pernos", tr("{rows} filas × {columns} columnas, paso {pitch}, gramil {gage}; {grade} "
+                      "de {d}, {threads}", rows=b.get("rows"), columns=b.get("columns"),
+                      pitch=b.get("pitch"), gage=b.get("gage"), grade=b.get("bolt_grade"),
+                      d=b.get("bolt_diameter"), threads=threads)
+                   + (tr("; de deslizamiento crítico") if b.get("slip_critical") else "")],
     ]
     if conn.is_w:
         pass
     elif s:
         st = conn.column.stiffener
-        rows.append(["Atiezadores", f"triangulares de {s.get('thickness')} entre las filas "
-                                    f"de pernos: {st.plate_leg:.0f} mm sobre la placa y "
-                                    f"{st.wall_leg:.0f} mm sobre la pared de la HSS; filete "
-                                    f"{s.get('size')} a los dos lados"])
+        rows.append(["Atiezadores", tr("triangulares de {t} entre las filas de pernos: {plate} "
+                                       "mm sobre la placa y {wall} mm sobre la pared de la "
+                                       "HSS; filete {size} a los dos lados",
+                                       t=s.get("thickness"), plate=f"{st.plate_leg:.0f}",
+                                       wall=f"{st.wall_leg:.0f}", size=s.get("size"))])
     else:
         rows.append(["Atiezadores", "No (la placa trabaja como T de la Parte 9)"])
     for role, block in (data.get("members") or {}).items():
         if not block or role not in ROLES:
             continue
         m = conn.member(role)
-        rows.append([ROLES[role][1], f"{block.get('section')}, {block.get('grade')}; "
-                                     f"{m.angle:g}° sobre la horizontal, punto de trabajo a "
-                                     f"z = {m.z:.0f} mm, x = {m.x:.0f} mm; filete "
-                                     f"{block.get('weld_size')}, {m.weld_length:.0f} mm en "
-                                     f"total; U = {m.U:g}"])
+        rows.append([ROLES[role][1], tr("{section}, {grade}; {angle}° sobre la horizontal, "
+                                        "punto de trabajo a z = {z} mm, x = {x} mm; filete "
+                                        "{size}, {length} mm en total; U = {U}",
+                                        section=block.get("section"), grade=block.get("grade"),
+                                        angle=f"{m.angle:g}", z=f"{m.z:.0f}", x=f"{m.x:.0f}",
+                                        size=block.get("weld_size"),
+                                        length=f"{m.weld_length:.0f}", U=f"{m.U:g}")])
     rows.append(["Electrodo", f"{data.get('electrode') or 'E70XX'}"])
     return rows
 
@@ -612,10 +622,10 @@ def _loads_blocks(data: dict[str, Any], results: TrussResults, units: UnitSystem
 
 def _resultant_text(conn: TrussSupport, c: Combination) -> str:
     R = resultant(conn, c.forces())
-    return (f"Resultante en el centro de los pernos: N = {R.N / 1e3:.1f} kN (tracción "
-            f"positiva), V = {R.V / 1e3:.1f} kN, H = {R.H / 1e3:.1f} kN, M = "
-            f"{R.M / 1e6:.1f} kN·m, M fuera del plano = {R.M_out / 1e6:.1f} kN·m, T = "
-            f"{R.T / 1e6:.1f} kN·m.")
+    return tr("Resultante en el centro de los pernos: N = {N} kN (tracción positiva), V = "
+              "{V} kN, H = {H} kN, M = {M} kN·m, M fuera del plano = {M_out} kN·m, T = {T} "
+              "kN·m.", N=f"{R.N / 1e3:.1f}", V=f"{R.V / 1e3:.1f}", H=f"{R.H / 1e3:.1f}",
+              M=f"{R.M / 1e6:.1f}", M_out=f"{R.M_out / 1e6:.1f}", T=f"{R.T / 1e6:.1f}")
 
 
 def _fem_blocks(side, units: UnitSystem, figures: dict | None, figure_base: str,
@@ -651,24 +661,25 @@ def _fem_blocks(side, units: UnitSystem, figures: dict | None, figure_base: str,
     if not len(m.column_plate):  # W column: flanges and web are one body
         rows.append(["Deformación plástica máxima de la columna W (ala y alma, zona de la "
                      "conexión)", f"{100 * p['column']:.2f} %",
-                     "razón " + ratio("truss.column_web_compression",
-                                      "truss.column_web_crippling",
-                                      "truss.column_web_tension")])
+                     tr("razón {ratio}", ratio=ratio("truss.column_web_compression",
+                                                     "truss.column_web_crippling",
+                                                     "truss.column_web_tension"))])
     else:
         rows += [["Deformación plástica máxima de la pared de la HSS (zona de la conexión)",
                   f"{100 * p['column']:.2f} %",
-                  "razón " + ratio("truss.column_wall_plastification")],
+                  tr("razón {ratio}", ratio=ratio("truss.column_wall_plastification"))],
                  ["Deformación plástica máxima de los atiezadores",
                   f"{100 * p['stiffeners']:.2f} %",
-                  "razón " + ratio("truss.stiffener_yielding")],
+                  tr("razón {ratio}", ratio=ratio("truss.stiffener_yielding"))],
                  ["Deformación plástica máxima de la placa de columna",
                   f"{100 * p['column_plate']:.2f} %", "—"]]
     rows += [["Deformación plástica máxima de la placa de armadura",
               f"{100 * p['truss_plate']:.2f} %", "—"],
              ["Incrementos y tiempo de CalculiX", f"{r.increments}, {r.seconds:.0f} s", "—"]]
     state = ([] if r.converged else
-             [("p", f"El análisis no convergió: llegó al {100 * r.fraction:.0f} % de la "
-                    "carga. Los resultados son los del último incremento resuelto.", "ng")])
+             [("p", tr("El análisis no convergió: llegó al {percent} % de la carga. Los "
+                       "resultados son los del último incremento resuelto.",
+                       percent=f"{100 * r.fraction:.0f}"), "ng")])
     vtu = getattr(side, "vtu", None)
     figs = [(c, f"{figure_base}{f}") for c, f in (figures or {}).get(
         vtu.name if vtu is not None else "", []) if f]
@@ -695,29 +706,30 @@ def report_blocks(data: dict[str, Any], results: TrussResults, units: UnitSystem
     from openfemconex.truss_advice import installation_notes, limitations, recommendations
 
     conn = build(data, units)
-    name = data.get("name") or "Apoyo de armadura"
+    name = data.get("name") or tr("Apoyo de armadura")
     fem_figures = fem_figures or {}
     solved = any(r.fem for r in results.combos) or results.curve is not None
     live = [x for x in results.all_checks() if x.applicable]
     worst = max(live, key=lambda x: x.ratio, default=None)
     blocks: list = [
-        ("h1", f"Reporte de verificación · {name}"),
+        ("h1", tr("Reporte de verificación · {name}", name=name)),
         ("ficha", [("Proyecto", str(info.get("name", ""))),
                    ("Número", str(info.get("number", ""))),
                    ("Cliente", str(info.get("client", ""))),
-                   ("Conexión", f"{name}: apoyo de armadura " + (
-                       "apernado al ala de una columna W" if conn.is_w else
-                       "en columna HSS con placas pernadas")),
+                   ("Conexión", tr("{name}: apoyo de armadura {where}", name=name,
+                                   where=tr("apernado al ala de una columna W" if conn.is_w
+                                            else "en columna HSS con placas pernadas"))),
                    ("Ingeniero", str(info.get("engineer", ""))),
                    ("Revisión", str(info.get("revision", ""))),
-                   ("Normas", "AISC 360-22 (Capítulos J y K) y Manual AISC 16.ª ed. (Partes "
-                              "7, 9 y 13)"),
+                   ("Normas", tr("AISC 360-22 (Capítulos J y K) y Manual AISC 16.ª ed. "
+                                 "(Partes 7, 9 y 13)")),
                    ("Fecha", str(info.get("date") or dt.date.today().isoformat()))]),
         ("p", "Modelo de elementos finitos con CalculiX y verificaciones analíticas."
          if solved else "Cálculo analítico (sin modelo de elementos finitos: resuelva con "
                         "CalculiX para agregarlo).", "note"),
-        ("verdict", results.ok, f". Rige: {check_title(worst)} ({worst.combo}), ratio "
-                                f"{worst.ratio:.2f}." if worst else "."),
+        ("verdict", results.ok, tr(". Rige: {check} ({combo}), ratio {ratio}.",
+                                   check=check_title(worst), combo=tr(worst.combo),
+                                   ratio=f"{worst.ratio:.2f}") if worst else "."),
         ("h2", "Datos"),
         ("table", ["Elemento", "Datos"], _data_rows(data, conn), set()),
     ]
@@ -741,11 +753,13 @@ def report_blocks(data: dict[str, Any], results: TrussResults, units: UnitSystem
     blocks += _loads_blocks(data, results, units)
     for r in results.combos:
         c = r.combo
-        blocks += [("h2", f"Combinación {c.name} ({c.method.value})"),
+        blocks += [("h2", tr("Combinación {name} ({method})", name=c.name,
+                             method=c.method.value)),
                    ("p", _resultant_text(conn, c), "")]
         if r.worst:
-            blocks.append(("verdict", r.ok, f" · rige: {check_title(r.worst)} "
-                                            f"(ratio {r.worst.ratio:.2f})"))
+            blocks.append(("verdict", r.ok, tr(" · rige: {check} (ratio {ratio})",
+                                               check=check_title(r.worst),
+                                               ratio=f"{r.worst.ratio:.2f}")))
         for side in r.fem:
             blocks += _fem_blocks(side, units, fem_figures, figure_base, r.checks)
         if not r.fem:

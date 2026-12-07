@@ -77,6 +77,7 @@ from openconex.kernel.design import Calc
 from openconex.units import Kind, UnitSystem, parse, to_internal
 
 from openfemconex.detailing import DETAIL_COMBO
+from openfemconex.i18n import tr
 from openfemconex.verdict import CheckSet, summary_row
 
 __all__ = ["CASE_KEYS", "CONFIGURATIONS", "DEFAULT_ROTATION", "GEOMETRY_COMBO", "METHODS",
@@ -1379,12 +1380,35 @@ def run(data: dict[str, Any], units: UnitSystem) -> ShearTabResults:
 
 def summary(data: dict[str, Any]) -> str:
     """One line for the project tree."""
-    conf = CONFIGURATIONS.get(data.get("configuration") or "conventional", "?")
-    sup = SUPPORTS.get(data.get("support_kind") or "column_flange", "?").lower()
-    return f"{data.get('beam', '?')} a {data.get('support', '?')} ({sup}), {conf.lower()}"
+    conf = tr(CONFIGURATIONS.get(data.get("configuration") or "conventional", "?"))
+    sup = tr(SUPPORTS.get(data.get("support_kind") or "column_flange", "?")).lower()
+    return tr("{beam} a {support} ({kind}), {configuration}", beam=data.get("beam", "?"),
+              support=data.get("support", "?"), kind=sup, configuration=conf.lower())
 
 
 # -- report -------------------------------------------------------------------------------
+def _threads(b: dict[str, Any]) -> str:
+    return tr("incluidas" if (b.get("threads") or "N") == "N" else "excluidas")
+
+
+def _support_row(data: dict[str, Any], st: ShearTab) -> list[str]:
+    return ["Apoyo", f"{data.get('support')}, {data.get('support_grade')}; "
+                     + tr(SUPPORTS[st.support_kind]).lower()]
+
+
+def _beam_end_row(be: dict[str, Any], text: str = "") -> list[str]:
+    return ["Extremo de la viga",
+            (text or tr("separación al apoyo {setback}", setback=be.get("setback") or "1/2 in"))
+            + "; " + _cope_text(be.get("cope"))]
+
+
+def _drift_row(st: ShearTab) -> list[list[str]]:
+    if st.drift is None:
+        return []
+    return [["Revisión de deriva", tr("deriva de piso de diseño {drift} (se suma al giro "
+                                      "requerido)", drift=f"{st.drift:.3f}")]]
+
+
 def _data_rows(data: dict[str, Any], st: ShearTab) -> list[list[str]]:
     if st.seat:
         return _seat_rows(data, st)
@@ -1392,132 +1416,140 @@ def _data_rows(data: dict[str, Any], st: ShearTab) -> list[list[str]]:
         return _bent_plate_rows(data, st)
     p, b = data.get("plate") or {}, data.get("bolts") or {}
     be = data.get("beam_end") or {}
-    hole = {"STD": "estándar", "SSL": "de ranura corta horizontal"}[st.plate.bolt.hole.value]
-    lines = (f"{st.lines} líneas con gramil {p.get('gage')}" if st.lines == 2
-             else "1 línea")
+    hole = tr({"STD": "estándar", "SSL": "de ranura corta horizontal"}[
+        st.plate.bolt.hole.value])
+    if st.double_angle:
+        layout = tr("{rows} en el alma de la viga (corte doble) y 2 × {rows} en el apoyo "
+                    "(corte simple)", rows=b.get("rows"))
+    elif st.end_plate:
+        layout = tr("{rows} × 2 líneas en el apoyo (corte simple)", rows=b.get("rows"))
+    elif st.lines == 2:
+        layout = tr("{rows} × {lines} líneas con gramil {gage}", rows=b.get("rows"),
+                    lines=st.lines, gage=p.get("gage"))
+    else:
+        layout = tr("{rows} × 1 línea", rows=b.get("rows"))
     rows = [
-        ["Configuración", CONFIGURATIONS[st.configuration]],
+        ["Configuración", tr(CONFIGURATIONS[st.configuration])],
         ["Viga", f"{data.get('beam')}, {data.get('beam_grade')}"],
-        ["Apoyo", f"{data.get('support')}, {data.get('support_grade')}; "
-                  f"{SUPPORTS[st.support_kind].lower()}"],
+        _support_row(data, st),
         ["Placa", f"{p.get('thickness')} × {p.get('length')}, {p.get('grade')}; "
                   f"a = {p.get('a')}, l_ev = {p.get('lev')}, l_eh = {p.get('leh')}"],
-        ["Pernos", f"{b.get('rows')} × {lines}, {b.get('grade')} de {b.get('diameter')} "
-                   f"(roscas {'incluidas' if (b.get('threads') or 'N') == 'N' else 'excluidas'}"
-                   f"), separación {b.get('spacing')}, agujeros {hole}; primer perno a "
-                   f"{b.get('top')} del tope de la viga"],
-        ["Soldadura", f"{data.get('electrode') or 'E70XX'}, filete de {p.get('weld')} a "
-                      "ambos lados de la placa"],
-        ["Extremo de la viga", f"separación al apoyo {be.get('setback') or '1/2 in'}; "
-                               + _cope_text(be.get("cope"))],
+        ["Pernos", tr("{layout}, {grade} de {d} (roscas {threads}), separación {s}, agujeros "
+                      "{hole}; primer perno a {top} del tope de la viga", layout=layout,
+                      grade=b.get("grade"), d=b.get("diameter"), threads=_threads(b),
+                      s=b.get("spacing"), hole=hole, top=b.get("top"))],
+        ["Soldadura", tr("{electrode}, filete de {size} a ambos lados de la placa",
+                         electrode=data.get("electrode") or "E70XX", size=p.get("weld"))],
+        _beam_end_row(be),
     ]
     if st.double_angle:
         g = data.get("angles") or {}
-        osl = "corta" if (g.get("osl") or "short") == "short" else "larga"
-        rows[3] = ["Ángulos", f"2{st.angle} × {g.get('length')}, {g.get('grade')}, ala {osl} "
-                              f"en el apoyo; l_ev = {g.get('lev')}, l_eh = {g.get('leh_beam')} "
-                              f"en la viga y {g.get('leh_support')} en el apoyo"]
-        rows[4][1] = rows[4][1].replace(" × 1 línea", " en el alma de la viga (corte doble) y "
-                                        f"2 × {b.get('rows')} en el apoyo (corte simple)")
+        osl = tr("corta" if (g.get("osl") or "short") == "short" else "larga")
+        rows[3] = ["Ángulos", tr("2{angle} × {length}, {grade}, ala {osl} en el apoyo; "
+                                 "l_ev = {lev}, l_eh = {leh_beam} en la viga y {leh_support} "
+                                 "en el apoyo", angle=st.angle, length=g.get("length"),
+                                 grade=g.get("grade"), osl=osl, lev=g.get("lev"),
+                                 leh_beam=g.get("leh_beam"), leh_support=g.get("leh_support"))]
         del rows[5]
     if st.end_plate:
         rows[3] = ["Placa de extremo",
-                   f"{p.get('thickness')} × {p.get('width')} × {p.get('length')}, "
-                   f"{p.get('grade')}; gramil {p.get('gage')}, l_ev = {p.get('lev')}"]
-        rows[4][1] = rows[4][1].replace(" × 1 línea", " × 2 líneas en el apoyo (corte simple)")
-        rows[5][1] = rows[5][1].replace("ambos lados de la placa", "ambos lados del alma de la "
-                                        "viga")
-        rows[6][1] = "extremo soldado a la placa; " + _cope_text(be.get("cope"))
-    if st.drift is not None:
-        rows.append(["Revisión de deriva", f"deriva de piso de diseño {st.drift:.3f} "
-                                           "(se suma al giro requerido)"])
-    return rows
+                   tr("{t} × {width} × {length}, {grade}; gramil {gage}, l_ev = {lev}",
+                      t=p.get("thickness"), width=p.get("width"), length=p.get("length"),
+                      grade=p.get("grade"), gage=p.get("gage"), lev=p.get("lev"))]
+        rows[5][1] = tr("{electrode}, filete de {size} a ambos lados del alma de la viga",
+                        electrode=data.get("electrode") or "E70XX", size=p.get("weld"))
+        rows[6] = _beam_end_row(be, tr("extremo soldado a la placa"))
+    return rows + _drift_row(st)
 
 
 def _bent_plate_rows(data: dict[str, Any], st: ShearTab) -> list[list[str]]:
     b, be = data.get("bolts") or {}, data.get("beam_end") or {}
     g = data.get("bent_plate") or {}
     sbp = st.plate
-    threads = "incluidas" if (b.get("threads") or "N") == "N" else "excluidas"
-    hole = {"STD": "estándar", "SSL": "de ranura corta horizontal"}[st.bolt.hole.value]
+    hole = tr({"STD": "estándar", "SSL": "de ranura corta horizontal"}[st.bolt.hole.value])
     rows = [
-        ["Configuración", CONFIGURATIONS[st.configuration]],
-        ["Viga", f"{data.get('beam')}, {data.get('beam_grade')}; esviaje {g.get('skew')} "
-                 f"({math.degrees(st.skew):.1f}°)"],
-        ["Apoyo", f"{data.get('support')}, {data.get('support_grade')}; "
-                  f"{SUPPORTS[st.support_kind].lower()}"],
-        ["Placas dobladas", f"PL {g.get('thickness')} × {g.get('length')}, {g.get('grade')}; "
-                            f"A: ancho {g.get('plate_a_width')}, ala en la viga "
-                            f"{g.get('plate_a_leg')}; B: ancho {g.get('plate_b_width')}, ala "
-                            f"en la viga {g.get('plate_b_leg')}; l_ev = {g.get('lev')}, "
-                            f"l_eh = {g.get('leh')}"],
-        ["Pernos", f"{b.get('rows')} por fila en las filas A y B, {b.get('grade')} de "
-                   f"{b.get('diameter')} (roscas {threads}), separación {b.get('spacing')}, "
-                   f"agujeros {hole}; primer perno a {b.get('top')} del tope de la viga"],
-        ["Reparto de la reacción", f"filas a g = {g.get('row_distance')}, línea de carga a "
-                                   f"e_B = {g.get('load_offset')} de la fila B: la placa A toma "
-                                   f"{100 * sbp.share_a:.1f} % y la B {100 * sbp.share_b:.1f} %"],
-        ["Soldadura", f"{data.get('electrode') or 'E70XX'}, filete de {g.get('weld')} en C "
-                      f"(retornos de {g.get('weld_return') or '0'}) al alma de la viga, a "
-                      f"{g.get('weld_offset')} de la línea de carga"],
-        ["Extremo de la viga", f"separación al apoyo {be.get('setback') or '1/2 in'}; "
-                               + _cope_text(be.get("cope"))],
+        ["Configuración", tr(CONFIGURATIONS[st.configuration])],
+        ["Viga", tr("{beam}, {grade}; esviaje {skew} ({angle}°)", beam=data.get("beam"),
+                    grade=data.get("beam_grade"), skew=g.get("skew"),
+                    angle=f"{math.degrees(st.skew):.1f}")],
+        _support_row(data, st),
+        ["Placas dobladas", tr("PL {t} × {length}, {grade}; A: ancho {a_width}, ala en la "
+                               "viga {a_leg}; B: ancho {b_width}, ala en la viga {b_leg}; "
+                               "l_ev = {lev}, l_eh = {leh}", t=g.get("thickness"),
+                               length=g.get("length"), grade=g.get("grade"),
+                               a_width=g.get("plate_a_width"), a_leg=g.get("plate_a_leg"),
+                               b_width=g.get("plate_b_width"), b_leg=g.get("plate_b_leg"),
+                               lev=g.get("lev"), leh=g.get("leh"))],
+        ["Pernos", tr("{rows} por fila en las filas A y B, {grade} de {d} (roscas {threads}), "
+                      "separación {s}, agujeros {hole}; primer perno a {top} del tope de la "
+                      "viga", rows=b.get("rows"), grade=b.get("grade"), d=b.get("diameter"),
+                      threads=_threads(b), s=b.get("spacing"), hole=hole, top=b.get("top"))],
+        ["Reparto de la reacción", tr("filas a g = {g}, línea de carga a e_B = {e} de la fila "
+                                      "B: la placa A toma {a} % y la B {b} %",
+                                      g=g.get("row_distance"), e=g.get("load_offset"),
+                                      a=f"{100 * sbp.share_a:.1f}",
+                                      b=f"{100 * sbp.share_b:.1f}")],
+        ["Soldadura", tr("{electrode}, filete de {size} en C (retornos de {ret}) al alma de "
+                         "la viga, a {offset} de la línea de carga",
+                         electrode=data.get("electrode") or "E70XX", size=g.get("weld"),
+                         ret=g.get("weld_return") or "0", offset=g.get("weld_offset"))],
+        _beam_end_row(be),
     ]
-    if st.drift is not None:
-        rows.append(["Revisión de deriva", f"deriva de piso de diseño {st.drift:.3f} "
-                                           "(se suma al giro requerido)"])
-    return rows
+    return rows + _drift_row(st)
 
 
 def _seat_rows(data: dict[str, Any], st: ShearTab) -> list[list[str]]:
     b, be = data.get("bolts") or {}, data.get("beam_end") or {}
     t = data.get("top_angle") or {}
+    electrode = data.get("electrode") or "E70XX"
     rows = [
-        ["Configuración", CONFIGURATIONS[st.configuration]],
+        ["Configuración", tr(CONFIGURATIONS[st.configuration])],
         ["Viga", f"{data.get('beam')}, {data.get('beam_grade')}"],
-        ["Apoyo", f"{data.get('support')}, {data.get('support_grade')}; "
-                  f"{SUPPORTS[st.support_kind].lower()}"],
+        _support_row(data, st),
     ]
     if st.configuration == "seated":
         g = data.get("seat") or {}
-        osl = "corta" if (g.get("osl") or "short") == "short" else "larga"
-        rows.append(["Ángulo de asiento", f"{st.angle} × {g.get('length')}, {g.get('grade')}, "
-                                          f"ala {osl} horizontal"])
+        osl = tr("corta" if (g.get("osl") or "short") == "short" else "larga")
+        rows.append(["Ángulo de asiento", tr("{angle} × {length}, {grade}, ala {osl} "
+                                             "horizontal", angle=st.angle,
+                                             length=g.get("length"), grade=g.get("grade"),
+                                             osl=osl)])
         if st.bolted_seat:
-            threads = "incluidas" if (b.get("threads") or "N") == "N" else "excluidas"
-            rows.append(["Pernos", f"{st.seat_rows} × 2 en el ala vertical, {b.get('grade')} "
-                                   f"de {b.get('diameter')} (roscas {threads}), gramil "
-                                   f"{g.get('gage')}, separación {b.get('spacing')}; primera "
-                                   f"fila a {b.get('top')} del tope del asiento"])
+            rows.append(["Pernos", tr("{rows} × 2 en el ala vertical, {grade} de {d} (roscas "
+                                      "{threads}), gramil {gage}, separación {s}; primera "
+                                      "fila a {top} del tope del asiento", rows=st.seat_rows,
+                                      grade=b.get("grade"), d=b.get("diameter"),
+                                      threads=_threads(b), gage=g.get("gage"),
+                                      s=b.get("spacing"), top=b.get("top"))])
         else:
-            rows.append(["Soldadura", f"{data.get('electrode') or 'E70XX'}, filete de "
-                                      f"{g.get('weld')} en cada extremo del ala vertical"])
+            rows.append(["Soldadura", tr("{electrode}, filete de {size} en cada extremo del "
+                                         "ala vertical", electrode=electrode,
+                                         size=g.get("weld"))])
     else:
         g = data.get("stiffener") or {}
-        two = "; asientos a ambos lados del alma" if g.get("two_sided") else ""
+        two = tr("; asientos a ambos lados del alma") if g.get("two_sided") else ""
         rows += [["Rigidizador", f"PL {g.get('thickness')} × {g.get('width')} × "
                                  f"{g.get('length')}, {g.get('grade')}{two}"],
                  ["Placa de asiento", f"{g.get('seat_plate_thickness') or '3/8 in'} × "
                                       f"{g.get('seat_plate_width') or 'W + 1 in'}"],
-                 ["Soldadura", f"{data.get('electrode') or 'E70XX'}, filete de "
-                               f"{g.get('weld')} a ambos lados del rigidizador"]]
-    rows += [["Ángulo superior", f"{st.top_angle or 'L4X4X1/4'} × {t.get('length') or '4 in'}"
-                                 ", de estabilidad (no toma la reacción)"],
-             ["Extremo de la viga", f"separación al apoyo {be.get('setback') or '1/2 in'}; "
-                                    + _cope_text(be.get("cope"))]]
-    if st.drift is not None:
-        rows.append(["Revisión de deriva", f"deriva de piso de diseño {st.drift:.3f} "
-                                           "(se suma al giro requerido)"])
-    return rows
+                 ["Soldadura", tr("{electrode}, filete de {size} a ambos lados del "
+                                  "rigidizador", electrode=electrode, size=g.get("weld"))]]
+    rows += [["Ángulo superior", tr("{angle} × {length}, de estabilidad (no toma la "
+                                    "reacción)", angle=st.top_angle or "L4X4X1/4",
+                                    length=t.get("length") or "4 in")],
+             _beam_end_row(be)]
+    return rows + _drift_row(st)
 
 
 def _cope_text(cope: dict[str, Any] | None) -> str:
     if not cope:
-        return "sin destaje"
-    text = f"destaje de {cope.get('length')} de largo, {cope.get('top') or '0'} arriba"
+        return tr("sin destaje")
     if _text(cope.get("bottom")):
-        text += f" y {cope.get('bottom')} abajo"
-    return text
+        return tr("destaje de {length} de largo, {top} arriba y {bottom} abajo",
+                  length=cope.get("length"), top=cope.get("top") or "0",
+                  bottom=cope.get("bottom"))
+    return tr("destaje de {length} de largo, {top} arriba", length=cope.get("length"),
+              top=cope.get("top") or "0")
 
 
 def _rotation_blocks(rot: Rotation | None, curve, units: UnitSystem,
@@ -1534,17 +1566,17 @@ def _rotation_blocks(rot: Rotation | None, curve, units: UnitSystem,
         ["Luz de la viga L", fmt(rot.span, Kind.LENGTH, units) if rot.span else "—"],
         ["Reacción máxima de las combinaciones R", fmt(rot.V, Kind.FORCE, units)],
         ["Giro del extremo de la viga θ_v = R·L²/(12 E I)",
-         f"{rot.beam:.4f} rad" if rot.span else "— (falta la luz)"],
+         f"{rot.beam:.4f} rad" if rot.span else tr("— (falta la luz)")],
         ["Giro objetivo del proyecto", f"{rot.target:.4f} rad"],
     ]
     if rot.drift is not None:
         rows.append(["Deriva de piso de diseño Δ/h", f"{rot.drift:.4f} rad"])
     rows.append(["Giro requerido", f"{rot.required:.4f} rad"])
-    text = ("La conexión debe dejar girar el extremo de la viga sin romper pernos ni "
-            "tomar un momento importante. El giro requerido es el mayor del objetivo y del "
-            "giro elástico de una viga simplemente apoyada con carga repartida"
-            + (", más la deriva de piso de diseño" if rot.drift is not None else "")
-            + ". El giro disponible y la curva momento-giro salen del modelo CalculiX.")
+    text = (tr("La conexión debe dejar girar el extremo de la viga sin romper pernos ni "
+               "tomar un momento importante. El giro requerido es el mayor del objetivo y "
+               "del giro elástico de una viga simplemente apoyada con carga repartida")
+            + (tr(", más la deriva de piso de diseño") if rot.drift is not None else "")
+            + tr(". El giro disponible y la curva momento-giro salen del modelo CalculiX."))
     blocks: list = [("h2", "Giro requerido"), ("p", text, ""),
                     ("table", ["Dato", "Valor"], rows, {1})]
     if curve is None:
@@ -1555,24 +1587,23 @@ def _rotation_blocks(rot: Rotation | None, curve, units: UnitSystem,
 
     name = {"FR": "totalmente restringida (FR)", "PR": "parcialmente restringida (PR)",
             "simple": "simple"}[curve.classification]
+    never = tr("no llega hasta {theta} rad", theta=f"{curve.theta_max:.4f}")
     rows = [
         ["Reacción mantenida mientras gira", fmt(curve.V, Kind.FORCE, units)],
         ["Giro al romper el primer perno (Δ = 0.34 in)",
-         f"{curve.theta_bolt:.4f} rad" if curve.theta_bolt is not None else
-         f"no llega hasta {curve.theta_max:.4f} rad"],
+         f"{curve.theta_bolt:.4f} rad" if curve.theta_bolt is not None else never],
         ["Giro al tocar el ala inferior el apoyo",
-         f"{curve.theta_contact:.4f} rad" if curve.theta_contact is not None else
-         f"no llega hasta {curve.theta_max:.4f} rad"],
+         f"{curve.theta_contact:.4f} rad" if curve.theta_contact is not None else never],
     ]
     if curve.bolt_tensions is not None:
         rows.append(["Giro al romper un perno por tracción (T = F_nt A_b)",
                      f"{curve.theta_tension:.4f} rad" if curve.theta_tension is not None
-                     else f"no llega hasta {curve.theta_max:.4f} rad"])
+                     else never])
     rows += [
-        ["Giro disponible", f"{curve.theta_available:.4f} rad ({curve.limit})"],
+        ["Giro disponible", f"{curve.theta_available:.4f} rad ({tr(curve.limit)})"],
         ["Giro requerido", f"{curve.required:.4f} rad"],
         ["Momento máximo en la soldadura", fmt(curve.M_max, Kind.MOMENT, units)],
-        ["Rigidez de servicio K_s·L/EI", f"{curve.stiffness_ratio:.2f}: {name}"],
+        ["Rigidez de servicio K_s·L/EI", f"{curve.stiffness_ratio:.2f}: {tr(name)}"],
     ]
     text = ("Curva momento-giro del modelo CalculiX: la viga se carga hasta la mayor "
             "reacción de las combinaciones y luego, con esa carga, se hace girar su "
@@ -1628,23 +1659,24 @@ def _fem_blocks(side, units: UnitSystem, figures: dict | None, figure_base: str,
     worst = max(range(len(r.bolt_deformations)), key=lambda i: r.bolt_deformations[i],
                 default=None)
     face = getattr(r, "bolt_tensions", None) is not None  # the end plate on the support
-    at = "en el apoyo" if face else "en la soldadura"
-    rows = [[f"Cortante {at} V", fmt(r.V, F, units), "—"],
-            [f"Fuerza axial {at} N (tracción +)",
+    at = tr("en el apoyo" if face else "en la soldadura")
+    rows = [[tr("Cortante {at} V", at=at), fmt(r.V, F, units), "—"],
+            [tr("Fuerza axial {at} N (tracción +)", at=at),
              fmt(r.N if abs(r.N) > 1e-4 * r.V else 0.0, F, units), "—"],
-            [f"Momento {at} M", fmt(r.M, Kind.MOMENT, units), "—"],
+            [tr("Momento {at} M", at=at), fmt(r.M, Kind.MOMENT, units), "—"],
             ["Excentricidad e = M/V", fmt(e, L, units),
              fmt(eccentricity, L, units) if eccentricity is not None else "—"],
             ["Giro del extremo de la viga", f"{r.rotation:.4f} rad", "—"]]
     if not face or m.bolt_xz:
-        rows.append(["Holgura horizontal de cada perno" + (" en el alma" if face else ""),
+        rows.append([tr("Holgura horizontal de cada perno") + (tr(" en el alma") if face
+                                                                else ""),
                      fmt(m.gap, L, units), "—"])
     if worst is not None:
         rows += [["Perno más deformado: fuerza", fmt(r.bolt_forces[worst], F, units), "—"],
-                 ["Perno más deformado: deformación" + ("" if face else
-                                                        " (más allá de la holgura)"),
+                 [tr("Perno más deformado: deformación") + ("" if face else
+                                                            tr(" (más allá de la holgura)")),
                   fmt(r.bolt_deformations[worst], L, units),
-                  "máx. " + fmt(DELTA_MAX, L, units)]]
+                  tr("máx. {value}", value=fmt(DELTA_MAX, L, units))]]
     if face:
         rows.append(["Tracción máxima de un perno al apoyo (con el efecto palanca)",
                      fmt(max(r.bolt_tensions, default=0.0), F, units), "—"])
@@ -1657,8 +1689,9 @@ def _fem_blocks(side, units: UnitSystem, figures: dict | None, figure_base: str,
              ["Deformación plástica máxima de la viga", f"{100 * r.beam_peeq:.2f} %", "—"],
              ["Incrementos y tiempo de CalculiX", f"{r.increments}, {r.seconds:.0f} s", "—"]]
     state = ([] if r.converged else
-             [("p", f"El análisis no convergió: llegó al {100 * r.fraction:.0f} % de la "
-                    "carga. Los resultados son los del último incremento resuelto.", "ng")])
+             [("p", tr("El análisis no convergió: llegó al {percent} % de la carga. Los "
+                       "resultados son los del último incremento resuelto.",
+                       percent=f"{100 * r.fraction:.0f}"), "ng")])
     vtu = getattr(side, "vtu", None)
     figs = [(c, f"{figure_base}{f}") for c, f in (figures or {}).get(
         vtu.name if vtu is not None else "", []) if f]
@@ -1687,7 +1720,7 @@ def report_blocks(data: dict[str, Any], results: ShearTabResults, units: UnitSys
     from openfemconex.shear_tab_advice import installation_notes, limitations, recommendations
 
     st = build(data, units)
-    name = data.get("name") or "Corte simple"
+    name = data.get("name") or tr("Corte simple")
     solved = any(r.fem for r in results.combos)
     method = ("Modelo de elementos finitos con CalculiX y verificaciones analíticas."
               if solved else
@@ -1696,19 +1729,21 @@ def report_blocks(data: dict[str, Any], results: ShearTabResults, units: UnitSys
     live = [x for x in results.all_checks() if x.applicable]
     worst = max(live, key=lambda x: x.ratio, default=None)
     blocks: list = [
-        ("h1", f"Reporte de verificación · {name}"),
+        ("h1", tr("Reporte de verificación · {name}", name=name)),
         ("ficha", [("Proyecto", str(info.get("name", ""))),
                    ("Número", str(info.get("number", ""))),
                    ("Cliente", str(info.get("client", ""))),
-                   ("Conexión", f"{name}: corte simple con "
-                                f"{CONFIGURATIONS[st.configuration].lower()}"),
+                   ("Conexión", tr("{name}: corte simple con {configuration}", name=name,
+                                   configuration=tr(
+                                       CONFIGURATIONS[st.configuration]).lower())),
                    ("Ingeniero", str(info.get("engineer", ""))),
                    ("Revisión", str(info.get("revision", ""))),
                    ("Normas", "AISC 360-22 y AISC Manual 16.ª ed. (Partes 7, 9, 10 y 12)"),
                    ("Fecha", str(info.get("date") or dt.date.today().isoformat()))]),
         ("p", method, "note"),
-        ("verdict", results.ok, f". Rige: {check_title(worst)} ({worst.combo}), ratio "
-                                f"{worst.ratio:.2f}." if worst else "."),
+        ("verdict", results.ok, tr(". Rige: {check} ({combo}), ratio {ratio}.",
+                                   check=check_title(worst), combo=tr(worst.combo),
+                                   ratio=f"{worst.ratio:.2f}") if worst else "."),
         ("h2", "Datos"),
         ("table", ["Elemento", "Datos"], _data_rows(data, st), set()),
     ]
@@ -1743,17 +1778,20 @@ def report_blocks(data: dict[str, Any], results: ShearTabResults, units: UnitSys
                    _checks_block(results.detailing, units),
                    _traces_block(results.detailing, units)]
     if results.blocked:
-        blocks.append(("p", "Las resistencias no se calcularon porque la disposición de los "
-                            f"pernos no es construible: {results.blocked}", "ng"))
+        blocks.append(("p", tr("Las resistencias no se calcularon porque la disposición de "
+                               "los pernos no es construible: {reason}",
+                               reason=tr(results.blocked)), "ng"))
     blocks += _loads_blocks(data, results, units)
     for r in results.combos:
         c = r.combo
-        blocks += [("h2", f"Combinación {c.name} ({c.method.value})"),
+        blocks += [("h2", tr("Combinación {name} ({method})", name=c.name,
+                             method=c.method.value)),
                    ("p", f"V = {fmt(c.V, Kind.FORCE, units)}, "
                          f"P = {fmt(c.P, Kind.FORCE, units)}.", "")]
         if r.worst:
-            blocks.append(("verdict", r.ok, f" · rige: {check_title(r.worst)} "
-                                            f"(ratio {r.worst.ratio:.2f})"))
+            blocks.append(("verdict", r.ok, tr(" · rige: {check} (ratio {ratio})",
+                                               check=check_title(r.worst),
+                                               ratio=f"{r.worst.ratio:.2f}")))
         for side in r.fem:
             blocks += _fem_blocks(side, units, fem_figures, figure_base,
                                   _design_eccentricity(st, r.checks))

@@ -109,7 +109,7 @@ from openfemconex.gui.viewer import FIELDS, Viewer
 from openfemconex.gui.worker import SolveWorker
 from openfemconex.hss_splice_project import KINDS as HSS_KINDS
 from openfemconex.i18n import LANGUAGES, language, set_language, tr
-from openfemconex.report import check_title
+from openfemconex.report import check_title, clause_text, expression_text
 from openfemconex.runner import CcxError, find_ccx
 from openfemconex.through_bolt_project import combinations as tb_combinations
 from openfemconex.through_bolt_project import summary as tb_summary
@@ -1396,7 +1396,7 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
                 # the method in the first column: FEM and analytic decide together
                 cells = [f"{name} · {tr(verdict.source(r, rep.fem_checks))}", check_title(r),
                          fmt(r.demand, r.kind, units), fmt(r.capacity, r.kind, units),
-                         f"{r.ratio:.2f}" if r.applicable else "—", state, r.clause]
+                         f"{r.ratio:.2f}" if r.applicable else "—", state, clause_text(r.clause)]
                 for c, text in enumerate(cells):
                     item = QTableWidgetItem(text)
                     if c in (2, 3, 4):
@@ -1727,7 +1727,7 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
         units = display_units(self.state.project.info)
         lines = "".join(
             f"<tr><td>{escape(plain_math(s.symbol))}</td>"
-            f"<td>{escape(plain_math(s.expression))}</td>"
+            f"<td>{escape(plain_math(expression_text(s.expression)))}</td>"
             f"<td align='right'>{escape(fmt(s.value, s.kind, units))}</td></tr>" for s in r.steps)
         ok = r.status.value != "ng"
         word = (tr("cumple") if ok else tr("no cumple")) if r.applicable else tr("no rige")
@@ -1748,7 +1748,8 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
                     + "</small></p>")
         self.detail.setHtml(
             f"<h3>{escape(check_title(r))}</h3><p>"
-            + escape(tr("Combinación {name}. Referencia: {clause}.", name=name, clause=r.clause))
+            + escape(tr("Combinación {name}. Referencia: {clause}.", name=name,
+                        clause=clause_text(r.clause)))
             + "</p><p>" + tr("Demanda {d}, capacidad {c}, ratio <b>{r}</b>:",
                              d=escape(fmt(r.demand, r.kind, units)),
                              c=escape(fmt(r.capacity, r.kind, units)), r=f"{r.ratio:.2f}")

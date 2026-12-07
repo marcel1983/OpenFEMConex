@@ -1266,9 +1266,12 @@ def curve_blocks(curve: HSSCurve, units, figure: str = "") -> list:
     """Report blocks of the curve: what limits it, M_u against M_p and the stiffness."""
     from openconex.report.builder import fmt
 
+    from openfemconex.i18n import tr
+
     M = Kind.MOMENT
     rows = [["Momento máximo de la curva", fmt(curve.M_max, M, units)],
-            ["Momento alcanzado M_u (" + curve.limit + ")", fmt(curve.M_u, M, units)],
+            [tr("Momento alcanzado M_u ({limit})", limit=tr(curve.limit)),
+             fmt(curve.M_u, M, units)],
             ["Momento plástico del tubo más débil M_p = F_y Z", fmt(curve.Mp, M, units)],
             ["M_u / M_p", f"{curve.M_u / curve.Mp:.2f}" if curve.Mp > 0 else "—"],
             ["Giro con la rotura del primer perno (F_nt A_b)",

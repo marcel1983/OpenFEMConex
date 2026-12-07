@@ -41,7 +41,7 @@ from openfemconex import through_bolt_project as tbp
 from openfemconex.gui.loads import CaseColumn, LoadsEditor, LoadsSource
 from openfemconex.gui.state import ProjectState
 from openfemconex.i18n import tr
-from openfemconex.report import check_title
+from openfemconex.report import check_title, clause_text, combo_text, expression_text
 from openfemconex.units import with_unit
 
 STRESS = {"fc", "fy", "grout_fc"}
@@ -575,9 +575,9 @@ class ThroughBoltEditor(QObject):
                 table.insertRow(row)
                 ok = r.status.value != "ng"
                 status = tr({"ok": "Cumple", "ng": "No cumple"}.get(r.status.value, "No rige"))
-                cells = [r.combo, check_title(r), fmt(r.demand, r.kind, units),
+                cells = [combo_text(r.combo), check_title(r), fmt(r.demand, r.kind, units),
                          fmt(r.capacity, r.kind, units),
-                         f"{r.ratio:.2f}" if r.applicable else "—", status, r.clause]
+                         f"{r.ratio:.2f}" if r.applicable else "—", status, clause_text(r.clause)]
                 for c, text in enumerate(cells):
                     item = QTableWidgetItem(text)
                     if c in (2, 3, 4):
@@ -601,15 +601,15 @@ class ThroughBoltEditor(QObject):
         units = self.state.units
         lines = "".join(
             f"<tr><td>{escape(plain_math(s.symbol))}</td>"
-            f"<td>{escape(plain_math(s.expression))}</td>"
+            f"<td>{escape(plain_math(expression_text(s.expression)))}</td>"
             f"<td align='right'>{escape(fmt(s.value, s.kind, units))}</td></tr>" for s in r.steps)
         ok = r.status.value != "ng"
         verdict = (tr("cumple") if ok else tr("no cumple")) if r.applicable else tr("no rige")
         color = ("#2e9e4f" if ok else "#d03040") if r.applicable else "#888888"
         self.trace.setHtml(
             f"<h3>{escape(check_title(r))}</h3><p>"
-            + escape(tr("Combinación {name}. Referencia: {clause}.", name=r.combo,
-                        clause=r.clause))
+            + escape(tr("Combinación {name}. Referencia: {clause}.", name=combo_text(r.combo),
+                        clause=clause_text(r.clause)))
             + "</p><p>" + tr("Demanda {d}, capacidad {c}, ratio <b>{r}</b>:",
                              d=escape(fmt(r.demand, r.kind, units)),
                              c=escape(fmt(r.capacity, r.kind, units)), r=f"{r.ratio:.2f}")
@@ -626,7 +626,7 @@ class ThroughBoltEditor(QObject):
 
     def fem_sides(self) -> list:
         """(label, FemSide) of every solved beam."""
-        return [(f"{r.combo.name} · {s.side}", s) for r in self.results for s in r.fem]
+        return [(f"{r.combo.name} · {tr(s.side)}", s) for r in self.results for s in r.fem]
 
     def fem_dir(self):
         import re
@@ -648,16 +648,21 @@ class ThroughBoltEditor(QObject):
             if worst is not None:
                 text += ". " + tr("Gobierna: {check}, ratio {ratio} ({combo})",
                                   check=check_title(worst), ratio=f"{worst.ratio:.2f}",
-                                  combo=worst.combo)
+                                  combo=combo_text(worst.combo))
             return text, "#2e9e4f" if ok else "#d03040"
         return tr("Listo. Sin resultados: use Análisis › Resolver."), ""
 
     @staticmethod
     def help_dir() -> str:
-        """Folder of the help figures (the diagrams put in the report)."""
+        """Folder of the help figures (the diagrams put in the report), in the language of
+        the interface."""
         from importlib import resources
 
-        return str(resources.files("openfemconex.help") / "img" / "es")
+        from openfemconex.i18n import language
+
+        root = resources.files("openfemconex.help") / "img"
+        folder = root / language()
+        return str(folder if folder.is_dir() else root / "es")
 
     def _report_args(self) -> tuple:
         return (self.data, self.results, self.state.units, self.state.data.get("info", {}),

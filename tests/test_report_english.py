@@ -1,0 +1,217 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 The OpenFEMConex contributors
+"""Reports of the connection types in English: no Spanish text left."""
+
+import html
+import os
+import re
+from pathlib import Path
+
+import pytest
+
+pytest.importorskip("PySide6")
+pytest.importorskip("pytestqt")
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+os.environ["OPENFEMCONEX_NO_3D"] = "1"
+
+from openfemconex.i18n import set_language, tr  # noqa: E402
+from openfemconex.report import clause_text, combo_text, translate_blocks  # noqa: E402
+
+EXAMPLES = Path(__file__).parents[1] / "examples"
+SPANISH = re.compile(r"\b(de|del|la|las|los|el|con|sin|por|para|que|una?|placa|pernos?|"
+                     r"viga|columna|soldadura|alma|ala|cumple|rige|tabla|parte|guía)\b|ción\b|[ñ¿áéíóú]",
+                     re.IGNORECASE)
+
+
+def spanish_texts(page: str) -> list[str]:
+    """Texts of an HTML report that look Spanish, without the identification card (the
+    project data are the user's own words) and the formulas."""
+    page = re.sub(r"<table class=\"ficha\">.*?</table>", " ", page, flags=re.S)
+    page = re.sub(r"<(math|style|title)\b.*?</\1>", " ", page, flags=re.S)
+    texts = (html.unescape(t).strip() for t in re.split(r"<[^>]+>", page))
+    return sorted({t for t in texts if t and SPANISH.search(t)})
+
+
+@pytest.fixture
+def english():
+    set_language("en")
+    yield
+    set_language("es")
+
+
+@pytest.fixture
+def window(qtbot, monkeypatch, english):
+    from openfemconex.gui.main import MainWindow
+
+    w = MainWindow()
+    qtbot.addWidget(w)
+    monkeypatch.setattr(w, "_confirm_discard", lambda: True)
+    return w
+
+
+def test_blocks_are_translated_only_in_english():
+    blocks = [("h2", "Cargas"), ("p", "Cálculo analítico.", "note"),
+              ("figs", "Esquemas", [("Configuraciones", "a.png")], False),
+              ("table", ["Elemento"], [[("ok", "Cumple"), "12 mm"]], set())]
+    assert translate_blocks(blocks) is blocks
+    set_language("en")
+    try:
+        out = translate_blocks(blocks)
+    finally:
+        set_language("es")
+    assert out[0] == ("h2", "Loads")
+    assert out[1] == ("p", "Analytic design.", "note")
+    assert out[2] == ("figs", "Diagrams", [("Configurations", "a.png")], False)
+    assert out[3][2] == [[("ok", "OK"), "12 mm"]]
+
+
+def test_end_plate_curve_labels(english):
+    assert tr("Rotación θ [mrad]") == "Rotation θ [mrad]"
+    assert tr("Momento M [{unit}]", unit="kip⋅ft") == "Moment M [kip⋅ft]"
+
+
+@pytest.mark.parametrize("index", range(5))
+def test_column_on_beam_report_in_english(window, tmp_path, monkeypatch, index):
+    from openfemconex import column_on_beam_project as cp
+
+    window.state.open(EXAMPLES / "columna_sobre_viga.ocnx")
+    window.set_mode(cp.TYPE, index)
+    window.state.path = tmp_path / "p.ocnx"
+    monkeypatch.setattr(window, "_solve_cb_fem", lambda: None)
+    window.solve_cb()
+    page = window.generate_cb_report().read_text(encoding="utf-8")
+    assert "Design check report" in page
+    assert spanish_texts(page) == []
+
+
+def _shear_configurations():
+    from openfemconex.shear_tab_project import CONFIGURATIONS
+
+    return list(CONFIGURATIONS)
+
+
+@pytest.mark.parametrize("configuration", _shear_configurations())
+def test_shear_tab_report_in_english(english, configuration):
+    from openconex.units import UnitSystem
+
+    from openfemconex import shear_tab_project as stp
+
+    data = stp.new_connection("CS-1", configuration)
+    data["rotation"].update(drift_check=True, drift="2 %")
+    results = stp.run(data, UnitSystem())
+    page = stp.report_html(data, results, UnitSystem(), {"name": "P"})
+    assert "Design check report" in page
+    assert spanish_texts(page) == []
+
+
+def _splice_configurations():
+    from openfemconex.splice_project import MEMBER_CONFIGURATIONS
+
+    return [(m, c) for m, confs in MEMBER_CONFIGURATIONS.items() for c in confs]
+
+
+@pytest.mark.parametrize("member, configuration", _splice_configurations())
+def test_splice_report_in_english(english, member, configuration):
+    from openconex.units import UnitSystem
+
+    from openfemconex import splice_project as sp
+
+    data = sp.new_connection("E-1", member, configuration)
+    data["seismic"] = {"system": "SMF", "splice_height": "1.5 m", "clear_height": "4 m",
+                       "story_height": "4.5 m", "distance": "1 m", "protected": "0.5 m"}
+    results = sp.run(data, UnitSystem())
+    page = sp.report_html(data, results, UnitSystem(), {"name": "P"})
+    assert "Seismic design per AISC 341-22" in page
+    assert spanish_texts(page) == []
+
+
+def _hss_kinds():
+    from openfemconex.hss_splice_project import KINDS, STIFFENED
+
+    return [(k, m, s) for k, c in KINDS.items() for m in ("column", "beam")
+            for s in (False, True) if not s or c in STIFFENED]
+
+
+@pytest.mark.parametrize("kind, member, stiffeners", _hss_kinds())
+def test_hss_splice_report_in_english(english, kind, member, stiffeners):
+    from openconex.units import UnitSystem
+
+    from openfemconex import hss_splice_project as hp
+
+    data = hp.new_connection("ET-1", kind)
+    data["member"] = member
+    data["seismic"] = {"system": "SMF", "splice_height": "1.5 m", "clear_height": "4 m",
+                       "story_height": "4.5 m"}
+    if stiffeners:
+        data["stiffeners"] = dict(hp.STIFFENERS, walls=True)
+    results = hp.run(data, UnitSystem())
+    page = hp.report_html(data, results, UnitSystem(), {"name": "P"})
+    assert "Design check report" in page
+    assert spanish_texts(page) == []
+
+
+def _angle_configurations():
+    from openfemconex.angle_splice_project import CONFIGURATIONS
+
+    return list(CONFIGURATIONS)
+
+
+@pytest.mark.parametrize("configuration", _angle_configurations())
+def test_angle_splice_report_in_english(english, configuration):
+    from openconex.units import UnitSystem
+
+    from openfemconex import angle_splice_project as ap
+
+    data = ap.new_connection("EA-1", ap.KIND_2L if configuration in ap.DOUBLE else ap.KIND_L)
+    data["configuration"] = configuration
+    data["bolts"]["slip_critical"] = True
+    results = ap.run(data, UnitSystem())
+    page = ap.report_html(data, results, UnitSystem(), {"name": "P"})
+    assert "Design check report" in page
+    assert spanish_texts(page) == []
+
+
+@pytest.mark.parametrize("index", range(2))
+@pytest.mark.parametrize("grout", (False, True))
+def test_through_bolt_report_in_english(english, index, grout):
+    import json
+
+    from openconex.units import UnitSystem
+
+    from openfemconex import through_bolt_project as tp
+
+    project = json.loads((EXAMPLES / "pernos_pasantes.ocnx").read_text(encoding="utf-8"))
+    data = project["openfemconex"]["connections"][index]
+    data.setdefault("shear", {})["type"] = "grout" if grout else "friction"
+    data["name"] = "PP"  # the user's own words stay as written
+    for i, combo in enumerate(data["combinations"].get("custom", [])):
+        combo["name"] = f"C{i}"
+    results = tp.run(data, UnitSystem())
+    page = tp.report_html(data, results, UnitSystem(), {"name": "P"})
+    assert "Design check report" in page
+    assert spanish_texts(page) == []
+
+
+@pytest.mark.parametrize("kind", ("truss_support_hss", "truss_support_w"))
+def test_truss_report_in_english(english, kind):
+    from openconex.units import UnitSystem
+
+    from openfemconex import truss_project as tp
+
+    data = tp.new_connection("AA-1", kind)
+    data["bolts"]["slip_critical"] = True
+    results = tp.run(data, UnitSystem())
+    page = tp.report_html(data, results, UnitSystem(), {"name": "P"})
+    assert "Design check report" in page
+    assert spanish_texts(page) == []
+
+
+def test_references_and_combination_labels(english):
+    """References built with values and the labels of the checks without a combination."""
+    assert clause_text("AISC 360-22 J3.7, J3.10; AISC Manual Parte 7; FEM") == \
+        "AISC 360-22 J3.7, J3.10; AISC Manual Part 7; FEM"
+    assert clause_text("Tabla J3.4") == "Table J3.4"
+    assert combo_text("LRFD-1 · viga") == "LRFD-1 · beam"
+    assert combo_text("Disposición de pernos") != "Disposición de pernos"
+    set_language("es")
+    assert clause_text("AISC Manual Parte 7") == "AISC Manual Parte 7"

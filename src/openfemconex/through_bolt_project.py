@@ -26,6 +26,7 @@ from openconex.units import Kind, UnitSystem, parse
 
 from openfemconex.checks import EDITIONS
 from openfemconex.detailing import DETAIL_COMBO
+from openfemconex.i18n import tr
 from openfemconex.through_bolt import (
     BackPlate,
     ConcreteMember,
@@ -302,8 +303,9 @@ def _fem_blocks(side, units: UnitSystem, figures: dict | None = None, figure_bas
     model = getattr(side, "model", None)
     F, S = Kind.FORCE, Kind.STRESS
     state = ([] if res.converged else
-             [("p", f"El análisis no convergió: llegó al {100 * res.load_fraction:.0f} % de "
-                    "la carga. Los resultados son los del último incremento resuelto.", "ng")])
+             [("p", tr("El análisis no convergió: llegó al {percent} % de la carga. Los "
+                       "resultados son los del último incremento resuelto.",
+                       percent=f"{100 * res.load_fraction:.0f}"), "ng")])
     both = model is not None and model.opposite is not None
     vtu = getattr(side, "vtu", None)
     figs = [(c, f"{figure_base}{f}") for c, f in (figures or {}).get(
@@ -318,7 +320,7 @@ def _fem_blocks(side, units: UnitSystem, figures: dict | None = None, figure_bas
                 ["Deformación plástica de su placa (media por elemento)",
                  f"{100 * res.far_peeq_element:.2f} %", "—"]]
         return [
-            ("h3", f"Modelo CalculiX, {side.side}"),
+            ("h3", tr("Modelo CalculiX, {side}", side=tr(side.side))),
             ("p", "Mismo modelo y misma solución que la viga 1 (las dos vigas cargadas a la "
                   "vez); los gráficos están con la viga 1.", ""),
             *state,
@@ -345,13 +347,14 @@ def _fem_blocks(side, units: UnitSystem, figures: dict | None = None, figure_bas
         ["Cortante transferido por fricción", fmt(math.hypot(*res.friction), F, units), "—"],
     ]
     if model is not None and (model.far is not None or both):
-        name = "placa posterior" if model.far is not None else "placa de la viga 2"
-        rows += [[f"Compresión de la {name} sobre la cara opuesta",
+        name = tr("placa posterior" if model.far is not None else "placa de la viga 2")
+        rows += [[tr("Compresión de la {plate} sobre la cara opuesta", plate=name),
                   fmt(res.far_bearing_force, F, units), "—"],
-                 [f"Presión de contacto máxima de la {name}",
+                 [tr("Presión de contacto máxima de la {plate}", plate=name),
                   fmt(res.far_pressure_max, S, units), "—"],
-                 [f"von Mises máximo en la {name}", fmt(res.far_von_mises_max, S, units), "—"],
-                 [f"Deformación plástica de la {name} (media por elemento)",
+                 [tr("von Mises máximo en la {plate}", plate=name),
+                  fmt(res.far_von_mises_max, S, units), "—"],
+                 [tr("Deformación plástica de la {plate} (media por elemento)", plate=name),
                   f"{100 * res.far_peeq_element:.2f} %", "—"]]
     if model is not None and model.far is not None:
         text = ("La placa posterior es flexible y se apoya en la cara opuesta con contacto; "
@@ -364,9 +367,9 @@ def _fem_blocks(side, units: UnitSystem, figures: dict | None = None, figure_bas
     bolts = [[str(i), fmt(a.x, Kind.LENGTH, units), fmt(a.y, Kind.LENGTH, units),
               fmt(a.tension, F, units)] for i, a in enumerate(res.anchors, start=1)]
     out = [
-        ("h3", f"Modelo CalculiX, {side.side}"),
-        ("p", "Placa de extremo sobre la cara del concreto con contacto y pernos sin "
-              f"adherencia como resortes de tracción. {text}", ""),
+        ("h3", tr("Modelo CalculiX, {side}", side=tr(side.side))),
+        ("p", tr("Placa de extremo sobre la cara del concreto con contacto y pernos sin "
+                 "adherencia como resortes de tracción.") + " " + tr(text), ""),
         *state,
         ("table", ["Resultado", "FEM", "Analítico"], rows, {1, 2}),
         ("h3", "Fuerzas en los pernos (FEM)"),
@@ -408,8 +411,8 @@ def _loads_blocks(data: dict[str, Any], results: list[ComboResult], conn, units:
 def summary(data: dict[str, Any]) -> str:
     """One line for the project tree."""
     m = data.get("member") or {}
-    kind = "columna" if m.get("kind") == "column" else "muro"
-    opp = " + viga opuesta" if data.get("opposite") else ""
+    kind = tr("columna" if m.get("kind") == "column" else "muro")
+    opp = tr(" + viga opuesta") if data.get("opposite") else ""
     return f"{data.get('beam', '?')}{opp}, {kind} {m.get('thickness', '?')}"
 
 
@@ -461,38 +464,43 @@ def report_blocks(data: dict[str, Any], results: list[ComboResult], units: UnitS
     kind = "Columna" if m.get("kind") == "column" else "Muro"
     rows = [
         ["Viga", f"{data.get('beam')}, {data.get('beam_grade')}"],
-        ["Placa de extremo", f"{LAYOUTS.get(EndPlateLayout(e.get('layout')), e.get('layout'))}"
-                             f", {e.get('width')} × {e.get('thickness')}, {e.get('grade')}; "
-                             f"pernos {e.get('bolt_grade')} de {e.get('bolt_diameter')} "
-                             f"({conn.bolts} en total), gramil {e.get('gage')}"],
+        ["Placa de extremo", tr("{layout}, {width} × {t}, {grade}; pernos {bolt_grade} de {d} "
+                                "({n} en total), gramil {gage}",
+                                layout=tr(LAYOUTS.get(EndPlateLayout(e.get("layout")),
+                                                      e.get("layout"))),
+                                width=e.get("width"), t=e.get("thickness"),
+                                grade=e.get("grade"), bolt_grade=e.get("bolt_grade"),
+                                d=e.get("bolt_diameter"), n=conn.bolts, gage=e.get("gage"))],
     ]
     if conn.opposite is None:
         b = data.get("back_plate") or {}
-        rows.append(["Placa posterior", f"Corrida, {b.get('width')} × {b.get('thickness')}, "
-                                        f"alto {conn.back_plate.height:.0f} mm, "
-                                        f"{b.get('grade')}"])
+        rows.append(["Placa posterior", tr("Corrida, {width} × {t}, alto {h} mm, {grade}",
+                                           width=b.get("width"), t=b.get("thickness"),
+                                           h=f"{conn.back_plate.height:.0f}",
+                                           grade=b.get("grade"))])
     else:
         o = data["opposite"]
-        rows.append(["Viga opuesta", f"{o.get('beam')}, {o.get('beam_grade')}, con la misma "
-                                     "placa de extremo y los mismos pernos"])
-    rows.append([kind, f"Nuevo, espesor {m.get('thickness')}, f'c = {m.get('fc')}, "
-                       f"recubrimiento {m.get('cover')}; vertical Ø{m.get('vertical_diameter')}"
-                       f" @ {m.get('vertical_spacing')} y horizontal "
-                       f"Ø{m.get('horizontal_diameter')} @ {m.get('horizontal_spacing')} en "
-                       "cada cara" + ("; con estribos que cruzan el espesor"
-                                      if m.get("cross_ties") else "")])
+        rows.append(["Viga opuesta", tr("{beam}, {grade}, con la misma placa de extremo y los "
+                                        "mismos pernos", beam=o.get("beam"),
+                                        grade=o.get("beam_grade"))])
+    rows.append([kind, tr("Nuevo, espesor {t}, f'c = {fc}, recubrimiento {cover}; vertical "
+                          "Ø{vd} @ {vs} y horizontal Ø{hd} @ {hs} en cada cara",
+                          t=m.get("thickness"), fc=m.get("fc"), cover=m.get("cover"),
+                          vd=m.get("vertical_diameter"), vs=m.get("vertical_spacing"),
+                          hd=m.get("horizontal_diameter"), hs=m.get("horizontal_spacing"))
+                 + (tr("; con estribos que cruzan el espesor") if m.get("cross_ties") else "")])
     if conn.shear is ShearTransfer.GROUT:
-        rows.append(["Cortante", f"Grout en {s.get('grout_length')} de cada camisa, holgura "
-                                 f"{s.get('gap')}"])
+        rows.append(["Cortante", tr("Grout en {length} de cada camisa, holgura {gap}",
+                                    length=s.get("grout_length"), gap=s.get("gap"))])
     else:
-        rows.append(["Cortante", f"Fricción, μ = {conn.mu}"])
-    name = data.get("name", "Pernos pasantes")
+        rows.append(["Cortante", tr("Fricción, μ = {mu}", mu=conn.mu)])
+    name = data.get("name", tr("Pernos pasantes"))
     solved = [side for r in results for side in r.fem]
     if solved:
-        method = ("Cálculo analítico y modelo de elementos finitos (CalculiX) de las "
-                  f"combinaciones resueltas ({len({s.combo for s in solved})} de "
-                  f"{len([r for r in results if r.combo.name != DETAIL_COMBO])}). Las "
-                  "verificaciones del concreto son de resistencia (LRFD).")
+        method = tr("Cálculo analítico y modelo de elementos finitos (CalculiX) de las "
+                    "combinaciones resueltas ({n} de {total}). Las verificaciones del concreto "
+                    "son de resistencia (LRFD).", n=len({s.combo for s in solved}),
+                    total=len([r for r in results if r.combo.name != DETAIL_COMBO]))
     else:
         method = ("Cálculo analítico (sin modelo de elementos finitos: resuelva con CalculiX "
                   "para agregarlo). Las verificaciones del concreto son de resistencia (LRFD).")
@@ -501,18 +509,20 @@ def report_blocks(data: dict[str, Any], results: list[ComboResult], units: UnitS
     worst = max((x for r in results for x in r.all_checks if x.applicable),
                 key=lambda x: x.ratio, default=None)
     blocks: list = [
-        ("h1", f"Reporte de verificación · {name}"),
+        ("h1", tr("Reporte de verificación · {name}", name=name)),
         ("ficha", [("Proyecto", str(info.get("name", ""))),
                    ("Número", str(info.get("number", ""))),
                    ("Cliente", str(info.get("client", ""))),
-                   ("Conexión", f"{name}: viga con placa de extremo y pernos pasantes"),
+                   ("Conexión", tr("{name}: viga con placa de extremo y pernos pasantes",
+                                   name=name)),
                    ("Ingeniero", str(info.get("engineer", ""))),
                    ("Revisión", str(info.get("revision", ""))),
                    ("Normas", f"{ed.aisc}, {ed.aci}, AISC DG16/DG4, {ed.guide}"),
                    ("Fecha", str(info.get("date") or dt.date.today().isoformat()))]),
         ("p", method, "note"),
-        ("verdict", ok_all, f". Rige: {check_title(worst)} ({worst.combo}), ratio "
-                            f"{worst.ratio:.2f}." if worst else "."),
+        ("verdict", ok_all, tr(". Rige: {check} ({combo}), ratio {ratio}.",
+                               check=check_title(worst), combo=tr(worst.combo),
+                               ratio=f"{worst.ratio:.2f}") if worst else "."),
         ("h2", "Datos"),
         ("table", ["Elemento", "Datos"], rows, set()),
     ]
@@ -541,14 +551,16 @@ def report_blocks(data: dict[str, Any], results: list[ComboResult], units: UnitS
                        _checks_block(r.checks, units),
                        _traces_block(r.checks, units)]
             continue
-        blocks.append(("h2", f"Combinación {c.name}"))
-        extra = (f"; viga 2: V2 = {c.V2 / 1e3:.0f} kN, M2 = {c.M2 / 1e6:.0f} kN·m"
-                 if conn.opposite is not None else "")
-        blocks.append(("p", f"Viga 1: V = {c.V / 1e3:.0f} kN, M = {c.M / 1e6:.0f} kN·m, "
-                            f"P = {c.P / 1e3:.0f} kN{extra}.", ""))
+        blocks.append(("h2", tr("Combinación {name}", name=c.name)))
+        extra = (tr("; viga 2: V2 = {V} kN, M2 = {M} kN·m", V=f"{c.V2 / 1e3:.0f}",
+                    M=f"{c.M2 / 1e6:.0f}") if conn.opposite is not None else "")
+        blocks.append(("p", tr("Viga 1: V = {V} kN, M = {M} kN·m, P = {P} kN",
+                               V=f"{c.V / 1e3:.0f}", M=f"{c.M / 1e6:.0f}",
+                               P=f"{c.P / 1e3:.0f}") + f"{extra}.", ""))
         if r.worst:
-            blocks.append(("verdict", r.ok, f" · rige: {check_title(r.worst)} "
-                                            f"(ratio {r.worst.ratio:.2f})"))
+            blocks.append(("verdict", r.ok, tr(" · rige: {check} (ratio {ratio})",
+                                               check=check_title(r.worst),
+                                               ratio=f"{r.worst.ratio:.2f}")))
         if r.fem:
             for side in r.fem:
                 blocks += _fem_blocks(side, units, fem_figures, figure_base,
@@ -557,9 +569,10 @@ def report_blocks(data: dict[str, Any], results: list[ComboResult], units: UnitS
             blocks.append(("p", "Esta combinación no se resolvió con CalculiX: solo tiene "
                                 "las verificaciones analíticas.", "note"))
         blocks.append(("h3", "Verificaciones analíticas"))
-        blocks.append(("p", f"Modelo analítico de la viga 1: tracción en los pernos "
-                            f"T = {r.T / 1e3:.0f} kN, compresión sobre el concreto "
-                            f"C = {r.C / 1e3:.0f} kN (par de fuerzas en las alas).", ""))
+        blocks.append(("p", tr("Modelo analítico de la viga 1: tracción en los pernos "
+                               "T = {T} kN, compresión sobre el concreto C = {C} kN (par de "
+                               "fuerzas en las alas).", T=f"{r.T / 1e3:.0f}",
+                               C=f"{r.C / 1e3:.0f}"), ""))
         blocks.append(_checks_block(r.checks, units))
         blocks.append(("h3", "Traza de cálculo"))
         blocks.append(_traces_block(r.all_checks, units))

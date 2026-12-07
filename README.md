@@ -88,8 +88,8 @@ con los tipos agrupados por familia y la vista isométrica de cada uno.
   contacto; después las verificaciones analíticas, el resumen, recomendaciones y
   notas de instalación.
 - **Ayuda** integrada con esquemas por tipo; F1 en un dato abre su sección.
-- **Interfaz** en español o inglés, tema claro u oscuro. También se usa desde la
-  línea de comandos.
+- **Interfaz** en español o inglés, tema claro u oscuro; los reportes y las curvas salen
+  en el idioma de la interfaz. También se usa desde la línea de comandos.
 - **Ediciones.** Normas vigentes (AISC 360-22, ACI 318-19) o las de la DG1 2.ª ed.
   (AISC 360-05, ACI 318-08) para reproducir sus ejemplos.
 

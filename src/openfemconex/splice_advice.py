@@ -16,6 +16,7 @@ from openconex.connections.splice.splice import BeamSplice, ColumnSplice
 from openconex.connections.splice.welded import WeldedBeamSplice, WeldedColumnSplice
 from openconex.core.checks import CheckResult
 
+from openfemconex.i18n import tr
 from openfemconex.splice_end_plate import EndPlateSplice
 
 Splice = BeamSplice | ColumnSplice | WeldedBeamSplice | WeldedColumnSplice | EndPlateSplice
@@ -137,6 +138,7 @@ ADVICE: list[tuple[str, str]] = [
 def recommendations(checks: list[CheckResult]) -> list[tuple[str, list[str]]]:
     """(failing check, [what to change]) for every applicable check that does not pass,
     the worst first, once per check."""
+    from openfemconex.i18n import tr
     from openfemconex.report import check_title
 
     out: list[tuple[str, list[str]]] = []
@@ -148,7 +150,8 @@ def recommendations(checks: list[CheckResult]) -> list[tuple[str, list[str]]]:
         seen.add(r.id)
         text = next((a for prefix, a in ADVICE if r.id.startswith(prefix)),
                     "Revise los datos que intervienen en esta verificación.")
-        out.append((f"{check_title(r)} ({r.combo}, ratio {r.ratio:.2f})", [text]))
+        out.append((tr("{check} ({combo}, ratio {ratio})", check=check_title(r), combo=tr(r.combo),
+                          ratio=f"{r.ratio:.2f}"), [text]))
     return out
 
 
@@ -199,9 +202,10 @@ def _end_plate_notes(splice: EndPlateSplice) -> list[str]:
         "Placas de extremo soldadas a la viga en taller (alas CJP o con el filete de los "
         "datos, alma con el filete de los datos), planas y a escuadra: las dos placas deben "
         "apoyar en toda su superficie, sin separación (AISC Guía de Diseño 16).",
-        "Pernos " + ("ajustados al contacto firme (snug-tight)" if ep.snug_tight else
-                     "pretensados según la Tabla J3.1 con un método aprobado")
-        + " en agujeros estándar; en cargas cíclicas, de fatiga o sísmicas, pretensados.",
+        tr("Pernos {how} en agujeros estándar; en cargas cíclicas, de fatiga o sísmicas, "
+           "pretensados.", how=tr("ajustados al contacto firme (snug-tight)" if ep.snug_tight
+                                  else "pretensados según la Tabla J3.1 con un método "
+                                  "aprobado")),
         "Soldaduras con un procedimiento calificado (WPS) según AWS D1.1 y soldadores "
         "calificados; precaliente según el espesor de la placa.",
     ]
@@ -275,10 +279,11 @@ def _column_notes(splice, bolts: bool) -> list[str]:
                      "cubreplacas llevan toda la compresión.")
     if bolts and splice.filler > 0.5:
         notes.append(
-            f"Rellenos de {splice.filler:.1f} mm en las alas de la columna de menor "
-            "peralte" + (", extendidos más allá de la cubreplaca y conectados con pernos "
-                         "adicionales para desarrollarlos (§J5.2)."
-                         if splice.filler_developed else "."))
+            tr("Rellenos de {t} mm en las alas de la columna de menor peralte",
+               t=f"{splice.filler:.1f}")
+            + (tr(", extendidos más allá de la cubreplaca y conectados con pernos "
+                  "adicionales para desarrollarlos (§J5.2).")
+               if splice.filler_developed else "."))
     notes.append("Coloque el empalme a una altura cómoda para el montaje (habitualmente "
                  "1.2 m sobre el piso terminado) y prevea los elementos de izaje y "
                  "estabilidad durante el montaje (Manual, Parte 14).")
@@ -291,15 +296,15 @@ def limitations(data: dict[str, Any], splice: Splice) -> list[str]:
     if isinstance(splice, EndPlateSplice):
         return _end_plate_limitations(data)
     out = [
-        ("Empalme soldado" if welded else "Empalme pernado con cubreplacas")
-        + "; verificaciones de AISC 360-22 y del Manual AISC 16.ª ed. (Partes 7, 8, 11 y 14) "
-        "con el motor de OpenConex.",
-        "Las alas toman el momento como un par de fuerzas y su parte de la carga axial "
-        "(proporcional al área); el alma toma el cortante"
-        + (" con su soldadura." if not has_web_plates(splice) else
-           " y su parte de la axial con un grupo excéntrico de pernos (centro instantáneo de "
-           "rotación)."),
-        ("Placa de tope: el ala de la columna menor carga la placa como una franja en "
+        tr("{kind}; verificaciones de AISC 360-22 y del Manual AISC 16.ª ed. (Partes 7, 8, "
+           "11 y 14) con el motor de OpenConex.",
+           kind=tr("Empalme soldado" if welded else "Empalme pernado con cubreplacas")),
+        tr("Las alas toman el momento como un par de fuerzas y su parte de la carga axial "
+           "(proporcional al área); el alma toma el cortante")
+        + tr(" con su soldadura." if not has_web_plates(splice) else
+             " y su parte de la axial con un grupo excéntrico de pernos (centro instantáneo "
+             "de rotación)."),
+        tr("Placa de tope: el ala de la columna menor carga la placa como una franja en "
          "voladizo sobre el desfase hasta el ala de la mayor (interpretación del programa; "
          "con atiezadores, la franja entre ellos trabaja por líneas de fluencia, nunca por "
          "debajo del voladizo), y los atiezadores siguen las reglas de la Guía de Diseño "
@@ -307,7 +312,7 @@ def limitations(data: dict[str, Any], splice: Splice) -> list[str]:
          if isinstance(splice, WeldedColumnSplice) and splice.joint == "butt_plate" else
          "No incluye placas de apoyo entre columnas.")
         + ("" if (data.get("seismic") or {}).get("system") else
-           " Sin diseño sísmico: AISC 341-22 se activa en la página Diseño sísmico."),
+           tr(" Sin diseño sísmico: AISC 341-22 se activa en la página Diseño sísmico.")),
     ]
     if (data.get("seismic") or {}).get("system"):
         out.append("AISC 341-22: combinaciones de capacidad de §D2.5b, §D2.5c y §E3.6g (o la "

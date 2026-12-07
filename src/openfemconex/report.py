@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import re
 from dataclasses import dataclass, field
 from html import escape
 from pathlib import Path
@@ -644,6 +645,100 @@ def report_blocks(title: str, edition: Edition, units: UnitSystem, combos: list[
 
 
 # ---------------------------------------------------------------------------- HTML
+_REFERENCE = re.compile(r"^(AISC|ACI|AWS|ASCE|RCSC|CIDECT|EN |Tabla|Manual|Guía)")
+_REFERENCE_WORDS = ((re.compile(r"\bManual Partes\b"), "Manual Parts"),
+                    (re.compile(r"\bManual Parte\b"), "Manual Part"),
+                    (re.compile(r"\bTablas\b"), "Tables"),
+                    (re.compile(r"\bTabla\b"), "Table"),
+                    (re.compile(r"\bGuías de Diseño\b"), "Design Guides"),
+                    (re.compile(r"\bGuía de Diseño\b"), "Design Guide"),
+                    (re.compile(r"\bSección\b"), "Section"),
+                    (re.compile(r" y "), " and "))
+"""Words of the code references ("AISC Manual Parte 7", "Tabla J3.4") built with values."""
+
+
+def clause_text(value: str) -> str:
+    """A code reference (or any fixed text) in the active language: the whole text when it
+    is known, else the words of a reference such as "AISC 360-22 J3.7; AISC Manual
+    Parte 7"."""
+    if not isinstance(value, str) or not value:
+        return value
+    whole = _(value)
+    if whole != value or language() == "es" or not _REFERENCE.match(value):
+        return whole
+    for pattern, word in _REFERENCE_WORDS:
+        value = pattern.sub(word, value)
+    return value
+
+
+def _text(value):
+    """``value`` with every Spanish text in the active language, kept as it is otherwise."""
+    if isinstance(value, str):
+        return clause_text(value)
+    if isinstance(value, tuple):
+        return tuple(_text(v) for v in value)
+    if isinstance(value, list):
+        return [_text(v) for v in value]
+    return value
+
+
+_EXPRESSION_PREFIXES = ("menor distancia del eje al borde de ", "menor distancia entre ejes de ")
+"""Expressions of the layout checks (``openfemconex.detailing``) built as prefix + place."""
+_WORDS = re.compile(r"\\text\{([^{}]*)\}")
+
+
+def _expression(expr: str) -> str:
+    """A trace expression with its words in the active language: the whole expression
+    when it is plain text, else the ``\\text{...}`` parts of the formula."""
+    if not isinstance(expr, str) or not expr:
+        return expr
+    whole = _(expr)
+    if whole != expr:
+        return whole
+    for prefix in _EXPRESSION_PREFIXES:
+        if expr.startswith(prefix) and _(prefix) != prefix:
+            return _(prefix) + _(expr[len(prefix):])
+    return _WORDS.sub(lambda m: "\\text{" + _(m.group(1)) + "}" if m.group(1) else m.group(0),
+                      expr)
+
+
+def combo_text(name: str) -> str:
+    """The name of a combination as the checks carry it ("LRFD-1 · FEM", "Disposición de
+    pernos") in the active language; the user's own names stay as they are."""
+    return " · ".join(_(part) for part in str(name).split(" · "))
+
+
+expression_text = _expression
+"""A trace expression with its words in the active language (for the interface)."""
+
+
+def translate_blocks(blocks: list[Block]) -> list[Block]:
+    """The blocks with their fixed texts (headings, paragraphs, table headers and cells,
+    captions, notes and recommendations) in the active language. The reports of the
+    connection types write their texts in Spanish and leave the translation to this
+    function; texts with values use :func:`openfemconex.i18n.tr` with named fields where
+    they are built. In the traces the symbols stay and only the words of the expressions
+    are translated."""
+    if language() == "es":
+        return blocks
+    out: list[Block] = []
+    for b in blocks:
+        if b[0] == "traces":
+            out.append(("traces", [(_text(t), ratio, [(sym, _expression(expr), value,
+                                                       _text(clause))
+                                                      for sym, expr, value, clause in steps])
+                                   for t, ratio, steps in b[1]]))
+        elif b[0] == "figs":
+            out.append((b[0], _text(b[1]), [(_text(c), f) for c, f in b[2]], *b[3:]))
+        elif b[0] == "image":
+            out.append(b)
+        elif b[0] == "verdict":
+            out.append((b[0], b[1], _text(b[2]), *b[3:]))
+        else:
+            out.append(_text(b))
+    return out
+
+
 def _cell(value) -> str:
     if isinstance(value, tuple):
         return f'<span class="{value[0]}">{escape(value[1])}</span>'
@@ -651,6 +746,7 @@ def _cell(value) -> str:
 
 
 def blocks_to_html(blocks: list[Block], figure_base: str = "") -> str:
+    blocks = translate_blocks(blocks)
     title = next((b[1] for b in blocks if b[0] == "h1"), "")
     parts = [f"<!doctype html><html lang='{language()}'><head><meta charset='utf-8'>"
              f"<title>{escape(title)}</title><style>{_CSS}</style></head><body>"]

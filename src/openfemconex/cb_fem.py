@@ -1278,11 +1278,14 @@ def curve_blocks(curve: CBCurve, units, figure: str = "") -> list:
     """Report blocks of one curve: what limits it, M_u against M_p and the stiffness."""
     from openconex.report.builder import fmt
 
+    from openfemconex.i18n import tr
+
     M = Kind.MOMENT
     k_i = (fmt(curve.K_i, M, units) + " / rad" if math.isfinite(curve.K_i)
            else "rígida (giro de la junta despreciable)")
     rows = [["Momento máximo de la curva", fmt(curve.M_max, M, units)],
-            ["Momento alcanzado M_u (" + curve.limit + ")", fmt(curve.M_u, M, units)],
+            [tr("Momento alcanzado M_u ({limit})", limit=tr(curve.limit)),
+             fmt(curve.M_u, M, units)],
             ["Momento plástico de la columna M_p = F_y Z", fmt(curve.Mp, M, units)],
             ["M_u / M_p", f"{curve.M_u / curve.Mp:.2f}" if curve.Mp > 0 else "—"],
             ["Giro con la rotura del primer perno (F_nt A_b)",
@@ -1291,14 +1294,14 @@ def curve_blocks(curve: CBCurve, units, figure: str = "") -> list:
             ["Rigidez inicial de la junta K_i (secante a M_p/3, sin la columna)", k_i],
             ["K_i · L / EI (L de columna del modelo)",
              f"{curve.stiffness_ratio:.2f}" if math.isfinite(curve.K_i) else "—"]]
-    title = f"{CURVE} (M_{curve.axis})"
+    title = f"{tr(CURVE)} (M_{curve.axis})"
     out = [("h2", title),
-           ("p", f"Giro de la cabeza de la columna alrededor del eje {curve.axis} de la viga "
-                 "bajo momento puro, sin factores (el comportamiento de la junta, no su "
-                 "resistencia de diseño). K_i descuenta la flexión elástica del tramo de "
-                 "columna del modelo; la rotura del primer perno se marca cuando su "
-                 "tracción llega a F_nt A_b. Da el resorte de giro del apoyo para el "
-                 "modelo de la estructura.", "note"),
+           ("p", tr("Giro de la cabeza de la columna alrededor del eje {axis} de la viga "
+                    "bajo momento puro, sin factores (el comportamiento de la junta, no su "
+                    "resistencia de diseño). K_i descuenta la flexión elástica del tramo de "
+                    "columna del modelo; la rotura del primer perno se marca cuando su "
+                    "tracción llega a F_nt A_b. Da el resorte de giro del apoyo para el "
+                    "modelo de la estructura.", axis=curve.axis), "note"),
            ("table", ["Resultado", "Valor"], rows, {1})]
     if not curve.converged:
         out.append(("p", "La curva se detuvo antes del giro previsto: el último punto es el "
