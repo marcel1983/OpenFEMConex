@@ -113,7 +113,9 @@ Otros ejemplos de la guía resueltos por FEM: 4.5 (levantamiento neto: 17.5 kips
 por anclaje y ratios 0.89, 0.90 y 0.69, iguales a la guía, también en ASD) y
 4.11 (tracción, cortante y flexión del anclaje; en el FEM aparece efecto
 palanca que la guía no considera). La llave de cortante tiene su propio ejemplo
-en `examples/llave_de_cortante.ocnx`.
+en `examples/llave_de_cortante.ocnx` (datos del ejemplo 4.9 de la 2.ª ed.; con las reglas
+de la 3.ª ed. la excentricidad de la llave sube la tracción de los anclajes, así que el
+ejemplo usa anclajes de 1 in F1554 Gr. 55 a 2¼ in del centro y una llave A572 Gr. 50).
 
 ## Guía de Diseño 1, 3.ª edición: ejemplo 4.7-11
 

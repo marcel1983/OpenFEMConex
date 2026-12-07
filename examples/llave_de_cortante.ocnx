@@ -1,7 +1,7 @@
 {
   "format_version": 9,
   "info": {
-    "name": "Llave de cortante (datos del ejemplo 4.9 de la DG1 2a ed.)",
+    "name": "Llave de cortante (datos del ejemplo 4.9 de la DG1 2a ed., ajustados a la 3a ed.)",
     "number": "OFC-0006",
     "client": "OpenFEMConex",
     "engineer": "",
@@ -19,11 +19,11 @@
     "fc": "4 ksi",
     "A2_over_A1": 4.0,
     "grout": "1.5 in",
-    "rod_diameter": "0.875 in",
-    "rod_grade": "ASTM F1554 Gr. 36",
+    "rod_diameter": "1 in",
+    "rod_grade": "ASTM F1554 Gr. 55",
     "rods_per_side": 2,
-    "f": "2 in",
-    "rod_spacing": "4 in",
+    "f": "2.25 in",
+    "rod_spacing": "5 in",
     "hef": "13 in",
     "flange_weld": "0.1875 in",
     "cracked": false,
@@ -33,7 +33,7 @@
       "thickness": "1.25 in",
       "weld": "0.3125 in",
       "direction": "strong",
-      "grade": "ASTM A36"
+      "grade": "ASTM A572 Gr. 50"
     }
   },
   "cases": [

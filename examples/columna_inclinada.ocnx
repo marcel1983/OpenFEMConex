@@ -18,12 +18,21 @@
   "fc": "4 ksi",
   "A2_over_A1": 1.0,
   "grout": "1.5 in",
-  "rod_diameter": "1 in",
+  "rod_diameter": "1.25 in",
   "rod_grade": "ASTM F1554 Gr. 36",
   "rods_per_side": 2,
   "f": "9.25 in",
   "rod_spacing": "12 in",
-  "hef": "18 in"
+  "hef": "18 in",
+  "flange_weld": "0.75 in",
+  "shear_lug": {
+   "width": "12 in",
+   "embedment": "3 in",
+   "thickness": "2 in",
+   "weld": "0.625 in",
+   "direction": "strong",
+   "grade": "ASTM A572 Gr. 50"
+  }
  },
  "cases": [
   {
