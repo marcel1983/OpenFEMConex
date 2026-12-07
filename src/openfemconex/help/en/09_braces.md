@@ -374,7 +374,7 @@ in each brace `"length"` (between work points, with units) and `"k"` (1.0 when
 omitted). The example `examples/placa_base_arriostres_scbf.ocnx` is the same frame as
 an SCBF, with the ASCE 7-22 combinations and Ω0 = 2. The capacity forces raise the shear
 to 1355 kN, so the plate (70 mm), the lug (500 × 75 mm, 22 mm fillets), the anchor rods
-(1¾ in) and the column weld (14 mm) are larger than in `placa_base_arriostres.ocnx`.
+(1¾ in, h_ef = 635 mm) and the column weld (14 mm) are larger than in `placa_base_arriostres.ocnx`.
 
 ## Limitations
 

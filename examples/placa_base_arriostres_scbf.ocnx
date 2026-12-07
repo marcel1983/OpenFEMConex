@@ -24,7 +24,7 @@
     "rods_per_side": 2,
     "f": "400 mm",
     "rod_spacing": "300 mm",
-    "hef": "650 mm",
+    "hef": "635 mm",
     "flange_weld": "14 mm",
     "cracked": true,
     "shear_lug": {
