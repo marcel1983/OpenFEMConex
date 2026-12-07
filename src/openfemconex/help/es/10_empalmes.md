@@ -121,7 +121,11 @@ extremo** (disposiciones al ras, extendidas 4E, 4ES, 8ES y multifila):
   de palanca;
 - corte de la parte extendida de la placa (fluencia y rotura);
 - pernos del ala comprimida a corte, con aplastamiento en las dos placas;
-- soldaduras del alma (y de las alas, si son de filete) a la placa.
+- soldaduras del alma (y de las alas, si son de filete) a la placa;
+- en 4ES, 1/3 y 8ES, el rigidizador de la extensión según la Guía de Diseño 39: espesor,
+  esbeltez (en el empalme siempre, no solo en diseño sísmico), largo con h/tan 30° y
+  soldaduras a la placa y al ala que desarrollan el rigidizador. El modelo CalculiX ya
+  incluye esos rigidizadores.
 
 La carga axial se convierte en un momento equivalente, como en la Guía de Diseño 16. No
 hay verificaciones de la columna. Los datos están en la página **Placas de extremo**:

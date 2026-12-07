@@ -17,6 +17,12 @@ whether the ends bear (``finished_ends``) and one block per kind of joint:
   uses only the lines of ``sides``), with the bolt data in ``bolts``.
 * ``groove`` (W-1): ``weld`` (``cjp`` or ``pjp``), ``throat`` and ``transition``.
 * ``butt`` (P-1): plate ``thickness``, ``width`` and ``depth``.
+* ``stiffeners`` (R-1, C-1, C-2 and P-1; absent or null: none): ribs welded to the
+  tubes and to the plate: ``thickness``, steel ``grade`` (empty is ``plate_grade``),
+  ``height`` and ``length`` (empty: up to the plate edge and h/tan 30°), fillets
+  ``plate_weld`` and ``member_weld`` (empty: CJP), for flanges ``between`` (one between
+  consecutive bolts, one every ``every`` gaps) and ``walls`` (C-1/C-2: in line with the
+  side walls), for the butt plate ``count`` (per face, or in all for round tubes).
 * ``through`` (K-1): plate ``thickness`` and ``width``, ``cross_width`` (a second plate
   in cross), ``weld_size``, ``weld_length``, ``gap`` and ``slot_clearance``.
 
@@ -49,11 +55,13 @@ from openconex.connections.splice.hss import (
     HSSSplice,
     HSSSpliceKind,
     SplicePlate,
+    SpliceStiffeners,
     ThroughPlateJoint,
     TubeWeld,
     bolt_positions,
     check_hss_splice,
     detailing_checks,
+    stiffener_layout,
 )
 from openconex.core.checks import CheckResult
 from openconex.core.loads import Method
@@ -66,10 +74,11 @@ from openconex.units import Kind, UnitSystem
 from openfemconex.detailing import DETAIL_COMBO
 from openfemconex.end_plate_project import _Reader, _text
 
-__all__ = ["CASE_KEYS", "CONFIGURATIONS", "KINDS", "METHODS", "TYPE", "Combination",
-           "ComboResult", "HSSResults", "build", "case_values", "combinations",
-           "is_round", "kind_of", "new_connection", "report_blocks", "report_docx",
-           "report_html", "run", "seismic_data", "summary", "wants_curve"]
+__all__ = ["CASE_KEYS", "CONFIGURATIONS", "KINDS", "METHODS", "STIFFENERS", "TYPE",
+           "Combination", "ComboResult", "HSSResults", "build", "case_values",
+           "combinations", "is_round", "kind_of", "new_connection", "report_blocks",
+           "report_docx", "report_html", "run", "seismic_data", "stiffened", "summary",
+           "wants_curve"]
 
 TYPE = "hss_splice"
 CONFIGURATIONS: dict[str, tuple[str, str]] = {
@@ -100,6 +109,12 @@ _FLANGE = {"b": "1 1/2 in", "width": "12 in", "depth": "12 in", "thickness_a": "
 _WELD = {"electrode": "E70XX", "size_a": "5/16 in", "size_b": ""}
 _GROOVE = {"weld": "cjp", "throat": "", "transition": True}
 _BUTT = {"thickness": "1 in", "width": "12 in", "depth": "12 in"}
+STIFFENERS = {"thickness": "1/2 in", "grade": "", "height": "", "length": "",
+              "plate_weld": "3/8 in", "member_weld": "3/8 in", "between": True,
+              "walls": False, "every": 1, "count": 2}
+"""The stiffener block written when the stiffeners are switched on (no block: none)."""
+STIFFENED = ("round_flange", "flange_two_sides", "flange_four_sides", "butt_plate")
+"""Configurations that take stiffeners (ribs)."""
 _THROUGH = {"thickness": "3/8 in", "width": "7 in", "cross_width": "", "weld_size": "3/16 in",
             "weld_length": "6 in", "gap": "1 in", "slot_clearance": "1/16 in"}
 
@@ -109,6 +124,7 @@ BASE: dict[str, Any] = {
     "plate_grade": "ASTM A572 Gr. 50", "finished_ends": True, "curve": False,
     "bolts": dict(_BOLTS), "flange": dict(_FLANGE), "weld": dict(_WELD),
     "groove": dict(_GROOVE), "butt": dict(_BUTT), "through": dict(_THROUGH),
+    "stiffeners": None,
     "cases": [{"name": "D", "type": "D", "N": "180 kN", "My": "4 kN·m"},
               {"name": "L", "type": "L", "N": "320 kN", "My": "6 kN·m", "Vz": "10 kN"}],
     "combinations": {"methods": ["LRFD"]},
@@ -254,6 +270,35 @@ def _welds(data: dict[str, Any], r: _Reader) -> tuple[TubeWeld, TubeWeld]:
     return TubeWeld(a, fexx), TubeWeld(b, fexx)
 
 
+def stiffened(data: dict[str, Any]) -> bool:
+    """Whether the entry has stiffeners in a configuration that takes them."""
+    return str(data.get("configuration")) in STIFFENED and bool(data.get("stiffeners"))
+
+
+def _stiffeners(data: dict[str, Any], r: _Reader) -> SpliceStiffeners | None:
+    if not stiffened(data):
+        return None
+    s = data.get("stiffeners") or {}
+    steel = _steel(_text(s.get("grade")) or data.get("plate_grade") or "ASTM A572 Gr. 50",
+                   "los atiezadores")
+    T = Kind.THICKNESS
+    between, walls = bool(s.get("between", True)), bool(s.get("walls"))
+    config = str(data.get("configuration"))
+    if config in FLANGES and not between and not walls:
+        raise ValueError("los atiezadores de la brida van entre pernos, en línea con las "
+                         "paredes o en ambos lugares: marque al menos uno")
+    return SpliceStiffeners(
+        thickness=r.need(s, "thickness", "el espesor de los atiezadores", T),
+        Fy=steel.Fy, FEXX=_fexx(data.get("weld") or {}),
+        plate_weld=r.q(s.get("plate_weld"), T, 0.0),
+        member_weld=r.q(s.get("member_weld"), T, 0.0),
+        height=r.q(s.get("height"), Kind.LENGTH, 0.0),
+        length=r.q(s.get("length"), Kind.LENGTH, 0.0),
+        between=between, walls=walls and config in RECT_ONLY,
+        every=_int(s, "every", "la frecuencia de los atiezadores"),
+        count=_int(s, "count", "el número de atiezadores") if config == "butt_plate" else 0)
+
+
 def build(data: dict[str, Any], units: UnitSystem) -> HSSSplice:
     """The OpenConex model of a project entry."""
     r = _Reader(units)
@@ -298,7 +343,8 @@ def build(data: dict[str, Any], units: UnitSystem) -> HSSSplice:
             plate_b=SplicePlate(tb, steel.Fy, steel.Fu), weld_a=wa, weld_b=wb,
             count=count, rows_y=rows_y, rows_z=rows_z, pitch_y=pitch_y, pitch_z=pitch_z,
             slip_critical=bool(bo.get("slip_critical")),
-            slip_class=SlipClass(str(bo.get("slip_class") or "A")))
+            slip_class=SlipClass(str(bo.get("slip_class") or "A")),
+            stiffeners=_stiffeners(data, r))
         return HSSSplice(kind, a, b, flange=joint, **common)
     if kind is HSSSpliceKind.GROOVE:
         g = data.get("groove") or {}
@@ -320,7 +366,7 @@ def build(data: dict[str, Any], units: UnitSystem) -> HSSSplice:
                               steel.Fy, steel.Fu),
             width=r.need(p, "width", "el ancho de la placa"),
             depth=0.0 if rnd else r.need(p, "depth", "el alto de la placa"),
-            weld_a=wa, weld_b=wb)
+            weld_a=wa, weld_b=wb, stiffeners=_stiffeners(data, r))
         return HSSSplice(kind, a, b, butt=joint_p, **common)
     t = data.get("through") or {}
     joint_t = ThroughPlateJoint(
@@ -555,7 +601,42 @@ def _joint_rows(data: dict[str, Any], conn: HSSSplice) -> list[list[str]]:
                                    f"{t.get('slot_clearance')}"],
                  ["Soldaduras", f"cuatro filetes de {t.get('weld_size')} × "
                                 f"{t.get('weld_length')} por placa en cada tubo, {electrode}"]]
+    rows += _stiffener_rows(data, conn, electrode)
     return rows
+
+
+def _stiffener_rows(data: dict[str, Any], conn: HSSSplice, electrode: str
+                    ) -> list[list[str]]:
+    ribs = stiffener_layout(conn)
+    if not ribs:
+        return []
+    s = data.get("stiffeners") or {}
+    grade = _text(s.get("grade")) or data.get("plate_grade")
+    where = []
+    if conn.flange is not None:
+        if s.get("between", True):
+            every = int(s.get("every") or 1)
+            where.append("entre pernos consecutivos" if every == 1 else
+                         f"entre pernos, uno cada {every} espacios")
+        if s.get("walls") and conn.kind is not HSSSpliceKind.ROUND_FLANGE:
+            where.append("en línea con las paredes del tubo")
+        sides = "en cada tubo"
+    else:
+        where.append(f"{s.get('count')} por cara" if conn.tube_a.kind is not HSSKind.ROUND
+                     else f"{s.get('count')} en total")
+        sides = "en el tubo menor"
+    h, ln = _text(s.get("height")), _text(s.get("length"))
+    size = (f"alto {h or 'hasta el borde de la placa'}, largo "
+            f"{ln or 'h/tan 30°'} (DG39 Ec. 4-4, con despuntes de 1 in)")
+
+    def weld(v: Any) -> str:
+        return f"filete de {v} a cada lado" if _text(v) else "CJP"
+
+    return [["Atiezadores",
+             f"{len(ribs)} cartelas de {s.get('thickness')}, {grade}, {sides}, "
+             f"{' y '.join(where)}; {size}. Soldadura a la placa: "
+             f"{weld(s.get('plate_weld'))}; al tubo: {weld(s.get('member_weld'))}, "
+             f"{electrode}"]]
 
 
 def _data_rows(data: dict[str, Any], conn: HSSSplice) -> list[list[str]]:
@@ -615,7 +696,8 @@ def _fem_blocks(side, units: UnitSystem, figures: dict | None, figure_base: str,
                   fmt(max(r.bolt_tension), Kind.FORCE, units),
                   ratio("hss_splice.bolts_tension", "hss_splice.prying_a",
                         "hss_splice.prying_b", "hss_splice.round_plate_a",
-                        "hss_splice.round_plate_b")],
+                        "hss_splice.round_plate_b", "hss_splice.stiffened_panel_a",
+                        "hss_splice.stiffened_panel_b")],
                  ["Cortante del perno más cargado", fmt(max(r.bolt_shear), Kind.FORCE, units),
                   ratio("hss_splice.bolts_shear")],
                  ["Mayor separación entre las bridas", fmt(r.gap, Kind.LENGTH, units), "—"]]

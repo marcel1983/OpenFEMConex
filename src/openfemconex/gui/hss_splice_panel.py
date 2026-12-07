@@ -37,7 +37,7 @@ from openfemconex.gui.through_bolt_panel import (
 __all__ = ["PAGES", "HSField", "HSSFemWorker", "HSSSpliceEditor", "enabled", "pages_used"]
 
 THICKNESS = {"thickness", "thickness_a", "thickness_b", "size_a", "size_b", "throat",
-             "weld_size"}
+             "weld_size", "plate_weld", "member_weld"}
 
 
 @dataclass(frozen=True)
@@ -53,7 +53,7 @@ class HSField(TBField):
 F = HSField
 H_UI, H_CONFIG, H_TUBES = "Cargas y reporte", "Configuraciones", "Tubos"
 H_BOLTS, H_FLANGE, H_WELDS = "Pernos", "Bridas", "Soldaduras"
-H_BUTT, H_THROUGH = "Placa de tope", "Placa pasante"
+H_BUTT, H_THROUGH, H_STIFF = "Placa de tope", "Placa pasante", "Atiezadores"
 H_FEM, H_SEISMIC = "Modelo CalculiX", "Diseño sísmico"
 """Sections of help topic 13 (Spanish headings) that F1 opens for the fields."""
 SE = ("seismic",)
@@ -75,6 +75,8 @@ HOLES = (("STD", "Estándar (STD)"), ("OVS", "Agrandado (OVS)"),
 SLIP = (("A", "Clase A (μ = 0.30)"), ("B", "Clase B (μ = 0.50)"))
 BO, FL, WE, GR, BU, TH = ("bolts",), ("flange",), ("weld",), ("groove",), ("butt",), \
     ("through",)
+ST = ("stiffeners",)
+RIB_GRADES = (("", "El de las placas"), *((g, g) for g in STEELS))
 
 PAGES: dict[str, list[TBField]] = {
     "Identificación": [
@@ -151,6 +153,26 @@ PAGES: dict[str, list[TBField]] = {
         F(TH + ("gap",), "Separación entre los extremos de los tubos", help=H_THROUGH),
         F(TH + ("slot_clearance",), "Holgura de la ranura", help=H_THROUGH),
     ],
+    "Atiezadores": [
+        F(ST + ("thickness",), "Espesor t_s", help=H_STIFF,
+          tip="Guía de Diseño 39: al menos el espesor de la pared por F_y del tubo / F_ys"),
+        F(ST + ("grade",), "Acero", "choice", RIB_GRADES, help=H_STIFF),
+        F(ST + ("height",), "Alto h_st desde la cara del tubo", help=H_STIFF,
+          tip="Vacío: hasta el borde de la placa"),
+        F(ST + ("length",), "Largo L_st a lo largo del tubo", help=H_STIFF,
+          tip="Vacío: h_st/tan 30° (Guía de Diseño 39, Ec. 4-4)"),
+        F(ST + ("plate_weld",), "Filete a la placa (a cada lado)", help=H_STIFF,
+          tip="Vacío: CJP. Debe desarrollar la fluencia en tracción del atiezador"),
+        F(ST + ("member_weld",), "Filete al tubo (a cada lado)", help=H_STIFF,
+          tip="Vacío: CJP. Debe desarrollar la fluencia en corte del atiezador"),
+        F(ST + ("between",), "Entre pernos consecutivos (bridas)", "bool", help=H_STIFF),
+        F(ST + ("every",), "Uno cada n espacios entre pernos", "int", help=H_STIFF,
+          tip="1: entre todos los pernos consecutivos de la línea o del círculo"),
+        F(ST + ("walls",), "En línea con las paredes del tubo (C-1, C-2)", "bool",
+          help=H_STIFF, tip="En los extremos de cada cara con pernos"),
+        F(ST + ("count",), "Atiezadores por cara (P-1; en total si es redondo)", "int",
+          help=H_STIFF, tip="En el tubo menor, sobre el desfase de las paredes"),
+    ],
     "Diseño sísmico": [
         F(SE + ("system",), "Diseño sísmico de la columna (AISC 341-22)", "choice", SYSTEMS,
           help=H_SEISMIC, tip="Agrega las combinaciones de capacidad y los requisitos de "
@@ -178,6 +200,10 @@ NOTES = {
                      "ella.",
     "Placa pasante": "Configuración K-1: placa ranurada en los dos tubos y soldada a sus "
                      "paredes.",
+    "Atiezadores": "Cartelas soldadas al tubo y a la placa (R-1, C-1, C-2 en los dos tubos; "
+                   "P-1 en el tubo menor). Espesor, esbeltez, largo y soldaduras según la "
+                   "Guía de Diseño 39; la brida entre atiezadores se calcula con líneas de "
+                   "fluencia (interpretación del programa) y el modelo CalculiX la confirma.",
 }
 
 
@@ -194,12 +220,13 @@ def _tube_labels() -> list[str]:
 
 
 class HSForm(TBForm):
-    TOGGLES: dict = {}
+    TOGGLES = {"Atiezadores": ("stiffeners", "Lleva atiezadores (cartelas)", hp.STIFFENERS)}
     NOTES = NOTES
     HELP_TOPIC = "13"
     SECTIONS = {"Identificación": H_UI, "Tubos": H_TUBES, "Pernos": H_BOLTS,
                 "Bridas": H_FLANGE, "Soldaduras": H_WELDS, "Placa de tope": H_BUTT,
-                "Placa pasante": H_THROUGH, "Diseño sísmico": H_SEISMIC}
+                "Placa pasante": H_THROUGH, "Atiezadores": H_STIFF,
+                "Diseño sísmico": H_SEISMIC}
 
     def _make(self, f: TBField) -> QWidget:
         if f.kind == "int":
@@ -276,6 +303,12 @@ def enabled(data: dict[str, Any]) -> dict[tuple[str, ...], bool]:
         GR + ("transition",): config == "groove",
         BU + ("depth",): config == "butt_plate" and not rnd,
     }
+    ribs = config in hp.STIFFENED and bool(data.get("stiffeners"))
+    between = bool(_get(data, ST + ("between",)))
+    rules = {("between",): flange, ("every",): flange and between,
+             ("walls",): flange and not rnd, ("count",): config == "butt_plate"}
+    for f in PAGES["Atiezadores"]:
+        out[f.path] = ribs and rules.get(f.path[1:], True)
     for page, on in (("Pernos", flange), ("Bridas", flange),
                      ("Placa de tope", config == "butt_plate"),
                      ("Placa pasante", config == "through_plate")):
@@ -293,6 +326,8 @@ def pages_used(data: dict[str, Any]) -> list[str]:
         out.append("Placa de tope")
     if config == "through_plate":
         out.append("Placa pasante")
+    if config in hp.STIFFENED:
+        out.append("Atiezadores")
     if data.get("member", "column") == "column":
         out.append("Diseño sísmico")
     return out

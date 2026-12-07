@@ -63,6 +63,7 @@ cargas son N (tracción positiva), V<sub>y</sub>, V<sub>z</sub>, la torsión T, 
 | Bridas | Línea de fluencia de la brida redonda; palanca y límite de α' en las rectangulares; longitud tributaria por perno |
 | Soldaduras | Filete del tubo a la placa (§J2.4), capacidad para desarrollar la pared, PJP (§J2.4), soldaduras de la placa pasante y metal base junto a ellas |
 | Placas | Placa de tope a flexión y corte; placa pasante en la separación (§H1, §J4) |
+| Atiezadores | Brida entre atiezadores con líneas de fluencia; espesor, esbeltez y largo del atiezador; cortante en la pared del tubo; soldaduras a la placa y al tubo; espacio para la llave (Guía de Diseño 39) |
 | Disposición | Separación mínima y máxima de los pernos (§J3.3, §J3.5), distancia al borde (Tabla J3.4), espacio para la llave junto a la soldadura, pernos dentro de las esquinas del tubo, tamaños mínimos de soldadura (Tablas J2.3 y J2.4), largo mínimo de los filetes, alineación de las paredes y transición de espesores, tamaño de las placas |
 
 La disposición va en un bloque propio que no depende de las cargas; un valor fuera de
@@ -110,6 +111,41 @@ Espesor y ancho de la placa (más ancha que el tubo, para soldar por fuera), anc
 segunda placa si va en cruz (vacío: una sola), filete y largo de cada una de las cuatro
 líneas de soldadura por placa y tubo, separación entre los extremos de los tubos y
 holgura de la ranura.
+
+### Atiezadores
+
+Cartelas opcionales (casilla *Lleva atiezadores*) en R-1, C-1, C-2 y P-1, soldadas al
+tubo y a la placa en el plano del eje del tubo. En las bridas van en los dos tubos:
+*entre pernos consecutivos* (uno cada n espacios) y, en C-1 y C-2, *en línea con las
+paredes* del tubo, en los extremos de cada cara con pernos. En la placa de tope van en
+el tubo menor, sobre el desfase de las paredes: el número por cara (en total si el tubo
+es redondo), repartidos por igual.
+
+![Atiezadores del empalme de HSS](img/es/hss_atiezadores.png)
+
+- **Espesor t<sub>s</sub> y acero** (vacío: el de las placas). La Guía de Diseño 39 pide
+  t<sub>s</sub> ≥ t F<sub>y</sub>/F<sub>ys</sub>, con t el espesor de diseño de la
+  pared del tubo (Ec. 3-36).
+- **Alto h<sub>st</sub>** desde la cara del tubo (vacío: hasta el borde de la placa) y
+  **largo L<sub>st</sub>** a lo largo del tubo (vacío: h<sub>st</sub>/tan 30°, Ec. 4-4,
+  con despuntes de 1 in en la esquina). La esbeltez h<sub>st</sub>/t<sub>s</sub> ≤
+  0.56 √(E/F<sub>ys</sub>) (Ec. 3-37) la guía la pide solo en diseño sísmico; el programa
+  la exige siempre en los empalmes.
+- **Filetes a la placa y al tubo** (a cada lado; vacío: CJP). El de la placa desarrolla
+  la fluencia en tracción del atiezador y el del tubo su fluencia en corte (§3.7.5).
+
+**Cómo calcula la brida con atiezadores.** Ni la Guía de Diseño 24 ni CIDECT tienen un
+método para bridas de tubos con atiezadores. El programa usa la palanca de la Parte 9 del
+Manual con el parámetro de líneas de fluencia Y del panel de cada perno (entre dos
+atiezadores, entre un atiezador y el borde, o sin atiezadores) en lugar de p/b':
+t<sub>c</sub> = √(4 T<sub>c</sub>/(φ F<sub>u</sub> Y)) y la tracción disponible es
+Q T<sub>c</sub> con Q = min(1, (t/t<sub>c</sub>)²). Se toma el menor Y entre la franja
+en T, el panel con apoyo en los dos atiezadores, con apoyo en uno y el abanico alrededor
+del perno. Es una interpretación del programa; reemplaza las verificaciones de la guía
+para la brida, y la tracción de los pernos del modelo CalculiX la confirma (gobierna la
+mayor de las dos). En la placa de tope, la franja entre atiezadores trabaja con apoyo en
+los dos y nunca resiste menos que el voladizo sin ellos. También se verifica el cortante
+que el atiezador transmite a la pared del tubo.
 
 ## Cargas y reporte
 
@@ -221,3 +257,8 @@ cuatro lados del ejemplo 7.4 (longitud tributaria, t<sub>c</sub>, α' y filete) 
 pasante del ejemplo 7.2 (fluencia y rotura del tubo con U, placa y soldaduras). Las
 pruebas están en OpenConex (`tests/splice/test_hss.py`). Las plantillas de las
 configuraciones R-1, C-2 y K-1 parten de esos ejemplos.
+
+Las reglas de los atiezadores reproducen el ejemplo 5.3-2 de la Guía de Diseño 39
+(espesor, esbeltez, largo y soldaduras, LRFD y ASD). La brida con atiezadores no tiene
+ejemplo publicado: se comprueba que nunca resiste menos que sin ellos y se compara con
+el modelo CalculiX.
