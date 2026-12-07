@@ -50,6 +50,12 @@ SHEAR_CONFIGURATIONS = {"shear_double_angle": "double_angle",
 """Types of the Agregar conexión dialog that are a configuration of the simple shear
 connection (``shear_tab``)."""
 
+SPLICE_KINDS = ("splice_beam", "splice_beam_cjp", "splice_beam_welded",
+                "splice_beam_end_plate", "splice_column",
+                "splice_column_groove", "splice_column_shop")
+"""Types of the Agregar conexión dialog that are a splice (``splice``): the member and
+the configuration are in ``splice_project.KINDS``."""
+
 class ProjectState(QObject):
     """Project data as an editable JSON tree, validated through OpenConex on every change."""
 
@@ -167,9 +173,45 @@ class ProjectState(QObject):
     def _new_connection(kind: str, existing: list[dict[str, Any]]) -> dict[str, Any]:
         from openfemconex import end_plate_project as ep_project
         from openfemconex import shear_tab_project as st_project
+        from openfemconex import splice_project as sp_project
 
         projects = {tb_project.TYPE: (tb_project, "PP"), ep_project.TYPE: (ep_project, "PE"),
                     st_project.TYPE: (st_project, "CS")}
+        from openfemconex import truss_project as tr_project
+
+        if kind in (*tr_project.KINDS, tr_project.TYPE):
+            names = {c.get("name") for c in existing}
+            n = sum(1 for c in existing if c.get("type") == tr_project.TYPE) + 1
+            while f"AA-{n}" in names:
+                n += 1
+            return tr_project.new_connection(f"AA-{n}", kind if kind in tr_project.KINDS
+                                             else tr_project.KIND)
+        from openfemconex import hss_splice_project as hs_project
+
+        if kind in (*hs_project.KINDS, hs_project.TYPE):
+            names = {c.get("name") for c in existing}
+            n = sum(1 for c in existing if c.get("type") == hs_project.TYPE) + 1
+            while f"ET-{n}" in names:
+                n += 1
+            return hs_project.new_connection(f"ET-{n}", kind)
+        from openfemconex import angle_splice_project as as_project
+
+        if kind in (*as_project.KINDS, as_project.TYPE):
+            names = {c.get("name") for c in existing}
+            n = sum(1 for c in existing if c.get("type") == as_project.TYPE) + 1
+            while f"EA-{n}" in names:
+                n += 1
+            return as_project.new_connection(f"EA-{n}", kind if kind in as_project.KINDS
+                                             else as_project.KIND_2L)
+        if kind in sp_project.KINDS:
+            member, configuration = sp_project.KINDS[kind]
+            prefix = "EV" if member == "beam" else "EC"
+            names = {c.get("name") for c in existing}
+            n = sum(1 for c in existing if c.get("type") == sp_project.TYPE
+                    and (c.get("member") or "beam") == member) + 1
+            while f"{prefix}-{n}" in names:
+                n += 1
+            return sp_project.new_connection(f"{prefix}-{n}", member, configuration)
         configuration = SHEAR_CONFIGURATIONS.get(kind, "")
         if configuration:
             kind = st_project.TYPE

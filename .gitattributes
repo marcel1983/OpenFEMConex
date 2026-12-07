@@ -1,0 +1,3 @@
+# shell scripts and patches keep LF, also in Windows checkouts (MSYS2 bash, git apply)
+*.sh text eol=lf
+*.patch -text

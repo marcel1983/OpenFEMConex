@@ -524,11 +524,13 @@ to it as the single plate, and the leg on the support as the end plate.
 
 The program checks the deformation of the most loaded web bolt and of the most
 loaded bolt to the support (Δ<sub>max</sub> = 0.34 in) and the plastic strain of the
-angles and of the beam. The **tension of the bolts to the support is informative**:
-with the snug-tight bolts as stiff springs the model gives the top bolt a local
-prying of the thin legs that hardly changes with the real support (see *Real support
-in the model*), and the Manual designs those bolts for shear only; so it does not end
-the moment-rotation curve either.
+angles and of the beam. The **tension of the bolts to the support** (tension and
+shear, J3.7, with the prying of the legs) **enters the verdict** like any other
+check: the Manual designs those bolts for shear only, but if the model gives a
+tension that fails, the connection fails (the larger of FEM and analytic
+governs). The prying of the top bolt is local to the thin legs and hardly drops
+with the real support (see *Real support in the model*). The tension rupture of the first bolt (T = F<sub>nt</sub>A<sub>b</sub>)
+also ends the moment-rotation curve.
 
 ### Real support in the model
 
@@ -573,7 +575,7 @@ LRFD combination):
 A thick flange behaves almost as a rigid support; a thin web cuts the moment and the
 total bolt tension a lot. The tension of the top bolt of the double angle hardly
 changes: it comes from the local prying of the thin angle legs, not from the
-support, so it stays informative. The program also checks the **plastic strain of the support** with the same Analysis
+support. The program also checks the **plastic strain of the support** with the same Analysis
 limit as the plate and the beam. The segment does not include the loads of the
 support itself (column axial load, girder bending) nor other connections at the same
 joint.

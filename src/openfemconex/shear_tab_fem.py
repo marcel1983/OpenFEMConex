@@ -53,6 +53,7 @@ from openfemconex.shear_support_fem import (
 )
 from openfemconex.shear_tab_project import ShearTab
 from openfemconex.st_scene import plate_width
+from openfemconex.verdict import unconverged
 
 __all__ = ["STRAIN_LIMIT", "FemModel", "FemResult", "FemSide", "bolt_curve", "build_model",
            "fem_checks", "solve_combination", "write_inp"]
@@ -924,10 +925,7 @@ def fem_checks(st: ShearTab, res: FemResult, m: FemModel, ed: Edition = CURRENT,
         out.append(_strain("shear_tab.fem_support_strain", res.support_peeq, strain_limit,
                            label))
     if not res.converged:
-        c = _calc(method, label)
-        c.step(r"\lambda", "fracción de la carga alcanzada", res.fraction)
-        out.append(c.result("shear_tab.fem_converged", "FEM", 1.0, res.fraction,
-                            Kind.DIMENSIONLESS))
+        out.append(unconverged("shear_tab.fem_converged", res.fraction, label, method))
     return out
 
 
@@ -1256,8 +1254,7 @@ def moment_rotation(st: ShearTab, combos, workdir: str | Path, *, required: floa
                          st.span if st.span > 0 else 24 * st.beam.d, EI, required,
                          run.converged, vtu,
                          tensions if face is not None else None,
-                         face.tension_rupture(m) if face is not None and not m.bolt_xz
-                         else 0.0)
+                         face.tension_rupture(m) if face is not None else 0.0)
 
 
 def curve_figure(curve: ShearTabCurve, path: str | Path, units=None,

@@ -19,7 +19,7 @@ El ribbon tiene una pestaña por etapa, en el orden de trabajo.
 | Proyecto | Nuevo, abrir y guardar (`.ocnx`, el mismo formato de OpenConex); unidades de presentación; normas (vigentes o las de la DG1 2.ª ed.) |
 | Geometría | Columna (catálogo AISC con búsqueda, inclinación en x-z e y-z hasta 30°), placa, anclajes, concreto y soldadura. El modelo 3D se actualiza al confirmar cada dato. Vista de modelo o de malla |
 | Cargas | Tabla de casos (P, V, M en los dos ejes) y combinaciones ASCE 7 generadas, LRFD y ASD. Se marcan las que se van a resolver |
-| Análisis | Ajustes de malla e hilos, botón verde **Resolver** (analítico + FEM, también en el panel de ajustes), resolver con CalculiX en segundo plano (con avance y botón de detener) y resultados en 3D: von Mises, deformación plástica, presión de contacto y desplazamiento, con la deformada amplificada y la tracción de cada anclaje |
+| Análisis | Ajustes de malla, hilos, análisis simultáneos (varias combinaciones con CalculiX a la vez, al menos 2 hilos cada una) y solver de ecuaciones (SPOOLES o PaStiX multihilo, si el instalador lo trae), botón verde **Resolver** (analítico + FEM, también en el panel de ajustes), resolver con CalculiX en segundo plano (con avance y botón de detener) y resultados en 3D: von Mises, deformación plástica, presión de contacto y desplazamiento, con la deformada amplificada y la tracción de cada anclaje |
 | Verificación | Tabla de verificaciones con demanda, capacidad, ratio y referencia; al seleccionar una fila se ve su traza de cálculo |
 | Reporte | Genera el reporte HTML con gráficos de geometría, malla, esfuerzos, deformación plástica, desplazamiento y presión de contacto; lo abre en el navegador o lo exporta a PDF o Word. Orden: datos, por combinación FEM y luego analítico, y al final resumen, recomendaciones, requisitos de instalación y alcance |
 | Ayuda | Manual en el idioma de la interfaz y datos del programa |
@@ -71,9 +71,11 @@ levantamiento de cada uno.
 ## Varias conexiones en un proyecto
 
 Un proyecto puede tener varias conexiones. **Proyecto › Agregar conexión** (y
-**Proyecto › Nuevo**) abre un selector con la vista isométrica de cada tipo:
-placa base, pernos pasantes en concreto, momento con placa de extremo y, por
-ahora deshabilitados, corte simple y empalme. El árbol del proyecto lista
+**Proyecto › Nuevo**) abre un selector con los tipos agrupados por familia: una
+lista de familias a la izquierda y, a la derecha, la vista isométrica de cada tipo
+de la familia elegida, en un área con barra de desplazamiento; el diálogo se ajusta
+al tamaño de la pantalla. Las familias son placa base, pernos pasantes en concreto, corte simple (siete tipos), momento con
+placa de extremo y empalmes de viga y de columna (pernados, soldados y de viga con placas de extremo). El árbol del proyecto lista
 las conexiones con su icono; al seleccionar una, el ribbon, las propiedades,
 la vista 3D y la tabla de verificaciones pasan a ese tipo, con las mismas
 etapas (Geometría, Cargas, Análisis, Verificación, Reporte). **Quitar
@@ -101,6 +103,18 @@ conexión la mide sin la zona de panel. El ejemplo `examples/placa_extremo.ocnx`
 4ES sísmica.
 
 ![Conexión de momento con placa de extremo](img/placa_extremo_interfaz.png)
+
+Los empalmes de viga y de columna tienen en Geometría las páginas Miembros,
+Cubreplacas de ala, Pernos de ala, Cubreplacas de alma, Pernos de alma y Soldaduras.
+Sus cargas son V, M y P en la sección del empalme y, en columnas, Vw y Mw del eje
+débil. Resolver corre el cálculo analítico y la disposición de pernos y CalculiX en
+las combinaciones marcadas en Cargas (todas las configuraciones) y la curva
+momento-giro (siempre en vigas; en columnas con la casilla de Miembros); en Análisis ›
+Resultados se elige la combinación y el resultado (von Mises, deformación plástica,
+desplazamiento o la malla) y Curva M-θ muestra la curva. La página Diseño sísmico
+activa AISC 341-22: sus combinaciones de capacidad se suman a las del proyecto en la
+tabla y en el árbol, con el bloque AISC 341-22 de requisitos. Las columnas se ven
+verticales.
 
 La placa base sigue en el bloque `base_plate` de OpenConex (una por proyecto
 en esta versión); las demás conexiones van en `"openfemconex": {"connections":

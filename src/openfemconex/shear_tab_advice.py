@@ -362,10 +362,12 @@ def _double_angle_limitations(st) -> list[str]:
            "trabajan a corte doble con la ley carga-deformación del Manual Parte 7 y la "
            "holgura horizontal de los agujeros; los pernos al apoyo, a corte simple con la "
            "misma ley y a tracción con su rigidez axial.",
-           "La tracción de los pernos al apoyo es informativa: con los pernos ajustados "
-           "como resortes rígidos el modelo da en el perno superior una palanca local de "
-           "las alas delgadas, y el Manual diseña esos pernos solo a corte. No corta la "
-           "curva momento-giro.",
+           "La tracción de los pernos al apoyo (con el efecto palanca de las alas) entra al "
+           "veredicto como cualquier verificación: el Manual diseña esos pernos solo a "
+           "corte, pero si el modelo da una tracción que no cumple, la conexión no cumple. "
+           "La palanca del perno superior es local a las alas delgadas de los ángulos y casi "
+           "no baja con el apoyo real. La rotura del primer perno por tracción también corta "
+           "la curva momento-giro.",
            support_note(st),
            "Pernos ajustados sin pretensión: el modelo no incluye pretensión."]
     if st.drift is not None:

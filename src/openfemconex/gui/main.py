@@ -48,15 +48,22 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from openfemconex import __version__
+from openfemconex import __version__, verdict
+from openfemconex.angle_splice_project import KINDS as ANG_KINDS
 from openfemconex.checks import EDITIONS
 from openfemconex.detailing import DETAIL_COMBO
+from openfemconex.gui.angle_splice_panel import AngleSpliceEditor
+from openfemconex.gui.angle_splice_window import MODE as ANG_MODE
+from openfemconex.gui.angle_splice_window import AngleSpliceWindow
 from openfemconex.gui.brace_panel import BraceEditor
 from openfemconex.gui.connection_picker import ConnectionPicker, type_icon, type_title
 from openfemconex.gui.end_plate_panel import EndPlateEditor
 from openfemconex.gui.end_plate_window import MODE as EP_MODE
 from openfemconex.gui.end_plate_window import EndPlateWindow
 from openfemconex.gui.help import HelpDialog, about, topics
+from openfemconex.gui.hss_splice_panel import HSSSpliceEditor
+from openfemconex.gui.hss_splice_window import MODE as HSS_MODE
+from openfemconex.gui.hss_splice_window import HSSSpliceWindow
 from openfemconex.gui.icons import app_icon, icon
 from openfemconex.gui.library import ColumnPanel, MaterialsDialog, SectionsDialog
 from openfemconex.gui.panels import (
@@ -79,22 +86,30 @@ from openfemconex.gui.ribbon import Ribbon
 from openfemconex.gui.shear_tab_panel import ShearTabEditor
 from openfemconex.gui.shear_tab_window import MODE as ST_MODE
 from openfemconex.gui.shear_tab_window import ShearTabWindow
+from openfemconex.gui.splice_panel import SpliceEditor
+from openfemconex.gui.splice_window import MODE as SP_MODE
+from openfemconex.gui.splice_window import SpliceWindow
 from openfemconex.gui.stages import (
     StageActions,
     add_analysis_tab,
     add_loads_tab,
     add_report_tab,
 )
-from openfemconex.gui.state import SHEAR_CONFIGURATIONS, ProjectState
+from openfemconex.gui.state import SHEAR_CONFIGURATIONS, SPLICE_KINDS, ProjectState
 from openfemconex.gui.theme import apply_theme, settings
 from openfemconex.gui.through_bolt_panel import ThroughBoltEditor
+from openfemconex.gui.truss_panel import TrussEditor
+from openfemconex.gui.truss_window import MODE as TR_MODE
+from openfemconex.gui.truss_window import TrussWindow
 from openfemconex.gui.viewer import FIELDS, Viewer
 from openfemconex.gui.worker import SolveWorker
+from openfemconex.hss_splice_project import KINDS as HSS_KINDS
 from openfemconex.i18n import LANGUAGES, language, set_language, tr
 from openfemconex.report import check_title
 from openfemconex.runner import CcxError, find_ccx
 from openfemconex.through_bolt_project import combinations as tb_combinations
 from openfemconex.through_bolt_project import summary as tb_summary
+from openfemconex.truss_project import KINDS as TR_KINDS
 from openfemconex.units import display_units
 
 EDITION_LABELS = {"current": "AISC 360-22 / ACI 318-19", "dg1-2ed": "DG1 2nd ed. (360-05 / 318-08)"}
@@ -120,7 +135,8 @@ BASE_PLATE_HELP = {k: v for k, v in FIELD_HELP.items() if "/" not in k}
 """Help topic (file prefix) and section of each page of the base plate (F1)."""
 
 
-class MainWindow(EndPlateWindow, ShearTabWindow, QMainWindow):
+class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
+                 AngleSpliceWindow, HSSSpliceWindow, QMainWindow):
     def __init__(self) -> None:
         super().__init__()
         self.dark = settings().value("dark", False, type=bool)
@@ -128,9 +144,14 @@ class MainWindow(EndPlateWindow, ShearTabWindow, QMainWindow):
         self.tb = ThroughBoltEditor(self.state)
         self.ep = EndPlateEditor(self.state)
         self.st = ShearTabEditor(self.state)
+        self.sp = SpliceEditor(self.state)
+        self.tr = TrussEditor(self.state)
+        self.ang = AngleSpliceEditor(self.state)
+        self.hss = HSSSpliceEditor(self.state)
         self.mode = "base_plate"
         """Type of the connection being edited: ``base_plate``, ``through_bolt``,
-        ``moment_end_plate`` or ``shear_tab``."""
+        ``moment_end_plate``, ``shear_tab``, ``splice``, ``truss_support``,
+        ``angle_splice`` or ``hss_splice``."""
         self.worker: SolveWorker | None = None
         self._view = "model"
         self._edges = False
@@ -147,6 +168,10 @@ class MainWindow(EndPlateWindow, ShearTabWindow, QMainWindow):
         self.central.addWidget(self.tb.combinations)
         self.central.addWidget(self.ep.combinations)
         self.central.addWidget(self.st.combinations)
+        self.central.addWidget(self.sp.combinations)
+        self.central.addWidget(self.tr.combinations)
+        self.central.addWidget(self.ang.combinations)
+        self.central.addWidget(self.hss.combinations)
         self.setCentralWidget(self.central)
 
         self._build_status()  # first: the other parts may report through it
@@ -155,6 +180,10 @@ class MainWindow(EndPlateWindow, ShearTabWindow, QMainWindow):
         self._build_tb_ribbon()
         self._build_ep_ribbon()
         self._build_st_ribbon()
+        self._build_sp_ribbon()
+        self._build_tr_ribbon()
+        self._build_ang_ribbon()
+        self._build_hss_ribbon()
 
         self._refresh_timer = QTimer(self)
         self._refresh_timer.setSingleShot(True)
@@ -176,6 +205,14 @@ class MainWindow(EndPlateWindow, ShearTabWindow, QMainWindow):
         self.ep.results_changed.connect(self._on_ep_results)
         self.st.changed.connect(self._show_st_view)
         self.st.results_changed.connect(self._on_st_results)
+        self.sp.changed.connect(self._show_sp_view)
+        self.sp.results_changed.connect(self._on_sp_results)
+        self.tr.changed.connect(self._show_tr_view)
+        self.tr.results_changed.connect(self._on_tr_results)
+        self.ang.changed.connect(self._show_ang_view)
+        self.ang.results_changed.connect(self._on_ang_results)
+        self.hss.changed.connect(self._show_hss_view)
+        self.hss.results_changed.connect(self._on_hss_results)
         self._on_loaded()
         self._on_changed()
         self._on_results()
@@ -185,6 +222,10 @@ class MainWindow(EndPlateWindow, ShearTabWindow, QMainWindow):
         self.tb_ribbon.setStyleSheet(RIBBON_STYLE)
         self.ep_ribbon.setStyleSheet(RIBBON_STYLE)
         self.st_ribbon.setStyleSheet(RIBBON_STYLE)
+        self.sp_ribbon.setStyleSheet(RIBBON_STYLE)
+        self.tr_ribbon.setStyleSheet(RIBBON_STYLE)
+        self.ang_ribbon.setStyleSheet(RIBBON_STYLE)
+        self.hss_ribbon.setStyleSheet(RIBBON_STYLE)
         f1 = QShortcut(QKeySequence(Qt.Key.Key_F1), self)
         f1.setContext(Qt.ShortcutContext.ApplicationShortcut)
         f1.activated.connect(self.context_help)
@@ -290,11 +331,15 @@ class MainWindow(EndPlateWindow, ShearTabWindow, QMainWindow):
         self.analysis_panel = AnalysisPanel(self.state)
         self.analysis_panel.solve_requested.connect(
             lambda: {"through_bolt": self.solve_tb, EP_MODE: self.solve_ep,
-                     ST_MODE: self.solve_st}.get(
+                     ST_MODE: self.solve_st, SP_MODE: self.solve_sp,
+                     TR_MODE: self.solve_tr, ANG_MODE: self.solve_ang,
+                     HSS_MODE: self.solve_hss}.get(
                 self.mode, self.solve)())
         self.analysis_panel.stop_requested.connect(
             lambda: {"through_bolt": self.stop_tb, EP_MODE: lambda: None,
-                     ST_MODE: lambda: None}.get(
+                     ST_MODE: lambda: None, SP_MODE: lambda: None,
+                     TR_MODE: lambda: None, ANG_MODE: self.stop_ang,
+                     HSS_MODE: self.stop_hss}.get(
                 self.mode, self.stop)())
         self.analysis_panel.progress_requested.connect(lambda: self.show_progress())
         self.properties.addWidget(self.analysis_panel)
@@ -342,6 +387,10 @@ class MainWindow(EndPlateWindow, ShearTabWindow, QMainWindow):
         self.bottom.addTab(self.tb.checks, tr("Verificaciones"))
         self._add_ep_widgets()
         self._add_st_widgets()
+        self._add_sp_widgets()
+        self._add_tr_widgets()
+        self._add_ang_widgets()
+        self._add_hss_widgets()
         bottom = QDockWidget(tr("Resultados"), self)
         bottom.setObjectName("dockBottom")
         bottom.setWidget(self.bottom)
@@ -541,7 +590,8 @@ class MainWindow(EndPlateWindow, ShearTabWindow, QMainWindow):
 
     def _sync_panel(self) -> None:
         """The green button of the Análisis panel follows the ribbon of the current type."""
-        prefix = {"through_bolt": "tb_", EP_MODE: "ep_", ST_MODE: "st_"}.get(
+        prefix = {"through_bolt": "tb_", EP_MODE: "ep_", ST_MODE: "st_", SP_MODE: "sp_",
+                  TR_MODE: "tr_", ANG_MODE: "ang_", HSS_MODE: "hss_"}.get(
             getattr(self, "mode", ""), "")
         solve = getattr(self, f"{prefix}solve_button", None)
         stop = getattr(self, f"{prefix}stop_button", None)
@@ -555,18 +605,52 @@ class MainWindow(EndPlateWindow, ShearTabWindow, QMainWindow):
         through = mode == "through_bolt"
         end_plate = mode == EP_MODE
         shear = mode == ST_MODE
-        base = not (through or end_plate or shear)
+        splice = mode == SP_MODE
+        truss = mode == TR_MODE
+        angle = mode == ANG_MODE
+        tube = mode == HSS_MODE
+        base = not (through or end_plate or shear or splice or truss or angle or tube)
         self.ribbons.setCurrentWidget(self.tb_ribbon if through else
                                       self.ep_ribbon if end_plate else
-                                      self.st_ribbon if shear else self.ribbon)
+                                      self.st_ribbon if shear else
+                                      self.sp_ribbon if splice else
+                                      self.tr_ribbon if truss else
+                                      self.ang_ribbon if angle else
+                                      self.hss_ribbon if tube else self.ribbon)
         self.viewer.dims.setVisible(base)
         self.viewer.numbers.setVisible(base)
         self.analysis_panel.set_base_plate(base)
         for w, on in ((self.log, True), (self.checks, base),
                       (self.anchor_forces, base), (self.tb.checks, through),
-                      (self.ep.checks, end_plate), (self.st.checks, shear)):
+                      (self.ep.checks, end_plate), (self.st.checks, shear),
+                      (self.sp.checks, splice), (self.tr.checks, truss),
+                      (self.ang.checks, angle), (self.hss.checks, tube)):
             self.bottom.setTabVisible(self.bottom.indexOf(w), on)
-        if shear:
+        if tube:
+            self.hss.set_index(index)
+            self._view = "hss"
+            self.central.setCurrentWidget(self.viewer)
+            self._hss_ribbon_tab(self.hss_ribbon.current())
+            self._show_hss_view(reset=True)
+        elif angle:
+            self.ang.set_index(index)
+            self._view = "ang"
+            self.central.setCurrentWidget(self.viewer)
+            self._ang_ribbon_tab(self.ang_ribbon.current())
+            self._show_ang_view(reset=True)
+        elif truss:
+            self.tr.set_index(index)
+            self._view = "tr"
+            self.central.setCurrentWidget(self.viewer)
+            self._tr_ribbon_tab(self.tr_ribbon.current())
+            self._show_tr_view(reset=True)
+        elif splice:
+            self.sp.set_index(index)
+            self._view = "sp"
+            self.central.setCurrentWidget(self.viewer)
+            self._sp_ribbon_tab(self.sp_ribbon.current())
+            self._show_sp_view(reset=True)
+        elif shear:
             self.st.set_index(index)
             self._view = "st"
             self.central.setCurrentWidget(self.viewer)
@@ -607,12 +691,26 @@ class MainWindow(EndPlateWindow, ShearTabWindow, QMainWindow):
         elif picker.selected == ST_MODE or picker.selected in SHEAR_CONFIGURATIONS:
             self.set_mode(ST_MODE, index)
             self.st_ribbon.select("Geometría")
+        elif picker.selected in (*HSS_KINDS, HSS_MODE):
+            self.set_mode(HSS_MODE, index)
+            self.hss_ribbon.select("Geometría")
+        elif picker.selected in (*ANG_KINDS, ANG_MODE):
+            self.set_mode(ANG_MODE, index)
+            self.ang_ribbon.select("Geometría")
+        elif picker.selected in (*TR_KINDS, TR_MODE):
+            self.set_mode(TR_MODE, index)
+            self.tr_ribbon.select("Geometría")
+        elif picker.selected in SPLICE_KINDS:
+            self.set_mode(SP_MODE, index)
+            self.sp_ribbon.select("Geometría")
         else:
             self.set_mode("through_bolt", index)
             self.tb_ribbon.select("Geometría")
 
     def remove_connection(self) -> None:
-        editor = {"through_bolt": self.tb, EP_MODE: self.ep, ST_MODE: self.st}.get(self.mode)
+        editor = {"through_bolt": self.tb, EP_MODE: self.ep, ST_MODE: self.st,
+                  SP_MODE: self.sp, TR_MODE: self.tr,
+                  ANG_MODE: self.ang, HSS_MODE: self.hss}.get(self.mode)
         index = editor.index if editor is not None else -1
         name = (editor.data.get("name", "") if index >= 0 else tr("Placa base"))
         answer = QMessageBox.question(self, tr("Quitar conexión"),
@@ -636,7 +734,9 @@ class MainWindow(EndPlateWindow, ShearTabWindow, QMainWindow):
         """Editing mode of connection ``index`` of the list."""
         conns = self.state.connections()
         kind = conns[index].get("type") if 0 <= index < len(conns) else ""
-        return kind if kind in (EP_MODE, ST_MODE) else "through_bolt"
+        return kind if kind in (EP_MODE, ST_MODE, SP_MODE, TR_MODE, ANG_MODE,
+                                    HSS_MODE) \
+            else "through_bolt"
 
     def show_tb_page(self, name: str) -> None:
         self.properties.setCurrentWidget(self.tb.pages[name])
@@ -726,7 +826,7 @@ class MainWindow(EndPlateWindow, ShearTabWindow, QMainWindow):
         mesh = MeshSettings(size_fine=st.size, plate_layers=st.layers, fast=st.fast)
         worker = FemWorker(self.tb.connection(), combos, self.tb.fem_dir(),
                            EDS.get(st.edition, EDS["current"]), st.ccx, st.fast, st.threads,
-                           settings=mesh, strain_limit=st.strain_limit)
+                           settings=mesh, strain_limit=st.strain_limit, parallel=st.parallel)
         worker.stage.connect(self._tb_stage)
         worker.started_combo.connect(self._tb_combo_started)
         worker.combo_done.connect(self._tb_combo_done)
@@ -740,11 +840,12 @@ class MainWindow(EndPlateWindow, ShearTabWindow, QMainWindow):
         self._sync_panel()
         self.bottom.setCurrentWidget(self.log)
         self.log.appendPlainText(tr("{n} combinaciones con CalculiX ({mesh}, {t} hilos). "
-                                    "Salida: {out}", n=len(combos), t=st.threads,
+                                    "Salida: {out}", n=len(combos), t=worker.plan.threads,
                                     out=self.tb.fem_dir(),
                                     mesh=tr("malla rápida") if st.fast else tr("malla normal")))
         axial = any(c.P > 0 or c.P2 > 0 for c in combos)  # then two load steps
-        self.solve_progress.start(len(combos), 0, 0, st.threads, steps=2 if axial else 1)
+        self.solve_progress.start(len(combos), 0, 0, worker.plan.threads,
+                                  steps=2 if axial else 1, runs=worker.plan.runs)
         self.progress.setValue(0)
         self.progress.show()
         self._progress_timer.start()
@@ -779,12 +880,12 @@ class MainWindow(EndPlateWindow, ShearTabWindow, QMainWindow):
                 + (tr(" Gobierna {check}: {ratio}.", check=check_title(worst),
                       ratio=f"{worst.ratio:.2f}") if worst else ""))
         self.log.appendPlainText(summary)
-        self.solve_progress.combo_finished(summary)
+        self.solve_progress.combo_finished(summary, name)
 
     def _tb_combo_failed(self, name: str, msg: str) -> None:
         text = tr("{name}: no se pudo resolver: {error}", name=name, error=msg)
         self.log.appendPlainText(text)
-        self.solve_progress.combo_finished(text)
+        self.solve_progress.combo_finished(text, name)
 
     def stop_tb(self) -> None:
         if getattr(self, "tb_worker", None) is not None:
@@ -970,6 +1071,14 @@ class MainWindow(EndPlateWindow, ShearTabWindow, QMainWindow):
             self._show_ep_view()
         elif self.mode == ST_MODE:
             self._show_st_view()
+        elif self.mode == SP_MODE:
+            self._show_sp_view()
+        elif self.mode == TR_MODE:
+            self._show_tr_view()
+        elif self.mode == ANG_MODE:
+            self._show_ang_view()
+        elif self.mode == HSS_MODE:
+            self._show_hss_view()
         elif self._view == "results":
             self.show_results()
         else:
@@ -995,7 +1104,9 @@ class MainWindow(EndPlateWindow, ShearTabWindow, QMainWindow):
     def show_help(self, topic: int = 0, section: str = "") -> None:
         HelpDialog(self, topic, section).exec()
 
-    HELP_TOPICS = {"base_plate": "02", "through_bolt": "06", EP_MODE: "07", ST_MODE: "08"}
+    HELP_TOPICS = {"base_plate": "02", "through_bolt": "06", EP_MODE: "07", ST_MODE: "08",
+                   SP_MODE: "10", TR_MODE: "11", ANG_MODE: "12",
+                   HSS_MODE: "13"}
     """Help topic (file prefix) of each connection type, for F1 outside a field."""
 
     def context_help(self) -> None:
@@ -1036,10 +1147,16 @@ class MainWindow(EndPlateWindow, ShearTabWindow, QMainWindow):
             edition_box.setCurrentIndex(max(0, edition_box.findData(edition)))
         self.ep_units_box.setCurrentText(units)
         self.st_units_box.setCurrentText(units)
+        self.sp_units_box.setCurrentText(units)
+        self.tr_units_box.setCurrentText(units)
+        self.ang_units_box.setCurrentText(units)
+        self.hss_units_box.setCurrentText(units)
         self.log.clear()
         self._current_combo = None
         self._view = "model"
-        editor = {"through_bolt": self.tb, EP_MODE: self.ep, ST_MODE: self.st}.get(self.mode)
+        editor = {"through_bolt": self.tb, EP_MODE: self.ep, ST_MODE: self.st,
+                  SP_MODE: self.sp, TR_MODE: self.tr,
+                  ANG_MODE: self.ang, HSS_MODE: self.hss}.get(self.mode)
         conns = self.state.connections()
         if editor is not None and 0 <= editor.index < len(conns) \
                 and self._mode_of(editor.index) == self.mode:
@@ -1068,9 +1185,12 @@ class MainWindow(EndPlateWindow, ShearTabWindow, QMainWindow):
 
     def _update_status(self) -> None:
         st = self.state
-        if self.mode in ("through_bolt", EP_MODE, ST_MODE):
+        if self.mode in ("through_bolt", EP_MODE, ST_MODE, SP_MODE, TR_MODE, ANG_MODE,
+                         HSS_MODE):
             text, color = {"through_bolt": self.tb, EP_MODE: self.ep,
-                           ST_MODE: self.st}[self.mode].status()
+                           ST_MODE: self.st, SP_MODE: self.sp,
+                           TR_MODE: self.tr, ANG_MODE: self.ang,
+                           HSS_MODE: self.hss}[self.mode].status()
             self.status_label.setText(text)
             self.status_label.setStyleSheet(f"color: {color};" if color else "")
             self.solve_button.setEnabled(False)
@@ -1082,13 +1202,15 @@ class MainWindow(EndPlateWindow, ShearTabWindow, QMainWindow):
             text, color = tr("Los resultados están desactualizados: cambió la geometría, las "
                              "cargas o los ajustes. Vuelva a resolver."), "#d08020"
         elif st.reports:
-            worst = max((r for rep in st.reports.values() for r in rep.decisive),
-                        key=lambda r: r.ratio / r.ratio_limit, default=None)
-            ok = all(r.status.value != "ng" for rep in st.reports.values()
-                     for r in rep.decisive)
+            reps = list(st.reports.values())
+            every = [r for rep in reps for r in rep.decisive]
+            worst = verdict.worst(every)
+            ok = verdict.passes(every)
+            method = verdict.source(worst, [r for rep in reps for r in rep.fem_checks])
             text = tr("Cumple" if ok else "No cumple") + (
                 ". " + tr("Gobierna: {check}, ratio {ratio} ({combo})", check=check_title(worst),
-                          ratio=f"{worst.ratio:.2f}", combo=worst.combo) if worst else "")
+                          ratio=f"{worst.ratio:.2f}", combo=f"{worst.combo} · {tr(method)}")
+                if worst else "")
             color = "#2e9e4f" if ok else "#d03040"
         else:
             text, color = tr("Listo. Sin resultados: use Análisis › Resolver."), ""
@@ -1116,6 +1238,14 @@ class MainWindow(EndPlateWindow, ShearTabWindow, QMainWindow):
                 self._fill_ep(top, i, conn)
             elif conn.get("type") == ST_MODE:
                 self._fill_st(top, i, conn)
+            elif conn.get("type") == SP_MODE:
+                self._fill_sp(top, i, conn)
+            elif conn.get("type") == TR_MODE:
+                self._fill_tr(top, i, conn)
+            elif conn.get("type") == ANG_MODE:
+                self._fill_ang(top, i, conn)
+            elif conn.get("type") == HSS_MODE:
+                self._fill_hss(top, i, conn)
             else:
                 self._fill_tb(top, i, conn)
         top.setExpanded(True)
@@ -1155,6 +1285,7 @@ class MainWindow(EndPlateWindow, ShearTabWindow, QMainWindow):
                 text, color = tr("sin calcular"), "#888888"
             else:
                 text = tr("ratio máx. {ratio}", ratio=f"{res.worst.ratio:.2f}") + (
+                    f" · {tr(res.governs)}") + (
                     tr(" (desactualizado)") if self.tb.stale else "")
                 color = "#2e9e4f" if res.ok else "#d03040"
             child = QTreeWidgetItem(loads, [f"{name}: {text}"])
@@ -1209,11 +1340,12 @@ class MainWindow(EndPlateWindow, ShearTabWindow, QMainWindow):
                 elif not rep.results.converged:
                     text, color = tr("no convergió"), "#d03040"
                 else:
-                    worst = max((r.ratio / r.ratio_limit for r in rep.decisive), default=0.0)
-                    ok = all(r.status.value != "ng" for r in rep.decisive)
-                    text = (tr("ratio máx. {ratio}", ratio=f"{worst:.2f}")
+                    worst = rep.worst
+                    text = (tr("ratio máx. {ratio}", ratio=f"{worst.ratio:.2f}" if worst
+                               else "0.00")
+                            + (f" · {tr(rep.governs)}" if worst else "")
                             + (tr(" (desactualizado)") if st.stale else ""))
-                    color = "#2e9e4f" if ok else "#d03040"
+                    color = "#2e9e4f" if rep.ok else "#d03040"
                 item = QTreeWidgetItem(analysis, [f"{combo.name}: {text}"])
                 item.setForeground(0, QColor(color))
                 item.setData(0, Qt.ItemDataRole.UserRole, ("combo", combo.name))
@@ -1232,8 +1364,9 @@ class MainWindow(EndPlateWindow, ShearTabWindow, QMainWindow):
                 self.checks.insertRow(row)
                 ok = r.status.value != "ng"
                 state = tr({"ok": "Cumple", "ng": "No cumple"}.get(r.status.value, "No rige"))
-                cells = [name, check_title(r), fmt(r.demand, r.kind, units),
-                         fmt(r.capacity, r.kind, units),
+                # the method in the first column: FEM and analytic decide together
+                cells = [f"{name} · {tr(verdict.source(r, rep.fem_checks))}", check_title(r),
+                         fmt(r.demand, r.kind, units), fmt(r.capacity, r.kind, units),
                          f"{r.ratio:.2f}" if r.applicable else "—", state, r.clause]
                 for c, text in enumerate(cells):
                     item = QTableWidgetItem(text)
@@ -1293,7 +1426,9 @@ class MainWindow(EndPlateWindow, ShearTabWindow, QMainWindow):
                     self.set_mode("base_plate")
             else:
                 mode = self._mode_of(name)
-                editor = {EP_MODE: self.ep, ST_MODE: self.st}.get(mode, self.tb)
+                editor = {EP_MODE: self.ep, ST_MODE: self.st,
+                          SP_MODE: self.sp, TR_MODE: self.tr,
+                          ANG_MODE: self.ang, HSS_MODE: self.hss}.get(mode, self.tb)
                 if self.mode != mode or editor.index != name:
                     self.set_mode(mode, name)
             return
@@ -1302,6 +1437,18 @@ class MainWindow(EndPlateWindow, ShearTabWindow, QMainWindow):
             return
         if kind.startswith("st_"):
             self._st_tree_clicked(kind, name)
+            return
+        if kind.startswith("sp_"):
+            self._sp_tree_clicked(kind, name)
+            return
+        if kind.startswith("tr_"):
+            self._tr_tree_clicked(kind, name)
+            return
+        if kind.startswith("ang_"):
+            self._ang_tree_clicked(kind, name)
+            return
+        if kind.startswith("hss_"):
+            self._hss_tree_clicked(kind, name)
             return
         if kind.startswith("tb_"):
             index = name[0] if kind == "tb_page" else name
@@ -1320,6 +1467,14 @@ class MainWindow(EndPlateWindow, ShearTabWindow, QMainWindow):
                 self.show_ep_page("Identificación")
             elif self.mode == ST_MODE:
                 self.show_st_page("Identificación")
+            elif self.mode == SP_MODE:
+                self.show_sp_page("Identificación")
+            elif self.mode == TR_MODE:
+                self.show_tr_page("Identificación")
+            elif self.mode == ANG_MODE:
+                self.show_ang_page("Identificación")
+            elif self.mode == HSS_MODE:
+                self.show_hss_page("Identificación")
             elif self.mode == "through_bolt":
                 self.show_tb_page("Identificación")
             else:
@@ -1446,15 +1601,15 @@ class MainWindow(EndPlateWindow, ShearTabWindow, QMainWindow):
         self.worker.combo_warning.connect(
             lambda n, msg: self.log.appendPlainText(tr("Aviso: {msg}", msg=msg)))
         self.worker.cancelled.connect(self._cancelled)
-        self.worker.stage.connect(lambda _n, text: self.solve_progress.stage(text))
+        self.worker.stage.connect(lambda n, text: self.solve_progress.stage(f"{n}: {text}"))
         self.worker.combo_failed.connect(
             lambda n, msg: self.solve_progress.combo_finished(
-                tr("{name}: falló. {msg}", name=n, msg=msg)))
+                tr("{name}: falló. {msg}", name=n, msg=msg), n))
         self.worker.finished.connect(self._solve_finished)
         self._cancelled_run = False
         self._done, self._total = 0, len(combos)
         self.solve_progress.start(len(combos), st.mesh.element_count, len(st.mesh.nodes),
-                                  st.settings.threads)
+                                  self.worker.plan.threads, runs=self.worker.plan.runs)
         self.progress.setValue(0)
         self.progress.show()
         self.stop_button.setEnabled(True)
@@ -1487,8 +1642,9 @@ class MainWindow(EndPlateWindow, ShearTabWindow, QMainWindow):
         self.solve_progress.combo_started(name, sta)
 
     def _poll_progress(self) -> None:
-        if self.worker is None and getattr(self, "tb_worker", None) is None \
-                and getattr(self, "ep_worker", None) is None:
+        if self.worker is None and all(getattr(self, name, None) is None for name in
+                                       ("tb_worker", "ep_worker", "st_worker", "sp_worker",
+                                        "tr_worker", "ang_worker", "hss_worker")):
             return
         if not self.solve_progress.isVisible():
             self.solve_progress.poll()
@@ -1498,7 +1654,7 @@ class MainWindow(EndPlateWindow, ShearTabWindow, QMainWindow):
         self._done += 1
         res = report.results
         units = display_units(self.state.project.info)
-        worst = max(report.decisive, key=lambda r: r.ratio / r.ratio_limit, default=None)
+        worst = report.worst
         summary = (
             f"{name}: " + (tr("convergió") if res.converged else
                            tr("NO convergió ({pct} % de la carga)",
@@ -1509,11 +1665,11 @@ class MainWindow(EndPlateWindow, ShearTabWindow, QMainWindow):
                  c=fmt(res.bearing_force, Kind.FORCE, units),
                  e=f"{100 * res.equilibrium_error:.2f}")
             + (tr(" Gobierna {check}: {ratio}.", check=check_title(worst),
-                  ratio=f"{worst.ratio:.2f}") if worst else ""))
+                  ratio=f"{worst.ratio:.2f} ({tr(report.governs)})") if worst else ""))
         if self.state.mesh is not None and self.state.mesh.settings.fast:
             summary += " " + tr("(malla rápida)")
         self.log.appendPlainText(summary)
-        self.solve_progress.combo_finished(summary)
+        self.solve_progress.combo_finished(summary, name)
         self.state.set_report(name, report)
         self.show_results(name)
 
@@ -1539,7 +1695,7 @@ class MainWindow(EndPlateWindow, ShearTabWindow, QMainWindow):
             f"<td>{escape(plain_math(s.expression))}</td>"
             f"<td align='right'>{escape(fmt(s.value, s.kind, units))}</td></tr>" for s in r.steps)
         ok = r.status.value != "ng"
-        verdict = (tr("cumple") if ok else tr("no cumple")) if r.applicable else tr("no rige")
+        word = (tr("cumple") if ok else tr("no cumple")) if r.applicable else tr("no rige")
         color = ("#2e9e4f" if ok else "#d03040") if r.applicable else "#888888"
         why = ""
         if not r.applicable and r.id.startswith("anchor.reinforcement"):
@@ -1561,7 +1717,7 @@ class MainWindow(EndPlateWindow, ShearTabWindow, QMainWindow):
             + "</p><p>" + tr("Demanda {d}, capacidad {c}, ratio <b>{r}</b>:",
                              d=escape(fmt(r.demand, r.kind, units)),
                              c=escape(fmt(r.capacity, r.kind, units)), r=f"{r.ratio:.2f}")
-            + f" <span style='color:{color}'>{verdict}</span>.</p>" + why + tips
+            + f" <span style='color:{color}'>{word}</span>.</p>" + why + tips
             +
             f"<table cellspacing='0' cellpadding='4' border='1'><tr><th>{tr('Símbolo')}</th>"
             f"<th>{tr('Expresión')}</th><th>{tr('Valor')}</th></tr>{lines}</table>"
@@ -1669,7 +1825,8 @@ class MainWindow(EndPlateWindow, ShearTabWindow, QMainWindow):
         picker = ConnectionPicker(self, title="Nuevo proyecto")
         if not picker.exec() or not picker.selected:
             return
-        self.tb.index = self.ep.index = self.st.index = -1
+        self.tb.index = self.ep.index = self.st.index = self.sp.index = self.tr.index = \
+            self.ang.index = self.hss.index = -1
         self.state.new(picker.selected)
         self._select_first()
 
@@ -1687,10 +1844,13 @@ class MainWindow(EndPlateWindow, ShearTabWindow, QMainWindow):
             QMessageBox.critical(self, tr("Abrir proyecto"),
                                  tr("No se pudo abrir {path}:\n{error}", path=path, error=exc))
             return
-        self.tb.index = self.ep.index = self.st.index = -1
+        self.tb.index = self.ep.index = self.st.index = self.sp.index = self.tr.index = \
+            self.ang.index = self.hss.index = -1
         self._select_first()
         {"through_bolt": self.tb_ribbon, EP_MODE: self.ep_ribbon,
-         ST_MODE: self.st_ribbon}.get(self.mode, self.ribbon).select("Geometría")
+         ST_MODE: self.st_ribbon, SP_MODE: self.sp_ribbon, TR_MODE: self.tr_ribbon,
+         ANG_MODE: self.ang_ribbon, HSS_MODE: self.hss_ribbon}.get(
+             self.mode, self.ribbon).select("Geometría")
 
     def save_project(self) -> None:
         if self.state.path is None:
@@ -1708,7 +1868,8 @@ class MainWindow(EndPlateWindow, ShearTabWindow, QMainWindow):
         if self.worker is not None:
             self.worker.cancel.set()
             self.worker.wait(5000)
-        for name in ("tb_worker", "ep_worker"):
+        for name in ("tb_worker", "ep_worker", "st_worker", "sp_worker",
+                                        "tr_worker", "ang_worker", "hss_worker"):
             if getattr(self, name, None) is not None:
                 getattr(self, name).cancel.set()
                 getattr(self, name).wait(5000)

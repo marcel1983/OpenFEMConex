@@ -182,6 +182,119 @@ class Viewer(QWidget):
             self.plotter.camera_position = camera
         self.plotter.render()
 
+    def show_splice(self, splice, reset: bool = True) -> None:
+        """Beam or column splice: members, fillers, splice plates and bolts."""
+        from openfemconex import sp_scene
+
+        n = 2 * len(sp_scene.flange_bolts(splice)) + len(sp_scene.web_bolts(splice))
+        if not self._begin(tr("Empalme: {n} pernos", n=n)):
+            return
+        camera = None if reset else self.plotter.camera_position
+        sp_scene.draw(self.plotter, splice)
+        if camera is None:
+            sp_scene.isometric(self.plotter)
+        else:
+            self.plotter.camera_position = camera
+        self.plotter.render()
+
+    def show_truss(self, conn, geometry, reset: bool = True) -> None:
+        """Truss support on an HSS column: column, plates, stiffeners, bolts and members."""
+        from openfemconex import tr_scene
+
+        n = len(tr_scene.bolt_points(conn))
+        if not self._begin(tr("Apoyo de armadura: {n} pernos", n=n)):
+            return
+        camera = None if reset else self.plotter.camera_position
+        tr_scene.draw(self.plotter, conn, geometry)
+        if camera is None:
+            tr_scene.isometric(self.plotter)
+        else:
+            self.plotter.camera_position = camera
+        self.plotter.render()
+
+    def show_angle_splice(self, conn, reset: bool = True) -> None:
+        """Bolted splice of single or double angles: members, plates and bolts."""
+        from openfemconex import angle_scene
+
+        n = len(angle_scene.bolt_points(conn))
+        if not self._begin(tr("Empalme de angulares: {n} pernos", n=n)):
+            return
+        camera = None if reset else self.plotter.camera_position
+        angle_scene.draw(self.plotter, conn)
+        if camera is None:
+            angle_scene.isometric(self.plotter)
+        else:
+            self.plotter.camera_position = camera
+        self.plotter.render()
+
+    def show_hss_splice_results(self, vtu: str | Path, field: str, label: str,
+                                reset: bool = True) -> None:
+        """One field of a solved HSS splice on its deformed shape."""
+        from openfemconex import hss_scene
+
+        if not self._begin(tr("Resultados {combo}: {field}", combo=label, field=tr(field))):
+            return
+        camera = None if reset else self.plotter.camera_position
+        hss_scene.draw_results(self.plotter, vtu, field, reset=camera is None)
+        if camera is not None:
+            self.plotter.camera_position = camera
+        self.plotter.render()
+
+    def show_angle_splice_results(self, vtu: str | Path, field: str, label: str,
+                                  reset: bool = True) -> None:
+        """One field of a solved angle splice on its deformed shape."""
+        from openfemconex import angle_scene
+
+        if not self._begin(tr("Resultados {combo}: {field}", combo=label, field=tr(field))):
+            return
+        camera = None if reset else self.plotter.camera_position
+        angle_scene.draw_results(self.plotter, vtu, field, reset=camera is None)
+        if camera is not None:
+            self.plotter.camera_position = camera
+        self.plotter.render()
+
+    def show_hss_splice(self, conn, reset: bool = True) -> None:
+        """Splice of round, rectangular or square HSS: tubes, plates, welds and bolts."""
+        from openfemconex import hss_scene
+
+        n = len(hss_scene.bolt_points(conn))
+        text = (tr("Empalme de HSS: {n} pernos", n=n) if n else tr("Empalme de HSS"))
+        if not self._begin(text):
+            return
+        camera = None if reset else self.plotter.camera_position
+        hss_scene.draw(self.plotter, conn)
+        if camera is None:
+            hss_scene.isometric(self.plotter)
+        else:
+            self.plotter.camera_position = camera
+        self.plotter.render()
+
+    def show_truss_results(self, vtu: str | Path, field: str, label: str,
+                           reset: bool = True) -> None:
+        """One field of a solved truss support on its deformed shape."""
+        from openfemconex import tr_scene
+
+        if not self._begin(tr("Resultados {combo}: {field}", combo=label, field=tr(field))):
+            return
+        camera = None if reset else self.plotter.camera_position
+        tr_scene.draw_results(self.plotter, vtu, field, reset=camera is None)
+        if camera is not None:
+            self.plotter.camera_position = camera
+        self.plotter.render()
+
+    def show_splice_results(self, vtu: str | Path, splice, field: str, label: str,
+                            reset: bool = True) -> None:
+        """One field of a solved splice on its deformed shape."""
+        from openfemconex import sp_scene
+
+        if not self._begin(tr("Resultados {combo}: {field}", combo=label, field=tr(field))):
+            return
+        camera = None if reset else self.plotter.camera_position
+        sp_scene.draw_results(self.plotter, vtu, splice, field, reset=camera is None)
+        if camera is not None:
+            self.plotter.camera_position = camera
+        self.plotter.render()
+
     def show_shear_tab(self, st, reset: bool = True) -> None:
         """Single-plate shear connection: support, beam, plate and bolts."""
         from openfemconex import st_scene

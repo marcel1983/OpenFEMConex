@@ -47,8 +47,32 @@ los puntos de la tabla.
 | Soldadura columna-placa | Fuerza por unidad de longitud en la pared de la columna justo sobre la placa, en el punto más solicitado | Filete con aumento direccional (J2.4) |
 
 Las verificaciones del concreto son de resistencia última y solo se evalúan en
-combinaciones LRFD. Con la edición vigente el reporte añade el camino analítico
-de OpenConex (DG1 3.ª ed.) con las mismas cargas, para comparar.
+combinaciones LRFD. Con la edición vigente se calcula además el camino analítico
+de OpenConex (DG1 3.ª ed.) con las mismas cargas, y entra al veredicto (ver la
+regla abajo); con rigidizadores, su espesor de placa y su soldadura columna-placa
+quedan como *No rige* (`checks.analytic_scope`).
+
+## Regla del veredicto (todas las conexiones)
+
+[`verdict.py`](../src/openfemconex/verdict.py) es el único lugar donde se decide
+si una conexión cumple. Las verificaciones analíticas (OpenConex) y las que usan
+las demandas del FEM entran juntas:
+
+- en cada verificación rige la mayor razón de los dos métodos (`worst`, con la
+  razón dividida por su límite);
+- la conexión cumple solo si ninguna verificación aplicable falla (`passes`): una
+  sola, analítica o FEM, basta para que no cumpla;
+- un modelo que no llega al 100 % de la carga agrega la verificación
+  `*.fem_converged`, que no cumple (`unconverged`), también en placa base, pernos
+  pasantes y placa de extremo;
+- `applicable=False` (*No rige*) queda solo para lo que no aplica al diseño, con el
+  motivo en la traza (`not_applicable`), nunca para dejar fuera un método.
+
+`CheckSet` da `all_checks`, `ok`, `worst` y `governs` (método que gobierna) al
+`ComboResult` de cada tipo; `ComboReport.decisive` de la placa base reúne FEM,
+camino analítico y arriostres; `summary_row` arma la fila del resumen del reporte
+(Rige (FEM), Rige (analítico), Gobierna, Estado) y la GUI muestra el método que
+gobierna en el árbol, la barra de estado y la tabla de verificaciones.
 
 ## Validación contra la Guía de Diseño 1, 2.ª edición
 
@@ -278,11 +302,11 @@ placa simple).
 |---|---|
 | `shear_tab.fem_bolt` | Perno del alma más deformado ≤ Δ_max = 0.34 in |
 | `shear_tab.fem_bolt_support` | Perno al apoyo más deformado ≤ Δ_max |
-| `shear_tab.fem_bolt_tension` | Informativa (no aplica): tracción y corte del perno al apoyo más traccionado; el apoyo rígido exagera el efecto palanca y el Manual diseña estos pernos solo a corte |
+| `shear_tab.fem_bolt_tension` | Tracción y corte (J3.7) del perno al apoyo más traccionado, con el efecto palanca de las alas; entra al veredicto (la palanca del perno superior es local a las alas y casi no baja con el apoyo real) |
 | `shear_tab.fem_plate_strain`, `shear_tab.fem_beam_strain`, `shear_tab.fem_support_strain` (apoyo real) | PEEQ ≤ límite de Análisis |
 
 II.A-1A con malla rápida: LRFD (226 kips) en unos 5 min; pernos al apoyo a 0.37 de
-Δ_max y del alma a 0.32; tracción informativa del perno superior ≈ 20 kips.
+Δ_max y del alma a 0.32; tracción del perno superior ≈ 20 kips (entra al veredicto).
 
 ### Placa de extremo a corte
 
@@ -415,6 +439,425 @@ sintética, el archivo .inp y, con CalculiX, que la curva del ejemplo II.A-17A
 converge hasta el final, que el ala inferior toca el apoyo antes de romper un perno
 y que el giro disponible supera al requerido.
 
+## Empalmes de vigas y columnas
+
+`splice_project.py` lleva los datos del proyecto al motor de OpenConex
+(`openconex.connections.splice`): empalmes pernados de viga (cubreplacas de ala
+exteriores e interiores opcionales, cubreplacas de alma) y de columna (cubreplacas de
+ala, rellenos con el factor de §J5.2, extremos fresados con aplastamiento §J7 y
+cubreplacas de alma opcionales). Las alas toman M/d más su parte de la axial; el alma,
+el cortante con el grupo excéntrico de la Parte 7; el cortante del eje débil de la
+columna (Vw) y su momento (Mw) se reparten por mitades entre las alas: método elástico
+en los pernos y tensión de pico en las cubreplacas. La prueba `tests/test_splice.py`
+comprueba que los datos dan el mismo modelo y los mismos resultados que el cargador de
+proyectos de OpenConex, y OpenConex valida sus estados límite contra un cálculo
+independiente al 0.5 % (sin ejemplo publicado todavía).
+
+Los empalmes soldados usan `openconex.connections.splice.welded`:
+
+- viga CJP (`cjp`): metal base del ala a tracción y del alma a corte (Tabla J2.5) y
+  dimensiones de los agujeros de acceso (§J1.6);
+- viga con cubreplacas soldadas (`welded_plates`): filetes con la Ec. J2-6, límites de
+  §J2.2b, metal base a lo largo del filete (§J4.2), cubreplaca a tracción con U de la
+  Tabla D3.1 y en compresión con K = 0.65; el alma lleva las cubreplacas pernadas;
+- columna PJP o CJP (`groove`): soldadura de ala con la fuerza de pico T + 3 Mw/b_f
+  (φ = 0.80 en tracción normal), garganta mínima de la Tabla J2.3, alma soldada o con
+  cubreplacas pernadas, aplastamiento con extremos fresados;
+- columna soldada en taller y pernada en obra (`shop_welded`): pernos y cubreplaca del
+  lado superior como el empalme pernado, filetes a la columna inferior.
+
+Las verificaciones de tamaño, longitud y garganta de las soldaduras van con cada
+combinación (no dependen de las cargas, pero no son de la disposición de pernos). No
+incluye aún la placa de apoyo entre columnas.
+
+### Empalme de viga con placas de extremo
+
+`splice_end_plate.py` (configuración `end_plate`, bloque `end_plate` del proyecto con
+los mismos campos que la conexión de placa de extremo): cada tramo lleva una placa
+soldada a su extremo y las dos placas se pernan entre sí. La Guía de Diseño 16 diseña
+estos empalmes como una placa de extremo viga-columna, así que las verificaciones son
+las del motor de OpenConex (`openconex.connections.moment.end_plate.end_plate_checks`,
+ids `moment.end_plate_*`, ver la conexión de placa de extremo) con la "columna"
+reemplazada por la placa opuesta: una sección cuyo ala es la placa (su ancho, espesor y
+acero), de modo que el aplastamiento de los pernos de compresión es el de la placa. Los
+estados límite del lado de la columna (flexión del ala, fluencia y aplastamiento del
+alma, zona de panel) no aplican. La disposición (`end_plate_detailing`) verifica §J3.3,
+§J3.4 en las placas y la holgura de las filas a las alas de la viga. No hay curva
+momento-giro para esta configuración.
+
+El modelo CalculiX es medio empalme (`end_plate_fem.splice_half_model`): la viga y su
+placa sobre un plano de simetría rígido en la cara de la placa (contacto con el bloque
+de apoyo de la placa base con f'c = 10⁶ MPa) y los pernos con su resorte EA/t_p hasta
+ese plano, de modo que la tracción y el efecto palanca salen como en la placa real.
+`tests/test_splice_end_plate.py` comprueba que el analítico coincide con el de la
+conexión de placa de extremo con la misma viga y placa, y que la tracción de los pernos
+del FEM queda cerca de M/(d − t_f)/4 por perno.
+
+### Modelo CalculiX de los empalmes
+
+`splice_fem.py` arma el modelo de un empalme pernado (`BeamSplice` o `ColumnSplice`):
+los dos miembros como mallas propias de hexaedros (C3D8I; C3D8 en la parte elástica
+lejana), las cubreplacas de ala exteriores e interiores y las de alma, y cada perno como
+un cubo de "material de perno" entre dos cuerpos rígidos (los nodos del agujero del
+miembro y los de los agujeros de sus cubreplacas) cuyo corte sigue la ley de la Parte 7,
+R = R_d(1 − e^(−10Δ))^0.55, con R_d = φR_ult o R_ult/Ω y
+R_ult = mín(n_s F_nv A_b h_f, k d t F_u del miembro, k d Σt F_u de las cubreplacas)
+(k = 2.4 con deformación considerada, h_f el factor de rellenos de §J5.2 en los pernos
+del miembro con rellenos). Un resorte rígido a lo largo del perno sujeta las chapas; los
+pernos apoyan sin holgura. En columnas con extremos fresados y sin separación, elementos
+GAPUNI unen los nodos coincidentes de los dos extremos (solo compresión, sin fricción).
+El extremo lejano del miembro inferior está empotrado; el del superior es un cuerpo
+rígido con su nodo de referencia en el centro del empalme, donde se aplican V, M, P, Vw
+y Mw de la combinación. Ejes: x a lo largo del miembro, z en el plano del alma; las
+columnas se giran a la vertical en la vista y en el .vtu.
+
+| Id | Verificación |
+|---|---|
+| `splice.fem_flange_bolt` | Corte del perno de ala más deformado ≤ φR_ult (o R_ult/Ω); pasado Δ_max = 0.34 in la demanda es φR_ult Δ/Δ_max |
+| `splice.fem_web_bolt` | Igual para el perno de alma más deformado |
+| `splice.fem_plate_strain` | Deformación plástica equivalente de las cubreplacas ≤ 5 % |
+| `splice.fem_member_strain` | Deformación plástica equivalente de los miembros en la zona del empalme ≤ 5 % |
+| `splice.fem_converged` | Fracción de la carga alcanzada (solo si no convergió) |
+| `splice.fem_fillet_weld` | Filete más cargado de las cubreplacas soldadas: su fuerza (suma de los resortes de la línea) por unidad de longitud, con la resistencia direccional de §J2.4 (`openconex` `fillet_weld_line`); a lo largo del filete la fuerza x es corte, en el transversal la y |
+| `splice.fem_groove_weld` | Tracción de la soldadura de ranura del ala más traccionada: PJP ≤ φ 0.6 F_EXX E b (φ = 0.80, Ω = 1.88); CJP ≤ φ F_y b_f t_f (φ = 0.90, Ω = 1.67), Tabla J2.5 |
+
+El giro y el acortamiento del empalme se miden con los desplazamientos de las alas en
+dos secciones a d/4 más allá de las cubreplacas. `tests/test_splice_fem.py` resuelve el
+empalme de viga de la plantilla (cada perno de ala lleva cerca de T/n, con T = M/d, como
+en el diseño analítico; un poco menos porque las cubreplacas de alma toman parte del
+momento) y la columna con extremos fresados a compresión pura (la carga pasa por el
+apoyo y los pernos casi no trabajan).
+
+Soldaduras: cada par de nodos coincidentes que una soldadura une queda atado por tres
+resortes `SPRING2` (x, y, z) de rigidez 20 E h (`TIE_STIFFNESS`, h el tamaño de la
+malla); las fuerzas de cada línea (`WeldLine`) son k Σ(u_a − u_b) con los
+desplazamientos del conjunto `WELDNODES`. CJP: se atan todos los pares de la cara del
+empalme (las vigas CJP llevan sus agujeros de acceso); PJP: solo los de la garganta
+efectiva de alas y alma, el resto apoya por contacto `GAPUNI` cuando los extremos están
+fresados; cubreplacas soldadas: los nodos del borde de la cubreplaca a los del ala en la
+longitud del filete y, si hay filete transversal, los del extremo de la cubreplaca.
+Comparación con el diseño analítico en las plantillas (LRFD, combinación de mayor
+momento, malla rápida): viga con cubreplacas soldadas, fuerza total de los filetes de
+un lado 803 kN contra T = M/d = 839 kN, filete FEM 0.95 contra 0.87 analítico (el FEM
+toma la línea más cargada, el analítico el grupo); viga CJP, tracción del ala 718 kN
+contra 839 kN (el alma soldada toma parte del momento); columna PJP, 211 kN contra
+232 kN; columna soldada en taller, filetes 0.22 contra 0.22.
+
+Curva momento-giro (`moment_rotation`, `SpliceCurve`): el mismo modelo sin cargas, el
+extremo cargado gira (`*BOUNDARY` del nodo de rotación) hasta 1.5 M_p 2L/EI + 0.03 rad
+en incrementos de hasta 0.02 del total, con los pernos a R_ult nominal. El momento es la
+reacción del empotramiento y el giro el de las secciones de medida. Se informan M_max,
+M_u (al llegar el primer perno a Δ_max, o el máximo), M_u/M_p con M_p = F_y Z del
+miembro más débil y K_i·L/EI con K_i secante a M_p/3. Siempre en vigas; en columnas con
+la opción `curve` del proyecto. En la plantilla (W21X62, malla rápida), el empalme CJP
+llega a M_max = 807 kN·m contra M_p = 804 kN·m con K_i·L/EI = 0.99 (resistencia y
+rigidez del miembro); el pernado se detiene en 719 kN·m por la plastificación de las
+alas en la sección neta de los agujeros (§F13.1 analítico: M_n = 706 kN·m), con los
+pernos a 1.1 mm y K_i·L/EI = 0.74. Para que la corrida siga cuando todos los pernos
+llegan a R_ult a la vez, su ley gana un 5 % más allá del final de la curva de la Parte 7
+(`CURVE_HARDENING`); la corrida se detiene cuando el incremento baja de 2·10⁻⁴.
+
+### Diseño sísmico de los empalmes (AISC 341-22)
+
+Módulo `openfemconex.splice_seismic`, activado por el bloque `seismic` de la conexión
+(`system`: `SFRS` miembro del sistema sismorresistente, `SMF` pórtico especial a
+momento; `Ry` (0: Tabla A3.2), `splice_height`, `clear_height`, `story_height`,
+`distance`, `protected`, `expected`). Agrega combinaciones de capacidad
+(`Combination.capacity`) que pasan por el motor analítico completo, divididas por α_s
+(1.0 LRFD, 1.5 ASD):
+
+| Combinación | Cuándo | Fuerzas |
+|---|---|---|
+| `D2.5b` | Columnas | M = T·d de la columna superior con T = 0.5 R_y F_y A_f del ala menor (§D2.5b) |
+| `D2.5c` | Columnas con `story_height` | V = M_pc/H, Vw = M_pc,y/H con M_pc = F_y Z de la columna menor (§D2.5c) |
+| `E3.6g` | Columnas de SMF pernadas o soldadas en taller | M = R_y F_y Z_x de la columna menor, V = ΣM_pc/H (§E3.6g) |
+| `RyFyZx` | Vigas de SMF con `expected` | M = R_y F_y Z_x, V el mayor de las combinaciones (§E3) |
+
+Z se calcula con las placas de la sección (sin los filetes del alma: 2 a 5 % menos que
+el catálogo). Requisitos que no son combinaciones (bloque `AISC 341-22`):
+
+| Id | Verificación |
+|---|---|
+| `splice.seismic_location` | Empalme de columna a 4 ft (1.2 m) o más de la conexión viga-columna; con altura libre menor que 8 ft, a la mitad (§D2.5a) |
+| `splice.seismic_pjp_tension` | Soldadura PJP del ala: 2.0 T de la combinación sísmica más exigida (las con Ω0 si las hay) ≤ φR_n (§D2.5b) |
+| `splice.seismic_smf_cjp` | Columnas soldadas de SMF: garganta = espesor del ala, es decir CJP (§E3.6g) |
+| `splice.seismic_protected_zone` | Vigas de SMF: zona protegida (dato, o 1.5 d) ≤ distancia de la cara de la columna al empalme (§E3.5c) |
+
+`tests/test_splice_seismic.py` compara las combinaciones con cálculos a mano con las
+propiedades del catálogo (W14X90 sobre W14X132 y W21X62, A992 con R_y = 1.1). Las
+cláusulas se escribieron con AISC 341-22 a confirmar con la norma.
+
+## Apoyo de armadura en columna HSS o W
+
+`truss_project.py` arma el modelo de OpenConex (`openconex.connections.truss.support`)
+con los datos del proyecto: B, H y t de diseño de la HSS del catálogo; área y peralte
+de cada barra del catálogo (el módulo de las soldaduras para M_y es, si no se da, el
+de dos líneas de la mitad de la longitud separadas por el peralte); brazo de la placa
+de columna c = g/2 − B/2 y separación libre entre atiezadores = paso − t_s; lado del
+atiezador sobre la placa, por defecto (ancho de la placa − B)/2; ranura acampanada de
+toda la altura de la placa. Las fuerzas de las barras se combinan con los factores de
+cada combinación y el motor las suma en el centro de los pernos (resultante en el
+reporte). Las verificaciones, sus cláusulas y su validación son las de OpenConex
+(catálogo `truss.*`, `hss.*` y `plate.yield_line` de su manual técnico); la
+disposición de pernos (§J3.3 a §J3.5 en las dos placas) va en el bloque
+"Disposición de pernos" (`TrussResults.detailing`).
+
+`tests/test_truss_support.py` comprueba que el modelo del proyecto es el del detalle
+de validación de OpenConex (HSS12×12×1/4, dos placas de 3/4 in, 18 pernos de 1-1/4 in,
+atiezadores de 3/8 in) y que las verificaciones del proyecto son las del motor con las
+mismas fuerzas: con las fuerzas simultáneas del modelo de la nave (cuerda superior en
+tracción) gobierna la plastificación de la pared de la HSS bajo los atiezadores. Con el
+lado del atiezador sobre la pared de 150 mm (la medida del plano) la razón es 1.21, como
+en OpenConex, y no cumple; con 200 mm, el valor por omisión, baja a 0.85 y cumple.
+
+Con una columna W (`truss_project._build_w`, perfiles W, HP, M y S del catálogo) no
+hay placa de columna ni atiezadores: el ala de la W es la placa de los pernos
+(`WColumnSide.face`, ancho b_f, espesor t_f) y su brazo es c = g/2 − t_w/2; el motor
+cambia `truss.column_plate_*` por `truss.column_flange_*` y agrega
+`truss.column_web_compression`, `truss.column_web_crippling` y
+`truss.column_web_tension` (§J10.2 y §J10.3; `column_near_end` para un extremo a
+menos de d). El gramil debe dejar los pernos sobre el ala (g/2 < b_f/2) y fuera del alma
+(g/2 > t_w/2 + d_b/2); la distancia al borde del ala va en la disposición de pernos. `tests/test_truss_support.py` comprueba
+el tipo W de la plantilla (W14X132, nueve filas de dos pernos a 140 mm): verificaciones
+del ala y del alma, sin las de la pared, los atiezadores ni la placa de columna, y sus
+requisitos de instalación y alcance.
+
+### Modelo CalculiX (`truss_fem.py`)
+
+Hexaedros C3D8I en mallas tensoriales con las mismas líneas para todos los cuerpos
+(las caras en contacto y los bordes soldados coinciden), tamaño ≈ 1.5 d_b (25 a 50 mm;
+la malla rápida lo multiplica por 1.6):
+
+- columna HSS: las cuatro paredes, un elemento en el espesor, B por encima y por debajo
+  de la placa de columna; elástica a más de B/4 de la placa (C3D8). Extremo inferior
+  empotrado (cuerpo rígido), superior guiado (solo desplazamiento a lo largo de la
+  columna, con P_c). M_c no se aplica;
+- placa de columna sobre la pared (contacto nodo a superficie, presión lineal con
+  E/20 por mm y σ∞ = 0.5 MPa, sin fricción) y soldada a las esquinas (resortes de
+  20 E h en las tres direcciones); placa de armadura sobre la placa de columna (el
+  mismo contacto);
+- atiezadores triangulares horizontales (escalera de hexaedros) soldados con resortes
+  a la placa y a la pared lateral; un atiezador de los extremos que caería fuera de la
+  placa va en su borde (`tr_scene.stiffener_levels`);
+- pernos: arandelas rígidas sobre los nodos de los agujeros de cada placa y, entre
+  ellas, un resorte axial E A_b/(t_1 + t_2) y dos de cortante con la rigidez inicial de
+  la ley de la Parte 7 (`shear_tab_fem.bolt_stiffness` con φR_ult); sin pretensión;
+- columna W (`_build_w_model`): alas y alma en un solo cuerpo, un hexaedro en cada
+  espesor, la placa de armadura en contacto con el ala y los pernos a través de ella;
+  sin placa de columna, atiezadores ni soldaduras de la columna (no hay
+  `truss.fem_column_plate_strain` ni verificaciones de soldaduras);
+- barras: cuerpo rígido sobre su huella en la cara de la placa de armadura (ancho del
+  perfil × peralte/cos θ, como mucho la longitud de soldadura; cada nodo a la barra
+  más cercana; fuera de los agujeros), cargado en su punto de trabajo con las fuerzas
+  de `support.resultant` (`fem_loads`).
+
+| Id | Verificación con demandas del FEM |
+|---|---|
+| `truss.fem_bolt_tension` | Perno más traccionado (la tracción del modelo ya incluye la palanca) con su cortante: φF'nt A_b (§J3.7) |
+| `truss.fem_bolt_shear` | Cortante del perno más exigido ≤ φF_nv A_b (§J3.7) |
+| `truss.fem_stiffener_wall_weld` | Soldadura del atiezador a la pared más cargada: fuerza de sus resortes repartida en el lado, dos filetes, resistencia direccional (§J2.4) |
+| `truss.fem_stiffener_plate_weld` | Igual, soldadura del atiezador a la placa de columna |
+| `truss.fem_column_strain` | Deformación plástica equivalente de la pared de la HSS (zona no elástica) ≤ 5 % |
+| `truss.fem_column_plate_strain`, `truss.fem_truss_plate_strain`, `truss.fem_stiffener_strain` | Ídem en las placas y los atiezadores |
+| `truss.fem_converged` | Fracción de la carga alcanzada (si no converge) |
+
+`tests/test_truss_fem.py` comprueba la malla (cada perno con sus dos agujeros, cada
+atiezador soldado en sus dos lados, ningún nodo en dos cuerpos rígidos), que las
+fuerzas del modelo suman la resultante analítica, el archivo de CalculiX y las
+verificaciones de un resultado inventado; con CalculiX resuelve la combinación de
+gravedad del detalle (atiezadores de 200 mm). Resultado con la malla por omisión
+(17 800 nodos, 3 min): la cuerda superior (252 kN) la toman las filas de pernos más
+cercanas, con palanca en los bordes de las placas: 328 kN en el perno más traccionado
+(razón 0.89) contra 44 kN del reparto elástico del diseño analítico (razón 0.12), que
+supone placas rígidas; la pared de la HSS queda casi elástica (0.36 % de deformación
+plástica, en la zona comprimida). Con 35 y 50 mm el perno cambia menos del 3 %.
+
+Curva momento-giro (`truss_fem.moment_rotation`, opcional con el dato `curve`, y la
+combinación `curve_combination` o, vacía, `governing_combination`: la de mayor |M| de
+la resultante): el mismo modelo con las fuerzas de la combinación × λ, λ de 0 a
+`curve_factor` = 1.5 / (razón analítica más alta), entre 3 y 10, en incrementos fijos
+de 4 %. θ = giro de la placa de armadura (arandelas de las filas extremas) menos el de
+la cara opuesta de la columna en las mismas alturas; M = λ M_R. `TrussCurve` da
+θ(λ = 1), K_s = M/θ (resorte del apoyo para el modelo global), K_i (primer punto) y
+λ_u: la rotura del primer perno (tracción del resorte = F_nt A_b, interpolada) o el
+último incremento resuelto. `tests/test_truss_fem.py` comprueba sus propiedades con
+una curva inventada y, con CalculiX, la curva de la plantilla W. Con el detalle de validación
+(combinación de gravedad, M = 825 kN·m, malla de 80 mm, unos 6 min): θ = 0.12 mrad con
+la combinación, K_s ≈ 6 900 MN·m/rad; la curva se ablanda desde λ ≈ 1.3 (fluencia de la
+pared y de las placas) y el perno superior llega a F_nt A_b en λ = 1.54, coherente con
+la razón FEM 0.89 del perno (φ = 0.75) con la combinación.
+
+Columna W (plantilla, combinación LRFD-2, malla de 80 mm, unos 45 s): converge; la
+fila superior toma la cuerda superior (136 kN) con algo de palanca, 64 kN por perno
+con la malla por omisión, y la W queda elástica. Con la cuerda fuera del grupo de
+pernos (por ejemplo siete filas con la cuerda 240 mm sobre la última) la palanca de la
+placa en voladizo multiplica la tracción del perno: el modelo la muestra y el reparto
+elástico del diseño analítico no.
+
+## Empalme de angulares sencillos y dobles
+
+`angle_splice_project.py` arma el modelo de OpenConex
+(`openconex.connections.splice.angle`) con los datos del proyecto: alas, espesor, área
+y k_des de cada tramo del catálogo (el tramo B puede tener otro espesor, no otras
+alas), orientación del ala larga (`long_leg`), separación entre espaldas del 2L y
+entre los extremos de los tramos, pernos y un bloque por ala (`v`, `h`) con filas,
+líneas de gramil, distancias longitudinales y la cubreplaca. En L-1 solo se arma el
+ala de `one_leg`; en 2L-2 la placa del ala vertical es la placa central y las
+horizontales son opcionales (`h_plates`); en L-3 y 2L-3 el ángulo de empalme sale de
+`splice_angle`. Las fuerzas N, V_y, V_z, M_y y M_z del miembro se combinan con los
+factores de cada combinación (LRFD o ASD) y el motor las reparte entre las alas
+(distribución elástica de la sección). Las verificaciones, sus cláusulas y su
+validación son las del catálogo `angle_splice.*` de OpenConex; la disposición de
+pernos (§J3.3 a §J3.5, gramil fuera del filete, ajuste en la separación y espesor de
+rellenos) va en el bloque "Disposición de pernos" (`AngleResults.detailing`).
+
+`tests/test_angle_splice.py` comprueba que la plantilla es el caso de validación de un
+proyecto (cuerda inferior 2L6×6×3/8 A36 con 3 in entre espaldas, 2L-1, 28 pernos A325
+de 5/8 in, N = 421 kN LRFD): el grupo del ala vertical da 0.635, frente a 0.631 del
+modelo de elementos finitos independiente de la memoria del proyecto (34.9 frente a
+34.8 kN por perno), que las seis configuraciones se arman y calculan, la interacción
+de la placa de L-1, los rellenos del ángulo anidado con tramos de distinto espesor,
+el deslizamiento crítico y que un paso menor que el mínimo es un error de la
+disposición.
+
+### Modelo CalculiX (`angle_fem.py`)
+
+Hexaedros C3D8I en mallas tensoriales con las mismas líneas para todos los cuerpos
+(tamaño d_b/2, mínimo 6 mm; la malla rápida lo multiplica por 1.6), un elemento en el
+espesor:
+
+- los dos tramos (un ángulo, o los dos del 2L, a cada lado de la junta), sin redondeo
+  del talón, hasta dos alas más allá del empalme; elásticos (C3D8) a más de un cuarto
+  de ala de las placas;
+- cubreplacas en la cara exterior de las alas, placa central entre las espaldas (los
+  rellenos no se mallan) o ángulo de empalme en la esquina interior, del espesor del
+  tramo más grueso;
+- pernos: un cubo de material con la ley de la Parte 7 y la resistencia disponible de
+  un plano de corte (φ R_ult o R_ult/Ω; R_ult = min(F_nv A_b h_f, k d t F_u del ángulo y
+  de la placa), con la mitad del aplastamiento de la placa central para cada plano de
+  un perno a doble corte), entre los nodos del agujero del ángulo y los del elemento
+  (cuerpos rígidos); un resorte rígido a lo largo del perno y otros contra el giro
+  relativo de las chapas alrededor de los ejes normales al perno (sin ellos, un ala
+  con una sola línea de pernos no converge);
+- extremo del tramo A empotrado (cuerpo rígido); extremo del tramo B rígido, con N,
+  V_y y V_z en el centroide del miembro y los momentos M_y + V_z L y −M_z − V_y L, que
+  dan M_y y M_z en la junta.
+
+Las verificaciones con las demandas del modelo son `angle_splice.fem_v_bolt` y
+`angle_splice.fem_h_bolt` (el perno más deformado de cada ala, su fuerza de la ley de
+la Parte 7 contra φ R_ult; pasado Δ_max = 0.34 in la demanda crece con Δ/Δ_max),
+`angle_splice.fem_element_strain` y `angle_splice.fem_member_strain` (deformación
+plástica, 5 %) y `angle_splice.fem_converged`. `tests/test_angle_fem.py` resuelve la
+cuerda de la plantilla con la malla rápida: 33.8 kN en el perno más cargado (34.8 kN
+en el modelo independiente de la memoria y 34.9 kN en el diseño analítico), la suma de
+los cortantes de los pernos de un lado igual a N y ninguna deformación plástica. Con la
+malla normal, los esfuerzos de von Mises promedio por elemento son unos 190 MPa en los
+ángulos y 217 MPa en las placas (222 y 224 MPa en la memoria).
+
+**Curva fuerza-alargamiento** (`angle_fem.force_elongation`, opcional con el dato
+`curve`, un modelo más en la misma corrida): el extremo del tramo B se estira a lo
+largo del miembro, sin otras fuerzas, hasta 1.5 P_y·2L/EA + 2.5 Δ_máx, con la cola de
+endurecimiento de los pernos de `splice_fem`. La fuerza es la reacción del extremo
+empotrado y el alargamiento, la diferencia entre los desplazamientos medios de dos
+secciones a un cuarto de ala más allá de las placas. `AngleCurve` da N_u (con la
+rotura del primer perno, cuando su deformación llega a Δ_máx = 0.34 in, o la mayor de
+la curva), N_u/P_y con P_y = F_y A_g del tramo más débil, y la rigidez inicial K_i
+(secante a P_y/3) y K_i·L/EA. El reporte la pone después de las combinaciones
+(`curve_blocks`, figura `curva_fuerza_alargamiento.png`). Para el L4×4×3/8 de la
+plantilla L-2 con la malla rápida: N_u ≈ 434 kN con la rotura del primer perno, frente
+a P_y = 458 kN.
+
+## Empalme de tubos HSS redondos y rectangulares
+
+`hss_splice_project.py` arma el modelo de OpenConex
+(`openconex.connections.splice.hss`) con los datos del proyecto: los tubos A y B del
+catálogo (HSS o PIPE, con el espesor de diseño; el B puede cambiar de tamaño o de
+espesor), su acero (vacío: ASTM A500 Gr. C del perfil), el acero de las placas,
+`finished_ends` y el bloque de la configuración: `flange` (R-1, C-1, C-2: b, tamaño y
+espesor de las bridas, pernos en el círculo o por línea y paso; C-1 usa las líneas de
+`sides`), `groove` (W-1: CJP o PJP con su garganta y la transición), `butt` (P-1) o
+`through` (K-1: placa, segunda placa en cruz, filetes, separación y holgura). Los
+filetes de los tubos a las placas van en `weld`. Las fuerzas N, V_y, V_z, T, M_y y M_z
+de la junta se combinan con los factores de cada combinación (LRFD o ASD); todas las
+configuraciones toman las seis, con N en tracción y en compresión. Las verificaciones,
+sus cláusulas y su validación son las del catálogo `hss_splice.*` de OpenConex (Guía
+de Diseño 24 de AISC, 2.ª ed., ejemplos 7.2, 7.3 y 7.4 dentro del 1 %); la disposición
+(pernos, espacio para la llave, tamaños mínimos de soldadura, alineación, tamaños de
+placa) va en el bloque "Disposición de pernos" (`HSSResults.detailing`).
+
+`tests/test_hss_splice.py` comprueba que las seis plantillas se arman, calculan y
+cumplen, que la brida redonda reproduce el número de pernos del ejemplo 7.3 de la guía
+(n = 5.58 con P_u = 150 kips), que cada configuración toma las seis fuerzas en
+tracción y en compresión, que una brida rectangular rechaza un tubo redondo y al revés,
+las caras de C-1, la placa de tope con cambio de sección, la PJP y que un paso menor
+que el mínimo es un error de la disposición con su recomendación.
+
+### Modelo CalculiX (`hss_fem.py`)
+
+Para las bridas (R-1, C-1, C-2) y la placa de tope (P-1); W-1 y K-1 son solo
+analíticos (`FEM_CONFIGURATIONS`). Una sola malla de hexaedros (polar en los tubos
+redondos) con líneas en las paredes, los bordes de las placas y los agujeros, de modo
+que el extremo de cada tubo y su placa comparten coordenadas; un C3D8I en el espesor de
+la pared y de la placa; tamaño h = 0.08 del tubo mayor entre 6 y 25 mm (≥ d/2),
+× 1.6 con la malla rápida. Los tubos son plásticos hasta 0.25 del tubo de la junta y
+elásticos más lejos, con un largo de un tubo a cada lado. Soldaduras: resortes de
+20·E·h entre los nudos del tubo y de la placa, en estaciones a lo largo del perímetro.
+Pernos: SPRING2 entre los cuerpos rígidos de los dos agujeros, axial E A_b/agarre y al
+corte con la rigidez de la Parte 7 (`bolt_stiffness`); ajustados sin pretensión
+(`build_model(pretension=True)` agrega la pretensión de la Tabla J3.1 en un primer paso,
+para la curva). Contacto nudo a superficie entre las bridas (E/20 por mm, σ∞ 0.5 MPa).
+Extremo del tubo A empotrado y el del B rígido con N, V, T, M_y + V_z L y −M_z − V_y L.
+
+Verificaciones: `hss_splice.fem_bolt_tension` (perno más traccionado con su cortante,
+F'nt de §J3.7, con la palanca elástica del modelo; gobierna, `PRYING_GOVERNS`, por
+decisión de diseño: es conservadora frente a Thornton e Igarashi de la guía, calibradas
+con ensayos a rotura), `fem_bolt_shear`, `fem_weld_a` y `fem_weld_b` (§J2.4 con la recta de mejor
+ajuste por cara de las fuerzas de las estaciones, `weld_forces`; el pico de una estación
+va al reporte), `fem_tube_strain` y `fem_plate_strain` (5 %) y `fem_converged`.
+
+`tests/test_hss_fem.py` arma las cuatro configuraciones (volúmenes positivos, caras y
+perímetro de la soldadura), escribe el archivo con y sin pretensión, comprueba el
+ajuste de la soldadura y resuelve el ejemplo 7.4 de la guía con brida de 1 in y la
+malla rápida: unos 128 kN por perno (91 kN sin palanca), sin deformación plástica. Con
+las plantillas (LRFD-2) el modelo converge en 6 a 22 s; la soldadura FEM queda entre
+0.57 y 0.99 (analítico 0.47 a 0.78). La tracción FEM de los pernos con las bridas de
+los ejemplos (5/8 a 3/4 in) daba 1.10 a 1.23 de φR_n (analítico, con la palanca de la
+guía, 0.62 a 0.94); por eso las plantillas usan bridas de 1 in (C-1, C-2) y 1 1/4 in
+(R-1): 0.68, 0.81 y 0.93.
+
+### Curva momento-giro (`hss_fem.moment_rotation`)
+
+Vigas siempre; columnas con el dato `curve`; solo R-1, C-1, C-2 y P-1. El mismo modelo
+sin cargas: el nudo de giro del extremo B gira alrededor de y hasta 1.5 M_p L/EI + 0.03
+rad (incrementos de 0.05 hasta 2e-4), con cada incremento impreso. El momento es la
+reacción en el extremo fijo y el giro, el del extremo B (incluye la flexión elástica de
+los tubos en el largo L del modelo). `HSSCurve` da M_u (rotura del primer perno, cuando
+su tracción llega a F_nt A_b, marcada y no modelada; o el máximo), M_p = F_y Z_y del tubo
+más débil (`kernel.hss_section.tube_section`), K_i secante a M_p/3 y K_i·L/EI. Plantillas
+(malla normal): C-1 HSS8×4×3/8 M_u/M_p 0.55 (M_max 1.16 M_p), K_i·L/EI 0.73; C-2 0.84 y
+0.84; R-1 0.99 y 0.81; P-1 sin pernos, M_max 1.22 M_p, 1.38. `tests/test_hss_fem.py`
+resuelve la viga de la plantilla C-1 con la malla rápida.
+
+### AISC 341-22 (`hss_seismic.py`)
+
+Solo columnas (`seismic.system` SFRS o SMF). Requisitos confirmados con el texto de
+AISC 341-22 (2026-12-07); la norma no menciona tubos en §D2.5 ni §E3.6g. R_y de la
+Tabla A3.2 (A500 Gr. B 1.4, Gr. C 1.3, A1085 1.25, A53 1.6; `brace_seismic.HSS`) si el
+dato es 0. Combinaciones de capacidad (analíticas, sin CalculiX), divididas por α_s:
+`D2.5b` en los empalmes soldados con tracción neta en las combinaciones sísmicas (las
+amplificadas si existen; sin combinaciones sísmicas se agrega): N = 0.5 R_y F_y A del
+tubo menor, cada pared tomada como un ala de §D2.5b(b)(2) (adaptación del programa,
+indicada como tal en la ayuda y el reporte; aprobada por Marcel 2026-12-07); `D2.5c` con V_z = M_pc,y/H y
+V_y = M_pc,z/H (M_pc = F_y Z del tubo menor en ese eje); en SMF con bridas, `E3.6g`
+(g.5) con M_y = R_y F_y Z_y del tubo menor y V_z = ΣM_pc/H_c, H_c la altura libre (o H
+si falta). Requisitos (bloque "AISC 341-22"): `hss_splice.seismic_location` (§D2.5a,
+4 ft o media altura libre bajo 8 ft; con CJP basta el alto de la columna),
+`hss_splice.seismic_pjp_tension` (§D2.5b(b)(1), PJP de W-1 con 200 % de la demanda de
+las combinaciones sísmicas; no se aplica con la excepción de §E3.6g.2) y
+`hss_splice.seismic_smf_cjp` (§E3.6g.1 CJP, o §E3.6g.2 PJP con F_y ≤ 60 ksi, pared
+más gruesa ≥ 1.05 la delgada y garganta ≥ 0.85 t; la placa de tope y la placa pasante
+no cumplen). `tests/test_hss_seismic.py`.
+
 ## Arriostres en la placa base
 
 Módulo `openfemconex.brace` (analítico): hasta cuatro arriostres, uno por
@@ -466,6 +909,9 @@ J3.4 y media arandela al borde de la placa. Demanda = mínimo exigido, capacidad
 distancia provista. Placa de extremo, corte simple y pernos pasantes: bloque "Disposición de
 pernos" (`EndPlateResults.detailing`, `through_bolt_project.with_detailing`);
 placa base: al final de `checks.check_fem`. Pruebas en `tests/test_detailing.py`.
+Empalmes: los límites de OpenConex (mínimos de §J3.3 y §J3.4 y máximos de §J3.5 de los
+pernos de ala y de alma, `splice_project.is_detailing`) salen de las combinaciones y
+forman el bloque "Disposición de pernos" (`SpliceResults.detailing`).
 
 ## Pendiente
 

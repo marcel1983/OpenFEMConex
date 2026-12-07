@@ -19,6 +19,7 @@ from openfemconex.checks import Edition
 from openfemconex.i18n import language
 from openfemconex.i18n import tr as _
 from openfemconex.results import Results
+from openfemconex.verdict import RULE, passes, source, summary_row, worst
 
 __all__ = ["ComboReport", "TITLES", "blocks_to_html", "check_title", "closing_blocks",
            "render_report", "report_blocks", "write_report"]
@@ -207,6 +208,45 @@ TITLES = {
     "shear_tab.fem_beam_strain": "FEM: deformación plástica del alma de la viga",
     "shear_tab.fem_support_strain": "FEM: deformación plástica del apoyo",
     "shear_tab.fem_converged": "FEM: carga alcanzada",
+    "splice.fem_flange_bolt": "FEM: deformación del perno de ala más exigido",
+    "splice.fem_web_bolt": "FEM: deformación del perno de alma más exigido",
+    "splice.fem_plate_strain": "FEM: deformación plástica de las cubreplacas",
+    "splice.fem_member_strain": "FEM: deformación plástica de los miembros",
+    "splice.fem_converged": "FEM: carga alcanzada",
+    "splice.fem_fillet_weld": "FEM: filete de las cubreplacas más exigido",
+    "splice.fem_groove_weld": "FEM: soldadura de ranura del ala más traccionada",
+    "truss.fem_bolt_tension": "FEM: perno más traccionado, con palanca y cortante (J3.7)",
+    "truss.fem_bolt_shear": "FEM: cortante del perno más exigido",
+    "truss.fem_stiffener_wall_weld": "FEM: soldadura del atiezador a la pared de la HSS",
+    "truss.fem_stiffener_plate_weld": "FEM: soldadura del atiezador a la placa de columna",
+    "truss.fem_column_strain": "FEM: deformación plástica de la pared de la HSS",
+    "truss.fem_column_plate_strain": "FEM: deformación plástica de la placa de columna",
+    "truss.fem_truss_plate_strain": "FEM: deformación plástica de la placa de armadura",
+    "truss.fem_stiffener_strain": "FEM: deformación plástica de los atiezadores",
+    "truss.fem_converged": "FEM: carga alcanzada",
+    "angle_splice.fem_v_bolt": "FEM: perno más exigido del ala vertical",
+    "angle_splice.fem_h_bolt": "FEM: perno más exigido del ala horizontal",
+    "angle_splice.fem_element_strain": "FEM: deformación plástica de las placas o ángulos "
+                                       "de empalme",
+    "angle_splice.fem_member_strain": "FEM: deformación plástica de los ángulos",
+    "angle_splice.fem_converged": "FEM: carga alcanzada",
+    "base_plate.fem_converged": "FEM: carga alcanzada",
+    "through_bolt.fem_converged": "FEM: carga alcanzada",
+    "end_plate.fem_converged": "FEM: carga alcanzada",
+    "hss_splice.fem_bolt_tension": "FEM: tracción del perno más exigido (con palanca)",
+    "hss_splice.fem_bolt_shear": "FEM: cortante del perno más exigido",
+    "hss_splice.fem_weld_a": "FEM: soldadura del tubo A a su placa",
+    "hss_splice.fem_weld_b": "FEM: soldadura del tubo B a su placa",
+    "hss_splice.fem_tube_strain": "FEM: deformación plástica de los tubos",
+    "hss_splice.fem_plate_strain": "FEM: deformación plástica de las placas",
+    "hss_splice.fem_converged": "FEM: carga alcanzada",
+    "hss_splice.seismic_location": "AISC 341: ubicación del empalme de columna",
+    "hss_splice.seismic_pjp_tension": "AISC 341: soldadura PJP en tracción al 200 %",
+    "hss_splice.seismic_smf_cjp": "AISC 341: soldadura CJP en columnas de SMF",
+    "splice.seismic_location": "AISC 341: ubicación del empalme de columna",
+    "splice.seismic_pjp_tension": "AISC 341: soldadura PJP en tracción al 200 %",
+    "splice.seismic_smf_cjp": "AISC 341: soldadura CJP en columnas de SMF",
+    "splice.seismic_protected_zone": "AISC 341: empalme fuera de la zona protegida",
     "shear_tab.rotation_capacity": "Curva momento-giro: giro disponible contra el requerido",
     "shear_tab.simple_stiffness": "Curva momento-giro: rigidez de conexión simple "
                                   "(K_s·L/EI ≤ 2)",
@@ -277,8 +317,27 @@ class ComboReport:
 
     @property
     def decisive(self) -> list[CheckResult]:
-        """The checks that decide whether the connection passes: FEM and braces."""
-        return self.fem_checks + self.braces
+        """The checks that decide whether the connection passes: FEM, the analytic DG1
+        path and the braces, together (:mod:`openfemconex.verdict`)."""
+        return self.fem_checks + self.analytical + self.braces
+
+    @property
+    def analytic(self) -> list[CheckResult]:
+        """The checks that do not use the FEM demands: DG1 path and braces."""
+        return self.analytical + self.braces
+
+    @property
+    def ok(self) -> bool:
+        return passes(self.decisive)
+
+    @property
+    def worst(self) -> CheckResult | None:
+        return worst(self.decisive)
+
+    @property
+    def governs(self) -> str:
+        """``FEM`` or ``analítico``: the method of the governing check."""
+        return source(self.worst, self.fem_checks)
 
 
 _CSS = """
@@ -336,13 +395,18 @@ def closing_blocks(ok: bool, rows: list[list], advice: list[tuple[str, list[str]
     assumptions of the analysis valid, and scope and limitations.
 
     ``rows`` are [combination, FEM solved (Sí/No), governing FEM check, governing
-    analytical check, status]; ``advice`` is (failing check, [changes]).
+    analytical check, method that governs, status] (:func:`openfemconex.verdict.
+    summary_row`); a row of five cells has no method column and gets a dash there.
+    ``advice`` is (failing check, [changes]).
     """
+    rows = [[*r[:4], "—", r[4]] if len(r) == 5 else r for r in rows]
     out: list[Block] = [
         ("h2", _("Resumen de resultados")),
         ("verdict", ok, ""),
+        ("p", _(RULE), "note"),
         ("table", [_(h, "column") for h in ("Combinación", "FEM", "Rige (FEM)",
-                                             "Rige (analítico)", "Estado")], rows, set()),
+                                             "Rige (analítico)", "Gobierna", "Estado")],
+         rows, set()),
     ]
     if advice:
         out += [("h3", _("Recomendaciones")),
@@ -361,14 +425,8 @@ def closing_blocks(ok: bool, rows: list[list], advice: list[tuple[str, list[str]
 
 def governing(checks: list[CheckResult]) -> str:
     """'title (ratio)' of the governing applicable check, or a dash."""
-    live = [r for r in checks if r.applicable]
-    worst = max(live, key=lambda r: r.ratio / (r.ratio_limit or 1.0), default=None)
-    return f"{check_title(worst)} ({worst.ratio:.2f})" if worst else "—"
-
-
-def _status_word(checks: list[CheckResult]) -> tuple[str, str]:
-    ok = all(r.status.value != "ng" for r in checks)
-    return ("ok", _("Cumple")) if ok else ("ng", _("No cumple"))
+    top = worst(checks)
+    return f"{check_title(top)} ({top.ratio:.2f})" if top else "—"
 
 
 def _base_plate_advice(combos: list[ComboReport]) -> list[tuple[str, list[str]]]:
@@ -377,8 +435,8 @@ def _base_plate_advice(combos: list[ComboReport]) -> list[tuple[str, list[str]]]
     from openfemconex.brace import brace_advice
 
     for c in combos:
-        for r in c.fem_checks:
-            if r.id in c.advice:
+        for r in c.fem_checks + c.analytical:
+            if r.id in c.advice and r.status.value == "ng":
                 items.append((r.ratio / (r.ratio_limit or 1.0), r, c.advice[r.id]))
         for rid, adv in brace_advice(c.braces).items():
             r = next(x for x in c.braces if x.id == rid)
@@ -458,8 +516,8 @@ def report_blocks(title: str, edition: Edition, units: UnitSystem, combos: list[
     installation requirements, limitations)."""
     today = today or dt.date.today()
     every = [r for c in combos for r in c.decisive]
-    ok = all(r.status.value != "ng" for r in every)
-    worst = max(every, key=lambda r: r.ratio / r.ratio_limit, default=None)
+    ok = passes(every)
+    top = worst(every)
     codes = f"{edition.aisc}, {edition.aci}, {edition.guide}"
     figures = figures or {}
     out: list[Block] = [("h1", title)]
@@ -469,8 +527,8 @@ def report_blocks(title: str, edition: Edition, units: UnitSystem, combos: list[
         ("p", _("Verificación de placa base por elementos finitos (CalculiX). Normas: "
                 "{codes}. Fecha: {date}.", codes=codes, date=today.isoformat()), ""),
         ("verdict", ok, (". " + _("Gobierna: {check} ({combo}), ratio {ratio}.",
-                                 check=check_title(worst), combo=worst.combo,
-                                 ratio=f"{worst.ratio:.2f}")) if worst else "."),
+                                 check=check_title(top), combo=top.combo,
+                                 ratio=f"{top.ratio:.2f}")) if top else "."),
         ("h2", _("Datos")),
         ("table", [_("Dato"), _("Valor")], [[k, v] for k, v in inputs], set()),
         ("figs", _("Geometría y malla"), [(c, f) for c, f in figures.get("", []) if f]),
@@ -513,9 +571,12 @@ def report_blocks(title: str, edition: Edition, units: UnitSystem, combos: list[
             out += [("h3", _("Camino analítico (OpenConex: DG1 3.ª ed., AISC 360-22, "
                              "ACI 318-19)")),
                     ("p", _("Mismas cargas con el método de la guía (placa rígida y bloque de "
-                            "esfuerzos). Sirve para ver dónde coincide con el FEM y dónde no."),
+                            "esfuerzos). Entra al veredicto igual que las verificaciones con "
+                            "demandas del FEM: en cada verificación rige la mayor razón."),
                      "note"),
                     _checks_block(c.analytical, units)]
+            if traces:
+                out.append(_traces_block(c.analytical, units))
         if c.braces:
             out += [("h3", _("Arriostres y cartelas (AISC 360-22, Manual 16.ª ed. Parte 13)")),
                     ("p", _("Fuerzas de las cartelas por el método de fuerzas uniformes; la "
@@ -524,10 +585,10 @@ def report_blocks(title: str, edition: Edition, units: UnitSystem, combos: list[
                     _checks_block(c.braces, units)]
             if traces:
                 out.append(_traces_block(c.braces, units))
-    rows = [[c.results.load, _("Sí") if c.results.converged else _("Incompleto"),
-             governing(c.decisive), governing(c.analytical + c.braces)
-             if c.analytical or c.braces else "—",
-             _status_word(c.decisive)] for c in combos]
+    rows = [summary_row(c.results.load, True, c.fem_checks, c.analytic) for c in combos]
+    for row, c in zip(rows, combos, strict=True):
+        if not c.results.converged:
+            row[1] = _("Incompleto")
     out += closing_blocks(ok, rows, _base_plate_advice(combos), installation or [],
                           _("Requisitos de instalación de la placa base"),
                           [_(n) for n in NOTES],

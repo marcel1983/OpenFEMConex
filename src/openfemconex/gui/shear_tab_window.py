@@ -24,6 +24,7 @@ from PySide6.QtGui import QColor, QDesktopServices, QPageLayout, QPageSize, QTex
 from PySide6.QtPrintSupport import QPrinter
 from PySide6.QtWidgets import QComboBox, QFileDialog, QMessageBox, QTreeWidgetItem
 
+from openfemconex import shear_tab_fem
 from openfemconex import shear_tab_project as stp
 from openfemconex.detailing import DETAIL_COMBO
 from openfemconex.gui.connection_picker import type_icon, type_title
@@ -277,8 +278,8 @@ class ShearTabWindow:
         worker = ShearTabFemWorker(self.st.connection(), combos, self.st.fem_dir(),
                                    EDITIONS["current"], all_combos=every,
                                    required=self.st.rotation.required, ccx=st.ccx,
-                                   fast=st.fast, threads=st.threads, settings=mesh,
-                                   strain_limit=st.strain_limit)
+                                   fast=st.fast, threads=st.threads, parallel=st.parallel,
+                                   settings=mesh, strain_limit=st.strain_limit)
         worker.curve_done.connect(self._st_curve_done)
         worker.curve_failed.connect(self._st_curve_failed)
         worker.stage.connect(self._tb_stage)
@@ -294,11 +295,12 @@ class ShearTabWindow:
         self._sync_panel()
         self.bottom.setCurrentWidget(self.log)
         self.log.appendPlainText(tr("{n} combinaciones con CalculiX ({mesh}, {t} hilos). "
-                                    "Salida: {out}", n=len(combos), t=st.threads,
+                                    "Salida: {out}", n=len(combos), t=worker.plan.threads,
                                     out=self.st.fem_dir(),
                                     mesh=tr("malla rápida") if st.fast else tr("malla normal")))
-        self.log.appendPlainText(tr("Después, la curva momento-giro (un modelo más)."))
-        self.solve_progress.start(len(combos) + 1, 0, 0, st.threads)
+        self.log.appendPlainText(tr("Además, la curva momento-giro (un modelo más)."))
+        self.solve_progress.start(len(combos) + 1, 0, 0, worker.plan.threads,
+                                  runs=worker.plan.runs)
         self.progress.setValue(0)
         self.progress.show()
         self._progress_timer.start()
@@ -323,7 +325,7 @@ class ShearTabWindow:
                 + (tr(" Gobierna {check}: {ratio}.", check=check_title(worst),
                       ratio=f"{worst.ratio:.2f}") if worst else ""))
         self.log.appendPlainText(summary)
-        self.solve_progress.combo_finished(summary)
+        self.solve_progress.combo_finished(summary, name)
 
     def _st_curve_done(self, curve) -> None:
         self.st.set_curve(curve)
@@ -335,12 +337,12 @@ class ShearTabWindow:
                   limit=tr(curve.limit), r=f"{curve.required:.4f}",
                   k=f"{curve.stiffness_ratio:.2f}", name=name)
         self.log.appendPlainText(text)
-        self.solve_progress.combo_finished(text)
+        self.solve_progress.combo_finished(text, shear_tab_fem.CURVE)
 
     def _st_curve_failed(self, msg: str) -> None:
         text = tr("Curva momento-giro: no se pudo resolver: {error}", error=msg)
         self.log.appendPlainText(text)
-        self.solve_progress.combo_finished(text)
+        self.solve_progress.combo_finished(text, shear_tab_fem.CURVE)
 
     def show_st_curve(self) -> None:
         """The moment-rotation curve in a window."""
@@ -547,6 +549,7 @@ class ShearTabWindow:
                 text, color = tr("sin calcular"), "#888888"
             else:
                 text = tr("ratio máx. {ratio}", ratio=f"{res.worst.ratio:.2f}") + (
+                    f" · {tr(res.governs)}") + (
                     tr(" (desactualizado)") if self.st.stale else "")
                 color = "#2e9e4f" if res.ok else "#d03040"
             child = QTreeWidgetItem(loads, [f"{name}: {text}"])

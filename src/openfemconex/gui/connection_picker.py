@@ -8,15 +8,21 @@ from dataclasses import dataclass
 from importlib import resources
 
 from PySide6.QtCore import QSize, Qt
-from PySide6.QtGui import QIcon, QPixmap
+from PySide6.QtGui import QFontMetrics, QGuiApplication, QIcon, QPixmap
 from PySide6.QtWidgets import (
     QButtonGroup,
     QDialog,
     QDialogButtonBox,
     QGridLayout,
+    QHBoxLayout,
     QLabel,
+    QListWidget,
+    QListWidgetItem,
+    QScrollArea,
+    QStackedWidget,
     QToolButton,
     QVBoxLayout,
+    QWidget,
 )
 
 from openfemconex.i18n import tr
@@ -68,8 +74,76 @@ TYPES = (
                    "Viga de acero al ala de una columna con placa de extremo al ras o "
                    "extendida (4E, 4ES, 8ES, multifila), con diseño sísmico AISC 358. "
                    "Cálculo analítico AISC 360-22 y Guías de Diseño 16 y 4."),
-    ConnectionType("splice", "Empalme de viga", "Empalme con cubreplacas. Próximamente.",
-                   False),
+    ConnectionType("splice_beam", "Empalme de viga pernado",
+                   "Dos tramos de viga unidos con cubreplacas de ala (exteriores y, si se "
+                   "quiere, interiores) y de alma, todas pernadas. Cálculo analítico AISC "
+                   "360-22 y Manual 16.ª ed., Partes 7 y 11."),
+    ConnectionType("splice_column", "Empalme de columna pernado",
+                   "Columna superior sobre la inferior con cubreplacas de ala pernadas, "
+                   "rellenos para distinto peralte, extremos fresados y cubreplacas de alma "
+                   "opcionales. Cálculo analítico AISC 360-22 y Manual 16.ª ed., Parte 14."),
+    ConnectionType("splice_beam_cjp", "Empalme de viga soldado CJP",
+                   "Dos tramos de viga a tope, alas y alma con soldadura de penetración "
+                   "completa y agujeros de acceso. Cálculo analítico AISC 360-22 (§J1.6, "
+                   "Tabla J2.5)."),
+    ConnectionType("splice_beam_welded", "Empalme de viga con cubreplacas soldadas",
+                   "Cubreplacas de ala soldadas con filete a los dos tramos y cubreplacas de "
+                   "alma pernadas. Cálculo analítico AISC 360-22 (§J2, Tabla D3.1) y Manual "
+                   "16.ª ed., Partes 7 y 8."),
+    ConnectionType("splice_beam_end_plate", "Empalme de viga con placas de extremo",
+                   "Una placa soldada al extremo de cada tramo y las dos pernadas entre sí, "
+                   "al ras o extendidas (4E, 4ES, 8ES, multifila). Cálculo analítico AISC "
+                   "360-22 y Guía de Diseño 16."),
+    ConnectionType("splice_column_groove", "Empalme de columna soldado PJP o CJP",
+                   "Columna superior soldada directamente a la inferior con soldaduras de "
+                   "ranura de penetración parcial o completa, extremos fresados. Cálculo "
+                   "analítico AISC 360-22 (§J1.4, Tablas J2.3 y J2.5)."),
+    ConnectionType("splice_column_shop", "Empalme de columna soldado en taller y pernado",
+                   "Cubreplacas de ala soldadas en taller a la columna inferior y pernadas en "
+                   "obra a la superior, con rellenos. Cálculo analítico AISC 360-22 y Manual "
+                   "16.ª ed., Parte 14."),
+    ConnectionType("splice_angle", "Empalme de angular pernado",
+                   "Dos tramos de un ángulo sencillo unidos con cubreplacas en una o las dos "
+                   "alas o con un ángulo de empalme interior, todo pernado. Cálculo "
+                   "analítico AISC 360-22 (Capítulos D, H y J) y Manual 16.ª ed., Partes 7 "
+                   "y 9."),
+    ConnectionType("splice_double_angle", "Empalme de angular doble pernado",
+                   "Cuerda o diagonal de dos ángulos espalda con espalda: cubreplacas por "
+                   "angular, placa central a doble corte o ángulos de empalme interiores, "
+                   "con rellenos. Cálculo analítico AISC 360-22 (Capítulos D, H y J) y "
+                   "Manual 16.ª ed., Partes 7 y 9."),
+    ConnectionType("splice_hss_round_flange", "Empalme de HSS redondo con bridas",
+                   "Viga o columna de tubo redondo: una brida circular soldada a cada tubo "
+                   "y pernada a la otra. Axial, cortes, torsión y momentos. AISC 360-22 y "
+                   "Guía de Diseño 24 de AISC."),
+    ConnectionType("splice_hss_flange_two_sides", "Empalme de HSS rectangular con bridas "
+                   "en dos lados",
+                   "Viga o columna de tubo rectangular o cuadrado: bridas soldadas a los "
+                   "tubos con pernos en dos caras. AISC 360-22, Manual Parte 9 y Guía de "
+                   "Diseño 24."),
+    ConnectionType("splice_hss_flange_four_sides", "Empalme de HSS rectangular con bridas "
+                   "en cuatro lados",
+                   "Viga o columna de tubo rectangular o cuadrado: bridas soldadas a los "
+                   "tubos con pernos en las cuatro caras. AISC 360-22, Manual Parte 9 y Guía "
+                   "de Diseño 24."),
+    ConnectionType("splice_hss_groove", "Empalme de HSS soldado directo",
+                   "Tubos redondos o rectangulares soldados a tope con CJP o PJP, con "
+                   "transición si cambia el espesor. AISC 360-22 Capítulo J."),
+    ConnectionType("splice_hss_butt_plate", "Empalme de HSS con placa de tope",
+                   "Columna de tubo con una placa entre los dos tramos, cada uno soldado a "
+                   "ella; admite cambio de sección. AISC 360-22 y Guía de Diseño 24."),
+    ConnectionType("splice_hss_through_plate", "Empalme de HSS con placa pasante",
+                   "Placa ranurada en los dos tubos y soldada a sus paredes, simple o en "
+                   "cruz. AISC 360-22 (Tabla D3.1) y Guía de Diseño 24."),
+    ConnectionType("truss_support_hss", "Apoyo de armadura en columna HSS",
+                   "Armadura soldada a una placa pernada a otra placa soldada a una columna "
+                   "HSS, con atiezadores entre las filas de pernos; barras y perfiles "
+                   "editables. AISC 360-22 (Capítulos J y K) y Manual 16.ª ed., Partes 7, "
+                   "9 y 13, y modelo CalculiX."),
+    ConnectionType("truss_support_w", "Apoyo de armadura en columna W",
+                   "Armadura soldada a una placa pernada directamente al ala de una columna "
+                   "W; barras y perfiles editables. AISC 360-22 (Capítulos J y K, §J10) y "
+                   "Manual 16.ª ed., Partes 7, 9 y 13, y modelo CalculiX."),
 )
 """Connection types, in the order of the dialog."""
 
@@ -89,8 +163,51 @@ def type_pixmap(key: str) -> QPixmap:
     return pixmap
 
 
+FAMILIES = (
+    ("base_plate", "Placa base"),
+    ("through_bolt", "Pernos pasantes"),
+    ("shear_", "Corte simple"),
+    ("moment_", "Momento"),
+    ("splice_", "Empalmes"),
+    ("truss_", "Apoyos de armadura"),
+)
+"""Families of the dialog, in order: key prefix and Spanish name. A new type goes to
+the first family whose prefix starts its key, or to "Otras"."""
+
+OTHER_FAMILY = "Otras"
+COLUMNS = 3
+"""Cards per row in a family page."""
+CARD = QSize(250, 232)
+"""Size of a card: picture and a name of up to two lines."""
+
+
+def _wrap(text: str, metrics: QFontMetrics, width: int) -> str:
+    """Breaks a name into lines no wider than ``width`` (a tool button does not wrap)."""
+    lines: list[str] = []
+    for word in text.split():
+        if lines and metrics.horizontalAdvance(f"{lines[-1]} {word}") <= width:
+            lines[-1] += f" {word}"
+        else:
+            lines.append(word)
+    return "\n".join(lines)
+
+
+def type_family(key: str) -> str:
+    """Spanish name of the family of a connection type."""
+    return next((name for prefix, name in FAMILIES if key.startswith(prefix)), OTHER_FAMILY)
+
+
+def families() -> list[tuple[str, list[ConnectionType]]]:
+    """Families with at least one type, in dialog order, with their types."""
+    names = [name for _, name in FAMILIES] + [OTHER_FAMILY]
+    groups = {name: [t for t in TYPES if type_family(t.key) == name] for name in names}
+    return [(name, types) for name, types in groups.items() if types]
+
+
 class ConnectionPicker(QDialog):
-    """A grid of large buttons, one per connection type, with its picture."""
+    """Connection types grouped by family: a family list on the left and, on the
+    right, the cards of the chosen family (picture and name) in a scroll area, so the
+    dialog fits any screen however many types there are."""
 
     def __init__(self, parent=None, title: str = "Agregar conexión",
                  disabled: dict[str, str] | None = None) -> None:
@@ -99,34 +216,42 @@ class ConnectionPicker(QDialog):
         self.selected = ""
         disabled = disabled or {}
         layout = QVBoxLayout(self)
-        intro = QLabel(tr("Elija el tipo de conexión. Un proyecto puede tener varias "
-                          "conexiones; cada una tiene sus datos, cargas y reporte."))
+        intro = QLabel(tr("Elija la familia a la izquierda y el tipo de conexión a la "
+                          "derecha. Un proyecto puede tener varias conexiones; cada una "
+                          "tiene sus datos, cargas y reporte."))
         intro.setWordWrap(True)
         layout.addWidget(intro)
-        grid = QGridLayout()
-        layout.addLayout(grid)
+        body = QHBoxLayout()
+        layout.addLayout(body, 1)
+        self.family_list = QListWidget()
+        self.family_list.setObjectName("families")
+        self.family_list.setIconSize(QSize(48, 36))
+        self.family_list.setSpacing(2)
+        body.addWidget(self.family_list)
+        self.pages = QStackedWidget()
+        body.addWidget(self.pages, 1)
         self.group = QButtonGroup(self)
         self.buttons: dict[str, QToolButton] = {}
-        for i, t in enumerate(TYPES):
-            b = QToolButton()
-            b.setObjectName(f"type_{t.key}")
-            b.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
-            b.setIcon(type_icon(t.key))
-            b.setIconSize(QSize(216, 162))
-            b.setText(tr(t.title) + ("" if t.available else "\n" + tr("(próximamente)")))
-            b.setCheckable(True)
-            b.setMinimumSize(236, 216)
-            why = disabled.get(t.key, "")
-            b.setEnabled(t.available and not why)
-            b.setToolTip(tr(why) if why else tr(t.description))
-            b.setStyleSheet("QToolButton { border: 1px solid palette(mid); border-radius: 6px;"
-                            " padding: 6px; } QToolButton:checked { border: 2px solid "
-                            "palette(highlight); background: palette(alternate-base); }")
-            b.clicked.connect(lambda _=False, k=t.key: self._pick(k))
-            b.setProperty("key", t.key)
-            self.group.addButton(b)
-            self.buttons[t.key] = b
-            grid.addWidget(b, i // 3, i % 3)
+        self.family_of: dict[str, int] = {}
+        for row, (name, types) in enumerate(families()):
+            item = QListWidgetItem(type_icon(types[0].key),
+                                   f"{tr(name, 'family')} ({len(types)})")
+            item.setData(Qt.ItemDataRole.UserRole, name)
+            self.family_list.addItem(item)
+            page = QWidget()
+            grid = QGridLayout(page)
+            grid.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
+            for i, t in enumerate(types):
+                b = self._card(t, disabled.get(t.key, ""))
+                grid.addWidget(b, i // COLUMNS, i % COLUMNS)
+                self.family_of[t.key] = row
+            scroll = QScrollArea()
+            scroll.setWidgetResizable(True)
+            scroll.setFrameShape(QScrollArea.Shape.NoFrame)
+            scroll.setWidget(page)
+            self.pages.addWidget(scroll)
+        self.family_list.setFixedWidth(self.family_list.sizeHintForColumn(0) + 24)
+        self.family_list.currentRowChanged.connect(self.pages.setCurrentIndex)
         self.description = QLabel()
         self.description.setWordWrap(True)
         self.description.setMinimumHeight(48)
@@ -138,13 +263,51 @@ class ConnectionPicker(QDialog):
         self.ok = box.button(QDialogButtonBox.StandardButton.Ok)
         self.ok.setEnabled(False)
         layout.addWidget(box)
-        for b in self.buttons.values():
-            b.mouseDoubleClickEvent = lambda _e, b=b: (self._pick(b.property("key")),
-                                                       self.accept())
         first = next((k for k, b in self.buttons.items() if b.isEnabled()), "")
+        self.family_list.setCurrentRow(self.family_of.get(first, 0))
         if first:
             self.buttons[first].setChecked(True)
             self._pick(first)
+        self._fit_to_screen()
+
+    def _card(self, t: ConnectionType, why: str) -> QToolButton:
+        b = QToolButton()
+        b.setObjectName(f"type_{t.key}")
+        b.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
+        b.setIcon(type_icon(t.key))
+        b.setIconSize(QSize(216, 162))
+        b.setText(_wrap(tr(t.title), QFontMetrics(b.font()), CARD.width() - 24)
+                  + ("" if t.available else "\n" + tr("(próximamente)")))
+        b.setCheckable(True)
+        b.setFixedSize(CARD)
+        b.setEnabled(t.available and not why)
+        b.setToolTip(tr(why) if why else tr(t.description))
+        b.setStyleSheet("QToolButton { border: 1px solid palette(mid); border-radius: 6px;"
+                        " padding: 6px; } QToolButton:checked { border: 2px solid "
+                        "palette(highlight); background: palette(alternate-base); }")
+        b.clicked.connect(lambda _=False, k=t.key: self._pick(k))
+        b.mouseDoubleClickEvent = lambda _e, k=t.key: (self._pick(k), self.accept())
+        b.setProperty("key", t.key)
+        self.group.addButton(b)
+        self.buttons[t.key] = b
+        return b
+
+    def _fit_to_screen(self) -> None:
+        """Room for two rows of three cards, but never larger than the screen."""
+        want = QSize(self.family_list.width() + COLUMNS * (CARD.width() + 12) + 60,
+                     2 * (CARD.height() + 12) + 220)
+        screen = (self.parent().screen() if self.parent() is not None
+                  else QGuiApplication.primaryScreen())
+        if screen is not None:
+            room = screen.availableGeometry().size() * 0.9
+            want = want.boundedTo(room)
+        self.resize(want)
+
+    def show_family(self, name: str) -> None:
+        """Show the page of a family by its Spanish name."""
+        for row in range(self.family_list.count()):
+            if self.family_list.item(row).data(Qt.ItemDataRole.UserRole) == name:
+                self.family_list.setCurrentRow(row)
 
     def _pick(self, key: str) -> None:
         self.selected = key

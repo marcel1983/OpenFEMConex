@@ -98,10 +98,74 @@ en el primer incremento.
 | Tamaño grueso | 3 × el fino; a lo largo de la columna, 2 × el fino creciendo hacia arriba |
 | Capas | 4 en el espesor de la placa; 10 en el concreto |
 | Malla rápida | Fino ×2 (al menos 15 mm), 3 capas en la placa, 8 en el concreto; la primera altura de la columna se mantiene. Si salen elementos distorsionados se refina sola |
-| Hilos de CalculiX | La mitad de los núcleos |
+| Hilos de CalculiX | La mitad de los núcleos (como máximo, por análisis) |
+| Análisis simultáneos | Automático: la mitad de los procesadores, limitado por la memoria libre |
 | Ejecutable ccx | El indicado, `$OPENFEMCONEX_CCX`, `ccx` del sistema o la copia incluida en el instalador |
 | Soldadura | Filete del proyecto o el mínimo de la Tabla J2.4; CJP si se marca |
 | Fricción | μ del proyecto (0.55 sobre mortero, 0.7 sobre concreto según DG1) |
+
+## Análisis simultáneos
+
+Cada combinación (y la curva momento-rotación de las conexiones que la tienen)
+es un modelo independiente, así que OpenFEMConex corre varios procesos de
+CalculiX a la vez. Rinde más que dar muchos hilos a un solo análisis: el solver
+SPOOLES de CalculiX casi no se acelera con más hilos.
+
+| Ejemplo DG1 4.7 (94 545 ecuaciones, 4 procesadores) | Tiempo |
+|---|---|
+| Una combinación, 1 hilo | 192 s |
+| Una combinación, 2 hilos | 162 s |
+| Una combinación, 4 hilos | 164 s |
+| Dos combinaciones una tras otra, 4 hilos | 311 s |
+| Dos combinaciones a la vez, 2 hilos cada una | 162 s |
+
+- **Análisis simultáneos**: procesos de CalculiX a la vez. *Automático* usa la
+  mitad de los procesadores lógicos (dos hilos por análisis), no más que las
+  combinaciones y no más de uno por cada 1 GB de memoria libre. Con **1** se
+  resuelven una tras otra, como antes.
+- Cada análisis recibe **al menos 2 hilos**: nunca corren más análisis que la
+  mitad de los procesadores lógicos, aunque se pida un número mayor.
+- **Hilos de CalculiX**: el máximo de hilos de cada análisis (mínimo 2); los
+  procesadores se reparten entre los análisis que corren a la vez.
+- La ventana de avance muestra todos los análisis en curso, cada línea con el
+  nombre de su combinación. **Cancelar** detiene todos.
+- Cada análisis usa su propia memoria (unos 0.5 GB con la malla normal del
+  ejemplo 4.7). Si el equipo se queda sin memoria, baje el número.
+
+## Solver de ecuaciones
+
+En cada iteración CalculiX arma y resuelve un sistema de ecuaciones lineales; en
+modelos grandes eso es casi todo el tiempo. En **Análisis → Ajustes → Solver de
+ecuaciones** se elige quién lo resuelve:
+
+- **SPOOLES** (por defecto): el solver de siempre de CalculiX. Usa **un solo
+  hilo** aunque se le den más; por eso conviene correr combinaciones en paralelo.
+- **PaStiX (multihilo)**: usa los hilos de cada análisis. Viene en los
+  instaladores que lo traen; si no, la opción aparece deshabilitada.
+
+Los dos dan **los mismos resultados** (mismas iteraciones y los mismos valores
+en el .dat). Tiempos medidos el 2026-12-03 (la misma versión de desarrollo de CalculiX para los dos, 4 hilos):
+
+| Modelo | Ecuaciones | SPOOLES | PaStiX |
+|---|---|---|---|
+| Placa base DG1 4.7 (LRFD-2) | 94 545 | 104 s | 101 s |
+| Placa extremo (LRFD-1) | 393 039 | 540 s | 419 s |
+| Corte simple (LRFD-1) | 183 846 | 36 s | 42 s |
+
+PaStiX gana en los modelos grandes y en equipos con varios núcleos de alto
+rendimiento; en modelos chicos o en portátiles con 2 núcleos de rendimiento
+queda parejo. Usa más memoria (unos 0.85 GB contra 0.4 GB en el ejemplo 4.7).
+
+Si PaStiX falla (se cierra, se queda sin memoria o su refinamiento no converge),
+el análisis se repite solo con SPOOLES y la ventana de avance lo indica; el
+registro de PaStiX queda en el archivo *.pastix.log*.
+
+Detalles de la versión incluida: PaStiX 6.4 con Scotch y un OpenBLAS **sin
+hilos propios** (con uno multihilo los hilos de PaStiX y los de OpenBLAS se
+estorban y fue hasta 80 veces más lento), y una corrección al puente de
+CalculiX con PaStiX, que creaba una instancia nueva de PaStiX en cada iteración
+sin liberar la anterior (unos 300 MB por iteración, hasta agotar la memoria).
+Todo es software libre compatible con la licencia de CalculiX.
 
 ## Archivos que quedan
 

@@ -19,7 +19,7 @@ from openconex.report.builder import fmt
 from openconex.units import Kind
 
 from openfemconex.advice import advise
-from openfemconex.checks import EDITIONS, Edition, check_fem
+from openfemconex.checks import EDITIONS, Edition, analytic_scope, check_fem
 from openfemconex.extras import Extras
 from openfemconex.i18n import tr
 from openfemconex.mesh import Mesh, build_mesh
@@ -52,6 +52,11 @@ class Settings:
     leveling_nuts: bool = False
     mu: float | None = None
     threads: int = field(default_factory=lambda: max(1, (os.cpu_count() or 2) // 2))
+    """Most threads of one CalculiX run."""
+    parallel: int = 0
+    """CalculiX runs at the same time; 0 = automatic (see openfemconex.parallel.plan)."""
+    solver: str = "spooles"
+    """Equation solver of CalculiX: "spooles" or "pastix" (see openfemconex.runner)."""
     ccx: str | None = None
 
 
@@ -89,13 +94,13 @@ class Study:
 
     def run(self, combo: LoadCombination, loads: Loads, out: Path, *, mesh: Mesh | None = None,
             model: BasePlateModel | None = None, reuse: bool = True, cancel=None,
-            progress=None) -> ComboReport:
+            progress=None, threads: int | None = None) -> ComboReport:
         """Solve ``combo`` with ccx and evaluate the code checks."""
         model = model or self.model()
         mesh = mesh or self.mesh(model)
         st = self.settings
-        res = solve(model, loads, out, mesh=mesh, threads=st.threads, ccx=st.ccx, reuse=reuse,
-                    cancel=cancel, progress=progress)
+        res = solve(model, loads, out, mesh=mesh, threads=threads or st.threads, ccx=st.ccx,
+                    reuse=reuse, cancel=cancel, progress=progress)
         if progress is not None:
             progress(tr("Verificaciones de AISC y ACI"))
         if mesh.settings.fast:
@@ -123,12 +128,14 @@ class Study:
             try:
                 forces = (plate_forces(loads) if model.tilted
                           else column_forces(self.project, combo, self.extras))
-                analytical = check_base_plate(bp, forces, combo.method, combo.name)
+                analytical = analytic_scope(
+                    check_base_plate(bp, forces, combo.method, combo.name), self.extras)
             except Exception:  # the analytical path must not hide the FEM result
                 analytical = []
         braces = self.brace_checks(combo)
-        advice = advise(bp, res, checks, display_units(self.project.info), self.edition,
-                        self.extras)
+        # FEM and analytic checks decide together (openfemconex.verdict): advice for both
+        advice = advise(bp, res, checks + analytical, display_units(self.project.info),
+                        self.edition, self.extras)
         return ComboReport(res, combo.method.value, checks, analytical, reference, advice,
                            braces)
 

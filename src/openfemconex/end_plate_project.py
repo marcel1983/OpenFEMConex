@@ -53,6 +53,7 @@ from openconex.core.shapes import aisc_shapes
 from openconex.units import Kind, UnitSystem, parse, to_internal
 
 from openfemconex.detailing import DETAIL_COMBO
+from openfemconex.verdict import CheckSet, summary_row
 
 __all__ = ["CASE_KEYS", "LAYOUTS", "METHODS", "TEMPLATE", "TYPE", "Combination",
            "ComboResult", "EndPlateResults", "build", "case_values", "combinations",
@@ -424,24 +425,11 @@ class Combination:
 
 
 @dataclass
-class ComboResult:
+class ComboResult(CheckSet):
     combo: Combination
     checks: list[CheckResult] = field(default_factory=list)
     fem: list = field(default_factory=list)
     """CalculiX results, when solved (later phases)."""
-
-    @property
-    def all_checks(self) -> list[CheckResult]:
-        return self.checks + [c for side in self.fem for c in side.checks]
-
-    @property
-    def ok(self) -> bool:
-        return all(r.status.value != "ng" for r in self.all_checks)
-
-    @property
-    def worst(self) -> CheckResult | None:
-        return max((r for r in self.all_checks if r.applicable), key=lambda r: r.ratio,
-                   default=None)
 
 
 @dataclass
@@ -738,7 +726,6 @@ def report_blocks(data: dict[str, Any], results: EndPlateResults, units: UnitSys
         _traces_block,
         check_title,
         closing_blocks,
-        governing,
     )
 
     mc = build(data, units)
@@ -816,17 +803,12 @@ def report_blocks(data: dict[str, Any], results: EndPlateResults, units: UnitSys
             _checks_block(results.seismic, units),
             _traces_block(results.seismic, units),
         ]
-    rows = [[r.combo.name, "Sí" if r.fem else "No",
-             governing([x for side in r.fem for x in side.checks]), governing(r.checks),
-             "Cumple" if r.ok else "No cumple"] for r in results.combos]
+    rows = [summary_row(r.combo.name, bool(r.fem), r.fem_checks, r.checks)
+            for r in results.combos]
     if results.detailing:
-        ok = all(c.status.value != "ng" for c in results.detailing)
-        rows.insert(0, [DETAIL_COMBO, "No", "—", governing(results.detailing),
-                        "Cumple" if ok else "No cumple"])
+        rows.insert(0, summary_row(DETAIL_COMBO, False, [], results.detailing))
     if seismic:
-        ok = all(c.status.value != "ng" for c in results.seismic)
-        rows.append([SEISMIC_COMBO, "No", "—", governing(results.seismic),
-                     "Cumple" if ok else "No cumple"])
+        rows.append(summary_row(SEISMIC_COMBO, False, [], results.seismic))
     blocks += closing_blocks(results.ok, rows, recommendations(results.all_checks()),
                              installation_notes(data, mc),
                              "Requisitos de instalación", limitations(data, mc))

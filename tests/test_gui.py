@@ -339,6 +339,68 @@ def test_progress_window_follows_calculix(window, tmp_path):
     assert dialog.cancel_button.text() in ("Cerrar", "Close")
 
 
+def test_progress_window_follows_several_runs(window, tmp_path):
+    for name in ("LRFD-1", "LRFD-2", "LRFD-2 viga 2"):
+        (tmp_path / f"{name}.sta").write_text(STA)
+    dialog = window.solve_progress
+    dialog.start(3, 0, 0, 2, runs=2)
+    assert "2 " in dialog.log.toPlainText()
+    for name in ("LRFD-1", "LRFD-2", "LRFD-2 viga 2"):
+        dialog.combo_started(name, tmp_path / f"{name}.sta")
+    dialog.poll()
+    assert "LRFD-2 viga 2: " in dialog.log.toPlainText()
+    assert "LRFD-1" in dialog.combo_label.text() and "LRFD-2" in dialog.combo_label.text()
+    assert dialog.overall() == pytest.approx(3 * 0.2125 / 3, abs=1e-3)
+    dialog.combo_finished("LRFD-2: listo", "LRFD-2")  # ends both models of LRFD-2
+    assert list(dialog._runs) == ["LRFD-1"]
+    assert dialog.overall() == pytest.approx((1 + 0.2125) / 3, abs=1e-3)
+    dialog.combo_finished("LRFD-1: listo", "LRFD-1")
+    assert not dialog._runs and dialog.overall() == pytest.approx(2 / 3, abs=1e-3)
+    dialog.finished()
+
+
+def test_parallel_setting(window):
+    panel = window.analysis_panel
+    panel.parallel.setValue(1)
+    assert window.state.settings.parallel == 1
+    assert panel.parallel.property("help_section") == "Análisis simultáneos"
+    panel.parallel.setValue(0)
+    assert panel.parallel.text() in ("Automático", "Automatic")
+
+
+def test_solver_setting(window, monkeypatch, tmp_path):
+    from PySide6.QtWidgets import QApplication
+
+    from openfemconex import runner
+    from openfemconex.gui import help as gui_help
+
+    panel = window.analysis_panel
+    assert runner.solver() == "spooles" and panel.solver.currentData() == "spooles"
+    assert panel.solver.property("help_section") == "Solver de ecuaciones"
+    assert gui_help.find_section("05", "Solver de ecuaciones")[1]
+    pastix = panel.solver.model().item(1)
+    assert pastix.isEnabled() == (runner.find_ccx_pastix() is not None)
+    pastix.setEnabled(True)
+    panel.solver.setCurrentIndex(1)
+    try:
+        assert runner.solver() == "pastix" and window.state.settings.solver == "pastix"
+        # the progress window says which solver runs and hears the fallbacks
+        monkeypatch.setattr(runner, "find_ccx_pastix", lambda: None)
+        dialog = window.solve_progress
+        dialog.start(2, 0, 0, 4)
+        assert "SPOOLES" in dialog.log.toPlainText()
+        for listener in list(runner._listeners):
+            listener(tmp_path / "LRFD-1.inp", "PaStiX falló; se repitió con SPOOLES "
+                                              "(detalle en el .pastix.log)")
+        QApplication.processEvents()
+        assert "LRFD-1: " in dialog.log.toPlainText()
+        dialog.finished()
+        assert not runner._listeners
+    finally:
+        panel.solver.setCurrentIndex(0)
+    assert runner.solver() == "spooles"
+
+
 def test_fast_mesh_checkbox(window):
     st = window.state
     window.analysis_panel.fast.setChecked(True)

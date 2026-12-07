@@ -536,11 +536,13 @@ extremo.
 
 El programa revisa la deformación del perno más exigido del alma y la del perno más
 exigido al apoyo (Δ<sub>max</sub> = 0.34 in) y la deformación plástica de los
-ángulos y de la viga. La **tracción de los pernos al apoyo es informativa**: con los
-pernos ajustados como resortes rígidos el modelo da en el perno superior una palanca
-local de las alas delgadas que casi no cambia con el apoyo real (ver *Apoyo real en
-el modelo*), y el Manual diseña esos pernos solo a corte; por eso tampoco corta la
-curva momento-giro.
+ángulos y de la viga. La **tracción de los pernos al apoyo** (tracción y corte,
+J3.7, con el efecto palanca de las alas) **entra al veredicto** como cualquier
+verificación: el Manual diseña esos pernos solo a corte, pero si el modelo da una
+tracción que no cumple, la conexión no cumple (rige el mayor entre FEM y
+analítico). La palanca del perno superior es local a las alas delgadas y casi no
+baja con el apoyo real (ver *Apoyo real en el modelo*). La rotura del primer perno
+por tracción (T = F<sub>nt</sub>A<sub>b</sub>) también corta la curva momento-giro.
 
 ### Apoyo real en el modelo
 
@@ -584,7 +586,7 @@ menos momento. Resultados de los ejemplos con malla rápida (combinación LRFD m
 Un ala gruesa se comporta casi como un apoyo rígido; un alma delgada reduce mucho
 el momento y la tracción total de los pernos. La tracción del perno superior del
 ángulo doble casi no cambia: viene de la palanca local de las alas delgadas de los
-ángulos, no del apoyo, y por eso sigue siendo informativa. El programa revisa además la **deformación plástica del apoyo** con el mismo límite
+ángulos, no del apoyo. El programa revisa además la **deformación plástica del apoyo** con el mismo límite
 de Análisis que la placa y la viga. El tramo no incluye las cargas propias del apoyo
 (carga axial de la columna, flexión de la viga principal) ni otras conexiones en el
 mismo nudo.

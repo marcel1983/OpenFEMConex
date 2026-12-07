@@ -88,6 +88,48 @@ from OpenConex.
   Interface, 3D view, analytic checks, CalculiX model (plate,
   stiffeners, bolts and the whole column with its continuity and doubler plates), moment-rotation curve with the
   FR, PR or simple classification (AISC 360 §B3.4), report and help.
+- **Beam and column splices.** Bolted splices with splice plates:
+  beam (outer and inner flange plates and web plates) and column (fillers,
+  finished ends and optional web plates). Welded splices: CJP beam, beam with
+  welded flange plates, PJP or CJP column and shop-welded, field-bolted column.
+  Weak-axis moment in columns. With the OpenConex engine (AISC 360-22 and Manual
+  Parts 7, 8, 11 and 14), bolt layout, 3D view, report and help. Examples
+  `examples/empalmes.ocnx` and `examples/empalmes_soldados.ocnx`. All of them
+  are also solved with CalculiX (members, plates, bolts with the Part 7 law, welds
+  and bearing of finished ends), with the moment-rotation curve (always for beams,
+  optional for columns). AISC 341-22 seismic design (seismic force-resisting system
+  and special moment frames). Beam splice with bolted end plates (Design Guide 16,
+  with the OpenConex end-plate engine and a half model in CalculiX). The butt
+  plate between columns comes in a later version.
+- **Truss support on an HSS or W column.** Truss welded to a plate bolted to another
+  plate welded to the HSS column, with triangular stiffeners between the bolt rows, or
+  bolted directly to the flange of a W column (web local yielding and crippling, §J10). Everything is
+  editable: catalogue sections for each member (chords, diagonal and vertical, each
+  optional), plates, bolts, stiffeners and column; the loads give the six end forces
+  of each member. OpenConex engine (AISC 360-22 Chapters J and K, Manual Parts 7, 9
+  and 13), bolt layout, CalculiX model (column, plates in contact, stiffeners, bolts
+  and members) with its checks, 3D view, report and help. Example
+  `examples/apoyo_armadura.ocnx` (two supports on an HSS and one on a W).
+- **Splice of single and double angles.** Two lengths of an L or of a 2L back to back
+  (chords, diagonals, braces) joined with splice plates on one or both legs, a central
+  plate in double shear with fillers or nested splice angles, all bolted (six
+  configurations). Everything editable, with members of different thickness; the
+  loads are N, V and M of the member at the joint, split between the legs with the
+  elastic distribution of the section. OpenConex engine (AISC 360-22 Chapters D, H and
+  J, Manual Parts 7 and 9), bolt layout, CalculiX model (angles, splice plates or
+  angles, and bolts with the Part 7 law) with its checks, optional force-elongation
+  curve (force reached and axial spring of the splice), 3D view, report and help.
+  Example `examples/empalmes_angulares.ocnx`.
+- **Splice of round, rectangular and square HSS** (beams and columns). Six
+  configurations: round bolted flange, rectangular flanges with bolts on two or on four
+  sides, direct CJP or PJP groove weld, butt plate between the tubes (with a change of
+  section) and slotted through plate, single or in a cross. Everything editable; every
+  configuration takes N in tension and compression, both shears, the torsion and both
+  moments. OpenConex engine (AISC 360-22 Chapters D to K, Manual Parts 7 and 9 and AISC
+  Design Guide 24), bolt and weld layout, CalculiX model of the flanges and of the butt
+  plate (tubes, plates with contact, bolts and welds), moment-rotation curve (beams
+  always, columns optional), AISC 341-22 §D2.5 and §E3.6g for columns, 3D view, report
+  (FEM first) and help. Example `examples/empalmes_hss.ocnx`.
 - **Several connections per project.** **Project › Add connection** opens a
   picker with an isometric view of each type; each connection has its own data,
   loads, checks and report, and the ribbon follows its type.

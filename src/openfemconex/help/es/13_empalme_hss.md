@@ -1,0 +1,223 @@
+# Empalme de tubos HSS redondos y rectangulares
+
+El **empalme de HSS** une dos tramos de una viga o de una columna de tubo redondo,
+rectangular o cuadrado (HSS o PIPE). Hay seis tipos en el diálogo Agregar conexión, en
+la familia *Empalmes*, uno por configuración.
+
+Todo es editable: el tubo de cada lado (pueden cambiar de tamaño o de espesor), el
+acero, los pernos, las bridas, las soldaduras y las placas. Las verificaciones
+analíticas son las del motor de OpenConex (módulo `openconex.connections.splice.hss`),
+que OpenFEMConex llama con los datos del proyecto (módulo
+`openfemconex.hss_splice_project`). Normas: AISC 360-22 capítulos D a K; Manual AISC
+16.ª ed., Partes 7 y 9; Guía de Diseño 24 de AISC, 2.ª ed. (bridas y placa pasante).
+Todas las configuraciones toman la fuerza axial en tracción y en compresión, los dos
+cortantes, la torsión y los dos momentos. Los esquemas de este tema son dibujos propios.
+
+## Configuraciones
+
+![Configuraciones del empalme de HSS](img/es/hss_configuraciones.png)
+
+| Configuración | Descripción |
+|---|---|
+| R-1 Brida redonda | Tubos redondos con una brida circular soldada a cada uno y pernos en un círculo. La brida se verifica con la línea de fluencia de la Guía de Diseño 24 (con F<sub>u</sub>) y los pernos con su factor de palanca. |
+| C-1 Brida en dos lados | Tubos rectangulares o cuadrados con bridas rectangulares y pernos en dos caras opuestas (las de ancho B o las de alto H). Palanca con b' medido desde la cara interior del tubo y F<sub>y</sub>. |
+| C-2 Brida en cuatro lados | Pernos en las cuatro caras. Palanca de la Parte 9 del Manual con F<sub>u</sub> y la longitud tributaria por perno de la guía. |
+| W-1 Soldadura directa | Tubos soldados a tope con CJP (desarrolla el tubo) o PJP (la garganta toma la fuerza de la pared). Si el espesor cambia más de 1/8 in, el tubo grueso lleva una transición biselada. |
+| P-1 Placa de tope | Una placa entre los tubos, cada uno soldado a ella con filete; típica en columnas con cambio de sección. Si las paredes no coinciden, la placa trabaja en voladizo entre ellas. |
+| K-1 Placa pasante | Una placa (o dos en cruz) ranurada en los dos tubos y soldada a sus paredes; la placa cruza la separación entre los extremos. El tubo se verifica a rotura con el rezago de cortante de la Tabla D3.1. |
+
+## Cómo viaja la fuerza
+
+![Fuerzas en el empalme de HSS](img/es/hss_fuerzas.png)
+
+Ejes de la junta: x a lo largo del miembro, y a lo ancho (B) y z a lo alto (H). Las
+cargas son N (tracción positiva), V<sub>y</sub>, V<sub>z</sub>, la torsión T, M<sub>y</sub>
+(tracción del lado +z) y M<sub>z</sub> (tracción del lado +y).
+
+- **Bridas (R-1, C-1, C-2).** La tracción de cada perno sale de un plano de
+  deformaciones con los pernos a tracción y las bridas en contacto solo donde se
+  comprimen (el método elástico de la Parte 7 del Manual en dos ejes). La compresión
+  pasa por contacto. El efecto palanca de la guía se aplica al perno más cargado; la
+  guía lo desarrolla para tracción axial, así que con momento el resultado está fuera
+  de su rango validado y el programa lo dice en la traza. El cortante y la torsión van
+  a los pernos por corte (método elástico polar).
+- **Soldaduras del tubo a la placa.** Una línea de soldadura alrededor del tubo con el
+  esfuerzo elástico N/L + M c/I más V/L y T r/J. Con extremos cepillados la compresión
+  pasa por contacto y la soldadura solo toma la tracción.
+- **Soldadura directa (W-1).** La CJP desarrolla el metal base: gobiernan las
+  verificaciones del tubo. La PJP toma la fuerza por unidad de largo de la pared sobre la
+  garganta efectiva.
+- **Placa de tope (P-1).** Si las paredes de los tubos no coinciden, la placa lleva la
+  fuerza de la pared del tubo menor en voladizo sobre el desfase (flexión y corte).
+- **Placa pasante (K-1).** La placa toma N, los momentos (más V g/2 al final de la
+  separación), V y T; sus soldaduras los toman como un grupo de líneas.
+- **Sección del tubo.** Los dos tubos se verifican en la junta con las resistencias de
+  la sección (§H1.1 y §H3.2, con pandeo local; sin pandeo del miembro).
+
+## Estados límite
+
+| Elemento | Verificaciones |
+|---|---|
+| Tubos | Interacción de N, M, V y T en la sección de cada tubo (§H1.1, §H3.2); rotura en la sección ranurada (K-1, Tabla D3.1) |
+| Pernos | Cortante y torsión (§J3.7), tracción con palanca (Guía 24, Manual Parte 9), aplastamiento y desgarro en las bridas (§J3.11), deslizamiento si es crítico (§J3.9) |
+| Bridas | Línea de fluencia de la brida redonda; palanca y límite de α' en las rectangulares; longitud tributaria por perno |
+| Soldaduras | Filete del tubo a la placa (§J2.4), capacidad para desarrollar la pared, PJP (§J2.4), soldaduras de la placa pasante y metal base junto a ellas |
+| Placas | Placa de tope a flexión y corte; placa pasante en la separación (§H1, §J4) |
+| Disposición | Separación mínima y máxima de los pernos (§J3.3, §J3.5), distancia al borde (Tabla J3.4), espacio para la llave junto a la soldadura, pernos dentro de las esquinas del tubo, tamaños mínimos de soldadura (Tablas J2.3 y J2.4), largo mínimo de los filetes, alineación de las paredes y transición de espesores, tamaño de las placas |
+
+La disposición va en un bloque propio que no depende de las cargas; un valor fuera de
+los mínimos se marca como error en la tabla y en el reporte.
+
+## Datos
+
+### Tubos
+
+Configuración, miembro (columna o viga, solo para los textos), tubo A (el inferior de
+una columna o el izquierdo de una viga) y tubo B (vacío: el mismo del A). Los dos deben
+ser redondos o los dos rectangulares; R-1 es solo para redondos y C-1 y C-2 solo para
+rectangulares. El acero vacío es el ASTM A500 Gr. C que corresponde al perfil. *Extremos
+cepillados*: la compresión pasa por contacto; sin ellos, por las soldaduras.
+
+### Pernos
+
+Diámetro, grado, rosca (incluida o excluida del plano de corte) y tipo de agujero. Con
+deslizamiento crítico se agrega esa verificación para el cortante y la torsión, con la
+clase de superficie. Solo en las bridas.
+
+### Bridas
+
+Distancia b de la cara exterior del tubo A a la línea de pernos, ancho y alto de la
+brida (en R-1, su diámetro), espesor de cada brida (la B vacía: la misma de la A). En
+R-1, el número de pernos en el círculo. En C-1, las caras con pernos (las de ancho B o
+las de alto H); en C-1 y C-2, los pernos por línea y el paso a lo ancho y a lo alto.
+Las líneas quedan a H/2 + b y a B/2 + b del eje del tubo A.
+
+### Soldaduras
+
+Electrodo y filete de cada tubo a su placa (alrededor de todo el tubo; el B vacío: el
+mismo del A). En W-1, el tipo de soldadura directa (CJP o PJP), la garganta efectiva de
+la PJP y si el tubo más grueso lleva transición. El electrodo vale también para la PJP y
+para la placa pasante.
+
+### Placa de tope
+
+Espesor, ancho y alto (en tubos redondos, el diámetro) de la placa entre los dos tubos.
+Debe dar lugar a los dos tubos y a sus filetes.
+
+### Placa pasante
+
+Espesor y ancho de la placa (más ancha que el tubo, para soldar por fuera), ancho de la
+segunda placa si va en cruz (vacío: una sola), filete y largo de cada una de las cuatro
+líneas de soldadura por placa y tubo, separación entre los extremos de los tubos y
+holgura de la ranura.
+
+## Cargas y reporte
+
+Casos de carga de servicio con N, V<sub>y</sub>, V<sub>z</sub>, T, M<sub>y</sub> y
+M<sub>z</sub> en la junta; las combinaciones ASCE 7 en LRFD o ASD se generan de sus
+tipos y se pueden editar. **Análisis › Resolver** calcula todas las combinaciones y la
+disposición y luego resuelve con CalculiX las combinaciones marcadas en *Cargas* (solo
+bridas R-1, C-1, C-2 y placa de tope P-1). En **Análisis › Resultados** se elige la
+combinación y el resultado (von Mises, deformación plástica, desplazamiento o el
+modelo). El reporte tiene la ficha, los datos, la vista 3D, los esquemas, el modelo de
+elementos finitos, la disposición, las cargas y, en cada combinación, primero el modelo
+CalculiX (resultados, figuras y verificaciones con sus demandas) y después las
+verificaciones analíticas con su traza; al final, el cierre común: resumen,
+recomendaciones, requisitos de instalación y alcance; con diseño sísmico, su bloque, y
+con la curva momento-giro, su tabla y su gráfico.
+
+## Modelo CalculiX
+
+El modelo reproduce la junta con un tramo de tubo a cada lado:
+
+- **Tubos y placas**: hexaedros C3D8I sobre una sola malla, de modo que la cara del
+  tubo y la de su placa comparten nudos; un elemento en el espesor de la pared y de la
+  placa. Los tubos redondos usan una malla polar. Hasta un cuarto del tubo de la junta
+  el acero es plástico; más lejos, elástico, con un largo total de un ancho de tubo a
+  cada lado.
+- **Soldaduras**: resortes rígidos entre los nudos del extremo del tubo y los de la
+  placa, agrupados en estaciones a lo largo del perímetro. Para la verificación, la
+  fuerza por unidad de largo de las estaciones de cada cara se reemplaza por su recta de
+  mejor ajuste (la distribución lineal del método elástico): el pico local de las
+  esquinas rígidas del tubo, que un filete redistribuye, queda fuera. El reporte da
+  también ese pico.
+- **Pernos**: resortes entre los agujeros de las dos bridas (cuerpos rígidos), axial
+  E A<sub>b</sub>/agarre y al corte con la rigidez de la Parte 7. Ajustados sin
+  pretensión, como en las guías de diseño.
+- **Contacto**: entre las dos bridas (nudo a superficie, ley lineal); las bridas se
+  separan donde la tracción las abre y se apoyan donde hay compresión. La placa de tope
+  es una sola placa entre los dos tubos.
+- **Apoyos y cargas**: el extremo del tubo A empotrado; el del tubo B es una sección
+  rígida con N, V, T y los momentos que dan M<sub>y</sub> y M<sub>z</sub> en la junta.
+
+Con las demandas del modelo se verifican el cortante del perno más exigido, la
+soldadura de cada tubo a su placa (resistencia direccional de §J2.4), la deformación
+plástica de los tubos y de las placas (límite del 5 %) y que el modelo llegue a toda la
+carga, y la **tracción FEM del perno más cargado** con su cortante (F'<sub>nt</sub> de
+§J3.7). Esa tracción incluye la palanca elástica del modelo a carga mayorada, mayor que
+la de los métodos de la Guía de Diseño 24 (Thornton e Igarashi, calibrados con ensayos
+hasta la rotura), y se verifica además de ellos: es conservadora y suele gobernar, de
+modo que pide bridas más gruesas que la guía. Por ejemplo, en el ejemplo 7.4 con brida
+de 1 in (más gruesa que t<sub>c</sub>, sin palanca en la guía) el modelo da unos
+128 kN por perno contra 91 kN sin palanca; las plantillas usan bridas más gruesas que
+las de los ejemplos por eso.
+
+## Curva momento-giro
+
+Un modelo CalculiX más, con la misma malla, en el que el extremo del tubo B gira
+alrededor de y (el sentido de un M<sub>y</sub> positivo) sin otras fuerzas ni factores,
+hasta una vez y media el giro elástico de los tubos con M<sub>p</sub> más 0.03 rad. Las
+vigas siempre la tienen; en una columna se marca en *Identificación*. Solo para las
+configuraciones con modelo CalculiX (R-1, C-1, C-2 y P-1). La curva da:
+
+- **M<sub>u</sub>**: el momento con la rotura del primer perno (cuando su tracción llega
+  a F<sub>nt</sub> A<sub>b</sub>; la rotura se marca, no se modela) o el mayor de la
+  curva, frente a **M<sub>p</sub> = F<sub>y</sub> Z** del tubo más débil.
+- **K<sub>i</sub>**: la rigidez inicial, secante a M<sub>p</sub>/3, y K<sub>i</sub>·L/EI
+  (L, el largo del modelo; 1 es el tubo sin cortar). El giro incluye la flexión elástica
+  de los dos tramos de tubo del modelo. Sirve como resorte de giro del empalme en el
+  modelo de la estructura.
+
+**Análisis › Curva M-θ** la muestra; el reporte la pone después de las combinaciones.
+
+## Diseño sísmico
+
+Solo para columnas (*Diseño sísmico*): columna del sistema sismorresistente (§D2.5 de
+AISC 341-22) o de un pórtico especial a momento (SMF, además §E3.6g). R<sub>y</sub> sale
+de la Tabla A3.2 para el acero del tubo (A500 Gr. C: 1.3) si se deja en 0.
+
+- **Ubicación (§D2.5a)**: el empalme a 4 ft (1.2 m) o más sobre la conexión viga-columna;
+  si la altura libre es menor que 8 ft, a la mitad de ella. Con CJP (W-1) puede quedar
+  más cerca, pero no menos que el alto de la columna.
+- **Resistencia requerida (§D2.5b)**: las combinaciones del proyecto con la carga sísmica
+  amplificada (Ω<sub>0</sub>); agréguelas en *Cargas*. En los empalmes soldados con
+  tracción neta bajo ellas: una PJP con el 200 % de la demanda, y cada ala con
+  0.5 R<sub>y</sub> F<sub>y</sub> b<sub>f</sub> t<sub>f</sub> de la columna menor.
+  **Interpretación del programa, no texto de la norma**: AISC 341 escribe esto para
+  columnas W y no menciona tubos; el programa adapta el criterio tomando cada pared del
+  tubo como un ala, es decir, la combinación de capacidad *D2.5b* con tracción
+  0.5 R<sub>y</sub> F<sub>y</sub> A del tubo menor. Sin combinaciones sísmicas en el
+  proyecto la tracción neta no se conoce y la combinación se agrega.
+- **Cortante requerido (§D2.5c)**: combinación de capacidad *D2.5c* con
+  M<sub>pc</sub>/H en cada eje (M<sub>pc</sub> = F<sub>y</sub> Z del tubo menor en ese
+  eje, H la altura del piso).
+- **SMF (§E3.6g)**: los empalmes soldados van con CJP (g.1), o con PJP (g.2) si
+  F<sub>y</sub> ≤ 60 ksi, la pared más gruesa lo es al menos un 5 % y la garganta es al
+  menos el 85 % de la pared más delgada; los filetes de la placa de tope o de la placa
+  pasante no cuentan. Los pernados (bridas, g.5), con la combinación *E3.6g*:
+  R<sub>y</sub> F<sub>y</sub> Z<sub>x</sub> del tubo menor y ΣM<sub>pc</sub>/H<sub>c</sub>
+  con H<sub>c</sub> la altura libre.
+
+Las resistencias que vienen de resistencias esperadas se dividen por α<sub>s</sub> (1.0
+LRFD, 1.5 ASD). Las combinaciones de capacidad se verifican con el diseño analítico,
+sin modelo CalculiX. Los pernos del sistema sismorresistente van pretensados en
+agujeros estándar, con superficies de clase A o mejor (§D2.2).
+
+## Validación
+
+Los ejemplos de la Guía de Diseño 24 de AISC (2.ª ed.) se reproducen dentro del 1 %:
+brida redonda del ejemplo 7.3 (espesor requerido, número de pernos y filete), brida en
+cuatro lados del ejemplo 7.4 (longitud tributaria, t<sub>c</sub>, α' y filete) y placa
+pasante del ejemplo 7.2 (fluencia y rotura del tubo con U, placa y soldaduras). Las
+pruebas están en OpenConex (`tests/splice/test_hss.py`). Las plantillas de las
+configuraciones R-1, C-2 y K-1 parten de esos ejemplos.

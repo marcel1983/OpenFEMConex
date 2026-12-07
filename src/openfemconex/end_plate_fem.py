@@ -75,6 +75,7 @@ from openfemconex.model import (
     Stiffener,
 )
 from openfemconex.results import Results
+from openfemconex.verdict import unconverged
 
 __all__ = ["FR_LIMIT", "SIMPLE_LIMIT", "STRAIN_LIMIT", "FemSide", "MomentRotation",
            "bolt_pretension", "curve_figure", "fem_checks", "fem_loads", "fem_model",
@@ -150,8 +151,30 @@ def _stiffeners(mc: MomentConnection, ex: float, top: float, bottom: float
     return tuple(out)
 
 
-def fem_model(mc: MomentConnection, pretension: bool = False) -> BasePlateModel:
-    """Base plate model of the end plate of the beam bearing on the column flange."""
+SYMMETRY_FC = 1.0e6
+"""Splice half model: f'c of the block under the plate, so stiff (E ≈ 23 E_steel) that it
+is the plane of symmetry between the two end plates."""
+
+
+def splice_half_model(model: BasePlateModel) -> BasePlateModel:
+    """The half of a beam splice with two equal end plates (``splice_end_plate``): under
+    moment and axial force the contact plane between the plates is a plane of symmetry,
+    so the plate bears, without friction, on a rigid plane and each bolt is a spring of
+    half its grip (E·A/t_p from the washer to the plane)."""
+    margin = 50.0
+    block = Concrete(fc=SYMMETRY_FC, N=model.N + 2 * margin, B=model.B + 2 * margin, H=margin)
+    return dataclasses.replace(model, flange=None, concrete=block,
+                               anchor=dataclasses.replace(model.anchor, hef=0.0),
+                               title=model.title.replace(" a placa de extremo opuesta", "")
+                               + " (empalme, media unión)")
+
+
+def fem_model(mc: MomentConnection, pretension: bool = False,
+              symmetric: bool = False) -> BasePlateModel:
+    """Base plate model of the end plate of the beam bearing on the column flange (or,
+    ``symmetric``, on the plane of symmetry of a splice: ``splice_half_model``)."""
+    if symmetric:
+        return splice_half_model(fem_model(mc, pretension))
     beam, ep, col = mc.beam, mc.end_plate, mc.column
     if ep is None:
         raise ValueError("la conexión no tiene placa de extremo")
@@ -279,8 +302,9 @@ def fem_checks(mc: MomentConnection, res: Results, model: BasePlateModel,
         out.append(bolt_tension_shear(worst.tension, V, mc, ed, label, method))
     out.append(_strain("end_plate.fem_plate_strain", res.plate_peeq_element, strain_limit,
                        label))
-    out.append(_strain("end_plate.fem_flange_strain", res.flange_peeq_element, strain_limit,
-                       label))
+    if model.flange is not None:
+        out.append(_strain("end_plate.fem_flange_strain", res.flange_peeq_element,
+                           strain_limit, label))
     # the rest of the column: its web (panel zone), continuity plates and doubler plate
     for region, id_ in (("web", "end_plate.fem_column_web_strain"),
                         ("continuity", "end_plate.fem_continuity_strain"),
@@ -311,6 +335,8 @@ def fem_checks(mc: MomentConnection, res: Results, model: BasePlateModel,
         normal, shear = max(candidates, key=lambda c: math.hypot(max(c[0], 0.0), c[1]))
         r = fillet_weld_line(normal, shear, size, mc.FEXX, 2, ed, method, label)
         out.append(_relabel(r, f"end_plate.fem_weld_{wall}", label))
+    if not res.converged:
+        out.append(unconverged("end_plate.fem_converged", res.load_fraction, label, method))
     return out
 
 
@@ -318,8 +344,10 @@ def solve_combination(mc: MomentConnection, combo, workdir: str | Path, *,
                       ed: Edition = CURRENT, ccx: str | None = None,
                       threads: int | None = None, reuse: bool = True, cancel=None,
                       progress=None, fast: bool = False, settings: MeshSettings | None = None,
-                      strain_limit: float = STRAIN_LIMIT, started=None) -> list[FemSide]:
-    """Solve one combination (``end_plate_project.Combination``) with CalculiX.
+                      strain_limit: float = STRAIN_LIMIT, started=None,
+                      symmetric: bool = False) -> list[FemSide]:
+    """Solve one combination (``end_plate_project.Combination``) with CalculiX
+    (``symmetric``: the half model of an end-plate splice).
 
     With a beam on both sides of the column the two connections are alike (the flange
     is held on the web), so one model is solved."""
@@ -329,7 +357,7 @@ def solve_combination(mc: MomentConnection, combo, workdir: str | Path, *,
     settings = settings or MeshSettings(fast=fast)
     if not (combo.V or combo.M or combo.P):
         return []
-    model = fem_model(mc)
+    model = fem_model(mc, symmetric=symmetric)
     model.validate()
     if started is not None:
         started(combo.name, workdir / f"{file_stem(combo.name)}.sta")

@@ -1,0 +1,469 @@
+{
+  "format_version": 14,
+  "info": {
+    "name": "Ejemplo: empalmes de tubos HSS",
+    "number": "OFC-0020",
+    "client": "OpenFEMConex",
+    "engineer": "",
+    "revision": "0",
+    "language": "es",
+    "units": "SI_kN_m"
+  },
+  "openfemconex": {
+    "connections": [
+      {
+        "type": "hss_splice",
+        "name": "ET-1 Columna redonda con bridas (DG24 Ej. 7.3)",
+        "configuration": "round_flange",
+        "member": "column",
+        "tube_a": "HSS6.625X0.375",
+        "tube_b": "",
+        "grade": "",
+        "plate_grade": "ASTM A572 Gr. 50",
+        "finished_ends": true,
+        "bolts": {
+          "bolt_diameter": "7/8 in",
+          "bolt_grade": "ASTM F3125 Gr. A325",
+          "bolt_threads": "N",
+          "hole": "STD",
+          "slip_critical": false,
+          "slip_class": "A"
+        },
+        "flange": {
+          "b": "1 1/2 in",
+          "width": "12 5/8 in",
+          "depth": "",
+          "thickness_a": "1 1/4 in",
+          "thickness_b": "",
+          "count": 6,
+          "sides": "y",
+          "rows_y": 2,
+          "rows_z": 2,
+          "pitch_y": "3 in",
+          "pitch_z": "3 in"
+        },
+        "weld": {
+          "electrode": "E70XX",
+          "size_a": "1/2 in",
+          "size_b": ""
+        },
+        "groove": {
+          "weld": "cjp",
+          "throat": "",
+          "transition": true
+        },
+        "butt": {
+          "thickness": "1 in",
+          "width": "12 in",
+          "depth": "12 in"
+        },
+        "through": {
+          "thickness": "3/8 in",
+          "width": "7 in",
+          "cross_width": "",
+          "weld_size": "3/16 in",
+          "weld_length": "6 in",
+          "gap": "1 in",
+          "slot_clearance": "1/16 in"
+        },
+        "cases": [
+          {
+            "name": "D",
+            "type": "D",
+            "N": "140 kN",
+            "My": "2 kN·m"
+          },
+          {
+            "name": "L",
+            "type": "L",
+            "N": "240 kN",
+            "My": "3 kN·m",
+            "Vy": "10 kN"
+          }
+        ],
+        "combinations": {
+          "methods": [
+            "LRFD"
+          ]
+        }
+      },
+      {
+        "type": "hss_splice",
+        "name": "ET-2 Viga rectangular con bridas en dos lados",
+        "configuration": "flange_two_sides",
+        "member": "beam",
+        "tube_a": "HSS8X4X3/8",
+        "tube_b": "",
+        "grade": "",
+        "plate_grade": "ASTM A572 Gr. 50",
+        "finished_ends": true,
+        "bolts": {
+          "bolt_diameter": "3/4 in",
+          "bolt_grade": "ASTM F3125 Gr. A325",
+          "bolt_threads": "N",
+          "hole": "STD",
+          "slip_critical": false,
+          "slip_class": "A"
+        },
+        "flange": {
+          "b": "1 1/2 in",
+          "width": "8 in",
+          "depth": "13 in",
+          "thickness_a": "1 in",
+          "thickness_b": "",
+          "count": 6,
+          "sides": "y",
+          "rows_y": 2,
+          "rows_z": 2,
+          "pitch_y": "2 1/2 in",
+          "pitch_z": "3 in"
+        },
+        "weld": {
+          "electrode": "E70XX",
+          "size_a": "3/8 in",
+          "size_b": ""
+        },
+        "groove": {
+          "weld": "cjp",
+          "throat": "",
+          "transition": true
+        },
+        "butt": {
+          "thickness": "1 in",
+          "width": "12 in",
+          "depth": "12 in"
+        },
+        "through": {
+          "thickness": "3/8 in",
+          "width": "7 in",
+          "cross_width": "",
+          "weld_size": "3/16 in",
+          "weld_length": "6 in",
+          "gap": "1 in",
+          "slot_clearance": "1/16 in"
+        },
+        "cases": [
+          {
+            "name": "D",
+            "type": "D",
+            "My": "10 kN·m",
+            "Vz": "15 kN"
+          },
+          {
+            "name": "L",
+            "type": "L",
+            "My": "16 kN·m",
+            "Vz": "25 kN"
+          }
+        ],
+        "combinations": {
+          "methods": [
+            "LRFD"
+          ]
+        }
+      },
+      {
+        "type": "hss_splice",
+        "name": "ET-3 Columna cuadrada con bridas en cuatro lados (DG24 Ej. 7.4)",
+        "configuration": "flange_four_sides",
+        "member": "column",
+        "tube_a": "HSS6X6X3/8",
+        "tube_b": "",
+        "grade": "",
+        "plate_grade": "ASTM A572 Gr. 50",
+        "finished_ends": true,
+        "bolts": {
+          "bolt_diameter": "3/4 in",
+          "bolt_grade": "ASTM F3125 Gr. A325",
+          "bolt_threads": "N",
+          "hole": "STD",
+          "slip_critical": false,
+          "slip_class": "A"
+        },
+        "flange": {
+          "b": "1 1/2 in",
+          "width": "12 in",
+          "depth": "12 in",
+          "thickness_a": "1 in",
+          "thickness_b": "",
+          "count": 6,
+          "sides": "y",
+          "rows_y": 2,
+          "rows_z": 2,
+          "pitch_y": "3 in",
+          "pitch_z": "3 in"
+        },
+        "weld": {
+          "electrode": "E70XX",
+          "size_a": "3/8 in",
+          "size_b": ""
+        },
+        "groove": {
+          "weld": "cjp",
+          "throat": "",
+          "transition": true
+        },
+        "butt": {
+          "thickness": "1 in",
+          "width": "12 in",
+          "depth": "12 in"
+        },
+        "through": {
+          "thickness": "3/8 in",
+          "width": "7 in",
+          "cross_width": "",
+          "weld_size": "3/16 in",
+          "weld_length": "6 in",
+          "gap": "1 in",
+          "slot_clearance": "1/16 in"
+        },
+        "cases": [
+          {
+            "name": "D",
+            "type": "D",
+            "N": "120 kN",
+            "My": "3 kN·m"
+          },
+          {
+            "name": "L",
+            "type": "L",
+            "N": "220 kN",
+            "My": "4 kN·m",
+            "Vz": "10 kN"
+          }
+        ],
+        "combinations": {
+          "methods": [
+            "LRFD"
+          ]
+        }
+      },
+      {
+        "type": "hss_splice",
+        "name": "ET-4 Columna soldada a tope (CJP)",
+        "configuration": "groove",
+        "member": "column",
+        "tube_a": "HSS8X8X1/2",
+        "tube_b": "",
+        "grade": "",
+        "plate_grade": "ASTM A572 Gr. 50",
+        "finished_ends": true,
+        "bolts": {
+          "bolt_diameter": "3/4 in",
+          "bolt_grade": "ASTM F3125 Gr. A325",
+          "bolt_threads": "N",
+          "hole": "STD",
+          "slip_critical": false,
+          "slip_class": "A"
+        },
+        "flange": {
+          "b": "1 1/2 in",
+          "width": "12 in",
+          "depth": "12 in",
+          "thickness_a": "5/8 in",
+          "thickness_b": "",
+          "count": 6,
+          "sides": "y",
+          "rows_y": 2,
+          "rows_z": 2,
+          "pitch_y": "3 in",
+          "pitch_z": "3 in"
+        },
+        "weld": {
+          "electrode": "E70XX",
+          "size_a": "5/16 in",
+          "size_b": ""
+        },
+        "groove": {
+          "weld": "cjp",
+          "throat": "",
+          "transition": true
+        },
+        "butt": {
+          "thickness": "1 in",
+          "width": "12 in",
+          "depth": "12 in"
+        },
+        "through": {
+          "thickness": "3/8 in",
+          "width": "7 in",
+          "cross_width": "",
+          "weld_size": "3/16 in",
+          "weld_length": "6 in",
+          "gap": "1 in",
+          "slot_clearance": "1/16 in"
+        },
+        "cases": [
+          {
+            "name": "D",
+            "type": "D",
+            "N": "-400 kN",
+            "My": "20 kN·m"
+          },
+          {
+            "name": "W",
+            "type": "W",
+            "N": "150 kN",
+            "Mz": "40 kN·m",
+            "Vy": "30 kN"
+          }
+        ],
+        "combinations": {
+          "methods": [
+            "LRFD"
+          ]
+        }
+      },
+      {
+        "type": "hss_splice",
+        "name": "ET-5 Columna con cambio de sección y placa de tope",
+        "configuration": "butt_plate",
+        "member": "column",
+        "tube_a": "HSS10X10X1/2",
+        "tube_b": "HSS8X8X1/2",
+        "grade": "",
+        "plate_grade": "ASTM A572 Gr. 50",
+        "finished_ends": true,
+        "bolts": {
+          "bolt_diameter": "3/4 in",
+          "bolt_grade": "ASTM F3125 Gr. A325",
+          "bolt_threads": "N",
+          "hole": "STD",
+          "slip_critical": false,
+          "slip_class": "A"
+        },
+        "flange": {
+          "b": "1 1/2 in",
+          "width": "12 in",
+          "depth": "12 in",
+          "thickness_a": "5/8 in",
+          "thickness_b": "",
+          "count": 6,
+          "sides": "y",
+          "rows_y": 2,
+          "rows_z": 2,
+          "pitch_y": "3 in",
+          "pitch_z": "3 in"
+        },
+        "weld": {
+          "electrode": "E70XX",
+          "size_a": "3/8 in",
+          "size_b": "3/8 in"
+        },
+        "groove": {
+          "weld": "cjp",
+          "throat": "",
+          "transition": true
+        },
+        "butt": {
+          "thickness": "1 1/4 in",
+          "width": "11 in",
+          "depth": "11 in"
+        },
+        "through": {
+          "thickness": "3/8 in",
+          "width": "7 in",
+          "cross_width": "",
+          "weld_size": "3/16 in",
+          "weld_length": "6 in",
+          "gap": "1 in",
+          "slot_clearance": "1/16 in"
+        },
+        "cases": [
+          {
+            "name": "D",
+            "type": "D",
+            "N": "-500 kN",
+            "My": "15 kN·m"
+          },
+          {
+            "name": "L",
+            "type": "L",
+            "N": "-400 kN",
+            "My": "10 kN·m",
+            "Vz": "20 kN"
+          }
+        ],
+        "combinations": {
+          "methods": [
+            "LRFD"
+          ]
+        }
+      },
+      {
+        "type": "hss_splice",
+        "name": "ET-6 Diagonal con placa pasante (DG24 Ej. 7.2)",
+        "configuration": "through_plate",
+        "member": "beam",
+        "tube_a": "HSS6.000X0.250",
+        "tube_b": "",
+        "grade": "",
+        "plate_grade": "ASTM A572 Gr. 50",
+        "finished_ends": true,
+        "bolts": {
+          "bolt_diameter": "3/4 in",
+          "bolt_grade": "ASTM F3125 Gr. A325",
+          "bolt_threads": "N",
+          "hole": "STD",
+          "slip_critical": false,
+          "slip_class": "A"
+        },
+        "flange": {
+          "b": "1 1/2 in",
+          "width": "12 in",
+          "depth": "12 in",
+          "thickness_a": "5/8 in",
+          "thickness_b": "",
+          "count": 6,
+          "sides": "y",
+          "rows_y": 2,
+          "rows_z": 2,
+          "pitch_y": "3 in",
+          "pitch_z": "3 in"
+        },
+        "weld": {
+          "electrode": "E70XX",
+          "size_a": "5/16 in",
+          "size_b": ""
+        },
+        "groove": {
+          "weld": "cjp",
+          "throat": "",
+          "transition": true
+        },
+        "butt": {
+          "thickness": "1 in",
+          "width": "12 in",
+          "depth": "12 in"
+        },
+        "through": {
+          "thickness": "3/8 in",
+          "width": "7 in",
+          "cross_width": "",
+          "weld_size": "3/16 in",
+          "weld_length": "6 in",
+          "gap": "1 in",
+          "slot_clearance": "1/16 in"
+        },
+        "cases": [
+          {
+            "name": "D",
+            "type": "D",
+            "N": "80 kN"
+          },
+          {
+            "name": "L",
+            "type": "L",
+            "N": "110 kN",
+            "Vz": "5 kN"
+          }
+        ],
+        "combinations": {
+          "methods": [
+            "LRFD"
+          ]
+        }
+      }
+    ]
+  }
+}

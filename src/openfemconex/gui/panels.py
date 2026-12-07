@@ -30,6 +30,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from openfemconex import runner
+from openfemconex.gui import theme
 from openfemconex.gui.loads import CaseColumn, LoadsEditor, LoadsSource
 from openfemconex.gui.state import ProjectState
 from openfemconex.i18n import tr
@@ -388,9 +390,44 @@ class AnalysisPanel(QWidget):
         self.layers.setValue(state.settings.layers)
         self.layers.valueChanged.connect(lambda v: state.set_setting("layers", v))
         self.threads = QSpinBox()
-        self.threads.setRange(1, 64)
+        self.threads.setRange(2, 64)
         self.threads.setValue(state.settings.threads)
         self.threads.valueChanged.connect(lambda v: state.set_setting("threads", v))
+        self.parallel = QSpinBox()
+        self.parallel.setRange(0, 32)
+        self.parallel.setSpecialValueText(tr("Automático"))
+        self.parallel.setValue(state.settings.parallel)
+        self.parallel.setToolTip(tr(
+            "Combinaciones (y la curva momento-rotación) que CalculiX resuelve a la vez, "
+            "cada una en su propio proceso. Automático: la mitad de los procesadores, sin "
+            "pasar de la memoria libre (1 GB por análisis). Cada análisis recibe al menos 2 "
+            "hilos, así que nunca corren más que la mitad de los procesadores. Con 1 se "
+            "resuelven una tras otra."))
+        self.parallel.valueChanged.connect(lambda v: state.set_setting("parallel", v))
+        for w in (self.threads, self.parallel):
+            w.setProperty("help_topic", "05")
+            w.setProperty("help_section", "Análisis simultáneos")
+        self.solver = QComboBox()
+        self.solver.addItem(tr("SPOOLES (por defecto)"), "spooles")
+        self.solver.addItem(tr("PaStiX (multihilo)"), "pastix")
+        if runner.find_ccx_pastix() is None:
+            self.solver.model().item(1).setEnabled(False)
+            self.solver.setItemData(1, tr("Esta instalación no trae CalculiX con PaStiX."),
+                                    Qt.ItemDataRole.ToolTipRole)
+        self.solver.setToolTip(tr(
+            "Solver de las ecuaciones de CalculiX. SPOOLES usa un hilo; PaStiX usa los hilos "
+            "de cada análisis y rinde más en modelos grandes (22 % menos en la placa "
+            "extremo). Da los mismos resultados; si PaStiX falla, el análisis se repite "
+            "con SPOOLES."))
+        self.solver.setProperty("help_topic", "05")
+        self.solver.setProperty("help_section", "Solver de ecuaciones")
+        chosen = str(theme.settings().value("solver", "spooles"))
+        if chosen != "pastix" or runner.find_ccx_pastix() is None:
+            chosen = "spooles"
+        self.solver.setCurrentIndex(self.solver.findData(chosen))
+        runner.set_solver(chosen)
+        state.settings.solver = chosen
+        self.solver.currentIndexChanged.connect(self._solver_changed)
         self.nuts = QCheckBox(tr("Los anclajes también toman compresión"))
         self.nuts.toggled.connect(lambda on: state.set_setting("leveling_nuts", on))
         self.strain = QDoubleSpinBox()
@@ -402,6 +439,8 @@ class AnalysisPanel(QWidget):
         form.addRow("", self.fast)
         form.addRow(tr("Capas en el espesor de la placa"), self.layers)
         form.addRow(tr("Hilos de CalculiX"), self.threads)
+        form.addRow(tr("Análisis simultáneos"), self.parallel)
+        form.addRow(tr("Solver de ecuaciones"), self.solver)
         form.addRow(tr("Tuercas de nivelación"), self.nuts)
         self._form = form
         form.addRow(tr("Límite de deformación plástica"), self.strain)
@@ -432,6 +471,12 @@ class AnalysisPanel(QWidget):
         self.size.setRange(0.0, 100.0 / factor)
         self.size.setValue((self.state.settings.size or 0.0) / factor)
         self.size.blockSignals(False)
+
+    def _solver_changed(self) -> None:
+        name = self.solver.currentData()
+        runner.set_solver(name)
+        theme.settings().setValue("solver", name)
+        self.state.set_setting("solver", name)
 
     def _size_changed(self, value: float) -> None:
         self.state.set_setting("size", value * self._factor or None)

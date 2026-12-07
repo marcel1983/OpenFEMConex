@@ -12,6 +12,7 @@ from openconex.units import UnitSystem
 from openfemconex import shear_face_fem as ff
 from openfemconex import shear_tab_fem as sf
 from openfemconex import shear_tab_project as stp
+from openfemconex import verdict
 
 US = UnitSystem()
 INCH = 25.4
@@ -171,7 +172,7 @@ def test_double_angle_deck(tmp_path):
     assert f"*RIGID BODY, NSET=WA1, REF NODE={ids[0]}, ROT NODE={ids[1]}" in text
 
 
-def test_tension_is_informative_for_the_double_angle():
+def test_tension_decides_for_the_double_angle():
     _, st = double_angle()
     m = sf.build_model(st, fast=True)
     n = len(m.bolt_yz) + len(m.bolt_xz)
@@ -179,9 +180,11 @@ def test_tension_is_informative_for_the_double_angle():
                         0.005, 0.01, 0.0, bolt_tensions=[200e3] + [0.0] * 15)
     checks = {c.id: c for c in sf.fem_checks(st, res, m, combo="LRFD")}
     assert {"shear_tab.fem_bolt", "shear_tab.fem_bolt_support"} <= set(checks)
+    # FEM and analytic decide together: the tension of the support bolts is no longer
+    # informative (openfemconex.verdict)
     tension = checks["shear_tab.fem_bolt_tension"]
-    assert tension.demand > tension.capacity and tension.status.value == "n/a"
-    assert all(c.status.value != "ng" for c in checks.values())
+    assert tension.applicable and tension.status.value == "ng"
+    assert not verdict.passes(checks.values())
 
 
 @pytest.mark.ccx
@@ -197,4 +200,9 @@ def test_solve_the_double_angle(tmp_path):
     assert sum(r.bolt_forces[:ns]) == pytest.approx(r.V, rel=0.15)
     assert sum(r.bolt_forces[ns:]) == pytest.approx(r.V, rel=0.15)
     assert max(r.bolt_deformations) < 0.5 * sf.DELTA_MAX
-    assert all(c.status.value != "ng" for c in sides[0].checks)
+    # the support bolts in tension decide too (openfemconex.verdict): with the rigid support
+    # the prying of the legs puts the top bolt (≈ 20 kips with its shear) past J3.7, ≈ 1.47;
+    # everything else passes
+    checks = {c.id: c for c in sides[0].checks}
+    assert checks.pop("shear_tab.fem_bolt_tension").ratio == pytest.approx(1.47, abs=0.1)
+    assert all(c.status.value != "ng" for c in checks.values())

@@ -93,8 +93,52 @@ perfiles y los materiales.
   doble),
   curva momento-rotación con la clasificación FR, PR o simple (AISC 360 §B3.4),
   reporte y ayuda.
+- **Empalmes de vigas y columnas.** Empalmes pernados con
+  cubreplacas: de viga (cubreplacas de ala exteriores e interiores y de alma) y de
+  columna (rellenos, extremos fresados y cubreplacas de alma opcionales). Empalmes
+  soldados: viga CJP, viga con cubreplacas soldadas, columna PJP o CJP y columna
+  soldada en taller y pernada en obra. Momento del eje débil en columnas. Con el motor
+  de OpenConex (AISC 360-22 y Manual Partes 7, 8, 11 y 14), disposición de pernos,
+  vista 3D, reporte y ayuda. Ejemplos `examples/empalmes.ocnx` y
+  `examples/empalmes_soldados.ocnx`. Todos se resuelven además con CalculiX
+  (miembros, cubreplacas, pernos con la ley de la Parte 7, soldaduras y apoyo de los
+  extremos fresados), con la curva momento-giro (siempre en vigas, opcional en
+  columnas). Diseño sísmico AISC 341-22 (sistema sismorresistente y pórticos
+  especiales). Empalme de viga con placas de extremo pernadas (Guía de Diseño 16,
+  con el motor de placa de extremo de OpenConex y medio modelo en CalculiX). La placa
+  de apoyo entre columnas queda para una versión siguiente.
+- **Apoyo de armadura en columna HSS o W.** Armadura soldada a una placa pernada a otra
+  placa soldada a la columna HSS, con atiezadores triangulares entre las filas de
+  pernos, o pernada directamente al ala de una columna W (fluencia local y
+  aplastamiento del alma, §J10).
+  Todo editable: perfiles del catálogo para cada barra (cuerdas, diagonal y montante,
+  cada una opcional), placas, pernos, atiezadores y columna; las cargas dan las seis
+  fuerzas del extremo de cada barra. Motor de OpenConex (AISC 360-22 Capítulos J y K,
+  Manual Partes 7, 9 y 13), disposición de pernos, modelo CalculiX (columna, placas
+  en contacto, atiezadores, pernos y barras) con sus verificaciones, vista 3D, reporte
+  y ayuda. Ejemplo `examples/apoyo_armadura.ocnx` (dos apoyos en HSS y uno en W).
+- **Empalme de angulares sencillos y dobles.** Dos tramos de un L o de un 2L espalda
+  con espalda (cuerdas, diagonales, arriostres) unidos con cubreplacas en una o las dos
+  alas, placa central a doble corte con rellenos o ángulos de empalme interiores, todo
+  pernado (seis configuraciones). Todo editable, con tramos de distinto espesor; las
+  cargas son N, V y M del miembro en la junta, repartidas entre las alas con la
+  distribución elástica de la sección. Motor de OpenConex (AISC 360-22 Capítulos D, H
+  y J, Manual Partes 7 y 9), disposición de pernos, modelo CalculiX (ángulos, placas o
+  ángulos de empalme y pernos con la ley de la Parte 7) con sus verificaciones, curva
+  fuerza-alargamiento opcional (fuerza alcanzada y resorte axial del empalme), vista
+  3D, reporte y ayuda. Ejemplo `examples/empalmes_angulares.ocnx`.
+- **Empalme de tubos HSS redondos, rectangulares y cuadrados** (vigas y columnas).
+  Seis configuraciones: brida redonda pernada, bridas rectangulares con pernos en dos
+  o en cuatro lados, soldadura directa CJP o PJP, placa de tope entre tubos (con
+  cambio de sección) y placa pasante ranurada, simple o en cruz. Todo editable; cada
+  configuración toma N en tracción y compresión, los dos cortantes, la torsión y los
+  dos momentos. Motor de OpenConex (AISC 360-22 Capítulos D a K, Manual Partes 7 y 9 y
+  Guía de Diseño 24 de AISC), disposición de pernos y soldaduras, modelo CalculiX de
+  las bridas y de la placa de tope (tubos, placas con contacto, pernos y soldaduras),
+  curva momento-giro (vigas siempre, columnas opcional), AISC 341-22 §D2.5 y §E3.6g
+  para columnas, vista 3D, reporte (FEM primero) y ayuda. Ejemplo `examples/empalmes_hss.ocnx`.
 - **Varias conexiones por proyecto.** **Proyecto › Agregar conexión** abre un
-  selector con la vista isométrica de cada tipo; cada conexión tiene sus datos,
+  selector con los tipos agrupados por familia y la vista isométrica de cada uno; cada conexión tiene sus datos,
   cargas, verificaciones y reporte, y el ribbon cambia según el tipo.
 - **Ediciones.** Normas vigentes (AISC 360-22, ACI 318-19) o las de la DG1 2.ª ed.
   (AISC 360-05, ACI 318-08) para reproducir sus ejemplos.

@@ -40,6 +40,13 @@ def tr(text: str, context: str = "", **values: object) -> str:
 
 EN_CONTEXT: dict[tuple[str, str], str] = {
     ("column", "Verificación"): "Check",
+    ("family", "Placa base"): "Base plate",
+    ("family", "Pernos pasantes"): "Through-bolts",
+    ("family", "Corte simple"): "Simple shear",
+    ("family", "Momento"): "Moment",
+    ("family", "Empalmes"): "Splices",
+    ("family", "Apoyos de armadura"): "Truss supports",
+    ("family", "Otras"): "Other",
 }
 
 EN: dict[str, str] = {
@@ -1067,10 +1074,11 @@ EN: dict[str, str] = {
     "Verificaciones con demandas del FEM": "Checks with FEM demands",
     "Camino analítico (OpenConex: DG1 3.ª ed., AISC 360-22, ACI 318-19)":
         "Analytical path (OpenConex: DG1 3rd ed., AISC 360-22, ACI 318-19)",
-    "Mismas cargas con el método de la guía (placa rígida y bloque de esfuerzos). Sirve para ver "
-    "dónde coincide con el FEM y dónde no.": "Same loads with the method of the guide (rigid "
-                                             "plate and stress block), to see where it agrees "
-                                             "with the FEM and where it does not.",
+    "Mismas cargas con el método de la guía (placa rígida y bloque de esfuerzos). Entra al "
+    "veredicto igual que las verificaciones con demandas del FEM: en cada verificación rige la "
+    "mayor razón.": "Same loads with the method of the guide (rigid plate and stress block). "
+                    "It enters the verdict like the checks with FEM demands: in each check the "
+                    "larger ratio governs.",
     "Alcance y limitaciones": "Scope and limitations",
     "Las demandas de anclajes, apoyo, placa y soldadura salen del modelo FEM; las capacidades, "
     "de las fórmulas de la norma indicada en cada fila.": "The demands on anchors, bearing, "
@@ -1117,6 +1125,101 @@ EN: dict[str, str] = {
     "{nodes} nodos, {elements} hexaedros C3D8I": "{nodes} nodes, {elements} C3D8I hexahedra",
     "{n} barras de {d} mm, estribos de {t} mm cada {s} mm, fy = {fy}":
         "{n} bars of {d} mm, ties of {t} mm every {s} mm, fy = {fy}",
+    # splices
+    "Empalme de viga pernado": "Bolted beam splice",
+    "Empalme de columna pernado": "Bolted column splice",
+    "Empalme de viga soldado CJP": "CJP welded beam splice",
+    "Empalme de viga con cubreplacas soldadas": "Beam splice with welded flange plates",
+    "Empalme de columna soldado PJP o CJP": "PJP or CJP welded column splice",
+    "Empalme de columna soldado en taller y pernado": "Shop-welded, field-bolted column splice",
+    "Dos tramos de viga a tope, alas y alma con soldadura de penetración completa y "
+    "agujeros de acceso. Cálculo analítico AISC 360-22 (§J1.6, Tabla J2.5).":
+        "Two pieces of a beam butted, flanges and web with complete-joint-penetration welds "
+        "and weld access holes. Analytic checks to AISC 360-22 (§J1.6, Table J2.5).",
+    "Cubreplacas de ala soldadas con filete a los dos tramos y cubreplacas de alma "
+    "pernadas. Cálculo analítico AISC 360-22 (§J2, Tabla D3.1) y Manual 16.ª ed., Partes 7 "
+    "y 8.":
+        "Flange plates fillet-welded to both pieces and bolted web plates. Analytic checks "
+        "to AISC 360-22 (§J2, Table D3.1) and the 16th ed. Manual, Parts 7 and 8.",
+    "Columna superior soldada directamente a la inferior con soldaduras de ranura de "
+    "penetración parcial o completa, extremos fresados. Cálculo analítico AISC 360-22 "
+    "(§J1.4, Tablas J2.3 y J2.5).":
+        "Upper column welded straight to the lower one with partial or complete joint "
+        "penetration groove welds, finished ends. Analytic checks to AISC 360-22 (§J1.4, "
+        "Tables J2.3 and J2.5).",
+    "Cubreplacas de ala soldadas en taller a la columna inferior y pernadas en obra a la "
+    "superior, con rellenos. Cálculo analítico AISC 360-22 y Manual 16.ª ed., Parte 14.":
+        "Flange plates shop-welded to the lower column and field-bolted to the upper one, "
+        "with fillers. Analytic checks to AISC 360-22 and the 16th ed. Manual, Part 14.",
+    "Longitud de cada filete longitudinal": "Length of each longitudinal fillet",
+    "Por borde de la cubreplaca, a un lado del empalme":
+        "Along each plate edge, on one side of the splice",
+    "Cubreplacas soldadas: filete a lo largo de los bordes de la cubreplaca":
+        "Welded plates: fillet along the plate edges",
+    "Filete transversal en el extremo de la cubreplaca": "Transverse fillet at the plate end",
+    "Extremo del miembro al inicio del filete": "Member end to the start of the fillet",
+    "Vacío = 0: el filete empieza en el extremo del miembro":
+        "Blank = 0: the fillet starts at the member end",
+    "Soldadura de ranura": "Groove weld",
+    "Penetración parcial (PJP)": "Partial joint penetration (PJP)",
+    "Garganta efectiva de las alas (PJP)": "Effective throat of the flanges (PJP)",
+    "Garganta efectiva del alma (PJP)": "Effective throat of the web (PJP)",
+    "Según la Tabla J2.1 para el proceso y el bisel":
+        "From Table J2.1 for the process and the groove",
+    "Vacío o 0: el alma no se suelda": "Blank or 0: the web is not welded",
+    "Largo del agujero de acceso": "Access hole length",
+    "Alto del agujero de acceso": "Access hole height",
+    "Solo se habilitan los datos de la configuración elegida: filetes de las cubreplacas "
+    "soldadas, soldaduras de ranura de las columnas o agujeros de acceso de la viga CJP.":
+        "Only the data of the chosen configuration are enabled: fillets of the welded "
+        "plates, groove welds of the columns or access holes of the CJP beam.",
+    "Dos tramos de viga unidos con cubreplacas de ala (exteriores y, si se quiere, "
+    "interiores) y de alma, todas pernadas. Cálculo analítico AISC 360-22 y Manual 16.ª "
+    "ed., Partes 7 y 11.":
+        "Two pieces of a beam joined by flange plates (outer and, if wanted, inner) and web "
+        "plates, all bolted. Analytic checks to AISC 360-22 and the 16th ed. Manual, Parts 7 "
+        "and 11.",
+    "Columna superior sobre la inferior con cubreplacas de ala pernadas, rellenos para "
+    "distinto peralte, extremos fresados y cubreplacas de alma opcionales. Cálculo "
+    "analítico AISC 360-22 y Manual 16.ª ed., Parte 14.":
+        "Upper column on the lower one with bolted flange plates, fillers for different "
+        "depths, finished ends and optional web plates. Analytic checks to AISC 360-22 and "
+        "the 16th ed. Manual, Part 14.",
+    "Empalmes": "Splices",
+    "Miembros": "Members",
+    "Cubreplacas de ala": "Flange plates",
+    "Pernos de ala": "Flange bolts",
+    "Cubreplacas de alma": "Web plates",
+    "Pernos de alma": "Web bolts",
+    "Columna superior": "Upper column",
+    "Columna inferior": "Lower column",
+    "Acero de las columnas": "Column steel",
+    "Acero de las cubreplacas": "Plate steel",
+    "Separación entre extremos": "Gap between the ends",
+    "Extremos fresados (apoyo por contacto)": "Finished ends (bearing)",
+    "Rellenos extendidos y desarrollados (§J5.2)": "Fillers extended and developed (§J5.2)",
+    "Ancho de la cubreplaca exterior": "Width of the outer plate",
+    "Espesor de la cubreplaca exterior": "Thickness of the outer plate",
+    "Ancho de cada cubreplaca interior": "Width of each inner plate",
+    "Espesor de las cubreplacas interiores": "Thickness of the inner plates",
+    "Filas de pernos a cada lado": "Bolt rows on each side",
+    "Paso entre filas": "Pitch between rows",
+    "Extremo del miembro a la primera fila": "Member end to the first row",
+    "Última fila al extremo de la cubreplaca": "Last row to the plate end",
+    "Espesor de cada placa": "Thickness of each plate",
+    "Paso vertical": "Vertical pitch",
+    "Líneas a cada lado": "Lines on each side",
+    "Separación entre líneas": "Spacing between lines",
+    "Extremo del miembro a la primera línea": "Member end to the first line",
+    "Última línea al extremo de la placa": "Last line to the plate end",
+    "Lleva cubreplacas de alma": "Has web plates",
+    "Empalme: {n} pernos": "Splice: {n} bolts",
+    "Empalme: {n} combinaciones calculadas.": "Splice: {n} combinations computed.",
+    "Empalmes: verificaciones analíticas listas; el modelo CalculiX llega en una fase "
+    "posterior.": "Splices: analytic checks done; the CalculiX model comes in a later phase.",
+    "La disposición de pernos no cumple los mínimos de AISC 360-22 §J3.3/§J3.4: revise el "
+    "bloque {block}.": "The bolt layout does not meet the minimums of AISC 360-22 "
+                       "§J3.3/§J3.4: see the block {block}.",
 }
 
 # several connections per project and the through-bolt connection in the interface
@@ -1128,10 +1231,10 @@ _CONNECTIONS: dict[str, str] = {
     "Quita del proyecto la conexión seleccionada":
         "Removes the selected connection from the project",
     "¿Quitar la conexión {name} del proyecto?": "Remove connection {name} from the project?",
-    "Elija el tipo de conexión. Un proyecto puede tener varias conexiones; cada una tiene "
-    "sus datos, cargas y reporte.":
-        "Pick the connection type. A project can hold several connections; each one has "
-        "its own data, loads and report.",
+    "Elija la familia a la izquierda y el tipo de conexión a la derecha. Un proyecto "
+    "puede tener varias conexiones; cada una tiene sus datos, cargas y reporte.":
+        "Pick the family on the left and the connection type on the right. A project can "
+        "hold several connections; each one has its own data, loads and report.",
     "(próximamente)": "(coming soon)",
     "Placa base": "Base plate", "Pernos pasantes en concreto": "Through-bolts in concrete",
     "Corte simple": "Shear tab", "Momento con placa de extremo": "Moment end plate",
@@ -1292,6 +1395,35 @@ _CONNECTIONS: dict[str, str] = {
         "{n} combinations with CalculiX ({mesh}, {t} threads). Output: {out}",
     "malla rápida": "fast mesh", "malla normal": "normal mesh",
     "{n} combinaciones; CalculiX con {t} hilos.": "{n} combinations; CalculiX with {t} threads.",
+    "{r} análisis de CalculiX a la vez.": "{r} CalculiX analyses at once.",
+    "{k} análisis en curso ({done} de {n} terminados): {names}":
+        "{k} analyses running ({done} of {n} done): {names}",
+    "Análisis simultáneos": "Simultaneous analyses", "Automático": "Automatic",
+    "Solver de ecuaciones": "Equation solver", "SPOOLES (por defecto)": "SPOOLES (default)",
+    "PaStiX (multihilo)": "PaStiX (multithreaded)",
+    "Esta instalación no trae CalculiX con PaStiX.":
+        "This installation does not include CalculiX with PaStiX.",
+    "Solver de las ecuaciones de CalculiX. SPOOLES usa un hilo; PaStiX usa los hilos "
+    "de cada análisis y rinde más en modelos grandes (22 % menos en la placa "
+    "extremo). Da los mismos resultados; si PaStiX falla, el análisis se repite "
+    "con SPOOLES.":
+        "Solver of the CalculiX equations. SPOOLES uses one thread; PaStiX uses the threads "
+        "of each analysis and pays off in large models (22 % less on the end plate). The "
+        "results are the same; if PaStiX fails, the analysis is repeated with SPOOLES.",
+    "Solver de ecuaciones: PaStiX (multihilo).": "Equation solver: PaStiX (multithreaded).",
+    "PaStiX no está instalado: se usa SPOOLES.": "PaStiX is not installed: SPOOLES is used.",
+    "CalculiX con PaStiX no está instalado; se usó SPOOLES":
+        "CalculiX with PaStiX is not installed; SPOOLES was used",
+    "PaStiX falló; se repitió con SPOOLES (detalle en el .pastix.log)":
+        "PaStiX failed; the run was repeated with SPOOLES (details in the .pastix.log)",
+    "Combinaciones (y la curva momento-rotación) que CalculiX resuelve a la vez, cada una en "
+    "su propio proceso. Automático: la mitad de los procesadores, sin pasar de la memoria "
+    "libre (1 GB por análisis). Cada análisis recibe al menos 2 hilos, así que nunca corren "
+    "más que la mitad de los procesadores. Con 1 se resuelven una tras otra.":
+        "Combinations (and the moment-rotation curve) that CalculiX solves at once, each in "
+        "its own process. Automatic: half of the processors, within the free memory (1 GB "
+        "per analysis). Each analysis gets at least 2 threads, so never more than half the "
+        "processors run. With 1 they are solved one after the other.",
     " en {s} s. Tracción total en pernos {t}, compresión {c}.":
         " in {s} s. Total bolt tension {t}, compression {c}.",
     "sin carga": "no load",
@@ -1425,8 +1557,8 @@ EN.update({
         "K_s·L/EI = {k}: {name}.",
     "Curva momento-giro: no se pudo resolver: {error}":
         "Moment-rotation curve: could not be solved: {error}",
-    "Después, la curva momento-giro (un modelo más).":
-        "Then the moment-rotation curve (one more model).",
+    "Además, la curva momento-giro (un modelo más).":
+        "Also the moment-rotation curve (one more model).",
     "Giro disponible {t} rad ({limit}).": "Available rotation {t} rad ({limit}).",
     "El giro disponible sale de la curva momento-giro, que se calcula con CalculiX: use "
     "Análisis › Resolver.":
@@ -1965,8 +2097,8 @@ EN.update({
         "358-22 for every combination, and solves with CalculiX the combinations ticked in "
         "Loads: plate, pretensioned bolts, column flange and welds",
     "Placa de extremo: {n} combinaciones calculadas.": "End plate: {n} combinations checked.",
-    "Después, la curva momento-rotación (un modelo más).":
-        "Then the moment-rotation curve (one more model).",
+    "Además, la curva momento-rotación (un modelo más).":
+        "Also the moment-rotation curve (one more model).",
     "Curva momento-rotación: {n} puntos hasta {m}; K_s·L/EI = {r}: {name}.":
         "Moment-rotation curve: {n} points up to {m}; K_s·L/EI = {r}: {name}.",
     "Curva momento-rotación: no se pudo resolver: {error}":
@@ -2059,4 +2191,645 @@ EN.update({
         "In the axes of the inclined column: P = {P}, My = {My}, Mx = {Mx}, Vx = {Vx}, "
         "Vy = {Vy}.",
     "Proyectadas a los ejes de la placa: ": "Projected on the plate axes: ",
+})
+
+# beam and column splices: the CalculiX model (phase 3)
+EN.update({
+    "FEM: deformación del perno de ala más exigido":
+        "FEM: deformation of the most loaded flange bolt",
+    "FEM: deformación del perno de alma más exigido":
+        "FEM: deformation of the most loaded web bolt",
+    "FEM: deformación plástica de las cubreplacas": "FEM: plastic strain of the splice plates",
+    "FEM: deformación plástica de los miembros": "FEM: plastic strain of the members",
+    " en {s} s. Perno más deformado {d} mm, giro {r} rad.":
+        " in {s} s. Most deformed bolt {d} mm, rotation {r} rad.",
+    "Deformación plástica equivalente: máx. {p} % en las cubreplacas, {b} % en los "
+    "miembros":
+        "Equivalent plastic strain: max. {p} % in the splice plates, {b} % in the members",
+})
+
+# beam and column splices: welded CalculiX model and moment-rotation curve (phase 4)
+EN.update({
+    "FEM: filete de las cubreplacas más exigido": "FEM: most loaded splice plate fillet",
+    "FEM: soldadura de ranura del ala más traccionada":
+        "FEM: flange groove weld with the largest tension",
+    "Curva momento-giro con CalculiX": "Moment-rotation curve with CalculiX",
+    "Las vigas la tienen siempre; en columnas es opcional (un modelo más al resolver)":
+        "Beams always have it; for columns it is optional (one more model when solving)",
+    "Curva momento-giro del empalme (siempre en vigas; en columnas si se marca en "
+    "Miembros)":
+        "Moment-rotation curve of the splice (always for beams; for columns when ticked in "
+        "Members)",
+    "Curva momento-giro: {n} puntos; M_u = {m} ({limit}), M_u/M_p = {r}, K_i·L/EI = {k}.":
+        "Moment-rotation curve: {n} points; M_u = {m} ({limit}), M_u/M_p = {r}, "
+        "K_i·L/EI = {k}.",
+    "Curva momento-giro: no se pudo resolver: {error}":
+        "Moment-rotation curve: could not be solved: {error}",
+    "La curva se calcula con CalculiX: use Análisis › Resolver (en columnas, márquela "
+    "antes en Miembros).":
+        "The curve is computed with CalculiX: use Analysis › Solve (for columns, tick it "
+        "first in Members).",
+    "momento plástico del miembro M_p": "plastic moment of the member M_p",
+    "Giro del empalme [mrad]": "Splice rotation [mrad]",
+    "Momento [{unit}]": "Moment [{unit}]",
+    "momento plástico del miembro": "plastic moment of the member",
+})
+
+# beam and column splices: AISC 341 (phase 5)
+EN.update({
+    "AISC 341: ubicación del empalme de columna": "AISC 341: location of the column splice",
+    "AISC 341: soldadura PJP en tracción al 200 %": "AISC 341: PJP weld in tension at 200 %",
+    "AISC 341: soldadura CJP en columnas de SMF": "AISC 341: CJP weld in SMF columns",
+    "AISC 341: empalme fuera de la zona protegida":
+        "AISC 341: splice out of the protected zone",
+    "Diseño sísmico (AISC 341-22)": "Seismic design (AISC 341-22)",
+    "Agrega las combinaciones de capacidad y los requisitos de AISC 341":
+        "Adds the capacity combinations and the requirements of AISC 341",
+    "Sin diseño sísmico": "No seismic design",
+    "Sistema sismorresistente (§D2.5)": "Seismic force-resisting system (§D2.5)",
+    "Pórtico especial a momento, SMF (§D2.5 y §E3)": "Special moment frame, SMF (§D2.5 and §E3)",
+    "R_y del acero del miembro": "R_y of the member steel",
+    "0: el de la Tabla A3.2 de AISC 341 para el acero elegido":
+        "0: that of AISC 341 Table A3.2 for the chosen steel",
+    "Empalme sobre la conexión viga-columna inferior":
+        "Splice above the beam-to-column connection below",
+    "§D2.5a: 4 ft (1.2 m) o más; vacío: no se verifica":
+        "§D2.5a: 4 ft (1.2 m) or more; empty: not checked",
+    "Altura libre de la columna entre conexiones": "Clear height of the column between connections",
+    "Si es menor que 8 ft, el empalme va a la mitad de ella":
+        "When under 8 ft, the splice goes at half of it",
+    "Altura del piso H": "Storey height H",
+    "Cortante requerido Mpc/H (§D2.5c) y ΣMpc/H (§E3.6g)":
+        "Required shear Mpc/H (§D2.5c) and ΣMpc/H (§E3.6g)",
+    "Cara de la columna al empalme": "Column face to the splice",
+    "Vigas de SMF: el empalme debe quedar fuera de la zona protegida":
+        "SMF beams: the splice must be out of the protected zone",
+    "Largo de la zona protegida": "Length of the protected zone",
+    "Desde la cara de la columna, según la conexión precalificada; vacío: 1.5 d":
+        "From the column face, per the prequalified connection; empty: 1.5 d",
+    "Diseñar para la resistencia esperada R_y F_y Z_x":
+        "Design for the expected strength R_y F_y Z_x",
+    "Vigas de SMF: agrega esa combinación de capacidad":
+        "SMF beams: adds that capacity combination",
+    ". Perno más traccionado {t}.": ". Most loaded bolt in tension {t}.",
+    "Placas de extremo": "End plates",
+    "Empalme de viga con placas de extremo": "Beam splice with end plates",
+    "Una placa soldada al extremo de cada tramo y las dos pernadas entre sí, al ras o "
+    "extendidas (4E, 4ES, 8ES, multifila). Cálculo analítico AISC 360-22 y Guía de Diseño 16.":
+        "One plate welded to the end of each piece and the two bolted to each other, flush or "
+        "extended (4E, 4ES, 8ES, multiple rows). Analytic design to AISC 360-22 and Design "
+        "Guide 16.",
+    "Placas de extremo pernadas": "Bolted end plates",
+    "Espesor tp de cada placa": "Thickness tp of each plate",
+    "Diámetro de los pernos": "Bolt diameter",
+    "Grado de los pernos": "Bolt grade",
+    "Filete de las alas a la placa": "Fillet of the flanges to the plate",
+    "Filete del alma a la placa (cada lado)": "Fillet of the web to the plate (each side)",
+    "Espesor del rigidizador": "Stiffener thickness",
+    "Una placa soldada al extremo de cada tramo y las dos pernadas entre sí (Guía de Diseño "
+    "16). El electrodo está en Soldaduras.":
+        "One plate welded to the end of each piece and the two bolted to each other (Design "
+        "Guide 16). The electrode is in Welds.",
+    "AISC 341-22: las combinaciones de capacidad se calculan como las demás; las combinaciones "
+    "con la carga sísmica amplificada (Ω0) se agregan en Cargas.":
+        "AISC 341-22: the capacity combinations are computed like the others; the "
+        "combinations with the amplified seismic load (Ω0) are added in Loads.",
+})
+
+
+# truss support on an HSS column (phase 2)
+EN.update({
+    "Apoyo de armadura en columna HSS": "Truss support on an HSS column",
+    "Armadura soldada a una placa pernada a otra placa soldada a una columna HSS, con "
+    "atiezadores entre las filas de pernos; barras y perfiles editables. AISC 360-22 "
+    "(Capítulos J y K) y Manual 16.ª ed., Partes 7, 9 y 13, y modelo CalculiX.":
+        "Truss welded to a plate bolted to another plate welded to an HSS column, with "
+        "stiffeners between the bolt rows; editable members and sections. AISC 360-22 "
+        "(Chapters J and K) and the 16th ed. Manual, Parts 7, 9 and 13, and a CalculiX "
+        "model.",
+    "Apoyo de armadura": "Truss support",
+    "Apoyo de armadura: {n} pernos": "Truss support: {n} bolts",
+    "Apoyo de armadura: {n} combinaciones calculadas.": "Truss support: {n} combinations "
+                                                         "computed.",
+    "Calcula las verificaciones de AISC 360-22 (Capítulos J y K) y del Manual (Partes 7, 9 "
+    "y 13) para todas las combinaciones y la disposición de pernos, y resuelve con "
+    "CalculiX las combinaciones marcadas en Cargas (columna, placas, atiezadores y pernos)":
+        "Computes the checks of AISC 360-22 (Chapters J and K) and of the Manual (Parts 7, 9 "
+        "and 13) for every combination and the bolt layout, and solves with CalculiX the "
+        "combinations ticked in Loads (column, plates, stiffeners and bolts)",
+    " en {s} s. Perno más traccionado {t}; deformación plástica de la columna {p} %.":
+        " in {s} s. Most loaded bolt in tension {t}; plastic strain of the column {p} %.",
+    "Deformación plástica equivalente: máx. {c} % en la columna W, {p} % en la placa de "
+    "armadura":
+        "Equivalent plastic strain: max. {c} % in the W column, {p} % in the truss plate",
+    "Apoyo de armadura en columna W": "Truss support on a W column",
+    "Curva momento-giro del apoyo (un modelo CalculiX más)":
+        "Moment-rotation curve of the support (one more CalculiX model)",
+    "Da el resorte de giro del apoyo para el modelo de la armadura":
+        "Gives the rotational spring of the support for the truss model",
+    "Combinación de la curva": "Combination of the curve",
+    "Vacío: la de mayor momento en el centro de los pernos":
+        "Empty: the one with the largest moment at the bolt-group centre",
+    "Curva momento-giro del apoyo (si se marca en Identificación)":
+        "Moment-rotation curve of the support (when ticked in Identification)",
+    "Curva momento-giro: {error}": "Moment-rotation curve: {error}",
+    "Además, la curva momento-giro con {c} (un modelo más).":
+        "Also the moment-rotation curve with {c} (one more model).",
+    "Curva momento-giro ({c}): {n} puntos; K_s = {k} / rad; λ_u = {l} ({limit}).":
+        "Moment-rotation curve ({c}): {n} points; K_s = {k} / rad; λ_u = {l} ({limit}).",
+    "La curva se calcula con CalculiX: márquela en Identificación y use Análisis › "
+    "Resolver.":
+        "The curve is computed with CalculiX: tick it in Identification and use Analysis › "
+        "Solve.",
+    "momento de la combinación {c}": "moment of combination {c}",
+    "rotura del primer perno (λ = {l})": "first bolt rupture (λ = {l})",
+    "Giro del apoyo [mrad]": "Rotation of the support [mrad]",
+    "rotura del primer perno a tracción": "first bolt rupture in tension",
+    "fluencia de la unión: el modelo no avanzó más": "yielding of the joint: the model went "
+                                                     "no further",
+    "Armadura soldada a una placa pernada directamente al ala de una columna W; barras y "
+    "perfiles editables. AISC 360-22 (Capítulos J y K, §J10) y Manual 16.ª ed., Partes 7, "
+    "9 y 13, y modelo CalculiX.":
+        "Truss welded to a plate bolted directly to the flange of a W column; editable "
+        "members and sections. AISC 360-22 (Chapters J and K, §J10) and the 16th ed. "
+        "Manual, Parts 7, 9 and 13, and a CalculiX model.",
+    "Columna (HSS rectangular o W)": "Column (rectangular HSS or W)",
+    "HSS: la placa de columna va sobre la cara de ancho B. W: la placa de armadura va "
+    "pernada al ala":
+        "HSS: the column plate goes on the face of width B. W: the truss plate is bolted "
+        "to the flange",
+    "La columna W termina en el nudo": "The W column ends at the joint",
+    "Extremo de la columna a menos de su peralte de los pernos (Ec. J10-3 y J10-5)":
+        "Column end within its depth of the bolts (Eq. J10-3 and J10-5)",
+    "HSS rectangular: placa de columna soldada a sus esquinas y atiezadores. W (también "
+    "HP, M o S): la placa de armadura se perna directamente al ala; la placa de columna y "
+    "los atiezadores no se usan.":
+        "Rectangular HSS: column plate welded to its corners and stiffeners. W (also HP, M "
+        "or S): the truss plate is bolted directly to the flange; the column plate and the "
+        "stiffeners are not used.",
+    "Modelo de elementos finitos (vista desde la columna)":
+        "Finite element model (seen from the column)",
+    "Malla de elementos finitos (vista desde la columna)":
+        "Finite element mesh (seen from the column)",
+    "Deformación plástica equivalente: máx. {c} % en la pared de la HSS, {s} % en los "
+    "atiezadores, {p} % en las placas":
+        "Equivalent plastic strain: max. {c} % in the HSS wall, {s} % in the stiffeners, "
+        "{p} % in the plates",
+    "Camino de las fuerzas y estados límite del apoyo de armadura (F1 en un campo abre su "
+    "sección)":
+        "Load path and limit states of the truss support (F1 in a field opens its section)",
+    "Calcula las verificaciones de AISC 360-22 (Capítulos J y K) y del Manual (Partes 7, 9 "
+    "y 13) para todas las combinaciones y la disposición de pernos":
+        "Computes the checks of AISC 360-22 (Chapters J and K) and of the Manual (Parts 7, 9 "
+        "and 13) for every combination and the bolt layout",
+    "Opciones de análisis (las mismas de las otras conexiones)":
+        "Analysis options (the same as for the other connections)",
+    "Columna": "Column",
+    "Columnas": "Columns",
+    "Filas": "Rows",
+    "Placa de columna": "Column plate",
+    "Placa de armadura": "Truss plate",
+    "Atiezadores": "Stiffeners",
+    "Cuerda superior": "Top chord",
+    "Cuerda inferior": "Bottom chord",
+    "Diagonal": "Diagonal",
+    "Montante": "Vertical",
+    "Acero de la columna": "Column steel",
+    "Acero de placas y atiezadores": "Steel of plates and stiffeners",
+    "Proceso de la ranura acampanada": "Process of the flare-bevel groove weld",
+    "La garganta efectiva depende del proceso (Tabla J2.2)":
+        "The effective throat depends on the process (Table J2.2)",
+    "SMAW (electrodo revestido)": "SMAW (stick electrode)",
+    "GMAW o FCAW (alambre)": "GMAW or FCAW (wire)",
+    "Del centro de los pernos al borde superior": "From the bolt-group centre to the top edge",
+    "Del centro de los pernos al borde inferior":
+        "From the bolt-group centre to the bottom edge",
+    "Longitud de la ranura en cada esquina": "Groove weld length at each corner",
+    "Vacío: toda la altura de la placa": "Empty: the full height of the plate",
+    "De los pernos a la soldadura de las barras": "From the bolts to the member welds",
+    "Brazo del T de la Parte 9 en la placa de armadura":
+        "Arm of the Part 9 tee on the truss plate",
+    "Normalmente 2, una a cada lado de la columna": "Usually 2, one on each side of the column",
+    "Gramil (entre columnas)": "Gage (between columns)",
+    "De deslizamiento crítico": "Slip-critical",
+    "Pretensados, clase A; agrega la verificación de deslizamiento":
+        "Pretensioned, class A; adds the slip check",
+    "Lleva atiezadores entre las filas de pernos": "Has stiffeners between the bolt rows",
+    "Lado sobre la placa de columna": "Leg on the column plate",
+    "Vacío: del borde de la placa a la pared de la HSS":
+        "Empty: from the plate edge to the HSS wall",
+    "Lado sobre la pared de la HSS": "Leg on the HSS wall",
+    "Filete (a los dos lados)": "Fillet (both sides)",
+    "La armadura tiene cuerda superior en este nudo": "The truss has a top chord at this joint",
+    "La armadura tiene cuerda inferior en este nudo":
+        "The truss has a bottom chord at this joint",
+    "La armadura tiene diagonal en este nudo": "The truss has a diagonal at this joint",
+    "La armadura tiene montante en este nudo": "The truss has a vertical at this joint",
+    "Cualquier perfil del catálogo AISC: ángulo doble 2L, HSS, W, T...":
+        "Any shape of the AISC catalogue: double angle 2L, HSS, W, T...",
+    "Ángulo sobre la horizontal [°]": "Angle above the horizontal [°]",
+    "Positivo hacia arriba, medido desde la columna hacia la armadura":
+        "Positive upwards, measured from the column towards the truss",
+    "Altura del punto de trabajo": "Height of the work point",
+    "Sobre el centro de los pernos (negativo: debajo)":
+        "Above the bolt-group centre (negative: below)",
+    "Distancia del punto de trabajo a la placa": "Distance from the work point to the plate",
+    "Vacío = 0: en la cara de la placa de armadura": "Empty = 0: on the face of the truss plate",
+    "Filete del extremo": "End fillet weld",
+    "Longitud total de soldadura": "Total weld length",
+    "Módulo de las soldaduras para M_y": "Modulus of the welds for M_y",
+    "Vacío: dos líneas de la mitad de la longitud separadas por el peralte del perfil":
+        "Empty: two lines of half the length separated by the depth of the section",
+    "Factor de rezago U (Tabla D3.1)": "Shear lag factor U (Table D3.1)",
+    "1 con todos los elementos soldados": "1 with all elements welded",
+    "Por ejemplo: AA-1, eje 3": "For example: AA-1, grid 3",
+    "Soldada a las dos esquinas de la HSS con ranura acampanada; las distancias se miden "
+    "desde el centro del grupo de pernos.":
+        "Welded to both corners of the HSS with flare-bevel groove welds; the distances are "
+        "measured from the centre of the bolt group.",
+    "Filas a paso constante, centradas en el grupo; el gramil separa las columnas, que "
+    "deben quedar fuera de la HSS (en una W, dentro del ala y a distancia del alma).":
+        "Rows at a constant pitch, centred on the group; the gage separates the columns, "
+        "which must be outside the HSS (on a W, within the flange and clear of the web).",
+    "Triangulares, uno sobre y otro bajo cada fila de pernos, a los dos lados de la "
+    "columna: llevan la tracción del perno a la pared lateral de la HSS.":
+        "Triangular, one above and one below each bolt row, on both sides of the column: "
+        "they carry the bolt tension to the HSS sidewall.",
+    **{f"Fuerzas de la barra en Cargas, columnas {s} N … {s} Mz.":
+       f"Member forces in Loads, columns {s} N … {s} Mz." for s in ("CS", "CI", "D", "MO")},
+    "Casos de carga de servicio: fuerzas del extremo de cada barra en sus ejes, en su punto "
+    "de trabajo, como las da el análisis de la armadura. N axial (tracción positiva), Vz y My "
+    "en el plano de la armadura, Vy y Mz fuera de él, Mx torsión. CS cuerda superior, CI "
+    "cuerda inferior, D diagonal, MO montante; Pc y Mc son la axial (tracción positiva) y el "
+    "momento de la columna en el nudo (solo para Q_f). Las combinaciones ASCE 7 (LRFD o ASD) "
+    "se generan de los tipos. Un número sin unidad se toma en las unidades del proyecto.":
+        "Service load cases: end forces of each member in its axes, at its work point, as "
+        "the truss analysis gives them. N axial (tension positive), Vz and My in the plane "
+        "of the truss, Vy and Mz out of it, Mx torsion. CS top chord, CI bottom chord, D "
+        "diagonal, MO vertical; Pc and Mc are the column axial force (tension positive) and "
+        "moment at the joint (only for Q_f). The ASCE 7 combinations (LRFD or ASD) are "
+        "generated from the types. A number without a unit is taken in the project units.",
+    # bolted splice of single and double angles
+    "Empalme de angular pernado": "Bolted angle splice",
+    "Empalme de angular doble pernado": "Bolted double-angle splice",
+    "Dos tramos de un ángulo sencillo unidos con cubreplacas en una o las dos alas o con un "
+    "ángulo de empalme interior, todo pernado. Cálculo analítico AISC 360-22 (Capítulos D, H "
+    "y J) y Manual 16.ª ed., Partes 7 y 9.":
+        "Two lengths of a single angle joined with splice plates on one or both legs or with "
+        "a nested splice angle, all bolted. Analytic AISC 360-22 (Chapters D, H and J) and "
+        "Manual 16th ed., Parts 7 and 9.",
+    "Cuerda o diagonal de dos ángulos espalda con espalda: cubreplacas por angular, placa "
+    "central a doble corte o ángulos de empalme interiores, con rellenos. Cálculo analítico "
+    "AISC 360-22 (Capítulos D, H y J) y Manual 16.ª ed., Partes 7 y 9.":
+        "Chord or diagonal of two angles back to back: plates per angle, a central plate in "
+        "double shear or nested splice angles, with fillers. Analytic AISC 360-22 (Chapters "
+        "D, H and J) and Manual 16th ed., Parts 7 and 9.",
+    "Empalme de angulares": "Angle splice",
+    "Empalme de angulares: {n} pernos": "Angle splice: {n} bolts",
+    "Empalme de angulares: {n} combinaciones calculadas.":
+        "Angle splice: {n} combinations computed.",
+    "Angulares": "Angles",
+    "Ala vertical": "Vertical leg",
+    "Ala horizontal": "Horizontal leg",
+    "Empalme": "Splice",
+    "L-1: Cubreplaca en un ala": "L-1: Plate on one leg",
+    "L-2: Cubreplacas en ambas alas": "L-2: Plates on both legs",
+    "L-3: Ángulo de empalme interior": "L-3: Nested splice angle",
+    "2L-1: Cubreplacas por angular": "2L-1: Plates per angle",
+    "2L-2: Placa central a doble corte": "2L-2: Central plate in double shear",
+    "2L-3: Ángulos de empalme interiores": "2L-3: Nested splice angles",
+    "Ángulo del tramo A": "Angle of member A",
+    "Ángulo del tramo B": "Angle of member B",
+    "Un ángulo del catálogo AISC; en 2L, cada uno de los dos":
+        "An angle of the AISC catalogue; in a 2L, each of the two",
+    "Vacío: el mismo del tramo A. Con otro espesor se ponen rellenos (§J5.2)":
+        "Empty: the same as member A. With another thickness, fillers are added (§J5.2)",
+    "Acero de los ángulos": "Steel of the angles",
+    "Ala larga (ángulos desiguales)": "Long leg (unequal angles)",
+    "Vertical (la de espalda en 2L)": "Vertical (the back-to-back leg in a 2L)",
+    "Horizontal": "Horizontal",
+    "Separación entre espaldas (2L)": "Gap between the backs (2L)",
+    "La de la placa de nudo de la armadura": "That of the truss gusset plate",
+    "Separación entre los extremos de los tramos": "Gap between the member ends",
+    "Agujero": "Hole",
+    "Agrandado (OVS)": "Oversized (OVS)",
+    "Ranura corta (SSL)": "Short slot (SSL)",
+    "Superficie": "Surface",
+    "Clase A (μ = 0.30)": "Class A (μ = 0.30)",
+    "Clase B (μ = 0.50)": "Class B (μ = 0.50)",
+    "Pretensados; agrega la verificación de deslizamiento (§J3.9)":
+        "Pretensioned; adds the slip check (§J3.9)",
+    "Rellenos desarrollados": "Developed fillers",
+    "Rellenos de más de 1/4 in prolongados y con pernos propios: sin la reducción de §J5.2":
+        "Fillers over 1/4 in extended and with their own bolts: no §J5.2 reduction",
+    "Filas por lado de la junta": "Rows on each side of the joint",
+    "Pernos a lo largo del ángulo en cada tramo": "Bolts along the angle on each member",
+    "1 o 2 líneas a lo largo del ala (Tabla 1-7A del Manual)":
+        "1 or 2 lines along the leg (Manual Table 1-7A)",
+    "Gramil desde el talón (primera línea)": "Gage from the heel (first line)",
+    "Desde la espalda del ala opuesta": "From the back of the other leg",
+    "Del perno extremo al extremo del tramo": "End bolt to the member end",
+    "Distancia longitudinal al borde del ángulo, del lado de la junta":
+        "Longitudinal edge distance on the angle, on the joint side",
+    "Del último perno al extremo de la placa": "Last bolt to the plate end",
+    "Ancho de la cubreplaca": "Width of the splice plate",
+    "Espesor de la cubreplaca": "Thickness of the splice plate",
+    "Del borde de la placa a la primera línea": "Plate edge to the first line",
+    "Vacío: la placa centrada en las líneas de pernos":
+        "Empty: the plate centred on the bolt lines",
+    "Ala empalmada (L-1)": "Spliced leg (L-1)",
+    "Cubreplacas en las alas horizontales (2L-2)": "Plates on the horizontal legs (2L-2)",
+    "Sin ellas, la placa central lleva toda la fuerza":
+        "Without them, the central plate carries the whole force",
+    "Ángulo de empalme (L-3, 2L-3)": "Splice angle (L-3, 2L-3)",
+    "Anidado dentro del ángulo principal; sus alas deben caber dentro":
+        "Nested inside the main angle; its legs must fit inside",
+    "Acero del ángulo de empalme": "Steel of the splice angle",
+    "Por ejemplo: EA-1, cuerda inferior eje 3": "For example: EA-1, bottom chord grid 3",
+    "Tramo A y tramo B a cada lado de la junta. Las alas se llaman vertical (la de espalda "
+    "con espalda en un 2L) y horizontal.":
+        "Member A and member B on each side of the joint. The legs are called vertical (the "
+        "back-to-back one in a 2L) and horizontal.",
+    "Los mismos pernos en todo el empalme; en las configuraciones de placas a los dos lados "
+    "(2L-2) trabajan a doble corte.":
+        "The same bolts in the whole splice; with plates on both sides (2L-2) they work in "
+        "double shear.",
+    "Disposición en cada tramo, igual a los dos lados de la junta. En 2L-2 la placa de esta "
+    "ala es la placa central entre los dos ángulos.":
+        "Layout on each member, the same on both sides of the joint. In 2L-2 the plate of "
+        "this leg is the central plate between the two angles.",
+    "Disposición en cada tramo, igual a los dos lados de la junta.":
+        "Layout on each member, the same on both sides of the joint.",
+    "Cubreplacas (L-1, L-2, 2L-1, 2L-2) o ángulo de empalme anidado (L-3, 2L-3), según la "
+    "configuración.":
+        "Splice plates (L-1, L-2, 2L-1, 2L-2) or a nested splice angle (L-3, 2L-3), "
+        "according to the configuration.",
+    "Calcula las verificaciones de AISC 360-22 (Capítulos D, H y J) y del Manual (Partes 7 "
+    "y 9) para todas las combinaciones y la disposición de pernos":
+        "Computes the checks of AISC 360-22 (Chapters D, H and J) and of the Manual (Parts "
+        "7 and 9) for every combination and the bolt layout",
+    "Tamaño de malla, malla rápida, hilos de CalculiX y límite de deformación plástica (los "
+    "mismos de las otras conexiones)":
+        "Mesh size, fast mesh, CalculiX threads and plastic strain limit (the same as the "
+        "other connections)",
+    "Configuraciones, camino de las fuerzas y estados límite del empalme de angulares (F1 "
+    "en un campo abre su sección)":
+        "Configurations, load path and limit states of the angle splice (F1 in a field "
+        "opens its section)",
+    "Casos de carga de servicio: fuerzas del miembro completo (el L o los dos ángulos del "
+    "2L) en la junta. N axial (tracción positiva), Vy a lo largo de las alas horizontales, "
+    "Vz a lo largo de las verticales, My en el plano de las alas verticales y Mz en el de "
+    "las horizontales. Las combinaciones ASCE 7 (LRFD o ASD) se generan de los tipos. Un "
+    "número sin unidad se toma en las unidades del proyecto.":
+        "Service load cases: forces of the whole member (the L or both angles of the 2L) at "
+        "the joint. N axial (tension positive), Vy along the horizontal legs, Vz along the "
+        "vertical legs, My in the plane of the vertical legs and Mz in that of the "
+        "horizontal legs. The ASCE 7 combinations (LRFD or ASD) are generated from the "
+        "types. A number without a unit is taken in the project units.",
+    "FEM: perno más exigido del ala vertical": "FEM: most loaded bolt of the vertical leg",
+    "FEM: perno más exigido del ala horizontal": "FEM: most loaded bolt of the horizontal leg",
+    "FEM: deformación plástica de las placas o ángulos de empalme":
+        "FEM: plastic strain of the splice plates or angles",
+    "FEM: deformación plástica de los ángulos": "FEM: plastic strain of the angles",
+    "Deformación plástica equivalente: máx. {m} % en los ángulos, {e} % en los elementos de "
+    "empalme": "Equivalent plastic strain: max. {m} % in the angles, {e} % in the splice "
+               "elements",
+    " en {s} s. Perno más cargado {f}; deformación plástica de los ángulos {p} %.":
+        " in {s} s. Most loaded bolt {f}; plastic strain of the angles {p} %.",
+    "Calcula las verificaciones de AISC 360-22 (Capítulos D, H y J) y del Manual (Partes 7 "
+    "y 9) para todas las combinaciones y la disposición de pernos, y resuelve con CalculiX "
+    "las combinaciones marcadas en Cargas (ángulos, placas o ángulos de empalme y pernos)":
+        "Computes the checks of AISC 360-22 (Chapters D, H and J) and of the Manual (Parts "
+        "7 and 9) for every combination and the bolt layout, and solves with CalculiX the "
+        "combinations ticked in Loads (angles, splice plates or angles, and bolts)",
+    "Modelo de elementos finitos": "Finite element model",
+    "Curva fuerza-alargamiento": "Force-elongation curve",
+    "Curva fuerza-alargamiento del empalme (un modelo CalculiX más)":
+        "Force-elongation curve of the splice (one more CalculiX model)",
+    "Da el resorte axial del empalme para el modelo de la estructura":
+        "Gives the axial spring of the splice for the model of the structure",
+    "Además, la curva fuerza-alargamiento (un modelo más).":
+        "Also the force-elongation curve (one more model).",
+    "Curva fuerza-alargamiento: {n} puntos; N_u = {nu} ({limit}), N_u / P_y = {r}; "
+    "K_i = {k} / mm.":
+        "Force-elongation curve: {n} points; N_u = {nu} ({limit}), N_u / P_y = {r}; "
+        "K_i = {k} / mm.",
+    "Curva fuerza-alargamiento: no se pudo resolver: {error}":
+        "Force-elongation curve: could not be solved: {error}",
+    "Curva N-δ": "N-δ curve",
+    "Curva fuerza-alargamiento del empalme (márquela en Identificación)":
+        "Force-elongation curve of the splice (tick it in Identificación)",
+    "fluencia del miembro": "member yielding",
+    "fluencia del miembro P_y = F_y A_g": "member yield P_y = F_y A_g",
+    "rotura del primer perno {d} mm": "first bolt rupture {d} mm",
+    "Alargamiento del empalme [mm]": "Splice elongation [mm]",
+    "Fuerza axial [{unit}]": "Axial force [{unit}]",
+})
+
+EN.update({
+    # splice of round, rectangular and square HSS
+    "Empalme de HSS": "HSS splice",
+    "Empalme de HSS: {n} pernos": "HSS splice: {n} bolts",
+    "Empalme de HSS: {n} combinaciones calculadas.": "HSS splice: {n} combinations computed.",
+    "La disposición no cumple los mínimos de AISC 360-22 (pernos o soldaduras): revise el "
+    "bloque {block}.":
+        "The layout does not meet the AISC 360-22 minimums (bolts or welds): see the block "
+        "{block}.",
+    "Configuraciones, camino de las fuerzas y estados límite del empalme de tubos HSS (F1 en "
+    "un campo abre su sección)":
+        "Configurations, force path and limit states of the HSS splice (F1 on a field opens "
+        "its section)",
+    "Empalme de HSS redondo con bridas": "Round HSS splice with flanges",
+    "Empalme de HSS rectangular con bridas en dos lados":
+        "Rectangular HSS splice with flanges on two sides",
+    "Empalme de HSS rectangular con bridas en cuatro lados":
+        "Rectangular HSS splice with flanges on four sides",
+    "Empalme de HSS soldado directo": "HSS splice with direct groove weld",
+    "Empalme de HSS con placa de tope": "HSS splice with butt plate",
+    "Empalme de HSS con placa pasante": "HSS splice with through plate",
+    "Viga o columna de tubo redondo: una brida circular soldada a cada tubo y pernada a la "
+    "otra. Axial, cortes, torsión y momentos. AISC 360-22 y Guía de Diseño 24 de AISC.":
+        "Beam or column of round tube: a circular flange welded to each tube and bolted to "
+        "the other. Axial force, shears, torsion and moments. AISC 360-22 and AISC Design "
+        "Guide 24.",
+    "Viga o columna de tubo rectangular o cuadrado: bridas soldadas a los tubos con pernos "
+    "en dos caras. AISC 360-22, Manual Parte 9 y Guía de Diseño 24.":
+        "Beam or column of rectangular or square tube: flanges welded to the tubes with "
+        "bolts on two faces. AISC 360-22, Manual Part 9 and Design Guide 24.",
+    "Viga o columna de tubo rectangular o cuadrado: bridas soldadas a los tubos con pernos "
+    "en las cuatro caras. AISC 360-22, Manual Parte 9 y Guía de Diseño 24.":
+        "Beam or column of rectangular or square tube: flanges welded to the tubes with "
+        "bolts on the four faces. AISC 360-22, Manual Part 9 and Design Guide 24.",
+    "Tubos redondos o rectangulares soldados a tope con CJP o PJP, con transición si cambia "
+    "el espesor. AISC 360-22 Capítulo J.":
+        "Round or rectangular tubes butt-welded with CJP or PJP, tapered if the thickness "
+        "changes. AISC 360-22 Chapter J.",
+    "Columna de tubo con una placa entre los dos tramos, cada uno soldado a ella; admite "
+    "cambio de sección. AISC 360-22 y Guía de Diseño 24.":
+        "Tube column with a plate between the two lengths, each welded to it; allows a "
+        "change of section. AISC 360-22 and Design Guide 24.",
+    "Placa ranurada en los dos tubos y soldada a sus paredes, simple o en cruz. AISC 360-22 "
+    "(Tabla D3.1) y Guía de Diseño 24.":
+        "Plate slotted into both tubes and welded to their walls, single or in a cross. "
+        "AISC 360-22 (Table D3.1) and Design Guide 24.",
+    "Por ejemplo: ET-1, columna eje B-3, nivel 2": "For example: ET-1, column B-3, level 2",
+    "Miembro": "Member",
+    "Solo para los textos del reporte: las verificaciones son las mismas":
+        "For the report texts only: the checks are the same",
+    "Tubos": "Tubes",
+    "R-1: Brida apernada redonda": "R-1: Round bolted flange",
+    "C-1: Brida apernada en dos lados": "C-1: Bolted flange on two sides",
+    "C-2: Brida apernada en cuatro lados": "C-2: Bolted flange on four sides",
+    "W-1: Soldadura directa CJP o PJP": "W-1: Direct CJP or PJP weld",
+    "P-1: Placa de tope entre tubos": "P-1: Butt plate between the tubes",
+    "K-1: Placa pasante ranurada": "K-1: Slotted through plate",
+    "Tubo A (inferior o izquierdo)": "Tube A (lower or left)",
+    "HSS redondo, rectangular o cuadrado, o PIPE, del catálogo AISC":
+        "Round, rectangular or square HSS, or PIPE, of the AISC catalogue",
+    "Tubo B": "Tube B",
+    "Vacío: el mismo del tubo A. Puede cambiar de tamaño o de espesor":
+        "Empty: the same as tube A. It may change size or thickness",
+    "Acero de los tubos": "Steel of the tubes",
+    "ASTM A500 Gr. C del perfil (redondo o rectangular)":
+        "ASTM A500 Gr. C of the shape (round or rectangular)",
+    "Acero de las placas": "Steel of the plates",
+    "Extremos cepillados (compresión por contacto)": "Finished ends (compression by bearing)",
+    "Sin contacto, la compresión pasa por las soldaduras":
+        "Without bearing, compression goes through the welds",
+    "Agrega la verificación de deslizamiento (§J3.9) por el corte y la torsión":
+        "Adds the slip check (§J3.9) for the shear and the torsion",
+    "Bridas": "Flanges",
+    "Del tubo A a la línea de pernos (b)": "From tube A to the bolt line (b)",
+    "Desde la cara exterior del tubo A al centro de los pernos":
+        "From the outer face of tube A to the bolt centres",
+    "Ancho de la brida (diámetro en R-1)": "Flange width (diameter in R-1)",
+    "Alto de la brida": "Flange depth",
+    "Espesor de la brida del tubo A": "Thickness of the flange of tube A",
+    "Espesor de la brida del tubo B": "Thickness of the flange of tube B",
+    "Vacío: el mismo de la brida A": "Empty: the same as flange A",
+    "Pernos en el círculo (R-1)": "Bolts on the circle (R-1)",
+    "Caras con pernos (C-1)": "Faces with bolts (C-1)",
+    "En las caras de ancho B (líneas a lo largo de y)": "On the B faces (lines along y)",
+    "En las caras de alto H (líneas a lo largo de z)": "On the H faces (lines along z)",
+    "Pernos por línea a lo ancho": "Bolts per line along the width",
+    "En cada una de las dos líneas paralelas al ancho B":
+        "On each of the two lines parallel to the width B",
+    "Paso a lo ancho": "Pitch along the width",
+    "Pernos por línea a lo alto": "Bolts per line along the depth",
+    "En cada una de las dos líneas paralelas al alto H":
+        "On each of the two lines parallel to the depth H",
+    "Paso a lo alto": "Pitch along the depth",
+    "Filete del tubo A a la placa": "Fillet of tube A to the plate",
+    "Alrededor de todo el tubo": "All around the tube",
+    "Filete del tubo B a la placa": "Fillet of tube B to the plate",
+    "Vacío: el mismo del tubo A": "Empty: the same as tube A",
+    "Soldadura directa (W-1)": "Direct weld (W-1)",
+    "CJP (penetración completa)": "CJP (complete penetration)",
+    "PJP (penetración parcial)": "PJP (partial penetration)",
+    "Garganta efectiva de la PJP": "Effective throat of the PJP",
+    "Transición biselada si cambia el espesor": "Tapered transition if the thickness changes",
+    "Pendiente 1:2.5 en el tubo más grueso (AWS D1.1)":
+        "1:2.5 slope on the thicker tube (AWS D1.1)",
+    "Placa de tope": "Butt plate",
+    "Ancho (diámetro en tubos redondos)": "Width (diameter for round tubes)",
+    "Placa pasante": "Through plate",
+    "Más ancha que el tubo para soldar por fuera": "Wider than the tube, to weld outside",
+    "Ancho de la segunda placa (cruz)": "Width of the second plate (cross)",
+    "Vacío: una sola placa": "Empty: one plate only",
+    "Filete de la placa al tubo": "Fillet of the plate to the tube",
+    "Largo de cada filete": "Length of each fillet",
+    "Separación entre los extremos de los tubos": "Gap between the tube ends",
+    "Holgura de la ranura": "Slot clearance",
+    "Tubo A (inferior en una columna, izquierdo en una viga) y tubo B a cada lado de la "
+    "junta. Ejes: x a lo largo del miembro, y a lo ancho (B), z a lo alto (H).":
+        "Tube A (the lower one of a column, the left one of a beam) and tube B on each "
+        "side of the joint. Axes: x along the member, y along the width (B), z along the "
+        "depth (H).",
+    "Configuraciones R-1, C-1 y C-2: una brida soldada a cada tubo y pernada a la otra.":
+        "Configurations R-1, C-1 and C-2: a flange welded to each tube and bolted to the "
+        "other.",
+    "Filetes de los tubos a las bridas (R-1, C-1, C-2) o a la placa de tope (P-1); "
+    "soldadura directa en W-1. El electrodo vale también para la placa pasante.":
+        "Fillets of the tubes to the flanges (R-1, C-1, C-2) or to the butt plate (P-1); "
+        "direct weld in W-1. The electrode also applies to the through plate.",
+    "Configuración P-1: una placa entre los dos tubos, cada uno soldado a ella.":
+        "Configuration P-1: a plate between the two tubes, each welded to it.",
+    "Configuración K-1: placa ranurada en los dos tubos y soldada a sus paredes.":
+        "Configuration K-1: a plate slotted into both tubes and welded to their walls.",
+    "Casos de carga de servicio: fuerzas en la junta. N axial (tracción positiva, "
+    "compresión negativa), Vy a lo ancho (B), Vz a lo alto (H), T torsión, My con tracción "
+    "del lado +z y Mz con tracción del lado +y. Todas las configuraciones toman las seis "
+    "fuerzas. Las combinaciones ASCE 7 (LRFD o ASD) se generan de los tipos. Un número sin "
+    "unidad se toma en las unidades del proyecto.":
+        "Service load cases: forces at the joint. Axial N (tension positive, compression "
+        "negative), Vy along the width (B), Vz along the depth (H), T torsion, My with "
+        "tension on the +z side and Mz with tension on the +y side. Every configuration "
+        "takes the six forces. The ASCE 7 combinations (LRFD or ASD) are generated from the "
+        "types. A number without a unit is taken in the project units.",
+    "FEM: tracción del perno más exigido (con palanca)":
+        "FEM: tension of the most loaded bolt (with prying)",
+    "FEM: cortante del perno más exigido": "FEM: shear of the most loaded bolt",
+    "FEM: soldadura del tubo A a su placa": "FEM: weld of tube A to its plate",
+    "FEM: soldadura del tubo B a su placa": "FEM: weld of tube B to its plate",
+    "FEM: deformación plástica de los tubos": "FEM: plastic strain of the tubes",
+    "FEM: deformación plástica de las placas": "FEM: plastic strain of the plates",
+    "Deformación plástica equivalente: máx. {m} % en los tubos, {e} % en las placas":
+        "Equivalent plastic strain: max. {m} % in the tubes, {e} % in the plates",
+    " en {s} s. Perno más traccionado {f}; deformación plástica de los tubos {p} %.":
+        " in {s} s. Bolt with the largest tension {f}; plastic strain of the tubes {p} %.",
+    "Esta configuración se verifica solo con el diseño analítico (sin modelo CalculiX).":
+        "This configuration is checked with the analytic design only (no CalculiX model).",
+    "Calcula las verificaciones de AISC 360-22 (Capítulos D a K), del Manual (Partes 7 y 9) "
+    "y de la Guía de Diseño 24 para todas las combinaciones y la disposición, y resuelve "
+    "con CalculiX las combinaciones marcadas en Cargas (bridas y placa de tope)":
+        "Computes the checks of AISC 360-22 (Chapters D to K), of the Manual (Parts 7 and 9) "
+        "and of Design Guide 24 for every combination and the layout, and solves with "
+        "CalculiX the combinations ticked in Loads (flanges and butt plate)",
+"R_y del acero del tubo": "R_y of the tube steel",
+    "momento plástico del tubo M_p": "plastic moment of the tube M_p",
+    "Giro del extremo [mrad]": "Rotation of the end [mrad]",
+    "momento plástico del tubo": "plastic moment of the tube",
+    "Curva momento-giro: {n} puntos; M_u = {mu} ({limit}), M_u / M_p = {r}; K_i = {k} / rad.":
+        "Moment-rotation curve: {n} points; M_u = {mu} ({limit}), M_u / M_p = {r}; "
+        "K_i = {k} / rad.",
+    "La curva se calcula con CalculiX al resolver: las vigas siempre la tienen; en una "
+    "columna, márquela en Identificación.":
+        "The curve is computed with CalculiX when solving: beams always have it; for a "
+        "column, tick it in Identification.",
+    "Curva momento-giro de un empalme de columna (un modelo CalculiX más)":
+        "Moment-rotation curve of a column splice (one more CalculiX model)",
+    "Las vigas siempre la tienen. Da el resorte de giro del empalme para el modelo de la "
+    "estructura": "Beams always have it. Gives the rotational spring of the splice for the "
+                  "model of the structure",
+    "Curva momento-giro del empalme (vigas siempre; columnas si se marca en Identificación)":
+        "Moment-rotation curve of the splice (beams always; columns when ticked in "
+        "Identification)",
+    "Diseño sísmico de la columna (AISC 341-22)": "Seismic design of the column (AISC 341-22)",
+    "Agrega las combinaciones de capacidad y los requisitos de AISC 341 (solo columnas)":
+        "Adds the capacity combinations and the requirements of AISC 341 (columns only)",
+    "Columna del sistema sismorresistente (§D2.5)":
+        "Column of the seismic force-resisting system (§D2.5)",
+    "Columna de pórtico especial a momento, SMF (§D2.5 y §E3.6g)":
+        "Column of a special moment frame, SMF (§D2.5 and §E3.6g)",
+    "Las verificaciones son las mismas; una viga tiene siempre la curva momento-giro y una "
+    "columna puede tener diseño sísmico (AISC 341)":
+        "The checks are the same; a beam always has the moment-rotation curve and a column "
+        "may have seismic design (AISC 341)",
+})
+
+# The verdict rule shared by every connection (openfemconex.verdict)
+EN.update({
+    "Regla del veredicto: las verificaciones analíticas y las del modelo CalculiX entran "
+    "juntas. En cada verificación rige la mayor razón de los dos métodos, y la conexión cumple "
+    "solo si cumplen todas: si una no cumple, analítica o FEM, la conexión no cumple.":
+        "Verdict rule: the analytic checks and those of the CalculiX model enter together. In "
+        "each check the larger ratio of the two methods governs, and the connection passes "
+        "only when all of them pass: if one fails, analytic or FEM, the connection fails.",
+    "analítico": "analytic",
+    "Gobierna": "Governs",
+    "No": "No",
+    "fracción de la carga alcanzada": "fraction of the load reached",
+    "placa con rigidizadores: el método de DG1 no los considera; rige la verificación con el "
+    "modelo CalculiX": "plate with stiffeners: the DG1 method does not include them; the "
+                       "check with the CalculiX model governs",
 })

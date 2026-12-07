@@ -2,7 +2,7 @@
 # Copyright (C) 2026 The OpenFEMConex contributors
 """Render the isometric icons of the connection types (Agregar conexión dialog).
 
-    .venv/bin/python tools/render_connection_icons.py
+    .venv/bin/python tools/render_connection_icons.py [type ...]
 
 Writes ``src/openfemconex/gui/img/connections/<type>.png``. The pictures are drawn
 here from simple boxes and cylinders; they are not taken from any other program.
@@ -142,17 +142,90 @@ def moment_end_plate(p):
             rod(p, (175, y, z), (1, 0, 0), 90, 11)
 
 
-def splice(p):
-    column_w(p, -900, -10, "x", d=460, bf=190, tf=16, tw=9)
-    column_w(p, 10, 900, "x", d=460, bf=190, tf=16, tw=9)
-    box(p, (-260, 260, -95, 95, 230, 246), PLATE)
-    box(p, (-260, 260, -95, 95, -246, -230), PLATE)
-    box(p, (-200, 200, 5, 15, -150, 150), PLATE)
-    box(p, (-200, 200, -15, -5, -150, 150), PLATE)
-    for x in (-200, -120, 120, 200):
-        for y in (-55, 55):
-            rod(p, (x, y, 238), (0, 0, 1), 60, 10)
-            rod(p, (x, y, -238), (0, 0, 1), 60, 10)
+def _splice(p, member, configuration="bolted"):
+    from openfemconex import sp_scene
+    from openfemconex.splice_project import build, new_connection
+
+    data = new_connection(member=member, configuration=configuration)
+    for part in sp_scene.parts(build(data, display_units("US"))):
+        p.add_mesh(part.mesh, color=part.color)
+
+
+def splice_beam(p):
+    _splice(p, "beam")
+
+
+def splice_column(p):
+    _splice(p, "column")
+
+
+def splice_beam_cjp(p):
+    _splice(p, "beam", "cjp")
+
+
+def splice_beam_welded(p):
+    _splice(p, "beam", "welded_plates")
+
+
+def splice_beam_end_plate(p):
+    _splice(p, "beam", "end_plate")
+
+
+def splice_column_groove(p):
+    _splice(p, "column", "groove")
+
+
+def splice_column_shop(p):
+    _splice(p, "column", "shop_welded")
+
+
+def truss_support_hss(p):
+    from openfemconex import tr_scene
+    from openfemconex.truss_project import new_connection
+
+    conn, geometry = tr_scene.scene_data(new_connection(), display_units("SI"))
+    for part in tr_scene.parts(conn, geometry):
+        p.add_mesh(part.mesh, color=part.color)
+
+
+def truss_support_w(p):
+    from openfemconex import tr_scene
+    from openfemconex.truss_project import KIND_W, new_connection
+
+    conn, geometry = tr_scene.scene_data(new_connection("", KIND_W), display_units("SI"))
+    for part in tr_scene.parts(conn, geometry):
+        p.add_mesh(part.mesh, color=part.color)
+
+
+def _angle_splice(p, kind):
+    from openfemconex import angle_scene
+    from openfemconex.angle_splice_project import new_connection
+
+    conn = angle_scene.scene_data(new_connection("", kind), display_units("SI"))
+    for part in angle_scene.parts(conn):
+        p.add_mesh(part.mesh, color=part.color)
+
+
+def splice_angle(p):
+    _angle_splice(p, "splice_angle")
+
+
+def splice_double_angle(p):
+    _angle_splice(p, "splice_double_angle")
+
+
+def _hss_splice(p, kind):
+    from openfemconex import hss_scene
+    from openfemconex.hss_splice_project import new_connection
+
+    conn = hss_scene.scene_data(new_connection("", kind), display_units("SI"))
+    for part in hss_scene.parts(conn):
+        p.add_mesh(part.mesh, color=part.color)
+
+
+HSS_SPLICES = ("splice_hss_round_flange", "splice_hss_flange_two_sides",
+               "splice_hss_flange_four_sides", "splice_hss_groove", "splice_hss_butt_plate",
+               "splice_hss_through_plate")
 
 
 TYPES = {
@@ -165,21 +238,52 @@ TYPES = {
     "shear_seat": shear_seat,
     "shear_stiffened_seat": shear_stiffened_seat,
     "moment_end_plate": moment_end_plate,
-    "splice": splice,
+    "splice_beam": splice_beam,
+    "splice_column": splice_column,
+    "splice_beam_cjp": splice_beam_cjp,
+    "splice_beam_welded": splice_beam_welded,
+    "splice_beam_end_plate": splice_beam_end_plate,
+    "splice_column_groove": splice_column_groove,
+    "splice_column_shop": splice_column_shop,
+    "splice_angle": splice_angle,
+    "splice_double_angle": splice_double_angle,
+    **{k: (lambda p, k=k: _hss_splice(p, k)) for k in HSS_SPLICES},
+    "truss_support_hss": truss_support_hss,
+    "truss_support_w": truss_support_w,
 }
 
 
-ZOOM = {"through_bolt": 1.0, "splice": 1.1, "shear_bent_plate": 0.9}
+ZOOM = {"through_bolt": 1.0, "splice_beam": 1.3, "splice_column": 1.2, "splice_beam_cjp": 1.3,
+        "splice_beam_welded": 1.3, "splice_column_groove": 1.2, "splice_column_shop": 1.2,
+        "shear_bent_plate": 0.9, "truss_support_hss": 0.95,
+        "truss_support_w": 0.95, "splice_angle": 1.1, "splice_double_angle": 1.05,
+        **dict.fromkeys(HSS_SPLICES, 0.95)}
 BELOW = ("shear_seat", "shear_stiffened_seat")
 
 
-def main() -> None:
+def main(names: list[str] | None = None) -> None:
+    """Render every icon, or only ``names`` (types given on the command line)."""
     OUT.mkdir(parents=True, exist_ok=True)
     for name, draw in TYPES.items():
+        if names and name not in names:
+            continue
         p = pv.Plotter(off_screen=True, window_size=SIZE)
         p.set_background("white")
         draw(p)
-        tb_scene.isometric(p)
+        if name.startswith("truss_support"):
+            from openfemconex import tr_scene
+
+            tr_scene.isometric(p)
+        elif name in HSS_SPLICES:
+            from openfemconex import hss_scene
+
+            hss_scene.isometric(p)
+        elif name in ("splice_angle", "splice_double_angle"):
+            from openfemconex import angle_scene
+
+            angle_scene.isometric(p)
+        else:
+            tb_scene.isometric(p)
         if name in BELOW:  # the seat is under the beam: look at it from below
             p.view_vector((0.9, 1.0, -0.3), viewup=(0.0, 0.0, 1.0))
             p.reset_camera()
@@ -190,4 +294,6 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    import sys
+
+    main(sys.argv[1:])
