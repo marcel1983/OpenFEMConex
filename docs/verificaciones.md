@@ -302,8 +302,8 @@ placa simple).
 |---|---|
 | `shear_tab.fem_bolt` | Perno del alma más deformado ≤ Δ_max = 0.34 in |
 | `shear_tab.fem_bolt_support` | Perno al apoyo más deformado ≤ Δ_max |
-| `shear_tab.fem_bolt_tension` | Tracción y corte (J3.7) del perno al apoyo más traccionado, con el efecto palanca de las alas; entra al veredicto (con el apoyo rígido el efecto palanca puede quedar del lado alto) |
-| `shear_tab.fem_plate_strain`, `shear_tab.fem_beam_strain` | PEEQ ≤ límite de Análisis |
+| `shear_tab.fem_bolt_tension` | Tracción y corte (J3.7) del perno al apoyo más traccionado, con el efecto palanca de las alas; entra al veredicto (la palanca del perno superior es local a las alas y casi no baja con el apoyo real) |
+| `shear_tab.fem_plate_strain`, `shear_tab.fem_beam_strain`, `shear_tab.fem_support_strain` (apoyo real) | PEEQ ≤ límite de Análisis |
 
 II.A-1A con malla rápida: LRFD (226 kips) en unos 5 min; pernos al apoyo a 0.37 de
 Δ_max y del alma a 0.32; tracción del perno superior ≈ 20 kips (entra al veredicto).
@@ -344,7 +344,7 @@ del vano no es de la conexión). El apoyo es rígido.
 |---|---|
 | `shear_tab.fem_bolt` | Deformación del perno más exigido ≤ Δ_max = 0.34 in (Manual Parte 7) |
 | `shear_tab.fem_bolt_tension` | Perno más traccionado con su corte: f_t ≤ φF'_nt, F'_nt = 1.3F_nt − F_nt f_v/(φF_nv) ≤ F_nt (§J3.8) |
-| `shear_tab.fem_plate_strain`, `shear_tab.fem_beam_strain` | PEEQ ≤ límite de Análisis (5 %) |
+| `shear_tab.fem_plate_strain`, `shear_tab.fem_beam_strain`, `shear_tab.fem_support_strain` (apoyo real) | PEEQ ≤ límite de Análisis (5 %) |
 
 La curva momento-giro agrega el evento de rotura por tracción de un perno (T =
 F_nt A_b). II.A-11A con malla rápida: LRFD-2 (60 kips) en unos 90 s, giro 0.028 rad,
@@ -409,7 +409,7 @@ los agujeros con el perno centrado.
 |---|---|
 | `shear_tab.fem_bolt` | Deformación del perno más exigido, más allá de la holgura, ≤ Δ_max = 0.34 in (equivale al criterio del centro instantáneo con R_d) |
 | `shear_tab.fem_weld` | Filetes con la mayor fuerza por unidad de largo de las reacciones de la línea de soldadura, en tramos de L/10 (§J2.4) |
-| `shear_tab.fem_plate_strain`, `shear_tab.fem_beam_strain` | Deformación plástica equivalente ≤ límite de Análisis (5 %) |
+| `shear_tab.fem_plate_strain`, `shear_tab.fem_beam_strain`, `shear_tab.fem_support_strain` (apoyo real) | Deformación plástica equivalente ≤ límite de Análisis (5 %) |
 | `shear_tab.fem_converged` | Aparece solo si CalculiX no llegó a la carga completa |
 
 El reporte da además el momento en la soldadura, la excentricidad e = M/V contra
@@ -857,6 +857,39 @@ las combinaciones sísmicas; no se aplica con la excepción de §E3.6g.2) y
 `hss_splice.seismic_smf_cjp` (§E3.6g.1 CJP, o §E3.6g.2 PJP con F_y ≤ 60 ksi, pared
 más gruesa ≥ 1.05 la delgada y garganta ≥ 0.85 t; la placa de tope y la placa pasante
 no cumplen). `tests/test_hss_seismic.py`.
+
+## Columna apoyada sobre una viga
+
+`column_on_beam_project.py` arma el modelo de OpenConex
+(`openconex.connections.column_on_beam.support`) con los datos del proyecto: la
+columna del catálogo (W, HSS o PIPE; acero vacío: A992 en W y A500 Gr. C en HSS) y su
+orientación (`along`: el peralte d a lo largo de la viga), la viga W con sus
+restricciones (`beam_side`: distancia al extremo, alas arriostradas o largo no
+arriostrado l y giro del ala cargada para §J10.4, distancia entre restricciones a
+torsión y posición), la excentricidad, el extremo cepillado y los bloques `plate`,
+`bolts` (filas a lo largo de la viga con su paso y pernos por fila con su gramil; con
+deslizamiento crítico, la pretensión de la Tabla J3.1 y superficie clase A), `weld`
+(filete o CJP) y `stiffeners` (siempre en A-2, opcionales en A-3 y A-4). Las fuerzas
+N, V_x, V_y, M_x, M_y y T de la columna en la placa (ejes de la viga) y el momento de
+la viga M_b (C_r de §J10.4) se combinan con los factores de cada combinación (LRFD o
+ASD). En A-4 la columna inferior toma las mismas fuerzas o, con `lower_forces`, las
+suyas (N_i a T_i). Las verificaciones, sus cláusulas y su validación son las del
+catálogo `column_on_beam.*` de OpenConex (las de la columna inferior,
+`column_on_beam.lower.*`, llevan el prefijo "Columna inferior" en el reporte); la
+disposición (pernos en la placa y en el ala, agujeros fuera del filete del alma,
+columna sobre el ala, proporciones de los atiezadores) va en el bloque "Disposición de
+pernos" (`ColumnOnBeamResults.detailing`). El veredicto de cada combinación es el peor
+de todas sus verificaciones, la torsión de la viga incluida; cuando llegue el modelo
+CalculiX, el peor entre el FEM y el analítico.
+
+`tests/test_column_on_beam.py` comprueba que las cuatro plantillas se arman, calculan
+y cumplen, que los datos llegan al motor (orientación, excentricidad, extremo
+cepillado, deslizamiento crítico con su pretensión, restricciones de la viga), que M_b
+mayor que M_y reduce C_r a la mitad en §J10.4, que la columna inferior usa sus fuerzas
+solo con `lower_forces`, que la torsión sin restricciones declaradas no cumple y cuenta
+en el veredicto, los mensajes de datos inválidos y que un gramil menor que el filete
+del alma es un error de la disposición con su recomendación. El modelo CalculiX y la
+columna inclinada van en fases siguientes.
 
 ## Arriostres en la placa base
 

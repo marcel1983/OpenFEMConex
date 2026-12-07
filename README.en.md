@@ -132,6 +132,15 @@ from OpenConex.
   (FEM first) and help. Optional stiffeners (ribs) in R-1, C-1, C-2 and P-1 and in the W
   splice with 4ES/8ES plates (Design Guide 39). Examples `examples/empalmes_hss.ocnx`
   and `examples/empalmes_atiezadores.ocnx`.
+- **Column supported on a beam** (W or HSS column on the top flange of a W beam). Four
+  configurations: base plate bolted to the flange, with bearing stiffeners, column
+  welded to the flange and column above and below the beam. Column in either
+  orientation, offset, milled end, beam bracing and torsional restraints editable.
+  OpenConex engine (AISC 360-22 §J10 and Chapter J, Manual Parts 7 and 9, Design Guides
+  9 and 13): weld, bolts with prying on the plate and the flange, beam web (§J10.1 to
+  §J10.5), stiffeners and beam torsion; bolt layout, 3D view, report and help. Analytic
+  only for now (the CalculiX model and the inclined column come later). Example
+  `examples/columna_sobre_viga.ocnx`.
 - **Several connections per project.** **Project › Add connection** opens a
   picker with an isometric view of each type; each connection has its own data,
   loads, checks and report, and the ribbon follows its type.
