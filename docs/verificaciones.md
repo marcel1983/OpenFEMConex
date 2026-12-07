@@ -786,9 +786,9 @@ para la curva). Contacto nudo a superficie entre las bridas (E/20 por mm, σ∞ 
 Extremo del tubo A empotrado y el del B rígido con N, V, T, M_y + V_z L y −M_z − V_y L.
 
 Verificaciones: `hss_splice.fem_bolt_tension` (perno más traccionado con su cortante,
-F'nt de §J3.7; **informativa** mientras `PRYING_GOVERNS` sea falso: la palanca elástica
-a carga mayorada supera la de Thornton e Igarashi de la guía, calibradas con ensayos a
-rotura), `fem_bolt_shear`, `fem_weld_a` y `fem_weld_b` (§J2.4 con la recta de mejor
+F'nt de §J3.7, con la palanca elástica del modelo; gobierna, `PRYING_GOVERNS`, por
+decisión de diseño: es conservadora frente a Thornton e Igarashi de la guía, calibradas
+con ensayos a rotura), `fem_bolt_shear`, `fem_weld_a` y `fem_weld_b` (§J2.4 con la recta de mejor
 ajuste por cara de las fuerzas de las estaciones, `weld_forces`; el pico de una estación
 va al reporte), `fem_tube_strain` y `fem_plate_strain` (5 %) y `fem_converged`.
 
@@ -797,8 +797,10 @@ perímetro de la soldadura), escribe el archivo con y sin pretensión, comprueba
 ajuste de la soldadura y resuelve el ejemplo 7.4 de la guía con brida de 1 in y la
 malla rápida: unos 128 kN por perno (91 kN sin palanca), sin deformación plástica. Con
 las plantillas (LRFD-2) el modelo converge en 6 a 22 s; la soldadura FEM queda entre
-0.57 y 0.99 (analítico 0.47 a 0.78) y la tracción FEM de los pernos entre 1.10 y 1.23
-de φR_n (analítico, con la palanca de la guía, 0.62 a 0.94).
+0.57 y 0.99 (analítico 0.47 a 0.78). La tracción FEM de los pernos con las bridas de
+los ejemplos (5/8 a 3/4 in) daba 1.10 a 1.23 de φR_n (analítico, con la palanca de la
+guía, 0.62 a 0.94); por eso las plantillas usan bridas de 1 in (C-1, C-2) y 1 1/4 in
+(R-1): 0.68, 0.81 y 0.93.
 
 ## Arriostres en la placa base
 

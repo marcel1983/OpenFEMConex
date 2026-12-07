@@ -76,7 +76,7 @@ CONTACT_STIFFNESS = 1 / 20
 CONTACT_TENSION = 0.5
 """σ∞ of the linear pressure-overclosure law of the contact [MPa]."""
 TIE_STIFFNESS = 20.0
-PRYING_GOVERNS = False
+PRYING_GOVERNS = True
 """Whether the FEM bolt tension (elastic prying) is a check or only information."""
 """Stiffness of the springs of a weld, in each direction, times E·h."""
 REACH = 1.0

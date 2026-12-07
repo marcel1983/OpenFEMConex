@@ -153,12 +153,14 @@ El modelo reproduce la junta con un tramo de tubo a cada lado:
 Con las demandas del modelo se verifican el cortante del perno más exigido, la
 soldadura de cada tubo a su placa (resistencia direccional de §J2.4), la deformación
 plástica de los tubos y de las placas (límite del 5 %) y que el modelo llegue a toda la
-carga. La **tracción FEM del perno más cargado es informativa**: el modelo elástico da a
-carga mayorada una palanca mayor que la de los métodos de la Guía de Diseño 24
-(Thornton e Igarashi), que están calibrados con ensayos hasta la rotura; la palanca de
-diseño es la analítica. Por ejemplo, en el ejemplo 7.4 con brida de 1 in (más gruesa
-que t<sub>c</sub>, sin palanca en la guía) el modelo da unos 128 kN por perno contra
-91 kN sin palanca.
+carga, y la **tracción FEM del perno más cargado** con su cortante (F'<sub>nt</sub> de
+§J3.7). Esa tracción incluye la palanca elástica del modelo a carga mayorada, mayor que
+la de los métodos de la Guía de Diseño 24 (Thornton e Igarashi, calibrados con ensayos
+hasta la rotura), y se verifica además de ellos: es conservadora y suele gobernar, de
+modo que pide bridas más gruesas que la guía. Por ejemplo, en el ejemplo 7.4 con brida
+de 1 in (más gruesa que t<sub>c</sub>, sin palanca en la guía) el modelo da unos
+128 kN por perno contra 91 kN sin palanca; las plantillas usan bridas más gruesas que
+las de los ejemplos por eso.
 
 ## Validación
 

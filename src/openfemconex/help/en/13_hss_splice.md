@@ -147,12 +147,15 @@ The model reproduces the joint with a length of tube on each side:
 
 The demands of the model check the shear of the most loaded bolt, the weld of each tube
 to its plate (directional strength of §J2.4), the plastic strain of the tubes and the
-plates (5 % limit) and that the model reaches the whole load. The **FEM tension of the
-most loaded bolt is informative**: at the factored load the elastic model gives more
-prying than the methods of Design Guide 24 (Thornton and Igarashi), which are calibrated
-with tests to failure; the design prying is the analytic one. For instance, in Example
-7.4 with a 1 in flange (thicker than t<sub>c</sub>, no prying in the guide) the model
-gives about 128 kN per bolt against 91 kN without prying.
+plates (5 % limit), that the model reaches the whole load, and the **FEM tension of the
+most loaded bolt** with its shear (F'<sub>nt</sub> of §J3.7). That tension includes the
+elastic prying of the model at the factored load, larger than that of the methods of
+Design Guide 24 (Thornton and Igarashi, calibrated with tests to failure), and is checked
+on top of them: it is conservative and usually governs, so it asks for thicker flanges
+than the guide. For instance, in Example 7.4 with a 1 in flange (thicker than
+t<sub>c</sub>, no prying in the guide) the model gives about 128 kN per bolt against
+91 kN without prying; the templates use thicker flanges than the examples for that
+reason.
 
 ## Validation
 

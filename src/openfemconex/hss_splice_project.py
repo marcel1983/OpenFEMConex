@@ -112,22 +112,24 @@ BASE: dict[str, Any] = {
 }
 
 TEMPLATES: dict[str, dict[str, Any]] = {
-    # DG24 Ex. 7.4 (four-sided end plate, HSS6×6×3/8, 8 bolts of 3/4 in.)
+    # DG24 Ex. 7.4 (four-sided end plate, HSS6×6×3/8, 8 bolts of 3/4 in.); flange of
+    # 1 in so that the bolt tension of the CalculiX model (elastic prying) passes
     "flange_four_sides": {
-        "flange": {**_FLANGE, "thickness_a": "5/8 in"}, "weld": {**_WELD, "size_a": "3/8 in"},
+        "flange": {**_FLANGE, "thickness_a": "1 in"}, "weld": {**_WELD, "size_a": "3/8 in"},
         "cases": [{"name": "D", "type": "D", "N": "120 kN", "My": "3 kN·m"},
                   {"name": "L", "type": "L", "N": "220 kN", "My": "4 kN·m", "Vz": "10 kN"}]},
-    # DG24 Ex. 7.3 (round end plate, HSS6.625×0.375, 6 bolts of 7/8 in.)
+    # DG24 Ex. 7.3 (round end plate, HSS6.625×0.375, 6 bolts of 7/8 in.); flange of
+    # 1 1/4 in for the bolt tension of the CalculiX model
     "round_flange": {
         "tube_a": "HSS6.625X0.375",
         "bolts": {**_BOLTS, "bolt_diameter": "7/8 in"},
-        "flange": {**_FLANGE, "width": "12 5/8 in", "depth": "", "thickness_a": "3/4 in"},
+        "flange": {**_FLANGE, "width": "12 5/8 in", "depth": "", "thickness_a": "1 1/4 in"},
         "weld": {**_WELD, "size_a": "1/2 in"},
         "cases": [{"name": "D", "type": "D", "N": "140 kN", "My": "2 kN·m"},
                   {"name": "L", "type": "L", "N": "240 kN", "My": "3 kN·m", "Vy": "10 kN"}]},
     "flange_two_sides": {
         "member": "beam", "tube_a": "HSS8X4X3/8",
-        "flange": {**_FLANGE, "width": "8 in", "depth": "13 in", "thickness_a": "3/4 in",
+        "flange": {**_FLANGE, "width": "8 in", "depth": "13 in", "thickness_a": "1 in",
                    "rows_y": 2, "pitch_y": "2 1/2 in"},
         "weld": {**_WELD, "size_a": "3/8 in"},
         "cases": [{"name": "D", "type": "D", "My": "10 kN·m", "Vz": "15 kN"},
@@ -548,7 +550,7 @@ def _fem_blocks(side, units: UnitSystem, figures: dict | None, figure_base: str,
 
     rows = []
     if r.bolt_tension:
-        rows += [["Tracción del perno más cargado (con palanca, informativa)",
+        rows += [["Tracción del perno más cargado (con palanca)",
                   fmt(max(r.bolt_tension), Kind.FORCE, units),
                   ratio("hss_splice.bolts_tension", "hss_splice.prying_a",
                         "hss_splice.prying_b", "hss_splice.round_plate_a",

@@ -94,7 +94,7 @@ def test_weld_line_fit_drops_the_corner_peak():
     assert fit < 0.6 * peak
 
 
-def test_bolt_tension_is_informative_by_default():
+def test_bolt_tension_governs_by_default():
     data, conn = conn_of("flange_four_sides")
     m = F.build_model(conn, fast=True)
     n = len(m.bolts)
@@ -105,10 +105,10 @@ def test_bolt_tension_is_informative_by_default():
     assert set(checks) == {"hss_splice.fem_bolt_tension", "hss_splice.fem_bolt_shear",
                            "hss_splice.fem_weld_a", "hss_splice.fem_weld_b",
                            "hss_splice.fem_tube_strain", "hss_splice.fem_plate_strain"}
-    assert not checks["hss_splice.fem_bolt_tension"].applicable
-    governed = {c.id: c for c in F.fem_checks(conn, res, m, combo="LE1",
-                                              prying_governs=True)}
-    assert governed["hss_splice.fem_bolt_tension"].ratio > 1
+    assert checks["hss_splice.fem_bolt_tension"].ratio > 1
+    informative = {c.id: c for c in F.fem_checks(conn, res, m, combo="LE1",
+                                                 prying_governs=False)}
+    assert not informative["hss_splice.fem_bolt_tension"].applicable
 
 
 def test_report_puts_the_fem_first():

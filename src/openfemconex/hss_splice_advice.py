@@ -178,8 +178,9 @@ def limitations(data: dict[str, Any], conn: HSSSplice) -> list[str]:
                    "de mejor ajuste a lo largo de cada cara, sin el pico local de las "
                    "esquinas); pernos como resortes entre los agujeros, ajustados sin "
                    "pretensión, y contacto entre las bridas. La tracción FEM de los pernos "
-                   "(palanca elástica a carga mayorada) es informativa: la palanca de diseño "
-                   "es la de la Guía de Diseño 24, calibrada con ensayos.")
+                   "(con la palanca elástica a carga mayorada) se verifica además de la "
+                   "palanca de la Guía de Diseño 24 y suele gobernar: pide bridas más "
+                   "gruesas que la guía.")
     else:
         out.append("Esta configuración no tiene modelo CalculiX: solo diseño analítico.")
     out.append("Sin requisitos sísmicos (AISC 341) ni fatiga en esta versión.")
