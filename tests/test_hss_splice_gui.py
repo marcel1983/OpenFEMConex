@@ -219,3 +219,46 @@ def test_analytic_only_configurations_skip_calculix(window, monkeypatch):
     window.solve_hss()
     assert getattr(window, "hss_worker", None) is None
     assert "solo con el diseño analítico" in window.log.toPlainText()
+
+
+def test_beam_solve_runs_the_curve(window, qtbot, monkeypatch):
+    """A beam splice adds the moment-rotation curve to the CalculiX runs (stand-ins)."""
+    from openfemconex import hss_fem
+    from openfemconex.gui.hss_splice_window import HSSSpliceWindow
+
+    add(window, "splice_hss_flange_two_sides")
+    curves = []
+
+    def curve(conn, out, **kwargs):
+        c = hss_fem.HSSCurve([(0.0, 0.0), (0.01, 60e6), (0.03, 100e6)], [0.0, 1e5, 2e5],
+                             1.8e5, 106e6, 1e13, 800.0, True)
+        curves.append(c)
+        return c
+
+    monkeypatch.setattr(hss_fem, "solve_combination", lambda *a, **k: [])
+    monkeypatch.setattr(hss_fem, "moment_rotation", curve)
+    monkeypatch.setattr("openfemconex.gui.hss_splice_window.find_ccx",
+                        lambda path=None: "ccx")
+    monkeypatch.setattr(window, "_solve_hss_fem",
+                        lambda: HSSSpliceWindow._solve_hss_fem(window))
+    window.solve_hss()
+    qtbot.waitUntil(lambda: getattr(window, "hss_worker", None) is None, timeout=20000)
+    assert curves and window.hss.curve is curves[0]
+    assert "Curva momento-giro" in window.log.toPlainText()
+    html = window.hss.report_html(help_figures=False, picture=False)
+    assert "M_u / M_p" in html
+
+
+def test_seismic_page_only_for_columns(window):
+    from openfemconex.gui.hss_splice_panel import enabled, pages_used
+
+    i = add(window)
+    data = window.state.connections()[i]
+    assert "Diseño sísmico" in pages_used(data)
+    assert not enabled(data)[("seismic", "Ry")]
+    data["seismic"] = {"system": "SMF"}
+    assert enabled(data)[("seismic", "Ry")]
+    data["member"] = "beam"
+    assert "Diseño sísmico" not in pages_used(data)
+    assert not enabled(data)[("curve",)]
+    assert find_section("13", "Diseño sísmico")[1] == "Diseño sísmico"

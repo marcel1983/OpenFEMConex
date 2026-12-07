@@ -766,8 +766,7 @@ cumplen, que la brida redonda reproduce el número de pernos del ejemplo 7.3 de 
 (n = 5.58 con P_u = 150 kips), que cada configuración toma las seis fuerzas en
 tracción y en compresión, que una brida rectangular rechaza un tubo redondo y al revés,
 las caras de C-1, la placa de tope con cambio de sección, la PJP y que un paso menor
-que el mínimo es un error de la disposición con su recomendación. La curva
-momento-giro va en una fase siguiente.
+que el mínimo es un error de la disposición con su recomendación.
 
 ### Modelo CalculiX (`hss_fem.py`)
 
@@ -801,6 +800,32 @@ las plantillas (LRFD-2) el modelo converge en 6 a 22 s; la soldadura FEM queda e
 los ejemplos (5/8 a 3/4 in) daba 1.10 a 1.23 de φR_n (analítico, con la palanca de la
 guía, 0.62 a 0.94); por eso las plantillas usan bridas de 1 in (C-1, C-2) y 1 1/4 in
 (R-1): 0.68, 0.81 y 0.93.
+
+### Curva momento-giro (`hss_fem.moment_rotation`)
+
+Vigas siempre; columnas con el dato `curve`; solo R-1, C-1, C-2 y P-1. El mismo modelo
+sin cargas: el nudo de giro del extremo B gira alrededor de y hasta 1.5 M_p L/EI + 0.03
+rad (incrementos de 0.05 hasta 2e-4), con cada incremento impreso. El momento es la
+reacción en el extremo fijo y el giro, el del extremo B (incluye la flexión elástica de
+los tubos en el largo L del modelo). `HSSCurve` da M_u (rotura del primer perno, cuando
+su tracción llega a F_nt A_b, marcada y no modelada; o el máximo), M_p = F_y Z_y del tubo
+más débil (`kernel.hss_section.tube_section`), K_i secante a M_p/3 y K_i·L/EI. Plantillas
+(malla normal): C-1 HSS8×4×3/8 M_u/M_p 0.55 (M_max 1.16 M_p), K_i·L/EI 0.73; C-2 0.84 y
+0.84; R-1 0.99 y 0.81; P-1 sin pernos, M_max 1.22 M_p, 1.38. `tests/test_hss_fem.py`
+resuelve la viga de la plantilla C-1 con la malla rápida.
+
+### AISC 341-22 (`hss_seismic.py`)
+
+Solo columnas (`seismic.system` SFRS o SMF). R_y de la Tabla A3.2 (A500 Gr. C: 1.3,
+`brace_seismic.HSS`) si el dato es 0. Combinaciones de capacidad (analíticas, sin
+CalculiX): `D2.5c` con V_z = M_pc,y/H y V_y = M_pc,z/H (M_pc = F_y Z del tubo menor);
+en SMF con bridas, `E3.6g` con M_y = R_y F_y Z_y del tubo menor y V_z = ΣM_pc/H; todas
+divididas por α_s. Requisitos (bloque "AISC 341-22"): `hss_splice.seismic_location`
+(§D2.5a, 4 ft o media altura libre bajo 8 ft), `hss_splice.seismic_pjp_tension` (§D2.5b,
+PJP de W-1 con 200 % de la demanda de las combinaciones sísmicas, las amplificadas si
+existen) y `hss_splice.seismic_smf_cjp` (§E3.6g, soldados de SMF con CJP: la placa de
+tope y la placa pasante no cumplen). El requisito 0.5 R_y F_y A_f de §D2.5b es de alas de
+columnas W y no se aplica. `tests/test_hss_seismic.py`.
 
 ## Arriostres en la placa base
 

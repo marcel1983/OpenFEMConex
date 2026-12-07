@@ -2776,4 +2776,34 @@ EN.update({
         "Computes the checks of AISC 360-22 (Chapters D to K), of the Manual (Parts 7 and 9) "
         "and of Design Guide 24 for every combination and the layout, and solves with "
         "CalculiX the combinations ticked in Loads (flanges and butt plate)",
+"R_y del acero del tubo": "R_y of the tube steel",
+    "momento plástico del tubo M_p": "plastic moment of the tube M_p",
+    "Giro del extremo [mrad]": "Rotation of the end [mrad]",
+    "momento plástico del tubo": "plastic moment of the tube",
+    "Curva momento-giro: {n} puntos; M_u = {mu} ({limit}), M_u / M_p = {r}; K_i = {k} / rad.":
+        "Moment-rotation curve: {n} points; M_u = {mu} ({limit}), M_u / M_p = {r}; "
+        "K_i = {k} / rad.",
+    "La curva se calcula con CalculiX al resolver: las vigas siempre la tienen; en una "
+    "columna, márquela en Identificación.":
+        "The curve is computed with CalculiX when solving: beams always have it; for a "
+        "column, tick it in Identification.",
+    "Curva momento-giro de un empalme de columna (un modelo CalculiX más)":
+        "Moment-rotation curve of a column splice (one more CalculiX model)",
+    "Las vigas siempre la tienen. Da el resorte de giro del empalme para el modelo de la "
+    "estructura": "Beams always have it. Gives the rotational spring of the splice for the "
+                  "model of the structure",
+    "Curva momento-giro del empalme (vigas siempre; columnas si se marca en Identificación)":
+        "Moment-rotation curve of the splice (beams always; columns when ticked in "
+        "Identification)",
+    "Diseño sísmico de la columna (AISC 341-22)": "Seismic design of the column (AISC 341-22)",
+    "Agrega las combinaciones de capacidad y los requisitos de AISC 341 (solo columnas)":
+        "Adds the capacity combinations and the requirements of AISC 341 (columns only)",
+    "Columna del sistema sismorresistente (§D2.5)":
+        "Column of the seismic force-resisting system (§D2.5)",
+    "Columna de pórtico especial a momento, SMF (§D2.5 y §E3.6g)":
+        "Column of a special moment frame, SMF (§D2.5 and §E3.6g)",
+    "Las verificaciones son las mismas; una viga tiene siempre la curva momento-giro y una "
+    "columna puede tener diseño sísmico (AISC 341)":
+        "The checks are the same; a beam always has the moment-rotation curve and a column "
+        "may have seismic design (AISC 341)",
 })

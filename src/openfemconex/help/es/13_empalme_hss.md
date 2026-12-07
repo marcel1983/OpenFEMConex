@@ -123,8 +123,8 @@ modelo). El reporte tiene la ficha, los datos, la vista 3D, los esquemas, el mod
 elementos finitos, la disposición, las cargas y, en cada combinación, primero el modelo
 CalculiX (resultados, figuras y verificaciones con sus demandas) y después las
 verificaciones analíticas con su traza; al final, el cierre común: resumen,
-recomendaciones, requisitos de instalación y alcance. La curva momento-giro llega en una
-fase siguiente.
+recomendaciones, requisitos de instalación y alcance; con diseño sísmico, su bloque, y
+con la curva momento-giro, su tabla y su gráfico.
 
 ## Modelo CalculiX
 
@@ -161,6 +161,47 @@ modo que pide bridas más gruesas que la guía. Por ejemplo, en el ejemplo 7.4 c
 de 1 in (más gruesa que t<sub>c</sub>, sin palanca en la guía) el modelo da unos
 128 kN por perno contra 91 kN sin palanca; las plantillas usan bridas más gruesas que
 las de los ejemplos por eso.
+
+## Curva momento-giro
+
+Un modelo CalculiX más, con la misma malla, en el que el extremo del tubo B gira
+alrededor de y (el sentido de un M<sub>y</sub> positivo) sin otras fuerzas ni factores,
+hasta una vez y media el giro elástico de los tubos con M<sub>p</sub> más 0.03 rad. Las
+vigas siempre la tienen; en una columna se marca en *Identificación*. Solo para las
+configuraciones con modelo CalculiX (R-1, C-1, C-2 y P-1). La curva da:
+
+- **M<sub>u</sub>**: el momento con la rotura del primer perno (cuando su tracción llega
+  a F<sub>nt</sub> A<sub>b</sub>; la rotura se marca, no se modela) o el mayor de la
+  curva, frente a **M<sub>p</sub> = F<sub>y</sub> Z** del tubo más débil.
+- **K<sub>i</sub>**: la rigidez inicial, secante a M<sub>p</sub>/3, y K<sub>i</sub>·L/EI
+  (L, el largo del modelo; 1 es el tubo sin cortar). El giro incluye la flexión elástica
+  de los dos tramos de tubo del modelo. Sirve como resorte de giro del empalme en el
+  modelo de la estructura.
+
+**Análisis › Curva M-θ** la muestra; el reporte la pone después de las combinaciones.
+
+## Diseño sísmico
+
+Solo para columnas (*Diseño sísmico*): columna del sistema sismorresistente (§D2.5 de
+AISC 341-22) o de un pórtico especial a momento (SMF, además §E3.6g). R<sub>y</sub> sale
+de la Tabla A3.2 para el acero del tubo (A500 Gr. C: 1.3) si se deja en 0.
+
+- **Ubicación (§D2.5a)**: el empalme a 4 ft (1.2 m) o más sobre la conexión viga-columna;
+  si la altura libre es menor que 8 ft, a la mitad de ella.
+- **Resistencia requerida (§D2.5b)**: las combinaciones del proyecto con la carga sísmica
+  amplificada (Ω<sub>0</sub>); agréguelas en *Cargas*. Una PJP en tracción, con el 200 %
+  de la demanda de esas combinaciones.
+- **Cortante requerido (§D2.5c)**: combinación de capacidad *D2.5c* con
+  M<sub>pc</sub>/H en cada eje (M<sub>pc</sub> = F<sub>y</sub> Z del tubo menor, H la
+  altura del piso).
+- **SMF (§E3.6g)**: los empalmes soldados van con CJP (solo W-1 con CJP; los filetes de la
+  placa de tope o de la placa pasante no cuentan); los pernados (bridas), con la
+  combinación *E3.6g*: R<sub>y</sub> F<sub>y</sub> Z del tubo menor y ΣM<sub>pc</sub>/H.
+
+Las resistencias que vienen de resistencias esperadas se dividen por α<sub>s</sub> (1.0
+LRFD, 1.5 ASD). Las combinaciones de capacidad se verifican con el diseño analítico,
+sin modelo CalculiX. Los pernos del sistema sismorresistente van pretensados en
+agujeros estándar (§D2.2).
 
 ## Validación
 

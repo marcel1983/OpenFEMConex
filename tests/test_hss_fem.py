@@ -151,3 +151,49 @@ def test_dg24_example_7_4_axial_tension(tmp_path):
     assert max(r.bolt_tension) < 1.6 * per_bolt
     assert r.peeq["plates"] < 0.002
     assert side.vtu.exists()
+
+
+def test_curve_deck_turns_the_loaded_end(tmp_path):
+    _, conn = conn_of("flange_two_sides")
+    m = F.build_model(conn, fast=True)
+    text = F.write_inp(tmp_path / "c.inp", m, F.FemLoads(F.CURVE), rotation=0.05).read_text()
+    assert "*CLOAD" not in text and "FREQUENCY=1" in text
+    n = len(m.nodes) + 4 * len(m.bolts)
+    assert f"{n + 4}, 2, 2, {0.05:.6e}" in text
+
+
+def test_curve_properties():
+    c = F.HSSCurve([(0.0, 0.0), (0.01, 50e6), (0.02, 80e6), (0.04, 90e6)],
+                   [0.0, 100e3, 200e3, 260e3], 250e3, 100e6, 1e13, 1000.0, True)
+    assert c.theta_bolt == pytest.approx(0.02 + 0.02 * 50 / 60)
+    assert c.M_u == pytest.approx(80e6 + 10e6 * 50 / 60)
+    assert c.limit == "rotura del primer perno a tracción"
+    assert c.K_i == pytest.approx(5e9)  # M_p/3 on the first segment
+    assert c.stiffness_ratio == pytest.approx(5e9 * 1000 / 1e13)
+
+
+def test_who_has_the_curve():
+    beam = hp.new_connection("x", "splice_hss_flange_two_sides")
+    column = hp.new_connection("x", "splice_hss_flange_four_sides")
+    groove = hp.new_connection("x", "splice_hss_groove")
+    groove["member"] = "beam"
+    assert hp.wants_curve(beam) and not hp.wants_curve(column)
+    column["curve"] = True
+    assert hp.wants_curve(column) and not hp.wants_curve(groove)
+
+
+@pytest.mark.ccx
+@pytest.mark.skipif(shutil.which("ccx") is None, reason="CalculiX no está instalado")
+def test_moment_rotation_of_the_beam_template(tmp_path):
+    """HSS8×4×3/8 beam with 1 in flanges on two sides (fast mesh): the curve reaches the
+    plastic moment of the tube and the first bolt reaches F_nt A_b on the way."""
+    data, conn = conn_of("flange_two_sides")
+    c = F.moment_rotation(conn, tmp_path, fast=True)
+    assert len(c.points) > 5 and c.converged
+    assert c.M_max > 0.95 * c.Mp
+    assert c.theta_bolt is not None and c.M_u < c.Mp
+    assert 0.3 < c.stiffness_ratio < 1.2
+    html = hp.report_html(data, hp.HSSResults(hp.run(data, SI).combos, curve=c), SI,
+                          {"name": "P"})
+    assert "Curva momento-giro" in html and "M_u / M_p" in html
+    assert F.curve_figure(c, tmp_path / "c.png", SI).exists()
