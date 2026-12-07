@@ -120,8 +120,8 @@ result (von Mises, plastic strain, displacement or the model). The report has th
 sheet, the data, the 3D view, the sketches, the finite element model, the layout, the
 loads and, for each combination, first the CalculiX model (results, figures and checks
 with its demands) and then the analytic checks with their trace; at the end, the common
-closing: summary, recommendations, installation requirements and scope. The
-moment-rotation curve comes in a later phase.
+closing: summary, recommendations, installation requirements and scope; with seismic
+design, its block, and with the moment-rotation curve, its table and its plot.
 
 ## CalculiX model
 
@@ -156,6 +156,57 @@ than the guide. For instance, in Example 7.4 with a 1 in flange (thicker than
 t<sub>c</sub>, no prying in the guide) the model gives about 128 kN per bolt against
 91 kN without prying; the templates use thicker flanges than the examples for that
 reason.
+
+## Moment-rotation curve
+
+One more CalculiX model, on the same mesh, in which the end of tube B turns about y (the
+sense of a positive M<sub>y</sub>) with no other force and no factors, up to one and a
+half times the elastic rotation of the tubes at M<sub>p</sub> plus 0.03 rad. Beams always
+have it; for a column it is ticked in *Identification*. Only for the configurations with
+a CalculiX model (R-1, C-1, C-2 and P-1). The curve gives:
+
+- **M<sub>u</sub>**: the moment at the rupture of the first bolt (when its tension reaches
+  F<sub>nt</sub> A<sub>b</sub>; the rupture is marked, not modelled) or the largest of
+  the curve, against **M<sub>p</sub> = F<sub>y</sub> Z** of the weaker tube.
+- **K<sub>i</sub>**: the initial stiffness, secant to M<sub>p</sub>/3, and
+  K<sub>i</sub>·L/EI (L, the length of the model; 1 is the uncut tube). The rotation
+  includes the elastic bending of the two tube lengths of the model. It serves as the
+  rotational spring of the splice in the model of the structure.
+
+**Analysis › M-θ curve** shows it; the report puts it after the combinations.
+
+## Seismic design
+
+Columns only (*Seismic design*): column of the seismic force-resisting system (§D2.5 of
+AISC 341-22) or of a special moment frame (SMF, also §E3.6g). R<sub>y</sub> comes from
+Table A3.2 for the tube steel (A500 Gr. C: 1.3) when left at 0.
+
+- **Location (§D2.5a)**: the splice 4 ft (1.2 m) or more above the beam-to-column
+  connection; with a clear height under 8 ft, at half of it. With CJP (W-1) it may be
+  closer, but not less than the column depth.
+- **Required strength (§D2.5b)**: the combinations of the project with the amplified
+  seismic load (Ω<sub>0</sub>); add them in *Loads*. In welded splices with net tension
+  under them: a PJP with 200 % of the demand, and each flange with
+  0.5 R<sub>y</sub> F<sub>y</sub> b<sub>f</sub> t<sub>f</sub> of the smaller column.
+  **Interpretation of the program, not text of the standard**: AISC 341 writes this for
+  W columns and does not mention tubes; the program adapts the criterion taking each wall
+  of the tube as a flange, that is, capacity combination *D2.5b* with a tension
+  0.5 R<sub>y</sub> F<sub>y</sub> A of the smaller tube. Without seismic combinations in
+  the project the net tension is not known and the combination is added.
+- **Required shear (§D2.5c)**: capacity combination *D2.5c* with M<sub>pc</sub>/H about
+  each axis (M<sub>pc</sub> = F<sub>y</sub> Z of the smaller tube about that axis, H the
+  storey height).
+- **SMF (§E3.6g)**: welded splices with CJP (g.1), or with PJP (g.2) when
+  F<sub>y</sub> ≤ 60 ksi, the thicker wall is at least 5 % thicker and the throat is at
+  least 85 % of the thinner wall; the fillets of the butt plate or of the through plate
+  do not count. Bolted ones (flanges, g.5), with combination *E3.6g*:
+  R<sub>y</sub> F<sub>y</sub> Z<sub>x</sub> of the smaller tube and
+  ΣM<sub>pc</sub>/H<sub>c</sub> with H<sub>c</sub> the clear height.
+
+The strengths that come from expected strengths are divided by α<sub>s</sub> (1.0 LRFD,
+1.5 ASD). The capacity combinations are checked with the analytic design, without a
+CalculiX model. The bolts of the seismic force-resisting system are pretensioned in
+standard holes, with class A faying surfaces or better (§D2.2).
 
 ## Validation
 
