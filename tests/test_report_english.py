@@ -102,3 +102,24 @@ def test_shear_tab_report_in_english(english, configuration):
     page = stp.report_html(data, results, UnitSystem(), {"name": "P"})
     assert "Design check report" in page
     assert spanish_texts(page) == []
+
+
+def _splice_configurations():
+    from openfemconex.splice_project import MEMBER_CONFIGURATIONS
+
+    return [(m, c) for m, confs in MEMBER_CONFIGURATIONS.items() for c in confs]
+
+
+@pytest.mark.parametrize("member, configuration", _splice_configurations())
+def test_splice_report_in_english(english, member, configuration):
+    from openconex.units import UnitSystem
+
+    from openfemconex import splice_project as sp
+
+    data = sp.new_connection("E-1", member, configuration)
+    data["seismic"] = {"system": "SMF", "splice_height": "1.5 m", "clear_height": "4 m",
+                       "story_height": "4.5 m", "distance": "1 m", "protected": "0.5 m"}
+    results = sp.run(data, UnitSystem())
+    page = sp.report_html(data, results, UnitSystem(), {"name": "P"})
+    assert "Seismic design per AISC 341-22" in page
+    assert spanish_texts(page) == []

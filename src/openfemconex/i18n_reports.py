@@ -1273,6 +1273,527 @@ _SHEAR_TAB.update({
         "Geometry: the seat on the support (program condition)",
 })
 
-for _texts in (_COMMON, _END_PLATE_CURVE, _COLUMN_ON_BEAM, _END_PLATE, _SHEAR_TAB):
+# -- W beam and column splices ----------------------------------------------------------
+_SPLICE: dict[str, str] = {
+    "{upper} sobre {lower}, {configuration}": "{upper} on {lower}, {configuration}",
+    "{upper} sobre {lower}, {grade}": "{upper} on {lower}, {grade}",
+    "exterior de {width} × {t}": "outer {width} × {t}",
+    " e interiores de {width} × {t} (pernos a doble corte)":
+        " and inner {width} × {t} (bolts in double shear)",
+    "{grade} de {d}, {threads}": "{grade} {d}, {threads}",
+    "rosca incluida": "threads included",
+    "rosca excluida": "threads excluded",
+    "filete de {size}, {electrode}: dos longitudinales de {length} por cubreplaca a cada "
+    "lado":
+        "{size} fillet, {electrode}: two longitudinal welds {length} long per splice plate "
+        "on each side",
+    " y una transversal en el extremo de la cubreplaca":
+        " and a transverse one at the end of the splice plate",
+    "; inicio a {setback} del extremo del miembro":
+        "; starting {setback} from the end of the member",
+    "dos de {height} × {t}; {lines} línea(s) de {rows} pernos a cada lado, paso {s}":
+        "two of {height} × {t}; {lines} line(s) of {rows} bolts on each side, pitch {s}",
+    ", entre líneas {s}": ", {s} between lines",
+    "; bordes {member} al extremo del miembro y {plate} al de la placa":
+        "; edges {member} to the end of the member and {plate} to the end of the plate",
+    "; 2 líneas de {rows} pernos a cada lado, gramil {gage}, paso {s}; bordes {member} al "
+    "extremo del miembro y {plate} al de la placa":
+        "; 2 lines of {rows} bolts on each side, gage {gage}, pitch {s}; edges {member} to "
+        "the end of the member and {plate} to the end of the plate",
+    "Diseño sísmico según AISC 341-22: {system}. Las resistencias requeridas que vienen de "
+    "resistencias esperadas se dividen por α_s (1.0 LRFD, 1.5 ASD). ":
+        "Seismic design per AISC 341-22: {system}. The required strengths that come from "
+        "expected strengths are divided by α_s (1.0 LRFD, 1.5 ASD). ",
+    "Combinaciones de capacidad agregadas: {names} (se verifican como las demás, más "
+    "abajo). ":
+        "Capacity combinations added: {names} (checked like the others, below). ",
+    "Las combinaciones del proyecto con la carga sísmica amplificada (Ω0) dan la "
+    "resistencia requerida de §D2.5b; agréguelas en Cargas si faltan.":
+        "The project combinations with the overstrength seismic load (Ω0) give the required "
+        "strength of §D2.5b; add them in Loads if they are missing.",
+    "Cubreplacas pernadas": "Bolted splice plates",
+    "Soldadura CJP directa": "Direct CJP weld",
+    "Cubreplacas de ala soldadas": "Welded flange plates",
+    "Soldadura de ranura directa (PJP o CJP)": "Direct groove weld (PJP or CJP)",
+    "Cubreplacas soldadas en taller y pernadas en obra":
+        "Splice plates shop-welded and field-bolted",
+    "empalme de columna": "column splice",
+    "empalme de viga": "beam splice",
+    "las soldaduras": "the welds",
+    "las cubreplacas": "the splice plates",
+    "a tope, sin separación": "butted, no gap",
+    "placas de extremo a tope entre sí": "end plates butted against each other",
+    "separación entre extremos {gap}": "gap between ends {gap}",
+    " (columna inferior, en taller)": " (lower column, in the shop)",
+    " (columna superior)": " (upper column)",
+    "filete todo alrededor, {electrode}: columna superior {upper}, inferior {lower}":
+        "fillet all around, {electrode}: upper column {upper}, lower {lower}",
+    "hasta el ala de la columna mayor": "up to the flange of the larger column",
+    "alas {size} filete": "flanges {size} fillet",
+    "alas CJP": "flanges CJP",
+    "alma {size} filete a cada lado": "web {size} fillet on each side",
+    "alma CJP": "web CJP",
+    "CJP en alas y alma, {electrode} compatible con el metal base":
+        "CJP in flanges and web, {electrode} matching the base metal",
+    "CJP en alas y alma, {electrode}": "CJP in flanges and web, {electrode}",
+    "{length} de largo × {height} de alto (§J1.6)": "{length} long × {height} high (§J1.6)",
+    "alma con garganta {throat}": "web with throat {throat}",
+    "alma sin soldar": "web not welded",
+    "PJP, {electrode}: alas con garganta efectiva {throat}; {web}":
+        "PJP, {electrode}: flanges with effective throat {throat}; {web}",
+    "{count} por ala sobre la columna menor, {t}, {grade}; alto {height}, largo {length}; "
+    "filetes {welds}":
+        "{count} per flange on the smaller column, {t}, {grade}; height {height}, length "
+        "{length}; fillets {welds}",
+    "a la placa {size}": "to the plate {size}",
+    "a la placa CJP": "to the plate CJP",
+    "al ala {size}": "to the flange {size}",
+    "al ala CJP": "to the flange CJP",
+    "Filete más cargado ({label}): fuerza resultante":
+        "Most loaded fillet ({label}): resultant force",
+    "Soldadura de ranura más traccionada ({label}): fuerza normal":
+        "Groove weld with most tension ({label}): normal force",
+    "{ratio} (rotura de pernos)": "{ratio} (bolt rupture)",
+    "de ala": "flange",
+    "de alma": "web",
+    "Perno {label} más exigido: fuerza": "Most loaded {label} bolt: force",
+    "Perno {label} más exigido: deformación": "Most loaded {label} bolt: deformation",
+    "Pernos {label}: fuerza / resistencia de diseño (perno más exigido; grupo en el diseño "
+    "analítico)":
+        "{label} bolts: force / design strength (most loaded bolt; group in the analytic "
+        "design)",
+    "{n} pares de nodos": "{n} node pairs",
+    "Sin fresar, separación {gap}: {plates} llevan la compresión":
+        "Not milled, gap {gap}: {plates} carry the compression",
+    "{layout}, {width} × {t}, {grade}; gramil {gage}, p_f {pf}":
+        "{layout}, {width} × {t}, {grade}; gage {gage}, p_f {pf}",
+    "{grade}: {width} × {t} sobre cada ala": "{grade}: {width} × {t} on each flange",
+    "Soldaduras de las cubreplacas": "Splice plate welds",
+    "Fuerzas en la sección del empalme: V cortante y M momento del eje fuerte, P axial "
+    "positiva en compresión":
+        "Forces at the splice section: V shear and M moment about the strong axis, P axial "
+        "positive in compression",
+    "; Vw y Mw cortante y momento del eje débil (la mitad en cada ala)":
+        "; Vw and Mw shear and moment about the weak axis (half in each flange)",
+    "Combinación de capacidad: {source}.": "Capacity combination: {source}.",
+    "AISC 360-22 y Guía de Diseño 16": "AISC 360-22 and Design Guide 16",
+    "AISC 360-22 y Manual AISC 16.ª ed. (Partes 7, 8, 11 y 14)":
+        "AISC 360-22 and AISC Manual 16th ed. (Parts 7, 8, 11 and 14)",
+    "{t} mm en cada ala de la columna de menor peralte":
+        "{t} mm on each flange of the shallower column",
+    ", extendidos y desarrollados (§J5.2)": ", extended and developed (§J5.2)",
+    "Extremos": "Ends",
+    "Soldaduras de la viga a la placa": "Beam to plate welds",
+    "Agujeros de acceso": "Access holes",
+    "Fresados para apoyo por contacto (§J1.4, §M2.6)": "Milled for bearing (§J1.4, §M2.6)",
+    "Rellenos": "Fillers",
+    "No (el cortante del eje fuerte lo toman las cubreplacas de ala por fricción y "
+    "contacto)":
+        "No (the strong-axis shear is taken by the flange plates by friction and bearing)",
+    "No hacen falta (mismo peralte)": "Not needed (same depth)",
+    "Filetes: demanda / resistencia de diseño (línea más exigida; todos los filetes de un "
+    "lado en el diseño analítico)":
+        "Fillets: demand / design strength (most loaded line; all the fillets of one side "
+        "in the analytic design)",
+    "Ranura del ala: demanda / resistencia de diseño": "Flange groove: demand / design "
+                                                       "strength",
+    "Pernos: demanda / resistencia de diseño": "Bolts: demand / design strength",
+    "Compresión entre las dos placas": "Compression between the two plates",
+    "Modelo CalculiX (media unión por simetría)": "CalculiX model (half joint by symmetry)",
+    "Giro del empalme, eje fuerte (entre secciones a d/4 de las cubreplacas)":
+        "Splice rotation, strong axis (between sections d/4 from the splice plates)",
+    "Acortamiento del empalme (entre las mismas secciones)":
+        "Splice shortening (between the same sections)",
+    "Deformación plástica máxima de las cubreplacas": "Largest plastic strain of the splice "
+                                                      "plates",
+    "Deformación plástica máxima de los miembros": "Largest plastic strain of the members",
+    "Apoyo de los extremos de las columnas (elementos de contacto)":
+        "Bearing of the column ends (contact elements)",
+    "Separación mínima y máxima entre pernos (§J3.3, §J3.5) y distancias a los bordes de "
+    "las cubreplacas y del miembro (§J3.4, Tabla J3.4). No dependen de las cargas: un perno "
+    "fuera de estos límites es un error de la disposición.":
+        "Minimum and maximum bolt spacing (§J3.3, §J3.5) and edge distances to the splice "
+        "plates and the member (§J3.4, Table J3.4). They do not depend on the loads: a bolt "
+        "outside these limits is a layout error.",
+    "; AISC 341-22": "; AISC 341-22",
+    "miembro del sistema sismorresistente (§D2.5)":
+        "member of the seismic force-resisting system (§D2.5)",
+    "pórtico especial a momento, SMF (§D2.5 y §E3)": "special moment frame, SMF (§D2.5 and "
+                                                     "§E3)",
+    "AISC 341-22 §D2.5b: 0.5 RyFy Af por ala": "AISC 341-22 §D2.5b: 0.5 RyFy Af per flange",
+    "AISC 341-22 §D2.5c: Mpc/H en cada eje": "AISC 341-22 §D2.5c: Mpc/H about each axis",
+    "AISC 341-22 §E3.6g: RyFy Zx y ΣMpc/H": "AISC 341-22 §E3.6g: RyFy Zx and ΣMpc/H",
+    "AISC 341-22 §E3: resistencia esperada de la viga":
+        "AISC 341-22 §E3: expected strength of the beam",
+    "Pernos {how} en agujeros estándar; en cargas cíclicas, de fatiga o sísmicas, "
+    "pretensados.":
+        "Bolts {how} in standard holes; pretensioned under cyclic, fatigue or seismic "
+        "loads.",
+    "ajustados al contacto firme (snug-tight)": "snug-tight",
+    "pretensados según la Tabla J3.1 con un método aprobado":
+        "pretensioned per Table J3.1 with an approved method",
+    "{kind}; verificaciones de AISC 360-22 y del Manual AISC 16.ª ed. (Partes 7, 8, 11 y "
+    "14) con el motor de OpenConex.":
+        "{kind}; checks of AISC 360-22 and the AISC Manual 16th ed. (Parts 7, 8, 11 and 14) "
+        "with the OpenConex engine.",
+    "Empalme soldado": "Welded splice",
+    "Empalme pernado con cubreplacas": "Bolted splice with splice plates",
+    "Las alas toman el momento como un par de fuerzas y su parte de la carga axial "
+    "(proporcional al área); el alma toma el cortante":
+        "The flanges take the moment as a force couple and their share of the axial load "
+        "(in proportion to the area); the web takes the shear",
+    " con su soldadura.": " with its weld.",
+    " y su parte de la axial con un grupo excéntrico de pernos (centro instantáneo de "
+    "rotación).":
+        " and its share of the axial force with an eccentric bolt group (instantaneous "
+        "center of rotation).",
+    "Placa de tope: el ala de la columna menor carga la placa como una franja en voladizo "
+    "sobre el desfase hasta el ala de la mayor (interpretación del programa; con "
+    "atiezadores, la franja entre ellos trabaja por líneas de fluencia, nunca por debajo "
+    "del voladizo), y los atiezadores siguen las reglas de la Guía de Diseño 39 con el ala "
+    "de la columna como miembro.":
+        "Butt plate: the flange of the smaller column loads the plate as a cantilever strip "
+        "over the offset to the flange of the larger one (program interpretation; with "
+        "stiffeners, the strip between them works by yield lines, never below the "
+        "cantilever), and the stiffeners follow the rules of Design Guide 39 with the "
+        "column flange as the member.",
+    "No incluye placas de apoyo entre columnas.": "Bearing plates between columns are not "
+                                                  "included.",
+    " Sin diseño sísmico: AISC 341-22 se activa en la página Diseño sísmico.":
+        " No seismic design: AISC 341-22 is enabled on the Seismic design page.",
+    "Rellenos de {t} mm en las alas de la columna de menor peralte":
+        "Fillers of {t} mm on the flanges of the shallower column",
+    ", extendidos más allá de la cubreplaca y conectados con pernos adicionales para "
+    "desarrollarlos (§J5.2).":
+        ", extended beyond the splice plate and connected with additional bolts to develop "
+        "them (§J5.2).",
+    # recommendations
+    "Aumente el tamaño del filete al mínimo de la Tabla J2.4.":
+        "Increase the fillet size to the minimum of Table J2.4.",
+    "Reduzca el filete o aumente el espesor de la cubreplaca.":
+        "Reduce the fillet or increase the splice plate thickness.",
+    "Alargue las soldaduras longitudinales hasta el ancho de la cubreplaca o agregue la "
+    "soldadura transversal en su extremo.":
+        "Lengthen the longitudinal welds to the width of the splice plate or add the "
+        "transverse weld at its end.",
+    "Alargue las soldaduras o use una cubreplaca más gruesa: el metal base se rompe por "
+    "corte a lo largo del filete.":
+        "Lengthen the welds or use a thicker splice plate: the base metal ruptures in shear "
+        "along the fillet.",
+    "Alargue las soldaduras o use una cubreplaca más gruesa.":
+        "Lengthen the welds or use a thicker splice plate.",
+    "Alargue las soldaduras, aumente el filete o agregue la soldadura transversal en el "
+    "extremo de la cubreplaca.":
+        "Lengthen the welds, increase the fillet or add the transverse weld at the end of "
+        "the splice plate.",
+    "Alargue las soldaduras a la columna inferior, aumente el filete o agregue la "
+    "soldadura transversal.":
+        "Lengthen the welds to the lower column, increase the fillet or add the transverse "
+        "weld.",
+    "Agrande los agujeros de acceso de la soldadura a los mínimos de §J1.6.":
+        "Enlarge the weld access holes to the minimums of §J1.6.",
+    "La soldadura CJP desarrolla el ala: si no alcanza, el perfil no resiste la fuerza; use "
+    "un perfil mayor o ubique el empalme donde el momento sea menor.":
+        "The CJP weld develops the flange: if it is not enough, the shape does not resist "
+        "the force; use a larger shape or place the splice where the moment is smaller.",
+    "Use un perfil de alma más gruesa o agujeros de acceso más bajos.":
+        "Use a shape with a thicker web or lower access holes.",
+    "Aumente la garganta efectiva de las alas al mínimo de la Tabla J2.3.":
+        "Increase the effective throat of the flanges to the minimum of Table J2.3.",
+    "Aumente la garganta efectiva del alma al mínimo de la Tabla J2.3.":
+        "Increase the effective throat of the web to the minimum of Table J2.3.",
+    "Aumente la garganta efectiva de las alas o cambie a CJP; con tracciones altas "
+    "considere cubreplacas.":
+        "Increase the effective throat of the flanges or change to CJP; with high tension "
+        "consider splice plates.",
+    "Aumente la garganta del alma o agregue cubreplacas de alma pernadas.":
+        "Increase the web throat or add bolted web splice plates.",
+    "Aumente el paso entre filas o el gramil de las alas a por lo menos 2⅔ d (mejor 3 d).":
+        "Increase the pitch between rows or the flange gage to at least 2⅔ d (better 3 d).",
+    "Aumente las distancias al borde de las cubreplacas de ala y al extremo del miembro, o "
+    "ajuste el gramil para dejar el borde de la Tabla J3.4 en la placa y en el ala.":
+        "Increase the edge distances of the flange plates and to the end of the member, or "
+        "adjust the gage to leave the edge distance of Table J3.4 on the plate and the "
+        "flange.",
+    "Aumente el paso de los pernos del alma a por lo menos 2⅔ d (mejor 3 d).":
+        "Increase the pitch of the web bolts to at least 2⅔ d (better 3 d).",
+    "Aumente la altura de las cubreplacas del alma o las distancias a sus extremos.":
+        "Increase the height of the web plates or the distances to their ends.",
+    "Reduzca el paso o las distancias al borde de las cubreplacas de ala al máximo de "
+    "§J3.5.":
+        "Reduce the pitch or the edge distances of the flange plates to the maximum of "
+        "§J3.5.",
+    "Reduzca el paso o las distancias al borde de las cubreplacas del alma al máximo de "
+    "§J3.5.":
+        "Reduce the pitch or the edge distances of the web plates to the maximum of §J3.5.",
+    "Agregue filas de pernos en las alas, use pernos de mayor diámetro o grado, o "
+    "cubreplacas interiores (pernos a doble corte).":
+        "Add bolt rows in the flanges, use larger or higher grade bolts, or inner plates "
+        "(bolts in double shear).",
+    "Agregue filas de pernos en las alas, use pernos de mayor diámetro o rellenos "
+    "desarrollados (§J5.2) para evitar la reducción por rellenos.":
+        "Add bolt rows in the flanges, use larger bolts or developed fillers (§J5.2) to "
+        "avoid the filler reduction.",
+    "Agregue filas de pernos en las alas o use pernos de mayor diámetro.":
+        "Add bolt rows in the flanges or use larger bolts.",
+    "Aumente el ancho o el espesor de las cubreplacas de ala.":
+        "Increase the width or thickness of the flange plates.",
+    "Aumente el espesor de las cubreplacas de ala o reduzca la distancia libre entre los "
+    "pernos más cercanos a la separación.":
+        "Increase the thickness of the flange plates or reduce the clear distance between "
+        "the bolts closest to the gap.",
+    "Aumente el ancho o el espesor de las cubreplacas interiores.":
+        "Increase the width or thickness of the inner plates.",
+    "Aumente el ancho o el espesor de las cubreplacas de ala, o la distancia de los pernos "
+    "a su extremo.":
+        "Increase the width or thickness of the flange plates, or the distance from the "
+        "bolts to their end.",
+    "Aumente el número de filas o el paso de los pernos de ala, o la distancia al extremo "
+    "de la viga.":
+        "Increase the number of rows or the pitch of the flange bolts, or the distance to "
+        "the end of the beam.",
+    "Aumente el número de filas o el paso de los pernos de ala.":
+        "Increase the number of rows or the pitch of the flange bolts.",
+    "Ubique el empalme en una zona de menor momento o use pernos de menor diámetro: los "
+    "agujeros reducen el ala traccionada (§F13.1).":
+        "Place the splice where the moment is smaller or use smaller bolts: the holes "
+        "reduce the tension flange (§F13.1).",
+    "Agregue pernos o una segunda línea de pernos en el alma, o use pernos de mayor "
+    "diámetro: el grupo es excéntrico.":
+        "Add bolts or a second bolt line in the web, or use larger bolts: the group is "
+        "eccentric.",
+    "Reduzca la altura de las cubreplacas del alma para que quepan entre los filetes del "
+    "perfil.":
+        "Reduce the height of the web plates so that they fit between the fillets of the "
+        "shape.",
+    "Aumente la altura o el espesor de las cubreplacas del alma.":
+        "Increase the height or thickness of the web plates.",
+    "Use columnas cuyas alas se superpongan, o una placa de apoyo entre ellas; si no, "
+    "diseñe sin extremos fresados (las cubreplacas llevan la compresión).":
+        "Use columns whose flanges overlap, or a bearing plate between them; otherwise, "
+        "design without milled ends (the splice plates carry the compression).",
+    "Revise la superposición de las almas o agregue una placa de apoyo.":
+        "Check the overlap of the webs or add a bearing plate.",
+    "Aumente el espesor de las placas de extremo, acerque las filas de pernos a las alas "
+    "(p_f) o pase a una disposición extendida o rigidizada.":
+        "Increase the end plate thickness, move the bolt rows closer to the flanges (p_f) "
+        "or change to an extended or stiffened layout.",
+    "Use pernos de mayor diámetro o grado (A490), una disposición con más filas (8ES) o "
+    "placas más gruesas para reducir la acción de palanca.":
+        "Use larger or higher grade bolts (A490), a layout with more rows (8ES) or thicker "
+        "plates to reduce prying.",
+    "Aumente el ancho o el espesor de las placas de extremo.":
+        "Increase the width or thickness of the end plates.",
+    "Use pernos de mayor diámetro o agregue filas: el cortante lo toman los pernos del ala "
+    "comprimida.":
+        "Use larger bolts or add rows: the shear is taken by the bolts at the compression "
+        "flange.",
+    "Aumente el filete de la soldadura del alma a la placa o use CJP.":
+        "Increase the fillet of the web-to-plate weld or use CJP.",
+    "Aumente el filete de las alas a la placa o use CJP.":
+        "Increase the fillet of the flanges to the plate or use CJP.",
+    "Aleje las filas de pernos de las alas de la viga (p_f) para dejar espacio a la llave.":
+        "Move the bolt rows away from the beam flanges (p_f) to leave wrench clearance.",
+    "Ajuste el gramil, p_f, la extensión o el ancho de las placas a las distancias mínimas "
+    "de §J3.3 y §J3.4.":
+        "Adjust the gage, p_f, the extension or the plate width to the minimum distances of "
+        "§J3.3 and §J3.4.",
+    "Use rellenos extendidos y desarrollados (§J5.2) o una placa de apoyo entre columnas de "
+    "peralte muy distinto.":
+        "Use extended and developed fillers (§J5.2) or a bearing plate between columns of "
+        "very different depth.",
+    # installation requirements
+    "Soldaduras con un procedimiento calificado (WPS) según AWS D1.1, electrodo de los "
+    "datos y soldadores calificados; inspección visual de todas las soldaduras.":
+        "Welds with a qualified procedure (WPS) per AWS D1.1, the electrode of the data and "
+        "qualified welders; visual inspection of all welds.",
+    "Soldaduras CJP con respaldo o resanado de raíz, inspeccionadas por ultrasonido; "
+    "precalentamiento según el espesor (AWS D1.1).":
+        "CJP welds with backing or back-gouging, inspected by ultrasound; preheat according "
+        "to thickness (AWS D1.1).",
+    "Agujeros de acceso con las dimensiones de los datos, cortados lisos y sin entallas "
+    "(§J1.6); en perfiles de alas de más de 2 in, aplique además §J1.5 (tenacidad y "
+    "agujeros esmerilados).":
+        "Access holes with the dimensions of the data, cut smooth and without notches "
+        "(§J1.6); in shapes with flanges over 2 in, also apply §J1.5 (toughness and ground "
+        "holes).",
+    "Garganta efectiva de las PJP según la Tabla J2.1 para el proceso y el bisel elegidos; "
+    "el bisel se prepara en la columna superior.":
+        "Effective throat of the PJP welds per Table J2.1 for the chosen process and "
+        "groove; the groove is prepared in the upper column.",
+    "Placa de tope plana, con las caras de apoyo fresadas o planas dentro de las "
+    "tolerancias de §M2.6; cada columna soldada a ella con filete todo alrededor del tamaño "
+    "de los datos (alas por fuera y por dentro, puntas y alma a ambos lados).":
+        "Flat butt plate, with the bearing faces milled or flat within the tolerances of "
+        "§M2.6; each column welded to it with a fillet all around of the size in the data "
+        "(flanges outside and inside, tips and web on both sides).",
+    "Cubreplacas soldadas con el filete, la longitud y, si corresponde, la soldadura "
+    "transversal de los datos; no suelde la cubreplaca a lo largo de la separación entre "
+    "los miembros.":
+        "Splice plates welded with the fillet, length and, where it applies, the transverse "
+        "weld of the data; do not weld the splice plate along the gap between the members.",
+    "Atiezadores sobre la columna de menor peralte, alineados con los datos, con los "
+    "recortes de esquina (clips) para no cruzar los filetes de la columna; soldados a la "
+    "placa y al ala con los filetes de los datos o con CJP cuando quedan vacíos.":
+        "Stiffeners on the shallower column, aligned as in the data, with corner clips so "
+        "they do not cross the column fillets; welded to the plate and the flange with the "
+        "fillets of the data or with CJP when left empty.",
+    "Placas de extremo soldadas a la viga en taller (alas CJP o con el filete de los datos, "
+    "alma con el filete de los datos), planas y a escuadra: las dos placas deben apoyar en "
+    "toda su superficie, sin separación (AISC Guía de Diseño 16).":
+        "End plates shop-welded to the beam (flanges CJP or with the fillet of the data, web "
+        "with the fillet of the data), flat and square: the two plates must bear over their "
+        "whole surface, with no gap (AISC Design Guide 16).",
+    "Soldaduras con un procedimiento calificado (WPS) según AWS D1.1 y soldadores "
+    "calificados; precaliente según el espesor de la placa.":
+        "Welds with a qualified procedure (WPS) per AWS D1.1 and qualified welders; preheat "
+        "according to the plate thickness.",
+    "Sistema sismorresistente (AISC 341-22 §D2.2): pernos de alta resistencia "
+    "pretensados, en agujeros estándar (o de ranura corta perpendicular a la fuerza), con "
+    "las superficies de contacto preparadas como Clase A o mejor; no combine pernos y "
+    "soldaduras en una misma superficie de falla.":
+        "Seismic force-resisting system (AISC 341-22 §D2.2): pretensioned high-strength "
+        "bolts, in standard holes (or short slots perpendicular to the force), with the "
+        "faying surfaces prepared as Class A or better; do not combine bolts and welds on "
+        "the same failure surface.",
+    "Soldaduras de demanda crítica (AISC 341-22 §A3.4 y §I2.3): metal de aporte con "
+    "tenacidad especificada, inspección y ensayos no destructivos según el Capítulo J de "
+    "AISC 341; retire las platinas de respaldo y de derrame donde AISC 341 lo pide.":
+        "Demand-critical welds (AISC 341-22 §A3.4 and §I2.3): filler metal with specified "
+        "toughness, inspection and nondestructive testing per Chapter J of AISC 341; remove "
+        "backing bars and weld tabs where AISC 341 requires it.",
+    "Empalme de columna (AISC 341-22 §D2.5a): a 4 ft (1.2 m) o más de las conexiones "
+    "viga-columna; si la altura libre es menor que 8 ft (2.4 m), a la mitad de ella.":
+        "Column splice (AISC 341-22 §D2.5a): 4 ft (1.2 m) or more from the beam-to-column "
+        "connections; if the clear height is less than 8 ft (2.4 m), at its mid-height.",
+    "Empalme de viga de un pórtico especial: fuera de la zona protegida (AISC 341-22 §D1.3 "
+    "y §E3.5c); no suelde ni fije accesorios dentro de ella.":
+        "Beam splice of a special moment frame: outside the protected zone (AISC 341-22 "
+        "§D1.3 and §E3.5c); do not weld or attach anything inside it.",
+    "Agujeros estándar en cubreplacas y miembros, taladrados o punzonados según AISC "
+    "360-22 §M2.5; arme las cubreplacas con pasadores antes de colocar los pernos.":
+        "Standard holes in splice plates and members, drilled or punched per AISC 360-22 "
+        "§M2.5; fit up the splice plates with drift pins before placing the bolts.",
+    "Pernos ajustados al menos hasta el contacto firme (snug-tight); preténselos con un "
+    "método aprobado si la conexión lleva cargas cíclicas, de fatiga o sísmicas.":
+        "Bolts at least snug-tight; pretension them with an approved method if the "
+        "connection carries cyclic, fatigue or seismic loads.",
+    "Deje entre los extremos de las vigas la separación de los datos: el cálculo supone que "
+    "las alas no se tocan y que la compresión pasa por las cubreplacas.":
+        "Leave the gap of the data between the beam ends: the design assumes that the "
+        "flanges do not touch and that the compression goes through the splice plates.",
+    "Cubreplacas interiores a ambos lados del alma, bajo el ala superior y sobre la "
+    "inferior, con los mismos pernos que las exteriores.":
+        "Inner plates on both sides of the web, under the top flange and over the bottom "
+        "one, with the same bolts as the outer plates.",
+    "Coloque el empalme a una altura cómoda para el montaje (habitualmente 1.2 m sobre el "
+    "piso terminado) y prevea los elementos de izaje y estabilidad durante el montaje "
+    "(Manual, Parte 14).":
+        "Place the splice at a convenient height for erection (usually 1.2 m above the "
+        "finished floor) and provide lifting and stability devices during erection "
+        "(Manual, Part 14).",
+    "Extremos de las columnas fresados o cortados a escuadra para apoyo por contacto "
+    "(§M2.6), con el contacto firme que pide la Tabla 14-2 del Manual; calce las holguras "
+    "con lainas de acero si se exceden las tolerancias.":
+        "Column ends milled or square-cut for bearing (§M2.6), with the firm contact "
+        "required by Manual Table 14-2; fill gaps with steel shims if the tolerances are "
+        "exceeded.",
+    "Extremos sin fresar: mantenga la separación de los datos; las cubreplacas llevan toda "
+    "la compresión.":
+        "Ends not milled: keep the gap of the data; the splice plates carry all the "
+        "compression.",
+    # scope and limitations
+    "AISC 341-22: combinaciones de capacidad de §D2.5b, §D2.5c y §E3.6g (o la resistencia "
+    "esperada de la viga) con el motor analítico; ubicación del empalme, soldaduras PJP al "
+    "200 % y CJP en pórticos especiales. Las combinaciones con la carga sísmica amplificada "
+    "son las del proyecto. No se verifican los empalmes de columnas que no son del sistema "
+    "sismorresistente (§D2.5c para ellas) ni los arriostramientos.":
+        "AISC 341-22: capacity combinations of §D2.5b, §D2.5c and §E3.6g (or the expected "
+        "strength of the beam) with the analytic engine; splice location, PJP welds at "
+        "200 % and CJP in special frames. The combinations with the overstrength seismic "
+        "load are those of the project. Splices of columns that are not part of the "
+        "seismic force-resisting system (§D2.5c for them) and braces are not checked.",
+    "Modelo CalculiX: las soldaduras son resortes rígidos entre los nodos que unen (sin su "
+    "propio material ni tensiones residuales); en las PJP, la parte no soldada de los "
+    "extremos apoya por contacto sin fricción; el acero de los miembros es elástico a "
+    "partir de d/4 más allá de las cubreplacas o de la línea del empalme.":
+        "CalculiX model: the welds are rigid springs between the nodes they join (without "
+        "their own material or residual stresses); in PJP welds, the unwelded part of the "
+        "ends bears by frictionless contact; the steel of the members is elastic from d/4 "
+        "beyond the splice plates or the splice line.",
+    "Modelo CalculiX: los pernos siguen la ley de la Parte 7 del Manual con su resistencia "
+    "de diseño y apoyan sin holgura; los rellenos no se modelan (reducen la resistencia de "
+    "los pernos, §J5.2); los extremos fresados apoyan sin fricción; el acero de los "
+    "miembros es elástico a partir de d/4 más allá de las cubreplacas.":
+        "CalculiX model: the bolts follow the law of Manual Part 7 with their design "
+        "strength and bear without clearance; fillers are not modelled (they reduce the "
+        "bolt strength, §J5.2); milled ends bear without friction; the steel of the "
+        "members is elastic from d/4 beyond the splice plates.",
+    "Curva momento-giro: momento puro con los pernos a su resistencia nominal; es el "
+    "comportamiento del empalme, no su resistencia de diseño, y no incluye el pandeo local "
+    "de los miembros.":
+        "Moment-rotation curve: pure moment with the bolts at their nominal strength; it is "
+        "the behaviour of the splice, not its design strength, and it does not include "
+        "local buckling of the members.",
+    "Las soldaduras CJP se verifican por el metal base (Tabla J2.5); no se verifican la "
+    "tenacidad del metal de aporte ni los requisitos de §J1.5 para secciones pesadas, que "
+    "van en las notas de instalación.":
+        "CJP welds are checked through the base metal (Table J2.5); the toughness of the "
+        "filler metal and the requirements of §J1.5 for heavy sections are not checked; "
+        "they are in the installation notes.",
+    "El cortante y el momento del eje débil se reparten por mitades entre las dos alas "
+    "(método elástico en los pernos, tensión de pico en cubreplacas y soldaduras); sin "
+    "cubreplacas ni soldadura de alma, el cortante del eje fuerte no se verifica.":
+        "The weak-axis shear and moment are split in halves between the two flanges "
+        "(elastic method for the bolts, peak stress in splice plates and welds); without "
+        "web plates or a web weld, the strong-axis shear is not checked.",
+    "Sin extremos fresados, la flexión se reparte como en las vigas y las cubreplacas se "
+    "revisan en compresión con K = 0.65.":
+        "Without milled ends, bending is split as in beams and the splice plates are "
+        "checked in compression with K = 0.65.",
+    "Empalme de viga con placas de extremo pernadas: AISC Guía de Diseño 16 con el motor de "
+    "placa de extremo de OpenConex (fluencia de la placa por líneas de fluencia, rotura de "
+    "pernos con y sin palanca, corte de la extensión, pernos de la zona comprimida, "
+    "soldaduras) y AISC 360-22. La placa opuesta ocupa el lugar del ala de la columna: no "
+    "hay estados límite de la columna.":
+        "Beam splice with bolted end plates: AISC Design Guide 16 with the OpenConex end "
+        "plate engine (plate yielding by yield lines, bolt rupture with and without prying, "
+        "shear of the extension, bolts in the compression zone, welds) and AISC 360-22. The "
+        "opposite plate takes the place of the column flange: there are no column limit "
+        "states.",
+    "La carga axial se convierte en un momento equivalente (Guía de Diseño 16, §2.5.3); el "
+    "cortante lo toman los pernos del lado comprimido.":
+        "The axial load is turned into an equivalent moment (Design Guide 16, §2.5.3); the "
+        "shear is taken by the bolts on the compression side.",
+    "Modelo CalculiX: media unión por simetría; la placa apoya sin fricción sobre el plano "
+    "de contacto entre las dos placas y cada perno es un resorte de la mitad de su longitud "
+    "de agarre. Sin curva momento-giro para este tipo.":
+        "CalculiX model: half joint by symmetry; the plate bears without friction on the "
+        "contact plane between the two plates and each bolt is a spring of half its grip "
+        "length. No moment-rotation curve for this type.",
+    "AISC 341-22: combinaciones de capacidad y zona protegida como en los demás empalmes de "
+    "viga; un empalme con placas de extremo en un pórtico especial debe además seguir AISC "
+    "358 si cae en una zona de comportamiento inelástico, lo que el programa no verifica.":
+        "AISC 341-22: capacity combinations and protected zone as in the other beam "
+        "splices; an end plate splice in a special frame must also follow AISC 358 if it "
+        "falls in a zone of inelastic behaviour, which the program does not check.",
+    # moment-rotation curve
+    "Momento plástico del miembro más débil M_p": "Plastic moment of the weaker member M_p",
+    "Giro con la rotura del primer perno": "Rotation at the first bolt rupture",
+    "Rigidez inicial K_i (secante a M_p/3)": "Initial stiffness K_i (secant at M_p/3)",
+    "K_i · L / EI (L entre las secciones de medida; 1 = miembro sin cortar)":
+        "K_i · L / EI (L between the measuring sections; 1 = uncut member)",
+    "Giro del empalme bajo momento puro, con los pernos a su resistencia nominal R_ult (el "
+    "comportamiento del empalme, no su resistencia de diseño). El giro se mide entre dos "
+    "secciones a d/4 más allá de las cubreplacas; incluye la flexión elástica de los "
+    "miembros en ese tramo.":
+        "Rotation of the splice under pure moment, with the bolts at their nominal strength "
+        "R_ult (the behaviour of the splice, not its design strength). The rotation is "
+        "measured between two sections d/4 beyond the splice plates; it includes the "
+        "elastic bending of the members in that length.",
+}
+
+for _texts in (_COMMON, _END_PLATE_CURVE, _COLUMN_ON_BEAM, _END_PLATE, _SHEAR_TAB,
+               _SPLICE):
     for _es, _en in _texts.items():
         EN.setdefault(_es, _en)
