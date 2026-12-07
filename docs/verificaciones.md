@@ -822,7 +822,8 @@ Tabla A3.2 (A500 Gr. B 1.4, Gr. C 1.3, A1085 1.25, A53 1.6; `brace_seismic.HSS`)
 dato es 0. Combinaciones de capacidad (analíticas, sin CalculiX), divididas por α_s:
 `D2.5b` en los empalmes soldados con tracción neta en las combinaciones sísmicas (las
 amplificadas si existen; sin combinaciones sísmicas se agrega): N = 0.5 R_y F_y A del
-tubo menor, cada pared tomada como un ala de §D2.5b(b)(2); `D2.5c` con V_z = M_pc,y/H y
+tubo menor, cada pared tomada como un ala de §D2.5b(b)(2) (adaptación del programa,
+indicada como tal en la ayuda y el reporte; aprobada por Marcel 2026-12-07); `D2.5c` con V_z = M_pc,y/H y
 V_y = M_pc,z/H (M_pc = F_y Z del tubo menor en ese eje); en SMF con bridas, `E3.6g`
 (g.5) con M_y = R_y F_y Z_y del tubo menor y V_z = ΣM_pc/H_c, H_c la altura libre (o H
 si falta). Requisitos (bloque "AISC 341-22"): `hss_splice.seismic_location` (§D2.5a,

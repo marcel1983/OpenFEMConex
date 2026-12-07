@@ -187,8 +187,9 @@ Table A3.2 for the tube steel (A500 Gr. C: 1.3) when left at 0.
 - **Required strength (§D2.5b)**: the combinations of the project with the amplified
   seismic load (Ω<sub>0</sub>); add them in *Loads*. In welded splices with net tension
   under them: a PJP with 200 % of the demand, and each flange with
-  0.5 R<sub>y</sub> F<sub>y</sub> b<sub>f</sub> t<sub>f</sub> of the smaller column. AISC
-  341 writes this for W columns and does not mention tubes: the program takes each wall
+  0.5 R<sub>y</sub> F<sub>y</sub> b<sub>f</sub> t<sub>f</sub> of the smaller column.
+  **Interpretation of the program, not text of the standard**: AISC 341 writes this for
+  W columns and does not mention tubes; the program adapts the criterion taking each wall
   of the tube as a flange, that is, capacity combination *D2.5b* with a tension
   0.5 R<sub>y</sub> F<sub>y</sub> A of the smaller tube. Without seismic combinations in
   the project the net tension is not known and the combination is added.

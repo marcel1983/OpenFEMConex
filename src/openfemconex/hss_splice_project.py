@@ -671,7 +671,10 @@ def _seismic_blocks(data: dict[str, Any], results: HSSResults, units: UnitSystem
              "las demás, más abajo). " if names else "")
     text += ("Las combinaciones del proyecto con la carga sísmica amplificada (Ω0) dan la "
              "resistencia requerida de §D2.5b; agréguelas en Cargas si faltan. Los pernos "
-             "del sistema sismorresistente van pretensados en agujeros estándar (§D2.2).")
+             "del sistema sismorresistente van pretensados en agujeros estándar (§D2.2). "
+             "AISC 341 no trata los tubos en §D2.5 ni en §E3.6g: el requisito de "
+             "0.5 RyFy por ala de §D2.5b se aplica con cada pared del tubo como un ala, "
+             "una adaptación del criterio hecha por el programa (combinación D2.5b).")
     out = [("h2", "Diseño sísmico (AISC 341-22)"), ("p", text, "")]
     if results.seismic:
         out += [_checks_block(results.seismic, units), _traces_block(results.seismic, units)]

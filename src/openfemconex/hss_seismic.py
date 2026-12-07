@@ -148,8 +148,9 @@ def capacity_combinations(s: HSSSplice, seis: HSSSeismic, combos: list) -> list:
             Fy = min(t.material.Fy for t in (s.tube_a, s.tube_b))
             out.append(Combination(f"D2.5b{tag}", method,
                                    {"N": FLANGE_SHARE * seis.Ry * Fy * A / a},
-                                   source=f"{SPEC} §D2.5b(b)(2): 0.5 RyFy por pared "
-                                          "(como ala), 0.5 RyFy A del tubo menor",
+                                   source=f"{SPEC} §D2.5b(b)(2), adaptado a tubos "
+                                          "(interpretación del programa: cada pared como "
+                                          "un ala): 0.5 RyFy A del tubo menor",
                                    capacity=True))
         if H > 0:
             out.append(Combination(f"D2.5c{tag}", method,

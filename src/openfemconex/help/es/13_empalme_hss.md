@@ -192,9 +192,10 @@ de la Tabla A3.2 para el acero del tubo (A500 Gr. C: 1.3) si se deja en 0.
 - **Resistencia requerida (§D2.5b)**: las combinaciones del proyecto con la carga sísmica
   amplificada (Ω<sub>0</sub>); agréguelas en *Cargas*. En los empalmes soldados con
   tracción neta bajo ellas: una PJP con el 200 % de la demanda, y cada ala con
-  0.5 R<sub>y</sub> F<sub>y</sub> b<sub>f</sub> t<sub>f</sub> de la columna menor. AISC 341
-  escribe esto para columnas W y no menciona tubos: el programa toma cada pared del tubo
-  como un ala, es decir, la combinación de capacidad *D2.5b* con tracción
+  0.5 R<sub>y</sub> F<sub>y</sub> b<sub>f</sub> t<sub>f</sub> de la columna menor.
+  **Interpretación del programa, no texto de la norma**: AISC 341 escribe esto para
+  columnas W y no menciona tubos; el programa adapta el criterio tomando cada pared del
+  tubo como un ala, es decir, la combinación de capacidad *D2.5b* con tracción
   0.5 R<sub>y</sub> F<sub>y</sub> A del tubo menor. Sin combinaciones sísmicas en el
   proyecto la tracción neta no se conoce y la combinación se agrega.
 - **Cortante requerido (§D2.5c)**: combinación de capacidad *D2.5c* con
