@@ -2178,7 +2178,227 @@ _HSS_SPLICE: dict[str, str] = {
         "F_nt A_b. It gives the rotational spring of the splice for the structural model.",
 }
 
+# -- angle splices ---------------------------------------------------------------------
+_ANGLE_SPLICE: dict[str, str] = {
+    "{rows} filas por lado a {s}, {lines}; a {member} del extremo del tramo y {plate} del "
+    "extremo de la placa":
+        "{rows} rows per side at {s}, {lines}; {member} from the end of the member and "
+        "{plate} from the end of the plate",
+    "2L espalda con espalda": "2L back to back",
+    "L sencillo": "single L",
+    "{lines} líneas (gramil {gage} desde el talón, {gage2} entre líneas)":
+        "{lines} lines (gage {gage} from the heel, {gage2} between lines)",
+    "1 línea a {gage} del talón": "1 line {gage} from the heel",
+    "placa central entre las alas verticales": "central plate between the vertical legs",
+    "cubreplaca": "splice plate",
+    "tramo A {a}, tramo B {b}": "member A {a}, member B {b}",
+    "tramo A {a} a los dos lados": "member A {a} on both sides",
+    " por angular": " per angle",
+    "{member}; {parts}, {grade}; ala vertical {v} mm, horizontal {h} mm":
+        "{member}; {parts}, {grade}; vertical leg {v} mm, horizontal {h} mm",
+    "tramo {side}: {legs}": "member {side}: {legs}",
+    "Fuerza axial de cada ala{per} — ": "Axial force of each leg{per} — ",
+    "; {n} en total": "; {n} in total",
+    "Perno más cargado del {leg} (un plano de corte)":
+        "Most loaded bolt of the {leg} (one shear plane)",
+    "{name}: empalme apernado de {member}, {short} {title}":
+        "{name}: bolted splice of {member}, {short} {title}",
+    "angulares dobles": "double angles",
+    "angular": "single angle",
+    "Separación entre tramos": "Gap between members",
+    "Separación entre espaldas": "Gap between backs",
+    "Ángulo de empalme": "Splice angle",
+    "Fuerzas del miembro completo en la junta: N axial (tracción positiva), Vy a lo largo "
+    "de las alas horizontales, Vz a lo largo de las verticales, My en el plano de las alas "
+    "verticales y Mz en el de las horizontales.":
+        "Forces of the whole member at the joint: N axial (tension positive), Vy along the "
+        "horizontal legs, Vz along the vertical ones, My in the plane of the vertical legs "
+        "and Mz in that of the horizontal ones.",
+    "Alargamiento del empalme (entre las secciones de medida)":
+        "Splice elongation (between the measuring sections)",
+    "Deformación plástica máxima de los ángulos (zona del empalme)":
+        "Largest plastic strain of the angles (splice zone)",
+    "Deformación plástica máxima de las placas o ángulos de empalme":
+        "Largest plastic strain of the splice plates or angles",
+    "Separación mínima y máxima entre pernos (§J3.3, §J3.5), distancias a los bordes de los "
+    "angulares y de las cubreplacas (§J3.4, Tabla J3.4), gramil fuera del filete y ajuste "
+    "de las placas en la separación del 2L. No dependen de las cargas: un perno fuera de "
+    "estos límites es un error de la disposición.":
+        "Minimum and maximum bolt spacing (§J3.3, §J3.5), edge distances of the angles and "
+        "the splice plates (§J3.4, Table J3.4), gage clear of the fillet and fit of the "
+        "plates in the 2L gap. They do not depend on the loads: a bolt outside these limits "
+        "is a layout error.",
+    "AISC 360-22 (Capítulos D, H y J) y Manual AISC 16.ª ed. (Partes 7 y 9)":
+        "AISC 360-22 (Chapters D, H and J) and AISC Manual 16th ed. (Parts 7 and 9)",
+    "Cubreplaca en un ala": "Splice plate on one leg",
+    "Cubreplacas en ambas alas": "Splice plates on both legs",
+    "Ángulo de empalme interior": "Inner splice angle",
+    "Cubreplacas por angular": "Splice plates per angle",
+    "Placa central a doble corte": "Central plate in double shear",
+    "Ángulos de empalme interiores": "Inner splice angles",
+    # recommendations
+    "Use pernos de mayor diámetro, rosca excluida, más filas en el ala vertical o más "
+    "distancia al borde (el desgarro del perno extremo suele gobernar).":
+        "Use larger bolts, threads excluded, more rows in the vertical leg or more edge "
+        "distance (tearout of the end bolt usually governs).",
+    "Use pernos de mayor diámetro, rosca excluida, más filas en el ala horizontal o más "
+    "distancia al borde (el desgarro del perno extremo suele gobernar).":
+        "Use larger bolts, threads excluded, more rows in the horizontal leg or more edge "
+        "distance (tearout of the end bolt usually governs).",
+    "Use más pernos o una superficie de clase B.": "Use more bolts or a class B surface.",
+    "El angular A no alcanza: use un perfil mayor.": "Angle A is not enough: use a larger "
+                                                     "shape.",
+    "El angular B no alcanza: use un perfil mayor.": "Angle B is not enough: use a larger "
+                                                     "shape.",
+    "Empalme las dos alas (U mayor) o alargue el grupo de pernos (más filas) para reducir "
+    "el desfase x̄/l; si no basta, use un angular mayor.":
+        "Splice both legs (larger U) or lengthen the bolt group (more rows) to reduce the "
+        "eccentricity x̄/l; if that is not enough, use a larger angle.",
+    "Alargue el grupo de pernos del ala vertical o aumente la distancia al extremo del "
+    "angular.":
+        "Lengthen the bolt group of the vertical leg or increase the distance to the end of "
+        "the angle.",
+    "Alargue el grupo de pernos del ala horizontal o aumente la distancia al extremo del "
+    "angular.":
+        "Lengthen the bolt group of the horizontal leg or increase the distance to the end "
+        "of the angle.",
+    "La placa de un solo lado trabaja excéntrica: aumente su espesor o su ancho, o empalme "
+    "también la otra ala.":
+        "The one-sided plate works eccentrically: increase its thickness or width, or also "
+        "splice the other leg.",
+    "Aumente el espesor de la placa del ala vertical o acerque las filas de pernos a la "
+    "junta.":
+        "Increase the thickness of the vertical leg plate or move the bolt rows closer to "
+        "the joint.",
+    "Aumente el espesor de la placa del ala horizontal o acerque las filas de pernos a la "
+    "junta.":
+        "Increase the thickness of the horizontal leg plate or move the bolt rows closer to "
+        "the joint.",
+    "Aumente el espesor, el ancho o el grado de la placa del ala vertical.":
+        "Increase the thickness, width or grade of the vertical leg plate.",
+    "Aumente el espesor, el ancho o el grado de la placa del ala horizontal.":
+        "Increase the thickness, width or grade of the horizontal leg plate.",
+    "Use un angular de empalme mayor o más grueso.": "Use a larger or thicker splice angle.",
+    "La placa central no cabe entre los angulares: ajuste su espesor a la separación entre "
+    "espaldas (con rellenos si hace falta).":
+        "The central plate does not fit between the angles: match its thickness to the gap "
+        "between backs (with fillers if needed).",
+    "Con rellenos de más de 1/4 in, desarrolle el relleno (más pernos que lo atraviesen) o "
+    "acepte la reducción de §J5.2 en el cortante de los pernos.":
+        "With fillers over 1/4 in, develop the filler (more bolts through it) or accept the "
+        "reduction of §J5.2 in the bolt shear.",
+    "El gramil del ala vertical cae sobre el chaflán del angular: aléjelo de la espalda.":
+        "The gage of the vertical leg falls on the angle fillet: move it away from the back.",
+    "El gramil del ala horizontal cae sobre el chaflán del angular: aléjelo de la espalda.":
+        "The gage of the horizontal leg falls on the angle fillet: move it away from the "
+        "back.",
+    "El perno más cargado del ala vertical en el modelo CalculiX no alcanza: use pernos "
+    "mayores o más filas.":
+        "The most loaded bolt of the vertical leg in the CalculiX model is not enough: use "
+        "larger bolts or more rows.",
+    "El perno más cargado del ala horizontal en el modelo CalculiX no alcanza: use pernos "
+    "mayores o más filas.":
+        "The most loaded bolt of the horizontal leg in the CalculiX model is not enough: use "
+        "larger bolts or more rows.",
+    "Las placas o ángulos de empalme se deforman plásticamente en el modelo: aumente su "
+    "espesor o su ancho.":
+        "The splice plates or angles deform plastically in the model: increase their "
+        "thickness or width.",
+    "Los ángulos se deforman plásticamente en el modelo: empalme las dos alas o use un "
+    "perfil mayor.":
+        "The angles deform plastically in the model: splice both legs or use a larger shape.",
+    "Corrija la disposición de pernos para cumplir las distancias de §J3.3 a §J3.5.":
+        "Correct the bolt layout to meet the distances of §J3.3 to §J3.5.",
+    # installation requirements
+    "Extremos de los angulares cortados a escuadra, con la separación en la junta de los "
+    "datos; el empalme transmite toda la fuerza por los pernos, no por contacto.":
+        "Angle ends square-cut, with the joint gap of the data; the splice transfers all the "
+        "force through the bolts, not by bearing.",
+    "Agujeros del tipo de los datos, perforados o punzonados y escariados; las distancias "
+    "entre pernos y a los bordes según los datos (no menores que las de §J3.3 y §J3.4).":
+        "Holes of the type in the data, drilled or punched and reamed; bolt spacing and edge "
+        "distances as in the data (not less than those of §J3.3 and §J3.4).",
+    "Placas o angular de empalme en contacto con las alas en toda su superficie, sin "
+    "rebabas ni pintura gruesa entre las piezas.":
+        "Splice plates or angle in contact with the legs over their whole surface, without "
+        "burrs or thick paint between the parts.",
+    "Separación entre las espaldas de los angulares mantenida por la placa central o por "
+    "rellenos; los rellenos de los datos atravesados por los pernos del empalme.":
+        "Gap between the backs of the angles kept by the central plate or by fillers; the "
+        "fillers of the data crossed by the splice bolts.",
+    "Angular de empalme anidado con la arista del talón redondeada o achaflanada para que "
+    "asiente sobre el radio del angular principal.":
+        "Nested splice angle with the heel edge rounded or chamfered so that it sits on the "
+        "fillet of the main angle.",
+    "Pernos pretensados (Tabla J3.1) con un método aprobado y superficies de contacto de la "
+    "clase supuesta, sin pintura en la zona de los pernos.":
+        "Bolts pretensioned (Table J3.1) with an approved method and faying surfaces of the "
+        "assumed class, without paint in the bolt zone.",
+    "Pernos ajustados al contacto firme (snug-tight) como mínimo; con cargas que invierten "
+    "de signo o vibración, pretensados.":
+        "Bolts at least snug-tight; with load reversal or vibration, pretensioned.",
+    # scope and limitations
+    "Empalme por pernos de angulares sencillos o dobles con placas o angular de empalme en "
+    "una o las dos alas; sin soldaduras.":
+        "Bolted splice of single or double angles with splice plates or angle on one or both "
+        "legs; no welds.",
+    "La fuerza de cada ala sale de la distribución elástica de la sección del angular (N, "
+    "flexión en los dos ejes con el producto de inercia); el cortante V se reparte entre "
+    "las alas paralelas a él. Las cargas son las de la junta, no las de la barra.":
+        "The force of each leg comes from the elastic distribution over the angle section "
+        "(N, bending about both axes with the product of inertia); the shear V is split "
+        "between the legs parallel to it. The loads are those at the joint, not those of "
+        "the member.",
+    "La barra completa (pandeo, esbeltez) no se verifica: va en el análisis global. La "
+    "tracción del angular usa U de la Tabla D3.1 y el bloque de cortante de §J4.3.":
+        "The whole member (buckling, slenderness) is not checked: it belongs to the global "
+        "analysis. The tension of the angle uses U of Table D3.1 and the block shear of "
+        "§J4.3.",
+    "Las placas comprimidas se verifican con §J4.4 (K = 0.65 entre las filas de pernos más "
+    "cercanas a la junta); la placa de un solo lado, con la interacción de §H1 por la "
+    "excentricidad.":
+        "Plates in compression are checked with §J4.4 (K = 0.65 between the bolt rows "
+        "closest to the joint); the one-sided plate, with the interaction of §H1 for the "
+        "eccentricity.",
+    "Rellenos según §J5.2; sin requisitos sísmicos (AISC 341).":
+        "Fillers per §J5.2; no seismic requirements (AISC 341).",
+    "Modelo CalculiX: ángulos y elementos de empalme con un hexaedro en el espesor, sin "
+    "redondeo del talón ni rellenos; los pernos son cubos con la ley de la Parte 7 entre "
+    "los agujeros, sin holgura ni pretensión, y las chapas se mantienen juntas con resortes "
+    "rígidos en cada perno (sin contacto entre ellas). El desgarro y el bloque de cortante "
+    "se verifican solo en el diseño analítico.":
+        "CalculiX model: angles and splice elements with one hexahedron through the "
+        "thickness, without heel rounding or fillers; the bolts are cubes with the Part 7 "
+        "law between the holes, without clearance or pretension, and the plates are held "
+        "together with rigid springs at each bolt (no contact between them). Tearout and "
+        "block shear are checked only in the analytic design.",
+    # force-elongation curve
+    "Fuerza alcanzada N_u ({limit})": "Force reached N_u ({limit})",
+    "Fuerza máxima de la curva": "Largest force of the curve",
+    "Fluencia del miembro más débil P_y = F_y A_g": "Yielding of the weaker member "
+                                                    "P_y = F_y A_g",
+    "Alargamiento con la rotura del primer perno": "Elongation at the first bolt rupture",
+    "Rigidez inicial K_i (secante a P_y/3)": "Initial stiffness K_i (secant at P_y/3)",
+    "K_i · L / EA (L entre las secciones de medida; 1 = miembro sin cortar)":
+        "K_i · L / EA (L between the measuring sections; 1 = uncut member)",
+    "Alargamiento del empalme bajo tracción pura, con los pernos a su resistencia nominal "
+    "R_ult (el comportamiento del empalme, no su resistencia de diseño). Se mide entre dos "
+    "secciones a un cuarto de ala más allá de las placas; incluye el alargamiento elástico "
+    "de los ángulos en ese tramo. Da el resorte axial del empalme para el modelo de la "
+    "estructura.":
+        "Elongation of the splice under pure tension, with the bolts at their nominal "
+        "strength R_ult (the behaviour of the splice, not its design strength). It is "
+        "measured between two sections a quarter of a leg beyond the plates; it includes the "
+        "elastic elongation of the angles in that length. It gives the axial spring of the "
+        "splice for the structural model.",
+    "La curva se detuvo antes del alargamiento previsto: el último punto es el último "
+    "incremento resuelto.":
+        "The curve stopped before the expected elongation: the last point is the last solved "
+        "increment.",
+    "fluencia del miembro": "yielding of the member",
+}
+
 for _texts in (_COMMON, _END_PLATE_CURVE, _COLUMN_ON_BEAM, _END_PLATE, _SHEAR_TAB,
-               _SPLICE, _HSS_SPLICE):
+               _SPLICE, _HSS_SPLICE, _ANGLE_SPLICE):
     for _es, _en in _texts.items():
         EN.setdefault(_es, _en)

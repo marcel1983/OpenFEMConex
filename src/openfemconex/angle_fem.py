@@ -957,9 +957,12 @@ def curve_blocks(curve: AngleCurve, units, figure: str = "") -> list:
     """Report blocks of the curve: what limits it, N_u against P_y and the stiffness."""
     from openconex.report.builder import fmt
 
+    from openfemconex.i18n import tr
+
     F = Kind.FORCE
     rows = [["Fuerza máxima de la curva", fmt(curve.N_max, F, units)],
-            ["Fuerza alcanzada N_u (" + curve.limit + ")", fmt(curve.N_u, F, units)],
+            [tr("Fuerza alcanzada N_u ({limit})", limit=tr(curve.limit)),
+             fmt(curve.N_u, F, units)],
             ["Fluencia del miembro más débil P_y = F_y A_g", fmt(curve.Py, F, units)],
             ["N_u / P_y", f"{curve.N_u / curve.Py:.2f}" if curve.Py > 0 else "—"],
             ["Alargamiento con la rotura del primer perno",

@@ -148,3 +148,24 @@ def test_hss_splice_report_in_english(english, kind, member, stiffeners):
     page = hp.report_html(data, results, UnitSystem(), {"name": "P"})
     assert "Design check report" in page
     assert spanish_texts(page) == []
+
+
+def _angle_configurations():
+    from openfemconex.angle_splice_project import CONFIGURATIONS
+
+    return list(CONFIGURATIONS)
+
+
+@pytest.mark.parametrize("configuration", _angle_configurations())
+def test_angle_splice_report_in_english(english, configuration):
+    from openconex.units import UnitSystem
+
+    from openfemconex import angle_splice_project as ap
+
+    data = ap.new_connection("EA-1", ap.KIND_2L if configuration in ap.DOUBLE else ap.KIND_L)
+    data["configuration"] = configuration
+    data["bolts"]["slip_critical"] = True
+    results = ap.run(data, UnitSystem())
+    page = ap.report_html(data, results, UnitSystem(), {"name": "P"})
+    assert "Design check report" in page
+    assert spanish_texts(page) == []
