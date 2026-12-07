@@ -82,6 +82,17 @@ ADVICE: list[tuple[str, str]] = [
     (P + "through_plate_cross", "Ajuste el ancho de la segunda placa de la cruz."),
     (P + "through_plate_", "Aumente el espesor o el ancho de la placa pasante, o reduzca la "
                            "separación entre los extremos de los tubos."),
+    (P + "fem_bolt_tension", "El perno más traccionado del modelo CalculiX no alcanza: "
+                             "brida más gruesa (menos palanca), pernos mayores o más "
+                             "pernos."),
+    (P + "fem_bolt_shear", "Use pernos de mayor diámetro o más pernos."),
+    (P + "fem_weld_", "La soldadura del tubo a su placa no alcanza en el modelo: aumente el "
+                      "filete o use electrodo E80XX."),
+    (P + "fem_tube_strain", "Los tubos se deforman plásticamente junto a la placa: use una "
+                            "placa más gruesa (más rígida) o un tubo más grueso."),
+    (P + "fem_plate_strain", "Las placas se deforman plásticamente: aumente su espesor."),
+    (P + "fem_converged", "El modelo no llegó a toda la carga: el empalme no la resiste; "
+                          "refuércelo según las verificaciones que no cumplen."),
     (P, "Corrija los datos que intervienen en esta verificación."),
 ]
 
@@ -153,11 +164,24 @@ def limitations(data: dict[str, Any], conn: HSSSplice) -> list[str]:
                    "la Parte 9 del Manual. Esos métodos son para tracción axial: con "
                    "momento, la tracción de cada perno sale del método elástico con la "
                    "zona en contacto y la palanca se aplica al perno más cargado, fuera "
-                   "del rango validado por la guía; el modelo CalculiX (fase siguiente) lo "
-                   "confirma.")
+                   "del rango validado por la guía; el modelo CalculiX lo confirma.")
     if conn.kind is HSSSpliceKind.THROUGH_PLATE:
         out.append("Placa pasante con el rezago de cortante de la Tabla D3.1 (casos 5 y 6); "
                    "la placa trabaja como sección rectangular en la separación entre los "
                    "extremos (tracción o compresión corta, flexión y corte).")
+    if conn.kind.value in ("round_flange", "flange_two_sides", "flange_four_sides",
+                           "butt_plate"):
+        out.append("Modelo CalculiX: tubos y placas con un hexaedro C3D8I en el espesor de "
+                   "la pared o de la placa, plásticos junto a la junta y elásticos lejos; "
+                   "soldaduras como "
+                   "resortes rígidos entre el tubo y la placa (la verificación toma la recta "
+                   "de mejor ajuste a lo largo de cada cara, sin el pico local de las "
+                   "esquinas); pernos como resortes entre los agujeros, ajustados sin "
+                   "pretensión, y contacto entre las bridas. La tracción FEM de los pernos "
+                   "(con la palanca elástica a carga mayorada) se verifica además de la "
+                   "palanca de la Guía de Diseño 24 y suele gobernar: pide bridas más "
+                   "gruesas que la guía.")
+    else:
+        out.append("Esta configuración no tiene modelo CalculiX: solo diseño analítico.")
     out.append("Sin requisitos sísmicos (AISC 341) ni fatiga en esta versión.")
     return out

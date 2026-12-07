@@ -2758,6 +2758,25 @@ EN.update({
         "tension on the +z side and Mz with tension on the +y side. Every configuration "
         "takes the six forces. The ASCE 7 combinations (LRFD or ASD) are generated from the "
         "types. A number without a unit is taken in the project units.",
+    "FEM: tracción del perno más exigido (con palanca)":
+        "FEM: tension of the most loaded bolt (with prying)",
+    "FEM: cortante del perno más exigido": "FEM: shear of the most loaded bolt",
+    "FEM: soldadura del tubo A a su placa": "FEM: weld of tube A to its plate",
+    "FEM: soldadura del tubo B a su placa": "FEM: weld of tube B to its plate",
+    "FEM: deformación plástica de los tubos": "FEM: plastic strain of the tubes",
+    "FEM: deformación plástica de las placas": "FEM: plastic strain of the plates",
+    "Deformación plástica equivalente: máx. {m} % en los tubos, {e} % en las placas":
+        "Equivalent plastic strain: max. {m} % in the tubes, {e} % in the plates",
+    " en {s} s. Perno más traccionado {f}; deformación plástica de los tubos {p} %.":
+        " in {s} s. Bolt with the largest tension {f}; plastic strain of the tubes {p} %.",
+    "Esta configuración se verifica solo con el diseño analítico (sin modelo CalculiX).":
+        "This configuration is checked with the analytic design only (no CalculiX model).",
+    "Calcula las verificaciones de AISC 360-22 (Capítulos D a K), del Manual (Partes 7 y 9) "
+    "y de la Guía de Diseño 24 para todas las combinaciones y la disposición, y resuelve "
+    "con CalculiX las combinaciones marcadas en Cargas (bridas y placa de tope)":
+        "Computes the checks of AISC 360-22 (Chapters D to K), of the Manual (Parts 7 and 9) "
+        "and of Design Guide 24 for every combination and the layout, and solves with "
+        "CalculiX the combinations ticked in Loads (flanges and butt plate)",
 })
 
 # The verdict rule shared by every connection (openfemconex.verdict)

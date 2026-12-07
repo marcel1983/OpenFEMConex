@@ -112,22 +112,24 @@ BASE: dict[str, Any] = {
 }
 
 TEMPLATES: dict[str, dict[str, Any]] = {
-    # DG24 Ex. 7.4 (four-sided end plate, HSS6×6×3/8, 8 bolts of 3/4 in.)
+    # DG24 Ex. 7.4 (four-sided end plate, HSS6×6×3/8, 8 bolts of 3/4 in.); flange of
+    # 1 in so that the bolt tension of the CalculiX model (elastic prying) passes
     "flange_four_sides": {
-        "flange": {**_FLANGE, "thickness_a": "5/8 in"}, "weld": {**_WELD, "size_a": "3/8 in"},
+        "flange": {**_FLANGE, "thickness_a": "1 in"}, "weld": {**_WELD, "size_a": "3/8 in"},
         "cases": [{"name": "D", "type": "D", "N": "120 kN", "My": "3 kN·m"},
                   {"name": "L", "type": "L", "N": "220 kN", "My": "4 kN·m", "Vz": "10 kN"}]},
-    # DG24 Ex. 7.3 (round end plate, HSS6.625×0.375, 6 bolts of 7/8 in.)
+    # DG24 Ex. 7.3 (round end plate, HSS6.625×0.375, 6 bolts of 7/8 in.); flange of
+    # 1 1/4 in for the bolt tension of the CalculiX model
     "round_flange": {
         "tube_a": "HSS6.625X0.375",
         "bolts": {**_BOLTS, "bolt_diameter": "7/8 in"},
-        "flange": {**_FLANGE, "width": "12 5/8 in", "depth": "", "thickness_a": "3/4 in"},
+        "flange": {**_FLANGE, "width": "12 5/8 in", "depth": "", "thickness_a": "1 1/4 in"},
         "weld": {**_WELD, "size_a": "1/2 in"},
         "cases": [{"name": "D", "type": "D", "N": "140 kN", "My": "2 kN·m"},
                   {"name": "L", "type": "L", "N": "240 kN", "My": "3 kN·m", "Vy": "10 kN"}]},
     "flange_two_sides": {
         "member": "beam", "tube_a": "HSS8X4X3/8",
-        "flange": {**_FLANGE, "width": "8 in", "depth": "13 in", "thickness_a": "3/4 in",
+        "flange": {**_FLANGE, "width": "8 in", "depth": "13 in", "thickness_a": "1 in",
                    "rows_y": 2, "pitch_y": "2 1/2 in"},
         "weld": {**_WELD, "size_a": "3/8 in"},
         "cases": [{"name": "D", "type": "D", "My": "10 kN·m", "Vz": "15 kN"},
@@ -531,6 +533,61 @@ def _loads_blocks(data: dict[str, Any], results: HSSResults, units: UnitSystem) 
     ]
 
 
+def _fem_blocks(side, units: UnitSystem, figures: dict | None, figure_base: str,
+                analytic: list[CheckResult]) -> list:
+    """Results, figures and checks of the CalculiX model of one combination, next to the
+    analytic design of the same combination (``analytic``)."""
+    from openconex.report.builder import fmt
+
+    from openfemconex.report import _checks_block
+
+    r = side.results
+    by_id = {c.id: c for c in analytic if c.applicable}
+
+    def ratio(*ids: str) -> str:
+        found = [by_id[i].ratio for i in ids if i in by_id]
+        return f"razón {max(found):.2f}" if found else "—"
+
+    rows = []
+    if r.bolt_tension:
+        rows += [["Tracción del perno más cargado (con palanca)",
+                  fmt(max(r.bolt_tension), Kind.FORCE, units),
+                  ratio("hss_splice.bolts_tension", "hss_splice.prying_a",
+                        "hss_splice.prying_b", "hss_splice.round_plate_a",
+                        "hss_splice.round_plate_b")],
+                 ["Cortante del perno más cargado", fmt(max(r.bolt_shear), Kind.FORCE, units),
+                  ratio("hss_splice.bolts_shear")],
+                 ["Mayor separación entre las bridas", fmt(r.gap, Kind.LENGTH, units), "—"]]
+    for w in ("a", "b"):
+        if w in r.weld:
+            n, v = r.weld[w]
+            pn, pv = r.weld_peak.get(w, (n, v))
+            rows.append([f"Soldadura del tubo {w.upper()}: fuerza normal y cortante por "
+                         "unidad de largo (recta de ajuste; pico en una estación)",
+                         f"{fmt(n, Kind.FORCE_PER_LENGTH, units)}, "
+                         f"{fmt(v, Kind.FORCE_PER_LENGTH, units)} "
+                         f"(pico {fmt(pn, Kind.FORCE_PER_LENGTH, units)}, "
+                         f"{fmt(pv, Kind.FORCE_PER_LENGTH, units)})",
+                         ratio(f"hss_splice.weld_{w}")])
+    rows += [["Deformación plástica máxima de los tubos (zona de la junta)",
+              f"{100 * r.peeq['tubes']:.2f} %", "—"],
+             ["Deformación plástica máxima de las placas", f"{100 * r.peeq['plates']:.2f} %",
+              "—"],
+             ["Incrementos y tiempo de CalculiX", f"{r.increments}, {r.seconds:.0f} s", "—"]]
+    state = ([] if r.converged else
+             [("p", f"El análisis no convergió: llegó al {100 * r.fraction:.0f} % de la "
+                    "carga. Los resultados son los del último incremento resuelto.", "ng")])
+    vtu = getattr(side, "vtu", None)
+    figs = [(c, f"{figure_base}{f}") for c, f in (figures or {}).get(
+        vtu.name if vtu is not None else "", []) if f]
+    out = [("h3", "Modelo CalculiX"), *state,
+           ("table", ["Resultado", "FEM", "Diseño analítico"], rows, {1, 2})]
+    if figs:
+        out.append(("figs", "Resultados del modelo", figs, False))
+    out += [("h3", "Verificaciones con demandas del FEM"), _checks_block(side.checks, units)]
+    return out
+
+
 def report_blocks(data: dict[str, Any], results: HSSResults, units: UnitSystem,
                   info: dict[str, Any], figures: str = "", figure_base: str = "",
                   picture: bool = False, fem_figures: dict | None = None) -> list:
@@ -598,6 +655,8 @@ def report_blocks(data: dict[str, Any], results: HSSResults, units: UnitSystem,
         if r.worst:
             blocks.append(("verdict", r.ok, f" · rige: {check_title(r.worst)} "
                                             f"(ratio {r.worst.ratio:.2f})"))
+        for side in r.fem:
+            blocks += _fem_blocks(side, units, fem_figures, figure_base, r.checks)
         if not r.fem:
             blocks.append(("p", "Esta combinación no se resolvió con CalculiX: solo tiene "
                                 "las verificaciones analíticas.", "note"))

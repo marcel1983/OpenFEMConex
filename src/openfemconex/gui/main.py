@@ -339,7 +339,7 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
             lambda: {"through_bolt": self.stop_tb, EP_MODE: lambda: None,
                      ST_MODE: lambda: None, SP_MODE: lambda: None,
                      TR_MODE: lambda: None, ANG_MODE: self.stop_ang,
-                     HSS_MODE: lambda: None}.get(
+                     HSS_MODE: self.stop_hss}.get(
                 self.mode, self.stop)())
         self.analysis_panel.progress_requested.connect(lambda: self.show_progress())
         self.properties.addWidget(self.analysis_panel)
@@ -1644,7 +1644,7 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
     def _poll_progress(self) -> None:
         if self.worker is None and all(getattr(self, name, None) is None for name in
                                        ("tb_worker", "ep_worker", "st_worker", "sp_worker",
-                                        "tr_worker", "ang_worker")):
+                                        "tr_worker", "ang_worker", "hss_worker")):
             return
         if not self.solve_progress.isVisible():
             self.solve_progress.poll()
@@ -1869,7 +1869,7 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
             self.worker.cancel.set()
             self.worker.wait(5000)
         for name in ("tb_worker", "ep_worker", "st_worker", "sp_worker",
-                                        "tr_worker", "ang_worker"):
+                                        "tr_worker", "ang_worker", "hss_worker"):
             if getattr(self, name, None) is not None:
                 getattr(self, name).cancel.set()
                 getattr(self, name).wait(5000)

@@ -26,6 +26,7 @@ def window(qtbot, monkeypatch):
     w = MainWindow()
     qtbot.addWidget(w)
     monkeypatch.setattr(w, "_confirm_discard", lambda: True)
+    monkeypatch.setattr(w, "_solve_hss_fem", lambda: None)  # no CalculiX in these tests
     return w
 
 
@@ -172,3 +173,49 @@ def test_tree_shows_only_the_pages_of_the_configuration(window):
     assert window.properties.currentWidget() is window.hss.pages["Placa pasante"]
     window._hss_tree_clicked("hss_loads", 0)
     assert window.central.currentWidget() is window.hss.combinations
+
+
+def test_solve_runs_calculix_on_the_ticked_combinations(window, qtbot, monkeypatch):
+    """Resolver hands the ticked combinations to hss_fem (here a stand-in) and lists
+    the solved ones in Análisis › Resultados; the report puts the FEM first."""
+    from openfemconex import hss_fem
+    from openfemconex.gui import hss_splice_window as hsw
+    from openfemconex.gui.hss_splice_window import HSSSpliceWindow
+
+    add(window)
+    m = hss_fem.build_model(window.hss.connection(), fast=True)
+    calls = []
+
+    def solver(conn, combo, out, **kwargs):
+        calls.append(combo.name)
+        n = len(m.bolts)
+        res = hss_fem.FemResult(True, 1.0, [100e3] * n, [5e3] * n,
+                                {"a": (900.0, 100.0), "b": (900.0, 100.0)},
+                                {"tubes": 0.0, "plates": 0.0})
+        return [hss_fem.FemSide("empalme", combo.name, res, m,
+                                hss_fem.fem_checks(conn, res, m, combo=combo.name))]
+
+    monkeypatch.setattr(hss_fem, "solve_combination", solver)
+    monkeypatch.setattr(hsw, "find_ccx", lambda path=None: "ccx")
+    monkeypatch.setattr(window, "_solve_hss_fem",
+                        lambda: HSSSpliceWindow._solve_hss_fem(window))
+    window.solve_hss()
+    qtbot.waitUntil(lambda: getattr(window, "hss_worker", None) is None, timeout=20000)
+    assert calls
+    assert window.hss_fem_box.count() == len(calls)
+    assert window.hss_solve_button.isEnabled()
+    ids = {c.id for r in window.hss.results for c in r.all_checks}
+    assert {"hss_splice.fem_bolt_tension", "hss_splice.fem_weld_a"} <= ids
+    html = window.hss.report_html(help_figures=False, picture=False)
+    assert html.index("Modelo CalculiX") < html.index("Verificaciones analíticas")
+
+
+def test_analytic_only_configurations_skip_calculix(window, monkeypatch):
+    from openfemconex.gui.hss_splice_window import HSSSpliceWindow
+
+    add(window, "splice_hss_groove")
+    monkeypatch.setattr(window, "_solve_hss_fem",
+                        lambda: HSSSpliceWindow._solve_hss_fem(window))
+    window.solve_hss()
+    assert getattr(window, "hss_worker", None) is None
+    assert "solo con el diseño analítico" in window.log.toPlainText()
