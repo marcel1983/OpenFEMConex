@@ -140,6 +140,17 @@ limit). Tearout and block shear stay analytic. With one leg spliced (L-1) the pl
 bends out of its plane: if it cannot carry the load, the model does not reach the
 whole load and flags it.
 
+**Force-elongation curve** (optional, *Identificación*): one more model in which the end
+of segment B is pulled along the member, with no other force, up to one and a half times
+the elastic yield elongation plus 2.5 Δ<sub>max</sub> of the bolts. The elongation is
+measured between two sections a quarter of a leg beyond the plates. The report gives the
+force reached N<sub>u</sub> (at the rupture of the first bolt, when its deformation
+reaches Δ<sub>max</sub>, or the largest of the curve) against the yield force of the
+member P<sub>y</sub> = F<sub>y</sub> A<sub>g</sub>, and the initial stiffness
+K<sub>i</sub> (secant to P<sub>y</sub>/3) compared with EA/L of the uncut member.
+K<sub>i</sub> is the axial spring of the splice for the model of the structure (for
+example, the deflection of a truss).
+
 ## Validation
 
 The case of a real project (2L6×6×3/8 A36 with 3 in between the backs, configuration

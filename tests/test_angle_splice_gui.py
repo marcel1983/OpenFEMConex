@@ -201,3 +201,35 @@ def test_solve_runs_calculix_on_the_ticked_combinations(window, qtbot, monkeypat
     assert "angle_splice.fem_v_bolt" in ids
     html = window.ang.report_html(help_figures=False, picture=False)
     assert "Modelo CalculiX" in html
+
+
+def test_curve_ticked_runs_alongside_the_combinations(window, qtbot, monkeypatch):
+    """With "curve" ticked, Resolver also solves the force-elongation curve (here a
+    stand-in); it goes to the editor, the report and the N-δ dialog."""
+    from openfemconex import angle_fem
+    from openfemconex.gui import angle_splice_window as asw
+    from openfemconex.gui.angle_splice_window import AngleSpliceWindow
+
+    add(window, asp.KIND_L)
+    window.ang.data["curve"] = True
+    window.ang.combinations.selected = lambda: []  # only the curve
+    curve = angle_fem.AngleCurve([(0.0, 0.0), (1.0, 120e3), (6.0, 300e3)],
+                                 [0.0, 1.0, 9.0], 360e3, 1.0e6, 150.0, True)
+    calls = []
+
+    def fake(conn, out, **kwargs):
+        calls.append(out)
+        return curve
+
+    monkeypatch.setattr(angle_fem, "force_elongation", fake)
+    monkeypatch.setattr(asw, "find_ccx", lambda path=None: "ccx")
+    monkeypatch.setattr(window, "_solve_ang_fem",
+                        lambda: AngleSpliceWindow._solve_ang_fem(window))
+    window.solve_ang()
+    qtbot.waitUntil(lambda: getattr(window, "ang_worker", None) is None, timeout=20000)
+    assert len(calls) == 1 and window.ang.curve is curve
+    assert "Curva fuerza-alargamiento" in window.log.toPlainText()
+    html = window.ang.report_html(help_figures=False, picture=False)
+    assert angle_fem.CURVE in html and "rotura del primer perno" in html
+    window.show_ang_curve()
+    assert window._curve_dialog.isVisible()

@@ -124,9 +124,9 @@ perfiles y los materiales.
   cargas son N, V y M del miembro en la junta, repartidas entre las alas con la
   distribución elástica de la sección. Motor de OpenConex (AISC 360-22 Capítulos D, H
   y J, Manual Partes 7 y 9), disposición de pernos, modelo CalculiX (ángulos, placas o
-  ángulos de empalme y pernos con la ley de la Parte 7) con sus verificaciones, vista
-  3D, reporte y ayuda. Ejemplo
-  `examples/empalmes_angulares.ocnx`.
+  ángulos de empalme y pernos con la ley de la Parte 7) con sus verificaciones, curva
+  fuerza-alargamiento opcional (fuerza alcanzada y resorte axial del empalme), vista
+  3D, reporte y ayuda. Ejemplo `examples/empalmes_angulares.ocnx`.
 - **Varias conexiones por proyecto.** **Proyecto › Agregar conexión** abre un
   selector con los tipos agrupados por familia y la vista isométrica de cada uno; cada conexión tiene sus datos,
   cargas, verificaciones y reporte, y el ribbon cambia según el tipo.

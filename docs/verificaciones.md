@@ -730,6 +730,19 @@ los cortantes de los pernos de un lado igual a N y ninguna deformación plástic
 malla normal, los esfuerzos de von Mises promedio por elemento son unos 190 MPa en los
 ángulos y 217 MPa en las placas (222 y 224 MPa en la memoria).
 
+**Curva fuerza-alargamiento** (`angle_fem.force_elongation`, opcional con el dato
+`curve`, un modelo más en la misma corrida): el extremo del tramo B se estira a lo
+largo del miembro, sin otras fuerzas, hasta 1.5 P_y·2L/EA + 2.5 Δ_máx, con la cola de
+endurecimiento de los pernos de `splice_fem`. La fuerza es la reacción del extremo
+empotrado y el alargamiento, la diferencia entre los desplazamientos medios de dos
+secciones a un cuarto de ala más allá de las placas. `AngleCurve` da N_u (con la
+rotura del primer perno, cuando su deformación llega a Δ_máx = 0.34 in, o la mayor de
+la curva), N_u/P_y con P_y = F_y A_g del tramo más débil, y la rigidez inicial K_i
+(secante a P_y/3) y K_i·L/EA. El reporte la pone después de las combinaciones
+(`curve_blocks`, figura `curva_fuerza_alargamiento.png`). Para el L4×4×3/8 de la
+plantilla L-2 con la malla rápida: N_u ≈ 434 kN con la rotura del primer perno, frente
+a P_y = 458 kN.
+
 ## Arriostres en la placa base
 
 Módulo `openfemconex.brace` (analítico): hasta cuatro arriostres, uno por

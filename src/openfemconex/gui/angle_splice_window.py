@@ -112,6 +112,8 @@ class AngleSpliceWindow:
             self.ang_field_box.addItem(tr(name), name)
         self.ang_field_box.activated.connect(lambda _: self.show_ang_fem())
         g.add_widget("Resultado", self.ang_field_box)
+        g.add_button("Curva N-δ", icon("view"), self.show_ang_curve,
+                     "Curva fuerza-alargamiento del empalme (márquela en Identificación)")
         tab = self.ang_ribbon.add_tab("Verificación")
         g = tab("Verificaciones")
         g.add_button("Resumen", icon("check"), self.show_ang_checks)
@@ -219,9 +221,9 @@ class AngleSpliceWindow:
         self._solve_ang_fem()
 
     def _solve_ang_fem(self) -> None:
-        """CalculiX for the combinations ticked in Cargas."""
-        from openfemconex import angle_fem
-        from openfemconex.gui.through_bolt_panel import FemWorker
+        """CalculiX for the combinations ticked in Cargas and, when it is ticked, the
+        force-elongation curve."""
+        from openfemconex.gui.angle_splice_panel import AngleFemWorker
         from openfemconex.model import MeshSettings
 
         try:
@@ -233,14 +235,17 @@ class AngleSpliceWindow:
             return
         chosen = set(self.ang.combinations.selected())
         combos = [c for c in self.ang.combination_list() if c.name in chosen and c.any_load()]
-        if not combos:
+        curve = self.ang.wants_curve()
+        if not combos and not curve:
             return
         st = self.state.settings
         mesh = MeshSettings(size_fine=st.size, plate_layers=st.layers, fast=st.fast)
-        worker = FemWorker(self.ang.connection(), combos, self.ang.fem_dir(),
-                           EDITIONS["current"], ccx=st.ccx, fast=st.fast, threads=st.threads,
-                           parallel=st.parallel, settings=mesh, strain_limit=st.strain_limit,
-                           solver=angle_fem.solve_combination)
+        worker = AngleFemWorker(self.ang.connection(), combos, self.ang.fem_dir(),
+                                EDITIONS["current"], curve=curve, ccx=st.ccx, fast=st.fast,
+                                threads=st.threads, parallel=st.parallel, settings=mesh,
+                                strain_limit=st.strain_limit)
+        worker.curve_done.connect(self._ang_curve_done)
+        worker.curve_failed.connect(self._ang_curve_failed)
         worker.stage.connect(self._tb_stage)
         worker.started_combo.connect(self._tb_combo_started)
         worker.combo_done.connect(self._ang_combo_done)
@@ -257,7 +262,10 @@ class AngleSpliceWindow:
                                     "Salida: {out}", n=len(combos), t=worker.plan.threads,
                                     out=self.ang.fem_dir(),
                                     mesh=tr("malla rápida") if st.fast else tr("malla normal")))
-        self.solve_progress.start(len(combos), 0, 0, worker.plan.threads,
+        if curve:
+            self.log.appendPlainText(tr("Además, la curva fuerza-alargamiento (un modelo "
+                                        "más)."))
+        self.solve_progress.start(len(combos) + int(curve), 0, 0, worker.plan.threads,
                                   runs=worker.plan.runs)
         self.progress.setValue(0)
         self.progress.show()
@@ -284,6 +292,50 @@ class AngleSpliceWindow:
                       ratio=f"{worst.ratio:.2f}") if worst else ""))
         self.log.appendPlainText(summary)
         self.solve_progress.combo_finished(summary, name)
+
+    def _ang_curve_done(self, curve) -> None:
+        from openfemconex.angle_fem import CURVE
+
+        self.ang.set_curve(curve)
+        text = tr("Curva fuerza-alargamiento: {n} puntos; N_u = {nu} ({limit}), "
+                  "N_u / P_y = {r}; K_i = {k} / mm.", n=len(curve.points) - 1,
+                  nu=fmt(curve.N_u, Kind.FORCE, self.state.units), limit=tr(curve.limit),
+                  r=f"{curve.N_u / curve.Py:.2f}" if curve.Py > 0 else "—",
+                  k=fmt(curve.K_i, Kind.FORCE, self.state.units))
+        self.log.appendPlainText(text)
+        self.solve_progress.combo_finished(text, CURVE)
+
+    def _ang_curve_failed(self, msg: str) -> None:
+        from openfemconex.angle_fem import CURVE
+
+        text = tr("Curva fuerza-alargamiento: no se pudo resolver: {error}", error=msg)
+        self.log.appendPlainText(text)
+        self.solve_progress.combo_finished(text, CURVE)
+
+    def show_ang_curve(self) -> None:
+        """The force-elongation curve in a window."""
+        from PySide6.QtGui import QPixmap
+        from PySide6.QtWidgets import QDialog, QLabel, QVBoxLayout
+
+        from openfemconex.angle_fem import curve_figure
+
+        curve = self.ang.curve
+        if curve is None:
+            QMessageBox.information(self, tr("Curva fuerza-alargamiento"), tr(
+                "La curva se calcula con CalculiX: márquela en Identificación y use "
+                "Análisis › Resolver."))
+            return
+        folder = Path(self.ang.fem_dir())
+        folder.mkdir(parents=True, exist_ok=True)
+        path = curve_figure(curve, folder / "curva_fuerza_alargamiento.png", self.state.units)
+        dialog = QDialog(self)
+        dialog.setWindowTitle(tr("Curva fuerza-alargamiento"))
+        layout = QVBoxLayout(dialog)
+        picture = QLabel()
+        picture.setPixmap(QPixmap(str(path)))
+        layout.addWidget(picture)
+        dialog.show()
+        self._curve_dialog = dialog
 
     def stop_ang(self) -> None:
         if getattr(self, "ang_worker", None) is not None:
@@ -336,16 +388,23 @@ class AngleSpliceWindow:
         from openfemconex import angle_scene
 
         sides = [s for _, s in self.ang.fem_sides()]
+        figures: dict = {}
+        if self.ang.curve is not None:
+            from openfemconex.angle_fem import curve_figure
+
+            name = "curva_fuerza_alargamiento.png"
+            curve_figure(self.ang.curve, folder / name, self.state.units)
+            figures["curva"] = name
         if not sides:
-            return {}
+            return figures
         if self.viewer.plotter is None:
             self.log.appendPlainText(tr("Reporte sin gráficos: el visor 3D (OpenGL) no está "
                                         "disponible."))
-            return {}
+            return figures
         self.status_label.setText(tr("Generando los gráficos del reporte…"))
         QApplication.processEvents()
         errors: list[str] = []
-        figures = angle_scene.render_figures(folder, sides, errors=errors)
+        figures.update(angle_scene.render_figures(folder, sides, errors=errors))
         for error in errors:
             self.log.appendPlainText(tr("No se pudieron generar los gráficos del reporte: "
                                         "{error}", error=error))

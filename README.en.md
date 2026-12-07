@@ -117,8 +117,9 @@ from OpenConex.
   loads are N, V and M of the member at the joint, split between the legs with the
   elastic distribution of the section. OpenConex engine (AISC 360-22 Chapters D, H and
   J, Manual Parts 7 and 9), bolt layout, CalculiX model (angles, splice plates or
-  angles, and bolts with the Part 7 law) with its checks, 3D view, report and help. Example
-  `examples/empalmes_angulares.ocnx`.
+  angles, and bolts with the Part 7 law) with its checks, optional force-elongation
+  curve (force reached and axial spring of the splice), 3D view, report and help.
+  Example `examples/empalmes_angulares.ocnx`.
 - **Several connections per project.** **Project › Add connection** opens a
   picker with an isometric view of each type; each connection has its own data,
   loads, checks and report, and the ribbon follows its type.
