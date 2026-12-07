@@ -743,6 +743,32 @@ la curva), N_u/P_y con P_y = F_y A_g del tramo más débil, y la rigidez inicial
 plantilla L-2 con la malla rápida: N_u ≈ 434 kN con la rotura del primer perno, frente
 a P_y = 458 kN.
 
+## Empalme de tubos HSS redondos y rectangulares
+
+`hss_splice_project.py` arma el modelo de OpenConex
+(`openconex.connections.splice.hss`) con los datos del proyecto: los tubos A y B del
+catálogo (HSS o PIPE, con el espesor de diseño; el B puede cambiar de tamaño o de
+espesor), su acero (vacío: ASTM A500 Gr. C del perfil), el acero de las placas,
+`finished_ends` y el bloque de la configuración: `flange` (R-1, C-1, C-2: b, tamaño y
+espesor de las bridas, pernos en el círculo o por línea y paso; C-1 usa las líneas de
+`sides`), `groove` (W-1: CJP o PJP con su garganta y la transición), `butt` (P-1) o
+`through` (K-1: placa, segunda placa en cruz, filetes, separación y holgura). Los
+filetes de los tubos a las placas van en `weld`. Las fuerzas N, V_y, V_z, T, M_y y M_z
+de la junta se combinan con los factores de cada combinación (LRFD o ASD); todas las
+configuraciones toman las seis, con N en tracción y en compresión. Las verificaciones,
+sus cláusulas y su validación son las del catálogo `hss_splice.*` de OpenConex (Guía
+de Diseño 24 de AISC, 2.ª ed., ejemplos 7.2, 7.3 y 7.4 dentro del 1 %); la disposición
+(pernos, espacio para la llave, tamaños mínimos de soldadura, alineación, tamaños de
+placa) va en el bloque "Disposición de pernos" (`HSSResults.detailing`).
+
+`tests/test_hss_splice.py` comprueba que las seis plantillas se arman, calculan y
+cumplen, que la brida redonda reproduce el número de pernos del ejemplo 7.3 de la guía
+(n = 5.58 con P_u = 150 kips), que cada configuración toma las seis fuerzas en
+tracción y en compresión, que una brida rectangular rechaza un tubo redondo y al revés,
+las caras de C-1, la placa de tope con cambio de sección, la PJP y que un paso menor
+que el mínimo es un error de la disposición con su recomendación. El modelo CalculiX
+y la curva momento-giro van en una fase siguiente.
+
 ## Arriostres en la placa base
 
 Módulo `openfemconex.brace` (analítico): hasta cuatro arriostres, uno por

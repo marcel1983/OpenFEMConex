@@ -240,6 +240,22 @@ class Viewer(QWidget):
             self.plotter.camera_position = camera
         self.plotter.render()
 
+    def show_hss_splice(self, conn, reset: bool = True) -> None:
+        """Splice of round, rectangular or square HSS: tubes, plates, welds and bolts."""
+        from openfemconex import hss_scene
+
+        n = len(hss_scene.bolt_points(conn))
+        text = (tr("Empalme de HSS: {n} pernos", n=n) if n else tr("Empalme de HSS"))
+        if not self._begin(text):
+            return
+        camera = None if reset else self.plotter.camera_position
+        hss_scene.draw(self.plotter, conn)
+        if camera is None:
+            hss_scene.isometric(self.plotter)
+        else:
+            self.plotter.camera_position = camera
+        self.plotter.render()
+
     def show_truss_results(self, vtu: str | Path, field: str, label: str,
                            reset: bool = True) -> None:
         """One field of a solved truss support on its deformed shape."""

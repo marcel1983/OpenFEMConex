@@ -112,6 +112,29 @@ TYPES = (
                    "angular, placa central a doble corte o ángulos de empalme interiores, "
                    "con rellenos. Cálculo analítico AISC 360-22 (Capítulos D, H y J) y "
                    "Manual 16.ª ed., Partes 7 y 9."),
+    ConnectionType("splice_hss_round_flange", "Empalme de HSS redondo con bridas",
+                   "Viga o columna de tubo redondo: una brida circular soldada a cada tubo "
+                   "y pernada a la otra. Axial, cortes, torsión y momentos. AISC 360-22 y "
+                   "Guía de Diseño 24 de AISC."),
+    ConnectionType("splice_hss_flange_two_sides", "Empalme de HSS rectangular con bridas "
+                   "en dos lados",
+                   "Viga o columna de tubo rectangular o cuadrado: bridas soldadas a los "
+                   "tubos con pernos en dos caras. AISC 360-22, Manual Parte 9 y Guía de "
+                   "Diseño 24."),
+    ConnectionType("splice_hss_flange_four_sides", "Empalme de HSS rectangular con bridas "
+                   "en cuatro lados",
+                   "Viga o columna de tubo rectangular o cuadrado: bridas soldadas a los "
+                   "tubos con pernos en las cuatro caras. AISC 360-22, Manual Parte 9 y Guía "
+                   "de Diseño 24."),
+    ConnectionType("splice_hss_groove", "Empalme de HSS soldado directo",
+                   "Tubos redondos o rectangulares soldados a tope con CJP o PJP, con "
+                   "transición si cambia el espesor. AISC 360-22 Capítulo J."),
+    ConnectionType("splice_hss_butt_plate", "Empalme de HSS con placa de tope",
+                   "Columna de tubo con una placa entre los dos tramos, cada uno soldado a "
+                   "ella; admite cambio de sección. AISC 360-22 y Guía de Diseño 24."),
+    ConnectionType("splice_hss_through_plate", "Empalme de HSS con placa pasante",
+                   "Placa ranurada en los dos tubos y soldada a sus paredes, simple o en "
+                   "cruz. AISC 360-22 (Tabla D3.1) y Guía de Diseño 24."),
     ConnectionType("truss_support_hss", "Apoyo de armadura en columna HSS",
                    "Armadura soldada a una placa pernada a otra placa soldada a una columna "
                    "HSS, con atiezadores entre las filas de pernos; barras y perfiles "

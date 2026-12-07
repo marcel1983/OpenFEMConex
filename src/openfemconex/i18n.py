@@ -2616,3 +2616,145 @@ EN.update({
     "Alargamiento del empalme [mm]": "Splice elongation [mm]",
     "Fuerza axial [{unit}]": "Axial force [{unit}]",
 })
+
+EN.update({
+    # splice of round, rectangular and square HSS
+    "Empalme de HSS": "HSS splice",
+    "Empalme de HSS: {n} pernos": "HSS splice: {n} bolts",
+    "Empalme de HSS: {n} combinaciones calculadas.": "HSS splice: {n} combinations computed.",
+    "La disposición no cumple los mínimos de AISC 360-22 (pernos o soldaduras): revise el "
+    "bloque {block}.":
+        "The layout does not meet the AISC 360-22 minimums (bolts or welds): see the block "
+        "{block}.",
+    "Configuraciones, camino de las fuerzas y estados límite del empalme de tubos HSS (F1 en "
+    "un campo abre su sección)":
+        "Configurations, force path and limit states of the HSS splice (F1 on a field opens "
+        "its section)",
+    "Empalme de HSS redondo con bridas": "Round HSS splice with flanges",
+    "Empalme de HSS rectangular con bridas en dos lados":
+        "Rectangular HSS splice with flanges on two sides",
+    "Empalme de HSS rectangular con bridas en cuatro lados":
+        "Rectangular HSS splice with flanges on four sides",
+    "Empalme de HSS soldado directo": "HSS splice with direct groove weld",
+    "Empalme de HSS con placa de tope": "HSS splice with butt plate",
+    "Empalme de HSS con placa pasante": "HSS splice with through plate",
+    "Viga o columna de tubo redondo: una brida circular soldada a cada tubo y pernada a la "
+    "otra. Axial, cortes, torsión y momentos. AISC 360-22 y Guía de Diseño 24 de AISC.":
+        "Beam or column of round tube: a circular flange welded to each tube and bolted to "
+        "the other. Axial force, shears, torsion and moments. AISC 360-22 and AISC Design "
+        "Guide 24.",
+    "Viga o columna de tubo rectangular o cuadrado: bridas soldadas a los tubos con pernos "
+    "en dos caras. AISC 360-22, Manual Parte 9 y Guía de Diseño 24.":
+        "Beam or column of rectangular or square tube: flanges welded to the tubes with "
+        "bolts on two faces. AISC 360-22, Manual Part 9 and Design Guide 24.",
+    "Viga o columna de tubo rectangular o cuadrado: bridas soldadas a los tubos con pernos "
+    "en las cuatro caras. AISC 360-22, Manual Parte 9 y Guía de Diseño 24.":
+        "Beam or column of rectangular or square tube: flanges welded to the tubes with "
+        "bolts on the four faces. AISC 360-22, Manual Part 9 and Design Guide 24.",
+    "Tubos redondos o rectangulares soldados a tope con CJP o PJP, con transición si cambia "
+    "el espesor. AISC 360-22 Capítulo J.":
+        "Round or rectangular tubes butt-welded with CJP or PJP, tapered if the thickness "
+        "changes. AISC 360-22 Chapter J.",
+    "Columna de tubo con una placa entre los dos tramos, cada uno soldado a ella; admite "
+    "cambio de sección. AISC 360-22 y Guía de Diseño 24.":
+        "Tube column with a plate between the two lengths, each welded to it; allows a "
+        "change of section. AISC 360-22 and Design Guide 24.",
+    "Placa ranurada en los dos tubos y soldada a sus paredes, simple o en cruz. AISC 360-22 "
+    "(Tabla D3.1) y Guía de Diseño 24.":
+        "Plate slotted into both tubes and welded to their walls, single or in a cross. "
+        "AISC 360-22 (Table D3.1) and Design Guide 24.",
+    "Por ejemplo: ET-1, columna eje B-3, nivel 2": "For example: ET-1, column B-3, level 2",
+    "Miembro": "Member",
+    "Solo para los textos del reporte: las verificaciones son las mismas":
+        "For the report texts only: the checks are the same",
+    "Tubos": "Tubes",
+    "R-1: Brida apernada redonda": "R-1: Round bolted flange",
+    "C-1: Brida apernada en dos lados": "C-1: Bolted flange on two sides",
+    "C-2: Brida apernada en cuatro lados": "C-2: Bolted flange on four sides",
+    "W-1: Soldadura directa CJP o PJP": "W-1: Direct CJP or PJP weld",
+    "P-1: Placa de tope entre tubos": "P-1: Butt plate between the tubes",
+    "K-1: Placa pasante ranurada": "K-1: Slotted through plate",
+    "Tubo A (inferior o izquierdo)": "Tube A (lower or left)",
+    "HSS redondo, rectangular o cuadrado, o PIPE, del catálogo AISC":
+        "Round, rectangular or square HSS, or PIPE, of the AISC catalogue",
+    "Tubo B": "Tube B",
+    "Vacío: el mismo del tubo A. Puede cambiar de tamaño o de espesor":
+        "Empty: the same as tube A. It may change size or thickness",
+    "Acero de los tubos": "Steel of the tubes",
+    "ASTM A500 Gr. C del perfil (redondo o rectangular)":
+        "ASTM A500 Gr. C of the shape (round or rectangular)",
+    "Acero de las placas": "Steel of the plates",
+    "Extremos cepillados (compresión por contacto)": "Finished ends (compression by bearing)",
+    "Sin contacto, la compresión pasa por las soldaduras":
+        "Without bearing, compression goes through the welds",
+    "Agrega la verificación de deslizamiento (§J3.9) por el corte y la torsión":
+        "Adds the slip check (§J3.9) for the shear and the torsion",
+    "Bridas": "Flanges",
+    "Del tubo A a la línea de pernos (b)": "From tube A to the bolt line (b)",
+    "Desde la cara exterior del tubo A al centro de los pernos":
+        "From the outer face of tube A to the bolt centres",
+    "Ancho de la brida (diámetro en R-1)": "Flange width (diameter in R-1)",
+    "Alto de la brida": "Flange depth",
+    "Espesor de la brida del tubo A": "Thickness of the flange of tube A",
+    "Espesor de la brida del tubo B": "Thickness of the flange of tube B",
+    "Vacío: el mismo de la brida A": "Empty: the same as flange A",
+    "Pernos en el círculo (R-1)": "Bolts on the circle (R-1)",
+    "Caras con pernos (C-1)": "Faces with bolts (C-1)",
+    "En las caras de ancho B (líneas a lo largo de y)": "On the B faces (lines along y)",
+    "En las caras de alto H (líneas a lo largo de z)": "On the H faces (lines along z)",
+    "Pernos por línea a lo ancho": "Bolts per line along the width",
+    "En cada una de las dos líneas paralelas al ancho B":
+        "On each of the two lines parallel to the width B",
+    "Paso a lo ancho": "Pitch along the width",
+    "Pernos por línea a lo alto": "Bolts per line along the depth",
+    "En cada una de las dos líneas paralelas al alto H":
+        "On each of the two lines parallel to the depth H",
+    "Paso a lo alto": "Pitch along the depth",
+    "Filete del tubo A a la placa": "Fillet of tube A to the plate",
+    "Alrededor de todo el tubo": "All around the tube",
+    "Filete del tubo B a la placa": "Fillet of tube B to the plate",
+    "Vacío: el mismo del tubo A": "Empty: the same as tube A",
+    "Soldadura directa (W-1)": "Direct weld (W-1)",
+    "CJP (penetración completa)": "CJP (complete penetration)",
+    "PJP (penetración parcial)": "PJP (partial penetration)",
+    "Garganta efectiva de la PJP": "Effective throat of the PJP",
+    "Transición biselada si cambia el espesor": "Tapered transition if the thickness changes",
+    "Pendiente 1:2.5 en el tubo más grueso (AWS D1.1)":
+        "1:2.5 slope on the thicker tube (AWS D1.1)",
+    "Placa de tope": "Butt plate",
+    "Ancho (diámetro en tubos redondos)": "Width (diameter for round tubes)",
+    "Placa pasante": "Through plate",
+    "Más ancha que el tubo para soldar por fuera": "Wider than the tube, to weld outside",
+    "Ancho de la segunda placa (cruz)": "Width of the second plate (cross)",
+    "Vacío: una sola placa": "Empty: one plate only",
+    "Filete de la placa al tubo": "Fillet of the plate to the tube",
+    "Largo de cada filete": "Length of each fillet",
+    "Separación entre los extremos de los tubos": "Gap between the tube ends",
+    "Holgura de la ranura": "Slot clearance",
+    "Tubo A (inferior en una columna, izquierdo en una viga) y tubo B a cada lado de la "
+    "junta. Ejes: x a lo largo del miembro, y a lo ancho (B), z a lo alto (H).":
+        "Tube A (the lower one of a column, the left one of a beam) and tube B on each "
+        "side of the joint. Axes: x along the member, y along the width (B), z along the "
+        "depth (H).",
+    "Configuraciones R-1, C-1 y C-2: una brida soldada a cada tubo y pernada a la otra.":
+        "Configurations R-1, C-1 and C-2: a flange welded to each tube and bolted to the "
+        "other.",
+    "Filetes de los tubos a las bridas (R-1, C-1, C-2) o a la placa de tope (P-1); "
+    "soldadura directa en W-1. El electrodo vale también para la placa pasante.":
+        "Fillets of the tubes to the flanges (R-1, C-1, C-2) or to the butt plate (P-1); "
+        "direct weld in W-1. The electrode also applies to the through plate.",
+    "Configuración P-1: una placa entre los dos tubos, cada uno soldado a ella.":
+        "Configuration P-1: a plate between the two tubes, each welded to it.",
+    "Configuración K-1: placa ranurada en los dos tubos y soldada a sus paredes.":
+        "Configuration K-1: a plate slotted into both tubes and welded to their walls.",
+    "Casos de carga de servicio: fuerzas en la junta. N axial (tracción positiva, "
+    "compresión negativa), Vy a lo ancho (B), Vz a lo alto (H), T torsión, My con tracción "
+    "del lado +z y Mz con tracción del lado +y. Todas las configuraciones toman las seis "
+    "fuerzas. Las combinaciones ASCE 7 (LRFD o ASD) se generan de los tipos. Un número sin "
+    "unidad se toma en las unidades del proyecto.":
+        "Service load cases: forces at the joint. Axial N (tension positive, compression "
+        "negative), Vy along the width (B), Vz along the depth (H), T torsion, My with "
+        "tension on the +z side and Mz with tension on the +y side. Every configuration "
+        "takes the six forces. The ASCE 7 combinations (LRFD or ASD) are generated from the "
+        "types. A number without a unit is taken in the project units.",
+})

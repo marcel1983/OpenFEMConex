@@ -120,6 +120,14 @@ from OpenConex.
   angles, and bolts with the Part 7 law) with its checks, optional force-elongation
   curve (force reached and axial spring of the splice), 3D view, report and help.
   Example `examples/empalmes_angulares.ocnx`.
+- **Splice of round, rectangular and square HSS** (beams and columns). Six
+  configurations: round bolted flange, rectangular flanges with bolts on two or on four
+  sides, direct CJP or PJP groove weld, butt plate between the tubes (with a change of
+  section) and slotted through plate, single or in a cross. Everything editable; every
+  configuration takes N in tension and compression, both shears, the torsion and both
+  moments. OpenConex engine (AISC 360-22 Chapters D to K, Manual Parts 7 and 9 and AISC
+  Design Guide 24), bolt and weld layout, 3D view, report and help. Example
+  `examples/empalmes_hss.ocnx`.
 - **Several connections per project.** **Project › Add connection** opens a
   picker with an isometric view of each type; each connection has its own data,
   loads, checks and report, and the ribbon follows its type.
