@@ -228,7 +228,9 @@ def limitations(data: dict[str, Any], conn: HSSSplice) -> list[str]:
                    "pretensión, y contacto entre las bridas. La tracción FEM de los pernos "
                    "(con la palanca elástica a carga mayorada) se verifica además de la "
                    "palanca de la Guía de Diseño 24 y suele gobernar: pide bridas más "
-                   "gruesas que la guía.")
+                   "gruesas que la guía."
+                   + (" Atiezadores como placas de hexaedros en escalones, unidos al tubo y "
+                      "a la placa con resortes rígidos." if stiffener_layout(conn) else ""))
     else:
         out.append("Esta configuración no tiene modelo CalculiX: solo diseño analítico.")
     if conn.kind.value in ("round_flange", "flange_two_sides", "flange_four_sides",

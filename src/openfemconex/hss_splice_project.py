@@ -716,6 +716,15 @@ def _fem_blocks(side, units: UnitSystem, figures: dict | None, figure_base: str,
               f"{100 * r.peeq['tubes']:.2f} %", "—"],
              ["Deformación plástica máxima de las placas", f"{100 * r.peeq['plates']:.2f} %",
               "—"],
+             *([["Deformación plástica máxima de los atiezadores",
+                 f"{100 * r.peeq['stiffeners']:.2f} %", "—"]]
+               if "stiffeners" in r.peeq else []),
+             *[[f"Soldadura de los atiezadores del tubo {w.upper()} a la placa: fuerza "
+                "normal y cortante por unidad de largo (media en h_st del más cargado)",
+                f"{fmt(n, Kind.FORCE_PER_LENGTH, units)}, "
+                f"{fmt(v, Kind.FORCE_PER_LENGTH, units)}",
+                ratio(f"hss_splice.stiffener_weld_plate_{w}")]
+               for w, (n, v) in sorted(getattr(r, "rib_weld", {}).items())],
              ["Incrementos y tiempo de CalculiX", f"{r.increments}, {r.seconds:.0f} s", "—"]]
     state = ([] if r.converged else
              [("p", f"El análisis no convergió: llegó al {100 * r.fraction:.0f} % de la "

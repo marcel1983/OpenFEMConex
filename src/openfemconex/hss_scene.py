@@ -169,7 +169,7 @@ def scene_data(data: dict[str, Any], units) -> HSSSplice:
 # ------------------------------------------------------------------------- results
 RESULT_SCALE = 20.0
 """Default magnification of the displacements in the result pictures."""
-PART_COLORS = {1: STEEL, 2: STEEL, 3: PLATE, 4: PLATE}
+PART_COLORS = {1: STEEL, 2: STEEL, 3: PLATE, 4: PLATE, 5: PLATE}
 """Colours of the parts of the .vtu (``hss_fem``: tubes A and B, plates A and B)."""
 
 
