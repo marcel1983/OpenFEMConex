@@ -992,7 +992,7 @@ def report_blocks(data: dict[str, Any], results: ColumnOnBeamResults, units: Uni
                        [(c, f"{figure_base}{f}") for c, f in fem_figures[""] if f], False))
     if results.detailing:
         blocks += [("h2", DETAIL_COMBO),
-                   ("p", "Límites de aplicación de la Tabla K3.2A, distancia al extremo "
+                   ("p", "Límites de aplicación de las Tablas K3.2A/K4.2A, distancia al extremo "
                          "del tubo (Ec. K1-7) y columna dentro del ancho del tubo. No "
                          "dependen de las cargas: un valor fuera de estos límites es un "
                          "error de la disposición." if is_hss(data) else

@@ -238,8 +238,8 @@ TEXTS = {
         "viga_hss": {
             "c0": "B-1 soldada al tubo", "c1": "B-1 con placa de apoyo",
             "c2": "Corte: β = B_b / B",
-            "legend": "La columna es la rama de una unión en T (AISC 360-22, Tablas K3.2 y "
-                      "K4.2): plastificación de la cara si β ≤ 0.85,",
+            "legend": "Rama de una unión en T (360-22 Ec. K4-6 a K4-9, §J10, Coment. C-K1.1): "
+                      "cara si β ≤ 0.85,",
             "legend2": "paredes laterales y reparto desigual en la columna si β > 0.85. Con "
                        "placa, la huella se reparte en su espesor."},
     },
@@ -267,8 +267,8 @@ TEXTS = {
         "viga_hss": {
             "c0": "B-1 welded to the tube", "c1": "B-1 with a bearing plate",
             "c2": "Section: β = B_b / B",
-            "legend": "The column is the branch of a T-connection (AISC 360-22, Tables K3.2 "
-                      "and K4.2): face plastification when β ≤ 0.85,",
+            "legend": "Branch of a T-connection (360-22 Eqs. K4-6 to K4-9, §J10, Comm. C-K1.1): "
+                      "face when β ≤ 0.85,",
             "legend2": "sidewalls and uneven load on the column when β > 0.85. With a "
                        "plate, the footprint spreads through its thickness."},
     },

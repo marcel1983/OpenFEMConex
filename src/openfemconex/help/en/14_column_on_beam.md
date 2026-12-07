@@ -156,19 +156,25 @@ round HSS, vertical or inclined) is centred on the tube and welded:
 How the program computes it (engine `openconex.connections.column_on_beam.hss_beam`):
 
 1. **Equivalent branch**. The face of the tube is treated as a T-connection of AISC 360-22
-   (Tables K3.2 and K4.2) with the column footprint as the branch: B<sub>b</sub> across
+   with the column footprint as the branch: B<sub>b</sub> across
    and H<sub>b</sub> along the beam, β = B<sub>b</sub>/B and η = H<sub>b</sub>/B. With a
    plate, the footprint spreads 1:1 through the plate thickness (up to the plate and the
    tube width). A W column is a rectangular branch of the same footprint; a round one a
    square of side D with the face strengths multiplied by π/4 (CIDECT Design Guide 3).
+   360-22 no longer lists this connection under axial force in Table K3.2 (it refers to
+   Chapter J and Manual Part 9) and keeps only Eqs. K4-6 to K4-8 in Table K4.2. So face
+   plastification, punching and uneven load on the column use the 360-16 equations,
+   which are the models of 360-22 Commentary Table C-K1.1; the sidewalls under N use
+   §J10.2 and §J10.3 with two webs, k = 1.5t and d = H − 3t.
 2. **Column N** (normal to the face): face plastification when β ≤ 0.85; punching when
    0.85 < β ≤ 1 − 1/γ (γ = B/2t); sidewalls (yielding and, in compression, crippling) and
    local yielding of the column due to uneven load (only the effective part b<sub>eoi</sub>
    of the walls across the beam) when β > 0.85. Between β = 0.85 and 1 the plastification
    is interpolated up to the sidewall strength.
 3. **Moments**: M<sub>y</sub> (in the plane of the beam) and M<sub>x</sub> (about its
-   axis) with the limit states of Table K4.2, plus the distortion of the tube under
-   M<sub>x</sub>, and the interaction P<sub>r</sub>/P<sub>c</sub> +
+   axis): sidewalls (Eqs. K4-8 and K4-6) and distortion of the tube under M<sub>x</sub>
+   (Eq. K4-7, φ = 0.95) of 360-22, face plastification and column yielding of 360-16
+   (Commentary C-K1.1), and the interaction (Eq. K4-9) P<sub>r</sub>/P<sub>c</sub> +
    M<sub>ip</sub>/M<sub>c,ip</sub> + M<sub>op</sub>/M<sub>c,op</sub> ≤ 1.
 4. **Q<sub>f</sub>** (§K1.3) with the face in compression and U from the moment
    M<sub>b</sub> and axial force N<sub>b</sub> of the beam at the column (columns Mb and
@@ -177,7 +183,7 @@ How the program computes it (engine `openconex.connections.column_on_beam.hss_be
    column counts only the effective length of §K5 (2H<sub>b</sub> + 2b<sub>eoi</sub>).
 6. **Beam at the joint**: flexure M<sub>b</sub> + M<sub>y</sub>/2, shear and the full
    torque M<sub>x</sub> − (H/2) V<sub>y</sub> on the tube section (§H1.1, §H3.2).
-7. **Layout**: limits of Table K3.2A (B/t and H/t ≤ 35, β ≥ 0.25, F<sub>y</sub> ≤ 52 ksi,
+7. **Layout**: limits of Tables K3.2A and K4.2A (B/t and H/t ≤ 35, 0.5 ≤ H/B ≤ 2, β ≥ 0.25, F<sub>y</sub> ≤ 52 ksi,
    F<sub>y</sub>/F<sub>u</sub> ≤ 0.8 except A500) and, with the distance to the end,
    Eq. K1-7.
 

@@ -160,12 +160,17 @@ rectangular o redondo, vertical o inclinada) va centrada sobre el tubo y se suel
 Cómo lo calcula el programa (motor `openconex.connections.column_on_beam.hss_beam`):
 
 1. **Rama equivalente**. La cara del tubo se trata como una unión en T de AISC 360-22
-   (Tablas K3.2 y K4.2) con la huella de la columna como rama: B<sub>b</sub> a lo ancho y
+   con la huella de la columna como rama: B<sub>b</sub> a lo ancho y
    H<sub>b</sub> a lo largo de la viga, β = B<sub>b</sub>/B y η = H<sub>b</sub>/B. Con
    placa, la huella se reparte 1:1 en el espesor de la placa (hasta la placa y el ancho
    del tubo). Una columna W es una rama rectangular de la misma huella; una redonda, una
    cuadrada de lado D con las resistencias de la cara multiplicadas por π/4 (Guía de
-   Diseño 3 de CIDECT).
+   Diseño 3 de CIDECT). La 360-22 ya no trae en la Tabla K3.2 esta unión con carga
+   axial (remite al Capítulo J y a la Parte 9 del Manual) y en la Tabla K4.2 deja solo
+   las Ec. K4-6 a K4-8. Por eso la plastificación de la cara, el punzonamiento y la
+   fluencia de la columna por reparto desigual usan las ecuaciones de la 360-16, que son
+   los modelos de la Tabla C-K1.1 del Comentario de la 360-22; las paredes laterales
+   con N usan §J10.2 y §J10.3 con dos almas, k = 1.5t y d = H − 3t.
 2. **N de la columna** (normal a la cara): plastificación de la cara si β ≤ 0.85;
    punzonamiento si 0.85 < β ≤ 1 − 1/γ (γ = B/2t); paredes laterales (fluencia y, en
    compresión, aplastamiento) y fluencia de la columna por reparto desigual (solo la
@@ -173,8 +178,9 @@ Cómo lo calcula el programa (motor `openconex.connections.column_on_beam.hss_be
    β = 0.85 y 1 la plastificación se interpola hasta la resistencia de las paredes
    laterales.
 3. **Momentos**: M<sub>y</sub> (en el plano de la viga) y M<sub>x</sub> (alrededor de su
-   eje) con los estados límite de la Tabla K4.2, más la distorsión del tubo bajo
-   M<sub>x</sub>, e interacción P<sub>r</sub>/P<sub>c</sub> + M<sub>ip</sub>/M<sub>c,ip</sub>
+   eje): paredes laterales (Ec. K4-8 y K4-6) y distorsión del tubo bajo M<sub>x</sub>
+   (Ec. K4-7, φ = 0.95) de la 360-22, plastificación de la cara y fluencia de la columna
+   de la 360-16 (Comentario C-K1.1), e interacción (Ec. K4-9) P<sub>r</sub>/P<sub>c</sub> + M<sub>ip</sub>/M<sub>c,ip</sub>
    + M<sub>op</sub>/M<sub>c,op</sub> ≤ 1.
 4. **Q<sub>f</sub>** (§K1.3) con la cara comprimida y U del momento M<sub>b</sub> y la
    fuerza axial N<sub>b</sub> de la viga en la columna (columnas Mb y Nb de *Cargas*).
@@ -183,7 +189,7 @@ Cómo lo calcula el programa (motor `openconex.connections.column_on_beam.hss_be
    2b<sub>eoi</sub>).
 6. **Viga en la unión**: flexión M<sub>b</sub> + M<sub>y</sub>/2, cortante y torsión
    completa M<sub>x</sub> − (H/2) V<sub>y</sub> sobre la sección del tubo (§H1.1, §H3.2).
-7. **Disposición**: límites de la Tabla K3.2A (B/t y H/t ≤ 35, β ≥ 0.25, F<sub>y</sub> ≤
+7. **Disposición**: límites de las Tablas K3.2A y K4.2A (B/t y H/t ≤ 35, 0.5 ≤ H/B ≤ 2, β ≥ 0.25, F<sub>y</sub> ≤
    52 ksi, F<sub>y</sub>/F<sub>u</sub> ≤ 0.8 salvo A500) y, con la distancia al extremo,
    la Ec. K1-7.
 

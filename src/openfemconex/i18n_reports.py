@@ -393,10 +393,10 @@ _COLUMN_ON_HSS: dict[str, str] = {
         "column (Q_f of §K1.3).",
     "AISC 360-22 (Capítulos J y K, §H3) y Guía de Diseño 3 de CIDECT.":
         "AISC 360-22 (Chapters J and K, §H3) and CIDECT Design Guide 3.",
-    "Límites de aplicación de la Tabla K3.2A, distancia al extremo del tubo (Ec. K1-7) y "
+    "Límites de aplicación de las Tablas K3.2A/K4.2A, distancia al extremo del tubo (Ec. K1-7) y "
     "columna dentro del ancho del tubo. No dependen de las cargas: un valor fuera de estos "
     "límites es un error de la disposición.":
-        "Limits of applicability of Table K3.2A, distance to the end of the tube (Eq. K1-7) "
+        "Limits of applicability of Tables K3.2A/K4.2A, distance to the end of the tube (Eq. K1-7) "
         "and column within the tube width. They do not depend on the loads: a value outside "
         "these limits is a layout error.",
     "Soldadura de la placa al tubo: fuerza normal (tracción) y cortante por unidad de "
@@ -411,12 +411,14 @@ _COLUMN_ON_HSS: dict[str, str] = {
         "square HSS beam, welded directly to the tube or to a plate welded to the tube; no "
         "bolts. The strength of the column and of the beam as members belongs to the global "
         "analysis.",
-    "Cara del tubo como unión en T de AISC 360-22 (Tablas K3.2 y K4.2) con la huella de la "
+    "Cara del tubo como unión en T (AISC 360-22: Ec. K4-6 a K4-9, §J10 y, para la cara y la "
+    "rama, la Tabla C-K1.1 del Comentario con las ecuaciones de la 360-16) con la huella de la "
     "columna como rama (con placa, repartida 1:1 en su espesor). Una columna W es una rama "
     "rectangular equivalente y una redonda, una cuadrada de lado D con las resistencias "
     "por π/4 (Guía de Diseño 3 de CIDECT); entre β = 0.85 y 1 la plastificación se "
     "interpola. Q_f con la cara comprimida y el momento y la fuerza axial de la viga.":
-        "Face of the tube as a T-connection of AISC 360-22 (Tables K3.2 and K4.2) with the "
+        "Face of the tube as a T-connection (AISC 360-22: Eqs. K4-6 to K4-9, §J10 and, for the "
+        "face and the branch, Commentary Table C-K1.1 with the 360-16 equations) with the "
         "column footprint as the branch (with a plate, spread 1:1 through its thickness). A "
         "W column is an equivalent rectangular branch and a round one a square of side D "
         "with the strengths times π/4 (CIDECT Design Guide 3); between β = 0.85 and 1 the "
@@ -482,9 +484,9 @@ _COLUMN_ON_HSS: dict[str, str] = {
     "espesor del tubo).":
         "Increase the fillet of the plate to the tube (the flare-bevel welds of the corners "
         "depend on the tube wall).",
-    "Fuera de los límites de la Tabla K3.2A: cambie la viga HSS (B/t y H/t ≤ 35) o la "
+    "Fuera de los límites de las Tablas K3.2A/K4.2A: cambie la viga HSS (B/t y H/t ≤ 35) o la "
     "columna (β ≥ 0.25).":
-        "Outside the limits of Table K3.2A: change the HSS beam (B/t and H/t ≤ 35) or the "
+        "Outside the limits of Tables K3.2A/K4.2A: change the HSS beam (B/t and H/t ≤ 35) or the "
         "column (β ≥ 0.25).",
     "Aleje la columna del extremo del tubo (Ec. K1-7) o cierre el extremo con una placa.":
         "Move the column away from the end of the tube (Eq. K1-7) or close the end with a "

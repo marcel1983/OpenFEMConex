@@ -104,7 +104,7 @@ ADVICE: list[tuple[str, str]] = [
                              "la unión: use un tubo mayor."),
     (P + "plate_weld", "Aumente el filete de la placa al tubo (los biseles de las esquinas "
                        "dependen del espesor del tubo)."),
-    (P + "hss_applicability", "Fuera de los límites de la Tabla K3.2A: cambie la viga HSS "
+    (P + "hss_applicability", "Fuera de los límites de las Tablas K3.2A/K4.2A: cambie la viga HSS "
                               "(B/t y H/t ≤ 35) o la columna (β ≥ 0.25)."),
     (P + "hss_end_distance", "Aleje la columna del extremo del tubo (Ec. K1-7) o cierre el "
                              "extremo con una placa."),
@@ -204,7 +204,8 @@ HSS_LIMITS = [
     "HSS rectangular o cuadrada, soldada directamente al tubo o a una placa soldada al "
     "tubo; sin pernos. La resistencia de la columna y de la viga como miembros va en el "
     "análisis global.",
-    "Cara del tubo como unión en T de AISC 360-22 (Tablas K3.2 y K4.2) con la huella de la "
+    "Cara del tubo como unión en T (AISC 360-22: Ec. K4-6 a K4-9, §J10 y, para la cara y la "
+    "rama, la Tabla C-K1.1 del Comentario con las ecuaciones de la 360-16) con la huella de la "
     "columna como rama (con placa, repartida 1:1 en su espesor). Una columna W es una rama "
     "rectangular equivalente y una redonda, una cuadrada de lado D con las resistencias "
     "por π/4 (Guía de Diseño 3 de CIDECT); entre β = 0.85 y 1 la plastificación se "

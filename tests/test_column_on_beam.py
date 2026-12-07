@@ -299,6 +299,6 @@ def test_hss_beam_report_and_advice(tmp_path):
     assert "B-1" in html and "Placa de apoyo" in html and "cv_viga_hss.png" in html
     conn = cp.build(data, SI)
     assert any("tubo" in n for n in installation_notes(data, conn))
-    assert any("K3.2" in n for n in limitations(data, conn))
+    assert any("C-K1.1" in n for n in limitations(data, conn))
     path = cp.report_docx(tmp_path / "r.docx", tmp_path, data, res, SI, {})
     assert path.exists()
