@@ -31,7 +31,7 @@ formula. The editions are chosen in **Project › Codes**:
 
 | Component | Check |
 |---|---|
-| Concrete | Bearing with the block centred on the FEM resultant (J8) |
+| Concrete | Bearing with the block centred on the FEM resultant (J8); if the resultant falls in the outer row of elements, the DG1 block starts at the edge and must fit in the FEM contact |
 | Plate | Plastic strain (configurable limit, 5 %) and bending from anchor tension |
 | Anchors | Steel in tension and shear, pullout, side-face blowout |
 | Anchors | Tension, shear and bending with welded washer (AISC J3.7/J3.8) |

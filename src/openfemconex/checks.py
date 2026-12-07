@@ -353,19 +353,35 @@ def anchor_interaction(tension_ratio: float, shear_ratio: float, ed: Edition = C
 # --------------------------------------------------------------------- bearing and plate
 def concrete_bearing(compression: float, centroid: tuple[float, float], N: float, B: float,
                      fc: float, A2_over_A1: float, ed: Edition = CURRENT,
-                     method: Method = Method.LRFD, combo: str = "") -> CheckResult:
+                     method: Method = Method.LRFD, combo: str = "", edge_row: float = 0.0,
+                     contact_length: float = 0.0) -> CheckResult:
     """Bearing on concrete with the FEM compression resultant.
 
     The resultant ``C`` acts at ``centroid`` (from the plate centre). The largest
     rectangular stress block centred on it, (N - 2|x|)(B - 2|y|), is the area that can
     carry it at a uniform pressure, which is compared with 0.85 f'c √(A2/A1) ≤ 1.7 f'c.
     It is the stress block of DG1 placed where the FEM puts the resultant.
+
+    A resultant inside the outer row of elements (``edge_row`` from the edge along x) is
+    a plate tipped onto its edge, as under uplift with the couple of a shear lug: the
+    elastic corner puts the resultant at the mesh resolution, whatever the force. Then
+    the DG1 block starts at the edge and the FEM contact length must hold it: the area
+    is the contact length times (B - 2|y|), so the check passes when the contact is at
+    least as long as the block Y = C / (φ f_p (B - 2|y|)).
     """
     clause = f"{ed.aisc} J8; {ed.guide}"
     c = _calc(method, combo)
-    area = c.step("A_{eff}", r"(N - 2|x_C|)(B - 2|y_C|)",
-                  max(N - 2 * abs(centroid[0]), 0.0) * max(B - 2 * abs(centroid[1]), 0.0),
-                  Kind.AREA, clause, x_C=(centroid[0], Kind.LENGTH), y_C=(centroid[1], Kind.LENGTH))
+    to_edge = N / 2 - abs(centroid[0])
+    if edge_row > 0 and contact_length > 0 and to_edge < edge_row:
+        area = c.step("A_{eff}", r"L_{c}(B - 2|y_C|)",
+                      contact_length * max(B - 2 * abs(centroid[1]), 0.0), Kind.AREA, clause,
+                      L_c=(contact_length, Kind.LENGTH), y_C=(centroid[1], Kind.LENGTH),
+                      x_C=(centroid[0], Kind.LENGTH))
+    else:
+        area = c.step("A_{eff}", r"(N - 2|x_C|)(B - 2|y_C|)",
+                      max(N - 2 * abs(centroid[0]), 0.0) * max(B - 2 * abs(centroid[1]), 0.0),
+                      Kind.AREA, clause, x_C=(centroid[0], Kind.LENGTH),
+                      y_C=(centroid[1], Kind.LENGTH))
     demand = c.step("f_{pu}", "C / A_{eff}", compression / area if area else math.inf,
                     Kind.STRESS, clause, C=(compression, Kind.FORCE))
     fp = c.step("f_{p}", r"0.85 f'_c \sqrt{A_2/A_1} \le 1.7 f'_c",
@@ -645,7 +661,9 @@ def check_fem(bp: BasePlate, res: Results, ed: Edition = CURRENT,
     # -- concrete bearing and plate
     if res.bearing_force > 0 and res.bearing_area > 0:
         out.append(concrete_bearing(res.bearing_force, res.bearing_centroid, bp.N, bp.B, bp.fc,
-                                    bp.A2_over_A1, ed, method, combo))
+                                    bp.A2_over_A1, ed, method, combo,
+                                    edge_row=res.bearing_edge_row,
+                                    contact_length=res.bearing_length_x))
     out.append(plate_plastic_strain(res.plate_peeq_element, strain_limit, combo, method))
 
     group = _tension_group(res)

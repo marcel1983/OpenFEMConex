@@ -524,6 +524,6 @@ def write_inp(path: str | Path, model: BasePlateModel, mesh: Mesh, loads: Loads,
     return InpNumbering(load_ref, load_rot, anchor_ref, anchor_ground, spring_axial,
                         steps=len(steps), anchor_base=anchor_base,
                         anchor_concrete=anchor_concrete, lateral_stiffness=k_lat,
-                        lug_nodes=lug_nodes, lug_stiffness=k_lug, lug_depth=lug_depth, far_springs=far_springs,
-
+                        lug_nodes=lug_nodes, lug_stiffness=k_lug, lug_depth=lug_depth,
+                        far_springs=far_springs,
                         load_ref2=load_ref2, load_rot2=load_rot2)

@@ -1147,11 +1147,16 @@ EN: dict[str, str] = {
         "in each row.",
     "El aplastamiento reparte la compresión del FEM en el mayor bloque rectangular centrado en "
     "su resultante, como el bloque de esfuerzos de la guía. La presión media y el pico del "
-    "modelo se informan aparte: el concreto del modelo es elástico y no redistribuye.":
+    "modelo se informan aparte: el concreto del modelo es elástico y no redistribuye. Si la "
+    "resultante cae en la última fila de elementos (placa inclinada sobre su borde, como con "
+    "levantamiento y el par de una llave), el bloque parte del borde y debe caber en la "
+    "longitud de contacto del FEM.":
         "Bearing spreads the FEM compression over the largest rectangular block centred on its "
         "resultant, like the stress block of the guide. The mean and peak pressures of the "
         "model are reported apart: the concrete of the model is elastic and does not "
-        "redistribute.",
+        "redistribute. If the resultant falls in the outer row of elements (plate tipped onto "
+        "its edge, as with uplift and the couple of a lug), the block starts at the edge and "
+        "must fit in the FEM contact length.",
     "La deformación plástica de la placa usa la media por elemento y un límite de referencia "
     "configurable (5 %); AISC no fija ese límite.": "The plastic strain of the plate uses the "
         "element mean and a configurable reference limit (5 %); AISC sets no such limit.",

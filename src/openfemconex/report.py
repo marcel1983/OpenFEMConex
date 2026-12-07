@@ -523,7 +523,10 @@ NOTES = [
     "capacidades, de las fórmulas de la norma indicada en cada fila.",
     "El aplastamiento reparte la compresión del FEM en el mayor bloque rectangular centrado en "
     "su resultante, como el bloque de esfuerzos de la guía. La presión media y el pico del "
-    "modelo se informan aparte: el concreto del modelo es elástico y no redistribuye.",
+    "modelo se informan aparte: el concreto del modelo es elástico y no redistribuye. Si la "
+    "resultante cae en la última fila de elementos (placa inclinada sobre su borde, como con "
+    "levantamiento y el par de una llave), el bloque parte del borde y debe caber en la "
+    "longitud de contacto del FEM.",
     "La deformación plástica de la placa usa la media por elemento y un límite de referencia "
     "configurable (5 %); AISC no fija ese límite.",
     "La soldadura se revisa a tracción y cortante en el punto más solicitado; la compresión se "
