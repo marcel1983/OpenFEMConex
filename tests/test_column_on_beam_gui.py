@@ -103,7 +103,7 @@ def test_lower_forces_show_their_load_columns(window):
     loads = window.cb.combinations.source
     assert set(cp.LOWER_KEYS) <= loads.hidden()
     window.cb.update(("lower_forces",), True)
-    assert loads.hidden() == set()
+    assert loads.hidden() == {"Nb"}
 
 
 def test_bad_layout_and_bad_data(window):
@@ -118,7 +118,7 @@ def test_bad_layout_and_bad_data(window):
 
 def test_example_opens_and_reports(window, tmp_path):
     window.state.open(EXAMPLE)
-    assert [c["type"] for c in window.state.connections()] == [cp.TYPE] * 5
+    assert [c["type"] for c in window.state.connections()] == [cp.TYPE] * 7
     window.set_mode(cp.TYPE, 3)
     window.state.path = tmp_path / "p.ocnx"
     path = window.generate_cb_report()
@@ -168,7 +168,7 @@ def test_help_figures_exist():
     for lang in ("es", "en"):
         text = next(t for name, t in _files(lang) if name.startswith("14"))
         figures = re.findall(r"\]\((img/[^)]+)\)", text)
-        assert len(figures) == 2
+        assert len(figures) == 3
         root = Path(__file__).parents[1] / "src" / "openfemconex" / "help"
         for f in figures:
             assert (root / f).exists(), f
@@ -275,3 +275,21 @@ def test_inclined_column_fields(window):
                for r in window.cb.results for c in r.checks)
     window.cb.update(("configuration",), "through")
     assert not form.widgets[("tilt_x",)].isEnabled()
+
+
+def test_hss_beam_pages(window):
+    from openfemconex.gui.column_on_beam_panel import pages_used
+
+    i = add(window, "column_on_beam_hss")
+    data = window.state.connections()[i]
+    assert pages_used(data) == ["Perfiles", "Viga", "Placa de apoyo", "Soldadura"]
+    assert "Placa de apoyo" in walk(window.tree.topLevelItem(0), [])
+    assert "Nb" not in window.cb.combinations.source.hidden()
+    form = window.cb.forms["Placa de apoyo"]
+    assert form.widgets[("hss_plate",)].isEnabled()
+    assert not form.widgets[("plate", "thickness")].isEnabled()
+    window.solve_cb()
+    assert "Cumple" in window.status_label.text()
+    assert window.cb.checks.rowCount() > 10
+    window.cb.update(("hss_plate",), True)
+    assert form.widgets[("plate", "thickness")].isEnabled()

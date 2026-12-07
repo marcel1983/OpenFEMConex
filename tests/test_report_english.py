@@ -70,7 +70,7 @@ def test_end_plate_curve_labels(english):
     assert tr("Momento M [{unit}]", unit="kip⋅ft") == "Moment M [kip⋅ft]"
 
 
-@pytest.mark.parametrize("index", range(5))
+@pytest.mark.parametrize("index", range(7))
 def test_column_on_beam_report_in_english(window, tmp_path, monkeypatch, index):
     from openfemconex import column_on_beam_project as cp
 

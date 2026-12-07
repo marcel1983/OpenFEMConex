@@ -154,7 +154,64 @@ FORCES = Template(f"""
 {_forces()}
 </svg>""")
 
-FIGURES = {"configuraciones": CONFIGURATIONS, "fuerzas": FORCES}
+def _tube_elevation(x0: float, top: float, length: float, h: float, t: float) -> str:
+    """Rectangular HSS in elevation: the walls as bands, the inside light."""
+    return (f'<rect class="web" x="{x0}" y="{top}" width="{length}" height="{h}"/>'
+            f'<rect class="flg" x="{x0}" y="{top}" width="{length}" height="{t}"/>'
+            f'<rect class="flg" x="{x0}" y="{top + h - t}" width="{length}" height="{t}"/>')
+
+
+def _hss_beam() -> str:
+    """B-1: column on a rectangular HSS beam, welded directly and on a plate (elevations),
+    and the section across the beam with B, t and the footprint B_b."""
+    top, h, t, bl = 120.0, 80.0, 6.0, 180.0
+    out = ""
+    for i, plate in enumerate((False, True)):
+        cx = 110.0 + 230.0 * i
+        tp = 8.0 if plate else 0.0
+        w = 50.0
+        out += _tube_elevation(cx - bl / 2, top, bl, h, t)
+        if plate:
+            out += (f'<rect class="plate" x="{cx - 45}" y="{top - tp}" width="90" '
+                    f'height="{tp}"/>'
+                    f'<path class="weld" d="M{cx - 45} {top}l-5 0l5 -5z M{cx + 45} {top}l5 0'
+                    f'l-5 -5z"/>')
+        y0 = top - tp
+        out += (f'<rect class="web" x="{cx - w / 2}" y="20" width="{w}" height="{y0 - 20}"/>'
+                f'<rect class="flg" x="{cx - w / 2}" y="20" width="5" height="{y0 - 20}"/>'
+                f'<rect class="flg" x="{cx + w / 2 - 5}" y="20" width="5" '
+                f'height="{y0 - 20}"/>'
+                f'<path class="weld" d="M{cx - w / 2} {y0}l-5 0l5 -5z M{cx + w / 2} {y0}l5 0'
+                f'l-5 -5z"/>'
+                f'<text x="{cx - bl / 2}" y="{top + h + 24}" class="b">$c{i}</text>')
+    # section across the beam
+    cx, B, H = 600.0, 110.0, 80.0
+    out += (f'<rect class="flg" x="{cx - B / 2}" y="{top}" width="{B}" height="{H}"/>'
+            f'<rect fill="#ffffff" x="{cx - B / 2 + t}" y="{top + t}" width="{B - 2 * t}" '
+            f'height="{H - 2 * t}"/>')
+    bb = 70.0
+    out += (f'<rect class="web" x="{cx - bb / 2}" y="20" width="{bb}" height="{top - 20}"/>'
+            f'<rect class="flg" x="{cx - bb / 2}" y="20" width="5" height="{top - 20}"/>'
+            f'<rect class="flg" x="{cx + bb / 2 - 5}" y="20" width="5" height="{top - 20}"/>'
+            f'<line class="dim" x1="{cx - bb / 2}" y1="12" x2="{cx + bb / 2}" y2="12" '
+            f'marker-start="url(#ad)" marker-end="url(#ad)"/>'
+            f'<text x="{cx - 8}" y="9" class="lbl">B_b</text>'
+            f'<line class="dim" x1="{cx - B / 2}" y1="{top + H + 10}" x2="{cx + B / 2}" '
+            f'y2="{top + H + 10}" marker-start="url(#ad)" marker-end="url(#ad)"/>'
+            f'<text x="{cx - 4}" y="{top + H + 24}" class="lbl">B</text>'
+            f'<text x="{cx + B / 2 + 6}" y="{top + 10}" class="lbl">t</text>'
+            f'<text x="{cx - B / 2}" y="{top + H + 44}" class="b">$c2</text>')
+    out += (f'<text x="16" y="{top + H + 66}" class="m">$legend</text>'
+            f'<text x="16" y="{top + H + 83}" class="m">$legend2</text>')
+    return out
+
+
+HSS_BEAM = Template(f"""
+<svg width="700" height="300" viewBox="0 0 700 300">{DEFS}
+{_hss_beam()}
+</svg>""")
+
+FIGURES = {"configuraciones": CONFIGURATIONS, "fuerzas": FORCES, "viga_hss": HSS_BEAM}
 
 TEXTS = {
     "es": {
@@ -178,6 +235,13 @@ TEXTS = {
             "n9": "5. Mx, e·N y Vy: torsión de la viga (DG9).",
             "n10": "6. Placa en voladizo fuera del ala (§J4.5).",
             "legend": "Flecha roja: tracción del perno; azul: contacto."},
+        "viga_hss": {
+            "c0": "B-1 soldada al tubo", "c1": "B-1 con placa de apoyo",
+            "c2": "Corte: β = B_b / B",
+            "legend": "Rama de una unión en T (360-22 Ec. K4-6 a K4-9, §J10, Coment. C-K1.1): "
+                      "cara si β ≤ 0.85,",
+            "legend2": "paredes laterales y reparto desigual en la columna si β > 0.85. Con "
+                       "placa, la huella se reparte en su espesor."},
     },
     "en": {
         "configuraciones": {
@@ -200,6 +264,13 @@ TEXTS = {
             "n9": "5. Mx, e·N and Vy: beam torsion (DG9).",
             "n10": "6. Plate cantilever outside the flange (§J4.5).",
             "legend": "Red arrow: bolt tension; blue: contact."},
+        "viga_hss": {
+            "c0": "B-1 welded to the tube", "c1": "B-1 with a bearing plate",
+            "c2": "Section: β = B_b / B",
+            "legend": "Branch of a T-connection (360-22 Eqs. K4-6 to K4-9, §J10, Comm. C-K1.1): "
+                      "face when β ≤ 0.85,",
+            "legend2": "sidewalls and uneven load on the column when β > 0.85. With a "
+                       "plate, the footprint spreads through its thickness."},
     },
 }
 

@@ -198,3 +198,30 @@ def test_inclined_column_solves_with_the_projected_load(tmp_path):
     analytic = {c.id: c for c in cp.check(conn, combo)}
     a = analytic["column_on_beam.bolt_shear"].demand
     assert 0.8 * a < max(r.bolt_shear) < 1.4 * a
+
+
+@pytest.mark.parametrize("plate", (False, True))
+def test_hss_beam_meshes(plate):
+    data = cp.new_connection("x", "column_on_beam_hss")
+    data["hss_plate"] = plate
+    m = F.build_model(cp.build(data, SI), fast=True)
+    assert [w.side for w in m.welds] == (["top", "plate"] if plate else ["top"])
+    assert not m.bolts and len(m.stiffeners) == 0
+    # only the cap plate bears on the tube
+    assert bool(m.contact) == plate
+
+
+@pytest.mark.ccx
+@pytest.mark.skipif(shutil.which("ccx") is None, reason="CalculiX no está instalado")
+@pytest.mark.parametrize("plate", (False, True))
+def test_hss_beam_solves(tmp_path, plate):
+    data = cp.new_connection("x", "column_on_beam_hss")
+    data["hss_plate"] = plate
+    conn = cp.build(data, SI)
+    combo = max((c for c in cp.combinations(data, SI) if c.any_load()),
+                key=lambda c: -c.values["N"])
+    sides = F.solve_combination(conn, combo, tmp_path, threads=2, fast=True)
+    assert sides[0].results.converged
+    ids = {c.id for c in sides[0].checks}
+    assert "column_on_beam.fem_column_weld" in ids
+    assert ("column_on_beam.fem_plate_weld" in ids) == plate

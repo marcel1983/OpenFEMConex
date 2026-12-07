@@ -19,6 +19,8 @@ per part:
   the pretension of Table J3.1 (class A surface).
 * ``weld``: column to plate (or to the beam flange in A-3), ``kind`` ``fillet`` or
   ``cjp``, ``size`` and ``electrode``.
+* ``hss_plate`` (B-1, beam of rectangular HSS): the column stands on a plate welded to
+  the tube (the ``plate`` block with its ``weld_size``) instead of being welded to it.
 * ``stiffeners`` (A-2; optional in A-3 and A-4 with ``use``): bearing stiffeners on
   both sides of the beam web, ``thickness``, ``width`` from the web, ``pairs`` (1 under
   the column axis or 2 under the faces that cross the beam), corner ``clip``, fillet
@@ -42,6 +44,13 @@ import math
 from dataclasses import dataclass, field, replace
 from typing import Any
 
+from openconex.connections.column_on_beam.hss_beam import (
+    CapPlate,
+    ColumnOnHSSBeam,
+    HSSBeamSide,
+    check_column_on_hss_beam,
+    hss_beam_detailing_checks,
+)
 from openconex.connections.column_on_beam.support import (
     BasePlate,
     BeamForces,
@@ -79,6 +88,7 @@ CONFIGURATIONS: dict[str, tuple[str, str]] = {
     "stiffened": ("A-2", "Placa apernada con atiezadores de apoyo"),
     "welded": ("A-3", "Columna soldada al ala de la viga"),
     "through": ("A-4", "Columna arriba y abajo de la viga"),
+    "hss": ("B-1", "Columna soldada sobre viga HSS"),
 }
 """Configuration: (short name, Spanish title)."""
 KINDS: dict[str, str] = {f"column_on_beam_{c}": c for c in CONFIGURATIONS}
@@ -87,7 +97,7 @@ PLATED = ("bolted", "stiffened", "through")
 ORIENTATIONS = {"along": "alma (d) a lo largo de la viga", "across": "girada 90°"}
 UPPER_KEYS = ("N", "Vx", "Vy", "Mx", "My", "T")
 LOWER_KEYS = tuple(f"{k}i" for k in UPPER_KEYS)
-CASE_KEYS = (*UPPER_KEYS, "Mb", *LOWER_KEYS)
+CASE_KEYS = (*UPPER_KEYS, "Mb", "Nb", *LOWER_KEYS)
 """Column forces at the plate, beam moment at the column and forces of the column below
 (A-4)."""
 METHODS = ("LRFD", "ASD")
@@ -96,7 +106,7 @@ HOLES = {"STD": HoleType.STANDARD, "OVS": HoleType.OVERSIZED, "SSL": HoleType.SH
 _BOLTS = {"bolt_diameter": "3/4 in", "bolt_grade": "ASTM F3125 Gr. A325",
           "bolt_threads": "N", "hole": "STD", "slip_critical": False,
           "rows": 2, "columns": 2, "pitch": "13 in", "gage": "4 in"}
-_PLATE = {"length": "16 in", "width": "12 in", "thickness": "1 in"}
+_PLATE = {"length": "16 in", "width": "12 in", "thickness": "1 in", "weld_size": "5/16 in"}
 _WELD = {"kind": "fillet", "size": "5/16 in", "electrode": "E70XX"}
 _STIFF = {"use": False, "thickness": "5/8 in", "width": "3 1/4 in", "pairs": 2,
           "clip": "3/4 in", "weld_size": "1/4 in", "full_depth": True}
@@ -111,7 +121,7 @@ BASE: dict[str, Any] = {
     "eccentricity": "0 in", "milled": False, "plate_grade": "ASTM A572 Gr. 50",
     "plate": dict(_PLATE), "bolts": dict(_BOLTS), "weld": dict(_WELD),
     "stiffeners": dict(_STIFF), "lower_forces": False, "curve": False, "curve_axes": "y",
-    "tilt_x": 0.0, "tilt_y": 0.0,
+    "tilt_x": 0.0, "tilt_y": 0.0, "hss_plate": False,
     "cases": [{"name": "D", "type": "D", "N": "-200 kN", "My": "15 kN·m", "Mb": "60 kN·m"},
               {"name": "L", "type": "L", "N": "-250 kN", "My": "25 kN·m", "Vx": "15 kN",
                "Mb": "80 kN·m"},
@@ -133,6 +143,16 @@ TEMPLATES: dict[str, dict[str, Any]] = {
         "cases": [{"name": "D", "type": "D", "N": "-130 kN", "My": "4 kN·m"},
                   {"name": "L", "type": "L", "N": "-170 kN", "My": "6 kN·m",
                    "Vx": "10 kN"}]},
+    "hss": {
+        "column": "HSS6X6X1/2", "beam": "HSS12X8X1/2",
+        "beam_side": {**_BEAM_SIDE, "flanges_braced": True},
+        "plate": {"length": "10 in", "width": "10 in", "thickness": "1 in",
+                  "weld_size": "5/16 in"},
+        "weld": {**_WELD, "size": "7/16 in"},
+        "cases": [{"name": "D", "type": "D", "N": "-120 kN", "My": "4 kN·m",
+                   "Mb": "40 kN·m"},
+                  {"name": "L", "type": "L", "N": "-150 kN", "My": "6 kN·m", "Vx": "10 kN",
+                   "Mb": "50 kN·m"}]},
     "through": {
         "stiffeners": {**_STIFF, "use": True},
         "cases": [{"name": "D", "type": "D", "N": "-300 kN", "My": "6 kN·m"},
@@ -159,12 +179,22 @@ def kind_of(data: dict[str, Any]) -> str:
         "column_on_beam_bolted"
 
 
+def is_hss(data: dict[str, Any]) -> bool:
+    """Whether the beam is a rectangular HSS (B-1)."""
+    return str(data.get("configuration") or "") == "hss"
+
+
+def hss_plate(data: dict[str, Any]) -> bool:
+    """B-1 with the column on a plate welded to the tube."""
+    return is_hss(data) and bool(data.get("hss_plate"))
+
+
 def stiffened(data: dict[str, Any]) -> bool:
     """Whether the entry has bearing stiffeners (always in A-2, never in A-1)."""
     config = str(data.get("configuration") or "bolted")
     if config == "stiffened":
         return True
-    if config == "bolted":
+    if config in ("bolted", "hss"):
         return False
     return bool((data.get("stiffeners") or {}).get("use"))
 
@@ -205,6 +235,15 @@ def _beam(name: str, grade: str) -> IShape:
     grade = grade or "ASTM A992"
     _steel(grade, "la viga")
     return row.to_ishape(grade)
+
+
+def _hss_beam(name: str, grade: str) -> HSSBeamSide:
+    row = _row(name, "la viga")
+    if row.type != "HSS" or row.properties.get("OD") is not None:
+        raise ValueError(f"la viga debe ser un HSS rectangular o cuadrado: {name}")
+    grade = grade or "ASTM A500 Gr. C (rectangular)"
+    _steel(grade, "la viga")
+    return HSSBeamSide(row.to_column(grade))  # type: ignore[arg-type]
 
 
 def _fexx(block: dict[str, Any]) -> float:
@@ -263,6 +302,21 @@ class TiltedColumnOnBeam(ColumnOnBeam):
     weld_dihedral: float = 90.0
 
 
+@dataclass(frozen=True)
+class TiltedColumnOnHSSBeam(ColumnOnHSSBeam):
+    """An inclined column on a rectangular HSS beam: as :class:`TiltedColumnOnBeam`
+    (``true_column`` and ``branch_sin`` are fields of the engine model)."""
+
+    tilt_x: float = 0.0
+    tilt_y: float = 0.0
+    weld_size: float = 0.0
+    weld_dihedral: float = 90.0
+
+
+TILTED = (TiltedColumnOnBeam, TiltedColumnOnHSSBeam)
+"""Models of an inclined column."""
+
+
 def tilt(data: dict[str, Any]) -> tuple[float, float]:
     """(tilt_x, tilt_y) of the upper column [degrees]."""
     def angle(key: str) -> float:
@@ -290,7 +344,7 @@ def _skewed_throat(size: float, dihedral: float, both_sides: bool) -> float:
     return size * ((a + b) / 2 if both_sides else min(a, b))
 
 
-def _tilted(conn: ColumnOnBeam, tx: float, ty: float) -> TiltedColumnOnBeam:
+def _tilted(conn, tx: float, ty: float):
     """The model of an inclined column (see TiltedColumnOnBeam)."""
     from openfemconex.model import MAX_TILT, footprint_matrix, wall_dihedrals
 
@@ -319,13 +373,24 @@ def _tilted(conn: ColumnOnBeam, tx: float, ty: float) -> TiltedColumnOnBeam:
     if w.kind == "fillet":
         te = _skewed_throat(w.size, psi, col.is_w)
         w = replace(w, size=te * math.sqrt(2))
+    if isinstance(conn, ColumnOnHSSBeam):
+        from openfemconex.model import column_axes
+
+        fields = {f.name: getattr(conn, f.name) for f in dataclasses.fields(ColumnOnHSSBeam)}
+        fields.update(column=footprint, weld=w, true_column=col,
+                      branch_sin=abs(column_axes(tx, ty)[2][2]))
+        try:
+            return TiltedColumnOnHSSBeam(**fields, tilt_x=tx, tilt_y=ty, weld_size=size,
+                                         weld_dihedral=psi)
+        except ValueError as exc:
+            raise ValueError(_SPANISH.get(str(exc), str(exc))) from exc
     fields = {f.name: getattr(conn, f.name) for f in dataclasses.fields(ColumnOnBeam)}
     fields.update(column=footprint, weld=w)
     return TiltedColumnOnBeam(**fields, tilt_x=tx, tilt_y=ty, true_column=col,
                               weld_size=size, weld_dihedral=psi)
 
 
-def build(data: dict[str, Any], units: UnitSystem) -> ColumnOnBeam:
+def build(data: dict[str, Any], units: UnitSystem) -> ColumnOnBeam | ColumnOnHSSBeam:
     """The OpenConex model of a project entry (``TiltedColumnOnBeam`` when the column
     is inclined)."""
     conn = _build(data, units)
@@ -337,11 +402,50 @@ def build(data: dict[str, Any], units: UnitSystem) -> ColumnOnBeam:
     return conn
 
 
-def _build(data: dict[str, Any], units: UnitSystem) -> ColumnOnBeam:
+def _weld(data: dict[str, Any], r: _Reader) -> ColumnWeld:
+    w = data.get("weld") or {}
+    kind = str(w.get("kind") or "fillet")
+    if kind not in ("fillet", "cjp"):
+        raise ValueError(f"soldadura desconocida: {kind}")
+    return ColumnWeld("cjp" if kind == "cjp" else "fillet",
+                      0.0 if kind == "cjp" else r.need(w, "size", "el filete de la columna",
+                                                       Kind.THICKNESS), _fexx(w))
+
+
+def _build_hss(data: dict[str, Any], r: _Reader) -> ColumnOnHSSBeam:
+    """B-1: the column on a rectangular HSS beam."""
+    grade = _text(data.get("column_grade"))
+    along = str(data.get("orientation") or "along") != "across"
+    column = ColumnSection(_column(data.get("column") or "", grade, "la columna"), along)
+    beam = _hss_beam(data.get("beam") or "", _text(data.get("beam_grade")))
+    s = data.get("beam_side") or {}
+    beam = HSSBeamSide(beam.shape, end_distance=_optional(r, s.get("end_distance")))
+    plate = None
+    if hss_plate(data):
+        steel = _steel(data.get("plate_grade") or "ASTM A572 Gr. 50", "las placas")
+        p = data.get("plate") or {}
+        plate = CapPlate(r.need(p, "length", "el largo de la placa"),
+                         r.need(p, "width", "el ancho de la placa"),
+                         r.need(p, "thickness", "el espesor de la placa", Kind.THICKNESS),
+                         steel.Fy, steel.Fu,
+                         r.need(p, "weld_size", "el filete de la placa al tubo",
+                                Kind.THICKNESS), _fexx(data.get("weld") or {}))
+    if r.q(data.get("eccentricity"), Kind.LENGTH, 0.0):
+        raise ValueError("sobre una viga HSS la columna va centrada: excentricidad 0")
+    try:
+        return ColumnOnHSSBeam(column, beam, _weld(data, r), plate,
+                               milled=bool(data.get("milled")))
+    except ValueError as exc:
+        raise ValueError(_SPANISH.get(str(exc), str(exc))) from exc
+
+
+def _build(data: dict[str, Any], units: UnitSystem) -> ColumnOnBeam | ColumnOnHSSBeam:
     r = _Reader(units)
     config = str(data.get("configuration") or "bolted")
     if config not in CONFIGURATIONS:
         raise ValueError(f"configuración desconocida: {config}")
+    if config == "hss":
+        return _build_hss(data, r)
     T = Kind.THICKNESS
     grade = _text(data.get("column_grade"))
     along = str(data.get("orientation") or "along") != "across"
@@ -361,12 +465,7 @@ def _build(data: dict[str, Any], units: UnitSystem) -> ColumnOnBeam:
         torsion_span=_optional(r, s.get("torsion_span")),
         torsion_position=_optional(r, s.get("torsion_position")))
     w = data.get("weld") or {}
-    kind = str(w.get("kind") or "fillet")
-    if kind not in ("fillet", "cjp"):
-        raise ValueError(f"soldadura desconocida: {kind}")
-    weld = ColumnWeld("cjp" if kind == "cjp" else "fillet",
-                      0.0 if kind == "cjp" else r.need(w, "size", "el filete de la columna",
-                                                       T), _fexx(w))
+    weld = _weld(data, r)
     plate_steel = _steel(data.get("plate_grade") or "ASTM A572 Gr. 50", "las placas")
     plate = bolts = None
     if config in PLATED:
@@ -419,6 +518,7 @@ _SPANISH = {
         "la columna inferior no cabe en la placa",
     "the bolts must lie outside the lower column footprint":
         "los pernos deben quedar fuera de la columna inferior: aumente el paso",
+    "give the weld of the plate to the tube": "falta el filete de la placa al tubo",
 }
 
 
@@ -447,7 +547,7 @@ class Combination:
         return ColumnBaseForces(**{k: self.values.get(f"{k}i", 0.0) for k in UPPER_KEYS})
 
     def beam(self) -> BeamForces:
-        return BeamForces(self.values.get("Mb", 0.0))
+        return BeamForces(self.values.get("Mb", 0.0), self.values.get("Nb", 0.0))
 
     def any_load(self) -> bool:
         return any(self.values.values())
@@ -562,12 +662,16 @@ def _skew_steps(conn: ColumnOnBeam, r: CheckResult) -> CheckResult:
     return r.model_copy(update={"steps": tuple(c.steps) + tuple(r.steps)})
 
 
-def check(conn: ColumnOnBeam, c: Combination) -> list[CheckResult]:
+def check(conn: ColumnOnBeam | ColumnOnHSSBeam, c: Combination) -> list[CheckResult]:
     """Limit states of one combination (the forces of an inclined column projected on
     the beam axes)."""
-    out = check_column_on_beam(conn, beam_axes(conn, c.forces()), c.method, c.name,
-                               beam=c.beam(), lower=c.lower())
-    if isinstance(conn, TiltedColumnOnBeam) and conn.weld.kind == "fillet":
+    if isinstance(conn, ColumnOnHSSBeam):
+        out = check_column_on_hss_beam(conn, beam_axes(conn, c.forces()), c.method, c.name,
+                                       c.beam())
+    else:
+        out = check_column_on_beam(conn, beam_axes(conn, c.forces()), c.method, c.name,
+                                   beam=c.beam(), lower=c.lower())
+    if isinstance(conn, TILTED) and conn.weld.kind == "fillet":
         out = [_skew_steps(conn, r) if r.id == f"{P}.column_weld" else r for r in out]
     return out
 
@@ -576,7 +680,9 @@ def run(data: dict[str, Any], units: UnitSystem) -> ColumnOnBeamResults:
     """Analytic checks of every combination and the layout once."""
     conn = build(data, units)
     out = [ComboResult(c, check(conn, c)) for c in combinations(data, units)]
-    layout = [x.model_copy(update={"combo": DETAIL_COMBO}) for x in detailing_checks(conn)]
+    rules = (hss_beam_detailing_checks(conn) if isinstance(conn, ColumnOnHSSBeam)
+             else detailing_checks(conn))
+    layout = [x.model_copy(update={"combo": DETAIL_COMBO}) for x in rules]
     return ColumnOnBeamResults(out, layout)
 
 
@@ -586,8 +692,9 @@ def summary(data: dict[str, Any]) -> str:
     short, title = CONFIGURATIONS.get(config, ("?", "?"))
     col = _text(data.get("column")) or "?"
     beam = _text(data.get("beam")) or "?"
+    title = tr(title)
     text = tr("{col} sobre {beam}, {short} {title}", col=col, beam=beam, short=short,
-              title=tr(title).lower())
+              title=title[:1].lower() + title[1:])
     try:
         tx, ty = tilt(data)
     except ValueError:
@@ -614,7 +721,7 @@ def _data_rows(data: dict[str, Any], conn: ColumnOnBeam) -> list[list[str]]:
              + ("" if col.is_round else f"; {orient}")
              + tr("; huella {length} × {width} mm (a lo largo × a lo ancho)",
                   length=f"{col.length:.0f}", width=f"{col.width:.0f}")]]
-    if isinstance(conn, TiltedColumnOnBeam):
+    if isinstance(conn, TILTED):
         true = conn.true_column
         rows.append(["Columna inclinada",
                      tr("{tx}° en la elevación x-z y {ty}° en la y-z (con la vertical); "
@@ -624,6 +731,8 @@ def _data_rows(data: dict[str, Any], conn: ColumnOnBeam) -> list[list[str]]:
                         "ψ = {psi}°.", tx=f"{conn.tilt_x:g}", ty=f"{conn.tilt_y:g}",
                         length=f"{true.length:.0f}", width=f"{true.width:.0f}",
                         psi=f"{conn.weld_dihedral:.1f}")])
+    if isinstance(conn, ColumnOnHSSBeam):
+        return rows + _hss_rows(data, conn)
     if conn.through:
         low = conn.lower_column or col
         rows.append(["Columna inferior", tr("{name} (la misma de arriba)", name=low.shape.name)
@@ -680,13 +789,46 @@ def _data_rows(data: dict[str, Any], conn: ColumnOnBeam) -> list[list[str]]:
     return rows
 
 
+def _hss_rows(data: dict[str, Any], conn: ColumnOnHSSBeam) -> list[list[str]]:
+    b = conn.beam
+    s = data.get("beam_side") or {}
+    end = (tr("columna a {distance} del extremo de la viga",
+              distance=_text(s.get("end_distance")))
+           if b.end_distance is not None else "columna en el vano")
+    Bb, Hb = conn.footprint()
+    rows = [["Viga", tr("{name}, {grade}; cara superior de {B} mm, alto {H} mm, pared "
+                        "{t} mm; {end}", name=b.shape.name, grade=b.shape.grade,
+                        B=f"{b.B:.0f}", H=f"{b.H:.0f}", t=f"{b.t:.1f}", end=tr(end))],
+            ["Rama equivalente", tr("B_b × H_b = {Bb} × {Hb} mm, β = {beta}",
+                                    Bb=f"{Bb:.0f}", Hb=f"{Hb:.0f}",
+                                    beta=f"{Bb / b.B:.2f}")],
+            ["Extremo de la columna", "cepillado: la compresión pasa por contacto"
+             if conn.milled else "sin cepillar: la compresión pasa por la soldadura"]]
+    w = data.get("weld") or {}
+    where = "a la placa" if conn.plate is not None else "al tubo"
+    rows.append(["Soldadura de la columna", "CJP de penetración completa"
+                 if conn.weld.kind == "cjp" else
+                 tr("filete de {size} alrededor de la columna, {electrode}",
+                    size=w.get("size"), electrode=w.get("electrode") or "E70XX")
+                 + " " + tr(where)])
+    if conn.plate is not None:
+        p = data.get("plate") or {}
+        rows.append(["Placa de apoyo", tr("{length} × {width} × {t}, {grade}; filete de "
+                                          "{w} al tubo", length=p.get("length"),
+                                          width=p.get("width"), t=p.get("thickness"),
+                                          grade=data.get("plate_grade"),
+                                          w=p.get("weld_size"))])
+    return rows
+
+
 def _loads_blocks(data: dict[str, Any], results: ColumnOnBeamResults,
                   units: UnitSystem) -> list:
     from openconex.report.builder import fmt
 
     from openfemconex.load_cases import combination_text
 
-    keys = (*UPPER_KEYS, "Mb", *(LOWER_KEYS if lower_forces(data) else ()))
+    keys = (*UPPER_KEYS, "Mb", *(("Nb",) if is_hss(data) else ()),
+            *(LOWER_KEYS if lower_forces(data) else ()))
     values = case_values(data, units)
     rows = [[name, str(c.get("type", "")), *[fmt(values[name][k], _kind(k), units)
                                               for k in keys]]
@@ -701,6 +843,9 @@ def _loads_blocks(data: dict[str, Any], results: ColumnOnBeamResults,
             "del eje de la viga (torsión de la viga), My momento en el plano de la viga, T "
             "torsión de la columna. Mb es el momento de la viga en la columna (pandeo "
             "lateral del alma, §J10.4).",)
+    if is_hss(data):
+        text = text[:1] + ("Sobre una viga HSS: Mb y Nb son el momento y la fuerza axial "
+                           "de la viga en la columna (Q_f de §K1.3).",)
     if lower_forces(data):
         text += ("Las columnas terminadas en i son las fuerzas de la columna inferior.",)
     elif str(data.get("configuration")) == "through":
@@ -756,6 +901,12 @@ def _fem_blocks(side, units: UnitSystem, figures: dict | None, figure_base: str,
                          tr("{n}, {v} (pico {pn}, {pv})", n=fmt(n, Q, units),
                             v=fmt(v, Q, units), pn=fmt(pn, Q, units), pv=fmt(pv, Q, units)),
                          ratio(pre + "column_weld")])
+    if "plate" in r.weld:
+        n, v = r.weld["plate"]
+        rows.append([tr("Soldadura de la placa al tubo: fuerza normal (tracción) y cortante "
+                        "por unidad de largo"),
+                     tr("{n}, {v}", n=fmt(max(n, 0.0), Q, units), v=fmt(v, Q, units)),
+                     ratio(f"{P}.plate_weld")])
     names = {"beam": "Deformación plástica máxima de la viga (zona de la junta)",
              "column": "Deformación plástica máxima de la columna",
              "plate": "Deformación plástica máxima de las placas",
@@ -810,10 +961,12 @@ def report_blocks(data: dict[str, Any], results: ColumnOnBeamResults, units: Uni
                    ("Número", str(info.get("number", ""))),
                    ("Cliente", str(info.get("client", ""))),
                    ("Conexión", tr("{name}: columna sobre viga, {short} {title}", name=name,
-                                   short=short, title=tr(title).lower())),
+                                   short=short, title=tr(title)[:1].lower() + tr(title)[1:])),
                    ("Ingeniero", str(info.get("engineer", ""))),
                    ("Revisión", str(info.get("revision", ""))),
-                   ("Normas", "AISC 360-22 (Capítulo J, §J10), Manual AISC 16.ª ed. "
+                   ("Normas", "AISC 360-22 (Capítulos J y K, §H3) y Guía de Diseño 3 de "
+                              "CIDECT." if is_hss(data) else
+                              "AISC 360-22 (Capítulo J, §J10), Manual AISC 16.ª ed. "
                               "(Partes 7 y 9) y Guías de Diseño 9 y 13 de AISC."),
                    ("Fecha", str(info.get("date") or dt.date.today().isoformat()))]),
         ("p", "Modelo de elementos finitos con CalculiX y verificaciones analíticas."
@@ -827,7 +980,10 @@ def report_blocks(data: dict[str, Any], results: ColumnOnBeamResults, units: Uni
     if picture:
         blocks.append(("figs", "Conexión", [("Vista 3D", f"{figure_base}conexion.png")],
                        False))
-    if figures:
+    if figures and is_hss(data):
+        blocks.append(("figs", "Esquemas",
+                       [("Columna sobre viga HSS", f"{figures}/cv_viga_hss.png")], False))
+    elif figures:
         blocks.append(("figs", "Esquemas",
                        [("Configuraciones", f"{figures}/cv_configuraciones.png"),
                         ("Cómo viaja la fuerza", f"{figures}/cv_fuerzas.png")], False))
@@ -836,7 +992,11 @@ def report_blocks(data: dict[str, Any], results: ColumnOnBeamResults, units: Uni
                        [(c, f"{figure_base}{f}") for c, f in fem_figures[""] if f], False))
     if results.detailing:
         blocks += [("h2", DETAIL_COMBO),
-                   ("p", "Separación y distancias a los bordes de los pernos en la placa y "
+                   ("p", "Límites de aplicación de las Tablas K3.2A/K4.2A, distancia al extremo "
+                         "del tubo (Ec. K1-7) y columna dentro del ancho del tubo. No "
+                         "dependen de las cargas: un valor fuera de estos límites es un "
+                         "error de la disposición." if is_hss(data) else
+                         "Separación y distancias a los bordes de los pernos en la placa y "
                          "en el ala de la viga (§J3.3 a §J3.5), agujeros fuera del filete "
                          "del alma, columna dentro del ala (A-3) y proporciones de los "
                          "atiezadores (§J10.8). No dependen de las cargas: un valor fuera "

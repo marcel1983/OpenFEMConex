@@ -3182,6 +3182,48 @@ EN.update({  # butt plate between W columns (splice_column_butt)
 })
 
 
+EN.update({
+    "Columna sobre viga HSS": "Column on HSS beam",
+    "Columna W o HSS soldada a la cara superior de una viga HSS rectangular, directamente "
+    "o con una placa soldada al tubo. AISC 360-22 Capítulo K.":
+        "W or HSS column welded to the top face of a rectangular HSS beam, directly or "
+        "through a plate welded to the tube. AISC 360-22 Chapter K.",
+    "B-1: Columna soldada sobre viga HSS": "B-1: Column welded on an HSS beam",
+    "Placa de apoyo": "Bearing plate",
+    "Columna sobre una placa soldada al tubo (B-1)": "Column on a plate welded to the tube (B-1)",
+    "Si no, la columna se suelda directamente a la cara del tubo":
+        "Otherwise the column is welded directly to the face of the tube",
+    "Si llega a las esquinas del tubo, se suelda a ellas con biseles abocinados":
+        "When it reaches the corners of the tube it is welded to them with flare-bevel welds",
+    "Filete de la placa al tubo": "Fillet of the plate to the tube",
+    "W, M, S o HP del catálogo AISC; en B-1, HSS rectangular o cuadrado":
+        "W, M, S or HP of the AISC catalogue; in B-1, rectangular or square HSS",
+    "Configuración B-1 (viga HSS): placa entre la columna y la cara superior del tubo, "
+    "soldada al tubo en todo su contorno. Reparte la carga sobre la cara y puede llegar a "
+    "las paredes laterales.":
+        "Configuration B-1 (HSS beam): plate between the column and the top face of the "
+        "tube, welded to the tube all around. It spreads the load over the face and may "
+        "reach the sidewalls.",
+    "Casos de carga de servicio: fuerzas de la columna en la cara superior de la placa, en "
+    "ejes de la viga (x a lo largo, y a lo ancho, z hacia arriba). N axial (tracción "
+    "positiva, compresión negativa), Vx y Vy cortantes, Mx momento alrededor del eje de la "
+    "viga, My momento en el plano de la viga, T torsión de la columna; Mb momento de la "
+    "viga en la columna (§J10.4); sobre una viga HSS, Nb fuerza axial de la viga (Q_f de "
+    "§K1.3). En A-4 con fuerzas propias, Ni a Ti son las de la columna inferior. Con la "
+    "columna inclinada, N, V y M van en ejes de la columna (N a lo largo de su eje). Las "
+    "combinaciones ASCE 7 (LRFD o ASD) se generan de los tipos. Un número sin unidad se "
+    "toma en las unidades del proyecto.":
+        "Service load cases: column forces at the top face of the plate, in beam axes (x "
+        "along, y across, z up). N axial (tension positive, compression negative), Vx and "
+        "Vy shears, Mx moment about the beam axis, My moment in the plane of the beam, T "
+        "column torsion; Mb beam moment at the column (§J10.4); on an HSS beam, Nb axial "
+        "force of the beam (Q_f of §K1.3). In A-4 with their own forces, Ni to Ti are those "
+        "of the column below. With an inclined column, N, V and M are in column axes (N "
+        "along its axis). The ASCE 7 combinations (LRFD or ASD) are generated from the "
+        "types. A number without a unit is taken in the project units.",
+})
+
+
 EN.update({  # HSS splice with side plates (S-1)
     "Ancho de las cubreplacas (±z)":
         "Width of the side plates (±z)",
@@ -3405,3 +3447,4 @@ EN.update({  # HSS splice with side plates (S-1)
 
 # the texts of the connection reports (they use EN above)
 from openfemconex import i18n_reports  # noqa: E402,F401
+

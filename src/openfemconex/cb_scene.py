@@ -76,7 +76,11 @@ def _column(col: ColumnSection, e: float, z0: float, z1: float, name: str) -> li
     return out
 
 
-def _beam(conn: ColumnOnBeam, L: float) -> list[Part]:
+def beam_depth(conn) -> float:
+    return float(conn.beam.shape.d)
+
+
+def _beam(conn, L: float) -> list[Part]:
     s = conn.beam.shape
     x0 = -L / 2
     x1 = L / 2
@@ -84,12 +88,25 @@ def _beam(conn: ColumnOnBeam, L: float) -> list[Part]:
     if end is not None:
         x1 = end
         x0 = end - L
+    if is_hss_beam(conn):
+        B, H, t = s.bf, s.d, s.t
+        return [Part(_box(x0, x1, -B / 2, B / 2, -t, 0.0), BEAM, 1.0, "viga"),
+                Part(_box(x0, x1, -B / 2, B / 2, -H, -H + t), BEAM, 1.0, "viga"),
+                Part(_box(x0, x1, -B / 2, -B / 2 + t, -H + t, -t), BEAM, 1.0, "viga"),
+                Part(_box(x0, x1, B / 2 - t, B / 2, -H + t, -t), BEAM, 1.0, "viga")]
     return [Part(_box(x0, x1, -s.bf / 2, s.bf / 2, -s.tf, 0.0), BEAM, 1.0, "viga"),
             Part(_box(x0, x1, -s.bf / 2, s.bf / 2, -s.d, -s.d + s.tf), BEAM, 1.0, "viga"),
             Part(_box(x0, x1, -s.tw / 2, s.tw / 2, -s.d + s.tf, -s.tf), BEAM, 1.0, "viga")]
 
 
-def parts(conn: ColumnOnBeam) -> list[Part]:
+def is_hss_beam(conn) -> bool:
+    """B-1: a rectangular HSS beam."""
+    from openconex.connections.column_on_beam.hss_beam import ColumnOnHSSBeam
+
+    return isinstance(conn, ColumnOnHSSBeam)
+
+
+def parts(conn) -> list[Part]:
     """Beam, column(s), plates, bolts and stiffeners."""
     import pyvista as pv
 
@@ -104,6 +121,9 @@ def parts(conn: ColumnOnBeam) -> list[Part]:
         low = conn.lower_column or conn.column
         out += _column(low, e, -s.d - tp - H, -s.d - tp, "columna inferior")
     p, b = conn.plate, conn.bolts
+    if p is not None and b is None:
+        out.append(Part(_box(-p.length / 2, p.length / 2, -p.width / 2, p.width / 2, 0.0,
+                             tp), PLATE, 1.0, "placa de apoyo"))
     if p is not None and b is not None:
         faces = [(0.0, tp)] + ([(-s.d - tp, -s.d)] if conn.through else [])
         d = b.bolt.diameter

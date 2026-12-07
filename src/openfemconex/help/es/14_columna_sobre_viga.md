@@ -2,8 +2,9 @@
 
 La **columna sobre viga** apoya una columna W o HSS (rectangular, cuadrada o redonda) en
 el ala superior de una viga W, con una placa base apernada al ala o soldada directamente.
-Hay cuatro tipos en el diálogo Agregar conexión, en la familia *Columna sobre viga*, uno
-por configuración.
+Hay cinco tipos en el diálogo Agregar conexión, en la familia *Columna sobre viga*, uno
+por configuración; el quinto (B-1) apoya la columna sobre una viga HSS rectangular
+(sección *Viga HSS*).
 
 Todo es editable: la columna y su orientación, la viga y sus arriostramientos, la placa,
 los pernos, la soldadura y los atiezadores. Las verificaciones analíticas son las del
@@ -25,6 +26,7 @@ redondas se verifican solo con el diseño analítico. La columna puede llegar in
 | A-1 Placa apernada | La columna se suelda a una placa base apernada al ala superior de la viga. Las filas de pernos quedan a lo largo de la viga, fuera de la columna; al menos dos pernos por fila, a cada lado del alma. |
 | A-2 Con atiezadores | A-1 con atiezadores de apoyo a los dos lados del alma bajo la columna (un par bajo el eje o dos pares bajo las caras de la columna). Los atiezadores toman toda la compresión. |
 | A-3 Soldada al ala | La columna se suelda directamente al ala, sin placa ni pernos; debe caber sobre el ala. Atiezadores opcionales. |
+| B-1 Sobre viga HSS | La columna se suelda a la cara superior de una viga HSS rectangular o cuadrada, directamente o con una placa de apoyo soldada al tubo. Sin pernos (no hay acceso al interior del tubo). Vea *Viga HSS*. |
 | A-4 Arriba y abajo | La viga pasa entre una columna superior y una inferior, cada una con la misma placa y pernos en su ala. Se agrega el pandeo del alma por compresión de las dos alas (§J10.5); los atiezadores de altura completa lo evitan. |
 
 ## Cómo viaja la fuerza
@@ -140,6 +142,62 @@ combina con A-4.
 - **Modelo CalculiX**: la columna es el prisma de la huella cizallado a lo largo del eje,
   de modo que su sección perpendicular es la real; la carga va en la cabeza, sobre el eje
   inclinado.
+
+## Viga HSS
+
+![Columna sobre viga HSS](img/es/cv_viga_hss.png)
+
+Configuración B-1: la viga es un HSS rectangular o cuadrado del catálogo (en *Perfiles*,
+*Viga*), con la cara superior de ancho B, alto H y pared t. La columna (W, HSS
+rectangular o redondo, vertical o inclinada) va centrada sobre el tubo y se suelda:
+
+- **directamente a la cara del tubo**: su ancho no puede pasar de B; o
+- **a una placa de apoyo** (página *Placa de apoyo*: largo, ancho, espesor, acero y filete
+  de la placa al tubo). La placa se suelda al tubo en todo su contorno: con filetes donde
+  sus bordes quedan sobre la parte plana de la cara (B − 4t) y con biseles abocinados en
+  las esquinas del tubo cuando llega a ellas (Tabla J2.2, R = 2t).
+
+Cómo lo calcula el programa (motor `openconex.connections.column_on_beam.hss_beam`):
+
+1. **Rama equivalente**. La cara del tubo se trata como una unión en T de AISC 360-22
+   con la huella de la columna como rama: B<sub>b</sub> a lo ancho y
+   H<sub>b</sub> a lo largo de la viga, β = B<sub>b</sub>/B y η = H<sub>b</sub>/B. Con
+   placa, la huella se reparte 1:1 en el espesor de la placa (hasta la placa y el ancho
+   del tubo). Una columna W es una rama rectangular de la misma huella; una redonda, una
+   cuadrada de lado D con las resistencias de la cara multiplicadas por π/4 (Guía de
+   Diseño 3 de CIDECT). La 360-22 ya no trae en la Tabla K3.2 esta unión con carga
+   axial (remite al Capítulo J y a la Parte 9 del Manual) y en la Tabla K4.2 deja solo
+   las Ec. K4-6 a K4-8. Por eso la plastificación de la cara, el punzonamiento y la
+   fluencia de la columna por reparto desigual usan las ecuaciones de la 360-16, que son
+   los modelos de la Tabla C-K1.1 del Comentario de la 360-22; las paredes laterales
+   con N usan §J10.2 y §J10.3 con dos almas, k = 1.5t y d = H − 3t.
+2. **N de la columna** (normal a la cara): plastificación de la cara si β ≤ 0.85;
+   punzonamiento si 0.85 < β ≤ 1 − 1/γ (γ = B/2t); paredes laterales (fluencia y, en
+   compresión, aplastamiento) y fluencia de la columna por reparto desigual (solo la
+   parte eficaz b<sub>eoi</sub> de las paredes que cruzan la viga) si β > 0.85. Entre
+   β = 0.85 y 1 la plastificación se interpola hasta la resistencia de las paredes
+   laterales.
+3. **Momentos**: M<sub>y</sub> (en el plano de la viga) y M<sub>x</sub> (alrededor de su
+   eje): paredes laterales (Ec. K4-8 y K4-6) y distorsión del tubo bajo M<sub>x</sub>
+   (Ec. K4-7, φ = 0.95) de la 360-22, plastificación de la cara y fluencia de la columna
+   de la 360-16 (Comentario C-K1.1), e interacción (Ec. K4-9) P<sub>r</sub>/P<sub>c</sub> + M<sub>ip</sub>/M<sub>c,ip</sub>
+   + M<sub>op</sub>/M<sub>c,op</sub> ≤ 1.
+4. **Q<sub>f</sub>** (§K1.3) con la cara comprimida y U del momento M<sub>b</sub> y la
+   fuerza axial N<sub>b</sub> de la viga en la columna (columnas Mb y Nb de *Cargas*).
+5. **Soldadura de la columna**: grupo elástico sobre su contorno; soldada directamente,
+   una columna HSS rectangular cuenta solo el largo eficaz de §K5 (2H<sub>b</sub> +
+   2b<sub>eoi</sub>).
+6. **Viga en la unión**: flexión M<sub>b</sub> + M<sub>y</sub>/2, cortante y torsión
+   completa M<sub>x</sub> − (H/2) V<sub>y</sub> sobre la sección del tubo (§H1.1, §H3.2).
+7. **Disposición**: límites de las Tablas K3.2A y K4.2A (B/t y H/t ≤ 35, 0.5 ≤ H/B ≤ 2, β ≥ 0.25, F<sub>y</sub> ≤
+   52 ksi, F<sub>y</sub>/F<sub>u</sub> ≤ 0.8 salvo A500) y, con la distancia al extremo,
+   la Ec. K1-7.
+
+El modelo CalculiX representa el tubo con esquinas vivas (un hexaedro por pared); con placa,
+la placa apoya en la cara por contacto y se ata al tubo en la línea de su soldadura, que se
+verifica como la de la columna. La curva momento-giro es la misma de las otras
+configuraciones. Validación: fórmulas de las tablas con cálculos manuales y comparación
+con el modelo CalculiX (las soldaduras quedan dentro de un 10 %); sin ejemplo publicado.
 
 ## Cargas y reporte
 
