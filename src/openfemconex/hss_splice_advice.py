@@ -1,0 +1,163 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 The OpenFEMConex contributors
+"""Recommendations, installation requirements and scope of the splice of round,
+rectangular and square HSS.
+
+The recommendations say what to change for every check that does not pass; they are
+qualitative, so solve again after each change. The installation requirements are what
+the construction must ensure for the assumptions of the analysis to hold. All texts are
+the program's own words, not text of AISC.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from openconex.connections.splice.hss import HSSSplice, HSSSpliceKind
+from openconex.core.checks import CheckResult
+
+__all__ = ["ADVICE", "installation_notes", "limitations", "recommendations"]
+
+P = "hss_splice."
+# check id prefix -> what to change (first match wins)
+ADVICE: list[tuple[str, str]] = [
+    (P + "tube_a_net", "Alargue los filetes (menos rezago de cortante) o use un tubo más "
+                       "grueso."),
+    (P + "tube_b_net", "Alargue los filetes (menos rezago de cortante) o use un tubo más "
+                       "grueso."),
+    (P + "tube_a_base_metal", "Alargue los filetes de la placa pasante o use un tubo más "
+                              "grueso (el corte en la pared junto al filete no alcanza)."),
+    (P + "tube_b_base_metal", "Alargue los filetes de la placa pasante o use un tubo más "
+                              "grueso (el corte en la pared junto al filete no alcanza)."),
+    (P + "tube_", "La sección del tubo no alcanza en la junta: use un tubo más grueso o "
+                  "mayor (el empalme no puede ser más resistente que el tubo)."),
+    (P + "bolts_shear", "Use pernos de mayor diámetro, rosca excluida o más pernos."),
+    (P + "bolts_tension", "Use más pernos o de mayor diámetro, o una brida más gruesa "
+                          "(menos efecto palanca)."),
+    (P + "round_plate", "Aumente el espesor de la brida circular o acerque los pernos al "
+                        "tubo (b menor)."),
+    (P + "prying_limit", "La brida es tan gruesa que no hay palanca: el límite de α' solo "
+                         "avisa; puede reducir el espesor."),
+    (P + "prying", "Aumente el espesor de la brida, use pernos mayores o más pernos por "
+                   "línea, o acerque los pernos al tubo."),
+    (P + "tributary", "Hay más largo de brida por perno del que trabaja con la palanca: "
+                      "agregue pernos en la línea o reduzca la separación."),
+    (P + "slip", "Use más pernos, de mayor diámetro o una superficie de clase B."),
+    (P + "bolts_bearing", "Aumente el espesor de la brida o la distancia al borde."),
+    (P + "weld_a_develops_wall", "Aumente el filete del tubo A hasta desarrollar la pared "
+                                 "(o justifique con las fuerzas)."),
+    (P + "weld_b_develops_wall", "Aumente el filete del tubo B hasta desarrollar la pared "
+                                 "(o justifique con las fuerzas)."),
+    (P + "weld_a_min", "Use al menos el filete mínimo de la Tabla J2.4 para el espesor de "
+                       "la placa."),
+    (P + "weld_b_min", "Use al menos el filete mínimo de la Tabla J2.4 para el espesor de "
+                       "la placa."),
+    (P + "weld_", "Aumente el filete entre el tubo y la placa, o use electrodo E80XX."),
+    (P + "bolts_min_spacing", "Separe los pernos (al menos 2 2/3 d, preferible 3 d)."),
+    (P + "bolts_max_spacing", "Reduzca la separación entre pernos (§J3.5)."),
+    (P + "bolts_min_edge", "Agrande la brida para dar la distancia al borde de la Tabla "
+                           "J3.4."),
+    (P + "nut_clearance", "Aleje los pernos del tubo (b mayor) para que entre la llave "
+                          "junto a la soldadura."),
+    (P + "bolts_within_corners", "Acerque los pernos a las caras del tubo o agregue "
+                                 "pernos en las otras caras (C-2)."),
+    (P + "pjp_min", "Aumente la garganta de la PJP hasta el mínimo de la Tabla J2.3."),
+    (P + "pjp_weld", "Aumente la garganta de la PJP o use CJP."),
+    (P + "groove_alignment", "Las paredes no quedan alineadas: use tubos del mismo tamaño "
+                             "exterior o una placa de tope (P-1)."),
+    (P + "groove_transition", "Bisele el tubo más grueso con una pendiente de 1:2.5 "
+                              "(transición) o use una placa de tope."),
+    (P + "butt_plate_size", "Agrande la placa de tope para que asienten los dos tubos y "
+                            "sus soldaduras."),
+    (P + "butt_plate", "Aumente el espesor de la placa de tope (trabaja en voladizo entre "
+                       "las paredes desfasadas)."),
+    (P + "through_plate_weld_length", "Alargue los filetes de la placa pasante: el rezago "
+                                      "de cortante necesita largo ≥ el ancho."),
+    (P + "through_plate_weld_a_min", "Use el filete y el largo mínimos de §J2.2b."),
+    (P + "through_plate_weld_b_min", "Use el filete y el largo mínimos de §J2.2b."),
+    (P + "through_plate_weld", "Aumente el filete o el largo de las soldaduras de la placa "
+                               "pasante."),
+    (P + "through_plate_width", "La placa pasante debe ser más ancha que el tubo para "
+                                "soldar por fuera; ajuste el ancho."),
+    (P + "through_plate_cross", "Ajuste el ancho de la segunda placa de la cruz."),
+    (P + "through_plate_", "Aumente el espesor o el ancho de la placa pasante, o reduzca la "
+                           "separación entre los extremos de los tubos."),
+    (P, "Corrija los datos que intervienen en esta verificación."),
+]
+
+
+def recommendations(checks: list[CheckResult]) -> list[tuple[str, list[str]]]:
+    """(failing check, [what to change]) for every applicable check that does not pass,
+    the worst first, once per check."""
+    from openfemconex.report import check_title
+
+    out: list[tuple[str, list[str]]] = []
+    seen: set[str] = set()
+    failing = [r for r in checks if r.applicable and r.status.value == "ng"]
+    for r in sorted(failing, key=lambda r: r.ratio / (r.ratio_limit or 1.0), reverse=True):
+        if r.id in seen:
+            continue
+        seen.add(r.id)
+        text = next((a for prefix, a in ADVICE if r.id.startswith(prefix)),
+                    "Revise los datos que intervienen en esta verificación.")
+        out.append((f"{check_title(r)} ({r.combo}, ratio {r.ratio:.2f})", [text]))
+    return out
+
+
+def installation_notes(data: dict[str, Any], conn: HSSSplice) -> list[str]:
+    """What the construction must ensure for the analysis to be valid."""
+    k = conn.kind
+    notes = []
+    if conn.finished_ends and k is not HSSSpliceKind.THROUGH_PLATE:
+        notes.append("Extremos de los tubos cortados a escuadra y cepillados o fresados, en "
+                     "contacto pleno con la placa (o con el otro tubo): la compresión pasa "
+                     "por contacto y las soldaduras solo toman la tracción.")
+    if k.flange:
+        notes += [
+            "Bridas planas después de soldar (enderezadas si la soldadura las deforma), "
+            "con los agujeros alineados entre las dos bridas.",
+            "Distancias entre pernos, a los bordes y al tubo según los datos; la llave "
+            "debe entrar entre la tuerca y la soldadura.",
+        ]
+        if conn.flange is not None and conn.flange.slip_critical:
+            notes.append("Pernos pretensados (Tabla J3.1) con un método aprobado y "
+                         "superficies de contacto de la clase supuesta.")
+        else:
+            notes.append("Pernos pretensados (Tabla J3.1): trabajan a tracción con efecto "
+                         "palanca; con cargas que invierten de signo o vibración, el "
+                         "pretensado es obligatorio.")
+    if k is HSSSpliceKind.GROOVE:
+        notes.append("Soldadura de ranura con respaldo o placa de respaldo interior (el "
+                     "interior del tubo no es accesible), según un procedimiento "
+                     "precalificado de AWS D1.1.")
+    if k is HSSSpliceKind.THROUGH_PLATE:
+        notes.append("Ranuras de los tubos con la holgura de los datos y extremos de la "
+                     "ranura taladrados para evitar entallas; filetes en las cuatro "
+                     "esquinas de cada placa con el largo de los datos.")
+    notes.append("Soldaduras de filete alrededor de todo el tubo (o en las cuatro líneas de "
+                 "la placa pasante), del tamaño de los datos, con inspección visual según "
+                 "AWS D1.1.")
+    return notes
+
+
+def limitations(data: dict[str, Any], conn: HSSSplice) -> list[str]:
+    """Scope of the calculation."""
+    out = [
+        "La sección de los dos tubos en la junta se verifica con las resistencias de la "
+        "sección (§H1.1 y §H3.2, pandeo local incluido); el pandeo del miembro va en el "
+        "análisis global. Las cargas son las de la junta.",
+    ]
+    if conn.kind.flange:
+        out.append("Bridas según la Guía de Diseño 24 de AISC (2.ª ed.): redonda con la "
+                   "línea de fluencia de Igarashi; rectangulares con el efecto palanca de "
+                   "la Parte 9 del Manual. Esos métodos son para tracción axial: con "
+                   "momento, la tracción de cada perno sale del método elástico con la "
+                   "zona en contacto y la palanca se aplica al perno más cargado, fuera "
+                   "del rango validado por la guía; el modelo CalculiX (fase siguiente) lo "
+                   "confirma.")
+    if conn.kind is HSSSpliceKind.THROUGH_PLATE:
+        out.append("Placa pasante con el rezago de cortante de la Tabla D3.1 (casos 5 y 6); "
+                   "la placa trabaja como sección rectangular en la separación entre los "
+                   "extremos (tracción o compresión corta, flexión y corte).")
+    out.append("Sin requisitos sísmicos (AISC 341) ni fatiga en esta versión.")
+    return out

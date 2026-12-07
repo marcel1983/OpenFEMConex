@@ -127,6 +127,14 @@ perfiles y los materiales.
   ángulos de empalme y pernos con la ley de la Parte 7) con sus verificaciones, curva
   fuerza-alargamiento opcional (fuerza alcanzada y resorte axial del empalme), vista
   3D, reporte y ayuda. Ejemplo `examples/empalmes_angulares.ocnx`.
+- **Empalme de tubos HSS redondos, rectangulares y cuadrados** (vigas y columnas).
+  Seis configuraciones: brida redonda pernada, bridas rectangulares con pernos en dos
+  o en cuatro lados, soldadura directa CJP o PJP, placa de tope entre tubos (con
+  cambio de sección) y placa pasante ranurada, simple o en cruz. Todo editable; cada
+  configuración toma N en tracción y compresión, los dos cortantes, la torsión y los
+  dos momentos. Motor de OpenConex (AISC 360-22 Capítulos D a K, Manual Partes 7 y 9 y
+  Guía de Diseño 24 de AISC), disposición de pernos y soldaduras, vista 3D, reporte y
+  ayuda. Ejemplo `examples/empalmes_hss.ocnx`.
 - **Varias conexiones por proyecto.** **Proyecto › Agregar conexión** abre un
   selector con los tipos agrupados por familia y la vista isométrica de cada uno; cada conexión tiene sus datos,
   cargas, verificaciones y reporte, y el ribbon cambia según el tipo.

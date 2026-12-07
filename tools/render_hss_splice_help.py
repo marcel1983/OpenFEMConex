@@ -1,0 +1,255 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 The OpenFEMConex contributors
+"""Render the figures of the help topic of the splice of round, rectangular and square
+HSS.
+
+    .venv/bin/pip install playwright
+    .venv/bin/python tools/render_hss_splice_help.py [--chromium /path/to/chrome]
+
+Writes ``src/openfemconex/help/img/<lang>/hss_*.png`` in Spanish and English. The
+drawings are the program's own SVG sketches, written here; they are not taken from
+AISC, CIDECT or any other source.
+"""
+
+from __future__ import annotations
+
+import argparse
+import math
+import sys
+from pathlib import Path
+from string import Template
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from render_shear_tab_help import DEFS, STYLE  # noqa: E402
+
+OUT = Path(__file__).resolve().parents[1] / "src" / "openfemconex" / "help" / "img"
+
+H, L, T = 44.0, 62.0, 5.0
+"""Tube depth, drawn length of each tube and wall thickness of the sketches (px)."""
+X0, Y0 = 8.0, 70.0
+"""Left end and axis of the elevation in each cell."""
+
+
+def _tube(x0: float, x1: float, h: float = H) -> str:
+    """Tube in elevation between x0 and x1: two walls and the hollow."""
+    x, w = min(x0, x1), abs(x1 - x0)
+    return (f'<rect class="web" x="{x}" y="{Y0 - h / 2}" width="{w}" height="{h}"/>'
+            f'<rect class="flg" x="{x}" y="{Y0 - h / 2}" width="{w}" height="{T}"/>'
+            f'<rect class="flg" x="{x}" y="{Y0 + h / 2 - T}" width="{w}" height="{T}"/>')
+
+
+def _plate(x: float, t: float, h: float) -> str:
+    return f'<rect class="plate" x="{x}" y="{Y0 - h / 2}" width="{t}" height="{h}"/>'
+
+
+def _weld(x: float, s: float, h: float = H) -> str:
+    """Fillet triangles at both walls, at the face x of a plate, towards s (±1)."""
+    out = ""
+    for y in (Y0 - h / 2, Y0 + h / 2):
+        dy = -5 if y < Y0 else 5
+        out += f'<path class="weld" d="M{x} {y}l{s * 5} 0l{-s * 5} {dy}z"/>'
+    return out
+
+
+def _bolt(x0: float, x1: float, y: float) -> str:
+    return f'<line class="bolt" x1="{x0}" y1="{y}" x2="{x1}" y2="{y}"/>'
+
+
+def _section(cx: float, cy: float, round_: bool, bolts: list[tuple[float, float]],
+             size: float = 52.0, tube: float = 30.0) -> str:
+    """End view of a flange: plate, tube outline and bolt holes."""
+    if round_:
+        out = (f'<circle class="plate" cx="{cx}" cy="{cy}" r="{size / 2}"/>'
+               f'<circle class="flg" cx="{cx}" cy="{cy}" r="{tube / 2}"/>'
+               f'<circle class="web" cx="{cx}" cy="{cy}" r="{tube / 2 - 3}"/>')
+    else:
+        out = (f'<rect class="plate" x="{cx - size / 2}" y="{cy - size / 2}" '
+               f'width="{size}" height="{size}"/>'
+               f'<rect class="flg" x="{cx - tube / 2}" y="{cy - tube / 2}" width="{tube}" '
+               f'height="{tube}"/>'
+               f'<rect class="web" x="{cx - tube / 2 + 3}" y="{cy - tube / 2 + 3}" '
+               f'width="{tube - 6}" height="{tube - 6}"/>')
+    out += "".join(f'<circle class="hole" cx="{cx + y}" cy="{cy - z}" r="2.6"/>'
+                   for y, z in bolts)
+    return out
+
+
+def _cell(i: int, title: str, body: str) -> str:
+    cx, cy = 20 + (i % 3) * 220, 14 + (i // 3) * 170
+    return (f'<g transform="translate({cx},{cy})">{body}'
+            f'<text x="0" y="150" class="b">{title}</text></g>')
+
+
+def _flange(bolts: list[tuple[float, float]], round_: bool) -> str:
+    j = X0 + L + 6
+    tp, hp = 6.0, H + 34
+    body = _tube(X0, X0 + L) + _tube(j + 2 * tp, j + 2 * tp + L)
+    body += _plate(j, tp, hp) + _plate(j + tp, tp, hp)
+    body += _weld(j, -1) + _weld(j + 2 * tp, 1)
+    for y in (Y0 - H / 2 - 9, Y0 + H / 2 + 9):
+        body += _bolt(j - 6, j + 2 * tp + 6, y)
+    return body + _section(184, 30, round_, bolts)
+
+
+def _configurations() -> str:
+    cells = []
+    r = 19.0
+    cells.append(_flange([(r * math.cos(a), r * math.sin(a))
+                          for a in (math.pi / 6 + k * math.pi / 3 for k in range(6))], True))
+    cells.append(_flange([(-8, 20), (8, 20), (-8, -20), (8, -20)], False))
+    cells.append(_flange([(-8, 20), (8, 20), (-8, -20), (8, -20), (20, -8), (20, 8),
+                          (-20, -8), (-20, 8)], False))
+    # W-1: direct groove weld
+    j = X0 + L + 10
+    body = _tube(X0, j) + _tube(j, j + L)
+    for y in (Y0 - H / 2, Y0 + H / 2 - T):
+        body += f'<path class="weld" d="M{j - 4} {y}l8 0l-4 {T}z"/>'
+    cells.append(body)
+    # P-1: butt plate, smaller tube on top
+    j, tp = X0 + L + 6, 9.0
+    body = _tube(X0, j) + _tube(j + tp, j + tp + L, H - 12) + _plate(j, tp, H + 18)
+    body += _weld(j, -1) + _weld(j + tp, 1, H - 12)
+    cells.append(body)
+    # K-1: through plate across the gap
+    g = 14.0
+    j = X0 + L
+    body = _tube(X0, j) + _tube(j + g, j + g + L)
+    body += (f'<rect class="plate" x="{j - 40}" y="{Y0 - 3}" width="{g + 80}" height="6"/>'
+             f'<line class="dash" x1="{j - 40}" y1="{Y0 - H / 2}" x2="{j - 40}" '
+             f'y2="{Y0 + H / 2}"/>')
+    for x in (j - 40, j + g + 40):
+        body += f'<path class="weld" d="M{x} {Y0 - 3}l0 -4l4 4z M{x} {Y0 + 3}l0 4l4 -4z"/>'
+    cells.append(body)
+    return "".join(_cell(i, f"${{c{i}}}", b) for i, b in enumerate(cells))
+
+
+CONFIGURATIONS = Template(f"""
+<svg width="680" height="392" viewBox="0 0 680 392">{DEFS}
+{_configurations()}
+<text x="20" y="364" class="m">$legend</text>
+<text x="20" y="381" class="m">$legend2</text>
+</svg>""")
+
+
+def _forces() -> str:
+    """End view of a rectangular flange with the bolt tensions and the contact zone."""
+    cx, cy, w, h = 170.0, 175.0, 190.0, 230.0
+    tube = 110.0
+    na = cy - 40  # neutral axis: compression below it
+    bolts = [(-45, 92), (45, 92), (-45, -92), (45, -92), (75, 30), (75, -30),
+             (-75, 30), (-75, -30)]
+    out = (f'<rect class="plate" x="{cx - w / 2}" y="{cy - h / 2}" width="{w}" '
+           f'height="{h}"/>'
+           f'<rect x="{cx - w / 2}" y="{na}" width="{w}" height="{cy + h / 2 - na}" '
+           f'fill="#1f6fb2" opacity=".18"/>'
+           f'<rect class="flg" x="{cx - tube / 2}" y="{cy - tube / 2}" width="{tube}" '
+           f'height="{tube}" opacity=".85"/>'
+           f'<rect class="web" x="{cx - tube / 2 + 7}" y="{cy - tube / 2 + 7}" '
+           f'width="{tube - 14}" height="{tube - 14}"/>'
+           f'<line class="dash" x1="{cx - w / 2 - 20}" y1="{na}" x2="{cx + w / 2 + 20}" '
+           f'y2="{na}"/>'
+           f'<text x="{cx + w / 2 + 24}" y="{na + 4}" class="m">$axis</text>'
+           f'<text x="{cx - w / 2 + 6}" y="{cy + h / 2 - 8}" class="lbl c">$contact</text>')
+    for y, z in bolts:
+        px, py = cx + y, cy - z
+        out += f'<circle class="hole" cx="{px}" cy="{py}" r="6"/>'
+        if py < na:
+            length = 0.35 * (na - py)
+            out += (f'<line class="lt" x1="{px + 8}" y1="{py}" x2="{px + 8 + length}" '
+                    f'y2="{py - length}" marker-end="url(#at)"/>')
+    # axes
+    ox, oy = 40.0, 330.0
+    out += (f'<line class="lv" x1="{ox}" y1="{oy}" x2="{ox + 40}" y2="{oy}" '
+            f'marker-end="url(#av)"/><text x="{ox + 44}" y="{oy + 4}" class="lbl">y</text>'
+            f'<line class="lv" x1="{ox}" y1="{oy}" x2="{ox}" y2="{oy - 40}" '
+            f'marker-end="url(#av)"/><text x="{ox - 4}" y="{oy - 46}" class="lbl">z</text>'
+            f'<circle cx="{ox}" cy="{oy}" r="4" fill="none" stroke="#1c2227"/>'
+            f'<circle cx="{ox}" cy="{oy}" r="1.2" fill="#1c2227"/>'
+            f'<text x="{ox + 8}" y="{oy + 16}" class="lbl">x</text>')
+    # notes on the right
+    tx = 400.0
+    lines = ["$n1", "$n2", "$n3", "$n4", "$n5", "$n6", "$n7", "$n8", "$n9"]
+    out += "".join(f'<text x="{tx}" y="{60 + 22 * i}" class="{"b" if i == 0 else "lbl"}">'
+                   f'{t}</text>' for i, t in enumerate(lines))
+    out += f'<text x="{tx}" y="{60 + 22 * 10}" class="m">$legend</text>'
+    return out
+
+
+FORCES = Template(f"""
+<svg width="780" height="360" viewBox="0 0 780 360">{DEFS}
+{_forces()}
+</svg>""")
+
+FIGURES = {"configuraciones": CONFIGURATIONS, "fuerzas": FORCES}
+
+TEXTS = {
+    "es": {
+        "configuraciones": {
+            "c0": "R-1 Brida redonda", "c1": "C-1 Brida en dos lados",
+            "c2": "C-2 Brida en cuatro lados", "c3": "W-1 Soldadura directa",
+            "c4": "P-1 Placa de tope", "c5": "K-1 Placa pasante",
+            "legend": "Elevación de la junta (tubo A a la izquierda, tubo B a la derecha) y, "
+                      "en las bridas, la vista de frente con los pernos.",
+            "legend2": "Las seis configuraciones toman N (tracción y compresión), Vy, Vz, T, "
+                       "My y Mz."},
+        "fuerzas": {
+            "axis": "eje neutro", "contact": "zona en contacto (compresión)",
+            "n1": "Brida con N, My y Mz",
+            "n2": "1. Plano de deformaciones: pernos a tracción",
+            "n3": "   y bridas en contacto solo a compresión.",
+            "n4": "2. Tracción de cada perno (método elástico);",
+            "n5": "   la palanca de DG24 al perno más cargado.",
+            "n6": "3. V y T a los pernos por corte (polar).",
+            "n7": "4. Soldadura del tubo: N/L + M c/I, V/L, T r/J;",
+            "n8": "   con extremos cepillados, solo la tracción.",
+            "n9": "5. Sección del tubo en la junta (§H1, §H3).",
+            "legend": "Las flechas rojas son las tracciones de los pernos."},
+    },
+    "en": {
+        "configuraciones": {
+            "c0": "R-1 Round flange", "c1": "C-1 Flange on two sides",
+            "c2": "C-2 Flange on four sides", "c3": "W-1 Direct groove weld",
+            "c4": "P-1 Butt plate", "c5": "K-1 Through plate",
+            "legend": "Elevation of the joint (tube A on the left, tube B on the right) and, "
+                      "for the flanges, the front view with the bolts.",
+            "legend2": "The six configurations take N (tension and compression), Vy, Vz, T, "
+                       "My and Mz."},
+        "fuerzas": {
+            "axis": "neutral axis", "contact": "contact zone (compression)",
+            "n1": "Flange with N, My and Mz",
+            "n2": "1. Plane of strains: bolts in tension",
+            "n3": "   and flanges in contact in compression only.",
+            "n4": "2. Tension of each bolt (elastic method);",
+            "n5": "   DG24 prying on the most loaded bolt.",
+            "n6": "3. V and T to the bolts in shear (polar).",
+            "n7": "4. Tube weld: N/L + M c/I, V/L, T r/J;",
+            "n8": "   with finished ends, tension only.",
+            "n9": "5. Tube section at the joint (§H1, §H3).",
+            "legend": "The red arrows are the bolt tensions."},
+    },
+}
+
+
+def main() -> None:
+    from playwright.sync_api import sync_playwright
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--chromium", help="Chrome or Chromium executable")
+    args = parser.parse_args()
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(executable_path=args.chromium)
+        page = browser.new_page(device_scale_factor=1)
+        for lang, texts in TEXTS.items():
+            (OUT / lang).mkdir(parents=True, exist_ok=True)
+            for name, template in FIGURES.items():
+                svg = template.substitute(texts[name])
+                page.set_content(f"<!doctype html><meta charset=utf-8>{STYLE}"
+                                 f"<div class=card>{svg}</div>")
+                path = OUT / lang / f"hss_{name}.png"
+                page.locator(".card").screenshot(path=str(path))
+                print(path)
+        browser.close()
+
+
+if __name__ == "__main__":
+    main()

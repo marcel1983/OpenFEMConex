@@ -186,6 +186,14 @@ class ProjectState(QObject):
                 n += 1
             return tr_project.new_connection(f"AA-{n}", kind if kind in tr_project.KINDS
                                              else tr_project.KIND)
+        from openfemconex import hss_splice_project as hs_project
+
+        if kind in (*hs_project.KINDS, hs_project.TYPE):
+            names = {c.get("name") for c in existing}
+            n = sum(1 for c in existing if c.get("type") == hs_project.TYPE) + 1
+            while f"ET-{n}" in names:
+                n += 1
+            return hs_project.new_connection(f"ET-{n}", kind)
         from openfemconex import angle_splice_project as as_project
 
         if kind in (*as_project.KINDS, as_project.TYPE):
