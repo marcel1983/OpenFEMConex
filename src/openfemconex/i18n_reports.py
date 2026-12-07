@@ -1793,7 +1793,392 @@ _SPLICE: dict[str, str] = {
         "elastic bending of the members in that length.",
 }
 
+# -- HSS splices -----------------------------------------------------------------------
+_HSS_SPLICE: dict[str, str] = {
+    "filete de {a} en el tubo A y {b} en el tubo B, {electrode}, alrededor de todo el tubo":
+        "{a} fillet on tube A and {b} on tube B, {electrode}, all around the tube",
+    "alto {height}, largo {length} (DG39 Ec. 4-4, con despuntes de 1 in)":
+        "height {height}, length {length} (DG39 Eq. 4-4, with 1 in clips)",
+    "Las combinaciones del proyecto con la carga sísmica amplificada (Ω0) dan la "
+    "resistencia requerida de §D2.5b; agréguelas en Cargas si faltan. Los pernos del "
+    "sistema sismorresistente van pretensados en agujeros estándar (§D2.2). AISC 341 no "
+    "trata los tubos en §D2.5 ni en §E3.6g: el requisito de 0.5 RyFy por ala de §D2.5b se "
+    "aplica con cada pared del tubo como un ala, una adaptación del criterio hecha por el "
+    "programa (combinación D2.5b).":
+        "The project combinations with the overstrength seismic load (Ω0) give the required "
+        "strength of §D2.5b; add them in Loads if they are missing. The bolts of the seismic "
+        "force-resisting system are pretensioned in standard holes (§D2.2). AISC 341 does "
+        "not address tubes in §D2.5 or §E3.6g: the 0.5 RyFy per flange requirement of "
+        "§D2.5b is applied with each tube wall as a flange, an adaptation of the criterion "
+        "made by the program (combination D2.5b).",
+    ", pernos de {d}": ", {d} bolts",
+    "columna": "column",
+    "viga": "beam",
+    "en cada tubo": "on each tube",
+    "en el tubo menor": "on the smaller tube",
+    "tubo A {a}, tubo B {b}": "tube A {a}, tube B {b}",
+    "tubo A {a} a los dos lados": "tube A {a} on both sides",
+    "{n} pernos en un círculo a {b} de la cara del tubo A; brida de {width} de diámetro":
+        "{n} bolts on a circle {b} from the face of tube A; flange {width} in diameter",
+    "{n} pernos: {lines}, a {b} de la cara del tubo A; brida {width} × {depth}":
+        "{n} bolts: {lines}, {b} from the face of tube A; flange {width} × {depth}",
+    " y ": " and ",
+    "{n} cartelas de {t}, {grade}, {sides}, {where}; {size}. Soldadura a la placa: {plate}; "
+    "al tubo: {tube}, {electrode}":
+        "{n} stiffeners of {t}, {grade}, {sides}, {where}; {size}. Weld to the plate: "
+        "{plate}; to the tube: {tube}, {electrode}",
+    "{tubes}, {grade}; espesor de diseño {t} mm": "{tubes}, {grade}; design thickness {t} mm",
+    "razón {ratio}": "ratio {ratio}",
+    "{layout}; espesor {a} (A) y {b} (B), {grade}":
+        "{layout}; thickness {a} (A) and {b} (B), {grade}",
+    "PJP con garganta efectiva {throat}, {electrode}":
+        "PJP with effective throat {throat}, {electrode}",
+    "; transición biselada si cambia el espesor": "; beveled transition if the thickness "
+                                                  "changes",
+    "en línea con las paredes del tubo": "in line with the tube walls",
+    "{count} por cara": "{count} per face",
+    "{count} en total": "{count} in total",
+    "hasta el borde de la placa": "up to the plate edge",
+    "{rows} por línea a {pitch} en las dos caras de ancho B":
+        "{rows} per line at {pitch} on the two faces of width B",
+    "{rows} por línea a {pitch} en las dos caras de alto H":
+        "{rows} per line at {pitch} on the two faces of height H",
+    "{grade} de {d}, {threads}, agujero {hole}": "{grade} {d}, {threads}, {hole} hole",
+    "entre pernos consecutivos": "between consecutive bolts",
+    "entre pernos, uno cada {every} espacios": "between bolts, one every {every} spaces",
+    "Soldadura del tubo {tube}: fuerza normal y cortante por unidad de largo (recta de "
+    "ajuste; pico en una estación)":
+        "Weld of tube {tube}: normal and shear force per unit length (fitted line; peak at "
+        "one station)",
+    "(pico {n}, {v})": "(peak {n}, {v})",
+    "Soldadura de los atiezadores del tubo {tube} a la placa: fuerza normal y cortante por "
+    "unidad de largo (media en h_st del más cargado)":
+        "Weld of the stiffeners of tube {tube} to the plate: normal and shear force per unit "
+        "length (mean over h_st of the most loaded one)",
+    "{name}: empalme de {member} HSS, {short} {title}":
+        "{name}: HSS {member} splice, {short} {title}",
+    "; de deslizamiento crítico, clase {cls}": "; slip-critical, class {cls}",
+    ", con una segunda placa en cruz de {width}": ", with a second cross plate {width} wide",
+    "AISC 360-22 (Capítulos D a K), Manual AISC 16.ª ed. (Partes 7 y 9) y AISC Design "
+    "Guide 24, 2.ª ed.":
+        "AISC 360-22 (Chapters D to K), AISC Manual 16th ed. (Parts 7 and 9) and AISC "
+        "Design Guide 24, 2nd ed.",
+    "{width} × {t}{cross}, {grade}; separación entre extremos {gap}, holgura de la ranura "
+    "{clearance}":
+        "{width} × {t}{cross}, {grade}; gap between ends {gap}, slot clearance {clearance}",
+    "cuatro filetes de {size} × {length} por placa en cada tubo, {electrode}":
+        "four {size} × {length} fillets per plate on each tube, {electrode}",
+    "cepillados: la compresión pasa por contacto": "milled: compression passes by bearing",
+    "sin contacto: la compresión pasa por las soldaduras":
+        "no bearing: compression passes through the welds",
+    "Fuerzas en la junta: N axial (tracción positiva), Vy a lo ancho (B), Vz a lo alto (H), "
+    "T torsión, My con tracción del lado +z (flexión en el plano del alto) y Mz con "
+    "tracción del lado +y.":
+        "Forces at the joint: N axial (tension positive), Vy along the width (B), Vz along "
+        "the height (H), T torsion, My with tension on the +z side (bending in the plane of "
+        "the height) and Mz with tension on the +y side.",
+    "Deformación plástica máxima de los tubos (zona de la junta)":
+        "Largest plastic strain of the tubes (joint zone)",
+    "Tracción del perno más cargado (con palanca)": "Tension of the most loaded bolt (with "
+                                                    "prying)",
+    "Mayor separación entre las bridas": "Largest gap between the flanges",
+    "Separación y distancias a los bordes de los pernos (§J3.3 a §J3.5), espacio para la "
+    "llave, tamaños mínimos de soldadura (Tabla J2.4) y ajuste de las placas. No dependen "
+    "de las cargas: un valor fuera de estos límites es un error de la disposición.":
+        "Bolt spacing and edge distances (§J3.3 to §J3.5), wrench clearance, minimum weld "
+        "sizes (Table J2.4) and fit of the plates. They do not depend on the loads: a value "
+        "outside these limits is a layout error.",
+    "Brida apernada redonda": "Round bolted flange",
+    "Brida apernada en dos lados": "Flange bolted on two sides",
+    "Brida apernada en cuatro lados": "Flange bolted on four sides",
+    "Soldadura directa CJP o PJP": "Direct CJP or PJP weld",
+    "Placa de tope entre tubos": "Butt plate between tubes",
+    "Placa pasante ranurada": "Slotted through plate",
+    "columna del sistema sismorresistente (§D2.5)":
+        "column of the seismic force-resisting system (§D2.5)",
+    "columna de pórtico especial a momento, SMF (§D2.5 y §E3.6g)":
+        "column of a special moment frame, SMF (§D2.5 and §E3.6g)",
+    "AISC 341-22 §D2.5b(b)(2), adaptado a tubos (interpretación del programa: cada pared "
+    "como un ala): 0.5 RyFy A del tubo menor":
+        "AISC 341-22 §D2.5b(b)(2), adapted to tubes (program interpretation: each wall as a "
+        "flange): 0.5 RyFy A of the smaller tube",
+    "AISC 341-22 §E3.6g.5: RyFy Zx y ΣMpc/Hc": "AISC 341-22 §E3.6g.5: RyFy Zx and ΣMpc/Hc",
+    "Modelo CalculiX: tubos y placas con un hexaedro C3D8I en el espesor de la pared o de "
+    "la placa, plásticos junto a la junta y elásticos lejos; soldaduras como resortes "
+    "rígidos entre el tubo y la placa (la verificación toma la recta de mejor ajuste a lo "
+    "largo de cada cara, sin el pico local de las esquinas); pernos como resortes entre los "
+    "agujeros, ajustados sin pretensión, y contacto entre las bridas. La tracción FEM de "
+    "los pernos (con la palanca elástica a carga mayorada) se verifica además de la palanca "
+    "de la Guía de Diseño 24 y suele gobernar: pide bridas más gruesas que la guía.":
+        "CalculiX model: tubes and plates with one C3D8I hexahedron through the wall or "
+        "plate thickness, plastic next to the joint and elastic away from it; welds as rigid "
+        "springs between the tube and the plate (the check takes the best-fit line along "
+        "each face, without the local peak at the corners); bolts as springs between the "
+        "holes, snug-tight, and contact between the flanges. The FEM bolt tension (with "
+        "elastic prying at factored load) is checked in addition to the prying of Design "
+        "Guide 24 and usually governs: it asks for thicker flanges than the guide.",
+    " Atiezadores como placas de hexaedros en escalones, unidos al tubo y a la placa con "
+    "resortes rígidos.":
+        " Stiffeners as stepped hexahedron plates, joined to the tube and the plate with "
+        "rigid springs.",
+    # recommendations
+    "Alargue los filetes (menos rezago de cortante) o use un tubo más grueso.":
+        "Lengthen the fillets (less shear lag) or use a thicker tube.",
+    "Alargue los filetes de la placa pasante o use un tubo más grueso (el corte en la pared "
+    "junto al filete no alcanza).":
+        "Lengthen the fillets of the through plate or use a thicker tube (the shear in the "
+        "wall next to the fillet is not enough).",
+    "La sección del tubo no alcanza en la junta: use un tubo más grueso o mayor (el empalme "
+    "no puede ser más resistente que el tubo).":
+        "The tube section is not enough at the joint: use a thicker or larger tube (the "
+        "splice cannot be stronger than the tube).",
+    "Use más pernos o de mayor diámetro, o una brida más gruesa (menos efecto palanca).":
+        "Use more or larger bolts, or a thicker flange (less prying).",
+    "Aumente el espesor de la brida circular o acerque los pernos al tubo (b menor).":
+        "Increase the thickness of the circular flange or move the bolts closer to the tube "
+        "(smaller b).",
+    "La brida es tan gruesa que no hay palanca: el límite de α' solo avisa; puede reducir "
+    "el espesor.":
+        "The flange is so thick that there is no prying: the α' limit is only a warning; "
+        "you can reduce the thickness.",
+    "Aumente el espesor de la brida, use pernos mayores o más pernos por línea, o acerque "
+    "los pernos al tubo.":
+        "Increase the flange thickness, use larger bolts or more bolts per line, or move the "
+        "bolts closer to the tube.",
+    "Hay más largo de brida por perno del que trabaja con la palanca: agregue pernos en la "
+    "línea o reduzca la separación.":
+        "There is more flange length per bolt than works with prying: add bolts to the line "
+        "or reduce the spacing.",
+    "Use más pernos, de mayor diámetro o una superficie de clase B.":
+        "Use more or larger bolts, or a class B surface.",
+    "Aumente el espesor de la brida o la distancia al borde.":
+        "Increase the flange thickness or the edge distance.",
+    "Aumente el filete del tubo A hasta desarrollar la pared (o justifique con las "
+    "fuerzas).":
+        "Increase the fillet of tube A until it develops the wall (or justify it with the "
+        "forces).",
+    "Aumente el filete del tubo B hasta desarrollar la pared (o justifique con las "
+    "fuerzas).":
+        "Increase the fillet of tube B until it develops the wall (or justify it with the "
+        "forces).",
+    "Use al menos el filete mínimo de la Tabla J2.4 para el espesor de la placa.":
+        "Use at least the minimum fillet of Table J2.4 for the plate thickness.",
+    "Aumente el filete entre el tubo y la placa, o use electrodo E80XX.":
+        "Increase the fillet between the tube and the plate, or use E80XX electrode.",
+    "Reduzca la separación entre pernos (§J3.5).": "Reduce the bolt spacing (§J3.5).",
+    "Agrande la brida para dar la distancia al borde de la Tabla J3.4.":
+        "Enlarge the flange to give the edge distance of Table J3.4.",
+    "Aleje los pernos del tubo (b mayor) para que entre la llave junto a la soldadura.":
+        "Move the bolts away from the tube (larger b) so that the wrench fits next to the "
+        "weld.",
+    "Acerque los pernos a las caras del tubo o agregue pernos en las otras caras (C-2).":
+        "Move the bolts closer to the tube faces or add bolts on the other faces (C-2).",
+    "Aumente la garganta de la PJP hasta el mínimo de la Tabla J2.3.":
+        "Increase the PJP throat to the minimum of Table J2.3.",
+    "Aumente la garganta de la PJP o use CJP.": "Increase the PJP throat or use CJP.",
+    "Las paredes no quedan alineadas: use tubos del mismo tamaño exterior o una placa de "
+    "tope (P-1).":
+        "The walls do not line up: use tubes of the same outside size or a butt plate "
+        "(P-1).",
+    "Bisele el tubo más grueso con una pendiente de 1:2.5 (transición) o use una placa de "
+    "tope.":
+        "Bevel the thicker tube with a 1:2.5 slope (transition) or use a butt plate.",
+    "Agrande la placa de tope para que asienten los dos tubos y sus soldaduras.":
+        "Enlarge the butt plate so that both tubes and their welds sit on it.",
+    "Aumente el espesor de la placa de tope (trabaja en voladizo entre las paredes "
+    "desfasadas).":
+        "Increase the butt plate thickness (it works as a cantilever between the offset "
+        "walls).",
+    "Alargue los filetes de la placa pasante: el rezago de cortante necesita largo ≥ el "
+    "ancho.":
+        "Lengthen the fillets of the through plate: shear lag needs a length ≥ the width.",
+    "Use el filete y el largo mínimos de §J2.2b.": "Use the minimum fillet and length of "
+                                                   "§J2.2b.",
+    "Aumente el filete o el largo de las soldaduras de la placa pasante.":
+        "Increase the fillet or the length of the through plate welds.",
+    "La placa pasante debe ser más ancha que el tubo para soldar por fuera; ajuste el "
+    "ancho.":
+        "The through plate must be wider than the tube to be welded outside; adjust the "
+        "width.",
+    "Ajuste el ancho de la segunda placa de la cruz.": "Adjust the width of the second cross "
+                                                       "plate.",
+    "Aumente el espesor o el ancho de la placa pasante, o reduzca la separación entre los "
+    "extremos de los tubos.":
+        "Increase the thickness or width of the through plate, or reduce the gap between the "
+        "tube ends.",
+    "Aumente el espesor de la brida, agregue atiezadores entre pernos o en línea con las "
+    "paredes, o use pernos mayores.":
+        "Increase the flange thickness, add stiffeners between bolts or in line with the "
+        "walls, or use larger bolts.",
+    "Use atiezadores más gruesos (al menos el espesor de la pared del tubo por la razón de "
+    "fluencias, DG39).":
+        "Use thicker stiffeners (at least the tube wall thickness times the yield ratio, "
+        "DG39).",
+    "Use atiezadores más gruesos o más bajos (pandeo local de la cartela).":
+        "Use thicker or lower stiffeners (local buckling of the stiffener).",
+    "Alargue los atiezadores hasta h/tan 30° (DG39 Ec. 4-4).":
+        "Lengthen the stiffeners to h/tan 30° (DG39 Eq. 4-4).",
+    "La pared del tubo no toma el cortante del atiezador: use un tubo más grueso o un "
+    "atiezador más largo.":
+        "The tube wall does not take the stiffener shear: use a thicker tube or a longer "
+        "stiffener.",
+    "Aumente el filete del atiezador a la placa o use CJP (obligatoria si el atiezador pasa "
+    "de 3/8 in).":
+        "Increase the stiffener-to-plate fillet or use CJP (required if the stiffener is "
+        "over 3/8 in).",
+    "Aumente el filete del atiezador al tubo.": "Increase the stiffener-to-tube fillet.",
+    "Separe los pernos del atiezador para que entre la llave, o mueva el atiezador.":
+        "Move the bolts away from the stiffener so that the wrench fits, or move the "
+        "stiffener.",
+    "Los atiezadores fluyen en el modelo: auméntelos de espesor.":
+        "The stiffeners yield in the model: make them thicker.",
+    "El perno más traccionado del modelo CalculiX no alcanza: brida más gruesa (menos "
+    "palanca), pernos mayores o más pernos.":
+        "The bolt with most tension in the CalculiX model is not enough: thicker flange "
+        "(less prying), larger bolts or more bolts.",
+    "Use pernos de mayor diámetro o más pernos.": "Use larger bolts or more bolts.",
+    "La soldadura del tubo a su placa no alcanza en el modelo: aumente el filete o use "
+    "electrodo E80XX.":
+        "The weld of the tube to its plate is not enough in the model: increase the fillet "
+        "or use E80XX electrode.",
+    "Los tubos se deforman plásticamente junto a la placa: use una placa más gruesa (más "
+    "rígida) o un tubo más grueso.":
+        "The tubes deform plastically next to the plate: use a thicker (stiffer) plate or a "
+        "thicker tube.",
+    "Las placas se deforman plásticamente: aumente su espesor.":
+        "The plates deform plastically: increase their thickness.",
+    "Suba el empalme: al menos 4 ft (1.2 m) sobre la conexión viga-columna, o a media "
+    "altura libre si es menor que 8 ft.":
+        "Raise the splice: at least 4 ft (1.2 m) above the beam-to-column connection, or at "
+        "mid clear height if it is less than 8 ft.",
+    "Aumente la garganta de la PJP hasta el 200 % de la demanda sísmica o use CJP.":
+        "Increase the PJP throat to 200 % of the seismic demand or use CJP.",
+    "En columnas de SMF los empalmes soldados van con CJP: use la soldadura directa W-1 con "
+    "CJP o un empalme pernado.":
+        "In SMF columns welded splices use CJP: use the direct weld W-1 with CJP or a bolted "
+        "splice.",
+    "El modelo no llegó a toda la carga: el empalme no la resiste; refuércelo según las "
+    "verificaciones que no cumplen.":
+        "The model did not reach the full load: the splice does not resist it; strengthen "
+        "it according to the failing checks.",
+    # installation requirements
+    "Soldaduras de filete alrededor de todo el tubo (o en las cuatro líneas de la placa "
+    "pasante), del tamaño de los datos, con inspección visual según AWS D1.1.":
+        "Fillet welds all around the tube (or on the four lines of the through plate), of "
+        "the size in the data, with visual inspection per AWS D1.1.",
+    "Extremos de los tubos cortados a escuadra y cepillados o fresados, en contacto pleno "
+    "con la placa (o con el otro tubo): la compresión pasa por contacto y las soldaduras "
+    "solo toman la tracción.":
+        "Tube ends square-cut and milled, in full contact with the plate (or the other "
+        "tube): compression passes by bearing and the welds only take tension.",
+    "Bridas planas después de soldar (enderezadas si la soldadura las deforma), con los "
+    "agujeros alineados entre las dos bridas.":
+        "Flanges flat after welding (straightened if the weld distorts them), with the holes "
+        "lined up between the two flanges.",
+    "Distancias entre pernos, a los bordes y al tubo según los datos; la llave debe entrar "
+    "entre la tuerca y la soldadura.":
+        "Distances between bolts, to the edges and to the tube as in the data; the wrench "
+        "must fit between the nut and the weld.",
+    "AISC 341-22 §D2.2: pernos del sistema sismorresistente pretensados, en agujeros "
+    "estándar, con superficies de contacto de clase A o mejor.":
+        "AISC 341-22 §D2.2: bolts of the seismic force-resisting system pretensioned, in "
+        "standard holes, with class A faying surfaces or better.",
+    "AISC 341-22: identifique las soldaduras de demanda crítica del empalme (§A3.4b) y "
+    "ejecútelas según AWS D1.8.":
+        "AISC 341-22: identify the demand-critical welds of the splice (§A3.4b) and make "
+        "them per AWS D1.8.",
+    "Soldadura de ranura con respaldo o placa de respaldo interior (el interior del tubo no "
+    "es accesible), según un procedimiento precalificado de AWS D1.1.":
+        "Groove weld with backing or an inside backing plate (the inside of the tube is not "
+        "accessible), per a prequalified AWS D1.1 procedure.",
+    "Ranuras de los tubos con la holgura de los datos y extremos de la ranura taladrados "
+    "para evitar entallas; filetes en las cuatro esquinas de cada placa con el largo de los "
+    "datos.":
+        "Tube slots with the clearance of the data and drilled slot ends to avoid notches; "
+        "fillets at the four corners of each plate with the length of the data.",
+    "Atiezadores (cartelas) en las posiciones de los datos, con despuntes de 1 in en la "
+    "esquina contra el tubo y la placa (paso de las soldaduras del tubo); soldados a la "
+    "placa y al tubo con el filete de los datos, o con CJP si el atiezador pasa de 3/8 in y "
+    "el filete no alcanza (Guía de Diseño 39 §3.7.5). Deje espacio para la llave junto a "
+    "cada perno.":
+        "Stiffeners at the positions of the data, with 1 in clips at the corner against "
+        "the tube and the plate (passage of the tube welds); welded to the plate and the "
+        "tube with the fillet of the data, or with CJP if the stiffener is over 3/8 in and "
+        "the fillet is not enough (Design Guide 39 §3.7.5). Leave wrench clearance next to "
+        "each bolt.",
+    "Pernos pretensados (Tabla J3.1) con un método aprobado y superficies de contacto de la "
+    "clase supuesta.":
+        "Bolts pretensioned (Table J3.1) with an approved method and faying surfaces of the "
+        "assumed class.",
+    "Pernos pretensados (Tabla J3.1): trabajan a tracción con efecto palanca; con cargas "
+    "que invierten de signo o vibración, el pretensado es obligatorio.":
+        "Bolts pretensioned (Table J3.1): they work in tension with prying; with load "
+        "reversal or vibration, pretension is mandatory.",
+    # scope and limitations
+    "La sección de los dos tubos en la junta se verifica con las resistencias de la sección "
+    "(§H1.1 y §H3.2, pandeo local incluido); el pandeo del miembro va en el análisis "
+    "global. Las cargas son las de la junta.":
+        "The section of both tubes at the joint is checked with the section strengths (§H1.1 "
+        "and §H3.2, local buckling included); member buckling belongs to the global "
+        "analysis. The loads are those at the joint.",
+    "Bridas según la Guía de Diseño 24 de AISC (2.ª ed.): redonda con la línea de fluencia "
+    "de Igarashi; rectangulares con el efecto palanca de la Parte 9 del Manual. Esos "
+    "métodos son para tracción axial: con momento, la tracción de cada perno sale del "
+    "método elástico con la zona en contacto y la palanca se aplica al perno más cargado, "
+    "fuera del rango validado por la guía; el modelo CalculiX lo confirma.":
+        "Flanges per AISC Design Guide 24 (2nd ed.): round with the Igarashi yield line; "
+        "rectangular with the prying of Manual Part 9. Those methods are for axial tension: "
+        "with moment, the tension of each bolt comes from the elastic method with the "
+        "contact zone and prying is applied to the most loaded bolt, outside the range "
+        "validated by the guide; the CalculiX model confirms it.",
+    "Atiezadores: espesor, esbeltez, largo y soldaduras según la Guía de Diseño 39 de AISC "
+    "(§3.7.4, §3.7.5 y Ec. 4-4), con la esbeltez exigida siempre en los empalmes. La Guía "
+    "de Diseño 24 y CIDECT no tienen método para bridas de tubos con atiezadores: el "
+    "programa reemplaza p/b' de la palanca de la Parte 9 por el parámetro Y de líneas de "
+    "fluencia del panel entre atiezadores (interpretación del programa); el modelo "
+    "CalculiX lo confirma.":
+        "Stiffeners: thickness, slenderness, length and welds per AISC Design Guide 39 "
+        "(§3.7.4, §3.7.5 and Eq. 4-4), with the slenderness always required in splices. "
+        "Design Guide 24 and CIDECT have no method for tube flanges with stiffeners: the "
+        "program replaces p/b' of the Part 9 prying with the yield-line parameter Y of the "
+        "panel between stiffeners (program interpretation); the CalculiX model confirms it.",
+    "Placa pasante con el rezago de cortante de la Tabla D3.1 (casos 5 y 6); la placa "
+    "trabaja como sección rectangular en la separación entre los extremos (tracción o "
+    "compresión corta, flexión y corte).":
+        "Through plate with the shear lag of Table D3.1 (cases 5 and 6); the plate works as "
+        "a rectangular section in the gap between the ends (tension or short compression, "
+        "bending and shear).",
+    "Esta configuración no tiene modelo CalculiX: solo diseño analítico.":
+        "This configuration has no CalculiX model: analytic design only.",
+    "Curva momento-giro (vigas siempre; columnas si se marca): momento puro M_y sin "
+    "factores con el mismo modelo; la rotura del primer perno se marca cuando su tracción "
+    "llega a F_nt A_b, no se modela.":
+        "Moment-rotation curve (beams always; columns if checked): unfactored pure moment "
+        "M_y with the same model; the first bolt rupture is marked when its tension reaches "
+        "F_nt A_b, it is not modelled.",
+    "AISC 341-22 solo para columnas (§D2.5 y §E3.6g): las combinaciones de capacidad son "
+    "analíticas (sin modelo CalculiX). Sin fatiga.":
+        "AISC 341-22 for columns only (§D2.5 and §E3.6g): the capacity combinations are "
+        "analytic (without a CalculiX model). No fatigue.",
+    "Sin requisitos sísmicos para vigas (AISC 341 §E3.5c es de vigas W de SMF) ni fatiga.":
+        "No seismic requirements for beams (AISC 341 §E3.5c is for W beams of SMF) and no "
+        "fatigue.",
+    # moment-rotation curve
+    "Momento plástico del tubo más débil M_p = F_y Z": "Plastic moment of the weaker tube "
+                                                       "M_p = F_y Z",
+    "K_i · L / EI (L del modelo; 1 = tubo sin cortar)":
+        "K_i · L / EI (L of the model; 1 = uncut tube)",
+    "Giro del extremo del tubo B bajo momento puro M_y, sin factores (el comportamiento del "
+    "empalme, no su resistencia de diseño). Incluye la flexión elástica de los dos tramos de "
+    "tubo del modelo; la rotura del primer perno se marca cuando su tracción llega a F_nt "
+    "A_b. Da el resorte de giro del empalme para el modelo de la estructura.":
+        "End rotation of tube B under unfactored pure moment M_y (the behaviour of the "
+        "splice, not its design strength). It includes the elastic bending of both tube "
+        "segments of the model; the first bolt rupture is marked when its tension reaches "
+        "F_nt A_b. It gives the rotational spring of the splice for the structural model.",
+}
+
 for _texts in (_COMMON, _END_PLATE_CURVE, _COLUMN_ON_BEAM, _END_PLATE, _SHEAR_TAB,
-               _SPLICE):
+               _SPLICE, _HSS_SPLICE):
     for _es, _en in _texts.items():
         EN.setdefault(_es, _en)

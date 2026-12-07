@@ -123,3 +123,28 @@ def test_splice_report_in_english(english, member, configuration):
     page = sp.report_html(data, results, UnitSystem(), {"name": "P"})
     assert "Seismic design per AISC 341-22" in page
     assert spanish_texts(page) == []
+
+
+def _hss_kinds():
+    from openfemconex.hss_splice_project import KINDS, STIFFENED
+
+    return [(k, m, s) for k, c in KINDS.items() for m in ("column", "beam")
+            for s in (False, True) if not s or c in STIFFENED]
+
+
+@pytest.mark.parametrize("kind, member, stiffeners", _hss_kinds())
+def test_hss_splice_report_in_english(english, kind, member, stiffeners):
+    from openconex.units import UnitSystem
+
+    from openfemconex import hss_splice_project as hp
+
+    data = hp.new_connection("ET-1", kind)
+    data["member"] = member
+    data["seismic"] = {"system": "SMF", "splice_height": "1.5 m", "clear_height": "4 m",
+                       "story_height": "4.5 m"}
+    if stiffeners:
+        data["stiffeners"] = dict(hp.STIFFENERS, walls=True)
+    results = hp.run(data, UnitSystem())
+    page = hp.report_html(data, results, UnitSystem(), {"name": "P"})
+    assert "Design check report" in page
+    assert spanish_texts(page) == []

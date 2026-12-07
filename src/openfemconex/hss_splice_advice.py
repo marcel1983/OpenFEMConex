@@ -16,6 +16,8 @@ from typing import Any
 from openconex.connections.splice.hss import HSSSplice, HSSSpliceKind
 from openconex.core.checks import CheckResult
 
+from openfemconex.i18n import tr
+
 __all__ = ["ADVICE", "installation_notes", "limitations", "recommendations"]
 
 P = "hss_splice."
@@ -121,7 +123,6 @@ ADVICE: list[tuple[str, str]] = [
 def recommendations(checks: list[CheckResult]) -> list[tuple[str, list[str]]]:
     """(failing check, [what to change]) for every applicable check that does not pass,
     the worst first, once per check."""
-    from openfemconex.i18n import tr
     from openfemconex.report import check_title
 
     out: list[tuple[str, list[str]]] = []
@@ -221,7 +222,7 @@ def limitations(data: dict[str, Any], conn: HSSSplice) -> list[str]:
                    "extremos (tracción o compresión corta, flexión y corte).")
     if conn.kind.value in ("round_flange", "flange_two_sides", "flange_four_sides",
                            "butt_plate"):
-        out.append("Modelo CalculiX: tubos y placas con un hexaedro C3D8I en el espesor de "
+        out.append(tr("Modelo CalculiX: tubos y placas con un hexaedro C3D8I en el espesor de "
                    "la pared o de la placa, plásticos junto a la junta y elásticos lejos; "
                    "soldaduras como "
                    "resortes rígidos entre el tubo y la placa (la verificación toma la recta "
@@ -230,9 +231,10 @@ def limitations(data: dict[str, Any], conn: HSSSplice) -> list[str]:
                    "pretensión, y contacto entre las bridas. La tracción FEM de los pernos "
                    "(con la palanca elástica a carga mayorada) se verifica además de la "
                    "palanca de la Guía de Diseño 24 y suele gobernar: pide bridas más "
-                   "gruesas que la guía."
-                   + (" Atiezadores como placas de hexaedros en escalones, unidos al tubo y "
-                      "a la placa con resortes rígidos." if stiffener_layout(conn) else ""))
+                   "gruesas que la guía.")
+                   + (tr(" Atiezadores como placas de hexaedros en escalones, unidos al tubo "
+                         "y a la placa con resortes rígidos.") if stiffener_layout(conn)
+                      else ""))
     else:
         out.append("Esta configuración no tiene modelo CalculiX: solo diseño analítico.")
     if conn.kind.value in ("round_flange", "flange_two_sides", "flange_four_sides",
