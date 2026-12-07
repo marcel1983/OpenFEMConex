@@ -82,3 +82,23 @@ def test_column_on_beam_report_in_english(window, tmp_path, monkeypatch, index):
     page = window.generate_cb_report().read_text(encoding="utf-8")
     assert "Design check report" in page
     assert spanish_texts(page) == []
+
+
+def _shear_configurations():
+    from openfemconex.shear_tab_project import CONFIGURATIONS
+
+    return list(CONFIGURATIONS)
+
+
+@pytest.mark.parametrize("configuration", _shear_configurations())
+def test_shear_tab_report_in_english(english, configuration):
+    from openconex.units import UnitSystem
+
+    from openfemconex import shear_tab_project as stp
+
+    data = stp.new_connection("CS-1", configuration)
+    data["rotation"].update(drift_check=True, drift="2 %")
+    results = stp.run(data, UnitSystem())
+    page = stp.report_html(data, results, UnitSystem(), {"name": "P"})
+    assert "Design check report" in page
+    assert spanish_texts(page) == []
