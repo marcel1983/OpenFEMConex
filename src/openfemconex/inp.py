@@ -63,7 +63,7 @@ def anchor_stiffness(model: BasePlateModel) -> AnchorStiffness:
 def rod_force(model: BasePlateModel, ks: AnchorStiffness, elongation: float) -> float:
     """Axial force of a rod with free nuts from its elongation: the spring law plus,
     for a pretensioned bolt, the pretension applied as a pair of forces."""
-    T0 = model.flange.pretension if model.flange is not None else 0.0
+    T0 = model.bolt_pretension
     d = elongation
     return T0 + (ks.axial * d if d > 0 else ks.compression * d)
 
@@ -478,16 +478,18 @@ def write_inp(path: str | Path, model: BasePlateModel, mesh: Mesh, loads: Loads,
                      (load_rot2, 1, -(loads2.Mx + loads2.Vy * h2)),
                      (load_rot2, 2, -(loads2.My - loads2.Vx * h2))]
         rest = [r for r in rest if r[2]]
-        T0 = model.flange.pretension if model.flange is not None else 0.0
+        T0 = model.bolt_pretension
         if T0 > 0:
             # Bolt pretension: a pair of forces T0 on the plate under each washer and on
             # the flange under each nut, in a first step; the tension-only spring adds
             # its force when the joint opens (T0 + kt·δ, the force of a pretensioned
             # bolt once the plies separate). Forces on the mesh nodes, with the washer
             # weights: a dependent node of an *EQUATION takes no load.
-            for wn, ww, fwn, fww in zip(mesh.washer_nodes, mesh.washer_weights,
-                                        mesh.far_washer_nodes, mesh.far_washer_weights):
+            # Without a flange (half model of a splice) the rods end on the fixed
+            # ground, which takes the other force of the pair.
+            for wn, ww in zip(mesh.washer_nodes, mesh.washer_weights):
                 axial += [(int(n), 3, -T0 * float(w)) for n, w in zip(wn, ww)]
+            for fwn, fww in zip(mesh.far_washer_nodes, mesh.far_washer_weights):
                 axial += [(int(n), 3, T0 * float(w)) for n, w in zip(fwn, fww)]
         steps = ([axial, rest] if (col.P > 0 or (loads2 is not None and loads2.P > 0)
                                    or T0 > 0) and rest else [axial + rest])
