@@ -3179,3 +3179,7 @@ EN.update({  # butt plate between W columns (splice_column_butt)
         "Turns the column top under pure moment: gives the rotational spring of the "
         "support for the model of the structure",
 })
+
+
+# the texts of the connection reports (they use EN above)
+from openfemconex import i18n_reports  # noqa: E402,F401

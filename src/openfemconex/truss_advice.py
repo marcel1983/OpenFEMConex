@@ -94,6 +94,7 @@ ADVICE: list[tuple[str, str]] = [
 def recommendations(checks: list[CheckResult]) -> list[tuple[str, list[str]]]:
     """(failing check, [what to change]) for every applicable check that does not pass,
     the worst first, once per check."""
+    from openfemconex.i18n import tr
     from openfemconex.report import check_title
 
     out: list[tuple[str, list[str]]] = []
@@ -105,7 +106,8 @@ def recommendations(checks: list[CheckResult]) -> list[tuple[str, list[str]]]:
         seen.add(r.id)
         text = next((a for prefix, a in ADVICE if r.id.startswith(prefix)),
                     "Revise los datos que intervienen en esta verificación.")
-        out.append((f"{check_title(r)} ({r.combo}, ratio {r.ratio:.2f})", [text]))
+        out.append((tr("{check} ({combo}, ratio {ratio})", check=check_title(r), combo=tr(r.combo),
+                          ratio=f"{r.ratio:.2f}"), [text]))
     return out
 
 

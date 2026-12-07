@@ -644,6 +644,42 @@ def report_blocks(title: str, edition: Edition, units: UnitSystem, combos: list[
 
 
 # ---------------------------------------------------------------------------- HTML
+def _text(value):
+    """``value`` with every Spanish text in the active language, kept as it is otherwise."""
+    if isinstance(value, str):
+        return _(value) if value else value
+    if isinstance(value, tuple):
+        return tuple(_text(v) for v in value)
+    if isinstance(value, list):
+        return [_text(v) for v in value]
+    return value
+
+
+def translate_blocks(blocks: list[Block]) -> list[Block]:
+    """The blocks with their fixed texts (headings, paragraphs, table headers and cells,
+    captions, notes and recommendations) in the active language. The reports of the
+    connection types write their texts in Spanish and leave the translation to this
+    function; texts with values use :func:`openfemconex.i18n.tr` with named fields where
+    they are built. The symbols and expressions of the traces are left as they are."""
+    if language() == "es":
+        return blocks
+    out: list[Block] = []
+    for b in blocks:
+        if b[0] == "traces":
+            out.append(("traces", [(_text(t), ratio, [(sym, expr, value, _text(clause))
+                                                      for sym, expr, value, clause in steps])
+                                   for t, ratio, steps in b[1]]))
+        elif b[0] == "figs":
+            out.append((b[0], _text(b[1]), [(_text(c), f) for c, f in b[2]], *b[3:]))
+        elif b[0] == "image":
+            out.append(b)
+        elif b[0] == "verdict":
+            out.append((b[0], b[1], _text(b[2]), *b[3:]))
+        else:
+            out.append(_text(b))
+    return out
+
+
 def _cell(value) -> str:
     if isinstance(value, tuple):
         return f'<span class="{value[0]}">{escape(value[1])}</span>'
@@ -651,6 +687,7 @@ def _cell(value) -> str:
 
 
 def blocks_to_html(blocks: list[Block], figure_base: str = "") -> str:
+    blocks = translate_blocks(blocks)
     title = next((b[1] for b in blocks if b[0] == "h1"), "")
     parts = [f"<!doctype html><html lang='{language()}'><head><meta charset='utf-8'>"
              f"<title>{escape(title)}</title><style>{_CSS}</style></head><body>"]

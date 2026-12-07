@@ -440,7 +440,9 @@ class MomentRotation:
 
     @property
     def label(self) -> str:
-        return "con la zona de panel" if self.panel_zone else "solo la conexión"
+        from openfemconex.i18n import tr
+
+        return tr("con la zona de panel") if self.panel_zone else tr("solo la conexión")
 
     @property
     def M_max(self) -> float:
@@ -614,6 +616,8 @@ def curve_figure(mr: MomentRotation, path: str | Path, units=None,
     from openconex.report.builder import fmt
     from openconex.units import Kind, UnitSystem
 
+    from openfemconex.i18n import tr
+
     units = units or UnitSystem()
     value, unit = fmt(1e6, Kind.MOMENT, units, 6).split(maxsplit=1)
     k = float(value) / 1e6  # N·mm -> display unit
@@ -649,8 +653,8 @@ def curve_figure(mr: MomentRotation, path: str | Path, units=None,
                     ms=5, ls="none", label=f"M(0.02 rad) = {k * mr.M_ref:.0f} {unit}")
         ax.set_xlim(0, right)
         ax.set_ylim(0, top)
-        ax.set_xlabel("Rotación θ [mrad]")
-        ax.set_ylabel(f"Momento M [{unit}]")
+        ax.set_xlabel(tr("Rotación θ [mrad]"))
+        ax.set_ylabel(tr("Momento M [{unit}]", unit=unit))
         ax.grid(True, lw=0.3, alpha=0.6)
         ax.legend(fontsize=7, loc="lower right")
         fig.tight_layout()

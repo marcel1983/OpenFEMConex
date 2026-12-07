@@ -53,6 +53,7 @@ from openconex.core.shapes import aisc_shapes
 from openconex.units import Kind, UnitSystem, parse, to_internal
 
 from openfemconex.detailing import DETAIL_COMBO
+from openfemconex.i18n import tr
 from openfemconex.verdict import CheckSet, summary_row
 
 __all__ = ["CASE_KEYS", "LAYOUTS", "METHODS", "TEMPLATE", "TYPE", "Combination",
@@ -547,11 +548,12 @@ def summary(data: dict[str, Any]) -> str:
     """One line for the project tree."""
     e = data.get("end_plate") or {}
     try:
-        layout = LAYOUTS[EndPlateLayout(e.get("layout"))]
+        layout = tr(LAYOUTS[EndPlateLayout(e.get("layout"))])
     except ValueError:
         layout = str(e.get("layout", "?"))
-    seismic = ", sísmica" if data.get("seismic") else ""
-    return f"{data.get('beam', '?')} a {data.get('column', '?')}, {layout}{seismic}"
+    seismic = tr(", sísmica") if data.get("seismic") else ""
+    return tr("{beam} a {column}, {layout}", beam=data.get("beam", "?"),
+              column=data.get("column", "?"), layout=layout) + seismic
 
 
 # -- report ----------------------------------------------------------------------------
@@ -566,68 +568,75 @@ def stiffener_row(e: dict[str, Any]) -> list[list[str]]:
         return []
 
     def weld(key: str) -> str:
-        return f"filete de {e.get(key)} a cada lado" if _text(e.get(key)) else "CJP"
+        return (tr("filete de {size} a cada lado", size=e.get(key)) if _text(e.get(key))
+                else "CJP")
 
     return [["Rigidizador de la extensión",
-             f"espesor {_text(e.get('stiffener_thickness')) or 'el del alma de la viga'}, "
-             f"{_text(e.get('stiffener_grade')) or e.get('grade')}, alto p_ext "
-             f"{e.get('pext')}, largo "
-             f"{_text(e.get('stiffener_length')) or 'h_st/tan 30°'} (Guía de Diseño 39); "
-             f"soldadura a la placa: {weld('stiffener_plate_weld')}; al ala: "
-             f"{weld('stiffener_flange_weld')}"]]
+             tr("espesor {t}, {grade}, alto p_ext {h}, largo {length} (Guía de Diseño 39); "
+                "soldadura a la placa: {plate}; al ala: {flange}",
+                t=_text(e.get("stiffener_thickness")) or tr("el del alma de la viga"),
+                grade=_text(e.get("stiffener_grade")) or e.get("grade"), h=e.get("pext"),
+                length=_text(e.get("stiffener_length")) or "h_st/tan 30°",
+                plate=weld("stiffener_plate_weld"), flange=weld("stiffener_flange_weld"))]]
 
 
 def _data_rows(data: dict[str, Any], mc: MomentConnection) -> list[list[str]]:
     e, c = data.get("end_plate") or {}, data.get("column_side") or {}
     ep = mc.end_plate
     assert ep is not None
-    layout = LAYOUTS[ep.layout]
+    layout = tr(LAYOUTS[ep.layout])
     welds = []
-    welds.append(f"alas con filete de {e.get('flange_weld')}" if _text(e.get("flange_weld"))
-                 else "alas con penetración completa"
-                 + (f" y refuerzo de {e.get('weld_reinforcement')}"
-                    if _text(e.get("weld_reinforcement")) else ""))
-    welds.append(f"alma con filete de {e.get('web_weld')} a cada lado"
-                 if _text(e.get("web_weld")) else "alma con penetración completa")
-    dims = [f"gramil {e.get('gage')}", f"p_f,i {e.get('pf')}"]
-    for key, label in (("pb", "p_b"), ("pf_o", "p_f,o"), ("pext", "extensión"),
+    if _text(e.get("flange_weld")):
+        welds.append(tr("alas con filete de {size}", size=e.get("flange_weld")))
+    elif _text(e.get("weld_reinforcement")):
+        welds.append(tr("alas con penetración completa y refuerzo de {size}",
+                        size=e.get("weld_reinforcement")))
+    else:
+        welds.append(tr("alas con penetración completa"))
+    welds.append(tr("alma con filete de {size} a cada lado", size=e.get("web_weld"))
+                 if _text(e.get("web_weld")) else tr("alma con penetración completa"))
+    dims = [tr("gramil {g}", g=e.get("gage")), f"p_f,i {e.get('pf')}"]
+    for key, label in (("pb", "p_b"), ("pf_o", "p_f,o"), ("pext", tr("extensión")),
                        ("ps_o", "p_s,o"), ("ps", "p_s"),
-                       ("stiffener_thickness", "rigidizador")):
+                       ("stiffener_thickness", tr("rigidizador"))):
         if _text(e.get(key)):
             dims.append(f"{label} {e.get(key)}")
     rows = [
         ["Viga", f"{data.get('beam')}, {data.get('beam_grade')}"],
-        ["Columna", f"{data.get('column')}, {data.get('column_grade')}; unión al ala"
-                    + ("; vigas a ambos lados" if c.get("two_sided") else "")],
+        ["Columna", f"{data.get('column')}, {data.get('column_grade')}; " + tr("unión al ala")
+                    + (tr("; vigas a ambos lados") if c.get("two_sided") else "")],
         ["Placa de extremo", f"{layout}, {e.get('width')} × {e.get('thickness')}, "
                              f"{e.get('grade')}; " + ", ".join(dims)],
-        ["Pernos", f"{e.get('bolt_grade')} de {e.get('bolt_diameter')}, "
-                   f"{ep.tension_bolts} en el ala traccionada"
-                   + (", ajustados sin pretensión" if ep.snug_tight else ", pretensados")
-                   + ("" if ep.symmetric else "; solo 2 pernos en el ala comprimida")],
+        ["Pernos", tr("{grade} de {d}, {n} en el ala traccionada", grade=e.get("bolt_grade"),
+                      d=e.get("bolt_diameter"), n=ep.tension_bolts)
+                   + tr(", ajustados sin pretensión" if ep.snug_tight else ", pretensados")
+                   + ("" if ep.symmetric else tr("; solo 2 pernos en el ala comprimida"))],
         ["Soldaduras", f"{data.get('electrode') or 'E70XX'}: " + "; ".join(welds)],
         *stiffener_row(e),
     ]
     stiff = []
     if _text(c.get("continuity_plate")):
-        stiff.append(f"placas de continuidad de {c.get('continuity_plate')}")
+        stiff.append(tr("placas de continuidad de {t}", t=c.get("continuity_plate")))
     if _text(c.get("doubler_plate")):
-        stiff.append(f"placa doble de {c.get('doubler_plate')}")
+        stiff.append(tr("placa doble de {t}", t=c.get("doubler_plate")))
     rows.append(["Columna rigidizada", ", ".join(stiff) if stiff else "No"])
     distance = column_top(mc)
     rows.append(["Extremo de la columna",
                  "Continua arriba y abajo del nudo" if distance is None else
-                 f"Termina en el nudo, {c.get('column_end_distance') or '0'} sobre el borde "
-                 "superior de la placa"
-                 + (" (§J10: resistencias del alma reducidas)" if mc.column_near_end else "")])
+                 tr("Termina en el nudo, {d} sobre el borde superior de la placa",
+                    d=c.get("column_end_distance") or "0")
+                 + (tr(" (§J10: resistencias del alma reducidas)") if mc.column_near_end
+                    else "")])
     if data.get("seismic"):
         s = data["seismic"]
         system = "Pórtico especial (SMF)" if (s.get("system") or "smf") == "smf" else \
             "Pórtico intermedio (IMF)"
         conn = prequalified(ep.layout)
-        rows.append(["Diseño sísmico", f"{system}, conexión precalificada "
-                                       f"{conn.value.upper() if conn else '—'} "
-                                       f"(AISC 358-22 cap. 6), luz libre {data.get('span')}"])
+        rows.append(["Diseño sísmico", tr("{system}, conexión precalificada {conn} (AISC "
+                                          "358-22 cap. 6), luz libre {span}",
+                                          system=tr(system),
+                                          conn=conn.value.upper() if conn else "—",
+                                          span=data.get("span"))])
     return rows
 
 
@@ -649,9 +658,10 @@ def _loads_blocks(data: dict[str, Any], results: EndPlateResults, units: UnitSys
     return [
         ("h2", "Cargas"),
         ("p", "Fuerzas de la viga en la cara de la columna: V cortante, M momento, P axial "
-              "positiva en compresión"
-              + ("; Vc y Pc cortante de piso y axial de la columna para la zona de panel"
-                 if panel else "") + ".", ""),
+              "positiva en compresión; Vc y Pc cortante de piso y axial de la columna para "
+              "la zona de panel." if panel else
+              "Fuerzas de la viga en la cara de la columna: V cortante, M momento, P axial "
+              "positiva en compresión.", ""),
         ("table", ["Caso", "Tipo", *keys], rows, set()),
         ("table", ["Combinación", "Método", "Factores", *keys], combos, set()),
     ]
@@ -669,9 +679,9 @@ def _fem_blocks(side, units: UnitSystem, figures: dict | None = None,
     F, S = Kind.FORCE, Kind.STRESS
     blocks: list = [("h3", "Modelo CalculiX")]
     if not res.converged:
-        blocks.append(("p", f"El análisis no convergió: llegó al {100 * res.load_fraction:.0f} "
-                            "% de la carga. Los resultados son los del último incremento "
-                            "resuelto.", "ng"))
+        blocks.append(("p", tr("El análisis no convergió: llegó al {pct} % de la carga. Los "
+                               "resultados son los del último incremento resuelto.",
+                               pct=f"{100 * res.load_fraction:.0f}"), "ng"))
     T_max = max((a.tension for a in res.anchors), default=0.0)
     rows = [
         ["Tracción total en los pernos", fmt(res.anchor_tension_total, F, units)],
@@ -691,7 +701,8 @@ def _fem_blocks(side, units: UnitSystem, figures: dict | None = None,
     blocks.append(("table", ["Resultado", "FEM"], rows, {1}))
     bolts = [[f"{a.x:.0f}", f"{a.y:.0f}", fmt(a.tension, F, units),
               fmt(math.hypot(a.Vx, a.Vy), F, units)] for a in res.anchors]
-    blocks.append(("table", ["x [mm]", "y [mm]", "Tracción", "Cortante"], bolts, {2, 3}))
+    blocks.append(("table", ["x [mm]", "y [mm]", tr("Tracción"), tr("Cortante")], bolts,
+                   {2, 3}))
     vtu = side.vtu
     figs = [(c, f"{figure_base}{f}") for c, f in (figures or {}).get(
         vtu.name if vtu is not None else "", []) if f]
@@ -715,20 +726,19 @@ def _curve_blocks(curve, units: UnitSystem, figure: str = "", figure_base: str =
     M = Kind.MOMENT
     name = {"FR": "totalmente restringida (FR)", "PR": "parcialmente restringida (PR)",
             "simple": "simple"}[curve.classification]
-    blocks.append(("p", "Momento solo, creciente hasta 1.5 veces el mayor de las "
-                        "combinaciones, con los pernos pretensados "
-                        f"(T_b = {curve.pretension / 1e3:.0f} kN). La rotación es la del "
-                        "extremo de la viga, sin su deformación elástica, "
-                        + ("respecto de la sección de la columna en el eje de la viga: "
-                           "incluye la distorsión por cortante de la zona de panel. "
-                           if curve.panel_zone else
-                           "respecto del ala de la columna sobre el alma entre las alas de "
-                           "la viga: solo la conexión (placa, pernos y flexión local del "
-                           "ala), sin la zona de panel. ")
-                        + "La flexión del tramo de columna del modelo no se incluye. "
-                        "Clasificación según el comentario de "
-                        f"AISC 360-22 §B3.4: FR si K_s·L/EI ≥ {FR_LIMIT:g}, simple si "
-                        f"≤ {SIMPLE_LIMIT:g}, PR entre ambos.", ""))
+    blocks.append(("p", " ".join([
+        tr("Momento solo, creciente hasta 1.5 veces el mayor de las combinaciones, con los "
+           "pernos pretensados (T_b = {tb} kN).", tb=f"{curve.pretension / 1e3:.0f}"),
+        tr("La rotación es la del extremo de la viga, sin su deformación elástica, respecto "
+           "de la sección de la columna en el eje de la viga: incluye la distorsión por "
+           "cortante de la zona de panel." if curve.panel_zone else
+           "La rotación es la del extremo de la viga, sin su deformación elástica, respecto "
+           "del ala de la columna sobre el alma entre las alas de la viga: solo la conexión "
+           "(placa, pernos y flexión local del ala), sin la zona de panel."),
+        tr("La flexión del tramo de columna del modelo no se incluye."),
+        tr("Clasificación según el comentario de AISC 360-22 §B3.4: FR si K_s·L/EI ≥ {fr}, "
+           "simple si ≤ {simple}, PR entre ambos.", fr=f"{FR_LIMIT:g}",
+           simple=f"{SIMPLE_LIMIT:g}")]), ""))
     if figure:
         blocks.append(("figs", "", [("Curva momento-rotación", f"{figure_base}{figure}")],
                        False))
@@ -746,14 +756,14 @@ def _curve_blocks(curve, units: UnitSystem, figure: str = "", figure_base: str =
     ]
     alt = curve.alternate
     if alt is not None:
-        rows.append([f"K_s·L/EI {alt.label} (comparación)",
+        rows.append([tr("K_s·L/EI {label} (comparación)", label=alt.label),
                      f"{alt.stiffness_ratio:.1f} ({alt.classification})"])
     rows += [
-        ["Momento máximo alcanzado", f"{fmt(curve.M_max, M, units)} a "
-                                     f"{1000 * curve.theta_max:.1f} mrad"
-                                     + ("" if curve.converged else " (el modelo no resiste "
-                                                                    "más)")],
-        [f"Momento a {1000 * ROTATION_REF:.0f} mrad",
+        ["Momento máximo alcanzado", tr("{m} a {theta} mrad", m=fmt(curve.M_max, M, units),
+                                        theta=f"{1000 * curve.theta_max:.1f}")
+                                     + ("" if curve.converged else
+                                        " " + tr("(el modelo no resiste más)"))],
+        [tr("Momento a {theta} mrad", theta=f"{1000 * ROTATION_REF:.0f}"),
          fmt(M_ref, M, units) if M_ref is not None else "no se alcanza"],
     ]
     blocks.append(("table", ["Resultado", "Valor"], rows, {1}))
@@ -792,18 +802,20 @@ def report_blocks(data: dict[str, Any], results: EndPlateResults, units: UnitSys
     live = [x for x in results.all_checks() if x.applicable]
     worst = max(live, key=lambda x: x.ratio, default=None)
     blocks: list = [
-        ("h1", f"Reporte de verificación · {name}"),
+        ("h1", tr("Reporte de verificación · {name}", name=name)),
         ("ficha", [("Proyecto", str(info.get("name", ""))),
                    ("Número", str(info.get("number", ""))),
                    ("Cliente", str(info.get("client", ""))),
-                   ("Conexión", f"{name}: viga-columna a momento con placa de extremo"),
+                   ("Conexión", tr("{name}: viga-columna a momento con placa de extremo",
+                                   name=name)),
                    ("Ingeniero", str(info.get("engineer", ""))),
                    ("Revisión", str(info.get("revision", ""))),
-                   ("Normas", norms),
+                   ("Normas", tr(norms)),
                    ("Fecha", str(info.get("date") or dt.date.today().isoformat()))]),
         ("p", method, "note"),
-        ("verdict", results.ok, f". Rige: {check_title(worst)} ({worst.combo}), ratio "
-                                f"{worst.ratio:.2f}." if worst else "."),
+        ("verdict", results.ok, tr(". Rige: {check} ({combo}), ratio {ratio}.",
+                                   check=check_title(worst), combo=tr(worst.combo),
+                                   ratio=f"{worst.ratio:.2f}") if worst else "."),
         ("h2", "Datos"),
         ("table", ["Elemento", "Datos"], _data_rows(data, mc), set()),
     ]
@@ -828,12 +840,14 @@ def report_blocks(data: dict[str, Any], results: EndPlateResults, units: UnitSys
     blocks += _loads_blocks(data, results, units, mc.panel_zone)
     for r in results.combos:
         c = r.combo
-        blocks += [("h2", f"Combinación {c.name} ({c.method.value})"),
+        blocks += [("h2", tr("Combinación {name} ({method})", name=c.name,
+                             method=c.method.value)),
                    ("p", f"V = {c.V / 1e3:.0f} kN, M = {c.M / 1e6:.0f} kN·m, "
                          f"P = {c.P / 1e3:.0f} kN.", "")]
         if r.worst:
-            blocks.append(("verdict", r.ok, f" · rige: {check_title(r.worst)} "
-                                            f"(ratio {r.worst.ratio:.2f})"))
+            blocks.append(("verdict", r.ok, tr(" · rige: {check} (ratio {ratio})",
+                                               check=check_title(r.worst),
+                                               ratio=f"{r.worst.ratio:.2f}")))
         for side in r.fem:
             blocks += _fem_blocks(side, units, fem_figures, figure_base)
         if not r.fem:

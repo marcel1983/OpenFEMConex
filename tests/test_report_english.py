@@ -1,0 +1,84 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 The OpenFEMConex contributors
+"""Reports of the connection types in English: no Spanish text left."""
+
+import html
+import os
+import re
+from pathlib import Path
+
+import pytest
+
+pytest.importorskip("PySide6")
+pytest.importorskip("pytestqt")
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+os.environ["OPENFEMCONEX_NO_3D"] = "1"
+
+from openfemconex.i18n import set_language, tr  # noqa: E402
+from openfemconex.report import translate_blocks  # noqa: E402
+
+EXAMPLES = Path(__file__).parents[1] / "examples"
+SPANISH = re.compile(r"\b(de|del|la|las|los|el|con|sin|por|para|que|una?|placa|pernos?|"
+                     r"viga|columna|soldadura|alma|ala|cumple|rige|tabla|parte|guía)\b|ción\b|[ñ¿áéíóú]",
+                     re.IGNORECASE)
+
+
+def spanish_texts(page: str) -> list[str]:
+    """Texts of an HTML report that look Spanish, without the identification card (the
+    project data are the user's own words) and the formulas."""
+    page = re.sub(r"<table class=\"ficha\">.*?</table>", " ", page, flags=re.S)
+    page = re.sub(r"<(math|style|title)\b.*?</\1>", " ", page, flags=re.S)
+    texts = (html.unescape(t).strip() for t in re.split(r"<[^>]+>", page))
+    return sorted({t for t in texts if t and SPANISH.search(t)})
+
+
+@pytest.fixture
+def english():
+    set_language("en")
+    yield
+    set_language("es")
+
+
+@pytest.fixture
+def window(qtbot, monkeypatch, english):
+    from openfemconex.gui.main import MainWindow
+
+    w = MainWindow()
+    qtbot.addWidget(w)
+    monkeypatch.setattr(w, "_confirm_discard", lambda: True)
+    return w
+
+
+def test_blocks_are_translated_only_in_english():
+    blocks = [("h2", "Cargas"), ("p", "Cálculo analítico.", "note"),
+              ("figs", "Esquemas", [("Configuraciones", "a.png")], False),
+              ("table", ["Elemento"], [[("ok", "Cumple"), "12 mm"]], set())]
+    assert translate_blocks(blocks) is blocks
+    set_language("en")
+    try:
+        out = translate_blocks(blocks)
+    finally:
+        set_language("es")
+    assert out[0] == ("h2", "Loads")
+    assert out[1] == ("p", "Analytic design.", "note")
+    assert out[2] == ("figs", "Diagrams", [("Configurations", "a.png")], False)
+    assert out[3][2] == [[("ok", "OK"), "12 mm"]]
+
+
+def test_end_plate_curve_labels(english):
+    assert tr("Rotación θ [mrad]") == "Rotation θ [mrad]"
+    assert tr("Momento M [{unit}]", unit="kip⋅ft") == "Moment M [kip⋅ft]"
+
+
+@pytest.mark.parametrize("index", range(5))
+def test_column_on_beam_report_in_english(window, tmp_path, monkeypatch, index):
+    from openfemconex import column_on_beam_project as cp
+
+    window.state.open(EXAMPLES / "columna_sobre_viga.ocnx")
+    window.set_mode(cp.TYPE, index)
+    window.state.path = tmp_path / "p.ocnx"
+    monkeypatch.setattr(window, "_solve_cb_fem", lambda: None)
+    window.solve_cb()
+    page = window.generate_cb_report().read_text(encoding="utf-8")
+    assert "Design check report" in page
+    assert spanish_texts(page) == []
