@@ -437,8 +437,13 @@ def summarize(base: str | Path, model: BasePlateModel, mesh: Mesh, numbering: In
     # moment about y of the block reactions, about the plate centre at z = 0
     M_base = float((bxyz[:, 0] * brf[:, 2] - bxyz[:, 2] * brf[:, 0]).sum())
     if C > 0:
-        centroid = (float((bxyz[:, 0] * brf[:, 2] - bxyz[:, 2] * brf[:, 0]).sum() / C),
-                    float((bxyz[:, 1] * brf[:, 2] - bxyz[:, 2] * brf[:, 1]).sum() / C))
+        # The lug shear enters the concrete at depth e, not at the contact plane: take
+        # its couple out to keep only the bearing under the plate.
+        e = numbering.lug_depth
+        centroid = (float(((bxyz[:, 0] * brf[:, 2] - bxyz[:, 2] * brf[:, 0]).sum()
+                           - e * lug_shear[0]) / C),
+                    float(((bxyz[:, 1] * brf[:, 2] - bxyz[:, 2] * brf[:, 1]).sum()
+                           - e * lug_shear[1]) / C))
     else:
         centroid = (0.0, 0.0)
 
@@ -456,7 +461,8 @@ def summarize(base: str | Path, model: BasePlateModel, mesh: Mesh, numbering: In
         # pressure
         forces = p * area
         C = float(forces.sum())
-        M_base = float((xy[:, 0] * forces).sum())
+        # plus the couple of the lug shear, which reaches the concrete at depth e
+        M_base = float((xy[:, 0] * forces).sum()) + numbering.lug_depth * lug_shear[0]
         centroid = ((float((xy[:, 0] * forces).sum() / C), float((xy[:, 1] * forces).sum() / C))
                     if C > 0 else (0.0, 0.0))
         brf = np.zeros((1, 3))
@@ -546,8 +552,6 @@ def summarize(base: str | Path, model: BasePlateModel, mesh: Mesh, numbering: In
     # Moment about y at the plate base: compression at +x gives a positive moment.
     # The rod shears act at the contact plane, so they add no moment about it.
     M_fem = M_base - sum(a.x * a.tension for a in anchors)
-    # couple of the lug shear over the depth it is transferred
-    M_fem -= lug_shear[0] * numbering.lug_offset
     # relative to the moment itself, to the moment of the shear at the column top, or
     # to 1 % of P·N when there is (almost) none
     V_lever = math.hypot(loads.Vx, loads.Vy) * fractions[1] * (model.tp + model.Lc)

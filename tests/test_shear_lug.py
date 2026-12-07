@@ -37,6 +37,16 @@ def test_lug_model_and_deck(tmp_path):
     assert "ELSET=LUG2" not in text  # strong direction only
     assert len(num.lug_nodes) == 2 and num.lug_stiffness > 0
     assert "*NODE PRINT, NSET=LUGNODES" in text
+    # both reference nodes at the lug centre of bearing (DG1 e = grout + h/2), each the
+    # reference of a rigid body, so the couple V*e reaches the plate
+    e = model.concrete.grout + model.lug.embedment / 2
+    assert num.lug_depth == pytest.approx(e)
+    lines = text.splitlines()
+    k = lines.index("*NODE, NSET=LUGNODES")
+    for line in lines[k + 1:k + 3]:
+        assert float(line.split(",")[3]) == pytest.approx(-e)
+    for name, ref in (("LUGPLATE", num.lug_nodes[0]), ("LUGCONC", num.lug_nodes[1])):
+        assert f"*RIGID BODY, NSET={name}, REF NODE={ref}," in text
 
 
 @pytest.mark.ccx
@@ -52,11 +62,15 @@ def test_lug_takes_the_shear(combo, tmp_path):
     assert abs(total) == pytest.approx(abs(loads.Vx), rel=0.02)
     if combo == "LRFD-C":  # with compression friction takes part of it, by stiffness
         assert 0.05 * abs(loads.Vx) < abs(res.lug_shear[0]) < abs(loads.Vx)
-    if combo == "LRFD-U":  # net uplift: no friction, the lug takes it all
-        assert abs(res.lug_shear[0]) == pytest.approx(abs(loads.Vx), rel=0.02)
+    if combo == "LRFD-U":
+        # net uplift: the lug takes almost all of it; its couple V*e tilts the plate onto
+        # one edge, where a little friction takes the rest
+        assert 0.9 * abs(loads.Vx) < abs(res.lug_shear[0]) <= abs(loads.Vx)
     checks = {r.id: r for r in check_fem(project.base_plate_model(), res, CURRENT,
                                          extras=extras, mu=model.contact.mu)}
     assert "base_plate.lug_bearing" in checks or any(k.startswith("base_plate.lug") for k in checks)
     assert "base_plate.friction" not in checks  # the lug is designed for the whole shear
+    # the bearing resultant stays under the plate (the lug couple is taken out of it)
+    assert abs(res.bearing_centroid[0]) < model.N / 2 and abs(res.bearing_centroid[1]) < model.B / 2
     weld = checks["base_plate.lug_weld"]
     assert weld.demand > 0

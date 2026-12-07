@@ -81,7 +81,14 @@ en el primer incremento.
 ## Llave de cortante y cargas
 
 - La llave es un resorte de aplastamiento entre la placa y el concreto, de
-  rigidez Ec × ancho, en la dirección del cortante que resiste.
+  rigidez Ec × ancho, en la dirección del cortante que resiste. Sus dos extremos
+  están a la profundidad del centro de aplastamiento, e = grout + h/2 (DG1), y cada
+  uno es el nodo de referencia de un cuerpo rígido (`*RIGID BODY`): uno con los
+  nodos de la placa sobre la llave y otro con los del concreto frente a la parte
+  embebida. Así la placa recibe el cortante con su par V·e, como en la flexión
+  local de la placa de la DG1, y el concreto lo recibe en profundidad. Con
+  levantamiento, ese par inclina la placa sobre un borde y la fricción en ese
+  borde toma una pequeña parte del cortante.
 - Las cargas se aplican en un nodo de referencia unido a la cabeza de la columna
   como cuerpo rígido (`*RIGID BODY`). Los momentos se corrigen por el brazo del
   cortante: M arriba = M base ∓ V·Lc, para que en la base actúen los valores
