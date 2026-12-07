@@ -110,6 +110,14 @@ from OpenConex.
   and 13), bolt layout, CalculiX model (column, plates in contact, stiffeners, bolts
   and members) with its checks, 3D view, report and help. Example
   `examples/apoyo_armadura.ocnx` (two supports on an HSS and one on a W).
+- **Splice of single and double angles.** Two lengths of an L or of a 2L back to back
+  (chords, diagonals, braces) joined with splice plates on one or both legs, a central
+  plate in double shear with fillers or nested splice angles, all bolted (six
+  configurations). Everything editable, with members of different thickness; the
+  loads are N, V and M of the member at the joint, split between the legs with the
+  elastic distribution of the section. OpenConex engine (AISC 360-22 Chapters D, H and
+  J, Manual Parts 7 and 9), bolt layout, 3D view, report and help. Example
+  `examples/empalmes_angulares.ocnx`.
 - **Several connections per project.** **Project › Add connection** opens a
   picker with an isometric view of each type; each connection has its own data,
   loads, checks and report, and the ribbon follows its type.

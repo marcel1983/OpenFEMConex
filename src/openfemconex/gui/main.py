@@ -49,8 +49,12 @@ from PySide6.QtWidgets import (
 )
 
 from openfemconex import __version__
+from openfemconex.angle_splice_project import KINDS as ANG_KINDS
 from openfemconex.checks import EDITIONS
 from openfemconex.detailing import DETAIL_COMBO
+from openfemconex.gui.angle_splice_panel import AngleSpliceEditor
+from openfemconex.gui.angle_splice_window import MODE as ANG_MODE
+from openfemconex.gui.angle_splice_window import AngleSpliceWindow
 from openfemconex.gui.brace_panel import BraceEditor
 from openfemconex.gui.connection_picker import ConnectionPicker, type_icon, type_title
 from openfemconex.gui.end_plate_panel import EndPlateEditor
@@ -127,7 +131,8 @@ BASE_PLATE_HELP = {k: v for k, v in FIELD_HELP.items() if "/" not in k}
 """Help topic (file prefix) and section of each page of the base plate (F1)."""
 
 
-class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow, QMainWindow):
+class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
+                 AngleSpliceWindow, QMainWindow):
     def __init__(self) -> None:
         super().__init__()
         self.dark = settings().value("dark", False, type=bool)
@@ -137,9 +142,11 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow, QMai
         self.st = ShearTabEditor(self.state)
         self.sp = SpliceEditor(self.state)
         self.tr = TrussEditor(self.state)
+        self.ang = AngleSpliceEditor(self.state)
         self.mode = "base_plate"
         """Type of the connection being edited: ``base_plate``, ``through_bolt``,
-        ``moment_end_plate``, ``shear_tab``, ``splice`` or ``truss_support``."""
+        ``moment_end_plate``, ``shear_tab``, ``splice``, ``truss_support`` or
+        ``angle_splice``."""
         self.worker: SolveWorker | None = None
         self._view = "model"
         self._edges = False
@@ -158,6 +165,7 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow, QMai
         self.central.addWidget(self.st.combinations)
         self.central.addWidget(self.sp.combinations)
         self.central.addWidget(self.tr.combinations)
+        self.central.addWidget(self.ang.combinations)
         self.setCentralWidget(self.central)
 
         self._build_status()  # first: the other parts may report through it
@@ -168,6 +176,7 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow, QMai
         self._build_st_ribbon()
         self._build_sp_ribbon()
         self._build_tr_ribbon()
+        self._build_ang_ribbon()
 
         self._refresh_timer = QTimer(self)
         self._refresh_timer.setSingleShot(True)
@@ -193,6 +202,8 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow, QMai
         self.sp.results_changed.connect(self._on_sp_results)
         self.tr.changed.connect(self._show_tr_view)
         self.tr.results_changed.connect(self._on_tr_results)
+        self.ang.changed.connect(self._show_ang_view)
+        self.ang.results_changed.connect(self._on_ang_results)
         self._on_loaded()
         self._on_changed()
         self._on_results()
@@ -204,6 +215,7 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow, QMai
         self.st_ribbon.setStyleSheet(RIBBON_STYLE)
         self.sp_ribbon.setStyleSheet(RIBBON_STYLE)
         self.tr_ribbon.setStyleSheet(RIBBON_STYLE)
+        self.ang_ribbon.setStyleSheet(RIBBON_STYLE)
         f1 = QShortcut(QKeySequence(Qt.Key.Key_F1), self)
         f1.setContext(Qt.ShortcutContext.ApplicationShortcut)
         f1.activated.connect(self.context_help)
@@ -310,12 +322,12 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow, QMai
         self.analysis_panel.solve_requested.connect(
             lambda: {"through_bolt": self.solve_tb, EP_MODE: self.solve_ep,
                      ST_MODE: self.solve_st, SP_MODE: self.solve_sp,
-                     TR_MODE: self.solve_tr}.get(
+                     TR_MODE: self.solve_tr, ANG_MODE: self.solve_ang}.get(
                 self.mode, self.solve)())
         self.analysis_panel.stop_requested.connect(
             lambda: {"through_bolt": self.stop_tb, EP_MODE: lambda: None,
                      ST_MODE: lambda: None, SP_MODE: lambda: None,
-                     TR_MODE: lambda: None}.get(
+                     TR_MODE: lambda: None, ANG_MODE: lambda: None}.get(
                 self.mode, self.stop)())
         self.analysis_panel.progress_requested.connect(lambda: self.show_progress())
         self.properties.addWidget(self.analysis_panel)
@@ -365,6 +377,7 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow, QMai
         self._add_st_widgets()
         self._add_sp_widgets()
         self._add_tr_widgets()
+        self._add_ang_widgets()
         bottom = QDockWidget(tr("Resultados"), self)
         bottom.setObjectName("dockBottom")
         bottom.setWidget(self.bottom)
@@ -565,7 +578,7 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow, QMai
     def _sync_panel(self) -> None:
         """The green button of the Análisis panel follows the ribbon of the current type."""
         prefix = {"through_bolt": "tb_", EP_MODE: "ep_", ST_MODE: "st_", SP_MODE: "sp_",
-                  TR_MODE: "tr_"}.get(
+                  TR_MODE: "tr_", ANG_MODE: "ang_"}.get(
             getattr(self, "mode", ""), "")
         solve = getattr(self, f"{prefix}solve_button", None)
         stop = getattr(self, f"{prefix}stop_button", None)
@@ -581,21 +594,30 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow, QMai
         shear = mode == ST_MODE
         splice = mode == SP_MODE
         truss = mode == TR_MODE
-        base = not (through or end_plate or shear or splice or truss)
+        angle = mode == ANG_MODE
+        base = not (through or end_plate or shear or splice or truss or angle)
         self.ribbons.setCurrentWidget(self.tb_ribbon if through else
                                       self.ep_ribbon if end_plate else
                                       self.st_ribbon if shear else
                                       self.sp_ribbon if splice else
-                                      self.tr_ribbon if truss else self.ribbon)
+                                      self.tr_ribbon if truss else
+                                      self.ang_ribbon if angle else self.ribbon)
         self.viewer.dims.setVisible(base)
         self.viewer.numbers.setVisible(base)
         self.analysis_panel.set_base_plate(base)
         for w, on in ((self.log, True), (self.checks, base),
                       (self.anchor_forces, base), (self.tb.checks, through),
                       (self.ep.checks, end_plate), (self.st.checks, shear),
-                      (self.sp.checks, splice), (self.tr.checks, truss)):
+                      (self.sp.checks, splice), (self.tr.checks, truss),
+                      (self.ang.checks, angle)):
             self.bottom.setTabVisible(self.bottom.indexOf(w), on)
-        if truss:
+        if angle:
+            self.ang.set_index(index)
+            self._view = "ang"
+            self.central.setCurrentWidget(self.viewer)
+            self._ang_ribbon_tab(self.ang_ribbon.current())
+            self._show_ang_view(reset=True)
+        elif truss:
             self.tr.set_index(index)
             self._view = "tr"
             self.central.setCurrentWidget(self.viewer)
@@ -648,6 +670,9 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow, QMai
         elif picker.selected == ST_MODE or picker.selected in SHEAR_CONFIGURATIONS:
             self.set_mode(ST_MODE, index)
             self.st_ribbon.select("Geometría")
+        elif picker.selected in (*ANG_KINDS, ANG_MODE):
+            self.set_mode(ANG_MODE, index)
+            self.ang_ribbon.select("Geometría")
         elif picker.selected in (*TR_KINDS, TR_MODE):
             self.set_mode(TR_MODE, index)
             self.tr_ribbon.select("Geometría")
@@ -660,7 +685,8 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow, QMai
 
     def remove_connection(self) -> None:
         editor = {"through_bolt": self.tb, EP_MODE: self.ep, ST_MODE: self.st,
-                  SP_MODE: self.sp, TR_MODE: self.tr}.get(self.mode)
+                  SP_MODE: self.sp, TR_MODE: self.tr,
+                  ANG_MODE: self.ang}.get(self.mode)
         index = editor.index if editor is not None else -1
         name = (editor.data.get("name", "") if index >= 0 else tr("Placa base"))
         answer = QMessageBox.question(self, tr("Quitar conexión"),
@@ -684,7 +710,8 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow, QMai
         """Editing mode of connection ``index`` of the list."""
         conns = self.state.connections()
         kind = conns[index].get("type") if 0 <= index < len(conns) else ""
-        return kind if kind in (EP_MODE, ST_MODE, SP_MODE, TR_MODE) else "through_bolt"
+        return kind if kind in (EP_MODE, ST_MODE, SP_MODE, TR_MODE, ANG_MODE) \
+            else "through_bolt"
 
     def show_tb_page(self, name: str) -> None:
         self.properties.setCurrentWidget(self.tb.pages[name])
@@ -1023,6 +1050,8 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow, QMai
             self._show_sp_view()
         elif self.mode == TR_MODE:
             self._show_tr_view()
+        elif self.mode == ANG_MODE:
+            self._show_ang_view()
         elif self._view == "results":
             self.show_results()
         else:
@@ -1049,7 +1078,7 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow, QMai
         HelpDialog(self, topic, section).exec()
 
     HELP_TOPICS = {"base_plate": "02", "through_bolt": "06", EP_MODE: "07", ST_MODE: "08",
-                   SP_MODE: "10", TR_MODE: "11"}
+                   SP_MODE: "10", TR_MODE: "11", ANG_MODE: "12"}
     """Help topic (file prefix) of each connection type, for F1 outside a field."""
 
     def context_help(self) -> None:
@@ -1092,11 +1121,13 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow, QMai
         self.st_units_box.setCurrentText(units)
         self.sp_units_box.setCurrentText(units)
         self.tr_units_box.setCurrentText(units)
+        self.ang_units_box.setCurrentText(units)
         self.log.clear()
         self._current_combo = None
         self._view = "model"
         editor = {"through_bolt": self.tb, EP_MODE: self.ep, ST_MODE: self.st,
-                  SP_MODE: self.sp, TR_MODE: self.tr}.get(self.mode)
+                  SP_MODE: self.sp, TR_MODE: self.tr,
+                  ANG_MODE: self.ang}.get(self.mode)
         conns = self.state.connections()
         if editor is not None and 0 <= editor.index < len(conns) \
                 and self._mode_of(editor.index) == self.mode:
@@ -1125,10 +1156,10 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow, QMai
 
     def _update_status(self) -> None:
         st = self.state
-        if self.mode in ("through_bolt", EP_MODE, ST_MODE, SP_MODE, TR_MODE):
+        if self.mode in ("through_bolt", EP_MODE, ST_MODE, SP_MODE, TR_MODE, ANG_MODE):
             text, color = {"through_bolt": self.tb, EP_MODE: self.ep,
                            ST_MODE: self.st, SP_MODE: self.sp,
-                           TR_MODE: self.tr}[self.mode].status()
+                           TR_MODE: self.tr, ANG_MODE: self.ang}[self.mode].status()
             self.status_label.setText(text)
             self.status_label.setStyleSheet(f"color: {color};" if color else "")
             self.solve_button.setEnabled(False)
@@ -1178,6 +1209,8 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow, QMai
                 self._fill_sp(top, i, conn)
             elif conn.get("type") == TR_MODE:
                 self._fill_tr(top, i, conn)
+            elif conn.get("type") == ANG_MODE:
+                self._fill_ang(top, i, conn)
             else:
                 self._fill_tb(top, i, conn)
         top.setExpanded(True)
@@ -1356,7 +1389,8 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow, QMai
             else:
                 mode = self._mode_of(name)
                 editor = {EP_MODE: self.ep, ST_MODE: self.st,
-                          SP_MODE: self.sp, TR_MODE: self.tr}.get(mode, self.tb)
+                          SP_MODE: self.sp, TR_MODE: self.tr,
+                          ANG_MODE: self.ang}.get(mode, self.tb)
                 if self.mode != mode or editor.index != name:
                     self.set_mode(mode, name)
             return
@@ -1371,6 +1405,9 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow, QMai
             return
         if kind.startswith("tr_"):
             self._tr_tree_clicked(kind, name)
+            return
+        if kind.startswith("ang_"):
+            self._ang_tree_clicked(kind, name)
             return
         if kind.startswith("tb_"):
             index = name[0] if kind == "tb_page" else name
@@ -1393,6 +1430,8 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow, QMai
                 self.show_sp_page("Identificación")
             elif self.mode == TR_MODE:
                 self.show_tr_page("Identificación")
+            elif self.mode == ANG_MODE:
+                self.show_ang_page("Identificación")
             elif self.mode == "through_bolt":
                 self.show_tb_page("Identificación")
             else:
@@ -1743,7 +1782,8 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow, QMai
         picker = ConnectionPicker(self, title="Nuevo proyecto")
         if not picker.exec() or not picker.selected:
             return
-        self.tb.index = self.ep.index = self.st.index = self.sp.index = self.tr.index = -1
+        self.tb.index = self.ep.index = self.st.index = self.sp.index = self.tr.index = \
+            self.ang.index = -1
         self.state.new(picker.selected)
         self._select_first()
 
@@ -1761,10 +1801,12 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow, QMai
             QMessageBox.critical(self, tr("Abrir proyecto"),
                                  tr("No se pudo abrir {path}:\n{error}", path=path, error=exc))
             return
-        self.tb.index = self.ep.index = self.st.index = self.sp.index = self.tr.index = -1
+        self.tb.index = self.ep.index = self.st.index = self.sp.index = self.tr.index = \
+            self.ang.index = -1
         self._select_first()
         {"through_bolt": self.tb_ribbon, EP_MODE: self.ep_ribbon,
-         ST_MODE: self.st_ribbon, SP_MODE: self.sp_ribbon, TR_MODE: self.tr_ribbon}.get(
+         ST_MODE: self.st_ribbon, SP_MODE: self.sp_ribbon, TR_MODE: self.tr_ribbon,
+         ANG_MODE: self.ang_ribbon}.get(
              self.mode, self.ribbon).select("Geometría")
 
     def save_project(self) -> None:

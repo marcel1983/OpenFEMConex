@@ -197,6 +197,23 @@ def truss_support_w(p):
         p.add_mesh(part.mesh, color=part.color)
 
 
+def _angle_splice(p, kind):
+    from openfemconex import angle_scene
+    from openfemconex.angle_splice_project import new_connection
+
+    conn = angle_scene.scene_data(new_connection("", kind), display_units("SI"))
+    for part in angle_scene.parts(conn):
+        p.add_mesh(part.mesh, color=part.color)
+
+
+def splice_angle(p):
+    _angle_splice(p, "splice_angle")
+
+
+def splice_double_angle(p):
+    _angle_splice(p, "splice_double_angle")
+
+
 TYPES = {
     "base_plate": base_plate,
     "through_bolt": through_bolt,
@@ -214,6 +231,8 @@ TYPES = {
     "splice_beam_end_plate": splice_beam_end_plate,
     "splice_column_groove": splice_column_groove,
     "splice_column_shop": splice_column_shop,
+    "splice_angle": splice_angle,
+    "splice_double_angle": splice_double_angle,
     "truss_support_hss": truss_support_hss,
     "truss_support_w": truss_support_w,
 }
@@ -222,7 +241,7 @@ TYPES = {
 ZOOM = {"through_bolt": 1.0, "splice_beam": 1.3, "splice_column": 1.2, "splice_beam_cjp": 1.3,
         "splice_beam_welded": 1.3, "splice_column_groove": 1.2, "splice_column_shop": 1.2,
         "shear_bent_plate": 0.9, "truss_support_hss": 0.95,
-        "truss_support_w": 0.95}
+        "truss_support_w": 0.95, "splice_angle": 1.1, "splice_double_angle": 1.05}
 BELOW = ("shear_seat", "shear_stiffened_seat")
 
 
@@ -239,6 +258,10 @@ def main(names: list[str] | None = None) -> None:
             from openfemconex import tr_scene
 
             tr_scene.isometric(p)
+        elif name in ("splice_angle", "splice_double_angle"):
+            from openfemconex import angle_scene
+
+            angle_scene.isometric(p)
         else:
             tb_scene.isometric(p)
         if name in BELOW:  # the seat is under the beam: look at it from below

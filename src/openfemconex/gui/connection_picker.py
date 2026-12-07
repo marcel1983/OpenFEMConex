@@ -102,6 +102,16 @@ TYPES = (
                    "Cubreplacas de ala soldadas en taller a la columna inferior y pernadas en "
                    "obra a la superior, con rellenos. Cálculo analítico AISC 360-22 y Manual "
                    "16.ª ed., Parte 14."),
+    ConnectionType("splice_angle", "Empalme de angular pernado",
+                   "Dos tramos de un ángulo sencillo unidos con cubreplacas en una o las dos "
+                   "alas o con un ángulo de empalme interior, todo pernado. Cálculo "
+                   "analítico AISC 360-22 (Capítulos D, H y J) y Manual 16.ª ed., Partes 7 "
+                   "y 9."),
+    ConnectionType("splice_double_angle", "Empalme de angular doble pernado",
+                   "Cuerda o diagonal de dos ángulos espalda con espalda: cubreplacas por "
+                   "angular, placa central a doble corte o ángulos de empalme interiores, "
+                   "con rellenos. Cálculo analítico AISC 360-22 (Capítulos D, H y J) y "
+                   "Manual 16.ª ed., Partes 7 y 9."),
     ConnectionType("truss_support_hss", "Apoyo de armadura en columna HSS",
                    "Armadura soldada a una placa pernada a otra placa soldada a una columna "
                    "HSS, con atiezadores entre las filas de pernos; barras y perfiles "

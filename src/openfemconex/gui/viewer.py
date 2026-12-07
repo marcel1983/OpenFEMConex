@@ -212,6 +212,21 @@ class Viewer(QWidget):
             self.plotter.camera_position = camera
         self.plotter.render()
 
+    def show_angle_splice(self, conn, reset: bool = True) -> None:
+        """Bolted splice of single or double angles: members, plates and bolts."""
+        from openfemconex import angle_scene
+
+        n = len(angle_scene.bolt_points(conn))
+        if not self._begin(tr("Empalme de angulares: {n} pernos", n=n)):
+            return
+        camera = None if reset else self.plotter.camera_position
+        angle_scene.draw(self.plotter, conn)
+        if camera is None:
+            angle_scene.isometric(self.plotter)
+        else:
+            self.plotter.camera_position = camera
+        self.plotter.render()
+
     def show_truss_results(self, vtu: str | Path, field: str, label: str,
                            reset: bool = True) -> None:
         """One field of a solved truss support on its deformed shape."""
