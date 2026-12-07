@@ -190,4 +190,9 @@ def test_solve_the_double_angle(tmp_path):
     assert sum(r.bolt_forces[:ns]) == pytest.approx(r.V, rel=0.15)
     assert sum(r.bolt_forces[ns:]) == pytest.approx(r.V, rel=0.15)
     assert max(r.bolt_deformations) < 0.5 * sf.DELTA_MAX
-    assert all(c.status.value != "ng" for c in sides[0].checks)
+    # the support bolts in tension decide too (openfemconex.verdict): with the rigid support
+    # the prying of the legs puts the top bolt (≈ 20 kips with its shear) past J3.7, ≈ 1.47;
+    # everything else passes
+    checks = {c.id: c for c in sides[0].checks}
+    assert checks.pop("shear_tab.fem_bolt_tension").ratio == pytest.approx(1.47, abs=0.1)
+    assert all(c.status.value != "ng" for c in checks.values())
