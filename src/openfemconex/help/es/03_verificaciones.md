@@ -1,5 +1,28 @@
 # Verificaciones
 
+## Regla del veredicto: rige el mayor entre FEM y analítico
+
+Todas las conexiones se revisan por dos caminos: el **analítico** (las fórmulas
+de AISC, ACI y las guías de diseño, con el motor de OpenConex) y el **FEM** (las
+mismas fórmulas de capacidad con las demandas del modelo CalculiX). Los dos
+entran al veredicto en igualdad:
+
+- en cada verificación rige la **mayor razón** de los dos métodos;
+- la conexión **cumple solo si cumplen todas**: si una verificación no cumple,
+  sea analítica o del FEM, la conexión no cumple;
+- si CalculiX no llega al 100 % de la carga, la fila *FEM: carga alcanzada* no
+  cumple, y la conexión tampoco.
+
+Ninguna verificación queda fuera por venir de uno de los métodos. Una fila
+*No rige* es solo una verificación que no aplica al diseño (por ejemplo una
+alternativa que no gobierna), y su traza dice por qué. El estado global de la
+barra inferior, el árbol del proyecto (cada combinación indica qué método
+gobierna), la tabla de verificaciones y el resumen del reporte (columnas *Rige
+(FEM)*, *Rige (analítico)* y *Gobierna*) usan esta misma regla en todas las
+conexiones.
+
+## Placa base
+
 Cada verificación toma la demanda del FEM y la capacidad de la fórmula de la
 norma. Las ediciones se eligen en **Proyecto › Normas**:
 
@@ -35,8 +58,16 @@ arrancamiento del concreto cuando el refuerzo de anclaje del pedestal cumple.
 Las verificaciones del concreto (ACI) son de resistencia última y solo se
 evalúan en combinaciones LRFD.
 
-Con la edición vigente, el reporte añade el camino analítico de OpenConex
-(placa rígida y bloque de esfuerzos) con las mismas cargas, para comparar.
+Con la edición vigente se calcula además el camino analítico de OpenConex
+(placa rígida y bloque de esfuerzos) con las mismas cargas, y **entra al
+veredicto** junto con las verificaciones del FEM: rige la mayor razón. En la
+tabla de verificaciones la primera columna dice el método de cada fila
+(«LRFD-1 · FEM», «LRFD-1 · analítico»). Con rigidizadores, el método de la guía
+no los considera: el espesor de la placa y la soldadura columna-placa analíticos
+quedan como *No rige* y gobierna el modelo CalculiX, que revisa la placa
+rigidizada, sus soldaduras y los rigidizadores. Con anclajes en posiciones libres,
+columna cruciforme o filas en el eje débil, o con la edición DG1 2.ª ed., no hay
+camino analítico.
 
 ## Disposición de pernos y anclajes
 
@@ -125,8 +156,8 @@ el largo real de la huella.
 aplica con las fuerzas proyectadas a la placa y con un perfil equivalente del
 tamaño de la huella: d / cos α<sub>x</sub> y b<sub>f</sub> / cos α<sub>y</sub>,
 que fijan los voladizos m y n. El tubo redondo conserva su diámetro, que es el
-lado menor de su huella elíptica. Es una aproximación: cuando difiera del FEM,
-mande el FEM.
+lado menor de su huella elíptica. Es una aproximación, y como en toda conexión
+rige el mayor de los dos caminos: si el analítico no cumple, la placa no cumple.
 
 **Soldadura en una unión en T oblicua.** Cada pared forma con la placa un ángulo
 diedro ψ = 90° − inclinación en el lado agudo y 180° − ψ en el obtuso. Un filete

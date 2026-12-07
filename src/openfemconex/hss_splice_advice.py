@@ -91,6 +91,12 @@ ADVICE: list[tuple[str, str]] = [
     (P + "fem_tube_strain", "Los tubos se deforman plásticamente junto a la placa: use una "
                             "placa más gruesa (más rígida) o un tubo más grueso."),
     (P + "fem_plate_strain", "Las placas se deforman plásticamente: aumente su espesor."),
+    (P + "seismic_location", "Suba el empalme: al menos 4 ft (1.2 m) sobre la conexión "
+                             "viga-columna, o a media altura libre si es menor que 8 ft."),
+    (P + "seismic_pjp_tension", "Aumente la garganta de la PJP hasta el 200 % de la "
+                                "demanda sísmica o use CJP."),
+    (P + "seismic_smf_cjp", "En columnas de SMF los empalmes soldados van con CJP: use la "
+                            "soldadura directa W-1 con CJP o un empalme pernado."),
     (P + "fem_converged", "El modelo no llegó a toda la carga: el empalme no la resiste; "
                           "refuércelo según las verificaciones que no cumplen."),
     (P, "Corrija los datos que intervienen en esta verificación."),
@@ -137,6 +143,14 @@ def installation_notes(data: dict[str, Any], conn: HSSSplice) -> list[str]:
             notes.append("Pernos pretensados (Tabla J3.1): trabajan a tracción con efecto "
                          "palanca; con cargas que invierten de signo o vibración, el "
                          "pretensado es obligatorio.")
+    seismic = (data.get("seismic") or {}).get("system") and \
+        data.get("member", "column") == "column"
+    if seismic and k.flange:
+        notes.append("AISC 341-22 §D2.2: pernos del sistema sismorresistente pretensados, en "
+                     "agujeros estándar, con superficies de contacto de clase A o mejor.")
+    if seismic:
+        notes.append("AISC 341-22: identifique las soldaduras de demanda crítica del "
+                     "empalme (§A3.4b) y ejecútelas según AWS D1.8.")
     if k is HSSSpliceKind.GROOVE:
         notes.append("Soldadura de ranura con respaldo o placa de respaldo interior (el "
                      "interior del tubo no es accesible), según un procedimiento "
@@ -183,5 +197,15 @@ def limitations(data: dict[str, Any], conn: HSSSplice) -> list[str]:
                    "gruesas que la guía.")
     else:
         out.append("Esta configuración no tiene modelo CalculiX: solo diseño analítico.")
-    out.append("Sin requisitos sísmicos (AISC 341) ni fatiga en esta versión.")
+    if conn.kind.value in ("round_flange", "flange_two_sides", "flange_four_sides",
+                           "butt_plate"):
+        out.append("Curva momento-giro (vigas siempre; columnas si se marca): momento puro "
+                   "M_y sin factores con el mismo modelo; la rotura del primer perno se "
+                   "marca cuando su tracción llega a F_nt A_b, no se modela.")
+    if data.get("member", "column") == "column":
+        out.append("AISC 341-22 solo para columnas (§D2.5 y §E3.6g): las combinaciones de "
+                   "capacidad son analíticas (sin modelo CalculiX). Sin fatiga.")
+    else:
+        out.append("Sin requisitos sísmicos para vigas (AISC 341 §E3.5c es de vigas W de "
+                   "SMF) ni fatiga.")
     return out

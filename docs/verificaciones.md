@@ -47,8 +47,32 @@ los puntos de la tabla.
 | Soldadura columna-placa | Fuerza por unidad de longitud en la pared de la columna justo sobre la placa, en el punto más solicitado | Filete con aumento direccional (J2.4) |
 
 Las verificaciones del concreto son de resistencia última y solo se evalúan en
-combinaciones LRFD. Con la edición vigente el reporte añade el camino analítico
-de OpenConex (DG1 3.ª ed.) con las mismas cargas, para comparar.
+combinaciones LRFD. Con la edición vigente se calcula además el camino analítico
+de OpenConex (DG1 3.ª ed.) con las mismas cargas, y entra al veredicto (ver la
+regla abajo); con rigidizadores, su espesor de placa y su soldadura columna-placa
+quedan como *No rige* (`checks.analytic_scope`).
+
+## Regla del veredicto (todas las conexiones)
+
+[`verdict.py`](../src/openfemconex/verdict.py) es el único lugar donde se decide
+si una conexión cumple. Las verificaciones analíticas (OpenConex) y las que usan
+las demandas del FEM entran juntas:
+
+- en cada verificación rige la mayor razón de los dos métodos (`worst`, con la
+  razón dividida por su límite);
+- la conexión cumple solo si ninguna verificación aplicable falla (`passes`): una
+  sola, analítica o FEM, basta para que no cumpla;
+- un modelo que no llega al 100 % de la carga agrega la verificación
+  `*.fem_converged`, que no cumple (`unconverged`), también en placa base, pernos
+  pasantes y placa de extremo;
+- `applicable=False` (*No rige*) queda solo para lo que no aplica al diseño, con el
+  motivo en la traza (`not_applicable`), nunca para dejar fuera un método.
+
+`CheckSet` da `all_checks`, `ok`, `worst` y `governs` (método que gobierna) al
+`ComboResult` de cada tipo; `ComboReport.decisive` de la placa base reúne FEM,
+camino analítico y arriostres; `summary_row` arma la fila del resumen del reporte
+(Rige (FEM), Rige (analítico), Gobierna, Estado) y la GUI muestra el método que
+gobierna en el árbol, la barra de estado y la tabla de verificaciones.
 
 ## Validación contra la Guía de Diseño 1, 2.ª edición
 
@@ -278,11 +302,11 @@ placa simple).
 |---|---|
 | `shear_tab.fem_bolt` | Perno del alma más deformado ≤ Δ_max = 0.34 in |
 | `shear_tab.fem_bolt_support` | Perno al apoyo más deformado ≤ Δ_max |
-| `shear_tab.fem_bolt_tension` | Informativa (no aplica): tracción y corte del perno al apoyo más traccionado; el apoyo rígido exagera el efecto palanca y el Manual diseña estos pernos solo a corte |
+| `shear_tab.fem_bolt_tension` | Tracción y corte (J3.7) del perno al apoyo más traccionado, con el efecto palanca de las alas; entra al veredicto (con el apoyo rígido el efecto palanca puede quedar del lado alto) |
 | `shear_tab.fem_plate_strain`, `shear_tab.fem_beam_strain` | PEEQ ≤ límite de Análisis |
 
 II.A-1A con malla rápida: LRFD (226 kips) en unos 5 min; pernos al apoyo a 0.37 de
-Δ_max y del alma a 0.32; tracción informativa del perno superior ≈ 20 kips.
+Δ_max y del alma a 0.32; tracción del perno superior ≈ 20 kips (entra al veredicto).
 
 ### Placa de extremo a corte
 
@@ -766,8 +790,7 @@ cumplen, que la brida redonda reproduce el número de pernos del ejemplo 7.3 de 
 (n = 5.58 con P_u = 150 kips), que cada configuración toma las seis fuerzas en
 tracción y en compresión, que una brida rectangular rechaza un tubo redondo y al revés,
 las caras de C-1, la placa de tope con cambio de sección, la PJP y que un paso menor
-que el mínimo es un error de la disposición con su recomendación. La curva
-momento-giro va en una fase siguiente.
+que el mínimo es un error de la disposición con su recomendación.
 
 ### Modelo CalculiX (`hss_fem.py`)
 
@@ -801,6 +824,39 @@ las plantillas (LRFD-2) el modelo converge en 6 a 22 s; la soldadura FEM queda e
 los ejemplos (5/8 a 3/4 in) daba 1.10 a 1.23 de φR_n (analítico, con la palanca de la
 guía, 0.62 a 0.94); por eso las plantillas usan bridas de 1 in (C-1, C-2) y 1 1/4 in
 (R-1): 0.68, 0.81 y 0.93.
+
+### Curva momento-giro (`hss_fem.moment_rotation`)
+
+Vigas siempre; columnas con el dato `curve`; solo R-1, C-1, C-2 y P-1. El mismo modelo
+sin cargas: el nudo de giro del extremo B gira alrededor de y hasta 1.5 M_p L/EI + 0.03
+rad (incrementos de 0.05 hasta 2e-4), con cada incremento impreso. El momento es la
+reacción en el extremo fijo y el giro, el del extremo B (incluye la flexión elástica de
+los tubos en el largo L del modelo). `HSSCurve` da M_u (rotura del primer perno, cuando
+su tracción llega a F_nt A_b, marcada y no modelada; o el máximo), M_p = F_y Z_y del tubo
+más débil (`kernel.hss_section.tube_section`), K_i secante a M_p/3 y K_i·L/EI. Plantillas
+(malla normal): C-1 HSS8×4×3/8 M_u/M_p 0.55 (M_max 1.16 M_p), K_i·L/EI 0.73; C-2 0.84 y
+0.84; R-1 0.99 y 0.81; P-1 sin pernos, M_max 1.22 M_p, 1.38. `tests/test_hss_fem.py`
+resuelve la viga de la plantilla C-1 con la malla rápida.
+
+### AISC 341-22 (`hss_seismic.py`)
+
+Solo columnas (`seismic.system` SFRS o SMF). Requisitos confirmados con el texto de
+AISC 341-22 (2026-12-07); la norma no menciona tubos en §D2.5 ni §E3.6g. R_y de la
+Tabla A3.2 (A500 Gr. B 1.4, Gr. C 1.3, A1085 1.25, A53 1.6; `brace_seismic.HSS`) si el
+dato es 0. Combinaciones de capacidad (analíticas, sin CalculiX), divididas por α_s:
+`D2.5b` en los empalmes soldados con tracción neta en las combinaciones sísmicas (las
+amplificadas si existen; sin combinaciones sísmicas se agrega): N = 0.5 R_y F_y A del
+tubo menor, cada pared tomada como un ala de §D2.5b(b)(2) (adaptación del programa,
+indicada como tal en la ayuda y el reporte; aprobada por Marcel 2026-12-07); `D2.5c` con V_z = M_pc,y/H y
+V_y = M_pc,z/H (M_pc = F_y Z del tubo menor en ese eje); en SMF con bridas, `E3.6g`
+(g.5) con M_y = R_y F_y Z_y del tubo menor y V_z = ΣM_pc/H_c, H_c la altura libre (o H
+si falta). Requisitos (bloque "AISC 341-22"): `hss_splice.seismic_location` (§D2.5a,
+4 ft o media altura libre bajo 8 ft; con CJP basta el alto de la columna),
+`hss_splice.seismic_pjp_tension` (§D2.5b(b)(1), PJP de W-1 con 200 % de la demanda de
+las combinaciones sísmicas; no se aplica con la excepción de §E3.6g.2) y
+`hss_splice.seismic_smf_cjp` (§E3.6g.1 CJP, o §E3.6g.2 PJP con F_y ≤ 60 ksi, pared
+más gruesa ≥ 1.05 la delgada y garganta ≥ 0.85 t; la placa de tope y la placa pasante
+no cumplen). `tests/test_hss_seismic.py`.
 
 ## Columna apoyada sobre una viga
 

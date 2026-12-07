@@ -48,7 +48,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from openfemconex import __version__
+from openfemconex import __version__, verdict
 from openfemconex.angle_splice_project import KINDS as ANG_KINDS
 from openfemconex.checks import EDITIONS
 from openfemconex.column_on_beam_project import KINDS as CB_KINDS
@@ -1229,13 +1229,15 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
             text, color = tr("Los resultados están desactualizados: cambió la geometría, las "
                              "cargas o los ajustes. Vuelva a resolver."), "#d08020"
         elif st.reports:
-            worst = max((r for rep in st.reports.values() for r in rep.decisive),
-                        key=lambda r: r.ratio / r.ratio_limit, default=None)
-            ok = all(r.status.value != "ng" for rep in st.reports.values()
-                     for r in rep.decisive)
+            reps = list(st.reports.values())
+            every = [r for rep in reps for r in rep.decisive]
+            worst = verdict.worst(every)
+            ok = verdict.passes(every)
+            method = verdict.source(worst, [r for rep in reps for r in rep.fem_checks])
             text = tr("Cumple" if ok else "No cumple") + (
                 ". " + tr("Gobierna: {check}, ratio {ratio} ({combo})", check=check_title(worst),
-                          ratio=f"{worst.ratio:.2f}", combo=worst.combo) if worst else "")
+                          ratio=f"{worst.ratio:.2f}", combo=f"{worst.combo} · {tr(method)}")
+                if worst else "")
             color = "#2e9e4f" if ok else "#d03040"
         else:
             text, color = tr("Listo. Sin resultados: use Análisis › Resolver."), ""
@@ -1312,6 +1314,7 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
                 text, color = tr("sin calcular"), "#888888"
             else:
                 text = tr("ratio máx. {ratio}", ratio=f"{res.worst.ratio:.2f}") + (
+                    f" · {tr(res.governs)}") + (
                     tr(" (desactualizado)") if self.tb.stale else "")
                 color = "#2e9e4f" if res.ok else "#d03040"
             child = QTreeWidgetItem(loads, [f"{name}: {text}"])
@@ -1366,11 +1369,12 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
                 elif not rep.results.converged:
                     text, color = tr("no convergió"), "#d03040"
                 else:
-                    worst = max((r.ratio / r.ratio_limit for r in rep.decisive), default=0.0)
-                    ok = all(r.status.value != "ng" for r in rep.decisive)
-                    text = (tr("ratio máx. {ratio}", ratio=f"{worst:.2f}")
+                    worst = rep.worst
+                    text = (tr("ratio máx. {ratio}", ratio=f"{worst.ratio:.2f}" if worst
+                               else "0.00")
+                            + (f" · {tr(rep.governs)}" if worst else "")
                             + (tr(" (desactualizado)") if st.stale else ""))
-                    color = "#2e9e4f" if ok else "#d03040"
+                    color = "#2e9e4f" if rep.ok else "#d03040"
                 item = QTreeWidgetItem(analysis, [f"{combo.name}: {text}"])
                 item.setForeground(0, QColor(color))
                 item.setData(0, Qt.ItemDataRole.UserRole, ("combo", combo.name))
@@ -1389,8 +1393,9 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
                 self.checks.insertRow(row)
                 ok = r.status.value != "ng"
                 state = tr({"ok": "Cumple", "ng": "No cumple"}.get(r.status.value, "No rige"))
-                cells = [name, check_title(r), fmt(r.demand, r.kind, units),
-                         fmt(r.capacity, r.kind, units),
+                # the method in the first column: FEM and analytic decide together
+                cells = [f"{name} · {tr(verdict.source(r, rep.fem_checks))}", check_title(r),
+                         fmt(r.demand, r.kind, units), fmt(r.capacity, r.kind, units),
                          f"{r.ratio:.2f}" if r.applicable else "—", state, r.clause]
                 for c, text in enumerate(cells):
                     item = QTableWidgetItem(text)
@@ -1684,7 +1689,7 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
         self._done += 1
         res = report.results
         units = display_units(self.state.project.info)
-        worst = max(report.decisive, key=lambda r: r.ratio / r.ratio_limit, default=None)
+        worst = report.worst
         summary = (
             f"{name}: " + (tr("convergió") if res.converged else
                            tr("NO convergió ({pct} % de la carga)",
@@ -1695,7 +1700,7 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
                  c=fmt(res.bearing_force, Kind.FORCE, units),
                  e=f"{100 * res.equilibrium_error:.2f}")
             + (tr(" Gobierna {check}: {ratio}.", check=check_title(worst),
-                  ratio=f"{worst.ratio:.2f}") if worst else ""))
+                  ratio=f"{worst.ratio:.2f} ({tr(report.governs)})") if worst else ""))
         if self.state.mesh is not None and self.state.mesh.settings.fast:
             summary += " " + tr("(malla rápida)")
         self.log.appendPlainText(summary)
@@ -1725,7 +1730,7 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
             f"<td>{escape(plain_math(s.expression))}</td>"
             f"<td align='right'>{escape(fmt(s.value, s.kind, units))}</td></tr>" for s in r.steps)
         ok = r.status.value != "ng"
-        verdict = (tr("cumple") if ok else tr("no cumple")) if r.applicable else tr("no rige")
+        word = (tr("cumple") if ok else tr("no cumple")) if r.applicable else tr("no rige")
         color = ("#2e9e4f" if ok else "#d03040") if r.applicable else "#888888"
         why = ""
         if not r.applicable and r.id.startswith("anchor.reinforcement"):
@@ -1747,7 +1752,7 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
             + "</p><p>" + tr("Demanda {d}, capacidad {c}, ratio <b>{r}</b>:",
                              d=escape(fmt(r.demand, r.kind, units)),
                              c=escape(fmt(r.capacity, r.kind, units)), r=f"{r.ratio:.2f}")
-            + f" <span style='color:{color}'>{verdict}</span>.</p>" + why + tips
+            + f" <span style='color:{color}'>{word}</span>.</p>" + why + tips
             +
             f"<table cellspacing='0' cellpadding='4' border='1'><tr><th>{tr('Símbolo')}</th>"
             f"<th>{tr('Expresión')}</th><th>{tr('Valor')}</th></tr>{lines}</table>"

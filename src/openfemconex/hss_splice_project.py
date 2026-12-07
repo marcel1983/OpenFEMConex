@@ -21,7 +21,10 @@ whether the ends bear (``finished_ends``) and one block per kind of joint:
   in cross), ``weld_size``, ``weld_length``, ``gap`` and ``slot_clearance``.
 
 The fillet welds of the tubes to the plates are in ``weld`` (``electrode``, ``size_a``,
-``size_b``). Every dimension is editable: the connection is parametric.
+``size_b``). Every dimension is editable: the connection is parametric. A column
+splice may have seismic design (``seismic``: ``system`` SFRS or SMF, ``Ry``,
+``splice_height``, ``clear_height``, ``story_height``; :mod:`openfemconex.hss_seismic`)
+and the moment-rotation curve (``curve``; always for a beam).
 
 The load cases give the forces at the joint: N (tension positive), V_y and V_z, the
 torsion T and the moments M_y (tension on +z, the depth) and M_z (tension on +y, the
@@ -66,7 +69,7 @@ from openfemconex.end_plate_project import _Reader, _text
 __all__ = ["CASE_KEYS", "CONFIGURATIONS", "KINDS", "METHODS", "TYPE", "Combination",
            "ComboResult", "HSSResults", "build", "case_values", "combinations",
            "is_round", "kind_of", "new_connection", "report_blocks", "report_docx",
-           "report_html", "run", "summary"]
+           "report_html", "run", "seismic_data", "summary", "wants_curve"]
 
 TYPE = "hss_splice"
 CONFIGURATIONS: dict[str, tuple[str, str]] = {
@@ -103,7 +106,7 @@ _THROUGH = {"thickness": "3/8 in", "width": "7 in", "cross_width": "", "weld_siz
 BASE: dict[str, Any] = {
     "type": TYPE, "name": "Empalme de HSS", "configuration": "flange_four_sides",
     "member": "column", "tube_a": "HSS6X6X3/8", "tube_b": "", "grade": "",
-    "plate_grade": "ASTM A572 Gr. 50", "finished_ends": True,
+    "plate_grade": "ASTM A572 Gr. 50", "finished_ends": True, "curve": False,
     "bolts": dict(_BOLTS), "flange": dict(_FLANGE), "weld": dict(_WELD),
     "groove": dict(_GROOVE), "butt": dict(_BUTT), "through": dict(_THROUGH),
     "cases": [{"name": "D", "type": "D", "N": "180 kN", "My": "4 kN·m"},
@@ -164,6 +167,15 @@ def new_connection(name: str = "", kind: str = "splice_hss_flange_four_sides"
     if name:
         data["name"] = name
     return data
+
+
+def wants_curve(data: dict[str, Any]) -> bool:
+    """Whether "Resolver" adds the moment-rotation curve: always for a beam splice,
+    for a column splice when ``curve`` is set; only the configurations with a CalculiX
+    model."""
+    from openfemconex.hss_fem import wants_curve as fem_wants
+
+    return fem_wants(data)
 
 
 def kind_of(data: dict[str, Any]) -> str:
@@ -337,6 +349,11 @@ class Combination:
     """Factored forces by ``CASE_KEYS``."""
     factors: dict[str, float] = field(default_factory=dict)
     source: str = ""
+    seismic: bool = False
+    overstrength: bool = False
+    """The seismic effect amplified by Ω0 (the "amplified seismic load" of AISC 341)."""
+    capacity: bool = False
+    """A capacity combination of AISC 341 (``hss_seismic``), not of the load cases."""
 
     def forces(self) -> HSSForces:
         return HSSForces(**{k: self.values.get(k, 0.0) for k in CASE_KEYS})
@@ -372,14 +389,17 @@ class HSSResults:
     detailing: list[CheckResult] = field(default_factory=list)
     """Bolt spacing and edges, weld sizes and fit, independent of the loads."""
     curve: Any = None
+    """The moment-rotation curve (``hss_fem.HSSCurve``), once solved."""
+    seismic: list[CheckResult] = field(default_factory=list)
+    """AISC 341-22 requirements that are not a combination (``hss_seismic``)."""
 
     @property
     def ok(self) -> bool:
         return all(r.ok for r in self.combos) and all(
-            c.status.value != "ng" for c in self.detailing)
+            c.status.value != "ng" for c in self.detailing + self.seismic)
 
     def all_checks(self) -> list[CheckResult]:
-        return [c for r in self.combos for c in r.all_checks] + self.detailing
+        return [c for r in self.combos for c in r.all_checks] + self.detailing + self.seismic
 
 
 def case_values(data: dict[str, Any], units: UnitSystem) -> dict[str, dict[str, float]]:
@@ -400,8 +420,45 @@ def combinations(data: dict[str, Any], units: UnitSystem) -> list[Combination]:
         f = factored(combo, values)
         out.append(Combination(combo.name, combo.method,
                                {k: f.get(k, 0.0) for k in CASE_KEYS},
-                               factors=dict(combo.factors), source=combo.source))
+                               factors=dict(combo.factors), source=combo.source,
+                               seismic=combo.seismic, overstrength=combo.overstrength))
     return out
+
+
+def seismic_data(data: dict[str, Any], conn: HSSSplice, units: UnitSystem):
+    """``hss_seismic.HSSSeismic`` of the entry, or None without seismic design (or for
+    a beam: AISC 341 §D2.5 is for columns)."""
+    from openfemconex import hss_seismic as hs
+
+    s = data.get("seismic") or {}
+    system = s.get("system") or ""
+    if not system or data.get("member", "column") != "column":
+        return None
+    if system not in hs.SYSTEMS:
+        raise ValueError(f"sistema sísmico desconocido: {system}")
+    r = _Reader(units)
+    Ry = float(s.get("Ry") or 0.0) or hs.expected_Ry(conn.tube_a.grade)
+    if not Ry:
+        raise ValueError(f"AISC 341 no da R_y para {conn.tube_a.grade}: escríbalo en el "
+                         "diseño sísmico")
+    return hs.HSSSeismic(system, Ry,
+                         splice_height=r.q(s.get("splice_height"), Kind.LENGTH, 0.0),
+                         clear_height=r.q(s.get("clear_height"), Kind.LENGTH, 0.0),
+                         story_height=r.q(s.get("story_height"), Kind.LENGTH, 0.0))
+
+
+def all_combinations(data: dict[str, Any], units: UnitSystem,
+                     conn: HSSSplice | None = None) -> list[Combination]:
+    """The combinations of the load cases and, with seismic design, the capacity
+    combinations of AISC 341-22."""
+    from openfemconex import hss_seismic as hs
+
+    conn = conn or build(data, units)
+    combos = combinations(data, units)
+    s = seismic_data(data, conn, units)
+    if s is None:
+        return combos
+    return combos + hs.capacity_combinations(conn, s, combos)
 
 
 def check(conn: HSSSplice, c: Combination) -> list[CheckResult]:
@@ -411,10 +468,14 @@ def check(conn: HSSSplice, c: Combination) -> list[CheckResult]:
 
 def run(data: dict[str, Any], units: UnitSystem) -> HSSResults:
     """Analytic checks of every combination and the layout once."""
+    from openfemconex import hss_seismic as hs
+
     conn = build(data, units)
-    out = [ComboResult(c, check(conn, c)) for c in combinations(data, units)]
+    out = [ComboResult(c, check(conn, c)) for c in all_combinations(data, units, conn)]
     layout = [x.model_copy(update={"combo": DETAIL_COMBO}) for x in detailing_checks(conn)]
-    return HSSResults(out, layout)
+    s = seismic_data(data, conn, units)
+    seismic = hs.seismic_checks(conn, s, out) if s is not None else []
+    return HSSResults(out, layout, seismic=seismic)
 
 
 def bolt_count(conn: HSSSplice) -> int:
@@ -588,6 +649,38 @@ def _fem_blocks(side, units: UnitSystem, figures: dict | None, figure_base: str,
     return out
 
 
+SEISMIC_COMBO = "AISC 341-22"
+"""Name of the block of the seismic requirements in the checks table."""
+SEISMIC_SYSTEMS = {"SFRS": "columna del sistema sismorresistente (§D2.5)",
+                   "SMF": "columna de pórtico especial a momento, SMF (§D2.5 y §E3.6g)"}
+
+
+def _seismic_blocks(data: dict[str, Any], results: HSSResults, units: UnitSystem) -> list:
+    """The seismic design: system, capacity combinations and the requirements that do
+    not depend on the loads."""
+    from openfemconex.report import _checks_block, _traces_block
+
+    system = (data.get("seismic") or {}).get("system") or ""
+    if not system or data.get("member", "column") != "column":
+        return []
+    names = [r.combo.name for r in results.combos if r.combo.capacity]
+    text = (f"Diseño sísmico según AISC 341-22: {SEISMIC_SYSTEMS.get(system, system)}. "
+            "Las resistencias requeridas que vienen de resistencias esperadas se dividen "
+            "por α_s (1.0 LRFD, 1.5 ASD). ")
+    text += (f"Combinaciones de capacidad agregadas: {', '.join(names)} (se verifican como "
+             "las demás, más abajo). " if names else "")
+    text += ("Las combinaciones del proyecto con la carga sísmica amplificada (Ω0) dan la "
+             "resistencia requerida de §D2.5b; agréguelas en Cargas si faltan. Los pernos "
+             "del sistema sismorresistente van pretensados en agujeros estándar (§D2.2). "
+             "AISC 341 no trata los tubos en §D2.5 ni en §E3.6g: el requisito de "
+             "0.5 RyFy por ala de §D2.5b se aplica con cada pared del tubo como un ala, "
+             "una adaptación del criterio hecha por el programa (combinación D2.5b).")
+    out = [("h2", "Diseño sísmico (AISC 341-22)"), ("p", text, "")]
+    if results.seismic:
+        out += [_checks_block(results.seismic, units), _traces_block(results.seismic, units)]
+    return out
+
+
 def report_blocks(data: dict[str, Any], results: HSSResults, units: UnitSystem,
                   info: dict[str, Any], figures: str = "", figure_base: str = "",
                   picture: bool = False, fem_figures: dict | None = None) -> list:
@@ -620,7 +713,9 @@ def report_blocks(data: dict[str, Any], results: HSSResults, units: UnitSystem,
                    ("Ingeniero", str(info.get("engineer", ""))),
                    ("Revisión", str(info.get("revision", ""))),
                    ("Normas", "AISC 360-22 (Capítulos D a K), Manual AISC 16.ª ed. (Partes "
-                              "7 y 9) y AISC Design Guide 24, 2.ª ed."),
+                              "7 y 9) y AISC Design Guide 24, 2.ª ed."
+                   + ("; AISC 341-22" if (data.get("seismic") or {}).get("system")
+                      and data.get("member", "column") == "column" else "")),
                    ("Fecha", str(info.get("date") or dt.date.today().isoformat()))]),
         ("p", "Modelo de elementos finitos con CalculiX y verificaciones analíticas."
          if solved else "Cálculo analítico.", "note"),
@@ -648,10 +743,13 @@ def report_blocks(data: dict[str, Any], results: HSSResults, units: UnitSystem,
                     ""),
                    _checks_block(results.detailing, units),
                    _traces_block(results.detailing, units)]
+    blocks += _seismic_blocks(data, results, units)
     blocks += _loads_blocks(data, results, units)
     for r in results.combos:
         c = r.combo
         blocks.append(("h2", f"Combinación {c.name} ({c.method.value})"))
+        if c.capacity:
+            blocks.append(("p", f"Combinación de capacidad: {c.source}.", "note"))
         if r.worst:
             blocks.append(("verdict", r.ok, f" · rige: {check_title(r.worst)} "
                                             f"(ratio {r.worst.ratio:.2f})"))
@@ -665,6 +763,15 @@ def report_blocks(data: dict[str, Any], results: HSSResults, units: UnitSystem,
     rows = [[r.combo.name, "Sí" if r.fem else "No",
              governing([x for side in r.fem for x in side.checks]), governing(r.checks),
              "Cumple" if r.ok else "No cumple"] for r in results.combos]
+    if results.curve is not None:
+        from openfemconex.hss_fem import curve_blocks
+
+        curve = fem_figures.get("curva", "")
+        blocks += curve_blocks(results.curve, units, f"{figure_base}{curve}" if curve else "")
+    if results.seismic:
+        ok = all(c.status.value != "ng" for c in results.seismic)
+        rows.insert(0, [SEISMIC_COMBO, "No", "—", governing(results.seismic),
+                        "Cumple" if ok else "No cumple"])
     if results.detailing:
         ok = all(c.status.value != "ng" for c in results.detailing)
         rows.insert(0, [DETAIL_COMBO, "No", "—", governing(results.detailing),

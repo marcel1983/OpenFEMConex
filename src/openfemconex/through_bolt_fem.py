@@ -70,6 +70,7 @@ from openfemconex.through_bolt import (
     bolt_rows,
     front_area,
 )
+from openfemconex.verdict import unconverged
 
 __all__ = ["FemSide", "back_plate_checks", "fem_checks", "fem_loads", "fem_model",
            "solve_combination"]
@@ -250,6 +251,8 @@ def fem_checks(conn: ThroughBoltConnection, res: Results, model: BasePlateModel,
         out.append(_relabel(r, f"through_bolt.fem_weld_{wall}", label))
     if model.far is not None and not far:
         out += back_plate_checks(conn, res, model, ed, combo, strain_limit)
+    if not far and not res.converged:
+        out.append(unconverged("through_bolt.fem_converged", res.load_fraction, label))
     return out
 
 

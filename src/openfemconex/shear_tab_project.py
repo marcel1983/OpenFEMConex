@@ -77,6 +77,7 @@ from openconex.kernel.design import Calc
 from openconex.units import Kind, UnitSystem, parse, to_internal
 
 from openfemconex.detailing import DETAIL_COMBO
+from openfemconex.verdict import CheckSet, summary_row
 
 __all__ = ["CASE_KEYS", "CONFIGURATIONS", "DEFAULT_ROTATION", "GEOMETRY_COMBO", "METHODS",
            "SUPPORTS", "TEMPLATE", "TYPE", "Combination", "ComboResult", "Rotation",
@@ -1278,24 +1279,11 @@ class Combination:
 
 
 @dataclass
-class ComboResult:
+class ComboResult(CheckSet):
     combo: Combination
     checks: list[CheckResult] = field(default_factory=list)
     fem: list = field(default_factory=list)
     """CalculiX results, when solved (later phases)."""
-
-    @property
-    def all_checks(self) -> list[CheckResult]:
-        return self.checks + [c for side in self.fem for c in side.checks]
-
-    @property
-    def ok(self) -> bool:
-        return all(r.status.value != "ng" for r in self.all_checks)
-
-    @property
-    def worst(self) -> CheckResult | None:
-        return max((r for r in self.all_checks if r.applicable), key=lambda r: r.ratio,
-                   default=None)
 
 
 @dataclass
@@ -1648,8 +1636,7 @@ def _fem_blocks(side, units: UnitSystem, figures: dict | None, figure_base: str,
                   fmt(r.bolt_deformations[worst], L, units),
                   "máx. " + fmt(DELTA_MAX, L, units)]]
     if face:
-        rows.append(["Tracción máxima de un perno al apoyo (con el efecto palanca)"
-                     + (", informativa" if m.bolt_xz else ""),
+        rows.append(["Tracción máxima de un perno al apoyo (con el efecto palanca)",
                      fmt(max(r.bolt_tensions, default=0.0), F, units), "—"])
     else:
         rows += [["Soldadura: fuerza normal por unidad de largo",
@@ -1686,7 +1673,6 @@ def report_blocks(data: dict[str, Any], results: ShearTabResults, units: UnitSys
         _traces_block,
         check_title,
         closing_blocks,
-        governing,
     )
     from openfemconex.shear_tab_advice import installation_notes, limitations, recommendations
 
@@ -1768,22 +1754,17 @@ def report_blocks(data: dict[str, Any], results: ShearTabResults, units: UnitSys
                    _checks_block(r.checks, units),
                    ("h3", "Traza de cálculo"),
                    _traces_block(r.all_checks, units)]
-    rows = [[r.combo.name, "Sí" if r.fem else "No",
-             governing([x for side in r.fem for x in side.checks]), governing(r.checks),
-             "Cumple" if r.ok else "No cumple"] for r in results.combos]
+    rows = [summary_row(r.combo.name, bool(r.fem), r.fem_checks, r.checks)
+            for r in results.combos]
     curve_list = results.curve_checks()
     if curve_list:
         from openfemconex.shear_tab_fem import CURVE
 
-        ok = all(c.status.value != "ng" for c in curve_list)
-        rows.insert(0, [CURVE, "Sí", governing(curve_list), "—",
-                        "Cumple" if ok else "No cumple"])
+        rows.insert(0, summary_row(CURVE, True, curve_list, []))
     for title, checks in ((DETAIL_COMBO, results.detailing),
                           (GEOMETRY_COMBO, results.geometry)):
         if checks:
-            ok = all(c.status.value != "ng" for c in checks)
-            rows.insert(0, [title, "No", "—", governing(checks),
-                            "Cumple" if ok else "No cumple"])
+            rows.insert(0, summary_row(title, False, [], checks))
     blocks += closing_blocks(results.ok, rows, recommendations(results.all_checks()),
                              installation_notes(data, st), "Requisitos de instalación",
                              limitations(data, st))

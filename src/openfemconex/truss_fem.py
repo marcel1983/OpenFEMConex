@@ -64,6 +64,7 @@ from openfemconex.shear_tab_fem import (
     design_strength,
 )
 from openfemconex.tr_scene import stiffener_levels
+from openfemconex.verdict import unconverged
 
 __all__ = ["CURVE", "FemLoads", "FemResult", "FemSide", "TrussCurve", "TrussFemModel",
            "build_model", "curve_blocks", "curve_figure", "fem_checks", "fem_loads",
@@ -910,10 +911,7 @@ def fem_checks(conn: TrussSupport, res: FemResult, m: TrussFemModel, ed: Edition
         out.append(_strain("truss.fem_stiffener_strain", res.peeq["stiffeners"], strain_limit,
                            label))
     if not res.converged:
-        c = _calc(method, label)
-        c.step(r"\lambda", "fracción de la carga alcanzada", res.fraction)
-        out.append(c.result("truss.fem_converged", "FEM", 1.0, res.fraction,
-                            Kind.DIMENSIONLESS))
+        out.append(unconverged("truss.fem_converged", res.fraction, label, method))
     return out
 
 

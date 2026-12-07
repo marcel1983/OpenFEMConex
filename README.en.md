@@ -127,8 +127,9 @@ from OpenConex.
   configuration takes N in tension and compression, both shears, the torsion and both
   moments. OpenConex engine (AISC 360-22 Chapters D to K, Manual Parts 7 and 9 and AISC
   Design Guide 24), bolt and weld layout, CalculiX model of the flanges and of the butt
-  plate (tubes, plates with contact, bolts and welds), 3D view, report (FEM first) and
-  help. Example `examples/empalmes_hss.ocnx`.
+  plate (tubes, plates with contact, bolts and welds), moment-rotation curve (beams
+  always, columns optional), AISC 341-22 §D2.5 and §E3.6g for columns, 3D view, report
+  (FEM first) and help. Example `examples/empalmes_hss.ocnx`.
 - **Column supported on a beam** (W or HSS column on the top flange of a W beam). Four
   configurations: base plate bolted to the flange, with bearing stiffeners, column
   welded to the flange and column above and below the beam. Column in either

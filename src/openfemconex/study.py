@@ -19,7 +19,7 @@ from openconex.report.builder import fmt
 from openconex.units import Kind
 
 from openfemconex.advice import advise
-from openfemconex.checks import EDITIONS, Edition, check_fem
+from openfemconex.checks import EDITIONS, Edition, analytic_scope, check_fem
 from openfemconex.extras import Extras
 from openfemconex.i18n import tr
 from openfemconex.mesh import Mesh, build_mesh
@@ -128,12 +128,14 @@ class Study:
             try:
                 forces = (plate_forces(loads) if model.tilted
                           else column_forces(self.project, combo, self.extras))
-                analytical = check_base_plate(bp, forces, combo.method, combo.name)
+                analytical = analytic_scope(
+                    check_base_plate(bp, forces, combo.method, combo.name), self.extras)
             except Exception:  # the analytical path must not hide the FEM result
                 analytical = []
         braces = self.brace_checks(combo)
-        advice = advise(bp, res, checks, display_units(self.project.info), self.edition,
-                        self.extras)
+        # FEM and analytic checks decide together (openfemconex.verdict): advice for both
+        advice = advise(bp, res, checks + analytical, display_units(self.project.info),
+                        self.edition, self.extras)
         return ComboReport(res, combo.method.value, checks, analytical, reference, advice,
                            braces)
 

@@ -1,5 +1,27 @@
 # Checks
 
+## Verdict rule: the larger of FEM and analytic governs
+
+Every connection is checked in two ways: **analytic** (the formulas of AISC, ACI
+and the design guides, with the OpenConex engine) and **FEM** (the same capacity
+formulas with the demands of the CalculiX model). Both enter the verdict on equal
+terms:
+
+- in each check the **larger ratio** of the two methods governs;
+- the connection **passes only when all checks pass**: if one check fails,
+  analytic or FEM, the connection fails;
+- if CalculiX does not reach 100 % of the load, the row *FEM: load reached* fails,
+  and so does the connection.
+
+No check is left out because of the method that produced it. A *Not governing*
+row is only a check that does not apply to the design (for instance an
+alternative that does not govern), and its trace says why. The global status in
+the bottom bar, the project tree (each combination names the method that
+governs), the checks table and the report summary (columns *Governs (FEM)*,
+*Governs (analytic)* and *Governs*) use this same rule in every connection.
+
+## Base plate
+
 Each check takes its demand from the FEM and its capacity from the code
 formula. The editions are chosen in **Project › Codes**:
 
@@ -34,8 +56,15 @@ instance concrete breakout when the anchor reinforcement of the pedestal works.
 The concrete (ACI) checks are strength-level and are evaluated only for LRFD
 combinations.
 
-With the current edition the report adds the analytical path of OpenConex
-(rigid plate and stress block) under the same loads, for comparison.
+With the current edition the analytical path of OpenConex (rigid plate and
+stress block) is also computed under the same loads, and it **enters the
+verdict** with the FEM checks: the larger ratio governs. In the checks table the
+first column names the method of each row ("LRFD-1 · FEM", "LRFD-1 · analytic").
+With stiffeners the method of the guide does not include them: the analytic plate
+thickness and column weld show as *Not governing* and the CalculiX model governs,
+which checks the stiffened plate, its welds and the stiffeners. With anchors in
+free positions, a cruciform column or rows on the weak axis, or with the DG1 2nd
+ed. edition, there is no analytical path.
 
 ## Bolt and anchor layout
 
@@ -122,8 +151,8 @@ footprint.
 it with the forces projected on the plate and an equivalent shape the size of
 the footprint: d / cos α<sub>x</sub> and b<sub>f</sub> / cos α<sub>y</sub>, which
 set the cantilevers m and n. A round tube keeps its diameter, the smaller side of
-its elliptical footprint. It is an approximation: where it differs from the FEM,
-the FEM governs.
+its elliptical footprint. It is an approximation, and as in every connection the
+larger of the two paths governs: if the analytic one fails, the plate fails.
 
 **Weld in a skewed T-joint.** Each wall makes a dihedral angle ψ = 90° −
 inclination with the plate on the acute side and 180° − ψ on the obtuse side. An

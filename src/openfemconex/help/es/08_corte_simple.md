@@ -530,10 +530,13 @@ extremo.
 
 El programa revisa la deformación del perno más exigido del alma y la del perno más
 exigido al apoyo (Δ<sub>max</sub> = 0.34 in) y la deformación plástica de los
-ángulos y de la viga. La **tracción de los pernos al apoyo es informativa**: con el
-apoyo rígido y los pernos como resortes rígidos el modelo exagera el efecto palanca
-de las alas delgadas, y el Manual diseña esos pernos solo a corte; por eso tampoco
-corta la curva momento-giro.
+ángulos y de la viga. La **tracción de los pernos al apoyo** (tracción y corte,
+J3.7, con el efecto palanca de las alas) **entra al veredicto** como cualquier
+verificación: el Manual diseña esos pernos solo a corte, pero si el modelo da una
+tracción que no cumple, la conexión no cumple (rige el mayor entre FEM y
+analítico). Con el apoyo rígido el efecto palanca de las alas delgadas puede
+quedar del lado alto. La rotura del primer perno por tracción
+(T = F<sub>nt</sub>A<sub>b</sub>) también corta la curva momento-giro.
 
 ## Curva momento-giro
 

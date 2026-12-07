@@ -135,7 +135,8 @@ perfiles y los materiales.
   dos momentos. Motor de OpenConex (AISC 360-22 Capítulos D a K, Manual Partes 7 y 9 y
   Guía de Diseño 24 de AISC), disposición de pernos y soldaduras, modelo CalculiX de
   las bridas y de la placa de tope (tubos, placas con contacto, pernos y soldaduras),
-  vista 3D, reporte (FEM primero) y ayuda. Ejemplo `examples/empalmes_hss.ocnx`.
+  curva momento-giro (vigas siempre, columnas opcional), AISC 341-22 §D2.5 y §E3.6g
+  para columnas, vista 3D, reporte (FEM primero) y ayuda. Ejemplo `examples/empalmes_hss.ocnx`.
 - **Columna apoyada sobre una viga** (columna W o HSS sobre el ala superior de una viga
   W). Cuatro configuraciones: placa base apernada al ala, con atiezadores de apoyo,
   columna soldada al ala y columna arriba y abajo de la viga. Columna en cualquier

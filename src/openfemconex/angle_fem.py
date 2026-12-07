@@ -59,6 +59,7 @@ from openfemconex.shear_tab_fem import (
     design_strength,
 )
 from openfemconex.splice_fem import _set
+from openfemconex.verdict import unconverged
 
 __all__ = ["AngleModel", "FemLoads", "FemResult", "FemSide", "build_model", "fem_checks",
            "solve_combination", "write_inp"]
@@ -701,10 +702,7 @@ def fem_checks(s: AngleSplice, res: FemResult, m: AngleModel, ed: Edition = CURR
                        label))
     out.append(_strain("angle_splice.fem_member_strain", res.member_peeq, strain_limit, label))
     if not res.converged:
-        c = _calc(method, label)
-        c.step(r"\lambda", "fracción de la carga alcanzada", res.fraction)
-        out.append(c.result("angle_splice.fem_converged", "FEM", 1.0, res.fraction,
-                            Kind.DIMENSIONLESS))
+        out.append(unconverged("angle_splice.fem_converged", res.fraction, label, method))
     return out
 
 

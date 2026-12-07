@@ -458,8 +458,10 @@ def tie_stiffness(m: HSSFemModel) -> float:
 
 def write_inp(path: str | Path, m: HSSFemModel, loads: FemLoads, *, increments: int = 200,
               initial: float = 0.25, max_increment: float = 0.5,
-              min_increment: float = 1e-6) -> Path:
-    """The CalculiX deck of one combination."""
+              min_increment: float = 1e-6, rotation: float | None = None) -> Path:
+    """The CalculiX deck of one combination. With ``rotation`` [rad] it is the deck of
+    the moment-rotation curve: no forces, the loaded end turned about y (the sense of a
+    positive M_y) and every increment printed."""
     from openfemconex.inp import _material
 
     path = Path(path)
@@ -547,6 +549,19 @@ def write_inp(path: str | Path, m: HSSFemModel, loads: FemLoads, *, increments: 
         fref, frot = ends["FIXED"]
         lref, lrot = ends["LOADED"]
         f.write(f"*BOUNDARY\n{fref}, 1, 3\n{frot}, 1, 3\n")
+        _set(f, "FIXREF", [fref, frot])
+        if rotation is not None:
+            f.write(f"*STEP, INC={max(increments, 400)}\n*STATIC\n"
+                    f"{CURVE_INCREMENT / 2}, 1.0, {CURVE_MIN_INCREMENT:g}, {CURVE_INCREMENT}\n"
+                    "*CONTROLS, PARAMETERS=TIME INCREMENTATION\n"
+                    "8, 10, 9, 30, 15, 4, 0, 10\n"
+                    f"*BOUNDARY\n{lrot}, 2, 2, {rotation:.6e}\n"
+                    "*NODE PRINT, NSET=FIXREF, FREQUENCY=1\nRF\n"
+                    "*NODE PRINT, NSET=ENDREF, FREQUENCY=1\nU\n")
+            if m.bolts:
+                f.write("*NODE PRINT, NSET=BOLTREF, FREQUENCY=1\nU\n")
+            f.write("*NODE FILE\nU\n*EL FILE\nS, PEEQ\n*END STEP\n")
+            return path
         if m.steps == 2:
             # Bolt pretension: a pair of forces T_b on the two hole rigid bodies, alone in
             # a first step; the bolt spring adds k·δ once the plates separate (T_b + k·δ,
@@ -898,3 +913,243 @@ def solve_combination(conn: HSSSplice, combo, workdir: str | Path, *,
     return [FemSide("empalme", combo.name, res, m,
                     fem_checks(conn, res, m, ed, combo.name, combo.method, strain_limit),
                     vtu)]
+
+
+# ------------------------------------------------------------------------- the curve
+CURVE = "Curva momento-giro"
+CURVE_INCREMENT = 0.05
+"""Largest increment of the curve run (a twentieth of the turn)."""
+CURVE_MIN_INCREMENT = 2e-4
+"""Smallest increment of the curve run: the curve stops where the model cannot go on."""
+
+
+@dataclass
+class HSSCurve:
+    """Moment-rotation curve of the splice from CalculiX: the loaded end turned about y
+    with no other force (pure M_y), the bolts with their linear law. Their rupture is
+    marked where the most loaded one reaches F_nt A_b (nominal), not modelled. The
+    rotation is that of the loaded end: the joint plus the elastic bending of the two
+    tube lengths of the model."""
+
+    points: list[tuple[float, float]]
+    """(rotation [rad], moment [N·mm]) from (0, 0), one per increment."""
+    bolt_tensions: list[float]
+    """Largest bolt tension at each point [N]."""
+    bolt_rupture: float
+    """F_nt A_b of one bolt [N] (0 without bolts)."""
+    Mp: float
+    """Plastic moment of the weaker tube about y, F_y Z [N·mm]."""
+    EI: float
+    """Flexural stiffness of the weaker tube about y [N·mm²]."""
+    length: float
+    """Length of the model between its two ends [mm]."""
+    converged: bool
+    vtu: Path | None = None
+
+    @property
+    def theta_bolt(self) -> float | None:
+        """Rotation at which the first bolt reaches F_nt A_b, None if never."""
+        if self.bolt_rupture <= 0:
+            return None
+        values, thetas = self.bolt_tensions, [t for t, _ in self.points]
+        for (v0, t0), (v1, t1) in zip(zip(values, thetas), zip(values[1:], thetas[1:])):
+            if v0 < self.bolt_rupture <= v1:
+                return t0 + (t1 - t0) * (self.bolt_rupture - v0) / (v1 - v0)
+        return None
+
+    def moment_at(self, theta: float) -> float | None:
+        for (t0, m0), (t1, m1) in zip(self.points, self.points[1:]):
+            if t0 <= theta <= t1 and t1 > t0:
+                return m0 + (m1 - m0) * (theta - t0) / (t1 - t0)
+        return None
+
+    @property
+    def M_max(self) -> float:
+        return max((abs(m) for _, m in self.points), default=0.0)
+
+    @property
+    def M_u(self) -> float:
+        """Moment the splice reaches: at the rupture of the first bolt, or the largest."""
+        if self.theta_bolt is not None:
+            at = self.moment_at(self.theta_bolt)
+            if at is not None:
+                return abs(at)
+        return self.M_max
+
+    @property
+    def limit(self) -> str:
+        if self.theta_bolt is not None:
+            return "rotura del primer perno a tracción"
+        if self.converged:
+            return "fin de la curva"
+        if self.M_max >= 0.95 * self.Mp:
+            return "momento plástico del tubo"
+        return "el modelo no avanzó más"
+
+    @property
+    def K_i(self) -> float:
+        """Initial stiffness, secant to a third of the plastic moment [N·mm/rad]."""
+        target = self.Mp / 3
+        for (t0, m0), (t1, m1) in zip(self.points, self.points[1:]):
+            if abs(m0) <= target <= abs(m1) and t1 > t0:
+                theta = t0 + (t1 - t0) * (target - abs(m0)) / (abs(m1) - abs(m0))
+                return target / theta if theta > 0 else 0.0
+        t, mm = self.points[-1] if self.points else (0.0, 0.0)
+        return abs(mm) / t if t > 0 else 0.0
+
+    @property
+    def stiffness_ratio(self) -> float:
+        """K_i over EI/L of the uncut tube over the same length: 1 means the splice is as
+        stiff as the tube."""
+        return self.K_i * self.length / self.EI if self.EI > 0 else 0.0
+
+
+def _bending(s: HSSSplice) -> tuple[float, float]:
+    """(M_p, EI) about y of the weaker tube [N·mm, N·mm²]."""
+    from openconex.kernel.hss_section import tube_section
+
+    out = []
+    for t in (s.tube_a, s.tube_b):
+        sec = tube_section(t)
+        out.append((sec.Fy * sec.Zy, E_STEEL * sec.Iy))
+    return min(out)
+
+
+def curve_target(m: HSSFemModel, Mp: float, EI: float) -> float:
+    """Turn of the loaded end: one and a half times the elastic rotation of the tubes
+    at the plastic moment, plus 0.03 rad for the joint."""
+    return 1.5 * Mp * (m.ends[1] - m.ends[0]) / EI + 0.03
+
+
+def wants_curve(data: dict) -> bool:
+    """A beam splice always has its curve; a column splice when ``curve`` is set. Only
+    the configurations with a CalculiX model."""
+    if str(data.get("configuration")) not in FEM_CONFIGURATIONS:
+        return False
+    return data.get("member", "column") == "beam" or bool(data.get("curve"))
+
+
+def moment_rotation(s: HSSSplice, workdir: str | Path, *, ccx: str | None = None,
+                    threads: int | None = None, reuse: bool = True, cancel=None,
+                    progress=None, fast: bool = False, size: float | None = None,
+                    settings=None, started=None) -> HSSCurve:
+    """Solve the moment-rotation curve (see HSSCurve)."""
+    from openfemconex.results import read_dat_history
+    from openfemconex.runner import read_run, run_ccx
+    from openfemconex.solve import file_stem
+
+    def stage(text: str) -> None:
+        if progress is not None:
+            progress(text)
+
+    if size is None and settings is not None and getattr(settings, "size_fine", None):
+        size = settings.size_fine
+    workdir = Path(workdir)
+    workdir.mkdir(parents=True, exist_ok=True)
+    stage("Generando la malla")
+    m = build_model(s, size, fast)
+    Mp, EI = _bending(s)
+    stem = file_stem(CURVE)
+    inp = workdir / f"{stem}.inp"
+    previous = inp.read_text() if inp.exists() else None
+    write_inp(inp, m, FemLoads(CURVE, method=Method.LRFD), rotation=curve_target(m, Mp, EI))
+    if started is not None:
+        started(CURVE, workdir / f"{stem}.sta")
+    frd, dat = inp.with_suffix(".frd"), inp.with_suffix(".dat")
+    if reuse and previous == inp.read_text() and frd.exists() and dat.exists():
+        stage("Los datos no cambiaron: se reutiliza la solución anterior")
+        run = read_run(inp)
+    else:
+        stage("CalculiX resolviendo")
+        run = run_ccx(inp, threads=threads, executable=ccx, cancel=cancel)
+    stage("Leyendo los resultados")
+    reactions = read_dat_history(dat, "forces/FIXREF")
+    ends = read_dat_history(dat, "displacements/ENDREF")
+    bolts = read_dat_history(dat, "displacements/BOLTREF")
+    n = len(m.nodes) + 4 * len(m.bolts)
+    frot, lrot = n + 2, n + 4
+    points, tensions = [(0.0, 0.0)], [0.0]
+    for k, (_, rf) in enumerate(reactions):
+        u = ends[k][1] if k < len(ends) else {}
+        theta = abs(float(u[lrot][1])) if lrot in u else 0.0
+        moment = abs(float(rf[frot][1])) if frot in rf else 0.0
+        points.append((theta, moment))
+        ts, _ = bolt_forces(bolts[k][1], m, Method.LRFD) if k < len(bolts) else ([], [])
+        tensions.append(max(ts, default=0.0))
+    rupture = 0.0
+    if s.flange is not None:
+        b = s.flange.bolt
+        rupture = BOLTS[b.grade].Fnt * math.pi * b.diameter ** 2 / 4
+    vtu = write_vtu(workdir / f"{stem}.vtu", m, frd)
+    return HSSCurve(points, tensions, rupture, Mp, EI, m.ends[1] - m.ends[0],
+                    run.converged, vtu)
+
+
+def curve_figure(curve: HSSCurve, path: str | Path, units=None,
+                 size: tuple[float, float] = (6.4, 4.2)) -> Path:
+    """PNG of the curve with the plastic moment of the tube and the rupture of the
+    first bolt."""
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from openconex.report.builder import fmt
+    from openconex.units import UnitSystem
+
+    from openfemconex.i18n import tr
+
+    units = units or UnitSystem()
+    value, unit = fmt(1e6, Kind.MOMENT, units, 6).split(maxsplit=1)
+    k = float(value) / 1e6
+    th = [1000 * t for t, _ in curve.points]
+    ms = [k * mm for _, mm in curve.points]
+    fig, ax = plt.subplots(figsize=size, dpi=150)
+    try:
+        ax.plot(th, ms, color="#1f5fa8", lw=2, marker="o", ms=2.5, label="CalculiX")
+        ax.axhline(k * curve.Mp, color="#2e9e4f", lw=1.2, ls="--",
+                   label=tr("momento plástico del tubo M_p"))
+        if curve.theta_bolt is not None:
+            ax.axvline(1000 * curve.theta_bolt, color="#d03040", lw=1,
+                       label=tr("rotura del primer perno {t} rad",
+                                t=f"{curve.theta_bolt:.4f}"))
+        ax.set_xlabel(tr("Giro del extremo [mrad]"))
+        ax.set_ylabel(tr("Momento [{unit}]", unit=unit))
+        ax.set_xlim(left=0)
+        ax.set_ylim(bottom=0, top=max(ms + [k * curve.Mp]) * 1.15)
+        ax.grid(True, color="#dddddd", lw=0.6)
+        ax.legend(fontsize=7, loc="lower right")
+        fig.tight_layout()
+        fig.savefig(path)
+    finally:
+        plt.close(fig)
+    return Path(path)
+
+
+def curve_blocks(curve: HSSCurve, units, figure: str = "") -> list:
+    """Report blocks of the curve: what limits it, M_u against M_p and the stiffness."""
+    from openconex.report.builder import fmt
+
+    M = Kind.MOMENT
+    rows = [["Momento máximo de la curva", fmt(curve.M_max, M, units)],
+            ["Momento alcanzado M_u (" + curve.limit + ")", fmt(curve.M_u, M, units)],
+            ["Momento plástico del tubo más débil M_p = F_y Z", fmt(curve.Mp, M, units)],
+            ["M_u / M_p", f"{curve.M_u / curve.Mp:.2f}" if curve.Mp > 0 else "—"],
+            ["Giro con la rotura del primer perno (F_nt A_b)",
+             f"{curve.theta_bolt:.4f} rad" if curve.theta_bolt is not None
+             else "no se alcanza"],
+            ["Rigidez inicial K_i (secante a M_p/3)", fmt(curve.K_i, M, units) + " / rad"],
+            ["K_i · L / EI (L del modelo; 1 = tubo sin cortar)",
+             f"{curve.stiffness_ratio:.2f}"]]
+    out = [("h2", CURVE),
+           ("p", "Giro del extremo del tubo B bajo momento puro M_y, sin factores (el "
+                 "comportamiento del empalme, no su resistencia de diseño). Incluye la "
+                 "flexión elástica de los dos tramos de tubo del modelo; la rotura del "
+                 "primer perno se marca cuando su tracción llega a F_nt A_b. Da el resorte "
+                 "de giro del empalme para el modelo de la estructura.", "note"),
+           ("table", ["Resultado", "Valor"], rows, {1})]
+    if not curve.converged:
+        out.append(("p", "La curva se detuvo antes del giro previsto: el último punto es el "
+                         "último incremento resuelto.", "ng"))
+    if figure:
+        out.append(("figs", CURVE, [(CURVE, figure)], False))
+    return out

@@ -47,7 +47,7 @@ MODE = hp.TYPE
 
 GEOMETRY_PAGES = (("Tubos", "column"), ("Pernos", "anchor"), ("Bridas", "plate"),
                   ("Soldaduras", "plate"), ("Placa de tope", "plate"),
-                  ("Placa pasante", "plate"))
+                  ("Placa pasante", "plate"), ("Diseño sísmico", "check"))
 HELP_TOPIC = "13"
 HSS_FIELDS = ("von Mises", "Deformación plástica", "Desplazamiento", "Modelo")
 """Results of the CalculiX model shown in the 3D view."""
@@ -114,6 +114,9 @@ class HSSSpliceWindow:
             self.hss_field_box.addItem(tr(name), name)
         self.hss_field_box.activated.connect(lambda _: self.show_hss_fem())
         g.add_widget("Resultado", self.hss_field_box)
+        g.add_button("Curva M-θ", icon("view"), self.show_hss_curve,
+                     "Curva momento-giro del empalme (vigas siempre; columnas si se marca "
+                     "en Identificación)")
         tab = self.hss_ribbon.add_tab("Verificación")
         g = tab("Verificaciones")
         g.add_button("Resumen", icon("check"), self.show_hss_checks)
@@ -209,7 +212,8 @@ class HSSSpliceWindow:
             QMessageBox.warning(self, tr("Resolver"), tr("No se pudo calcular: {error}",
                                                           error=self.hss.error))
             return
-        n = len([r for r in self.hss.results if r.combo.name != DETAIL_COMBO])
+        n = len([r for r in self.hss.results
+                 if r.combo.name not in (DETAIL_COMBO, hp.SEISMIC_COMBO)])
         self.log.appendPlainText(tr("Empalme de HSS: {n} combinaciones calculadas.",
                                     n=n))
         bad = [c for c in self.hss.detailing if c.status.value == "ng"]
@@ -221,9 +225,10 @@ class HSSSpliceWindow:
         self._solve_hss_fem()
 
     def _solve_hss_fem(self) -> None:
-        """CalculiX for the combinations ticked in Cargas (flanges and butt plate)."""
+        """CalculiX for the combinations ticked in Cargas (flanges and butt plate) and the
+        moment-rotation curve (beams always, columns when it is ticked)."""
         from openfemconex import hss_fem
-        from openfemconex.gui.through_bolt_panel import FemWorker
+        from openfemconex.gui.hss_splice_panel import HSSFemWorker
         from openfemconex.model import MeshSettings
 
         if hp.kind_of(self.hss.data).removeprefix("splice_hss_") \
@@ -240,14 +245,17 @@ class HSSSpliceWindow:
             return
         chosen = set(self.hss.combinations.selected())
         combos = [c for c in self.hss.combination_list() if c.name in chosen and c.any_load()]
-        if not combos:
+        curve = self.hss.wants_curve()
+        if not combos and not curve:
             return
         st = self.state.settings
         mesh = MeshSettings(size_fine=st.size, plate_layers=st.layers, fast=st.fast)
-        worker = FemWorker(self.hss.connection(), combos, self.hss.fem_dir(),
-                           EDITIONS["current"], ccx=st.ccx, fast=st.fast, threads=st.threads,
-                           parallel=st.parallel, settings=mesh, strain_limit=st.strain_limit,
-                           solver=hss_fem.solve_combination)
+        worker = HSSFemWorker(self.hss.connection(), combos, self.hss.fem_dir(),
+                              EDITIONS["current"], curve=curve, ccx=st.ccx, fast=st.fast,
+                              threads=st.threads, parallel=st.parallel, settings=mesh,
+                              strain_limit=st.strain_limit)
+        worker.curve_done.connect(self._hss_curve_done)
+        worker.curve_failed.connect(self._hss_curve_failed)
         worker.stage.connect(self._tb_stage)
         worker.started_combo.connect(self._tb_combo_started)
         worker.combo_done.connect(self._hss_combo_done)
@@ -264,7 +272,9 @@ class HSSSpliceWindow:
                                     "Salida: {out}", n=len(combos), t=worker.plan.threads,
                                     out=self.hss.fem_dir(),
                                     mesh=tr("malla rápida") if st.fast else tr("malla normal")))
-        self.solve_progress.start(len(combos), 0, 0, worker.plan.threads,
+        if curve:
+            self.log.appendPlainText(tr("Además, la curva momento-giro (un modelo más)."))
+        self.solve_progress.start(len(combos) + int(curve), 0, 0, worker.plan.threads,
                                   runs=worker.plan.runs)
         self.progress.setValue(0)
         self.progress.show()
@@ -291,6 +301,50 @@ class HSSSpliceWindow:
                       ratio=f"{worst.ratio:.2f}") if worst else ""))
         self.log.appendPlainText(summary)
         self.solve_progress.combo_finished(summary, name)
+
+    def _hss_curve_done(self, curve) -> None:
+        from openfemconex.hss_fem import CURVE
+
+        self.hss.set_curve(curve)
+        text = tr("Curva momento-giro: {n} puntos; M_u = {mu} ({limit}), M_u / M_p = {r}; "
+                  "K_i = {k} / rad.", n=len(curve.points) - 1,
+                  mu=fmt(curve.M_u, Kind.MOMENT, self.state.units), limit=tr(curve.limit),
+                  r=f"{curve.M_u / curve.Mp:.2f}" if curve.Mp > 0 else "—",
+                  k=fmt(curve.K_i, Kind.MOMENT, self.state.units))
+        self.log.appendPlainText(text)
+        self.solve_progress.combo_finished(text, CURVE)
+
+    def _hss_curve_failed(self, msg: str) -> None:
+        from openfemconex.hss_fem import CURVE
+
+        text = tr("Curva momento-giro: no se pudo resolver: {error}", error=msg)
+        self.log.appendPlainText(text)
+        self.solve_progress.combo_finished(text, CURVE)
+
+    def show_hss_curve(self) -> None:
+        """The moment-rotation curve in a window."""
+        from PySide6.QtGui import QPixmap
+        from PySide6.QtWidgets import QDialog, QLabel, QVBoxLayout
+
+        from openfemconex.hss_fem import curve_figure
+
+        curve = self.hss.curve
+        if curve is None:
+            QMessageBox.information(self, tr("Curva momento-giro"), tr(
+                "La curva se calcula con CalculiX al resolver: las vigas siempre la tienen; "
+                "en una columna, márquela en Identificación."))
+            return
+        folder = Path(self.hss.fem_dir())
+        folder.mkdir(parents=True, exist_ok=True)
+        path = curve_figure(curve, folder / "curva_momento_giro.png", self.state.units)
+        dialog = QDialog(self)
+        dialog.setWindowTitle(tr("Curva momento-giro"))
+        layout = QVBoxLayout(dialog)
+        picture = QLabel()
+        picture.setPixmap(QPixmap(str(path)))
+        layout.addWidget(picture)
+        dialog.show()
+        self._curve_dialog = dialog
 
     def stop_hss(self) -> None:
         if getattr(self, "hss_worker", None) is not None:
@@ -342,17 +396,24 @@ class HSSSpliceWindow:
 
         from openfemconex import hss_scene
 
+        figures: dict = {}
+        if self.hss.curve is not None:
+            from openfemconex.hss_fem import curve_figure
+
+            name = "curva_momento_giro.png"
+            curve_figure(self.hss.curve, folder / name, self.state.units)
+            figures["curva"] = name
         sides = [s for _, s in self.hss.fem_sides()]
         if not sides:
-            return {}
+            return figures
         if self.viewer.plotter is None:
             self.log.appendPlainText(tr("Reporte sin gráficos: el visor 3D (OpenGL) no está "
                                         "disponible."))
-            return {}
+            return figures
         self.status_label.setText(tr("Generando los gráficos del reporte…"))
         QApplication.processEvents()
         errors: list[str] = []
-        figures = hss_scene.render_figures(folder, sides, errors=errors)
+        figures.update(hss_scene.render_figures(folder, sides, errors=errors))
         for error in errors:
             self.log.appendPlainText(tr("No se pudieron generar los gráficos del reporte: "
                                         "{error}", error=error))
@@ -440,7 +501,8 @@ class HSSSpliceWindow:
         loads.setData(0, Qt.ItemDataRole.UserRole, ("hss_loads", index))
         results = self.hss.results if current else []
         try:
-            names = [DETAIL_COMBO] + [c.name for c in hp.combinations(conn, self.state.units)]
+            names = [DETAIL_COMBO] + [c.name for c in
+                                      hp.all_combinations(conn, self.state.units)]
         except Exception:  # the cases are being edited
             names = [DETAIL_COMBO]
         for name in names:

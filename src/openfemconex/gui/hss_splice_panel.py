@@ -18,13 +18,14 @@ from typing import Any
 from openconex.core.materials import STEELS
 from openconex.core.shapes import aisc_shapes
 from openconex.units import Kind
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QComboBox, QCompleter, QSpinBox, QWidget
 
 from openfemconex import hss_splice_project as hp
 from openfemconex.detailing import DETAIL_COMBO
 from openfemconex.gui.loads import CaseColumn
 from openfemconex.gui.through_bolt_panel import (
+    FemWorker,
     TBField,
     TBForm,
     TBLoadsPanel,
@@ -33,7 +34,7 @@ from openfemconex.gui.through_bolt_panel import (
     _get,
 )
 
-__all__ = ["PAGES", "HSField", "HSSSpliceEditor", "enabled", "pages_used"]
+__all__ = ["PAGES", "HSField", "HSSFemWorker", "HSSSpliceEditor", "enabled", "pages_used"]
 
 THICKNESS = {"thickness", "thickness_a", "thickness_b", "size_a", "size_b", "throat",
              "weld_size"}
@@ -53,7 +54,12 @@ F = HSField
 H_UI, H_CONFIG, H_TUBES = "Cargas y reporte", "Configuraciones", "Tubos"
 H_BOLTS, H_FLANGE, H_WELDS = "Pernos", "Bridas", "Soldaduras"
 H_BUTT, H_THROUGH = "Placa de tope", "Placa pasante"
+H_FEM, H_SEISMIC = "Modelo CalculiX", "Diseño sísmico"
 """Sections of help topic 13 (Spanish headings) that F1 opens for the fields."""
+SE = ("seismic",)
+SYSTEMS = (("", "Sin diseño sísmico"),
+           ("SFRS", "Columna del sistema sismorresistente (§D2.5)"),
+           ("SMF", "Columna de pórtico especial a momento, SMF (§D2.5 y §E3.6g)"))
 CONFIG = tuple((key, f"{short}: {title}") for key, (short, title)
                in hp.CONFIGURATIONS.items())
 MEMBER = (("column", "Columna"), ("beam", "Viga"))
@@ -75,7 +81,11 @@ PAGES: dict[str, list[TBField]] = {
         F(("name",), "Nombre de la conexión", "name", tip="Por ejemplo: ET-1, columna eje "
                                                           "B-3, nivel 2", help=H_UI),
         F(("member",), "Miembro", "choice", MEMBER, help=H_UI,
-          tip="Solo para los textos del reporte: las verificaciones son las mismas"),
+          tip="Las verificaciones son las mismas; una viga tiene siempre la curva "
+              "momento-giro y una columna puede tener diseño sísmico (AISC 341)"),
+        F(("curve",), "Curva momento-giro de un empalme de columna (un modelo CalculiX más)",
+          "bool", help=H_FEM, tip="Las vigas siempre la tienen. Da el resorte de giro del "
+                                  "empalme para el modelo de la estructura"),
     ],
     "Tubos": [
         F(("configuration",), "Configuración", "choice", CONFIG, help=H_CONFIG),
@@ -141,6 +151,19 @@ PAGES: dict[str, list[TBField]] = {
         F(TH + ("gap",), "Separación entre los extremos de los tubos", help=H_THROUGH),
         F(TH + ("slot_clearance",), "Holgura de la ranura", help=H_THROUGH),
     ],
+    "Diseño sísmico": [
+        F(SE + ("system",), "Diseño sísmico de la columna (AISC 341-22)", "choice", SYSTEMS,
+          help=H_SEISMIC, tip="Agrega las combinaciones de capacidad y los requisitos de "
+                              "AISC 341 (solo columnas)"),
+        F(SE + ("Ry",), "R_y del acero del tubo", "float", help=H_SEISMIC,
+          tip="0: el de la Tabla A3.2 de AISC 341 para el acero elegido"),
+        F(SE + ("splice_height",), "Empalme sobre la conexión viga-columna inferior",
+          help=H_SEISMIC, tip="§D2.5a: 4 ft (1.2 m) o más; vacío: no se verifica"),
+        F(SE + ("clear_height",), "Altura libre de la columna entre conexiones",
+          help=H_SEISMIC, tip="Si es menor que 8 ft, el empalme va a la mitad de ella"),
+        F(SE + ("story_height",), "Altura del piso H", help=H_SEISMIC,
+          tip="Cortante requerido Mpc/H (§D2.5c) y ΣMpc/H (§E3.6g)"),
+    ],
 }
 NOTES = {
     "Tubos": "Tubo A (inferior en una columna, izquierdo en una viga) y tubo B a cada lado "
@@ -176,7 +199,7 @@ class HSForm(TBForm):
     HELP_TOPIC = "13"
     SECTIONS = {"Identificación": H_UI, "Tubos": H_TUBES, "Pernos": H_BOLTS,
                 "Bridas": H_FLANGE, "Soldaduras": H_WELDS, "Placa de tope": H_BUTT,
-                "Placa pasante": H_THROUGH}
+                "Placa pasante": H_THROUGH, "Diseño sísmico": H_SEISMIC}
 
     def _make(self, f: TBField) -> QWidget:
         if f.kind == "int":
@@ -231,8 +254,14 @@ def enabled(data: dict[str, Any]) -> dict[tuple[str, ...], bool]:
     sides = str(_get(data, FL + ("sides",)) or "y")
     pjp = str(_get(data, GR + ("weld",)) or "cjp") == "pjp"
     fillets = flange or config == "butt_plate"
+    column = str(data.get("member", "column")) == "column"
     out: dict[tuple[str, ...], bool] = {
         ("finished_ends",): config != "through_plate",
+        **{SE + (k,): column and bool(_get(data, SE + ("system",)))
+           for k in ("Ry", "splice_height", "clear_height", "story_height")},
+        SE + ("system",): column,
+        ("curve",): column and config in ("round_flange", "flange_two_sides",
+                                          "flange_four_sides", "butt_plate"),
         BO + ("slip_class",): flange and bool(_get(data, BO + ("slip_critical",))),
         FL + ("depth",): flange and not rnd,
         FL + ("count",): config == "round_flange",
@@ -264,6 +293,8 @@ def pages_used(data: dict[str, Any]) -> list[str]:
         out.append("Placa de tope")
     if config == "through_plate":
         out.append("Placa pasante")
+    if data.get("member", "column") == "column":
+        out.append("Diseño sísmico")
     return out
 
 
@@ -313,6 +344,9 @@ class HSSSpliceEditor(ThroughBoltEditor):
     def __init__(self, state) -> None:
         super().__init__(state)
         self.detailing: list = []
+        self.seismic: list = []
+        self.curve = None
+        """Moment-rotation curve (hss_fem.HSSCurve) of the last solution."""
 
     @staticmethod
     def load(data: dict[str, Any]) -> dict[str, Any]:
@@ -324,16 +358,27 @@ class HSSSpliceEditor(ThroughBoltEditor):
     def combination_list(self) -> list:
         return hp.combinations(self.data, self.state.units)
 
+    def wants_curve(self) -> bool:
+        return hp.wants_curve(self.data)
+
+    def set_curve(self, curve) -> None:
+        self.curve = curve
+        self.results_changed.emit()
+
     def run(self) -> list:
+        self.curve = None
         res = hp.run(self.data, self.state.units)
-        self.detailing = res.detailing
+        self.detailing, self.seismic = res.detailing, res.seismic
         out = list(res.combos)
+        if res.seismic:
+            out.insert(0, hp.ComboResult(hp.Combination(hp.SEISMIC_COMBO), res.seismic))
         out.insert(0, hp.ComboResult(hp.Combination(DETAIL_COMBO), res.detailing))
         return out
 
     def hss_results(self) -> hp.HSSResults:
-        combos = [r for r in self.results if r.combo.name != DETAIL_COMBO]
-        return hp.HSSResults(combos, self.detailing)
+        combos = [r for r in self.results
+                  if r.combo.name not in (DETAIL_COMBO, hp.SEISMIC_COMBO)]
+        return hp.HSSResults(combos, self.detailing, self.curve, self.seismic)
 
     def _report_args(self) -> tuple:
         return (self.data, self.hss_results(), self.state.units,
@@ -358,3 +403,41 @@ class HSSSpliceEditor(ThroughBoltEditor):
     @staticmethod
     def new(name: str) -> dict[str, Any]:
         return copy.deepcopy(hp.new_connection(name))
+
+
+class HSSFemWorker(FemWorker):
+    """The CalculiX runs of an HSS splice: the ticked combinations and, when asked for,
+    the moment-rotation curve alongside them."""
+
+    curve_done = Signal(object)
+    curve_failed = Signal(str)
+
+    def __init__(self, conn, combos: list, out, edition, *, curve: bool = False,
+                 **kwargs) -> None:
+        from openfemconex import hss_fem
+
+        super().__init__(conn, combos, out, edition, solver=hss_fem.solve_combination,
+                         extra_runs=1 if curve else 0, **kwargs)
+        self.curve = curve
+        """Whether to solve the curve too."""
+
+    def extra_tasks(self) -> list:
+        return [self._curve] if self.curve else []
+
+    def _curve(self) -> None:
+        from openfemconex import hss_fem
+        from openfemconex.runner import CcxCancelled
+
+        try:
+            curve = hss_fem.moment_rotation(
+                self.conn, self.out, ccx=self.ccx, threads=self.threads,
+                cancel=self.cancel, fast=self.fast, settings=self.settings,
+                started=lambda name, sta: self.started_combo.emit(name, str(sta)),
+                progress=lambda text: self.stage.emit(f"{hss_fem.CURVE}: {text}"))
+        except CcxCancelled:
+            self._stopped.set()
+            return
+        except Exception as exc:
+            self.curve_failed.emit(f"{type(exc).__name__}: {exc}")
+            return
+        self.curve_done.emit(curve)
