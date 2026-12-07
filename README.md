@@ -137,6 +137,16 @@ perfiles y los materiales.
   las bridas y de la placa de tope (tubos, placas con contacto, pernos y soldaduras),
   curva momento-giro (vigas siempre, columnas opcional), AISC 341-22 §D2.5 y §E3.6g
   para columnas, vista 3D, reporte (FEM primero) y ayuda. Ejemplo `examples/empalmes_hss.ocnx`.
+- **Columna apoyada sobre una viga** (columna W o HSS sobre el ala superior de una viga
+  W). Cuatro configuraciones: placa base apernada al ala, con atiezadores de apoyo,
+  columna soldada al ala y columna arriba y abajo de la viga. Columna en cualquier
+  orientación, excentricidad, extremo cepillado, arriostramiento y restricciones a
+  torsión de la viga editables. Motor de OpenConex (AISC 360-22 §J10 y Capítulo J,
+  Manual Partes 7 y 9, Guías de Diseño 9 y 13): soldadura, pernos con palanca en la
+  placa y en el ala, alma de la viga (§J10.1 a §J10.5), atiezadores y torsión de la
+  viga; disposición de pernos, vista 3D, reporte y ayuda. Por ahora solo analítico (el
+  modelo CalculiX y la columna inclinada vienen después). Ejemplo
+  `examples/columna_sobre_viga.ocnx`.
 - **Varias conexiones por proyecto.** **Proyecto › Agregar conexión** abre un
   selector con los tipos agrupados por familia y la vista isométrica de cada uno; cada conexión tiene sus datos,
   cargas, verificaciones y reporte, y el ribbon cambia según el tipo.

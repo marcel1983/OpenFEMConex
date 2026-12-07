@@ -1,0 +1,159 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 The OpenFEMConex contributors
+"""Recommendations, installation requirements and scope of the column supported on a
+beam.
+
+The recommendations say what to change for every check that does not pass; they are
+qualitative, so solve again after each change. The installation requirements are what
+the construction must ensure for the assumptions of the analysis to hold. All texts are
+the program's own words, not text of AISC.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from openconex.connections.column_on_beam.support import ColumnOnBeam
+from openconex.core.checks import CheckResult
+
+__all__ = ["ADVICE", "installation_notes", "limitations", "recommendations"]
+
+P = "column_on_beam."
+# check id prefix (without ".lower") -> what to change (first match wins)
+ADVICE: list[tuple[str, str]] = [
+    (P + "bolt_tension", "Use pernos de mayor diámetro o más filas, o aleje las filas de "
+                         "la columna (más brazo para el momento)."),
+    (P + "bolt_shear", "Use pernos de mayor diámetro, rosca excluida o más pernos."),
+    (P + "bolt_combined", "Use pernos de mayor diámetro o más pernos (tracción y corte "
+                          "juntos)."),
+    (P + "bolt_slip", "Use más pernos o de mayor diámetro."),
+    (P + "plate_prying", "Aumente el espesor de la placa base o acerque los pernos a la "
+                         "columna (menos efecto palanca)."),
+    (P + "flange_prying", "El ala de la viga es delgada para la tracción de los pernos: "
+                          "acerque los pernos al alma, use más pernos o agregue "
+                          "atiezadores."),
+    (P + "plate_bearing", "Aumente el espesor de la placa o use pernos mayores."),
+    (P + "plate_tearout", "Aumente la distancia al borde o el paso de los pernos en la "
+                          "placa."),
+    (P + "flange_bearing", "Use pernos mayores o más pernos (el ala de la viga aplasta)."),
+    (P + "flange_tearout", "Aleje los pernos del borde del ala o aumente el paso."),
+    (P + "flange_local_bending", "Agregue atiezadores bajo la tracción o reduzca la "
+                                 "tracción con más brazo entre filas de pernos."),
+    (P + "web_tension", "Agregue atiezadores o reparta la tracción en más filas."),
+    (P + "plate_overhang", "Aumente el espesor de la placa: la columna asienta fuera del "
+                           "ala y la placa trabaja en voladizo."),
+    (P + "column_weld", "Aumente el filete de la columna, use E80XX, una CJP o cepille el "
+                        "extremo para que la compresión pase por contacto."),
+    (P + "column_bearing", "Use una placa (o atiezadores) de mayor resistencia o una "
+                           "columna de mayor área."),
+    (P + "web_yielding", "Agregue atiezadores de apoyo o una placa base más larga y "
+                         "gruesa (reparte la carga en más largo)."),
+    (P + "web_crippling", "Agregue atiezadores de apoyo o una placa base más larga."),
+    (P + "web_sidesway_buckling", "Arriostre lateralmente las alas en la columna o agregue "
+                                  "atiezadores."),
+    (P + "web_compression_buckling", "Agregue atiezadores de altura completa entre las "
+                                     "dos columnas."),
+    (P + "stiffener_compression", "Aumente el espesor o el ancho de los atiezadores, o use "
+                                  "dos pares."),
+    (P + "stiffener_bearing", "Aumente el ancho o el espesor de los atiezadores, o reduzca "
+                              "el recorte de la esquina."),
+    (P + "stiffener_weld", "Aumente el filete de los atiezadores al alma."),
+    (P + "stiffener_width", "Ensanche los atiezadores (§J10.8: al menos b_f/3 − t_w/2)."),
+    (P + "stiffener_thickness", "Use atiezadores más gruesos (§J10.8 y relación ancho a "
+                                "espesor)."),
+    (P + "beam_torsion", "Declare o agregue restricciones a la torsión de la viga (vigas "
+                         "transversales o puntales) más cerca de la columna, o centre la "
+                         "columna sobre el alma."),
+    (P + "plate_min_", "Agrande la placa o separe los pernos (Tablas J3.3 y J3.4)."),
+    (P + "plate_max_", "Reduzca la separación de los pernos en la placa (§J3.5)."),
+    (P + "flange_min_edge", "Acerque los pernos al alma (gramil menor): falta distancia al "
+                            "borde del ala."),
+    (P + "flange_min_", "Separe los pernos (al menos 2 2/3 d, preferible 3 d)."),
+    (P + "flange_max_", "Reduzca la separación de los pernos (§J3.5)."),
+    (P + "beam_flange_gage", "Aumente el gramil: los agujeros deben quedar fuera del filete "
+                             "entre el ala y el alma."),
+    (P + "footprint_on_flange", "La columna no cabe sobre el ala: use una placa base "
+                                "apernada (A-1) o gire la columna."),
+    (P, "Corrija los datos que intervienen en esta verificación."),
+]
+
+
+def _base_id(check_id: str) -> str:
+    return check_id.replace(P + "lower.", P)
+
+
+def recommendations(checks: list[CheckResult]) -> list[tuple[str, list[str]]]:
+    """(failing check, [what to change]) for every applicable check that does not pass,
+    the worst first, once per check."""
+    from openfemconex.report import check_title
+
+    out: list[tuple[str, list[str]]] = []
+    seen: set[str] = set()
+    failing = [r for r in checks if r.applicable and r.status.value == "ng"]
+    for r in sorted(failing, key=lambda r: r.ratio / (r.ratio_limit or 1.0), reverse=True):
+        if r.id in seen:
+            continue
+        seen.add(r.id)
+        key = _base_id(r.id)
+        text = next((a for prefix, a in ADVICE if key.startswith(prefix)),
+                    "Revise los datos que intervienen en esta verificación.")
+        out.append((f"{check_title(r)} ({r.combo}, ratio {r.ratio:.2f})", [text]))
+    return out
+
+
+def installation_notes(data: dict[str, Any], conn: ColumnOnBeam) -> list[str]:
+    """What the construction must ensure for the analysis to be valid."""
+    notes = []
+    if conn.milled:
+        notes.append("Extremo de la columna cortado a escuadra y cepillado o fresado, en "
+                     "contacto pleno con la placa o el ala (§M2.6): la compresión pasa por "
+                     "contacto y la soldadura solo toma la tracción y el corte.")
+    if conn.plate is not None:
+        notes += ["Placa base plana después de soldar la columna (enderezada si la "
+                  "soldadura la deforma) y asentada sobre el ala de la viga en todo su "
+                  "contacto.",
+                  "Agujeros de la placa y del ala de la viga alineados; los del ala fuera "
+                  "del filete entre el ala y el alma."]
+        if conn.bolts is not None and conn.bolts.slip_critical:
+            notes.append("Pernos pretensados (Tabla J3.1) con un método aprobado y "
+                         "superficies de contacto limpias, clase A.")
+        else:
+            notes.append("Pernos al menos ajustados (snug-tight); pretensados si hay "
+                         "tracción que se invierte, vibración o fatiga.")
+    if conn.stiffeners is not None:
+        notes.append("Atiezadores de apoyo ajustados (o soldados) al ala cargada y soldados "
+                     "al alma con el filete de los datos, a cada lado del alma y bajo la "
+                     "columna.")
+    if conn.beam.torsion_span is not None:
+        notes.append("Restricciones a la torsión de la viga (vigas transversales, puntales "
+                     "o diafragmas) a la distancia de los datos, construidas antes de cargar "
+                     "la columna.")
+    if conn.beam.flanges_braced_at_load:
+        notes.append("Alas de la viga arriostradas lateralmente en la columna, como se "
+                     "declaró (§J10.4 no aplica).")
+    notes.append("Soldaduras de la columna del tamaño de los datos alrededor de todo el "
+                 "contorno, con inspección visual según AWS D1.1.")
+    return notes
+
+
+def limitations(data: dict[str, Any], conn: ColumnOnBeam) -> list[str]:
+    """Scope of the calculation."""
+    out = [
+        "Columna vertical sobre el ala superior de una viga W. Las fuerzas son las del "
+        "extremo de la columna en la placa (ejes de la viga); la resistencia de la columna "
+        "y de la viga como miembros va en el análisis global.",
+        "Pernos con el eje neutro elástico de la Parte 7 del Manual (zona en contacto "
+        "igual al traslape de la placa con el ala) y efecto palanca de la Parte 9 en la "
+        "placa y en el ala de la viga.",
+        "Alma de la viga con §J10.2 a §J10.5; con atiezadores de apoyo, los atiezadores "
+        "toman toda la compresión como columna con 25 t_w de alma (12 t_w en un extremo), "
+        "L_c = 0.75 h (§J10.8, §J4.4), y las verificaciones del alma no aplican.",
+        "Torsión de la viga con la analogía de flexión de las alas de la Guía de Diseño 9: "
+        "con torsión y sin restricciones declaradas, la verificación no cumple. Cuenta en "
+        "el veredicto como las demás.",
+        "El veredicto es el peor entre el diseño analítico y el modelo CalculiX: si uno no "
+        "cumple, la conexión no cumple. Esta versión tiene solo el diseño analítico.",
+        "Sin requisitos sísmicos (AISC 341): para sistemas sísmicos, revise ASCE 7 "
+        "§12.3.3.3 (elementos que soportan columnas discontinuas).",
+    ]
+    return out
