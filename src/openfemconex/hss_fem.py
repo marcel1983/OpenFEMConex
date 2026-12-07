@@ -64,7 +64,8 @@ __all__ = ["FEM_CONFIGURATIONS", "FemLoads", "FemResult", "FemSide", "HSSFemMode
            "build_model", "fem_checks", "fem_loads", "solve_combination", "write_inp",
            "write_vtu"]
 
-FEM_CONFIGURATIONS = ("round_flange", "flange_two_sides", "flange_four_sides", "butt_plate")
+FEM_CONFIGURATIONS = ("round_flange", "flange_two_sides", "flange_four_sides", "butt_plate",
+                      "side_plates")
 """Configurations with a CalculiX model; the direct groove weld (W-1) and the through
 plate (K-1) are analytic only."""
 EPS = 1e-3
@@ -98,6 +99,12 @@ class Bolt:
     """E A_b / grip [N/mm]."""
     r_ult: float
     """Nominal strength of the bolt in shear [N]: its shear plane or bearing."""
+    x: float = 0.0
+    axis: int = 0
+    """Axis of the bolt (0: x, a flange; 1: y and 2: z, a side plate)."""
+    sign: float = 1.0
+    """Tension is ``sign`` times the displacement of the ``b`` hole minus that of the
+    ``a`` hole along the axis, times ``k_axial``."""
 
 
 @dataclass
@@ -172,6 +179,8 @@ class HSSFemModel:
     """(stiffener, tube or plate) node pairs: the welds of the stiffeners."""
     rib_welds: list[RibWeld] = field(default_factory=list)
     rib_steel: Steel | None = None
+    pairs: list[tuple[str, str]] = field(default_factory=lambda: [("PBBACK", "PAFRONT")])
+    """(slave, master) surfaces of each contact pair."""
 
     @property
     def steps(self) -> int:
@@ -241,6 +250,8 @@ def build_model(s: HSSSplice, size: float | None = None, fast: bool = False,
     faces share coordinates), the bolts, the welds and the two ends."""
     if s.kind.value not in FEM_CONFIGURATIONS:
         raise ValueError(f"sin modelo CalculiX para la configuración {s.kind.value}")
+    if s.kind.value == "side_plates":
+        return _side_model(s, size, fast)
     a, b = s.tube_a, s.tube_b
     rnd = a.kind is HSSKind.ROUND
     flange = s.kind.flange
@@ -522,6 +533,198 @@ def build_model(s: HSSSplice, size: float | None = None, fast: bool = False,
                        np.vstack(rib_cells) if rib_cells else np.zeros((0, 8), dtype=int),
                        rib_ties, rib_welds, rib_steel)
 
+# ------------------------------------------------------------------------- side plates
+def _side_r_ult(s: HSSSplice, pl, wall: float, filler: float) -> float:
+    """Nominal strength of one side-plate bolt at one face: its shear plane (or the
+    blind bolt's, from the manufacturer) or bearing on the plate or the tube wall."""
+    sp = s.side
+    assert sp is not None
+    d = sp.bolt.diameter
+    shear = (sp.blind.shear if sp.blind is not None
+             else sp.bolt.Fnv * math.pi * d * d / 4)
+    tube_fu = min(s.tube_a.material.Fu, s.tube_b.material.Fu)
+    bearing = 2.4 * d * min(pl.plate.thickness * pl.plate.Fu, wall * tube_fu)
+    return min(shear, bearing)
+
+
+def _side_model(s: HSSSplice, size: float | None, fast: bool) -> HSSFemModel:
+    """S-1: the two tubes end to end (``gap`` apart), a splice plate on each face of
+    the pairs ±z and/or ±y lapping both, a filler merged with the plate where a tube is
+    smaller, and one connector per bolt and face between the hole of the plate and the
+    hole of the wall: a spring along the bolt (E A_b / grip) and two across it (the
+    bolt law, as in the flanges). A through bolt is two such connectors, one per face
+    (one shear plane each, as in the analytic design). The plates bear on the walls by
+    node-to-surface contact; with finished ends and no gap the tube ends bear on each
+    other too."""
+    from openconex.connections.splice.hss import _side_hole, side_bolt_positions, side_filler
+
+    sp = s.side
+    assert sp is not None
+    a, b = s.tube_a, s.tube_b
+    pairs = [(p, pl) for p, pl in (("z", sp.plates_z), ("y", sp.plates_y)) if pl is not None]
+    B, H = max(a.bf, b.bf), max(a.d, b.d)
+    d = sp.bolt.diameter
+    r = _side_hole(s) / 2
+    big = max(B, H)
+    h = size or max(min(0.08 * big, 25.0), 6.0, 0.5 * d)
+    if fast:
+        h *= 1.6
+    reach = REACH * big
+    g2 = sp.gap / 2
+    extent = {p: g2 + pl.length / 2 for p, pl in pairs}
+    Xp = max(extent.values())
+    tp = {p: pl.plate.thickness for p, pl in pairs}
+    xkeys = [-g2, g2, *[sg * e for e in extent.values() for sg in (1, -1)]]
+    ykeys, zkeys = [0.0], [0.0]
+    for t in (a, b):
+        ykeys += [t.bf / 2, -t.bf / 2, t.bf / 2 - t.t, -t.bf / 2 + t.t]
+        zkeys += [t.d / 2, -t.d / 2, t.d / 2 - t.t, -t.d / 2 + t.t]
+    bolts_xu = {p: side_bolt_positions(s, p) for p, _ in pairs}
+    for p, pl in pairs:
+        across, normal = (ykeys, zkeys) if p == "z" else (zkeys, ykeys)
+        across += [pl.width / 2, -pl.width / 2]
+        out = (H if p == "z" else B) / 2 + tp[p]
+        normal += [out, -out]
+        for x, u in bolts_xu[p]:
+            xkeys += [sg * v for v in (x - r, x, x + r) for sg in (1, -1)]
+            across += [u - r, u, u + r]
+    X = _lines(xkeys, -Xp, Xp, h)
+    lo_y = min(ykeys)
+    lo_z = min(zkeys)
+    Y = _lines(ykeys, lo_y, -lo_y, h)
+    Z = _lines(zkeys, lo_z, -lo_z, h)
+    grade = dict(largest=max(big / 3, 2 * h))
+    beyond = _graded(0.0, reach, min(h, 0.5 * big), **grade)
+    xs_a = sorted({-Xp - v for v in beyond} | {x for x in X if x <= -g2 + EPS})
+    xs_b = sorted({Xp + v for v in beyond} | {x for x in X if x >= g2 - EPS})
+    nodes: list = []
+
+    def grid() -> _Grid:
+        return _Grid(nodes, len(nodes) + 1)
+
+    def ring(t: HSSShape):
+        B2, H2 = t.bf / 2, t.d / 2
+        return lambda cx, cy, cz: (abs(cy) <= B2 and abs(cz) <= H2
+                                   and (abs(cy) >= B2 - t.t or abs(cz) >= H2 - t.t))
+
+    def inside(t: HSSShape, values: list[float], axis: str) -> list[float]:
+        lim = (t.bf if axis == "y" else t.d) / 2
+        return [v for v in values if abs(v) <= lim + EPS]
+
+    ga, gb = grid(), grid()
+    ga.fill(xs_a, inside(a, Y, "y"), inside(a, Z, "z"), ring(a))
+    gb.fill(xs_b, inside(b, Y, "y"), inside(b, Z, "z"), ring(b))
+    plates = []  # (pair, sign, pl, grid)
+    for p, pl in pairs:
+        outer = (H if p == "z" else B) / 2
+        fill = {side: side_filler(s, p, side) for side in ("a", "b")}
+        for sg in (1.0, -1.0):
+            g = grid()
+
+            def keep(cx, cy, cz, p=p, pl=pl, sg=sg, outer=outer, fill=fill) -> bool:
+                n_, u_ = (cz, cy) if p == "z" else (cy, cz)
+                if abs(u_) > pl.width / 2 or abs(cx) > extent[p]:
+                    return False
+                v = sg * n_
+                if outer <= v <= outer + tp[p]:
+                    return True
+                if abs(cx) < g2:
+                    return False
+                f_ = fill["a" if cx < 0 else "b"]
+                return f_ > EPS and outer - f_ <= v <= outer
+
+            g.fill(X, Y, Z, keep)
+            plates.append((p, sg, pl, g))
+    coords = np.array(nodes, dtype=float)
+    ida, idb = _ids(ga), _ids(gb)
+    ca, cb = _cells(ga), _cells(gb)
+    tubes = np.vstack([ca, cb])
+    z_cells = [_cells(g) for p, _, _, g in plates if p == "z"]
+    y_cells = [_cells(g) for p, _, _, g in plates if p == "y"]
+    plate_a = np.vstack(z_cells) if z_cells else np.zeros((0, 8), dtype=int)
+    plate_b = np.vstack(y_cells) if y_cells else np.zeros((0, 8), dtype=int)
+
+    # ------------------------------------------------------------- bolts
+    area = math.pi * d * d / 4
+    bolts: list[Bolt] = []
+    for p, sg, pl, g in plates:
+        ax = 2 if p == "z" else 1
+        uax = 1 if p == "z" else 2
+        pid = _ids(g)
+        for x0, u in bolts_xu[p]:
+            for x in (x0, -x0):
+                tube = b if x > 0 else a
+                fill = side_filler(s, p, "b" if x > 0 else "a")
+                face = (tube.d if p == "z" else tube.bf) / 2
+
+                def hole(ids: np.ndarray, wall: bool) -> np.ndarray:
+                    c = coords[ids - 1]
+                    near = np.hypot(c[:, 0] - x, c[:, uax] - u) <= r * math.sqrt(2) + EPS
+                    if wall:
+                        near &= sg * c[:, ax] >= face - tube.t - EPS
+                    return ids[near]
+
+                hp, hw = hole(pid, False), hole(ida if x < 0 else idb, True)
+                if not len(hp) or not len(hw):
+                    raise RuntimeError(f"agujero sin nodos en x = {x:.0f}, u = {u:.0f} mm")
+                grip = tp[p] + fill + tube.t
+                yz = [0.0, 0.0, 0.0]
+                yz[ax], yz[uax] = sg * face, u
+                bolts.append(Bolt(yz[1], yz[2], hp, hw, E_STEEL * area / grip,
+                                  _side_r_ult(s, pl, tube.t, fill), x, ax, -sg))
+
+    # ------------------------------------------------------------- contact
+    # C3D8 faces of _Grid: S1 z = z0, S2 z = z1, S3 y = y0, S5 y = y1, S4 x = x1, S6 x = x0
+    def faces(cells: np.ndarray, node: int, axis: int, values) -> np.ndarray:
+        c = coords[cells[:, node] - 1]
+        return np.nonzero(values(c[:, axis], c[:, 0]))[0]
+
+    surfaces: dict = {}
+    contact_pairs: list[tuple[str, str]] = []
+    offset = {"PLATEA": 0, "PLATEB": 0}
+    tube_x = coords[tubes - 1, 0].mean(axis=1)
+    for k, (p, sg, pl, g) in enumerate(plates):
+        cells = _cells(g)
+        body = "PLATEA" if p == "z" else "PLATEB"
+        ax = 2 if p == "z" else 1
+        # inner face of the plate: S1/S2 (z), S3/S5 (y); outer face of the wall opposite
+        f_in, n_in = ((1, 0) if sg > 0 else (2, 4)) if p == "z" else \
+            ((3, 0) if sg > 0 else (5, 2))
+        f_out, n_out = ((2, 4) if sg > 0 else (1, 0)) if p == "z" else \
+            ((5, 2) if sg > 0 else (3, 0))
+
+        def wall(v, x, ax=ax, sg=sg):
+            face = np.where(x < 0, (a.d if ax == 2 else a.bf) / 2, (b.d if ax == 2 else b.bf) / 2)
+            return (np.abs(sg * v - face) < EPS) & (np.abs(x) > g2 - EPS)
+
+        cx = coords[cells - 1, 0].mean(axis=1)
+        inner = faces(cells, n_in, ax, lambda v, _x, cx=cx: wall(v, cx))
+        u_ax = 1 if p == "z" else 2
+        cu = coords[tubes - 1, u_ax].mean(axis=1)
+        outer = np.nonzero(wall(coords[tubes[:, n_out] - 1, ax], tube_x)
+                           & (np.abs(cu) <= pl.width / 2 + h)
+                           & (np.abs(tube_x) <= extent[p] + h))[0]
+        surfaces[f"SP{k + 1}"] = (body, offset[body] + inner, f_in)
+        surfaces[f"ST{k + 1}"] = ("TUBES", outer, f_out)
+        contact_pairs.append((f"SP{k + 1}", f"ST{k + 1}"))
+        offset[body] += len(cells)
+    if s.finished_ends and sp.gap <= EPS:
+        surfaces["TAEND"] = ("TUBES", faces(ca, 1, 0, lambda v, _x: np.abs(v) < EPS), 4)
+        surfaces["TBEND"] = ("TUBES", len(ca) + faces(cb, 0, 0, lambda v, _x: np.abs(v) < EPS),
+                             6)
+        contact_pairs.append(("TBEND", "TAEND"))
+
+    # ------------------------------------------------------------- ends
+    x0, x1 = -Xp - reach, Xp + reach
+    fixed = ida[np.abs(coords[ida - 1, 0] - x0) < EPS]
+    loaded = idb[np.abs(coords[idb - 1, 0] - x1) < EPS]
+    margin = NEAR * big
+    elastic = (tube_x < -Xp - margin) | (tube_x > Xp + margin)
+    steel = pairs[0][1].plate
+    return HSSFemModel(coords, ca, cb, plate_a, plate_b, elastic, bolts, [], [], surfaces,
+                       fixed, loaded, (x0, x1), h, _tube_steel(a), _tube_steel(b),
+                       Steel(Fy=steel.Fy, Fu=steel.Fu), pairs=contact_pairs)
+
 
 # ------------------------------------------------------------------------- loads
 @dataclass
@@ -570,7 +773,8 @@ def write_inp(path: str | Path, m: HSSFemModel, loads: FemLoads, *, increments: 
             f.write(f"{extra}, {x:.5f}, {y:.5f}, {z:.5f}\n")
             return extra
 
-        bolt_refs = [[node(0.0, b.y, b.z) for _ in range(4)] for b in m.bolts]
+        bolt_refs = [[node(b.x, b.y, b.z) for _ in range(4)] for b in m.bolts]
+        flange = all(b.axis == 0 for b in m.bolts)
         ends = {name: (node(x, 0.0, 0.0), node(x, 0.0, 0.0))
                 for name, x in (("FIXED", m.ends[0]), ("LOADED", m.ends[1]))}
         near, far = m.tubes[~m.elastic], m.tubes[m.elastic]
@@ -587,14 +791,20 @@ def write_inp(path: str | Path, m: HSSFemModel, loads: FemLoads, *, increments: 
             for c in cells:
                 eid += 1
                 f.write(f"{eid}, " + ", ".join(str(v) for v in c) + "\n")
-        if m.bolts:
+        if m.bolts and flange:
             for dof in (1, 2, 3):
                 f.write(f"*ELEMENT, TYPE=SPRING2, ELSET=BOLT{dof}\n")
                 for ids in bolt_refs:
                     eid += 1
                     f.write(f"{eid}, {ids[0]}, {ids[2]}\n")
+        elif m.bolts:  # side plates: bolts along y or z, each with its own springs
+            for k, ids in enumerate(bolt_refs):
+                for dof in (1, 2, 3):
+                    eid += 1
+                    f.write(f"*ELEMENT, TYPE=SPRING2, ELSET=B{k + 1}D{dof}\n"
+                            f"{eid}, {ids[0]}, {ids[2]}\n")
         ties = m.ties
-        for dof in (1, 2, 3):
+        for dof in (1, 2, 3) if ties else ():
             f.write(f"*ELEMENT, TYPE=SPRING2, ELSET=TIE{dof}\n")
             for a, b in ties:
                 eid += 1
@@ -610,7 +820,8 @@ def write_inp(path: str | Path, m: HSSFemModel, loads: FemLoads, *, increments: 
         if m.bolts:
             _set(f, "BOLTREF", [v for ids in bolt_refs for v in (ids[0], ids[2])])
         _set(f, "ENDREF", [ends["LOADED"][0], ends["LOADED"][1]])
-        _set(f, "WELDNODES", sorted({v for pair in ties for v in pair}))
+        if ties:
+            _set(f, "WELDNODES", sorted({v for pair in ties for v in pair}))
         if m.contact:
             _set(f, "CONTACTNODES", sorted({v for pair in m.contact for v in pair}))
         for name, steel in (("STEELA", m.steel_a), ("PLSTEEL", m.plate_steel),
@@ -623,24 +834,39 @@ def write_inp(path: str | Path, m: HSSFemModel, loads: FemLoads, *, increments: 
         for name, cells in groups:
             if len(cells):
                 f.write(f"*SOLID SECTION, ELSET={name}, MATERIAL={mats[name]}\n\n")
-        if m.bolts:
+        if m.bolts and flange:
             f.write(f"*SPRING, ELSET=BOLT1\n1, 1\n{m.bolts[0].k_axial:.6e}\n")
             k_sh = bolt_stiffness(design_strength(m.bolts[0].r_ult, loads.method))
             for dof in (2, 3):
                 f.write(f"*SPRING, ELSET=BOLT{dof}\n{dof}, {dof}\n{k_sh:.6e}\n")
-        for dof in (1, 2, 3):
+        elif m.bolts:
+            for k, b in enumerate(m.bolts):
+                k_sh = bolt_stiffness(design_strength(b.r_ult, loads.method))
+                for dof in (1, 2, 3):
+                    k_ = b.k_axial if dof == b.axis + 1 else k_sh
+                    f.write(f"*SPRING, ELSET=B{k + 1}D{dof}\n{dof}, {dof}\n{k_:.6e}\n")
+        for dof in (1, 2, 3) if ties else ():
             f.write(f"*SPRING, ELSET=TIE{dof}\n{dof}, {dof}\n{tie_stiffness(m):.6e}\n")
         if m.surfaces:
             order = {"PLATEA": start.get("PLATEA", 0), "PLATEB": start.get("PLATEB", 0)}
+            # tube cells (indices into m.tubes) are numbered among the near cells
+            rank = np.cumsum(~m.elastic) - 1
             for name, (body, cells, face) in m.surfaces.items():
                 f.write(f"*SURFACE, NAME={name}, TYPE=ELEMENT\n")
                 for c in cells:
-                    f.write(f"{order[body] + int(c) + 1}, S{face}\n")
+                    if body == "TUBES":
+                        if m.elastic[int(c)]:
+                            continue
+                        e_ = start["NEARTUBE"] + int(rank[int(c)]) + 1
+                    else:
+                        e_ = order[body] + int(c) + 1
+                    f.write(f"{e_}, S{face}\n")
             f.write("*SURFACE INTERACTION, NAME=STEEL\n"
                     "*SURFACE BEHAVIOR, PRESSURE-OVERCLOSURE=LINEAR\n"
-                    f"{CONTACT_STIFFNESS * E_STEEL:.6e}, {CONTACT_TENSION:.6e}\n"
-                    "*CONTACT PAIR, INTERACTION=STEEL, TYPE=NODE TO SURFACE\n"
-                    "PBBACK, PAFRONT\n")
+                    f"{CONTACT_STIFFNESS * E_STEEL:.6e}, {CONTACT_TENSION:.6e}\n")
+            for slave, master in m.pairs:
+                f.write("*CONTACT PAIR, INTERACTION=STEEL, TYPE=NODE TO SURFACE\n"
+                        f"{slave}, {master}\n")
         fref, frot = ends["FIXED"]
         lref, lrot = ends["LOADED"]
         f.write(f"*BOUNDARY\n{fref}, 1, 3\n{frot}, 1, 3\n")
@@ -679,7 +905,9 @@ def write_inp(path: str | Path, m: HSSFemModel, loads: FemLoads, *, increments: 
                 f.write(f"{n_}, {dof}, {v:.6e}\n")
         if m.bolts:
             f.write("*NODE PRINT, NSET=BOLTREF\nU\n")
-        f.write("*NODE PRINT, NSET=ENDREF\nU\n*NODE PRINT, NSET=WELDNODES\nU\n")
+        f.write("*NODE PRINT, NSET=ENDREF\nU\n")
+        if ties:
+            f.write("*NODE PRINT, NSET=WELDNODES\nU\n")
         if m.contact:
             f.write("*NODE PRINT, NSET=CONTACTNODES\nU\n")
         f.write("*NODE FILE\nU\n*EL FILE\nS, PEEQ\n*END STEP\n")
@@ -717,7 +945,6 @@ class FemResult:
 
 def bolt_forces(u: dict, m: HSSFemModel, method: Method) -> tuple[list, list]:
     n = len(m.nodes)
-    k_sh = bolt_stiffness(design_strength(m.bolts[0].r_ult, method)) if m.bolts else 0.0
     tensions, shears = [], []
     for k, b in enumerate(m.bolts):
         a, c = u.get(n + 4 * k + 1), u.get(n + 4 * k + 3)
@@ -725,9 +952,11 @@ def bolt_forces(u: dict, m: HSSFemModel, method: Method) -> tuple[list, list]:
             tensions.append(0.0)
             shears.append(0.0)
             continue
+        k_sh = bolt_stiffness(design_strength(b.r_ult, method))
         du = np.asarray(c[:3]) - np.asarray(a[:3])
-        tensions.append(float(max(m.pretension + b.k_axial * du[0], 0.0)))
-        shears.append(float(k_sh * math.hypot(du[1], du[2])))
+        across = [du[i] for i in range(3) if i != b.axis]
+        tensions.append(float(max(m.pretension + b.sign * b.k_axial * du[b.axis], 0.0)))
+        shears.append(float(k_sh * math.hypot(*across)))
     return tensions, shears
 
 
@@ -900,9 +1129,11 @@ def _bolt_check(s: HSSSplice, res: FemResult, ed: Edition, combo: str,
     with tests to failure, which the analytic checks apply."""
     if not res.bolt_tension:
         return None
+    if s.side is not None and s.side.blind is not None:
+        return None  # the manufacturer's tension strength is not in the data
     i = max(range(len(res.bolt_tension)),
             key=lambda k: (res.bolt_tension[k], res.bolt_shear[k]))
-    bolt = s.flange.bolt  # type: ignore[union-attr]
+    bolt = s.flange.bolt if s.flange is not None else s.side.bolt  # type: ignore[union-attr]
     clause = f"{ed.aisc} J3.6, J3.7; FEM"
     c = _calc(method, combo)
     ab = c.step("A_b", r"\pi d_b^2/4", math.pi * bolt.diameter ** 2 / 4, Kind.AREA, clause)
@@ -928,11 +1159,16 @@ def _bolt_shear_check(s: HSSSplice, res: FemResult, ed: Edition, combo: str,
                       method: Method) -> CheckResult | None:
     if not res.bolt_shear:
         return None
-    bolt = s.flange.bolt  # type: ignore[union-attr]
     clause = f"{ed.aisc} J3.7; FEM"
     c = _calc(method, combo)
     V = c.step("V", r"\text{FEM: cortante del perno más exigido}", max(res.bolt_shear),
                Kind.FORCE, "FEM")
+    if s.side is not None:
+        from openconex.connections.splice.hss import _side_bolt_shear
+
+        cap = _side_bolt_shear(s, method, c)
+        return c.result(f"{P}.fem_bolt_shear", clause, V, cap, Kind.FORCE)
+    bolt = s.flange.bolt  # type: ignore[union-attr]
     ab = c.step("A_b", r"\pi d_b^2/4", math.pi * bolt.diameter ** 2 / 4, Kind.AREA, clause)
     rn = c.step("R_n", r"F_{nv} A_b", bolt.Fnv * ab, Kind.FORCE, clause,
                 F_nv=(bolt.Fnv, Kind.STRESS))
@@ -1082,6 +1318,9 @@ class HSSCurve:
     """Length of the model between its two ends [mm]."""
     converged: bool
     vtu: Path | None = None
+    shear: bool = False
+    """The bolts work in shear (side plates): ``bolt_tensions`` are then the largest bolt
+    shear and ``bolt_rupture`` its nominal strength (F_nv A_b, or the blind bolt's)."""
 
     @property
     def theta_bolt(self) -> float | None:
@@ -1116,7 +1355,8 @@ class HSSCurve:
     @property
     def limit(self) -> str:
         if self.theta_bolt is not None:
-            return "rotura del primer perno a tracción"
+            return ("rotura del primer perno a cortante" if self.shear
+                    else "rotura del primer perno a tracción")
         if self.converged:
             return "fin de la curva"
         if self.M_max >= 0.95 * self.Mp:
@@ -1211,15 +1451,19 @@ def moment_rotation(s: HSSSplice, workdir: str | Path, *, ccx: str | None = None
         theta = abs(float(u[lrot][1])) if lrot in u else 0.0
         moment = abs(float(rf[frot][1])) if frot in rf else 0.0
         points.append((theta, moment))
-        ts, _ = bolt_forces(bolts[k][1], m, Method.LRFD) if k < len(bolts) else ([], [])
-        tensions.append(max(ts, default=0.0))
+        ts, vs = bolt_forces(bolts[k][1], m, Method.LRFD) if k < len(bolts) else ([], [])
+        tensions.append(max(vs if s.side is not None else ts, default=0.0))
     rupture = 0.0
     if s.flange is not None:
         b = s.flange.bolt
         rupture = BOLTS[b.grade].Fnt * math.pi * b.diameter ** 2 / 4
+    elif s.side is not None:
+        b = s.side.bolt
+        rupture = (s.side.blind.shear if s.side.blind is not None
+                   else b.Fnv * math.pi * b.diameter ** 2 / 4)
     vtu = write_vtu(workdir / f"{stem}.vtu", m, frd)
     return HSSCurve(points, tensions, rupture, Mp, EI, m.ends[1] - m.ends[0],
-                    run.converged, vtu)
+                    run.converged, vtu, s.side is not None)
 
 
 def curve_figure(curve: HSSCurve, path: str | Path, units=None,
@@ -1274,7 +1518,8 @@ def curve_blocks(curve: HSSCurve, units, figure: str = "") -> list:
              fmt(curve.M_u, M, units)],
             ["Momento plástico del tubo más débil M_p = F_y Z", fmt(curve.Mp, M, units)],
             ["M_u / M_p", f"{curve.M_u / curve.Mp:.2f}" if curve.Mp > 0 else "—"],
-            ["Giro con la rotura del primer perno (F_nt A_b)",
+            ["Giro con la rotura del primer perno (F_nv A_b a cortante)" if curve.shear
+             else "Giro con la rotura del primer perno (F_nt A_b)",
              f"{curve.theta_bolt:.4f} rad" if curve.theta_bolt is not None
              else "no se alcanza"],
             ["Rigidez inicial K_i (secante a M_p/3)", fmt(curve.K_i, M, units) + " / rad"],
@@ -1284,8 +1529,11 @@ def curve_blocks(curve: HSSCurve, units, figure: str = "") -> list:
            ("p", "Giro del extremo del tubo B bajo momento puro M_y, sin factores (el "
                  "comportamiento del empalme, no su resistencia de diseño). Incluye la "
                  "flexión elástica de los dos tramos de tubo del modelo; la rotura del "
-                 "primer perno se marca cuando su tracción llega a F_nt A_b. Da el resorte "
-                 "de giro del empalme para el modelo de la estructura.", "note"),
+                 + ("primer perno se marca cuando su cortante llega a su resistencia nominal "
+                    "(F_nv A_b, o la del fabricante en pernos ciegos). " if curve.shear else
+                    "primer perno se marca cuando su tracción llega a F_nt A_b. ")
+                 + "Da el resorte de giro del empalme para el modelo de la estructura.",
+            "note"),
            ("table", ["Resultado", "Valor"], rows, {1})]
     if not curve.converged:
         out.append(("p", "La curva se detuvo antes del giro previsto: el último punto es el "

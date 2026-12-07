@@ -13,6 +13,8 @@ from openfemconex.units import display_units
 
 SI = display_units("SI_kN_m")
 US = display_units("US")
+WELDED = tuple(c for c in F.FEM_CONFIGURATIONS if c != "side_plates")
+"""The configurations with plates welded to the tubes (S-1 is bolted only)."""
 
 
 def conn_of(config: str):
@@ -20,7 +22,7 @@ def conn_of(config: str):
     return data, hp.build(data, SI)
 
 
-@pytest.mark.parametrize("config", F.FEM_CONFIGURATIONS)
+@pytest.mark.parametrize("config", WELDED)
 def test_every_fem_configuration_meshes(config):
     data, conn = conn_of(config)
     m = F.build_model(conn, fast=True)
@@ -205,7 +207,7 @@ def _ribbed(config: str, **stiffeners):
     return data
 
 
-@pytest.mark.parametrize("config", F.FEM_CONFIGURATIONS)
+@pytest.mark.parametrize("config", WELDED)
 def test_stiffeners_are_meshed_and_tied(config, tmp_path):
     from openconex.connections.splice.hss import stiffener_layout
 
@@ -251,3 +253,83 @@ def test_dg24_example_7_3_with_ribs_needs_a_much_thinner_flange(tmp_path):
     assert ids["hss_splice.fem_bolt_tension"].ratio < 1.0
     assert ids["hss_splice.fem_stiffener_weld_a"].ratio < 1.0
     assert "hss_splice.fem_stiffener_strain" in ids
+
+
+# ------------------------------------------------------------------------- S-1
+def _volumes_positive(m, cells) -> bool:
+    c = m.nodes[cells[:, :8] - 1]
+    vol = np.einsum("ij,ij->i", c[:, 1] - c[:, 0],
+                    np.cross(c[:, 3] - c[:, 0], c[:, 4] - c[:, 0]))
+    return bool((vol > 0).all())
+
+
+def test_side_plates_mesh_and_deck(tmp_path):
+    """S-1 template (HSS8×8×1/2, plates on the four faces, through bolts): one connector
+    per bolt and face (two per through bolt) along y or z, a contact pair per plate, no
+    welds."""
+    data, conn = conn_of("side_plates")
+    m = F.build_model(conn, fast=True)
+    assert len(m.bolts) == 2 * hp.bolt_count(conn)
+    assert {b.axis for b in m.bolts} == {1, 2}
+    assert all(len(b.a) and len(b.b) for b in m.bolts)
+    assert not m.welds and not m.ties and len(m.pairs) == 4
+    assert all(len(cells) for _, cells, _ in m.surfaces.values())
+    assert _volumes_positive(m, m.plate_a) and _volumes_positive(m, m.plate_b)
+    assert _volumes_positive(m, m.tube_a)
+    text = F.write_inp(tmp_path / "s.inp", m, F.fem_loads(hp.combinations(data, SI)[0])
+                       ).read_text()
+    assert text.count("*CONTACT PAIR") == 4 and "ELSET=TIE" not in text
+    assert "ELSET=B1D3" in text and "WELDNODES" not in text
+
+
+def test_side_plates_fillers_and_bearing_ends():
+    """Tubes of different depth: the filler is meshed with its plate (thicker over the
+    smaller tube); finished ends with no gap add the bearing of the tube ends."""
+    data = hp.new_connection("x", "splice_hss_side_plates")
+    data["tube_b"] = "HSS8X6X1/2"
+    data["side"]["faces"] = "z"
+    data["side"]["gap"] = "0 in"
+    data["finished_ends"] = True
+    conn = hp.build(data, SI)
+    m = F.build_model(conn, fast=True)
+    assert not len(m.plate_b) and ("TBEND", "TAEND") in m.pairs
+    z = np.abs(m.nodes[np.unique(m.plate_a) - 1, 2])
+    assert z.min() == pytest.approx(conn.tube_b.d / 2, abs=0.01)
+
+
+def test_side_curve_marks_the_shear_rupture():
+    c = F.HSSCurve([(0.0, 0.0), (0.01, 50e6), (0.02, 80e6)], [0.0, 100e3, 200e3], 150e3,
+                   100e6, 1e13, 1000.0, True, shear=True)
+    assert c.theta_bolt == pytest.approx(0.015)
+    assert c.limit == "rotura del primer perno a cortante"
+
+
+@pytest.mark.ccx
+@pytest.mark.skipif(shutil.which("ccx") is None, reason="CalculiX no está instalado")
+def test_side_plates_axial_tension_matches_the_analytic_share(tmp_path):
+    """Pure tension on the S-1 template: each tube has 24 connectors (6 bolts on each
+    of the four faces), so each one takes N/24 in shear, as in the analytic design."""
+    data, conn = conn_of("side_plates")
+    data["cases"] = [{"name": "P", "type": "D", "N": "500 kN"}]
+    data["combinations"] = {"methods": ["LRFD"], "include_code": False,
+                            "custom": [{"name": "P", "method": "LRFD",
+                                        "factors": {"P": 1.0}}]}
+    conn, combo = hp.build(data, SI), hp.combinations(data, SI)[0]
+    side = F.solve_combination(conn, combo, tmp_path, fast=True)[0]
+    r = side.results
+    assert r.converged
+    assert np.mean(r.bolt_shear) == pytest.approx(500e3 / 24, rel=0.05)
+    assert max(r.bolt_shear) < 1.1 * 500e3 / 24
+    ids = {c.id for c in side.checks}
+    assert {"hss_splice.fem_bolt_shear", "hss_splice.fem_bolt_tension"} <= ids
+
+
+@pytest.mark.ccx
+@pytest.mark.skipif(shutil.which("ccx") is None, reason="CalculiX no está instalado")
+def test_side_plates_moment_rotation(tmp_path):
+    """The S-1 template as a beam (fast mesh): the first bolt reaches F_nv A_b in shear
+    before the plastic moment of the tube."""
+    data, conn = conn_of("side_plates")
+    c = F.moment_rotation(conn, tmp_path, fast=True)
+    assert c.converged and c.shear
+    assert c.theta_bolt is not None and 0.7 * c.Mp < c.M_u < c.Mp

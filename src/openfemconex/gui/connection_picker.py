@@ -139,6 +139,9 @@ TYPES = (
     ConnectionType("splice_hss_through_plate", "Empalme de HSS con placa pasante",
                    "Placa ranurada en los dos tubos y soldada a sus paredes, simple o en "
                    "cruz. AISC 360-22 (Tabla D3.1) y Guía de Diseño 24."),
+    ConnectionType("splice_hss_side_plates", "Empalme de HSS con cubreplacas laterales",
+                   "Tubo rectangular o cuadrado con cubreplacas en dos o cuatro caras, "
+                   "pernos pasantes o ciegos. AISC 360-22 Capítulo J."),
     ConnectionType("column_on_beam_bolted", "Columna sobre viga con placa apernada",
                    "Columna W o HSS soldada a una placa base apernada al ala superior de "
                    "una viga W. AISC 360-22 §J10, Manual Partes 7 y 9."),
