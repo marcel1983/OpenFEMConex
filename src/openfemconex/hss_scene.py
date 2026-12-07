@@ -12,7 +12,13 @@ from __future__ import annotations
 
 from typing import Any
 
-from openconex.connections.splice.hss import HSSSplice, HSSSpliceKind, bolt_positions
+from openconex.connections.splice.hss import (
+    HSSSplice,
+    HSSSpliceKind,
+    Rib,
+    bolt_positions,
+    stiffener_layout,
+)
 from openconex.core.model import HSSKind, HSSShape
 
 from openfemconex.tb_scene import BOLT, PLATE, STEEL, Part, _box
@@ -62,8 +68,33 @@ def _plate(x0: float, x1: float, width: float, depth: float, rnd: bool, name: st
     return Part(_box(x0, x1, -width / 2, width / 2, -depth / 2, depth / 2), PLATE, 1.0, name)
 
 
+def _rib(rib: Rib, face: float, sign: float, ts: float) -> Part:
+    """A triangular stiffener: its root on the tube face at (y, z), its base on the plate
+    face x = ``face`` and its tip along the tube (``sign`` the side of the tube)."""
+    import numpy as np
+    import pyvista as pv
+
+    ny, nz = -rib.uz, rib.uy
+    y0, z0 = rib.y - ny * ts / 2, rib.z - nz * ts / 2
+    pts = np.array([[face, y0, z0],
+                    [face, y0 + rib.uy * rib.height, z0 + rib.uz * rib.height],
+                    [face + sign * rib.length, y0, z0]])
+    tri = pv.PolyData(pts, faces=[3, 0, 1, 2])
+    return Part(tri.extrude((0.0, ny * ts, nz * ts), capping=True), PLATE, 1.0,
+                "atiezadores")
+
+
+def _ribs(conn: HSSSplice, face_a: float, face_b: float) -> list[Part]:
+    joint = conn.flange if conn.kind.flange else conn.butt
+    st = getattr(joint, "stiffeners", None)
+    if st is None:
+        return []
+    return [_rib(r, face_a if r.side == "a" else face_b, -1.0 if r.side == "a" else 1.0,
+                 st.thickness) for r in stiffener_layout(conn)]
+
+
 def parts(conn: HSSSplice) -> list[Part]:
-    """Tubes, plates and bolts."""
+    """Tubes, plates, stiffeners and bolts."""
     import pyvista as pv
 
     a, b = conn.tube_a, conn.tube_b
@@ -78,6 +109,7 @@ def parts(conn: HSSSplice) -> list[Part]:
         out += _tube(a, -ta - L, -ta, "tubo A") + _tube(b, tb, tb + L, "tubo B")
         out.append(_plate(-ta, 0.0, f.width, f.depth, rnd, "brida A"))
         out.append(_plate(0.0, tb, f.width, f.depth, rnd, "brida B"))
+        out += _ribs(conn, -ta, tb)
         d = f.bolt.diameter
         length = ta + tb + 2 * d
         for y, z in bolt_points(conn):
@@ -96,6 +128,7 @@ def parts(conn: HSSSplice) -> list[Part]:
         out += _tube(a, -tp / 2 - L, -tp / 2, "tubo A") + _tube(b, tp / 2, tp / 2 + L,
                                                                  "tubo B")
         out.append(_plate(-tp / 2, tp / 2, p.width, p.depth, rnd, "placa de tope"))
+        out += _ribs(conn, -tp / 2, tp / 2)
     else:
         tp = conn.through
         assert tp is not None
@@ -136,7 +169,7 @@ def scene_data(data: dict[str, Any], units) -> HSSSplice:
 # ------------------------------------------------------------------------- results
 RESULT_SCALE = 20.0
 """Default magnification of the displacements in the result pictures."""
-PART_COLORS = {1: STEEL, 2: STEEL, 3: PLATE, 4: PLATE}
+PART_COLORS = {1: STEEL, 2: STEEL, 3: PLATE, 4: PLATE, 5: PLATE}
 """Colours of the parts of the .vtu (``hss_fem``: tubes A and B, plates A and B)."""
 
 

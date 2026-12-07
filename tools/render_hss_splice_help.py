@@ -180,10 +180,112 @@ FORCES = Template(f"""
 {_forces()}
 </svg>""")
 
-FIGURES = {"configuraciones": CONFIGURATIONS, "fuerzas": FORCES}
+def _stiffeners() -> str:
+    """Three sketches: end view of a C-2 flange with ribs, elevation of one rib with its
+    dimensions, and the yield lines of the panel of a bolt between two ribs."""
+    out = ""
+    # (1) end view: C-2 flange, bolts on four faces, ribs between bolts and at the walls
+    cx, cy, w, tube = 120.0, 150.0, 170.0, 90.0
+    out += (f'<rect class="plate" x="{cx - w / 2}" y="{cy - w / 2}" width="{w}" '
+            f'height="{w}"/>'
+            f'<rect class="flg" x="{cx - tube / 2}" y="{cy - tube / 2}" width="{tube}" '
+            f'height="{tube}"/>'
+            f'<rect class="web" x="{cx - tube / 2 + 6}" y="{cy - tube / 2 + 6}" '
+            f'width="{tube - 12}" height="{tube - 12}"/>')
+    edge, line, p = w / 2, tube / 2 + 22, 24.0
+    for sx, sy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+        for k in (-1, 1):
+            if sx:
+                bx, by = cx + sx * line, cy + k * p / 2
+            else:
+                bx, by = cx + k * p / 2, cy + sy * line
+            out += f'<circle class="hole" cx="{bx}" cy="{by}" r="5"/>'
+        # rib between the two bolts of the face (in the plane of the axis)
+        out_w = edge - tube / 2
+        if sx:
+            x = cx + tube / 2 if sx > 0 else cx - edge
+            out += f'<rect class="weld" x="{x}" y="{cy - 2.5}" width="{out_w}" height="5"/>'
+        else:
+            y = cy + tube / 2 if sy > 0 else cy - edge
+            out += f'<rect class="weld" x="{cx - 2.5}" y="{y}" width="5" height="{out_w}"/>'
+    # wall ribs (in line with the side walls, dashed: optional)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            x, y = cx + sx * (tube / 2 - 3), cy + sy * tube / 2
+            out += (f'<rect x="{x - 2.5}" y="{y if sy > 0 else y - (edge - tube / 2)}" '
+                    f'width="5" height="{edge - tube / 2}" fill="none" stroke="#2e4a6b" '
+                    f'stroke-dasharray="3 2"/>')
+    out += (f'<text x="{cx - w / 2}" y="{cy + w / 2 + 22}" class="lbl">$between</text>'
+            f'<text x="{cx - w / 2}" y="{cy + w / 2 + 40}" class="m">$walls</text>'
+            f'<text x="20" y="34" class="b">$t1</text>')
+    # (2) elevation of a rib: plate, tube, triangle with h_st, L_st, 30 deg and clip
+    ox, oy = 460.0, 220.0  # plate face (x) and tube face (y)
+    hst, lst, clip = 70.0, 80.0 / math.tan(math.radians(30)), 12.0
+    out += (f'<rect class="plate" x="{ox}" y="{oy - hst - 10}" width="14" '
+            f'height="{hst + 60}"/>'
+            f'<rect class="flg" x="{ox - lst - 40}" y="{oy}" width="{lst + 40}" height="8"/>'
+            f'<rect class="web" x="{ox - lst - 40}" y="{oy + 8}" width="{lst + 40}" '
+            f'height="40"/>'
+            f'<path class="weld" d="M{ox} {oy - clip}L{ox} {oy - hst}L{ox - lst} {oy}'
+            f'L{ox - clip} {oy}L{ox - clip} {oy - clip}z" opacity=".85"/>'
+            f'<line class="dim" x1="{ox + 24}" y1="{oy}" x2="{ox + 24}" y2="{oy - hst}" '
+            f'marker-start="url(#ad)" marker-end="url(#ad)"/>'
+            f'<text x="{ox + 30}" y="{oy - hst / 2}" class="lbl">h_st</text>'
+            f'<line class="dim" x1="{ox - lst}" y1="{oy + 62}" x2="{ox}" y2="{oy + 62}" '
+            f'marker-start="url(#ad)" marker-end="url(#ad)"/>'
+            f'<text x="{ox - lst / 2 - 30}" y="{oy + 78}" class="lbl">'
+            f'L_st ≥ h_st/tan 30°</text>'
+            f'<path class="dim" d="M{ox - lst + 34} {oy}A34 34 0 0 0 {ox - lst + 29.4} '
+            f'{oy - 17}"/><text x="{ox - lst + 38}" y="{oy - 6}" class="m">30°</text>'
+            f'<text x="{ox - 4}" y="{oy - hst - 18}" class="m">$plate</text>'
+            f'<text x="{ox - lst - 36}" y="{oy + 30}" class="m">$tube</text>'
+            f'<text x="{ox + 20}" y="{oy + 22}" class="m">$clip</text>'
+            f'<text x="{ox - lst - 40}" y="60" class="b">$t2</text>')
+    # (3) panel of a bolt between two ribs: yield lines
+    px, py, b, pw = 610.0, 100.0, 140.0, 110.0  # tube face at py, ribs at px and px+pw
+    out += (f'<rect class="plate" x="{px - 20}" y="{py - 20}" width="{pw + 40}" '
+            f'height="{b + 20}"/>'
+            f'<rect class="flg" x="{px - 20}" y="{py - 20}" width="{pw + 40}" height="20"/>'
+            f'<rect class="weld" x="{px - 2.5}" y="{py}" width="5" height="{b}"/>'
+            f'<rect class="weld" x="{px + pw - 2.5}" y="{py}" width="5" height="{b}"/>')
+    bx, by = px + pw / 2, py + 48
+    out += (f'<path class="lt" d="M{px} {py}L{bx} {by}L{px + pw} {py} M{px} {py + b}'
+            f'L{bx} {by}L{px + pw} {py + b} M{px} {py}L{px + pw} {py}"/>'
+            f'<circle class="hole" cx="{bx}" cy="{by}" r="6"/>'
+            f'<text x="{px - 20}" y="{py + b + 22}" class="lbl">$panel</text>'
+            f'<text x="{px - 20}" y="{py + b + 40}" class="m">$panel2</text>'
+            f'<text x="{px - 20}" y="{py + b + 56}" class="m">$panel3</text>'
+            f'<text x="{px - 20}" y="34" class="b">$t3</text>')
+    return out
+
+
+STIFFENERS = Template(f"""
+<svg width="760" height="380" viewBox="0 0 760 380">{DEFS}
+{_stiffeners()}
+<text x="20" y="350" class="m">$legend</text>
+<text x="20" y="367" class="m">$legend2</text>
+</svg>""")
+
+
+FIGURES = {"configuraciones": CONFIGURATIONS, "fuerzas": FORCES,
+           "atiezadores": STIFFENERS}
 
 TEXTS = {
     "es": {
+        "atiezadores": {
+            "t1": "Atiezadores en una brida C-2",
+            "between": "Entre pernos (llenos)",
+            "walls": "En línea con las paredes (punteados, opcionales)",
+            "t2": "Atiezador (Guía de Diseño 39)", "plate": "brida", "tube": "pared del tubo",
+            "clip": "despunte de 1 in",
+            "t3": "Panel de un perno",
+            "panel": "Líneas de fluencia",
+            "panel2": "entre dos atiezadores: Y",
+            "panel3": "reemplaza p/b' (Parte 9)",
+            "legend": "Esquema propio del programa. Gobierna el menor Y entre la franja en T, "
+                      "el panel con dos atiezadores,",
+            "legend2": "con uno y el abanico alrededor del perno (interpretación del "
+                       "programa)."},
         "configuraciones": {
             "c0": "R-1 Brida redonda", "c1": "C-1 Brida en dos lados",
             "c2": "C-2 Brida en cuatro lados", "c3": "W-1 Soldadura directa",
@@ -206,6 +308,20 @@ TEXTS = {
             "legend": "Las flechas rojas son las tracciones de los pernos."},
     },
     "en": {
+        "atiezadores": {
+            "t1": "Ribs on a C-2 flange",
+            "between": "Between bolts (solid)",
+            "walls": "In line with the walls (dashed, optional)",
+            "t2": "Rib (Design Guide 39)", "plate": "flange", "tube": "tube wall",
+            "clip": "1 in clip",
+            "t3": "Panel of a bolt",
+            "panel": "Yield lines",
+            "panel2": "between two ribs: Y",
+            "panel3": "replaces p/b' (Part 9)",
+            "legend": "Program's own sketch. The smallest Y of the tee strip, the panel with "
+                      "two ribs,",
+            "legend2": "with one and the fan around the bolt governs (an interpretation of the "
+                       "program)."},
         "configuraciones": {
             "c0": "R-1 Round flange", "c1": "C-1 Flange on two sides",
             "c2": "C-2 Flange on four sides", "c3": "W-1 Direct groove weld",

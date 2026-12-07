@@ -22,7 +22,7 @@ from __future__ import annotations
 import copy
 import datetime as dt
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from openconex.connections.moment.end_plate import (
@@ -180,7 +180,13 @@ def _shape(name: str, grade: str, role: str):
     return row, row.to_ishape(grade)
 
 
-def _end_plate(e: dict[str, Any], r: _Reader) -> EndPlate:
+def _end_plate(e: dict[str, Any], r: _Reader, stiffener_slenderness: bool = False
+               ) -> EndPlate:
+    """The end plate of block ``e``. The stiffener of a stiffened extension (4ES, 8ES,
+    1/3) takes ``stiffener_thickness`` (empty: the beam web), ``stiffener_grade`` (empty:
+    the plate), ``stiffener_length`` (empty: h_st/tan 30°) and the fillets
+    ``stiffener_plate_weld`` and ``stiffener_flange_weld`` (empty: CJP, not checked);
+    ``stiffener_slenderness`` adds its outstand slenderness (always in splices)."""
     layout = EndPlateLayout(e.get("layout") or "extended_4")
     grade = e.get("grade") or "ASTM A572 Gr. 50"
     bolt_grade = e.get("bolt_grade") or "ASTM F3125 Gr. A325"
@@ -194,6 +200,11 @@ def _end_plate(e: dict[str, Any], r: _Reader) -> EndPlate:
                            EndPlateLayout.EXTENDED_4_STIFFENED)
     extended = layout in EXTENDED
     pretension = _text(e.get("pretension"))
+    stiffened = layout in STIFFENED_EXTENSION
+    stiffener_grade = _text(e.get("stiffener_grade")) or grade
+    if stiffener_grade not in STEELS:
+        raise ValueError(f"acero desconocido para el rigidizador: {stiffener_grade}")
+    stiffener_Fy = STEELS[stiffener_grade].Fy
     return EndPlate(
         layout=layout,
         bolt=BoltSpec(diameter=r.need(e, "bolt_diameter", "el diámetro de los pernos"),
@@ -210,7 +221,16 @@ def _end_plate(e: dict[str, Any], r: _Reader) -> EndPlate:
         ps_o=r.need(e, "ps_o", "la distancia p_s,o al rigidizador")
         if layout is EndPlateLayout.FLUSH_4_STIFFENED_BETWEEN else 0.0,
         stiffener_thickness=r.need(e, "stiffener_thickness", "el espesor del rigidizador", T)
-        if layout is EndPlateLayout.FLUSH_4_STIFFENED_BETWEEN else 0.0,
+        if layout is EndPlateLayout.FLUSH_4_STIFFENED_BETWEEN else
+        r.q(e.get("stiffener_thickness"), T, 0.0) if stiffened else 0.0,
+        stiffener_Fy=stiffener_Fy,
+        stiffener_length=r.q(e.get("stiffener_length"), Kind.LENGTH, 0.0) if stiffened
+        else 0.0,
+        stiffener_plate_weld=r.q(e.get("stiffener_plate_weld"), T, 0.0) if stiffened
+        else 0.0,
+        stiffener_flange_weld=r.q(e.get("stiffener_flange_weld"), T, 0.0) if stiffened
+        else 0.0,
+        stiffener_slenderness=stiffener_slenderness,
         ps=r.need(e, "ps", "la distancia p_s al rigidizador")
         if layout is EndPlateLayout.FLUSH_4_STIFFENED_INSIDE else 0.0,
         snug_tight=bool(e.get("snug_tight")),
@@ -276,6 +296,11 @@ def build(data: dict[str, Any], units: UnitSystem) -> MomentConnection:
                                 data.get("column_grade") or "ASTM A992", "columna")
     e = data.get("end_plate") or {}
     ep = _end_plate(e, r)
+    seismic_ts = r.q((data.get("seismic") or {}).get("stiffener_thickness"),
+                     Kind.THICKNESS, 0.0)
+    if ep.layout in STIFFENED_EXTENSION and not ep.stiffener_thickness and seismic_ts:
+        # the extension stiffener of the seismic data (AISC 358) is the same plate
+        ep = replace(ep, stiffener_thickness=seismic_ts)
     plate_grade = e.get("grade") or "ASTM A572 Gr. 50"
     electrode = data.get("electrode") or "E70XX"
     if electrode not in ELECTRODES:
@@ -530,6 +555,28 @@ def summary(data: dict[str, Any]) -> str:
 
 
 # -- report ----------------------------------------------------------------------------
+def stiffener_row(e: dict[str, Any]) -> list[list[str]]:
+    """Report row of the extension stiffener of a 4ES, 1/3 or 8ES plate (empty for the
+    other layouts)."""
+    try:
+        layout = EndPlateLayout(e.get("layout") or "")
+    except ValueError:
+        return []
+    if layout not in STIFFENED_EXTENSION:
+        return []
+
+    def weld(key: str) -> str:
+        return f"filete de {e.get(key)} a cada lado" if _text(e.get(key)) else "CJP"
+
+    return [["Rigidizador de la extensión",
+             f"espesor {_text(e.get('stiffener_thickness')) or 'el del alma de la viga'}, "
+             f"{_text(e.get('stiffener_grade')) or e.get('grade')}, alto p_ext "
+             f"{e.get('pext')}, largo "
+             f"{_text(e.get('stiffener_length')) or 'h_st/tan 30°'} (Guía de Diseño 39); "
+             f"soldadura a la placa: {weld('stiffener_plate_weld')}; al ala: "
+             f"{weld('stiffener_flange_weld')}"]]
+
+
 def _data_rows(data: dict[str, Any], mc: MomentConnection) -> list[list[str]]:
     e, c = data.get("end_plate") or {}, data.get("column_side") or {}
     ep = mc.end_plate
@@ -559,6 +606,7 @@ def _data_rows(data: dict[str, Any], mc: MomentConnection) -> list[list[str]]:
                    + (", ajustados sin pretensión" if ep.snug_tight else ", pretensados")
                    + ("" if ep.symmetric else "; solo 2 pernos en el ala comprimida")],
         ["Soldaduras", f"{data.get('electrode') or 'E70XX'}: " + "; ".join(welds)],
+        *stiffener_row(e),
     ]
     stiff = []
     if _text(c.get("continuity_plate")):

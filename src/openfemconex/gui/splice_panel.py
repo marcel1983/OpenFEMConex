@@ -13,6 +13,7 @@ import copy
 from dataclasses import dataclass
 from typing import Any
 
+from openconex.core.materials import STEELS
 from openconex.units import Kind
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import QSpinBox, QWidget
@@ -34,7 +35,8 @@ from openfemconex.gui.through_bolt_panel import (
 __all__ = ["PAGES", "SPField", "SpliceEditor", "SpliceFemWorker"]
 
 THICKNESS = {"thickness", "inner_thickness", "size", "flange_throat", "web_throat",
-             "flange_weld", "web_weld", "weld_reinforcement", "stiffener_thickness"}
+             "flange_weld", "web_weld", "weld_reinforcement", "stiffener_thickness",
+             "stiffener_plate_weld", "stiffener_flange_weld"}
 
 
 @dataclass(frozen=True)
@@ -66,6 +68,11 @@ SYSTEMS = (("", "Sin diseño sísmico"), ("SFRS", "Sistema sismorresistente (§D
            ("SMF", "Pórtico especial a momento, SMF (§D2.5 y §E3)"))
 SE = ("seismic",)
 EP = ("end_plate",)
+EXTENSION_STIFFENED = ("extended_4_stiffened", "extended_1_3_stiffened",
+                       "extended_8_stiffened")
+STIFFENER_KEYS = ("stiffener_grade", "stiffener_length", "stiffener_plate_weld",
+                  "stiffener_flange_weld")
+RIB_GRADES = (("", "El de la placa"), *((g, g) for g in STEELS))
 PAGES: dict[str, list[TBField]] = {
     "Identificación": [
         F(("name",), "Nombre de la conexión", "name", tip="Por ejemplo: EV-1, eje C",
@@ -161,7 +168,17 @@ PAGES: dict[str, list[TBField]] = {
         F(EP + ("ps_o",), "ps,o (fila exterior al rigidizador)",
           tip="Al ras con rigidizador entre las filas", help=H_END_PLATE),
         F(EP + ("stiffener_thickness",), "Espesor del rigidizador",
-          tip="Al ras con rigidizador entre las filas", help=H_END_PLATE),
+          tip="Al ras con rigidizador entre las filas; en 4ES, 1/3 y 8ES el de la "
+              "extensión (vacío: el espesor del alma de la viga)", help=H_END_PLATE),
+        F(EP + ("stiffener_grade",), "Acero del rigidizador", "choice", RIB_GRADES,
+          help=H_END_PLATE),
+        F(EP + ("stiffener_length",), "Largo del rigidizador de la extensión",
+          tip="Vacío: h_st/tan 30° (Guía de Diseño 39, Ec. 4-4)", help=H_END_PLATE),
+        F(EP + ("stiffener_plate_weld",), "Filete del rigidizador a la placa (a cada lado)",
+          tip="Vacío: CJP. Debe desarrollar la fluencia en tracción del atiezador",
+          help=H_END_PLATE),
+        F(EP + ("stiffener_flange_weld",), "Filete del rigidizador al ala (a cada lado)",
+          tip="Vacío: CJP. Debe desarrollar la fluencia en corte del atiezador", help=H_END_PLATE),
         F(EP + ("ps",), "ps (fila al rigidizador)", tip="Al ras con rigidizador interior",
           help=H_END_PLATE),
         F(EP + ("symmetric",), "Mismo patrón en las dos alas (momento reversible)", "bool",
@@ -283,7 +300,9 @@ class SPForm(TBForm):
                                                        "extended_4_stiffened"),
             EP + ("ps_o",): end_plate and layout == "flush_4_stiffened_between",
             EP + ("stiffener_thickness",): end_plate and layout in (
-                "flush_4_stiffened_between", "extended_4_stiffened", "extended_8_stiffened"),
+                "flush_4_stiffened_between", *EXTENSION_STIFFENED),
+            **{EP + (k,): end_plate and layout in EXTENSION_STIFFENED
+               for k in STIFFENER_KEYS},
             EP + ("ps",): end_plate and layout == "flush_4_stiffened_inside",
             EP + ("weld_reinforcement",): end_plate and not _get(data, EP + ("flange_weld",)),
             **{WD + (k,): fillet for k in ("size", "length", "transverse", "setback")},

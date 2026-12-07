@@ -115,7 +115,11 @@ flange. So the program uses the same engine as the **Moment end plate** connecti
 - plate yielding by yield lines and bolt rupture with and without prying;
 - shear of the extended part of the plate (yielding and rupture);
 - bolts at the compression flange in shear, with bearing on both plates;
-- welds of the web (and of the flanges, when they are fillets) to the plate.
+- welds of the web (and of the flanges, when they are fillets) to the plate;
+- in 4ES, 1/3 and 8ES, the extension stiffener per Design Guide 39: thickness,
+  slenderness (always in the splice, not only in seismic design), length with
+  h/tan 30° and welds to the plate and to the flange that develop the stiffener. The
+  CalculiX model already includes those stiffeners.
 
 The axial force becomes an equivalent moment, as in Design Guide 16. There are no column
 checks. The data are on the **End plates** page: layout, width and thickness of each

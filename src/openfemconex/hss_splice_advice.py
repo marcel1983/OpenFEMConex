@@ -82,6 +82,21 @@ ADVICE: list[tuple[str, str]] = [
     (P + "through_plate_cross", "Ajuste el ancho de la segunda placa de la cruz."),
     (P + "through_plate_", "Aumente el espesor o el ancho de la placa pasante, o reduzca la "
                            "separación entre los extremos de los tubos."),
+    (P + "stiffened_panel", "Aumente el espesor de la brida, agregue atiezadores entre "
+                            "pernos o en línea con las paredes, o use pernos mayores."),
+    (P + "stiffener_thickness", "Use atiezadores más gruesos (al menos el espesor de la "
+                                "pared del tubo por la razón de fluencias, DG39)."),
+    (P + "stiffener_slenderness", "Use atiezadores más gruesos o más bajos (pandeo local "
+                                  "de la cartela)."),
+    (P + "stiffener_length", "Alargue los atiezadores hasta h/tan 30° (DG39 Ec. 4-4)."),
+    (P + "stiffener_wall_shear", "La pared del tubo no toma el cortante del atiezador: use "
+                                 "un tubo más grueso o un atiezador más largo."),
+    (P + "stiffener_weld_plate", "Aumente el filete del atiezador a la placa o use CJP "
+                                 "(obligatoria si el atiezador pasa de 3/8 in)."),
+    (P + "stiffener_weld_member", "Aumente el filete del atiezador al tubo."),
+    (P + "stiffener_nut_clearance", "Separe los pernos del atiezador para que entre la "
+                                    "llave, o mueva el atiezador."),
+    (P + "fem_stiffener", "Los atiezadores fluyen en el modelo: auméntelos de espesor."),
     (P + "fem_bolt_tension", "El perno más traccionado del modelo CalculiX no alcanza: "
                              "brida más gruesa (menos palanca), pernos mayores o más "
                              "pernos."),
@@ -159,6 +174,15 @@ def installation_notes(data: dict[str, Any], conn: HSSSplice) -> list[str]:
         notes.append("Ranuras de los tubos con la holgura de los datos y extremos de la "
                      "ranura taladrados para evitar entallas; filetes en las cuatro "
                      "esquinas de cada placa con el largo de los datos.")
+    from openconex.connections.splice.hss import stiffener_layout
+
+    if stiffener_layout(conn):
+        notes.append("Atiezadores (cartelas) en las posiciones de los datos, con despuntes de "
+                     "1 in en la esquina contra el tubo y la placa (paso de las soldaduras "
+                     "del tubo); soldados a la placa y al tubo con el filete de los datos, "
+                     "o con CJP si el atiezador pasa de 3/8 in y el filete no alcanza "
+                     "(Guía de Diseño 39 §3.7.5). Deje espacio para la llave junto a cada "
+                     "perno.")
     notes.append("Soldaduras de filete alrededor de todo el tubo (o en las cuatro líneas de "
                  "la placa pasante), del tamaño de los datos, con inspección visual según "
                  "AWS D1.1.")
@@ -179,6 +203,16 @@ def limitations(data: dict[str, Any], conn: HSSSplice) -> list[str]:
                    "momento, la tracción de cada perno sale del método elástico con la "
                    "zona en contacto y la palanca se aplica al perno más cargado, fuera "
                    "del rango validado por la guía; el modelo CalculiX lo confirma.")
+    from openconex.connections.splice.hss import stiffener_layout
+
+    if stiffener_layout(conn):
+        out.append("Atiezadores: espesor, esbeltez, largo y soldaduras según la Guía de "
+                   "Diseño 39 de AISC (§3.7.4, §3.7.5 y Ec. 4-4), con la esbeltez exigida "
+                   "siempre en los empalmes. La Guía de Diseño 24 y CIDECT no tienen método "
+                   "para bridas de tubos con atiezadores: el programa reemplaza p/b' de la "
+                   "palanca de la Parte 9 por el parámetro Y de líneas de fluencia del panel "
+                   "entre atiezadores (interpretación del programa); el modelo CalculiX "
+                   "lo confirma.")
     if conn.kind is HSSSpliceKind.THROUGH_PLATE:
         out.append("Placa pasante con el rezago de cortante de la Tabla D3.1 (casos 5 y 6); "
                    "la placa trabaja como sección rectangular en la separación entre los "
@@ -194,7 +228,9 @@ def limitations(data: dict[str, Any], conn: HSSSplice) -> list[str]:
                    "pretensión, y contacto entre las bridas. La tracción FEM de los pernos "
                    "(con la palanca elástica a carga mayorada) se verifica además de la "
                    "palanca de la Guía de Diseño 24 y suele gobernar: pide bridas más "
-                   "gruesas que la guía.")
+                   "gruesas que la guía."
+                   + (" Atiezadores como placas de hexaedros en escalones, unidos al tubo y "
+                      "a la placa con resortes rígidos." if stiffener_layout(conn) else ""))
     else:
         out.append("Esta configuración no tiene modelo CalculiX: solo diseño analítico.")
     if conn.kind.value in ("round_flange", "flange_two_sides", "flange_four_sides",

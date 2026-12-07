@@ -159,7 +159,7 @@ def test_help_figures_exist():
     for lang in ("es", "en"):
         text = next(t for name, t in _files(lang) if name.startswith("13"))
         figures = re.findall(r"\]\((img/[^)]+)\)", text)
-        assert len(figures) == 2
+        assert len(figures) == 3
         root = Path(__file__).parents[1] / "src" / "openfemconex" / "help"
         for f in figures:
             assert (root / f).exists(), f
@@ -262,3 +262,28 @@ def test_seismic_page_only_for_columns(window):
     assert "Diseño sísmico" not in pages_used(data)
     assert not enabled(data)[("curve",)]
     assert find_section("13", "Diseño sísmico")[1] == "Diseño sísmico"
+
+
+def test_stiffener_page_switches_the_block(window):
+    from openfemconex.gui.hss_splice_panel import enabled, pages_used
+
+    i = add(window)
+    form = window.hss.forms["Atiezadores"]
+    data = window.state.connections()[i]
+    assert "Atiezadores" in pages_used(data)
+    assert not form.toggle.isChecked()
+    assert not form.widgets[("stiffeners", "thickness")].isEnabled()
+    form.toggle.setChecked(True)
+    data = window.state.connections()[i]
+    assert data["stiffeners"] == hp.STIFFENERS
+    assert form.widgets[("stiffeners", "thickness")].isEnabled()
+    assert form.widgets[("stiffeners", "walls")].isEnabled()
+    assert not form.widgets[("stiffeners", "count")].isEnabled()
+    window.hss.update(("configuration",), "butt_plate")
+    assert form.widgets[("stiffeners", "count")].isEnabled()
+    assert not form.widgets[("stiffeners", "between")].isEnabled()
+    window.hss.update(("configuration",), "groove")
+    assert "Atiezadores" not in pages_used(window.state.connections()[i])
+    assert not any(on for path, on in enabled(window.state.connections()[i]).items()
+                   if path[0] == "stiffeners")
+    assert find_section("13", "Atiezadores")[1] == "Atiezadores"

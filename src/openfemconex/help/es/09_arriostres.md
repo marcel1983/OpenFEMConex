@@ -454,7 +454,10 @@ Diseño sísmico: `"brace_system": "SCBF"` (u `"OCBF"`) en el bloque `openfemcon
 cada arriostre `"length"` (entre puntos de trabajo, con unidades) y `"k"` (1.0 si se
 omite). El ejemplo `examples/placa_base_arriostres_scbf.ocnx` es el mismo pórtico como
 SCBF, con las combinaciones de ASCE 7-22 y Ω0 = 2, y placas de refuerzo de la sección
-neta en sus dos arriostres.
+neta en sus dos arriostres. Las fuerzas de capacidad llevan el cortante a 1355 kN, así
+que la placa (70 mm), la llave (500 × 75 mm, filetes de 22 mm), los anclajes (1¾ in,
+h_ef = 635 mm) y la soldadura de la columna (14 mm) son mayores que en
+`placa_base_arriostres.ocnx`.
 
 ## Limitaciones
 

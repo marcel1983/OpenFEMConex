@@ -62,6 +62,7 @@ M<sub>y</sub> (tension on the +z side) and M<sub>z</sub> (tension on the +y side
 | Flanges | Yield line of the round flange; prying and α' limit of the rectangular ones; tributary length per bolt |
 | Welds | Tube-to-plate fillet (§J2.4), capacity to develop the wall, PJP (§J2.4), welds of the through plate and the base metal next to them |
 | Plates | Butt plate in flexure and shear; through plate in the gap (§H1, §J4) |
+| Stiffeners | Flange between stiffeners by yield lines; stiffener thickness, slenderness and length; shear in the tube wall; welds to the plate and to the tube; wrench clearance (Design Guide 39) |
 | Layout | Minimum and maximum bolt spacing (§J3.3, §J3.5), edge distance (Table J3.4), wrench clearance next to the weld, bolts within the tube corners, minimum weld sizes (Tables J2.3 and J2.4), minimum fillet length, wall alignment and thickness transition, plate sizes |
 
 The layout is a block of its own that does not depend on the loads; a value outside the
@@ -108,6 +109,41 @@ tubes. It must leave room for both tubes and their fillets.
 Thickness and width of the plate (wider than the tube, to weld outside), width of the
 second plate if it is a cross (empty: only one), fillet and length of each of the four
 weld lines per plate and tube, gap between the tube ends and slot clearance.
+
+### Stiffeners
+
+Optional ribs (check box *Has stiffeners*) in R-1, C-1, C-2 and P-1, welded to the tube
+and to the plate in the plane of the tube axis. On flanges they go on both tubes:
+*between consecutive bolts* (one every n gaps) and, in C-1 and C-2, *in line with the
+walls* of the tube, at the ends of each bolted face. On the butt plate they go on the
+smaller tube, over the wall offset: the number per face (in all for a round tube),
+equally spaced.
+
+![Stiffeners of the HSS splice](img/en/hss_atiezadores.png)
+
+- **Thickness t<sub>s</sub> and steel** (empty: that of the plates). Design Guide 39
+  asks t<sub>s</sub> ≥ t F<sub>y</sub>/F<sub>ys</sub>, with t the design wall thickness
+  of the tube (Eq. 3-36).
+- **Height h<sub>st</sub>** from the tube face (empty: up to the plate edge) and
+  **length L<sub>st</sub>** along the tube (empty: h<sub>st</sub>/tan 30°, Eq. 4-4, with
+  1 in clips at the corner). The slenderness h<sub>st</sub>/t<sub>s</sub> ≤
+  0.56 √(E/F<sub>ys</sub>) (Eq. 3-37) is required by the guide only in seismic design;
+  the program always requires it in splices.
+- **Fillets to the plate and to the tube** (each side; empty: CJP). The one to the plate
+  develops the tensile yield of the stiffener and the one to the tube its shear yield
+  (§3.7.5).
+
+**How the stiffened flange is computed.** Neither Design Guide 24 nor CIDECT has a
+method for stiffened HSS flanges. The program uses the prying of Manual Part 9 with the
+yield-line parameter Y of the panel of each bolt (between two stiffeners, between a
+stiffener and the edge, or unstiffened) instead of p/b': t<sub>c</sub> =
+√(4 T<sub>c</sub>/(φ F<sub>u</sub> Y)) and the available tension is Q T<sub>c</sub> with
+Q = min(1, (t/t<sub>c</sub>)²). The smallest Y of the tee strip, the panel supported by
+both stiffeners, by one, and the fan around the bolt governs. It is an interpretation of
+the program; it replaces the flange checks of the guide, and the bolt tension of the
+CalculiX model confirms it (the larger of the two governs). On the butt plate, the strip
+between stiffeners is supported by both and never resists less than the cantilever
+without them. The shear that the stiffener puts into the tube wall is also checked.
 
 ## Loads and report
 
@@ -156,6 +192,16 @@ than the guide. For instance, in Example 7.4 with a 1 in flange (thicker than
 t<sub>c</sub>, no prying in the guide) the model gives about 128 kN per bolt against
 91 kN without prying; the templates use thicker flanges than the examples for that
 reason.
+
+**Stiffeners in the model.** Each rib is a plate of hexahedra (one through its
+thickness) on the same mesh, with the h<sub>st</sub> × L<sub>st</sub> triangle in steps
+of the mesh size (on round tubes, a radial wedge of thickness t<sub>s</sub> at
+mid-height). It is tied to the tube face and to the plate with stiff springs, like the
+welds, and its steel is plastic. Also checked are its plastic strain (5 %) and, with
+fillets, the weld to the plate of the most loaded stiffener: its force per unit length,
+averaged over h<sub>st</sub>, on two fillets (§J2.4). With stiffeners the prying of the
+model drops a lot: in Example 7.3 (P<sub>u</sub> = 150 kips) with six ribs a 3/4 in
+flange is enough for the FEM bolt tension, against 1 1/2 in without them.
 
 ## Moment-rotation curve
 
@@ -216,3 +262,8 @@ Example 7.4 (tributary length, t<sub>c</sub>, α' and fillet) and through plate 
 Example 7.2 (tube yielding and rupture with U, plate and welds). The tests are in
 OpenConex (`tests/splice/test_hss.py`). The templates of configurations R-1, C-2 and K-1
 start from those examples.
+
+The stiffener rules reproduce Example 5.3-2 of Design Guide 39 (thickness,
+slenderness, length and welds, LRFD and ASD). The stiffened flange has no published
+example: the tests check that it never resists less than without stiffeners and compare
+it with the CalculiX model.

@@ -1,0 +1,374 @@
+{
+  "format_version": 14,
+  "info": {
+    "name": "Ejemplo: empalmes con atiezadores (cartelas)",
+    "number": "OFC-0021",
+    "client": "OpenFEMConex",
+    "engineer": "",
+    "revision": "0",
+    "language": "es",
+    "units": "SI_kN_m"
+  },
+  "openfemconex": {
+    "connections": [
+      {
+        "type": "hss_splice",
+        "name": "ET-1 Columna redonda con bridas atiesadas (DG24 Ej. 7.3)",
+        "configuration": "round_flange",
+        "member": "column",
+        "tube_a": "HSS6.625X0.375",
+        "tube_b": "",
+        "grade": "",
+        "plate_grade": "ASTM A572 Gr. 50",
+        "finished_ends": true,
+        "curve": false,
+        "bolts": {
+          "bolt_diameter": "7/8 in",
+          "bolt_grade": "ASTM F3125 Gr. A325",
+          "bolt_threads": "N",
+          "hole": "STD",
+          "slip_critical": false,
+          "slip_class": "A"
+        },
+        "flange": {
+          "b": "1 1/2 in",
+          "width": "12 5/8 in",
+          "depth": "",
+          "thickness_a": "5/8 in",
+          "thickness_b": "",
+          "count": 6,
+          "sides": "y",
+          "rows_y": 2,
+          "rows_z": 2,
+          "pitch_y": "3 in",
+          "pitch_z": "3 in"
+        },
+        "weld": {
+          "electrode": "E70XX",
+          "size_a": "1/2 in",
+          "size_b": ""
+        },
+        "groove": {
+          "weld": "cjp",
+          "throat": "",
+          "transition": true
+        },
+        "butt": {
+          "thickness": "1 in",
+          "width": "12 in",
+          "depth": "12 in"
+        },
+        "through": {
+          "thickness": "3/8 in",
+          "width": "7 in",
+          "cross_width": "",
+          "weld_size": "3/16 in",
+          "weld_length": "6 in",
+          "gap": "1 in",
+          "slot_clearance": "1/16 in"
+        },
+        "stiffeners": {
+          "thickness": "1/2 in",
+          "grade": "",
+          "height": "",
+          "length": "",
+          "plate_weld": "3/8 in",
+          "member_weld": "3/8 in",
+          "between": true,
+          "walls": false,
+          "every": 1,
+          "count": 2
+        },
+        "cases": [
+          {
+            "name": "D",
+            "type": "D",
+            "N": "140 kN",
+            "My": "2 kN·m"
+          },
+          {
+            "name": "L",
+            "type": "L",
+            "N": "240 kN",
+            "My": "3 kN·m",
+            "Vy": "10 kN"
+          }
+        ],
+        "combinations": {
+          "methods": [
+            "LRFD"
+          ]
+        }
+      },
+      {
+        "type": "hss_splice",
+        "name": "ET-2 Columna cuadrada con bridas atiesadas en cuatro lados",
+        "configuration": "flange_four_sides",
+        "member": "column",
+        "tube_a": "HSS6X6X3/8",
+        "tube_b": "",
+        "grade": "",
+        "plate_grade": "ASTM A572 Gr. 50",
+        "finished_ends": true,
+        "curve": false,
+        "bolts": {
+          "bolt_diameter": "3/4 in",
+          "bolt_grade": "ASTM F3125 Gr. A325",
+          "bolt_threads": "N",
+          "hole": "STD",
+          "slip_critical": false,
+          "slip_class": "A"
+        },
+        "flange": {
+          "b": "1 1/2 in",
+          "width": "12 in",
+          "depth": "12 in",
+          "thickness_a": "5/8 in",
+          "thickness_b": "",
+          "count": 6,
+          "sides": "y",
+          "rows_y": 2,
+          "rows_z": 2,
+          "pitch_y": "3 in",
+          "pitch_z": "3 in"
+        },
+        "weld": {
+          "electrode": "E70XX",
+          "size_a": "3/8 in",
+          "size_b": ""
+        },
+        "groove": {
+          "weld": "cjp",
+          "throat": "",
+          "transition": true
+        },
+        "butt": {
+          "thickness": "1 in",
+          "width": "12 in",
+          "depth": "12 in"
+        },
+        "through": {
+          "thickness": "3/8 in",
+          "width": "7 in",
+          "cross_width": "",
+          "weld_size": "3/16 in",
+          "weld_length": "6 in",
+          "gap": "1 in",
+          "slot_clearance": "1/16 in"
+        },
+        "stiffeners": {
+          "thickness": "1/2 in",
+          "grade": "",
+          "height": "",
+          "length": "",
+          "plate_weld": "3/8 in",
+          "member_weld": "3/8 in",
+          "between": true,
+          "walls": false,
+          "every": 1,
+          "count": 2
+        },
+        "cases": [
+          {
+            "name": "D",
+            "type": "D",
+            "N": "120 kN",
+            "My": "3 kN·m"
+          },
+          {
+            "name": "L",
+            "type": "L",
+            "N": "220 kN",
+            "My": "4 kN·m",
+            "Vz": "10 kN"
+          }
+        ],
+        "combinations": {
+          "methods": [
+            "LRFD"
+          ]
+        }
+      },
+      {
+        "type": "hss_splice",
+        "name": "ET-3 Columna con placa de tope atiesada",
+        "configuration": "butt_plate",
+        "member": "column",
+        "tube_a": "HSS10X10X1/2",
+        "tube_b": "HSS8X8X1/2",
+        "grade": "",
+        "plate_grade": "ASTM A572 Gr. 50",
+        "finished_ends": true,
+        "curve": false,
+        "bolts": {
+          "bolt_diameter": "3/4 in",
+          "bolt_grade": "ASTM F3125 Gr. A325",
+          "bolt_threads": "N",
+          "hole": "STD",
+          "slip_critical": false,
+          "slip_class": "A"
+        },
+        "flange": {
+          "b": "1 1/2 in",
+          "width": "12 in",
+          "depth": "12 in",
+          "thickness_a": "5/8 in",
+          "thickness_b": "",
+          "count": 6,
+          "sides": "y",
+          "rows_y": 2,
+          "rows_z": 2,
+          "pitch_y": "3 in",
+          "pitch_z": "3 in"
+        },
+        "weld": {
+          "electrode": "E70XX",
+          "size_a": "3/8 in",
+          "size_b": "3/8 in"
+        },
+        "groove": {
+          "weld": "cjp",
+          "throat": "",
+          "transition": true
+        },
+        "butt": {
+          "thickness": "3/4 in",
+          "width": "11 in",
+          "depth": "11 in"
+        },
+        "through": {
+          "thickness": "3/8 in",
+          "width": "7 in",
+          "cross_width": "",
+          "weld_size": "3/16 in",
+          "weld_length": "6 in",
+          "gap": "1 in",
+          "slot_clearance": "1/16 in"
+        },
+        "stiffeners": {
+          "thickness": "1/2 in",
+          "grade": "",
+          "height": "",
+          "length": "",
+          "plate_weld": "3/8 in",
+          "member_weld": "3/8 in",
+          "between": true,
+          "walls": false,
+          "every": 1,
+          "count": 2
+        },
+        "cases": [
+          {
+            "name": "D",
+            "type": "D",
+            "N": "-500 kN",
+            "My": "15 kN·m"
+          },
+          {
+            "name": "L",
+            "type": "L",
+            "N": "-400 kN",
+            "My": "10 kN·m",
+            "Vz": "20 kN"
+          }
+        ],
+        "combinations": {
+          "methods": [
+            "LRFD"
+          ]
+        }
+      },
+      {
+        "type": "splice",
+        "name": "EV-1 Viga W con placas de extremo 4ES",
+        "member": "beam",
+        "configuration": "end_plate",
+        "beam": "W21X62",
+        "beam_grade": "ASTM A992",
+        "plate_grade": "ASTM A572 Gr. 50",
+        "gap": "1/2 in",
+        "flange": {
+          "bolt_diameter": "7/8 in",
+          "bolt_grade": "ASTM F3125 Gr. A325",
+          "bolt_threads": "N",
+          "rows": 4,
+          "spacing": "3 in",
+          "gage": "5 1/2 in",
+          "width": "8 in",
+          "thickness": "5/8 in",
+          "lev_member": "1 1/2 in",
+          "lev_plate": "1 1/2 in",
+          "inner_width": "3 in",
+          "inner_thickness": "5/8 in"
+        },
+        "web": {
+          "bolt_diameter": "7/8 in",
+          "bolt_grade": "ASTM F3125 Gr. A325",
+          "bolt_threads": "N",
+          "rows": 5,
+          "spacing": "3 in",
+          "columns": 1,
+          "column_spacing": "",
+          "height": "15 in",
+          "thickness": "3/8 in",
+          "lev_member": "1 1/2 in",
+          "leh_plate": "1 1/2 in"
+        },
+        "cases": [
+          {
+            "name": "D",
+            "type": "D",
+            "V": "15 kip",
+            "M": "75 kip*ft"
+          },
+          {
+            "name": "L",
+            "type": "L",
+            "V": "30 kip",
+            "M": "150 kip*ft"
+          }
+        ],
+        "combinations": {
+          "methods": [
+            "LRFD"
+          ]
+        },
+        "weld": {
+          "electrode": "E70XX",
+          "size": "5/16 in",
+          "length": "12 in",
+          "transverse": true,
+          "setback": "",
+          "joint": "pjp",
+          "flange_throat": "3/8 in",
+          "web_throat": "1/4 in",
+          "access_length": "1 1/2 in",
+          "access_height": "3/4 in"
+        },
+        "end_plate": {
+          "layout": "extended_4_stiffened",
+          "bolt_diameter": "1 1/8 in",
+          "bolt_grade": "ASTM F3125 Gr. A490",
+          "bolt_threads": "N",
+          "width": "9 in",
+          "thickness": "1 1/4 in",
+          "gage": "5 1/2 in",
+          "pf": "1 3/4 in",
+          "pf_o": "1 3/4 in",
+          "pext": "3 1/2 in",
+          "pb": "",
+          "grade": "ASTM A572 Gr. 50",
+          "flange_weld": "",
+          "web_weld": "5/16 in",
+          "weld_reinforcement": "5/16 in",
+          "snug_tight": false,
+          "stiffener_thickness": "1/2 in",
+          "stiffener_grade": "",
+          "stiffener_length": "",
+          "stiffener_plate_weld": "3/8 in",
+          "stiffener_flange_weld": "3/8 in"
+        }
+      }
+    ]
+  }
+}
