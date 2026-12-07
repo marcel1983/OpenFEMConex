@@ -183,3 +183,18 @@ def stiffener_length(conn):
     from openconex.connections.splice.hss import stiffener_layout
 
     return stiffener_layout(conn)[0].length
+
+
+def test_fem_model_uses_the_extension_stiffener_data():
+    from openfemconex import end_plate_fem as epf
+
+    data = _end_plate_splice(stiffener_thickness="1/2 in", stiffener_grade="ASTM A36",
+                             stiffener_length="7 in", stiffener_flange_weld="3/8 in")
+    splice = sp.build(data, US)
+    model = epf.fem_model(splice.mc, symmetric=True)
+    assert model.stiffeners
+    assert all(st.thickness == pytest.approx(12.7) for st in model.stiffeners)
+    assert all(st.height == pytest.approx(177.8) for st in model.stiffeners)
+    assert model.stiffener_steel.Fy == pytest.approx(248.2, abs=0.1)
+    assert model.stiffener_steel.Fu == pytest.approx(400, abs=1)
+    assert model.stiffener_weld == pytest.approx(9.525)

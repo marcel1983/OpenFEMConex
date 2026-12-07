@@ -2819,6 +2819,11 @@ EN.update({
     "FEM: soldadura del tubo B a su placa": "FEM: weld of tube B to its plate",
     "FEM: deformación plástica de los tubos": "FEM: plastic strain of the tubes",
     "FEM: deformación plástica de las placas": "FEM: plastic strain of the plates",
+    "FEM: deformación plástica de los atiezadores": "FEM: plastic strain of the stiffeners",
+    "FEM: soldadura de los atiezadores del tubo A a la placa":
+        "FEM: weld of the stiffeners of tube A to the plate",
+    "FEM: soldadura de los atiezadores del tubo B a la placa":
+        "FEM: weld of the stiffeners of tube B to the plate",
     "Deformación plástica equivalente: máx. {m} % en los tubos, {e} % en las placas":
         "Equivalent plastic strain: max. {m} % in the tubes, {e} % in the plates",
     " en {s} s. Perno más traccionado {f}; deformación plástica de los tubos {p} %.":

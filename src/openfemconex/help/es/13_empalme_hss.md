@@ -198,6 +198,17 @@ de 1 in (más gruesa que t<sub>c</sub>, sin palanca en la guía) el modelo da un
 128 kN por perno contra 91 kN sin palanca; las plantillas usan bridas más gruesas que
 las de los ejemplos por eso.
 
+**Atiezadores en el modelo.** Cada cartela es una placa de hexaedros (uno en su espesor)
+sobre la misma malla, con el triángulo h<sub>st</sub> × L<sub>st</sub> en escalones del
+tamaño de la malla (en tubos redondos, una cuña radial del espesor t<sub>s</sub> a media
+altura). Se une a la cara del tubo y a la placa con resortes rígidos, como las
+soldaduras, y su acero es plástico. Se verifican además su deformación plástica (5 %) y,
+si va con filetes, la soldadura a la placa del atiezador más cargado: su fuerza por
+unidad de largo, media en h<sub>st</sub>, con dos filetes (§J2.4). Con atiezadores la
+palanca del modelo baja mucho: en el ejemplo 7.3 (P<sub>u</sub> = 150 kips) con seis
+cartelas basta una brida de 3/4 in para la tracción FEM del perno, contra 1 1/2 in sin
+ellas.
+
 ## Curva momento-giro
 
 Un modelo CalculiX más, con la misma malla, en el que el extremo del tubo B gira

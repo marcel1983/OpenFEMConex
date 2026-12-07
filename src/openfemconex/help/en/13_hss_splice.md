@@ -193,6 +193,16 @@ t<sub>c</sub>, no prying in the guide) the model gives about 128 kN per bolt aga
 91 kN without prying; the templates use thicker flanges than the examples for that
 reason.
 
+**Stiffeners in the model.** Each rib is a plate of hexahedra (one through its
+thickness) on the same mesh, with the h<sub>st</sub> × L<sub>st</sub> triangle in steps
+of the mesh size (on round tubes, a radial wedge of thickness t<sub>s</sub> at
+mid-height). It is tied to the tube face and to the plate with stiff springs, like the
+welds, and its steel is plastic. Also checked are its plastic strain (5 %) and, with
+fillets, the weld to the plate of the most loaded stiffener: its force per unit length,
+averaged over h<sub>st</sub>, on two fillets (§J2.4). With stiffeners the prying of the
+model drops a lot: in Example 7.3 (P<sub>u</sub> = 150 kips) with six ribs a 3/4 in
+flange is enough for the FEM bolt tension, against 1 1/2 in without them.
+
 ## Moment-rotation curve
 
 One more CalculiX model, on the same mesh, in which the end of tube B turns about y (the
