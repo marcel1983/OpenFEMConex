@@ -267,6 +267,14 @@ TITLES = {
     "hss_splice.fem_stiffener_weld_a": "FEM: soldadura de los atiezadores del tubo A a la placa",
     "hss_splice.fem_stiffener_weld_b": "FEM: soldadura de los atiezadores del tubo B a la placa",
     "hss_splice.fem_converged": "FEM: carga alcanzada",
+    "column_on_beam.fem_bolt_tension": "FEM: tracción del perno más exigido (con palanca)",
+    "column_on_beam.fem_bolt_shear": "FEM: cortante del perno más exigido",
+    "column_on_beam.fem_column_weld": "FEM: soldadura de la columna",
+    "column_on_beam.fem_beam_strain": "FEM: deformación plástica de la viga",
+    "column_on_beam.fem_column_strain": "FEM: deformación plástica de la columna",
+    "column_on_beam.fem_plate_strain": "FEM: deformación plástica de las placas",
+    "column_on_beam.fem_stiffener_strain": "FEM: deformación plástica de los atiezadores",
+    "column_on_beam.fem_converged": "FEM: carga alcanzada",
     "hss_splice.seismic_location": "AISC 341: ubicación del empalme de columna",
     "hss_splice.seismic_pjp_tension": "AISC 341: soldadura PJP en tracción al 200 %",
     "hss_splice.seismic_smf_cjp": "AISC 341: soldadura CJP en columnas de SMF",
@@ -315,6 +323,9 @@ TITLES = {
 def check_title(result: CheckResult) -> str:
     if result.id in TITLES:
         return _(TITLES[result.id])
+    lower = result.id.replace("column_on_beam.lower.", "column_on_beam.", 1)
+    if result.id.startswith("column_on_beam.lower.") and lower in TITLES:
+        return _("Columna inferior") + " — " + _(TITLES[lower])
     parts = result.id.split(".", 2)
     if parts[0] == "brace" and len(parts) == 3 and f"brace.{parts[2]}" in TITLES:
         # one brace per face: "brace.+x.whitmore_yield"

@@ -21,6 +21,20 @@ __all__ = ["ADVICE", "installation_notes", "limitations", "recommendations"]
 P = "column_on_beam."
 # check id prefix (without ".lower") -> what to change (first match wins)
 ADVICE: list[tuple[str, str]] = [
+    (P + "fem_bolt_tension", "El modelo CalculiX da más tracción en el perno que el diseño "
+                             "analítico (palanca elástica): aumente el espesor de la "
+                             "placa, use pernos de mayor diámetro o más filas, o agregue "
+                             "atiezadores bajo los pernos."),
+    (P + "fem_bolt_shear", "Use pernos de mayor diámetro, rosca excluida o más pernos."),
+    (P + "fem_column_weld", "Aumente el filete de la columna o cepille el extremo para que "
+                            "la compresión vaya por contacto."),
+    (P + "fem_beam_strain", "La viga fluye en la junta: agregue atiezadores de apoyo o use "
+                            "una viga de alma más gruesa."),
+    (P + "fem_column_strain", "La columna fluye junto a la placa: use una columna mayor."),
+    (P + "fem_plate_strain", "Aumente el espesor de la placa base."),
+    (P + "fem_stiffener_strain", "Aumente el espesor o el ancho de los atiezadores."),
+    (P + "fem_converged", "El modelo no llegó a toda la carga: la junta no la resiste; "
+                          "refuerce la parte que fluye (vea la deformación plástica)."),
     (P + "bolt_tension", "Use pernos de mayor diámetro o más filas, o aleje las filas de "
                          "la columna (más brazo para el momento)."),
     (P + "bolt_shear", "Use pernos de mayor diámetro, rosca excluida o más pernos."),
@@ -152,7 +166,10 @@ def limitations(data: dict[str, Any], conn: ColumnOnBeam) -> list[str]:
         "con torsión y sin restricciones declaradas, la verificación no cumple. Cuenta en "
         "el veredicto como las demás.",
         "El veredicto es el peor entre el diseño analítico y el modelo CalculiX: si uno no "
-        "cumple, la conexión no cumple. Esta versión tiene solo el diseño analítico.",
+        "cumple, la conexión no cumple. Modelo CalculiX para columnas W y HSS "
+        "rectangulares (las HSS redondas solo con el diseño analítico): pernos ajustados "
+        "sin pretensión, contacto sin fricción entre la placa y el ala, extremos de la "
+        "viga empotrados a 1.5 d de la columna.",
         "Sin requisitos sísmicos (AISC 341): para sistemas sísmicos, revise ASCE 7 "
         "§12.3.3.3 (elementos que soportan columnas discontinuas).",
     ]

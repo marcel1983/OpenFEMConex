@@ -881,8 +881,43 @@ catálogo `column_on_beam.*` de OpenConex (las de la columna inferior,
 disposición (pernos en la placa y en el ala, agujeros fuera del filete del alma,
 columna sobre el ala, proporciones de los atiezadores) va en el bloque "Disposición de
 pernos" (`ColumnOnBeamResults.detailing`). El veredicto de cada combinación es el peor
-de todas sus verificaciones, la torsión de la viga incluida; cuando llegue el modelo
-CalculiX, el peor entre el FEM y el analítico.
+de todas sus verificaciones, la torsión de la viga incluida, analíticas y del modelo
+CalculiX juntas (`verdict.CheckSet`).
+
+### Modelo CalculiX (`cb_fem.py`)
+
+Columnas W y HSS rectangulares (`cb_fem.has_fem`; las HSS redondas quedan solo con el
+diseño analítico). Una sola grilla de líneas (x a lo largo de la viga, y a lo ancho, z
+hacia arriba) para la viga, los atiezadores, las placas y las columnas, de modo que las
+caras atadas y en contacto compartan coordenadas; los agujeros y los atiezadores se
+ajustan a las caras de la columna, la placa y la viga cuando caen a menos de 0.1 h.
+Viga C3D8I a 1.5 d de cada lado (elástica C3D8 más allá de medio alto de la placa),
+extremos empotrados (cuerpo rígido); atiezadores con nudos compartidos; placa en
+contacto nudo a superficie con el ala (penalti E/20 por mm, σ∞ 0.5 MPa, sin fricción);
+pernos: cuerpos rígidos en los nudos de cada agujero unidos por un resorte axial
+E A_b/agarre y dos al corte con `bolt_stiffness(design_strength(r_ult))`; columna de
+1.5 veces su mayor dimensión (elástica pasado un ancho), soldadura con resortes
+20 E h entre los nudos de su extremo y los de la placa, agrupados en estaciones del
+contorno. Carga: la cabeza de la columna es un cuerpo rígido con F = (V_x, V_y, ±N) y
+M_extremo = M − (0, 0, H) × F, para que en la placa queden M_x y M_y (en A-4 la columna
+inferior se refleja en z: F_z = −N y M_x, M_y cambian de signo).
+
+Verificaciones con las demandas del modelo (ids `column_on_beam.fem_*`, las de la
+columna inferior `column_on_beam.lower.fem_*`): `fem_bolt_tension` (tracción del
+perno más cargado con palanca y su cortante, F'_nt A_b de §J3.7), `fem_bolt_shear`,
+`fem_column_weld` (resistencia direccional de §J2.4 con la fuerza normal y cortante
+por unidad de largo: recta de mínimos cuadrados de las estaciones de cada elemento de
+la sección, un ala con sus dos caras, el alma o una pared; compresión incluida salvo
+con el extremo cepillado), `fem_beam_strain`, `fem_column_strain`, `fem_plate_strain`,
+`fem_stiffener_strain` (PEEQ media del elemento, límite de los ajustes) y
+`fem_converged`.
+
+Curva momento-giro (`cb_fem.moment_rotation`, opcional con `curve` y `curve_axes`
+"y", "x" o "xy"): la cabeza de la columna gira alrededor del eje (cuerpo rígido con el
+nudo de referencia libre: momento puro) hasta 1.5 M_p H/EI + 0.03 rad. `CBCurve` da
+M_u (rotura del primer perno a F_nt A_b, marcada), M_p = F_y Z de la columna (de sus
+rectángulos), K_i secante a M_p/3 sin el giro elástico de la columna, y
+K_i L/EI.
 
 `tests/test_column_on_beam.py` comprueba que las cuatro plantillas se arman, calculan
 y cumplen, que los datos llegan al motor (orientación, excentricidad, extremo
@@ -890,8 +925,12 @@ cepillado, deslizamiento crítico con su pretensión, restricciones de la viga),
 mayor que M_y reduce C_r a la mitad en §J10.4, que la columna inferior usa sus fuerzas
 solo con `lower_forces`, que la torsión sin restricciones declaradas no cumple y cuenta
 en el veredicto, los mensajes de datos inválidos y que un gramil menor que el filete
-del alma es un error de la disposición con su recomendación. El modelo CalculiX y la
-columna inclinada van en fases siguientes.
+del alma es un error de la disposición con su recomendación. `tests/test_cb_fem.py`
+comprueba la malla de las cuatro plantillas (soldadura alrededor de todo el contorno,
+agujeros con nudos, superficies de contacto), las cargas en el extremo de la columna,
+y (con `ccx`) que la plantilla A-1 converge con la fuerza total de la soldadura igual a
+la carga y el perno más cargado cerca del analítico, y la curva momento-giro. La
+columna inclinada va en la fase siguiente.
 
 ## Arriostres en la placa base
 

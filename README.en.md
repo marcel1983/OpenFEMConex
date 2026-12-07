@@ -139,8 +139,10 @@ from OpenConex.
   orientation, offset, milled end, beam bracing and torsional restraints editable.
   OpenConex engine (AISC 360-22 §J10 and Chapter J, Manual Parts 7 and 9, Design Guides
   9 and 13): weld, bolts with prying on the plate and the flange, beam web (§J10.1 to
-  §J10.5), stiffeners and beam torsion; bolt layout, 3D view, report and help. Analytic
-  only for now (the CalculiX model and the inclined column come later). Example
+  §J10.5), stiffeners and beam torsion; bolt layout; CalculiX model for W and rectangular
+  HSS columns (beam, stiffeners, plate with contact, bolts and weld) and optional
+  moment-rotation curve; 3D view, report (FEM first) and help. The inclined column comes
+  later. Example
   `examples/columna_sobre_viga.ocnx`.
 - **Several connections per project.** **Project › Add connection** opens a
   picker with an isometric view of each type; each connection has its own data,

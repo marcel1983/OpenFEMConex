@@ -11,8 +11,9 @@ OpenConex engine (module `openconex.connections.column_on_beam.support`), which
 OpenFEMConex calls with the project data (module `openfemconex.column_on_beam_project`).
 Standards: AISC 360-22 §J10 and Chapter J; AISC Manual 16th ed., Parts 7 and 9; AISC
 Design Guides 9 (torsion) and 13 (stiffeners). The sketches of this topic are the
-program's own drawings. This version is analytic only: the CalculiX model and the
-inclined column come in the next phases.
+program's own drawings. W columns and rectangular or square HSS also have a CalculiX
+model and an optional moment-rotation curve; round HSS are checked with the analytic
+design only. The inclined column comes in the next phase.
 
 ## Configurations
 
@@ -119,17 +120,76 @@ M<sub>y</sub> and T and the beam moment at the column M<sub>b</sub> (C<sub>r</su
 §J10.4). In A-4 with own forces, N<sub>i</sub> to T<sub>i</sub> of the lower column
 appear (at its top end, tension positive); otherwise the lower column takes the forces of
 the upper one. The ASCE 7 combinations in LRFD or ASD are generated from their types and
-can be edited. **Analysis › Solve** computes every combination and the layout. The report
-has the header, the data, the 3D view, the sketches, the layout, the loads and, for each
-combination, the checks with their trace; at the end, the common closing: summary,
+can be edited. **Analysis › Solve** computes every combination and the layout, and solves
+with CalculiX the combinations ticked in *Loads* (and the moment-rotation curves, when
+asked for in *Identification*). The report has the header, the data, the 3D view, the
+sketches, the layout, the loads and, for each combination, first the CalculiX model
+(results, figures and the checks with its demands) and then the analytic checks with
+their trace; at the end, the common closing: summary,
 recommendations, installation requirements and scope. For seismic systems, review ASCE 7
 §12.3.3.3 (elements supporting discontinuous columns); this version does not apply
 AISC 341.
+
+## CalculiX model
+
+The model reproduces the joint with a piece of each member:
+
+- **Beam**: flanges and web of the W in C3D8I hexahedra (one element through the
+  thickness), one and a half depths on each side of the column; past half a depth beyond
+  the plate, elastic. Both ends are fixed. The **stiffeners** share the nodes of the web
+  and flanges (welded all along).
+- **Base plate** (A-1, A-2, A-4): resting on the flange by node-to-surface **contact**,
+  frictionless (linear law): compression goes by contact, as in the analytic design, and
+  the plate lifts off the flange where tension opens it. In A-4, another plate under the
+  bottom flange.
+- **Bolts**: an axial spring E A<sub>b</sub>/grip between the holes of the plate and the
+  flange (rigid bodies) and two in shear with the Part 7 stiffness. Snug tight: the model
+  tension includes prying.
+- **Column**: one and a half times its largest dimension, plastic near the plate. Its
+  **weld** to the plate (or to the flange in A-3) is stiff springs between the nodes of
+  the column end and those of the plate, grouped in stations along the welded outline
+  (all around a W; the outside of an HSS). For the check, the line force of the stations
+  of each element of the section (a flange with both faces, the web, a wall) is replaced
+  by its best-fit line: the linear distribution of the elastic method, without the local
+  peak over the beam web, which a fillet weld redistributes. The report also gives that
+  peak.
+- **Loads**: the column top is a rigid section loaded on its axis with the forces of the
+  combination and the moments that give M<sub>x</sub> and M<sub>y</sub> at the plate
+  face. In A-4, the top of the column below with its forces (or those of the upper
+  column).
+
+With the demands of the model the program checks the **tension of the most loaded bolt**
+with its shear (F'<sub>nt</sub> of §J3.7), the shear of the most loaded bolt, the column
+weld (directional strength of §J2.4; with a milled end the compression goes by bearing),
+the plastic strain of the beam, column, plates and stiffeners (5 % limit) and that the
+model reaches the full load. As in every connection, the larger of FEM and analytic
+governs: if either fails, the connection fails. Round HSS columns have no model (the mesh
+is a rectangular grid).
+
+## Moment-rotation curve
+
+Optional (*Identification*): one more CalculiX model per axis, with the same mesh, in
+which the column top turns about the y axis (M<sub>y</sub>, in the plane of the beam),
+the x axis (M<sub>x</sub>) or both, with no other force or factor, up to one and a half
+times the elastic rotation of the column at M<sub>p</sub> plus 0.03 rad. The curve gives:
+
+- **M<sub>u</sub>**: the moment at the rupture of the first bolt (when its tension
+  reaches F<sub>nt</sub> A<sub>b</sub>; marked, not modelled) or the largest of the curve,
+  against **M<sub>p</sub> = F<sub>y</sub> Z** of the column.
+- **K<sub>i</sub>**: the initial stiffness of the joint, secant to M<sub>p</sub>/3,
+  without the elastic bending of the column length of the model, and K<sub>i</sub>·L/EI.
+  It is the rotational spring of the support in the model of the structure.
+
+**Analysis › M-θ curve** shows them; the report places them after the combinations.
 
 ## Validation
 
 The engine checks were verified by hand in OpenConex
 (`tests/column_on_beam/test_support.py`): weld on the outline of W, HSS and round tube,
 bolt neutral axis, web yielding, crippling and sidesway buckling (Eq. J10-6 and J10-7),
-stiffeners as a column and beam torsion. The comparison with the AISC design examples
-(§J10) and with a real project is pending.
+stiffeners as a column and beam torsion. The CalculiX model was compared with the analytic
+design on the templates (W10X49 on W18X50, 1 in plate, 4 bolts of 3/4 in): with
+N = 150 kN tension and M<sub>y</sub> = 30 kN·m, the most loaded bolt gives 108 kN in the
+FEM and 83 kN in the analytic design with prying (the FEM governs); with stiffeners (A-2)
+91 kN against 87 kN; the column weld, 390 N/mm against 377 N/mm. The comparison with the
+AISC design examples (§J10) and with a real project is pending.

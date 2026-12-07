@@ -148,8 +148,10 @@ perfiles y los materiales.
   torsión de la viga editables. Motor de OpenConex (AISC 360-22 §J10 y Capítulo J,
   Manual Partes 7 y 9, Guías de Diseño 9 y 13): soldadura, pernos con palanca en la
   placa y en el ala, alma de la viga (§J10.1 a §J10.5), atiezadores y torsión de la
-  viga; disposición de pernos, vista 3D, reporte y ayuda. Por ahora solo analítico (el
-  modelo CalculiX y la columna inclinada vienen después). Ejemplo
+  viga; disposición de pernos; modelo CalculiX para columnas W y HSS rectangulares
+  (viga, atiezadores, placa con contacto, pernos y soldadura) y curva momento-giro
+  opcional; vista 3D, reporte (FEM primero) y ayuda. La columna inclinada viene después.
+  Ejemplo
   `examples/columna_sobre_viga.ocnx`.
 - **Varias conexiones por proyecto.** **Proyecto › Agregar conexión** abre un
   selector con los tipos agrupados por familia y la vista isométrica de cada uno; cada conexión tiene sus datos,

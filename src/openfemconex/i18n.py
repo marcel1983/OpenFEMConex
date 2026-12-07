@@ -3083,6 +3083,33 @@ EN.update({
         "Bearing stiffeners on both sides of the web under the column (§J10.8): they take "
         "the full compression.",
     "Perfiles": "Shapes",
+    "FEM: soldadura de la columna": "FEM: column weld",
+    "FEM: deformación plástica de la viga": "FEM: plastic strain of the beam",
+    "FEM: deformación plástica de la columna": "FEM: plastic strain of the column",
+    "Deformación plástica equivalente: máx. {m} % en la viga, {c} % en la columna":
+        "Equivalent plastic strain: max. {m} % in the beam, {c} % in the column",
+    "Curva momento-giro (un modelo CalculiX más por eje)":
+        "Moment-rotation curve (one more CalculiX model per axis)",
+    "Ejes de la curva": "Axes of the curve",
+    "y (M_y, en el plano de la viga)": "y (M_y, in the plane of the beam)",
+    "x (M_x, alrededor del eje de la viga)": "x (M_x, about the beam axis)",
+    "Los dos": "Both",
+    "momento plástico de la columna M_p": "plastic moment of the column M_p",
+    "Giro de la cabeza de la columna [mrad]": "Rotation of the column top [mrad]",
+    "Columna sobre viga: {n} modelos CalculiX listos.": "Column on beam: {n} CalculiX models done.",
+    "Curva momento-giro {axis}: {n} puntos; M_u = {mu} ({limit}), M_u / M_p = {r}; K_i = {k}.":
+        "Moment-rotation curve {axis}: {n} points; M_u = {mu} ({limit}), M_u / M_p = {r}; "
+        "K_i = {k}.",
+    "Curva momento-giro {axis}: no se pudo resolver: {error}":
+        "Moment-rotation curve {axis}: could not be solved: {error}",
+    "La curva se calcula con CalculiX al resolver, si se marca en Identificación.":
+        "The curve is solved with CalculiX when it is ticked in Identification.",
+    "Columna HSS redonda: se verifica solo con el diseño analítico (sin modelo CalculiX).":
+        "Round HSS column: checked with the analytic design only (no CalculiX model).",
+    " en {s} s. Perno más traccionado {f}; deformación plástica de la viga {p} %.":
+        " in {s} s. Most loaded bolt {f}; plastic strain of the beam {p} %.",
+    "momento plástico de la columna": "plastic moment of the column",
+    "rígida (giro de la junta despreciable)": "rigid (negligible joint rotation)",
 })
 
 EN.update({  # butt plate between W columns (splice_column_butt)
