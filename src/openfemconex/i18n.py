@@ -2411,6 +2411,7 @@ EN.update({
     "rotura del primer perno (λ = {l})": "first bolt rupture (λ = {l})",
     "Giro del apoyo [mrad]": "Rotation of the support [mrad]",
     "rotura del primer perno a tracción": "first bolt rupture in tension",
+    "rotura del primer perno a cortante": "first bolt rupture in shear",
     "fluencia de la unión: el modelo no avanzó más": "yielding of the joint: the model went "
                                                      "no further",
     "Armadura soldada a una placa pernada directamente al ala de una columna W; barras y "
@@ -3222,6 +3223,227 @@ EN.update({
         "types. A number without a unit is taken in the project units.",
 })
 
+
+EN.update({  # HSS splice with side plates (S-1)
+    "Ancho de las cubreplacas (±z)":
+        "Width of the side plates (±z)",
+    "Espesor de las cubreplacas (±z)":
+        "Thickness of the side plates (±z)",
+    "De la última fila al borde de la cubreplaca (±z)":
+        "Last row to the side plate end (±z)",
+    "Del extremo del tubo a la primera fila (±z)":
+        "Tube end to the first row (±z)",
+    "Filas de pernos en cada tubo (±z)":
+        "Bolt rows on each tube (±z)",
+    "Gramil entre líneas (±z)":
+        "Gage between lines (±z)",
+    "Líneas de pernos (±z)":
+        "Bolt lines (±z)",
+    "Paso entre filas (±z)":
+        "Pitch between rows (±z)",
+    "Ancho de las cubreplacas (±y)":
+        "Width of the side plates (±y)",
+    "Espesor de las cubreplacas (±y)":
+        "Thickness of the side plates (±y)",
+    "De la última fila al borde de la cubreplaca (±y)":
+        "Last row to the side plate end (±y)",
+    "Del extremo del tubo a la primera fila (±y)":
+        "Tube end to the first row (±y)",
+    "Filas de pernos en cada tubo (±y)":
+        "Bolt rows on each tube (±y)",
+    "Gramil entre líneas (±y)":
+        "Gage between lines (±y)",
+    "Líneas de pernos (±y)":
+        "Bolt lines (±y)",
+    "Paso entre filas (±y)":
+        "Pitch between rows (±y)",
+    "0 con extremos cepillados: la compresión pasa por contacto":
+        "0 with finished ends: compression goes by bearing",
+    "A lo largo del miembro, en cada tubo":
+        "Along the member, on each tube",
+    "A través de la cara; con cuatro caras, no más que la cara del tubo":
+        "Across the face; with four faces, no wider than the tube face",
+    "A través de la cara; deben caber en la parte plana B − 3t":
+        "Across the face; they must fit on the flat B − 3t",
+    "Agujero del perno ciego":
+        "Hole of the blind bolt",
+    "Caras con cubreplacas":
+        "Faces with side plates",
+    "Ciegos (datos del fabricante)":
+        "Blind (manufacturer's data)",
+    "Con pernos pasantes en las cuatro caras, distinta en ±z y ±y para que los pernos no se "
+    "crucen dentro del tubo":
+        "With through bolts on the four faces, different on ±z and ±y so that the bolts do not "
+        "cross inside the tube",
+    "Distancia mínima al borde del fabricante":
+        "Manufacturer's minimum edge distance",
+    "Diámetro del agujero en la cubreplaca y en la pared":
+        "Hole diameter in the side plate and in the wall",
+    "En las cuatro caras":
+        "On the four faces",
+    "Pasantes (cruzan el tubo, AISC 360 §J3)":
+        "Through bolts (across the tube, AISC 360 §J3)",
+    "Perno ciego (fabricante y modelo)":
+        "Blind bolt (manufacturer and model)",
+    "Por ejemplo: Hollo-Bolt HB20, Huck BOM, Ajax ONESIDE":
+        "For example: Hollo-Bolt HB20, Huck BOM, Ajax ONESIDE",
+    "R_n del fabricante en un plano de corte (sin φ ni Ω)":
+        "Manufacturer's R_n in one shear plane (without φ or Ω)",
+    "Resistencia nominal al corte por perno":
+        "Nominal shear strength per bolt",
+    "Separación mínima del fabricante":
+        "Manufacturer's minimum spacing",
+    "Sin cubreplacas en ±y no hay camino para Vz; sin ellas en ±z, para Vy":
+        "Without side plates on ±y, Vz has no load path; without them on ±z, Vy has none",
+    "Solo en las caras de alto H (±y)":
+        "Only on the faces of depth H (±y)",
+    "Solo en las caras de ancho B (±z)":
+        "Only on the faces of width B (±z)",
+    "Tipo de perno":
+        "Bolt type",
+    "Vacío: la de §J3.3 para el diámetro del perno":
+        "Empty: that of §J3.3 for the bolt diameter",
+    "Vacío: la de §J3.4 para el diámetro del perno":
+        "Empty: that of §J3.4 for the bolt diameter",
+    "Ω del fabricante":
+        "Manufacturer's Ω",
+    "φ del fabricante":
+        "Manufacturer's φ",
+    "Cubreplacas":
+        "Side plates",
+    "Cubreplacas laterales":
+        "Side plates",
+    "Cubreplacas laterales empernadas":
+        "Bolted side plates",
+    "S-1: Cubreplacas laterales empernadas":
+        "S-1: Bolted side plates",
+    "Empalme de HSS con cubreplacas laterales":
+        "HSS splice with side plates",
+    "Tubo rectangular o cuadrado con cubreplacas en dos o cuatro caras, pernos pasantes o "
+    "ciegos. AISC 360-22 Capítulo J.":
+        "Rectangular or square tube with side plates on two or four faces, through or blind "
+        "bolts. AISC 360-22 Chapter J.",
+    "Configuración S-1 (tubos rectangulares o cuadrados): una cubreplaca en cada cara, "
+    "empernada a los dos tubos. Pernos pasantes (apriete ajustado, un plano de corte por cara) "
+    "o ciegos con los datos del fabricante. El diámetro y el grado del perno están en la página "
+    "Pernos.":
+        "Configuration S-1 (rectangular or square tubes): one side plate on each face, bolted "
+        "to both tubes. Through bolts (snug-tight, one shear plane per face) or blind bolts "
+        "with the manufacturer's data. The bolt diameter and grade are on the Bolts page.",
+    "en las dos caras de ancho B":
+        "on the two faces of width B",
+    "en las dos caras de alto H":
+        "on the two faces of depth H",
+    "{rows} filas a {spacing} × {lines} líneas":
+        "{rows} rows at {spacing} × {lines} lines",
+    " a {gage}":
+        " at {gage}",
+    "{where}: {width} × {t}, {grade}; en cada tubo {layout}, a {lev} del extremo del tubo y "
+    "{lev_p} del borde de la placa":
+        "{where}: {width} × {t}, {grade}; on each tube {layout}, {lev} from the tube end and "
+        "{lev_p} from the plate end",
+    "{n} pernos pasantes {grade} de {d}, {threads}, agujero {hole}, apriete ajustado; cada "
+    "perno cruza el tubo y une las cubreplacas de dos caras opuestas":
+        "{n} through bolts {grade} of {d}, {threads}, {hole} holes, snug-tight; each bolt "
+        "crosses the tube and joins the side plates of two opposite faces",
+    "{n} pernos ciegos {name} de {d}: resistencia nominal al corte {shear} por perno (φ = "
+    "{phi}, Ω = {omega}) y agujero {hole}, datos del fabricante":
+        "{n} blind bolts {name} of {d}: nominal shear strength {shear} per bolt (φ = {phi}, Ω = "
+        "{omega}) and hole {hole}, manufacturer's data",
+    "Separación entre tubos":
+        "Gap between tubes",
+    "{gap} entre los extremos de los tubos":
+        "{gap} between the tube ends",
+    "AISC 341: pernos pretensados en el sistema sismorresistente (cubreplacas laterales)":
+        "AISC 341: pretensioned bolts in the seismic force-resisting system (side plates)",
+    "pernos ciegos: sin pretensado de §J3":
+        "blind bolts: no §J3 pretension",
+    "pernos pasantes ajustados: sin pretensado de §J3":
+        "snug-tight through bolts: no §J3 pretension",
+    "pernos":
+        "bolts",
+    "AISC 341 pide pernos pretensados en el sistema sismorresistente: los pernos pasantes de un "
+    "tubo van ajustados y los ciegos no son pernos de §J3. Use bridas (R-1, C-1, C-2) o "
+    "soldadura directa W-1.":
+        "AISC 341 requires pretensioned bolts in the seismic force-resisting system: through "
+        "bolts of a tube are snug-tight and blind bolts are not bolts of §J3. Use flanges (R-1, "
+        "C-1, C-2) or the direct groove weld W-1.",
+    "Cambie la distancia del extremo del tubo a la primera fila en un par de cubreplacas (o el "
+    "paso) para que los pernos pasantes de ±z y ±y queden a distinta altura.":
+        "Change the distance from the tube end to the first row on one pair of side plates (or "
+        "the pitch) so that the through bolts of ±z and ±y are at different levels.",
+    "Use pernos de mayor diámetro o más filas o líneas, cubreplacas más gruesas o mayor "
+    "distancia a los extremos (aplastamiento y desgarro en la placa y en la pared del tubo).":
+        "Use larger bolts or more rows or lines, thicker side plates or larger end distances "
+        "(bearing and tearout in the plate and in the tube wall).",
+    "El relleno pasa de 3/4 in: desarróllelo (prolónguelo con pernos propios) o use tubos de "
+    "tamaño exterior más parecido.":
+        "The filler is thicker than 3/4 in: develop it (extend it with its own bolts) or use "
+        "tubes of closer outside size.",
+    "Angoste las cubreplacas de las caras de ancho B para que no choquen en las esquinas con "
+    "las de ±y.":
+        "Narrow the side plates of the faces of width B so that they do not clash at the "
+        "corners with those of ±y.",
+    "Angoste las cubreplacas de las caras de alto H para que no choquen en las esquinas con las "
+    "de ±z.":
+        "Narrow the side plates of the faces of depth H so that they do not clash at the "
+        "corners with those of ±z.",
+    "Aumente el espesor o el ancho de las cubreplacas, o reduzca la separación entre los "
+    "extremos de los tubos (compresión).":
+        "Increase the thickness or the width of the side plates, or reduce the gap between the "
+        "tube ends (compression).",
+    "Separe más las líneas de pernos o aleje la primera fila del extremo del tubo, o use un "
+    "tubo más grueso.":
+        "Spread the bolt lines or move the first row away from the tube end, or use a thicker "
+        "tube.",
+    "Los agujeros debilitan el tubo: use pernos más chicos o menos por sección, cubreplacas en "
+    "las cuatro caras (U = 1) o un tubo más grueso.":
+        "The holes weaken the tube: use smaller bolts or fewer per section, side plates on the "
+        "four faces (U = 1) or a thicker tube.",
+    "Agregue cubreplacas en el otro par de caras: el corte en esa dirección no tiene por dónde "
+    "pasar.":
+        "Add side plates on the other pair of faces: the shear in that direction has no load "
+        "path.",
+    "Las cubreplacas o sus pernos no alcanzan en el modelo CalculiX: aumente el espesor de las "
+    "cubreplacas, el diámetro o el número de pernos.":
+        "The side plates or their bolts are not enough in the CalculiX model: increase the side "
+        "plate thickness, the bolt diameter or the number of bolts.",
+    "Extremos de los tubos cortados a escuadra y cepillados o fresados, en contacto pleno entre "
+    "sí: la compresión pasa por contacto.":
+        "Tube ends cut square and finished or milled, in full contact with each other: "
+        "compression goes by bearing.",
+    "Cubreplacas planas y en contacto con las caras del tubo (rellenos donde cambia el tamaño "
+    "exterior); agujeros taladrados alineados entre la cubreplaca y la pared.":
+        "Side plates flat and in contact with the tube faces (fillers where the outside size "
+        "changes); drilled holes aligned between the side plate and the wall.",
+    "Pernos pasantes con apriete ajustado (snug-tight): el pretensado aplastaría las paredes "
+    "del tubo. Con cuatro caras, las filas de ±z y ±y van a distinta altura para que los pernos "
+    "no se crucen.":
+        "Through bolts snug-tight: pretension would crush the tube walls. With four faces, the "
+        "rows of ±z and ±y are at different levels so that the bolts do not cross.",
+    "Pernos ciegos instalados según el fabricante (agujero, torque, espesor de agarre y "
+    "distancias mínimas de los datos). Su resistencia es la que declara el fabricante, no la de "
+    "AISC 360.":
+        "Blind bolts installed per the manufacturer (hole, torque, grip and minimum distances "
+        "of the data). Their strength is the one the manufacturer declares, not that of AISC "
+        "360.",
+    "Selle el tubo o deje agujeros de drenaje: los agujeros de los pernos abren el interior del "
+    "tubo a la humedad.":
+        "Seal the tube or provide drain holes: the bolt holes open the inside of the tube to "
+        "moisture.",
+    "Cubreplacas laterales: N, M_y y M_z se reparten elásticamente entre las cubreplacas como "
+    "sección propia; V_y va a las de ±z, V_z a las de ±y y la torsión como flujo de corte "
+    "(Bredt). Pernos con el método elástico, un plano de corte por cara, aplastamiento y "
+    "desgarro en la placa y en la pared (§J3.11); rellenos según §J5.2. Pernos pasantes según "
+    "AISC 360 §J3; pernos ciegos con la resistencia del fabricante. No hay ejemplo publicado "
+    "del empalme completo: es la aplicación de las reglas de §J3, §J4 y §D3.":
+        "Side plates: N, M_y and M_z are shared elastically by the side plates as a section of "
+        "their own; V_y goes to those on ±z, V_z to those on ±y and the torsion as a shear flow "
+        "(Bredt). Bolts by the elastic method, one shear plane per face, bearing and tearout in "
+        "the plate and in the wall (§J3.11); fillers per §J5.2. Through bolts per AISC 360 §J3; "
+        "blind bolts with the manufacturer's strength. There is no published example of the "
+        "whole splice: it is the application of the rules of §J3, §J4 and §D3.",
+})
 
 # the texts of the connection reports (they use EN above)
 from openfemconex import i18n_reports  # noqa: E402,F401

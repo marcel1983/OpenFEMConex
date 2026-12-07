@@ -1205,6 +1205,12 @@ class SpliceCurve:
     """Distance between the measuring sections [mm]."""
     converged: bool
     vtu: Path | None = None
+    bolt_limit: float = DELTA_MAX
+    """Value of ``bolt_deformations`` at which the first bolt breaks: Δ_max [mm] of the
+    bolts in shear, or the nominal tensile strength F_nt·A_b [N] of the bolts of an
+    end-plate splice (then ``bolt_deformations`` holds the largest bolt tension)."""
+    end_plate: bool = False
+    """Curve of an end-plate splice (half model, pretensioned bolts in tension)."""
 
     @property
     def thetas(self) -> list[float]:
@@ -1212,11 +1218,11 @@ class SpliceCurve:
 
     @property
     def theta_bolt(self) -> float | None:
-        """Rotation at which the first bolt reaches Δ_max (its rupture), None if never."""
-        values, thetas = self.bolt_deformations, self.thetas
+        """Rotation at which the first bolt breaks (``bolt_limit``), None if never."""
+        values, thetas, limit = self.bolt_deformations, self.thetas, self.bolt_limit
         for (v0, t0), (v1, t1) in zip(zip(values, thetas), zip(values[1:], thetas[1:])):
-            if v0 < DELTA_MAX <= v1:
-                return t0 + (t1 - t0) * (DELTA_MAX - v0) / (v1 - v0)
+            if v0 < limit <= v1:
+                return t0 + (t1 - t0) * (limit - v0) / (v1 - v0)
         return None
 
     def moment_at(self, theta: float) -> float | None:
@@ -1277,6 +1283,10 @@ def moment_rotation(splice, workdir: str | Path, *, ccx: str | None = None,
                     progress=None, fast: bool = False, size: float | None = None,
                     settings=None, started=None) -> SpliceCurve:
     """Solve the moment-rotation curve (see SpliceCurve)."""
+    if isinstance(splice, EndPlateSplice):
+        return end_plate_curve(splice, workdir, ccx=ccx, threads=threads, reuse=reuse,
+                               cancel=cancel, progress=progress, fast=fast,
+                               settings=settings, started=started)
     from openfemconex.model import E_STEEL
     from openfemconex.results import read_dat_history
     from openfemconex.runner import read_run, run_ccx
@@ -1323,6 +1333,77 @@ def moment_rotation(splice, workdir: str | Path, *, ccx: str | None = None,
         deformations.append(max(defs, default=0.0))
     vtu = write_vtu(workdir / f"{stem}.vtu", m, frd)
     return SpliceCurve(points, deformations, Mp, EI, 2 * m.measure, run.converged, vtu)
+
+
+END_PLATE_CURVE_FACTOR = 1.2
+"""Curve of an end-plate splice: the moment goes up to 1.2 M_p of the beam (the run stops
+earlier where the joint cannot take more)."""
+
+
+def end_plate_curve(splice: EndPlateSplice, workdir: str | Path, *, ccx: str | None = None,
+                    threads: int | None = None, reuse: bool = True, cancel=None,
+                    progress=None, fast: bool = False, settings=None,
+                    started=None) -> SpliceCurve:
+    """Moment-rotation curve of an end-plate splice with the half model of the end-plate
+    engine (``end_plate_fem.splice_half_model``): the plate bears on the plane of
+    symmetry, the bolts are pretensioned (Table J3.1, or the snug-tight share of the
+    data) and elastic, and a moment alone grows in steps of 5 % up to 1.2 M_p.
+
+    The rotation of the splice is twice that of the half model at the loaded end of the
+    beam stub, a length L_c from the plate: it includes the elastic bending of the beam
+    over 2 L_c, the length between the measuring sections. The first bolt breaks when
+    its tension (pretension plus the force of its spring once the plate lifts) reaches
+    F_nt·A_b."""
+    from openconex.core.materials import BOLTS
+
+    from openfemconex import end_plate_fem
+    from openfemconex.model import E_STEEL, Loads, MeshSettings
+    from openfemconex.results import read_dat_history
+    from openfemconex.solve import file_stem, solve
+
+    workdir = Path(workdir)
+    settings = settings or MeshSettings(fast=fast)
+    model = end_plate_fem.fem_model(splice.mc, pretension=True, symmetric=True)
+    model.validate()
+    beam = splice.beam
+    I, Z = section_properties(beam)
+    Mp, EI = beam.material.Fy * Z, E_STEEL * I
+    bolt = splice.end_plate.bolt
+    capacity = BOLTS[bolt.grade].Fnt * math.pi * bolt.diameter ** 2 / 4
+    if started is not None:
+        started(CURVE, workdir / f"{file_stem(CURVE)}.sta")
+    res = solve(model, Loads(My=-END_PLATE_CURVE_FACTOR * Mp, name=CURVE), workdir,
+                settings=settings, ccx=ccx, threads=threads, reuse=reuse, cancel=cancel,
+                progress=progress, max_increment=CURVE_INCREMENT, history=True,
+                min_increment=1e-3, retry=False)
+    dat = workdir / f"{file_stem(CURVE)}.dat"
+    table = read_dat_history(dat, "displacements/LOADNODES")
+    ground = dict(read_dat_history(dat, "forces/ANCHORGND"))
+    rot_node = max(table[-1][1]) if table else 0  # the rotation node of the rigid body
+    T0 = model.bolt_pretension
+    rows = []  # (time, beam-end rotation, largest bolt tension)
+    for t, n in table:
+        if rot_node not in n:
+            continue
+        rf = ground.get(t, {})
+        tension = max((T0 - float(v[2]) for v in rf.values()), default=T0)
+        rows.append((t, -float(n[rot_node][1]), tension))
+    if T0 > 0 and rows:
+        # the first step only pretensions the bolts: the curve starts from its end
+        t0, b0, _ = rows[0]
+        rows = rows[1:]
+        total = max((t for t, *_ in rows), default=0.0) > 1.0 + 1e-9
+        rows = [(t - 1.0 if total else t, b - b0, f) for t, b, f in rows]
+    target = END_PLATE_CURVE_FACTOR * Mp
+    points, tensions = [(0.0, 0.0)], [T0]
+    for time, rot, tension in rows:
+        if time <= 0 or time * target <= points[-1][1] + 1e-9:
+            continue
+        points.append((2 * abs(rot), time * target))
+        tensions.append(tension)
+    return SpliceCurve(points, tensions, Mp, EI, 2 * model.Lc, res.converged,
+                       workdir / f"{file_stem(CURVE)}.vtu", bolt_limit=capacity,
+                       end_plate=True)
 
 
 def curve_figure(curve: SpliceCurve, path: str | Path, units=None,
@@ -1382,12 +1463,19 @@ def curve_blocks(curve: SpliceCurve, units, figure: str = "") -> list:
              + " / rad"],
             ["K_i · L / EI (L entre las secciones de medida; 1 = miembro sin cortar)",
              f"{curve.stiffness_ratio:.2f}"]]
+    note = ("Giro del empalme bajo momento puro, con los pernos pretensados y elásticos; "
+            "el primer perno se rompe cuando su tracción llega a la resistencia nominal "
+            "F_nt·A_b (el comportamiento del empalme, no su resistencia de diseño). Modelo "
+            "de media unión: el giro es el doble del de una placa sobre el plano de "
+            "simetría, medido a L_c de la placa en cada pieza; incluye la flexión elástica "
+            "de la viga en ese tramo. La viga del modelo es elástica: un M_u mayor que M_p "
+            "indica que la unión es más resistente que la viga." if curve.end_plate else
+            "Giro del empalme bajo momento puro, con los pernos a su resistencia "
+            "nominal R_ult (el comportamiento del empalme, no su resistencia de "
+            "diseño). El giro se mide entre dos secciones a d/4 más allá de las "
+            "cubreplacas; incluye la flexión elástica de los miembros en ese tramo.")
     out = [("h2", CURVE),
-           ("p", "Giro del empalme bajo momento puro, con los pernos a su resistencia "
-                 "nominal R_ult (el comportamiento del empalme, no su resistencia de "
-                 "diseño). El giro se mide entre dos secciones a d/4 más allá de las "
-                 "cubreplacas; incluye la flexión elástica de los miembros en ese tramo.",
-            "note"),
+           ("p", note, "note"),
            ("table", ["Resultado", "Valor"], rows, {1})]
     if not curve.converged:
         out.append(("p", "La curva se detuvo antes del giro previsto: el último punto es el "

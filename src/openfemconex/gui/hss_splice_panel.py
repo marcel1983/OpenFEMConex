@@ -37,7 +37,8 @@ from openfemconex.gui.through_bolt_panel import (
 __all__ = ["PAGES", "HSField", "HSSFemWorker", "HSSSpliceEditor", "enabled", "pages_used"]
 
 THICKNESS = {"thickness", "thickness_a", "thickness_b", "size_a", "size_b", "throat",
-             "weld_size", "plate_weld", "member_weld"}
+             "weld_size", "plate_weld", "member_weld", "thickness_z", "thickness_y"}
+FORCE = {"blind_shear"}
 
 
 @dataclass(frozen=True)
@@ -47,6 +48,8 @@ class HSField(TBField):
     minimum: int = 1
 
     def quantity_kind(self) -> Kind:
+        if self.key in FORCE:
+            return Kind.FORCE
         return Kind.THICKNESS if self.key in THICKNESS else Kind.LENGTH
 
 
@@ -55,6 +58,7 @@ H_UI, H_CONFIG, H_TUBES = "Cargas y reporte", "Configuraciones", "Tubos"
 H_BOLTS, H_FLANGE, H_WELDS = "Pernos", "Bridas", "Soldaduras"
 H_BUTT, H_THROUGH, H_STIFF = "Placa de tope", "Placa pasante", "Atiezadores"
 H_FEM, H_SEISMIC = "Modelo CalculiX", "Diseño sísmico"
+H_SIDE = "Cubreplacas laterales"
 """Sections of help topic 13 (Spanish headings) that F1 opens for the fields."""
 SE = ("seismic",)
 SYSTEMS = (("", "Sin diseño sísmico"),
@@ -76,6 +80,30 @@ SLIP = (("A", "Clase A (μ = 0.30)"), ("B", "Clase B (μ = 0.50)"))
 BO, FL, WE, GR, BU, TH = ("bolts",), ("flange",), ("weld",), ("groove",), ("butt",), \
     ("through",)
 ST = ("stiffeners",)
+SD = ("side",)
+FACES = (("both", "En las cuatro caras"), ("z", "Solo en las caras de ancho B (±z)"),
+         ("y", "Solo en las caras de alto H (±y)"))
+BOLT_TYPES = (("through", "Pasantes (cruzan el tubo, AISC 360 §J3)"),
+              ("blind", "Ciegos (datos del fabricante)"))
+
+
+def _pair(p: str, where: str) -> list[TBField]:
+    return [
+        F(SD + (f"thickness_{p}",), f"Espesor de las cubreplacas {where}", help=H_SIDE),
+        F(SD + (f"width_{p}",), f"Ancho de las cubreplacas {where}", help=H_SIDE,
+          tip="A través de la cara; con cuatro caras, no más que la cara del tubo"),
+        F(SD + (f"rows_{p}",), f"Filas de pernos en cada tubo {where}", "int", minimum=2,
+          help=H_SIDE, tip="A lo largo del miembro, en cada tubo"),
+        F(SD + (f"spacing_{p}",), f"Paso entre filas {where}", help=H_SIDE),
+        F(SD + (f"lines_{p}",), f"Líneas de pernos {where}", "int", help=H_SIDE,
+          tip="A través de la cara; deben caber en la parte plana B − 3t"),
+        F(SD + (f"gage_{p}",), f"Gramil entre líneas {where}", help=H_SIDE),
+        F(SD + (f"lev_member_{p}",), f"Del extremo del tubo a la primera fila {where}",
+          help=H_SIDE, tip="Con pernos pasantes en las cuatro caras, distinta en ±z y ±y "
+                           "para que los pernos no se crucen dentro del tubo"),
+        F(SD + (f"lev_plate_{p}",), f"De la última fila al borde de la cubreplaca {where}",
+          help=H_SIDE),
+    ]
 RIB_GRADES = (("", "El de las placas"), *((g, g) for g in STEELS))
 
 PAGES: dict[str, list[TBField]] = {
@@ -153,6 +181,27 @@ PAGES: dict[str, list[TBField]] = {
         F(TH + ("gap",), "Separación entre los extremos de los tubos", help=H_THROUGH),
         F(TH + ("slot_clearance",), "Holgura de la ranura", help=H_THROUGH),
     ],
+    "Cubreplacas": [
+        F(SD + ("faces",), "Caras con cubreplacas", "choice", FACES, help=H_SIDE,
+          tip="Sin cubreplacas en ±y no hay camino para Vz; sin ellas en ±z, para Vy"),
+        F(SD + ("gap",), "Separación entre los extremos de los tubos", help=H_SIDE,
+          tip="0 con extremos cepillados: la compresión pasa por contacto"),
+        F(SD + ("bolt_type",), "Tipo de perno", "choice", BOLT_TYPES, help=H_SIDE),
+        *_pair("z", "(±z)"),
+        *_pair("y", "(±y)"),
+        F(SD + ("blind_name",), "Perno ciego (fabricante y modelo)", "name", help=H_SIDE,
+          tip="Por ejemplo: Hollo-Bolt HB20, Huck BOM, Ajax ONESIDE"),
+        F(SD + ("blind_shear",), "Resistencia nominal al corte por perno", help=H_SIDE,
+          tip="R_n del fabricante en un plano de corte (sin φ ni Ω)"),
+        F(SD + ("blind_phi",), "φ del fabricante", "float", help=H_SIDE),
+        F(SD + ("blind_omega",), "Ω del fabricante", "float", help=H_SIDE),
+        F(SD + ("blind_hole",), "Agujero del perno ciego", help=H_SIDE,
+          tip="Diámetro del agujero en la cubreplaca y en la pared"),
+        F(SD + ("blind_min_spacing",), "Separación mínima del fabricante", help=H_SIDE,
+          tip="Vacío: la de §J3.3 para el diámetro del perno"),
+        F(SD + ("blind_min_edge",), "Distancia mínima al borde del fabricante",
+          help=H_SIDE, tip="Vacío: la de §J3.4 para el diámetro del perno"),
+    ],
     "Atiezadores": [
         F(ST + ("thickness",), "Espesor t_s", help=H_STIFF,
           tip="Guía de Diseño 39: al menos el espesor de la pared por F_y del tubo / F_ys"),
@@ -200,6 +249,10 @@ NOTES = {
                      "ella.",
     "Placa pasante": "Configuración K-1: placa ranurada en los dos tubos y soldada a sus "
                      "paredes.",
+    "Cubreplacas": "Configuración S-1 (tubos rectangulares o cuadrados): una cubreplaca en "
+                   "cada cara, empernada a los dos tubos. Pernos pasantes (apriete "
+                   "ajustado, un plano de corte por cara) o ciegos con los datos del "
+                   "fabricante. El diámetro y el grado del perno están en la página Pernos.",
     "Atiezadores": "Cartelas soldadas al tubo y a la placa (R-1, C-1, C-2 en los dos tubos; "
                    "P-1 en el tubo menor). Espesor, esbeltez, largo y soldaduras según la "
                    "Guía de Diseño 39; la brida entre atiezadores se calcula con líneas de "
@@ -225,7 +278,7 @@ class HSForm(TBForm):
     HELP_TOPIC = "13"
     SECTIONS = {"Identificación": H_UI, "Tubos": H_TUBES, "Pernos": H_BOLTS,
                 "Bridas": H_FLANGE, "Soldaduras": H_WELDS, "Placa de tope": H_BUTT,
-                "Placa pasante": H_THROUGH, "Atiezadores": H_STIFF,
+                "Placa pasante": H_THROUGH, "Cubreplacas": H_SIDE, "Atiezadores": H_STIFF,
                 "Diseño sísmico": H_SEISMIC}
 
     def _make(self, f: TBField) -> QWidget:
@@ -282,6 +335,10 @@ def enabled(data: dict[str, Any]) -> dict[tuple[str, ...], bool]:
     pjp = str(_get(data, GR + ("weld",)) or "cjp") == "pjp"
     fillets = flange or config == "butt_plate"
     column = str(data.get("member", "column")) == "column"
+    side = config == "side_plates"
+    bolted = flange or side
+    faces = str(_get(data, SD + ("faces",)) or "both")
+    blind = str(_get(data, SD + ("bolt_type",)) or "through") == "blind"
     out: dict[tuple[str, ...], bool] = {
         ("finished_ends",): config != "through_plate",
         **{SE + (k,): column and bool(_get(data, SE + ("system",)))
@@ -289,7 +346,9 @@ def enabled(data: dict[str, Any]) -> dict[tuple[str, ...], bool]:
         SE + ("system",): column,
         ("curve",): column and config in ("round_flange", "flange_two_sides",
                                           "flange_four_sides", "butt_plate"),
+        BO + ("slip_critical",): flange,
         BO + ("slip_class",): flange and bool(_get(data, BO + ("slip_critical",))),
+        BO + ("hole",): flange or (side and not blind),
         FL + ("depth",): flange and not rnd,
         FL + ("count",): config == "round_flange",
         FL + ("sides",): two,
@@ -297,7 +356,7 @@ def enabled(data: dict[str, Any]) -> dict[tuple[str, ...], bool]:
         FL + ("pitch_y",): four or (two and sides == "y"),
         FL + ("rows_z",): four or (two and sides == "z"),
         FL + ("pitch_z",): four or (two and sides == "z"),
-        WE + ("electrode",): config != "groove" or pjp,
+        WE + ("electrode",): config not in ("groove", "side_plates") or pjp,
         WE + ("size_a",): fillets, WE + ("size_b",): fillets,
         GR + ("weld",): config == "groove", GR + ("throat",): config == "groove" and pjp,
         GR + ("transition",): config == "groove",
@@ -309,7 +368,21 @@ def enabled(data: dict[str, Any]) -> dict[tuple[str, ...], bool]:
              ("walls",): flange and not rnd, ("count",): config == "butt_plate"}
     for f in PAGES["Atiezadores"]:
         out[f.path] = ribs and rules.get(f.path[1:], True)
-    for page, on in (("Pernos", flange), ("Bridas", flange),
+    for f in PAGES["Cubreplacas"]:
+        key = f.path[1]
+        on = side
+        if key.endswith("_z") and not key.startswith("blind"):
+            on = side and faces in ("both", "z")
+            if key == "gage_z":
+                on = on and int(_get(data, SD + ("lines_z",)) or 1) > 1
+        elif key.endswith("_y") and not key.startswith("blind"):
+            on = side and faces in ("both", "y")
+            if key == "gage_y":
+                on = on and int(_get(data, SD + ("lines_y",)) or 1) > 1
+        elif key.startswith("blind"):
+            on = side and blind
+        out[f.path] = on
+    for page, on in (("Pernos", bolted), ("Bridas", flange),
                      ("Placa de tope", config == "butt_plate"),
                      ("Placa pasante", config == "through_plate")):
         for f in PAGES[page]:
@@ -321,7 +394,9 @@ def pages_used(data: dict[str, Any]) -> list[str]:
     """Geometry pages that apply to the configuration of ``data``, in ribbon order."""
     config = str(data.get("configuration") or "")
     flange = config in hp.FLANGES
-    out = ["Tubos"] + (["Pernos", "Bridas"] if flange else []) + ["Soldaduras"]
+    side = config == "side_plates"
+    out = ["Tubos"] + (["Pernos", "Bridas"] if flange else ["Pernos", "Cubreplacas"] if side
+                       else []) + ([] if side else ["Soldaduras"])
     if config == "butt_plate":
         out.append("Placa de tope")
     if config == "through_plate":

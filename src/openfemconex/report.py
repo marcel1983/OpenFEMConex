@@ -280,6 +280,8 @@ TITLES = {
     "hss_splice.seismic_location": "AISC 341: ubicación del empalme de columna",
     "hss_splice.seismic_pjp_tension": "AISC 341: soldadura PJP en tracción al 200 %",
     "hss_splice.seismic_smf_cjp": "AISC 341: soldadura CJP en columnas de SMF",
+    "hss_splice.seismic_side_bolts": "AISC 341: pernos pretensados en el sistema "
+                                     "sismorresistente (cubreplacas laterales)",
     "splice.seismic_location": "AISC 341: ubicación del empalme de columna",
     "splice.seismic_pjp_tension": "AISC 341: soldadura PJP en tracción al 200 %",
     "splice.seismic_smf_cjp": "AISC 341: soldadura CJP en columnas de SMF",

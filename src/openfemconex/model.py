@@ -593,6 +593,16 @@ class BasePlateModel:
                        column=loads, opposite=loads.opposite)
     gussets: tuple[GussetPlate, ...] = ()
     """Brace gussets on the plate (:mod:`openfemconex.brace`); drawn only for now."""
+    pretension: float = 0.0
+    """Bolt pretension [N] of a model without a column flange whose rods end on a fixed
+    ground (the half model of an end-plate splice): a force under each washer in a first
+    step; the bolt force is the pretension plus that of its spring once the plate lifts.
+    With a column flange the pretension is ``ColumnFlange.pretension``."""
+
+    @property
+    def bolt_pretension(self) -> float:
+        """Pretension of the bolts [N] (of the column flange or of the model)."""
+        return self.flange.pretension if self.flange is not None else self.pretension
 
     @property
     def two_faces(self) -> bool:

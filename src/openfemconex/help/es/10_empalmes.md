@@ -137,7 +137,17 @@ extensión, pernos y soldaduras; el electrodo está en **Soldaduras**.
 es un plano de simetría. El modelo es media unión: un tramo de viga con su placa que
 apoya, sin fricción, sobre un plano rígido, y cada perno es un resorte de la mitad de
 su longitud de agarre. Es el modelo de la placa de extremo viga-columna con ese plano en
-lugar de la columna. Este tipo no tiene curva momento-giro.
+lugar de la columna.
+
+**Curva momento-giro.** Como en los demás empalmes de vigas, **Resolver** agrega la
+curva con el mismo modelo de media unión: los pernos pretensados (Tabla J3.1, o la
+fracción de apriete ajustado de los datos) y elásticos, y un momento solo que crece en
+pasos de 5 % hasta 1.2 M<sub>p</sub> de la viga. El giro del empalme es el doble del de
+la media unión en el extremo del tramo de viga, a L<sub>c</sub> de la placa (incluye la
+flexión elástica de la viga en 2 L<sub>c</sub>). El primer perno se rompe cuando su
+tracción, pretensión más la fuerza de su resorte cuando la placa se separa, llega a
+F<sub>nt</sub>A<sub>b</sub>. La viga del modelo es elástica: un M<sub>u</sub> mayor que
+M<sub>p</sub> indica que la unión es más resistente que la viga.
 
 ## Placa de tope entre columnas
 
@@ -272,7 +282,8 @@ R<sub>ult</sub>: describe el comportamiento del empalme, no su resistencia de di
 El giro se mide entre las dos secciones a un cuarto de la profundidad más allá de las
 cubreplacas (incluye la flexión elástica de los miembros en ese tramo) y el giro
 total llega a 1.5 veces el giro elástico de los miembros con M<sub>p</sub> más
-0.03 rad.
+0.03 rad. El empalme con placas de extremo usa su modelo de media unión (vea su
+sección).
 
 El reporte da el momento máximo, el momento alcanzado M<sub>u</sub> (cuando el
 primer perno llega a Δ<sub>max</sub>, o el máximo de la curva), su relación con el

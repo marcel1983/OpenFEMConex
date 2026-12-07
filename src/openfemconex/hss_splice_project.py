@@ -25,6 +25,16 @@ whether the ends bear (``finished_ends``) and one block per kind of joint:
   side walls), for the butt plate ``count`` (per face, or in all for round tubes).
 * ``through`` (K-1): plate ``thickness`` and ``width``, ``cross_width`` (a second plate
   in cross), ``weld_size``, ``weld_length``, ``gap`` and ``slot_clearance``.
+* ``side`` (S-1, rectangular): side plates on the faces ``faces`` (``both``, ``z``: the
+  two faces of width B, ``y``: the two faces of depth H), clear ``gap`` between the
+  tube ends and, per pair (suffix ``_z`` or ``_y``), plate ``thickness`` and ``width``,
+  bolt ``rows`` along the member on each tube at ``spacing``, ``lines`` across the face
+  at ``gage``, ``lev_member`` (tube end to the first row) and ``lev_plate`` (last row to
+  the plate end). ``bolt_type`` is ``through`` (bolts across the tube, AISC 360 §J3) or
+  ``blind`` (one-sided bolts with the manufacturer's data ``blind_name``,
+  ``blind_shear`` (nominal shear strength per bolt), ``blind_phi``, ``blind_omega``,
+  ``blind_hole``, ``blind_min_spacing`` and ``blind_min_edge``). The bolt diameter,
+  grade and threads are those of ``bolts``.
 
 The fillet welds of the tubes to the plates are in ``weld`` (``electrode``, ``size_a``,
 ``size_b``). Every dimension is editable: the connection is parametric. A column
@@ -48,12 +58,15 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from openconex.connections.splice.hss import (
+    BlindBolt,
     ButtPlateJoint,
     FlangeJoint,
     GrooveJoint,
     HSSForces,
     HSSSplice,
     HSSSpliceKind,
+    SidePlateJoint,
+    SidePlates,
     SplicePlate,
     SpliceStiffeners,
     ThroughPlateJoint,
@@ -61,6 +74,7 @@ from openconex.connections.splice.hss import (
     bolt_positions,
     check_hss_splice,
     detailing_checks,
+    side_bolt_positions,
     stiffener_layout,
 )
 from openconex.core.checks import CheckResult
@@ -89,13 +103,18 @@ CONFIGURATIONS: dict[str, tuple[str, str]] = {
     "groove": ("W-1", "Soldadura directa CJP o PJP"),
     "butt_plate": ("P-1", "Placa de tope entre tubos"),
     "through_plate": ("K-1", "Placa pasante ranurada"),
+    "side_plates": ("S-1", "Cubreplacas laterales empernadas"),
 }
 """Configuration: (short name, Spanish title)."""
 KINDS: dict[str, str] = {f"splice_hss_{c}": c for c in CONFIGURATIONS}
 """Keys of the Agregar conexión dialog (and of their icons) and their configuration."""
 FLANGES = ("round_flange", "flange_two_sides", "flange_four_sides")
 ROUND_ONLY = ("round_flange",)
-RECT_ONLY = ("flange_two_sides", "flange_four_sides")
+RECT_ONLY = ("flange_two_sides", "flange_four_sides", "side_plates")
+BOLTED = ("round_flange", "flange_two_sides", "flange_four_sides", "side_plates")
+"""Configurations with bolts (the Pernos page)."""
+FACES = ("both", "z", "y")
+BOLT_TYPES = ("through", "blind")
 MEMBERS = {"column": "Columna", "beam": "Viga"}
 CASE_KEYS = ("N", "Vy", "Vz", "T", "My", "Mz")
 """Forces at the joint: N (tension positive), shears, torsion and moments."""
@@ -118,6 +137,16 @@ STIFFENED = ("round_flange", "flange_two_sides", "flange_four_sides", "butt_plat
 """Configurations that take stiffeners (ribs)."""
 _THROUGH = {"thickness": "3/8 in", "width": "7 in", "cross_width": "", "weld_size": "3/16 in",
             "weld_length": "6 in", "gap": "1 in", "slot_clearance": "1/16 in"}
+_PAIR = {"thickness": "3/8 in", "width": "7 in", "rows": 3, "lines": 2, "spacing": "3 in",
+         "gage": "4 in", "lev_member": "1 1/2 in", "lev_plate": "1 1/2 in"}
+_SIDE: dict[str, Any] = {
+    "faces": "both", "gap": "1/2 in", "bolt_type": "through",
+    **{f"{k}_z": v for k, v in _PAIR.items()},
+    # the rows of the ±y plates sit between those of the ±z plates: through bolts of the
+    # two pairs must not cross inside the tube
+    **{f"{k}_y": v for k, v in {**_PAIR, "lev_member": "3 in"}.items()},
+    "blind_name": "", "blind_shear": "", "blind_phi": 0.75, "blind_omega": 2.0,
+    "blind_hole": "", "blind_min_spacing": "", "blind_min_edge": ""}
 
 BASE: dict[str, Any] = {
     "type": TYPE, "name": "Empalme de HSS", "configuration": "flange_four_sides",
@@ -125,7 +154,7 @@ BASE: dict[str, Any] = {
     "plate_grade": "ASTM A572 Gr. 50", "finished_ends": True, "curve": False,
     "bolts": dict(_BOLTS), "flange": dict(_FLANGE), "weld": dict(_WELD),
     "groove": dict(_GROOVE), "butt": dict(_BUTT), "through": dict(_THROUGH),
-    "stiffeners": None,
+    "side": copy.deepcopy(_SIDE), "stiffeners": None,
     "cases": [{"name": "D", "type": "D", "N": "180 kN", "My": "4 kN·m"},
               {"name": "L", "type": "L", "N": "320 kN", "My": "6 kN·m", "Vz": "10 kN"}],
     "combinations": {"methods": ["LRFD"]},
@@ -166,6 +195,15 @@ TEMPLATES: dict[str, dict[str, Any]] = {
         "cases": [{"name": "D", "type": "D", "N": "-500 kN", "My": "15 kN·m"},
                   {"name": "L", "type": "L", "N": "-400 kN", "My": "10 kN·m",
                    "Vz": "20 kN"}]},
+    # side plates on the four faces of an HSS8×8×1/2 column with through bolts
+    "side_plates": {
+        "tube_a": "HSS8X8X1/2", "finished_ends": False,
+        "cases": [{"name": "D", "type": "D", "N": "-250 kN", "My": "15 kN·m",
+                   "Vz": "10 kN"},
+                  {"name": "L", "type": "L", "N": "-180 kN", "My": "25 kN·m", "Vz": "20 kN",
+                   "Vy": "10 kN", "T": "2 kN·m"},
+                  {"name": "W", "type": "W", "N": "120 kN", "Mz": "20 kN·m",
+                   "Vy": "20 kN"}]},
     # DG24 Ex. 7.2 (slotted round HSS6.000×0.250, plate 3/8 × 7 in.)
     "through_plate": {
         "member": "beam", "tube_a": "HSS6.000X0.250",
@@ -369,6 +407,8 @@ def build(data: dict[str, Any], units: UnitSystem) -> HSSSplice:
             depth=0.0 if rnd else r.need(p, "depth", "el alto de la placa"),
             weld_a=wa, weld_b=wb, stiffeners=_stiffeners(data, r))
         return HSSSplice(kind, a, b, butt=joint_p, **common)
+    if kind is HSSSpliceKind.SIDE_PLATES:
+        return HSSSplice(kind, a, b, side=_side(data, r, steel), **common)
     t = data.get("through") or {}
     joint_t = ThroughPlateJoint(
         plate=SplicePlate(r.need(t, "thickness", "el espesor de la placa pasante", T),
@@ -381,6 +421,49 @@ def build(data: dict[str, Any], units: UnitSystem) -> HSSSplice:
         cross_width=r.q(t.get("cross_width"), Kind.LENGTH, 0.0),
         slot_clearance=r.q(t.get("slot_clearance"), Kind.LENGTH, 1.5875))
     return HSSSplice(kind, a, b, through=joint_t, **common)
+
+
+def _side(data: dict[str, Any], r: _Reader, steel) -> SidePlateJoint:
+    sd = data.get("side") or {}
+    faces = str(sd.get("faces") or "both")
+    if faces not in FACES:
+        raise ValueError(f"caras desconocidas para las cubreplacas: {faces}")
+    kind = str(sd.get("bolt_type") or "through")
+    if kind not in BOLT_TYPES:
+        raise ValueError(f"tipo de perno desconocido: {kind}")
+    names = {"z": "de las caras de ancho B", "y": "de las caras de alto H"}
+
+    def pair(p: str) -> SidePlates | None:
+        if faces not in ("both", p):
+            return None
+        what = names[p]
+        lines = _int(sd, f"lines_{p}", f"las líneas de pernos {what}")
+        return SidePlates(
+            plate=SplicePlate(r.need(sd, f"thickness_{p}", f"el espesor de las cubreplacas "
+                                     f"{what}", Kind.THICKNESS), steel.Fy, steel.Fu),
+            width=r.need(sd, f"width_{p}", f"el ancho de las cubreplacas {what}"),
+            rows=_int(sd, f"rows_{p}", f"las filas de pernos {what}", 2),
+            spacing=r.need(sd, f"spacing_{p}", f"el paso de los pernos {what}"),
+            lev_member=r.need(sd, f"lev_member_{p}", f"la distancia del extremo del tubo a "
+                              f"la primera fila {what}"),
+            lev_plate=r.need(sd, f"lev_plate_{p}", f"la distancia de la última fila al "
+                             f"borde de las cubreplacas {what}"),
+            lines=lines,
+            gage=r.need(sd, f"gage_{p}", f"el gramil de los pernos {what}") if lines > 1
+            else 0.0)
+
+    blind = None
+    if kind == "blind":
+        blind = BlindBolt(
+            shear=r.need(sd, "blind_shear", "la resistencia nominal al corte del perno ciego",
+                         Kind.FORCE),
+            hole=r.need(sd, "blind_hole", "el agujero del perno ciego"),
+            name=_text(sd.get("blind_name")),
+            phi=float(sd.get("blind_phi") or 0.75), omega=float(sd.get("blind_omega") or 2.0),
+            min_spacing=r.q(sd.get("blind_min_spacing"), Kind.LENGTH, 0.0),
+            min_edge=r.q(sd.get("blind_min_edge"), Kind.LENGTH, 0.0))
+    return SidePlateJoint(bolt=_bolt(data, r), gap=r.q(sd.get("gap"), Kind.LENGTH, 0.0),
+                          plates_z=pair("z"), plates_y=pair("y"), blind=blind)
 
 
 # -- combinations and checks -------------------------------------------------------------
@@ -526,7 +609,15 @@ def run(data: dict[str, Any], units: UnitSystem) -> HSSResults:
 
 
 def bolt_count(conn: HSSSplice) -> int:
-    return len(bolt_positions(conn)) if conn.kind.flange else 0
+    """Bolts of the joint (side plates: each through bolt counted once)."""
+    if conn.kind.flange:
+        return len(bolt_positions(conn))
+    if conn.side is not None:
+        sp = conn.side
+        per_face = sum(2 * len(side_bolt_positions(conn, p))
+                       for p, pl in (("z", sp.plates_z), ("y", sp.plates_y)) if pl is not None)
+        return per_face if sp.blind is None else 2 * per_face
+    return 0
 
 
 def summary(data: dict[str, Any]) -> str:
@@ -538,7 +629,7 @@ def summary(data: dict[str, Any]) -> str:
     tubes = f"{a} / {b}" if b and b.upper() != a.upper() else a
     member = tr(MEMBERS.get(str(data.get("member") or "column"), ""))
     text = f"{member} {tubes}, {short} {tr(title).lower()}"
-    if config in FLANGES:
+    if config in BOLTED:
         text += tr(", pernos de {d}", d=(data.get("bolts") or {}).get("bolt_diameter", "?"))
     return text
 
@@ -608,7 +699,48 @@ def _joint_rows(data: dict[str, Any], conn: HSSSplice) -> list[list[str]]:
                  ["Soldaduras", tr("cuatro filetes de {size} × {length} por placa en cada "
                                    "tubo, {electrode}", size=t.get("weld_size"),
                                    length=t.get("weld_length"), electrode=electrode)]]
+    elif conn.side is not None:
+        rows += _side_rows(data, conn)
     rows += _stiffener_rows(data, conn, electrode)
+    return rows
+
+
+def _side_rows(data: dict[str, Any], conn: HSSSplice) -> list[list[str]]:
+    sp = conn.side
+    assert sp is not None
+    sd = data.get("side") or {}
+    bo = data.get("bolts") or {}
+    rows: list[list[str]] = []
+    for p, pl, where in (("z", sp.plates_z, "en las dos caras de ancho B"),
+                         ("y", sp.plates_y, "en las dos caras de alto H")):
+        if pl is None:
+            continue
+        layout = tr("{rows} filas a {spacing} × {lines} líneas", rows=pl.rows,
+                    spacing=sd.get(f"spacing_{p}"), lines=pl.lines)
+        if pl.lines > 1:
+            layout += tr(" a {gage}", gage=sd.get(f"gage_{p}"))
+        rows.append(["Cubreplacas", tr(
+            "{where}: {width} × {t}, {grade}; en cada tubo {layout}, a {lev} del extremo del "
+            "tubo y {lev_p} del borde de la placa", where=tr(where),
+            width=sd.get(f"width_{p}"), t=sd.get(f"thickness_{p}"),
+            grade=data.get("plate_grade"), layout=layout, lev=sd.get(f"lev_member_{p}"),
+            lev_p=sd.get(f"lev_plate_{p}"))])
+    threads = tr("rosca excluida" if bo.get("bolt_threads") == "X" else "rosca incluida")
+    if sp.blind is None:
+        text = tr("{n} pernos pasantes {grade} de {d}, {threads}, agujero {hole}, apriete "
+                  "ajustado; cada perno cruza el tubo y une las cubreplacas de dos caras "
+                  "opuestas", n=bolt_count(conn), grade=bo.get("bolt_grade"),
+                  d=bo.get("bolt_diameter"), threads=threads, hole=bo.get("hole") or "STD")
+    else:
+        text = tr("{n} pernos ciegos {name} de {d}: resistencia nominal al corte {shear} "
+                  "por perno (φ = {phi}, Ω = {omega}) y agujero {hole}, datos del fabricante",
+                  n=bolt_count(conn), name=_text(sd.get("blind_name")) or "",
+                  d=bo.get("bolt_diameter"), shear=sd.get("blind_shear"),
+                  phi=sd.get("blind_phi") or 0.75, omega=sd.get("blind_omega") or 2.0,
+                  hole=sd.get("blind_hole"))
+    rows.append(["Pernos", text])
+    rows.append(["Separación entre tubos", tr("{gap} entre los extremos de los tubos",
+                                  gap=sd.get("gap") or "0")])
     return rows
 
 

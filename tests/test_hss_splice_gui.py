@@ -43,7 +43,7 @@ def walk(item, texts):
     return texts
 
 
-def test_picker_offers_the_six_types_in_splices(qtbot):
+def test_picker_offers_the_seven_types_in_splices(qtbot):
     picker = ConnectionPicker()
     qtbot.addWidget(picker)
     for kind in hp.KINDS:
@@ -109,7 +109,7 @@ def test_bad_layout_and_bad_data(window):
 
 def test_example_opens_and_reports(window, tmp_path):
     window.state.open(EXAMPLE)
-    assert [c["type"] for c in window.state.connections()] == [hp.TYPE] * 6
+    assert [c["type"] for c in window.state.connections()] == [hp.TYPE] * 7
     window.set_mode(hp.TYPE, 0)
     window.state.path = tmp_path / "p.ocnx"
     path = window.generate_hss_report()
@@ -159,7 +159,7 @@ def test_help_figures_exist():
     for lang in ("es", "en"):
         text = next(t for name, t in _files(lang) if name.startswith("13"))
         figures = re.findall(r"\]\((img/[^)]+)\)", text)
-        assert len(figures) == 3
+        assert len(figures) == 4
         root = Path(__file__).parents[1] / "src" / "openfemconex" / "help"
         for f in figures:
             assert (root / f).exists(), f
@@ -287,3 +287,24 @@ def test_stiffener_page_switches_the_block(window):
     assert not any(on for path, on in enabled(window.state.connections()[i]).items()
                    if path[0] == "stiffeners")
     assert find_section("13", "Atiezadores")[1] == "Atiezadores"
+
+
+def test_side_plates_page(window):
+    """S-1: the Cubreplacas page, its pair and blind-bolt fields and the tree."""
+    add(window, "splice_hss_side_plates")
+    texts = walk(window.tree.topLevelItem(0), [])
+    assert "Cubreplacas" in texts and "Pernos" in texts
+    assert "Bridas" not in texts and "Soldaduras" not in texts
+    w = window.hss.forms["Cubreplacas"].widgets
+    assert w[("side", "width_y")].isEnabled() and w[("side", "gage_z")].isEnabled()
+    assert not w[("side", "blind_shear")].isEnabled()
+    window.hss.update(("side", "faces"), "z")
+    assert not w[("side", "width_y")].isEnabled()
+    window.hss.update(("side", "bolt_type"), "blind")
+    assert w[("side", "blind_shear")].isEnabled()
+    assert not window.hss.forms["Pernos"].widgets[("bolts", "hole")].isEnabled()
+    window.hss.update(("side", "blind_shear"), "120 kN")
+    window.hss.update(("side", "blind_hole"), "33 mm")
+    assert not window.hss.error, window.hss.error
+    window.solve_hss()
+    assert window.hss.results

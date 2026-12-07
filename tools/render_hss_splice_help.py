@@ -120,14 +120,24 @@ def _configurations() -> str:
     for x in (j - 40, j + g + 40):
         body += f'<path class="weld" d="M{x} {Y0 - 3}l0 -4l4 4z M{x} {Y0 + 3}l0 4l4 -4z"/>'
     cells.append(body)
+    # S-1: side plates on the faces, bolts across the tube
+    g = 8.0
+    j = X0 + L
+    body = _tube(X0, j) + _tube(j + g, j + g + L)
+    for y in (Y0 - H / 2 - 5, Y0 + H / 2):
+        body += f'<rect class="plate" x="{j - 46}" y="{y}" width="{g + 92}" height="5"/>'
+    for x in (j - 34, j - 16, j + g + 16, j + g + 34):
+        body += (f'<line class="bolt" x1="{x}" y1="{Y0 - H / 2 - 9}" x2="{x}" '
+                 f'y2="{Y0 + H / 2 + 9}"/>')
+    cells.append(body)
     return "".join(_cell(i, f"${{c{i}}}", b) for i, b in enumerate(cells))
 
 
 CONFIGURATIONS = Template(f"""
-<svg width="680" height="392" viewBox="0 0 680 392">{DEFS}
+<svg width="680" height="562" viewBox="0 0 680 562">{DEFS}
 {_configurations()}
-<text x="20" y="364" class="m">$legend</text>
-<text x="20" y="381" class="m">$legend2</text>
+<text x="20" y="534" class="m">$legend</text>
+<text x="20" y="551" class="m">$legend2</text>
 </svg>""")
 
 
@@ -267,8 +277,77 @@ STIFFENERS = Template(f"""
 </svg>""")
 
 
+def _side_plates() -> str:
+    """End view of S-1 with plates on the four faces and the two directions of through
+    bolts, and the elevation of one pair with its dimensions."""
+    out = ""
+    cx, cy, tube, tp = 130.0, 170.0, 110.0, 10.0
+    out += (f'<rect class="flg" x="{cx - tube / 2}" y="{cy - tube / 2}" width="{tube}" '
+            f'height="{tube}"/>'
+            f'<rect class="web" x="{cx - tube / 2 + 8}" y="{cy - tube / 2 + 8}" '
+            f'width="{tube - 16}" height="{tube - 16}"/>')
+    w = 90.0
+    for s in (-1, 1):
+        y = cy - tube / 2 - tp if s < 0 else cy + tube / 2
+        out += f'<rect class="plate" x="{cx - w / 2}" y="{y}" width="{w}" height="{tp}"/>'
+        x = cx - tube / 2 - tp if s < 0 else cx + tube / 2
+        out += f'<rect class="plate" x="{x}" y="{cy - w / 2}" width="{tp}" height="{w}"/>'
+    for u in (-24, 24):
+        out += (f'<line class="bolt" x1="{cx + u}" y1="{cy - tube / 2 - tp - 8}" '
+                f'x2="{cx + u}" y2="{cy + tube / 2 + tp + 8}"/>'
+                f'<line class="dash" x1="{cx - tube / 2 - tp - 8}" y1="{cy + u}" '
+                f'x2="{cx + tube / 2 + tp + 8}" y2="{cy + u}"/>')
+    out += (f'<text x="{cx + tube / 2 + 18}" y="{cy - tube / 2 - 6}" class="lbl">+z</text>'
+            f'<text x="{cx + tube / 2 + 18}" y="{cy + 4}" class="lbl">+y</text>'
+            f'<text x="20" y="34" class="b">$t1</text>'
+            f'<text x="20" y="{cy + tube / 2 + 50}" class="lbl">$through</text>'
+            f'<text x="20" y="{cy + tube / 2 + 68}" class="m">$stagger</text>')
+    # elevation of the ±z pair
+    ox, oy, g, Lt, h = 330.0, 170.0, 12.0, 150.0, 70.0
+    j = ox + Lt
+    for x0, x1 in ((ox, j), (j + g, j + g + Lt)):
+        out += (f'<rect class="web" x="{x0}" y="{oy - h / 2}" width="{x1 - x0}" '
+                f'height="{h}"/>'
+                f'<rect class="flg" x="{x0}" y="{oy - h / 2}" width="{x1 - x0}" '
+                f'height="6"/>'
+                f'<rect class="flg" x="{x0}" y="{oy + h / 2 - 6}" width="{x1 - x0}" '
+                f'height="6"/>')
+    lev, sp, lep = 34.0, 40.0, 28.0
+    half = g / 2 + lev + sp + lep
+    mid = j + g / 2
+    for y in (oy - h / 2 - 8, oy + h / 2):
+        out += (f'<rect class="plate" x="{mid - half}" y="{y}" width="{2 * half}" '
+                f'height="8"/>')
+    for s in (-1, 1):
+        for k in (0, 1):
+            x = mid + s * (g / 2 + lev + k * sp)
+            out += (f'<line class="bolt" x1="{x}" y1="{oy - h / 2 - 14}" x2="{x}" '
+                    f'y2="{oy + h / 2 + 14}"/>')
+    dy = oy + h / 2 + 34
+    x1 = mid + g / 2
+    for a, b, lbl in ((mid - g / 2, x1, "g"), (x1, x1 + lev, "l_e,m"),
+                      (x1 + lev, x1 + lev + sp, "s"),
+                      (x1 + lev + sp, x1 + lev + sp + lep, "l_e,p")):
+        out += (f'<line class="dim" x1="{a}" y1="{dy}" x2="{b}" y2="{dy}" '
+                f'marker-start="url(#ad)" marker-end="url(#ad)"/>'
+                f'<text x="{(a + b) / 2 - 3 * len(lbl)}" y="{dy + 16}" class="m">{lbl}</text>')
+    out += (f'<text x="{ox}" y="34" class="b">$t2</text>'
+            f'<text x="{ox}" y="{oy - h / 2 - 30}" class="m">$plate</text>')
+    lines = ["$n1", "$n2", "$n3", "$n4"]
+    out += "".join(f'<text x="20" y="{330 + 18 * i}" class="lbl">{t}</text>'
+                   for i, t in enumerate(lines))
+    return out
+
+
+SIDE_PLATES = Template(f"""
+<svg width="760" height="420" viewBox="0 0 760 420">{DEFS}
+{_side_plates()}
+<text x="20" y="410" class="m">$legend</text>
+</svg>""")
+
+
 FIGURES = {"configuraciones": CONFIGURATIONS, "fuerzas": FORCES,
-           "atiezadores": STIFFENERS}
+           "atiezadores": STIFFENERS, "cubreplacas": SIDE_PLATES}
 
 TEXTS = {
     "es": {
@@ -290,10 +369,25 @@ TEXTS = {
             "c0": "R-1 Brida redonda", "c1": "C-1 Brida en dos lados",
             "c2": "C-2 Brida en cuatro lados", "c3": "W-1 Soldadura directa",
             "c4": "P-1 Placa de tope", "c5": "K-1 Placa pasante",
+            "c6": "S-1 Cubreplacas laterales",
             "legend": "Elevación de la junta (tubo A a la izquierda, tubo B a la derecha) y, "
                       "en las bridas, la vista de frente con los pernos.",
-            "legend2": "Las seis configuraciones toman N (tracción y compresión), Vy, Vz, T, "
+            "legend2": "Las siete configuraciones toman N (tracción y compresión), Vy, Vz, T, "
                        "My y Mz."},
+        "cubreplacas": {
+            "t1": "Corte del tubo con cubreplacas",
+            "through": "Pernos pasantes en ±z (llenos) y en ±y (punteados)",
+            "stagger": "a distinta altura para que no se crucen",
+            "t2": "Elevación de las cubreplacas ±z", "plate": "cubreplaca",
+            "n1": "N, My y Mz: reparto elástico entre las cubreplacas (fuerza y momento en "
+                  "su plano).",
+            "n2": "Vy a las cubreplacas ±z, Vz a las ±y; la torsión como flujo de corte "
+                  "(Bredt).",
+            "n3": "Pernos pasantes: un plano de corte por cara. Ciegos: datos del "
+                  "fabricante.",
+            "n4": "Aplastamiento y desgarro en la cubreplaca y en la pared del tubo "
+                  "(§J3.11).",
+            "legend": "Esquema propio del programa."},
         "fuerzas": {
             "axis": "eje neutro", "contact": "zona en contacto (compresión)",
             "n1": "Brida con N, My y Mz",
@@ -326,10 +420,24 @@ TEXTS = {
             "c0": "R-1 Round flange", "c1": "C-1 Flange on two sides",
             "c2": "C-2 Flange on four sides", "c3": "W-1 Direct groove weld",
             "c4": "P-1 Butt plate", "c5": "K-1 Through plate",
+            "c6": "S-1 Side plates",
             "legend": "Elevation of the joint (tube A on the left, tube B on the right) and, "
                       "for the flanges, the front view with the bolts.",
-            "legend2": "The six configurations take N (tension and compression), Vy, Vz, T, "
+            "legend2": "The seven configurations take N (tension and compression), Vy, Vz, T, "
                        "My and Mz."},
+        "cubreplacas": {
+            "t1": "Tube section with side plates",
+            "through": "Through bolts on ±z (solid) and on ±y (dashed)",
+            "stagger": "at different levels so that they do not cross",
+            "t2": "Elevation of the ±z side plates", "plate": "side plate",
+            "n1": "N, My and Mz: elastic share among the side plates (force and in-plane "
+                  "moment).",
+            "n2": "Vy to the ±z side plates, Vz to the ±y ones; torsion as a shear flow "
+                  "(Bredt).",
+            "n3": "Through bolts: one shear plane per face. Blind bolts: manufacturer's "
+                  "data.",
+            "n4": "Bearing and tearout in the side plate and in the tube wall (§J3.11).",
+            "legend": "Program's own sketch."},
         "fuerzas": {
             "axis": "neutral axis", "contact": "contact zone (compression)",
             "n1": "Flange with N, My and Mz",

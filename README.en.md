@@ -33,7 +33,7 @@ with the types grouped by family and an isometric view of each one.
 | Moment end plate | 4E, 4ES, 8ES and multi-row; column at the joint; prequalified seismic | AISC 360-22, Design Guides 4, 16 and 39, AISC 358-22 | Yes | M-θ with FR/PR classification |
 | W-shape splices | Bolted with splice plates, welded (CJP, PJP, flange plates), end plates, butt plate with stiffeners | AISC 360-22, Manual Parts 7, 8, 11 and 14, AISC 341-22 | Yes | M-θ |
 | L and 2L angle splices | Six configurations with splice plates, central plate or splice angles | AISC 360-22 Ch. D, H and J | Yes | N-δ |
-| HSS splices | Round flange, flanges on two or four sides, CJP/PJP, butt plate, through plate; stiffeners | AISC 360-22, Design Guide 24, AISC 341-22 | Flanges and butt plate | M-θ |
+| HSS splices | Round flange, flanges on two or four sides, CJP/PJP, butt plate, through plate, side plates (through or blind bolts); stiffeners | AISC 360-22, Design Guide 24, AISC 341-22 | Flanges, butt plate and side plates | M-θ |
 | Truss support on a column | HSS column (bolted plate with stiffeners) or W column (to the flange) | AISC 360-22 Ch. J and K, Manual Parts 7, 9 and 13 | Yes | Optional M-θ |
 | Column on a beam | Base plate bolted to the flange, with stiffeners, welded, column above and below; W or HSS column, vertical or inclined | AISC 360-22 §J10, Design Guides 9 and 13 | W and rectangular HSS columns | Optional M-θ |
 
@@ -229,14 +229,16 @@ Example `examples/empalmes_angulares.ocnx`.
 
 <details><summary><b>Splice of round, rectangular and square HSS</b></summary>
 
-Beams and columns. Six
+Beams and columns. Seven
 configurations: round bolted flange, rectangular flanges with bolts on two or on four
 sides, direct CJP or PJP groove weld, butt plate between the tubes (with a change of
-section) and slotted through plate, single or in a cross. Everything editable; every
+section) and slotted through plate, single or in a cross, and side plates bolted on two or four
+faces of rectangular tubes with through or blind bolts (manufacturer's data).
+Everything editable; every
 configuration takes N in tension and compression, both shears, the torsion and both
 moments. OpenConex engine (AISC 360-22 Chapters D to K, Manual Parts 7 and 9 and AISC
-Design Guide 24), bolt and weld layout, CalculiX model of the flanges and of the butt
-plate (tubes, plates with contact, bolts and welds), moment-rotation curve (beams
+Design Guide 24), bolt and weld layout, CalculiX model of the flanges, of the butt
+plate and of the side plates (tubes, plates with contact, bolts and welds), moment-rotation curve (beams
 always, columns optional), AISC 341-22 §D2.5 and §E3.6g for columns, 3D view, report
 (FEM first) and help. Optional stiffeners (ribs) in R-1, C-1, C-2 and P-1 and in the W
 splice with 4ES/8ES plates and the W column butt plate (Design Guide 39). Examples `examples/empalmes_hss.ocnx`
