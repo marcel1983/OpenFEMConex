@@ -14,24 +14,24 @@
     "column": "W12X96",
     "N": "1000 mm",
     "B": "560 mm",
-    "tp": "50 mm",
+    "tp": "70 mm",
     "plate_grade": "ASTM A572 Gr. 50",
     "fc": "28 MPa",
     "A2_over_A1": 2.0,
     "grout": "40 mm",
-    "rod_diameter": "1.25 in",
+    "rod_diameter": "1.75 in",
     "rod_grade": "ASTM F1554 Gr. 55",
     "rods_per_side": 2,
     "f": "400 mm",
     "rod_spacing": "300 mm",
-    "hef": "600 mm",
-    "flange_weld": "10 mm",
+    "hef": "650 mm",
+    "flange_weld": "14 mm",
     "cracked": true,
     "shear_lug": {
-      "width": "400 mm",
+      "width": "500 mm",
       "embedment": "200 mm",
-      "thickness": "50 mm",
-      "weld": "16 mm",
+      "thickness": "75 mm",
+      "weld": "22 mm",
       "direction": "strong",
       "grade": "ASTM A572 Gr. 50"
     }
@@ -82,7 +82,7 @@
           "edge": "25 mm",
           "side": "25 mm",
           "weld_plate": "16 mm",
-          "weld_column": "16 mm"
+          "weld_column": "22 mm"
         },
         "forces": {
           "D": "-20 kN",
