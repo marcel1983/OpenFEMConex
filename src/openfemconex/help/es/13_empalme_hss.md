@@ -187,21 +187,30 @@ AISC 341-22) o de un pórtico especial a momento (SMF, además §E3.6g). R<sub>y
 de la Tabla A3.2 para el acero del tubo (A500 Gr. C: 1.3) si se deja en 0.
 
 - **Ubicación (§D2.5a)**: el empalme a 4 ft (1.2 m) o más sobre la conexión viga-columna;
-  si la altura libre es menor que 8 ft, a la mitad de ella.
+  si la altura libre es menor que 8 ft, a la mitad de ella. Con CJP (W-1) puede quedar
+  más cerca, pero no menos que el alto de la columna.
 - **Resistencia requerida (§D2.5b)**: las combinaciones del proyecto con la carga sísmica
-  amplificada (Ω<sub>0</sub>); agréguelas en *Cargas*. Una PJP en tracción, con el 200 %
-  de la demanda de esas combinaciones.
+  amplificada (Ω<sub>0</sub>); agréguelas en *Cargas*. En los empalmes soldados con
+  tracción neta bajo ellas: una PJP con el 200 % de la demanda, y cada ala con
+  0.5 R<sub>y</sub> F<sub>y</sub> b<sub>f</sub> t<sub>f</sub> de la columna menor. AISC 341
+  escribe esto para columnas W y no menciona tubos: el programa toma cada pared del tubo
+  como un ala, es decir, la combinación de capacidad *D2.5b* con tracción
+  0.5 R<sub>y</sub> F<sub>y</sub> A del tubo menor. Sin combinaciones sísmicas en el
+  proyecto la tracción neta no se conoce y la combinación se agrega.
 - **Cortante requerido (§D2.5c)**: combinación de capacidad *D2.5c* con
-  M<sub>pc</sub>/H en cada eje (M<sub>pc</sub> = F<sub>y</sub> Z del tubo menor, H la
-  altura del piso).
-- **SMF (§E3.6g)**: los empalmes soldados van con CJP (solo W-1 con CJP; los filetes de la
-  placa de tope o de la placa pasante no cuentan); los pernados (bridas), con la
-  combinación *E3.6g*: R<sub>y</sub> F<sub>y</sub> Z del tubo menor y ΣM<sub>pc</sub>/H.
+  M<sub>pc</sub>/H en cada eje (M<sub>pc</sub> = F<sub>y</sub> Z del tubo menor en ese
+  eje, H la altura del piso).
+- **SMF (§E3.6g)**: los empalmes soldados van con CJP (g.1), o con PJP (g.2) si
+  F<sub>y</sub> ≤ 60 ksi, la pared más gruesa lo es al menos un 5 % y la garganta es al
+  menos el 85 % de la pared más delgada; los filetes de la placa de tope o de la placa
+  pasante no cuentan. Los pernados (bridas, g.5), con la combinación *E3.6g*:
+  R<sub>y</sub> F<sub>y</sub> Z<sub>x</sub> del tubo menor y ΣM<sub>pc</sub>/H<sub>c</sub>
+  con H<sub>c</sub> la altura libre.
 
 Las resistencias que vienen de resistencias esperadas se dividen por α<sub>s</sub> (1.0
 LRFD, 1.5 ASD). Las combinaciones de capacidad se verifican con el diseño analítico,
 sin modelo CalculiX. Los pernos del sistema sismorresistente van pretensados en
-agujeros estándar (§D2.2).
+agujeros estándar, con superficies de clase A o mejor (§D2.2).
 
 ## Validación
 

@@ -816,16 +816,22 @@ resuelve la viga de la plantilla C-1 con la malla rápida.
 
 ### AISC 341-22 (`hss_seismic.py`)
 
-Solo columnas (`seismic.system` SFRS o SMF). R_y de la Tabla A3.2 (A500 Gr. C: 1.3,
-`brace_seismic.HSS`) si el dato es 0. Combinaciones de capacidad (analíticas, sin
-CalculiX): `D2.5c` con V_z = M_pc,y/H y V_y = M_pc,z/H (M_pc = F_y Z del tubo menor);
-en SMF con bridas, `E3.6g` con M_y = R_y F_y Z_y del tubo menor y V_z = ΣM_pc/H; todas
-divididas por α_s. Requisitos (bloque "AISC 341-22"): `hss_splice.seismic_location`
-(§D2.5a, 4 ft o media altura libre bajo 8 ft), `hss_splice.seismic_pjp_tension` (§D2.5b,
-PJP de W-1 con 200 % de la demanda de las combinaciones sísmicas, las amplificadas si
-existen) y `hss_splice.seismic_smf_cjp` (§E3.6g, soldados de SMF con CJP: la placa de
-tope y la placa pasante no cumplen). El requisito 0.5 R_y F_y A_f de §D2.5b es de alas de
-columnas W y no se aplica. `tests/test_hss_seismic.py`.
+Solo columnas (`seismic.system` SFRS o SMF). Requisitos confirmados con el texto de
+AISC 341-22 (2026-12-07); la norma no menciona tubos en §D2.5 ni §E3.6g. R_y de la
+Tabla A3.2 (A500 Gr. B 1.4, Gr. C 1.3, A1085 1.25, A53 1.6; `brace_seismic.HSS`) si el
+dato es 0. Combinaciones de capacidad (analíticas, sin CalculiX), divididas por α_s:
+`D2.5b` en los empalmes soldados con tracción neta en las combinaciones sísmicas (las
+amplificadas si existen; sin combinaciones sísmicas se agrega): N = 0.5 R_y F_y A del
+tubo menor, cada pared tomada como un ala de §D2.5b(b)(2); `D2.5c` con V_z = M_pc,y/H y
+V_y = M_pc,z/H (M_pc = F_y Z del tubo menor en ese eje); en SMF con bridas, `E3.6g`
+(g.5) con M_y = R_y F_y Z_y del tubo menor y V_z = ΣM_pc/H_c, H_c la altura libre (o H
+si falta). Requisitos (bloque "AISC 341-22"): `hss_splice.seismic_location` (§D2.5a,
+4 ft o media altura libre bajo 8 ft; con CJP basta el alto de la columna),
+`hss_splice.seismic_pjp_tension` (§D2.5b(b)(1), PJP de W-1 con 200 % de la demanda de
+las combinaciones sísmicas; no se aplica con la excepción de §E3.6g.2) y
+`hss_splice.seismic_smf_cjp` (§E3.6g.1 CJP, o §E3.6g.2 PJP con F_y ≤ 60 ksi, pared
+más gruesa ≥ 1.05 la delgada y garganta ≥ 0.85 t; la placa de tope y la placa pasante
+no cumplen). `tests/test_hss_seismic.py`.
 
 ## Arriostres en la placa base
 

@@ -182,20 +182,30 @@ AISC 341-22) or of a special moment frame (SMF, also §E3.6g). R<sub>y</sub> com
 Table A3.2 for the tube steel (A500 Gr. C: 1.3) when left at 0.
 
 - **Location (§D2.5a)**: the splice 4 ft (1.2 m) or more above the beam-to-column
-  connection; with a clear height under 8 ft, at half of it.
+  connection; with a clear height under 8 ft, at half of it. With CJP (W-1) it may be
+  closer, but not less than the column depth.
 - **Required strength (§D2.5b)**: the combinations of the project with the amplified
-  seismic load (Ω<sub>0</sub>); add them in *Loads*. A PJP in tension, with 200 % of the
-  demand of those combinations.
+  seismic load (Ω<sub>0</sub>); add them in *Loads*. In welded splices with net tension
+  under them: a PJP with 200 % of the demand, and each flange with
+  0.5 R<sub>y</sub> F<sub>y</sub> b<sub>f</sub> t<sub>f</sub> of the smaller column. AISC
+  341 writes this for W columns and does not mention tubes: the program takes each wall
+  of the tube as a flange, that is, capacity combination *D2.5b* with a tension
+  0.5 R<sub>y</sub> F<sub>y</sub> A of the smaller tube. Without seismic combinations in
+  the project the net tension is not known and the combination is added.
 - **Required shear (§D2.5c)**: capacity combination *D2.5c* with M<sub>pc</sub>/H about
-  each axis (M<sub>pc</sub> = F<sub>y</sub> Z of the smaller tube, H the storey height).
-- **SMF (§E3.6g)**: welded splices with CJP (only W-1 with CJP; the fillets of the butt
-  plate or of the through plate do not count); bolted ones (flanges), with combination
-  *E3.6g*: R<sub>y</sub> F<sub>y</sub> Z of the smaller tube and ΣM<sub>pc</sub>/H.
+  each axis (M<sub>pc</sub> = F<sub>y</sub> Z of the smaller tube about that axis, H the
+  storey height).
+- **SMF (§E3.6g)**: welded splices with CJP (g.1), or with PJP (g.2) when
+  F<sub>y</sub> ≤ 60 ksi, the thicker wall is at least 5 % thicker and the throat is at
+  least 85 % of the thinner wall; the fillets of the butt plate or of the through plate
+  do not count. Bolted ones (flanges, g.5), with combination *E3.6g*:
+  R<sub>y</sub> F<sub>y</sub> Z<sub>x</sub> of the smaller tube and
+  ΣM<sub>pc</sub>/H<sub>c</sub> with H<sub>c</sub> the clear height.
 
 The strengths that come from expected strengths are divided by α<sub>s</sub> (1.0 LRFD,
 1.5 ASD). The capacity combinations are checked with the analytic design, without a
 CalculiX model. The bolts of the seismic force-resisting system are pretensioned in
-standard holes (§D2.2).
+standard holes, with class A faying surfaces or better (§D2.2).
 
 ## Validation
 

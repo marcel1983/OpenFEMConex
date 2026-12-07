@@ -64,3 +64,37 @@ def test_report_has_the_seismic_block():
     assert "Diseño sísmico (AISC 341-22)" in html
     assert "AISC 341: ubicación del empalme de columna" in html
     assert "D2.5c" in html
+
+
+def test_welded_splice_takes_half_the_expected_wall_strength():
+    """§D2.5b(b)(2) with each wall of the tube as a flange: N = 0.5 RyFy A of the
+    smaller tube (no seismic combinations in the project: net tension not known)."""
+    data = seismic("butt_plate")
+    conn = hp.build(data, SI)
+    caps = {c.name: c for c in hp.all_combinations(data, SI) if c.capacity}
+    small = min((conn.tube_a, conn.tube_b), key=lambda t: t.area)
+    assert caps["D2.5b"].values["N"] == pytest.approx(0.5 * 1.3 * small.material.Fy
+                                                      * small.area)
+    assert "D2.5b" not in {c.name for c in hp.all_combinations(
+        seismic("flange_four_sides"), SI) if c.capacity}
+
+
+def test_cjp_splice_may_be_closer_down_to_the_depth():
+    data = seismic("groove", splice_height="0.5 m")
+    loc = {c.id: c for c in hp.run(data, SI).seismic}["hss_splice.seismic_location"]
+    assert loc.demand == pytest.approx(8 * 25.4)  # HSS8X8: its depth, not 4 ft
+    assert loc.status.value == "ok"
+
+
+def test_smf_pjp_with_thicker_wall_and_bolted_shear_on_clear_height():
+    data = seismic("groove", "SMF")
+    data["tube_b"] = "HSS8X8X5/8"
+    data["groove"] = {"weld": "pjp", "throat": "7/16 in", "transition": True}
+    checks = {c.id: c for c in hp.run(data, SI).seismic}
+    smf = checks["hss_splice.seismic_smf_cjp"]
+    assert "E3.6g.2" in smf.clause and smf.status.value == "ok"  # 7/16 ≥ 0.85 × 0.465 in
+    bolted = seismic("flange_four_sides", "SMF", clear_height="3 m")
+    conn = hp.build(bolted, SI)
+    e3 = {c.name: c for c in hp.all_combinations(bolted, SI)}["E3.6g"]
+    total = sum(r[1] for r in hs.plastic_moments(conn))
+    assert e3.values["Vz"] == pytest.approx(total / 3000.0)
