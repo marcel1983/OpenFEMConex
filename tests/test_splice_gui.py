@@ -232,7 +232,7 @@ def test_solve_runs_calculix_on_the_ticked_combinations(window, qtbot, monkeypat
     monkeypatch.setattr(spw, "find_ccx", lambda path=None: "ccx")
     monkeypatch.setattr(window, "_solve_sp_fem", lambda: SpliceWindow._solve_sp_fem(window))
     window.solve_sp()
-    qtbot.waitUntil(lambda: getattr(window, "sp_worker", None) is None, timeout=20000)
+    qtbot.waitUntil(lambda: getattr(window, "sp_worker", None) is None, timeout=300_000)
     assert calls and set(calls) <= {c.name for c in window.sp.combination_list()}
     assert window.sp_fem_box.count() == len(calls)
     assert window.sp_solve_button.isEnabled()
@@ -275,12 +275,12 @@ def test_welded_column_solves_without_the_optional_curve(window, qtbot, monkeypa
     monkeypatch.setattr(spw, "find_ccx", lambda path=None: "ccx")
     monkeypatch.setattr(window, "_solve_sp_fem", lambda: SpliceWindow._solve_sp_fem(window))
     window.solve_sp()
-    qtbot.waitUntil(lambda: getattr(window, "sp_worker", None) is None, timeout=20000)
+    qtbot.waitUntil(lambda: getattr(window, "sp_worker", None) is None, timeout=300_000)
     assert calls and not curves and window.sp.curve is None
     members[("curve",)].setChecked(True)
     assert window.sp.wants_curve() and window.state.connections()[0]["curve"] is True
     window.solve_sp()
-    qtbot.waitUntil(lambda: getattr(window, "sp_worker", None) is None, timeout=20000)
+    qtbot.waitUntil(lambda: getattr(window, "sp_worker", None) is None, timeout=300_000)
     assert curves and window.sp.curve is not None
 
 

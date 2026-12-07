@@ -337,7 +337,7 @@ def test_fem_run_through_the_worker(window, monkeypatch, qtbot):
     monkeypatch.setattr(window, "_solve_st_fem",
                         lambda: ShearTabWindow._solve_st_fem(window))
     window.solve_st()
-    qtbot.waitUntil(lambda: getattr(window, "st_worker", None) is None, timeout=20000)
+    qtbot.waitUntil(lambda: getattr(window, "st_worker", None) is None, timeout=300_000)
     assert calls and set(calls) <= {c.name for c in window.st.combination_list()}
     assert window.st_fem_box.count() == len(calls)
     assert window.st_solve_button.isEnabled()

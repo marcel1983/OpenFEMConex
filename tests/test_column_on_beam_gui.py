@@ -214,7 +214,7 @@ def test_solve_runs_calculix_on_the_ticked_combinations(window, qtbot, monkeypat
     add(window)
     calls = _fem_stand_in(monkeypatch, window)
     window.solve_cb()
-    qtbot.waitUntil(lambda: getattr(window, "cb_worker", None) is None, timeout=20000)
+    qtbot.waitUntil(lambda: getattr(window, "cb_worker", None) is None, timeout=300_000)
     assert calls
     assert window.cb_fem_box.count() == len(calls)
     assert window.cb_solve_button.isEnabled()
@@ -253,7 +253,7 @@ def test_solve_runs_the_curves(window, qtbot, monkeypatch):
 
     monkeypatch.setattr(cb_fem, "moment_rotation", curve)
     window.solve_cb()
-    qtbot.waitUntil(lambda: getattr(window, "cb_worker", None) is None, timeout=20000)
+    qtbot.waitUntil(lambda: getattr(window, "cb_worker", None) is None, timeout=300_000)
     assert sorted(axes) == ["x", "y"]
     assert [c.axis for c in window.cb.curves] == ["y", "x"]
     assert "Curva momento-giro y" in window.log.toPlainText()

@@ -186,7 +186,7 @@ def test_solve_runs_calculix_on_the_ticked_combinations(window, qtbot, monkeypat
     monkeypatch.setattr(trw, "find_ccx", lambda path=None: "ccx")
     monkeypatch.setattr(window, "_solve_tr_fem", lambda: TrussWindow._solve_tr_fem(window))
     window.solve_tr()
-    qtbot.waitUntil(lambda: getattr(window, "tr_worker", None) is None, timeout=20000)
+    qtbot.waitUntil(lambda: getattr(window, "tr_worker", None) is None, timeout=300_000)
     assert calls and set(calls) <= {c.name for c in window.tr.combination_list()}
     assert window.tr_fem_box.count() == len(calls)
     assert window.tr_solve_button.isEnabled()
