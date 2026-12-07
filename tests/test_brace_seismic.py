@@ -13,7 +13,16 @@ from openconex.core.loads import LoadCombination, Method
 from openconex.core.materials import STEELS
 from openconex.core.shapes import aisc_shapes
 
-from openfemconex.brace import Brace, Gusset, column_edge, section_of
+from openfemconex.brace import (
+    Brace,
+    BraceBolts,
+    Gusset,
+    Reinforcement,
+    column_edge,
+    net_area,
+    reinforcement_layout,
+    section_of,
+)
 from openfemconex.brace_seismic import (
     BraceSeismic,
     _restrained_s,
@@ -188,7 +197,10 @@ def test_scbf_example(tmp_path):
     checks = braces_of_model(extras.braces, a, project.base_plate_model().column, model,
                              project.material_library(), s)
     bad = {r.id.split(".", 2)[-1] for r in checks if r.status.value == "ng"}
-    assert bad <= {"net_area"}
+    assert not bad  # the net sections are reinforced
+    ids = {r.id.split(".", 2)[-1] for r in checks}
+    assert {"reinforcement_grade", "reinforcement_weld_near", "reinforcement_weld_far",
+            "reinforcement_base_metal_near", "reinforcement_base_metal_far"} <= ids
 
 
 def test_ocbf_needs_overstrength_combinations(tmp_path):
@@ -211,4 +223,89 @@ def test_unknown_system_is_rejected(tmp_path):
     path = tmp_path / "x.ocnx"
     path.write_text(json.dumps(data), encoding="utf-8")
     with pytest.raises(ValueError, match="desconocido"):
+        load_extended(path)
+
+
+PLATES = Reinforcement(thickness=16.0, width=100.0, before=200.0, beyond=200.0, weld=8.0)
+
+
+def test_reinforced_hss_net_area_by_hand():
+    b = hss_brace(reinforcement=PLATES)
+    sec = b.section
+    an = sec.area - 2 * sec.t * (19.0 + 3.0)
+    H, h = sec.height, sec.width / 2
+    xbar = h * (H + h) / (H + 2 * h)  # Table D3.1 Case 5, thin wall
+    ar = 2 * 16.0 * 100.0
+    xr = (an * xbar + ar * (sec.width / 2 + 8.0)) / (an + ar)
+    total, ae = net_area(b)
+    assert total == pytest.approx(an + ar)
+    assert ae == pytest.approx((1 - xr / 250.0) * (an + ar), rel=0.02)
+    assert ae > net_area(hss_brace())[1]
+    lay = reinforcement_layout(b)
+    assert lay.count == 2 and lay.flat == pytest.approx(H - 3 * sec.t)
+    assert lay.s_reduced == pytest.approx(b.tip + b.weld_length)
+
+
+def test_reinforced_double_angle_net_area():
+    from openconex.core.model import BoltSpec
+
+    bolts = BraceBolts(BoltSpec(diameter=22.225), rows=5, pitch=76.2)
+    b = Brace("-x", 45.0, section_of("L3X3X3/8", "double_angle"),
+              Gusset(thickness=16.0, length=320.0, height=420.0, edge=40.0, side=40.0), 460.0,
+              grade="ASTM A36", bolts=bolts,
+              reinforcement=Reinforcement(10.0, 50.0, 150.0, 150.0, weld=6.0))
+    sec = b.section
+    an = net_area(b.__class__(**{**b.__dict__, "reinforcement": None}))[0]
+    ar = 2 * 10.0 * 50.0
+    xr = (an * sec.xbar + ar * sec.width / 2) / (an + ar)
+    assert net_area(b) == pytest.approx((an + ar, (1 - xr / (4 * 76.2)) * (an + ar)))
+    assert net_area(b)[1] >= sec.area
+
+
+def test_scbf_reinforcement_develops_the_expected_plate_strength():
+    s = BraceSeismic("SCBF", frozenset({"E"}), STEELS)
+    b = hss_brace(reinforcement=PLATES)
+    a = capacity_combinations([combo({"D": 1.2, "E": 1.0})], "SCBF")[0]
+    checks = {r.id.split(".", 2)[-1]: r for r in s.checks(b, a, COLUMN, STEELS)}
+    fy = STEELS["ASTM A572 Gr. 50"].Fy
+    for key in ("reinforcement_weld_near", "reinforcement_weld_far",
+                "reinforcement_base_metal_near", "reinforcement_base_metal_far"):
+        assert checks[key].demand == pytest.approx(1.1 * fy * 16.0 * 100.0), key
+        assert not check_title(checks[key]).startswith("check.")
+    assert checks["net_area"].status.value == "ok"
+    assert checks["reinforcement_grade"].status.value == "ok"
+    # weld: two 8 mm fillets 200 mm long, E70
+    assert checks["reinforcement_weld_near"].capacity == pytest.approx(
+        0.75 * 2 * 0.6 * 482.6 * 8.0 / math.sqrt(2) * 200.0, rel=1e-3)
+    # a weaker plate steel than the brace is flagged
+    weak = hss_brace(reinforcement=Reinforcement(12.0, 75.0, 200.0, 200.0, "ASTM A36"))
+    grade = next(r for r in s.checks(weak, a, COLUMN, STEELS)
+                 if r.id.endswith("reinforcement_grade"))
+    assert grade.status.value == "ng"
+
+
+def test_reinforcement_detailing_and_ordinary_combinations():
+    from openfemconex.brace import check_brace
+
+    wide = hss_brace(reinforcement=Reinforcement(12.0, 140.0, 100.0, 400.0))
+    out = {r.id.split(".", 2)[-1]: r for r in check_brace(wide, 300e3, COLUMN,
+                                                           library=STEELS)}
+    assert out["reinforcement_fit"].status.value == "ng"  # wider than the flat
+    assert out["reinforcement_weld_vs_width"].status.value == "ng"  # 100 < 140
+    # ordinary combination: each plate takes its share by area
+    an = net_area(hss_brace())[0]
+    share = 300e3 * 12.0 * 140.0 / (an + 2 * 12.0 * 140.0)
+    assert out["reinforcement_weld_near"].demand == pytest.approx(share)
+    long_ = hss_brace(reinforcement=Reinforcement(12.0, 75.0, 300.0, 200.0))
+    out = {r.id.split(".", 2)[-1]: r for r in check_brace(long_, 300e3, COLUMN,
+                                                           library=STEELS)}
+    assert out["reinforcement_on_brace"].status.value == "ng"  # past the end of the HSS
+
+
+def test_round_hss_cannot_be_reinforced(tmp_path):
+    data = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+    data["openfemconex"]["braces"][0]["section"] = "HSS6.625X0.375"
+    path = tmp_path / "redondo.ocnx"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    with pytest.raises(ValueError, match="rectangulares"):
         load_extended(path)

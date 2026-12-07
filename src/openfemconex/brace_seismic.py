@@ -216,9 +216,16 @@ class BraceSeismic:
                              expected)
         # the brace itself is designed with the other combinations (F2.6c.1 exception)
         skip = {f"brace.{brace.face}.{k}" for k in ("member_yield", "member_rupture")}
+        lay = br.reinforcement_layout(brace)
+        if lay is not None and self.system == "SCBF":
+            # F2.5b(c): the plates are developed on each side of the reduced section
+            skip |= {f"brace.{brace.face}.reinforcement_{k}_{side}"
+                     for k in ("weld", "base_metal") for side in ("near", "far")}
         out = [r for r in out if r.id not in skip]
         out.insert(0, _force_check(brace, cap, P, combo))
         out.extend(seismic_checks(brace, cap, column, combo, library))
+        if lay is not None and self.system == "SCBF":
+            out.extend(_reinforcement_development(brace, combo, library))
         return out
 
 
@@ -261,6 +268,21 @@ def _force_check(brace: br.Brace, cap: Capacity, P: float,
                     applicable=False)
 
 
+def _reinforcement_development(brace: br.Brace, combo: LoadCombination,
+                               library) -> list[CheckResult]:
+    """Fillets and base metal of each reinforcing plate, on each side of the reduced
+    section, for the expected strength of the plate R_y F_y t_r b_r/αs (F2.5b(c))."""
+    r = brace.reinforcement
+    ratios = expected_ratios(r.grade, "plate")
+    Ry = ratios[0] if ratios else 1.0
+    Fy = br._grade(r.grade, library).Fy
+    force = Ry * Fy * r.thickness * r.width / alpha_s(combo.method)
+    out = br.reinforcement_checks(brace, 0.0, combo.method, combo.name, library,
+                                  force=force, label=r"R_y F_y t_r b_r/\alpha_s")
+    keep = ("weld_near", "weld_far", "base_metal_near", "base_metal_far")
+    return [x for x in out if x.id.rsplit(".", 1)[-1].removeprefix("reinforcement_") in keep]
+
+
 def _restrained_s(brace: br.Brace, ec: float, welded: bool) -> float:
     """Largest distance along the brace axis, from the work point, of the restrained
     ends of the gusset edges welded to the plate and to the column."""
@@ -289,10 +311,26 @@ def seismic_checks(brace: br.Brace, cap: Capacity, column, combo: LoadCombinatio
     # F2.5b(c): effective net area not less than the gross area
     clause = f"{SPEC} F2.5b(c)"
     an, ae = br.net_area(brace)
+    lay = br.reinforcement_layout(brace)
     c = Calc(combo.method, combo.name)
-    c.step("A_n", r"\text{AISC 360-22 B4.3b}", an, Kind.AREA, clause)
-    ae = c.step("A_e", r"U A_n\ \text{(AISC 360-22 D3)}", ae, Kind.AREA, clause)
+    if lay is None:
+        c.step("A_n", r"\text{AISC 360-22 B4.3b}", an, Kind.AREA, clause)
+        ae = c.step("A_e", r"U A_n\ \text{(AISC 360-22 D3)}", ae, Kind.AREA, clause)
+    else:
+        c.step("A_n", r"\text{AISC 360-22 B4.3b}", an - lay.area, Kind.AREA, clause)
+        c.step("A_r", r"n_r t_r b_r\ \text{(placas de refuerzo)}", lay.area, Kind.AREA, clause)
+        ae = c.step("A_e", r"U_r (A_n + A_r)\ \text{(AISC 360-22 D3, } \bar{x}\text{ con "
+                    r"las placas)}", ae, Kind.AREA, clause)
     out.append(c.result(pre + "net_area", clause, cap.Ag, ae, Kind.AREA))
+    if lay is not None:
+        # the plates are at least as strong as the brace
+        r = brace.reinforcement
+        c = Calc(combo.method, combo.name)
+        fyb = c.step("F_{y,arriostre}", r"\text{acero del arriostre}", cap.Fy, Kind.STRESS,
+                     clause)
+        fyr = c.step("F_{y,placa}", r"\text{acero de las placas}", br._grade(r.grade, library).Fy,
+                     Kind.STRESS, clause)
+        out.append(c.result(pre + "reinforcement_grade", clause, fyb, fyr, Kind.STRESS))
     # F2.6c.3(b): linear 2t clearance from the brace end to the restraint line
     ec, _, welded = br.column_edge(column, brace.face, g)
     clause = f"{SPEC} F2.6c.3(b)"

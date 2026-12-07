@@ -38,6 +38,7 @@ STYLE = """
  .lt{stroke:#c0392b;fill:none;stroke-width:2.2}.lc{stroke:#1f6fb2;fill:none;stroke-width:2.2}
  .ls{stroke:#1d8a5a;fill:none;stroke-width:2.2}.lf{stroke:#8a5cc2;fill:none;stroke-width:2}
  .wm{stroke:#8a5cc2;stroke-width:3;fill:none}
+ .rein{fill:#e4d8f3;stroke:#8a5cc2;stroke-width:1.4}
 </style>
 """
 
@@ -359,6 +360,65 @@ SEISMIC = Template(f"""
 </svg>
 """)
 
+REINFORCEMENT = Template(f"""
+<svg width="900" height="300" viewBox="0 0 900 300">{DEFS}
+<g>
+ <text x="0" y="16" class="b">$hss</text>
+ <rect class="brace" x="60" y="60" width="140" height="140"/>
+ <rect fill="#f6f7f8" x="70" y="70" width="120" height="120"/>
+ <rect class="gus" x="124" y="30" width="12" height="200"/>
+ <rect class="rein" x="200" y="95" width="14" height="70"/>
+ <rect class="rein" x="46" y="95" width="14" height="70"/>
+ <path class="weld" d="M200 95 L200 87 L208 95Z M200 165 L200 173 L208 165Z"/>
+ <path class="weld" d="M60 95 L60 87 L52 95Z M60 165 L60 173 L52 165Z"/>
+ <line x1="130" y1="22" x2="130" y2="240" class="axis"/>
+ <line x1="130" y1="250" x2="207" y2="250" class="dim" marker-start="url(#ad)"
+  marker-end="url(#ad)"/>
+ <text x="150" y="268" class="lbl">d_r</text>
+ <text x="218" y="132" class="lbl f">$plate</text>
+ <text x="140" y="44" class="m">$gusset</text>
+ <text x="0" y="290" class="m">$hss_note</text>
+</g>
+<g transform="translate(300 0)">
+ <text x="0" y="16" class="b">$angles</text>
+ <rect class="gus" x="124" y="30" width="12" height="200"/>
+ <path class="brace" d="M112 60 H124 V200 H54 V188 H112Z"/>
+ <path class="brace" d="M148 60 H136 V200 H206 V188 H148Z"/>
+ <rect class="rein" x="64" y="200" width="50" height="12"/>
+ <rect class="rein" x="146" y="200" width="50" height="12"/>
+ <path class="weld" d="M64 200 L56 200 L64 208Z M114 200 L122 200 L114 208Z"/>
+ <path class="weld" d="M196 200 L204 200 L196 208Z M146 200 L138 200 L146 208Z"/>
+ <rect class="hole" x="98" y="104" width="64" height="12"/>
+ <line x1="124" y1="240" x2="89" y2="240" class="dim" marker-start="url(#ad)"
+  marker-end="url(#ad)"/>
+ <text x="92" y="258" class="lbl">d_r</text>
+ <text x="150" y="232" class="lbl f">$plate</text>
+ <text x="140" y="44" class="m">$gusset</text>
+ <text x="0" y="290" class="m">$angles_note</text>
+</g>
+<g transform="translate(560 0)">
+ <text x="0" y="16" class="b">$elev</text>
+ <path class="gus" d="M0 60 L150 115 L150 145 L0 220Z"/>
+ <rect class="brace" x="60" y="100" width="270" height="60"/>
+ <rect class="gus" x="60" y="124" width="90" height="12"/>
+ <rect class="rein" x="95" y="112" width="135" height="36"/>
+ <line x1="95" y1="112" x2="230" y2="112" class="wm"/>
+ <line x1="95" y1="148" x2="230" y2="148" class="wm"/>
+ <line x1="150" y1="60" x2="150" y2="200" class="dash"/>
+ <text x="156" y="72" class="m">$reduced</text>
+ <line x1="95" y1="186" x2="150" y2="186" class="dim" marker-start="url(#ad)"
+  marker-end="url(#ad)"/>
+ <line x1="150" y1="186" x2="230" y2="186" class="dim" marker-start="url(#ad)"
+  marker-end="url(#ad)"/>
+ <text x="98" y="204" class="lbl">$before</text>
+ <text x="162" y="204" class="lbl">$beyond</text>
+ <text x="0" y="250" class="m">$dev1</text>
+ <text x="0" y="266" class="m">$dev2</text>
+ <text x="0" y="290" class="m">$ae</text>
+</g>
+</svg>
+""")
+
 TEXTS = {
     "es": {
         "configuraciones": dict(
@@ -388,6 +448,16 @@ TEXTS = {
             cap_b="(b) C = 0.3 C_exp (poscrítica)",
             cap_c="OCBF: fuerza con Ω0, limitada a R_y F_y A_g/α_s",
             cap_d="y a min(R_y F_y A_g, F_ne A_g)/α_s; α_s = 1.0 LRFD, 1.5 ASD"),
+        "refuerzo": dict(
+            hss="HSS rectangular ranurado", plate="placa", gusset="cartela",
+            hss_note="Placas en las paredes paralelas a la cartela",
+            angles="Ángulo doble empernado",
+            angles_note="Placas en la cara exterior del ala saliente",
+            elev="Elevación a lo largo del arriostre", reduced="sección reducida",
+            before="l_antes", beyond="l_después",
+            dev1="Filetes a cada lado de la sección reducida para",
+            dev2="R_y F_y t_r b_r/α_s de cada placa (SCBF)",
+            ae="A_e = U_r (A_n + A_r) ≥ A_g; U_r = 1 − x̄_r/l"),
     },
     "en": {
         "configuraciones": dict(
@@ -417,11 +487,21 @@ TEXTS = {
             cap_b="(b) C = 0.3 C_exp (post-buckling)",
             cap_c="OCBF: force with Ω0, capped at R_y F_y A_g/α_s",
             cap_d="and min(R_y F_y A_g, F_ne A_g)/α_s; α_s = 1.0 LRFD, 1.5 ASD"),
+        "refuerzo": dict(
+            hss="Slotted rectangular HSS", plate="plate", gusset="gusset",
+            hss_note="Plates on the walls parallel to the gusset",
+            angles="Bolted double angle",
+            angles_note="Plates on the outer face of the outstanding leg",
+            elev="Elevation along the brace", reduced="reduced section",
+            before="l_before", beyond="l_beyond",
+            dev1="Fillets on each side of the reduced section for",
+            dev2="R_y F_y t_r b_r/α_s of each plate (SCBF)",
+            ae="A_e = U_r (A_n + A_r) ≥ A_g; U_r = 1 − x̄_r/l"),
     },
 }
 
 FIGURES = {"configuraciones": CONFIGURATIONS, "fuerzas": FORCES, "whitmore": WHITMORE,
-           "placa": PLATE, "sismico": SEISMIC}
+           "placa": PLATE, "sismico": SEISMIC, "refuerzo": REINFORCEMENT}
 
 
 def main() -> None:

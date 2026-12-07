@@ -296,7 +296,8 @@ Y además, en SCBF:
 
 - **Esbeltez**: K L/r ≤ 200 (F2.5b(a)), si se dio la longitud.
 - **Área neta efectiva**: A_e ≥ A_g (F2.5b(c)). Un HSS ranurado casi nunca cumple
-  sin refuerzo: hay que reforzar la sección neta con placas soldadas.
+  sin refuerzo: hay que reforzar la sección neta con placas soldadas (ver
+  **Refuerzo de la sección neta**).
 - **Zona libre lineal 2t** (F2.6c.3(b)): la línea de restricción es perpendicular al
   eje del arriostre y pasa por el extremo de los bordes soldados de la cartela que
   queda más lejos del punto de trabajo. Del extremo del arriostre a esa línea,
@@ -307,6 +308,64 @@ Y además, en SCBF:
   disponible de los dos filetes, por unidad de largo, al menos 0.6 R_y F_y t_g/α_s,
   con R_y de la placa de la cartela. Esta regla no reemplaza la revisión con las
   fuerzas del método de fuerzas uniformes, que sigue en la tabla.
+
+### Refuerzo de la sección neta
+
+![Placas de refuerzo de la sección neta](img/es/arriostres_refuerzo.png)
+
+Cuando A_e < A_g, la sección neta del arriostre se refuerza con placas soldadas que
+cruzan la **sección reducida**: el fin de la ranura en un HSS, o el perno más alejado
+del punto de trabajo en los ángulos (por ahí pasa toda la fuerza del arriostre).
+
+- **HSS rectangular o cuadrado**: una placa en cada pared paralela a la cartela (las
+  que no tienen ranura), centrada en la pared.
+- **Ángulo simple o doble**: una placa en la cara exterior del ala saliente de cada
+  ángulo, centrada en el ala. No toca los pernos, que están en el ala conectada.
+- Cada placa lleva un filete a lo largo de cada borde largo, del lado de la cartela
+  (`l_antes`, hacia el extremo del arriostre) y más allá de la sección reducida
+  (`l_después`).
+- El HSS redondo no se admite: necesitaría placas curvas.
+
+Datos (Geometría › Arriostres › Refuerzo de la sección neta): espesor y ancho de cada
+placa, los dos largos, el acero (A572 Gr. 50 si se deja vacío) y el filete. Sin
+espesor no hay refuerzo.
+
+**Área neta efectiva reforzada.** AISC no da un factor U para la sección reforzada.
+El programa usa la forma general de la Tabla D3.1 (1 − x̄/l) con el centroide del
+arriostre y las placas juntos. Es una interpretación del programa:
+
+- A_r = n_r t_r b_r (n_r = 2 en HSS y ángulo doble, 1 en ángulo simple).
+- d_r: del plano de la unión al centroide de una placa. En el HSS, B/2 + t_r/2
+  desde el eje de la cartela. En los ángulos, la mitad del ala saliente desde el
+  dorso del ala conectada.
+- x̄_r = (A_n x̄ + A_r d_r)/(A_n + A_r), con x̄ del arriostre solo (el mismo de la
+  rotura de la sección neta).
+- U_r = 1 − x̄_r/l, con l el largo de los filetes del HSS o la distancia entre el
+  primer y el último perno.
+- A_e = U_r (A_n + A_r). Esta A_e se usa en la verificación sísmica A_e ≥ A_g y en
+  la rotura de la sección neta de las demás combinaciones, con el menor F_u del
+  arriostre y de las placas.
+
+**Verificaciones de las placas:**
+
+- **Acero** (SCBF): F_y de las placas no menor que F_y del arriostre.
+- **Filetes y metal base a cada lado de la sección reducida.** En las combinaciones
+  de capacidad SCBF, cada placa debe poder desarrollar su resistencia esperada
+  R_y F_y t_r b_r/α_s a cada lado (R_y de placas, Tabla A3.2). En las demás
+  combinaciones, cada placa toma la parte de la fuerza que le toca por área en la
+  sección reducida. Resistencia de los dos filetes: 2 × 0.60 F_EXX (0.707 w) l_e
+  (J2.4, con el largo efectivo de J2.2b). Metal base: rotura por cortante
+  0.60 F_u A_nv en las dos líneas de filete, con la pared o el ala, o la placa, la que
+  dé menos (J4.2).
+- **Detalles**: tamaños mínimo y máximo del filete y largo mínimo 4w (J2.2b). Cada
+  filete al menos tan largo como el ancho de la placa (J2.2b, platinas con filetes
+  longitudinales). La placa y sus dos filetes caben en la parte plana: b_r + 2w ≤
+  H − 3t en el HSS, o el ancho del ala saliente en los ángulos. `l_antes` no pasa del
+  extremo del arriostre.
+
+El modelo CalculiX no incluye las placas, porque tampoco representa el arriostre:
+la fuerza del arriostre se aplica en la cartela. Las placas se dibujan en la vista 3D
+y se revisan solo con las fórmulas de arriba.
 
 ### Anclajes en sismo
 
@@ -382,17 +441,26 @@ quepan las cartelas, con los anclajes fuera del plano de las cartelas.
 `kind` es `hss`, `angle` o `double_angle`. Con `"to_column": false` la cartela va
 soldada solo a la placa base, separada de la columna por `gap`.
 
+Refuerzo de la sección neta: en cada arriostre, un bloque `reinforcement` con
+`thickness`, `width`, `before` (del lado de la cartela), `beyond` (más allá de la
+sección reducida), `grade` y `weld`:
+
+```json
+"reinforcement": {"thickness": "12 mm", "width": "75 mm", "before": "200 mm",
+                  "beyond": "200 mm", "grade": "ASTM A572 Gr. 50", "weld": "8 mm"}
+```
+
 Diseño sísmico: `"brace_system": "SCBF"` (u `"OCBF"`) en el bloque `openfemconex`, y en
 cada arriostre `"length"` (entre puntos de trabajo, con unidades) y `"k"` (1.0 si se
 omite). El ejemplo `examples/placa_base_arriostres_scbf.ocnx` es el mismo pórtico como
-SCBF, con las combinaciones de ASCE 7-22 y Ω0 = 2.
+SCBF, con las combinaciones de ASCE 7-22 y Ω0 = 2, y placas de refuerzo de la sección
+neta en sus dos arriostres.
 
 ## Limitaciones
 
 - Solo AISC 360-22, LRFD o ASD según la combinación.
-- Diseño sísmico: no se revisan la zona libre elíptica 8t, el refuerzo de la sección
-  neta del HSS, la excepción de F2.6c.1(b) (la mayor fuerza que el sistema puede
-  entregar) ni la excepción de F2.6c.4 (soldaduras para las fuerzas y la flexión
+- Diseño sísmico: no se revisan la zona libre elíptica 8t, la excepción de
+  F2.6c.1(b) (la mayor fuerza que el sistema puede entregar) ni la excepción de F2.6c.4 (soldaduras para las fuerzas y la flexión
   débil de la cartela). Tampoco las zonas protegidas ni las soldaduras de demanda
   crítica.
 - No revisa el arriostre como miembro (pandeo global del arriostre, ángulo simple
@@ -402,3 +470,5 @@ SCBF, con las combinaciones de ASCE 7-22 y Ω0 = 2.
   local de la placa bajo la cartela la revisa el modelo CalculiX.
 - El modelo CalculiX no incluye las cartelas cuando hay una columna opuesta (pernos
   pasantes).
+- El refuerzo de la sección neta no se admite en HSS redondos, y su U es una
+  interpretación del programa (ver **Refuerzo de la sección neta**).

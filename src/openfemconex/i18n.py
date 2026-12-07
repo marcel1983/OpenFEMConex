@@ -146,16 +146,77 @@ EN: dict[str, str] = {
         "SCBF brace: effective net area not less than the gross area",
     "Cartela SCBF: zona libre lineal 2t para la rotación":
         "SCBF gusset: 2t linear clearance for rotation",
+    "Placas de refuerzo SCBF: F_y no menor que la del arriostre":
+        "SCBF reinforcing plates: F_y not less than that of the brace",
+    "Placas de refuerzo: filetes del lado de la cartela":
+        "Reinforcing plates: fillets on the gusset side",
+    "Placas de refuerzo: filetes más allá de la sección reducida":
+        "Reinforcing plates: fillets past the reduced section",
+    "Placas de refuerzo: metal base del lado de la cartela":
+        "Reinforcing plates: base metal on the gusset side",
+    "Placas de refuerzo: metal base más allá de la sección reducida":
+        "Reinforcing plates: base metal past the reduced section",
+    "Placas de refuerzo: tamaño mínimo del filete": "Reinforcing plates: minimum fillet size",
+    "Placas de refuerzo: tamaño máximo del filete": "Reinforcing plates: maximum fillet size",
+    "Placas de refuerzo: largo mínimo del filete": "Reinforcing plates: minimum fillet length",
+    "Placas de refuerzo: filetes no más cortos que el ancho de la placa":
+        "Reinforcing plates: fillets not shorter than the plate width",
+    "Placas de refuerzo: placa y filetes en la parte plana":
+        "Reinforcing plates: plate and fillets on the flat",
+    "Placas de refuerzo: la placa no pasa del extremo del arriostre":
+        "Reinforcing plates: the plate does not pass the end of the brace",
+    "Refuerce la sección neta del arriostre con placas soldadas (AISC 341-22 F2.5b(c)): agregue "
+    "o engrose las placas de refuerzo, o use una unión sin reducción de área.":
+        "Reinforce the brace net section with welded plates (AISC 341-22 F2.5b(c)): add or "
+        "thicken the reinforcing plates, or use a connection without area reduction.",
+    "Use placas de refuerzo de un acero con F_y no menor que el del arriostre (AISC 341-22 "
+    "F2.5b(c)).":
+        "Use reinforcing plates of a steel with F_y not less than that of the brace (AISC "
+        "341-22 F2.5b(c)).",
+    "Alargue las placas de refuerzo hacia la cartela o aumente su filete.":
+        "Lengthen the reinforcing plates towards the gusset or increase their fillet.",
+    "Alargue las placas de refuerzo más allá de la sección reducida o aumente su filete.":
+        "Lengthen the reinforcing plates past the reduced section or increase their fillet.",
+    "Alargue las placas de refuerzo hacia la cartela.":
+        "Lengthen the reinforcing plates towards the gusset.",
+    "Alargue las placas de refuerzo más allá de la sección reducida.":
+        "Lengthen the reinforcing plates past the reduced section.",
+    "Use placas de refuerzo más angostas o un filete menor: placa y filetes deben caber en la "
+    "parte plana de la pared o del ala.":
+        "Use narrower reinforcing plates or a smaller fillet: plate and fillets must fit on "
+        "the flat of the wall or the leg.",
+    "Cada filete de la placa de refuerzo debe ser al menos tan largo como el ancho de la "
+    "placa (J2.2b).":
+        "Each fillet of a reinforcing plate must be at least as long as the plate width "
+        "(J2.2b).",
+    "Acorte la placa de refuerzo del lado de la cartela: no puede pasar del extremo del "
+    "arriostre.":
+        "Shorten the reinforcing plate on the gusset side: it cannot pass the end of the "
+        "brace.",
+    "Refuerzo de la sección neta": "Net section reinforcement",
+    "Espesor de cada placa (vacío: sin refuerzo)": "Thickness of each plate (empty: none)",
+    "Ancho de cada placa": "Width of each plate",
+    "Largo del lado de la cartela": "Length on the gusset side",
+    "Largo más allá de la sección reducida": "Length past the reduced section",
+    "Acero de las placas": "Plate steel",
+    "Filete de las placas": "Fillet of the plates",
+    "HSS rectangular: una placa en cada pared paralela a la cartela; ángulos: una placa en la "
+    "cara exterior del ala saliente de cada ángulo (AISC 341-22 F2.5b(c))":
+        "Rectangular HSS: one plate on each wall parallel to the gusset; angles: one plate on "
+        "the outer face of the outstanding leg of each angle (AISC 341-22 F2.5b(c))",
+    "Desde la sección reducida (fin de la ranura o perno más lejano) hacia el extremo del "
+    "arriostre":
+        "From the reduced section (end of the slot or farthest bolt) towards the end of the "
+        "brace",
+    "Vacío: ASTM A572 Gr. 50": "Empty: ASTM A572 Gr. 50",
+    "; refuerzo de la sección neta: {n} placas de {t} × {b} × {L} ({grade}), filete {w}":
+        "; net section reinforcement: {n} plates {t} × {b} × {L} ({grade}), fillet {w}",
     "Soldadura cartela-placa base SCBF: 0.6 RyFy tp/αs":
         "SCBF gusset-to-base-plate weld: 0.6 RyFy tp/αs",
     "Soldadura cartela-columna SCBF: 0.6 RyFy tp/αs":
         "SCBF gusset-to-column weld: 0.6 RyFy tp/αs",
     "Use un arriostre de mayor radio de giro o reduzca su longitud no arriostrada.":
         "Use a brace with a larger radius of gyration or reduce its unbraced length.",
-    "Refuerce la sección neta del arriostre con placas soldadas (AISC 341-22 F2.5b(c)) o use una "
-    "unión sin reducción de área.":
-        "Reinforce the brace net section with welded plates (AISC 341-22 F2.5b(c)) or use a "
-        "connection without area reduction.",
     "Aleje la punta del arriostre de la línea de restricción de la cartela al menos 2 veces su "
     "espesor.":
         "Move the brace end at least twice the gusset thickness away from the restraint line of "

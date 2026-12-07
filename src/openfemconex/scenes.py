@@ -468,6 +468,7 @@ def _lug(plotter, model: BasePlateModel) -> None:
 
 
 GUSSET_COLOR, BRACE_COLOR = "#d98c3f", "#6d8fb8"
+REINFORCEMENT_COLOR = "#8e6bbf"
 
 
 def _prism(points, along) -> object:
@@ -494,6 +495,27 @@ def _brace_profile(g) -> list[list[tuple[float, float]]]:
     parts = [angle]
     if g.kind == "double_angle":
         parts.append([(a, -b) for a, b in reversed(angle)])
+    return parts
+
+
+def _reinforcement_profile(g) -> list[list[tuple[float, float]]]:
+    """Cross sections of the reinforcing plates in (a, b), as :func:`_brace_profile`:
+    on the HSS walls parallel to the gusset, or on the outer face of the outstanding
+    leg of each angle."""
+    if g.reinforcement is None:
+        return []
+    _, _, wr, tr_ = g.reinforcement
+    if g.kind == "hss":
+        w = g.width / 2
+        return [[(-wr / 2, s * w), (wr / 2, s * w), (wr / 2, s * (w + tr_)),
+                 (-wr / 2, s * (w + tr_))] for s in (1.0, -1.0)]
+    leg, out, c = g.depth, g.width, g.thickness / 2
+    mid = c + out / 2
+    plate = [(-leg / 2 - tr_, mid - wr / 2), (-leg / 2, mid - wr / 2),
+             (-leg / 2, mid + wr / 2), (-leg / 2 - tr_, mid + wr / 2)]
+    parts = [plate]
+    if g.kind == "double_angle":
+        parts.append([(a, -b) for a, b in reversed(plate)])
     return parts
 
 
@@ -533,6 +555,16 @@ def _braces(plotter, model: BasePlateModel, meshed: bool = False) -> None:
                 plotter.add_mesh(solid, color=BRACE_COLOR)
                 plotter.add_mesh(solid.extract_feature_edges(feature_angle=40),
                                  color="#24364d", line_width=1.2)
+        if g.reinforcement is not None:
+            s0, s1 = g.reinforcement[:2]
+            span = (at(g.wp[0] + du, g.wp[1] + dw) - at(*g.wp)) * (s1 - s0)
+            for part in _reinforcement_profile(g):
+                ring = [at(g.wp[0] + s0 * du + a * pu, g.wp[1] + s0 * dw + a * pw, b)
+                        for a, b in part]
+                solid = _prism(ring, span)
+                plotter.add_mesh(solid, color=REINFORCEMENT_COLOR)
+                plotter.add_mesh(solid.extract_feature_edges(feature_angle=40),
+                                 color="#3d2a5c", line_width=1.2)
 
 
 def _rebar(plotter, model: BasePlateModel) -> None:

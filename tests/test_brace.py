@@ -269,6 +269,22 @@ def test_gusset_geometry_for_the_3d_view():
     assert [g.face for g in model.gussets] == ["+x", "-x"]
 
 
+
+def test_reinforcing_plates_in_the_3d_view():
+    from openfemconex.brace import Reinforcement, gusset_plate
+    from openfemconex.scenes import _reinforcement_profile
+
+    assert gusset_plate(hss_brace(), COLUMN).reinforcement is None
+    b = hss_brace(reinforcement=Reinforcement(16.0, 100.0, 150.0, 250.0))
+    g = gusset_plate(b, COLUMN)
+    s_red = b.tip + b.weld_length
+    assert g.reinforcement == pytest.approx((s_red - 150.0, s_red + 250.0, 100.0, 16.0))
+    parts = _reinforcement_profile(g)
+    assert len(parts) == 2  # one plate on each wall parallel to the gusset
+    # outside the walls, across the gusset plane
+    assert min(abs(bb) for a, bb in parts[0]) == pytest.approx(b.section.width / 2)
+
+
 def test_fem_model_applies_brace_forces_on_the_gussets(tmp_path):
     """The gussets are meshed and tied to the plate and the column; the brace forces
     act on them and the column top takes the rest, so that the totals at the base are

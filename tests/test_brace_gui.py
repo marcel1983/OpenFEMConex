@@ -103,3 +103,26 @@ def test_seismic_system_and_brace_length(window):
     box.setCurrentIndex(box.findData(""))
     box.activated.emit(box.currentIndex())
     assert window.state.ext("brace_system") is None
+
+
+def test_net_section_reinforcement_fields(window):
+    window.state.open(EXAMPLE)
+    ed = window.brace_editor
+    assert "reinforcement" not in window.state.ext("braces")[0]
+    for key, text in (("reinforcement/thickness", "12"), ("reinforcement/width", "75"),
+                      ("reinforcement/before", "200"), ("reinforcement/beyond", "200"),
+                      ("reinforcement/weld", "8")):
+        ed.widgets[key].setText(text)
+        ed.widgets[key].editingFinished.emit()
+    block = window.state.ext("braces")[0]["reinforcement"]
+    assert block == {"thickness": "12 mm", "width": "75 mm", "before": "200 mm",
+                     "beyond": "200 mm", "weld": "8 mm"}
+    assert window.state.valid, window.state.error
+    w = ed.widgets["reinforcement/width"]
+    assert find_section("09", str(w.property("help_section")), "en")[1] == \
+        "Net section reinforcement"
+    # no thickness: no reinforcement at all
+    ed.widgets["reinforcement/thickness"].setText("")
+    ed.widgets["reinforcement/thickness"].editingFinished.emit()
+    assert "reinforcement" not in window.state.ext("braces")[0]
+    assert window.state.valid, window.state.error
