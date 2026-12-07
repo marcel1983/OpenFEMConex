@@ -132,7 +132,17 @@ electrode is on **Welds**.
 plates is a plane of symmetry. The model is half of the joint: one piece of beam with
 its plate bearing, without friction, on a rigid plane, and each bolt is a spring of half
 its grip. It is the beam-to-column end-plate model with that plane in place of the
-column. This type has no moment-rotation curve.
+column.
+
+**Moment-rotation curve.** As in the other beam splices, **Solve** adds the curve with
+the same half model: the bolts pretensioned (Table J3.1, or the snug-tight share of the
+data) and elastic, and a moment alone that grows in steps of 5 % up to 1.2 M<sub>p</sub>
+of the beam. The rotation of the splice is twice that of the half model at the end of
+the beam stub, L<sub>c</sub> from the plate (it includes the elastic bending of the beam
+over 2 L<sub>c</sub>). The first bolt breaks when its tension, pretension plus the force
+of its spring once the plate lifts, reaches F<sub>nt</sub>A<sub>b</sub>. The beam of the
+model is elastic: M<sub>u</sub> above M<sub>p</sub> means that the joint is stronger
+than the beam.
 
 ## Butt plate between columns
 
@@ -262,7 +272,7 @@ R<sub>ult</sub>: it describes the behaviour of the splice, not its design streng
 The rotation is measured between the two sections a quarter of a depth past the
 plates (it includes the elastic bending of the members over that length) and the
 total turn reaches 1.5 times the elastic rotation of the members at M<sub>p</sub>
-plus 0.03 rad.
+plus 0.03 rad. The end-plate splice uses its half model (see its section).
 
 The report gives the largest moment, the moment reached M<sub>u</sub> (when the
 first bolt reaches Δ<sub>max</sub>, or the top of the curve), its ratio to the

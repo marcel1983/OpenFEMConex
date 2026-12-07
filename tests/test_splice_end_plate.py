@@ -32,7 +32,7 @@ def test_template_builds_an_end_plate_splice():
     opposite = splice.opposite  # the "column" is the plate across the joint
     assert (opposite.bf, opposite.tf) == (pytest.approx(9 * IN), pytest.approx(1.25 * IN))
     assert opposite.grade == splice.plate_grade
-    assert not spp.wants_curve(data)
+    assert spp.wants_curve(data)  # beams always get the curve, end plates too
 
 
 def test_bolt_rupture_without_prying_by_hand():
@@ -75,6 +75,29 @@ def test_half_model_on_the_plane_of_symmetry():
     assert model.concrete.fc == epf.SYMMETRY_FC
     assert len(model.anchors) == 8
     assert "empalme" in model.title
+    assert model.pretension == 0.0 and model.bolt_pretension == 0.0
+
+
+def test_pretensioned_half_model_presses_the_plate(tmp_path):
+    """The pretension of the half model: a force T0 under each washer in a first step
+    (no column flange takes the other force of the pair), and T0 in the bolt force."""
+    from openfemconex.inp import anchor_stiffness, rod_force
+    from openfemconex.model import Loads, MeshSettings
+    from openfemconex.solve import solve
+
+    _, splice = template()
+    model = epf.fem_model(splice.mc, pretension=True, symmetric=True)
+    T0 = epf.bolt_pretension(splice.mc)
+    assert model.flange is None and model.pretension == pytest.approx(T0)
+    assert T0 == pytest.approx(80 * KIP, rel=1e-3)  # Table J3.1: A490 1 1/8 in
+    assert rod_force(model, anchor_stiffness(model), 0.0) == pytest.approx(T0)
+    inp = solve(model, Loads(My=-100e6, name="T"), tmp_path,
+                settings=MeshSettings(fast=True), only_write=True)
+    text = inp.read_text()
+    assert text.count("*STEP") == 2  # the pretension first, then the moment
+    first = text.split("*STEP")[1].split("*CLOAD\n")[1].split("*")[0]
+    total = sum(float(line.split(",")[2]) for line in first.strip().splitlines())
+    assert total == pytest.approx(-8 * T0, rel=1e-6)
 
 
 @pytest.mark.ccx
@@ -92,3 +115,29 @@ def test_solve_the_end_plate_splice(tmp_path):
     nominal = M / (beam.d - beam.tf) / 4  # two bolts at each flange, each side of it
     assert 0.95 * nominal < bolt.demand < 1.4 * nominal  # prying adds a little
     assert bolt.status.value == "ok"
+
+
+@pytest.mark.ccx
+@pytest.mark.skipif(shutil.which("ccx") is None, reason="CalculiX no está instalado")
+def test_moment_rotation_of_the_end_plate_splice(tmp_path):
+    """The curve of the template: pretensioned joint stiff up to the decompression of
+    the tension bolts, the first bolt breaks at F_nt·A_b above M_p (the beam stub of the
+    model is elastic), stiffness close to that of the uncut beam."""
+    from openconex.core.materials import BOLTS
+
+    from openfemconex import splice_fem as F
+
+    _, splice = template()
+    curve = F.moment_rotation(splice, tmp_path, fast=True)
+    assert curve.end_plate and curve.converged and len(curve.points) > 10
+    bolt = splice.end_plate.bolt
+    assert curve.bolt_limit == pytest.approx(BOLTS[bolt.grade].Fnt * math.pi
+                                             * bolt.diameter ** 2 / 4)
+    T0 = epf.bolt_pretension(splice.mc)
+    assert curve.bolt_deformations[1] == pytest.approx(T0, rel=0.01)  # still closed
+    assert curve.theta_bolt is not None and curve.limit == "rotura del primer perno"
+    assert curve.Mp < curve.M_u < F.END_PLATE_CURVE_FACTOR * curve.Mp
+    assert 0.7 < curve.stiffness_ratio < 1.1
+    assert curve.length == pytest.approx(2 * 2.0 * splice.beam.d)
+    blocks = F.curve_blocks(curve, US)
+    assert "media unión" in blocks[1][1]

@@ -171,10 +171,12 @@ def splice_half_model(model: BasePlateModel) -> BasePlateModel:
     """The half of a beam splice with two equal end plates (``splice_end_plate``): under
     moment and axial force the contact plane between the plates is a plane of symmetry,
     so the plate bears, without friction, on a rigid plane and each bolt is a spring of
-    half its grip (E·A/t_p from the washer to the plane)."""
+    half its grip (E·A/t_p from the washer to the plane). A pretension of the bolts
+    (``fem_model(..., pretension=True)``) presses the plate on the plane."""
     margin = 50.0
     block = Concrete(fc=SYMMETRY_FC, N=model.N + 2 * margin, B=model.B + 2 * margin, H=margin)
     return dataclasses.replace(model, flange=None, concrete=block,
+                               pretension=model.bolt_pretension,
                                anchor=dataclasses.replace(model.anchor, hef=0.0),
                                title=model.title.replace(" a placa de extremo opuesta", "")
                                + " (empalme, media unión)")

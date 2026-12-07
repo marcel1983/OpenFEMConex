@@ -412,8 +412,9 @@ def summarize(base: str | Path, model: BasePlateModel, mesh: Mesh, numbering: In
         if model.free_nuts:
             tension = rod_force(model, ks, float(u[r][2] - ug[g][2]))
         else:
-            # The reaction at the fixed end is opposite to the force the rod applies to it.
-            tension = -rf[g][2]
+            # The reaction at the fixed end is opposite to the force the rod applies to
+            # it; a pretensioned bolt (half model of a splice) adds its pretension.
+            tension = model.pretension - rf[g][2]
         vx = vy = 0.0
         if numbering.anchor_base:
             # shear on the plate: the lateral spring resists its slip over the concrete

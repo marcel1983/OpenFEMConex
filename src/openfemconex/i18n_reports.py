@@ -1791,6 +1791,19 @@ _SPLICE: dict[str, str] = {
         "R_ult (the behaviour of the splice, not its design strength). The rotation is "
         "measured between two sections d/4 beyond the splice plates; it includes the "
         "elastic bending of the members in that length.",
+    "Giro del empalme bajo momento puro, con los pernos pretensados y elásticos; el primer "
+    "perno se rompe cuando su tracción llega a la resistencia nominal F_nt·A_b (el "
+    "comportamiento del empalme, no su resistencia de diseño). Modelo de media unión: el "
+    "giro es el doble del de una placa sobre el plano de simetría, medido a L_c de la placa "
+    "en cada pieza; incluye la flexión elástica de la viga en ese tramo. La viga del modelo "
+    "es elástica: un M_u mayor que M_p indica que la unión es más resistente que la viga.":
+        "Rotation of the splice under pure moment, with the bolts pretensioned and elastic; "
+        "the first bolt breaks when its tension reaches the nominal strength F_nt·A_b (the "
+        "behaviour of the splice, not its design strength). Half model of the joint: the "
+        "rotation is twice that of one plate on the plane of symmetry, measured L_c from the "
+        "plate on each piece; it includes the elastic bending of the beam in that length. "
+        "The beam of the model is elastic: M_u above M_p means that the joint is stronger "
+        "than the beam.",
 }
 
 # -- HSS splices -----------------------------------------------------------------------

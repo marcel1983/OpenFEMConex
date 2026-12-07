@@ -204,8 +204,6 @@ def new_connection(name: str = "", member: str = "beam",
 def wants_curve(data: dict[str, Any]) -> bool:
     """Whether "Resolver" adds the moment-rotation curve: always for beams, for columns
     when ``curve`` is ticked."""
-    if (data.get("configuration") or "bolted") == "end_plate":
-        return False  # its model is the end-plate one, without the curve of the splices
     return (data.get("member") or "beam") == "beam" or bool(data.get("curve"))
 
 
