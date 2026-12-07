@@ -190,3 +190,17 @@ def test_through_bolt_report_in_english(english, index, grout):
     page = tp.report_html(data, results, UnitSystem(), {"name": "P"})
     assert "Design check report" in page
     assert spanish_texts(page) == []
+
+
+@pytest.mark.parametrize("kind", ("truss_support_hss", "truss_support_w"))
+def test_truss_report_in_english(english, kind):
+    from openconex.units import UnitSystem
+
+    from openfemconex import truss_project as tp
+
+    data = tp.new_connection("AA-1", kind)
+    data["bolts"]["slip_critical"] = True
+    results = tp.run(data, UnitSystem())
+    page = tp.report_html(data, results, UnitSystem(), {"name": "P"})
+    assert "Design check report" in page
+    assert spanish_texts(page) == []

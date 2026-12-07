@@ -1236,6 +1236,8 @@ def curve_blocks(curve: TrussCurve, units, figure: str = "") -> list:
     """Report blocks of the curve: stiffness for the global model and what limits it."""
     from openconex.report.builder import fmt
 
+    from openfemconex.i18n import tr
+
     theta = curve.theta
     rows = [["Combinación", curve.combo],
             ["Momento de la combinación en el centro de los pernos M",
@@ -1244,17 +1246,18 @@ def curve_blocks(curve: TrussCurve, units, figure: str = "") -> list:
             ["Rigidez secante K_s = M/θ (resorte del apoyo en el modelo global)",
              fmt(curve.K_s, Kind.MOMENT, units) + " / rad"],
             ["Rigidez inicial K_i", fmt(curve.K_i, Kind.MOMENT, units) + " / rad"],
-            ["Factor de carga alcanzado λ_u (" + curve.limit + ")", f"{curve.lambda_u:.2f}"],
+            [tr("Factor de carga alcanzado λ_u ({limit})", limit=tr(curve.limit)),
+             f"{curve.lambda_u:.2f}"],
             ["Rotura del primer perno a tracción (F_nt A_b)",
              f"λ = {curve.lambda_bolt:.2f}" if curve.lambda_bolt is not None
              else "no se alcanza"]]
     out = [("h2", CURVE),
-           ("p", "Las fuerzas de la combinación crecen en proporción hasta "
-                 f"{curve.factor:g} veces; el giro es el de la placa de armadura respecto de "
-                 "la columna entre las filas extremas de pernos (sin la flexión de la "
-                 "columna). Los pernos siguen su ley lineal: su rotura se marca donde el más "
-                 "traccionado llega a F_nt A_b. K_s es el resorte de giro del apoyo para el "
-                 "modelo de la armadura.", "note"),
+           ("p", tr("Las fuerzas de la combinación crecen en proporción hasta {factor} "
+                    "veces; el giro es el de la placa de armadura respecto de la columna "
+                    "entre las filas extremas de pernos (sin la flexión de la columna). Los "
+                    "pernos siguen su ley lineal: su rotura se marca donde el más traccionado "
+                    "llega a F_nt A_b. K_s es el resorte de giro del apoyo para el modelo de "
+                    "la armadura.", factor=f"{curve.factor:g}"), "note"),
            ("table", ["Resultado", "Valor"], rows, {1})]
     if not curve.converged:
         out.append(("p", "La curva se detuvo antes del factor previsto: el último punto es "

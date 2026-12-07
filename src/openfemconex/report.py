@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import re
 from dataclasses import dataclass, field
 from html import escape
 from pathlib import Path
@@ -655,18 +656,40 @@ def _text(value):
     return value
 
 
+_EXPRESSION_PREFIXES = ("menor distancia del eje al borde de ", "menor distancia entre ejes de ")
+"""Expressions of the layout checks (``openfemconex.detailing``) built as prefix + place."""
+_WORDS = re.compile(r"\\text\{([^{}]*)\}")
+
+
+def _expression(expr: str) -> str:
+    """A trace expression with its words in the active language: the whole expression
+    when it is plain text, else the ``\\text{...}`` parts of the formula."""
+    if not isinstance(expr, str) or not expr:
+        return expr
+    whole = _(expr)
+    if whole != expr:
+        return whole
+    for prefix in _EXPRESSION_PREFIXES:
+        if expr.startswith(prefix) and _(prefix) != prefix:
+            return _(prefix) + _(expr[len(prefix):])
+    return _WORDS.sub(lambda m: "\\text{" + _(m.group(1)) + "}" if m.group(1) else m.group(0),
+                      expr)
+
+
 def translate_blocks(blocks: list[Block]) -> list[Block]:
     """The blocks with their fixed texts (headings, paragraphs, table headers and cells,
     captions, notes and recommendations) in the active language. The reports of the
     connection types write their texts in Spanish and leave the translation to this
     function; texts with values use :func:`openfemconex.i18n.tr` with named fields where
-    they are built. The symbols and expressions of the traces are left as they are."""
+    they are built. In the traces the symbols stay and only the words of the expressions
+    are translated."""
     if language() == "es":
         return blocks
     out: list[Block] = []
     for b in blocks:
         if b[0] == "traces":
-            out.append(("traces", [(_text(t), ratio, [(sym, expr, value, _text(clause))
+            out.append(("traces", [(_text(t), ratio, [(sym, _expression(expr), value,
+                                                       _text(clause))
                                                       for sym, expr, value, clause in steps])
                                    for t, ratio, steps in b[1]]))
         elif b[0] == "figs":

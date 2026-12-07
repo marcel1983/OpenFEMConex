@@ -2649,8 +2649,360 @@ _THROUGH_BOLT: dict[str, str] = {
         "shift the plates.",
 }
 
+# -- truss-to-column support -----------------------------------------------------------
+_TRUSS: dict[str, str] = {
+    "Resultante en el centro de los pernos: N = {N} kN (tracción positiva), V = {V} kN, "
+    "H = {H} kN, M = {M} kN·m, M fuera del plano = {M_out} kN·m, T = {T} kN·m.":
+        "Resultant at the center of the bolts: N = {N} kN (tension positive), V = {V} kN, "
+        "H = {H} kN, M = {M} kN·m, out-of-plane M = {M_out} kN·m, T = {T} kN·m.",
+    "{column}, {n} pernos de {d}; ": "{column}, {n} {d} bolts; ",
+    "{width} × {t}, {grade}; {top} sobre y {bottom} bajo el centro de los pernos; pernos a "
+    "{c} de la soldadura de las barras":
+        "{width} × {t}, {grade}; {top} above and {bottom} below the center of the bolts; "
+        "bolts {c} from the weld of the members",
+    "{column}, {grade} (t de diseño {t} mm)": "{column}, {grade} (design t {t} mm)",
+    "{width} × {t}, {grade}; {top} sobre y {bottom} bajo el centro de los pernos; soldada a "
+    "las esquinas de la HSS con ranura acampanada de {length} mm por lado ({process})":
+        "{width} × {t}, {grade}; {top} above and {bottom} below the center of the bolts; "
+        "welded to the HSS corners with a flare groove {length} mm long per side ({process})",
+    "{rows} filas × {columns} columnas, paso {pitch}, gramil {gage}; {grade} de {d}, "
+    "{threads}":
+        "{rows} rows × {columns} columns, pitch {pitch}, gage {gage}; {grade} {d}, {threads}",
+    "{section}, {grade}; {angle}° sobre la horizontal, punto de trabajo a z = {z} mm, x = "
+    "{x} mm; filete {size}, {length} mm en total; U = {U}":
+        "{section}, {grade}; {angle}° above the horizontal, work point at z = {z} mm, x = "
+        "{x} mm; fillet {size}, {length} mm in total; U = {U}",
+    "{column}, {grade}: ala {bf} × {tf} mm, alma {tw} mm, k = {k} mm":
+        "{column}, {grade}: flange {bf} × {tf} mm, web {tw} mm, k = {k} mm",
+    "; de deslizamiento crítico": "; slip-critical",
+    "triangulares de {t} entre las filas de pernos: {plate} mm sobre la placa y {wall} mm "
+    "sobre la pared de la HSS; filete {size} a los dos lados":
+        "triangular, {t}, between the bolt rows: {plate} mm on the plate and {wall} mm on "
+        "the HSS wall; {size} fillet on both sides",
+    "{name}: apoyo de armadura {where}": "{name}: truss support {where}",
+    "AISC 360-22 (Capítulos J y K) y Manual AISC 16.ª ed. (Partes 7, 9 y 13)":
+        "AISC 360-22 (Chapters J and K) and AISC Manual 16th ed. (Parts 7, 9 and 13)",
+    "; termina en la unión": "; ends at the joint",
+    "apernado al ala de una columna W": "bolted to the flange of a W column",
+    "en columna HSS con placas pernadas": "on an HSS column with bolted plates",
+    "No: la placa de armadura se aperna al ala de la W":
+        "No: the truss plate is bolted to the flange of the W",
+    "No (la placa trabaja como T de la Parte 9)": "No (the plate works as a Part 9 tee)",
+    "Fuerzas del extremo de cada barra en sus ejes: N axial (tracción positiva), Vy y Mz "
+    "fuera del plano de la armadura, Vz y My en su plano, Mx torsión. CS cuerda superior, "
+    "CI cuerda inferior, D diagonal, MO montante; Pc y Mc son la axial (tracción positiva) "
+    "y el momento de la columna en el nudo. Solo se muestran las fuerzas que no son "
+    "nulas.":
+        "Forces at the end of each member in its axes: N axial (tension positive), Vy and Mz "
+        "out of the truss plane, Vz and My in its plane, Mx torsion. CS top chord, CI bottom "
+        "chord, D diagonal, MO vertical; Pc and Mc are the axial force (tension positive) "
+        "and the moment of the column at the joint. Only nonzero forces are shown.",
+    "Perno más traccionado (con efecto palanca)": "Bolt with most tension (with prying)",
+    "Perno con más cortante": "Bolt with most shear",
+    "Separación máxima entre las placas": "Largest gap between the plates",
+    "Deformación plástica máxima de la placa de armadura": "Largest plastic strain of the "
+                                                           "truss plate",
+    "Atiezador más cargado: fuerza en la soldadura a la pared":
+        "Most loaded stiffener: force in the weld to the wall",
+    "Soldadura de esquina más cargada (placa a la HSS)": "Most loaded corner weld (plate to "
+                                                         "HSS)",
+    "Deformación plástica máxima de la columna W (ala y alma, zona de la conexión)":
+        "Largest plastic strain of the W column (flange and web, connection zone)",
+    "Deformación plástica máxima de la pared de la HSS (zona de la conexión)":
+        "Largest plastic strain of the HSS wall (connection zone)",
+    "Deformación plástica máxima de la placa de columna": "Largest plastic strain of the "
+                                                          "column plate",
+    "Separación mínima y máxima entre pernos (§J3.3, §J3.5) y distancias a los bordes de "
+    "las dos placas (§J3.4, Tabla J3.4). No dependen de las cargas: un perno fuera de estos "
+    "límites es un error de la disposición.":
+        "Minimum and maximum bolt spacing (§J3.3, §J3.5) and edge distances of both plates "
+        "(§J3.4, Table J3.4). They do not depend on the loads: a bolt outside these limits "
+        "is a layout error.",
+    # recommendations
+    "La pared de la HSS cede bajo los atiezadores: alargue el lado del atiezador sobre la "
+    "pared, use una columna de pared más gruesa o agregue una placa de refuerzo en la cara "
+    "lateral de la HSS.":
+        "The HSS wall yields under the stiffeners: lengthen the stiffener leg on the wall, "
+        "use a column with a thicker wall or add a reinforcing plate on the side face of the "
+        "HSS.",
+    "Aumente el filete o el lado del atiezador sobre la pared de la HSS.":
+        "Increase the fillet or the stiffener leg on the HSS wall.",
+    "Aumente el filete o el lado del atiezador sobre la placa de columna.":
+        "Increase the fillet or the stiffener leg on the column plate.",
+    "Use un atiezador más grueso o más largo sobre la pared.":
+        "Use a thicker stiffener or a longer one on the wall.",
+    "Las paredes laterales de la HSS no toman la fuerza: alargue la placa de columna, use "
+    "una HSS de pared más gruesa o agregue placas de refuerzo en las paredes laterales.":
+        "The side walls of the HSS do not take the force: lengthen the column plate, use an "
+        "HSS with a thicker wall or add reinforcing plates on the side walls.",
+    "Aumente la garganta de la ranura acampanada (proceso GMAW) o alargue la placa de "
+    "columna.":
+        "Increase the flare groove throat (GMAW process) or lengthen the column plate.",
+    "Aumente el espesor de la placa de columna o acerque los atiezadores (menos paso entre "
+    "filas).":
+        "Increase the column plate thickness or bring the stiffeners closer (smaller pitch "
+        "between rows).",
+    "Aumente el espesor de la placa de armadura o acerque los pernos a la soldadura de las "
+    "barras.":
+        "Increase the truss plate thickness or move the bolts closer to the weld of the "
+        "members.",
+    "Aumente el espesor de la placa de columna para reducir la acción de palanca.":
+        "Increase the column plate thickness to reduce prying.",
+    "Aumente el espesor de la placa de armadura para reducir la acción de palanca.":
+        "Increase the truss plate thickness to reduce prying.",
+    "Use pernos de mayor diámetro o grado, o más filas de pernos.":
+        "Use larger or higher grade bolts, or more bolt rows.",
+    "Use pernos de mayor diámetro o grado, o más pernos.":
+        "Use larger or higher grade bolts, or more bolts.",
+    "Aumente el espesor de la placa de columna.": "Increase the column plate thickness.",
+    "Aumente el espesor de la placa de armadura.": "Increase the truss plate thickness.",
+    "Aumente la distancia al borde o el espesor de la placa.":
+        "Increase the edge distance or the plate thickness.",
+    "El alma de la W cede bajo la compresión de la placa: agregue atiezadores de "
+    "continuidad o una placa de refuerzo del alma, o use una W de alma más gruesa.":
+        "The W web yields under the compression of the plate: add continuity plates or a "
+        "web doubler plate, or use a W with a thicker web.",
+    "El alma de la W se aplasta: agregue atiezadores de continuidad o use una W de alma más "
+    "gruesa.":
+        "The W web cripples: add continuity plates or use a W with a thicker web.",
+    "El alma de la W cede bajo la tracción de los pernos: agregue atiezadores de "
+    "continuidad o reparta los pernos en más filas.":
+        "The W web yields under the bolt tension: add continuity plates or spread the bolts "
+        "over more rows.",
+    "El ala de la columna es delgada para el aplastamiento: use una W de ala más gruesa o "
+    "pernos mayores.":
+        "The column flange is thin for bearing: use a W with a thicker flange or larger "
+        "bolts.",
+    "Aumente la distancia al borde del ala o use una W de ala más gruesa.":
+        "Increase the edge distance on the flange or use a W with a thicker flange.",
+    "Aumente el ala de la columna (otra W) o agregue placas de respaldo; reduzca el gramil "
+    "para bajar la palanca.":
+        "Increase the column flange (another W) or add backing plates; reduce the gage to "
+        "lower prying.",
+    "Alargue las soldaduras de la barra o aumente el filete.":
+        "Lengthen the welds of the member or increase the fillet.",
+    "La barra no alcanza: use un perfil mayor.": "The member is not enough: use a larger "
+                                                 "shape.",
+    "Suelde todos los elementos de la barra (U = 1) o use un perfil mayor.":
+        "Weld all the elements of the member (U = 1) or use a larger shape.",
+    "El perno más traccionado del modelo CalculiX (con la acción de palanca) no alcanza: "
+    "aumente el espesor de las placas, ponga un atiezador junto a la fila más cargada o use "
+    "pernos mayores.":
+        "The bolt with most tension in the CalculiX model (with prying) is not enough: "
+        "increase the plate thickness, place a stiffener next to the most loaded row or use "
+        "larger bolts.",
+    "La pared de la HSS se deforma plásticamente en el modelo: alargue el atiezador sobre "
+    "la pared, use una HSS de pared más gruesa o agregue una placa de refuerzo.":
+        "The HSS wall deforms plastically in the model: lengthen the stiffener on the wall, "
+        "use an HSS with a thicker wall or add a reinforcing plate.",
+    "Aumente el espesor de la placa de columna o acerque los atiezadores.":
+        "Increase the column plate thickness or bring the stiffeners closer.",
+    "Use atiezadores más gruesos o más largos.": "Use thicker or longer stiffeners.",
+    "El modelo no llegó a toda la carga: la conexión no la resiste; refuércela según las "
+    "verificaciones que no cumplen.":
+        "The model did not reach the full load: the connection does not resist it; "
+        "strengthen it according to the failing checks.",
+    # installation requirements
+    "Placa de armadura apoyada directamente sobre el ala de la columna W, con los agujeros "
+    "del ala en la disposición de los datos (gramil dentro del ala, a distancia del alma "
+    "para la llave).":
+        "Truss plate bearing directly on the flange of the W column, with the flange holes in "
+        "the layout of the data (gage within the flange, clear of the web for the wrench).",
+    "Placa de columna soldada en taller a las esquinas de la HSS con ranura acampanada en "
+    "todo su largo, del proceso de los datos (la garganta efectiva depende de él, Tabla "
+    "J2.2).":
+        "Column plate shop-welded to the HSS corners with a flare groove over its full "
+        "length, with the process of the data (the effective throat depends on it, Table "
+        "J2.2).",
+    "Barras de la armadura soldadas a su placa con el filete y la longitud de los datos, "
+    "con los ejes de las barras en los puntos de trabajo del modelo.":
+        "Truss members welded to their plate with the fillet and length of the data, with "
+        "the member axes at the work points of the model.",
+    "La placa y la cara de apoyo planas y en contacto en toda la zona comprimida; pernos en "
+    "agujeros estándar.":
+        "The plate and the bearing face flat and in contact over the whole compression zone; "
+        "bolts in standard holes.",
+    "Atiezadores triangulares entre las filas de pernos, soldados a la placa de columna y a "
+    "la pared lateral de la HSS a los dos lados, con los lados y el filete de los datos; no "
+    "los suelde a la cara de la HSS bajo la placa.":
+        "Triangular stiffeners between the bolt rows, welded to the column plate and to the "
+        "side wall of the HSS on both sides, with the legs and fillet of the data; do not "
+        "weld them to the HSS face under the plate.",
+    "Pernos ajustados al contacto firme (snug-tight) como mínimo; con cargas que invierten "
+    "de signo (viento), pretensados.":
+        "Bolts at least snug-tight; with load reversal (wind), pretensioned.",
+    # scope and limitations
+    "Columna HSS rectangular con la placa sobre una cara (la columna W es el otro tipo de "
+    "apoyo).":
+        "Rectangular HSS column with the plate on one face (the W column is the other "
+        "support type).",
+    "La columna completa no se verifica como barra: su axial y su momento solo corrigen Q_f "
+    "(§K1.3). Verifíquela en el análisis global.":
+        "The whole column is not checked as a member: its axial force and moment only "
+        "correct Q_f (§K1.3). Check it in the global analysis.",
+    "La plastificación de la pared de la HSS bajo los atiezadores es un análisis racional "
+    "(§J3.13) con la línea de fluencia de la Ec. K2-13 de AISC 360-10; el panel de placa "
+    "entre atiezadores, un mecanismo de líneas de fluencia. Ninguno tiene un ejemplo "
+    "publicado: el modelo CalculiX los contrasta (deformación plástica de la pared, de los "
+    "atiezadores y de las placas).":
+        "The plastification of the HSS wall under the stiffeners is a rational analysis "
+        "(§J3.13) with the yield line of Eq. K2-13 of AISC 360-10; the plate panel between "
+        "stiffeners, a yield-line mechanism. Neither has a published example: the CalculiX "
+        "model checks them (plastic strain of the wall, the stiffeners and the plates).",
+    "Modelo CalculiX: las barras son cuerpos rígidos sobre su huella en la placa de "
+    "armadura, los pernos resortes (tracción E·A/L, cortante de la ley de la Parte 7 en su "
+    "rigidez inicial) sin pretensión, y la columna es elástica a más de B/4 de las placas, "
+    "con el extremo inferior empotrado y el superior guiado; el momento M_c de la columna "
+    "no se aplica en el modelo.":
+        "CalculiX model: the members are rigid bodies on their footprint on the truss plate, "
+        "the bolts springs (tension E·A/L, shear from the Part 7 law at its initial "
+        "stiffness) without pretension, and the column is elastic beyond B/4 from the "
+        "plates, with the bottom end fixed and the top guided; the column moment M_c is not "
+        "applied in the model.",
+    "Las barras se verifican solo en la zona de la conexión (soldadura y tracción del "
+    "extremo); el pandeo y la resistencia de las barras van en el análisis global.":
+        "The members are checked only at the connection (weld and tension at the end); "
+        "buckling and strength of the members belong to the global analysis.",
+    "Sin bloque de cortante de la placa de armadura alrededor de las soldaduras de las "
+    "barras ni requisitos sísmicos (AISC 341).":
+        "No block shear of the truss plate around the member welds and no seismic "
+        "requirements (AISC 341).",
+    "Las fuerzas de las barras se dan en sus ejes, en los puntos de trabajo del modelo; el "
+    "programa las suma en el centro de los pernos.":
+        "The member forces are given in their axes, at the work points of the model; the "
+        "program adds them up at the center of the bolts.",
+    "Columna W con la placa de armadura pernada a su ala, sin placa de columna ni "
+    "atiezadores. El ala se verifica como placa (aplastamiento, desgarro, palanca y panel) "
+    "y el alma con la fluencia local y el aplastamiento (§J10.2, §J10.3) frente a la fuerza "
+    "de compresión y de tracción de las filas de pernos.":
+        "W column with the truss plate bolted to its flange, without column plate or "
+        "stiffeners. The flange is checked as a plate (bearing, tearout, prying and panel) "
+        "and the web for local yielding and crippling (§J10.2, §J10.3) under the compression "
+        "and tension force of the bolt rows.",
+    "La columna completa no se verifica como barra; verifíquela en el análisis global. Sin "
+    "atiezadores de continuidad ni placas de refuerzo del alma: si el alma no cumple, "
+    "agréguelos y revíselos aparte.":
+        "The whole column is not checked as a member; check it in the global analysis. No "
+        "continuity plates or web doubler plates: if the web fails, add them and check them "
+        "separately.",
+    "Modelo CalculiX: alas y alma de la W con un hexaedro en el espesor, la placa de "
+    "armadura en contacto con el ala, los pernos resortes (tracción E·A/L, cortante de la "
+    "ley de la Parte 7 en su rigidez inicial) sin pretensión, y la columna elástica a más "
+    "de un cuarto de su peralte de la placa, con el extremo inferior empotrado y el "
+    "superior guiado; el momento M_c de la columna no se aplica.":
+        "CalculiX model: W flanges and web with one hexahedron through the thickness, the "
+        "truss plate in contact with the flange, the bolts springs (tension E·A/L, shear "
+        "from the Part 7 law at its initial stiffness) without pretension, and the column "
+        "elastic beyond a quarter of its depth from the plate, with the bottom end fixed and "
+        "the top guided; the column moment M_c is not applied.",
+    # moment-rotation curve
+    "Factor de carga alcanzado λ_u ({limit})": "Load factor reached λ_u ({limit})",
+    "Las fuerzas de la combinación crecen en proporción hasta {factor} veces; el giro es el "
+    "de la placa de armadura respecto de la columna entre las filas extremas de pernos (sin "
+    "la flexión de la columna). Los pernos siguen su ley lineal: su rotura se marca donde "
+    "el más traccionado llega a F_nt A_b. K_s es el resorte de giro del apoyo para el "
+    "modelo de la armadura.":
+        "The forces of the combination grow in proportion up to {factor} times; the "
+        "rotation is that of the truss plate relative to the column between the outer bolt "
+        "rows (without column bending). The bolts follow their linear law: their rupture is "
+        "marked where the one with most tension reaches F_nt A_b. K_s is the rotational "
+        "spring of the support for the truss model.",
+    "Momento de la combinación en el centro de los pernos M":
+        "Moment of the combination at the center of the bolts M",
+    "Giro con la combinación θ": "Rotation under the combination θ",
+    "Rigidez secante K_s = M/θ (resorte del apoyo en el modelo global)":
+        "Secant stiffness K_s = M/θ (spring of the support in the global model)",
+    "Rigidez inicial K_i": "Initial stiffness K_i",
+    "Rotura del primer perno a tracción (F_nt A_b)": "First bolt tension rupture (F_nt A_b)",
+    "La curva se detuvo antes del factor previsto: el último punto es el último incremento "
+    "resuelto.":
+        "The curve stopped before the expected factor: the last point is the last solved "
+        "increment.",
+    "fluencia de la unión: el modelo no avanzó más":
+        "yielding of the joint: the model did not advance further",
+}
+
+# -- words of the trace expressions --------------------------------------------------
+_EXPRESSIONS: dict[str, str] = {
+    'menor distancia del eje al borde de ':
+        'smallest distance from the bolt axis to ',
+    'menor distancia entre ejes de ':
+        'smallest distance between the axes of ',
+    'pernos':
+        'bolts',
+    'anclajes':
+        'anchors',
+    'la placa de extremo':
+        'the end plate',
+    'la placa posterior':
+        'the back plate',
+    'el ala de la columna (puntas)':
+        'the column flange (tips)',
+    'las placas de extremo':
+        'the end plates',
+    'los bordes superior e inferior de las placas':
+        'the top and bottom edges of the plates',
+    'el borde de las placas en el apoyo':
+        'the edge of the plates at the support',
+    'los bordes superior e inferior de la placa':
+        'the top and bottom edges of the plate',
+    'el extremo de la placa (menos C_2 de la ranura, Tabla J3.5)':
+        'the end of the plate (minus C_2 of the slot, Table J3.5)',
+    'el extremo del alma de la viga, con 1/4 in de tolerancia de largo (menos C_2 de la ranura, '
+    'Tabla J3.5)':
+        'the end of the beam web, with 1/4 in length tolerance (minus C_2 of the slot, Table J3.5)',
+    'el extremo de la placa':
+        'the end of the plate',
+    'el extremo del alma de la viga, con 1/4 in de tolerancia de largo':
+        'the end of the beam web, with 1/4 in length tolerance',
+    'los bordes superior e inferior de los ángulos':
+        'the top and bottom edges of the angles',
+    'el borde del ala de los ángulos en la viga':
+        'the edge of the angle legs on the beam',
+    'el borde del ala de los ángulos en el apoyo':
+        'the edge of the angle legs on the support',
+    'los bordes laterales de la placa':
+        'the side edges of the plate',
+    'el borde inferior del ala vertical del asiento':
+        'the bottom edge of the vertical leg of the seat',
+    'los extremos del ángulo de asiento':
+        'the ends of the seat angle',
+    'menor distancia de una fila de pernos a la cara de un ala de la viga':
+        'smallest distance from a bolt row to the face of a beam flange',
+    'sin límite':
+        'no limit',
+    'Tabla J3.4':
+        'Table J3.4',
+    'borde superior de la placa desde el tope de la viga':
+        'top edge of the plate from the top of the beam',
+    'límite inferior del alma recta':
+        'bottom limit of the flat web',
+    'ángulo diedro agudo pared-placa':
+        'acute wall-to-plate dihedral angle',
+    'penetración completa: el espesor de la pared':
+        'complete penetration: the wall thickness',
+    'garganta de soldadura a tope (CJP o PJP; los filetes no cuentan)':
+        'groove weld throat (CJP or PJP; fillets do not count)',
+    '4 ft (1.2 m), o la mitad de la altura libre si es menor que 8 ft; con CJP, hasta el alto de '
+    'la columna':
+        '4 ft (1.2 m), or half the clear height if it is less than 8 ft; with CJP, up to the '
+        'column depth',
+    '4 ft (1.2 m), o la mitad de la altura libre si es menor que 8 ft':
+        '4 ft (1.2 m), or half the clear height if it is less than 8 ft',
+    'zona protegida desde la cara de la columna':
+        'protected zone from the column face',
+    'cara de la columna al empalme':
+        'column face to the splice',
+    'empalme sobre la conexión viga-columna':
+        'splice above the beam-to-column connection',
+    'penetración completa: el espesor del ala':
+        'complete penetration: the flange thickness',
+    'garganta efectiva de la soldadura del ala':
+        'effective throat of the flange weld',
+}
+
 for _texts in (_COMMON, _END_PLATE_CURVE, _COLUMN_ON_BEAM, _END_PLATE, _SHEAR_TAB,
                _SPLICE, _HSS_SPLICE, _ANGLE_SPLICE,
-               _THROUGH_BOLT):
+               _THROUGH_BOLT, _TRUSS, _EXPRESSIONS):
     for _es, _en in _texts.items():
         EN.setdefault(_es, _en)
