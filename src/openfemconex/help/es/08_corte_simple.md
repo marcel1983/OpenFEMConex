@@ -244,8 +244,9 @@ modelo CalculiX llegará en una fase posterior.
   verifica la viga destajada.
 
 Estas tres comprobaciones del apoyo son condiciones geométricas del programa, no
-cláusulas de AISC. La flexión local del alma del apoyo bajo la placa no se revisa
-en esta versión: el modelo CalculiX toma el apoyo como rígido.
+cláusulas de AISC. La flexión local del ala o del alma del apoyo bajo la conexión no
+es una verificación analítica: el modelo CalculiX incluye el apoyo real y revisa su
+deformación plástica (ver *Apoyo real en el modelo*).
 
 ## Cómo viaja la fuerza
 
@@ -273,6 +274,9 @@ en esta versión: el modelo CalculiX toma el apoyo como rígido.
 - **Viga** y **apoyo:** perfiles I del catálogo AISC (W, M, S, HP) con su acero.
 - **Tipo de apoyo:** ala de columna, alma de columna o alma de viga principal. Define
   qué espesor del apoyo recibe la soldadura (t<sub>f</sub> o t<sub>w</sub>).
+- **Apoyo rígido en el modelo CalculiX:** sin marcar (recomendado) el modelo incluye
+  un tramo real del apoyo; marcado, el apoyo es indeformable como en las versiones
+  anteriores. Ver *Apoyo real en el modelo*.
 
 ### Placa
 
@@ -440,8 +444,10 @@ conexiones de corte.
 **Cargas**, después de las verificaciones analíticas. El modelo es:
 
 - **Placa y viga** en hexaedros elastoplásticos (acero bilineal con su F<sub>y</sub>
-  y F<sub>u</sub>). La placa está empotrada en la cara del apoyo, en la línea de la
-  soldadura; el apoyo (ala o alma de la columna, viga principal) se toma rígido.
+  y F<sub>u</sub>). La placa está soldada a la cara del apoyo, que es un tramo real
+  de la columna o de la viga principal (ver *Apoyo real en el modelo*); cada nodo de
+  la línea de soldadura se une al nodo del apoyo que tiene enfrente con resortes muy
+  rígidos, de los que salen las fuerzas de la soldadura.
 - **Viga** desde su extremo, con el destaje si lo tiene, hasta el centro del vano
   (la luz de la página Giro; sin luz, 24 peraltes). En el centro del vano la
   sección se mantiene plana y sin giro (simetría). La carga es repartida sobre el
@@ -498,9 +504,9 @@ La placa de extremo cambia el modelo donde la conexión toca el apoyo:
   más apoyo); en el plano de la cara, un cubo de material de perno con la ley de la
   Parte 7 y R<sub>ult</sub> = el menor entre F<sub>nv</sub>A<sub>b</sub> y el
   aplastamiento en la placa y en el apoyo (2.4 d t F<sub>u</sub>).
-- El apoyo es rígido. En la realidad un alma de viga principal o de columna se
-  dobla y deja girar más a la placa: la tracción que da el modelo queda del lado
-  seguro.
+- El **apoyo es el real** (ver *Apoyo real en el modelo*): el contacto y los pernos
+  se apoyan en el ala o el alma del apoyo, que se dobla y deja girar más a la placa,
+  y la tracción de los pernos baja respecto de un apoyo rígido.
 
 Con las fuerzas del modelo el programa revisa la deformación del perno más exigido
 (Δ<sub>max</sub> = 0.34 in), el **perno más traccionado** con su corte (tracción y
@@ -534,9 +540,60 @@ exigido al apoyo (Δ<sub>max</sub> = 0.34 in) y la deformación plástica de los
 J3.7, con el efecto palanca de las alas) **entra al veredicto** como cualquier
 verificación: el Manual diseña esos pernos solo a corte, pero si el modelo da una
 tracción que no cumple, la conexión no cumple (rige el mayor entre FEM y
-analítico). Con el apoyo rígido el efecto palanca de las alas delgadas puede
-quedar del lado alto. La rotura del primer perno por tracción
-(T = F<sub>nt</sub>A<sub>b</sub>) también corta la curva momento-giro.
+analítico). La palanca del perno superior es local a las alas delgadas y casi no
+baja con el apoyo real (ver *Apoyo real en el modelo*). La rotura del primer perno
+por tracción (T = F<sub>nt</sub>A<sub>b</sub>) también corta la curva momento-giro.
+
+### Apoyo real en el modelo
+
+![Apoyo rígido y apoyo real en el modelo CalculiX](img/es/corte_simple_apoyo_real.png)
+
+Los ensayos en que se apoyan las tablas del Manual se hicieron con columnas y vigas
+reales, no con un apoyo indeformable. Por eso el modelo incluye, por defecto, un
+**tramo del apoyo** en hexaedros elastoplásticos con el acero del apoyo:
+
+- **Ala de la columna:** la columna completa (ala en la cara, alma y ala opuesta) un
+  peralte de columna por encima y por debajo de la conexión.
+- **Alma de la columna:** la misma longitud de columna, con el alma en la cara entre
+  sus alas, que sobresalen hacia la viga.
+- **Alma de la viga principal:** la viga principal un peralte a cada lado de la
+  conexión (al menos un peralte de la viga), con el alma en la cara entre sus alas,
+  al nivel que da el desnivel bajo su tope.
+
+Los extremos del tramo están empotrados. La cara del apoyo tiene las mismas líneas
+de malla que la placa o los ángulos, así que cada nodo de la conexión tiene un nodo
+del apoyo enfrente:
+
+- **Placa simple:** la soldadura une cada nodo del borde de la placa con el nodo del
+  apoyo por resortes muy rígidos en las tres direcciones; sus fuerzas dan la
+  soldadura, el corte V, la carga axial y el momento M en la cara.
+- **Placa de extremo y ángulo doble:** el contacto sin fricción va de la placa o del
+  ala al apoyo, cada perno al apoyo tira de un parche rígido del ala o del alma
+  alrededor de su agujero (su rigidez axial E·A<sub>b</sub>/agarre), y su cubo a corte
+  se apoya en ese mismo parche. V, N y M se obtienen de las reacciones de los
+  extremos del tramo, con su brazo.
+
+Con el apoyo real el ala o el alma se dobla bajo la conexión y la conexión toma
+menos momento. Resultados de los ejemplos con malla rápida (combinación LRFD mayor):
+
+| Conexión | Apoyo | M en la cara, rígido → real | Perno más traccionado | Suma de tracciones |
+|---|---|---|---|---|
+| Placa simple II.A-17A | ala W14X90 (0.71 in) | 156 → 156 kip·in | — | — |
+| Placa de extremo II.A-11A | alma W21X62 (0.40 in) | 87 → 37 kip·in | 12.4 → 10.4 kips | 54 → 36 kips |
+| Ángulo doble II.A-1A | ala W14X90 (0.71 in) | 796 → 658 kip·in | 20.5 → 21.0 kips | 174 → 173 kips |
+| Ángulo doble II.A-1A | alma W14X90 (0.44 in) | 796 → 341 kip·in | 21.3 → 20.1 kips | 183 → 104 kips |
+
+Un ala gruesa se comporta casi como un apoyo rígido; un alma delgada reduce mucho
+el momento y la tracción total de los pernos. La tracción del perno superior del
+ángulo doble casi no cambia: viene de la palanca local de las alas delgadas de los
+ángulos, no del apoyo. El programa revisa además la **deformación plástica del apoyo** con el mismo límite
+de Análisis que la placa y la viga. El tramo no incluye las cargas propias del apoyo
+(carga axial de la columna, flexión de la viga principal) ni otras conexiones en el
+mismo nudo.
+
+Marque **Apoyo rígido en el modelo CalculiX** (página Configuración y perfiles) para
+volver al apoyo indeformable de las versiones anteriores, por ejemplo para comparar.
+El modelo con el apoyo real tarda unas tres veces más.
 
 ## Curva momento-giro
 
