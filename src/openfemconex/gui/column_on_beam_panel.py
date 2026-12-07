@@ -53,6 +53,7 @@ H_UI, H_CONFIG, H_SHAPES = "Cargas y reporte", "Configuraciones", "Perfiles"
 H_BEAM, H_PLATE, H_WELD, H_STIFF = "Viga", "Placa y pernos", "Soldadura", "Atiezadores"
 H_CURVE = "Curva momento-giro"
 H_TILT = "Columna inclinada"
+H_HSS = "Viga HSS"
 """Sections of help topic 14 (Spanish headings) that F1 opens for the fields."""
 AXES = (("y", "y (M_y, en el plano de la viga)"), ("x", "x (M_x, alrededor del eje de la viga)"),
         ("xy", "Los dos"))
@@ -91,7 +92,8 @@ PAGES: dict[str, list[TBField]] = {
         F(("lower_forces",), "Columna inferior con fuerzas propias (A-4)", "bool",
           help=H_SHAPES, tip="Agrega las columnas Ni a Ti en Cargas; si no, la columna "
                              "inferior toma las mismas fuerzas que la superior"),
-        F(("beam",), "Viga", "beam", help=H_SHAPES),
+        F(("beam",), "Viga", "cb_beam", help=H_SHAPES,
+          tip="W, M, S o HP del catálogo AISC; en B-1, HSS rectangular o cuadrado"),
         F(("beam_grade",), "Acero de la viga", "choice", BEAM_GRADES, help=H_SHAPES),
         F(("eccentricity",), "Excentricidad del eje de la columna al alma", help=H_SHAPES,
           tip="A lo ancho de la viga (y); 0 con la columna centrada sobre el alma"),
@@ -140,6 +142,16 @@ PAGES: dict[str, list[TBField]] = {
         F(BO + ("slip_critical",), "De deslizamiento crítico", "bool", help=H_PLATE,
           tip="Agrega la verificación de deslizamiento (§J3.9), superficie clase A"),
     ],
+    "Placa de apoyo": [
+        F(("hss_plate",), "Columna sobre una placa soldada al tubo (B-1)", "bool",
+          help=H_HSS, tip="Si no, la columna se suelda directamente a la cara del tubo"),
+        F(PL + ("length",), "Largo de la placa (a lo largo de la viga)", help=H_HSS),
+        F(PL + ("width",), "Ancho de la placa (a lo ancho de la viga)", help=H_HSS,
+          tip="Si llega a las esquinas del tubo, se suelda a ellas con biseles abocinados"),
+        F(PL + ("thickness",), "Espesor de la placa", help=H_HSS),
+        F(("plate_grade",), "Acero de la placa", "steel", help=H_HSS),
+        F(PL + ("weld_size",), "Filete de la placa al tubo", help=H_HSS),
+    ],
     "Soldadura": [
         F(WE + ("kind",), "Soldadura de la columna", "choice", WELDS, help=H_WELD),
         F(WE + ("size",), "Filete", help=H_WELD,
@@ -166,9 +178,25 @@ NOTES = {
     "Placa y pernos": "Configuraciones A-1, A-2 y A-4: placa soldada a la columna y "
                       "apernada al ala. Las filas de pernos quedan a lo largo de la viga, "
                       "centradas en el eje de la columna.",
+    "Placa de apoyo": "Configuración B-1 (viga HSS): placa entre la columna y la cara "
+                      "superior del tubo, soldada al tubo en todo su contorno. Reparte la "
+                      "carga sobre la cara y puede llegar a las paredes laterales.",
     "Atiezadores": "Atiezadores de apoyo a los dos lados del alma bajo la columna (§J10.8): "
                    "toman toda la compresión.",
 }
+
+
+def _beam_labels() -> list[str]:
+    """W, M, S and HP shapes and rectangular or square HSS of the AISC catalogue."""
+    db = aisc_shapes()
+    out: list[str] = []
+    for t in ("W", "M", "S", "HP", "HSS"):
+        try:
+            labels = db.labels(t)
+        except Exception:
+            continue
+        out += [x for x in labels if t != "HSS" or x.upper().count("X") == 2]
+    return out
 
 
 def _column_labels() -> list[str]:
@@ -188,7 +216,8 @@ class CBForm(TBForm):
     NOTES = NOTES
     HELP_TOPIC = "14"
     SECTIONS = {"Identificación": H_UI, "Perfiles": H_SHAPES, "Viga": H_BEAM,
-                "Placa y pernos": H_PLATE, "Soldadura": H_WELD, "Atiezadores": H_STIFF}
+                "Placa y pernos": H_PLATE, "Placa de apoyo": H_HSS, "Soldadura": H_WELD,
+                "Atiezadores": H_STIFF}
 
     def _make(self, f: TBField) -> QWidget:
         if f.kind == "tilt":
@@ -204,10 +233,10 @@ class CBForm(TBForm):
             spin.setRange(getattr(f, "minimum", 1), getattr(f, "maximum", 12))
             spin.valueChanged.connect(lambda v, f=f: self._commit(f, int(v)))
             return spin
-        if f.kind == "column":
+        if f.kind in ("column", "cb_beam"):
             box = QComboBox()
             box.setEditable(True)
-            box.addItems(_column_labels())
+            box.addItems(_column_labels() if f.kind == "column" else _beam_labels())
             box.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
             completer = box.completer()
             completer.setFilterMode(Qt.MatchFlag.MatchContains)
@@ -219,7 +248,7 @@ class CBForm(TBForm):
         return super()._make(f)
 
     def _commit(self, f: TBField, value: Any) -> None:
-        if f.kind in ("column", "beam") and _get(self.editor.data, f.path) == value:
+        if f.kind in ("column", "beam", "cb_beam") and _get(self.editor.data, f.path) == value:
             return
         if f.path == ST + ("pairs",):
             value = int(value)
@@ -250,16 +279,20 @@ def enabled(data: dict[str, Any]) -> dict[tuple[str, ...], bool]:
     config = str(data.get("configuration") or "")
     plated = config in cp.PLATED
     through = config == "through"
+    hss = config == "hss"
     braced = bool(_get(data, BS + ("flanges_braced",)))
     stiff = cp.stiffened(data)
     fillet = str(_get(data, WE + ("kind",)) or "fillet") == "fillet"
     out: dict[tuple[str, ...], bool] = {
         ("orientation",): not cp.is_round(data),
         ("lower_column",): through, ("lower_forces",): through,
-        BS + ("unbraced_length",): not braced and not through,
-        BS + ("loaded_flange_restrained",): not braced and not through,
-        BS + ("torsion_position",): bool(str(_get(data, BS + ("torsion_span",)) or "")
-                                         .strip()),
+        ("eccentricity",): not hss,
+        BS + ("flanges_braced",): not hss,
+        BS + ("unbraced_length",): not braced and not through and not hss,
+        BS + ("loaded_flange_restrained",): not braced and not through and not hss,
+        BS + ("torsion_span",): not hss,
+        BS + ("torsion_position",): not hss and bool(
+            str(_get(data, BS + ("torsion_span",)) or "").strip()),
         WE + ("size",): fillet,
         ST + ("use",): config in ("welded", "through"),
         ("curve",): cp.has_fem(data),
@@ -272,12 +305,16 @@ def enabled(data: dict[str, Any]) -> dict[tuple[str, ...], bool]:
     for f in PAGES["Atiezadores"]:
         if f.path != ST + ("use",):
             out[f.path] = stiff
+    for f in PAGES["Placa de apoyo"]:
+        out[f.path] = hss and (f.path == ("hss_plate",) or cp.hss_plate(data))
     return out
 
 
 def pages_used(data: dict[str, Any]) -> list[str]:
     """Geometry pages that apply to the configuration of ``data``, in ribbon order."""
     config = str(data.get("configuration") or "")
+    if config == "hss":
+        return ["Perfiles", "Viga", "Placa de apoyo", "Soldadura"]
     out = ["Perfiles", "Viga"] + (["Placa y pernos"] if config in cp.PLATED else []) + \
         ["Soldadura"]
     if config != "bolted":
@@ -306,7 +343,9 @@ class ColumnOnBeamLoads(ThroughBoltLoads):
         return out
 
     def hidden(self) -> set[str]:
-        return set() if cp.lower_forces(self.editor.data) else set(cp.LOWER_KEYS)
+        data = self.editor.data
+        out = set() if cp.lower_forces(data) else set(cp.LOWER_KEYS)
+        return out if cp.is_hss(data) else out | {"Nb"}
 
 
 class CBLoadsPanel(TBLoadsPanel):
@@ -318,7 +357,8 @@ class CBLoadsPanel(TBLoadsPanel):
             "placa, en ejes de la viga (x a lo largo, y a lo ancho, z hacia arriba). N "
             "axial (tracción positiva, compresión negativa), Vx y Vy cortantes, Mx momento "
             "alrededor del eje de la viga, My momento en el plano de la viga, T torsión de "
-            "la columna; Mb momento de la viga en la columna (§J10.4). En A-4 con fuerzas "
+            "la columna; Mb momento de la viga en la columna (§J10.4); sobre una viga HSS, Nb "
+            "fuerza axial de la viga (Q_f de §K1.3). En A-4 con fuerzas "
             "propias, Ni a Ti son las de la columna inferior. Con la columna inclinada, N, "
             "V y M van en ejes de la columna (N a lo largo de su eje). Las combinaciones ASCE 7 "
             "(LRFD o ASD) se generan de los tipos. Un número sin unidad se toma en las "

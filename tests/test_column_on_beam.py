@@ -3,6 +3,7 @@
 """Column supported on a beam: project data, OpenConex engine and report."""
 
 import json
+import math
 from pathlib import Path
 
 import pytest
@@ -34,7 +35,9 @@ def test_every_template_builds_runs_and_passes(kind):
     assert res.ok, [(c.id, c.ratio) for c in res.all_checks() if c.status.value == "ng"]
     assert res.detailing and all(c.combo == DETAIL_COMBO for c in res.detailing)
     ids = {c.id for c in res.combos[0].checks}
-    assert {"column_on_beam.column_weld", "column_on_beam.beam_torsion"} <= ids
+    other = ("column_on_beam.chord_interaction" if kind == "column_on_beam_hss"
+             else "column_on_beam.beam_torsion")
+    assert {"column_on_beam.column_weld", other} <= ids
     assert cp.summary(data)
 
 
@@ -152,7 +155,7 @@ def test_us_units():
     assert cp.run(data, US).ok
 
 
-def test_example_has_the_four_configurations():
+def test_example_has_the_five_configurations():
     data = json.loads(EXAMPLE.read_text(encoding="utf-8"))
     conns = data["openfemconex"]["connections"]
     assert {c["configuration"] for c in conns} == set(cp.CONFIGURATIONS)
@@ -226,3 +229,76 @@ def test_inclined_column_limits():
         cp.build(tilted(10.0, kind="column_on_beam_through"), SI)
     with pytest.raises(ValueError, match="no válida"):
         cp.build({**tilted(0.0), "tilt_x": "abc"}, SI)
+
+
+# -- B-1: HSS beam ----------------------------------------------------------------------
+def hss(**kw) -> dict:
+    data = cp.new_connection("x", "column_on_beam_hss")
+    data.update(kw)
+    return data
+
+
+def test_hss_beam_builds_the_engine_model():
+    from openconex.connections.column_on_beam.hss_beam import ColumnOnHSSBeam
+
+    conn = cp.build(hss(), SI)
+    assert isinstance(conn, ColumnOnHSSBeam) and conn.plate is None
+    assert conn.beam.shape.name == "HSS12X8X1/2" and conn.footprint()[0] < conn.beam.B
+    plated = cp.build(hss(hss_plate=True, column="W8X31"), SI)
+    assert plated.plate is not None and plated.plate.weld_size > 0
+    res = cp.run(hss(hss_plate=True, column="W8X31"), SI)
+    ids = {c.id for c in res.combos[0].checks}
+    assert {"column_on_beam.plate_weld", "column_on_beam.plate_overhang",
+            "column_on_beam.chord_sidewall_yielding"} <= ids
+    assert {c.id for c in res.detailing} == {"column_on_beam.hss_applicability"}
+
+
+def test_hss_beam_bad_data():
+    with pytest.raises(ValueError, match="HSS rectangular"):
+        cp.build(hss(beam="W18X50"), SI)
+    with pytest.raises(ValueError, match="HSS rectangular"):
+        cp.build(hss(beam="HSS10.000X0.500"), SI)
+    with pytest.raises(ValueError, match="excentricidad"):
+        cp.build(hss(eccentricity="2 in"), SI)
+    with pytest.raises(ValueError, match="no cabe"):
+        cp.build(hss(hss_plate=True, column="W10X49",
+                     plate={"length": "8 in", "width": "8 in", "thickness": "1 in",
+                            "weld_size": "5/16 in"}), SI)
+
+
+def test_hss_beam_axial_force_enters_qf():
+    base = cp.run(hss(), SI).combos[-1].checks
+    data = hss()
+    for c in data["cases"]:
+        c["Mb"] = "160 kN·m"
+        c["Nb"] = "-300 kN"
+    loaded = cp.run(data, SI).combos[-1].checks
+
+    def cap(checks):
+        return next(c.capacity for c in checks if c.id == "column_on_beam.chord_plastification")
+
+    assert cap(loaded) < cap(base)
+
+
+def test_hss_beam_inclined_column():
+    conn = cp.build(hss(tilt_x=20.0), SI)
+    assert isinstance(conn, cp.TiltedColumnOnHSSBeam)
+    assert conn.branch_sin == pytest.approx(math.cos(math.radians(20.0)), rel=1e-6)
+    assert conn.column.length > conn.true_column.length
+    res = cp.run(hss(tilt_x=20.0), SI)
+    weld = next(c for c in res.combos[0].checks if c.id == "column_on_beam.column_weld")
+    assert any(s.symbol == r"\psi" for s in weld.steps)
+
+
+def test_hss_beam_report_and_advice(tmp_path):
+    from openfemconex.column_on_beam_advice import installation_notes, limitations
+
+    data = hss(hss_plate=True, column="W8X31")
+    res = cp.run(data, SI)
+    html = cp.report_html(data, res, SI, {"name": "P"}, figures="esquemas")
+    assert "B-1" in html and "Placa de apoyo" in html and "cv_viga_hss.png" in html
+    conn = cp.build(data, SI)
+    assert any("tubo" in n for n in installation_notes(data, conn))
+    assert any("K3.2" in n for n in limitations(data, conn))
+    path = cp.report_docx(tmp_path / "r.docx", tmp_path, data, res, SI, {})
+    assert path.exists()

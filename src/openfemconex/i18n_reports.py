@@ -375,6 +375,128 @@ _COLUMN_ON_BEAM: dict[str, str] = {
 }
 
 # -- moment end plate ------------------------------------------------------------------
+_COLUMN_ON_HSS: dict[str, str] = {
+    "Columna soldada sobre viga HSS": "Column welded on an HSS beam",
+    "Rama equivalente": "Equivalent branch",
+    "Placa de apoyo": "Bearing plate",
+    "a la placa": "to the plate",
+    "al tubo": "to the tube",
+    "{n}, {v}": "{n}, {v}",
+    "{name}, {grade}; cara superior de {B} mm, alto {H} mm, pared {t} mm; {end}":
+        "{name}, {grade}; top face {B} mm wide, {H} mm deep, wall {t} mm; {end}",
+    "B_b × H_b = {Bb} × {Hb} mm, β = {beta}": "B_b × H_b = {Bb} × {Hb} mm, β = {beta}",
+    "{length} × {width} × {t}, {grade}; filete de {w} al tubo":
+        "{length} × {width} × {t}, {grade}; {w} fillet to the tube",
+    "Sobre una viga HSS: Mb y Nb son el momento y la fuerza axial de la viga en la columna "
+    "(Q_f de §K1.3).":
+        "On an HSS beam: Mb and Nb are the moment and the axial force of the beam at the "
+        "column (Q_f of §K1.3).",
+    "AISC 360-22 (Capítulos J y K, §H3) y Guía de Diseño 3 de CIDECT.":
+        "AISC 360-22 (Chapters J and K, §H3) and CIDECT Design Guide 3.",
+    "Límites de aplicación de la Tabla K3.2A, distancia al extremo del tubo (Ec. K1-7) y "
+    "columna dentro del ancho del tubo. No dependen de las cargas: un valor fuera de estos "
+    "límites es un error de la disposición.":
+        "Limits of applicability of Table K3.2A, distance to the end of the tube (Eq. K1-7) "
+        "and column within the tube width. They do not depend on the loads: a value outside "
+        "these limits is a layout error.",
+    "Soldadura de la placa al tubo: fuerza normal (tracción) y cortante por unidad de "
+    "largo":
+        "Weld of the plate to the tube: normal (tension) and shear force per unit length",
+    "FEM: soldadura de la placa al tubo": "FEM: weld of the plate to the tube",
+    "Columna vertical o inclinada (hasta 30° por eje) sobre la cara superior de una viga "
+    "HSS rectangular o cuadrada, soldada directamente al tubo o a una placa soldada al "
+    "tubo; sin pernos. La resistencia de la columna y de la viga como miembros va en el "
+    "análisis global.":
+        "Vertical or inclined column (up to 30° per axis) on the top face of a rectangular or "
+        "square HSS beam, welded directly to the tube or to a plate welded to the tube; no "
+        "bolts. The strength of the column and of the beam as members belongs to the global "
+        "analysis.",
+    "Cara del tubo como unión en T de AISC 360-22 (Tablas K3.2 y K4.2) con la huella de la "
+    "columna como rama (con placa, repartida 1:1 en su espesor). Una columna W es una rama "
+    "rectangular equivalente y una redonda, una cuadrada de lado D con las resistencias "
+    "por π/4 (Guía de Diseño 3 de CIDECT); entre β = 0.85 y 1 la plastificación se "
+    "interpola. Q_f con la cara comprimida y el momento y la fuerza axial de la viga.":
+        "Face of the tube as a T-connection of AISC 360-22 (Tables K3.2 and K4.2) with the "
+        "column footprint as the branch (with a plate, spread 1:1 through its thickness). A "
+        "W column is an equivalent rectangular branch and a round one a square of side D "
+        "with the strengths times π/4 (CIDECT Design Guide 3); between β = 0.85 and 1 the "
+        "plastification is interpolated. Q_f with the face in compression and the moment "
+        "and axial force of the beam.",
+    "Viga en la unión con la torsión completa M_x − (H/2) V_y y la mitad de las fuerzas "
+    "de la columna a cada lado (§H1.1, §H3.2).":
+        "Beam at the joint with the full torque M_x − (H/2) V_y and half of the column "
+        "forces on each side (§H1.1, §H3.2).",
+    "El veredicto es el peor entre el diseño analítico y el modelo CalculiX: si uno no "
+    "cumple, la conexión no cumple. Modelo CalculiX con el tubo de esquinas vivas, extremos "
+    "empotrados a 1.5 H de la columna (columnas W y HSS rectangulares; las redondas solo "
+    "con el diseño analítico).":
+        "The verdict is the worse of the analytic design and the CalculiX model: if either "
+        "fails, the connection fails. CalculiX model with sharp corners on the tube and its "
+        "ends fixed 1.5 H from the column (W and rectangular HSS columns; round ones with "
+        "the analytic design only).",
+    "Extremo de la columna cortado a escuadra y cepillado o fresado, en contacto pleno con "
+    "la placa o el tubo (§M2.6): la compresión pasa por contacto y la soldadura solo toma "
+    "la tracción y el corte.":
+        "Column end cut square and planed or milled, in full contact with the plate or the "
+        "tube (§M2.6): the compression goes by bearing and the weld takes only tension and "
+        "shear.",
+    "Placa de apoyo plana después de soldar la columna y asentada sobre la cara del tubo; "
+    "soldada al tubo en todo su contorno con el filete de los datos (biseles abocinados en "
+    "las esquinas si la placa llega a ellas).":
+        "Bearing plate flat after welding the column and seated on the face of the tube; "
+        "welded to the tube all around with the fillet of the data (flare-bevel welds on the "
+        "corners when the plate reaches them).",
+    "Soldaduras de la columna del tamaño de los datos alrededor de todo el contorno, con "
+    "inspección visual según AWS D1.1; sobre la cara del tubo, detalles de la Sección 9 de "
+    "AWS D1.1 para uniones de tubos.":
+        "Column welds of the size in the data all around the outline, visually inspected "
+        "per AWS D1.1; on the face of the tube, the tubular details of AWS D1.1 Section 9.",
+    "Extremo del tubo cerrado con una placa si la columna queda cerca del extremo.":
+        "End of the tube closed with a plate when the column is near the end.",
+    "La cara del tubo se plastifica: use una columna más ancha (β mayor), una viga HSS de "
+    "pared más gruesa, o una placa de apoyo que llegue a las paredes laterales.":
+        "The face of the tube plastifies: use a wider column (larger β), an HSS beam with a "
+        "thicker wall, or a bearing plate that reaches the sidewalls.",
+    "Aumente el espesor de la pared de la viga HSS.": "Use an HSS beam with a thicker wall.",
+    "Las paredes laterales del tubo fluyen o se aplastan: use una viga HSS de pared más "
+    "gruesa o una placa más larga.":
+        "The sidewalls of the tube yield or cripple: use an HSS beam with a thicker wall or "
+        "a longer plate.",
+    "La sección del tubo se distorsiona bajo M_x: use una viga HSS de pared más gruesa o "
+    "reduzca el momento alrededor de la viga.":
+        "The tube section distorts under M_x: use an HSS beam with a thicker wall or reduce "
+        "the moment about the beam.",
+    "Reduzca N o los momentos de la columna, o refuerce la cara del tubo (columna más "
+    "ancha, pared más gruesa o placa de apoyo).":
+        "Reduce N or the column moments, or strengthen the face of the tube (wider column, "
+        "thicker wall or a bearing plate).",
+    "La columna no reparte la carga en todo su contorno: use una columna de pared más "
+    "gruesa o una placa de apoyo.":
+        "The column does not spread the load over its whole outline: use a column with a "
+        "thicker wall or a bearing plate.",
+    "La viga HSS no resiste la flexión, el corte y la torsión en la unión: use un tubo "
+    "mayor.":
+        "The HSS beam does not resist the flexure, shear and torsion at the joint: use a "
+        "larger tube.",
+    "Aumente el filete de la placa al tubo (los biseles de las esquinas dependen del "
+    "espesor del tubo).":
+        "Increase the fillet of the plate to the tube (the flare-bevel welds of the corners "
+        "depend on the tube wall).",
+    "Fuera de los límites de la Tabla K3.2A: cambie la viga HSS (B/t y H/t ≤ 35) o la "
+    "columna (β ≥ 0.25).":
+        "Outside the limits of Table K3.2A: change the HSS beam (B/t and H/t ≤ 35) or the "
+        "column (β ≥ 0.25).",
+    "Aleje la columna del extremo del tubo (Ec. K1-7) o cierre el extremo con una placa.":
+        "Move the column away from the end of the tube (Eq. K1-7) or close the end with a "
+        "plate.",
+    "La columna no cabe sobre el tubo: use una placa de apoyo soldada al tubo.":
+        "The column does not fit on the tube: use a bearing plate welded to the tube.",
+    "Aumente el filete de la placa al tubo.": "Increase the fillet of the plate to the tube.",
+    "sobre una viga HSS la columna va centrada: excentricidad 0":
+        "on an HSS beam the column is centred: eccentricity 0",
+    "falta el filete de la placa al tubo": "the fillet of the plate to the tube is missing",
+}
+
 _END_PLATE: dict[str, str] = {
     ", sísmica": ", seismic",
     "{beam} a {column}, {layout}": "{beam} to {column}, {layout}",
@@ -3069,7 +3191,7 @@ _EXPRESSIONS: dict[str, str] = {
         'effective throat of the flange weld',
 }
 
-for _texts in (_COMMON, _END_PLATE_CURVE, _COLUMN_ON_BEAM, _END_PLATE, _SHEAR_TAB,
+for _texts in (_COMMON, _END_PLATE_CURVE, _COLUMN_ON_BEAM, _COLUMN_ON_HSS, _END_PLATE, _SHEAR_TAB,
                _SPLICE, _HSS_SPLICE, _ANGLE_SPLICE,
                _THROUGH_BOLT, _TRUSS, _EXPRESSIONS):
     for _es, _en in _texts.items():

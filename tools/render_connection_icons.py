@@ -243,7 +243,7 @@ def _column_on_beam(p, kind):
 
 
 COLUMNS_ON_BEAM = ("column_on_beam_bolted", "column_on_beam_stiffened",
-                   "column_on_beam_welded", "column_on_beam_through")
+                   "column_on_beam_welded", "column_on_beam_through", "column_on_beam_hss")
 HSS_SPLICES = ("splice_hss_round_flange", "splice_hss_flange_two_sides",
                "splice_hss_flange_four_sides", "splice_hss_groove", "splice_hss_butt_plate",
                "splice_hss_through_plate")

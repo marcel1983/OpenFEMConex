@@ -404,6 +404,169 @@
         },
         "tilt_x": 15.0,
         "tilt_y": 0.0
+      },
+      {
+        "type": "column_on_beam",
+        "name": "CV-6",
+        "configuration": "hss",
+        "column": "HSS6X6X1/2",
+        "column_grade": "",
+        "orientation": "along",
+        "lower_column": "",
+        "beam": "HSS12X8X1/2",
+        "beam_grade": "",
+        "beam_side": {
+          "end_distance": "",
+          "flanges_braced": true,
+          "unbraced_length": "10 ft",
+          "loaded_flange_restrained": true,
+          "torsion_span": "20 ft",
+          "torsion_position": ""
+        },
+        "eccentricity": "0 in",
+        "milled": false,
+        "plate_grade": "ASTM A572 Gr. 50",
+        "plate": {
+          "length": "10 in",
+          "width": "10 in",
+          "thickness": "1 in",
+          "weld_size": "5/16 in"
+        },
+        "bolts": {
+          "bolt_diameter": "3/4 in",
+          "bolt_grade": "ASTM F3125 Gr. A325",
+          "bolt_threads": "N",
+          "hole": "STD",
+          "slip_critical": false,
+          "rows": 2,
+          "columns": 2,
+          "pitch": "13 in",
+          "gage": "4 in"
+        },
+        "weld": {
+          "kind": "fillet",
+          "size": "7/16 in",
+          "electrode": "E70XX"
+        },
+        "stiffeners": {
+          "use": false,
+          "thickness": "5/8 in",
+          "width": "3 1/4 in",
+          "pairs": 2,
+          "clip": "3/4 in",
+          "weld_size": "1/4 in",
+          "full_depth": true
+        },
+        "lower_forces": false,
+        "curve": true,
+        "curve_axes": "y",
+        "tilt_x": 0.0,
+        "tilt_y": 0.0,
+        "hss_plate": false,
+        "cases": [
+          {
+            "name": "D",
+            "type": "D",
+            "N": "-120 kN",
+            "My": "4 kN·m",
+            "Mb": "40 kN·m"
+          },
+          {
+            "name": "L",
+            "type": "L",
+            "N": "-150 kN",
+            "My": "6 kN·m",
+            "Vx": "10 kN",
+            "Mb": "50 kN·m"
+          }
+        ],
+        "combinations": {
+          "methods": [
+            "LRFD"
+          ]
+        }
+      },
+      {
+        "type": "column_on_beam",
+        "name": "CV-7",
+        "configuration": "hss",
+        "column": "W8X31",
+        "column_grade": "",
+        "orientation": "along",
+        "lower_column": "",
+        "beam": "HSS12X8X1/2",
+        "beam_grade": "",
+        "beam_side": {
+          "end_distance": "",
+          "flanges_braced": true,
+          "unbraced_length": "10 ft",
+          "loaded_flange_restrained": true,
+          "torsion_span": "20 ft",
+          "torsion_position": ""
+        },
+        "eccentricity": "0 in",
+        "milled": false,
+        "plate_grade": "ASTM A572 Gr. 50",
+        "plate": {
+          "length": "11 in",
+          "width": "10 in",
+          "thickness": "1 in",
+          "weld_size": "5/16 in"
+        },
+        "bolts": {
+          "bolt_diameter": "3/4 in",
+          "bolt_grade": "ASTM F3125 Gr. A325",
+          "bolt_threads": "N",
+          "hole": "STD",
+          "slip_critical": false,
+          "rows": 2,
+          "columns": 2,
+          "pitch": "13 in",
+          "gage": "4 in"
+        },
+        "weld": {
+          "kind": "fillet",
+          "size": "7/16 in",
+          "electrode": "E70XX"
+        },
+        "stiffeners": {
+          "use": false,
+          "thickness": "5/8 in",
+          "width": "3 1/4 in",
+          "pairs": 2,
+          "clip": "3/4 in",
+          "weld_size": "1/4 in",
+          "full_depth": true
+        },
+        "lower_forces": false,
+        "curve": false,
+        "curve_axes": "y",
+        "tilt_x": 10.0,
+        "tilt_y": 0.0,
+        "hss_plate": true,
+        "cases": [
+          {
+            "name": "D",
+            "type": "D",
+            "N": "-150 kN",
+            "My": "6 kN·m",
+            "Mb": "40 kN·m",
+            "Nb": "-30 kN"
+          },
+          {
+            "name": "L",
+            "type": "L",
+            "N": "-200 kN",
+            "My": "8 kN·m",
+            "Vx": "12 kN",
+            "Mb": "50 kN·m"
+          }
+        ],
+        "combinations": {
+          "methods": [
+            "LRFD"
+          ]
+        }
       }
     ]
   }

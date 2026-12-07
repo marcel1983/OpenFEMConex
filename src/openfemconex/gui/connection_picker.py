@@ -151,6 +151,9 @@ TYPES = (
     ConnectionType("column_on_beam_through", "Columna arriba y abajo de la viga",
                    "La viga pasa entre una columna superior y una inferior con placas "
                    "apernadas a las dos alas; pandeo del alma por compresión (§J10.5)."),
+    ConnectionType("column_on_beam_hss", "Columna sobre viga HSS",
+                   "Columna W o HSS soldada a la cara superior de una viga HSS rectangular, "
+                   "directamente o con una placa soldada al tubo. AISC 360-22 Capítulo K."),
     ConnectionType("truss_support_hss", "Apoyo de armadura en columna HSS",
                    "Armadura soldada a una placa pernada a otra placa soldada a una columna "
                    "HSS, con atiezadores entre las filas de pernos; barras y perfiles "

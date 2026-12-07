@@ -2,8 +2,9 @@
 
 The **column on a beam** supports a W or HSS column (rectangular, square or round) on the
 top flange of a W beam, with a base plate bolted to the flange or welded directly. There
-are four types in the Add connection dialog, in the *Column on beam* family, one per
-configuration.
+are five types in the Add connection dialog, in the *Column on beam* family, one per
+configuration; the fifth (B-1) supports the column on a rectangular HSS beam (section *HSS
+beam*).
 
 Everything is editable: the column and its orientation, the beam and its bracing, the
 plate, the bolts, the weld and the stiffeners. The analytic checks are those of the
@@ -24,6 +25,7 @@ design only. The column may be inclined (section *Inclined column*).
 | A-1 Bolted plate | The column is welded to a base plate bolted to the beam top flange. The bolt rows run along the beam, outside the column; at least two bolts per row, one on each side of the web. |
 | A-2 With stiffeners | A-1 with bearing stiffeners on both sides of the web under the column (one pair under the axis or two pairs under the column faces). The stiffeners take the full compression. |
 | A-3 Welded to flange | The column is welded directly to the flange, with no plate or bolts; it must fit on the flange. Optional stiffeners. |
+| B-1 On an HSS beam | The column is welded to the top face of a rectangular or square HSS beam, directly or through a bearing plate welded to the tube. No bolts (the inside of the tube cannot be reached). See *HSS beam*. |
 | A-4 Above and below | The beam runs between an upper and a lower column, each with the same plate and bolts on its flange. Web compression buckling from both flanges (§J10.5) is added; full-depth stiffeners prevent it. |
 
 ## How the force travels
@@ -136,6 +138,54 @@ A-4.
 - **CalculiX model**: the column is the prism of the footprint sheared along the axis, so
   its section across the axis is the true one; the load acts on the top, on the inclined
   axis.
+
+## HSS beam
+
+![Column on an HSS beam](img/en/cv_viga_hss.png)
+
+Configuration B-1: the beam is a rectangular or square HSS of the catalogue (in *Shapes*,
+*Beam*), with a top face of width B, depth H and wall t. The column (W, rectangular or
+round HSS, vertical or inclined) is centred on the tube and welded:
+
+- **directly to the face of the tube**: its width may not exceed B; or
+- **to a bearing plate** (page *Bearing plate*: length, width, thickness, steel and fillet
+  of the plate to the tube). The plate is welded to the tube all around: fillets where its
+  edges lie on the flat of the face (B − 4t) and flare-bevel welds on the corners of the
+  tube when it reaches them (Table J2.2, R = 2t).
+
+How the program computes it (engine `openconex.connections.column_on_beam.hss_beam`):
+
+1. **Equivalent branch**. The face of the tube is treated as a T-connection of AISC 360-22
+   (Tables K3.2 and K4.2) with the column footprint as the branch: B<sub>b</sub> across
+   and H<sub>b</sub> along the beam, β = B<sub>b</sub>/B and η = H<sub>b</sub>/B. With a
+   plate, the footprint spreads 1:1 through the plate thickness (up to the plate and the
+   tube width). A W column is a rectangular branch of the same footprint; a round one a
+   square of side D with the face strengths multiplied by π/4 (CIDECT Design Guide 3).
+2. **Column N** (normal to the face): face plastification when β ≤ 0.85; punching when
+   0.85 < β ≤ 1 − 1/γ (γ = B/2t); sidewalls (yielding and, in compression, crippling) and
+   local yielding of the column due to uneven load (only the effective part b<sub>eoi</sub>
+   of the walls across the beam) when β > 0.85. Between β = 0.85 and 1 the plastification
+   is interpolated up to the sidewall strength.
+3. **Moments**: M<sub>y</sub> (in the plane of the beam) and M<sub>x</sub> (about its
+   axis) with the limit states of Table K4.2, plus the distortion of the tube under
+   M<sub>x</sub>, and the interaction P<sub>r</sub>/P<sub>c</sub> +
+   M<sub>ip</sub>/M<sub>c,ip</sub> + M<sub>op</sub>/M<sub>c,op</sub> ≤ 1.
+4. **Q<sub>f</sub>** (§K1.3) with the face in compression and U from the moment
+   M<sub>b</sub> and axial force N<sub>b</sub> of the beam at the column (columns Mb and
+   Nb in *Loads*).
+5. **Column weld**: elastic group on its outline; welded directly, a rectangular HSS
+   column counts only the effective length of §K5 (2H<sub>b</sub> + 2b<sub>eoi</sub>).
+6. **Beam at the joint**: flexure M<sub>b</sub> + M<sub>y</sub>/2, shear and the full
+   torque M<sub>x</sub> − (H/2) V<sub>y</sub> on the tube section (§H1.1, §H3.2).
+7. **Layout**: limits of Table K3.2A (B/t and H/t ≤ 35, β ≥ 0.25, F<sub>y</sub> ≤ 52 ksi,
+   F<sub>y</sub>/F<sub>u</sub> ≤ 0.8 except A500) and, with the distance to the end,
+   Eq. K1-7.
+
+The CalculiX model draws the tube with sharp corners (one hexahedron per wall); with a
+plate, the plate bears on the face by contact and is tied to the tube along its weld line,
+which is checked like the column weld. The moment-rotation curve is the same as in the
+other configurations. Validation: the table formulas against hand calculations and the
+CalculiX model (the welds agree within 10 %); no published example.
 
 ## Loads and report
 

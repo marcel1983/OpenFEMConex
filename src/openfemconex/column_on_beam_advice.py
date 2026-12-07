@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from openconex.connections.column_on_beam.support import ColumnOnBeam
+from openconex.connections.column_on_beam.hss_beam import ColumnOnHSSBeam
 from openconex.core.checks import CheckResult
 
 __all__ = ["ADVICE", "installation_notes", "limitations", "recommendations"]
@@ -86,6 +86,31 @@ ADVICE: list[tuple[str, str]] = [
     (P + "flange_max_", "Reduzca la separación de los pernos (§J3.5)."),
     (P + "beam_flange_gage", "Aumente el gramil: los agujeros deben quedar fuera del filete "
                              "entre el ala y el alma."),
+    (P + "chord_plastification", "La cara del tubo se plastifica: use una columna más "
+                                 "ancha (β mayor), una viga HSS de pared más gruesa, o una "
+                                 "placa de apoyo que llegue a las paredes laterales."),
+    (P + "chord_punching", "Aumente el espesor de la pared de la viga HSS."),
+    (P + "chord_sidewall", "Las paredes laterales del tubo fluyen o se aplastan: use una "
+                           "viga HSS de pared más gruesa o una placa más larga."),
+    (P + "chord_distortion", "La sección del tubo se distorsiona bajo M_x: use una viga HSS "
+                             "de pared más gruesa o reduzca el momento alrededor de la "
+                             "viga."),
+    (P + "chord_interaction", "Reduzca N o los momentos de la columna, o refuerce la cara "
+                              "del tubo (columna más ancha, pared más gruesa o placa de "
+                              "apoyo)."),
+    (P + "branch_yielding", "La columna no reparte la carga en todo su contorno: use una "
+                            "columna de pared más gruesa o una placa de apoyo."),
+    (P + "hss_beam_section", "La viga HSS no resiste la flexión, el corte y la torsión en "
+                             "la unión: use un tubo mayor."),
+    (P + "plate_weld", "Aumente el filete de la placa al tubo (los biseles de las esquinas "
+                       "dependen del espesor del tubo)."),
+    (P + "hss_applicability", "Fuera de los límites de la Tabla K3.2A: cambie la viga HSS "
+                              "(B/t y H/t ≤ 35) o la columna (β ≥ 0.25)."),
+    (P + "hss_end_distance", "Aleje la columna del extremo del tubo (Ec. K1-7) o cierre el "
+                             "extremo con una placa."),
+    (P + "footprint_on_face", "La columna no cabe sobre el tubo: use una placa de apoyo "
+                              "soldada al tubo."),
+    (P + "fem_plate_weld", "Aumente el filete de la placa al tubo."),
     (P + "footprint_on_flange", "La columna no cabe sobre el ala: use una placa base "
                                 "apernada (A-1) o gire la columna."),
     (P, "Corrija los datos que intervienen en esta verificación."),
@@ -117,8 +142,30 @@ def recommendations(checks: list[CheckResult]) -> list[tuple[str, list[str]]]:
     return out
 
 
-def installation_notes(data: dict[str, Any], conn: ColumnOnBeam) -> list[str]:
+def _hss_notes(conn: ColumnOnHSSBeam) -> list[str]:
+    notes = []
+    if conn.milled:
+        notes.append("Extremo de la columna cortado a escuadra y cepillado o fresado, en "
+                     "contacto pleno con la placa o el tubo (§M2.6): la compresión pasa por "
+                     "contacto y la soldadura solo toma la tracción y el corte.")
+    if conn.plate is not None:
+        notes.append("Placa de apoyo plana después de soldar la columna y asentada sobre la "
+                     "cara del tubo; soldada al tubo en todo su contorno con el filete de "
+                     "los datos (biseles abocinados en las esquinas si la placa llega a "
+                     "ellas).")
+    notes.append("Soldaduras de la columna del tamaño de los datos alrededor de todo el "
+                 "contorno, con inspección visual según AWS D1.1; sobre la cara del tubo, "
+                 "detalles de la Sección 9 de AWS D1.1 para uniones de tubos.")
+    if conn.beam.end_distance is not None:
+        notes.append("Extremo del tubo cerrado con una placa si la columna queda cerca del "
+                     "extremo.")
+    return notes
+
+
+def installation_notes(data: dict[str, Any], conn) -> list[str]:
     """What the construction must ensure for the analysis to be valid."""
+    if isinstance(conn, ColumnOnHSSBeam):
+        return _hss_notes(conn)
     notes = []
     if conn.milled:
         notes.append("Extremo de la columna cortado a escuadra y cepillado o fresado, en "
@@ -152,8 +199,31 @@ def installation_notes(data: dict[str, Any], conn: ColumnOnBeam) -> list[str]:
     return notes
 
 
-def limitations(data: dict[str, Any], conn: ColumnOnBeam) -> list[str]:
+HSS_LIMITS = [
+    "Columna vertical o inclinada (hasta 30° por eje) sobre la cara superior de una viga "
+    "HSS rectangular o cuadrada, soldada directamente al tubo o a una placa soldada al "
+    "tubo; sin pernos. La resistencia de la columna y de la viga como miembros va en el "
+    "análisis global.",
+    "Cara del tubo como unión en T de AISC 360-22 (Tablas K3.2 y K4.2) con la huella de la "
+    "columna como rama (con placa, repartida 1:1 en su espesor). Una columna W es una rama "
+    "rectangular equivalente y una redonda, una cuadrada de lado D con las resistencias "
+    "por π/4 (Guía de Diseño 3 de CIDECT); entre β = 0.85 y 1 la plastificación se "
+    "interpola. Q_f con la cara comprimida y el momento y la fuerza axial de la viga.",
+    "Viga en la unión con la torsión completa M_x − (H/2) V_y y la mitad de las fuerzas "
+    "de la columna a cada lado (§H1.1, §H3.2).",
+    "El veredicto es el peor entre el diseño analítico y el modelo CalculiX: si uno no "
+    "cumple, la conexión no cumple. Modelo CalculiX con el tubo de esquinas vivas, extremos "
+    "empotrados a 1.5 H de la columna (columnas W y HSS rectangulares; las redondas solo "
+    "con el diseño analítico).",
+    "Sin requisitos sísmicos (AISC 341): para sistemas sísmicos, revise ASCE 7 §12.3.3.3 "
+    "(elementos que soportan columnas discontinuas).",
+]
+
+
+def limitations(data: dict[str, Any], conn) -> list[str]:
     """Scope of the calculation."""
+    if isinstance(conn, ColumnOnHSSBeam):
+        return list(HSS_LIMITS)
     out = [
         "Columna vertical o inclinada (hasta 30° por eje, no en A-4) sobre el ala superior "
         "de una viga W. Las fuerzas son las del extremo de la columna en la placa: en ejes "

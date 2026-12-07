@@ -46,7 +46,8 @@ MODE = cp.TYPE
 """``MainWindow.mode`` while a column on a beam is edited."""
 
 GEOMETRY_PAGES = (("Perfiles", "column"), ("Viga", "column"), ("Placa y pernos", "anchor"),
-                  ("Soldadura", "plate"), ("Atiezadores", "plate"))
+                  ("Placa de apoyo", "plate"), ("Soldadura", "plate"),
+                  ("Atiezadores", "plate"))
 HELP_TOPIC = "14"
 CB_FIELDS = ("von Mises", "Deformación plástica", "Desplazamiento", "Modelo")
 """Results of the CalculiX model shown in the 3D view."""

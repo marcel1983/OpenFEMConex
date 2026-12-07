@@ -28,6 +28,11 @@ of each member:
   column below is loaded in the same way with its own forces (or those of the upper
   column).
 
+On a rectangular **HSS beam** (B-1) the tube has sharp corners, one hexahedron through
+each wall; the column is welded to its top face, or stands on a plate pressed against the
+face by contact and tied to it along the weld of the plate (its edges on the face, or the
+corners of the tube when the plate reaches them), checked as a second weld (``plate``).
+
 Round HSS columns stay analytic only (the mesh is a tensor grid). Axes of
 :mod:`cb_scene`: x along the beam, y across it, z up, origin on the top of the flange on
 the web plane. Units: N, mm.
@@ -41,10 +46,12 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
+from openconex.connections.column_on_beam.hss_beam import ColumnOnHSSBeam
 from openconex.connections.column_on_beam.support import ColumnOnBeam, ColumnSection
 from openconex.core.checks import CheckResult
 from openconex.core.loads import Method
 from openconex.core.materials import BOLTS
+from openconex.kernel import hss
 from openconex.units import Kind
 
 from openfemconex.checks import CURRENT, Edition, _calc, fillet_weld_line
@@ -231,6 +238,47 @@ def stiffener_x(conn: ColumnOnBeam) -> list[float]:
     return [-a, a]
 
 
+def _plate_weld(conn, coords: np.ndarray, pc: np.ndarray, beam_ids: np.ndarray,
+                face: float) -> Weld:
+    """B-1: the weld of the plate to the tube. Its bottom face is tied to the top of the
+    tube along the boundary of their overlap (the plate edges on the face, or the corners
+    of the tube): stations along that outline, as the column weld."""
+    p, b = conn.plate, conn.beam
+    B = b.shape.bf
+    bottom = pc[np.abs(coords[pc[:, 0] - 1, 2] - face) < EPS][:, :4]
+    on = [q for q in bottom if np.all(np.abs(coords[q - 1, 1]) <= B / 2 + EPS)]
+    edges: dict[tuple[int, int], int] = {}
+    for q in on:
+        for a_, b_ in zip(q, np.roll(q, -1)):
+            key = (int(min(a_, b_)), int(max(a_, b_)))
+            edges[key] = edges.get(key, 0) + 1
+    outline = [k for k, n in edges.items() if n == 1]
+    top = {tuple(np.round(coords[i - 1], 3)): int(i)
+           for i in beam_ids[np.abs(coords[beam_ids - 1, 2] - face) < EPS]}
+    length: dict[int, float] = {}
+    neigh: dict[int, set[int]] = {}
+    for a_, b_ in outline:
+        ln = float(np.linalg.norm(coords[a_ - 1] - coords[b_ - 1]))
+        length[a_] = length.get(a_, 0.0) + ln / 2
+        length[b_] = length.get(b_, 0.0) + ln / 2
+        neigh.setdefault(a_, set()).add(b_)
+        neigh.setdefault(b_, set()).add(a_)
+    nodes_ = sorted(length)
+    index = {n_: k for k, n_ in enumerate(nodes_)}
+    pairs = [(n_, top[tuple(np.round(coords[n_ - 1], 3))]) for n_ in nodes_]
+    faces, position = [], []
+    for n_ in nodes_:
+        x, y = coords[n_ - 1, :2]
+        along = abs(abs(x) - p.length / 2) > EPS  # on a long edge (or a corner)
+        faces.append(0 if along and y > 0 else 1 if along else 2 if x > 0 else 3)
+        position.append(float(x if along else y))
+    throat = min(p.weld_size / math.sqrt(2), hss.flare_bevel_throat(b.t)
+                 if p.width > B - 4 * b.t else p.weld_size)
+    return Weld("plate", pairs, [[k] for k in range(len(pairs))],
+                [length[n_] for n_ in nodes_], [[index[j] for j in neigh[n_]] for n_ in nodes_],
+                1.0, throat * math.sqrt(2), p.FEXX, faces, position, 90.0, False)
+
+
 def build_model(conn: ColumnOnBeam, size: float | None = None,
                 fast: bool = False) -> CBFemModel:
     """Hexahedra of the beam, stiffeners, plates and columns on one set of grid lines
@@ -239,7 +287,12 @@ def build_model(conn: ColumnOnBeam, size: float | None = None,
     if not has_fem(conn):
         raise ValueError("sin modelo CalculiX para columnas HSS redondas")
     s = conn.beam.shape
-    d, bf, tf, tw = s.d, s.bf, s.tf, s.tw
+    tube = isinstance(conn, ColumnOnHSSBeam)
+    if tube:
+        d, bf, tf = s.d, s.bf, s.t
+        tw = bf - 2 * tf  # the clear width between the sidewalls (grid lines)
+    else:
+        d, bf, tf, tw = s.d, s.bf, s.tf, s.tw
     e = conn.eccentricity
     plate, lay = conn.plate, conn.bolts
     tp = plate.thickness if plate is not None else 0.0
@@ -308,6 +361,8 @@ def build_model(conn: ColumnOnBeam, size: float | None = None,
     def in_beam(cx, cy, cz) -> bool:
         if abs(cy) > bf / 2:
             return False
+        if tube:
+            return cz > -tf or cz < -d + tf or abs(cy) > bf / 2 - tf
         return cz > -tf or cz < -d + tf or abs(cy) < tw / 2
 
     gb.fill(X, Y, Zb, in_beam)
@@ -432,6 +487,8 @@ def build_model(conn: ColumnOnBeam, size: float | None = None,
     plate_cells_list = []
     for side, gp, face in plate_grids:
         pc = _cells(gp)
+        if tube:
+            welds.append(_plate_weld(conn, coords, pc, beam_ids, face))
         offset = sum(len(c) for c in plate_cells_list)
         plate_cells_list.append(pc)
         pids = _ids(gp)
@@ -451,7 +508,8 @@ def build_model(conn: ColumnOnBeam, size: float | None = None,
             bfc = np.nonzero(np.abs(coords[beam_cells[:, 0] - 1, 2] - face) < EPS)[0]
             surfaces += [(f"PL{side.upper()}", "PLATES", pf + offset, 2),
                          (f"FL{side.upper()}", "BEAMALL", bfc, 1)]
-        assert lay is not None
+        if lay is None:
+            continue
         grip = tp + tf
         area = math.pi * db * db / 4
         r_ult = _bolt_r_ult(conn)
@@ -794,9 +852,10 @@ def weld_forces(u: dict, m: CBFemModel, peak: bool = False) -> dict[str, tuple[f
         forces = weld_stations(u, m, w)
         lengths = np.maximum(np.asarray(w.lengths), EPS)
         q = np.array([f / ln for f, ln in zip(forces, lengths)]).reshape(-1, 3)
+        # the plate of B-1 bears on the tube: its weld takes no compression
+        milled = m.milled or w.side == "plate"
         if peak or not w.faces:
-            out[w.side] = _worst([(float(r[2]), math.hypot(r[0], r[1])) for r in q],
-                                 m.milled)
+            out[w.side] = _worst([(float(r[2]), math.hypot(r[0], r[1])) for r in q], milled)
             continue
         cands = []
         faces, pos = np.asarray(w.faces), np.asarray(w.position)
@@ -808,7 +867,7 @@ def weld_forces(u: dict, m: CBFemModel, peak: bool = False) -> dict[str, tuple[f
             ends = [_fit_ends(pos[sel], q[sel, k], lengths[sel]) for k in range(3)]
             cands += [(float(ends[2][j]), float(math.hypot(ends[0][j], ends[1][j])))
                       for j in (0, 1)]
-        out[w.side] = _worst(cands, m.milled)
+        out[w.side] = _worst(cands, milled)
     return out
 
 
@@ -953,7 +1012,9 @@ def _weld_check(w: Weld, res: FemResult, m: CBFemModel, ed: Edition, combo: str,
     welded face) with the directional strength (§J2.4). With a milled end the
     compression goes in bearing; otherwise the weld takes it too."""
     normal, shear = res.weld.get(w.side, (0.0, 0.0))
-    if not m.milled:
+    if w.side == "plate":
+        normal = max(normal, 0.0)
+    elif not m.milled:
         normal = abs(normal)
     if abs(w.dihedral - 90.0) > 0.05:
         # skewed T-joint: two fillets per wall of a W (the mean throat) or one outside
@@ -963,6 +1024,9 @@ def _weld_check(w: Weld, res: FemResult, m: CBFemModel, ed: Edition, combo: str,
                              dihedral=w.dihedral)
     else:
         r = fillet_weld_line(normal, shear, w.size, w.FEXX, 1, ed, method, combo)
+    if w.side == "plate":
+        return r.model_copy(update={"id": f"{P}.fem_plate_weld",
+                                    "text_id": f"check.{P}.fem_plate_weld"})
     id_ = f"{P}.fem_column_weld" if w.side == "top" else f"{P}.lower.fem_column_weld"
     return r.model_copy(update={"id": id_, "text_id": f"check.{P}.fem_column_weld"})
 

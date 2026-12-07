@@ -271,6 +271,7 @@ TITLES = {
     "column_on_beam.fem_bolt_tension": "FEM: tracción del perno más exigido (con palanca)",
     "column_on_beam.fem_bolt_shear": "FEM: cortante del perno más exigido",
     "column_on_beam.fem_column_weld": "FEM: soldadura de la columna",
+    "column_on_beam.fem_plate_weld": "FEM: soldadura de la placa al tubo",
     "column_on_beam.fem_beam_strain": "FEM: deformación plástica de la viga",
     "column_on_beam.fem_column_strain": "FEM: deformación plástica de la columna",
     "column_on_beam.fem_plate_strain": "FEM: deformación plástica de las placas",
