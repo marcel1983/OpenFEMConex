@@ -1,0 +1,900 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 The OpenFEMConex contributors
+"""CalculiX model of the splice of round, rectangular or square HSS.
+
+The model follows the load path of the analytic design
+(:mod:`openconex.connections.splice.hss`), with nothing but the joint in it. It covers
+the configurations with plates between the tubes (:data:`FEM_CONFIGURATIONS`):
+
+* the **tubes**: the walls of tube A and tube B, one hexahedron (C3D8I) through the
+  wall, one tube depth long on each side of the joint. Rectangular tubes are meshed on
+  a tensor grid (sharp corners); round tubes on a polar grid. Past a quarter of a depth
+  beyond the plates the tubes stay elastic: the model is about the joint, not about the
+  member away from it;
+* the **plates**: the two end plates of a flange splice (R-1, C-1, C-2), one
+  hexahedron through each, pressed against each other by node-to-surface contact
+  (linear penalty, no friction: compression goes by contact, as in the analytic design);
+  or the butt plate (P-1) between the tubes;
+* the **welds** of the tubes to the plates: the end of each tube is tied to its plate
+  node by node with stiff springs (the fillet all around the tube, plus the bearing of a
+  finished end); the force of each spring gives the line force of the weld;
+* the **bolts** (flanges): each bolt joins the nodes of its hole in the two plates (a
+  rigid washer under the head and under the nut) by a linear spring along the bolt,
+  E A_b / grip (snug tight, as in the strength models of AISC Manual Part 9: the bolt
+  tension includes prying) and two springs across it (the first stiffness of the Part 7
+  law of a bolt in shear);
+* the far end of tube A is fixed; the far end of tube B is a rigid section loaded at
+  the axis with the forces of the combination, with the end moments that give M_y and
+  M_z at the joint (N, V, T and M are the forces at the joint, as in the analytic
+  design).
+
+Axes as in :mod:`hss_scene`: x along the member (the joint at x = 0, tube A at x < 0),
+y along the width B and z along the depth H. Units: N, mm.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import numpy as np
+from openconex.connections.splice.hss import HSSSplice, bolt_positions
+from openconex.core.checks import CheckResult
+from openconex.core.loads import Method
+from openconex.core.materials import BOLTS
+from openconex.core.model import HSSKind, HSSShape
+from openconex.units import Kind
+
+from openfemconex.checks import CURRENT, Edition, _calc, fillet_weld_line
+from openfemconex.model import E_STEEL, Steel
+from openfemconex.shear_tab_fem import (
+    STRAIN_LIMIT,
+    _graded,
+    _Grid,
+    _lines,
+    _strain,
+    bolt_stiffness,
+    design_strength,
+)
+from openfemconex.splice_fem import _set
+
+__all__ = ["FEM_CONFIGURATIONS", "FemLoads", "FemResult", "FemSide", "HSSFemModel",
+           "build_model", "fem_checks", "fem_loads", "solve_combination", "write_inp",
+           "write_vtu"]
+
+FEM_CONFIGURATIONS = ("round_flange", "flange_two_sides", "flange_four_sides", "butt_plate")
+"""Configurations with a CalculiX model; the direct groove weld (W-1) and the through
+plate (K-1) are analytic only."""
+EPS = 1e-3
+TUBE_A, TUBE_B, PLATE_A, PLATE_B = 1, 2, 3, 4
+"""Part numbers (cell data ``part`` of the .vtu); the butt plate is ``PLATE_A``."""
+PART_NAMES = {TUBE_A: "tubo A", TUBE_B: "tubo B", PLATE_A: "placa A", PLATE_B: "placa B"}
+CONTACT_STIFFNESS = 1 / 20
+"""Penalty slope of the contact, times E per mm (as in the truss support)."""
+CONTACT_TENSION = 0.5
+"""σ∞ of the linear pressure-overclosure law of the contact [MPa]."""
+TIE_STIFFNESS = 20.0
+PRYING_GOVERNS = False
+"""Whether the FEM bolt tension (elastic prying) is a check or only information."""
+"""Stiffness of the springs of a weld, in each direction, times E·h."""
+REACH = 1.0
+"""Tube modelled beyond each plate, in tube depths."""
+NEAR = 0.25
+"""The tubes stay elastic past this many depths beyond the plates."""
+
+
+@dataclass
+class Bolt:
+    y: float
+    z: float
+    a: np.ndarray
+    """Nodes of the hole in plate A."""
+    b: np.ndarray
+    """Nodes of the hole in plate B."""
+    k_axial: float
+    """E A_b / grip [N/mm]."""
+    r_ult: float
+    """Nominal strength of the bolt in shear [N]: its shear plane or bearing."""
+
+
+@dataclass
+class Weld:
+    """The weld of one tube to its plate: node pairs (tube, plate) tied by stiff springs,
+    grouped by station along the perimeter."""
+
+    side: str
+    """``a`` or ``b``."""
+    pairs: list[tuple[int, int]]
+    stations: list[list[int]]
+    """Indices into ``pairs`` of each station."""
+    lengths: list[float]
+    """Tributary length of each station along the outer perimeter [mm]."""
+    sign: float
+    """+1 when the plate is on the +x side of the tube end (tube A), −1 otherwise."""
+    size: float
+    FEXX: float
+    faces: list[int] = field(default_factory=list)
+    """Face of each station (0-3: +y, +z, −y, −z; quadrants of a round tube)."""
+    position: list[float] = field(default_factory=list)
+    """Coordinate of each station along its face [mm] (arc length on a round tube)."""
+
+
+@dataclass
+class HSSFemModel:
+    """Mesh, sets and data of the CalculiX model of one HSS splice."""
+
+    nodes: np.ndarray
+    tube_a: np.ndarray
+    """Connectivity (one-based node ids) of the hexahedra of tube A."""
+    tube_b: np.ndarray
+    plate_a: np.ndarray
+    plate_b: np.ndarray
+    """Empty for a butt plate."""
+    elastic: np.ndarray
+    """Mask over ``tubes``: the cells kept elastic."""
+    bolts: list[Bolt]
+    welds: list[Weld]
+    contact: list[tuple[int, int]]
+    """(plate A, plate B) node pairs on the faying surface (to measure its opening)."""
+    surfaces: dict
+    fixed_end: np.ndarray
+    loaded_end: np.ndarray
+    ends: tuple[float, float]
+    """x of the fixed and of the loaded end [mm]."""
+    size: float
+    steel_a: Steel
+    steel_b: Steel
+    plate_steel: Steel
+    pretension: float = 0.0
+    """Bolt pretension T_b [N] applied in a first step (0: snug tight)."""
+
+    @property
+    def steps(self) -> int:
+        return 2 if self.pretension > 0 and self.bolts else 1
+
+    @property
+    def tubes(self) -> np.ndarray:
+        return np.vstack([self.tube_a, self.tube_b])
+
+    @property
+    def ties(self) -> list[tuple[int, int]]:
+        return [p for w in self.welds for p in w.pairs]
+
+
+class _PolarGrid(_Grid):
+    """A tensor grid in (x, ρ, θ) mapped to (x, ρ cos θ, ρ sin θ): nodes at θ = 2π fall
+    on those at θ = 0 and are shared."""
+
+    def node(self, x: float, r: float, th: float) -> int:  # type: ignore[override]
+        return super().node(x, r * math.cos(th), r * math.sin(th))
+
+
+def _ids(grid: _Grid) -> np.ndarray:
+    return np.array(sorted(grid.ids.values()), dtype=int)
+
+
+def _cells(grid: _Grid) -> np.ndarray:
+    return np.array(grid.cells, dtype=int).reshape(-1, 8)
+
+
+def _tube_steel(t: HSSShape) -> Steel:
+    g = t.material
+    return Steel(Fy=g.Fy, Fu=g.Fu)
+
+
+def _hole(d: float) -> float:
+    return d + (1 / 8 if d >= 25.4 - 1e-6 else 1 / 16) * 25.4
+
+
+def _bolt_r_ult(s: HSSSplice) -> float:
+    """Nominal shear strength of one bolt: one shear plane or bearing on the thinner
+    plate (§J3.7, §J3.11, deformation at the hole considered)."""
+    f = s.flange
+    assert f is not None
+    bolt = f.bolt
+    d = bolt.diameter
+    shear = bolt.Fnv * math.pi * d * d / 4
+    t = min(f.plate_a.thickness, f.plate_b.thickness)
+    bearing = 2.4 * d * t * min(f.plate_a.Fu, f.plate_b.Fu)
+    return min(shear, bearing)
+
+
+def bolt_pretension(s: HSSSplice) -> float:
+    """T_b of Table J3.1 for the flange bolts [N] (0 without bolts)."""
+    if s.flange is None:
+        return 0.0
+    from openconex.connections.splice.angle import _pretension
+    try:
+        return _pretension(s.flange.bolt)
+    except ValueError:
+        return 0.0
+
+
+def build_model(s: HSSSplice, size: float | None = None, fast: bool = False,
+                pretension: bool = False) -> HSSFemModel:
+    """Hexahedra of the tubes and plates on one set of grid lines (so that the welded
+    faces share coordinates), the bolts, the welds and the two ends."""
+    if s.kind.value not in FEM_CONFIGURATIONS:
+        raise ValueError(f"sin modelo CalculiX para la configuración {s.kind.value}")
+    a, b = s.tube_a, s.tube_b
+    rnd = a.kind is HSSKind.ROUND
+    flange = s.kind.flange
+    if flange:
+        f = s.flange
+        assert f is not None
+        d = f.bolt.diameter
+        ta, tb = f.plate_a.thickness, f.plate_b.thickness
+        width, depth = f.width, (f.width if rnd else f.depth)
+        x_plates = (-ta, 0.0, tb)
+        bolts_yz = bolt_positions(s)
+    else:
+        p = s.butt
+        assert p is not None
+        d = 0.0
+        tp = p.plate.thickness
+        width, depth = p.width, (p.width if rnd else p.depth)
+        x_plates = (-tp / 2, tp / 2)
+        bolts_yz = []
+    big = max(a.d, a.bf, b.d, b.bf)
+    # about a twelfth of the tube depth (four to six elements along a wall of the
+    # usual sizes), never below half a bolt diameter: the hole patches need nodes
+    h = size or max(min(0.08 * big, 25.0), 6.0, 0.5 * d)
+    if fast:
+        h *= 1.6
+    r = _hole(d) / 2 if d else 0.0
+    reach = REACH * big
+    xa, xb = x_plates[0], x_plates[-1]
+    xs_a = sorted({xa - v for v in _graded(0.0, reach, min(h, 0.5 * big),
+                                           largest=max(big / 3, 2 * h))} | {xa})
+    xs_b = sorted({xb + v for v in _graded(0.0, reach, min(h, 0.5 * big),
+                                           largest=max(big / 3, 2 * h))} | {xb})
+    nodes: list = []
+    if rnd:
+        Ra, Rb = a.d / 2, b.d / 2
+        r0 = 0.5 * min(Ra - a.t, Rb - b.t)
+        rho_b = math.hypot(*bolts_yz[0]) if bolts_yz else 0.0
+        rkeys = [Ra - a.t, Ra, Rb - b.t, Rb, r0, width / 2]
+        if bolts_yz:
+            rkeys += [rho_b - r, rho_b, rho_b + r]
+        rs = _lines(rkeys, r0, width / 2, h)
+        n_th = max(24, math.ceil(2 * math.pi * max(Ra, rho_b) / h))
+        th_keys = [2 * math.pi * i / n_th for i in range(n_th + 1)]
+        for y, z in bolts_yz:
+            th = math.atan2(z, y) % (2 * math.pi)
+            dth = r / rho_b
+            th_keys += [th - dth, th, th + dth]
+        ths = _lines([t % (2 * math.pi) for t in th_keys], 0.0, 2 * math.pi,
+                     2 * math.pi / n_th)
+
+        def grid() -> _Grid:
+            return _PolarGrid(nodes, len(nodes) + 1)
+
+        def ring(t: HSSShape):
+            R = t.d / 2
+            return lambda cx, cr, ct: R - t.t <= cr <= R
+
+        def disc(cx, cr, ct) -> bool:
+            return True
+
+        Y, Z = rs, ths
+    else:
+        ykeys = [0.0, width / 2, -width / 2]
+        zkeys = [0.0, depth / 2, -depth / 2]
+        for t in (a, b):
+            ykeys += [t.bf / 2, -t.bf / 2, t.bf / 2 - t.t, -t.bf / 2 + t.t]
+            zkeys += [t.d / 2, -t.d / 2, t.d / 2 - t.t, -t.d / 2 + t.t]
+        for y, z in bolts_yz:
+            ykeys += [y - r, y, y + r]
+            zkeys += [z - r, z, z + r]
+        Y = _lines(ykeys, -width / 2, width / 2, h)
+        Z = _lines(zkeys, -depth / 2, depth / 2, h)
+
+        def grid() -> _Grid:
+            return _Grid(nodes, len(nodes) + 1)
+
+        def ring(t: HSSShape):
+            B2, H2 = t.bf / 2, t.d / 2
+            return lambda cx, cy, cz: (abs(cy) <= B2 and abs(cz) <= H2
+                                       and (abs(cy) >= B2 - t.t or abs(cz) >= H2 - t.t))
+
+        def disc(cx, cy, cz) -> bool:
+            return True
+
+    def inside(t: HSSShape, values: list[float], axis: str) -> list[float]:
+        if rnd:
+            return values
+        lim = (t.bf if axis == "y" else t.d) / 2
+        return [v for v in values if abs(v) <= lim + EPS]
+
+    ga, gb = grid(), grid()
+    ga.fill(xs_a, inside(a, Y, "y"), inside(a, Z, "z"), ring(a))
+    gb.fill(xs_b, inside(b, Y, "y"), inside(b, Z, "z"), ring(b))
+    gpa, gpb = grid(), grid()
+    if flange:
+        gpa.fill([x_plates[0], x_plates[1]], Y, Z, disc)
+        gpb.fill([x_plates[1], x_plates[2]], Y, Z, disc)
+    else:
+        gpa.fill([x_plates[0], x_plates[1]], Y, Z, disc)
+    coords = np.array(nodes, dtype=float)
+    ida, idb, idpa = _ids(ga), _ids(gb), _ids(gpa)
+    idpb = _ids(gpb) if gpb.ids else np.array([], dtype=int)
+
+    def at(ids: np.ndarray, x: float) -> dict:
+        sel = ids[np.abs(coords[ids - 1, 0] - x) < EPS]
+        return {tuple(np.round(coords[i - 1], 3)): int(i) for i in sel}
+
+    # ------------------------------------------------------------- welds
+    def weld(side: str, tube_ids, plate_ids, x: float, t: HSSShape, size: float,
+             fexx: float, sign: float) -> Weld:
+        plate_at = at(plate_ids, x)
+        pairs = []
+        for key, i in at(tube_ids, x).items():
+            j = plate_at.get(key)
+            if j is not None:
+                pairs.append((i, j))
+        # stations: the outer nodes, in perimeter order; each pair to the nearest one
+        def angle(i: int) -> float:
+            y, z = coords[i - 1, 1], coords[i - 1, 2]
+            return math.atan2(z, y)
+
+        def outer(i: int) -> bool:
+            y, z = coords[i - 1, 1], coords[i - 1, 2]
+            if rnd:
+                return abs(math.hypot(y, z) - t.d / 2) < 1e-2
+            return abs(abs(y) - t.bf / 2) < EPS or abs(abs(z) - t.d / 2) < EPS
+
+        outs = sorted((k for k, (i, _) in enumerate(pairs) if outer(i)),
+                      key=lambda k: angle(pairs[k][0]))
+        stations: list[list[int]] = [[k] for k in outs]
+        ang = np.array([angle(pairs[k][0]) for k in outs])
+        for k, (i, _) in enumerate(pairs):
+            if outer(i):
+                continue
+            diff = np.abs((ang - angle(i) + math.pi) % (2 * math.pi) - math.pi)
+            stations[int(np.argmin(diff))].append(k)
+        pts = [coords[pairs[k][0] - 1, 1:] for k in outs]
+        n = len(pts)
+        lengths = [0.5 * (float(np.linalg.norm(pts[k] - pts[k - 1]))
+                          + float(np.linalg.norm(pts[(k + 1) % n] - pts[k])))
+                   for k in range(n)]
+        faces, position = [], []
+        for p_ in pts:
+            y, z = float(p_[0]), float(p_[1])
+            u, v = (y, z) if rnd else (y / t.bf, z / t.d)
+            face = (0 if u > 0 else 2) if abs(u) >= abs(v) else (1 if v > 0 else 3)
+            faces.append(face)
+            if rnd:
+                position.append(t.d / 2 * ((math.atan2(z, y) - face * math.pi / 2 + math.pi)
+                                           % (2 * math.pi) - math.pi))
+            else:
+                position.append(z if face in (0, 2) else y)
+        return Weld(side, pairs, stations, lengths, sign, size, fexx, faces, position)
+
+    if flange:
+        f = s.flange
+        welds = [weld("a", ida, idpa, xa, a, f.weld_a.size, f.weld_a.FEXX, 1.0),
+                 weld("b", idb, idpb, xb, b, f.weld_b.size, f.weld_b.FEXX, -1.0)]
+    else:
+        p = s.butt
+        welds = [weld("a", ida, idpa, xa, a, p.weld_a.size, p.weld_a.FEXX, 1.0),
+                 weld("b", idb, idpa, xb, b, p.weld_b.size, p.weld_b.FEXX, -1.0)]
+
+    # ------------------------------------------------------------- contact and bolts
+    contact: list[tuple[int, int]] = []
+    bolts: list[Bolt] = []
+    pa_cells, pb_cells = _cells(gpa), _cells(gpb)
+    surfaces: dict = {}
+    if flange:
+        f = s.flange
+        pb_at = at(idpb, 0.0)
+        for key, i in at(idpa, 0.0).items():
+            j = pb_at.get(key)
+            if j is not None:
+                contact.append((i, j))
+        grip = ta + tb
+        area = math.pi * d * d / 4
+        r_ult = _bolt_r_ult(s)
+
+        def hole(ids: np.ndarray, y: float, z: float) -> np.ndarray:
+            c = coords[ids - 1]
+            return ids[np.hypot(c[:, 1] - y, c[:, 2] - z) <= r * math.sqrt(2) + EPS]
+
+        for y, z in bolts_yz:
+            ha, hb = hole(idpa, y, z), hole(idpb, y, z)
+            if not len(ha) or not len(hb):
+                raise RuntimeError(f"agujero sin nodos en y = {y:.0f}, z = {z:.0f} mm")
+            bolts.append(Bolt(y, z, ha, hb, E_STEEL * area / grip, r_ult))
+
+        # faces of the C3D8 of _Grid: 4 on x = x1 (nodes 2, 3, 7, 6), 6 on x = x0
+        def faces(c: np.ndarray, x: float, node: int) -> np.ndarray:
+            return np.nonzero(np.abs(coords[c[:, node] - 1, 0] - x) < EPS)[0]
+
+        surfaces = {"PAFRONT": ("PLATEA", faces(pa_cells, 0.0, 1), 4),
+                    "PBBACK": ("PLATEB", faces(pb_cells, 0.0, 0), 6)}
+
+    # ------------------------------------------------------------- ends
+    x0, x1 = xa - reach, xb + reach
+    fixed = ida[np.abs(coords[ida - 1, 0] - x0) < EPS]
+    loaded = idb[np.abs(coords[idb - 1, 0] - x1) < EPS]
+    ca, cb = _cells(ga), _cells(gb)
+    tubes = np.vstack([ca, cb])
+    cx = coords[tubes - 1, 0].mean(axis=1)
+    margin = NEAR * big
+    elastic = (cx < xa - margin) | (cx > xb + margin)
+    steel = (s.flange.plate_a if flange else s.butt.plate)  # type: ignore[union-attr]
+    return HSSFemModel(coords, ca, cb, pa_cells, pb_cells, elastic, bolts, welds, contact,
+                       surfaces, fixed, loaded, (x0, x1), h, _tube_steel(a), _tube_steel(b),
+                       Steel(Fy=steel.Fy, Fu=steel.Fu),
+                       bolt_pretension(s) if pretension and flange else 0.0)
+
+
+# ------------------------------------------------------------------------- loads
+@dataclass
+class FemLoads:
+    name: str
+    N: float = 0.0
+    Vy: float = 0.0
+    Vz: float = 0.0
+    T: float = 0.0
+    My: float = 0.0
+    """∫σ z dA [N·mm]."""
+    Mz: float = 0.0
+    """∫σ y dA [N·mm]."""
+    method: Method = Method.LRFD
+
+
+def fem_loads(combo) -> FemLoads:
+    """Forces of a ``hss_splice_project.Combination``."""
+    v = combo.values
+    return FemLoads(combo.name, *(v.get(k, 0.0) for k in ("N", "Vy", "Vz", "T", "My", "Mz")),
+                    method=combo.method)
+
+
+def tie_stiffness(m: HSSFemModel) -> float:
+    return TIE_STIFFNESS * E_STEEL * m.size
+
+
+def write_inp(path: str | Path, m: HSSFemModel, loads: FemLoads, *, increments: int = 200,
+              initial: float = 0.25, max_increment: float = 0.5,
+              min_increment: float = 1e-6) -> Path:
+    """The CalculiX deck of one combination."""
+    from openfemconex.inp import _material
+
+    path = Path(path)
+    extra = len(m.nodes)
+    with path.open("w") as f:
+        f.write("** OpenFEMConex: HSS splice\n*NODE, NSET=NALL\n")
+        for i, (x, y, z) in enumerate(m.nodes, start=1):
+            f.write(f"{i}, {x:.5f}, {y:.5f}, {z:.5f}\n")
+
+        def node(x: float, y: float, z: float) -> int:
+            nonlocal extra
+            extra += 1
+            f.write(f"{extra}, {x:.5f}, {y:.5f}, {z:.5f}\n")
+            return extra
+
+        bolt_refs = [[node(0.0, b.y, b.z) for _ in range(4)] for b in m.bolts]
+        ends = {name: (node(x, 0.0, 0.0), node(x, 0.0, 0.0))
+                for name, x in (("FIXED", m.ends[0]), ("LOADED", m.ends[1]))}
+        near, far = m.tubes[~m.elastic], m.tubes[m.elastic]
+        groups = (("NEARTUBE", near), ("FARTUBE", far), ("PLATEA", m.plate_a),
+                  ("PLATEB", m.plate_b))
+        start = {}
+        eid = 0
+        for name, cells in groups:
+            if not len(cells):
+                continue
+            start[name] = eid
+            f.write(f"*ELEMENT, TYPE={'C3D8' if name == 'FARTUBE' else 'C3D8I'}, "
+                    f"ELSET={name}\n")
+            for c in cells:
+                eid += 1
+                f.write(f"{eid}, " + ", ".join(str(v) for v in c) + "\n")
+        if m.bolts:
+            for dof in (1, 2, 3):
+                f.write(f"*ELEMENT, TYPE=SPRING2, ELSET=BOLT{dof}\n")
+                for ids in bolt_refs:
+                    eid += 1
+                    f.write(f"{eid}, {ids[0]}, {ids[2]}\n")
+        ties = m.ties
+        for dof in (1, 2, 3):
+            f.write(f"*ELEMENT, TYPE=SPRING2, ELSET=TIE{dof}\n")
+            for a, b in ties:
+                eid += 1
+                f.write(f"{eid}, {a}, {b}\n")
+        for k, (b, ids) in enumerate(zip(m.bolts, bolt_refs)):
+            for tag, holes, ref, rot in (("A", b.a, ids[0], ids[1]), ("B", b.b, ids[2], ids[3])):
+                _set(f, f"H{tag}{k + 1}", holes)
+                f.write(f"*RIGID BODY, NSET=H{tag}{k + 1}, REF NODE={ref}, ROT NODE={rot}\n")
+        for name, ids in (("FIXED", m.fixed_end), ("LOADED", m.loaded_end)):
+            _set(f, name, ids)
+            ref, rot = ends[name]
+            f.write(f"*RIGID BODY, NSET={name}, REF NODE={ref}, ROT NODE={rot}\n")
+        if m.bolts:
+            _set(f, "BOLTREF", [v for ids in bolt_refs for v in (ids[0], ids[2])])
+        _set(f, "ENDREF", [ends["LOADED"][0], ends["LOADED"][1]])
+        _set(f, "WELDNODES", sorted({v for pair in ties for v in pair}))
+        if m.contact:
+            _set(f, "CONTACTNODES", sorted({v for pair in m.contact for v in pair}))
+        for name, steel in (("STEELA", m.steel_a), ("PLSTEEL", m.plate_steel)):
+            _material(f, name, steel.E, steel.nu, steel.plastic_curve())
+        _material(f, "ELASTIC", m.steel_a.E, m.steel_a.nu)
+        mats = {"NEARTUBE": "STEELA", "FARTUBE": "ELASTIC", "PLATEA": "PLSTEEL",
+                "PLATEB": "PLSTEEL"}
+        for name, cells in groups:
+            if len(cells):
+                f.write(f"*SOLID SECTION, ELSET={name}, MATERIAL={mats[name]}\n\n")
+        if m.bolts:
+            f.write(f"*SPRING, ELSET=BOLT1\n1, 1\n{m.bolts[0].k_axial:.6e}\n")
+            k_sh = bolt_stiffness(design_strength(m.bolts[0].r_ult, loads.method))
+            for dof in (2, 3):
+                f.write(f"*SPRING, ELSET=BOLT{dof}\n{dof}, {dof}\n{k_sh:.6e}\n")
+        for dof in (1, 2, 3):
+            f.write(f"*SPRING, ELSET=TIE{dof}\n{dof}, {dof}\n{tie_stiffness(m):.6e}\n")
+        if m.surfaces:
+            order = {"PLATEA": start.get("PLATEA", 0), "PLATEB": start.get("PLATEB", 0)}
+            for name, (body, cells, face) in m.surfaces.items():
+                f.write(f"*SURFACE, NAME={name}, TYPE=ELEMENT\n")
+                for c in cells:
+                    f.write(f"{order[body] + int(c) + 1}, S{face}\n")
+            f.write("*SURFACE INTERACTION, NAME=STEEL\n"
+                    "*SURFACE BEHAVIOR, PRESSURE-OVERCLOSURE=LINEAR\n"
+                    f"{CONTACT_STIFFNESS * E_STEEL:.6e}, {CONTACT_TENSION:.6e}\n"
+                    "*CONTACT PAIR, INTERACTION=STEEL, TYPE=NODE TO SURFACE\n"
+                    "PBBACK, PAFRONT\n")
+        fref, frot = ends["FIXED"]
+        lref, lrot = ends["LOADED"]
+        f.write(f"*BOUNDARY\n{fref}, 1, 3\n{frot}, 1, 3\n")
+        if m.steps == 2:
+            # Bolt pretension: a pair of forces T_b on the two hole rigid bodies, alone in
+            # a first step; the bolt spring adds k·δ once the plates separate (T_b + k·δ,
+            # the force of a pretensioned bolt). The loads of the second step add to it.
+            f.write("*STEP, INC=50\n*STATIC\n1.0, 1.0, 1e-4, 1.0\n*CLOAD\n")
+            for ids in bolt_refs:
+                f.write(f"{ids[0]}, 1, {m.pretension:.6e}\n{ids[2]}, 1, {-m.pretension:.6e}\n")
+            f.write("*END STEP\n")
+        f.write(f"*STEP, INC={increments}\n*STATIC\n{initial}, 1.0, {min_increment:g}, "
+                f"{max_increment}\n")
+        f.write("*CONTROLS, PARAMETERS=TIME INCREMENTATION\n8, 10, 9, 30, 15, 4, 0, 10\n")
+        reach = m.ends[1]
+        # at the far end: the moments that give M_y and M_z at the joint
+        values = {(lref, 1): loads.N, (lref, 2): loads.Vy, (lref, 3): loads.Vz,
+                  (lrot, 1): loads.T, (lrot, 2): loads.My + reach * loads.Vz,
+                  (lrot, 3): -loads.Mz - reach * loads.Vy}
+        f.write("*CLOAD\n")
+        for (n_, dof), v in values.items():
+            if v:
+                f.write(f"{n_}, {dof}, {v:.6e}\n")
+        if m.bolts:
+            f.write("*NODE PRINT, NSET=BOLTREF\nU\n")
+        f.write("*NODE PRINT, NSET=ENDREF\nU\n*NODE PRINT, NSET=WELDNODES\nU\n")
+        if m.contact:
+            f.write("*NODE PRINT, NSET=CONTACTNODES\nU\n")
+        f.write("*NODE FILE\nU\n*EL FILE\nS, PEEQ\n*END STEP\n")
+    return path
+
+
+# ------------------------------------------------------------------------- results
+@dataclass
+class FemResult:
+    """What the checks and the report need from one CalculiX run."""
+
+    converged: bool
+    fraction: float
+    bolt_tension: list[float]
+    """Tension of each bolt [N] (order of ``HSSFemModel.bolts``), prying included."""
+    bolt_shear: list[float]
+    weld: dict[str, tuple[float, float]]
+    """Side -> (normal, shear) line force of the most loaded station of its weld
+    [N/mm]: tension positive."""
+    peeq: dict[str, float]
+    """Largest equivalent plastic strain (element mean) of the tubes and the plates."""
+    gap: float = 0.0
+    """Largest opening between the two flanges [mm]."""
+    seconds: float = 0.0
+    increments: int = 0
+    weld_peak: dict = field(default_factory=dict)
+    """Side -> (normal, shear) of the most loaded station (informative)."""
+
+    def to_dict(self) -> dict:
+        return dict(self.__dict__)
+
+
+def bolt_forces(u: dict, m: HSSFemModel, method: Method) -> tuple[list, list]:
+    n = len(m.nodes)
+    k_sh = bolt_stiffness(design_strength(m.bolts[0].r_ult, method)) if m.bolts else 0.0
+    tensions, shears = [], []
+    for k, b in enumerate(m.bolts):
+        a, c = u.get(n + 4 * k + 1), u.get(n + 4 * k + 3)
+        if a is None or c is None:
+            tensions.append(0.0)
+            shears.append(0.0)
+            continue
+        du = np.asarray(c[:3]) - np.asarray(a[:3])
+        tensions.append(float(max(m.pretension + b.k_axial * du[0], 0.0)))
+        shears.append(float(k_sh * math.hypot(du[1], du[2])))
+    return tensions, shears
+
+
+def weld_stations(u: dict, m: HSSFemModel, w: Weld) -> list[np.ndarray]:
+    """Force of each station of a weld [N] (x normal with tension positive, y, z)."""
+    k = tie_stiffness(m)
+    out = []
+    for st in w.stations:
+        force = np.zeros(3)
+        for i in st:
+            a, b = w.pairs[i]
+            if a in u and b in u:
+                force += np.asarray(u[b][:3]) - np.asarray(u[a][:3])
+        force *= k
+        force[0] *= w.sign
+        out.append(force)
+    return out
+
+
+def _worst(pairs: list[tuple[float, float]]) -> tuple[float, float]:
+    worst = (0.0, 0.0)
+    for normal, shear in pairs:
+        if math.hypot(max(normal, 0.0), shear) > math.hypot(max(worst[0], 0.0), worst[1]):
+            worst = (float(normal), float(shear))
+    return worst
+
+
+def _fit_ends(x: np.ndarray, y: np.ndarray, w: np.ndarray) -> tuple[float, float]:
+    """Values at the two ends of the weighted least-squares line of y(x)."""
+    xm = float(np.average(x, weights=w))
+    ym = float(np.average(y, weights=w))
+    sxx = float(np.sum(w * (x - xm) ** 2))
+    slope = float(np.sum(w * (x - xm) * (y - ym))) / sxx if sxx > EPS else 0.0
+    return ym + slope * (x.min() - xm), ym + slope * (x.max() - xm)
+
+
+def weld_forces(u: dict, m: HSSFemModel, peak: bool = False) -> dict[str, tuple[float, float]]:
+    """(normal, shear) line force [N/mm] of each weld at its most loaded point.
+
+    Along each face the station line forces are replaced by their least-squares line
+    (the linear distribution of the elastic section method, without the local peak at
+    the stiff corners, which a fillet weld redistributes); the check takes the worst
+    end of those lines. With ``peak`` the most loaded single station is returned."""
+    out = {}
+    for w in m.welds:
+        forces = weld_stations(u, m, w)
+        lengths = np.maximum(np.asarray(w.lengths), EPS)
+        q = np.array([f / ln for f, ln in zip(forces, lengths)])
+        if peak or not w.faces:
+            out[w.side] = _worst([(float(r[0]), math.hypot(r[1], r[2])) for r in q])
+            continue
+        cands = []
+        faces, pos = np.asarray(w.faces), np.asarray(w.position)
+        for face in sorted(set(w.faces)):
+            sel = faces == face
+            if sel.sum() < 2:
+                cands += [(float(r[0]), math.hypot(r[1], r[2])) for r in q[sel]]
+                continue
+            ends = [_fit_ends(pos[sel], q[sel, d], lengths[sel]) for d in range(3)]
+            cands += [(ends[0][e], math.hypot(ends[1][e], ends[2][e])) for e in (0, 1)]
+        out[w.side] = _worst(cands)
+    return out
+
+
+def _peeq(frd: dict, m: HSSFemModel) -> dict[str, float]:
+    n = len(m.nodes)
+    peeq = np.zeros(n)
+    if "PE" in frd:
+        ids, values = frd["PE"]
+        keep = ids <= n
+        peeq[ids[keep] - 1] = values[keep][:, 0]
+
+    def worst(cells: np.ndarray) -> float:
+        return float(peeq[cells - 1].mean(axis=1).max()) if len(cells) else 0.0
+
+    plates = np.vstack([c for c in (m.plate_a, m.plate_b) if len(c)])
+    return {"tubes": worst(m.tubes[~m.elastic]), "plates": worst(plates)}
+
+
+def read_result(base: Path, m: HSSFemModel, run, method: Method = Method.LRFD) -> FemResult:
+    from openfemconex.results import read_dat, read_frd
+
+    dat = read_dat(base.with_suffix(".dat"))
+    tensions, shears = bolt_forces(dat.get("displacements/BOLTREF", {}), m, method)
+    uw = dat.get("displacements/WELDNODES", {})
+    welds, peaks = weld_forces(uw, m), weld_forces(uw, m, peak=True)
+    frd = read_frd(base.with_suffix(".frd"))
+    gap = 0.0
+    u = dat.get("displacements/CONTACTNODES", {})
+    for a, b in m.contact:
+        if a in u and b in u:
+            gap = max(gap, float(u[b][0] - u[a][0]))
+    return FemResult(run.converged, run.step_time if run.step == m.steps else 0.0, tensions, shears,
+                     welds, _peeq(frd, m), gap, run.seconds, run.increments, peaks)
+
+
+def write_vtu(path: Path, m: HSSFemModel, frd: Path | None) -> Path:
+    from openfemconex.results import read_frd, von_mises
+    from openfemconex.vtk import _array
+
+    n = len(m.nodes)
+    blocks_ = [(m.tube_a, TUBE_A), (m.tube_b, TUBE_B), (m.plate_a, PLATE_A),
+               (m.plate_b, PLATE_B)]
+    conn = np.vstack([c for c, _ in blocks_ if len(c)]) - 1
+    part = np.concatenate([np.full(len(c), p) for c, p in blocks_ if len(c)])
+    near = np.concatenate([~m.elastic, np.ones(len(conn) - len(m.tubes), bool)]).astype(int)
+    fields: dict[str, np.ndarray] = {}
+    if frd is not None and Path(frd).exists():
+        blocks = read_frd(frd)
+
+        def nodal(name: str, width: int) -> np.ndarray:
+            out = np.zeros((n, width))
+            if name in blocks:
+                ids, values = blocks[name]
+                keep = ids <= n
+                out[ids[keep] - 1] = values[keep][:, :width]
+            return out
+
+        fields["U"] = nodal("DISP", 3)
+        fields["von_Mises"] = von_mises(nodal("STRESS", 6))
+        fields["PEEQ"] = nodal("PE", 1)[:, 0]
+    with path.open("w") as f:
+        f.write('<?xml version="1.0"?>\n<VTKFile type="UnstructuredGrid" version="0.1" '
+                'byte_order="LittleEndian">\n<UnstructuredGrid>\n')
+        f.write(f'<Piece NumberOfPoints="{n}" NumberOfCells="{len(conn)}">\n<Points>\n')
+        _array(f, "Points", m.nodes, "%.6f")
+        f.write("</Points>\n<Cells>\n")
+        _array(f, "connectivity", conn, "%d", "Int64", components=1)
+        _array(f, "offsets", 8 * np.arange(1, len(conn) + 1), "%d", "Int64")
+        _array(f, "types", np.full(len(conn), 12), "%d", "UInt8")
+        f.write("</Cells>\n<CellData>\n")
+        _array(f, "part", part, "%d", "Int32")
+        _array(f, "near", near, "%d", "Int32")
+        f.write("</CellData>\n<PointData>\n")
+        for name, data in fields.items():
+            _array(f, name, data, "%.6e")
+        f.write("</PointData>\n</Piece>\n</UnstructuredGrid>\n</VTKFile>\n")
+    return path
+
+
+# ------------------------------------------------------------------------- checks
+P = "hss_splice"
+
+
+def _bolt_check(s: HSSSplice, res: FemResult, ed: Edition, combo: str,
+                method: Method, governs: bool = PRYING_GOVERNS) -> CheckResult | None:
+    """The bolt with the largest tension (prying included) with its shear: F'nt A_b of
+    §J3.7. Informative unless ``governs``: the elastic prying of the model at the
+    factored load exceeds that of the DG24 models (Thornton, Igarashi), calibrated
+    with tests to failure, which the analytic checks apply."""
+    if not res.bolt_tension:
+        return None
+    i = max(range(len(res.bolt_tension)),
+            key=lambda k: (res.bolt_tension[k], res.bolt_shear[k]))
+    bolt = s.flange.bolt  # type: ignore[union-attr]
+    clause = f"{ed.aisc} J3.6, J3.7; FEM"
+    c = _calc(method, combo)
+    ab = c.step("A_b", r"\pi d_b^2/4", math.pi * bolt.diameter ** 2 / 4, Kind.AREA, clause)
+    T = c.step("T", r"\text{FEM: tracción del perno (con palanca)}", res.bolt_tension[i],
+               Kind.FORCE, "FEM")
+    V = c.step("V", r"\text{FEM: cortante del perno}", res.bolt_shear[i], Kind.FORCE, "FEM")
+    fnt, fnv = BOLTS[bolt.grade].Fnt, bolt.Fnv
+    frv = c.step("f_{rv}", "V/A_b", V / ab, Kind.STRESS, clause)
+    phi = ed.steel_tension.phi if method is Method.LRFD else 1.0
+    omega = 1.0 if method is Method.LRFD else ed.steel_tension.omega
+    f_prime = 1.3 * fnt - (fnt / (phi * fnv) if method is Method.LRFD
+                           else omega * fnt / fnv) * frv
+    f_prime = c.step("F'_{nt}", r"1.3F_{nt}-\frac{F_{nt}}{\phi F_{nv}}f_{rv}\le F_{nt}",
+                     min(max(f_prime, 0.0), fnt), Kind.STRESS, clause,
+                     F_nt=(fnt, Kind.STRESS), F_nv=(fnv, Kind.STRESS))
+    rn = c.step("R_n", r"F'_{nt} A_b", f_prime * ab, Kind.FORCE, clause)
+    cap = c.available(rn, ed.steel_tension, Kind.FORCE, clause, "R_n")
+    r = c.result(f"{P}.fem_bolt_tension", clause, T, cap, Kind.FORCE)
+    return r if governs else r.model_copy(update={"applicable": False})
+
+
+def _bolt_shear_check(s: HSSSplice, res: FemResult, ed: Edition, combo: str,
+                      method: Method) -> CheckResult | None:
+    if not res.bolt_shear:
+        return None
+    bolt = s.flange.bolt  # type: ignore[union-attr]
+    clause = f"{ed.aisc} J3.7; FEM"
+    c = _calc(method, combo)
+    V = c.step("V", r"\text{FEM: cortante del perno más exigido}", max(res.bolt_shear),
+               Kind.FORCE, "FEM")
+    ab = c.step("A_b", r"\pi d_b^2/4", math.pi * bolt.diameter ** 2 / 4, Kind.AREA, clause)
+    rn = c.step("R_n", r"F_{nv} A_b", bolt.Fnv * ab, Kind.FORCE, clause,
+                F_nv=(bolt.Fnv, Kind.STRESS))
+    cap = c.available(rn, ed.steel_tension, Kind.FORCE, clause, "R_n")
+    return c.result(f"{P}.fem_bolt_shear", clause, V, cap, Kind.FORCE)
+
+
+def _weld_check(w: Weld, res: FemResult, ed: Edition, combo: str,
+                method: Method) -> CheckResult:
+    """The most loaded point of the weld of one tube (``weld_forces``: the linear fit
+    along each face): its line force with the directional strength (§J2.4, one
+    fillet outside the tube; compression goes in bearing)."""
+    normal, shear = res.weld.get(w.side, (0.0, 0.0))
+    r = fillet_weld_line(normal, shear, w.size, w.FEXX, 1, ed, method, combo)
+    id_ = f"{P}.fem_weld_{w.side}"
+    return r.model_copy(update={"id": id_, "text_id": f"check.{id_}"})
+
+
+def fem_checks(s: HSSSplice, res: FemResult, m: HSSFemModel, ed: Edition = CURRENT,
+               combo: str = "", method: Method = Method.LRFD,
+               strain_limit: float = STRAIN_LIMIT,
+               prying_governs: bool = PRYING_GOVERNS) -> list[CheckResult]:
+    label = f"{combo} · FEM"
+    out = [c for c in (_bolt_check(s, res, ed, label, method, prying_governs),
+                       _bolt_shear_check(s, res, ed, label, method)) if c is not None]
+    out += [_weld_check(w, res, ed, label, method) for w in m.welds]
+    out += [_strain(f"{P}.fem_tube_strain", res.peeq["tubes"], strain_limit, label),
+            _strain(f"{P}.fem_plate_strain", res.peeq["plates"], strain_limit, label)]
+    if not res.converged:
+        c = _calc(method, label)
+        c.step(r"\lambda", "fracción de la carga alcanzada", res.fraction)
+        out.append(c.result(f"{P}.fem_converged", "FEM", 1.0, res.fraction,
+                            Kind.DIMENSIONLESS))
+    return out
+
+
+# ------------------------------------------------------------------------- solve
+@dataclass
+class FemSide:
+    """FEM of one combination (the name keeps the shape of the other connections)."""
+
+    side: str
+    combo: str
+    results: FemResult
+    model: HSSFemModel
+    checks: list[CheckResult] = field(default_factory=list)
+    vtu: Path | None = None
+
+
+def solve_combination(conn: HSSSplice, combo, workdir: str | Path, *,
+                      ed: Edition = CURRENT, ccx: str | None = None,
+                      threads: int | None = None, reuse: bool = True, cancel=None,
+                      progress=None, fast: bool = False, size: float | None = None,
+                      strain_limit: float = STRAIN_LIMIT, started=None,
+                      settings=None) -> list[FemSide]:
+    """Solve one combination (``hss_splice_project.Combination``) with CalculiX."""
+    from openfemconex.i18n import tr
+    from openfemconex.runner import read_run, run_ccx
+    from openfemconex.solve import file_stem
+
+    if size is None and settings is not None and getattr(settings, "size_fine", None):
+        size = settings.size_fine
+
+    def stage(text: str) -> None:
+        if progress is not None:
+            progress(text)
+
+    workdir = Path(workdir)
+    workdir.mkdir(parents=True, exist_ok=True)
+    if not combo.any_load() or conn.kind.value not in FEM_CONFIGURATIONS:
+        return []
+    stage(tr("Generando la malla"))
+    m = build_model(conn, size, fast)
+    stem = file_stem(combo.name)
+    inp = workdir / f"{stem}.inp"
+    previous = inp.read_text() if inp.exists() else None
+    stage(tr("Escribiendo el archivo de CalculiX (.inp)"))
+    write_inp(inp, m, fem_loads(combo))
+    done = workdir / f"{stem}.json"
+    if started is not None:
+        started(combo.name, workdir / f"{stem}.sta")
+    frd = inp.with_suffix(".frd")
+    solved = done.exists() and frd.exists() and done.stat().st_mtime >= frd.stat().st_mtime
+    if reuse and solved and previous == inp.read_text():
+        stage(tr("Los datos no cambiaron: se reutiliza la solución anterior"))
+        run = read_run(inp, m.steps)
+    else:
+        stage(tr("CalculiX resolviendo"))
+        run = run_ccx(inp, steps=m.steps, threads=threads, executable=ccx, cancel=cancel)
+    if run.step == 0:
+        raise RuntimeError(f"ccx did not converge on the first increment; see {run.log}")
+    stage(tr("Leyendo los resultados"))
+    res = read_result(run.base, m, run, combo.method)
+    done.write_text(json.dumps(res.to_dict(), indent=1))
+    vtu = write_vtu(workdir / f"{stem}.vtu", m, frd)
+    return [FemSide("empalme", combo.name, res, m,
+                    fem_checks(conn, res, m, ed, combo.name, combo.method, strain_limit),
+                    vtu)]

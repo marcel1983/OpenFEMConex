@@ -133,8 +133,9 @@ perfiles y los materiales.
   cambio de sección) y placa pasante ranurada, simple o en cruz. Todo editable; cada
   configuración toma N en tracción y compresión, los dos cortantes, la torsión y los
   dos momentos. Motor de OpenConex (AISC 360-22 Capítulos D a K, Manual Partes 7 y 9 y
-  Guía de Diseño 24 de AISC), disposición de pernos y soldaduras, vista 3D, reporte y
-  ayuda. Ejemplo `examples/empalmes_hss.ocnx`.
+  Guía de Diseño 24 de AISC), disposición de pernos y soldaduras, modelo CalculiX de
+  las bridas y de la placa de tope (tubos, placas con contacto, pernos y soldaduras),
+  vista 3D, reporte (FEM primero) y ayuda. Ejemplo `examples/empalmes_hss.ocnx`.
 - **Varias conexiones por proyecto.** **Proyecto › Agregar conexión** abre un
   selector con los tipos agrupados por familia y la vista isométrica de cada uno; cada conexión tiene sus datos,
   cargas, verificaciones y reporte, y el ribbon cambia según el tipo.
