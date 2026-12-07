@@ -50,7 +50,7 @@ with the types grouped by family and an isometric view of each one.
 </tr>
 <tr>
 <td><img src="docs/img/en/placa_extremo.png" alt="Moment end plate"><br><b>Moment end plate</b>: extended plate, bolts and the column with its continuity plates.</td>
-<td><img src="docs/img/placa_extremo_curva.png" alt="Moment-rotation curve"><br><b>Moment-rotation curve</b> of the end plate, with the FR, PR or simple classification.</td>
+<td><img src="docs/img/en/placa_extremo_curva.png" alt="Moment-rotation curve"><br><b>Moment-rotation curve</b> of the end plate, with the FR, PR or simple classification.</td>
 </tr>
 <tr>
 <td><img src="docs/img/en/empalme_viga_fem.png" alt="Bolted W beam splice"><br><b>Bolted W beam splice</b>: flange and web splice plates with the Part 7 bolt law.</td>
@@ -61,8 +61,8 @@ with the types grouped by family and an isometric view of each one.
 <td><img src="docs/img/en/apoyo_armadura.png" alt="Truss support on an HSS column"><br><b>Truss support</b> on an HSS column with stiffeners between bolt rows.</td>
 </tr>
 <tr>
-<td><img src="docs/img/corte_simple_curva.png" alt="Moment-rotation curve of a simple connection"><br><b>Moment-rotation curve</b> of the single plate: available rotation and support stiffness.</td>
-<td><img src="docs/img/reporte.png" alt="Report pages"><br><b>Report</b> in HTML, PDF or Word: FEM first, then the analytic checks, the summary and the recommendations.</td>
+<td><img src="docs/img/en/corte_simple_curva.png" alt="Moment-rotation curve of a simple connection"><br><b>Moment-rotation curve</b> of the single plate: available rotation and support stiffness.</td>
+<td><img src="docs/img/en/reporte.png" alt="Report pages"><br><b>Report</b> in HTML, PDF or Word: FEM first, then the analytic checks, the summary and the recommendations.</td>
 </tr>
 </table>
 
@@ -86,8 +86,8 @@ with the types grouped by family and an isometric view of each one.
   stresses, plastic strain, displacements and contact pressure; then the analytic
   checks, the summary, recommendations and installation notes.
 - **Built-in help** with diagrams for each type; F1 on a field opens its section.
-- **Interface** in Spanish or English, light or dark theme. Also usable from the
-  command line.
+- **Interface** in Spanish or English, light or dark theme; reports and curves come out in
+  the language of the interface. Also usable from the command line.
 - **Editions.** Current codes (AISC 360-22, ACI 318-19) or those of DG1 2nd ed.
   (AISC 360-05, ACI 318-08) to reproduce its examples.
 

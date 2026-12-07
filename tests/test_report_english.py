@@ -15,7 +15,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ["OPENFEMCONEX_NO_3D"] = "1"
 
 from openfemconex.i18n import set_language, tr  # noqa: E402
-from openfemconex.report import translate_blocks  # noqa: E402
+from openfemconex.report import clause_text, combo_text, translate_blocks  # noqa: E402
 
 EXAMPLES = Path(__file__).parents[1] / "examples"
 SPANISH = re.compile(r"\b(de|del|la|las|los|el|con|sin|por|para|que|una?|placa|pernos?|"
@@ -204,3 +204,14 @@ def test_truss_report_in_english(english, kind):
     page = tp.report_html(data, results, UnitSystem(), {"name": "P"})
     assert "Design check report" in page
     assert spanish_texts(page) == []
+
+
+def test_references_and_combination_labels(english):
+    """References built with values and the labels of the checks without a combination."""
+    assert clause_text("AISC 360-22 J3.7, J3.10; AISC Manual Parte 7; FEM") == \
+        "AISC 360-22 J3.7, J3.10; AISC Manual Part 7; FEM"
+    assert clause_text("Tabla J3.4") == "Table J3.4"
+    assert combo_text("LRFD-1 · viga") == "LRFD-1 · beam"
+    assert combo_text("Disposición de pernos") != "Disposición de pernos"
+    set_language("es")
+    assert clause_text("AISC Manual Parte 7") == "AISC Manual Parte 7"

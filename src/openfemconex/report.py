@@ -645,10 +645,36 @@ def report_blocks(title: str, edition: Edition, units: UnitSystem, combos: list[
 
 
 # ---------------------------------------------------------------------------- HTML
+_REFERENCE = re.compile(r"^(AISC|ACI|AWS|ASCE|RCSC|CIDECT|EN |Tabla|Manual|Guía)")
+_REFERENCE_WORDS = ((re.compile(r"\bManual Partes\b"), "Manual Parts"),
+                    (re.compile(r"\bManual Parte\b"), "Manual Part"),
+                    (re.compile(r"\bTablas\b"), "Tables"),
+                    (re.compile(r"\bTabla\b"), "Table"),
+                    (re.compile(r"\bGuías de Diseño\b"), "Design Guides"),
+                    (re.compile(r"\bGuía de Diseño\b"), "Design Guide"),
+                    (re.compile(r"\bSección\b"), "Section"),
+                    (re.compile(r" y "), " and "))
+"""Words of the code references ("AISC Manual Parte 7", "Tabla J3.4") built with values."""
+
+
+def clause_text(value: str) -> str:
+    """A code reference (or any fixed text) in the active language: the whole text when it
+    is known, else the words of a reference such as "AISC 360-22 J3.7; AISC Manual
+    Parte 7"."""
+    if not isinstance(value, str) or not value:
+        return value
+    whole = _(value)
+    if whole != value or language() == "es" or not _REFERENCE.match(value):
+        return whole
+    for pattern, word in _REFERENCE_WORDS:
+        value = pattern.sub(word, value)
+    return value
+
+
 def _text(value):
     """``value`` with every Spanish text in the active language, kept as it is otherwise."""
     if isinstance(value, str):
-        return _(value) if value else value
+        return clause_text(value)
     if isinstance(value, tuple):
         return tuple(_text(v) for v in value)
     if isinstance(value, list):
@@ -674,6 +700,16 @@ def _expression(expr: str) -> str:
             return _(prefix) + _(expr[len(prefix):])
     return _WORDS.sub(lambda m: "\\text{" + _(m.group(1)) + "}" if m.group(1) else m.group(0),
                       expr)
+
+
+def combo_text(name: str) -> str:
+    """The name of a combination as the checks carry it ("LRFD-1 · FEM", "Disposición de
+    pernos") in the active language; the user's own names stay as they are."""
+    return " · ".join(_(part) for part in str(name).split(" · "))
+
+
+expression_text = _expression
+"""A trace expression with its words in the active language (for the interface)."""
 
 
 def translate_blocks(blocks: list[Block]) -> list[Block]:

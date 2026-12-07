@@ -12,6 +12,7 @@ from __future__ import annotations
 from openconex.connections.splice.splice import BeamSplice, ColumnSplice
 from openconex.connections.splice.welded import WeldedBeamSplice, WeldedColumnSplice
 
+from openfemconex.i18n import tr as _tr
 from openfemconex.splice_end_plate import EndPlateSplice
 from openfemconex.tb_scene import BOLT, PLATE, STEEL, Part, _box
 
@@ -355,7 +356,7 @@ def draw_results(plotter, vtu, splice=None, field: str = "von Mises",
             grid.point_data["|U|"] = np.linalg.norm(grid.point_data["U"], axis=1)
             name = "|U|"
         plotter.add_mesh(grid, scalars=name, cmap=cmap, show_edges=False,
-                         scalar_bar_args={"title": title, "color": "black", "vertical": True,
+                         scalar_bar_args={"title": _tr(title), "color": "black", "vertical": True,
                                           "position_x": 0.86, "position_y": 0.15})
     if reset:
         isometric(plotter)

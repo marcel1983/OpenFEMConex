@@ -14,6 +14,7 @@ from typing import Any
 
 from openconex.connections.column_on_beam.support import ColumnOnBeam, ColumnSection
 
+from openfemconex.i18n import tr as _tr
 from openfemconex.tb_scene import BOLT, PLATE, STEEL, Part, _box
 
 __all__ = ["BEAM_LENGTH", "COLUMN_LENGTH", "bolt_points", "draw", "isometric", "parts",
@@ -193,7 +194,7 @@ def draw_results(plotter, vtu, field: str = "von Mises", scale: float = RESULT_S
             grid.point_data["|U|"] = np.linalg.norm(grid.point_data["U"], axis=1)
             name = "|U|"
         plotter.add_mesh(grid, scalars=name, cmap=cmap, show_edges=False,
-                         scalar_bar_args={"title": title, "color": "black", "vertical": True,
+                         scalar_bar_args={"title": _tr(title), "color": "black", "vertical": True,
                                           "position_x": 0.86, "position_y": 0.15})
     if reset:
         isometric(plotter)

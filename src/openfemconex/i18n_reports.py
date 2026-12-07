@@ -1814,6 +1814,8 @@ _HSS_SPLICE: dict[str, str] = {
     ", pernos de {d}": ", {d} bolts",
     "columna": "column",
     "viga": "beam",
+    "empalme": "splice",
+    "apoyo": "support",
     "en cada tubo": "on each tube",
     "en el tubo menor": "on the smaller tube",
     "tubo A {a}, tubo B {b}": "tube A {a}, tube B {b}",
@@ -2651,6 +2653,18 @@ _THROUGH_BOLT: dict[str, str] = {
 
 # -- truss-to-column support -----------------------------------------------------------
 _TRUSS: dict[str, str] = {
+    'FEM: perno más traccionado, con palanca y cortante (J3.7)':
+        'FEM: most tensioned bolt, with prying and shear (J3.7)',
+    'FEM: soldadura del atiezador a la pared de la HSS':
+        'FEM: stiffener weld to the HSS wall',
+    'FEM: soldadura del atiezador a la placa de columna':
+        'FEM: stiffener weld to the column plate',
+    'FEM: deformación plástica de la pared de la HSS':
+        'FEM: plastic strain of the HSS wall',
+    'FEM: deformación plástica de la placa de columna':
+        'FEM: plastic strain of the column plate',
+    'FEM: deformación plástica de la placa de armadura':
+        'FEM: plastic strain of the truss plate',
     "Resultante en el centro de los pernos: N = {N} kN (tracción positiva), V = {V} kN, "
     "H = {H} kN, M = {M} kN·m, M fuera del plano = {M_out} kN·m, T = {T} kN·m.":
         "Resultant at the center of the bolts: N = {N} kN (tension positive), V = {V} kN, "
@@ -2924,6 +2938,60 @@ _TRUSS: dict[str, str] = {
 
 # -- words of the trace expressions --------------------------------------------------
 _EXPRESSIONS: dict[str, str] = {
+    'FEM: cortante del perno':
+        'FEM: bolt shear',
+    'FEM: tracción del perno (con palanca)':
+        'FEM: bolt tension (with prying)',
+    'FEM: tracción en la soldadura del ala':
+        'FEM: tension in the flange weld',
+    'FEM, más allá de ':
+        'FEM, beyond ',
+    'ángulo diedro agudo':
+        'acute dihedral angle',
+    ' combinación, limitada a ':
+        ' combination, limited to ',
+    '(placas de refuerzo)':
+        '(reinforcing plates)',
+    'AISC 360-22 E3 con ':
+        'AISC 360-22 E3 with ',
+    '(AISC 360-22 D3, ':
+        '(AISC 360-22 D3, ',
+    ' con las placas)':
+        ' with the plates)',
+    'acero de las placas':
+        'plate steel',
+    'acero del arriostre':
+        'brace steel',
+    'línea de restricción, desde el punto de trabajo':
+        'restraint line, from the work point',
+    'soldadura PJP':
+        'PJP weld',
+    'soldadura PJP del ala':
+        'flange PJP weld',
+    'tracción de la PJP en la combinación sísmica':
+        'PJP tension in the seismic combination',
+    'tracción del ala en la combinación sísmica':
+        'flange tension in the seismic combination',
+    'ala saliente':
+        'outstanding leg',
+    'borde de la cartela desde el eje de la columna':
+        'gusset edge from the column axis',
+    'borde de la placa menos el filete':
+        'plate edge minus the fillet',
+    'del extremo del arriostre a la sección reducida':
+        'from the brace end to the reduced section',
+    'dentro de la cartela':
+        'inside the gusset',
+    'eje del anclaje más cercano al plano de la cartela':
+        'axis of the nearest anchor to the gusset plane',
+    'esquinas de la unión fuera de la cartela':
+        'joint corners outside the gusset',
+    'largo de la soldadura':
+        'weld length',
+    'punta del arriostre a la columna':
+        'brace tip to the column',
+    'punta del arriostre a la placa':
+        'brace tip to the plate',
     'menor distancia del eje al borde de ':
         'smallest distance from the bolt axis to ',
     'menor distancia entre ejes de ':
