@@ -1,7 +1,7 @@
 # Empalme de tubos HSS redondos y rectangulares
 
 El **empalme de HSS** une dos tramos de una viga o de una columna de tubo redondo,
-rectangular o cuadrado (HSS o PIPE). Hay seis tipos en el diálogo Agregar conexión, en
+rectangular o cuadrado (HSS o PIPE). Hay siete tipos en el diálogo Agregar conexión, en
 la familia *Empalmes*, uno por configuración.
 
 Todo es editable: el tubo de cada lado (pueden cambiar de tamaño o de espesor), el
@@ -25,6 +25,7 @@ cortantes, la torsión y los dos momentos. Los esquemas de este tema son dibujos
 | W-1 Soldadura directa | Tubos soldados a tope con CJP (desarrolla el tubo) o PJP (la garganta toma la fuerza de la pared). Si el espesor cambia más de 1/8 in, el tubo grueso lleva una transición biselada. |
 | P-1 Placa de tope | Una placa entre los tubos, cada uno soldado a ella con filete; típica en columnas con cambio de sección. Si las paredes no coinciden, la placa trabaja en voladizo entre ellas. |
 | K-1 Placa pasante | Una placa (o dos en cruz) ranurada en los dos tubos y soldada a sus paredes; la placa cruza la separación entre los extremos. El tubo se verifica a rotura con el rezago de cortante de la Tabla D3.1. |
+| S-1 Cubreplacas laterales | Tubos rectangulares o cuadrados con una cubreplaca en cada cara de un par (±z, ±y) o de las cuatro, empernada a los dos tubos con pernos pasantes (cruzan el tubo) o ciegos (datos del fabricante). Admite cambio de sección con rellenos. |
 
 ## Cómo viaja la fuerza
 
@@ -51,6 +52,13 @@ cargas son N (tracción positiva), V<sub>y</sub>, V<sub>z</sub>, la torsión T, 
   fuerza de la pared del tubo menor en voladizo sobre el desfase (flexión y corte).
 - **Placa pasante (K-1).** La placa toma N, los momentos (más V g/2 al final de la
   separación), V y T; sus soldaduras los toman como un grupo de líneas.
+- **Cubreplacas laterales (S-1).** N, M<sub>y</sub> y M<sub>z</sub> se reparten
+  elásticamente entre las cubreplacas, tomadas como una sección propia: cada una recibe
+  una fuerza axial y un momento en su plano. V<sub>y</sub> va a las cubreplacas de ±z,
+  V<sub>z</sub> a las de ±y y la torsión como flujo de corte (Bredt) o, con un solo par,
+  como un par de fuerzas. Sin el par que le corresponde, el cortante de esa dirección no
+  tiene camino y la verificación falla. Cada grupo de pernos (una cubreplaca en un tubo)
+  toma su fuerza con el método elástico, con el cortante aplicado en la junta.
 - **Sección del tubo.** Los dos tubos se verifican en la junta con las resistencias de
   la sección (§H1.1 y §H3.2, con pandeo local; sin pandeo del miembro).
 
@@ -63,8 +71,9 @@ cargas son N (tracción positiva), V<sub>y</sub>, V<sub>z</sub>, la torsión T, 
 | Bridas | Línea de fluencia de la brida redonda; palanca y límite de α' en las rectangulares; longitud tributaria por perno |
 | Soldaduras | Filete del tubo a la placa (§J2.4), capacidad para desarrollar la pared, PJP (§J2.4), soldaduras de la placa pasante y metal base junto a ellas |
 | Placas | Placa de tope a flexión y corte; placa pasante en la separación (§H1, §J4) |
+| Cubreplacas (S-1) | Pernos (un plano de corte por cara, aplastamiento y desgarro en la cubreplaca y en la pared, §J3.7 y §J3.11; rellenos §J5.2); cubreplaca a tracción (§J4.1), compresión en la separación (§J4.4), corte (§J4.2) y bloque de corte (§J4.3); bloque de corte en la pared; rotura del tubo en los agujeros (§D3, U = 1 con las cuatro caras o Tabla D3.1 caso 2 con un par); camino del cortante |
 | Atiezadores | Brida entre atiezadores con líneas de fluencia; espesor, esbeltez y largo del atiezador; cortante en la pared del tubo; soldaduras a la placa y al tubo; espacio para la llave (Guía de Diseño 39) |
-| Disposición | Separación mínima y máxima de los pernos (§J3.3, §J3.5), distancia al borde (Tabla J3.4), espacio para la llave junto a la soldadura, pernos dentro de las esquinas del tubo, tamaños mínimos de soldadura (Tablas J2.3 y J2.4), largo mínimo de los filetes, alineación de las paredes y transición de espesores, tamaño de las placas |
+| Disposición | Separación mínima y máxima de los pernos (§J3.3, §J3.5), distancia al borde (Tabla J3.4), espacio para la llave junto a la soldadura, pernos dentro de las esquinas del tubo, tamaños mínimos de soldadura (Tablas J2.3 y J2.4), largo mínimo de los filetes, alineación de las paredes y transición de espesores, tamaño de las placas; en S-1, pernos dentro de la parte plana de la cara (B − 3t), rellenos de hasta 3/4 in, cubreplacas que no chocan en las esquinas y pernos pasantes de ±z y ±y a distinta altura |
 
 La disposición va en un bloque propio que no depende de las cargas; un valor fuera de
 los mínimos se marca como error en la tabla y en el reporte.
@@ -111,6 +120,37 @@ Espesor y ancho de la placa (más ancha que el tubo, para soldar por fuera), anc
 segunda placa si va en cruz (vacío: una sola), filete y largo de cada una de las cuatro
 líneas de soldadura por placa y tubo, separación entre los extremos de los tubos y
 holgura de la ranura.
+
+### Cubreplacas laterales
+
+![Cubreplacas laterales](img/es/hss_cubreplacas.png)
+
+Configuración S-1, solo para tubos rectangulares o cuadrados. *Caras con cubreplacas*:
+las cuatro, solo las de ancho B (±z) o solo las de alto H (±y). *Separación* entre los
+extremos de los tubos (0 con extremos cepillados: la compresión pasa por contacto y no
+reduce la tracción de las cubreplacas). Para cada par: espesor y ancho de la cubreplaca
+(a través de la cara), filas de pernos en cada tubo y su paso, líneas a través de la
+cara y su gramil, distancia del extremo del tubo a la primera fila y de la última fila
+al borde de la cubreplaca. El diámetro, el grado y la rosca del perno están en la
+página *Pernos*.
+
+*Tipo de perno*:
+
+- **Pasantes**: cada perno cruza el tubo y une las cubreplacas de dos caras opuestas;
+  cada cara tiene su propio plano de corte. Van con apriete ajustado (el pretensado
+  aplastaría las paredes). Con cuatro caras, las filas de ±z y de ±y deben quedar a
+  distinta altura (por ejemplo, otra distancia al extremo del tubo) para que los pernos
+  no se crucen dentro del tubo; el programa lo verifica.
+- **Ciegos** (Hollo-Bolt, Huck BOM, Ajax ONESIDE u otros): se instalan desde afuera.
+  Escriba los datos del fabricante: resistencia nominal al corte por perno en un plano,
+  φ y Ω, diámetro del agujero y, si los da, la separación y la distancia al borde
+  mínimas. AISC 360 no trata estos pernos: su resistencia es la del fabricante y el
+  reporte lo dice. El aplastamiento y el desgarro en la cubreplaca y en la pared siguen
+  §J3.11 con el diámetro del perno.
+
+Si los tubos tienen distinto tamaño exterior, la cubreplaca asienta en el mayor y un
+relleno de la mitad de la diferencia va sobre el menor: los pernos de ese lado se
+reducen por §J5.2 y un relleno de más de 3/4 in sin desarrollar se marca como error.
 
 ### Atiezadores
 
@@ -258,7 +298,9 @@ de la Tabla A3.2 para el acero del tubo (A500 Gr. C: 1.3) si se deja en 0.
 Las resistencias que vienen de resistencias esperadas se dividen por α<sub>s</sub> (1.0
 LRFD, 1.5 ASD). Las combinaciones de capacidad se verifican con el diseño analítico,
 sin modelo CalculiX. Los pernos del sistema sismorresistente van pretensados en
-agujeros estándar, con superficies de clase A o mejor (§D2.2).
+agujeros estándar, con superficies de clase A o mejor (§D2.2). Por eso las cubreplacas
+laterales (S-1) no sirven en el sistema sismorresistente: los pernos pasantes de un tubo
+van ajustados y los ciegos no son pernos de §J3; el programa lo marca como error.
 
 ## Validación
 
@@ -273,3 +315,9 @@ Las reglas de los atiezadores reproducen el ejemplo 5.3-2 de la Guía de Diseño
 (espesor, esbeltez, largo y soldaduras, LRFD y ASD). La brida con atiezadores no tiene
 ejemplo publicado: se comprueba que nunca resiste menos que sin ellos y se compara con
 el modelo CalculiX.
+
+Las cubreplacas laterales (S-1) no tienen ejemplo publicado del empalme completo: las
+verificaciones aplican las ecuaciones de §J3, §J4, §J5.2 y §D3, comprobadas con cálculo
+manual (corte del perno de la Tabla 7-1 del Manual, aplastamiento, desgarro, rellenos) y
+con el equilibrio del reparto de N, M, V y T (`tests/splice/test_hss_side_plates.py` en
+OpenConex).

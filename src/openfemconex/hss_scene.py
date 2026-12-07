@@ -17,6 +17,8 @@ from openconex.connections.splice.hss import (
     HSSSpliceKind,
     Rib,
     bolt_positions,
+    side_bolt_positions,
+    side_filler,
     stiffener_layout,
 )
 from openconex.core.model import HSSKind, HSSShape
@@ -130,6 +132,8 @@ def parts(conn: HSSSplice) -> list[Part]:
                                                                  "tubo B")
         out.append(_plate(-tp / 2, tp / 2, p.width, p.depth, rnd, "placa de tope"))
         out += _ribs(conn, -tp / 2, tp / 2)
+    elif k is HSSSpliceKind.SIDE_PLATES:
+        out += _side_parts(conn, L)
     else:
         tp = conn.through
         assert tp is not None
@@ -142,6 +146,54 @@ def parts(conn: HSSSplice) -> list[Part]:
         if tp.cross_width > 0:
             out.append(Part(_box(x0, x1, -t / 2, t / 2, -tp.cross_width / 2,
                                  tp.cross_width / 2), PLATE, 1.0, "placa pasante"))
+    return out
+
+
+def _side_parts(conn: HSSSplice, L: float) -> list[Part]:
+    """Tubes, side plates, fillers and bolts of S-1 (through bolts across the tube, blind
+    bolts as short studs through one wall)."""
+    import pyvista as pv
+
+    sp = conn.side
+    assert sp is not None
+    a, b = conn.tube_a, conn.tube_b
+    g = sp.gap / 2
+    out = _tube(a, -g - L, -g, "tubo A") + _tube(b, g, g + L, "tubo B")
+    B, H = max(a.bf, b.bf), max(a.d, b.d)
+    d = sp.bolt.diameter
+    for p, pl in (("z", sp.plates_z), ("y", sp.plates_y)):
+        if pl is None:
+            continue
+        t, w, half = pl.plate.thickness, pl.width, g + pl.length / 2
+        face = (H if p == "z" else B) / 2
+        for sg in (1, -1):
+            lo, hi = sorted((sg * face, sg * (face + t)))
+            box = (_box(-half, half, -w / 2, w / 2, lo, hi) if p == "z"
+                   else _box(-half, half, lo, hi, -w / 2, w / 2))
+            out.append(Part(box, PLATE, 1.0, "cubreplacas"))
+            for side, x0, x1, tube in (("a", -half, -g, a), ("b", g, half, b)):
+                tf = side_filler(conn, p, side)
+                if tf <= 0:
+                    continue
+                own = (tube.d if p == "z" else tube.bf) / 2
+                lo, hi = sorted((sg * own, sg * face))
+                box = (_box(x0, x1, -w / 2, w / 2, lo, hi) if p == "z"
+                       else _box(x0, x1, lo, hi, -w / 2, w / 2))
+                out.append(Part(box, PLATE, 1.0, "rellenos"))
+        through = sp.blind is None
+        for x, u in side_bolt_positions(conn, p):
+            for xs in (x, -x):
+                if through:
+                    length = 2 * (face + t) + 2 * d
+                    centers = [(xs, u, 0.0) if p == "z" else (xs, 0.0, u)]
+                else:
+                    length = t + 3 * max(a.t, b.t) + d
+                    centers = [(xs, u, sg * (face + t / 2)) if p == "z" else
+                               (xs, sg * (face + t / 2), u) for sg in (1, -1)]
+                for c in centers:
+                    out.append(Part(pv.Cylinder(center=c, direction=(0, 0, 1) if p == "z"
+                                                else (0, 1, 0), radius=d / 2, height=length,
+                                                resolution=16), BOLT, 1.0, "pernos"))
     return out
 
 

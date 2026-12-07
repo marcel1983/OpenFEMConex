@@ -463,6 +463,122 @@
             "LRFD"
           ]
         }
+      },
+      {
+        "type": "hss_splice",
+        "name": "ET-7 Columna cuadrada con cubreplacas laterales (pernos pasantes)",
+        "configuration": "side_plates",
+        "member": "column",
+        "tube_a": "HSS8X8X1/2",
+        "tube_b": "",
+        "grade": "",
+        "plate_grade": "ASTM A572 Gr. 50",
+        "finished_ends": false,
+        "curve": false,
+        "bolts": {
+          "bolt_diameter": "3/4 in",
+          "bolt_grade": "ASTM F3125 Gr. A325",
+          "bolt_threads": "N",
+          "hole": "STD",
+          "slip_critical": false,
+          "slip_class": "A"
+        },
+        "flange": {
+          "b": "1 1/2 in",
+          "width": "12 in",
+          "depth": "12 in",
+          "thickness_a": "5/8 in",
+          "thickness_b": "",
+          "count": 6,
+          "sides": "y",
+          "rows_y": 2,
+          "rows_z": 2,
+          "pitch_y": "3 in",
+          "pitch_z": "3 in"
+        },
+        "weld": {
+          "electrode": "E70XX",
+          "size_a": "5/16 in",
+          "size_b": ""
+        },
+        "groove": {
+          "weld": "cjp",
+          "throat": "",
+          "transition": true
+        },
+        "butt": {
+          "thickness": "1 in",
+          "width": "12 in",
+          "depth": "12 in"
+        },
+        "through": {
+          "thickness": "3/8 in",
+          "width": "7 in",
+          "cross_width": "",
+          "weld_size": "3/16 in",
+          "weld_length": "6 in",
+          "gap": "1 in",
+          "slot_clearance": "1/16 in"
+        },
+        "side": {
+          "faces": "both",
+          "gap": "1/2 in",
+          "bolt_type": "through",
+          "thickness_z": "3/8 in",
+          "width_z": "7 in",
+          "rows_z": 3,
+          "lines_z": 2,
+          "spacing_z": "3 in",
+          "gage_z": "4 in",
+          "lev_member_z": "1 1/2 in",
+          "lev_plate_z": "1 1/2 in",
+          "thickness_y": "3/8 in",
+          "width_y": "7 in",
+          "rows_y": 3,
+          "lines_y": 2,
+          "spacing_y": "3 in",
+          "gage_y": "4 in",
+          "lev_member_y": "3 in",
+          "lev_plate_y": "1 1/2 in",
+          "blind_name": "",
+          "blind_shear": "",
+          "blind_phi": 0.75,
+          "blind_omega": 2.0,
+          "blind_hole": "",
+          "blind_min_spacing": "",
+          "blind_min_edge": ""
+        },
+        "stiffeners": null,
+        "cases": [
+          {
+            "name": "D",
+            "type": "D",
+            "N": "-250 kN",
+            "My": "15 kN·m",
+            "Vz": "10 kN"
+          },
+          {
+            "name": "L",
+            "type": "L",
+            "N": "-180 kN",
+            "My": "25 kN·m",
+            "Vz": "20 kN",
+            "Vy": "10 kN",
+            "T": "2 kN·m"
+          },
+          {
+            "name": "W",
+            "type": "W",
+            "N": "120 kN",
+            "Mz": "20 kN·m",
+            "Vy": "20 kN"
+          }
+        ],
+        "combinations": {
+          "methods": [
+            "LRFD"
+          ]
+        }
       }
     ]
   }

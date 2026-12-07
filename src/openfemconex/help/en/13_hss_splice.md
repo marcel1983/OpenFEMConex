@@ -1,7 +1,7 @@
 # Splice of round and rectangular HSS
 
 The **HSS splice** joins two lengths of a beam or a column of round, rectangular or
-square tube (HSS or PIPE). There are six types in the Add connection dialog, in the
+square tube (HSS or PIPE). There are seven types in the Add connection dialog, in the
 *Splices* family, one per configuration.
 
 Everything is editable: the tube of each side (they may change size or thickness), the
@@ -25,6 +25,7 @@ topic are the program's own drawings.
 | W-1 Direct groove weld | Tubes butt-welded with CJP (develops the tube) or PJP (the throat takes the wall force). If the thickness changes by more than 1/8 in., the thicker tube is tapered. |
 | P-1 Butt plate | One plate between the tubes, each fillet-welded to it; typical in columns with a change of section. If the walls do not line up, the plate works as a cantilever between them. |
 | K-1 Through plate | One plate (or two in a cross) slotted into both tubes and welded to their walls; the plate crosses the gap between the ends. The tube is checked in rupture with the shear lag of Table D3.1. |
+| S-1 Side plates | Rectangular or square tubes with one side plate on each face of a pair (±z, ±y) or of all four, bolted to both tubes with through bolts (across the tube) or blind bolts (manufacturer's data). A change of section takes fillers. |
 
 ## How the force travels
 
@@ -50,6 +51,13 @@ M<sub>y</sub> (tension on the +z side) and M<sub>z</sub> (tension on the +y side
   force of the smaller tube as a cantilever over the offset (flexure and shear).
 - **Through plate (K-1).** The plate takes N, the moments (plus V g/2 at the end of the
   gap), V and T; its welds take them as a group of weld lines.
+- **Side plates (S-1).** N, M<sub>y</sub> and M<sub>z</sub> are shared elastically
+  by the side plates, taken as a section of their own: each one gets an axial force and
+  an in-plane moment. V<sub>y</sub> goes to the side plates on ±z, V<sub>z</sub> to
+  those on ±y and the torsion as a shear flow (Bredt) or, with one pair only, as a
+  couple. Without the pair it needs, the shear in that direction has no load path and
+  the check fails. Each bolt group (one side plate on one tube) takes its force by the
+  elastic method, with the shear applied at the joint.
 - **Tube section.** Both tubes are checked at the joint with cross-section strengths
   (§H1.1 and §H3.2, with local buckling; no member buckling).
 
@@ -62,8 +70,9 @@ M<sub>y</sub> (tension on the +z side) and M<sub>z</sub> (tension on the +y side
 | Flanges | Yield line of the round flange; prying and α' limit of the rectangular ones; tributary length per bolt |
 | Welds | Tube-to-plate fillet (§J2.4), capacity to develop the wall, PJP (§J2.4), welds of the through plate and the base metal next to them |
 | Plates | Butt plate in flexure and shear; through plate in the gap (§H1, §J4) |
+| Side plates (S-1) | Bolts (one shear plane per face, bearing and tearout in the side plate and in the wall, §J3.7 and §J3.11; fillers §J5.2); side plate in tension (§J4.1), compression across the gap (§J4.4), shear (§J4.2) and block shear (§J4.3); block shear of the wall; tube rupture at the holes (§D3, U = 1 with four faces or Table D3.1 case 2 with one pair); shear load path |
 | Stiffeners | Flange between stiffeners by yield lines; stiffener thickness, slenderness and length; shear in the tube wall; welds to the plate and to the tube; wrench clearance (Design Guide 39) |
-| Layout | Minimum and maximum bolt spacing (§J3.3, §J3.5), edge distance (Table J3.4), wrench clearance next to the weld, bolts within the tube corners, minimum weld sizes (Tables J2.3 and J2.4), minimum fillet length, wall alignment and thickness transition, plate sizes |
+| Layout | Minimum and maximum bolt spacing (§J3.3, §J3.5), edge distance (Table J3.4), wrench clearance next to the weld, bolts within the tube corners, minimum weld sizes (Tables J2.3 and J2.4), minimum fillet length, wall alignment and thickness transition, plate sizes; in S-1, bolts on the flat of the face (B − 3t), fillers up to 3/4 in, side plates that do not clash at the corners and through bolts of ±z and ±y at different levels |
 
 The layout is a block of its own that does not depend on the loads; a value outside the
 minimums is flagged as an error in the table and in the report.
@@ -109,6 +118,36 @@ tubes. It must leave room for both tubes and their fillets.
 Thickness and width of the plate (wider than the tube, to weld outside), width of the
 second plate if it is a cross (empty: only one), fillet and length of each of the four
 weld lines per plate and tube, gap between the tube ends and slot clearance.
+
+### Side plates
+
+![Side plates](img/en/hss_cubreplacas.png)
+
+Configuration S-1, for rectangular or square tubes only. *Faces with side plates*: all
+four, only those of width B (±z) or only those of depth H (±y). *Gap* between the tube
+ends (0 with finished ends: compression goes by bearing and does not reduce the tension
+of the side plates). For each pair: thickness and width of the side plate (across the
+face), bolt rows on each tube and their pitch, lines across the face and their gage,
+distance from the tube end to the first row and from the last row to the side plate
+end. The bolt diameter, grade and threads are on the *Bolts* page.
+
+*Bolt type*:
+
+- **Through bolts**: each bolt crosses the tube and joins the side plates of two
+  opposite faces; each face has its own shear plane. They are snug-tight (pretension
+  would crush the walls). With four faces, the rows of ±z and of ±y must be at
+  different levels (for example, another distance to the tube end) so that the bolts
+  do not cross inside the tube; the program checks it.
+- **Blind bolts** (Hollo-Bolt, Huck BOM, Ajax ONESIDE or others): installed from
+  outside. Write the manufacturer's data: nominal shear strength per bolt in one plane,
+  φ and Ω, hole diameter and, if given, the minimum spacing and edge distance. AISC 360
+  does not cover these bolts: their strength is the manufacturer's and the report says
+  so. Bearing and tearout in the side plate and in the wall follow §J3.11 with the bolt
+  diameter.
+
+If the tubes have different outside sizes, the side plate sits on the larger one and a
+filler of half the difference goes on the smaller one: the bolts on that side are
+reduced per §J5.2 and an undeveloped filler thicker than 3/4 in is flagged as an error.
 
 ### Stiffeners
 
@@ -252,7 +291,9 @@ Table A3.2 for the tube steel (A500 Gr. C: 1.3) when left at 0.
 The strengths that come from expected strengths are divided by α<sub>s</sub> (1.0 LRFD,
 1.5 ASD). The capacity combinations are checked with the analytic design, without a
 CalculiX model. The bolts of the seismic force-resisting system are pretensioned in
-standard holes, with class A faying surfaces or better (§D2.2).
+standard holes, with class A faying surfaces or better (§D2.2). That is why side plates
+(S-1) do not serve in the seismic force-resisting system: the through bolts of a tube are
+snug-tight and blind bolts are not bolts of §J3; the program flags it as an error.
 
 ## Validation
 
@@ -267,3 +308,8 @@ The stiffener rules reproduce Example 5.3-2 of Design Guide 39 (thickness,
 slenderness, length and welds, LRFD and ASD). The stiffened flange has no published
 example: the tests check that it never resists less than without stiffeners and compare
 it with the CalculiX model.
+
+Side plates (S-1) have no published example of the whole splice: the checks apply the
+equations of §J3, §J4, §J5.2 and §D3, verified by hand calculation (bolt shear from
+Manual Table 7-1, bearing, tearout, fillers) and by the equilibrium of the share of N,
+M, V and T (`tests/splice/test_hss_side_plates.py` in OpenConex).

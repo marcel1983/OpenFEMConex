@@ -23,6 +23,30 @@ __all__ = ["ADVICE", "installation_notes", "limitations", "recommendations"]
 P = "hss_splice."
 # check id prefix -> what to change (first match wins)
 ADVICE: list[tuple[str, str]] = [
+    (P + "side_bolts_crossing", "Cambie la distancia del extremo del tubo a la primera fila "
+                                "en un par de cubreplacas (o el paso) para que los pernos "
+                                "pasantes de ±z y ±y queden a distinta altura."),
+    (P + "side_bolts_", "Use pernos de mayor diámetro o más filas o líneas, cubreplacas más "
+                         "gruesas o mayor distancia a los extremos (aplastamiento y "
+                         "desgarro en la placa y en la pared del tubo)."),
+    (P + "side_filler", "El relleno pasa de 3/4 in: desarróllelo (prolónguelo con pernos "
+                        "propios) o use tubos de tamaño exterior más parecido."),
+    (P + "side_plate_z_width", "Angoste las cubreplacas de las caras de ancho B para que "
+                               "no choquen en las esquinas con las de ±y."),
+    (P + "side_plate_y_width", "Angoste las cubreplacas de las caras de alto H para que "
+                               "no choquen en las esquinas con las de ±z."),
+    (P + "side_plate_", "Aumente el espesor o el ancho de las cubreplacas, o reduzca la "
+                        "separación entre los extremos de los tubos (compresión)."),
+    (P + "side_wall_", "Separe más las líneas de pernos o aleje la primera fila del extremo "
+                       "del tubo, o use un tubo más grueso."),
+    (P + "side_tube_", "Los agujeros debilitan el tubo: use pernos más chicos o menos por "
+                       "sección, cubreplacas en las cuatro caras (U = 1) o un tubo más "
+                       "grueso."),
+    (P + "side_shear_path", "Agregue cubreplacas en el otro par de caras: el corte en esa "
+                            "dirección no tiene por dónde pasar."),
+    (P + "fem_side_", "Las cubreplacas o sus pernos no alcanzan en el modelo CalculiX: "
+                      "aumente el espesor de las cubreplacas, el diámetro o el número de "
+                      "pernos."),
     (P + "tube_a_net", "Alargue los filetes (menos rezago de cortante) o use un tubo más "
                        "grueso."),
     (P + "tube_b_net", "Alargue los filetes (menos rezago de cortante) o use un tubo más "
@@ -108,6 +132,10 @@ ADVICE: list[tuple[str, str]] = [
     (P + "fem_tube_strain", "Los tubos se deforman plásticamente junto a la placa: use una "
                             "placa más gruesa (más rígida) o un tubo más grueso."),
     (P + "fem_plate_strain", "Las placas se deforman plásticamente: aumente su espesor."),
+    (P + "seismic_side_bolts", "AISC 341 pide pernos pretensados en el sistema "
+                               "sismorresistente: los pernos pasantes de un tubo van "
+                               "ajustados y los ciegos no son pernos de §J3. Use bridas "
+                               "(R-1, C-1, C-2) o soldadura directa W-1."),
     (P + "seismic_location", "Suba el empalme: al menos 4 ft (1.2 m) sobre la conexión "
                              "viga-columna, o a media altura libre si es menor que 8 ft."),
     (P + "seismic_pjp_tension", "Aumente la garganta de la PJP hasta el 200 % de la "
@@ -143,7 +171,26 @@ def installation_notes(data: dict[str, Any], conn: HSSSplice) -> list[str]:
     """What the construction must ensure for the analysis to be valid."""
     k = conn.kind
     notes = []
-    if conn.finished_ends and k is not HSSSpliceKind.THROUGH_PLATE:
+    side = k is HSSSpliceKind.SIDE_PLATES
+    if side and conn.side is not None:
+        if conn.finished_ends and conn.side.gap == 0:
+            notes.append("Extremos de los tubos cortados a escuadra y cepillados o fresados, "
+                         "en contacto pleno entre sí: la compresión pasa por contacto.")
+        notes.append("Cubreplacas planas y en contacto con las caras del tubo (rellenos "
+                     "donde cambia el tamaño exterior); agujeros taladrados alineados entre "
+                     "la cubreplaca y la pared.")
+        if conn.side.blind is None:
+            notes.append("Pernos pasantes con apriete ajustado (snug-tight): el pretensado "
+                         "aplastaría las paredes del tubo. Con cuatro caras, las filas de "
+                         "±z y ±y van a distinta altura para que los pernos no se crucen.")
+        else:
+            notes.append("Pernos ciegos instalados según el fabricante (agujero, torque, "
+                         "espesor de agarre y distancias mínimas de los datos). Su "
+                         "resistencia es la que declara el fabricante, no la de AISC 360.")
+        notes.append("Selle el tubo o deje agujeros de drenaje: los agujeros de los pernos "
+                     "abren el interior del tubo a la humedad.")
+    if conn.finished_ends and k not in (HSSSpliceKind.THROUGH_PLATE,
+                                        HSSSpliceKind.SIDE_PLATES):
         notes.append("Extremos de los tubos cortados a escuadra y cepillados o fresados, en "
                      "contacto pleno con la placa (o con el otro tubo): la compresión pasa "
                      "por contacto y las soldaduras solo toman la tracción.")
@@ -186,9 +233,10 @@ def installation_notes(data: dict[str, Any], conn: HSSSplice) -> list[str]:
                      "o con CJP si el atiezador pasa de 3/8 in y el filete no alcanza "
                      "(Guía de Diseño 39 §3.7.5). Deje espacio para la llave junto a cada "
                      "perno.")
-    notes.append("Soldaduras de filete alrededor de todo el tubo (o en las cuatro líneas de "
-                 "la placa pasante), del tamaño de los datos, con inspección visual según "
-                 "AWS D1.1.")
+    if not side:
+        notes.append("Soldaduras de filete alrededor de todo el tubo (o en las cuatro líneas "
+                     "de la placa pasante), del tamaño de los datos, con inspección visual "
+                     "según AWS D1.1.")
     return notes
 
 
@@ -220,6 +268,15 @@ def limitations(data: dict[str, Any], conn: HSSSplice) -> list[str]:
         out.append("Placa pasante con el rezago de cortante de la Tabla D3.1 (casos 5 y 6); "
                    "la placa trabaja como sección rectangular en la separación entre los "
                    "extremos (tracción o compresión corta, flexión y corte).")
+    if conn.kind is HSSSpliceKind.SIDE_PLATES:
+        out.append("Cubreplacas laterales: N, M_y y M_z se reparten elásticamente entre las "
+                   "cubreplacas como sección propia; V_y va a las de ±z, V_z a las de ±y y "
+                   "la torsión como flujo de corte (Bredt). Pernos con el método elástico, "
+                   "un plano de corte por cara, aplastamiento y desgarro en la placa y en la "
+                   "pared (§J3.11); rellenos según §J5.2. Pernos pasantes según AISC 360 "
+                   "§J3; pernos ciegos con la resistencia del fabricante. No hay ejemplo "
+                   "publicado del empalme completo: es la aplicación de las reglas de §J3, "
+                   "§J4 y §D3.")
     if conn.kind.value in ("round_flange", "flange_two_sides", "flange_four_sides",
                            "butt_plate"):
         out.append(tr("Modelo CalculiX: tubos y placas con un hexaedro C3D8I en el espesor de "

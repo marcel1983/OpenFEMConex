@@ -140,9 +140,57 @@ def test_report_html_and_docx(tmp_path):
     assert Path(path).exists()
 
 
-def test_example_has_the_six_configurations():
+def test_example_has_the_seven_configurations():
     data = json.loads(EXAMPLE.read_text(encoding="utf-8"))
     conns = data["openfemconex"]["connections"]
     assert sorted(c["configuration"] for c in conns) == sorted(hp.CONFIGURATIONS)
     for c in conns:
         assert hp.run(c, SI).ok, c["name"]
+
+
+def test_side_plates_s1():
+    """S-1: through bolts by default, blind bolts with the manufacturer's data, one pair
+    of faces (shear path), bolt count, report rows and the seismic rule (§D2.2)."""
+    data = hp.new_connection("ET-7", "splice_hss_side_plates")
+    conn = hp.build(data, SI)
+    assert conn.side is not None and conn.side.blind is None
+    assert hp.bolt_count(conn) == 24  # 2 pairs x 2 tubes x 6 through bolts
+    res = hp.run(data, SI)
+    ids = {c.id for c in res.combos[0].checks}
+    assert {"hss_splice.side_bolts_z_a", "hss_splice.side_plate_y_compression",
+            "hss_splice.side_tube_b_net_rupture"} <= ids
+    assert any(c.id == "hss_splice.side_bolts_crossing" for c in res.detailing)
+    html = hp.report_html(data, res, SI, {"name": "P"})
+    assert "pernos pasantes" in html and "Cubreplacas" in html
+    # blind bolts
+    data["side"].update(bolt_type="blind", blind_name="HB20", blind_shear="120 kN",
+                        blind_hole="33 mm", blind_min_spacing="70 mm", blind_min_edge="35 mm")
+    conn = hp.build(data, SI)
+    assert conn.side.blind is not None and conn.side.blind.name == "HB20"
+    assert hp.bolt_count(conn) == 48
+    res = hp.run(data, SI)
+    assert not any(c.id == "hss_splice.side_bolts_crossing" for c in res.detailing)
+    assert "pernos ciegos HB20" in hp.report_html(data, res, SI, {"name": "P"})
+    data["side"]["blind_shear"] = ""
+    with pytest.raises(ValueError, match="perno ciego"):
+        hp.build(data, SI)
+    # only the faces of width B: V_z has no load path
+    data = hp.new_connection("ET-7", "splice_hss_side_plates")
+    data["side"]["faces"] = "z"
+    data["cases"] = [{"name": "D", "type": "D", "N": "50 kN", "Vz": "5 kN"}]
+    res = hp.run(data, SI)
+    bad = {c.id for c in res.all_checks() if c.status.value == "ng"}
+    assert "hss_splice.side_shear_path" in bad
+    advice = dict(recommendations(res.all_checks()))
+    assert any("otro par de caras" in a for (a,) in advice.values())
+    # round tubes are not allowed
+    data = hp.new_connection("ET-7", "splice_hss_side_plates")
+    data["tube_a"] = "HSS6.625X0.375"
+    with pytest.raises(ValueError):
+        hp.build(data, SI)
+    # seismic column: §D2.2 pretensioned bolts are not possible
+    data = hp.new_connection("ET-7", "splice_hss_side_plates")
+    data["seismic"] = {"system": "SFRS"}
+    res = hp.run(data, SI)
+    assert any(c.id == "hss_splice.seismic_side_bolts" and c.status.value == "ng"
+               for c in res.seismic)

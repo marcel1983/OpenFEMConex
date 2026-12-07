@@ -21,9 +21,9 @@ for a tube:
 * Columns of special moment frames (SMF, §E3.6g): welded splices with complete joint
   penetration (g.1), or PJP (g.2) when F_y ≤ 60 ksi, the thicker wall is at least 5 %
   thicker and the effective throat is at least 85 % of the thinner wall (the fillets
-  of a butt plate or of a through plate do not qualify); bolted splices (flanges,
-  g.5) for ``RyFy Zx / αs`` of the smaller tube and a shear ``ΣMpc/(αs Hc)``, ``Hc``
-  the clear height (combination ``E3.6g``).
+  of a butt plate or of a through plate do not qualify); bolted splices (flanges
+  and side plates, g.5) for ``RyFy Zx / αs`` of the smaller tube and a shear
+  ``ΣMpc/(αs Hc)``, ``Hc`` the clear height (combination ``E3.6g``).
 
 The required strengths that come from expected strengths are divided by ``αs``
 (1.0 LRFD, 1.5 ASD). Bolted joints of the SFRS use pretensioned bolts in standard
@@ -98,7 +98,7 @@ def _cjp(s: HSSSplice) -> bool:
 
 
 def _welded(s: HSSSplice) -> bool:
-    return not s.kind.flange
+    return not (s.kind.flange or s.kind is HSSSpliceKind.SIDE_PLATES)
 
 
 def _net_tension(conn: HSSSplice, combos: list) -> bool:
@@ -211,6 +211,17 @@ def seismic_checks(s: HSSSplice, seis: HSSSeismic, results: list) -> list[CheckR
                          Kind.FORCE_PER_LENGTH, worst.clause)
             out.append(c.result("hss_splice.seismic_pjp_tension", clause, need, cap,
                                 Kind.FORCE_PER_LENGTH))
+    if s.kind is HSSSpliceKind.SIDE_PLATES and s.side is not None:
+        # §D2.2: bolted joints of the SFRS with pretensioned high-strength bolts; through
+        # bolts across a tube go snug-tight (pretension would crush the walls) and blind
+        # bolts are not bolts of §J3
+        c = Calc(Method.LRFD, SPEC)
+        clause = f"{SPEC} §D2.2"
+        kind = "pernos ciegos" if s.side.blind is not None else "pernos pasantes ajustados"
+        c.step(r"\text{pernos}", rf"\text{{{kind}: sin pretensado de §J3}}", 0.0,
+               Kind.DIMENSIONLESS, clause)
+        out.append(c.result("hss_splice.seismic_side_bolts", clause, 1.0, 0.0,
+                            Kind.DIMENSIONLESS))
     if seis.system == "SMF" and _welded(s):
         c = Calc(Method.LRFD, SPEC)
         t = min(s.tube_a.t, s.tube_b.t)

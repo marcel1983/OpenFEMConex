@@ -47,7 +47,8 @@ MODE = hp.TYPE
 
 GEOMETRY_PAGES = (("Tubos", "column"), ("Pernos", "anchor"), ("Bridas", "plate"),
                   ("Soldaduras", "plate"), ("Placa de tope", "plate"),
-                  ("Placa pasante", "plate"), ("Atiezadores", "plate"),
+                  ("Placa pasante", "plate"), ("Cubreplacas", "plate"),
+                  ("Atiezadores", "plate"),
                   ("Diseño sísmico", "check"))
 HELP_TOPIC = "13"
 HSS_FIELDS = ("von Mises", "Deformación plástica", "Desplazamiento", "Modelo")
