@@ -2,26 +2,100 @@
 
 [English](README.en.md) · **Español**
 
-Aplicación de escritorio de código abierto para diseñar conexiones de acero con
-elementos finitos. Hoy resuelve **placas base de columna con anclajes**: arma el
-modelo, lo resuelve con [CalculiX](http://www.calculix.de/) y verifica cada
-componente según **AISC 360**, la **Guía de Diseño 1 del AISC** y el **ACI 318,
-capítulo 17**, con las fuerzas que da el modelo.
+Aplicación de escritorio de código abierto para diseñar **conexiones de acero con
+elementos finitos**. Cada conexión se resuelve dos veces: con el cálculo analítico
+de **AISC 360-22**, los Manuales y Guías de Diseño del AISC, **AISC 341**, **AISC
+358** y **ACI 318** (motor de [OpenConex](https://github.com/marcel1983/openconex)),
+y con un modelo de [CalculiX](http://www.calculix.de/) que el programa arma solo.
+Gobierna el mayor de los dos: si el FEM o el analítico no cumplen, la conexión no
+cumple.
 
 Software libre bajo [AGPL-3.0-or-later](LICENSE).
 
-**OpenFEMConex y OpenConex.** [OpenConex](https://github.com/marcel1983/openconex)
-diseña conexiones con los métodos de cálculo de los manuales y guías del AISC;
-OpenFEMConex resuelve la misma placa base con un modelo de elementos finitos,
-usa el mismo archivo de proyecto `.ocnx` y toma de OpenConex el catálogo de
-perfiles y los materiales.
-
-[Descargar](#descargas) · [Participar](#participar) ·
+[Descargar](#descargas) · [Tipos de conexión](#tipos-de-conexión) ·
+[Galería](#galería) · [Participar](#participar) ·
 [Reportar un problema](https://github.com/marcel1983/openfemconex/issues/new/choose)
 
-![Verificación de una placa base](docs/img/gui_verificacion.png)
+![Columna inclinada apoyada sobre una viga: esfuerzos de von Mises con CalculiX](docs/img/columna_sobre_viga_fem.png)
 
-## Qué hace
+## Tipos de conexión
+
+Un proyecto tiene varias conexiones. **Proyecto › Agregar conexión** abre un selector
+con los tipos agrupados por familia y la vista isométrica de cada uno.
+
+![Selector de conexiones por familia](docs/img/selector_conexiones.png)
+
+| Familia | Configuraciones | Normas y guías | CalculiX | Curva |
+|---|---|---|---|---|
+| Placa base | Columnas W, HSS, Pipe, cruciformes y armadas, también inclinadas; anclajes, arandelas soldadas, rigidizadores, llave de cortante, pedestal reforzado; hasta cuatro arriostres con cartelas | AISC 360, Guía de Diseño 1, ACI 318 cap. 17, AISC 341 (SCBF/OCBF) | Sí | — |
+| Pernos pasantes en concreto | Viga con placa de extremo a muro o columna; una viga o dos opuestas | AISC 360, Guías de Diseño 4 y 16, ACI 318 | Sí | — |
+| Corte simple | Placa simple convencional o extendida, placa de extremo a corte, ángulo doble, asientos no rigidizado y rigidizado, placas dobladas esviadas | AISC 360-22, Manual Partes 9, 10 y 12 | Placa simple, placa de extremo y ángulo doble, con el apoyo real (ala o alma de columna, alma de viga) | M-θ |
+| Momento con placa de extremo | 4E, 4ES, 8ES y multifila; columna en el nudo; sísmica precalificada | AISC 360-22, Guías de Diseño 4, 16 y 39, AISC 358-22 | Sí | M-θ con clasificación FR/PR |
+| Empalmes de perfiles W | Pernados con cubreplacas, soldados (CJP, PJP, cubreplacas), placas de extremo, placa de tope con atiezadores | AISC 360-22, Manual Partes 7, 8, 11 y 14, AISC 341-22 | Sí | M-θ |
+| Empalmes de angulares L y 2L | Seis configuraciones con cubreplacas, placa central o ángulos de empalme | AISC 360-22 Cap. D, H y J | Sí | N-δ |
+| Empalmes de tubos HSS | Brida redonda, bridas en dos o cuatro lados, CJP/PJP, placa de tope, placa pasante; atiezadores (cartelas) | AISC 360-22, Guía de Diseño 24, AISC 341-22 | Bridas y placa de tope | M-θ |
+| Apoyo de armadura en columna | Columna HSS (placa pernada con atiezadores) o W (al ala) | AISC 360-22 Cap. J y K, Manual Partes 7, 9 y 13 | Sí | M-θ opcional |
+| Columna sobre viga | Placa base apernada al ala, con atiezadores, soldada, columna arriba y abajo; columna W o HSS, vertical o inclinada | AISC 360-22 §J10, Guías de Diseño 9 y 13 | Columnas W y HSS rectangulares | M-θ opcional |
+
+## Galería
+
+<table>
+<tr>
+<td width="50%"><img src="docs/img/placa_base_fem.png" alt="Placa base: von Mises y tracción por anclaje"><br><b>Placa base</b> (DG1 Ej. 4.7): von Mises en la columna y la placa y tracción de cada anclaje.</td>
+<td width="50%"><img src="docs/img/placa_base_arriostres.png" alt="Placa base con arriostres"><br><b>Arriostres en la placa base</b>: cartelas, HSS ranurado y ángulos dobles en la vista 3D.</td>
+</tr>
+<tr>
+<td><img src="docs/img/pernos_pasantes_fem.png" alt="Pernos pasantes con dos vigas opuestas"><br><b>Pernos pasantes</b>: dos vigas opuestas cargadas a la vez en un mismo modelo CalculiX.</td>
+<td><img src="docs/img/corte_simple_fem.png" alt="Corte simple al ala de la columna"><br><b>Corte simple</b>: placa simple con la columna real como apoyo.</td>
+</tr>
+<tr>
+<td><img src="docs/img/placa_extremo_fem.png" alt="Placa de extremo a momento"><br><b>Placa de extremo a momento</b>: placa, pernos y la columna con sus placas de continuidad.</td>
+<td><img src="docs/img/placa_extremo_curva.png" alt="Curva momento-rotación"><br><b>Curva momento-rotación</b> de la placa de extremo, con la clasificación FR, PR o simple.</td>
+</tr>
+<tr>
+<td><img src="docs/img/empalme_viga_fem.png" alt="Empalme pernado de viga W"><br><b>Empalme pernado de viga W</b>: cubreplacas de ala y de alma con los pernos de la Parte 7.</td>
+<td><img src="docs/img/empalme_hss_atiezadores_fem.png" alt="Empalme HSS con bridas atiesadas"><br><b>Empalme HSS</b> con bridas en cuatro lados y atiezadores (cartelas).</td>
+</tr>
+<tr>
+<td><img src="docs/img/empalme_angulares_fem.png" alt="Empalme de angulares dobles"><br><b>Empalme de angulares 2L</b>: cubreplacas en las dos alas de cada ángulo.</td>
+<td><img src="docs/img/apoyo_armadura.png" alt="Apoyo de armadura en columna HSS"><br><b>Apoyo de armadura</b> en columna HSS con atiezadores entre filas de pernos.</td>
+</tr>
+<tr>
+<td><img src="docs/img/corte_simple_curva.png" alt="Curva momento-giro de una conexión simple"><br><b>Curva momento-giro</b> de la placa simple: giro disponible y rigidez del apoyo.</td>
+<td><img src="docs/img/reporte.png" alt="Páginas del reporte"><br><b>Reporte</b> en HTML, PDF o Word: primero el FEM, después el analítico, el resumen y las recomendaciones.</td>
+</tr>
+</table>
+
+## Qué hace en todas las conexiones
+
+- **Mismas etapas para todo.** Ribbon con una pestaña por etapa (Proyecto,
+  Geometría, Cargas, Análisis, Verificación, Reporte, Ayuda); cada tipo agrega sus
+  paneles. Árbol del proyecto, propiedades y vista 3D con cotas.
+- **Cargas.** Casos de carga y combinaciones ASCE 7 LRFD y ASD editables; se marcan
+  las que se resuelven con CalculiX.
+- **Análisis.** Malla automática normal o rápida, hilos de CalculiX, varias
+  combinaciones a la vez, solver SPOOLES o PaStiX multihilo (opcional), avance con
+  el registro de cada incremento y botón Detener. Un solo botón verde **Resolver**
+  corre el analítico y el FEM.
+- **Veredicto.** Cada verificación muestra demanda, capacidad, ratio, cláusula y su
+  traza de cálculo; gobierna el mayor entre FEM y analítico. Los pernos y anclajes
+  bajo la separación o la distancia al borde mínimas (AISC J3.3/J3.4, ACI 17.9) son
+  errores.
+- **Curvas.** Momento-giro (o fuerza-alargamiento en angulares) calculada con
+  CalculiX: rigidez inicial, momento alcanzado y clasificación.
+- **Reporte** en HTML, PDF y Word editable: ficha de identificación, modelo y malla
+  isométricos, esfuerzos, deformación plástica, desplazamientos y presión de
+  contacto; después las verificaciones analíticas, el resumen, recomendaciones y
+  notas de instalación.
+- **Ayuda** integrada con esquemas por tipo; F1 en un dato abre su sección.
+- **Interfaz** en español o inglés, tema claro u oscuro. También se usa desde la
+  línea de comandos.
+- **Ediciones.** Normas vigentes (AISC 360-22, ACI 318-19) o las de la DG1 2.ª ed.
+  (AISC 360-05, ACI 318-08) para reproducir sus ejemplos.
+
+## Detalle por tipo
+
+<details><summary><b>Placa base</b></summary>
 
 - **Modelo FEM por componentes.** Columna, placa y rigidizadores como sólidos de
   acero elástico-plástico; concreto con contacto sin tracción y fricción; anclajes
@@ -32,7 +106,7 @@ perfiles y los materiales.
   rigidizadores (perfiles W y tubos); llave de cortante; pedestal con refuerzo,
   ganchos de 90° o 180° y horquillas en U; columna inclinada hasta 30° en cada
   plano (x-z, y-z), con las cargas en los ejes de la columna.
-- **Arriostres en la placa base (en desarrollo).** Hasta cuatro arriostres (HSS
+- **Arriostres en la placa base.** Hasta cuatro arriostres (HSS
   ranurado o ángulos simples o dobles apernados) que llegan a la base por cartelas:
   método de fuerzas uniformes, Whitmore, pandeo, bloque de corte, soldaduras y alma
   de la columna (AISC 360-22, Manual Parte 13); su fuerza se suma a la columna en
@@ -62,107 +136,139 @@ perfiles y los materiales.
   | Pedestal | Refuerzo de anclaje (§17.5.2.1), flexocompresión y cuantía mínima |
   | Cortante | Fricción o llave de cortante (§17.11) |
 
-- **Pernos pasantes en concreto (en desarrollo).** Viga con placa frontal unida a
-  un muro o columna nuevo con pernos pasantes sin adherencia y placa posterior
-  corrida: verificaciones analíticas de la placa (Guías de Diseño 16 y 4), del
-  concreto (aplastamiento §22.8, punzonamiento §22.6, hendimiento, puntal y tensor
-  Cap. 23, flexocompresión del muro o columna) y del cortante por fricción o con
-  grout; una viga o dos vigas opuestas con los mismos pernos. Por ahora en el
-  interfaz con cálculo analítico, modelo CalculiX (placa posterior flexible, o las
-  dos vigas opuestas cargadas a la vez en un mismo modelo) y reporte.
-- **Corte simple con placa (en desarrollo).** Placa simple convencional o extendida
-  al ala o al alma de una columna o al alma de una viga principal con la viga
-  destajada: grupo de pernos por centro instantáneo, placa, soldadura, viga
-  destajada y carga axial (motor de OpenConex, Manual AISC Partes 9, 10 y 12),
-  límites de la configuración, geometría del apoyo, disposición de pernos y giro
-  requerido, con revisión opcional de la deriva. Interfaz, cálculo analítico,
-  modelo CalculiX (placa, viga y pernos con la ley de la Parte 7), reporte y
-  ayuda (F1 en cada dato abre su sección) y curva momento-giro siempre calculada
-  (giro disponible y rigidez de una conexión simple).
-  También placa de extremo a corte y ángulo doble empernado (con modelo CalculiX:
-  contacto con el apoyo y pernos a corte y tracción, y su curva momento-giro),
-  asientos no rigidizado y rigidizado y placas dobladas esviadas (cálculo
-  analítico, vista 3D y ayuda).
-  Ejemplo `examples/corte_simple.ocnx`.
-- **Momento con placa de extremo (en desarrollo).** Viga a ala de columna con placa
-  al ras o extendida (4E, 4ES, 8ES y multifila): líneas de fluencia y pernos con
-  acción de palanca (Guías de Diseño 16 y 4), lado de la columna (flexión del ala,
-  alma, zona de panel, placas de continuidad y doble) y diseño sísmico precalificado
-  AISC 358-22. Interfaz, vista 3D, cálculo analítico, modelo CalculiX (placa,
-  rigidizadores, pernos y la columna completa con sus placas de continuidad y placa
-  doble),
-  curva momento-rotación con la clasificación FR, PR o simple (AISC 360 §B3.4),
-  reporte y ayuda.
-- **Empalmes de vigas y columnas.** Empalmes pernados con
-  cubreplacas: de viga (cubreplacas de ala exteriores e interiores y de alma) y de
-  columna (rellenos, extremos fresados y cubreplacas de alma opcionales). Empalmes
-  soldados: viga CJP, viga con cubreplacas soldadas, columna PJP o CJP y columna
-  soldada en taller y pernada en obra. Momento del eje débil en columnas. Con el motor
-  de OpenConex (AISC 360-22 y Manual Partes 7, 8, 11 y 14), disposición de pernos,
-  vista 3D, reporte y ayuda. Ejemplos `examples/empalmes.ocnx` y
-  `examples/empalmes_soldados.ocnx`. Todos se resuelven además con CalculiX
-  (miembros, cubreplacas, pernos con la ley de la Parte 7, soldaduras y apoyo de los
-  extremos fresados), con la curva momento-giro (siempre en vigas, opcional en
-  columnas). Diseño sísmico AISC 341-22 (sistema sismorresistente y pórticos
-  especiales). Empalme de viga con placas de extremo pernadas (Guía de Diseño 16,
-  con el motor de placa de extremo de OpenConex y medio modelo en CalculiX). Placa de
-  tope entre columnas W de distinto peralte, con atiezadores opcionales sobre la menor
-  (analítico y CalculiX; ejemplo en `examples/empalmes_atiezadores.ocnx`).
-- **Apoyo de armadura en columna HSS o W.** Armadura soldada a una placa pernada a otra
-  placa soldada a la columna HSS, con atiezadores triangulares entre las filas de
-  pernos, o pernada directamente al ala de una columna W (fluencia local y
-  aplastamiento del alma, §J10).
-  Todo editable: perfiles del catálogo para cada barra (cuerdas, diagonal y montante,
-  cada una opcional), placas, pernos, atiezadores y columna; las cargas dan las seis
-  fuerzas del extremo de cada barra. Motor de OpenConex (AISC 360-22 Capítulos J y K,
-  Manual Partes 7, 9 y 13), disposición de pernos, modelo CalculiX (columna, placas
-  en contacto, atiezadores, pernos y barras) con sus verificaciones, vista 3D, reporte
-  y ayuda. Ejemplo `examples/apoyo_armadura.ocnx` (dos apoyos en HSS y uno en W).
-- **Empalme de angulares sencillos y dobles.** Dos tramos de un L o de un 2L espalda
-  con espalda (cuerdas, diagonales, arriostres) unidos con cubreplacas en una o las dos
-  alas, placa central a doble corte con rellenos o ángulos de empalme interiores, todo
-  pernado (seis configuraciones). Todo editable, con tramos de distinto espesor; las
-  cargas son N, V y M del miembro en la junta, repartidas entre las alas con la
-  distribución elástica de la sección. Motor de OpenConex (AISC 360-22 Capítulos D, H
-  y J, Manual Partes 7 y 9), disposición de pernos, modelo CalculiX (ángulos, placas o
-  ángulos de empalme y pernos con la ley de la Parte 7) con sus verificaciones, curva
-  fuerza-alargamiento opcional (fuerza alcanzada y resorte axial del empalme), vista
-  3D, reporte y ayuda. Ejemplo `examples/empalmes_angulares.ocnx`.
-- **Empalme de tubos HSS redondos, rectangulares y cuadrados** (vigas y columnas).
-  Seis configuraciones: brida redonda pernada, bridas rectangulares con pernos en dos
-  o en cuatro lados, soldadura directa CJP o PJP, placa de tope entre tubos (con
-  cambio de sección) y placa pasante ranurada, simple o en cruz. Todo editable; cada
-  configuración toma N en tracción y compresión, los dos cortantes, la torsión y los
-  dos momentos. Motor de OpenConex (AISC 360-22 Capítulos D a K, Manual Partes 7 y 9 y
-  Guía de Diseño 24 de AISC), disposición de pernos y soldaduras, modelo CalculiX de
-  las bridas y de la placa de tope (tubos, placas con contacto, pernos y soldaduras),
-  curva momento-giro (vigas siempre, columnas opcional), AISC 341-22 §D2.5 y §E3.6g
-  para columnas, vista 3D, reporte (FEM primero) y ayuda. Atiezadores (cartelas) opcionales en R-1, C-1,
-  C-2 y P-1, en el empalme W con placas 4ES/8ES y en la placa de tope entre columnas W
-  (Guía de Diseño 39). Ejemplos
-  `examples/empalmes_hss.ocnx` y `examples/empalmes_atiezadores.ocnx`.
-- **Columna apoyada sobre una viga** (columna W o HSS sobre el ala superior de una viga
-  W). Cuatro configuraciones: placa base apernada al ala, con atiezadores de apoyo,
-  columna soldada al ala y columna arriba y abajo de la viga. Columna en cualquier
-  orientación, excentricidad, extremo cepillado, arriostramiento y restricciones a
-  torsión de la viga editables. Motor de OpenConex (AISC 360-22 §J10 y Capítulo J,
-  Manual Partes 7 y 9, Guías de Diseño 9 y 13): soldadura, pernos con palanca en la
-  placa y en el ala, alma de la viga (§J10.1 a §J10.5), atiezadores y torsión de la
-  viga; disposición de pernos; modelo CalculiX para columnas W y HSS rectangulares
-  (viga, atiezadores, placa con contacto, pernos y soldadura) y curva momento-giro
-  opcional; columna inclinada hasta 30° por eje (filete oblicuo); vista 3D, reporte (FEM
-  primero) y ayuda.
-  Ejemplo
-  `examples/columna_sobre_viga.ocnx`.
-- **Varias conexiones por proyecto.** **Proyecto › Agregar conexión** abre un
-  selector con los tipos agrupados por familia y la vista isométrica de cada uno; cada conexión tiene sus datos,
-  cargas, verificaciones y reporte, y el ribbon cambia según el tipo.
-- **Ediciones.** Normas vigentes (AISC 360-22, ACI 318-19) o las de la DG1 2.ª ed.
-  (AISC 360-05, ACI 318-08) para reproducir sus ejemplos.
-- **Reporte** en HTML o PDF con gráficos de geometría, esfuerzos, deformación
-  plástica, desplazamientos, presión de contacto y fuerzas por anclaje.
-- **Interfaz** con ribbon por etapas, visor 3D, ayuda integrada, español e inglés
-  y tema claro u oscuro. También se usa desde la línea de comandos.
+
+</details>
+
+<details><summary><b>Pernos pasantes en concreto</b></summary>
+
+Viga con placa frontal unida a
+un muro o columna nuevo con pernos pasantes sin adherencia y placa posterior
+corrida: verificaciones analíticas de la placa (Guías de Diseño 16 y 4), del
+concreto (aplastamiento §22.8, punzonamiento §22.6, hendimiento, puntal y tensor
+Cap. 23, flexocompresión del muro o columna) y del cortante por fricción o con
+grout; una viga o dos vigas opuestas con los mismos pernos. Interfaz
+con cálculo analítico, modelo CalculiX (placa posterior flexible, o las
+dos vigas opuestas cargadas a la vez en un mismo modelo) y reporte.
+
+</details>
+
+<details><summary><b>Corte simple con placa</b></summary>
+
+Placa simple convencional o extendida
+al ala o al alma de una columna o al alma de una viga principal con la viga
+destajada: grupo de pernos por centro instantáneo, placa, soldadura, viga
+destajada y carga axial (motor de OpenConex, Manual AISC Partes 9, 10 y 12),
+límites de la configuración, geometría del apoyo, disposición de pernos y giro
+requerido, con revisión opcional de la deriva. Interfaz, cálculo analítico,
+modelo CalculiX (placa, viga y pernos con la ley de la Parte 7), reporte y
+ayuda (F1 en cada dato abre su sección) y curva momento-giro siempre calculada
+(giro disponible y rigidez de una conexión simple).
+También placa de extremo a corte y ángulo doble empernado (con modelo CalculiX:
+contacto con el apoyo y pernos a corte y tracción, y su curva momento-giro),
+asientos no rigidizado y rigidizado y placas dobladas esviadas (cálculo
+analítico, vista 3D y ayuda).
+Ejemplo `examples/corte_simple.ocnx`.
+
+</details>
+
+<details><summary><b>Momento con placa de extremo</b></summary>
+
+Viga a ala de columna con placa
+al ras o extendida (4E, 4ES, 8ES y multifila): líneas de fluencia y pernos con
+acción de palanca (Guías de Diseño 16 y 4), lado de la columna (flexión del ala,
+alma, zona de panel, placas de continuidad y doble) y diseño sísmico precalificado
+AISC 358-22. Interfaz, vista 3D, cálculo analítico, modelo CalculiX (placa,
+rigidizadores, pernos y la columna completa con sus placas de continuidad y placa
+doble),
+curva momento-rotación con la clasificación FR, PR o simple (AISC 360 §B3.4),
+reporte y ayuda.
+
+</details>
+
+<details><summary><b>Empalmes de vigas y columnas</b></summary>
+
+Empalmes pernados con
+cubreplacas: de viga (cubreplacas de ala exteriores e interiores y de alma) y de
+columna (rellenos, extremos fresados y cubreplacas de alma opcionales). Empalmes
+soldados: viga CJP, viga con cubreplacas soldadas, columna PJP o CJP y columna
+soldada en taller y pernada en obra. Momento del eje débil en columnas. Con el motor
+de OpenConex (AISC 360-22 y Manual Partes 7, 8, 11 y 14), disposición de pernos,
+vista 3D, reporte y ayuda. Ejemplos `examples/empalmes.ocnx` y
+`examples/empalmes_soldados.ocnx`. Todos se resuelven además con CalculiX
+(miembros, cubreplacas, pernos con la ley de la Parte 7, soldaduras y apoyo de los
+extremos fresados), con la curva momento-giro (siempre en vigas, opcional en
+columnas). Diseño sísmico AISC 341-22 (sistema sismorresistente y pórticos
+especiales). Empalme de viga con placas de extremo pernadas (Guía de Diseño 16,
+con el motor de placa de extremo de OpenConex y medio modelo en CalculiX). Placa de
+tope entre columnas W de distinto peralte, con atiezadores opcionales sobre la menor
+(analítico y CalculiX; ejemplo en `examples/empalmes_atiezadores.ocnx`).
+
+</details>
+
+<details><summary><b>Apoyo de armadura en columna HSS o W</b></summary>
+
+Armadura soldada a una placa pernada a otra
+placa soldada a la columna HSS, con atiezadores triangulares entre las filas de
+pernos, o pernada directamente al ala de una columna W (fluencia local y
+aplastamiento del alma, §J10).
+Todo editable: perfiles del catálogo para cada barra (cuerdas, diagonal y montante,
+cada una opcional), placas, pernos, atiezadores y columna; las cargas dan las seis
+fuerzas del extremo de cada barra. Motor de OpenConex (AISC 360-22 Capítulos J y K,
+Manual Partes 7, 9 y 13), disposición de pernos, modelo CalculiX (columna, placas
+en contacto, atiezadores, pernos y barras) con sus verificaciones, vista 3D, reporte
+y ayuda. Ejemplo `examples/apoyo_armadura.ocnx` (dos apoyos en HSS y uno en W).
+
+</details>
+
+<details><summary><b>Empalme de angulares sencillos y dobles</b></summary>
+
+Dos tramos de un L o de un 2L espalda
+con espalda (cuerdas, diagonales, arriostres) unidos con cubreplacas en una o las dos
+alas, placa central a doble corte con rellenos o ángulos de empalme interiores, todo
+pernado (seis configuraciones). Todo editable, con tramos de distinto espesor; las
+cargas son N, V y M del miembro en la junta, repartidas entre las alas con la
+distribución elástica de la sección. Motor de OpenConex (AISC 360-22 Capítulos D, H
+y J, Manual Partes 7 y 9), disposición de pernos, modelo CalculiX (ángulos, placas o
+ángulos de empalme y pernos con la ley de la Parte 7) con sus verificaciones, curva
+fuerza-alargamiento opcional (fuerza alcanzada y resorte axial del empalme), vista
+3D, reporte y ayuda. Ejemplo `examples/empalmes_angulares.ocnx`.
+
+</details>
+
+<details><summary><b>Empalme de tubos HSS redondos, rectangulares y cuadrados</b></summary>
+
+Vigas y columnas. Seis configuraciones: brida redonda pernada, bridas rectangulares con pernos en dos
+o en cuatro lados, soldadura directa CJP o PJP, placa de tope entre tubos (con
+cambio de sección) y placa pasante ranurada, simple o en cruz. Todo editable; cada
+configuración toma N en tracción y compresión, los dos cortantes, la torsión y los
+dos momentos. Motor de OpenConex (AISC 360-22 Capítulos D a K, Manual Partes 7 y 9 y
+Guía de Diseño 24 de AISC), disposición de pernos y soldaduras, modelo CalculiX de
+las bridas y de la placa de tope (tubos, placas con contacto, pernos y soldaduras),
+curva momento-giro (vigas siempre, columnas opcional), AISC 341-22 §D2.5 y §E3.6g
+para columnas, vista 3D, reporte (FEM primero) y ayuda. Atiezadores (cartelas) opcionales en R-1, C-1,
+C-2 y P-1, en el empalme W con placas 4ES/8ES y en la placa de tope entre columnas W
+(Guía de Diseño 39). Ejemplos
+`examples/empalmes_hss.ocnx` y `examples/empalmes_atiezadores.ocnx`.
+
+</details>
+
+<details><summary><b>Columna apoyada sobre una viga</b></summary>
+
+Columna W o HSS sobre el ala superior de una viga
+W. Cuatro configuraciones: placa base apernada al ala, con atiezadores de apoyo,
+columna soldada al ala y columna arriba y abajo de la viga. Columna en cualquier
+orientación, excentricidad, extremo cepillado, arriostramiento y restricciones a
+torsión de la viga editables. Motor de OpenConex (AISC 360-22 §J10 y Capítulo J,
+Manual Partes 7 y 9, Guías de Diseño 9 y 13): soldadura, pernos con palanca en la
+placa y en el ala, alma de la viga (§J10.1 a §J10.5), atiezadores y torsión de la
+viga; disposición de pernos; modelo CalculiX para columnas W y HSS rectangulares
+(viga, atiezadores, placa con contacto, pernos y soldadura) y curva momento-giro
+opcional; columna inclinada hasta 30° por eje (filete oblicuo); vista 3D, reporte (FEM
+primero) y ayuda.
+Ejemplo
+`examples/columna_sobre_viga.ocnx`.
+
+</details>
 
 ## Validación
 
@@ -221,9 +327,12 @@ En Linux, Qt necesita `libxcb-cursor0`.
 .venv/bin/openfemconex run examples/dg1_2ed_ej_4_7.ocnx --combo LRFD-2
 ```
 
-Los proyectos son archivos `.ocnx` de OpenConex; la carpeta `examples` tiene los
-ejemplos de la guía y casos con rigidizadores, pedestal reforzado y llave de
-cortante. La ayuda del programa (pestaña Ayuda) explica el flujo de trabajo, el
+Los proyectos son archivos `.ocnx`, el mismo formato de OpenConex. La carpeta
+`examples` tiene los ejemplos de la Guía de Diseño 1, casos de placa base con
+rigidizadores, pedestal reforzado, llave de cortante y arriostres, y un ejemplo de
+cada tipo de conexión (`pernos_pasantes`, `corte_simple`, `placa_extremo`,
+`empalmes`, `empalmes_soldados`, `empalmes_angulares`, `empalmes_hss`,
+`empalmes_atiezadores`, `apoyo_armadura` y `columna_sobre_viga`). La ayuda del programa (pestaña Ayuda) explica el flujo de trabajo, el
 modelo y las verificaciones. Ver también [docs/interfaz.md](docs/interfaz.md).
 
 ## Empaquetado

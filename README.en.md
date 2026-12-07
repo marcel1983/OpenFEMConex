@@ -2,26 +2,98 @@
 
 **English** · [Español](README.md)
 
-Open-source desktop application for steel connection design with finite
-elements. It currently handles **column base plates with anchor rods**: it builds
-the model, solves it with [CalculiX](http://www.calculix.de/) and checks every
-component per **AISC 360**, **AISC Design Guide 1** and **ACI 318 Chapter 17**,
-with the forces from the model.
+Open-source desktop application for designing **steel connections with finite
+elements**. Every connection is solved twice: with the analytic checks of **AISC
+360-22**, the AISC Manual and Design Guides, **AISC 341**, **AISC 358** and **ACI
+318** (engine of [OpenConex](https://github.com/marcel1983/openconex)), and with a
+[CalculiX](http://www.calculix.de/) model that the program builds on its own. The
+larger of the two governs: if either the FEM or the analytic check fails, the
+connection fails.
 
 Free software under [AGPL-3.0-or-later](LICENSE).
 
-**OpenFEMConex and OpenConex.** [OpenConex](https://github.com/marcel1983/openconex)
-designs connections with the calculation methods of the AISC manuals and design
-guides; OpenFEMConex solves the same base plate with a finite element model,
-uses the same `.ocnx` project file and takes the shape catalog and materials
-from OpenConex.
-
-[Download](#download) · [Get involved](#get-involved) ·
+[Download](#download) · [Connection types](#connection-types) ·
+[Gallery](#gallery) · [Get involved](#get-involved) ·
 [Report a problem](https://github.com/marcel1983/openfemconex/issues/new/choose)
 
-![Checking a base plate](docs/img/gui_en_oscuro.png)
+![Inclined column supported on a beam: von Mises stress from CalculiX](docs/img/en/columna_sobre_viga_fem.png)
 
-## What it does
+## Connection types
+
+A project holds several connections. **Project › Add connection** opens a picker
+with the types grouped by family and an isometric view of each one.
+
+![Connection picker by family](docs/img/en/selector_conexiones.png)
+
+| Family | Configurations | Codes and guides | CalculiX | Curve |
+|---|---|---|---|---|
+| Base plate | W, HSS, Pipe, cruciform and built-up columns, also inclined; anchors, welded washers, stiffeners, shear lug, reinforced pedestal; up to four braces with gusset plates | AISC 360, Design Guide 1, ACI 318 Ch. 17, AISC 341 (SCBF/OCBF) | Yes | — |
+| Through-bolts in concrete | Beam end plate to a wall or column; one beam or two opposite beams | AISC 360, Design Guides 4 and 16, ACI 318 | Yes | — |
+| Simple shear | Conventional or extended single plate, shear end plate, double angle, unstiffened and stiffened seats, skewed bent plates | AISC 360-22, Manual Parts 9, 10 and 12 | Single plate, end plate and double angle, with the real support (column flange or web, girder web) | M-θ |
+| Moment end plate | 4E, 4ES, 8ES and multi-row; column at the joint; prequalified seismic | AISC 360-22, Design Guides 4, 16 and 39, AISC 358-22 | Yes | M-θ with FR/PR classification |
+| W-shape splices | Bolted with splice plates, welded (CJP, PJP, flange plates), end plates, butt plate with stiffeners | AISC 360-22, Manual Parts 7, 8, 11 and 14, AISC 341-22 | Yes | M-θ |
+| L and 2L angle splices | Six configurations with splice plates, central plate or splice angles | AISC 360-22 Ch. D, H and J | Yes | N-δ |
+| HSS splices | Round flange, flanges on two or four sides, CJP/PJP, butt plate, through plate; stiffeners | AISC 360-22, Design Guide 24, AISC 341-22 | Flanges and butt plate | M-θ |
+| Truss support on a column | HSS column (bolted plate with stiffeners) or W column (to the flange) | AISC 360-22 Ch. J and K, Manual Parts 7, 9 and 13 | Yes | Optional M-θ |
+| Column on a beam | Base plate bolted to the flange, with stiffeners, welded, column above and below; W or HSS column, vertical or inclined | AISC 360-22 §J10, Design Guides 9 and 13 | W and rectangular HSS columns | Optional M-θ |
+
+## Gallery
+
+<table>
+<tr>
+<td width="50%"><img src="docs/img/en/placa_base_fem.png" alt="Base plate: von Mises and anchor tension"><br><b>Base plate</b> (DG1 Ex. 4.7): von Mises stress in the column and plate and the tension of each anchor.</td>
+<td width="50%"><img src="docs/img/en/placa_base_arriostres.png" alt="Base plate with braces"><br><b>Braces at the base plate</b>: gusset plates, slotted HSS and double angles in the 3D view.</td>
+</tr>
+<tr>
+<td><img src="docs/img/en/pernos_pasantes.png" alt="Through-bolts with two opposite beams"><br><b>Through-bolts</b>: two opposite beams on the same bolts across a concrete column.</td>
+<td><img src="docs/img/en/corte_simple_fem.png" alt="Single plate to a column flange"><br><b>Simple shear</b>: single plate with the real column as support.</td>
+</tr>
+<tr>
+<td><img src="docs/img/en/placa_extremo.png" alt="Moment end plate"><br><b>Moment end plate</b>: extended plate, bolts and the column with its continuity plates.</td>
+<td><img src="docs/img/placa_extremo_curva.png" alt="Moment-rotation curve"><br><b>Moment-rotation curve</b> of the end plate, with the FR, PR or simple classification.</td>
+</tr>
+<tr>
+<td><img src="docs/img/en/empalme_viga_fem.png" alt="Bolted W beam splice"><br><b>Bolted W beam splice</b>: flange and web splice plates with the Part 7 bolt law.</td>
+<td><img src="docs/img/en/empalme_hss_atiezadores_fem.png" alt="HSS splice with stiffened flanges"><br><b>HSS splice</b> with flanges on four sides and stiffeners.</td>
+</tr>
+<tr>
+<td><img src="docs/img/en/empalme_angulares_fem.png" alt="Double angle splice"><br><b>2L angle splice</b>: splice plates on both legs of each angle.</td>
+<td><img src="docs/img/en/apoyo_armadura.png" alt="Truss support on an HSS column"><br><b>Truss support</b> on an HSS column with stiffeners between bolt rows.</td>
+</tr>
+<tr>
+<td><img src="docs/img/corte_simple_curva.png" alt="Moment-rotation curve of a simple connection"><br><b>Moment-rotation curve</b> of the single plate: available rotation and support stiffness.</td>
+<td><img src="docs/img/reporte.png" alt="Report pages"><br><b>Report</b> in HTML, PDF or Word: FEM first, then the analytic checks, the summary and the recommendations.</td>
+</tr>
+</table>
+
+## What every connection does
+
+- **Same stages for all.** A ribbon with one tab per stage (Project, Geometry, Loads,
+  Analysis, Checks, Report, Help); each type adds its own panels. Project tree,
+  properties and a dimensioned 3D view.
+- **Loads.** Load cases and editable ASCE 7 LRFD and ASD combinations; tick the
+  ones to solve with CalculiX.
+- **Analysis.** Normal or fast automatic mesh, CalculiX threads, several
+  combinations at once, SPOOLES or multithreaded PaStiX solver (optional), a
+  progress window with every increment and a Stop button. One green **Solve**
+  button runs the analytic checks and the FEM.
+- **Verdict.** Every check shows demand, capacity, ratio, clause and its
+  calculation trace; the larger of FEM and analytic governs. Bolts and anchors below
+  the minimum spacing or edge distance (AISC J3.3/J3.4, ACI 17.9) are errors.
+- **Curves.** Moment-rotation (force-elongation for angles) computed with CalculiX:
+  initial stiffness, moment reached and classification.
+- **Report** in HTML, PDF and editable Word: title block, isometric model and mesh,
+  stresses, plastic strain, displacements and contact pressure; then the analytic
+  checks, the summary, recommendations and installation notes.
+- **Built-in help** with diagrams for each type; F1 on a field opens its section.
+- **Interface** in Spanish or English, light or dark theme. Also usable from the
+  command line.
+- **Editions.** Current codes (AISC 360-22, ACI 318-19) or those of DG1 2nd ed.
+  (AISC 360-05, ACI 318-08) to reproduce its examples.
+
+## Details by type
+
+<details><summary><b>Base plate</b></summary>
 
 - **Component-based FEM model.** Column, plate and stiffeners as elastic-plastic
   steel solids; concrete with tension-free contact and friction; anchors as
@@ -31,7 +103,7 @@ from OpenConex.
   and tubes); shear lug; pedestal with reinforcement, 90° or 180° hooks and U
   hairpins; column inclined up to 30° in each plane (x-z, y-z), with the loads in
   the column axes.
-- **Braces at the base plate (in development).** Up to four braces (slotted HSS or
+- **Braces at the base plate.** Up to four braces (slotted HSS or
   bolted single or double angles) reaching the base through gusset plates: uniform
   force method, Whitmore, buckling, block shear, welds and column web (AISC 360-22,
   Manual Part 13); their force is added to the column at the base plate. They are
@@ -61,98 +133,132 @@ from OpenConex.
   | Pedestal | Anchor reinforcement (§17.5.2.1), axial force with bending, minimum steel |
   | Shear | Friction or shear lug (§17.11) |
 
-- **Through-bolts in concrete (in progress).** Beam end plate connected to a new
-  wall or column with unbonded through-bolts and a continuous back plate:
-  analytic checks of the plate (Design Guides 16 and 4), of the concrete
-  (bearing §22.8, punching §22.6, bursting, strut-and-tie Ch. 23, flexure and
-  axial force of the wall or column) and of the shear by friction or with grout;
-  one beam or two opposite beams on the same bolts. For now in the
-  interface with analytic checks, a CalculiX model of the end plate and report.
-- **Single-plate shear connection (in progress).** Conventional or extended
-  single plate to a column flange or web or to a girder web with the beam coped:
-  bolt group by the instantaneous center, plate, weld, coped beam and axial load
-  (OpenConex engine, AISC Manual Parts 9, 10 and 12), configuration limits,
-  support geometry, bolt layout and the required rotation, with an optional drift
-  check. Interface, analytic checks, CalculiX model (plate, beam and bolts with
-  the Part 7 law), report and help (F1 in each field opens its section) and a
-  moment-rotation curve that is always computed (available rotation and stiffness
-  of a simple connection). Also the shear end plate (with a CalculiX model: contact
-  with the support and bolts in shear and tension, and its moment-rotation curve), the
-  bolted double angle (also with its CalculiX model and curve), the unstiffened and stiffened seats and the skewed bent plates
-  (analytic checks, 3D view and help).
-  Example `examples/corte_simple.ocnx`.
-- **Moment end plate (in progress).** Beam to column flange with a flush or
-  extended plate (4E, 4ES, 8ES and multiple row): yield lines and bolts with
-  prying (Design Guides 16 and 4), column side (flange bending, web, panel zone,
-  continuity and doubler plates) and AISC 358-22 prequalified seismic design.
-  Interface, 3D view, analytic checks, CalculiX model (plate,
-  stiffeners, bolts and the whole column with its continuity and doubler plates), moment-rotation curve with the
-  FR, PR or simple classification (AISC 360 §B3.4), report and help.
-- **Beam and column splices.** Bolted splices with splice plates:
-  beam (outer and inner flange plates and web plates) and column (fillers,
-  finished ends and optional web plates). Welded splices: CJP beam, beam with
-  welded flange plates, PJP or CJP column and shop-welded, field-bolted column.
-  Weak-axis moment in columns. With the OpenConex engine (AISC 360-22 and Manual
-  Parts 7, 8, 11 and 14), bolt layout, 3D view, report and help. Examples
-  `examples/empalmes.ocnx` and `examples/empalmes_soldados.ocnx`. All of them
-  are also solved with CalculiX (members, plates, bolts with the Part 7 law, welds
-  and bearing of finished ends), with the moment-rotation curve (always for beams,
-  optional for columns). AISC 341-22 seismic design (seismic force-resisting system
-  and special moment frames). Beam splice with bolted end plates (Design Guide 16,
-  with the OpenConex end-plate engine and a half model in CalculiX). Butt plate
-  between W columns of different depth, with optional stiffeners on the shallower
-  one (analytic and CalculiX; example in `examples/empalmes_atiezadores.ocnx`).
-- **Truss support on an HSS or W column.** Truss welded to a plate bolted to another
-  plate welded to the HSS column, with triangular stiffeners between the bolt rows, or
-  bolted directly to the flange of a W column (web local yielding and crippling, §J10). Everything is
-  editable: catalogue sections for each member (chords, diagonal and vertical, each
-  optional), plates, bolts, stiffeners and column; the loads give the six end forces
-  of each member. OpenConex engine (AISC 360-22 Chapters J and K, Manual Parts 7, 9
-  and 13), bolt layout, CalculiX model (column, plates in contact, stiffeners, bolts
-  and members) with its checks, 3D view, report and help. Example
-  `examples/apoyo_armadura.ocnx` (two supports on an HSS and one on a W).
-- **Splice of single and double angles.** Two lengths of an L or of a 2L back to back
-  (chords, diagonals, braces) joined with splice plates on one or both legs, a central
-  plate in double shear with fillers or nested splice angles, all bolted (six
-  configurations). Everything editable, with members of different thickness; the
-  loads are N, V and M of the member at the joint, split between the legs with the
-  elastic distribution of the section. OpenConex engine (AISC 360-22 Chapters D, H and
-  J, Manual Parts 7 and 9), bolt layout, CalculiX model (angles, splice plates or
-  angles, and bolts with the Part 7 law) with its checks, optional force-elongation
-  curve (force reached and axial spring of the splice), 3D view, report and help.
-  Example `examples/empalmes_angulares.ocnx`.
-- **Splice of round, rectangular and square HSS** (beams and columns). Six
-  configurations: round bolted flange, rectangular flanges with bolts on two or on four
-  sides, direct CJP or PJP groove weld, butt plate between the tubes (with a change of
-  section) and slotted through plate, single or in a cross. Everything editable; every
-  configuration takes N in tension and compression, both shears, the torsion and both
-  moments. OpenConex engine (AISC 360-22 Chapters D to K, Manual Parts 7 and 9 and AISC
-  Design Guide 24), bolt and weld layout, CalculiX model of the flanges and of the butt
-  plate (tubes, plates with contact, bolts and welds), moment-rotation curve (beams
-  always, columns optional), AISC 341-22 §D2.5 and §E3.6g for columns, 3D view, report
-  (FEM first) and help. Optional stiffeners (ribs) in R-1, C-1, C-2 and P-1 and in the W
-  splice with 4ES/8ES plates and the W column butt plate (Design Guide 39). Examples `examples/empalmes_hss.ocnx`
-  and `examples/empalmes_atiezadores.ocnx`.
-- **Column supported on a beam** (W or HSS column on the top flange of a W beam). Four
-  configurations: base plate bolted to the flange, with bearing stiffeners, column
-  welded to the flange and column above and below the beam. Column in either
-  orientation, offset, milled end, beam bracing and torsional restraints editable.
-  OpenConex engine (AISC 360-22 §J10 and Chapter J, Manual Parts 7 and 9, Design Guides
-  9 and 13): weld, bolts with prying on the plate and the flange, beam web (§J10.1 to
-  §J10.5), stiffeners and beam torsion; bolt layout; CalculiX model for W and rectangular
-  HSS columns (beam, stiffeners, plate with contact, bolts and weld) and optional
-  moment-rotation curve; column inclined up to 30° per axis (skewed fillet); 3D view,
-  report (FEM first) and help. Example
-  `examples/columna_sobre_viga.ocnx`.
-- **Several connections per project.** **Project › Add connection** opens a
-  picker with an isometric view of each type; each connection has its own data,
-  loads, checks and report, and the ribbon follows its type.
-- **Editions.** Current codes (AISC 360-22, ACI 318-19) or those of DG1 2nd ed.
-  (AISC 360-05, ACI 318-08) to reproduce its examples.
-- **Report** in HTML or PDF with figures of geometry, stresses, plastic strain,
-  displacements, contact pressure and forces per anchor.
-- **Interface** with a ribbon by stage, 3D view, built-in help, Spanish and
-  English, light and dark themes. It also runs from the command line.
+
+</details>
+
+<details><summary><b>Through-bolts in concrete</b></summary>
+
+Beam end plate connected to a new
+wall or column with unbonded through-bolts and a continuous back plate:
+analytic checks of the plate (Design Guides 16 and 4), of the concrete
+(bearing §22.8, punching §22.6, bursting, strut-and-tie Ch. 23, flexure and
+axial force of the wall or column) and of the shear by friction or with grout;
+one beam or two opposite beams on the same bolts. Interface
+with analytic checks, CalculiX model (flexible back plate, or both opposite
+beams loaded at once in one model) and report.
+
+</details>
+
+<details><summary><b>Single-plate shear connection</b></summary>
+
+Conventional or extended
+single plate to a column flange or web or to a girder web with the beam coped:
+bolt group by the instantaneous center, plate, weld, coped beam and axial load
+(OpenConex engine, AISC Manual Parts 9, 10 and 12), configuration limits,
+support geometry, bolt layout and the required rotation, with an optional drift
+check. Interface, analytic checks, CalculiX model (plate, beam and bolts with
+the Part 7 law), report and help (F1 in each field opens its section) and a
+moment-rotation curve that is always computed (available rotation and stiffness
+of a simple connection). Also the shear end plate (with a CalculiX model: contact
+with the support and bolts in shear and tension, and its moment-rotation curve), the
+bolted double angle (also with its CalculiX model and curve), the unstiffened and stiffened seats and the skewed bent plates
+(analytic checks, 3D view and help).
+Example `examples/corte_simple.ocnx`.
+
+</details>
+
+<details><summary><b>Moment end plate</b></summary>
+
+Beam to column flange with a flush or
+extended plate (4E, 4ES, 8ES and multiple row): yield lines and bolts with
+prying (Design Guides 16 and 4), column side (flange bending, web, panel zone,
+continuity and doubler plates) and AISC 358-22 prequalified seismic design.
+Interface, 3D view, analytic checks, CalculiX model (plate,
+stiffeners, bolts and the whole column with its continuity and doubler plates), moment-rotation curve with the
+FR, PR or simple classification (AISC 360 §B3.4), report and help.
+
+</details>
+
+<details><summary><b>Beam and column splices</b></summary>
+
+Bolted splices with splice plates:
+beam (outer and inner flange plates and web plates) and column (fillers,
+finished ends and optional web plates). Welded splices: CJP beam, beam with
+welded flange plates, PJP or CJP column and shop-welded, field-bolted column.
+Weak-axis moment in columns. With the OpenConex engine (AISC 360-22 and Manual
+Parts 7, 8, 11 and 14), bolt layout, 3D view, report and help. Examples
+`examples/empalmes.ocnx` and `examples/empalmes_soldados.ocnx`. All of them
+are also solved with CalculiX (members, plates, bolts with the Part 7 law, welds
+and bearing of finished ends), with the moment-rotation curve (always for beams,
+optional for columns). AISC 341-22 seismic design (seismic force-resisting system
+and special moment frames). Beam splice with bolted end plates (Design Guide 16,
+with the OpenConex end-plate engine and a half model in CalculiX). Butt plate
+between W columns of different depth, with optional stiffeners on the shallower
+one (analytic and CalculiX; example in `examples/empalmes_atiezadores.ocnx`).
+
+</details>
+
+<details><summary><b>Truss support on an HSS or W column</b></summary>
+
+Truss welded to a plate bolted to another
+plate welded to the HSS column, with triangular stiffeners between the bolt rows, or
+bolted directly to the flange of a W column (web local yielding and crippling, §J10). Everything is
+editable: catalogue sections for each member (chords, diagonal and vertical, each
+optional), plates, bolts, stiffeners and column; the loads give the six end forces
+of each member. OpenConex engine (AISC 360-22 Chapters J and K, Manual Parts 7, 9
+and 13), bolt layout, CalculiX model (column, plates in contact, stiffeners, bolts
+and members) with its checks, 3D view, report and help. Example
+`examples/apoyo_armadura.ocnx` (two supports on an HSS and one on a W).
+
+</details>
+
+<details><summary><b>Splice of single and double angles</b></summary>
+
+Two lengths of an L or of a 2L back to back
+(chords, diagonals, braces) joined with splice plates on one or both legs, a central
+plate in double shear with fillers or nested splice angles, all bolted (six
+configurations). Everything editable, with members of different thickness; the
+loads are N, V and M of the member at the joint, split between the legs with the
+elastic distribution of the section. OpenConex engine (AISC 360-22 Chapters D, H and
+J, Manual Parts 7 and 9), bolt layout, CalculiX model (angles, splice plates or
+angles, and bolts with the Part 7 law) with its checks, optional force-elongation
+curve (force reached and axial spring of the splice), 3D view, report and help.
+Example `examples/empalmes_angulares.ocnx`.
+
+</details>
+
+<details><summary><b>Splice of round, rectangular and square HSS</b></summary>
+
+Beams and columns. Six
+configurations: round bolted flange, rectangular flanges with bolts on two or on four
+sides, direct CJP or PJP groove weld, butt plate between the tubes (with a change of
+section) and slotted through plate, single or in a cross. Everything editable; every
+configuration takes N in tension and compression, both shears, the torsion and both
+moments. OpenConex engine (AISC 360-22 Chapters D to K, Manual Parts 7 and 9 and AISC
+Design Guide 24), bolt and weld layout, CalculiX model of the flanges and of the butt
+plate (tubes, plates with contact, bolts and welds), moment-rotation curve (beams
+always, columns optional), AISC 341-22 §D2.5 and §E3.6g for columns, 3D view, report
+(FEM first) and help. Optional stiffeners (ribs) in R-1, C-1, C-2 and P-1 and in the W
+splice with 4ES/8ES plates and the W column butt plate (Design Guide 39). Examples `examples/empalmes_hss.ocnx`
+and `examples/empalmes_atiezadores.ocnx`.
+
+</details>
+
+<details><summary><b>Column supported on a beam</b></summary>
+
+W or HSS column on the top flange of a W beam. Four
+configurations: base plate bolted to the flange, with bearing stiffeners, column
+welded to the flange and column above and below the beam. Column in either
+orientation, offset, milled end, beam bracing and torsional restraints editable.
+OpenConex engine (AISC 360-22 §J10 and Chapter J, Manual Parts 7 and 9, Design Guides
+9 and 13): weld, bolts with prying on the plate and the flange, beam web (§J10.1 to
+§J10.5), stiffeners and beam torsion; bolt layout; CalculiX model for W and rectangular
+HSS columns (beam, stiffeners, plate with contact, bolts and weld) and optional
+moment-rotation curve; column inclined up to 30° per axis (skewed fillet); 3D view,
+report (FEM first) and help. Example
+`examples/columna_sobre_viga.ocnx`.
+
+</details>
 
 ## Validation
 
@@ -210,8 +316,12 @@ On Linux, Qt needs `libxcb-cursor0`.
 .venv/bin/openfemconex run examples/dg1_2ed_ej_4_7.ocnx --combo LRFD-2
 ```
 
-Projects are OpenConex `.ocnx` files; the `examples` folder has the guide
-examples and cases with stiffeners, a reinforced pedestal and a shear lug. The
+Projects are `.ocnx` files, the same format as OpenConex. The `examples` folder
+has the Design Guide 1 examples, base plates with stiffeners, a reinforced
+pedestal, a shear lug and braces, and one example of each connection type
+(`pernos_pasantes`, `corte_simple`, `placa_extremo`, `empalmes`,
+`empalmes_soldados`, `empalmes_angulares`, `empalmes_hss`, `empalmes_atiezadores`,
+`apoyo_armadura` and `columna_sobre_viga`). The
 in-app help (Help tab) explains the workflow, the model and the checks; switch
 the interface to English in Project › Appearance.
 
