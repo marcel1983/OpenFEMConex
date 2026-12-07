@@ -1,0 +1,325 @@
+{
+  "format_version": 14,
+  "info": {
+    "name": "Ejemplo: columnas apoyadas sobre vigas",
+    "number": "OFC-0021",
+    "client": "OpenFEMConex",
+    "engineer": "",
+    "revision": "0",
+    "language": "es",
+    "units": "SI_kN_m"
+  },
+  "openfemconex": {
+    "connections": [
+      {
+        "type": "column_on_beam",
+        "name": "CV-1",
+        "configuration": "bolted",
+        "column": "W10X49",
+        "column_grade": "",
+        "orientation": "along",
+        "lower_column": "",
+        "beam": "W18X50",
+        "beam_grade": "",
+        "beam_side": {
+          "end_distance": "",
+          "flanges_braced": false,
+          "unbraced_length": "10 ft",
+          "loaded_flange_restrained": true,
+          "torsion_span": "20 ft",
+          "torsion_position": ""
+        },
+        "eccentricity": "0 in",
+        "milled": false,
+        "plate_grade": "ASTM A572 Gr. 50",
+        "plate": {
+          "length": "16 in",
+          "width": "12 in",
+          "thickness": "1 in"
+        },
+        "bolts": {
+          "bolt_diameter": "3/4 in",
+          "bolt_grade": "ASTM F3125 Gr. A325",
+          "bolt_threads": "N",
+          "hole": "STD",
+          "slip_critical": false,
+          "rows": 2,
+          "columns": 2,
+          "pitch": "13 in",
+          "gage": "4 in"
+        },
+        "weld": {
+          "kind": "fillet",
+          "size": "5/16 in",
+          "electrode": "E70XX"
+        },
+        "stiffeners": {
+          "use": false,
+          "thickness": "5/8 in",
+          "width": "3 1/4 in",
+          "pairs": 2,
+          "clip": "3/4 in",
+          "weld_size": "1/4 in",
+          "full_depth": true
+        },
+        "lower_forces": false,
+        "cases": [
+          {
+            "name": "D",
+            "type": "D",
+            "N": "-200 kN",
+            "My": "15 kN·m",
+            "Mb": "60 kN·m"
+          },
+          {
+            "name": "L",
+            "type": "L",
+            "N": "-250 kN",
+            "My": "25 kN·m",
+            "Vx": "15 kN",
+            "Mb": "80 kN·m"
+          },
+          {
+            "name": "W",
+            "type": "W",
+            "N": "120 kN",
+            "My": "40 kN·m",
+            "Vx": "30 kN",
+            "Vy": "10 kN"
+          }
+        ],
+        "combinations": {
+          "methods": [
+            "LRFD"
+          ]
+        }
+      },
+      {
+        "type": "column_on_beam",
+        "name": "CV-2",
+        "configuration": "stiffened",
+        "column": "W10X49",
+        "column_grade": "",
+        "orientation": "along",
+        "lower_column": "",
+        "beam": "W18X50",
+        "beam_grade": "",
+        "beam_side": {
+          "end_distance": "",
+          "flanges_braced": false,
+          "unbraced_length": "10 ft",
+          "loaded_flange_restrained": true,
+          "torsion_span": "20 ft",
+          "torsion_position": ""
+        },
+        "eccentricity": "0 in",
+        "milled": false,
+        "plate_grade": "ASTM A572 Gr. 50",
+        "plate": {
+          "length": "16 in",
+          "width": "12 in",
+          "thickness": "1 in"
+        },
+        "bolts": {
+          "bolt_diameter": "3/4 in",
+          "bolt_grade": "ASTM F3125 Gr. A325",
+          "bolt_threads": "N",
+          "hole": "STD",
+          "slip_critical": false,
+          "rows": 2,
+          "columns": 2,
+          "pitch": "13 in",
+          "gage": "4 in"
+        },
+        "weld": {
+          "kind": "fillet",
+          "size": "5/16 in",
+          "electrode": "E70XX"
+        },
+        "stiffeners": {
+          "use": true,
+          "thickness": "5/8 in",
+          "width": "3 1/4 in",
+          "pairs": 2,
+          "clip": "3/4 in",
+          "weld_size": "1/4 in",
+          "full_depth": true
+        },
+        "lower_forces": false,
+        "cases": [
+          {
+            "name": "D",
+            "type": "D",
+            "N": "-350 kN",
+            "My": "8 kN·m",
+            "Mb": "120 kN·m"
+          },
+          {
+            "name": "L",
+            "type": "L",
+            "N": "-420 kN",
+            "My": "12 kN·m",
+            "Vx": "15 kN",
+            "Mb": "150 kN·m"
+          }
+        ],
+        "combinations": {
+          "methods": [
+            "LRFD"
+          ]
+        }
+      },
+      {
+        "type": "column_on_beam",
+        "name": "CV-3",
+        "configuration": "welded",
+        "column": "HSS6X6X1/2",
+        "column_grade": "",
+        "orientation": "along",
+        "lower_column": "",
+        "beam": "W18X50",
+        "beam_grade": "",
+        "beam_side": {
+          "end_distance": "",
+          "flanges_braced": true,
+          "unbraced_length": "10 ft",
+          "loaded_flange_restrained": true,
+          "torsion_span": "20 ft",
+          "torsion_position": ""
+        },
+        "eccentricity": "0 in",
+        "milled": false,
+        "plate_grade": "ASTM A572 Gr. 50",
+        "plate": {
+          "length": "16 in",
+          "width": "12 in",
+          "thickness": "1 in"
+        },
+        "bolts": {
+          "bolt_diameter": "3/4 in",
+          "bolt_grade": "ASTM F3125 Gr. A325",
+          "bolt_threads": "N",
+          "hole": "STD",
+          "slip_critical": false,
+          "rows": 2,
+          "columns": 2,
+          "pitch": "13 in",
+          "gage": "4 in"
+        },
+        "weld": {
+          "kind": "fillet",
+          "size": "3/8 in",
+          "electrode": "E70XX"
+        },
+        "stiffeners": {
+          "use": false,
+          "thickness": "5/8 in",
+          "width": "3 1/4 in",
+          "pairs": 2,
+          "clip": "3/4 in",
+          "weld_size": "1/4 in",
+          "full_depth": true
+        },
+        "lower_forces": false,
+        "cases": [
+          {
+            "name": "D",
+            "type": "D",
+            "N": "-130 kN",
+            "My": "4 kN·m"
+          },
+          {
+            "name": "L",
+            "type": "L",
+            "N": "-170 kN",
+            "My": "6 kN·m",
+            "Vx": "10 kN"
+          }
+        ],
+        "combinations": {
+          "methods": [
+            "LRFD"
+          ]
+        }
+      },
+      {
+        "type": "column_on_beam",
+        "name": "CV-4",
+        "configuration": "through",
+        "column": "W10X49",
+        "column_grade": "",
+        "orientation": "along",
+        "lower_column": "W10X60",
+        "beam": "W18X50",
+        "beam_grade": "",
+        "beam_side": {
+          "end_distance": "",
+          "flanges_braced": false,
+          "unbraced_length": "10 ft",
+          "loaded_flange_restrained": true,
+          "torsion_span": "20 ft",
+          "torsion_position": ""
+        },
+        "eccentricity": "0 in",
+        "milled": false,
+        "plate_grade": "ASTM A572 Gr. 50",
+        "plate": {
+          "length": "16 in",
+          "width": "12 in",
+          "thickness": "1 in"
+        },
+        "bolts": {
+          "bolt_diameter": "3/4 in",
+          "bolt_grade": "ASTM F3125 Gr. A325",
+          "bolt_threads": "N",
+          "hole": "STD",
+          "slip_critical": false,
+          "rows": 2,
+          "columns": 2,
+          "pitch": "13 in",
+          "gage": "4 in"
+        },
+        "weld": {
+          "kind": "fillet",
+          "size": "5/16 in",
+          "electrode": "E70XX"
+        },
+        "stiffeners": {
+          "use": true,
+          "thickness": "5/8 in",
+          "width": "3 1/4 in",
+          "pairs": 2,
+          "clip": "3/4 in",
+          "weld_size": "1/4 in",
+          "full_depth": true
+        },
+        "lower_forces": true,
+        "cases": [
+          {
+            "name": "D",
+            "type": "D",
+            "N": "-300 kN",
+            "My": "6 kN·m",
+            "Ni": "-340 kN",
+            "Myi": "-6 kN·m"
+          },
+          {
+            "name": "L",
+            "type": "L",
+            "N": "-400 kN",
+            "My": "10 kN·m",
+            "Vx": "12 kN",
+            "Ni": "-460 kN",
+            "Myi": "-10 kN·m",
+            "Vxi": "-12 kN"
+          }
+        ],
+        "combinations": {
+          "methods": [
+            "LRFD"
+          ]
+        }
+      }
+    ]
+  }
+}

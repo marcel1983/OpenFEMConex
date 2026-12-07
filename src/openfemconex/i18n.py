@@ -1538,6 +1538,7 @@ EN.update({
         "FEM: bolt with the largest tension (tension and shear)",
     "FEM: deformación plástica de la placa": "FEM: plastic strain of the plate",
     "FEM: deformación plástica del alma de la viga": "FEM: plastic strain of the beam web",
+    "FEM: deformación plástica del apoyo": "FEM: plastic strain of the support",
     "FEM: carga alcanzada": "FEM: load reached",
     "Curva momento-giro: giro disponible contra el requerido":
         "Moment-rotation curve: available against required rotation",
@@ -1980,6 +1981,13 @@ EN.update({
     "placa de tapa en el tope, o use una columna de ala más gruesa.":
         "Extend the column above the plate, add continuity plates or a cap plate at the "
         "top, or use a column with a thicker flange.",
+    "Apoyo rígido en el modelo CalculiX": "Rigid support in the CalculiX model",
+    "Sin marcar (recomendado): el modelo incluye un tramo de la columna o de la viga "
+    "principal, que se deforma como en los ensayos. Marcado: apoyo indeformable, que "
+    "exagera la palanca y el momento":
+        "Unticked (recommended): the model includes a segment of the column or girder, "
+        "which deforms as in the tests. Ticked: an undeformable support, which overstates "
+        "prying and moment",
     "Curva M-θ solo de la conexión (sin la zona de panel)":
         "M-θ curve of the connection only (without the panel zone)",
     "Sin marcar, la rotación de la curva incluye la distorsión de la zona de panel de la "
@@ -2875,4 +2883,143 @@ EN.update({
     "placa con rigidizadores: el método de DG1 no los considera; rige la verificación con el "
     "modelo CalculiX": "plate with stiffeners: the DG1 method does not include them; the "
                        "check with the CalculiX model governs",
+})
+
+EN.update({
+    # column supported on a beam
+    "Columna sobre viga": "Column on beam",
+    "Columna sobre viga: {n} pernos": "Column on beam: {n} bolts",
+    "Columna sobre viga: {n} combinaciones calculadas.":
+        "Column on beam: {n} combinations computed.",
+    "Esta conexión se verifica por ahora solo con el diseño analítico (el modelo CalculiX "
+    "llega en la próxima versión).":
+        "This connection is checked with the analytic design only for now (the CalculiX "
+        "model comes in the next version).",
+    "Columna inferior": "Lower column",
+    "Configuraciones, camino de las fuerzas y estados límite de la columna apoyada sobre una "
+    "viga (F1 en un campo abre su sección)":
+        "Configurations, force path and limit states of the column supported on a beam (F1 "
+        "on a field opens its section)",
+    "Tamaño de malla, hilos de CalculiX y límite de deformación plástica (los mismos de las "
+    "otras conexiones)":
+        "Mesh size, CalculiX threads and plastic strain limit (the same as the other "
+        "connections)",
+    "Calcula las verificaciones de AISC 360-22 (§J10 y Capítulo J), del Manual (Partes 7 y "
+    "9) y de las Guías de Diseño 9 y 13 para todas las combinaciones y la disposición":
+        "Computes the checks of AISC 360-22 (§J10 and Chapter J), the Manual (Parts 7 and "
+        "9) and Design Guides 9 and 13 for every combination and the layout",
+    "Columna sobre viga con placa apernada": "Column on beam with bolted plate",
+    "Columna sobre viga con atiezadores": "Column on beam with stiffeners",
+    "Columna soldada sobre viga": "Column welded on beam",
+    "Columna arriba y abajo de la viga": "Column above and below the beam",
+    "Columna W o HSS soldada a una placa base apernada al ala superior de una viga W. AISC "
+    "360-22 §J10, Manual Partes 7 y 9.":
+        "W or HSS column welded to a base plate bolted to the top flange of a W beam. AISC "
+        "360-22 §J10, Manual Parts 7 and 9.",
+    "Placa base apernada al ala con atiezadores de apoyo a los dos lados del alma bajo la "
+    "columna. AISC 360-22 §J10.8 y Guía de Diseño 13.":
+        "Base plate bolted to the flange with bearing stiffeners on both sides of the web "
+        "under the column. AISC 360-22 §J10.8 and Design Guide 13.",
+    "Columna W o HSS soldada directamente al ala superior de la viga, con atiezadores "
+    "opcionales. AISC 360-22 §J2 y §J10.":
+        "W or HSS column welded directly to the beam top flange, with optional stiffeners. "
+        "AISC 360-22 §J2 and §J10.",
+    "La viga pasa entre una columna superior y una inferior con placas apernadas a las dos "
+    "alas; pandeo del alma por compresión (§J10.5).":
+        "The beam runs between an upper and a lower column with plates bolted to both "
+        "flanges; web compression buckling (§J10.5).",
+    "Por ejemplo: CV-1, columna eje C-4 sobre viga V-12":
+        "For example: CV-1, column C-4 on beam V-12",
+    "A-1: Placa base apernada al ala de la viga": "A-1: Base plate bolted to the beam flange",
+    "A-2: Placa apernada con atiezadores de apoyo":
+        "A-2: Bolted plate with bearing stiffeners",
+    "A-3: Columna soldada al ala de la viga": "A-3: Column welded to the beam flange",
+    "A-4: Columna arriba y abajo de la viga": "A-4: Column above and below the beam",
+    "W, HSS rectangular, cuadrado o redondo, o PIPE, del catálogo AISC":
+        "W, rectangular, square or round HSS, or PIPE, from the AISC catalogue",
+    "Orientación de la columna": "Column orientation",
+    "Alma (d) a lo largo de la viga": "Web (d) along the beam",
+    "Girada 90° (alas a lo largo de la viga)": "Turned 90° (flanges along the beam)",
+    "Del perfil (A992 en W, A500 Gr. C en HSS)": "Of the shape (A992 for W, A500 Gr. C for HSS)",
+    "Columna inferior (A-4)": "Lower column (A-4)",
+    "Vacío: la misma de arriba": "Empty: the same as above",
+    "Columna inferior con fuerzas propias (A-4)": "Lower column with its own forces (A-4)",
+    "Agrega las columnas Ni a Ti en Cargas; si no, la columna inferior toma las mismas "
+    "fuerzas que la superior":
+        "Adds the columns Ni to Ti in Loads; otherwise the lower column takes the same forces "
+        "as the upper one",
+    "Excentricidad del eje de la columna al alma": "Offset of the column axis from the web",
+    "A lo ancho de la viga (y); 0 con la columna centrada sobre el alma":
+        "Across the beam (y); 0 with the column centred on the web",
+    "Extremo de la columna cepillado (compresión por contacto)":
+        "Milled column end (compression by bearing)",
+    "§J1.4 y §M2.6: la soldadura solo toma tracción y corte":
+        "§J1.4 and §M2.6: the weld takes only tension and shear",
+    "Distancia del eje de la columna al extremo de la viga":
+        "Distance from the column axis to the beam end",
+    "Vacío: la columna está en el vano (lejos del extremo)":
+        "Empty: the column is in the span (away from the end)",
+    "Alas arriostradas lateralmente en la columna": "Flanges laterally braced at the column",
+    "Con las alas arriostradas no aplica el pandeo lateral del alma (§J10.4)":
+        "With braced flanges, web sidesway buckling does not apply (§J10.4)",
+    "Largo no arriostrado de las alas (l)": "Unbraced length of the flanges (l)",
+    "Mayor largo sin arriostrar de cualquiera de las alas en la columna (§J10.4)":
+        "Largest unbraced length of either flange at the column (§J10.4)",
+    "Ala cargada restringida al giro": "Loaded flange restrained against rotation",
+    "Ec. J10-6; si no, Ec. J10-7": "Eq. J10-6; otherwise Eq. J10-7",
+    "Distancia entre restricciones a torsión": "Distance between torsional restraints",
+    "Vigas transversales o puntales a cada lado de la columna. Vacío: ninguna (con torsión, "
+    "la verificación no cumple)":
+        "Transverse beams or kickers on both sides of the column. Empty: none (with torsion, "
+        "the check fails)",
+    "De una restricción a la columna": "From one restraint to the column",
+    "Vacío: la columna en el centro": "Empty: the column at the centre",
+    "Placa y pernos": "Plate and bolts",
+    "Largo de la placa (a lo largo de la viga)": "Plate length (along the beam)",
+    "Ancho de la placa (a lo ancho de la viga)": "Plate width (across the beam)",
+    "Espesor de la placa": "Plate thickness",
+    "Acero de las placas y atiezadores": "Steel of the plates and stiffeners",
+    "Filas a lo largo de la viga": "Rows along the beam",
+    "Las filas quedan fuera de la columna, a cada lado":
+        "The rows lie outside the column, on each side",
+    "Paso a lo largo de la viga": "Pitch along the beam",
+    "Pernos por fila (a lo ancho)": "Bolts per row (across)",
+    "Gramil a lo ancho": "Gage across",
+    "Entre los pernos de una fila; los agujeros deben quedar fuera del filete del ala con el "
+    "alma":
+        "Between the bolts of a row; the holes must clear the flange-to-web fillet",
+    "Agrega la verificación de deslizamiento (§J3.9), superficie clase A":
+        "Adds the slip check (§J3.9), class A surface",
+    "Soldadura de la columna": "Column weld",
+    "Filete alrededor de la columna": "Fillet all around the column",
+    "Filete": "Fillet",
+    "Alrededor de toda la columna (alas y alma de una W)":
+        "All around the column (flanges and web of a W)",
+    "Con atiezadores de apoyo (A-3, A-4)": "With bearing stiffeners (A-3, A-4)",
+    "Siempre en A-2; nunca en A-1": "Always in A-2; never in A-1",
+    "Pares": "Pairs",
+    "Dos pares, bajo las caras de la columna": "Two pairs, under the column faces",
+    "Un par, bajo el eje": "One pair, under the axis",
+    "Ancho de cada atiezador (desde el alma)": "Width of each stiffener (from the web)",
+    "Recorte de la esquina": "Corner clip",
+    "Filete al alma (en las dos caras)": "Fillet to the web (both faces)",
+    "Vacío o 0: no se verifica": "Empty or 0: not checked",
+    "Altura completa": "Full depth",
+    "Ejes de la viga: x a lo largo, y a lo ancho, z hacia arriba; origen en la cara superior "
+    "del ala, sobre el alma.":
+        "Beam axes: x along, y across, z up; origin on the top face of the flange, on the "
+        "web.",
+    "Datos de la viga en la columna: cercanía al extremo (§J10), arriostramiento de las alas "
+    "(§J10.4) y restricciones a la torsión (Guía de Diseño 9).":
+        "Beam data at the column: closeness to the end (§J10), flange bracing (§J10.4) and "
+        "torsional restraints (Design Guide 9).",
+    "Configuraciones A-1, A-2 y A-4: placa soldada a la columna y apernada al ala. Las filas "
+    "de pernos quedan a lo largo de la viga, centradas en el eje de la columna.":
+        "Configurations A-1, A-2 and A-4: plate welded to the column and bolted to the "
+        "flange. The bolt rows run along the beam, centred on the column axis.",
+    "Atiezadores de apoyo a los dos lados del alma bajo la columna (§J10.8): toman toda la "
+    "compresión.":
+        "Bearing stiffeners on both sides of the web under the column (§J10.8): they take "
+        "the full compression.",
+    "Perfiles": "Shapes",
 })

@@ -155,7 +155,8 @@ def test_checks_from_the_fem_forces():
                        600.0, 0.028, 0.003, 0.001)
     checks = {c.id: c for c in sf.fem_checks(st, res, m, combo="LRFD-2")}
     assert set(checks) == {"shear_tab.fem_bolt", "shear_tab.fem_weld",
-                           "shear_tab.fem_plate_strain", "shear_tab.fem_beam_strain"}
+                           "shear_tab.fem_plate_strain", "shear_tab.fem_beam_strain",
+                           "shear_tab.fem_support_strain"}
     bolt = checks["shear_tab.fem_bolt"]
     assert bolt.demand == pytest.approx(2.0) and bolt.capacity == pytest.approx(sf.DELTA_MAX)
     assert bolt.status.value == "ok"

@@ -384,6 +384,19 @@ def test_f1_opens_the_section_of_the_field(window, monkeypatch):
     assert f1_on(window, span, monkeypatch)[1] == "Giro requerido"
 
 
+def test_rigid_support_box_and_its_help(window, monkeypatch):
+    add_shear_tab(window)
+    window.show_st_page("Configuración y perfiles")
+    box = window.st.forms["Configuración y perfiles"].widgets[("rigid_support",)]
+    assert box.isEnabled() and not box.isChecked()  # the real support by default
+    assert not window.st.connection().rigid_support
+    box.setChecked(True)
+    assert window.st.data["rigid_support"] is True and window.st.connection().rigid_support
+    assert f1_on(window, box, monkeypatch)[1] == "Apoyo real en el modelo"
+    window.st.update(("configuration",), "seated")  # no CalculiX model for the seats
+    assert not box.isEnabled()
+
+
 def test_f1_in_the_other_connections(window, monkeypatch):
     index = window.state.add_connection("moment_end_plate")
     window.set_mode("moment_end_plate", index)
