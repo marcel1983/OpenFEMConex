@@ -13,6 +13,8 @@ from __future__ import annotations
 
 from openconex.core.checks import CheckResult
 
+from openfemconex.i18n import tr
+
 __all__ = ["installation_notes", "recommendations"]
 
 # check id prefix -> what to change (first match wins)
@@ -87,7 +89,9 @@ def recommendations(checks: list[CheckResult], title) -> list[tuple[str, list[st
     for r in sorted(failing, key=lambda r: r.ratio / (r.ratio_limit or 1.0), reverse=True):
         text = next((a for prefix, a in ADVICE if r.id.startswith(prefix)),
                     "Revise los datos que intervienen en esta verificación.")
-        label = f"{title(r)} ({r.combo}, ratio {r.ratio:.2f})"
+        combo = " · ".join(tr(part) for part in r.combo.split(" · "))
+        label = tr("{check} ({combo}, ratio {ratio})", check=title(r), combo=combo,
+                   ratio=f"{r.ratio:.2f}")
         key = r.id
         if key in seen:
             continue

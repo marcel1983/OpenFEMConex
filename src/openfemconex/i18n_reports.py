@@ -2398,7 +2398,259 @@ _ANGLE_SPLICE: dict[str, str] = {
     "fluencia del miembro": "yielding of the member",
 }
 
+# -- through-bolts across a concrete wall or column ------------------------------------
+_THROUGH_BOLT: dict[str, str] = {
+    "muro": "wall",
+    " + viga opuesta": " + opposite beam",
+    "viga 1": "beam 1",
+    "viga 2": "beam 2",
+    "placa posterior": "back plate",
+    "placa de la viga 2": "plate of beam 2",
+    "Cálculo analítico y modelo de elementos finitos (CalculiX) de las combinaciones "
+    "resueltas ({n} de {total}). Las verificaciones del concreto son de resistencia (LRFD).":
+        "Analytic design and finite element model (CalculiX) of the solved combinations ({n} "
+        "of {total}). The concrete checks are strength checks (LRFD).",
+    "Cálculo analítico (sin modelo de elementos finitos: resuelva con CalculiX para "
+    "agregarlo). Las verificaciones del concreto son de resistencia (LRFD).":
+        "Analytic design (no finite element model: solve with CalculiX to add it). The "
+        "concrete checks are strength checks (LRFD).",
+    "Modelo CalculiX, {side}": "CalculiX model, {side}",
+    "{layout}, {width} × {t}, {grade}; pernos {bolt_grade} de {d} ({n} en total), gramil "
+    "{gage}":
+        "{layout}, {width} × {t}, {grade}; {bolt_grade} {d} bolts ({n} in total), gage "
+        "{gage}",
+    "; viga 2: V2 = {V} kN, M2 = {M} kN·m": "; beam 2: V2 = {V} kN, M2 = {M} kN·m",
+    "Viga 1: V = {V} kN, M = {M} kN·m, P = {P} kN": "Beam 1: V = {V} kN, M = {M} kN·m, "
+                                                    "P = {P} kN",
+    "Compresión de la {plate} sobre la cara opuesta":
+        "Compression of the {plate} on the opposite face",
+    "Presión de contacto máxima de la {plate}": "Largest contact pressure of the {plate}",
+    "von Mises máximo en la {plate}": "Largest von Mises in the {plate}",
+    "Deformación plástica de la {plate} (media por elemento)":
+        "Plastic strain of the {plate} (element mean)",
+    "Corrida, {width} × {t}, alto {h} mm, {grade}": "Continuous, {width} × {t}, {h} mm high, "
+                                                    "{grade}",
+    "{beam}, {grade}, con la misma placa de extremo y los mismos pernos":
+        "{beam}, {grade}, with the same end plate and the same bolts",
+    "Nuevo, espesor {t}, f'c = {fc}, recubrimiento {cover}; vertical Ø{vd} @ {vs} y "
+    "horizontal Ø{hd} @ {hs} en cada cara":
+        "New, thickness {t}, f'c = {fc}, cover {cover}; vertical Ø{vd} @ {vs} and horizontal "
+        "Ø{hd} @ {hs} on each face",
+    "; con estribos que cruzan el espesor": "; with ties across the thickness",
+    "Grout en {length} de cada camisa, holgura {gap}": "Grout over {length} of each sleeve, "
+                                                       "clearance {gap}",
+    "Fricción, μ = {mu}": "Friction, μ = {mu}",
+    "Combinación {name}": "Combination {name}",
+    "Modelo analítico de la viga 1: tracción en los pernos T = {T} kN, compresión sobre el "
+    "concreto C = {C} kN (par de fuerzas en las alas).":
+        "Analytic model of beam 1: bolt tension T = {T} kN, compression on the concrete "
+        "C = {C} kN (force couple at the flanges).",
+    "Placa de extremo sobre la cara del concreto con contacto y pernos sin adherencia como "
+    "resortes de tracción.":
+        "End plate on the concrete face with contact and unbonded bolts as tension springs.",
+    "{name}: viga con placa de extremo y pernos pasantes":
+        "{name}: beam with end plate and through-bolts",
+    "La placa posterior es flexible y se apoya en la cara opuesta con contacto; el muro se "
+    "apoya arriba y abajo.":
+        "The back plate is flexible and bears on the opposite face with contact; the wall is "
+        "supported at the top and bottom.",
+    "La viga opuesta está en el mismo modelo, con su placa de extremo en la cara opuesta y "
+    "sus cargas aplicadas a la vez; el muro se apoya arriba y abajo.":
+        "The opposite beam is in the same model, with its end plate on the opposite face and "
+        "its loads applied at the same time; the wall is supported at the top and bottom.",
+    "La cara opuesta del concreto está fija (placa posterior rígida).":
+        "The opposite face of the concrete is fixed (rigid back plate).",
+    "Compresión de la placa de extremo sobre el concreto": "Compression of the end plate on "
+                                                           "the concrete",
+    "von Mises máximo en la placa de extremo": "Largest von Mises in the end plate",
+    "von Mises máximo en la viga": "Largest von Mises in the beam",
+    "Deformación plástica de la placa (media por elemento / pico nodal)":
+        "Plastic strain of the plate (element mean / nodal peak)",
+    "Fuerzas en los pernos (FEM)": "Bolt forces (FEM)",
+    "Compresión de su placa sobre el concreto": "Compression of its plate on the concrete",
+    "von Mises máximo en su placa": "Largest von Mises in its plate",
+    "Deformación plástica de su placa (media por elemento)": "Plastic strain of its plate "
+                                                             "(element mean)",
+    "Mismo modelo y misma solución que la viga 1 (las dos vigas cargadas a la vez); los "
+    "gráficos están con la viga 1.":
+        "Same model and same solution as beam 1 (both beams loaded at the same time); the "
+        "plots are with beam 1.",
+    "Analítico": "Analytic",
+    "Perno": "Bolt",
+    "Altura x": "Height x",
+    "Casos de carga de servicio en la cara del muro o columna: V positivo hacia abajo, M "
+    "positivo con tracción arriba, P positiva en compresión; V2, M2 y P2 son de la viga "
+    "opuesta.":
+        "Service load cases at the face of the wall or column: V positive downwards, M "
+        "positive with tension at the top, P positive in compression; V2, M2 and P2 belong "
+        "to the opposite beam.",
+    "Requisitos de instalación de los pernos pasantes": "Installation requirements of the "
+                                                        "through-bolts",
+    "Cambios sugeridos para las verificaciones que no cumplen (un cambio a la vez; vuelva a "
+    "resolver después):":
+        "Suggested changes for the failing checks (one change at a time; solve again "
+        "afterwards):",
+    "Modelo CalculiX: placa de extremo y viga de acero elastoplásticas, concreto elástico "
+    "con contacto unilateral y fricción, pernos sin adherencia como resortes de solo "
+    "tracción entre las dos caras. Las verificaciones del concreto (aplastamiento, "
+    "hendimiento, punzonamiento, puntal y tensor) usan las fuerzas indicadas en cada fila y "
+    "las fórmulas de ACI 318.":
+        "CalculiX model: elastoplastic steel end plate and beam, elastic concrete with "
+        "unilateral contact and friction, unbonded bolts as tension-only springs between the "
+        "two faces. The concrete checks (bearing, splitting, punching, strut and tie) use the "
+        "forces given in each row and the ACI 318 formulas.",
+    "La fricción solo puede contar con compresión permanente (ACI 318 §22.9): el ingeniero "
+    "juzga cada combinación. En sismo se recomienda grout.":
+        "Friction can only count on permanent compression (ACI 318 §22.9): the engineer "
+        "judges each combination. Grout is recommended for seismic loads.",
+    "Hendimiento con la zona de anclaje de §25.9 por analogía; apoyo del perno en el grout "
+    "con ℓ = mín(ℓg, 4d), supuesto del programa.":
+        "Splitting with the anchorage zone of §25.9 by analogy; bolt bearing on the grout "
+        "with ℓ = min(ℓg, 4d), a program assumption.",
+    "El diseño global del muro y el nudo de una columna con vigas a los dos lados quedan "
+    "para el análisis global.":
+        "The global design of the wall and the joint of a column with beams on both sides "
+        "are left to the global analysis.",
+    "Fuerzas sobre el concreto": "Forces on the concrete",
+    "Puntal y tensor del par de compresiones": "Strut and tie of the compression couple",
+    "Camino de cargas: cortante con grout": "Load path: shear with grout",
+    "Camino de cargas: cortante por fricción": "Load path: shear by friction",
+    "Casos de la conexión opuesta": "Cases of the opposite connection",
+    "Separación mínima entre pernos (AISC 360 §J3.3), distancia mínima a los bordes de las "
+    "placas (§J3.4, Tabla J3.4) y holgura de las filas a las alas de la viga. No dependen "
+    "de las cargas.":
+        "Minimum bolt spacing (AISC 360 §J3.3), minimum edge distance of the plates (§J3.4, "
+        "Table J3.4) and clearance of the rows to the beam flanges. They do not depend on the "
+        "loads.",
+    # recommendations
+    "Aumente el ancho o la altura de la placa, o reduzca el gramil, para dejar la distancia "
+    "al borde de la Tabla J3.4.":
+        "Increase the plate width or height, or reduce the gage, to leave the edge distance "
+        "of Table J3.4.",
+    "Aumente el diámetro o el grado de los pernos, o agregue filas de pernos. Una placa de "
+    "extremo más gruesa reduce la acción de palanca que suma tracción a los pernos.":
+        "Increase the bolt diameter or grade, or add bolt rows. A thicker end plate reduces "
+        "the prying that adds tension to the bolts.",
+    "Aumente el diámetro o el grado de los pernos, o agregue pernos: la tracción y el "
+    "cortante combinados superan la resistencia del perno.":
+        "Increase the bolt diameter or grade, or add bolts: combined tension and shear "
+        "exceed the bolt strength.",
+    "Aumente el espesor de la placa de extremo, o acerque los pernos a las alas de la viga "
+    "(menor gramil y distancia al ala) para reducir la flexión de la placa.":
+        "Increase the end plate thickness, or move the bolts closer to the beam flanges "
+        "(smaller gage and distance to the flange) to reduce plate bending.",
+    "Aumente el espesor de la placa posterior o su ancho; la placa trabaja en flexión entre "
+    "los pernos y la zona apoyada en el concreto.":
+        "Increase the back plate thickness or width; the plate works in bending between the "
+        "bolts and the zone bearing on the concrete.",
+    "Aumente la soldadura de la viga a la placa de extremo (filete mayor o penetración "
+    "completa en las alas).":
+        "Increase the beam-to-end-plate weld (larger fillet or complete joint penetration "
+        "in the flanges).",
+    "Aumente el área de la placa posterior o la resistencia f'c del concreto: el "
+    "aplastamiento bajo la placa posterior supera la capacidad.":
+        "Increase the back plate area or the concrete strength f'c: bearing under the back "
+        "plate exceeds the capacity.",
+    "Aumente el ancho o el alto de la placa de extremo, o la resistencia f'c: la presión de "
+    "contacto sobre el concreto supera la capacidad de aplastamiento.":
+        "Increase the width or height of the end plate, or the strength f'c: the contact "
+        "pressure on the concrete exceeds the bearing capacity.",
+    "Aumente el área de apoyo (placa de extremo o placa posterior más grandes) o f'c.":
+        "Increase the bearing area (larger end plate or back plate) or f'c.",
+    "Coloque refuerzo de hendimiento detrás de la zona cargada (zona de anclaje, ACI 318 "
+    "§25.9 por analogía) o amplíe la placa para bajar la fuerza por unidad de área.":
+        "Place splitting reinforcement behind the loaded zone (anchorage zone, ACI 318 §25.9 "
+        "by analogy) or enlarge the plate to lower the force per unit area.",
+    "Aumente el espesor del muro o columna, o f'c, o amplíe la placa posterior para "
+    "aumentar el perímetro crítico de punzonamiento.":
+        "Increase the wall or column thickness, or f'c, or enlarge the back plate to increase "
+        "the critical punching perimeter.",
+    "La fricción no alcanza para el cortante: use grout en las camisas (cortante por "
+    "aplastamiento del perno) o cuente solo con la compresión permanente que exista.":
+        "Friction is not enough for the shear: use grout in the sleeves (shear by bolt "
+        "bearing) or count only on the permanent compression that exists.",
+    "Aumente la longitud con grout en las camisas o el diámetro de los pernos.":
+        "Increase the grouted length of the sleeves or the bolt diameter.",
+    "Aumente el refuerzo vertical del muro o columna junto a la conexión (tensor del modelo "
+    "de puntal y tensor) y verifique su anclaje más allá de la zona comprimida.":
+        "Increase the vertical reinforcement of the wall or column next to the connection "
+        "(tie of the strut-and-tie model) and check its anchorage beyond the compression "
+        "zone.",
+    "Aumente el espesor del muro o columna o f'c: el puntal diagonal entre las zonas "
+    "comprimidas de las dos caras no tiene capacidad suficiente.":
+        "Increase the wall or column thickness or f'c: the diagonal strut between the "
+        "compression zones of the two faces does not have enough capacity.",
+    "Aumente el refuerzo de flexión del muro o columna en la zona de la conexión, o su "
+    "espesor.":
+        "Increase the flexural reinforcement of the wall or column at the connection, or its "
+        "thickness.",
+    "Revise la placa de extremo y los pernos (espesor, diámetro, grado o disposición) según "
+    "la verificación que no cumple.":
+        "Review the end plate and bolts (thickness, diameter, grade or layout) according to "
+        "the failing check.",
+    # installation requirements
+    "Camisas sin adherencia: cada perno pasa por una camisa (tubo de PVC o acero) que "
+    "atraviesa todo el espesor del muro o columna. Selle los extremos de las camisas antes "
+    "de colar para que no entre lechada: el perno debe quedar libre para alargarse en toda "
+    "su longitud, como en el modelo (resorte de tracción EA/L entre las dos caras).":
+        "Unbonded sleeves: each bolt passes through a sleeve (PVC or steel pipe) across the "
+        "full thickness of the wall or column. Seal the sleeve ends before casting so that "
+        "no grout gets in: the bolt must be free to elongate over its full length, as in the "
+        "model (tension spring EA/L between the two faces).",
+    "Coloque las camisas con plantilla, coaxiales y perpendiculares a las caras, en la "
+    "posición de los agujeros de las placas. Fíjelas al refuerzo sin cortar ni desplazar "
+    "barras; el refuerzo de hendimiento y los tensores verticales van alrededor de ellas.":
+        "Place the sleeves with a template, coaxial and perpendicular to the faces, at the "
+        "position of the plate holes. Tie them to the reinforcement without cutting or "
+        "moving bars; the splitting reinforcement and the vertical ties go around them.",
+    "Cara de apoyo: la placa debe apoyarse en toda su superficie. Si la cara del concreto "
+    "no es plana, asiente la placa sobre mortero de nivelación sin retracción de "
+    "resistencia no menor que f'c, de poco espesor; el modelo supone contacto directo "
+    "placa-concreto.":
+        "Bearing face: the plate must bear over its whole surface. If the concrete face is "
+        "not flat, set the plate on a thin non-shrink levelling mortar with a strength not "
+        "less than f'c; the model assumes direct plate-to-concrete contact.",
+    "No cargue la conexión ni apriete los pernos hasta que el concreto alcance la "
+    "resistencia f'c de diseño.":
+        "Do not load the connection or tighten the bolts until the concrete reaches the "
+        "design strength f'c.",
+    "Apriete las tuercas al contacto firme (snug-tight) en ambas caras, con arandelas "
+    "endurecidas. El análisis no cuenta con pretensión de los pernos: no la use para "
+    "resistir el cortante por fricción.":
+        "Tighten the nuts snug-tight on both faces, with hardened washers. The analysis does "
+        "not count on bolt pretension: do not use it to resist shear by friction.",
+    "Longitud del perno: tuerca completa en cada extremo y al menos dos hilos fuera de ella; "
+    "use la tuerca y el grado de perno indicados en los datos.":
+        "Bolt length: a full nut at each end and at least two threads beyond it; use the nut "
+        "and bolt grade given in the data.",
+    "Cortante con grout: inyecte grout sin retracción en la longitud indicada de cada "
+    "camisa desde la cara cargada, sin aire atrapado, y deje el resto de la camisa sin "
+    "adherencia. Coloque el grout con las tuercas al contacto, antes de cargar.":
+        "Shear with grout: inject non-shrink grout over the given length of each sleeve from "
+        "the loaded face, without trapped air, and leave the rest of the sleeve unbonded. "
+        "Place the grout with the nuts snug, before loading.",
+    "Cortante por fricción: las camisas quedan vacías (sin grout). La fricción solo cuenta "
+    "con la compresión permanente sobre el concreto (ACI 318 §22.9): no use este esquema si "
+    "la compresión puede desaparecer (sismo, inversión de momento).":
+        "Shear by friction: the sleeves stay empty (no grout). Friction only counts on the "
+        "permanent compression on the concrete (ACI 318 §22.9): do not use this scheme if "
+        "the compression can disappear (seismic, moment reversal).",
+    "Placa posterior corrida: debe quedar asentada en la cara opuesta en toda su superficie "
+    "(mortero de nivelación si hace falta) y con los agujeros alineados con las camisas; es "
+    "continua en todo su alto, como en el modelo.":
+        "Continuous back plate: it must sit on the opposite face over its whole surface "
+        "(levelling mortar if needed) with the holes lined up with the sleeves; it is "
+        "continuous over its full height, as in the model.",
+    "Viga opuesta: los mismos pernos sujetan las dos placas de extremo. Monte y asiente las "
+    "dos placas antes de apretar las tuercas, y apriete en ambas caras de forma alternada "
+    "para no desplazar las placas.":
+        "Opposite beam: the same bolts hold both end plates. Erect and seat both plates "
+        "before tightening the nuts, and tighten alternately on both faces so as not to "
+        "shift the plates.",
+}
+
 for _texts in (_COMMON, _END_PLATE_CURVE, _COLUMN_ON_BEAM, _END_PLATE, _SHEAR_TAB,
-               _SPLICE, _HSS_SPLICE, _ANGLE_SPLICE):
+               _SPLICE, _HSS_SPLICE, _ANGLE_SPLICE,
+               _THROUGH_BOLT):
     for _es, _en in _texts.items():
         EN.setdefault(_es, _en)

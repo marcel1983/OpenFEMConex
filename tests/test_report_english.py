@@ -169,3 +169,24 @@ def test_angle_splice_report_in_english(english, configuration):
     page = ap.report_html(data, results, UnitSystem(), {"name": "P"})
     assert "Design check report" in page
     assert spanish_texts(page) == []
+
+
+@pytest.mark.parametrize("index", range(2))
+@pytest.mark.parametrize("grout", (False, True))
+def test_through_bolt_report_in_english(english, index, grout):
+    import json
+
+    from openconex.units import UnitSystem
+
+    from openfemconex import through_bolt_project as tp
+
+    project = json.loads((EXAMPLES / "pernos_pasantes.ocnx").read_text(encoding="utf-8"))
+    data = project["openfemconex"]["connections"][index]
+    data.setdefault("shear", {})["type"] = "grout" if grout else "friction"
+    data["name"] = "PP"  # the user's own words stay as written
+    for i, combo in enumerate(data["combinations"].get("custom", [])):
+        combo["name"] = f"C{i}"
+    results = tp.run(data, UnitSystem())
+    page = tp.report_html(data, results, UnitSystem(), {"name": "P"})
+    assert "Design check report" in page
+    assert spanish_texts(page) == []
