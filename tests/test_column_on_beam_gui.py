@@ -26,6 +26,7 @@ def window(qtbot, monkeypatch):
     w = MainWindow()
     qtbot.addWidget(w)
     monkeypatch.setattr(w, "_confirm_discard", lambda: True)
+    monkeypatch.setattr(w, "_solve_cb_fem", lambda: None)  # no CalculiX in these tests
     return w
 
 
@@ -181,3 +182,80 @@ def test_tree_shows_only_the_pages_of_the_configuration(window):
     assert window.properties.currentWidget() is window.cb.pages["Viga"]
     window._cb_tree_clicked("cb_loads", 0)
     assert window.central.currentWidget() is window.cb.combinations
+
+
+def _fem_stand_in(monkeypatch, window):
+    """cb_fem.solve_combination replaced by a quick stand-in result on the real mesh."""
+    from openfemconex import cb_fem
+    from openfemconex.gui import column_on_beam_window as cbw
+    from openfemconex.gui.column_on_beam_window import ColumnOnBeamWindow
+
+    m = cb_fem.build_model(window.cb.connection(), fast=True)
+    calls = []
+
+    def solver(conn, combo, out, **kwargs):
+        calls.append(combo.name)
+        n = len(m.bolts)
+        res = cb_fem.FemResult(True, 1.0, [60e3] * n, [5e3] * n, {"top": (300.0, 50.0)},
+                               {"beam": 0.0, "column": 0.0, "plate": 0.0})
+        return [cb_fem.FemSide("columna", combo.name, res, m,
+                               cb_fem.fem_checks(conn, res, m, combo=combo.name))]
+
+    monkeypatch.setattr(cb_fem, "solve_combination", solver)
+    monkeypatch.setattr(cbw, "find_ccx", lambda path=None: "ccx")
+    monkeypatch.setattr(window, "_solve_cb_fem",
+                        lambda: ColumnOnBeamWindow._solve_cb_fem(window))
+    return calls
+
+
+def test_solve_runs_calculix_on_the_ticked_combinations(window, qtbot, monkeypatch):
+    """Resolver hands the ticked combinations to cb_fem (here a stand-in) and lists the
+    solved ones in Análisis › Resultados; the report puts the FEM first."""
+    add(window)
+    calls = _fem_stand_in(monkeypatch, window)
+    window.solve_cb()
+    qtbot.waitUntil(lambda: getattr(window, "cb_worker", None) is None, timeout=20000)
+    assert calls
+    assert window.cb_fem_box.count() == len(calls)
+    assert window.cb_solve_button.isEnabled()
+    ids = {c.id for r in window.cb.results for c in r.all_checks}
+    assert {"column_on_beam.fem_bolt_tension", "column_on_beam.fem_column_weld"} <= ids
+    html = window.cb.report_html(help_figures=False, picture=False)
+    assert html.index("Modelo CalculiX") < html.index("Verificaciones analíticas")
+    assert "FEM: tracción del perno más exigido" in html
+
+
+def test_round_columns_skip_calculix(window, monkeypatch):
+    from openfemconex.gui.column_on_beam_window import ColumnOnBeamWindow
+
+    add(window)
+    window.cb.data["column"] = "HSS8.625X0.375"
+    monkeypatch.setattr(window, "_solve_cb_fem",
+                        lambda: ColumnOnBeamWindow._solve_cb_fem(window))
+    window.solve_cb()
+    assert getattr(window, "cb_worker", None) is None
+    assert "solo con el diseño analítico" in window.log.toPlainText()
+
+
+def test_solve_runs_the_curves(window, qtbot, monkeypatch):
+    """With the curve ticked for both axes, two moment-rotation runs (stand-ins)."""
+    from openfemconex import cb_fem
+
+    add(window)
+    window.cb.data.update(curve=True, curve_axes="xy")
+    _fem_stand_in(monkeypatch, window)
+    axes = []
+
+    def curve(conn, out, axis="y", **kwargs):
+        axes.append(axis)
+        return cb_fem.CBCurve(axis, [(0.0, 0.0), (0.01, 60e6), (0.03, 100e6)],
+                              [0.0, 1e5, 2e5], 1.8e5, 336e6, 2.3e13, 380.0, True)
+
+    monkeypatch.setattr(cb_fem, "moment_rotation", curve)
+    window.solve_cb()
+    qtbot.waitUntil(lambda: getattr(window, "cb_worker", None) is None, timeout=20000)
+    assert sorted(axes) == ["x", "y"]
+    assert [c.axis for c in window.cb.curves] == ["y", "x"]
+    assert "Curva momento-giro y" in window.log.toPlainText()
+    html = window.cb.report_html(help_figures=False, picture=False)
+    assert "Curva momento-giro (M_y)" in html and "Curva momento-giro (M_x)" in html

@@ -11,8 +11,10 @@ motor de OpenConex (módulo `openconex.connections.column_on_beam.support`), que
 OpenFEMConex llama con los datos del proyecto (módulo
 `openfemconex.column_on_beam_project`). Normas: AISC 360-22 §J10 y Capítulo J; Manual
 AISC 16.ª ed., Partes 7 y 9; Guías de Diseño 9 (torsión) y 13 (atiezadores) de AISC.
-Los esquemas de este tema son dibujos propios. Esta versión es solo analítica: el modelo
-CalculiX y la columna inclinada llegan en las fases siguientes.
+Los esquemas de este tema son dibujos propios. Las columnas W y HSS rectangulares o
+cuadradas tienen además un modelo CalculiX y una curva momento-giro opcional; las HSS
+redondas se verifican solo con el diseño analítico. La columna inclinada llega en la
+fase siguiente.
 
 ## Configuraciones
 
@@ -123,16 +125,76 @@ M<sub>y</sub> y T de la columna y el momento de la viga en la columna M<sub>b</s
 T<sub>i</sub> de la columna inferior (en su extremo superior, tracción positiva); si no,
 la columna inferior toma las fuerzas de la superior. Las combinaciones ASCE 7 en LRFD o
 ASD se generan de sus tipos y se pueden editar. **Análisis › Resolver** calcula todas las
-combinaciones y la disposición. El reporte tiene la ficha, los datos, la vista 3D, los
-esquemas, la disposición, las cargas y, en cada combinación, las verificaciones con su
-traza; al final, el cierre común: resumen, recomendaciones, requisitos de instalación y
+combinaciones y la disposición, y resuelve con CalculiX las combinaciones marcadas en
+*Cargas* (y las curvas momento-giro, si se piden en *Identificación*). El reporte tiene la
+ficha, los datos, la vista 3D, los esquemas, la disposición, las cargas y, en cada
+combinación, primero el modelo CalculiX (resultados, figuras y verificaciones con sus
+demandas) y luego las verificaciones analíticas con su traza; al final, el cierre común: resumen, recomendaciones, requisitos de instalación y
 alcance. Para sistemas sísmicos, revise ASCE 7 §12.3.3.3 (elementos que soportan
 columnas discontinuas); esta versión no aplica AISC 341.
+
+## Modelo CalculiX
+
+El modelo reproduce la junta con un tramo de cada miembro:
+
+- **Viga**: alas y alma de la W en hexaedros C3D8I (un elemento en el espesor), una vez y
+  media su alto a cada lado de la columna; más allá de medio alto de la placa, elástica.
+  Sus dos extremos están empotrados. Los **atiezadores** comparten los nudos del alma y
+  de las alas (soldados en todo su largo).
+- **Placa base** (A-1, A-2, A-4): apoyada en el ala por **contacto** nudo a superficie,
+  sin fricción (ley lineal): la compresión pasa por contacto, como en el diseño
+  analítico, y la placa se separa del ala donde la tracción la abre. En A-4, otra placa
+  bajo el ala inferior.
+- **Pernos**: un resorte axial E A<sub>b</sub>/agarre entre los agujeros de la placa y
+  del ala (cuerpos rígidos) y dos al corte con la rigidez de la Parte 7. Ajustados sin
+  pretensión: la tracción del modelo incluye la palanca.
+- **Columna**: una vez y media su mayor dimensión, plástica cerca de la placa. Su
+  **soldadura** a la placa (o al ala en A-3) son resortes rígidos entre los nudos del
+  extremo de la columna y los de la placa, agrupados en estaciones a lo largo del
+  contorno soldado (todo alrededor de una W; el exterior de un HSS). Para la
+  verificación, la fuerza por unidad de largo de las estaciones de cada elemento de la
+  sección (un ala con sus dos caras, el alma, una pared) se reemplaza por su recta de
+  mejor ajuste: la distribución lineal del método elástico, sin el pico local sobre el
+  alma de la viga, que un filete redistribuye. El reporte da también ese pico.
+- **Cargas**: la cabeza de la columna es una sección rígida cargada en su eje con las
+  fuerzas de la combinación y los momentos que dan M<sub>x</sub> y M<sub>y</sub> en la
+  cara de la placa. En A-4, la cabeza inferior de la columna de abajo con sus fuerzas
+  (o las de la columna de arriba).
+
+Con las demandas del modelo se verifican la **tracción del perno más cargado** con su
+cortante (F'<sub>nt</sub> de §J3.7), el cortante del perno más exigido, la soldadura de
+la columna (resistencia direccional de §J2.4; con el extremo cepillado la compresión va
+por contacto), la deformación plástica de la viga, la columna, las placas y los
+atiezadores (límite del 5 %) y que el modelo llegue a toda la carga. Como en todas las
+conexiones, gobierna el mayor entre el FEM y el analítico: si uno no cumple, la conexión
+no cumple. Las columnas HSS redondas no tienen modelo (la malla es una grilla
+rectangular).
+
+## Curva momento-giro
+
+Opcional (*Identificación*): un modelo CalculiX más por eje, con la misma malla, en el
+que la cabeza de la columna gira alrededor del eje y (M<sub>y</sub>, en el plano de la
+viga), del eje x (M<sub>x</sub>) o de los dos, sin otras fuerzas ni factores, hasta una
+vez y media el giro elástico de la columna con M<sub>p</sub> más 0.03 rad. La curva da:
+
+- **M<sub>u</sub>**: el momento con la rotura del primer perno (cuando su tracción llega
+  a F<sub>nt</sub> A<sub>b</sub>; se marca, no se modela) o el mayor de la curva, frente
+  a **M<sub>p</sub> = F<sub>y</sub> Z** de la columna.
+- **K<sub>i</sub>**: la rigidez inicial de la junta, secante a M<sub>p</sub>/3, sin la
+  flexión elástica del tramo de columna del modelo, y K<sub>i</sub>·L/EI. Sirve como
+  resorte de giro del apoyo en el modelo de la estructura.
+
+**Análisis › Curva M-θ** las muestra; el reporte las pone después de las combinaciones.
 
 ## Validación
 
 Las verificaciones del motor se comprobaron a mano en OpenConex
 (`tests/column_on_beam/test_support.py`): soldadura sobre el contorno de W, HSS y tubo
 redondo, eje neutro de los pernos, fluencia, aplastamiento y pandeo lateral del alma
-(Ec. J10-6 y J10-7), atiezadores como columna y torsión de la viga. La comparación con
-los ejemplos de diseño de AISC (§J10) y con un proyecto real queda pendiente.
+(Ec. J10-6 y J10-7), atiezadores como columna y torsión de la viga. El modelo CalculiX
+se comparó con el diseño analítico en las plantillas (W10X49 sobre W18X50, placa de
+1 in, 4 pernos de 3/4 in): con N = 150 kN de tracción y M<sub>y</sub> = 30 kN·m, el
+perno más cargado da 108 kN en el FEM y 83 kN en el analítico con palanca (el FEM
+gobierna); con atiezadores (A-2) 91 kN frente a 87 kN; la soldadura de la columna,
+390 N/mm frente a 377 N/mm. La comparación con los ejemplos de diseño de AISC (§J10) y
+con un proyecto real queda pendiente.

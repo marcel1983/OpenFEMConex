@@ -1,0 +1,159 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 The OpenFEMConex contributors
+"""CalculiX model of the column supported on a beam."""
+
+import shutil
+
+import numpy as np
+import pytest
+
+from openfemconex import cb_fem as F
+from openfemconex import column_on_beam_project as cp
+from openfemconex.units import display_units
+
+SI = display_units("SI_kN_m")
+CONFIGS = ("bolted", "stiffened", "welded", "through")
+
+
+def conn_of(config: str, cases: list | None = None):
+    data = cp.new_connection("x", f"column_on_beam_{config}")
+    if cases is not None:
+        data["cases"] = cases
+        data["combinations"] = {"methods": ["LRFD"]}
+    return data, cp.build(data, SI)
+
+
+UPLIFT = [{"name": "W", "type": "W", "N": "150 kN", "My": "30 kN·m", "Vy": "10 kN"}]
+
+
+@pytest.mark.parametrize("config", CONFIGS)
+def test_every_template_meshes(config):
+    data, conn = conn_of(config)
+    m = F.build_model(conn)
+    plated = config != "welded"
+    sides = ["top", "bottom"] if config == "through" else ["top"]
+    assert [w.side for w in m.welds] == sides
+    per_plate = conn.bolts.rows * conn.bolts.columns if plated else 0
+    assert len(m.bolts) == per_plate * len(sides)
+    assert all(len(b.plate) and len(b.flange) for b in m.bolts)
+    assert bool(m.contact) == plated and len(m.surfaces) == 2 * len(sides) * plated
+    col = conn.column
+    for w in m.welds:
+        assert len(w.faces) == len(w.stations) == len(w.lengths) == len(w.position)
+        # the whole outline is welded: all around a W, the outside of an HSS
+        outline = (2 * (col.length + col.width) if not col.is_w else
+                   2 * col.width + 2 * (col.width - col.shape.tw) + 4 * col.shape.tf
+                   + 2 * (col.length - 2 * col.shape.tf))
+        assert sum(w.lengths) == pytest.approx(outline, rel=0.01)
+        assert all(w.stations)
+    assert (len(m.stiffeners) > 0) == cp.stiffened(data)
+    # every hexahedron has a positive volume
+    for cells in (m.beam, m.columns, m.plates, m.stiffeners):
+        if len(cells):
+            c = m.nodes[cells[:, :8] - 1]
+            vol = np.einsum("ij,ij->i", c[:, 1] - c[:, 0],
+                            np.cross(c[:, 3] - c[:, 0], c[:, 4] - c[:, 0]))
+            assert (vol > 0).all()
+
+
+def test_the_column_keeps_its_faces_next_to_the_stiffeners():
+    """A stiffener edge less than 0.05 h from a column face must not move the face."""
+    _, conn = conn_of("stiffened")
+    m = F.build_model(conn)
+    x = m.nodes[m.columns - 1][:, :, 0]
+    assert x.min() == pytest.approx(-conn.column.length / 2)
+    assert x.max() == pytest.approx(conn.column.length / 2)
+
+
+def test_round_columns_have_no_model():
+    data = cp.new_connection("x", "column_on_beam_bolted")
+    data["column"] = "HSS8.625X0.375"
+    assert not cp.has_fem(data) and not cp.wants_curve({**data, "curve": True})
+    assert not F.has_fem(cp.build(data, SI))
+
+
+def test_end_loads_give_the_plate_forces():
+    forces = (100e3, 20e3, -5e3, 7e6, 30e6, 2e6)
+    H = 400.0
+    for sgn in (1.0, -1.0):
+        out = F.end_loads(forces, sgn, sgn * H)
+        Fv = np.array([out[("ref", k)] for k in (1, 2, 3)])
+        Me = np.array([out[("rot", k)] for k in (1, 2, 3)])
+        assert Fv == pytest.approx([20e3, -5e3, sgn * 100e3])
+        # moment at the plate = moment at the end + (end - plate) x F
+        Mp = Me + np.cross([0.0, 0.0, sgn * H], Fv)
+        assert Mp == pytest.approx([sgn * 7e6, sgn * 30e6, 2e6])
+
+
+def test_inp_has_contact_bolts_and_loads(tmp_path):
+    data, conn = conn_of("bolted", UPLIFT)
+    combo = [c for c in cp.combinations(data, SI) if c.any_load()][0]
+    m = F.build_model(conn, fast=True)
+    text = F.write_inp(tmp_path / "a.inp", m, F.fem_loads(combo)).read_text()
+    assert "*CONTACT PAIR, INTERACTION=STEEL, TYPE=NODE TO SURFACE\nPLTOP, FLTOP" in text
+    assert text.count("*RIGID BODY, NSET=HP") == len(m.bolts)
+    assert "*CLOAD" in text and "ELSET=TIE3" in text
+    curve = F.write_inp(tmp_path / "c.inp", m, F.FemLoads("c"), rotation=(2, 0.05))
+    assert "*CLOAD" not in curve.read_text()
+
+
+def test_bending_of_the_column():
+    from openconex.core.shapes import aisc_shapes
+
+    _, conn = conn_of("bolted")
+    fy = conn.column.Fy
+    p = aisc_shapes().get("W10X49").properties
+    Mp, EI = F._bending(conn, "y")
+    # W10X49 strong axis from its rectangles: within the fillets of Z_x and I_x
+    assert Mp / fy == pytest.approx(p["Zx"], rel=0.06)
+    assert EI / F.E_STEEL == pytest.approx(p["Ix"], rel=0.06)
+    Mp, EI = F._bending(conn, "x")
+    assert Mp / fy == pytest.approx(p["Zy"], rel=0.06)
+
+
+@pytest.mark.ccx
+@pytest.mark.skipif(shutil.which("ccx") is None, reason="CalculiX no está instalado")
+def test_bolted_template_solves(tmp_path):
+    data, conn = conn_of("bolted", UPLIFT)
+    combo = max((c for c in cp.combinations(data, SI) if c.any_load()),
+                key=lambda c: c.values["N"])
+    sides = F.solve_combination(conn, combo, tmp_path, threads=2)
+    r = sides[0].results
+    assert r.converged
+    # the bolts on the tension side of M_y (-x) carry the load, with prying
+    m = sides[0].model
+    worst = max(range(len(m.bolts)), key=lambda k: r.bolt_tension[k])
+    assert m.bolts[worst].x < 0
+    analytic = {c.id: c for c in cp.check(conn, combo)}
+    a = analytic["column_on_beam.bolt_tension"].demand
+    assert 0.9 * a < max(r.bolt_tension) < 1.6 * a
+    # the weld carries the whole load
+    from openfemconex.results import read_dat
+
+    dat = read_dat(sides[0].vtu.with_suffix(".dat"))
+    total = sum(F.weld_stations(dat["displacements/WELDNODES"], m, m.welds[0]))
+    assert total[2] == pytest.approx(combo.values["N"], rel=0.01)
+    ids = {c.id for c in sides[0].checks}
+    assert {"column_on_beam.fem_bolt_tension", "column_on_beam.fem_column_weld",
+            "column_on_beam.fem_beam_strain"} <= ids
+    # the FEM checks enter the verdict of the combination
+    res = cp.ComboResult(combo, cp.check(conn, combo), sides)
+    assert any(c.id.startswith("column_on_beam.fem_") for c in res.all_checks)
+    html = cp.report_html(data, cp.ColumnOnBeamResults([res]), SI, {})
+    assert "Modelo CalculiX" in html and "Verificaciones con demandas del FEM" in html
+
+
+@pytest.mark.ccx
+@pytest.mark.skipif(shutil.which("ccx") is None, reason="CalculiX no está instalado")
+def test_moment_rotation_curve(tmp_path):
+    data, conn = conn_of("bolted")
+    curve = F.moment_rotation(conn, tmp_path, axis="y", threads=2, fast=True)
+    assert len(curve.points) > 5
+    moments = [m for _, m in curve.points]
+    assert moments[1] > 0 and curve.M_max < curve.Mp
+    assert curve.theta_bolt is not None and 0 < curve.M_u <= curve.M_max
+    assert 0 < curve.K_i
+    path = F.curve_figure(curve, tmp_path / "c.png", SI)
+    assert path.exists()
+    html = cp.report_html(data, cp.ColumnOnBeamResults([], [], [curve]), SI, {})
+    assert "Curva momento-giro (M_y)" in html

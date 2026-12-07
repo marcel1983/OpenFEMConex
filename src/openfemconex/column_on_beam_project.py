@@ -70,6 +70,7 @@ __all__ = ["CASE_KEYS", "CONFIGURATIONS", "KINDS", "LOWER_KEYS", "METHODS", "TYP
            "report_html", "run", "summary"]
 
 TYPE = "column_on_beam"
+P = TYPE
 CONFIGURATIONS: dict[str, tuple[str, str]] = {
     "bolted": ("A-1", "Placa base apernada al ala de la viga"),
     "stiffened": ("A-2", "Placa apernada con atiezadores de apoyo"),
@@ -106,7 +107,7 @@ BASE: dict[str, Any] = {
     "beam": "W18X50", "beam_grade": "", "beam_side": dict(_BEAM_SIDE),
     "eccentricity": "0 in", "milled": False, "plate_grade": "ASTM A572 Gr. 50",
     "plate": dict(_PLATE), "bolts": dict(_BOLTS), "weld": dict(_WELD),
-    "stiffeners": dict(_STIFF), "lower_forces": False,
+    "stiffeners": dict(_STIFF), "lower_forces": False, "curve": False, "curve_axes": "y",
     "cases": [{"name": "D", "type": "D", "N": "-200 kN", "My": "15 kN·m", "Mb": "60 kN·m"},
               {"name": "L", "type": "L", "N": "-250 kN", "My": "25 kN·m", "Vx": "15 kN",
                "Mb": "80 kN·m"},
@@ -366,7 +367,7 @@ class ComboResult(CheckSet):
     combo: Combination
     checks: list[CheckResult] = field(default_factory=list)
     fem: list = field(default_factory=list)
-    """CalculiX results of this combination, when solved (F3)."""
+    """CalculiX results of this combination, when solved."""
 
 
 @dataclass
@@ -374,7 +375,8 @@ class ColumnOnBeamResults:
     combos: list[ComboResult]
     detailing: list[CheckResult] = field(default_factory=list)
     """Bolt spacing and edges, holes clear of the web fillet, stiffener proportions."""
-    curve: Any = None
+    curves: list = field(default_factory=list)
+    """Moment-rotation curves (``cb_fem.CBCurve``), once solved."""
 
     @property
     def ok(self) -> bool:
@@ -382,6 +384,24 @@ class ColumnOnBeamResults:
 
     def all_checks(self) -> list[CheckResult]:
         return [c for r in self.combos for c in r.all_checks] + self.detailing
+
+
+def has_fem(data: dict[str, Any]) -> bool:
+    """Whether the connection has a CalculiX model: every column but a round one."""
+    return not is_round(data)
+
+
+def wants_curve(data: dict[str, Any]) -> bool:
+    """Whether "Resolver" adds the moment-rotation curves (``curve``; not with a round
+    column)."""
+    return bool(data.get("curve")) and has_fem(data)
+
+
+def curve_axes(data: dict[str, Any]) -> tuple[str, ...]:
+    """Axes of the curves: ``curve_axes`` "y", "x" or "xy"."""
+    from openfemconex.cb_fem import curve_axes as axes
+
+    return axes(data)
 
 
 def lower_forces(data: dict[str, Any]) -> bool:
@@ -532,6 +552,69 @@ def _loads_blocks(data: dict[str, Any], results: ColumnOnBeamResults,
             ("table", ["Combinación", "Método", "Factores", *keys], combos, set())]
 
 
+def _fem_blocks(side, units: UnitSystem, figures: dict | None, figure_base: str,
+                analytic: list[CheckResult]) -> list:
+    """Results, figures and checks of the CalculiX model of one combination, next to the
+    analytic design of the same combination (``analytic``)."""
+    from openconex.report.builder import fmt
+
+    from openfemconex.report import _checks_block
+
+    r = side.results
+    by_id = {c.id: c for c in analytic if c.applicable}
+    F, Q = Kind.FORCE, Kind.FORCE_PER_LENGTH
+
+    def ratio(*ids: str) -> str:
+        found = [by_id[i].ratio for i in ids if i in by_id]
+        return f"razón {max(found):.2f}" if found else "—"
+
+    rows = []
+    sides = sorted({b.side for b in side.model.bolts}, key=lambda v: v != "top")
+    for where in sides:
+        pre = f"{P}." if where == "top" else f"{P}.lower."
+        label = "" if where == "top" else " (columna inferior)"
+        ks = [k for k, b in enumerate(side.model.bolts) if b.side == where]
+        rows += [[f"Tracción del perno más cargado, con palanca{label}",
+                  fmt(max(r.bolt_tension[k] for k in ks), F, units),
+                  ratio(pre + "bolt_tension", pre + "bolt_combined", pre + "plate_prying",
+                        pre + "flange_prying")],
+                 [f"Cortante del perno más cargado{label}",
+                  fmt(max(r.bolt_shear[k] for k in ks), F, units),
+                  ratio(pre + "bolt_shear")]]
+    if side.model.contact:
+        rows.append(["Mayor separación entre placa y ala", fmt(r.gap, Kind.LENGTH, units),
+                     "—"])
+    for where in ("top", "bottom"):
+        if where in r.weld:
+            n, v = r.weld[where]
+            pn, pv = r.weld_peak.get(where, (n, v))
+            pre = f"{P}." if where == "top" else f"{P}.lower."
+            label = "la columna" if where == "top" else "la columna inferior"
+            rows.append([f"Soldadura de {label}: fuerza normal y cortante por unidad de "
+                         "largo (recta de ajuste por elemento; pico en una estación)",
+                         f"{fmt(n, Q, units)}, {fmt(v, Q, units)} "
+                         f"(pico {fmt(pn, Q, units)}, {fmt(pv, Q, units)})",
+                         ratio(pre + "column_weld")])
+    names = {"beam": "la viga (zona de la junta)", "column": "la columna",
+             "plate": "las placas", "stiffeners": "los atiezadores"}
+    rows += [[f"Deformación plástica máxima de {names[k]}", f"{100 * v:.2f} %", "—"]
+             for k, v in r.peeq.items()]
+    rows.append(["Incrementos y tiempo de CalculiX", f"{r.increments}, {r.seconds:.0f} s",
+                 "—"])
+    state = ([] if r.converged else
+             [("p", f"El análisis no convergió: llegó al {100 * r.fraction:.0f} % de la "
+                    "carga. Los resultados son los del último incremento resuelto.", "ng")])
+    vtu = getattr(side, "vtu", None)
+    figs = [(c, f"{figure_base}{f}") for c, f in (figures or {}).get(
+        vtu.name if vtu is not None else "", []) if f]
+    out = [("h3", "Modelo CalculiX"), *state,
+           ("table", ["Resultado", "FEM", "Diseño analítico"], rows, {1, 2})]
+    if figs:
+        out.append(("figs", "Resultados del modelo", figs, False))
+    out += [("h3", "Verificaciones con demandas del FEM"), _checks_block(side.checks, units)]
+    return out
+
+
 def report_blocks(data: dict[str, Any], results: ColumnOnBeamResults, units: UnitSystem,
                   info: dict[str, Any], figures: str = "", figure_base: str = "",
                   picture: bool = False, fem_figures: dict | None = None) -> list:
@@ -552,7 +635,8 @@ def report_blocks(data: dict[str, Any], results: ColumnOnBeamResults, units: Uni
 
     conn = build(data, units)
     name = data.get("name") or "Columna sobre viga"
-    solved = any(r.fem for r in results.combos)
+    fem_figures = fem_figures or {}
+    solved = any(r.fem for r in results.combos) or bool(results.curves)
     live = [x for x in results.all_checks() if x.applicable]
     worst = max(live, key=lambda x: x.ratio, default=None)
     short, title = CONFIGURATIONS[str(data.get("configuration"))]
@@ -581,6 +665,9 @@ def report_blocks(data: dict[str, Any], results: ColumnOnBeamResults, units: Uni
         blocks.append(("figs", "Esquemas",
                        [("Configuraciones", f"{figures}/cv_configuraciones.png"),
                         ("Cómo viaja la fuerza", f"{figures}/cv_fuerzas.png")], False))
+    if fem_figures.get(""):
+        blocks.append(("figs", "Modelo de elementos finitos",
+                       [(c, f"{figure_base}{f}") for c, f in fem_figures[""] if f], False))
     if results.detailing:
         blocks += [("h2", DETAIL_COMBO),
                    ("p", "Separación y distancias a los bordes de los pernos en la placa y "
@@ -597,6 +684,8 @@ def report_blocks(data: dict[str, Any], results: ColumnOnBeamResults, units: Uni
         if r.worst:
             blocks.append(("verdict", r.ok, f" · rige: {check_title(r.worst)} "
                                             f"(ratio {r.worst.ratio:.2f})"))
+        for side in r.fem:
+            blocks += _fem_blocks(side, units, fem_figures, figure_base, r.checks)
         if not r.fem:
             blocks.append(("p", "Esta combinación no se resolvió con CalculiX: solo tiene "
                                 "las verificaciones analíticas.", "note"))
@@ -606,6 +695,11 @@ def report_blocks(data: dict[str, Any], results: ColumnOnBeamResults, units: Uni
             for r in results.combos]
     if results.detailing:
         rows.insert(0, summary_row(DETAIL_COMBO, False, [], results.detailing))
+    for curve in results.curves:
+        from openfemconex.cb_fem import curve_blocks
+
+        fig = fem_figures.get(f"curva_{curve.axis}", "")
+        blocks += curve_blocks(curve, units, f"{figure_base}{fig}" if fig else "")
     blocks += closing_blocks(results.ok, rows, recommendations(results.all_checks()),
                              installation_notes(data, conn), "Requisitos de instalación",
                              limitations(data, conn))

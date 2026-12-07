@@ -17,13 +17,14 @@ from typing import Any
 from openconex.core.materials import STEELS
 from openconex.core.shapes import aisc_shapes
 from openconex.units import Kind
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QComboBox, QCompleter, QSpinBox, QWidget
 
 from openfemconex import column_on_beam_project as cp
 from openfemconex.detailing import DETAIL_COMBO
 from openfemconex.gui.loads import CaseColumn
 from openfemconex.gui.through_bolt_panel import (
+    FemWorker,
     TBField,
     TBForm,
     TBLoadsPanel,
@@ -32,7 +33,7 @@ from openfemconex.gui.through_bolt_panel import (
     _get,
 )
 
-__all__ = ["PAGES", "CBField", "ColumnOnBeamEditor", "enabled", "pages_used"]
+__all__ = ["PAGES", "CBFemWorker", "CBField", "ColumnOnBeamEditor", "enabled", "pages_used"]
 
 THICKNESS = {"thickness", "size", "weld_size"}
 
@@ -50,7 +51,10 @@ class CBField(TBField):
 F = CBField
 H_UI, H_CONFIG, H_SHAPES = "Cargas y reporte", "Configuraciones", "Perfiles"
 H_BEAM, H_PLATE, H_WELD, H_STIFF = "Viga", "Placa y pernos", "Soldadura", "Atiezadores"
+H_CURVE = "Curva momento-giro"
 """Sections of help topic 14 (Spanish headings) that F1 opens for the fields."""
+AXES = (("y", "y (M_y, en el plano de la viga)"), ("x", "x (M_x, alrededor del eje de la viga)"),
+        ("xy", "Los dos"))
 CONFIG = tuple((key, f"{short}: {title}") for key, (short, title)
                in cp.CONFIGURATIONS.items())
 ORIENT = (("along", "Alma (d) a lo largo de la viga"),
@@ -70,6 +74,10 @@ PAGES: dict[str, list[TBField]] = {
     "Identificación": [
         F(("name",), "Nombre de la conexión", "name", help=H_UI,
           tip="Por ejemplo: CV-1, columna eje C-4 sobre viga V-12"),
+        F(("curve",), "Curva momento-giro (un modelo CalculiX más por eje)", "bool",
+          help=H_CURVE, tip="Gira la cabeza de la columna bajo momento puro: da el resorte "
+                            "de giro del apoyo para el modelo de la estructura"),
+        F(("curve_axes",), "Ejes de la curva", "choice", AXES, help=H_CURVE),
     ],
     "Perfiles": [
         F(("configuration",), "Configuración", "choice", CONFIG, help=H_CONFIG),
@@ -239,6 +247,8 @@ def enabled(data: dict[str, Any]) -> dict[tuple[str, ...], bool]:
                                          .strip()),
         WE + ("size",): fillet,
         ST + ("use",): config in ("welded", "through"),
+        ("curve",): cp.has_fem(data),
+        ("curve_axes",): cp.wants_curve(data),
     }
     for f in PAGES["Placa y pernos"]:
         if f.path != ("plate_grade",):
@@ -308,6 +318,8 @@ class ColumnOnBeamEditor(ThroughBoltEditor):
     def __init__(self, state) -> None:
         super().__init__(state)
         self.detailing: list = []
+        self.curves: list = []
+        """Moment-rotation curves (cb_fem.CBCurve) of the last solution."""
 
     @staticmethod
     def load(data: dict[str, Any]) -> dict[str, Any]:
@@ -319,7 +331,19 @@ class ColumnOnBeamEditor(ThroughBoltEditor):
     def combination_list(self) -> list:
         return cp.combinations(self.data, self.state.units)
 
+    def wants_curve(self) -> bool:
+        return cp.wants_curve(self.data)
+
+    def curve_axes(self) -> tuple[str, ...]:
+        return cp.curve_axes(self.data) if self.wants_curve() else ()
+
+    def add_curve(self, curve) -> None:
+        self.curves = [c for c in self.curves if c.axis != curve.axis] + [curve]
+        self.curves.sort(key=lambda c: c.axis != "y")
+        self.results_changed.emit()
+
     def run(self) -> list:
+        self.curves = []
         res = cp.run(self.data, self.state.units)
         self.detailing = res.detailing
         out = list(res.combos)
@@ -328,7 +352,7 @@ class ColumnOnBeamEditor(ThroughBoltEditor):
 
     def cb_results(self) -> cp.ColumnOnBeamResults:
         combos = [r for r in self.results if r.combo.name != DETAIL_COMBO]
-        return cp.ColumnOnBeamResults(combos, self.detailing)
+        return cp.ColumnOnBeamResults(combos, self.detailing, list(self.curves))
 
     def _report_args(self) -> tuple:
         return (self.data, self.cb_results(), self.state.units,
@@ -353,3 +377,41 @@ class ColumnOnBeamEditor(ThroughBoltEditor):
     @staticmethod
     def new(name: str) -> dict[str, Any]:
         return copy.deepcopy(cp.new_connection(name))
+
+
+class CBFemWorker(FemWorker):
+    """The CalculiX runs of a column on a beam: the ticked combinations and, when asked
+    for, the moment-rotation curves alongside them (one per axis)."""
+
+    curve_done = Signal(object)
+    curve_failed = Signal(str, str)
+
+    def __init__(self, conn, combos: list, out, edition, *, axes: tuple[str, ...] = (),
+                 **kwargs) -> None:
+        from openfemconex import cb_fem
+
+        super().__init__(conn, combos, out, edition, solver=cb_fem.solve_combination,
+                         extra_runs=len(axes), **kwargs)
+        self.axes = axes
+        """Axes of the curves to solve."""
+
+    def extra_tasks(self) -> list:
+        return [lambda a=axis: self._curve(a) for axis in self.axes]
+
+    def _curve(self, axis: str) -> None:
+        from openfemconex import cb_fem
+        from openfemconex.runner import CcxCancelled
+
+        try:
+            curve = cb_fem.moment_rotation(
+                self.conn, self.out, axis=axis, ccx=self.ccx, threads=self.threads,
+                cancel=self.cancel, fast=self.fast, settings=self.settings,
+                started=lambda name, sta: self.started_combo.emit(name, str(sta)),
+                progress=lambda text: self.stage.emit(f"{cb_fem.CURVE} {axis}: {text}"))
+        except CcxCancelled:
+            self._stopped.set()
+            return
+        except Exception as exc:
+            self.curve_failed.emit(axis, f"{type(exc).__name__}: {exc}")
+            return
+        self.curve_done.emit(curve)
