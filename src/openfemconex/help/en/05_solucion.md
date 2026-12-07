@@ -79,7 +79,13 @@ first increment.
 ## Shear lug and loads
 
 - The lug is a bearing spring between plate and concrete, stiffness Ec × width,
-  in the direction of the shear it resists.
+  in the direction of the shear it resists. Both ends sit at the depth of the
+  centre of bearing, e = grout + h/2 (DG1), and each is the reference node of a
+  rigid body (`*RIGID BODY`): one with the plate nodes over the lug and one with the
+  concrete nodes in front of its embedded part. The plate thus takes the shear with
+  its couple V·e, as in the DG1 local plate bending, and the concrete takes it at
+  depth. With uplift, that couple tilts the plate onto one edge and friction there
+  takes a small share of the shear.
 - The loads act on a reference node tied to the column top as a rigid body
   (`*RIGID BODY`). The moments are corrected for the shear lever arm: M top =
   M base ∓ V·Lc, so that the given values act at the base.

@@ -89,9 +89,8 @@ class InpNumbering:
     lug_stiffness: float = 0.0
     far_springs: tuple[int, ...] = ()
     """Lateral springs (x then y) of the far plate nuts, with a far plate."""
-    lug_offset: float = 0.0
-    """Height of the plate-side lug nodes above the concrete-side ones [mm]: the lug
-    transfers its shear across this offset, as the real lug does over its depth."""
+    lug_depth: float = 0.0
+    """Depth below the plate of the lug reference nodes, e = grout + embedment/2 [mm]."""
     load_ref2: int = 0
     """Load nodes of the opposite column (0 without one)."""
     load_rot2: int = 0
@@ -163,6 +162,8 @@ def write_inp(path: str | Path, model: BasePlateModel, mesh: Mesh, loads: Loads,
     k_lat = (ks.lateral if model.anchor.welded_washers or no_friction
              else 1e-3 * ks.lateral)
     lug_nodes: tuple[int, ...] = ()
+    lug_rot: tuple[int, ...] = ()
+    lug_depth = 0.0
     lug_plate: list[int] = []
     lug_conc: list[int] = []
     k_lug = 0.0
@@ -189,8 +190,18 @@ def write_inp(path: str | Path, model: BasePlateModel, mesh: Mesh, loads: Loads,
         lug_plate = inside(mesh.plate_bottom_nodes + n2)
         below = mesh.nodes[conc - 1, 2]
         level = below[below < -1e-6].max()
-        lug_conc = inside(conc[np.abs(below - level) < 1e-6])
+        # concrete in front of the embedded lug (z from -(grout + embedment) to the
+        # surface); the first layer below the surface when the mesh has too few there
+        bottom = -(model.concrete.grout + lug.embedment)
+        held = inside(conc[(below < -1e-6) & (below >= bottom - 1e-6)])
+        lug_conc = held if len(held) >= 3 else inside(conc[np.abs(below - level) < 1e-6])
+        # plate-side and concrete-side reference nodes (both at the lug centre of
+        # bearing, depth e = grout + embedment/2, DG1) and the rotation nodes of their
+        # rigid bodies: the plate takes the lug shear at that depth, so the couple V*e
+        # reaches the plate as in DG1, and the concrete takes it where the lug bears.
         lug_nodes = (nn + 3 + 3 * na, nn + 4 + 3 * na)
+        lug_rot = (nn + 7 + 3 * na, nn + 8 + 3 * na)
+        lug_depth = model.concrete.grout + lug.embedment / 2
         # bearing on the concrete over the embedded face: very stiff compared with
         # the plate sliding on the grout
         k_lug = model.concrete.E * lug.width
@@ -409,16 +420,16 @@ def write_inp(path: str | Path, model: BasePlateModel, mesh: Mesh, loads: Loads,
         # ---- shear lug ----
         if lug_nodes:
             f.write("*NODE, NSET=LUGNODES\n")
-            f.write(f"{lug_nodes[0]}, {model.ex:.6f}, {model.ey:.6f}, 0.\n")
-            f.write(f"{lug_nodes[1]}, {model.ex:.6f}, {model.ey:.6f}, 0.\n")
-            f.write("*EQUATION\n")
-            for ref, ids in ((lug_nodes[0], lug_plate), (lug_nodes[1], lug_conc)):
-                for dof in (1, 2, 3):
-                    terms = [(ref, dof, -1.0)] + [(int(n), dof, 1.0 / len(ids)) for n in ids]
-                    f.write(f"{len(terms)}\n")
-                    for i in range(0, len(terms), 4):
-                        f.write(", ".join(f"{n}, {d}, {c:.8e}" for n, d, c in terms[i:i + 4])
-                                + "\n")
+            for n in lug_nodes:
+                f.write(f"{n}, {model.ex:.6f}, {model.ey:.6f}, {-lug_depth:.6f}\n")
+            f.write("*NODE\n")
+            for n in lug_rot:
+                f.write(f"{n}, {model.ex:.6f}, {model.ey:.6f}, {-lug_depth:.6f}\n")
+            for name, ref, rot, ids in (("LUGPLATE", lug_nodes[0], lug_rot[0], lug_plate),
+                                        ("LUGCONC", lug_nodes[1], lug_rot[1], lug_conc)):
+                f.write(f"*NSET, NSET={name}\n")
+                _write_rows(f, ids)
+                f.write(f"*RIGID BODY, NSET={name}, REF NODE={ref}, ROT NODE={rot}\n")
             dofs = {"strong": (1,), "weak": (2,), "both": (1, 2)}[model.lug.direction]
             for k, dof in enumerate(dofs):
                 f.write(f"*ELEMENT, TYPE=SPRING2, ELSET=LUG{dof}\n")
@@ -513,8 +524,6 @@ def write_inp(path: str | Path, model: BasePlateModel, mesh: Mesh, loads: Loads,
     return InpNumbering(load_ref, load_rot, anchor_ref, anchor_ground, spring_axial,
                         steps=len(steps), anchor_base=anchor_base,
                         anchor_concrete=anchor_concrete, lateral_stiffness=k_lat,
-                        lug_nodes=lug_nodes, lug_stiffness=k_lug, far_springs=far_springs,
-                        lug_offset=(float(mesh.nodes[np.array(lug_plate) - 1, 2].mean()
-                                          - mesh.nodes[np.array(lug_conc) - 1, 2].mean())
-                                    if lug_nodes else 0.0),
+                        lug_nodes=lug_nodes, lug_stiffness=k_lug, lug_depth=lug_depth,
+                        far_springs=far_springs,
                         load_ref2=load_ref2, load_rot2=load_rot2)

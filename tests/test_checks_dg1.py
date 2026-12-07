@@ -104,6 +104,26 @@ def test_bearing_example_4_7():
     assert confined.capacity == pytest.approx(0.65 * 1.7 * FC4)
 
 
+def test_bearing_resultant_at_the_edge():
+    """A plate tipped onto its edge (uplift with a lug couple): 3.3 kips with the FEM
+    resultant 0.02 in. from the edge, inside the outer row of 0.5 in. elements and a
+    contact 0.89 in. long. The centred block (0.04 in.) would fail; the DG1 block from
+    the edge needs Y = C / (φ fp B) = 0.054 in. < 0.89 in."""
+    N = B = 14 * IN
+    C, x = 3.3 * KIP, N / 2 - 0.02 * IN
+    plain = ck.concrete_bearing(C, (x, 0.0), N, B, FC4, 4.0)
+    assert plain.ratio > 1.0
+    edge = ck.concrete_bearing(C, (x, 0.0), N, B, FC4, 4.0, edge_row=0.5 * IN,
+                               contact_length=0.89 * IN)
+    Y = C / (edge.capacity * B)
+    assert edge.ratio == pytest.approx(Y / (0.89 * IN), rel=1e-6)
+    assert edge.ratio < 0.1
+    # a resultant beyond the outer row keeps the centred block
+    inner = ck.concrete_bearing(C, (N / 2 - 1.0 * IN, 0.0), N, B, FC4, 4.0,
+                                edge_row=0.5 * IN, contact_length=0.89 * IN)
+    assert inner.demand == pytest.approx(C / (2.0 * IN * B))
+
+
 def test_plate_bending_tension_example_4_7():
     """Tu = 76.0 kips at x = 3.60 in., B = 22 in., Fy = 36 ksi: tp,req = 1.24 in."""
     T, x, B, Fy = 76.0 * KIP, 3.60 * IN, 22 * IN, 36 * KSI

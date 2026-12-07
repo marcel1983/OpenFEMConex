@@ -32,7 +32,7 @@ norma. Las ediciones se eligen en **Proyecto › Normas**:
 
 | Componente | Verificación |
 |---|---|
-| Concreto | Aplastamiento con el bloque centrado en la resultante FEM (J8) |
+| Concreto | Aplastamiento con el bloque centrado en la resultante FEM (J8); si la resultante cae en la última fila de elementos del borde, el bloque de la DG1 parte del borde y debe caber en el contacto del FEM |
 | Placa | Deformación plástica (límite configurable, 5 %) y flexión por tracción de anclajes |
 | Anclajes | Acero a tracción y cortante, extracción, desprendimiento lateral |
 | Anclajes | Tracción, cortante y flexión con arandela soldada (AISC J3.7/J3.8) |

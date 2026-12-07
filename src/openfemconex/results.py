@@ -345,6 +345,9 @@ class Results:
     """Relative error of the moment about y from anchors and bearing."""
     lug_shear: tuple[float, float] = (0.0, 0.0)
     """Shear (x, y) the plate transfers to the concrete through the shear lug [N]."""
+    bearing_edge_row: float = 0.0
+    """Width of the outer row of plate elements at the edge where the compression
+    resultant lies, along x [mm]: a resultant inside it is at the mesh resolution."""
     weld: list[WeldPoint] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
     """Notes from the pre-analysis diagnostics (see openfemconex.diagnostics)."""
@@ -437,8 +440,13 @@ def summarize(base: str | Path, model: BasePlateModel, mesh: Mesh, numbering: In
     # moment about y of the block reactions, about the plate centre at z = 0
     M_base = float((bxyz[:, 0] * brf[:, 2] - bxyz[:, 2] * brf[:, 0]).sum())
     if C > 0:
-        centroid = (float((bxyz[:, 0] * brf[:, 2] - bxyz[:, 2] * brf[:, 0]).sum() / C),
-                    float((bxyz[:, 1] * brf[:, 2] - bxyz[:, 2] * brf[:, 1]).sum() / C))
+        # The lug shear enters the concrete at depth e, not at the contact plane: take
+        # its couple out to keep only the bearing under the plate.
+        e = numbering.lug_depth
+        centroid = (float(((bxyz[:, 0] * brf[:, 2] - bxyz[:, 2] * brf[:, 0]).sum()
+                           - e * lug_shear[0]) / C),
+                    float(((bxyz[:, 1] * brf[:, 2] - bxyz[:, 2] * brf[:, 1]).sum()
+                           - e * lug_shear[1]) / C))
     else:
         centroid = (0.0, 0.0)
 
@@ -456,7 +464,8 @@ def summarize(base: str | Path, model: BasePlateModel, mesh: Mesh, numbering: In
         # pressure
         forces = p * area
         C = float(forces.sum())
-        M_base = float((xy[:, 0] * forces).sum())
+        # plus the couple of the lug shear, which reaches the concrete at depth e
+        M_base = float((xy[:, 0] * forces).sum()) + numbering.lug_depth * lug_shear[0]
         centroid = ((float((xy[:, 0] * forces).sum() / C), float((xy[:, 1] * forces).sum() / C))
                     if C > 0 else (0.0, 0.0))
         brf = np.zeros((1, 3))
@@ -477,6 +486,8 @@ def summarize(base: str | Path, model: BasePlateModel, mesh: Mesh, numbering: In
         Y = float(model.N / 2 - xs.min())
     else:
         Y = 0.0
+    rows = np.unique(np.round(np.abs(xy[:, 0]), 3))
+    edge_row = float(model.N / 2 - rows[-2]) if len(rows) > 1 else float(model.N / 2)
 
     sid, sv = frd["STRESS"]
     vm = von_mises(sv)
@@ -546,8 +557,6 @@ def summarize(base: str | Path, model: BasePlateModel, mesh: Mesh, numbering: In
     # Moment about y at the plate base: compression at +x gives a positive moment.
     # The rod shears act at the contact plane, so they add no moment about it.
     M_fem = M_base - sum(a.x * a.tension for a in anchors)
-    # couple of the lug shear over the depth it is transferred
-    M_fem -= lug_shear[0] * numbering.lug_offset
     # relative to the moment itself, to the moment of the shear at the column top, or
     # to 1 % of P·N when there is (almost) none
     V_lever = math.hypot(loads.Vx, loads.Vy) * fractions[1] * (model.tp + model.Lc)
@@ -568,6 +577,7 @@ def summarize(base: str | Path, model: BasePlateModel, mesh: Mesh, numbering: In
         bearing_centroid=(float(centroid[0]), float(centroid[1])),
         bearing_pressure_max=float(p.max(initial=0.0)),
         bearing_pressure_mean=C / A if A else 0.0, bearing_area=A, bearing_length_x=Y,
+        bearing_edge_row=edge_row,
         plate_von_mises_max=float(vm[plate_s].max()), plate_peeq_max=float(pv[plate_p].max()),
         plate_peeq_element=peeq_element, weld=weld, **stiff, **far,
         column_von_mises_max=float(vm[col_s].max()), column_peeq_max=float(pv[col_p].max()),
