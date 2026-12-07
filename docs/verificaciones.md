@@ -47,8 +47,32 @@ los puntos de la tabla.
 | Soldadura columna-placa | Fuerza por unidad de longitud en la pared de la columna justo sobre la placa, en el punto más solicitado | Filete con aumento direccional (J2.4) |
 
 Las verificaciones del concreto son de resistencia última y solo se evalúan en
-combinaciones LRFD. Con la edición vigente el reporte añade el camino analítico
-de OpenConex (DG1 3.ª ed.) con las mismas cargas, para comparar.
+combinaciones LRFD. Con la edición vigente se calcula además el camino analítico
+de OpenConex (DG1 3.ª ed.) con las mismas cargas, y entra al veredicto (ver la
+regla abajo); con rigidizadores, su espesor de placa y su soldadura columna-placa
+quedan como *No rige* (`checks.analytic_scope`).
+
+## Regla del veredicto (todas las conexiones)
+
+[`verdict.py`](../src/openfemconex/verdict.py) es el único lugar donde se decide
+si una conexión cumple. Las verificaciones analíticas (OpenConex) y las que usan
+las demandas del FEM entran juntas:
+
+- en cada verificación rige la mayor razón de los dos métodos (`worst`, con la
+  razón dividida por su límite);
+- la conexión cumple solo si ninguna verificación aplicable falla (`passes`): una
+  sola, analítica o FEM, basta para que no cumpla;
+- un modelo que no llega al 100 % de la carga agrega la verificación
+  `*.fem_converged`, que no cumple (`unconverged`), también en placa base, pernos
+  pasantes y placa de extremo;
+- `applicable=False` (*No rige*) queda solo para lo que no aplica al diseño, con el
+  motivo en la traza (`not_applicable`), nunca para dejar fuera un método.
+
+`CheckSet` da `all_checks`, `ok`, `worst` y `governs` (método que gobierna) al
+`ComboResult` de cada tipo; `ComboReport.decisive` de la placa base reúne FEM,
+camino analítico y arriostres; `summary_row` arma la fila del resumen del reporte
+(Rige (FEM), Rige (analítico), Gobierna, Estado) y la GUI muestra el método que
+gobierna en el árbol, la barra de estado y la tabla de verificaciones.
 
 ## Validación contra la Guía de Diseño 1, 2.ª edición
 
@@ -278,11 +302,11 @@ placa simple).
 |---|---|
 | `shear_tab.fem_bolt` | Perno del alma más deformado ≤ Δ_max = 0.34 in |
 | `shear_tab.fem_bolt_support` | Perno al apoyo más deformado ≤ Δ_max |
-| `shear_tab.fem_bolt_tension` | Informativa (no aplica): tracción y corte del perno al apoyo más traccionado; el apoyo rígido exagera el efecto palanca y el Manual diseña estos pernos solo a corte |
+| `shear_tab.fem_bolt_tension` | Tracción y corte (J3.7) del perno al apoyo más traccionado, con el efecto palanca de las alas; entra al veredicto (con el apoyo rígido el efecto palanca puede quedar del lado alto) |
 | `shear_tab.fem_plate_strain`, `shear_tab.fem_beam_strain` | PEEQ ≤ límite de Análisis |
 
 II.A-1A con malla rápida: LRFD (226 kips) en unos 5 min; pernos al apoyo a 0.37 de
-Δ_max y del alma a 0.32; tracción informativa del perno superior ≈ 20 kips.
+Δ_max y del alma a 0.32; tracción del perno superior ≈ 20 kips (entra al veredicto).
 
 ### Placa de extremo a corte
 

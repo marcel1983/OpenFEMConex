@@ -75,6 +75,7 @@ from openfemconex.model import (
     Stiffener,
 )
 from openfemconex.results import Results
+from openfemconex.verdict import unconverged
 
 __all__ = ["FR_LIMIT", "SIMPLE_LIMIT", "STRAIN_LIMIT", "FemSide", "MomentRotation",
            "bolt_pretension", "curve_figure", "fem_checks", "fem_loads", "fem_model",
@@ -334,6 +335,8 @@ def fem_checks(mc: MomentConnection, res: Results, model: BasePlateModel,
         normal, shear = max(candidates, key=lambda c: math.hypot(max(c[0], 0.0), c[1]))
         r = fillet_weld_line(normal, shear, size, mc.FEXX, 2, ed, method, label)
         out.append(_relabel(r, f"end_plate.fem_weld_{wall}", label))
+    if not res.converged:
+        out.append(unconverged("end_plate.fem_converged", res.load_fraction, label, method))
     return out
 
 

@@ -39,6 +39,7 @@ from openfemconex.through_bolt import (
     forces,
 )
 from openfemconex.through_bolt_advice import installation_notes, recommendations
+from openfemconex.verdict import CheckSet, summary_row
 
 TYPE = "through_bolt"
 
@@ -116,27 +117,13 @@ class Combination:
 
 
 @dataclass
-class ComboResult:
+class ComboResult(CheckSet):
     combo: Combination
     checks: list[CheckResult] = field(default_factory=list)
     T: float = 0.0
     C: float = 0.0
     fem: list = field(default_factory=list)
     """CalculiX results of each beam (``through_bolt_fem.FemSide``), when solved."""
-
-    @property
-    def all_checks(self) -> list[CheckResult]:
-        """Analytic checks followed by those with the forces of the FEM."""
-        return self.checks + [c for side in self.fem for c in side.checks]
-
-    @property
-    def ok(self) -> bool:
-        return all(r.status.value != "ng" for r in self.all_checks)
-
-    @property
-    def worst(self) -> CheckResult | None:
-        return max((r for r in self.all_checks if r.applicable), key=lambda r: r.ratio,
-                   default=None)
 
 
 def _text(value: Any) -> str:
@@ -466,7 +453,6 @@ def report_blocks(data: dict[str, Any], results: list[ComboResult], units: UnitS
         _traces_block,
         check_title,
         closing_blocks,
-        governing,
     )
 
     ed = EDITIONS.get(edition, EDITIONS["current"])
@@ -578,10 +564,8 @@ def report_blocks(data: dict[str, Any], results: list[ComboResult], units: UnitS
         blocks.append(("h3", "Traza de cálculo"))
         blocks.append(_traces_block(r.all_checks, units))
     # summary, recommendations and installation: the closing shared by every connection
-    summary_rows = [[r.combo.name, "Sí" if r.fem else "No",
-                     governing([x for side in r.fem for x in side.checks]),
-                     governing(r.checks),
-                     ("ok", "Cumple") if r.ok else ("ng", "No cumple")] for r in results]
+    summary_rows = [summary_row(r.combo.name, bool(r.fem), r.fem_checks, r.checks)
+                    for r in results]
     advice = recommendations([x for r in results for x in r.all_checks], check_title)
     blocks += closing_blocks(
         ok_all, summary_rows, advice,

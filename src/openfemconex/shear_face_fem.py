@@ -61,6 +61,7 @@ from openfemconex.shear_tab_fem import (
     design_strength,
 )
 from openfemconex.shear_tab_project import ShearTab
+from openfemconex.verdict import unconverged
 
 __all__ = ["FaceModel", "bolt_shears", "build_angles_model", "build_model", "fem_checks",
            "read_result", "write_inp"]
@@ -591,13 +592,13 @@ def _tension_check(res: FaceResult, m: FaceModel, ed: Edition, combo: str,
     k = max(range(len(tensions)), key=lambda i: tensions[i])
     r = rod_combined(tensions[k], res.bolt_forces[k], m.bolt_d, m.bolt_Fnt, m.bolt_Fnv, 0.0,
                      ed, method, combo)
-    # double angle: informative. The model takes the support as rigid and the bolts as
-    # stiff springs, so the prying of the thin legs is overstated; the Manual designs
-    # these bolts for shear only (the angles are flexible enough to rotate)
+    # every configuration, the double angle too: the FEM tension enters the verdict with
+    # the analytic checks and the larger governs (openfemconex.verdict). For the double
+    # angle the Manual designs these bolts for shear only; the model adds the prying of
+    # the legs, which with a rigid support can be on the high side.
     return r.model_copy(update={"id": "shear_tab.fem_bolt_tension",
                                 "text_id": "check.shear_tab.fem_bolt_tension",
-                                "clause": r.clause.split(";")[0] + "; FEM",
-                                "applicable": not m.bolt_xz})
+                                "clause": r.clause.split(";")[0] + "; FEM"})
 
 
 def fem_checks(st: ShearTab, res: FaceResult, m: FaceModel, ed: Edition = CURRENT,
@@ -611,8 +612,5 @@ def fem_checks(st: ShearTab, res: FaceResult, m: FaceModel, ed: Edition = CURREN
            _strain("shear_tab.fem_plate_strain", res.plate_peeq, strain_limit, label),
            _strain("shear_tab.fem_beam_strain", res.beam_peeq, strain_limit, label)]
     if not res.converged:
-        c = _calc(method, label)
-        c.step(r"\lambda", "fracción de la carga alcanzada", res.fraction)
-        out.append(c.result("shear_tab.fem_converged", "FEM", 1.0, res.fraction,
-                            Kind.DIMENSIONLESS))
+        out.append(unconverged("shear_tab.fem_converged", res.fraction, label, method))
     return out

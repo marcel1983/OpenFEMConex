@@ -64,6 +64,7 @@ from openfemconex.shear_tab_fem import (
     design_strength,
 )
 from openfemconex.splice_end_plate import EndPlateSplice
+from openfemconex.verdict import unconverged
 
 __all__ = ["FemLoads", "FemResult", "FemSide", "SpliceModel", "build_model", "fem_checks",
            "solve_combination", "write_inp"]
@@ -957,10 +958,7 @@ def fem_checks(splice, res: FemResult, m: SpliceModel, ed: Edition = CURRENT,
         out.append(_strain("splice.fem_plate_strain", res.plate_peeq, strain_limit, label))
     out.append(_strain("splice.fem_member_strain", res.member_peeq, strain_limit, label))
     if not res.converged:
-        c = _calc(method, label)
-        c.step(r"\lambda", "fracción de la carga alcanzada", res.fraction)
-        out.append(c.result("splice.fem_converged", "FEM", 1.0, res.fraction,
-                            Kind.DIMENSIONLESS))
+        out.append(unconverged("splice.fem_converged", res.fraction, label, method))
     return out
 
 
