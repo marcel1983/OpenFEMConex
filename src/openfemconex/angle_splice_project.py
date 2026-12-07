@@ -449,6 +449,47 @@ def _legs_text(conn: AngleSplice, c: Combination) -> str:
     return f"Fuerza axial de cada ala{per} — " + "; ".join(parts) + "."
 
 
+def _fem_blocks(side, units: UnitSystem, figures: dict | None, figure_base: str,
+                analytic: list[CheckResult]) -> list:
+    """Results, figures and checks of the CalculiX model of one combination, next to the
+    analytic design of the same combination (``analytic``)."""
+    from openconex.report.builder import fmt
+
+    from openfemconex.report import _checks_block
+
+    r, m = side.results, side.model
+    by_id = {c.id: c for c in analytic if c.applicable}
+    rows = []
+    for leg in ("v", "h"):
+        forces = [f for b, f in zip(m.bolts, r.bolt_forces) if b.leg == leg]
+        if not forces:
+            continue
+        found = [by_id[i].ratio for i in (f"angle_splice.{leg}_bolts_a",
+                                          f"angle_splice.{leg}_bolts_b") if i in by_id]
+        rows.append([f"Perno más cargado del {LEGS[leg].lower()} (un plano de corte)",
+                     fmt(max(forces), Kind.FORCE, units),
+                     f"razón {max(found):.2f}" if found else "—"])
+    rows += [["Alargamiento del empalme (entre las secciones de medida)",
+              fmt(r.elongation, Kind.LENGTH, units), "—"],
+             ["Deformación plástica máxima de los ángulos (zona del empalme)",
+              f"{100 * r.member_peeq:.2f} %", "—"],
+             ["Deformación plástica máxima de las placas o ángulos de empalme",
+              f"{100 * r.element_peeq:.2f} %", "—"],
+             ["Incrementos y tiempo de CalculiX", f"{r.increments}, {r.seconds:.0f} s", "—"]]
+    state = ([] if r.converged else
+             [("p", f"El análisis no convergió: llegó al {100 * r.fraction:.0f} % de la "
+                    "carga. Los resultados son los del último incremento resuelto.", "ng")])
+    vtu = getattr(side, "vtu", None)
+    figs = [(c, f"{figure_base}{f}") for c, f in (figures or {}).get(
+        vtu.name if vtu is not None else "", []) if f]
+    out = [("h3", "Modelo CalculiX"), *state,
+           ("table", ["Resultado", "FEM", "Diseño analítico"], rows, {1, 2})]
+    if figs:
+        out.append(("figs", "Resultados del modelo", figs, False))
+    out += [("h3", "Verificaciones con demandas del FEM"), _checks_block(side.checks, units)]
+    return out
+
+
 def report_blocks(data: dict[str, Any], results: AngleResults, units: UnitSystem,
                   info: dict[str, Any], figures: str = "", figure_base: str = "",
                   picture: bool = False, fem_figures: dict | None = None) -> list:
@@ -503,6 +544,9 @@ def report_blocks(data: dict[str, Any], results: AngleResults, units: UnitSystem
                        [("Configuraciones", f"{figures}/angulares_configuraciones.png"),
                         ("Cómo viaja la fuerza", f"{figures}/angulares_fuerzas.png")],
                        False))
+    if fem_figures.get(""):
+        blocks.append(("figs", "Modelo de elementos finitos",
+                       [(c, f"{figure_base}{f}") for c, f in fem_figures[""] if f], False))
     if results.detailing:
         blocks += [("h2", DETAIL_COMBO),
                    ("p", "Separación mínima y máxima entre pernos (§J3.3, §J3.5), distancias "
@@ -520,6 +564,11 @@ def report_blocks(data: dict[str, Any], results: AngleResults, units: UnitSystem
         if r.worst:
             blocks.append(("verdict", r.ok, f" · rige: {check_title(r.worst)} "
                                             f"(ratio {r.worst.ratio:.2f})"))
+        for side in r.fem:
+            blocks += _fem_blocks(side, units, fem_figures, figure_base, r.checks)
+        if not r.fem:
+            blocks.append(("p", "Esta combinación no se resolvió con CalculiX: solo tiene "
+                                "las verificaciones analíticas.", "note"))
         blocks += [("h3", "Verificaciones analíticas"), _checks_block(r.checks, units),
                    ("h3", "Traza de cálculo"), _traces_block(r.all_checks, units)]
     rows = [[r.combo.name, "Sí" if r.fem else "No",

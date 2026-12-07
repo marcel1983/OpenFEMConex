@@ -222,6 +222,12 @@ TITLES = {
     "truss.fem_truss_plate_strain": "FEM: deformación plástica de la placa de armadura",
     "truss.fem_stiffener_strain": "FEM: deformación plástica de los atiezadores",
     "truss.fem_converged": "FEM: carga alcanzada",
+    "angle_splice.fem_v_bolt": "FEM: perno más exigido del ala vertical",
+    "angle_splice.fem_h_bolt": "FEM: perno más exigido del ala horizontal",
+    "angle_splice.fem_element_strain": "FEM: deformación plástica de las placas o ángulos "
+                                       "de empalme",
+    "angle_splice.fem_member_strain": "FEM: deformación plástica de los ángulos",
+    "angle_splice.fem_converged": "FEM: carga alcanzada",
     "splice.seismic_location": "AISC 341: ubicación del empalme de columna",
     "splice.seismic_pjp_tension": "AISC 341: soldadura PJP en tracción al 200 %",
     "splice.seismic_smf_cjp": "AISC 341: soldadura CJP en columnas de SMF",
