@@ -98,7 +98,7 @@ def main(argv: list[str] | None = None) -> int:
     from openconex.units import Kind
 
     from openfemconex.advice import advise
-    from openfemconex.checks import EDITIONS, check_fem
+    from openfemconex.checks import EDITIONS, analytic_scope, check_fem
     from openfemconex.diagnostics import diagnose
     from openfemconex.extras import load_extended
     from openfemconex.i18n import tr
@@ -183,7 +183,12 @@ def main(argv: list[str] | None = None) -> int:
             try:
                 forces = (plate_forces(loads) if model.tilted
                           else column_forces(project, combo, extras, cases))
-                analytical = check_base_plate(bp, forces, combo.method, combo.name)
+                analytical = analytic_scope(
+                    check_base_plate(bp, forces, combo.method, combo.name), extras)
+                print("  Camino analítico (DG1 3.ª ed.; entra al veredicto, rige el mayor):")
+                for r in analytical:
+                    mark = {"ok": "OK ", "ng": "NO "}.get(r.status.value, "-- ")
+                    print(f"    {mark} {r.ratio:5.2f}  {check_title(r)}  [{r.clause}]")
             except Exception as exc:  # the analytical path must not hide the FEM result
                 print(f"  (camino analítico no disponible: {exc})")
         braces = []
@@ -196,15 +201,16 @@ def main(argv: list[str] | None = None) -> int:
             for r in braces:
                 mark = {"ok": "OK ", "ng": "NO "}.get(r.status.value, "-- ")
                 print(f"    {mark} {r.ratio:5.2f}  {check_title(r)}  [{r.clause}]")
-        advice = advise(bp, res, checks, units, edition, extras)
+        advice = advise(bp, res, checks + analytical, units, edition, extras)
         for cid, items in advice.items():
-            title = next((check_title(r) for r in checks if r.id == cid), cid)
+            title = next((check_title(r) for r in checks + analytical if r.id == cid), cid)
             print(f"  {tr('Recomendaciones')} — {title}:")
             for item in items:
                 print(f"    - {item}")
-        reports.append(ComboReport(res, combo.method.value, checks, analytical, reference,
-                                   advice, braces))
-        status |= 0 if res.converged and all(r.status.value != "ng" for r in checks + braces) else 1
+        report = ComboReport(res, combo.method.value, checks, analytical, reference, advice,
+                             braces)
+        reports.append(report)
+        status |= 0 if res.converged and report.ok else 1
     if reports:
         inputs = [
             ("Columna", model.section.name + f" ({bp.column.grade})"),

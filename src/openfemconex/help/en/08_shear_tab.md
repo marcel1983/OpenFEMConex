@@ -517,10 +517,13 @@ to it as the single plate, and the leg on the support as the end plate.
 
 The program checks the deformation of the most loaded web bolt and of the most
 loaded bolt to the support (Δ<sub>max</sub> = 0.34 in) and the plastic strain of the
-angles and of the beam. The **tension of the bolts to the support is informative**:
-with a rigid support and the bolts as stiff springs the model overstates the prying
-of the thin legs, and the Manual designs those bolts for shear only; so it does not
-end the moment-rotation curve either.
+angles and of the beam. The **tension of the bolts to the support** (tension and
+shear, J3.7, with the prying of the legs) **enters the verdict** like any other
+check: the Manual designs those bolts for shear only, but if the model gives a
+tension that fails, the connection fails (the larger of FEM and analytic
+governs). With a rigid support the prying of the thin legs may be on the high
+side. The tension rupture of the first bolt (T = F<sub>nt</sub>A<sub>b</sub>)
+also ends the moment-rotation curve.
 
 ## Moment-rotation curve
 

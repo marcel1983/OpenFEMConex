@@ -42,13 +42,14 @@ from openfemconex.extras import Extras
 from openfemconex.model import min_fillet
 from openfemconex.openconex_bridge import section_of
 from openfemconex.results import Results
+from openfemconex.verdict import not_applicable, unconverged
 
 __all__ = [
     "CURRENT", "DG1_2ED", "EDITIONS", "Edition", "anchor_breakout_shear",
     "anchor_breakout_tension", "anchor_interaction", "anchor_pryout", "anchor_pullout",
     "anchor_side_face_blowout", "anchor_steel_shear", "anchor_steel_tension",
-    "check_fem", "concrete_bearing", "fillet_weld_line", "friction", "plate_bending_tension",
-    "plate_plastic_strain",
+    "analytic_scope", "check_fem", "concrete_bearing", "fillet_weld_line", "friction",
+    "plate_bending_tension", "plate_plastic_strain",
 ]
 
 NO_EDGES = Edges()
@@ -595,6 +596,29 @@ def _seismic_concrete(r: CheckResult) -> CheckResult:
                                 "clause": f"{r.clause}; {clause}"})
 
 
+# Checks of the analytic DG1 path (OpenConex) whose model leaves out the stiffeners: the
+# rigid plate cantilevers from the column and the column weld takes the whole force.
+_UNSTIFFENED = ("base_plate.thickness_", "base_plate.plate_bending", "weld.strength")
+
+
+def analytic_scope(checks: list[CheckResult], extras: Extras | None = None) -> list[CheckResult]:
+    """The analytic DG1 path, ready to enter the verdict next to the FEM checks.
+
+    Every check enters, and the larger ratio of the two methods governs
+    (:mod:`openfemconex.verdict`). The only ones left out are those whose analytic model
+    does not describe the plate: with stiffeners, the plate thickness (cantilever from the
+    column face) and the column weld (the whole force through it). They stay in the
+    report as "No rige" with the reason; the FEM checks the stiffened plate, its welds and
+    the stiffeners.
+    """
+    if not (extras and extras.stiffeners):
+        return checks
+    reason = ("placa con rigidizadores: el método de DG1 no los considera; rige la "
+              "verificación con el modelo CalculiX")
+    return [not_applicable(c, reason) if c.applicable and c.id.startswith(_UNSTIFFENED)
+            else c for c in checks]
+
+
 def check_fem(bp: BasePlate, res: Results, ed: Edition = CURRENT,
               method: Method = Method.LRFD, *, weld_size: float | None = None,
               strain_limit: float = 0.05, supplementary: bool = False,
@@ -841,4 +865,7 @@ def check_fem(bp: BasePlate, res: Results, ed: Edition = CURRENT,
                       else f"{ed.aci} §D.8.1")
     out += anchor_layout([(a.x, a.y) for a in res.anchors], rod.diameter, bp.N, bp.B,
                          _washer_size(bp), spacing_clause)
+    if not res.converged:
+        # an incomplete FEM never lets the connection pass (openfemconex.verdict)
+        out.append(unconverged("base_plate.fem_converged", res.load_fraction, combo, method))
     return out

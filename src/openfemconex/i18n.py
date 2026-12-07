@@ -1074,10 +1074,11 @@ EN: dict[str, str] = {
     "Verificaciones con demandas del FEM": "Checks with FEM demands",
     "Camino analítico (OpenConex: DG1 3.ª ed., AISC 360-22, ACI 318-19)":
         "Analytical path (OpenConex: DG1 3rd ed., AISC 360-22, ACI 318-19)",
-    "Mismas cargas con el método de la guía (placa rígida y bloque de esfuerzos). Sirve para ver "
-    "dónde coincide con el FEM y dónde no.": "Same loads with the method of the guide (rigid "
-                                             "plate and stress block), to see where it agrees "
-                                             "with the FEM and where it does not.",
+    "Mismas cargas con el método de la guía (placa rígida y bloque de esfuerzos). Entra al "
+    "veredicto igual que las verificaciones con demandas del FEM: en cada verificación rige la "
+    "mayor razón.": "Same loads with the method of the guide (rigid plate and stress block). "
+                    "It enters the verdict like the checks with FEM demands: in each check the "
+                    "larger ratio governs.",
     "Alcance y limitaciones": "Scope and limitations",
     "Las demandas de anclajes, apoyo, placa y soldadura salen del modelo FEM; las capacidades, "
     "de las fórmulas de la norma indicada en cada fila.": "The demands on anchors, bearing, "
@@ -2806,4 +2807,21 @@ EN.update({
     "columna puede tener diseño sísmico (AISC 341)":
         "The checks are the same; a beam always has the moment-rotation curve and a column "
         "may have seismic design (AISC 341)",
+})
+
+# The verdict rule shared by every connection (openfemconex.verdict)
+EN.update({
+    "Regla del veredicto: las verificaciones analíticas y las del modelo CalculiX entran "
+    "juntas. En cada verificación rige la mayor razón de los dos métodos, y la conexión cumple "
+    "solo si cumplen todas: si una no cumple, analítica o FEM, la conexión no cumple.":
+        "Verdict rule: the analytic checks and those of the CalculiX model enter together. In "
+        "each check the larger ratio of the two methods governs, and the connection passes "
+        "only when all of them pass: if one fails, analytic or FEM, the connection fails.",
+    "analítico": "analytic",
+    "Gobierna": "Governs",
+    "No": "No",
+    "fracción de la carga alcanzada": "fraction of the load reached",
+    "placa con rigidizadores: el método de DG1 no los considera; rige la verificación con el "
+    "modelo CalculiX": "plate with stiffeners: the DG1 method does not include them; the "
+                       "check with the CalculiX model governs",
 })

@@ -549,6 +549,7 @@ class ShearTabWindow:
                 text, color = tr("sin calcular"), "#888888"
             else:
                 text = tr("ratio máx. {ratio}", ratio=f"{res.worst.ratio:.2f}") + (
+                    f" · {tr(res.governs)}") + (
                     tr(" (desactualizado)") if self.st.stale else "")
                 color = "#2e9e4f" if res.ok else "#d03040"
             child = QTreeWidgetItem(loads, [f"{name}: {text}"])
