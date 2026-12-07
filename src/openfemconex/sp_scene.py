@@ -102,6 +102,42 @@ def _groove(splice) -> list[Part]:
     return out
 
 
+def _butt_plate(splice) -> list[Part]:
+    """Two columns of different depth fillet-welded to a butt plate between them, with
+    the stiffeners on the shallower one."""
+    from openconex.connections.splice.welded import butt_ribs
+
+    from openfemconex.ep_scene import _prism
+
+    bp = splice.butt
+    left, right = _shapes(splice)
+    t = bp.thickness
+    reach = 1.5 * max(left.d, right.d)
+    out = _member(left, -reach, -t / 2) + _member(right, t / 2, reach)
+    out.append(Part(_box(-t / 2, t / 2, -bp.width / 2, bp.width / 2, -bp.depth / 2,
+                         bp.depth / 2), PLATE, 1.0, "placa de tope"))
+    for shape, sign, w in ((left, -1.0, bp.weld_lower), (right, 1.0, bp.weld_upper)):
+        x0, x1 = sign * t / 2, sign * (t / 2 + w)
+        d, bf = shape.d, shape.bf
+        for zs in (1.0, -1.0):  # around the outer face and the tips of each flange
+            out.append(Part(_box(x0, x1, -bf / 2 - w, bf / 2 + w, zs * d / 2,
+                                 zs * (d / 2 + w)), WELD, 1.0, "soldaduras"))
+            for ys in (1.0, -1.0):
+                out.append(Part(_box(x0, x1, ys * bf / 2, ys * (bf / 2 + w),
+                                     zs * (d / 2 - shape.tf), zs * d / 2), WELD, 1.0,
+                                "soldaduras"))
+    for rib in butt_ribs(splice):
+        sign = 1.0 if rib.upper else -1.0
+        ts = bp.stiffeners.thickness
+        x0, z0 = sign * t / 2, rib.z
+        pts = [(x0, z0), (x0, z0 + rib.sign * rib.height), (x0 + sign * rib.length, z0)]
+        out.append(Part(_prism(pts, rib.y - ts / 2, rib.y + ts / 2), PLATE, 1.0,
+                        "atiezadores"))
+    if splice.web is not None:
+        out += _web_parts(splice, left, right)
+    return out
+
+
 def _fillets(x0: float, x1: float, y_edges, z0: float, z1: float, size: float) -> list[Part]:
     """Fillet weld beads along x at the plate edges ``y_edges`` (sign gives the side)."""
     out = []
@@ -198,6 +234,8 @@ def parts(splice) -> list[Part]:
         return _end_plates(splice)
     if isinstance(splice, WeldedBeamSplice):
         out = _groove(splice) if splice.joint == "cjp" else _welded_plates(splice)
+    elif isinstance(splice, WeldedColumnSplice) and splice.joint == "butt_plate":
+        out = _butt_plate(splice)
     elif isinstance(splice, WeldedColumnSplice) and splice.joint != "shop_welded":
         out = _groove(splice)
     else:
@@ -284,7 +322,7 @@ def isometric(plotter) -> None:
 RESULT_SCALE = 10.0
 """Default magnification of the displacements in the result pictures (the slip of the
 bolts is a fraction of a millimetre)."""
-PART_COLORS = {1: STEEL, 2: STEEL, 3: PLATE, 4: PLATE}
+PART_COLORS = {1: STEEL, 2: STEEL, 3: PLATE, 4: PLATE, 5: PLATE}
 """Colours of the parts of the .vtu (``splice_fem``: members, flange and web plates)."""
 
 

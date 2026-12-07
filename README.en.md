@@ -99,8 +99,9 @@ from OpenConex.
   and bearing of finished ends), with the moment-rotation curve (always for beams,
   optional for columns). AISC 341-22 seismic design (seismic force-resisting system
   and special moment frames). Beam splice with bolted end plates (Design Guide 16,
-  with the OpenConex end-plate engine and a half model in CalculiX). The butt
-  plate between columns comes in a later version.
+  with the OpenConex end-plate engine and a half model in CalculiX). Butt plate
+  between W columns of different depth, with optional stiffeners on the shallower
+  one (analytic and CalculiX; example in `examples/empalmes_atiezadores.ocnx`).
 - **Truss support on an HSS or W column.** Truss welded to a plate bolted to another
   plate welded to the HSS column, with triangular stiffeners between the bolt rows, or
   bolted directly to the flange of a W column (web local yielding and crippling, §J10). Everything is
@@ -130,7 +131,7 @@ from OpenConex.
   plate (tubes, plates with contact, bolts and welds), moment-rotation curve (beams
   always, columns optional), AISC 341-22 §D2.5 and §E3.6g for columns, 3D view, report
   (FEM first) and help. Optional stiffeners (ribs) in R-1, C-1, C-2 and P-1 and in the W
-  splice with 4ES/8ES plates (Design Guide 39). Examples `examples/empalmes_hss.ocnx`
+  splice with 4ES/8ES plates and the W column butt plate (Design Guide 39). Examples `examples/empalmes_hss.ocnx`
   and `examples/empalmes_atiezadores.ocnx`.
 - **Column supported on a beam** (W or HSS column on the top flange of a W beam). Four
   configurations: base plate bolted to the flange, with bearing stiffeners, column

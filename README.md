@@ -105,8 +105,9 @@ perfiles y los materiales.
   extremos fresados), con la curva momento-giro (siempre en vigas, opcional en
   columnas). Diseño sísmico AISC 341-22 (sistema sismorresistente y pórticos
   especiales). Empalme de viga con placas de extremo pernadas (Guía de Diseño 16,
-  con el motor de placa de extremo de OpenConex y medio modelo en CalculiX). La placa
-  de apoyo entre columnas queda para una versión siguiente.
+  con el motor de placa de extremo de OpenConex y medio modelo en CalculiX). Placa de
+  tope entre columnas W de distinto peralte, con atiezadores opcionales sobre la menor
+  (analítico y CalculiX; ejemplo en `examples/empalmes_atiezadores.ocnx`).
 - **Apoyo de armadura en columna HSS o W.** Armadura soldada a una placa pernada a otra
   placa soldada a la columna HSS, con atiezadores triangulares entre las filas de
   pernos, o pernada directamente al ala de una columna W (fluencia local y
@@ -137,7 +138,8 @@ perfiles y los materiales.
   las bridas y de la placa de tope (tubos, placas con contacto, pernos y soldaduras),
   curva momento-giro (vigas siempre, columnas opcional), AISC 341-22 §D2.5 y §E3.6g
   para columnas, vista 3D, reporte (FEM primero) y ayuda. Atiezadores (cartelas) opcionales en R-1, C-1,
-  C-2 y P-1 y en el empalme W con placas 4ES/8ES (Guía de Diseño 39). Ejemplos
+  C-2 y P-1, en el empalme W con placas 4ES/8ES y en la placa de tope entre columnas W
+  (Guía de Diseño 39). Ejemplos
   `examples/empalmes_hss.ocnx` y `examples/empalmes_atiezadores.ocnx`.
 - **Columna apoyada sobre una viga** (columna W o HSS sobre el ala superior de una viga
   W). Cuatro configuraciones: placa base apernada al ala, con atiezadores de apoyo,

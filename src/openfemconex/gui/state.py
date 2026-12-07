@@ -52,7 +52,7 @@ connection (``shear_tab``)."""
 
 SPLICE_KINDS = ("splice_beam", "splice_beam_cjp", "splice_beam_welded",
                 "splice_beam_end_plate", "splice_column",
-                "splice_column_groove", "splice_column_shop")
+                "splice_column_groove", "splice_column_shop", "splice_column_butt")
 """Types of the Agregar conexión dialog that are a splice (``splice``): the member and
 the configuration are in ``splice_project.KINDS``."""
 

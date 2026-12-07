@@ -161,7 +161,7 @@ def test_help_figures_exist():
     for lang in ("es", "en"):
         text = next(t for name, t in _files(lang) if name.startswith("10"))
         figures = re.findall(r"\]\((img/[^)]+)\)", text)
-        assert len(figures) == 5
+        assert len(figures) == 6
         root = Path(__file__).parents[1] / "src" / "openfemconex" / "help"
         for f in figures:
             assert (root / f).exists(), f
@@ -324,3 +324,32 @@ def test_end_plate_beam_splice_pages(window):
     assert window.sp.results and "Cumple" in window.status_label.text()
     texts = walk(window.tree.topLevelItem(0), [])
     assert any("placas de extremo" in t.lower() for t in texts)
+
+
+def test_column_butt_plate_pages_and_stiffeners_toggle(window):
+    add_splice(window, "splice_column_butt")
+    data = window.state.connections()[0]
+    assert (data["configuration"], data["name"]) == ("butt_plate", "EC-1")
+    plate = window.sp.forms["Placa de tope"].widgets
+    assert plate[("butt", "thickness")].isEnabled()
+    assert window.sp.forms["Soldaduras"].widgets[("weld", "electrode")].isEnabled()
+    assert not window.sp.forms["Miembros"].widgets[("gap",)].isEnabled()
+    ribs = window.sp.forms["Atiezadores"]
+    assert ribs.toggle.isEnabled() and not ribs.toggle.isChecked()
+    assert not ribs.widgets[("stiffeners", "thickness")].isEnabled()
+    ribs.toggle.setChecked(True)
+    data = window.state.connections()[0]
+    assert data["stiffeners"]["count"] == 2 and window.sp.error == ""
+    assert ribs.widgets[("stiffeners", "count")].isEnabled()
+    window.sp.update(("stiffeners", "count"), 3)
+    window.solve_sp()
+    assert window.sp.results and "Cumple" in window.status_label.text()
+    texts = walk(window.tree.topLevelItem(0), [])
+    assert any("placa de tope" in t.lower() for t in texts)
+    assert any(t.startswith("Disposición") or "disposición" in t.lower() for t in texts)
+
+
+def test_stiffeners_toggle_is_off_outside_the_butt_plate(window):
+    add_splice(window, "splice_column")
+    assert not window.sp.forms["Atiezadores"].toggle.isEnabled()
+    assert not window.sp.forms["Placa de tope"].widgets[("butt", "thickness")].isEnabled()

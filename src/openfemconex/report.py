@@ -236,6 +236,8 @@ TITLES = {
     "splice.fem_member_strain": "FEM: deformación plástica de los miembros",
     "splice.fem_converged": "FEM: carga alcanzada",
     "splice.fem_fillet_weld": "FEM: filete de las cubreplacas más exigido",
+    "splice.fem_butt_weld": "FEM: filete más exigido de una columna a la placa de tope",
+    "splice.fem_stiffener_strain": "FEM: deformación plástica de los atiezadores",
     "splice.fem_groove_weld": "FEM: soldadura de ranura del ala más traccionada",
     "truss.fem_bolt_tension": "FEM: perno más traccionado, con palanca y cortante (J3.7)",
     "truss.fem_bolt_shear": "FEM: cortante del perno más exigido",
