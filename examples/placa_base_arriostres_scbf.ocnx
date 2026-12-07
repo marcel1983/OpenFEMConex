@@ -88,7 +88,15 @@
           "D": "-20 kN",
           "E": "400 kN"
         },
-        "length": "4000 mm"
+        "length": "4000 mm",
+        "reinforcement": {
+          "thickness": "12 mm",
+          "width": "75 mm",
+          "before": "200 mm",
+          "beyond": "200 mm",
+          "grade": "ASTM A572 Gr. 50",
+          "weld": "8 mm"
+        }
       },
       {
         "name": "A2 (2L)",
@@ -120,7 +128,15 @@
           "D": "-20 kN",
           "E": "-300 kN"
         },
-        "length": "4000 mm"
+        "length": "4000 mm",
+        "reinforcement": {
+          "thickness": "10 mm",
+          "width": "50 mm",
+          "before": "150 mm",
+          "beyond": "150 mm",
+          "grade": "ASTM A572 Gr. 50",
+          "weld": "6 mm"
+        }
       }
     ],
     "brace_system": "SCBF"

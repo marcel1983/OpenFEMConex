@@ -104,6 +104,28 @@ TITLES = {
         "Arriostre SCBF: esbeltez KL/r ≤ 200",
     "brace.net_area":
         "Arriostre SCBF: área neta efectiva no menor que el área bruta",
+    "brace.reinforcement_grade":
+        "Placas de refuerzo SCBF: F_y no menor que la del arriostre",
+    "brace.reinforcement_weld_near":
+        "Placas de refuerzo: filetes del lado de la cartela",
+    "brace.reinforcement_weld_far":
+        "Placas de refuerzo: filetes más allá de la sección reducida",
+    "brace.reinforcement_base_metal_near":
+        "Placas de refuerzo: metal base del lado de la cartela",
+    "brace.reinforcement_base_metal_far":
+        "Placas de refuerzo: metal base más allá de la sección reducida",
+    "brace.reinforcement_weld_min_size":
+        "Placas de refuerzo: tamaño mínimo del filete",
+    "brace.reinforcement_weld_max_size":
+        "Placas de refuerzo: tamaño máximo del filete",
+    "brace.reinforcement_weld_min_length":
+        "Placas de refuerzo: largo mínimo del filete",
+    "brace.reinforcement_weld_vs_width":
+        "Placas de refuerzo: filetes no más cortos que el ancho de la placa",
+    "brace.reinforcement_fit":
+        "Placas de refuerzo: placa y filetes en la parte plana",
+    "brace.reinforcement_on_brace":
+        "Placas de refuerzo: la placa no pasa del extremo del arriostre",
     "brace.hinge_clearance":
         "Cartela SCBF: zona libre lineal 2t para la rotación",
     "brace.weld_plate_ductility":

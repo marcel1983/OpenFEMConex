@@ -285,7 +285,8 @@ And also, in SCBF:
 
 - **Slenderness**: K L/r ≤ 200 (F2.5b(a)), when the length is given.
 - **Effective net area**: A_e ≥ A_g (F2.5b(c)). A slotted HSS hardly ever complies
-  without reinforcement: the net section must be reinforced with welded plates.
+  without reinforcement: the net section must be reinforced with welded plates (see
+  **Net section reinforcement**).
 - **2t linear clearance** (F2.6c.3(b)): the restraint line is perpendicular to the
   brace axis and passes through the end of the welded edges of the gusset that lies
   farthest from the work point. From the end of the brace to that line, measured
@@ -295,6 +296,63 @@ And also, in SCBF:
   the two fillets, per unit length, at least 0.6 R_y F_y t_g/α_s, with R_y of the
   gusset plate. This rule does not replace the check with the uniform force method
   forces, which stays in the table.
+
+### Net section reinforcement
+
+![Net section reinforcing plates](img/en/arriostres_refuerzo.png)
+
+When A_e < A_g, the net section of the brace is reinforced with welded plates that
+cross the **reduced section**: the end of the slot in an HSS, or the bolt farthest
+from the work point in angles (the whole brace force passes there).
+
+- **Rectangular or square HSS**: one plate on each wall parallel to the gusset (the
+  walls without a slot), centred on the wall.
+- **Single or double angle**: one plate on the outer face of the outstanding leg of
+  each angle, centred on the leg. It does not touch the bolts, which are in the
+  connected leg.
+- Each plate has a fillet along each long edge, on the gusset side (`l_before`,
+  towards the end of the brace) and past the reduced section (`l_beyond`).
+- Round HSS is not supported: it would need curved plates.
+
+Data (Geometry › Braces › Net section reinforcement): thickness and width of each
+plate, the two lengths, the steel (A572 Gr. 50 when empty) and the fillet. With no
+thickness there is no reinforcement.
+
+**Reinforced effective net area.** AISC gives no U factor for the reinforced section.
+The program uses the general form of Table D3.1 (1 − x̄/l) with the centroid of the
+brace and the plates together. It is an interpretation of the program:
+
+- A_r = n_r t_r b_r (n_r = 2 for HSS and double angle, 1 for a single angle).
+- d_r: from the plane of the connection to the centroid of one plate. In the HSS,
+  B/2 + t_r/2 from the gusset axis. In angles, half the outstanding leg from the back
+  of the connected leg.
+- x̄_r = (A_n x̄ + A_r d_r)/(A_n + A_r), with x̄ of the brace alone (the same as in the
+  net section rupture).
+- U_r = 1 − x̄_r/l, with l the length of the HSS fillets or the distance between the
+  first and the last bolt.
+- A_e = U_r (A_n + A_r). This A_e is used in the seismic check A_e ≥ A_g and in the
+  net section rupture of the other combinations, with the lesser F_u of the brace and
+  the plates.
+
+**Checks of the plates:**
+
+- **Steel** (SCBF): F_y of the plates not less than F_y of the brace.
+- **Fillets and base metal on each side of the reduced section.** In the SCBF
+  capacity combinations, each plate must develop its expected strength
+  R_y F_y t_r b_r/α_s on each side (R_y of plates, Table A3.2). In the other
+  combinations, each plate takes its share of the force by area at the reduced
+  section. Strength of the two fillets: 2 × 0.60 F_EXX (0.707 w) l_e (J2.4, with the
+  effective length of J2.2b). Base metal: shear rupture 0.60 F_u A_nv on the two
+  fillet lines, with the wall or leg, or the plate, whichever gives less (J4.2).
+- **Details**: minimum and maximum fillet size and minimum length 4w (J2.2b). Each
+  fillet at least as long as the plate width (J2.2b, flat bars with longitudinal
+  fillets). The plate and its two fillets fit on the flat: b_r + 2w ≤ H − 3t in the
+  HSS, or the width of the outstanding leg in angles. `l_before` does not pass the end
+  of the brace.
+
+The CalculiX model does not include the plates, because it does not represent the
+brace either: the brace force is applied on the gusset. The plates are drawn in the 3D
+view and checked only with the formulas above.
 
 ### Anchors in seismic design
 
@@ -369,19 +427,28 @@ the anchors off the gusset planes.
 `kind` is `hss`, `angle` or `double_angle`. With `"to_column": false` the gusset is
 welded to the base plate only, at `gap` from the column.
 
+Net section reinforcement: in each brace, a `reinforcement` block with `thickness`,
+`width`, `before` (gusset side), `beyond` (past the reduced section), `grade` and
+`weld`:
+
+```json
+"reinforcement": {"thickness": "12 mm", "width": "75 mm", "before": "200 mm",
+                  "beyond": "200 mm", "grade": "ASTM A572 Gr. 50", "weld": "8 mm"}
+```
+
 Seismic design: `"brace_system": "SCBF"` (or `"OCBF"`) in the `openfemconex` block, and
 in each brace `"length"` (between work points, with units) and `"k"` (1.0 when
 omitted). The example `examples/placa_base_arriostres_scbf.ocnx` is the same frame as
-an SCBF, with the ASCE 7-22 combinations and Ω0 = 2. The capacity forces raise the shear
-to 1355 kN, so the plate (70 mm), the lug (500 × 75 mm, 22 mm fillets), the anchor rods
-(1¾ in, h_ef = 635 mm) and the column weld (14 mm) are larger than in `placa_base_arriostres.ocnx`.
+an SCBF, with the ASCE 7-22 combinations and Ω0 = 2, and net section reinforcing
+plates on its two braces. The capacity forces raise the shear to 1355 kN, so the plate
+(70 mm), the lug (500 × 75 mm, 22 mm fillets), the anchor rods (1¾ in, h_ef = 635 mm)
+and the column weld (14 mm) are larger than in `placa_base_arriostres.ocnx`.
 
 ## Limitations
 
 - AISC 360-22 only, LRFD or ASD as the combination says.
-- Seismic design: the 8t elliptical clearance, the reinforcement of the HSS net
-  section, the F2.6c.1(b) exception (the largest force the system can deliver) and
-  the F2.6c.4 exception (welds for the forces and weak-axis bending of the gusset) are
+- Seismic design: the 8t elliptical clearance, the F2.6c.1(b) exception (the
+  largest force the system can deliver) and the F2.6c.4 exception (welds for the forces and weak-axis bending of the gusset) are
   not checked. Neither are the protected zones nor the demand critical welds.
 - The brace is not checked as a member (overall buckling, eccentric single angle), nor
   the out-of-plane eccentricity of a single angle.
@@ -390,3 +457,5 @@ to 1355 kN, so the plate (70 mm), the lug (500 × 75 mm, 22 mm fillets), the anc
   plate under the gusset is checked by the CalculiX model.
 - The CalculiX model leaves the gussets out when there is an opposite column
   (through-bolts).
+- Net section reinforcement is not supported in round HSS, and its U is an
+  interpretation of the program (see **Net section reinforcement**).

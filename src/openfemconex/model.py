@@ -246,6 +246,9 @@ class GussetPlate:
     weld_plate: float = 0.0
     weld_column: float = 0.0
     electrode: str = "E70XX"
+    reinforcement: tuple[float, float, float, float] | None = None
+    """Reinforcing plates of the net section: (s from, s to) along the axis from the
+    work point, width and thickness (AISC 341-22 F2.5b(c)); drawn only."""
 
     def axis_vector(self) -> tuple[float, float, float]:
         """Unit vector of the brace axis in model axes, away from the work point."""

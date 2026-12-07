@@ -330,7 +330,15 @@ def parse_braces(project: Project, items) -> tuple:
     """Braces of the ``braces`` list (values with units, see ``docs/arriostres.md``)."""
     from openconex.core.model import BoltSpec, Threads
 
-    from openfemconex.brace import FACES, Brace, BraceBolts, BraceKind, Gusset, section_of
+    from openfemconex.brace import (
+        FACES,
+        Brace,
+        BraceBolts,
+        BraceKind,
+        Gusset,
+        Reinforcement,
+        section_of,
+    )
 
     def q(value: Any, kind: Kind = Kind.LENGTH) -> float:
         return project.quantity(value, kind)
@@ -378,6 +386,22 @@ def parse_braces(project: Project, items) -> tuple:
             if bolts.rows < 2 or bolts.lines not in (1, 2):
                 raise ValueError("el arriostre de ángulos necesita al menos 2 pernos por línea "
                                  "y 1 o 2 líneas de gramil")
+        reinforcement = None
+        rb = item.get("reinforcement") or {}
+        if rb.get("thickness") not in (None, ""):
+            if section.round:
+                raise ValueError("el refuerzo de la sección neta solo se modela en HSS "
+                                 "rectangulares y en ángulos")
+            reinforcement = Reinforcement(
+                thickness=q(rb["thickness"], Kind.THICKNESS),
+                width=q(rb.get("width") or "75 mm"),
+                before=q(rb.get("before") or "200 mm"), beyond=q(rb.get("beyond") or "200 mm"),
+                grade=rb.get("grade") or "ASTM A572 Gr. 50",
+                weld=q(rb.get("weld") or "8 mm", Kind.THICKNESS))
+            if min(reinforcement.thickness, reinforcement.width, reinforcement.before,
+                   reinforcement.beyond, reinforcement.weld) <= 0:
+                raise ValueError("las dimensiones de las placas de refuerzo deben ser "
+                                 "positivas")
         forces = {str(k): q(v, Kind.FORCE) for k, v in (item.get("forces") or {}).items()}
         out.append(Brace(
             face=face, angle=angle, section=section, gusset=gusset, tip=q(item["tip"]),
@@ -386,7 +410,7 @@ def parse_braces(project: Project, items) -> tuple:
             slot_gap=q(item.get("slot_gap", "3 mm")), bolts=bolts, eb=q(item.get("eb", "0 mm")),
             electrode=item.get("electrode", "E70XX"), forces=forces,
             name=str(item.get("name", "")).strip(), length=q(item.get("length") or 0.0),
-            k=float(item.get("k", 1.0))))
+            k=float(item.get("k", 1.0)), reinforcement=reinforcement))
     return tuple(out)
 
 

@@ -217,7 +217,7 @@ class Study:
                 "({ggrade}), {fixed}", section=("2" if b.section.kind.value == "double_angle"
                                                 else "") + b.section.label,
                 grade=b.grade, angle=f"{b.angle:g}", joint=joint, t=L(g.thickness),
-                ggrade=g.grade, fixed=fixed)))
+                ggrade=g.grade, fixed=fixed) + self._reinforcement_text(b)))
         seismic = self.extras.brace_seismic
         if seismic is not None and self.extras.braces:
             rows.append((tr("Diseño sísmico de los arriostres"), tr(
@@ -229,6 +229,17 @@ class Study:
                                          nodes=len(mesh.nodes), elements=mesh.element_count)
                          + (" " + tr("(malla rápida)") if mesh.settings.fast else "")))
         return rows
+
+    def _reinforcement_text(self, brace) -> str:
+        from openfemconex.brace import reinforcement_layout
+
+        lay = reinforcement_layout(brace)
+        if lay is None:
+            return ""
+        r, L = brace.reinforcement, self.length_text
+        return tr("; refuerzo de la sección neta: {n} placas de {t} × {b} × {L} ({grade}), "
+                  "filete {w}", n=lay.count, t=L(r.thickness), b=L(r.width), L=L(r.length),
+                  grade=r.grade, w=L(r.weld))
 
     def force_unit(self) -> tuple[float, str]:
         """(factor from N, label) of the force unit used for presentation."""
