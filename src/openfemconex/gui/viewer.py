@@ -253,6 +253,23 @@ class Viewer(QWidget):
             self.plotter.camera_position = camera
         self.plotter.render()
 
+    def show_column_on_beam(self, conn, reset: bool = True) -> None:
+        """Column supported on a beam: beam, column(s), plate, bolts and stiffeners."""
+        from openfemconex import cb_scene
+
+        n = len(cb_scene.bolt_points(conn))
+        text = (tr("Columna sobre viga: {n} pernos", n=n) if n else
+                tr("Columna sobre viga"))
+        if not self._begin(text):
+            return
+        camera = None if reset else self.plotter.camera_position
+        cb_scene.draw(self.plotter, conn)
+        if camera is None:
+            cb_scene.isometric(self.plotter)
+        else:
+            self.plotter.camera_position = camera
+        self.plotter.render()
+
     def show_hss_splice(self, conn, reset: bool = True) -> None:
         """Splice of round, rectangular or square HSS: tubes, plates, welds and bolts."""
         from openfemconex import hss_scene

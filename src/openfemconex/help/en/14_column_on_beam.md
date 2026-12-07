@@ -1,0 +1,135 @@
+# Column supported on a beam
+
+The **column on a beam** supports a W or HSS column (rectangular, square or round) on the
+top flange of a W beam, with a base plate bolted to the flange or welded directly. There
+are four types in the Add connection dialog, in the *Column on beam* family, one per
+configuration.
+
+Everything is editable: the column and its orientation, the beam and its bracing, the
+plate, the bolts, the weld and the stiffeners. The analytic checks are those of the
+OpenConex engine (module `openconex.connections.column_on_beam.support`), which
+OpenFEMConex calls with the project data (module `openfemconex.column_on_beam_project`).
+Standards: AISC 360-22 §J10 and Chapter J; AISC Manual 16th ed., Parts 7 and 9; AISC
+Design Guides 9 (torsion) and 13 (stiffeners). The sketches of this topic are the
+program's own drawings. This version is analytic only: the CalculiX model and the
+inclined column come in the next phases.
+
+## Configurations
+
+![Configurations of the column on a beam](img/en/cv_configuraciones.png)
+
+| Configuration | Description |
+|---|---|
+| A-1 Bolted plate | The column is welded to a base plate bolted to the beam top flange. The bolt rows run along the beam, outside the column; at least two bolts per row, one on each side of the web. |
+| A-2 With stiffeners | A-1 with bearing stiffeners on both sides of the web under the column (one pair under the axis or two pairs under the column faces). The stiffeners take the full compression. |
+| A-3 Welded to flange | The column is welded directly to the flange, with no plate or bolts; it must fit on the flange. Optional stiffeners. |
+| A-4 Above and below | The beam runs between an upper and a lower column, each with the same plate and bolts on its flange. Web compression buckling from both flanges (§J10.5) is added; full-depth stiffeners prevent it. |
+
+## How the force travels
+
+![Load path](img/en/cv_fuerzas.png)
+
+Beam axes: x along the beam, y across it and z up, with the origin on the top face of
+the flange, on the web. The loads are those of the column end at the top of the plate
+(or of the flange in A-3): N (tension positive), V<sub>x</sub>, V<sub>y</sub>,
+M<sub>x</sub> (about the beam axis), M<sub>y</sub> (in the plane of the beam) and T
+(column torsion).
+
+- **Column weld.** Elastic weld group on the column outline (flanges and web of a W, the
+  perimeter of an HSS), with k<sub>ds</sub> = 1. With a milled end (§J1.4, §M2.6) the
+  compression goes by contact (bearing §J7) and the weld takes only tension and shear. A
+  CJP matches the base metal.
+- **Bolts.** The tension of each row comes from the elastic neutral axis of Manual
+  Part 7, with the contact zone equal to the overlap of plate and flange; M<sub>x</sub>
+  is shared by the bolt columns. Part 9 prying on the plate (from the column face) and
+  on the beam flange (from the web). Shear, interaction, slip, bearing and tearout on
+  both plies.
+- **Plate cantilever.** The part of the column outside the flange width loads the plate
+  as a cantilever from the flange edge (§J4.5).
+- **Beam.** Under the bolt tension, flange local bending and web local yielding
+  (§J10.1, §J10.2). Under the contact compression, web local yielding, crippling and
+  sidesway buckling (§J10.2 to §J10.4); with a column below, web compression buckling
+  (§J10.5). The bearing length l<sub>b</sub> is the contact, not more than the column
+  length plus two plate thicknesses.
+- **Bearing stiffeners.** With stiffeners, they take the full compression as a column
+  with 25 t<sub>w</sub> of web (12 t<sub>w</sub> at a beam end) and L<sub>c</sub> =
+  0.75 h (§J10.8, §J4.4), bear on the flange (§J7) and are welded to the web; the web
+  checks under compression do not apply. Proportions per §J10.8 and Design Guide 13.
+- **Beam torsion.** The torque M<sub>x</sub> + e N − (d/2) V<sub>y</sub> and the lateral
+  force V<sub>y</sub> bend the flanges between torsional restraints (Design Guide 9
+  analogy). With torsion and no declared restraints, the check fails.
+
+## Limit states
+
+| Element | Checks |
+|---|---|
+| Weld | Column fillet (§J2.4, elastic method); bearing of the milled end (§J7) |
+| Bolts | Tension with Part 7 (§J3.6), shear (§J3.6), interaction (§J3.7), slip when slip-critical (§J3.9), bearing and tearout on the plate and the flange (§J3.11) |
+| Plate | Prying (Part 9), cantilever outside the flange (§J4.5) |
+| Beam | Prying and flange local bending (§J10.1), web yielding in tension and compression (§J10.2), crippling (§J10.3), sidesway buckling (§J10.4), compression buckling (§J10.5, A-4), torsion (Design Guide 9) |
+| Stiffeners | Compression as a column (§J10.8, §J4.4), bearing (§J7), weld to the web, minimum width and thickness (§J10.8) |
+| Layout | Minimum and maximum bolt spacing and edge distances on the plate and the flange (§J3.3 to §J3.5), holes clear of the web fillet, column within the flange (A-3), stiffener proportions |
+
+The layout goes in its own block, independent of the loads; a value outside the minimums
+is flagged as an error in the table and the report. The verdict of each combination is
+the worst of all its checks: if one fails, the connection fails (once the CalculiX model
+arrives, the worse of FEM and analytic).
+
+## Data
+
+### Shapes
+
+Configuration; column (W, HSS or PIPE of the AISC catalogue) and its orientation (*web
+along the beam*, with the flanges crossing the beam, or *turned 90°*); column steel
+(empty: A992 for W, A500 Gr. C for HSS); in A-4, the lower column (empty: the same) and
+whether it has its own forces; beam and its steel; offset of the column axis from the web
+(across, y) and whether the column end is milled.
+
+### Beam
+
+Distance from the column axis to the beam end (empty: in the span; near the end §J10.1
+to §J10.3 and the web width of the stiffeners change). Flanges laterally braced at the
+column (no web sidesway buckling) or unbraced length l and whether the loaded flange is
+restrained against rotation (Eq. J10-6 or J10-7). Distance between the torsional
+restraints on both sides of the column and the position of the column between them
+(empty: at the centre).
+
+### Plate and bolts
+
+Length (along the beam), width and thickness of the base plate; steel of the plates and
+stiffeners. Bolts: diameter, grade, threads, hole, rows along the beam and their pitch,
+bolts per row and gage; slip-critical adds that check with the pretension of Table J3.1
+and a class A surface. The plate must contain the column, the bolts must lie outside the
+column along the beam and the flange holes clear of the web fillet.
+
+### Weld
+
+Fillet all around the column (size and electrode) or CJP.
+
+### Stiffeners
+
+Always in A-2, optional in A-3 and A-4. Pairs (one under the column axis or two under its
+faces), width of each stiffener from the web, thickness, corner clip, fillet to the web
+(both faces; empty: not checked) and whether they are full depth.
+
+## Loads and report
+
+Service load cases with the column N, V<sub>x</sub>, V<sub>y</sub>, M<sub>x</sub>,
+M<sub>y</sub> and T and the beam moment at the column M<sub>b</sub> (C<sub>r</sub> of
+§J10.4). In A-4 with own forces, N<sub>i</sub> to T<sub>i</sub> of the lower column
+appear (at its top end, tension positive); otherwise the lower column takes the forces of
+the upper one. The ASCE 7 combinations in LRFD or ASD are generated from their types and
+can be edited. **Analysis › Solve** computes every combination and the layout. The report
+has the header, the data, the 3D view, the sketches, the layout, the loads and, for each
+combination, the checks with their trace; at the end, the common closing: summary,
+recommendations, installation requirements and scope. For seismic systems, review ASCE 7
+§12.3.3.3 (elements supporting discontinuous columns); this version does not apply
+AISC 341.
+
+## Validation
+
+The engine checks were verified by hand in OpenConex
+(`tests/column_on_beam/test_support.py`): weld on the outline of W, HSS and round tube,
+bolt neutral axis, web yielding, crippling and sidesway buckling (Eq. J10-6 and J10-7),
+stiffeners as a column and beam torsion. The comparison with the AISC design examples
+(§J10) and with a real project is pending.

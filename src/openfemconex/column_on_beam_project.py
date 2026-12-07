@@ -1,0 +1,656 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 The OpenFEMConex contributors
+"""Column (W or HSS) supported on the top flange of a W beam, saved in a project file.
+
+An entry of ``openfemconex.connections`` with ``type`` ``column_on_beam`` holds the
+configuration (``configuration``, one of :data:`CONFIGURATIONS`), the column
+(``column``, a W shape, a rectangular or round HSS or a PIPE of the AISC catalogue, its
+steel ``column_grade`` and ``orientation``: ``along`` with its depth d along the beam,
+``across`` turned 90°), the column below the beam (``lower_column``, A-4; empty is the
+same as the upper one), the beam (``beam``, a W shape, with ``beam_grade``) and its
+restraints (block ``beam_side``), the offset of the column axis from the beam web
+(``eccentricity``), whether the column end is milled to bear (``milled``) and one block
+per part:
+
+* ``plate`` (A-1, A-2, A-4): ``length`` along the beam, ``width`` across it and
+  ``thickness``; steel ``plate_grade``.
+* ``bolts``: bolt data, ``rows`` along the beam at ``pitch`` and ``columns`` across it
+  at ``gage``, centred on the column axis; ``slip_critical`` adds the slip check with
+  the pretension of Table J3.1 (class A surface).
+* ``weld``: column to plate (or to the beam flange in A-3), ``kind`` ``fillet`` or
+  ``cjp``, ``size`` and ``electrode``.
+* ``stiffeners`` (A-2; optional in A-3 and A-4 with ``use``): bearing stiffeners on
+  both sides of the beam web, ``thickness``, ``width`` from the web, ``pairs`` (1 under
+  the column axis or 2 under the faces that cross the beam), corner ``clip``, fillet
+  ``weld_size`` to the web and ``full_depth``.
+
+The load cases give the column forces at the top of the plate (or at the flange in
+A-3), in beam axes (x along the beam, y across it, z up): N (tension positive), V_x,
+V_y, M_x (about the beam axis), M_y (in the plane of the beam) and T (about z), plus
+the strong-axis moment of the beam at the column ``Mb`` (C_r of §J10.4). In A-4 the
+column below has its own forces (keys ending in ``i``) when ``lower_forces`` is set;
+otherwise it takes those of the upper column. The analytic checks are those of
+OpenConex (:mod:`openconex.connections.column_on_beam.support`).
+"""
+
+from __future__ import annotations
+
+import copy
+import datetime as dt
+from dataclasses import dataclass, field
+from typing import Any
+
+from openconex.connections.column_on_beam.support import (
+    BasePlate,
+    BeamForces,
+    BeamSide,
+    BearingStiffeners,
+    BoltGrid,
+    ColumnBaseForces,
+    ColumnOnBeam,
+    ColumnSection,
+    ColumnWeld,
+    check_column_on_beam,
+    detailing_checks,
+)
+from openconex.core.checks import CheckResult
+from openconex.core.loads import Method
+from openconex.core.materials import BOLTS, ELECTRODES, STEELS
+from openconex.core.model import BoltSpec, HoleType, HSSKind, IShape, Threads
+from openconex.core.shapes import aisc_shapes
+from openconex.units import Kind, UnitSystem
+
+from openfemconex.detailing import DETAIL_COMBO
+from openfemconex.end_plate_project import _Reader, _text
+
+__all__ = ["CASE_KEYS", "CONFIGURATIONS", "KINDS", "LOWER_KEYS", "METHODS", "TYPE",
+           "ColumnOnBeamResults", "Combination", "ComboResult", "build", "case_values",
+           "combinations", "kind_of", "new_connection", "report_blocks", "report_docx",
+           "report_html", "run", "summary"]
+
+TYPE = "column_on_beam"
+CONFIGURATIONS: dict[str, tuple[str, str]] = {
+    "bolted": ("A-1", "Placa base apernada al ala de la viga"),
+    "stiffened": ("A-2", "Placa apernada con atiezadores de apoyo"),
+    "welded": ("A-3", "Columna soldada al ala de la viga"),
+    "through": ("A-4", "Columna arriba y abajo de la viga"),
+}
+"""Configuration: (short name, Spanish title)."""
+KINDS: dict[str, str] = {f"column_on_beam_{c}": c for c in CONFIGURATIONS}
+"""Keys of the Agregar conexión dialog (and of their icons) and their configuration."""
+PLATED = ("bolted", "stiffened", "through")
+ORIENTATIONS = {"along": "alma (d) a lo largo de la viga", "across": "girada 90°"}
+UPPER_KEYS = ("N", "Vx", "Vy", "Mx", "My", "T")
+LOWER_KEYS = tuple(f"{k}i" for k in UPPER_KEYS)
+CASE_KEYS = (*UPPER_KEYS, "Mb", *LOWER_KEYS)
+"""Column forces at the plate, beam moment at the column and forces of the column below
+(A-4)."""
+METHODS = ("LRFD", "ASD")
+HOLES = {"STD": HoleType.STANDARD, "OVS": HoleType.OVERSIZED, "SSL": HoleType.SHORT_SLOT}
+
+_BOLTS = {"bolt_diameter": "3/4 in", "bolt_grade": "ASTM F3125 Gr. A325",
+          "bolt_threads": "N", "hole": "STD", "slip_critical": False,
+          "rows": 2, "columns": 2, "pitch": "13 in", "gage": "4 in"}
+_PLATE = {"length": "16 in", "width": "12 in", "thickness": "1 in"}
+_WELD = {"kind": "fillet", "size": "5/16 in", "electrode": "E70XX"}
+_STIFF = {"use": False, "thickness": "5/8 in", "width": "3 1/4 in", "pairs": 2,
+          "clip": "3/4 in", "weld_size": "1/4 in", "full_depth": True}
+_BEAM_SIDE = {"end_distance": "", "flanges_braced": False, "unbraced_length": "10 ft",
+              "loaded_flange_restrained": True, "torsion_span": "20 ft",
+              "torsion_position": ""}
+
+BASE: dict[str, Any] = {
+    "type": TYPE, "name": "Columna sobre viga", "configuration": "bolted",
+    "column": "W10X49", "column_grade": "", "orientation": "along", "lower_column": "",
+    "beam": "W18X50", "beam_grade": "", "beam_side": dict(_BEAM_SIDE),
+    "eccentricity": "0 in", "milled": False, "plate_grade": "ASTM A572 Gr. 50",
+    "plate": dict(_PLATE), "bolts": dict(_BOLTS), "weld": dict(_WELD),
+    "stiffeners": dict(_STIFF), "lower_forces": False,
+    "cases": [{"name": "D", "type": "D", "N": "-200 kN", "My": "15 kN·m", "Mb": "60 kN·m"},
+              {"name": "L", "type": "L", "N": "-250 kN", "My": "25 kN·m", "Vx": "15 kN",
+               "Mb": "80 kN·m"},
+              {"name": "W", "type": "W", "N": "120 kN", "My": "40 kN·m", "Vx": "30 kN",
+               "Vy": "10 kN"}],
+    "combinations": {"methods": ["LRFD"]},
+}
+
+TEMPLATES: dict[str, dict[str, Any]] = {
+    "stiffened": {
+        "stiffeners": {**_STIFF, "use": True},
+        "cases": [{"name": "D", "type": "D", "N": "-350 kN", "My": "8 kN·m",
+                   "Mb": "120 kN·m"},
+                  {"name": "L", "type": "L", "N": "-420 kN", "My": "12 kN·m", "Vx": "15 kN",
+                   "Mb": "150 kN·m"}]},
+    "welded": {
+        "column": "HSS6X6X1/2", "beam_side": {**_BEAM_SIDE, "flanges_braced": True},
+        "weld": {**_WELD, "size": "3/8 in"},
+        "cases": [{"name": "D", "type": "D", "N": "-130 kN", "My": "4 kN·m"},
+                  {"name": "L", "type": "L", "N": "-170 kN", "My": "6 kN·m",
+                   "Vx": "10 kN"}]},
+    "through": {
+        "stiffeners": {**_STIFF, "use": True},
+        "cases": [{"name": "D", "type": "D", "N": "-300 kN", "My": "6 kN·m"},
+                  {"name": "L", "type": "L", "N": "-400 kN", "My": "10 kN·m",
+                   "Vx": "12 kN"}]},
+}
+"""What each configuration changes in :data:`BASE`: a new connection that passes."""
+
+
+def new_connection(name: str = "", kind: str = "column_on_beam_bolted") -> dict[str, Any]:
+    config = KINDS.get(kind, kind if kind in CONFIGURATIONS else "bolted")
+    data = copy.deepcopy(BASE)
+    data.update(copy.deepcopy(TEMPLATES.get(config, {})))
+    data["configuration"] = config
+    if name:
+        data["name"] = name
+    return data
+
+
+def kind_of(data: dict[str, Any]) -> str:
+    """Key of the Agregar conexión dialog (and of its icon) of an entry."""
+    config = str(data.get("configuration") or "bolted")
+    return f"column_on_beam_{config}" if config in CONFIGURATIONS else \
+        "column_on_beam_bolted"
+
+
+def stiffened(data: dict[str, Any]) -> bool:
+    """Whether the entry has bearing stiffeners (always in A-2, never in A-1)."""
+    config = str(data.get("configuration") or "bolted")
+    if config == "stiffened":
+        return True
+    if config == "bolted":
+        return False
+    return bool((data.get("stiffeners") or {}).get("use"))
+
+
+# -- model ------------------------------------------------------------------------------
+def _steel(grade: str, what: str):
+    if grade not in STEELS:
+        raise ValueError(f"acero desconocido para {what}: {grade}")
+    return STEELS[grade]
+
+
+def _row(name: str, what: str):
+    label = _text(name).upper().replace(" ", "")
+    try:
+        return aisc_shapes().get(label)
+    except Exception as exc:
+        raise ValueError(f"perfil no válido para {what}: {name}") from exc
+
+
+def _column(name: str, grade: str, what: str):
+    row = _row(name, what)
+    if row.type in ("W", "M", "S", "HP"):
+        grade = grade or "ASTM A992"
+    elif row.type in ("HSS", "PIPE"):
+        rnd = row.properties.get("OD") is not None
+        grade = grade or ("ASTM A500 Gr. C (round)" if rnd else
+                          "ASTM A500 Gr. C (rectangular)")
+    else:
+        raise ValueError(f"{what} debe ser un perfil W, HSS o PIPE: {name}")
+    _steel(grade, what)
+    return row.to_column(grade)
+
+
+def _beam(name: str, grade: str) -> IShape:
+    row = _row(name, "la viga")
+    if row.type not in ("W", "M", "S", "HP"):
+        raise ValueError(f"la viga debe ser un perfil W: {name}")
+    grade = grade or "ASTM A992"
+    _steel(grade, "la viga")
+    return row.to_ishape(grade)
+
+
+def _fexx(block: dict[str, Any]) -> float:
+    name = block.get("electrode") or "E70XX"
+    if name not in ELECTRODES:
+        raise ValueError(f"electrodo desconocido: {name}")
+    return ELECTRODES[name].FEXX
+
+
+def _int(block: dict[str, Any], key: str, label: str, low: int = 1) -> int:
+    value = block.get(key)
+    n = int(value) if value not in (None, "") else low
+    if n < low:
+        raise ValueError(f"{label} debe ser al menos {low}")
+    return n
+
+
+def _bolt(b: dict[str, Any], r: _Reader) -> BoltSpec:
+    grade = b.get("bolt_grade") or "ASTM F3125 Gr. A325"
+    if grade not in BOLTS:
+        raise ValueError(f"grado de perno desconocido: {grade}")
+    hole = HOLES.get(str(b.get("hole") or "STD"))
+    if hole is None:
+        raise ValueError(f"tipo de agujero desconocido: {b.get('hole')}")
+    return BoltSpec(diameter=r.need(b, "bolt_diameter", "el diámetro de los pernos"),
+                    grade=grade, threads=Threads(b.get("bolt_threads") or "N"), hole=hole)
+
+
+def _pretension(bolt: BoltSpec) -> float:
+    """T_b of Table J3.1 (group 120 or 150 by the bolt grade)."""
+    from openconex.core.bolting import min_pretension
+    from openconex.units import from_internal, to_internal
+
+    group = 150 if bolt.material.Fnt > to_internal(100.0, "ksi", Kind.STRESS) else 120
+    return min_pretension(from_internal(bolt.diameter, Kind.LENGTH, "in"), group)
+
+
+def _optional(r: _Reader, value: Any) -> float | None:
+    return r.q(value, Kind.LENGTH) if _text(value) else None
+
+
+def build(data: dict[str, Any], units: UnitSystem) -> ColumnOnBeam:
+    """The OpenConex model of a project entry."""
+    r = _Reader(units)
+    config = str(data.get("configuration") or "bolted")
+    if config not in CONFIGURATIONS:
+        raise ValueError(f"configuración desconocida: {config}")
+    T = Kind.THICKNESS
+    grade = _text(data.get("column_grade"))
+    along = str(data.get("orientation") or "along") != "across"
+    column = ColumnSection(_column(data.get("column") or "", grade, "la columna"), along)
+    lower = None
+    if config == "through" and _text(data.get("lower_column")):
+        lower = ColumnSection(_column(data["lower_column"], grade, "la columna inferior"),
+                              along)
+    s = data.get("beam_side") or {}
+    braced = bool(s.get("flanges_braced"))
+    beam = BeamSide(
+        _beam(data.get("beam") or "", _text(data.get("beam_grade"))),
+        end_distance=_optional(r, s.get("end_distance")),
+        flanges_braced_at_load=braced,
+        unbraced_length=None if braced else _optional(r, s.get("unbraced_length")),
+        loaded_flange_restrained=bool(s.get("loaded_flange_restrained", True)),
+        torsion_span=_optional(r, s.get("torsion_span")),
+        torsion_position=_optional(r, s.get("torsion_position")))
+    w = data.get("weld") or {}
+    kind = str(w.get("kind") or "fillet")
+    if kind not in ("fillet", "cjp"):
+        raise ValueError(f"soldadura desconocida: {kind}")
+    weld = ColumnWeld("cjp" if kind == "cjp" else "fillet",
+                      0.0 if kind == "cjp" else r.need(w, "size", "el filete de la columna",
+                                                       T), _fexx(w))
+    plate_steel = _steel(data.get("plate_grade") or "ASTM A572 Gr. 50", "las placas")
+    plate = bolts = None
+    if config in PLATED:
+        p = data.get("plate") or {}
+        plate = BasePlate(r.need(p, "length", "el largo de la placa"),
+                          r.need(p, "width", "el ancho de la placa"),
+                          r.need(p, "thickness", "el espesor de la placa", T),
+                          plate_steel.Fy, plate_steel.Fu)
+        b = data.get("bolts") or {}
+        spec = _bolt(b, r)
+        slip = bool(b.get("slip_critical"))
+        rows = _int(b, "rows", "las filas de pernos a lo largo de la viga")
+        columns = _int(b, "columns", "las columnas de pernos a lo ancho", 2)
+        bolts = BoltGrid(spec, rows, columns,
+                         r.need(b, "pitch", "el paso a lo largo de la viga") if rows > 1
+                         else 0.0, r.need(b, "gage", "el gramil a lo ancho"),
+                         slip_critical=slip, pretension=_pretension(spec) if slip else 0.0)
+        if rows == 1:
+            raise ValueError("los pernos deben quedar fuera de la columna a lo largo de la "
+                             "viga: use al menos dos filas")
+    stiff = None
+    if stiffened(data):
+        t = data.get("stiffeners") or {}
+        pairs = _int(t, "pairs", "los pares de atiezadores")
+        if pairs not in (1, 2):
+            raise ValueError("los atiezadores van en 1 o 2 pares")
+        stiff = BearingStiffeners(
+            r.need(t, "thickness", "el espesor de los atiezadores", T),
+            r.need(t, "width", "el ancho de los atiezadores"), plate_steel.Fy,
+            pairs=1 if pairs == 1 else 2, clip=r.q(t.get("clip"), Kind.LENGTH, 0.0),
+            weld_size=r.q(t.get("weld_size"), T, 0.0), FEXX=_fexx(w),
+            full_depth=bool(t.get("full_depth", True)))
+    try:
+        return ColumnOnBeam(column, beam, weld, plate, bolts, stiff, through=config == "through",
+                            lower_column=lower,
+                            eccentricity=r.q(data.get("eccentricity"), Kind.LENGTH, 0.0),
+                            milled=bool(data.get("milled")))
+    except ValueError as exc:
+        raise ValueError(_SPANISH.get(str(exc), str(exc))) from exc
+
+
+_SPANISH = {
+    "the column does not fit on the base plate":
+        "la columna no cabe en la placa: agrande el largo o el ancho de la placa",
+    "at least two bolt columns across the beam are needed":
+        "se necesitan al menos dos columnas de pernos a lo ancho de la viga",
+    "the bolts must lie outside the column footprint along the beam":
+        "los pernos deben quedar fuera de la columna a lo largo de la viga: aumente el paso",
+    "the lower column does not fit on the base plate":
+        "la columna inferior no cabe en la placa",
+    "the bolts must lie outside the lower column footprint":
+        "los pernos deben quedar fuera de la columna inferior: aumente el paso",
+}
+
+
+# -- combinations and checks -------------------------------------------------------------
+def _kind(key: str) -> Kind:
+    return Kind.MOMENT if key.startswith("M") or key.startswith("T") else Kind.FORCE
+
+
+@dataclass
+class Combination:
+    name: str
+    method: Method = Method.LRFD
+    values: dict[str, float] = field(default_factory=dict)
+    """Factored forces by ``CASE_KEYS``."""
+    factors: dict[str, float] = field(default_factory=dict)
+    source: str = ""
+    lower_forces: bool = False
+    """The column below has its own forces (keys ending in ``i``)."""
+
+    def forces(self) -> ColumnBaseForces:
+        return ColumnBaseForces(**{k: self.values.get(k, 0.0) for k in UPPER_KEYS})
+
+    def lower(self) -> ColumnBaseForces | None:
+        if not self.lower_forces:
+            return None
+        return ColumnBaseForces(**{k: self.values.get(f"{k}i", 0.0) for k in UPPER_KEYS})
+
+    def beam(self) -> BeamForces:
+        return BeamForces(self.values.get("Mb", 0.0))
+
+    def any_load(self) -> bool:
+        return any(self.values.values())
+
+
+@dataclass
+class ComboResult:
+    combo: Combination
+    checks: list[CheckResult] = field(default_factory=list)
+    fem: list = field(default_factory=list)
+    """CalculiX results of this combination, when solved (F3)."""
+
+    @property
+    def all_checks(self) -> list[CheckResult]:
+        return self.checks + [c for side in self.fem for c in side.checks]
+
+    @property
+    def ok(self) -> bool:
+        """The worse of the analytic and FEM checks governs: any failure fails."""
+        return all(r.status.value != "ng" for r in self.all_checks)
+
+    @property
+    def worst(self) -> CheckResult | None:
+        return max((r for r in self.all_checks if r.applicable), key=lambda r: r.ratio,
+                   default=None)
+
+
+@dataclass
+class ColumnOnBeamResults:
+    combos: list[ComboResult]
+    detailing: list[CheckResult] = field(default_factory=list)
+    """Bolt spacing and edges, holes clear of the web fillet, stiffener proportions."""
+    curve: Any = None
+
+    @property
+    def ok(self) -> bool:
+        return all(r.ok for r in self.combos) and all(
+            c.status.value != "ng" for c in self.detailing)
+
+    def all_checks(self) -> list[CheckResult]:
+        return [c for r in self.combos for c in r.all_checks] + self.detailing
+
+
+def lower_forces(data: dict[str, Any]) -> bool:
+    """Whether the column below has its own load columns (A-4 only)."""
+    return str(data.get("configuration")) == "through" and bool(data.get("lower_forces"))
+
+
+def case_values(data: dict[str, Any], units: UnitSystem) -> dict[str, dict[str, float]]:
+    """Forces of each load case, in N and N·mm."""
+    r = _Reader(units)
+    return {_text(c.get("name")): {k: r.q(c.get(k), _kind(k), 0.0) for k in CASE_KEYS}
+            for c in data.get("cases") or []}
+
+
+def combinations(data: dict[str, Any], units: UnitSystem) -> list[Combination]:
+    """Factored forces of every combination of the load cases."""
+    from openfemconex.load_cases import factored, load_combinations
+
+    values = case_values(data, units)
+    own = lower_forces(data)
+    out = []
+    for combo in load_combinations(data.get("cases") or [], data.get("combinations"),
+                                   METHODS):
+        f = factored(combo, values)
+        out.append(Combination(combo.name, combo.method,
+                               {k: f.get(k, 0.0) for k in CASE_KEYS},
+                               factors=dict(combo.factors), source=combo.source,
+                               lower_forces=own))
+    return out
+
+
+def check(conn: ColumnOnBeam, c: Combination) -> list[CheckResult]:
+    """Limit states of one combination."""
+    return check_column_on_beam(conn, c.forces(), c.method, c.name, beam=c.beam(),
+                                lower=c.lower())
+
+
+def run(data: dict[str, Any], units: UnitSystem) -> ColumnOnBeamResults:
+    """Analytic checks of every combination and the layout once."""
+    conn = build(data, units)
+    out = [ComboResult(c, check(conn, c)) for c in combinations(data, units)]
+    layout = [x.model_copy(update={"combo": DETAIL_COMBO}) for x in detailing_checks(conn)]
+    return ColumnOnBeamResults(out, layout)
+
+
+def summary(data: dict[str, Any]) -> str:
+    """One line for the project tree."""
+    config = str(data.get("configuration") or "")
+    short, title = CONFIGURATIONS.get(config, ("?", "?"))
+    col = _text(data.get("column")) or "?"
+    beam = _text(data.get("beam")) or "?"
+    text = f"{col} sobre {beam}, {short} {title.lower()}"
+    if config in PLATED:
+        b = data.get("bolts") or {}
+        try:
+            n = int(b.get("rows") or 0) * int(b.get("columns") or 0)
+        except (TypeError, ValueError):
+            n = 0
+        text += f", {n} pernos de {b.get('bolt_diameter', '?')}"
+    return text
+
+
+# -- report ----------------------------------------------------------------------------
+def _data_rows(data: dict[str, Any], conn: ColumnOnBeam) -> list[list[str]]:
+    short, title = CONFIGURATIONS[str(data.get("configuration"))]
+    col = conn.column
+    orient = ORIENTATIONS["along" if col.web_along_beam else "across"]
+    rows = [["Configuración", f"{short}: {title}"],
+            ["Columna", f"{col.shape.name}, {col.shape.grade}"
+             + ("" if col.is_round else f"; {orient}")
+             + f"; huella {col.length:.0f} × {col.width:.0f} mm (a lo largo × a lo ancho)"]]
+    if conn.through:
+        low = conn.lower_column or col
+        rows.append(["Columna inferior", f"{low.shape.name}"
+                     + (" (la misma de arriba)" if conn.lower_column is None else "")])
+    b = conn.beam
+    s = data.get("beam_side") or {}
+    restraint = ("alas arriostradas lateralmente en la columna" if b.flanges_braced_at_load
+                 else f"largo no arriostrado de las alas {_text(s.get('unbraced_length'))}"
+                 if b.unbraced_length is not None else "alas sin arriostrar declaradas")
+    torsion = (f"restricciones a torsión a {_text(s.get('torsion_span'))}"
+               if b.torsion_span is not None else "sin restricciones a torsión declaradas")
+    end = (f"columna a {_text(s.get('end_distance'))} del extremo de la viga"
+           if b.end_distance is not None else "columna en el vano")
+    rows.append(["Viga", f"{b.shape.name}, {b.shape.grade}; {end}; {restraint}; {torsion}"])
+    if conn.eccentricity:
+        rows.append(["Excentricidad", f"{_text(data.get('eccentricity'))} del eje de la "
+                                      "columna al alma de la viga"])
+    rows.append(["Extremo de la columna", "cepillado: la compresión pasa por contacto"
+                 if conn.milled else "sin cepillar: la compresión pasa por la soldadura"])
+    w = data.get("weld") or {}
+    rows.append(["Soldadura de la columna", "CJP de penetración completa"
+                 if conn.weld.kind == "cjp" else
+                 f"filete de {w.get('size')} alrededor de la columna, "
+                 f"{w.get('electrode') or 'E70XX'}"])
+    if conn.plate is not None and conn.bolts is not None:
+        p = data.get("plate") or {}
+        bo = data.get("bolts") or {}
+        threads = "rosca excluida" if bo.get("bolt_threads") == "X" else "rosca incluida"
+        rows += [["Placa base", f"{p.get('length')} × {p.get('width')} × "
+                                f"{p.get('thickness')}, {data.get('plate_grade')}"],
+                 ["Pernos", f"{conn.bolts.count} {bo.get('bolt_grade')} de "
+                            f"{bo.get('bolt_diameter')}: {conn.bolts.rows} filas a "
+                            f"{bo.get('pitch')} a lo largo de la viga y "
+                            f"{conn.bolts.columns} a {bo.get('gage')} a lo ancho; {threads}, "
+                            f"agujero {bo.get('hole') or 'STD'}"
+                  + ("; de deslizamiento crítico, clase A" if conn.bolts.slip_critical
+                     else "")]]
+    if conn.stiffeners is not None:
+        t = data.get("stiffeners") or {}
+        st = conn.stiffeners
+        rows.append(["Atiezadores de apoyo",
+                     f"{st.pairs} par{'es' if st.pairs == 2 else ''} de {t.get('width')} × "
+                     f"{t.get('thickness')}, recorte {t.get('clip')}, "
+                     + ("altura completa" if st.full_depth else "media altura")
+                     + (f", filete de {t.get('weld_size')} al alma" if st.weld_size else "")
+                     + f", {data.get('plate_grade')}"])
+    return rows
+
+
+def _loads_blocks(data: dict[str, Any], results: ColumnOnBeamResults,
+                  units: UnitSystem) -> list:
+    from openconex.report.builder import fmt
+
+    from openfemconex.load_cases import combination_text
+
+    keys = (*UPPER_KEYS, "Mb", *(LOWER_KEYS if lower_forces(data) else ()))
+    values = case_values(data, units)
+    rows = [[name, str(c.get("type", "")), *[fmt(values[name][k], _kind(k), units)
+                                              for k in keys]]
+            for c in data.get("cases") or [] for name in [_text(c.get("name"))]]
+    combos = [[r.combo.name, r.combo.method.value,
+               combination_text(r.combo.factors) if r.combo.factors else "—",
+               *[fmt(r.combo.values.get(k, 0.0), _kind(k), units) for k in keys]]
+              for r in results.combos]
+    text = ("Fuerzas de la columna en la cara superior de la placa (o en el ala de la viga "
+            "en A-3), en ejes de la viga: x a lo largo de la viga, y a lo ancho, z hacia "
+            "arriba. N axial (tracción positiva), Vx y Vy cortantes, Mx momento alrededor "
+            "del eje de la viga (torsión de la viga), My momento en el plano de la viga, T "
+            "torsión de la columna. Mb es el momento de la viga en la columna (pandeo "
+            "lateral del alma, §J10.4).")
+    if lower_forces(data):
+        text += " Las columnas terminadas en i son las fuerzas de la columna inferior."
+    elif str(data.get("configuration")) == "through":
+        text += " La columna inferior toma las mismas fuerzas que la superior."
+    return [("h2", "Cargas"), ("p", text, ""),
+            ("table", ["Caso", "Tipo", *keys], rows, set()),
+            ("table", ["Combinación", "Método", "Factores", *keys], combos, set())]
+
+
+def report_blocks(data: dict[str, Any], results: ColumnOnBeamResults, units: UnitSystem,
+                  info: dict[str, Any], figures: str = "", figure_base: str = "",
+                  picture: bool = False, fem_figures: dict | None = None) -> list:
+    """Calculation report of one column on a beam, as the blocks of
+    ``openfemconex.report``: data, layout, loads, the checks of each combination with
+    their traces and the common closing."""
+    from openfemconex.column_on_beam_advice import (
+        installation_notes,
+        limitations,
+        recommendations,
+    )
+    from openfemconex.report import (
+        _checks_block,
+        _traces_block,
+        check_title,
+        closing_blocks,
+        governing,
+    )
+
+    conn = build(data, units)
+    name = data.get("name") or "Columna sobre viga"
+    solved = any(r.fem for r in results.combos)
+    live = [x for x in results.all_checks() if x.applicable]
+    worst = max(live, key=lambda x: x.ratio, default=None)
+    short, title = CONFIGURATIONS[str(data.get("configuration"))]
+    blocks: list = [
+        ("h1", f"Reporte de verificación · {name}"),
+        ("ficha", [("Proyecto", str(info.get("name", ""))),
+                   ("Número", str(info.get("number", ""))),
+                   ("Cliente", str(info.get("client", ""))),
+                   ("Conexión", f"{name}: columna sobre viga, {short} {title.lower()}"),
+                   ("Ingeniero", str(info.get("engineer", ""))),
+                   ("Revisión", str(info.get("revision", ""))),
+                   ("Normas", "AISC 360-22 (Capítulo J, §J10), Manual AISC 16.ª ed. "
+                              "(Partes 7 y 9) y Guías de Diseño 9 y 13 de AISC."),
+                   ("Fecha", str(info.get("date") or dt.date.today().isoformat()))]),
+        ("p", "Modelo de elementos finitos con CalculiX y verificaciones analíticas."
+         if solved else "Cálculo analítico.", "note"),
+        ("verdict", results.ok, f". Rige: {check_title(worst)} ({worst.combo}), ratio "
+                                f"{worst.ratio:.2f}." if worst else "."),
+        ("h2", "Datos"),
+        ("table", ["Elemento", "Datos"], _data_rows(data, conn), set()),
+    ]
+    if picture:
+        blocks.append(("figs", "Conexión", [("Vista 3D", f"{figure_base}conexion.png")],
+                       False))
+    if figures:
+        blocks.append(("figs", "Esquemas",
+                       [("Configuraciones", f"{figures}/cv_configuraciones.png"),
+                        ("Cómo viaja la fuerza", f"{figures}/cv_fuerzas.png")], False))
+    if results.detailing:
+        blocks += [("h2", DETAIL_COMBO),
+                   ("p", "Separación y distancias a los bordes de los pernos en la placa y "
+                         "en el ala de la viga (§J3.3 a §J3.5), agujeros fuera del filete "
+                         "del alma, columna dentro del ala (A-3) y proporciones de los "
+                         "atiezadores (§J10.8). No dependen de las cargas: un valor fuera "
+                         "de estos límites es un error de la disposición.", ""),
+                   _checks_block(results.detailing, units),
+                   _traces_block(results.detailing, units)]
+    blocks += _loads_blocks(data, results, units)
+    for r in results.combos:
+        c = r.combo
+        blocks.append(("h2", f"Combinación {c.name} ({c.method.value})"))
+        if r.worst:
+            blocks.append(("verdict", r.ok, f" · rige: {check_title(r.worst)} "
+                                            f"(ratio {r.worst.ratio:.2f})"))
+        if not r.fem:
+            blocks.append(("p", "Esta combinación no se resolvió con CalculiX: solo tiene "
+                                "las verificaciones analíticas.", "note"))
+        blocks += [("h3", "Verificaciones analíticas"), _checks_block(r.checks, units),
+                   ("h3", "Traza de cálculo"), _traces_block(r.all_checks, units)]
+    rows = [[r.combo.name, "Sí" if r.fem else "No",
+             governing([x for side in r.fem for x in side.checks]), governing(r.checks),
+             "Cumple" if r.ok else "No cumple"] for r in results.combos]
+    if results.detailing:
+        ok = all(c.status.value != "ng" for c in results.detailing)
+        rows.insert(0, [DETAIL_COMBO, "No", "—", governing(results.detailing),
+                        "Cumple" if ok else "No cumple"])
+    blocks += closing_blocks(results.ok, rows, recommendations(results.all_checks()),
+                             installation_notes(data, conn), "Requisitos de instalación",
+                             limitations(data, conn))
+    return blocks
+
+
+def report_html(data: dict[str, Any], results: ColumnOnBeamResults, units: UnitSystem,
+                info: dict[str, Any], figures: str = "", figure_base: str = "",
+                picture: bool = False, fem_figures: dict | None = None) -> str:
+    """Calculation report as HTML (see ``report_blocks``)."""
+    from openfemconex.report import blocks_to_html
+
+    return blocks_to_html(report_blocks(data, results, units, info, figures, figure_base,
+                                        picture, fem_figures))
+
+
+def report_docx(path, figure_dir, data: dict[str, Any], results: ColumnOnBeamResults,
+                units: UnitSystem, info: dict[str, Any], figures: str = "",
+                picture: bool = False, fem_figures: dict | None = None):
+    """Editable Word report with the same content."""
+    from openfemconex.report_docx import write_docx
+
+    blocks = report_blocks(data, results, units, info, figures, "", picture, fem_figures)
+    return write_docx(blocks, path, figure_dir)
+
+
+def is_round(data: dict[str, Any]) -> bool:
+    """Whether the column is a round HSS or a pipe (False when it is not valid)."""
+    try:
+        col = _column(data.get("column") or "", "", "la columna")
+    except ValueError:
+        return False
+    return getattr(col, "kind", None) is HSSKind.ROUND

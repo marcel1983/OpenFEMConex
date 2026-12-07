@@ -802,6 +802,39 @@ los ejemplos (5/8 a 3/4 in) daba 1.10 a 1.23 de φR_n (analítico, con la palanc
 guía, 0.62 a 0.94); por eso las plantillas usan bridas de 1 in (C-1, C-2) y 1 1/4 in
 (R-1): 0.68, 0.81 y 0.93.
 
+## Columna apoyada sobre una viga
+
+`column_on_beam_project.py` arma el modelo de OpenConex
+(`openconex.connections.column_on_beam.support`) con los datos del proyecto: la
+columna del catálogo (W, HSS o PIPE; acero vacío: A992 en W y A500 Gr. C en HSS) y su
+orientación (`along`: el peralte d a lo largo de la viga), la viga W con sus
+restricciones (`beam_side`: distancia al extremo, alas arriostradas o largo no
+arriostrado l y giro del ala cargada para §J10.4, distancia entre restricciones a
+torsión y posición), la excentricidad, el extremo cepillado y los bloques `plate`,
+`bolts` (filas a lo largo de la viga con su paso y pernos por fila con su gramil; con
+deslizamiento crítico, la pretensión de la Tabla J3.1 y superficie clase A), `weld`
+(filete o CJP) y `stiffeners` (siempre en A-2, opcionales en A-3 y A-4). Las fuerzas
+N, V_x, V_y, M_x, M_y y T de la columna en la placa (ejes de la viga) y el momento de
+la viga M_b (C_r de §J10.4) se combinan con los factores de cada combinación (LRFD o
+ASD). En A-4 la columna inferior toma las mismas fuerzas o, con `lower_forces`, las
+suyas (N_i a T_i). Las verificaciones, sus cláusulas y su validación son las del
+catálogo `column_on_beam.*` de OpenConex (las de la columna inferior,
+`column_on_beam.lower.*`, llevan el prefijo "Columna inferior" en el reporte); la
+disposición (pernos en la placa y en el ala, agujeros fuera del filete del alma,
+columna sobre el ala, proporciones de los atiezadores) va en el bloque "Disposición de
+pernos" (`ColumnOnBeamResults.detailing`). El veredicto de cada combinación es el peor
+de todas sus verificaciones, la torsión de la viga incluida; cuando llegue el modelo
+CalculiX, el peor entre el FEM y el analítico.
+
+`tests/test_column_on_beam.py` comprueba que las cuatro plantillas se arman, calculan
+y cumplen, que los datos llegan al motor (orientación, excentricidad, extremo
+cepillado, deslizamiento crítico con su pretensión, restricciones de la viga), que M_b
+mayor que M_y reduce C_r a la mitad en §J10.4, que la columna inferior usa sus fuerzas
+solo con `lower_forces`, que la torsión sin restricciones declaradas no cumple y cuenta
+en el veredicto, los mensajes de datos inválidos y que un gramil menor que el filete
+del alma es un error de la disposición con su recomendación. El modelo CalculiX y la
+columna inclinada van en fases siguientes.
+
 ## Arriostres en la placa base
 
 Módulo `openfemconex.brace` (analítico): hasta cuatro arriostres, uno por

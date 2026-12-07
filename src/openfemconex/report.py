@@ -291,7 +291,12 @@ def check_title(result: CheckResult) -> str:
     title = tr(result.text_id, language())
     if title == result.text_id:
         title = tr(result.text_id, "es")
-    return result.id if title == result.text_id else title
+    if title == result.text_id:
+        return result.id
+    if result.id.startswith("column_on_beam.lower."):
+        # A-4: the same check on the column below the beam
+        return _("Columna inferior") + " — " + title
+    return title
 
 
 @dataclass
