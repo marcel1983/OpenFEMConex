@@ -180,8 +180,56 @@ Checks (OpenConex, Manual Parts 9 and 10, AISC 360-22):
   standard detail of the seat plate and of the top angle.
 
 OpenFEMConex adds that the seat plate fits on the column flange or between the
-column flanges and that the beam fits between the flanges. The CalculiX model comes
-in a later phase.
+column flanges and that the beam fits between the flanges. With the seat on the
+column web it also checks the simplified punching criterion of the web (see the
+bolted stiffened seat). The CalculiX model comes in a later phase.
+
+## Bolted stiffened seat
+
+![Bolted stiffened seat](img/en/corte_simple_asiento_rigidizado_apernado.png)
+
+The stiffener is a pair of angles back to back: their outstanding legs, of width W,
+carry the seat plate, and their vertical legs are bolted to the column flange or web
+with one row of bolts each (Manual Figure 10-11a and Table 10-7). The beam is bolted
+to the seat plate and has the bolted top stability angle. It is added with
+**Project › Add connection › Simple shear with bolted stiffened seat**; the template
+(two L4X3-1/2X3/8, 9 in long, with three 3/4 in bolts each, to the flange of a W14X90,
+with the beam and loads of II.A-12A) is the program's own, because the Manual has no
+solved example of this connection.
+
+Data (page **Bolted stiffened seat**): the angle shape, which leg stands out from the
+support (W), its length and steel, the gage from the heel to the bolt row, the seat
+plate (thickness and width) and, on the column web, the distance B from the web face
+to the beam bolts. In **Bolts**: diameter, grade, bolts in each angle, spacing and the
+first bolt from the top of the angles.
+
+Checks (OpenConex, Manual Parts 7, 9 and 10, AISC 360-22):
+
+- minimum width W for web local yielding and web local crippling of the beam, as in
+  the welded stiffened seat;
+- bearing of the two outstanding legs, 1.8 F<sub>y</sub> · 2 t (W − 3/4 in) (§J7;
+  the 3/4 in is the setback plus the underrun, as in Table 10-7);
+- shear transfer at the holes: at each bolt the least of its shear, bearing or
+  tearout on the angle and bearing on the support. The angle is pushed down against
+  the bolts, so the top bolt tears out toward the top end of the angle and the others
+  toward the bolt above;
+- on the column web, where the Manual does consider the eccentricity, the reaction at
+  0.8 W puts the bolts above the centre of the group in tension (Part 7, Case II):
+  they are checked with the shear (F′<sub>nt</sub>, §J3.8) and with prying of the
+  angle leg (Part 9). On the column flange the eccentricity is not considered;
+- seat plate of at least 3/8 in that extends past the outstanding legs, and the
+  standard top angle;
+- on the column web, with the seat on one side only, the Manual's simplified
+  criterion under which punching of the web does not govern (Sputo and Ellifritt,
+  1991): the column in the Manual's list (W14×43 to 873, W12×40 to 336, W10×33 to 112,
+  W8×24 to 67, W6×20 and 25, W5×16 and 19), B ≤ max(W/2, 2 1/2 in), outside the cases
+  the Manual refers to the paper (W = 8 or 9 in with B between 3 1/2 in and W/2) and a
+  1/4 in top angle. Outside that range the check fails and asks for a detailed
+  analysis.
+
+OpenFEMConex adds the spacing and edge distances of the angle bolts (§J3.3, §J3.4,
+always as errors), that the seat fits on the support and that the beam fits between
+the flanges. The CalculiX model comes in a later phase.
 
 ## Skewed bent plate
 

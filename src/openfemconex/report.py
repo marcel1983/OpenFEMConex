@@ -313,6 +313,12 @@ TITLES = {
         "Distancia mínima de los pernos al borde inferior del ala vertical del asiento",
     "detail.bolt_edge_seat_end": "Distancia mínima de los pernos a los extremos del ángulo de "
                                  "asiento",
+    "detail.bolt_edge_stiffener_top":
+        "Distancia mínima de los pernos al extremo superior de los ángulos rigidizadores",
+    "detail.bolt_edge_stiffener_bottom":
+        "Distancia mínima de los pernos al extremo inferior de los ángulos rigidizadores",
+    "detail.bolt_edge_stiffener_edge":
+        "Distancia mínima de los pernos al borde del ala vertical de los ángulos rigidizadores",
     "detail.anchor_spacing": "Separación mínima entre anclajes",
     "detail.anchor_plate_edge": "Distancia mínima de los anclajes al borde de la placa",
     "end_plate.column_flange_end": "Flexión del ala de la columna en su extremo (borde libre)",

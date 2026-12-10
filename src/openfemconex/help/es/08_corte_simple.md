@@ -187,8 +187,55 @@ Verificaciones (OpenConex, Manual Partes 9 y 10, AISC 360-22):
   (§J7.1), y el detalle estándar de la placa de asiento y del ángulo superior.
 
 OpenFEMConex agrega que la placa de asiento quepa en el ala o entre las alas de la
-columna y que la viga quepa entre las alas. El modelo CalculiX llegará en una fase
-posterior.
+columna y que la viga quepa entre las alas. Con el asiento al alma de la columna
+también revisa el criterio simplificado de punzonado del alma (ver el asiento
+rigidizado apernado). El modelo CalculiX llegará en una fase posterior.
+
+## Asiento rigidizado apernado
+
+![Asiento rigidizado apernado](img/es/corte_simple_asiento_rigidizado_apernado.png)
+
+El rigidizador es un par de ángulos espalda con espalda: sus alas salientes, de ancho
+W, sostienen la placa de asiento, y sus alas verticales se apernan al ala o al alma de
+la columna con una fila de pernos cada una (Manual, figura 10-11a y tabla 10-7). La
+viga se aperna a la placa de asiento y lleva el ángulo superior de estabilidad
+apernado. Se agrega con **Proyecto › Agregar conexión › Corte simple con asiento
+rigidizado apernado**; la plantilla (dos L4X3-1/2X3/8 de 9 in con tres pernos de 3/4 in
+cada uno, al ala de una W14X90, con la viga y las cargas de II.A-12A) es del programa,
+porque el Manual no publica un ejemplo resuelto de esta conexión.
+
+Datos (página **Asiento rigidizado apernado**): el perfil de los ángulos, cuál ala
+sale del apoyo (W), su largo y acero, el gramil del talón a la fila de pernos, la
+placa de asiento (espesor y ancho) y, al alma de la columna, la distancia B de la cara
+del alma a los pernos de la viga. En **Pernos**: diámetro, grado, pernos de cada
+ángulo, separación y el primer perno desde el tope de los ángulos.
+
+Verificaciones (OpenConex, Manual Partes 7, 9 y 10, AISC 360-22):
+
+- ancho mínimo W por fluencia local y aplastamiento del alma de la viga, como el
+  asiento rigidizado soldado;
+- aplastamiento de las dos alas salientes, 1.8 F<sub>y</sub> · 2 t (W − 3/4 in)
+  (§J7; los 3/4 in son la separación más la tolerancia, como la tabla 10-7);
+- transferencia de corte en los agujeros: en cada perno el menor entre su corte, el
+  aplastamiento o desgarre en el ángulo y el aplastamiento en el apoyo. El ángulo baja
+  contra los pernos, así que el perno superior desgarra hacia el extremo superior del
+  ángulo y los demás hacia el perno de arriba;
+- al alma de la columna, donde el Manual sí considera la excentricidad, la reacción a
+  0.8 W tracciona los pernos de arriba del centro del grupo (Caso II de la Parte 7):
+  se revisan con el corte (F′<sub>nt</sub>, §J3.8) y con la palanca del ala del ángulo
+  (Parte 9). En el ala de la columna la excentricidad no se considera;
+- placa de asiento de al menos 3/8 in que sobresale de las alas salientes, y el
+  ángulo superior estándar;
+- al alma de la columna, con el asiento a un solo lado, el criterio simplificado del
+  Manual para que el punzonado del alma no rija (Sputo y Ellifritt, 1991): la columna
+  en la lista del Manual (W14×43 a 873, W12×40 a 336, W10×33 a 112, W8×24 a 67, W6×20 y
+  25, W5×16 y 19), B ≤ máx(W/2, 2 1/2 in), fuera de los casos que el Manual remite al
+  artículo (W = 8 o 9 in con B entre 3 1/2 in y W/2) y el ángulo superior de 1/4 in.
+  Fuera de ese rango la verificación no cumple y pide un análisis detallado.
+
+OpenFEMConex agrega la separación y las distancias al borde de los pernos de los
+ángulos (§J3.3, §J3.4, siempre como error), que el asiento quepa en el apoyo y que la
+viga quepa entre las alas. El modelo CalculiX llegará en una fase posterior.
 
 ## Placa doblada esviada
 

@@ -1938,6 +1938,95 @@ EN.update({
         'Minimum edge distance of the bolts to the bottom of the seat vertical leg',
     'Distancia mínima de los pernos a los extremos del ángulo de asiento':
         'Minimum edge distance of the bolts to the ends of the seat angle',
+    'Asiento rigidizado apernado': 'Bolted stiffened seat',
+    'Corte con asiento rigidizado apernado': 'Shear with bolted stiffened seat',
+    'Corte simple con asiento rigidizado apernado': 'Simple shear with bolted stiffened seat',
+    'Viga apoyada en una placa de asiento sobre dos ángulos rigidizadores apernados al ala o '
+    'al alma de una columna, con ángulo superior de estabilidad. Cálculo analítico AISC '
+    '360-22 y Manual 16.ª ed., Partes 7, 9 y 10 (tabla 10-7); giro requerido.':
+        'Beam on a seat plate over two stiffener angles bolted to a column flange or web, '
+        'with a top stability angle. Analytic checks per AISC 360-22 and Manual 16th ed., '
+        'Parts 7, 9 and 10 (Table 10-7); required rotation.',
+    'Ángulos rigidizadores': 'Stiffener angles',
+    'Dos ángulos espalda con espalda, apernados al apoyo por su ala vertical':
+        'Two angles back to back, bolted to the support through their vertical legs',
+    'Ala saliente (W)': 'Outstanding leg (W)',
+    'El ala perpendicular al apoyo, sobre la que apoya la placa de asiento':
+        'The leg perpendicular to the support, on which the seat plate bears',
+    'Largo de los ángulos': 'Length of the angles',
+    'Vertical, bajo la placa de asiento': 'Vertical, under the seat plate',
+    'Gramil: talón a la fila de pernos': 'Gage: heel to the bolt row',
+    'En el ala vertical; la tabla 10-7 deja 1 3/8 in al borde':
+        'In the vertical leg; Table 10-7 leaves 1 3/8 in to the edge',
+    'Al menos 3/8 in': 'At least 3/8 in',
+    'Vacío: las dos alas verticales': 'Empty: the two vertical legs',
+    'Pernos de la viga a la cara del alma (B)': 'Beam bolts to the web face (B)',
+    'Solo al alma de la columna; vacío: W/2. Criterio de punzonado del Manual':
+        'Column web only; empty: W/2. Manual punching criterion',
+    'Convencional: 2 a 12; asiento: filas de dos pernos (1 o 2); asiento rigidizado '
+    'apernado: pernos de cada ángulo':
+        'Conventional: 2 to 12; seat: rows of two bolts (1 or 2); bolted stiffened seat: '
+        'bolts in each angle',
+    'Ubica la placa en el alto de la viga; asiento: desde el tope del asiento; asiento '
+    'rigidizado apernado: desde el tope de los ángulos':
+        'Places the plate on the beam depth; seat: from the top of the seat; bolted '
+        'stiffened seat: from the top of the angles',
+    'Distancia mínima de los pernos al extremo superior de los ángulos rigidizadores':
+        'Minimum edge distance of the bolts to the top end of the stiffener angles',
+    'Distancia mínima de los pernos al extremo inferior de los ángulos rigidizadores':
+        'Minimum edge distance of the bolts to the bottom end of the stiffener angles',
+    'Distancia mínima de los pernos al borde del ala vertical de los ángulos rigidizadores':
+        'Minimum edge distance of the bolts to the edge of the vertical leg of the '
+        'stiffener angles',
+    'el extremo superior de los ángulos rigidizadores': 'the top end of the stiffener angles',
+    'el extremo inferior de los ángulos rigidizadores':
+        'the bottom end of the stiffener angles',
+    'el borde del ala vertical de los ángulos': 'the edge of the vertical leg of the angles',
+    'Asiento rigidizado con dos ángulos rigidizadores apernados al apoyo y ángulo superior '
+    'de estabilidad':
+        'Stiffened seat with two stiffener angles bolted to the support and a top stability '
+        'angle',
+    'Ángulos rigidizadores espalda con espalda, ajustados para apoyar contra la placa de '
+    'asiento (Manual, figura 10-11a); pernos de los ángulos al apoyo apretados al contacto '
+    'firme.':
+        'Stiffener angles back to back, fitted to bear against the seat plate (Manual Figure '
+        '10-11a); bolts of the angles to the support snug-tightened.',
+    'Ángulos rigidizadores según la tabla 10-7 del Manual: la excentricidad 0.8 W sobre sus '
+    'pernos solo se considera en el alma de la columna (Caso II de la Parte 7, con '
+    'palanca), como indica el Manual.':
+        'Stiffener angles per Manual Table 10-7: the 0.8 W eccentricity on their bolts is '
+        'only considered on the column web (Part 7, Case II, with prying), as the Manual '
+        'says.',
+    'Punzonado del alma de la columna con el criterio simplificado del Manual (Sputo y '
+    'Ellifritt, 1991); fuera de su rango la verificación no cumple y se necesita un '
+    'análisis detallado.':
+        'Punching of the column web with the simplified criterion of the Manual (Sputo and '
+        'Ellifritt, 1991); outside its range the check fails and a detailed analysis is '
+        'needed.',
+    'Use ángulos rigidizadores más gruesos o con el ala saliente más larga.':
+        'Use thicker stiffener angles or angles with a longer outstanding leg.',
+    'Agregue pernos a cada ángulo, use pernos de mayor diámetro o grado, o ángulos más '
+    'gruesos si rige el aplastamiento o el desgarre.':
+        'Add bolts to each angle, use bolts of a larger diameter or grade, or thicker angles '
+        'if bearing or tearout governs.',
+    'En el alma del apoyo los pernos superiores toman tracción por la excentricidad: '
+    'agregue pernos (alarga el brazo), use ángulos más gruesos contra la palanca o pernos '
+    'de mayor grado.':
+        'On the support web the top bolts take tension from the eccentricity: add bolts '
+        '(longer lever arm), use thicker angles against prying or bolts of a higher grade.',
+    'Fuera del criterio simplificado del Manual para el alma de la columna: acerque los '
+    'pernos de la viga al alma (B ≤ máx(W/2, 2 1/2 in)), use el ángulo superior de 1/4 in, '
+    'o revise el punzonado del alma con un análisis detallado (Sputo y Ellifritt, 1991).':
+        'Outside the simplified criterion of the Manual for the column web: move the beam '
+        'bolts closer to the web (B ≤ max(W/2, 2 1/2 in)), use the 1/4 in top angle, or '
+        'check the punching of the web with a detailed analysis (Sputo and Ellifritt, 1991).',
+    'el gramil del talón a los pernos de los ángulos':
+        'the gage from the heel to the bolts of the angles',
+    'el gramil de los ángulos rigidizadores debe caber en su ala vertical':
+        'the gage of the stiffener angles must fit in their vertical leg',
+    'falta el número de pernos de cada ángulo': 'the number of bolts in each angle is missing',
+    'el largo de los ángulos rigidizadores': 'the length of the stiffener angles',
+    'el primer perno desde el tope de los ángulos': 'the first bolt from the top of the angles',
     "Corte simple con placa de extremo": "Simple shear with end plate",
     "Viga con placa de extremo soldada a su alma y empernada al ala o al alma de una columna "
     "o al alma de una viga principal, con destaje. Cálculo analítico AISC 360-22 y Manual "

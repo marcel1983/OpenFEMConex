@@ -135,6 +135,10 @@ def test_end_plate_from_the_dialog_to_the_report(window, tmp_path):
                                "seated.bolts": 90.1}),  # II.A-12A
     ("shear_stiffened_seat", "Asiento rigidizado",
      {"stiffened_seat.weld": 139, "stiffened_seat.seat_plate_bearing": 295}),  # II.A-14/15
+    # Table 10-7: two rows of three 3/4 in. Group 120-N bolts (107 kip), and the outstanding
+    # legs of two L4X3-1/2X3/8 bearing on W - 3/4 in. (165 kip)
+    ("shear_stiffened_seat_bolted", "Asiento rigidizado apernado",
+     {"stiffened_seat.bolts": 107, "stiffened_seat.angle_bearing": 165}),
 ])
 def test_seats_from_the_dialog_to_the_report(window, tmp_path, kind, page, expected):
     """The seats of the Agregar conexión dialog: their page on and the plate off;
@@ -187,7 +191,8 @@ def test_switching_the_configuration_fills_its_data(window):
     """A conventional plate switched to a double angle or a seat gets the blocks of that
     configuration from its template and still solves."""
     index = add_shear_tab(window)
-    for conf in ("double_angle", "end_plate", "seated", "stiffened_seat", "bent_plate"):
+    for conf in ("double_angle", "end_plate", "seated", "stiffened_seat",
+                 "bolted_stiffened_seat", "bent_plate"):
         window.st.update(("configuration",), conf)
         data = window.state.connections()[index]
         assert data["configuration"] == conf

@@ -142,6 +142,19 @@ ADVICE: list[tuple[str, str]] = [
     ("stiffened_seat.support_thickness",
      "El apoyo es delgado para la soldadura: use un filete menor con un rigidizador más "
      "largo, o refuerce el alma del apoyo."),
+    ("stiffened_seat.angle_bearing",
+     "Use ángulos rigidizadores más gruesos o con el ala saliente más larga."),
+    ("stiffened_seat.bolts",
+     "Agregue pernos a cada ángulo, use pernos de mayor diámetro o grado, o ángulos más "
+     "gruesos si rige el aplastamiento o el desgarre."),
+    ("stiffened_seat.bolt_tension",
+     "En el alma del apoyo los pernos superiores toman tracción por la excentricidad: "
+     "agregue pernos (alarga el brazo), use ángulos más gruesos contra la palanca o pernos "
+     "de mayor grado."),
+    ("stiffened_seat.column_web_punching",
+     "Fuera del criterio simplificado del Manual para el alma de la columna: acerque los "
+     "pernos de la viga al alma (B ≤ máx(W/2, 2 1/2 in)), use el ángulo superior de 1/4 in, "
+     "o revise el punzonado del alma con un análisis detallado (Sputo y Ellifritt, 1991)."),
     ("stiffened_seat.seat_plate",
      "Use la placa de asiento estándar: 3/8 in de espesor, 1 in más ancha que el "
      "rigidizador y soldada con filete de 5/16 in en al menos 0.2 l."),
@@ -236,6 +249,10 @@ def installation_notes(data: dict[str, Any], st) -> list[str]:
                  "lo reemplace por una conexión rígida."]
         if st.bolted_seat:
             notes.append(snug)
+        if st.angle_stiffener:
+            notes.append("Ángulos rigidizadores espalda con espalda, ajustados para apoyar "
+                         "contra la placa de asiento (Manual, figura 10-11a); pernos de "
+                         "los ángulos al apoyo apretados al contacto firme.")
         if st.configuration == "stiffened_seat":
             notes.append("Rigidizador y placa de asiento soldados en taller con los "
                          "filetes de los datos; la placa de asiento centrada sobre el "
@@ -328,6 +345,8 @@ SCOPE = {
               "superior de estabilidad",
     "stiffened_seat": "Asiento rigidizado soldado al apoyo con ángulo superior de "
                       "estabilidad",
+    "bolted_stiffened_seat": "Asiento rigidizado con dos ángulos rigidizadores apernados "
+                             "al apoyo y ángulo superior de estabilidad",
     "bent_plate": "Placas dobladas esviadas soldadas al alma de la viga y empernadas al "
                   "apoyo, con el reparto estático de la reacción entre las dos filas de "
                   "pernos",
@@ -393,6 +412,14 @@ def _analytic_limitations(st) -> list[str]:
            "(θ = R·L²/12EI)."]
     if st.seat:
         out.append("Solo carga vertical: el asiento no toma carga axial.")
+    if st.angle_stiffener:
+        out.append("Ángulos rigidizadores según la tabla 10-7 del Manual: la excentricidad "
+                   "0.8 W sobre sus pernos solo se considera en el alma de la columna "
+                   "(Caso II de la Parte 7, con palanca), como indica el Manual.")
+    if st.seat and st.support_kind == "column_web" and st.configuration != "seated":
+        out.append("Punzonado del alma de la columna con el criterio simplificado del "
+                   "Manual (Sputo y Ellifritt, 1991); fuera de su rango la verificación no "
+                   "cumple y se necesita un análisis detallado.")
     if st.bent_plate:
         out.append("Solo carga vertical. El reparto entre las placas es una hipótesis "
                    "estática (Manual, ejemplo II.A-10), no un análisis de rigidez, y cada "
