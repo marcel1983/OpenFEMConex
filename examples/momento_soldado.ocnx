@@ -1,0 +1,599 @@
+{
+  "format_version": 14,
+  "info": {
+    "name": "Ejemplo: conexiones de momento soldadas y con placas de ala",
+    "number": "OFC-0024",
+    "client": "OpenFEMConex",
+    "engineer": "",
+    "revision": "0",
+    "language": "es",
+    "units": "SI_kN_m"
+  },
+  "openfemconex": {
+    "connections": [
+      {
+        "type": "moment_end_plate",
+        "detail": "welded_flange",
+        "name": "MS-1",
+        "beam": "W18X50",
+        "beam_grade": "ASTM A992",
+        "column": "W14X99",
+        "column_grade": "ASTM A992",
+        "electrode": "E70XX",
+        "span": "30 ft",
+        "support": "flange",
+        "plate_extension": "3/4 in",
+        "web_plate": {
+          "bolt_diameter": "7/8 in",
+          "bolt_grade": "ASTM F3125 Gr. A325",
+          "bolt_threads": "N",
+          "rows": 3,
+          "spacing": "3 in",
+          "length": "9 in",
+          "thickness": "3/8 in",
+          "lev": "1 1/2 in",
+          "leh": "2 in",
+          "weld": "1/4 in",
+          "grade": "ASTM A572 Gr. 50"
+        },
+        "flange_plates": {
+          "grade": "ASTM A572 Gr. 50",
+          "top_width": "",
+          "top_thickness": "",
+          "top_weld_to_column": "",
+          "top_weld_to_beam": "",
+          "top_weld_length": "",
+          "top_transverse_weld": false,
+          "top_unbraced_length": "",
+          "bottom_width": "",
+          "bottom_thickness": "",
+          "bottom_weld_to_column": "",
+          "bottom_weld_to_beam": "",
+          "bottom_weld_length": "",
+          "bottom_transverse_weld": false,
+          "bottom_unbraced_length": "",
+          "bolt_diameter": "7/8 in",
+          "bolt_grade": "ASTM F3125 Gr. A325",
+          "bolt_threads": "N",
+          "rows": 0,
+          "spacing": "",
+          "gage": "",
+          "plate_lev": "",
+          "beam_lev": ""
+        },
+        "access_hole": {
+          "length": "2 1/2 in",
+          "height": "1 in",
+          "radius": "3/8 in"
+        },
+        "column_side": {
+          "continuity_plate": "5/8 in",
+          "continuity_plate_weld": "",
+          "doubler_plate": "",
+          "two_sided": false,
+          "column_end": "continuous",
+          "column_end_distance": "",
+          "panel_zone": false,
+          "panel_zone_inelastic": false
+        },
+        "seismic": null,
+        "cases": [
+          {
+            "name": "U",
+            "type": "D",
+            "V": "42 kip",
+            "M": "252 kip*ft"
+          }
+        ],
+        "combinations": {
+          "methods": [
+            "LRFD"
+          ],
+          "include_code": false,
+          "custom": [
+            {
+              "name": "U",
+              "method": "LRFD",
+              "factors": {
+                "U": 1.0
+              }
+            }
+          ]
+        }
+      },
+      {
+        "type": "moment_end_plate",
+        "detail": "welded_flange",
+        "name": "MS-2",
+        "beam": "W24X62",
+        "beam_grade": "ASTM A992",
+        "column": "W14X257",
+        "column_grade": "ASTM A992",
+        "electrode": "E70XX",
+        "span": "26 ft",
+        "support": "flange",
+        "plate_extension": "3/4 in",
+        "web_plate": {
+          "bolt_diameter": "7/8 in",
+          "bolt_grade": "ASTM F3125 Gr. A325",
+          "bolt_threads": "N",
+          "rows": 6,
+          "spacing": "3 in",
+          "length": "18 in",
+          "thickness": "1/2 in",
+          "lev": "1 1/2 in",
+          "leh": "2 in",
+          "weld": "7/16 in",
+          "grade": "ASTM A572 Gr. 50"
+        },
+        "flange_plates": {
+          "grade": "ASTM A572 Gr. 50",
+          "top_width": "",
+          "top_thickness": "",
+          "top_weld_to_column": "",
+          "top_weld_to_beam": "",
+          "top_weld_length": "",
+          "top_transverse_weld": false,
+          "top_unbraced_length": "",
+          "bottom_width": "",
+          "bottom_thickness": "",
+          "bottom_weld_to_column": "",
+          "bottom_weld_to_beam": "",
+          "bottom_weld_length": "",
+          "bottom_transverse_weld": false,
+          "bottom_unbraced_length": "",
+          "bolt_diameter": "7/8 in",
+          "bolt_grade": "ASTM F3125 Gr. A325",
+          "bolt_threads": "N",
+          "rows": 0,
+          "spacing": "",
+          "gage": "",
+          "plate_lev": "",
+          "beam_lev": ""
+        },
+        "access_hole": {
+          "length": "2 1/2 in",
+          "height": "1 in",
+          "radius": "3/8 in"
+        },
+        "column_side": {
+          "continuity_plate": "",
+          "continuity_plate_weld": "",
+          "doubler_plate": "1/2 in",
+          "two_sided": true,
+          "column_end": "continuous",
+          "column_end_distance": "",
+          "panel_zone": true,
+          "panel_zone_inelastic": true
+        },
+        "seismic": {
+          "system": "smf",
+          "gravity_load": "2.0 kip/ft",
+          "gravity_shear": "",
+          "column_axial": "400 kip",
+          "column_above": true,
+          "column_shear": "",
+          "column_height_above": "",
+          "column_height_below": "",
+          "rbs_a": "",
+          "rbs_b": "",
+          "rbs_c": "",
+          "bfp_s1": "",
+          "slab": true,
+          "connection": "wuf_w"
+        },
+        "cases": [
+          {
+            "name": "U",
+            "type": "D",
+            "V": "45 kip",
+            "M": "470 kip*ft",
+            "Vc": "90 kip",
+            "Pc": "350 kip"
+          }
+        ],
+        "combinations": {
+          "methods": [
+            "LRFD"
+          ],
+          "include_code": false,
+          "custom": [
+            {
+              "name": "U",
+              "method": "LRFD",
+              "factors": {
+                "U": 1.0
+              }
+            }
+          ]
+        }
+      },
+      {
+        "type": "moment_end_plate",
+        "detail": "welded_flange",
+        "name": "MS-3",
+        "beam": "W24X76",
+        "beam_grade": "ASTM A992",
+        "column": "W14X257",
+        "column_grade": "ASTM A992",
+        "electrode": "E70XX",
+        "span": "26 ft",
+        "support": "flange",
+        "plate_extension": "3/4 in",
+        "web_plate": {
+          "bolt_diameter": "7/8 in",
+          "bolt_grade": "ASTM F3125 Gr. A325",
+          "bolt_threads": "N",
+          "rows": 6,
+          "spacing": "3 in",
+          "length": "18 in",
+          "thickness": "1/2 in",
+          "lev": "1 1/2 in",
+          "leh": "2 in",
+          "weld": "5/16 in",
+          "grade": "ASTM A572 Gr. 50"
+        },
+        "flange_plates": {
+          "grade": "ASTM A572 Gr. 50",
+          "top_width": "",
+          "top_thickness": "",
+          "top_weld_to_column": "",
+          "top_weld_to_beam": "",
+          "top_weld_length": "",
+          "top_transverse_weld": false,
+          "top_unbraced_length": "",
+          "bottom_width": "",
+          "bottom_thickness": "",
+          "bottom_weld_to_column": "",
+          "bottom_weld_to_beam": "",
+          "bottom_weld_length": "",
+          "bottom_transverse_weld": false,
+          "bottom_unbraced_length": "",
+          "bolt_diameter": "7/8 in",
+          "bolt_grade": "ASTM F3125 Gr. A325",
+          "bolt_threads": "N",
+          "rows": 0,
+          "spacing": "",
+          "gage": "",
+          "plate_lev": "",
+          "beam_lev": ""
+        },
+        "access_hole": {
+          "length": "2 1/2 in",
+          "height": "1 in",
+          "radius": "3/8 in"
+        },
+        "column_side": {
+          "continuity_plate": "",
+          "continuity_plate_weld": "",
+          "doubler_plate": "1/2 in",
+          "two_sided": true,
+          "column_end": "continuous",
+          "column_end_distance": "",
+          "panel_zone": true,
+          "panel_zone_inelastic": true
+        },
+        "seismic": {
+          "system": "smf",
+          "gravity_load": "2.0 kip/ft",
+          "gravity_shear": "",
+          "column_axial": "400 kip",
+          "column_above": true,
+          "column_shear": "",
+          "column_height_above": "",
+          "column_height_below": "",
+          "rbs_a": "5 in",
+          "rbs_b": "18 in",
+          "rbs_c": "2 in",
+          "bfp_s1": "",
+          "slab": true,
+          "connection": "rbs"
+        },
+        "cases": [
+          {
+            "name": "U",
+            "type": "D",
+            "V": "45 kip",
+            "M": "470 kip*ft",
+            "Vc": "90 kip",
+            "Pc": "350 kip"
+          }
+        ],
+        "combinations": {
+          "methods": [
+            "LRFD"
+          ],
+          "include_code": false,
+          "custom": [
+            {
+              "name": "U",
+              "method": "LRFD",
+              "factors": {
+                "U": 1.0
+              }
+            }
+          ]
+        }
+      },
+      {
+        "type": "moment_end_plate",
+        "detail": "welded_flange_plate",
+        "name": "MS-4",
+        "beam": "W18X50",
+        "beam_grade": "ASTM A992",
+        "column": "W14X99",
+        "column_grade": "ASTM A992",
+        "electrode": "E70XX",
+        "span": "30 ft",
+        "support": "flange",
+        "plate_extension": "3/4 in",
+        "web_plate": {
+          "bolt_diameter": "7/8 in",
+          "bolt_grade": "ASTM F3125 Gr. A325",
+          "bolt_threads": "N",
+          "rows": 3,
+          "spacing": "3 in",
+          "length": "9 in",
+          "thickness": "3/8 in",
+          "lev": "1 1/2 in",
+          "leh": "2 in",
+          "weld": "1/4 in",
+          "grade": "ASTM A572 Gr. 50"
+        },
+        "flange_plates": {
+          "grade": "ASTM A572 Gr. 50",
+          "top_width": "6 in",
+          "top_thickness": "1 in",
+          "top_weld_to_column": "7/16 in",
+          "top_weld_to_beam": "5/16 in",
+          "top_weld_length": "8.94 in",
+          "top_transverse_weld": true,
+          "top_unbraced_length": "",
+          "bottom_width": "8 3/4 in",
+          "bottom_thickness": "3/4 in",
+          "bottom_weld_to_column": "5/16 in",
+          "bottom_weld_to_beam": "5/16 in",
+          "bottom_weld_length": "12 1/2 in",
+          "bottom_transverse_weld": false,
+          "bottom_unbraced_length": "1 3/4 in",
+          "bolt_diameter": "7/8 in",
+          "bolt_grade": "ASTM F3125 Gr. A325",
+          "bolt_threads": "N",
+          "rows": 0,
+          "spacing": "",
+          "gage": "",
+          "plate_lev": "",
+          "beam_lev": ""
+        },
+        "access_hole": null,
+        "column_side": {
+          "continuity_plate": "",
+          "continuity_plate_weld": "",
+          "doubler_plate": "",
+          "two_sided": false,
+          "column_end": "continuous",
+          "column_end_distance": "",
+          "panel_zone": false,
+          "panel_zone_inelastic": false
+        },
+        "seismic": null,
+        "cases": [
+          {
+            "name": "U",
+            "type": "D",
+            "V": "42 kip",
+            "M": "252 kip*ft"
+          }
+        ],
+        "combinations": {
+          "methods": [
+            "LRFD"
+          ],
+          "include_code": false,
+          "custom": [
+            {
+              "name": "U",
+              "method": "LRFD",
+              "factors": {
+                "U": 1.0
+              }
+            }
+          ]
+        }
+      },
+      {
+        "type": "moment_end_plate",
+        "detail": "bolted_flange_plate",
+        "name": "MS-5",
+        "beam": "W24X76",
+        "beam_grade": "ASTM A992",
+        "column": "W14X311",
+        "column_grade": "ASTM A992",
+        "electrode": "E70XX",
+        "span": "28 ft",
+        "support": "flange",
+        "plate_extension": "3/4 in",
+        "web_plate": {
+          "bolt_diameter": "7/8 in",
+          "bolt_grade": "ASTM F3125 Gr. A325",
+          "bolt_threads": "N",
+          "rows": 6,
+          "spacing": "3 in",
+          "length": "18 in",
+          "thickness": "1/2 in",
+          "lev": "1 1/2 in",
+          "leh": "2 in",
+          "weld": "5/16 in",
+          "grade": "ASTM A572 Gr. 50"
+        },
+        "flange_plates": {
+          "grade": "ASTM A572 Gr. 50",
+          "top_width": "11 in",
+          "top_thickness": "1 1/4 in",
+          "top_weld_to_column": "1/2 in",
+          "top_weld_to_beam": "",
+          "top_weld_length": "",
+          "top_transverse_weld": false,
+          "top_unbraced_length": "3 in",
+          "bottom_width": "",
+          "bottom_thickness": "",
+          "bottom_weld_to_column": "",
+          "bottom_weld_to_beam": "",
+          "bottom_weld_length": "",
+          "bottom_transverse_weld": false,
+          "bottom_unbraced_length": "",
+          "bolt_diameter": "7/8 in",
+          "bolt_grade": "ASTM F3125 Gr. A490",
+          "bolt_threads": "X",
+          "rows": 7,
+          "spacing": "3 in",
+          "gage": "4 in",
+          "plate_lev": "1 3/4 in",
+          "beam_lev": "1 3/4 in"
+        },
+        "access_hole": null,
+        "column_side": {
+          "continuity_plate": "1 1/4 in",
+          "continuity_plate_weld": "",
+          "doubler_plate": "3/4 in",
+          "two_sided": true,
+          "column_end": "continuous",
+          "column_end_distance": "",
+          "panel_zone": true,
+          "panel_zone_inelastic": true
+        },
+        "seismic": {
+          "system": "smf",
+          "gravity_load": "2.0 kip/ft",
+          "gravity_shear": "",
+          "column_axial": "400 kip",
+          "column_above": true,
+          "column_shear": "",
+          "column_height_above": "",
+          "column_height_below": "",
+          "rbs_a": "",
+          "rbs_b": "",
+          "rbs_c": "",
+          "bfp_s1": "2 1/2 in",
+          "slab": true,
+          "connection": "bfp"
+        },
+        "cases": [
+          {
+            "name": "U",
+            "type": "D",
+            "V": "45 kip",
+            "M": "470 kip*ft",
+            "Vc": "90 kip",
+            "Pc": "350 kip"
+          }
+        ],
+        "combinations": {
+          "methods": [
+            "LRFD"
+          ],
+          "include_code": false,
+          "custom": [
+            {
+              "name": "U",
+              "method": "LRFD",
+              "factors": {
+                "U": 1.0
+              }
+            }
+          ]
+        }
+      },
+      {
+        "type": "moment_end_plate",
+        "detail": "welded_flange",
+        "name": "MS-6",
+        "beam": "W18X50",
+        "beam_grade": "ASTM A992",
+        "column": "W14X90",
+        "column_grade": "ASTM A992",
+        "electrode": "E70XX",
+        "span": "30 ft",
+        "support": "web",
+        "plate_extension": "3/4 in",
+        "web_plate": {
+          "bolt_diameter": "7/8 in",
+          "bolt_grade": "ASTM F3125 Gr. A325",
+          "bolt_threads": "N",
+          "rows": 3,
+          "spacing": "3 in",
+          "length": "9 in",
+          "thickness": "3/8 in",
+          "lev": "1 1/2 in",
+          "leh": "2 in",
+          "weld": "1/4 in",
+          "grade": "ASTM A572 Gr. 50"
+        },
+        "flange_plates": {
+          "grade": "ASTM A572 Gr. 50",
+          "top_width": "",
+          "top_thickness": "7/8 in",
+          "top_weld_to_column": "3/8 in",
+          "top_weld_to_beam": "",
+          "top_weld_length": "",
+          "top_transverse_weld": false,
+          "top_unbraced_length": "",
+          "bottom_width": "",
+          "bottom_thickness": "1 in",
+          "bottom_weld_to_column": "3/8 in",
+          "bottom_weld_to_beam": "",
+          "bottom_weld_length": "",
+          "bottom_transverse_weld": false,
+          "bottom_unbraced_length": "",
+          "bolt_diameter": "7/8 in",
+          "bolt_grade": "ASTM F3125 Gr. A325",
+          "bolt_threads": "N",
+          "rows": 0,
+          "spacing": "",
+          "gage": "",
+          "plate_lev": "",
+          "beam_lev": ""
+        },
+        "access_hole": {
+          "length": "2 1/2 in",
+          "height": "1 in",
+          "radius": "3/8 in"
+        },
+        "column_side": {
+          "continuity_plate": "",
+          "continuity_plate_weld": "",
+          "doubler_plate": "",
+          "two_sided": false,
+          "column_end": "continuous",
+          "column_end_distance": "",
+          "panel_zone": false,
+          "panel_zone_inelastic": false
+        },
+        "seismic": null,
+        "cases": [
+          {
+            "name": "U",
+            "type": "D",
+            "V": "42 kip",
+            "M": "252 kip*ft"
+          }
+        ],
+        "combinations": {
+          "methods": [
+            "LRFD"
+          ],
+          "include_code": false,
+          "custom": [
+            {
+              "name": "U",
+              "method": "LRFD",
+              "factors": {
+                "U": 1.0
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

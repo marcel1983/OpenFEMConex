@@ -1,0 +1,122 @@
+# Welded moment
+
+The **welded and flange-plated moment connections** join a W beam to a W column without
+an end plate. The Add connection dialog has five types in the *Moment* family, next to
+the end plate:
+
+- **Welded flanges (CJP)**: beam flanges welded to the column with complete joint
+  penetration and a single plate bolted to the web (AISC Design Example II.B-3).
+- **WUF-W**: the same connection, prequalified for special and intermediate moment
+  frames (AISC 358-22, chapter 8).
+- **RBS**: welded flanges with a reduced beam section (AISC 358-22, chapter 5).
+- **Welded flange plates**: plates fillet-welded to the column and to the beam flanges
+  (Example II.B-2).
+- **Bolted flange plates (BFP)**: plates welded to the column and bolted to the beam
+  flanges (Example II.B-1), prequalified as BFP (AISC 358-22, chapter 7).
+
+They share the window, loads, column side, stiffening and report of the end plate
+(topic *Moment end plate*); this topic explains what changes. The analytic checks are
+those of the OpenConex engine (modules `openconex.connections.moment.fr_moment` and
+`seismic`), which OpenFEMConex calls with the project data (module
+`openfemconex.welded_moment`). Standards: AISC 360-22 (§J1.6, Chapters J and K of the
+16th ed. Manual, Parts 9 and 12), AISC 341-22 and 358-22, AISC Design Guide 13 for the
+beam framing to the column web. The sketches of this topic are the program's own.
+
+In this version these types are checked with the analytic design only: the CalculiX
+model and the moment-rotation curve come in a later version. Solve says so in the log.
+
+## Welded moment configurations
+
+![Welded moment configurations](img/en/ms_configuraciones.png)
+
+| Configuration | How it is built | Flange force |
+|---|---|---|
+| Welded flanges (CJP) | CJP of the flanges to the column, single plate bolted to the web. | Through the CJP: matches the flange base metal. |
+| WUF-W | Same, with the web plate welded to the beam and the AWS D1.8 access hole. | Same, with the probable moment at the face (358). |
+| RBS | CJP flanges; the beam flange is cut at a distance a from the face. | The hinge forms in the cut, at a + b/2 from the face. |
+| Welded flange plates | Top plate narrower than the flange (fillets along its edges), bottom plate wider (fillets along the flange). | Plate yielding and compression, fillets to the beam and to the column. |
+| Bolted flange plates (BFP) | Plates welded to the column with CJP or fillets and bolted to the flange with two bolt lines. | Flange bolts, plate and flange rupture, block shear. |
+
+**Column face.** By default the beam frames to the column flange (strong axis). With
+*Web (weak axis)* it frames to the web: the beam flanges are welded to connection plates
+that run between the column flanges and stick out past their tips (Design Guide 13,
+Appendix D). Those plates take the flange force and are checked in tension and for their
+welds to the web and to the flanges; there is no panel zone and no continuity plates.
+The *plate extension* is how far they stick out past the column flange tips (3/4 in
+minimum).
+
+## How the forces travel in the welded connection
+
+![Flange and web forces](img/en/ms_fuerzas.png)
+
+- **Flange force.** P<sub>f</sub> = M / d<sub>m</sub> + |P| / 2, with d<sub>m</sub> the
+  distance between the centers of the flanges (CJP) or of the flange plates and P the
+  beam axial force of the combination. Each flange or plate takes P<sub>f</sub> in
+  tension or compression.
+- **Shear.** The web plate takes all the shear V: bolts (shear, bearing and tearout),
+  plate (shear yielding and rupture, block shear), weld to the column and support
+  rupture.
+- **Column.** P<sub>f</sub> loads the column flange and web: flange local bending, web
+  local yielding, crippling and buckling (§J10.1 to §J10.5). If they fall short,
+  continuity plates (Design Guide 13). Only the moment part, without the axial force,
+  enters the panel zone (§J10.6).
+
+## Web plate
+
+Single plate fillet-welded to the column on both sides and bolted to the beam web in one
+vertical line. Enter the thickness, length (height), steel, number of bolts, spacing,
+edge distances and fillet to the column. The program also checks the minimum fillet of
+Table J2.4 and the minimum bolt spacing and edge distance (§J3.3, §J3.4), as errors.
+
+In WUF-W the web plate is also welded to the beam: it must be at least as thick as the
+beam web, and its weld to the column is checked with the web strength.
+
+## Flange plates
+
+Only for welded or bolted flange plates. Each plate (top and bottom) has a width,
+thickness, fillet to the column and, if welded, fillet to the beam and length of each
+longitudinal fillet; the top plate may also have a weld across its end. The *unbraced
+length in compression* runs from the column face to the first bolt or to the start of
+the weld (compression with K = 0.65, §J4.4). Empty on the bottom plate = same as the
+top one.
+
+Bolted plates ask for the flange bolts: diameter, grade, threads, bolts per line (two
+lines), spacing, gage and end distances on the plate and on the beam. The checks are
+bolt shear, bearing on plate and flange, tension rupture of plate and flange, flexural
+rupture of the beam at the holes (§F13.1) and block shear. On welded plates the fillet
+along an edge is at most t − 1/16 in and each longitudinal fillet is at least as long
+as the width between them (§J2.2b); the minimum fillet is that of Table J2.4.
+
+## Access hole
+
+The beam web access hole lets the backing and the flange CJP through. Enter the length
+from the toe of the weld preparation, the height and the minimum radius of the arcs.
+The program checks the minimums of §J1.6: length at least 1.5 t<sub>w</sub> and
+1 1/2 in, height at least t<sub>w</sub> and 3/4 in (it need not exceed 2 in) and radius
+at least 3/8 in. WUF-W also needs the special AWS D1.8 geometry, which the program does
+not check: verify it on the drawings.
+
+![Reduced beam section and access hole](img/en/ms_rbs_agujero.png)
+
+## Seismic design of the welded connections
+
+With seismic design on, *Prequalified connection* picks WUF-W or RBS (welded flanges)
+or BFP (bolted plates). Welded flange plates are not prequalified. The program does the
+capacity design of AISC 358-22: probable moment at the hinge, shear with the gravity
+load, moment at the column face, member limits, slenderness, column-beam ratio, panel
+zone and continuity plates.
+
+- **RBS.** a is the distance from the column face to the start of the cut (0.5 to 0.75
+  b<sub>f</sub>), b its length (0.65 to 0.85 d) and c its depth (0.1 to 0.25
+  b<sub>f</sub>). The hinge sits at the center of the cut and the moment at the face is
+  compared with the expected plastic moment of the beam.
+- **WUF-W.** Web plate at least as thick as the beam web and its weld to the column
+  with the web strength.
+- **BFP.** S<sub>1</sub> runs from the column face to the first bolt; the hinge sits at
+  the last bolt and S<sub>1</sub> is also the unbraced length of the plate in
+  compression. Without a concrete structural slab the column may not exceed W14
+  (§7.3.2). The checks are the maximum bolt diameter, the plates in tension and
+  compression, flange rupture and block shear with the probable moment.
+
+This block does not depend on the combinations (it is LRFD) and appears in the report as
+"AISC 358".

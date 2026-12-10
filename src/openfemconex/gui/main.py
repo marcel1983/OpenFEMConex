@@ -115,6 +115,7 @@ from openfemconex.through_bolt_project import combinations as tb_combinations
 from openfemconex.through_bolt_project import summary as tb_summary
 from openfemconex.truss_project import KINDS as TR_KINDS
 from openfemconex.units import display_units
+from openfemconex.welded_moment import KINDS as WM_KINDS
 
 EDITION_LABELS = {"current": "AISC 360-22 / ACI 318-19", "dg1-2ed": "DG1 2nd ed. (360-05 / 318-08)"}
 _LATEX = [(r"\\frac\{([^{}]*)\}\{([^{}]*)\}", r"(\1)/(\2)"), (r"\\sqrt\{([^{}]*)\}", r"√(\1)"),
@@ -706,7 +707,7 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
         index = self.state.add_connection(picker.selected)
         if picker.selected == "base_plate":
             self.set_mode("base_plate")
-        elif picker.selected == EP_MODE:
+        elif picker.selected == EP_MODE or picker.selected in WM_KINDS:
             self.set_mode(EP_MODE, index)
             self.ep_ribbon.select("Geometría")
         elif picker.selected == ST_MODE or picker.selected in SHEAR_CONFIGURATIONS:

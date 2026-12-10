@@ -22,7 +22,7 @@ from PySide6.QtGui import QColor, QDesktopServices, QPageLayout, QPageSize, QTex
 from PySide6.QtPrintSupport import QPrinter
 from PySide6.QtWidgets import QComboBox, QFileDialog, QMessageBox, QTreeWidgetItem
 
-from openfemconex import end_plate_fem
+from openfemconex import end_plate_fem, welded_moment
 from openfemconex import end_plate_project as epp
 from openfemconex.gui.connection_picker import type_icon, type_title
 from openfemconex.gui.help import about, topics
@@ -42,8 +42,11 @@ MODE = epp.TYPE
 """``MainWindow.mode`` while an end-plate connection is edited."""
 
 GEOMETRY_PAGES = (("Viga", "column"), ("Columna", "column"), ("Placa de extremo", "plate"),
-                  ("Pernos", "anchor"), ("Soldaduras", "weld"),
+                  ("Pernos", "anchor"), ("Soldaduras", "weld"), ("Placa del alma", "plate"),
+                  ("Alas y placas de ala", "plate"), ("Agujero de acceso", "weld"),
                   ("Rigidización de la columna", "stiffener"), ("Diseño sísmico", "check"))
+"""Pages of the Geometry tab; those that do not apply to the connection (end plate or
+welded) are hidden (``EndPlateEditor.page_names``)."""
 
 
 class EndPlateWindow:
@@ -70,8 +73,9 @@ class EndPlateWindow:
 
         tab = self.ep_ribbon.add_tab("Geometría")
         g = tab("Componentes")
-        for name, pic in GEOMETRY_PAGES:
-            g.add_button(name, icon(pic), lambda n=name: self.show_ep_page(n))
+        self.ep_page_buttons = {
+            name: g.add_button(name, icon(pic), lambda n=name: self.show_ep_page(n))
+            for name, pic in GEOMETRY_PAGES}
         g = tab("Vista")
         g.add_button("Modelo", icon("view"), lambda: self._show_ep_view(reset=True))
 
@@ -142,8 +146,11 @@ class EndPlateWindow:
         self.central.setCurrentWidget(self.ep.combinations if name == "Cargas"
                                       else self.viewer)
         if name in ("Geometría", "Proyecto"):
-            if self.properties.currentWidget() not in self.ep.pages.values():
-                self.properties.setCurrentWidget(self.ep.pages["Placa de extremo"])
+            shown = [self.ep.pages[n] for n in self.ep.page_names()]
+            if self.properties.currentWidget() not in shown:
+                first = "Placa de extremo" if epp.is_end_plate(self.ep.data) \
+                    else "Placa del alma"
+                self.properties.setCurrentWidget(self.ep.pages[first])
         elif name == "Análisis":
             self.properties.setCurrentWidget(self.analysis_panel)
             self.bottom.setCurrentWidget(self.log)
@@ -155,6 +162,9 @@ class EndPlateWindow:
             return
         self._view = "ep"
         self._update_status()
+        names = set(self.ep.page_names())
+        for name, button in getattr(self, "ep_page_buttons", {}).items():
+            button.setVisible(name in names)
         try:
             mc = self.ep.connection()
         except Exception:
@@ -215,8 +225,16 @@ class EndPlateWindow:
             return
         n = len([r for r in self.ep.results
                  if r.combo.name not in (epp.SEISMIC_COMBO, epp.DETAIL_COMBO)])
-        self.log.appendPlainText(tr("Placa de extremo: {n} combinaciones calculadas.", n=n))
+        self.log.appendPlainText(tr("Placa de extremo: {n} combinaciones calculadas.", n=n)
+                                 if epp.is_end_plate(self.ep.data) else
+                                 tr("Conexión de momento: {n} combinaciones calculadas.", n=n))
         self.show_ep_checks()
+        if not epp.is_end_plate(self.ep.data):
+            # the CalculiX model of welded and flange-plated connections comes later
+            self.log.appendPlainText(tr("Este tipo de conexión todavía no tiene modelo "
+                                        "CalculiX: el resultado es analítico."))
+            self._fill_tree()
+            return
         try:
             find_ccx(self.state.settings.ccx)
         except CcxError as exc:
@@ -399,8 +417,9 @@ class EndPlateWindow:
         figures = self._ep_fem_figures(folder)
         help_dir = folder / "esquemas"
         help_dir.mkdir(exist_ok=True)
-        for png in Path(self.ep.help_dir()).glob("placa_extremo_*.png"):
-            shutil.copy2(png, help_dir / png.name)
+        for pattern in ("placa_extremo_*.png", "ms_*.png"):
+            for png in Path(self.ep.help_dir()).glob(pattern):
+                shutil.copy2(png, help_dir / png.name)
         html = self.ep.report_html(figure_base="", help_figures="esquemas", picture=picture,
                                    fem_figures=figures)
         path = folder / "reporte.html"
@@ -459,8 +478,9 @@ class EndPlateWindow:
     # ------------------------------------------------------------------ project tree
     def _fill_ep(self, top: QTreeWidgetItem, index: int, conn: dict) -> None:
         current = self.mode == MODE and self.ep.index == index
-        item = QTreeWidgetItem(top, [f"{conn.get('name', '?')} · {type_title(conn['type'])}"])
-        item.setIcon(0, type_icon(conn["type"]))
+        kind = welded_moment.kind(conn)
+        item = QTreeWidgetItem(top, [f"{conn.get('name', '?')} · {type_title(kind)}"])
+        item.setIcon(0, type_icon(kind))
         item.setToolTip(0, epp.summary(conn))
         item.setData(0, Qt.ItemDataRole.UserRole, ("connection", index))
         if current:

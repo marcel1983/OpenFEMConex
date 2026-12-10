@@ -3243,7 +3243,314 @@ _EXPRESSIONS: dict[str, str] = {
         'effective throat of the flange weld',
 }
 
-for _texts in (_COMMON, _END_PLATE_CURVE, _COLUMN_ON_BEAM, _COLUMN_ON_HSS, _END_PLATE, _SHEAR_TAB,
+# -- welded and flange-plated moment connections (interface and report) --------------
+_WELDED_MOMENT: dict[str, str] = {
+    # picker
+    "Momento con alas soldadas (CJP)": "Moment with welded flanges (CJP)",
+    "Momento WUF-W (sísmica)": "WUF-W moment (seismic)",
+    "Momento con sección reducida (RBS)": "Reduced beam section moment (RBS)",
+    "Momento con placas de ala soldadas": "Moment with welded flange plates",
+    "Momento con placas de ala apernadas (BFP)": "Moment with bolted flange plates (BFP)",
+    "Alas de la viga soldadas a la columna con penetración completa y placa de corte "
+    "empernada en el alma, al ala o al alma de la columna. AISC 360-22 y Manual 16.ª ed. "
+    "Parte 12 (ejemplo II.B-3).":
+        "Beam flanges welded to the column with complete joint penetration and a shear "
+        "plate bolted to the web, to the column flange or web. AISC 360-22 and 16th ed. "
+        "Manual Part 12 (Example II.B-3).",
+    "Ala sin refuerzo soldada y alma soldada: alas y alma con penetración completa y placa "
+    "soldada. Conexión precalificada AISC 358-22 cap. 8 para pórticos especiales e "
+    "intermedios.":
+        "Welded unreinforced flange, welded web: flanges and web with complete joint "
+        "penetration and a welded plate. AISC 358-22 Ch. 8 prequalified connection for "
+        "special and intermediate moment frames.",
+    "Alas soldadas con penetración completa y alas de la viga recortadas en arco. Conexión "
+    "precalificada AISC 358-22 cap. 5 para pórticos especiales e intermedios.":
+        "Complete-joint-penetration welded flanges and beam flanges cut in an arc. AISC "
+        "358-22 Ch. 5 prequalified connection for special and intermediate moment frames.",
+    "Placas de ala soldadas con filetes a la viga y a la columna, y placa de corte en el "
+    "alma. AISC 360-22 y Manual 16.ª ed. Partes 9 y 12 (ejemplo II.B-2).":
+        "Flange plates fillet-welded to the beam and to the column, and a shear plate on "
+        "the web. AISC 360-22 and 16th ed. Manual Parts 9 and 12 (Example II.B-2).",
+    "Placas de ala soldadas a la columna y apernadas a la viga. Manual 16.ª ed. Parte 12 "
+    "(ejemplo II.B-1) y, sísmica, AISC 358-22 cap. 7.":
+        "Flange plates welded to the column and bolted to the beam. 16th ed. Manual Part "
+        "12 (Example II.B-1) and, seismic, AISC 358-22 Ch. 7.",
+    # pages, fields and notes
+    "Placa del alma": "Web plate",
+    "Alas y placas de ala": "Flanges and flange plates",
+    "Agujero de acceso": "Access hole",
+    "Momento soldado": "Welded moment",
+    "Configuraciones de momento soldado": "Welded moment configurations",
+    "Placas de ala": "Flange plates",
+    "Diseño sísmico de las conexiones soldadas": "Seismic design of the welded connections",
+    "Cara de la columna": "Column face",
+    "Ala (eje fuerte)": "Flange (strong axis)",
+    "Alma (eje débil, Guía de Diseño 13)": "Web (weak axis, Design Guide 13)",
+    "Solo conexiones soldadas o con placas de ala; al alma no hay zona de panel ni placas "
+    "de continuidad":
+        "Welded or flange-plated connections only; at the web there is no panel zone and "
+        "no continuity plates",
+    "Extensión de las placas más allá de las puntas del ala":
+        "Plate extension past the flange tips",
+    "Viga al alma de la columna (mínimo 3/4 in)": "Beam to the column web (3/4 in minimum)",
+    "0: la columna termina al ras de la placa (soldadas: sobre el ala superior de la viga)":
+        "0: the column ends flush with the plate (welded: at the beam top flange)",
+    "Largo (alto)": "Length (height)",
+    "Pernos (una línea vertical)": "Bolts (one vertical line)",
+    "Número de pernos": "Number of bolts",
+    "Separación entre pernos": "Bolt spacing",
+    "Distancia vertical al borde (perno inferior)": "Vertical edge distance (bottom bolt)",
+    "Filete a la columna (cada lado)": "Fillet to the column (each side)",
+    "Acero de las placas de ala": "Flange plate steel",
+    "Placa superior: ancho": "Top plate: width",
+    "Placa superior: espesor": "Top plate: thickness",
+    "Placa superior: filete a la columna (cada lado)": "Top plate: fillet to the column "
+                                                       "(each side)",
+    "Placa superior: filete a la viga": "Top plate: fillet to the beam",
+    "Placa superior: largo de cada filete longitudinal": "Top plate: length of each "
+                                                         "longitudinal fillet",
+    "Placa superior: soldadura también en el extremo": "Top plate: weld across the end too",
+    "Placa superior: largo libre a compresión": "Top plate: unbraced length in compression",
+    "Placa inferior: ancho": "Bottom plate: width",
+    "Placa inferior: espesor": "Bottom plate: thickness",
+    "Placa inferior: filete a la columna (cada lado)": "Bottom plate: fillet to the column "
+                                                       "(each side)",
+    "Placa inferior: filete a la viga": "Bottom plate: fillet to the beam",
+    "Placa inferior: largo de cada filete longitudinal": "Bottom plate: length of each "
+                                                         "longitudinal fillet",
+    "Placa inferior: largo libre a compresión": "Bottom plate: unbraced length in "
+                                                "compression",
+    "De la columna a la soldadura o al primer perno": "From the column to the weld or the "
+                                                      "first bolt",
+    "Placas apernadas: vacío = igual a la superior": "Bolted plates: empty = same as the top",
+    "Pernos de ala: diámetro": "Flange bolts: diameter",
+    "Pernos de ala: grado": "Flange bolts: grade",
+    "Pernos de ala: rosca": "Flange bolts: threads",
+    "Pernos de ala por línea": "Flange bolts per line",
+    "Dos líneas por ala": "Two lines per flange",
+    "Separación de los pernos de ala": "Flange bolt spacing",
+    "Placas apernadas: separación entre pernos": "Bolted plates: bolt spacing",
+    "Gramil entre las dos líneas": "Gage between the two lines",
+    "Del extremo de la placa al último perno": "From the plate end to the last bolt",
+    "Del extremo de la viga al primer perno": "From the beam end to the first bolt",
+    "Largo desde el pie de la preparación": "Length from the toe of the weld preparation",
+    "Al menos tw y 3/4 in (no hace falta más de 2 in)":
+        "At least tw and 3/4 in (it need not exceed 2 in)",
+    "Radio mínimo de los arcos": "Minimum radius of the arcs",
+    "Conexión precalificada": "Prequalified connection",
+    "Placas de extremo: según la disposición. Alas CJP: WUF-W o RBS":
+        "End plates: from the layout. CJP flanges: WUF-W or RBS",
+    "BUEEP (placa 4E)": "BUEEP (4E plate)",
+    "BSEEP (placa 4ES u 8ES)": "BSEEP (4ES or 8ES plate)",
+    "RBS (sección reducida)": "RBS (reduced beam section)",
+    "RBS: a (cara de la columna al inicio del corte)":
+        "RBS: a (column face to the start of the cut)",
+    "RBS: b (largo del corte)": "RBS: b (length of the cut)",
+    "RBS: c (profundidad del corte)": "RBS: c (depth of the cut)",
+    "BFP: cara de la columna al primer perno S1": "BFP: column face to the first bolt S1",
+    "BFP: hay losa de concreto estructural": "BFP: there is a concrete structural slab",
+    "Sin losa la columna se limita a W14 (§7.3.2)":
+        "Without a slab the column is limited to W14 (§7.3.2)",
+    "Al alma de la columna con alas CJP: placa de conexión (mínimo tf + 1/4 in)":
+        "To the column web with CJP flanges: connection plate (minimum tf + 1/4 in)",
+    "Agujeros en el alma de la viga junto a las soldaduras de penetración completa de las "
+    "alas (AISC 360-22 §J1.6). En WUF-W rige además la geometría especial de AWS D1.8.":
+        "Holes in the beam web next to the complete-joint-penetration flange welds (AISC "
+        "360-22 §J1.6). WUF-W also needs the special AWS D1.8 geometry.",
+    "Placas de ala soldadas: superior (de tracción) e inferior. Apernadas: la superior vale "
+    "para las dos si la inferior queda vacía. Alas CJP al alma de la columna: los espesores "
+    "y filetes son los de las placas de conexión entre las alas de la columna.":
+        "Welded flange plates: top (tension) and bottom. Bolted: the top plate applies to "
+        "both if the bottom one is empty. CJP flanges to the column web: the thicknesses "
+        "and fillets are those of the connection plates between the column flanges.",
+    "Conexión precalificada AISC 358-22: placas de extremo 4E (BUEEP), 4ES y 8ES (BSEEP), "
+    "alas CJP con WUF-W o RBS, y placas de ala apernadas (BFP). Usa la luz libre de la viga "
+    "(página Viga). Es diseño por capacidad: no depende de las combinaciones.":
+        "AISC 358-22 prequalified connection: end plates 4E (BUEEP), 4ES and 8ES (BSEEP), "
+        "CJP flanges with WUF-W or RBS, and bolted flange plates (BFP). It uses the clear "
+        "span of the beam (Beam page). It is capacity design: it does not depend on the "
+        "combinations.",
+    # window, viewer, tree
+    "Conexión de momento: {n} combinaciones calculadas.":
+        "Moment connection: {n} combinations computed.",
+    "Este tipo de conexión todavía no tiene modelo CalculiX: el resultado es analítico.":
+        "This connection type has no CalculiX model yet: the result is analytic.",
+    "Conexión de momento: {detail}": "Moment connection: {detail}",
+    "sísmica": "seismic",
+    "Momento": "Moment",
+    ", al alma de la columna": ", to the column web",
+    # report
+    "{name}: viga-columna a momento, {detail}": "{name}: beam-to-column moment, {detail}",
+    "Alas soldadas con penetración completa": "Complete-joint-penetration welded flanges",
+    "Placas de ala soldadas": "Welded flange plates",
+    "Placas de ala apernadas": "Bolted flange plates",
+    "Detalle de las alas": "Flange detail",
+    "Placa superior": "Top plate",
+    "Placa inferior": "Bottom plate",
+    "Pernos de ala": "Flange bolts",
+    "Soldaduras de ala": "Flange welds",
+    "unión al alma (eje débil)": "framing to the web (weak axis)",
+    "{t} × {l}, {grade}; {n} pernos {bg} de {d} a {s}; l_ev {lev}, l_eh {leh}; filete de "
+    "{weld} a cada lado en la columna":
+        "{t} × {l}, {grade}; {n} {bg} bolts of {d} at {s}; l_ev {lev}, l_eh {leh}; {weld} "
+        "fillet on each side at the column",
+    "{w} × {t}, {grade}; filete de {wc} a la columna":
+        "{w} × {t}, {grade}; {wc} fillet to the column",
+    "; filete de {wb} a la viga, {l} por lado": "; {wb} fillet to the beam, {l} per side",
+    " y en el extremo": " and across the end",
+    "{bg} de {d}, 2 líneas de {n} a {s}, gramil {g}; borde de la placa {pl}, de la viga {bl}":
+        "{bg} of {d}, 2 lines of {n} at {s}, gage {g}; plate end {pl}, beam end {bl}",
+    "penetración completa (CJP), {e}": "complete joint penetration (CJP), {e}",
+    "largo {l}, alto {h}, radio {r}": "length {l}, height {h}, radius {r}",
+    "{system}, conexión precalificada {conn}, luz libre {span}":
+        "{system}, prequalified connection {conn}, clear span {span}",
+    "WUF-W (AISC 358-22 cap. 8)": "WUF-W (AISC 358-22 Ch. 8)",
+    "RBS (AISC 358-22 cap. 5)": "RBS (AISC 358-22 Ch. 5)",
+    "BFP (AISC 358-22 cap. 7)": "BFP (AISC 358-22 Ch. 7)",
+    "Separación mínima entre pernos (§J3.3) y distancias a los bordes (§J3.4, Tabla J3.4) "
+    "de la placa del alma y de las placas de ala, agujeros de acceso (§J1.6) y tamaños de "
+    "los filetes (§J2.2b, Tabla J2.4). No dependen de las cargas.":
+        "Minimum bolt spacing (§J3.3) and edge distances (§J3.4, Table J3.4) of the web "
+        "plate and the flange plates, access holes (§J1.6) and fillet sizes (§J2.2b, Table "
+        "J2.4). They do not depend on the loads.",
+    # recommendations
+    "Agrande el agujero de acceso hasta la geometría mínima (largo, alto y radio) y "
+    "detállelo en los planos de taller.":
+        "Enlarge the access hole to the minimum geometry (length, height and radius) and "
+        "detail it on the shop drawings.",
+    "Ajuste el filete de la placa del alma: al menos el mínimo de la Tabla J2.4 para la "
+    "pieza más delgada.":
+        "Adjust the web plate fillet: at least the Table J2.4 minimum for the thinner part.",
+    "Reduzca el filete a lo largo del borde de la placa o del ala (máximo t − 1/16 in) o use "
+    "una placa más gruesa.":
+        "Reduce the fillet along the plate or flange edge (t − 1/16 in maximum) or use a "
+        "thicker plate.",
+    "Aumente el filete o el largo de la soldadura de la placa superior, o agregue la "
+    "soldadura transversal en su extremo.":
+        "Increase the fillet or the weld length of the top plate, or add the transverse "
+        "weld across its end.",
+    "Aumente el filete o el largo de la soldadura de la placa inferior.":
+        "Increase the fillet or the weld length of the bottom plate.",
+    "Aumente el filete de la placa de ala a la columna o use penetración completa.":
+        "Increase the fillet of the flange plate to the column or use complete joint "
+        "penetration.",
+    "Use una placa de ala más gruesa o acorte su largo libre (primer perno o soldadura más "
+    "cerca de la columna).":
+        "Use a thicker flange plate or shorten its unbraced length (first bolt or weld "
+        "closer to the column).",
+    "Aumente el espesor o el ancho de las placas de ala.":
+        "Increase the thickness or the width of the flange plates.",
+    "Agregue pernos de ala (más filas) o use pernos de mayor diámetro o grado.":
+        "Add flange bolts (more rows) or use bolts of larger diameter or grade.",
+    "El ala de la viga no alcanza: aleje o agregue pernos, o use una viga con ala más "
+    "gruesa.":
+        "The beam flange falls short: move or add bolts, or use a beam with a thicker "
+        "flange.",
+    "Reduzca los agujeros en el ala de la viga (pernos de menor diámetro) o use una viga "
+    "mayor.":
+        "Reduce the holes in the beam flange (smaller bolts) or use a larger beam.",
+    "La placa o el ala son delgadas para ese filete: reduzca la soldadura o aumente el "
+    "espesor.":
+        "The plate or the flange is thin for that fillet: reduce the weld or increase the "
+        "thickness.",
+    "Agregue pernos a la placa del alma o use pernos de mayor diámetro.":
+        "Add bolts to the web plate or use bolts of larger diameter.",
+    "Use una placa del alma más gruesa o más larga.": "Use a thicker or longer web plate.",
+    "El apoyo de la placa del alma es delgado: reparta la soldadura en más largo.":
+        "The support of the web plate is thin: spread the weld over a longer length.",
+    "Ajuste las placas de conexión al alma de la columna a los mínimos de la Guía de Diseño "
+    "13 (espesor, extensión y soldaduras).":
+        "Bring the connection plates at the column web to the Design Guide 13 minimums "
+        "(thickness, extension and welds).",
+    "Ajuste a, b y c de la sección reducida a sus límites o aumente el corte c para bajar "
+    "el momento en la cara de la columna.":
+        "Bring a, b and c of the reduced section within their limits or increase the cut c "
+        "to lower the moment at the column face.",
+    "Engruese la placa del alma (al menos t_w de la viga) o su soldadura a la columna.":
+        "Thicken the web plate (at least the beam t_w) or its weld to the column.",
+    "Ajuste las placas y pernos de ala a los límites de la conexión BFP (diámetro máximo, "
+    "espesor, largo) y vuelva a resolver.":
+        "Bring the flange plates and bolts within the BFP limits (maximum diameter, "
+        "thickness, length) and solve again.",
+    # installation and scope
+    "Soldaduras de penetración completa de las alas de la viga a la columna con inspección "
+    "por ultrasonido. En conexiones sísmicas son de demanda crítica: retire el respaldo "
+    "inferior, repase la raíz y agregue el filete de refuerzo; el respaldo superior puede "
+    "quedar con un filete a la columna.":
+        "Complete-joint-penetration welds of the beam flanges to the column with "
+        "ultrasonic testing. In seismic connections they are demand critical: remove the "
+        "bottom backing, backgouge the root and add the reinforcing fillet; the top backing "
+        "may stay with a fillet to the column.",
+    "Agujeros de acceso con la geometría de los datos, sin muescas y con las superficies "
+    "cortadas lisas (esmeriladas en perfiles pesados).":
+        "Access holes with the geometry of the data, free of notches and with smooth cut "
+        "surfaces (ground on heavy shapes).",
+    "WUF-W: el alma de la viga se suelda a la columna con penetración completa de agujero a "
+    "agujero y la placa simple sirve de respaldo y se suelda a la columna y al alma; el "
+    "agujero de acceso sigue la geometría especial de AWS D1.8 (no la verifica el "
+    "programa).":
+        "WUF-W: the beam web is welded to the column with complete joint penetration from "
+        "hole to hole and the single plate serves as backing and is welded to the column "
+        "and to the web; the access hole follows the special AWS D1.8 geometry (not "
+        "checked by the program).",
+    "RBS: corte de las alas en arco con la geometría a, b, c de los datos, superficies "
+    "esmeriladas y sin muescas; la sección reducida es zona protegida.":
+        "RBS: flange cuts in an arc with the a, b, c geometry of the data, ground surfaces "
+        "free of notches; the reduced section is a protected zone.",
+    "Placas de ala soldadas a la columna en taller o en obra con los filetes de los datos; "
+    "la placa superior se coloca antes de montar la viga y la inferior sirve de asiento de "
+    "montaje.":
+        "Flange plates welded to the column in the shop or the field with the fillets of "
+        "the data; the top plate is placed before erecting the beam and the bottom one "
+        "serves as an erection seat.",
+    "Placas de ala soldadas a la columna en taller; pernos de ala pretensados (conexión de "
+    "deslizamiento crítico o de aplastamiento según el diseño), con agujeros estándar en el "
+    "ala de la viga.":
+        "Flange plates shop-welded to the column; pretensioned flange bolts (slip-critical "
+        "or bearing as designed), with standard holes in the beam flange.",
+    "Placa del alma soldada a la columna con los filetes de los datos; pernos del alma "
+    "apretados antes de soldar las alas.":
+        "Web plate welded to the column with the fillets of the data; web bolts tightened "
+        "before welding the flanges.",
+    "Placas de continuidad a la altura de las alas de la viga, con los recortes de esquina "
+    "indicados, soldadas a las alas de la columna como en los datos.":
+        "Continuity plates level with the beam flanges, with the corner clips shown, "
+        "welded to the column flanges as in the data.",
+    "Placa doble del alma ajustada contra el alma de la columna y soldada a las alas en "
+    "toda la altura de la zona de panel.":
+        "Web doubler plate fitted against the column web and welded to the flanges over the "
+        "full panel zone height.",
+    "Conexión sísmica precalificada (AISC 358-22): respete sus límites de perfiles y "
+    "detalles, use soldaduras de demanda crítica con su inspección y no perfore ni suelde "
+    "elementos en la zona protegida.":
+        "Prequalified seismic connection (AISC 358-22): keep its member and detailing "
+        "limits, use demand-critical welds with their inspection and do not drill or weld "
+        "attachments in the protected zone.",
+    "Viga al alma de la columna (eje débil) según la Guía de Diseño 13, Apéndice D: no se "
+    "verifican la zona de panel ni los rigidizadores.":
+        "Beam to the column web (weak axis) per Design Guide 13, Appendix D: the panel zone "
+        "and the stiffeners are not checked.",
+    "Viga al ala de la columna (eje fuerte).": "Beam to the column flange (strong axis).",
+    "Fuerza de ala P_f = M/d_m (Manual Parte 12) más la mitad de la carga axial de la viga "
+    "en cada ala; el cortante lo toma la placa del alma.":
+        "Flange force P_f = M/d_m (Manual Part 12) plus half the beam axial load on each "
+        "flange; the web plate takes the shear.",
+    "Las soldaduras de penetración completa con metal de aporte compatible desarrollan el "
+    "ala y no se verifican por resistencia.":
+        "Complete-joint-penetration welds with matching filler metal develop the flange "
+        "and are not checked for strength.",
+    "Este tipo todavía no tiene modelo CalculiX ni curva momento-rotación: el reporte es "
+    "analítico.":
+        "This type has no CalculiX model or moment-rotation curve yet: the report is "
+        "analytic.",
+    "El diseño sísmico revisa la conexión precalificada para el momento probable de la "
+    "viga; no reemplaza la revisión del pórtico.":
+        "The seismic design checks the prequalified connection for the probable moment of "
+        "the beam; it does not replace the frame design.",
+}
+
+for _texts in (_WELDED_MOMENT, _COMMON, _END_PLATE_CURVE, _COLUMN_ON_BEAM, _COLUMN_ON_HSS,
+               _END_PLATE, _SHEAR_TAB,
                _SPLICE, _HSS_SPLICE, _ANGLE_SPLICE,
                _THROUGH_BOLT, _TRUSS, _EXPRESSIONS):
     for _es, _en in _texts.items():

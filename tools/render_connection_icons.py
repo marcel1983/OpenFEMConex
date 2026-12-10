@@ -242,6 +242,19 @@ def _column_on_beam(p, kind):
         p.add_mesh(part.mesh, color=part.color, opacity=part.opacity)
 
 
+def _welded_moment(p, kind):
+    from openconex.units import UnitSystem
+
+    from openfemconex import welded_moment, wm_scene
+
+    data = welded_moment.new_connection("", kind)
+    data["column_side"]["two_sided"] = False
+    for part in wm_scene.parts(welded_moment.build(data, UnitSystem())):
+        p.add_mesh(part.mesh, color=part.color, opacity=part.opacity)
+
+
+WELDED_MOMENT = ("moment_welded_flange", "moment_wuf_w", "moment_rbs",
+                 "moment_welded_flange_plate", "moment_bfp")
 COLUMNS_ON_BEAM = ("column_on_beam_bolted", "column_on_beam_stiffened",
                    "column_on_beam_welded", "column_on_beam_through", "column_on_beam_hss")
 HSS_SPLICES = ("splice_hss_round_flange", "splice_hss_flange_two_sides",
@@ -271,6 +284,7 @@ TYPES = {
     "splice_double_angle": splice_double_angle,
     **{k: (lambda p, k=k: _hss_splice(p, k)) for k in HSS_SPLICES},
     **{k: (lambda p, k=k: _column_on_beam(p, k)) for k in COLUMNS_ON_BEAM},
+    **{k: (lambda p, k=k: _welded_moment(p, k)) for k in WELDED_MOMENT},
     "truss_support_hss": truss_support_hss,
     "truss_support_w": truss_support_w,
 }
@@ -281,7 +295,8 @@ ZOOM = {"through_bolt": 1.0, "splice_beam": 1.3, "splice_column": 1.2, "splice_b
         "splice_column_butt": 1.2,
         "shear_bent_plate": 0.9, "truss_support_hss": 0.95,
         "truss_support_w": 0.95, "splice_angle": 1.1, "splice_double_angle": 1.05,
-        **dict.fromkeys(HSS_SPLICES, 0.95), **dict.fromkeys(COLUMNS_ON_BEAM, 1.0)}
+        **dict.fromkeys(HSS_SPLICES, 0.95), **dict.fromkeys(COLUMNS_ON_BEAM, 1.0),
+        **dict.fromkeys(WELDED_MOMENT, 1.15)}
 BELOW = ("shear_seat", "shear_stiffened_seat")
 
 
