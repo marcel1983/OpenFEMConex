@@ -1605,6 +1605,14 @@ EN.update({
     "FEM: deformación plástica de la placa": "FEM: plastic strain of the plate",
     "FEM: deformación plástica del alma de la viga": "FEM: plastic strain of the beam web",
     "FEM: deformación plástica del apoyo": "FEM: plastic strain of the support",
+    "FEM: deformación plástica del asiento": "FEM: plastic strain of the seat",
+    "FEM: deformación plástica del ángulo superior": "FEM: plastic strain of the top angle",
+    "FEM: deformación del perno del ángulo superior más exigido":
+        "FEM: deformation of the most loaded top-angle bolt",
+    "FEM: perno del ángulo superior más traccionado (tracción y corte)":
+        "FEM: top-angle bolt with the largest tension (tension and shear)",
+    "FEM: perno más exigido que atraviesa un ala de la viga":
+        "FEM: most loaded bolt through a beam flange",
     "FEM: carga alcanzada": "FEM: load reached",
     "Curva momento-giro: giro disponible contra el requerido":
         "Moment-rotation curve: available against required rotation",

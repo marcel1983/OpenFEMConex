@@ -154,8 +154,9 @@ Verificaciones (OpenConex, Manual Parte 10, AISC 360-22):
 OpenFEMConex agrega que el asiento quepa en el ala o entre las alas de la columna,
 que la viga quepa entre las alas cuando llega al alma, y la disposición de los
 pernos del ala vertical (§J3.3, §J3.4: separación, borde inferior del ala y extremos
-del ángulo). El asiento no toma carga axial. El modelo CalculiX llegará en una fase
-posterior: por ahora **Resolver** hace solo el cálculo analítico.
+del ángulo). El asiento no toma carga axial. **Resolver** agrega el modelo CalculiX
+del asiento con su ángulo superior y su curva momento-giro (ver **Modelo CalculiX ›
+Asiento no rigidizado**).
 
 ## Asiento rigidizado
 
@@ -590,6 +591,46 @@ tracción que no cumple, la conexión no cumple (rige el mayor entre FEM y
 analítico). La palanca del perno superior es local a las alas delgadas y casi no
 baja con el apoyo real (ver *Apoyo real en el modelo*). La rotura del primer perno
 por tracción (T = F<sub>nt</sub>A<sub>b</sub>) también corta la curva momento-giro.
+
+### Asiento no rigidizado
+
+La viga no cuelga de su alma: su ala inferior se apoya en el ángulo de asiento y un
+ángulo superior en el ala de arriba la mantiene derecha. El modelo tiene:
+
+- **Ángulo de asiento** en hexaedros elastoplásticos: el ala vertical contra la cara
+  del apoyo (apoyada por contacto sin fricción y tomada por sus pernos al apoyo,
+  como la placa de extremo) y el ala saliente bajo la viga. Un asiento soldado se une
+  al apoyo a lo largo de los dos extremos de su ala vertical (los filetes del
+  detalle del Manual, que se revisan analíticamente).
+- **Ángulo superior** igual, sobre el ala superior: su ala vertical apernada al apoyo
+  y su ala horizontal apernada al ala de la viga (soldado: unido a lo largo del
+  talón de cada ala). Se toma de acero A36, con los pernos en el gramil usual del
+  ala.
+- **Apoyo de las alas**: cada nodo del ala inferior sobre el asiento se apoya en el
+  nodo del asiento en el mismo lugar por un contacto sin fricción (comprime, no
+  tracciona); el ala superior toca el ángulo superior igual.
+- **Pernos que atraviesan las alas** (dos en el asiento, en el gramil del ala de la
+  viga, y los del ángulo superior): un parche rígido del ala y otro del ángulo
+  alrededor del agujero, unidos por resortes lineales (a corte, la rigidez inicial de
+  la ley del Manual Parte 7; axial, E·A<sub>b</sub>/agarre).
+
+Al girar el extremo de la viga, el ala inferior se acerca al apoyo sobre el asiento y
+el ala superior tira del ángulo superior, cuyos pernos al apoyo toman tracción. El
+programa revisa, con la regla del mayor entre FEM y analítico:
+
+- la deformación del perno más exigido del asiento al apoyo y la del ángulo superior
+  (Δ<sub>max</sub> = 0.34 in);
+- la tracción con corte de esos pernos (§J3.8), por separado para el asiento y para
+  el ángulo superior;
+- el corte del perno más exigido que atraviesa un ala, contra el menor entre
+  F<sub>nv</sub>A<sub>b</sub> y el aplastamiento 2.4 d t F<sub>u</sub>;
+- la deformación plástica del asiento, del ángulo superior, de la viga y del apoyo
+  real (5 %).
+
+El ángulo superior es flexible a propósito: en vanos largos fluye al girar la viga.
+Si su deformación plástica pasa el límite, use un ángulo más grueso o revise el vano.
+La abolladura y la fluencia local del alma de la viga se revisan solo
+analíticamente (J10).
 
 ### Apoyo real en el modelo
 

@@ -230,6 +230,12 @@ TITLES = {
     "shear_tab.fem_plate_strain": "FEM: deformación plástica de la placa",
     "shear_tab.fem_beam_strain": "FEM: deformación plástica del alma de la viga",
     "shear_tab.fem_support_strain": "FEM: deformación plástica del apoyo",
+    "shear_tab.fem_seat_strain": "FEM: deformación plástica del asiento",
+    "shear_tab.fem_top_angle_strain": "FEM: deformación plástica del ángulo superior",
+    "shear_tab.fem_top_angle_bolt": "FEM: deformación del perno del ángulo superior más exigido",
+    "shear_tab.fem_top_angle_bolt_tension":
+        "FEM: perno del ángulo superior más traccionado (tracción y corte)",
+    "shear_tab.fem_beam_bolts": "FEM: perno más exigido que atraviesa un ala de la viga",
     "shear_tab.fem_converged": "FEM: carga alcanzada",
     "splice.fem_flange_bolt": "FEM: deformación del perno de ala más exigido",
     "splice.fem_web_bolt": "FEM: deformación del perno de alma más exigido",

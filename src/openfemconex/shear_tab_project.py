@@ -103,7 +103,7 @@ CONFIGURATIONS = {
 SEATS = ("seated", "stiffened_seat", "bolted_stiffened_seat")
 """Configurations where the beam bears on a seat instead of being bolted by its web."""
 
-NO_FEM = (*SEATS, "bent_plate")
+NO_FEM = ("stiffened_seat", "bolted_stiffened_seat", "bent_plate")
 """Configurations without a CalculiX model yet (analytic checks only)."""
 
 SUPPORTS = {
@@ -207,7 +207,7 @@ SEATED: dict[str, Any] = {
     "bolts": {"diameter": "3/4 in", "grade": "ASTM F3125 Gr. A490", "threads": "N",
               "hole": "STD", "rows": 2, "spacing": "2 1/2 in", "top": "2 in"},
     "beam_end": {"setback": "1/2 in", "top_offset": "", "cope": None},
-    "rotation": {"span": "30 ft", "target": "0.03", "drift_check": False, "drift": ""},
+    "rotation": {"span": "20 ft", "target": "0.03", "drift_check": False, "drift": ""},
     "cases": [{"name": "D", "type": "D", "V": "9 kip"},
               {"name": "L", "type": "L", "V": "27.5 kip"}],
 }
@@ -216,7 +216,8 @@ L6X4X5/8 seat 8 in. long, 4 in. outstanding leg, A36, bolted to a W14X90 column 
 four 3/4 in. Group 120 bolts; R = 9 kip dead + 27.5 kip live). ``seat.osl`` is the
 outstanding (horizontal) leg; ``bolts.rows`` counts rows of two bolts and ``bolts.top``
 is measured from the top of the seat. A ``seat.weld`` welds the vertical leg to the
-support instead of bolting it."""
+support instead of bolting it. The span is 20 ft (the example gives none): over 30 ft
+the factored reaction would bend the W16X50 past φM_p at midspan."""
 
 STIFFENED_SEAT: dict[str, Any] = {
     "configuration": "stiffened_seat", "beam": "W21X68", "support": "W14X90",
@@ -1773,8 +1774,17 @@ def _fem_blocks(side, units: UnitSystem, figures: dict | None, figure_base: str,
                   fmt(r.weld_normal, Kind.FORCE_PER_LENGTH, units), "—"],
                  ["Soldadura: fuerza cortante por unidad de largo",
                   fmt(r.weld_shear, Kind.FORCE_PER_LENGTH, units), "—"]]
-    rows += [["Deformación plástica máxima de la placa", f"{100 * r.plate_peeq:.2f} %", "—"],
-             ["Deformación plástica máxima de la viga", f"{100 * r.beam_peeq:.2f} %", "—"],
+    extra = getattr(r, "extra", None) or {}
+    seat = "top_peeq" in extra
+    rows.append([tr("Deformación plástica máxima del asiento") if seat else
+                 "Deformación plástica máxima de la placa", f"{100 * r.plate_peeq:.2f} %", "—"])
+    if seat:
+        rows.append(["Deformación plástica máxima del ángulo superior",
+                     f"{100 * extra['top_peeq']:.2f} %", "—"])
+        if extra.get("beam_bolts"):
+            rows.append(["Perno más exigido en un ala de la viga: corte",
+                         fmt(max(v for v, _ in extra["beam_bolts"]), F, units), "—"])
+    rows += [["Deformación plástica máxima de la viga", f"{100 * r.beam_peeq:.2f} %", "—"],
              ["Incrementos y tiempo de CalculiX", f"{r.increments}, {r.seconds:.0f} s", "—"]]
     state = ([] if r.converged else
              [("p", tr("El análisis no convergió: llegó al {percent} % de la carga. Los "

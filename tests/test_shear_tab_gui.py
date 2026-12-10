@@ -398,7 +398,9 @@ def test_rigid_support_box_and_its_help(window, monkeypatch):
     box.setChecked(True)
     assert window.st.data["rigid_support"] is True and window.st.connection().rigid_support
     assert f1_on(window, box, monkeypatch)[1] == "Apoyo real en el modelo"
-    window.st.update(("configuration",), "seated")  # no CalculiX model for the seats
+    window.st.update(("configuration",), "seated")  # the seat has its CalculiX model
+    assert box.isEnabled()
+    window.st.update(("configuration",), "stiffened_seat")  # not yet
     assert not box.isEnabled()
 
 

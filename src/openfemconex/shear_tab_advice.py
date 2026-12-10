@@ -82,6 +82,23 @@ ADVICE: list[tuple[str, str]] = [
      "En el modelo la placa de extremo hace palanca sobre los pernos superiores al girar "
      "la viga: use una placa más delgada o más corta (gira con menos momento), un gramil "
      "mayor o pernos de mayor grado o diámetro."),
+    ("shear_tab.fem_seat_strain",
+     "El asiento se plastifica demasiado en el modelo: use un ángulo más grueso o un ala "
+     "saliente más corta, o pase a un asiento rigidizado."),
+    ("shear_tab.fem_top_angle_strain",
+     "El ángulo superior se plastifica demasiado al girar la viga: use un ángulo más "
+     "grueso o con alas más largas (es flexible por diseño, pero no debe romperse), o "
+     "acorte el vano libre de la viga."),
+    ("shear_tab.fem_top_angle_bolt",
+     "Un perno del ángulo superior al apoyo llega a su deformación de rotura: use pernos "
+     "de mayor diámetro o grado."),
+    ("shear_tab.fem_top_angle_bolt_tension",
+     "La viga al girar tira del ángulo superior y sus pernos al apoyo no alcanzan a "
+     "tracción: use pernos de mayor diámetro o grado, o un ángulo más delgado (más "
+     "flexible, tira menos)."),
+    ("shear_tab.fem_beam_bolts",
+     "Un perno que atraviesa un ala de la viga no alcanza a corte o aplastamiento: use "
+     "pernos de mayor diámetro o grado."),
     ("shear_tab.fem_plate_strain",
      "La placa se plastifica demasiado en el modelo: aumente su espesor o su largo, o "
      "reduzca la distancia a."),
@@ -284,6 +301,8 @@ def limitations(data: dict[str, Any], st) -> list[str]:
     """Scope and limitations of the report."""
     if st.configuration in NO_FEM:
         return _analytic_limitations(st)
+    if st.seat:
+        return _seat_limitations(st)
     if st.end_plate:
         return _end_plate_limitations(st)
     if st.double_angle:
@@ -392,6 +411,38 @@ def _double_angle_limitations(st) -> list[str]:
            "La palanca del perno superior es local a las alas delgadas de los ángulos y casi "
            "no baja con el apoyo real. La rotura del primer perno por tracción también corta "
            "la curva momento-giro.",
+           support_note(st),
+           "Pernos ajustados sin pretensión: el modelo no incluye pretensión."]
+    if st.drift is not None:
+        out.append("La revisión de deriva es monotónica y no es una conexión precalificada "
+                   "AISC 358.")
+    return out
+
+
+def _seat_limitations(st) -> list[str]:
+    """Scope of the seats with a CalculiX model."""
+    out = [_scope(st.configuration),
+           "Las comprobaciones geométricas del apoyo son condiciones del programa, no "
+           "cláusulas de AISC.",
+           "El giro requerido usa una viga simplemente apoyada con carga repartida "
+           "(θ = R·L²/12EI). El giro disponible se obtiene con el modelo CalculiX.",
+           "Solo carga vertical: el asiento no toma carga axial.",
+           "Modelo CalculiX: asiento, ángulo superior y viga elastoplásticos (hexaedros). "
+           "El ala inferior de la viga se apoya en el asiento y el ala superior toca el "
+           "ángulo superior por contacto sin fricción; los pernos que atraviesan las alas "
+           "son resortes lineales (rigidez a corte de la ley del Manual Parte 7 y axial "
+           "E·A_b/agarre) y su fuerza se revisa contra el corte y el aplastamiento. Las "
+           "alas verticales se apoyan en el apoyo por contacto; cada perno al apoyo toma la "
+           "tracción con su rigidez axial (la palanca sale del contacto) y el corte con un "
+           "cubo elastoplástico que sigue la ley del Manual Parte 7. Un asiento soldado se "
+           "une al apoyo a lo largo de los dos extremos de su ala vertical, y el ángulo "
+           "superior soldado a lo largo del talón de cada ala.",
+           "El ángulo superior se modela y se revisa como el resto: su deformación plástica "
+           "y la tracción de sus pernos al apoyo entran al veredicto. Se supone de acero "
+           "ASTM A36, con los pernos en su gramil usual; los pernos del asiento a la viga, "
+           "en el gramil del ala de la viga.",
+           "La abolladura y la fluencia local del alma de la viga se revisan solo "
+           "analíticamente (J10).",
            support_note(st),
            "Pernos ajustados sin pretensión: el modelo no incluye pretensión."]
     if st.drift is not None:
