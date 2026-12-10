@@ -74,6 +74,25 @@ TYPES = (
                    "Viga de acero al ala de una columna con placa de extremo al ras o "
                    "extendida (4E, 4ES, 8ES, multifila), con diseño sísmico AISC 358. "
                    "Cálculo analítico AISC 360-22 y Guías de Diseño 16 y 4."),
+    ConnectionType("moment_welded_flange", "Momento con alas soldadas (CJP)",
+                   "Alas de la viga soldadas a la columna con penetración completa y placa de "
+                   "corte empernada en el alma, al ala o al alma de la columna. AISC 360-22 y "
+                   "Manual 16.ª ed. Parte 12 (ejemplo II.B-3)."),
+    ConnectionType("moment_wuf_w", "Momento WUF-W (sísmica)",
+                   "Ala sin refuerzo soldada y alma soldada: alas y alma con penetración "
+                   "completa y placa soldada. Conexión precalificada AISC 358-22 cap. 8 para "
+                   "pórticos especiales e intermedios."),
+    ConnectionType("moment_rbs", "Momento con sección reducida (RBS)",
+                   "Alas soldadas con penetración completa y alas de la viga recortadas en "
+                   "arco. Conexión precalificada AISC 358-22 cap. 5 para pórticos especiales "
+                   "e intermedios."),
+    ConnectionType("moment_welded_flange_plate", "Momento con placas de ala soldadas",
+                   "Placas de ala soldadas con filetes a la viga y a la columna, y placa de "
+                   "corte en el alma. AISC 360-22 y Manual 16.ª ed. Partes 9 y 12 (ejemplo "
+                   "II.B-2)."),
+    ConnectionType("moment_bfp", "Momento con placas de ala apernadas (BFP)",
+                   "Placas de ala soldadas a la columna y apernadas a la viga. Manual 16.ª "
+                   "ed. Parte 12 (ejemplo II.B-1) y, sísmica, AISC 358-22 cap. 7."),
     ConnectionType("splice_beam", "Empalme de viga pernado",
                    "Dos tramos de viga unidos con cubreplacas de ala (exteriores y, si se "
                    "quiere, interiores) y de alma, todas pernadas. Cálculo analítico AISC "

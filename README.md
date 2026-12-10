@@ -31,6 +31,7 @@ con los tipos agrupados por familia y la vista isométrica de cada uno.
 | Pernos pasantes en concreto | Viga con placa de extremo a muro o columna; una viga o dos opuestas | AISC 360, Guías de Diseño 4 y 16, ACI 318 | Sí | — |
 | Corte simple | Placa simple convencional o extendida, placa de extremo a corte, ángulo doble, asientos no rigidizado y rigidizado, placas dobladas esviadas | AISC 360-22, Manual Partes 9, 10 y 12 | Placa simple, placa de extremo y ángulo doble, con el apoyo real (ala o alma de columna, alma de viga) | M-θ |
 | Momento con placa de extremo | 4E, 4ES, 8ES y multifila; columna en el nudo; sísmica precalificada | AISC 360-22, Guías de Diseño 4, 16 y 39, AISC 358-22 | Sí | M-θ con clasificación FR/PR |
+| Momento soldado y con placas de ala | Alas CJP, WUF-W, RBS, placas de ala soldadas y apernadas (BFP); viga al ala o al alma de la columna | AISC 360-22, Manual Partes 9 y 12, Guía de Diseño 13, AISC 358-22 | Próximamente | — |
 | Empalmes de perfiles W | Pernados con cubreplacas, soldados (CJP, PJP, cubreplacas), placas de extremo, placa de tope con atiezadores | AISC 360-22, Manual Partes 7, 8, 11 y 14, AISC 341-22 | Sí | M-θ |
 | Empalmes de angulares L y 2L | Seis configuraciones con cubreplacas, placa central o ángulos de empalme | AISC 360-22 Cap. D, H y J | Sí | N-δ |
 | Empalmes de tubos HSS | Brida redonda, bridas en dos o cuatro lados, CJP/PJP, placa de tope, placa pasante, cubreplacas laterales (pernos pasantes o ciegos); atiezadores (cartelas) | AISC 360-22, Guía de Diseño 24, AISC 341-22 | Bridas, placa de tope y cubreplacas | M-θ |
@@ -182,6 +183,19 @@ rigidizadores, pernos y la columna completa con sus placas de continuidad y plac
 doble),
 curva momento-rotación con la clasificación FR, PR o simple (AISC 360 §B3.4),
 reporte y ayuda.
+
+</details>
+
+<details><summary><b>Momento soldado y con placas de ala</b></summary>
+
+Alas de la viga soldadas a la columna con penetración completa y placa simple en el
+alma (ejemplo II.B-3), WUF-W y RBS precalificadas (AISC 358-22 cap. 8 y 5), placas
+de ala soldadas (II.B-2) y placas de ala apernadas (II.B-1, BFP cap. 7), con la viga
+al ala o al alma de la columna (Guía de Diseño 13). Fuerza de ala con la mitad de la
+axial de la viga, agujero de acceso (§J1.6), tamaños de filete, lado de la columna y
+diseño sísmico con el motor de OpenConex; interfaz, vista 3D, reporte y ayuda. El
+modelo CalculiX y la curva momento-giro llegan en una versión siguiente. Ejemplo
+`examples/momento_soldado.ocnx`.
 
 </details>
 

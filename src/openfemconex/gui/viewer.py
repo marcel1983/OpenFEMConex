@@ -168,14 +168,22 @@ class Viewer(QWidget):
 
     def show_end_plate(self, mc, reset: bool = True) -> None:
         """Moment end-plate connection: column, stiffening, beams, plates and bolts."""
-        from openfemconex import ep_scene
+        from openfemconex import ep_scene, wm_scene
+        from openfemconex.welded_moment import DETAILS
+
+        def wm_detail(mc) -> str:
+            return DETAILS.get(mc.detail.value, mc.detail.value)
 
         ep = mc.end_plate
-        if not self._begin(tr("Placa de extremo: {n} pernos",
-                              n=2 * len(ep_scene.bolt_rows(mc.beam, ep)))):
+        if ep is None:
+            if not self._begin(tr("Conexión de momento: {detail}",
+                                  detail=tr(wm_detail(mc)))):
+                return
+        elif not self._begin(tr("Placa de extremo: {n} pernos",
+                                n=2 * len(ep_scene.bolt_rows(mc.beam, ep)))):
             return
         camera = None if reset else self.plotter.camera_position
-        ep_scene.draw(self.plotter, mc)
+        (ep_scene if ep is not None else wm_scene).draw(self.plotter, mc)
         if camera is None:
             ep_scene.isometric(self.plotter)
         else:
