@@ -287,9 +287,19 @@ def _seismic(data: dict[str, Any], s: dict[str, Any], r: _Reader, layout: EndPla
         column_height_below=r.q(s.get("column_height_below"), Kind.LENGTH, 0.0))
 
 
+def is_end_plate(data: dict[str, Any]) -> bool:
+    """Whether an entry is an end plate (``detail`` missing or ``end_plate``) rather than
+    a welded or flange-plated connection (:mod:`openfemconex.welded_moment`)."""
+    return (data.get("detail") or "end_plate") == "end_plate"
+
+
 def build(data: dict[str, Any], units: UnitSystem) -> MomentConnection:
     """OpenConex model of one ``moment_end_plate`` entry; ``units`` gives the unit of
-    bare numbers."""
+    bare numbers. Entries with another ``detail`` go to ``welded_moment.build``."""
+    if not is_end_plate(data):
+        from openfemconex import welded_moment
+
+        return welded_moment.build(data, units)
     r = _Reader(units)
     beam_row, beam = _shape(data.get("beam", ""), data.get("beam_grade") or "ASTM A992",
                             "viga")
@@ -541,11 +551,21 @@ def run(data: dict[str, Any], units: UnitSystem) -> EndPlateResults:
         checks = _column_end_checks(mc, check(mc), combo.method, combo.name, check)
         out.append(ComboResult(combo, checks))
     seismic = seismic_checks(mc) if mc.seismic is not None else []
-    return EndPlateResults(out, seismic, detailing=bolt_detailing(mc))
+    if mc.detail is FlangeDetail.END_PLATE:
+        detail = bolt_detailing(mc)
+    else:
+        from openfemconex import welded_moment
+
+        detail = welded_moment.detailing(mc)
+    return EndPlateResults(out, seismic, detailing=detail)
 
 
 def summary(data: dict[str, Any]) -> str:
     """One line for the project tree."""
+    if not is_end_plate(data):
+        from openfemconex import welded_moment
+
+        return welded_moment.summary(data)
     e = data.get("end_plate") or {}
     try:
         layout = tr(LAYOUTS[EndPlateLayout(e.get("layout"))])
@@ -778,7 +798,6 @@ def report_blocks(data: dict[str, Any], results: EndPlateResults, units: UnitSys
     analytic checks and their traces, the AISC 358 block, and the common closing
     (summary, recommendations, installation, scope). ``fem_figures`` are those of
     ``scenes.render_through_bolt_figures``."""
-    from openfemconex.end_plate_advice import installation_notes, limitations, recommendations
     from openfemconex.report import (
         _checks_block,
         _traces_block,
@@ -787,11 +806,28 @@ def report_blocks(data: dict[str, Any], results: EndPlateResults, units: UnitSys
     )
 
     mc = build(data, units)
-    name = data.get("name") or "Placa de extremo"
+    end_plate = mc.detail is FlangeDetail.END_PLATE
+    name = data.get("name") or ("Placa de extremo" if end_plate else "Momento")
     seismic = bool(results.seismic)
-    norms = "AISC 360-22, AISC Design Guide 16 y Design Guide 4"
+    norms = ("AISC 360-22, AISC Design Guide 16 y Design Guide 4" if end_plate else
+             "AISC 360-22 y AISC Steel Construction Manual 16.ª ed. (Partes 9 a 12)")
+    if mc.support.value == "web":
+        norms += ", AISC Design Guide 13"
     if seismic:
         norms += ", AISC 358-22 y AISC 341-22"
+    if end_plate:
+        from openfemconex.end_plate_advice import (
+            installation_notes,
+            limitations,
+            recommendations,
+        )
+    else:
+        from openfemconex.welded_moment_advice import (
+            installation_notes,
+            limitations,
+            recommendations,
+        )
+    from openfemconex import welded_moment
     fem_figures = fem_figures or {}
     solved = any(r.fem for r in results.combos)
     method = ("Modelo de elementos finitos con CalculiX (viga elástica, placa y ala de la "
@@ -807,7 +843,9 @@ def report_blocks(data: dict[str, Any], results: EndPlateResults, units: UnitSys
                    ("Número", str(info.get("number", ""))),
                    ("Cliente", str(info.get("client", ""))),
                    ("Conexión", tr("{name}: viga-columna a momento con placa de extremo",
-                                   name=name)),
+                                   name=name) if end_plate else
+                    tr("{name}: viga-columna a momento, {detail}", name=name,
+                       detail=tr(welded_moment.DETAILS[mc.detail.value]).lower())),
                    ("Ingeniero", str(info.get("engineer", ""))),
                    ("Revisión", str(info.get("revision", ""))),
                    ("Normas", tr(norms)),
@@ -817,24 +855,35 @@ def report_blocks(data: dict[str, Any], results: EndPlateResults, units: UnitSys
                                    check=check_title(worst), combo=tr(worst.combo),
                                    ratio=f"{worst.ratio:.2f}") if worst else "."),
         ("h2", "Datos"),
-        ("table", ["Elemento", "Datos"], _data_rows(data, mc), set()),
+        ("table", ["Elemento", "Datos"],
+         _data_rows(data, mc) if end_plate else welded_moment.data_rows(data, mc), set()),
     ]
     if picture:
         blocks.append(("figs", "Conexión", [("Vista 3D", f"{figure_base}conexion.png")],
                        False))
-    if figures:
+    if figures and end_plate:
         blocks.append(("figs", "Esquemas", [
             ("Cómo viaja la fuerza", f"{figures}/placa_extremo_fuerzas.png"),
             ("Estados límite de la columna", f"{figures}/placa_extremo_columna.png")], False))
+    elif figures:
+        blocks.append(("figs", "Esquemas", [
+            ("Configuraciones de momento soldado", f"{figures}/ms_configuraciones.png"),
+            ("Cómo viaja la fuerza", f"{figures}/ms_fuerzas.png")], False))
     if fem_figures.get(""):
         blocks.append(("figs", "Modelo de elementos finitos",
                        [(c, f"{figure_base}{f}") for c, f in fem_figures[""] if f], False))
-    blocks += _curve_blocks(results.curve, units, fem_figures.get("curva", ""), figure_base)
+    if end_plate or results.curve is not None:
+        blocks += _curve_blocks(results.curve, units, fem_figures.get("curva", ""),
+                                figure_base)
     if results.detailing:
         blocks += [("h2", DETAIL_COMBO),
                    ("p", "Separación mínima entre pernos (§J3.3), distancia mínima a los bordes "
                          "de la placa y del ala de la columna (§J3.4, Tabla J3.4) y holgura de "
-                         "las filas a las alas de la viga. No dependen de las cargas.", ""),
+                         "las filas a las alas de la viga. No dependen de las cargas." if end_plate
+                    else "Separación mínima entre pernos (§J3.3) y distancias a los bordes "
+                         "(§J3.4, Tabla J3.4) de la placa del alma y de las placas de ala, "
+                         "agujeros de acceso (§J1.6) y tamaños de los filetes (§J2.2b, Tabla "
+                         "J2.4). No dependen de las cargas.", ""),
                    _checks_block(results.detailing, units),
                    _traces_block(results.detailing, units)]
     blocks += _loads_blocks(data, results, units, mc.panel_zone)

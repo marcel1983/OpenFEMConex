@@ -102,6 +102,14 @@ Análisis › Curva M-θ y va en el reporte; la casilla Viga › Curva M-θ solo
 conexión la mide sin la zona de panel. El ejemplo `examples/placa_extremo.ocnx` tiene una 4E y una
 4ES sísmica.
 
+Las conexiones de momento soldadas y con placas de ala (alas CJP, WUF-W, RBS, placas
+de ala soldadas y apernadas) usan la misma ventana: el dato `detail` cambia las páginas
+Placa de extremo, Pernos y Soldaduras por Placa del alma, Alas y placas de ala y
+Agujero de acceso, la página Columna agrega la cara de la columna (ala o alma) y Diseño
+sísmico elige WUF-W, RBS o BFP. Por ahora Resolver corre solo el cálculo analítico y el
+bloque AISC 358. El ejemplo `examples/momento_soldado.ocnx` tiene los cinco tipos y una
+viga al alma de la columna.
+
 ![Conexión de momento con placa de extremo](img/placa_extremo_interfaz.png)
 
 Los empalmes de viga y de columna tienen en Geometría las páginas Miembros,

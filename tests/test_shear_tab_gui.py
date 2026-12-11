@@ -455,8 +455,12 @@ def test_every_field_names_a_section_of_its_topic():
     for module, topic in ((through_bolt_panel, "06"), (end_plate_panel, "07"),
                           (shear_tab_panel, "08")):
         known = section_of(topic)
+        welded = section_of("15")
         for page, fields in module.PAGES.items():
             for f in fields:
+                if f.help in getattr(module, "WM_SECTIONS", ()):
+                    assert f.help in welded, ("15", page, f.label, f.help)
+                    continue
                 assert f.help in known, (topic, page, f.label, f.help)
     for key, (topic, section) in FIELD_HELP.items():
         assert section in section_of(topic), (key, topic, section)

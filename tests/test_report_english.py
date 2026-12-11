@@ -215,3 +215,18 @@ def test_references_and_combination_labels(english):
     assert combo_text("Disposición de pernos") != "Disposición de pernos"
     set_language("es")
     assert clause_text("AISC Manual Parte 7") == "AISC Manual Parte 7"
+
+
+@pytest.mark.parametrize("kind", ["moment_welded_flange", "moment_wuf_w", "moment_rbs",
+                                  "moment_welded_flange_plate", "moment_bfp"])
+def test_welded_moment_report_in_english(english, kind):
+    from openconex.units import UnitSystem
+
+    from openfemconex import end_plate_project as epp
+    from openfemconex import welded_moment as wm
+
+    data = wm.new_connection("MS-1", kind)
+    results = epp.run(data, UnitSystem())
+    page = epp.report_html(data, results, UnitSystem(), {"name": "P"}, figures="img")
+    assert "Design check report" in page
+    assert spanish_texts(page) == []

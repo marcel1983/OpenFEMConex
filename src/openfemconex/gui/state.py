@@ -221,6 +221,15 @@ class ProjectState(QObject):
             while f"{prefix}-{n}" in names:
                 n += 1
             return sp_project.new_connection(f"{prefix}-{n}", member, configuration)
+        from openfemconex import welded_moment as wm
+
+        if kind in wm.KINDS:
+            names = {c.get("name") for c in existing}
+            n = sum(1 for c in existing if c.get("type") == ep_project.TYPE
+                    and not ep_project.is_end_plate(c)) + 1
+            while f"{wm.PREFIX}-{n}" in names:
+                n += 1
+            return wm.new_connection(f"{wm.PREFIX}-{n}", kind)
         configuration = SHEAR_CONFIGURATIONS.get(kind, "")
         if configuration:
             kind = st_project.TYPE
