@@ -31,7 +31,7 @@ with the types grouped by family and an isometric view of each one.
 | Through-bolts in concrete | Beam end plate to a wall or column; one beam or two opposite beams | AISC 360, Design Guides 4 and 16, ACI 318 | Yes | — |
 | Simple shear | Conventional or extended single plate, shear end plate, double angle, unstiffened and stiffened seats, skewed bent plates | AISC 360-22, Manual Parts 9, 10 and 12 | Single plate, end plate and double angle, with the real support (column flange or web, girder web) | M-θ |
 | Moment end plate | 4E, 4ES, 8ES and multi-row; column at the joint; prequalified seismic | AISC 360-22, Design Guides 4, 16 and 39, AISC 358-22 | Yes | M-θ with FR/PR classification |
-| Welded and flange-plated moment | CJP flanges, WUF-W, RBS, welded and bolted flange plates (BFP); beam to the column flange or web | AISC 360-22, Manual Parts 9 and 12, Design Guide 13, AISC 358-22 | Coming | — |
+| Welded and flange-plated moment | CJP flanges, WUF-W, RBS, welded and bolted flange plates (BFP); beam to the column flange or web | AISC 360-22, Manual Parts 9 and 12, Design Guide 13, AISC 358-22 | CJP flanges, WUF-W and RBS | M-θ with FR/PR classification |
 | W-shape splices | Bolted with splice plates, welded (CJP, PJP, flange plates), end plates, butt plate with stiffeners | AISC 360-22, Manual Parts 7, 8, 11 and 14, AISC 341-22 | Yes | M-θ |
 | L and 2L angle splices | Six configurations with splice plates, central plate or splice angles | AISC 360-22 Ch. D, H and J | Yes | N-δ |
 | HSS splices | Round flange, flanges on two or four sides, CJP/PJP, butt plate, through plate, side plates (through or blind bolts); stiffeners | AISC 360-22, Design Guide 24, AISC 341-22 | Flanges, butt plate and side plates | M-θ |
@@ -187,8 +187,10 @@ on the web (Example II.B-3), prequalified WUF-W and RBS (AISC 358-22 Ch. 8 and 5
 welded flange plates (II.B-2) and bolted flange plates (II.B-1, BFP Ch. 7), with the
 beam framing to the column flange or web (Design Guide 13). Flange force with half the
 beam axial load, access hole (§J1.6), fillet sizes, column side and seismic design
-with the OpenConex engine; interface, 3D view, report and help. The CalculiX model and
-the moment-rotation curve come in a later version. Example
+with the OpenConex engine; interface, 3D view, report and help. CJP flanges, WUF-W
+and RBS on the column flange have a CalculiX model (CJP welds as continuity, real access
+holes and RBS cut) and the moment-rotation curve; flange plates and the weak axis are
+analytic only for now. Example
 `examples/momento_soldado.ocnx`.
 
 </details>

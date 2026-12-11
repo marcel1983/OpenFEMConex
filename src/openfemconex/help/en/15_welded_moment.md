@@ -22,8 +22,10 @@ those of the OpenConex engine (modules `openconex.connections.moment.fr_moment` 
 16th ed. Manual, Parts 9 and 12), AISC 341-22 and 358-22, AISC Design Guide 13 for the
 beam framing to the column web. The sketches of this topic are the program's own.
 
-In this version these types are checked with the analytic design only: the CalculiX
-model and the moment-rotation curve come in a later version. Solve says so in the log.
+CJP flanges (II.B-3), WUF-W and RBS with the beam on the column flange also have a
+CalculiX model and moment-rotation curve (see "CalculiX model"). Welded and bolted
+flange plates and the beam on the column web are checked with the analytic design only
+for now; Solve says so in the log.
 
 ## Welded moment configurations
 
@@ -120,3 +122,30 @@ zone and continuity plates.
 
 This block does not depend on the combinations (it is LRFD) and appears in the report as
 "AISC 358".
+
+## CalculiX model
+
+For CJP flanges, WUF-W and RBS with the beam on the column flange, Solve also runs a solid
+model in CalculiX for each ticked combination:
+
+- **Column.** A segment extending max(d<sub>c</sub>, d) above and below the beam, fixed
+  at both ends, with flanges, web, continuity plates and the doubler plate if any.
+- **Beam.** Plastic solids near the column and elastic ones farther away; the access
+  holes are cut from the web and, in the RBS, the circular cut from the flanges. V, M and
+  P act at the free end (the moment at the face is the combination moment).
+- **CJP welds.** The flanges (and in the WUF-W also the web) share nodes with the column
+  face: the complete-joint-penetration weld is modelled as material continuity.
+- **Web plate.** Its own mesh welded to the column with fillets (stiff springs); in II.B-3
+  and RBS it is bolted to the beam web with bolts following the Part 7 stiffness; in the
+  WUF-W it is welded to the web.
+
+Model checks: shear of the most loaded bolt against its strength, force per unit length
+of the web-plate fillets against the two fillets, and plastic strain of the beam, web
+plate, column flange and web, continuity plates and doubler against the limit set in
+Analysis. If the model does not converge the connection fails. As in every connection,
+each check is governed by the larger of FEM and analytic.
+
+The moment-rotation curve is always computed at the end, without pretension: rotation is
+measured with the panel zone (relative to the column section on the beam axis) and for
+the connection only (relative to the face), and the initial stiffness K<sub>s</sub>·L/EI
+classifies the connection as FR, PR or simple.

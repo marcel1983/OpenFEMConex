@@ -187,11 +187,14 @@ PART_COLORS = {1: BEAM, 2: STEEL, 3: PLATE, 4: STIFFENER}
 
 
 def draw_results(plotter, vtu, field: str = "von Mises", scale: float = RESULT_SCALE,
-                 reset: bool = True, edges: bool = False, whole: bool = False) -> None:
+                 reset: bool = True, edges: bool = False, whole: bool = False,
+                 colors: dict | None = None, view=None) -> None:
     """One field of a solved column on a beam (``cb_fem``) on its deformed shape
     (displacements × ``scale``). ``field`` is a key of ``scenes.FIELDS``; ``"Modelo"``
     draws the parts in colour (with ``edges``, the mesh). Only the joint zone (the beam
-    and the column are elastic past it), unless ``whole``."""
+    and the column are elastic past it), unless ``whole``. ``colors`` (part -> colour)
+    and ``view`` (a function of the plotter) serve other models with the same .vtu
+    layout."""
     import numpy as np
     import pyvista as pv
 
@@ -201,7 +204,7 @@ def draw_results(plotter, vtu, field: str = "von Mises", scale: float = RESULT_S
     if not whole and "near" in grid.cell_data:
         grid = grid.extract_cells(np.nonzero(grid.cell_data["near"])[0])
     if field == "Modelo":
-        for part, colour in PART_COLORS.items():
+        for part, colour in (colors or PART_COLORS).items():
             piece = grid.threshold((part - 0.5, part + 0.5), scalars="part")
             if piece.n_cells:
                 plotter.add_mesh(piece, color=colour, show_edges=edges,
@@ -217,20 +220,24 @@ def draw_results(plotter, vtu, field: str = "von Mises", scale: float = RESULT_S
                          scalar_bar_args={"title": _tr(title), "color": "black", "vertical": True,
                                           "position_x": 0.86, "position_y": 0.15})
     if reset:
-        isometric(plotter)
+        (view or isometric)(plotter)
 
 
 def render_figures(out, sides: list, *, scale: float = RESULT_SCALE,
                    size: tuple[int, int] = (1100, 800),
-                   errors: list[str] | None = None) -> dict[str, list[tuple[str, str]]]:
+                   errors: list[str] | None = None, draw=None,
+                   plastic=None) -> dict[str, list[tuple[str, str]]]:
     """Report figures of the CalculiX models (``cb_fem.FemSide`` with a .vtu): under
     ``""`` the model and its mesh, under each .vtu file name the von Mises stress, the
     plastic strain and the displacements. Without PyVista or OpenGL it returns what it
-    could draw."""
+    could draw. ``draw`` (like draw_results) and ``plastic`` (the caption of the plastic
+    strain from the results) serve other models."""
     from pathlib import Path
 
     from openfemconex.i18n import tr
     from openfemconex.scenes import FIELDS, _save_trimmed
+
+    draw = draw or draw_results
 
     try:
         import pyvista as pv
@@ -246,7 +253,7 @@ def render_figures(out, sides: list, *, scale: float = RESULT_SCALE,
         plotter = pv.Plotter(off_screen=True, window_size=list(size))
         try:
             plotter.set_background("white")
-            draw_results(plotter, vtu, field, scale, edges=edges)
+            draw(plotter, vtu, field, scale, edges=edges)
             _save_trimmed(plotter.screenshot(None, return_img=True), out / name)
         finally:
             plotter.close()
@@ -263,12 +270,13 @@ def render_figures(out, sides: list, *, scale: float = RESULT_SCALE,
         for side in solved:
             vtu, r = Path(side.vtu), side.results
             stem = "fem_" + "".join(ch if ch.isalnum() else "_" for ch in vtu.stem)
-            plastic = tr("Deformación plástica equivalente: máx. {m} % en la viga, {c} % en "
-                         "la columna", m=f"{100 * r.peeq.get('beam', 0.0):.2f}",
-                         c=f"{100 * r.peeq.get('column', 0.0):.2f}")
+            caption = plastic(r) if plastic is not None else tr(
+                "Deformación plástica equivalente: máx. {m} % en la viga, {c} % en la "
+                "columna", m=f"{100 * r.peeq.get('beam', 0.0):.2f}",
+                c=f"{100 * r.peeq.get('column', 0.0):.2f}")
             entries = [
                 ("von Mises", tr("Esfuerzo de von Mises (deformada × {s})", s=f"{scale:g}")),
-                ("Deformación plástica", plastic),
+                ("Deformación plástica", caption),
                 ("Desplazamiento", tr("Desplazamiento total (deformada × {s})",
                                       s=f"{scale:g}"))]
             figures[vtu.name] = [

@@ -161,3 +161,42 @@ def draw(plotter, mc: MomentConnection) -> None:
     for p in parts(mc):
         plotter.add_mesh(p.mesh, color=p.color, opacity=p.opacity, smooth_shading=False,
                          show_edges=False)
+
+
+# ------------------------------------------------------------------ CalculiX results
+RESULT_SCALE = 20.0
+PART_COLORS = {1: STEEL, 2: COLUMN, 3: PLATE, 4: STIFFENER, 5: STIFFENER}
+"""Colours of the parts of ``wm_fem`` (beam, column, web plate, continuity and doubler
+plates)."""
+
+
+def draw_results(plotter, vtu, field: str = "von Mises", scale: float = RESULT_SCALE,
+                 reset: bool = True, edges: bool = False, whole: bool = False) -> None:
+    """One field of a solved welded moment connection (``wm_fem``) on its deformed
+    shape; the layout of the .vtu is that of ``cb_fem``."""
+    from openfemconex import cb_scene
+
+    if field == "Presión de contacto":  # no contact in this model
+        field = "von Mises"
+    cb_scene.draw_results(plotter, vtu, field, scale, reset, edges, whole,
+                          colors=PART_COLORS, view=isometric)
+
+
+def _plastic(r) -> str:
+    from openfemconex.i18n import tr
+
+    column = max(r.peeq.get(k, 0.0) for k in ("flange", "web", "continuity", "doubler"))
+    return tr("Deformación plástica equivalente: máx. {m} % en la viga, {c} % en la "
+              "columna, {p} % en la placa del alma", m=f"{100 * r.peeq.get('beam', 0.0):.2f}",
+              c=f"{100 * column:.2f}", p=f"{100 * r.peeq.get('plate', 0.0):.2f}")
+
+
+def render_figures(out, sides: list, *, scale: float = RESULT_SCALE,
+                   size: tuple[int, int] = (1100, 800),
+                   errors: list[str] | None = None) -> dict[str, list[tuple[str, str]]]:
+    """Report figures of the CalculiX models (``wm_fem.FemSide``), as those of
+    ``cb_scene.render_figures``."""
+    from openfemconex import cb_scene
+
+    return cb_scene.render_figures(out, sides, scale=scale, size=size, errors=errors,
+                                   draw=draw_results, plastic=_plastic)

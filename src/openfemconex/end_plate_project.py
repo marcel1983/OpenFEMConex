@@ -693,8 +693,11 @@ def _fem_blocks(side, units: UnitSystem, figures: dict | None = None,
     (``end_plate_fem.FemSide``)."""
     from openconex.report.builder import fmt
 
+    from openfemconex import wm_fem
     from openfemconex.report import _checks_block
 
+    if isinstance(side.model, wm_fem.WMFemModel):
+        return _wm_fem_blocks(side, units, figures, figure_base)
     res = side.results
     F, S = Kind.FORCE, Kind.STRESS
     blocks: list = [("h3", "Modelo CalculiX")]
@@ -732,6 +735,46 @@ def _fem_blocks(side, units: UnitSystem, figures: dict | None = None,
     return blocks
 
 
+def _wm_fem_blocks(side, units: UnitSystem, figures: dict | None = None,
+                   figure_base: str = "") -> list:
+    """Results, bolt forces, figures and checks of the CalculiX model of a welded moment
+    connection (``wm_fem.FemSide``) for one combination."""
+    from openconex.report.builder import fmt
+
+    from openfemconex.report import _checks_block
+
+    res = side.results
+    blocks: list = [("h3", "Modelo CalculiX")]
+    if not res.converged:
+        blocks.append(("p", tr("El análisis no convergió: llegó al {pct} % de la carga. Los "
+                               "resultados son los del último incremento resuelto.",
+                               pct=f"{100 * res.fraction:.0f}"), "ng"))
+    pct = {k: f"{100 * v:.2f} %" for k, v in res.peeq.items()}
+    rows = [["Deformación plástica de la viga (media por elemento)", pct.get("beam", "—")],
+            ["Deformación plástica del ala de la columna", pct.get("flange", "—")],
+            ["Deformación plástica del alma de la columna", pct.get("web", "—")],
+            ["Deformación plástica de la placa del alma", pct.get("plate", "—")]]
+    if "continuity" in pct:
+        rows.append(["Deformación plástica de las placas de continuidad", pct["continuity"]])
+    if "doubler" in pct:
+        rows.append(["Deformación plástica de la placa doble", pct["doubler"]])
+    normal, shear = res.weld
+    rows.append(["Soldadura de la placa del alma: fuerza normal y cortante por unidad de "
+                 "largo", f"{fmt(normal, Kind.FORCE_PER_LENGTH, units)}, "
+                         f"{fmt(shear, Kind.FORCE_PER_LENGTH, units)}"])
+    blocks.append(("table", ["Resultado", "FEM"], rows, {1}))
+    if res.bolt_shear:
+        bolts = [[str(k + 1), fmt(v, Kind.FORCE, units)] for k, v in enumerate(res.bolt_shear)]
+        blocks.append(("table", [tr("Perno del alma"), tr("Cortante")], bolts, {1}))
+    vtu = side.vtu
+    figs = [(c, f"{figure_base}{f}") for c, f in (figures or {}).get(
+        vtu.name if vtu is not None else "", []) if f]
+    if figs:
+        blocks.append(("figs", "Resultados del modelo", figs, False))
+    blocks += [("h3", "Verificaciones con demandas del FEM"), _checks_block(side.checks, units)]
+    return blocks
+
+
 def _curve_blocks(curve, units: UnitSystem, figure: str = "", figure_base: str = "") -> list:
     """The moment-rotation curve, its stiffness and the FR/PR classification."""
     from openconex.report.builder import fmt
@@ -748,13 +791,18 @@ def _curve_blocks(curve, units: UnitSystem, figure: str = "", figure_base: str =
             "simple": "simple"}[curve.classification]
     blocks.append(("p", " ".join([
         tr("Momento solo, creciente hasta 1.5 veces el mayor de las combinaciones, con los "
-           "pernos pretensados (T_b = {tb} kN).", tb=f"{curve.pretension / 1e3:.0f}"),
+           "pernos pretensados (T_b = {tb} kN).", tb=f"{curve.pretension / 1e3:.0f}")
+        if curve.pretension > 0 else
+        tr("Momento solo, creciente hasta 1.5 veces el mayor de las combinaciones."),
         tr("La rotación es la del extremo de la viga, sin su deformación elástica, respecto "
            "de la sección de la columna en el eje de la viga: incluye la distorsión por "
            "cortante de la zona de panel." if curve.panel_zone else
            "La rotación es la del extremo de la viga, sin su deformación elástica, respecto "
            "del ala de la columna sobre el alma entre las alas de la viga: solo la conexión "
-           "(placa, pernos y flexión local del ala), sin la zona de panel."),
+           "(placa, pernos y flexión local del ala), sin la zona de panel." if
+           curve.pretension > 0 else
+           "La rotación es la de la viga junto a la conexión, sin su deformación elástica, "
+           "respecto de la cara de la columna: solo la conexión, sin la zona de panel."),
         tr("La flexión del tramo de columna del modelo no se incluye."),
         tr("Clasificación según el comentario de AISC 360-22 §B3.4: FR si K_s·L/EI ≥ {fr}, "
            "simple si ≤ {simple}, PR entre ambos.", fr=f"{FR_LIMIT:g}",
@@ -872,7 +920,9 @@ def report_blocks(data: dict[str, Any], results: EndPlateResults, units: UnitSys
     if fem_figures.get(""):
         blocks.append(("figs", "Modelo de elementos finitos",
                        [(c, f"{figure_base}{f}") for c, f in fem_figures[""] if f], False))
-    if end_plate or results.curve is not None:
+    from openfemconex import wm_fem
+
+    if end_plate or results.curve is not None or wm_fem.has_fem(mc):
         blocks += _curve_blocks(results.curve, units, fem_figures.get("curva", ""),
                                 figure_base)
     if results.detailing:

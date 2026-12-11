@@ -3413,6 +3413,35 @@ _WELDED_MOMENT: dict[str, str] = {
         "Minimum bolt spacing (§J3.3) and edge distances (§J3.4, Table J3.4) of the web "
         "plate and the flange plates, access holes (§J1.6) and fillet sizes (§J2.2b, Table "
         "J2.4). They do not depend on the loads.",
+    # CalculiX model
+    "FEM: perno más exigido de la placa del alma": "FEM: most loaded bolt of the web plate",
+    "FEM: soldadura de la placa del alma a la columna":
+        "FEM: weld of the web plate to the column",
+    "FEM: deformación plástica de la viga": "FEM: plastic strain of the beam",
+    "FEM: deformación plástica de la placa del alma": "FEM: plastic strain of the web plate",
+    "Deformación plástica de la viga (media por elemento)":
+        "Plastic strain of the beam (element mean)",
+    "Deformación plástica del ala de la columna": "Plastic strain of the column flange",
+    "Deformación plástica del alma de la columna": "Plastic strain of the column web",
+    "Deformación plástica de la placa del alma": "Plastic strain of the web plate",
+    "Deformación plástica de las placas de continuidad":
+        "Plastic strain of the continuity plates",
+    "Deformación plástica de la placa doble": "Plastic strain of the doubler plate",
+    "Soldadura de la placa del alma: fuerza normal y cortante por unidad de largo":
+        "Web plate weld: normal and shear force per unit length",
+    "Perno del alma": "Web bolt",
+    "\\text{FEM: cortante del perno más exigido}": "\\text{FEM: shear of the most loaded bolt}",
+    "Deformación plástica equivalente: máx. {m} % en la viga, {c} % en la columna, {p} % "
+    "en la placa del alma":
+        "Equivalent plastic strain: max. {m} % in the beam, {c} % in the column, {p} % in "
+        "the web plate",
+    "Momento solo, creciente hasta 1.5 veces el mayor de las combinaciones.":
+        "Moment alone, increasing up to 1.5 times the largest of the combinations.",
+    "La rotación es la de la viga junto a la conexión, sin su deformación elástica, "
+    "respecto de la cara de la columna: solo la conexión, sin la zona de panel.":
+        "The rotation is that of the beam next to the connection, without its elastic "
+        "deformation, relative to the column face: the connection alone, without the "
+        "panel zone.",
     # recommendations
     "Agrande el agujero de acceso hasta la geometría mínima (largo, alto y radio) y "
     "detállelo en los planos de taller.":
@@ -3539,6 +3568,12 @@ _WELDED_MOMENT: dict[str, str] = {
     "ala y no se verifican por resistencia.":
         "Complete-joint-penetration welds with matching filler metal develop the flange "
         "and are not checked for strength.",
+    "Modelo CalculiX de sólidos: soldaduras CJP como nodos compartidos con la cara de la "
+    "columna, agujeros de acceso recortados, pernos del alma con la rigidez de la Parte 7; "
+    "la curva momento-rotación no lleva pretensión.":
+        "Solid CalculiX model: CJP welds as nodes shared with the column face, access holes "
+        "cut out, web bolts with the Part 7 stiffness; the moment-rotation curve has no "
+        "pretension.",
     "Este tipo todavía no tiene modelo CalculiX ni curva momento-rotación: el reporte es "
     "analítico.":
         "This type has no CalculiX model or moment-rotation curve yet: the report is "

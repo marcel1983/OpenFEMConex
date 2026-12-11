@@ -14,7 +14,7 @@ from typing import Any
 from openconex.connections.moment.fr_moment import ColumnFace, FlangeDetail, MomentConnection
 from openconex.core.checks import CheckResult
 
-from openfemconex import end_plate_advice
+from openfemconex import end_plate_advice, wm_fem
 
 __all__ = ["ADVICE", "installation_notes", "limitations", "recommendations"]
 
@@ -124,9 +124,14 @@ def limitations(data: dict[str, Any], mc: MomentConnection) -> list[str]:
         "viga en cada ala; el cortante lo toma la placa del alma.",
         "Las soldaduras de penetración completa con metal de aporte compatible desarrollan "
         "el ala y no se verifican por resistencia.",
-        "Este tipo todavía no tiene modelo CalculiX ni curva momento-rotación: el reporte "
-        "es analítico.",
     ]
+    if wm_fem.has_fem(mc):
+        out.append("Modelo CalculiX de sólidos: soldaduras CJP como nodos compartidos con la "
+                   "cara de la columna, agujeros de acceso recortados, pernos del alma con la "
+                   "rigidez de la Parte 7; la curva momento-rotación no lleva pretensión.")
+    else:
+        out.append("Este tipo todavía no tiene modelo CalculiX ni curva momento-rotación: el "
+                   "reporte es analítico.")
     if data.get("seismic"):
         out.append("El diseño sísmico revisa la conexión precalificada para el momento "
                    "probable de la viga; no reemplaza la revisión del pórtico.")

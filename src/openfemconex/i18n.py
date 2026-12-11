@@ -3112,6 +3112,8 @@ EN.update({
         "The curve is solved with CalculiX when it is ticked in Identification.",
     "Columna HSS redonda: se verifica solo con el diseño analítico (sin modelo CalculiX).":
         "Round HSS column: checked with the analytic design only (no CalculiX model).",
+    " en {s} s. Perno del alma más cargado {f}; deformación plástica de la viga {p} %.":
+        " in {s} s. Most loaded web bolt {f}; beam plastic strain {p} %.",
     " en {s} s. Perno más traccionado {f}; deformación plástica de la viga {p} %.":
         " in {s} s. Most loaded bolt {f}; plastic strain of the beam {p} %.",
     "momento plástico de la columna": "plastic moment of the column",
