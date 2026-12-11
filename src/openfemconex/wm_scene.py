@@ -165,8 +165,8 @@ def draw(plotter, mc: MomentConnection) -> None:
 
 # ------------------------------------------------------------------ CalculiX results
 RESULT_SCALE = 20.0
-PART_COLORS = {1: STEEL, 2: COLUMN, 3: PLATE, 4: STIFFENER, 5: STIFFENER}
-"""Colours of the parts of ``wm_fem`` (beam, column, web plate, continuity and doubler
+PART_COLORS = {1: STEEL, 2: COLUMN, 3: PLATE, 4: STIFFENER, 5: STIFFENER, 6: PLATE}
+"""Colours of the parts of ``wm_fem`` (beam, column, web plate, continuity, doubler and flange
 plates)."""
 
 

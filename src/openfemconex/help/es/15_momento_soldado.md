@@ -23,9 +23,9 @@ Capítulos J y K del Manual 16.ª ed., Partes 9 y 12), AISC 341-22 y 358-22, Gu�
 Diseño 13 de AISC para la viga al alma de la columna. Los esquemas de este tema son
 dibujos propios.
 
-Las alas CJP (II.B-3), WUF-W y RBS con la viga al ala de la columna tienen además modelo
-CalculiX y curva momento-giro (ver «Modelo CalculiX»). Las placas de ala soldadas y
-apernadas y la viga al alma de la columna se verifican por ahora solo con el diseño
+Con la viga al ala de la columna, todos los tipos (alas CJP, WUF-W, RBS y placas de ala
+soldadas o apernadas) tienen además modelo CalculiX y curva momento-giro (ver «Modelo
+CalculiX»). La viga al alma de la columna se verifica por ahora solo con el diseño
 analítico; Resolver lo indica en el registro.
 
 ## Configuraciones de momento soldado
@@ -126,8 +126,8 @@ Este bloque no depende de las combinaciones (es LRFD) y aparece en el reporte co
 
 ## Modelo CalculiX
 
-Para las alas CJP, WUF-W y RBS con la viga al ala de la columna, Resolver corre además
-un modelo de sólidos en CalculiX para cada combinación marcada:
+Con la viga al ala de la columna, Resolver corre además un modelo de sólidos en CalculiX
+para cada combinación marcada:
 
 - **Columna.** Un tramo que sigue max(d<sub>c</sub>, d) por encima y por debajo de la
   viga, empotrado en los dos extremos, con las alas, el alma, las placas de continuidad y
@@ -142,15 +142,27 @@ un modelo de sólidos en CalculiX para cada combinación marcada:
 - **Placa del alma.** Malla propia soldada a la columna con filetes (resortes rígidos);
   en II.B-3 y RBS se une al alma de la viga con pernos que siguen la rigidez de la
   Parte 7; en la WUF-W va soldada al alma.
+- **Placas de ala.** La viga queda a 1/2 in de la cara, sin agujeros de acceso, y cada
+  placa es una malla propia sobre la cara exterior de su ala, soldada a la columna con
+  filetes (resortes rígidos). Las placas soldadas (II.B-2) se unen al ala con resortes a
+  lo largo de los filetes longitudinales y, si lo hay, del transversal; las apernadas
+  (BFP) con pernos que siguen la rigidez de la Parte 7 en el plano del ala y una unión
+  rígida en su eje.
 
-Verificaciones del modelo: corte del perno más exigido contra su resistencia, fuerza por
-unidad de largo de los filetes de la placa del alma contra los dos filetes, y deformación
-plástica de la viga, la placa del alma, el ala y el alma de la columna, las placas de
-continuidad y la placa de refuerzo contra el límite de Análisis. Si el modelo no converge
+Verificaciones del modelo: corte del perno más exigido (del alma y de las placas de ala)
+contra su resistencia, fuerza por unidad de largo de los filetes de la placa del alma y
+de las placas de ala, y deformación plástica de la viga, las placas, el ala y el alma de
+la columna, las placas de continuidad y la placa de refuerzo contra el límite de
+Análisis. En las placas de ala la fuerza de cada soldadura es la resultante del modelo
+repartida en todo su largo: los filetes fluyen y redistribuyen, como supone el diseño de
+AISC, y los picos elásticos junto al alma de la columna o en los extremos de un filete
+longitudinal no se toman como demanda (interpretación del programa). Si el modelo no converge
 la conexión no cumple. Como en todas las conexiones, en cada verificación gobierna el
 mayor entre el FEM y el analítico.
 
 La curva momento-giro se calcula siempre al final, sin pretensión: el giro se mide con
 la zona de panel (respecto de la sección de la columna en el eje de la viga) y solo de
 la conexión (respecto de la cara), y la rigidez inicial K<sub>s</sub>·L/EI clasifica la
-conexión como FR, PR o simple.
+conexión como FR, PR o simple. Con placas de ala, la conexión sola puede resultar más
+rígida que la viga a la que reemplaza (la placa suma inercia): esa comparación se
+muestra como ∞.

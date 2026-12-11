@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 The OpenFEMConex contributors
-"""CalculiX model of a moment connection with the beam flanges CJP-welded to the column
-flange (AISC Design Example II.B-3, WUF-W and RBS of AISC 358-22).
+"""CalculiX model of a moment connection to the column flange: beam flanges CJP-welded
+(AISC Design Example II.B-3, WUF-W and RBS of AISC 358-22) or flange plates welded
+(II.B-2) or bolted (II.B-1, BFP of AISC 358-22).
 
 The model follows the connection as built, made of hexahedra (C3D8I) on tensor grids:
 
@@ -24,6 +25,13 @@ The model follows the connection as built, made of hexahedra (C3D8I) on tensor g
   bodies joined by springs with the first stiffness of the bolt law of AISC Manual
   Part 7 in the plane of the web and a stiff clamp across it. In WUF-W the plate is
   welded to the web as well (its face shares the nodes of the web);
+* with **flange plates** (II.B-2 welded, II.B-1/BFP bolted) the beam stops 1/2 in. from
+  the face and has no access holes; each plate is its own mesh on the outer face of its
+  beam flange, fillet-welded to the column face (stiff springs, both fillets) and either
+  fillet-welded to the flange along its longitudinal (and transverse) welds or bolted to
+  it (rigid hole bodies and Part 7 springs in the plane of the flange, a stiff clamp
+  through it). The line force of each plate weld is the FEM resultant spread over the
+  whole weld (fillets redistribute, as AISC design assumes);
 * the top flange is braced laterally along its centre line (a floor) and the end
   section of the beam is held against lateral movement and twist;
 * steel elastic-plastic (bilinear, as in the other models).
@@ -65,10 +73,11 @@ __all__ = ["WMFemModel", "FemLoads", "FemResult", "FemSide", "build_model", "fem
 
 INCH = 25.4
 EPS = 1e-3
-BEAM, COLUMN, PLATE, CONTINUITY, DOUBLER = 1, 2, 3, 4, 5
+BEAM, COLUMN, PLATE, CONTINUITY, DOUBLER, FLANGE_PLATE = 1, 2, 3, 4, 5, 6
 """Part numbers (cell data ``part`` of the .vtu)."""
 PART_NAMES = {BEAM: "viga", COLUMN: "columna", PLATE: "placa del alma",
-              CONTINUITY: "placas de continuidad", DOUBLER: "placa doble"}
+              CONTINUITY: "placas de continuidad", DOUBLER: "placa doble",
+              FLANGE_PLATE: "placas de ala"}
 WEB_GAP = 0.5 * INCH
 """Gap between the column face and the end of the beam web (not welded) [mm]."""
 WELD_STIFFNESS = 20.0
@@ -80,10 +89,49 @@ CURVE = "curva_momento_rotacion"
 
 def has_fem(mc: MomentConnection) -> bool:
     """Whether the connection has a CalculiX model: CJP-welded flanges (II.B-3, WUF-W,
-    RBS) to a column flange no narrower than the beam flange. Flange plates and the
-    beam framing to the column web stay analytic for now."""
-    return (mc.detail is FlangeDetail.WELDED_FLANGE and mc.support is ColumnFace.FLANGE
-            and mc.web is not None and mc.beam.bf <= mc.column.bf + EPS)
+    RBS) or flange plates, welded (II.B-2) or bolted (II.B-1, BFP), with a web plate, to
+    a column flange no narrower than the beam flange and the plates. The beam framing to
+    the column web stays analytic for now."""
+    if mc.support is not ColumnFace.FLANGE or mc.web is None:
+        return False
+    if mc.detail is FlangeDetail.WELDED_FLANGE:
+        return mc.beam.bf <= mc.column.bf + EPS
+    plates = flange_plates(mc)
+    if len(plates) != 2 or any(p.width > mc.column.bf + EPS for p, _ in plates):
+        return False
+    if mc.detail is FlangeDetail.BOLTED_FLANGE_PLATE:
+        return mc.bolt is not None and mc.rows > 0 and mc.gage > 0
+    return all(p.weld_to_beam > 0 and p.weld_length > 0 for p, _ in plates)
+
+
+def flange_plates(mc: MomentConnection) -> list:
+    """(plate, +1 top / -1 bottom) of the flange-plated connections; empty for CJP."""
+    if mc.detail is FlangeDetail.WELDED_FLANGE or mc.top is None:
+        return []
+    return [(mc.top, 1.0), (mc.bottom or mc.top, -1.0)]
+
+
+def setback(mc: MomentConnection) -> float:
+    """Gap between the column face and the beam end (as the 3D view)."""
+    from openfemconex.wm_scene import setback as gap
+
+    return gap(mc)
+
+
+def plate_length(mc: MomentConnection, plate) -> float:
+    """Length of a flange plate from the column face [mm] (as the 3D view)."""
+    if mc.detail is FlangeDetail.BOLTED_FLANGE_PLATE:
+        return setback(mc) + mc.beam_lev + (mc.rows - 1) * mc.spacing + mc.plate_lev
+    return setback(mc) + plate.weld_length
+
+
+def flange_bolts(mc: MomentConnection) -> list[tuple[float, float]]:
+    """(x, y) of the bolts of each flange plate (bolted flange plates)."""
+    if mc.detail is not FlangeDetail.BOLTED_FLANGE_PLATE:
+        return []
+    x0 = setback(mc) + mc.beam_lev
+    return [(x0 + i * mc.spacing, y) for i in range(mc.rows)
+            for y in (-mc.gage / 2, mc.gage / 2)]
 
 
 def _wuf_w(mc: MomentConnection) -> bool:
@@ -141,6 +189,9 @@ class Bolt:
     """Nodes of the hole in the beam web."""
     r_ult: float
     """Nominal strength of the bolt in shear [N]: its shear plane or bearing."""
+    y: float = 0.0
+    axis: int = 2
+    """Direction of the bolt axis (2: across the web, 3: through a flange plate)."""
 
 
 @dataclass
@@ -181,10 +232,27 @@ class WMFemModel:
     web line), ``near``/``far`` (column flanges at the beam axis)."""
     EI: float = 0.0
     """Strong-axis stiffness of the beam as meshed [N·mm²]."""
+    flange_plates: np.ndarray = field(default_factory=lambda: np.zeros((0, 8), int))
+    """Hexahedra of the flange plates (top and bottom)."""
+    fp_steel: Steel | None = None
+    fp_column_weld: list[list[tuple[int, int]]] = field(default_factory=list)
+    """For each flange plate (top, bottom): (plate node, column node) pairs of its fillet
+    welds to the column flange."""
+    fp_beam_weld: list[list[tuple[int, int]]] = field(default_factory=list)
+    """For each welded flange plate: (plate node, beam node) pairs of its fillet welds to
+    the beam flange."""
+    fp_data: list[dict] = field(default_factory=list)
+    """For each flange plate: sign, width, length, weld sizes and weld geometry."""
+    flange_bolts: list[Bolt] = field(default_factory=list)
 
     @property
     def weld_k(self) -> float:
         return WELD_STIFFNESS * E_STEEL * self.size
+
+    @property
+    def all_welds(self) -> list[tuple[int, int]]:
+        """Every weld spring pair: web plate, flange plates to the column and the beam."""
+        return self.weld + [p for g in self.fp_column_weld + self.fp_beam_weld for p in g]
 
     @property
     def continuity(self) -> np.ndarray:
@@ -208,6 +276,14 @@ def _bolt_r_ult(mc: MomentConnection) -> float:
     beam_Fu = mc.beam.material.Fu
     return min(b.Fnv * b.area, k * b.diameter * w.thickness * w.Fu,
                k * b.diameter * mc.beam.tw * beam_Fu)
+
+
+def _fbolt_r_ult(mc: MomentConnection, plate) -> float:
+    b = mc.bolt
+    assert b is not None
+    k = 2.4 if mc.deformation_considered else 3.0
+    return min(b.Fnv * b.area, k * b.diameter * plate.thickness * mc.plate_Fu,
+               k * b.diameter * mc.beam.tf * mc.beam.material.Fu)
 
 
 def _merge(values, size: float, required=()) -> list[float]:
@@ -252,14 +328,22 @@ def build_model(mc: MomentConnection, size: float | None = None,
     r = db / 2
     wuf = _wuf_w(mc)
     rbs = _rbs(mc)
-    hole_l, hole_h = _hole(mc)
-    web_start = 0.0 if wuf else WEB_GAP
+    plates = flange_plates(mc)
+    bolted = mc.detail is FlangeDetail.BOLTED_FLANGE_PLATE
+    sb = setback(mc) if plates else 0.0
+    hole_l, hole_h = (0.0, 0.0) if plates else _hole(mc)
+    web_start = 0.0 if wuf else max(sb, WEB_GAP)
+    t_top = plates[0][0].thickness if plates else 0.0
+    t_bot = plates[1][0].thickness if plates else 0.0
+    z_hi, z_lo = d / 2 + t_top, -d / 2 - t_bot
+    fbolts = flange_bolts(mc)
+    lengths = [plate_length(mc, p) for p, _ in plates]
     xb = web_bolt_line(mc)
     W = xb + w.leh
     bolts_xz = web_bolts(mc)
     zp0, zp1 = -w.length / 2, w.length / 2
     tp = w.thickness
-    reach = max(W, hole_l, (rbs[0] + rbs[1]) if rbs else 0.0)
+    reach = max(W, hole_l, (rbs[0] + rbs[1]) if rbs else 0.0, *lengths)
     x_fine = reach + d / 2
     L = x_fine + d
     nodes: list = []
@@ -268,30 +352,36 @@ def build_model(mc: MomentConnection, size: float | None = None,
     td = mc.doubler_plate
     z_cp = []
     if tcp > 0:
-        for zc in (d / 2 - tf / 2, -d / 2 + tf / 2):
+        for zc in ((d / 2 + t_top / 2, -d / 2 - t_bot / 2) if plates
+                   else (d / 2 - tf / 2, -d / 2 + tf / 2)):
             z_cp += [zc - tcp / 2, zc + tcp / 2]
     half = (bf - tw) / 2
     y_req = [-bf / 2, -bf / 2 + half / 3, -bf / 2 + 2 * half / 3, -tw / 2, 0.0, tw / 2,
              tw / 2 + half / 3, tw / 2 + 2 * half / 3, bf / 2, tw / 2 + tp]
+    for p, _ in plates:
+        y_req += [-p.width / 2, p.width / 2, -min(p.width, bf) / 2, min(p.width, bf) / 2]
+    for _, yb_ in fbolts[:2]:
+        y_req += [yb_ - r, yb_, yb_ + r]
     y_col = [-bfc / 2, bfc / 2, -twc / 2, twc / 2] + ([twc / 2 + td] if td > 0 else [])
     ys = _merge(y_col, h, y_req)
     ys = _lines(ys, -bfc / 2, bfc / 2, 2 * h)
     ys = _merge(ys, h, y_req + y_col)
-    z_holes = [d / 2 - tf - hole_h, -d / 2 + tf + hole_h]
+    z_holes = [] if plates else [d / 2 - tf - hole_h, -d / 2 + tf + hole_h]
     z_req = [-d / 2, -d / 2 + tf, d / 2 - tf, d / 2, zp0, zp1, *z_holes, *z_cp,
-             *[z + f * r for _, z in bolts_xz for f in (-1, 0, 1)]]
-    zf = _lines(z_req, -d / 2, d / 2, h)
+             *[z + f * r for _, z in bolts_xz for f in (-1, 0, 1)], z_lo, z_hi]
+    zf = _lines(z_req, z_lo, z_hi, h)
     zf = _merge(zf, h, z_req)
     ext = max(dc, d)
-    up = _graded(d / 2, d / 2 + ext, 1.5 * h, largest=max(dc / 3, 4 * h))
+    up = _graded(z_hi, z_hi + ext, 1.5 * h, largest=max(dc / 3, 4 * h))
+    down = _graded(-z_lo, -z_lo + ext, 1.5 * h, largest=max(dc / 3, 4 * h))
     zs_col = sorted({*[round(v, 4) for v in zf], *[round(v, 4) for v in up],
-                     *[round(-v, 4) for v in up]})
+                     *[round(-v, 4) for v in down]})
     # ------------------------------------------------------------ column
     column = _Grid(nodes, 1)
     xs_col = sorted({round(v, 4) for v in
                      [-dc, -dc + tfc, -tfc, 0.0]
                      + _lines([], -dc + tfc, -tfc, max(2 * h, (dc - 2 * tfc) / 6))})
-    zc_lo, zc_hi = -d / 2 - (tcp if tcp > 0 else 0.0), d / 2 + (tcp if tcp > 0 else 0.0)
+    zc_lo, zc_hi = z_lo - (tcp if tcp > 0 else 0.0), z_hi + (tcp if tcp > 0 else 0.0)
 
     def column_tag(cx: float, cy: float, cz: float) -> int | None:
         if abs(cy) < bfc / 2 and (cx > -tfc or cx < -dc + tfc):
@@ -318,11 +408,14 @@ def build_model(mc: MomentConnection, size: float | None = None,
     # ------------------------------------------------------------ beam
     beam = _Grid(nodes, len(nodes) + 1)
     for (y, z), nid in face.items():
+        if plates:  # the beam is set back from the face
+            break
         in_flange = abs(y) <= bf / 2 + EPS and abs(z) >= d / 2 - tf - EPS
         in_web = wuf and abs(y) <= tw / 2 + EPS and abs(z) <= d / 2 - tf + EPS
         if in_flange or in_web:
             beam.ids[(0.0, y, z)] = nid
-    x_req = [0.0, web_start, hole_l, W, xb - r, xb, xb + r]
+    x_req = [0.0, web_start, hole_l, W, xb - r, xb, xb + r, sb, *lengths,
+             *[x + f * r for x, _ in fbolts[::2] for f in (-1, 0, 1)]]
     if rbs:
         a_, b_, _ = rbs
         x_req += [a_, a_ + b_ / 2, a_ + b_]
@@ -332,6 +425,8 @@ def build_model(mc: MomentConnection, size: float | None = None,
     yb = [v for v in ys if -bf / 2 - EPS <= v <= bf / 2 + EPS]
 
     def beam_tag(cx: float, cy: float, cz: float) -> int | None:
+        if abs(cz) > d / 2 or cx < sb:
+            return None
         if abs(cz) > d / 2 - tf:
             if abs(cy) >= bf / 2:
                 return None
@@ -380,6 +475,64 @@ def build_model(mc: MomentConnection, size: float | None = None,
                 return ids[(np.abs(c[:, 0] - x) <= r + EPS) & (np.abs(c[:, 2] - z) <= r + EPS)]
 
             bolts.append(Bolt(x, z, near(plate_ids), near(web_ids), r_ult))
+    # ------------------------------------------------------------ flange plates
+    fp_cells: list = []
+    fp_column_weld: list = []
+    fp_beam_weld: list = []
+    fp_data: list = []
+    fbolt_list: list[Bolt] = []
+    if plates:
+        bc = coords[beam_ids - 1]
+        beam_at = {(round(float(c[0]), 4), round(float(c[1]), 4), round(float(c[2]), 4)):
+                   int(i) for i, c in zip(beam_ids, bc) if abs(abs(c[2]) - d / 2) < EPS}
+        for (p, sign), Lp in zip(plates, lengths):
+            grid = _Grid(nodes, len(nodes) + 1)
+            zs_p = [v for v in zf if (d / 2 - EPS <= sign * v <= d / 2 + p.thickness + EPS)]
+            grid.fill([v for v in xb_lines if v <= Lp + EPS],
+                      [v for v in ys if abs(v) <= p.width / 2 + EPS], sorted(zs_p),
+                      lambda cx, cy, cz: True)
+            fp_cells += grid.cells
+            coords = np.array(nodes, dtype=float)
+            ids = np.array(sorted(grid.ids.values()))
+            pc = coords[ids - 1]
+            col_pairs = []
+            for nid, c in zip(ids, pc):
+                if abs(c[0]) < EPS:
+                    partner = face.get((round(float(c[1]), 4), round(float(c[2]), 4)))
+                    if partner:
+                        col_pairs.append((int(nid), partner))
+            fp_column_weld.append(col_pairs)
+            z_face = sign * d / 2
+            yw = min(p.width, bf) / 2
+            on_face = np.abs(pc[:, 2] - z_face) < EPS
+            info = {"sign": sign, "width": p.width, "length": Lp, "thickness": p.thickness,
+                    "column_weld": p.weld_to_column, "beam_weld": p.weld_to_beam,
+                    "weld_length": p.weld_length, "transverse": p.transverse_weld,
+                    "yw": yw, "x0": Lp - p.weld_length}
+            fp_data.append(info)
+            if not bolted:
+                pairs = []
+                for nid, c in zip(ids[on_face], pc[on_face]):
+                    x, y = float(c[0]), float(c[1])
+                    longitudinal = abs(abs(y) - yw) < EPS and x >= Lp - p.weld_length - EPS
+                    transverse = p.transverse_weld and abs(x - Lp) < EPS and abs(y) <= yw + EPS
+                    if longitudinal or transverse:
+                        partner = beam_at.get((round(x, 4), round(y, 4), round(z_face, 4)))
+                        if partner:
+                            pairs.append((int(nid), partner))
+                fp_beam_weld.append(pairs)
+                continue
+            r_f = _fbolt_r_ult(mc, p)
+            flange = beam_ids[sign * bc[:, 2] >= d / 2 - tf - EPS]
+            for x, y in fbolts:
+                def near(ids_: np.ndarray, x=x, y=y) -> np.ndarray:
+                    c = coords[ids_ - 1]
+                    return ids_[(np.abs(c[:, 0] - x) <= r + EPS)
+                                & (np.abs(c[:, 1] - y) <= r + EPS)]
+
+                fbolt_list.append(Bolt(x, sign * (d / 2 + p.thickness / 2), near(ids),
+                                       near(flange), r_f, y=y, axis=3))
+        coords = np.array(nodes, dtype=float)
     # ------------------------------------------------------------ sets
     bc = coords[beam_ids - 1]
     beam_end = beam_ids[np.abs(bc[:, 0] - L) < EPS]
@@ -408,7 +561,11 @@ def build_model(mc: MomentConnection, size: float | None = None,
         beam_end=beam_end, column_ends=column_ends, brace=brace, length=L, size=h,
         beam_steel=_steel(b), column_steel=_steel(col), plate_steel=Steel(w.Fy, w.Fu),
         weld_size=w.weld, FEXX=mc.FEXX, plate_length=w.length, reach=reach,
-        rotation_x=float(x_rot), sections=sections, EI=E_STEEL * I)
+        rotation_x=float(x_rot), sections=sections, EI=E_STEEL * I,
+        flange_plates=np.array(fp_cells, dtype=int).reshape(-1, 8),
+        fp_steel=Steel(mc.plate_Fy, mc.plate_Fu) if plates else None,
+        fp_column_weld=fp_column_weld, fp_beam_weld=fp_beam_weld, fp_data=fp_data,
+        flange_bolts=fbolt_list)
 
 
 # ------------------------------------------------------------------------- the deck
@@ -454,7 +611,8 @@ def write_inp(path: str | Path, m: WMFemModel, loads: FemLoads, *, increments: i
             f.write(f"{extra}, {x:.5f}, {y:.5f}, {z:.5f}\n")
             return extra
 
-        bolt_refs = [[node(bt.x, 0.0, bt.z) for _ in range(4)] for bt in m.bolts]
+        bolt_refs = [[node(bt.x, bt.y, bt.z) for _ in range(4)]
+                     for bt in m.bolts + m.flange_bolts]
         end_ref, end_rot = node(m.length, 0.0, 0.0), node(m.length, 0.0, 0.0)
         region = m.column_region
         groups = (("NEARBEAM", m.beam[~m.beam_elastic], "C3D8I"),
@@ -463,7 +621,8 @@ def write_inp(path: str | Path, m: WMFemModel, loads: FemLoads, *, increments: i
                   ("COLWEB", m.column[region == 1], "C3D8I"),
                   ("CONTINUITY", m.column[region == 2], "C3D8I"),
                   ("DOUBLER", m.column[region == 3], "C3D8I"),
-                  ("WEBPLATE", m.plate, "C3D8I"))
+                  ("WEBPLATE", m.plate, "C3D8I"),
+                  ("FLANGEPLATE", m.flange_plates, "C3D8I"))
         eid = 0
         for name, cells, etype in groups:
             if not len(cells):
@@ -472,18 +631,22 @@ def write_inp(path: str | Path, m: WMFemModel, loads: FemLoads, *, increments: i
             for c in cells:
                 eid += 1
                 f.write(f"{eid}, " + ", ".join(str(v) for v in c) + "\n")
+        welds = m.all_welds
         for dof in (1, 2, 3):
             f.write(f"*ELEMENT, TYPE=SPRING2, ELSET=WELD{dof}\n")
-            for a, b in m.weld:
+            for a, b in welds:
                 eid += 1
                 f.write(f"{eid}, {a}, {b}\n")
-        if m.bolts:
+        nw = len(m.bolts)
+        for prefix, refs in (("BOLT", bolt_refs[:nw]), ("FBOLT", bolt_refs[nw:])):
+            if not refs:
+                continue
             for dof in (1, 2, 3):
-                f.write(f"*ELEMENT, TYPE=SPRING2, ELSET=BOLT{dof}\n")
-                for ids in bolt_refs:
+                f.write(f"*ELEMENT, TYPE=SPRING2, ELSET={prefix}{dof}\n")
+                for ids in refs:
                     eid += 1
                     f.write(f"{eid}, {ids[0]}, {ids[2]}\n")
-        for k, (bt, ids) in enumerate(zip(m.bolts, bolt_refs)):
+        for k, (bt, ids) in enumerate(zip(m.bolts + m.flange_bolts, bolt_refs)):
             for tag, holes, ref, rot in (("P", bt.plate, ids[0], ids[1]),
                                          ("W", bt.web, ids[2], ids[3])):
                 _set(f, f"H{tag}{k + 1}", holes)
@@ -493,20 +656,21 @@ def write_inp(path: str | Path, m: WMFemModel, loads: FemLoads, *, increments: i
         _set(f, "COLENDS", m.column_ends)
         _set(f, "BRACE", m.brace)
         _set(f, "ENDREF", [end_ref, end_rot])
-        if m.bolts:
+        if bolt_refs:
             _set(f, "BOLTREF", [v for ids in bolt_refs for v in (ids[0], ids[2])])
-        _set(f, "WELDNODES", sorted({v for pair in m.weld for v in pair}))
+        _set(f, "WELDNODES", sorted({v for pair in welds for v in pair}))
         joint = sorted({int(v) for ids in m.sections.values() for v in ids})
         if joint:
             _set(f, "JOINT", joint)
         steels = (("BEAMSTEEL", m.beam_steel), ("COLSTEEL", m.column_steel),
-                  ("PLSTEEL", m.plate_steel))
+                  ("PLSTEEL", m.plate_steel)) + ((("FPSTEEL", m.fp_steel),)
+                                                 if m.fp_steel is not None else ())
         for name, steel in steels:
             _material(f, name, steel.E, steel.nu, steel.plastic_curve())
         _material(f, "ELASTIC", m.beam_steel.E, m.beam_steel.nu)
         mats = {"NEARBEAM": "BEAMSTEEL", "FARBEAM": "ELASTIC", "COLFLANGE": "COLSTEEL",
                 "COLWEB": "COLSTEEL", "CONTINUITY": "PLSTEEL", "DOUBLER": "PLSTEEL",
-                "WEBPLATE": "PLSTEEL"}
+                "WEBPLATE": "PLSTEEL", "FLANGEPLATE": "FPSTEEL"}
         for name, cells, _ in groups:
             if len(cells):
                 f.write(f"*SOLID SECTION, ELSET={name}, MATERIAL={mats[name]}\n\n")
@@ -517,6 +681,11 @@ def write_inp(path: str | Path, m: WMFemModel, loads: FemLoads, *, increments: i
             for dof in (1, 3):
                 f.write(f"*SPRING, ELSET=BOLT{dof}\n{dof}, {dof}\n{k_sh:.6e}\n")
             f.write(f"*SPRING, ELSET=BOLT2\n2, 2\n{K_CLAMP:.6e}\n")
+        if m.flange_bolts:
+            k_sh = bolt_stiffness(design_strength(m.flange_bolts[0].r_ult, loads.method))
+            for dof in (1, 2):
+                f.write(f"*SPRING, ELSET=FBOLT{dof}\n{dof}, {dof}\n{k_sh:.6e}\n")
+            f.write(f"*SPRING, ELSET=FBOLT3\n3, 3\n{K_CLAMP:.6e}\n")
         f.write("*BOUNDARY\nCOLENDS, 1, 3\nBRACE, 2, 2\n")
         f.write(f"{end_ref}, 2, 2\n{end_rot}, 1, 1\n{end_rot}, 3, 3\n")
         if curve:
@@ -532,7 +701,7 @@ def write_inp(path: str | Path, m: WMFemModel, loads: FemLoads, *, increments: i
         f.write(f"*NODE PRINT, NSET=ENDREF{every}\nU\n")
         if joint:
             f.write(f"*NODE PRINT, NSET=JOINT{every}\nU\n")
-        if m.bolts:
+        if bolt_refs:
             f.write("*NODE PRINT, NSET=BOLTREF\nU\n")
         f.write("*NODE PRINT, NSET=WELDNODES\nU\n")
         f.write("*NODE FILE\nU\n*EL FILE\nS, PEEQ\n*END STEP\n")
@@ -556,6 +725,14 @@ class FemResult:
     """Largest equivalent plastic strain (element mean) of each part near the joint."""
     seconds: float = 0.0
     increments: int = 0
+    flange_bolt_shear: list[float] = field(default_factory=list)
+    """Shear of each flange bolt [N] (top plate first)."""
+    fp_column_weld: list[tuple[float, float]] = field(default_factory=list)
+    """(normal, shear) line force of the weld of each flange plate to the column (both
+    fillets) [N/mm], top plate first."""
+    fp_beam_weld: list[tuple[float, float]] = field(default_factory=list)
+    """(normal, shear) line force of one fillet of each welded flange plate to the beam
+    flange [N/mm], normal positive peeling the plate off the flange."""
 
     def to_dict(self) -> dict:
         return dict(self.__dict__)
@@ -576,6 +753,69 @@ def bolt_shears(u: dict, m: WMFemModel, method: Method) -> list[float]:
             continue
         out.append(k * math.hypot(float(a[0] - c[0]), float(a[2] - c[2])))
     return out
+
+
+def flange_bolt_shears(u: dict, m: WMFemModel, method: Method) -> list[float]:
+    """Shear of each flange bolt: the bolt law stiffness times the slip of the plate on
+    the beam flange (plane of the flange)."""
+    if not m.flange_bolts:
+        return []
+    n, nw = len(m.nodes), len(m.bolts)
+    k = bolt_stiffness(design_strength(m.flange_bolts[0].r_ult, method))
+    out = []
+    for i in range(len(m.flange_bolts)):
+        a, c = u.get(n + 4 * (nw + i) + 1), u.get(n + 4 * (nw + i) + 3)
+        out.append(0.0 if a is None or c is None
+                   else k * math.hypot(float(a[0] - c[0]), float(a[1] - c[1])))
+    return out
+
+
+def _mean_flow(u: dict, m: WMFemModel, pairs, key) -> tuple[float, float]:
+    """(normal, shear) line force of a weld group: the resultant of its springs over the
+    whole length of its lines. ``key(a, f)`` gives, for the force f on the plate node a,
+    (weld line, position along it, normal, shear components). Fillet welds yield and
+    redistribute along the plate as AISC design assumes; the elastic peaks next to the
+    column web or at the ends of a longitudinal weld are not taken as the demand."""
+    zero = np.zeros(3)
+    total = np.zeros(3)
+    ends: dict = {}
+    for a, b in pairs:
+        f = m.weld_k * (np.asarray(u.get(b, zero)) - np.asarray(u.get(a, zero)))
+        line, pos, normal, shear = key(a, f)
+        total += (normal, *shear)
+        lo, hi = ends.get(line, (pos, pos))
+        ends[line] = (min(lo, pos), max(hi, pos))
+    length = sum(hi - lo for lo, hi in ends.values())
+    if length <= EPS:
+        return 0.0, 0.0
+    return float(total[0] / length), float(math.hypot(total[1], total[2]) / length)
+
+
+def flange_plate_welds(u: dict, m: WMFemModel):
+    """Line forces of the welds of the flange plates: to the column (both fillets,
+    across the plate) and to the beam flange (one fillet, each longitudinal weld and the
+    transverse one)."""
+    column, beam = [], []
+    for k, info in enumerate(m.fp_data):
+        def col_key(a, f):
+            return 0, m.nodes[a - 1, 1], -f[0], (f[1], f[2])
+
+        pairs = m.fp_column_weld[k] if k < len(m.fp_column_weld) else []
+        column.append(_mean_flow(u, m, pairs, col_key) if pairs else (0.0, 0.0))
+        if k >= len(m.fp_beam_weld):
+            continue
+        sign, yw = info["sign"], info["yw"]
+
+        def beam_key(a, f, sign=sign, yw=yw, info=info):
+            x, y = m.nodes[a - 1, 0], m.nodes[a - 1, 1]
+            normal = -sign * f[2]
+            if info["transverse"] and abs(x - info["length"]) < EPS and abs(abs(y) - yw) > EPS:
+                return "t", y, normal, (f[0], f[1])
+            return ("l", y > 0), x, normal, (f[0], f[1])
+
+        pairs = m.fp_beam_weld[k]
+        beam.append(_mean_flow(u, m, pairs, beam_key) if pairs else (0.0, 0.0))
+    return column, beam
 
 
 def weld_flow(u: dict, m: WMFemModel, parts: int = 10) -> tuple[float, float]:
@@ -615,6 +855,8 @@ def _peeq(frd: dict, m: WMFemModel) -> dict[str, float]:
     r = m.column_region
     out = {"beam": worst(m.beam[~m.beam_elastic]), "flange": worst(m.column[r == 0]),
            "web": worst(m.column[r == 1]), "plate": worst(m.plate)}
+    if len(m.flange_plates):
+        out["flange_plate"] = worst(m.flange_plates)
     if (r == 2).any():
         out["continuity"] = worst(m.column[r == 2])
     if (r == 3).any():
@@ -626,11 +868,15 @@ def read_result(base: Path, m: WMFemModel, run, method: Method = Method.LRFD) ->
     from openfemconex.results import read_dat, read_frd
 
     dat = read_dat(base.with_suffix(".dat"))
-    shears = bolt_shears(dat.get("displacements/BOLTREF", {}), m, method)
-    weld = weld_flow(dat.get("displacements/WELDNODES", {}), m)
+    refs = dat.get("displacements/BOLTREF", {})
+    shears = bolt_shears(refs, m, method)
+    welds = dat.get("displacements/WELDNODES", {})
+    weld = weld_flow(welds, m)
+    fp_col, fp_beam = flange_plate_welds(welds, m)
     frd = read_frd(base.with_suffix(".frd"))
     return FemResult(run.converged, run.step_time if run.step == 1 else 0.0, shears, weld,
-                     _peeq(frd, m), run.seconds, run.increments)
+                     _peeq(frd, m), run.seconds, run.increments,
+                     flange_bolt_shears(refs, m, method), fp_col, fp_beam)
 
 
 def write_vtu(path: Path, m: WMFemModel, frd: Path | None) -> Path:
@@ -640,7 +886,8 @@ def write_vtu(path: Path, m: WMFemModel, frd: Path | None) -> Path:
     n = len(m.nodes)
     region = m.column_region
     blocks_ = [(m.beam, BEAM), (m.column[region <= 1], COLUMN), (m.plate, PLATE),
-               (m.column[region == 2], CONTINUITY), (m.column[region == 3], DOUBLER)]
+               (m.column[region == 2], CONTINUITY), (m.column[region == 3], DOUBLER),
+               (m.flange_plates, FLANGE_PLATE)]
     conn = np.vstack([c for c, _ in blocks_ if len(c)]) - 1
     part = np.concatenate([np.full(len(c), p) for c, p in blocks_ if len(c)])
     near = np.concatenate([~m.beam_elastic,
@@ -707,6 +954,46 @@ def _weld_check(mc: MomentConnection, res: FemResult, m: WMFemModel, ed: Edition
                                 "text_id": f"check.{P}.fem_web_plate_weld"})
 
 
+def _flange_bolt_check(mc: MomentConnection, res: FemResult, m: WMFemModel, ed: Edition,
+                       combo: str, method: Method) -> CheckResult | None:
+    """The most loaded flange bolt: its FEM shear against one bolt in single shear, or
+    bearing on the plate or the beam flange (§J3.7, §J3.11)."""
+    if not res.flange_bolt_shear:
+        return None
+    clause = f"{ed.aisc} J3.7, J3.11; FEM"
+    c = _calc(method, combo)
+    k = int(np.argmax(res.flange_bolt_shear))
+    V = c.step("V", r"\text{FEM: cortante del perno de ala más exigido}",
+               res.flange_bolt_shear[k], Kind.FORCE, "FEM")
+    rn = c.step("R_n", r"\min(F_{nv}A_b,\ 2.4 d t_p F_{up},\ 2.4 d t_f F_u)",
+                m.flange_bolts[k].r_ult, Kind.FORCE, clause)
+    from openconex.kernel.design import Resistance
+
+    cap = c.available(rn, Resistance(0.75, 2.00), Kind.FORCE, clause, "R_n")
+    return c.result(f"{P}.fem_flange_bolt", clause, V, cap, Kind.FORCE)
+
+
+def _fp_weld_checks(res: FemResult, m: WMFemModel, ed: Edition, combo: str,
+                    method: Method) -> list[CheckResult]:
+    """The welds of the flange plates, the worse plate of each: to the column (two
+    fillets across the plate) and to the beam flange (one fillet per line)."""
+    out = []
+    for id_, flows, size, fillets in (
+            (f"{P}.fem_flange_plate_column_weld", res.fp_column_weld, "column_weld", 2),
+            (f"{P}.fem_flange_plate_beam_weld", res.fp_beam_weld, "beam_weld", 1)):
+        worst = None
+        for (normal, shear), info in zip(flows, m.fp_data):
+            if info[size] <= 0:
+                continue
+            r = fillet_weld_line(normal, shear, info[size], m.FEXX, fillets, ed, method,
+                                 combo)
+            if worst is None or r.ratio > worst.ratio:
+                worst = r
+        if worst is not None:
+            out.append(worst.model_copy(update={"id": id_, "text_id": f"check.{id_}"}))
+    return out
+
+
 def fem_checks(mc: MomentConnection, res: FemResult, m: WMFemModel, ed: Edition = CURRENT,
                combo: str = "", method: Method = Method.LRFD,
                strain_limit: float = STRAIN_LIMIT) -> list[CheckResult]:
@@ -715,9 +1002,12 @@ def fem_checks(mc: MomentConnection, res: FemResult, m: WMFemModel, ed: Edition 
     that of the beam."""
     label = f"{combo} · FEM"
     out = [r for r in (_bolt_check(mc, res, ed, label, method),
-                       _weld_check(mc, res, m, ed, label, method)) if r is not None]
+                       _weld_check(mc, res, m, ed, label, method),
+                       _flange_bolt_check(mc, res, m, ed, label, method)) if r is not None]
+    out += _fp_weld_checks(res, m, ed, label, method)
     for key, id_ in (("beam", f"{P}.fem_beam_strain"),
                      ("plate", f"{P}.fem_web_plate_strain"),
+                     ("flange_plate", f"{P}.fem_flange_plate_strain"),
                      ("flange", "end_plate.fem_flange_strain"),
                      ("web", "end_plate.fem_column_web_strain"),
                      ("continuity", "end_plate.fem_continuity_strain"),

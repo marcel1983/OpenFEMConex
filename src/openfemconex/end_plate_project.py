@@ -758,14 +758,32 @@ def _wm_fem_blocks(side, units: UnitSystem, figures: dict | None = None,
         rows.append(["Deformación plástica de las placas de continuidad", pct["continuity"]])
     if "doubler" in pct:
         rows.append(["Deformación plástica de la placa doble", pct["doubler"]])
-    normal, shear = res.weld
+    if "flange_plate" in pct:
+        rows.append(["Deformación plástica de las placas de ala", pct["flange_plate"]])
+
+    def flow(pair) -> str:
+        return (f"{fmt(pair[0], Kind.FORCE_PER_LENGTH, units)}, "
+                f"{fmt(pair[1], Kind.FORCE_PER_LENGTH, units)}")
+
     rows.append(["Soldadura de la placa del alma: fuerza normal y cortante por unidad de "
-                 "largo", f"{fmt(normal, Kind.FORCE_PER_LENGTH, units)}, "
-                         f"{fmt(shear, Kind.FORCE_PER_LENGTH, units)}"])
+                 "largo", flow(res.weld)])
+    for where, pair in zip(("superior", "inferior"), getattr(res, "fp_column_weld", [])):
+        rows.append([f"Soldadura de la placa de ala {where} a la columna: fuerza normal y "
+                     "cortante por unidad de largo", flow(pair)])
+    for where, pair in zip(("superior", "inferior"), getattr(res, "fp_beam_weld", [])):
+        rows.append([f"Soldadura de la placa de ala {where} a la viga (un filete): fuerza "
+                     "normal y cortante por unidad de largo", flow(pair)])
     blocks.append(("table", ["Resultado", "FEM"], rows, {1}))
     if res.bolt_shear:
         bolts = [[str(k + 1), fmt(v, Kind.FORCE, units)] for k, v in enumerate(res.bolt_shear)]
         blocks.append(("table", [tr("Perno del alma"), tr("Cortante")], bolts, {1}))
+    fbolts = getattr(res, "flange_bolt_shear", [])
+    if fbolts:
+        model = side.model
+        rows_b = [[tr("superior") if b.z > 0 else tr("inferior"), f"{b.x:.0f}", f"{b.y:.0f}",
+                   fmt(v, Kind.FORCE, units)] for b, v in zip(model.flange_bolts, fbolts)]
+        blocks.append(("table", [tr("Placa"), "x [mm]", "y [mm]", tr("Cortante")], rows_b,
+                       {3}))
     vtu = side.vtu
     figs = [(c, f"{figure_base}{f}") for c, f in (figures or {}).get(
         vtu.name if vtu is not None else "", []) if f]
@@ -825,7 +843,8 @@ def _curve_blocks(curve, units: UnitSystem, figure: str = "", figure_base: str =
     alt = curve.alternate
     if alt is not None:
         rows.append([tr("K_s·L/EI {label} (comparación)", label=alt.label),
-                     f"{alt.stiffness_ratio:.1f} ({alt.classification})"])
+                     (f"{alt.stiffness_ratio:.1f}" if math.isfinite(alt.stiffness_ratio)
+                      else "∞") + f" ({alt.classification})"])
     rows += [
         ["Momento máximo alcanzado", tr("{m} a {theta} mrad", m=fmt(curve.M_max, M, units),
                                         theta=f"{1000 * curve.theta_max:.1f}")

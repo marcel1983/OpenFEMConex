@@ -3430,6 +3430,33 @@ _WELDED_MOMENT: dict[str, str] = {
     "Soldadura de la placa del alma: fuerza normal y cortante por unidad de largo":
         "Web plate weld: normal and shear force per unit length",
     "Perno del alma": "Web bolt",
+    "FEM: perno de ala más exigido": "FEM: most loaded flange bolt",
+    "FEM: soldadura de las placas de ala a la columna":
+        "FEM: weld of the flange plates to the column",
+    "FEM: soldadura de las placas de ala a la viga": "FEM: weld of the flange plates to the beam",
+    "FEM: deformación plástica de las placas de ala": "FEM: plastic strain of the flange plates",
+    "Deformación plástica de las placas de ala": "Plastic strain of the flange plates",
+    "Soldadura de la placa de ala superior a la columna: fuerza normal y cortante por "
+    "unidad de largo":
+        "Weld of the top flange plate to the column: normal and shear force per unit length",
+    "Soldadura de la placa de ala inferior a la columna: fuerza normal y cortante por "
+    "unidad de largo":
+        "Weld of the bottom flange plate to the column: normal and shear force per unit "
+        "length",
+    "Soldadura de la placa de ala superior a la viga (un filete): fuerza normal y cortante "
+    "por unidad de largo":
+        "Weld of the top flange plate to the beam (one fillet): normal and shear force per "
+        "unit length",
+    "Soldadura de la placa de ala inferior a la viga (un filete): fuerza normal y cortante "
+    "por unidad de largo":
+        "Weld of the bottom flange plate to the beam (one fillet): normal and shear force "
+        "per unit length",
+    "Perno de ala": "Flange bolt",
+    "Placa": "Plate",
+    "superior": "top",
+    "inferior": "bottom",
+    "\\text{FEM: cortante del perno de ala más exigido}":
+        "\\text{FEM: shear of the most loaded flange bolt}",
     "\\text{FEM: cortante del perno más exigido}": "\\text{FEM: shear of the most loaded bolt}",
     "Deformación plástica equivalente: máx. {m} % en la viga, {c} % en la columna, {p} % "
     "en la placa del alma":
@@ -3574,6 +3601,14 @@ _WELDED_MOMENT: dict[str, str] = {
         "Solid CalculiX model: CJP welds as nodes shared with the column face, access holes "
         "cut out, web bolts with the Part 7 stiffness; the moment-rotation curve has no "
         "pretension.",
+    "Modelo CalculiX de sólidos: placas de ala con sus filetes a la columna (y a la viga si "
+    "son soldadas) o con pernos de la Parte 7, viga separada de la cara; la fuerza de cada "
+    "soldadura de las placas es la resultante del FEM repartida en todo su largo. La curva "
+    "momento-rotación no lleva pretensión.":
+        "Solid CalculiX model: flange plates with their fillets to the column (and to the "
+        "beam if welded) or with Part 7 bolts, beam set back from the face; the force of each "
+        "plate weld is the FEM resultant spread over its whole length. The moment-rotation "
+        "curve has no pretension.",
     "Este tipo todavía no tiene modelo CalculiX ni curva momento-rotación: el reporte es "
     "analítico.":
         "This type has no CalculiX model or moment-rotation curve yet: the report is "
