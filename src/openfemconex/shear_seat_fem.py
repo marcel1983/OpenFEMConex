@@ -39,6 +39,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
+from openconex.connections.shear.stiffened_seat import seat_plate_width
 from openconex.core.checks import CheckResult
 from openconex.core.loads import Method
 from openconex.core.materials import STEELS
@@ -273,58 +274,165 @@ def _tributary_yz(c: np.ndarray, ys: list[float], zs: list[float]) -> np.ndarray
     return np.array([_area(ys, zs, y, z) for _, y, z in c])
 
 
+def _surface(ids: dict, z: float) -> dict[float, list[tuple[float, int]]]:
+    """Nodes of a grid on the plane z, by x: [(y, id)]."""
+    out: dict[float, list[tuple[float, int]]] = {}
+    for (x, y, zz), nid in ids.items():
+        if abs(zz - z) < EPS:
+            out.setdefault(x, []).append((y, nid))
+    return out
+
+
+def _partner(surface: dict, x: float, y: float, snap: float) -> int:
+    """Node of ``surface`` at x nearest to y, none farther than ``snap``; 0 if none."""
+    row = surface.get(x)
+    if not row:
+        return 0
+    yy, nid = min(row, key=lambda p: abs(p[0] - y))
+    return nid if abs(yy - y) <= snap + EPS else 0
+
+
 def _within(lines, lo: float, hi: float) -> list[float]:
     return [v for v in lines if lo - EPS <= v <= hi + EPS]
 
 
+@dataclass
+class _Part:
+    """The seat of one configuration: what the beam bears on and how it holds on the
+    support (z = 0 at the top of the beam, x from the support face)."""
+
+    reach: float
+    """Seat under the beam along x (outstanding leg, stiffener width W) [mm]."""
+    half: float
+    """Half the width across (y) the bottom flange bears on [mm]."""
+    grid_half: float
+    """Half the width across of the whole seat [mm]."""
+    t_bear: float
+    """Thickness of the part under the flange (seat leg, seat plate) [mm]."""
+    bottom: float
+    """Lowest z of the seat [mm]."""
+    pts: list
+    """Bolts to the support (y, z down)."""
+    t_face: float
+    """Thickness of the part the bolts to the support go through [mm]."""
+    steel: Steel
+    weld: str
+    """``ends`` (welded seat angle), ``all`` (welded stiffened seat) or ``""``."""
+    beam_x: float
+    """x of the bolts through the bottom flange [mm]."""
+    lines: tuple[list, list, list]
+    """Grid lines the seat needs (x, y, z), besides those of the beam."""
+    keep: object
+    """keep(cx, cy, cz): whether the cell centred there is steel."""
+
+
+def _angle_part(st: ShearTab, db: float, r: float) -> _Part:
+    """Unstiffened seat angle: vertical leg on the face, outstanding leg under the beam."""
+    sa, d = st.plate, st.beam.d
+    t = sa.thickness
+    osl, vl = st.legs
+    L = sa.length
+    pts = st.support_bolt_points()
+    x_b = min(max(workable_gage(osl), st.setback + 1.5 * db), osl - 1.25 * db)
+    return _Part(
+        osl, L / 2, L / 2, t, -d - vl, pts, t, Steel(sa.Fy, sa.angle_Fu),
+        "ends" if sa.support_weld > 0 else "", x_b,
+        ([t / 2, t], [y + f * r for y, _ in pts for f in (-1, 0, 1)],
+         [-d - t / 2, -d - t] + [-z + f * r for _, z in pts for f in (-1, 0, 1)]),
+        lambda cx, cy, cz: cx < t or cz > -d - t)
+
+
+def _stiffener_Fu(ss) -> float:
+    return ss.stiffener_Fu or 1.3 * ss.stiffener_Fy
+
+
+def _plate_part(st: ShearTab, db: float, r: float) -> _Part:
+    """Welded stiffened seat: the seat plate on a stiffener plate (centred under the
+    beam web), both welded to the support all along the face."""
+    ss, d = st.plate, st.beam.d
+    W, ln, ts = ss.width, ss.length, ss.thickness
+    tsp = ss.seat_plate_thickness
+    bsp = seat_plate_width(ss)
+    x_b = ss.beam_bolts or W / 2
+    return _Part(
+        W, bsp / 2, bsp / 2, tsp, -d - ln, [], ts, Steel(ss.stiffener_Fy, _stiffener_Fu(ss)),
+        "all", x_b, ([], [-ts / 2, 0.0, ts / 2], [-d - tsp / 2, -d - tsp]),
+        lambda cx, cy, cz: (cz > -d - tsp and abs(cy) < bsp / 2) or abs(cy) < ts / 2)
+
+
+def _angles_part(st: ShearTab, db: float, r: float) -> _Part:
+    """Bolted stiffened seat: the seat plate on two angles back to back, their
+    outstanding legs the stiffener, their other legs bolted to the support."""
+    ss, d = st.plate, st.beam.d
+    W, ln, t = ss.width, ss.length, ss.thickness
+    leg = ss.angle_leg
+    tsp = ss.seat_plate_thickness
+    bsp = seat_plate_width(ss)
+    top = -d - tsp
+    pts = st.support_bolt_points()
+    x_b = ss.beam_bolts or W / 2
+
+    def keep(cx: float, cy: float, cz: float) -> bool:
+        if cz > top:  # seat plate
+            return abs(cy) < bsp / 2
+        return abs(cy) < t or (cx < t and abs(cy) < leg)
+
+    return _Part(
+        W, bsp / 2, max(bsp / 2, leg), tsp, top - ln, pts, t,
+        Steel(ss.stiffener_Fy, _stiffener_Fu(ss)), "", x_b,
+        ([t / 2, t], [-t, 0.0, t, -leg, leg, -bsp / 2, bsp / 2]
+         + [y + f * r for y, _ in pts for f in (-1, 0, 1)],
+         [-d - tsp / 2, top] + [-z + f * r for _, z in pts for f in (-1, 0, 1)]),
+        keep)
+
+
 def build_model(st: ShearTab, size: float | None = None, fast: bool = False) -> SeatModel:
-    """Hexahedra of the beam to midspan, the seat angle and the top angle (and the
+    """Hexahedra of the beam to midspan, the seat and the top angle (and the
     support), with the contacts, the bolts and the welds (see the module)."""
-    if st.configuration != "seated":
-        raise NotImplementedError(f"{st.configuration}: sin modelo CalculiX todavía")
     sa, b = st.plate, st.beam
     d, tf = b.d, b.tf
-    db = st.bolt.diameter
+    bolt = st.bolt
+    db = bolt.diameter
     h = size or max(db / 3.0, 5.0)
     if fast:
         h *= 1.6
     r = db / 2
     tol = r + 1e-3
-    t = sa.thickness
-    osl, vl = st.legs
-    L = sa.length
-    welded = sa.support_weld > 0
+    part = {"seated": _angle_part, "stiffened_seat": _plate_part,
+            "bolted_stiffened_seat": _angles_part}[st.configuration](st, db, r)
+    reach, half = part.reach, part.half
+    t, pts = part.t_bear, part.pts
+    welded_top = st.configuration == "stiffened_seat" or part.weld == "ends"
     ta, la, lta = sa.top_angle_thickness, sa.top_angle_leg, sa.top_angle_length
     g_top = workable_gage(la)
-    n_top = 0 if welded else max(int(sa.top_angle_bolts), 1)
+    n_top = 0 if welded_top else max(int(sa.top_angle_bolts), 1)
     top_y = [-lta / 2 + (i + 0.5) * lta / n_top for i in range(n_top)]
-    gb = _flange_gage(st, L)
-    xb_seat = min(max(workable_gage(osl), st.setback + 1.5 * db), osl - 1.25 * db)
-    pts = st.support_bolt_points()  # (y, z down) of the seat bolts; none if welded
+    gb = _flange_gage(st, 2 * half)
+    x_bb = part.beam_x
     top_pts = [(y, -g_top) for y in top_y]
     span = st.span if st.span > 0 else 24 * d
-    x_mid = max(span / 2, osl + 3 * d)
+    x_mid = max(span / 2, reach + 3 * d)
     nodes: list = []
     # ---------------------------------------------------------------- the beam, with
     # the lines of the seat and of the top angle across its flanges
-    near_x = [osl, la, xb_seat - r, xb_seat, xb_seat + r]
+    near_x = [reach, la, x_bb - r, x_bb, x_bb + r]
     if n_top:
         near_x += [g_top - r, g_top, g_top + r]
-    near_y = [-L / 2, L / 2, -lta / 2, lta / 2] + [s * gb / 2 + f * r for s in (-1, 1)
-                                                   for f in (-1, 0, 1)]
+    near_y = [-half, half, -lta / 2, lta / 2] + [s * gb / 2 + f * r for s in (-1, 1)
+                                                 for f in (-1, 0, 1)]
     near_y += [y + f * r for y in top_y for f in (-1, 0, 1)]
-    beam, xb, _ = _beam_grid(st, nodes, h, max(osl, la), st.setback, near_x, [], x_mid,
+    beam, xb, _ = _beam_grid(st, nodes, h, max(reach, la), st.setback, near_x, [], x_mid,
                              near_y=near_y)
     bc = np.array(nodes, dtype=float)
     yb = sorted({round(float(v), 4) for v in bc[np.abs(bc[:, 2] + d) < EPS, 1]})
-    # ---------------------------------------------------------------- the seat angle
+    # ---------------------------------------------------------------- the seat
     seat = _Grid(nodes, len(nodes) + 1)
-    sx = _lines([t / 2, t, *_within(xb, st.setback, osl)], 0.0, osl, h)
-    sy = _lines([*_within(yb, -L / 2, L / 2)] + [y + f * r for y, _ in pts for f in (-1, 0, 1)],
-                -L / 2, L / 2, h)
-    sz = _lines([-d - t / 2, -d - t] + [-z + f * r for _, z in pts for f in (-1, 0, 1)],
-                -d - vl, -d, h)
-    seat.fill(sx, sy, sz, lambda cx, cy, cz: cx < t or cz > -d - t)
+    lx, ly, lz = part.lines
+    gh = part.grid_half
+    sx = _lines([*lx, *_within(xb, st.setback, reach)], 0.0, reach, h)
+    sy = _lines([*_within(yb, -half, half), *ly], -gh, gh, h)
+    sz = _lines(lz, part.bottom, -d, h)
+    seat.fill(sx, sy, sz, part.keep)
     # ---------------------------------------------------------------- the top angle
     top = _Grid(nodes, len(nodes) + 1)
     tx = _lines([ta / 2, ta, *_within(xb, st.setback, la)], 0.0, la, h)
@@ -344,46 +452,54 @@ def build_model(st: ShearTab, size: float | None = None, fast: bool = False) -> 
     areas = np.concatenate([_tributary_yz(coords[face_s - 1], sy, sz),
                             _tributary_yz(coords[face_t - 1], ty, tz)])
     tied = np.zeros(len(face), dtype=bool)
+    if part.weld == "ends":  # fillet welds along both ends of the vertical leg
+        tied[:len(face_s)] = np.abs(np.abs(coords[face_s - 1, 1]) - half) < EPS
+    elif part.weld == "all":  # stiffener and seat plate welded to the support
+        tied[:len(face_s)] = True
     flange_ties = []
-    if welded:  # fillet welds along both ends of the vertical leg, toe of the top angle
-        tied[:len(face_s)] = np.abs(np.abs(coords[face_s - 1, 1]) - L / 2) < EPS
+    if welded_top:  # along the toe of each leg of the top angle
         tied[len(face_s):] = np.abs(coords[face_t - 1, 2] - la) < EPS
         for key, nid in top.ids.items():
             if abs(key[0] - la) < EPS and abs(key[2]) < EPS and key in beam.ids:
                 flange_ties.append((nid, beam.ids[key]))
-    holes = [seat_ids[(cs[:, 0] <= t + EPS) & (np.abs(cs[:, 1] - y) <= tol)
+    tf_ = part.t_face
+    holes = [seat_ids[(cs[:, 0] <= tf_ + EPS) & (np.abs(cs[:, 1] - y) <= tol)
                       & (np.abs(cs[:, 2] + z) <= tol)] for y, z in pts]
     holes += [top_ids[(ct[:, 0] <= ta + EPS) & (np.abs(ct[:, 1] - y) <= tol)
                       & (np.abs(ct[:, 2] + z) <= tol)] for y, z in top_pts]
     # ---------------------------------------------------------------- the flanges bear
-    # on the angles: node to node at the same place
+    # on the seat and the top angle: node to node at the same place
     tied_flange = {b_ for _, b_ in flange_ties}
     contacts = []
-    xs_c = _within(xb, st.setback, osl)
-    ys_c = _within(yb, -L / 2, L / 2)
+    # where the edge of the seat falls a hair inside the edge of the flange, the beam
+    # keeps only its edge line (shear_tab_fem._beam_grid): that line bears on the edge
+    # of the seat
+    snap = 0.1 * (b.bf - b.tw) / 6 + EPS
+    xs_c, ys_c = _within(xb, st.setback, reach), _within(yb, -half - snap, half + snap)
+    xs_t, ys_t = _within(xb, st.setback, la), _within(yb, -lta / 2 - snap, lta / 2 + snap)
+    on_seat = _surface(seat.ids, -d)
+    on_top = _surface(top.ids, 0.0)
     for key, nid in beam.ids.items():
         x, y, z = key
-        if abs(z + d) < EPS and x <= osl + EPS and abs(y) <= L / 2 + EPS:
-            other = seat.ids.get(key)
+        if abs(z + d) < EPS and x <= reach + EPS and abs(y) <= half + snap:
+            other = _partner(on_seat, x, y, snap)
             if other:
                 contacts.append((nid, other, _area(xs_c, ys_c, x, y), -1))
-    xs_t, ys_t = _within(xb, st.setback, la), _within(yb, -lta / 2, lta / 2)
-    for key, nid in beam.ids.items():
-        x, y, z = key
-        if abs(z) < EPS and x <= la + EPS and abs(y) <= lta / 2 + EPS and nid not in tied_flange:
-            other = top.ids.get(key)
+        elif (abs(z) < EPS and x <= la + EPS and abs(y) <= lta / 2 + snap
+              and nid not in tied_flange):
+            other = _partner(on_top, x, y, snap)
             if other:
                 contacts.append((nid, other, _area(xs_t, ys_t, x, y), 1))
     # ---------------------------------------------------------------- bolts through the
     # flanges: two through the seat, those of the top angle (a bolted one)
-    bb_xyz = [(xb_seat, s * gb / 2, -d) for s in (-1, 1)]
-    bb_xyz += [(g_top, y, 0.0) for y in (top_y if n_top else [])]
+    bb_xyz = [(x_bb, s * gb / 2, -d) for s in (-1, 1)]
+    bb_xyz += [(g_top, y, 0.0) for y in top_y]
     beam_ids = np.array(sorted(beam.ids.values()))
     cb = coords[beam_ids - 1]
     bb_holes = []
     for x, y, z in bb_xyz:
         near = (np.abs(cb[:, 0] - x) <= tol) & (np.abs(cb[:, 1] - y) <= tol)
-        if z < 0:  # bottom flange and seat leg
+        if z < 0:  # bottom flange and the part under it
             fl = beam_ids[near & (cb[:, 2] <= -d + tf + EPS)]
             an = seat_ids[(np.abs(cs[:, 0] - x) <= tol) & (np.abs(cs[:, 1] - y) <= tol)
                           & (cs[:, 2] >= -d - t - EPS)]
@@ -392,32 +508,32 @@ def build_model(st: ShearTab, size: float | None = None, fast: bool = False) -> 
             an = top_ids[(np.abs(ct[:, 0] - x) <= tol) & (np.abs(ct[:, 1] - y) <= tol)
                          & (ct[:, 2] <= ta + EPS)]
         bb_holes.append((an, fl))
-    bolt = st.bolt
     k_bear = 2.4
-    r_seat = _r_bolt(st, t, sa.angle_Fu)
+    r_seat = _r_bolt(st, tf_, part.steel.Fu)
     top_steel = STEELS[TOP_ANGLE_STEEL]
     r_top = _r_bolt(st, ta, top_steel.Fu)
     shear = bolt.Fnv * bolt.area
-    bb_r = [min(shear, k_bear * db * min(t, tf) * min(sa.angle_Fu, b.material.Fu))] * 2
+    bb_r = [min(shear, k_bear * db * min(t, tf) * min(part.steel.Fu, b.material.Fu))] * 2
     bb_r += [min(shear, k_bear * db * min(ta, tf) * min(top_steel.Fu, b.material.Fu))] * \
-        (len(bb_xyz) - 2)
-    bs = _beam_sets(st, coords, beam, xb, max(osl, la), x_mid)
+        len(top_y)
+    bs = _beam_sets(st, coords, beam, xb, max(reach, la), x_mid)
     mesh_n = len(coords)
     all_pts = list(pts) + top_pts
-    extra = [coords[face - 1], *_support_bolt_nodes(pts, t), *_support_bolt_nodes(top_pts, ta)]
-    rot = _support_rot_nodes(sup, all_pts, t) if all_pts else []
+    extra = [coords[face - 1], *_support_bolt_nodes(pts, tf_),
+             *_support_bolt_nodes(top_pts, ta)]
+    rot = _support_rot_nodes(sup, all_pts, tf_) if all_pts else []
     n_extra = sum(len(e) for e in extra) + sum(len(e) for e in rot)
     bb_nodes = [np.array([(x, y, z)] * BEAM_BOLT_NODES) for x, y, z in bb_xyz]
     coords = np.vstack([coords, *extra, *rot, *bb_nodes])
-    z_top, z_bot = la, -d - vl
+    z_top, z_bot = la, part.bottom
     m = SeatModel(
         coords, np.array(seat.cells, dtype=int), np.array(beam.cells, dtype=int),
         np.array([], dtype=int), bs.top_faces, bs.mid, holes, [], [],
         r_seat if pts else r_top, (bs.top, bs.bottom), bs.arm, span,
-        Steel(sa.Fy, sa.angle_Fu), Steel(b.material.Fy, b.material.Fu),
+        part.steel, Steel(b.material.Fy, b.material.Fu),
         z_top - z_bot, (z_top + z_bot) / 2, 0.0, bs.flange_end, bs.x_end,
         face_nodes=face, face_areas=areas, mesh_nodes=mesh_n, bolt_yz=all_pts,
-        bolt_d=db, bolt_Fnt=bolt.material.Fnt, bolt_Fnv=bolt.Fnv, grip=t + sa.support_t,
+        bolt_d=db, bolt_Fnt=bolt.material.Fnt, bolt_Fnv=bolt.Fnv, grip=tf_ + sa.support_t,
         thickness=t, bolt_r=[r_seat] * len(pts) + [r_top] * len(top_pts),
         top_cells=np.array(top.cells, dtype=int),
         top_steel=Steel(top_steel.Fy, top_steel.Fu), seat_bolts=len(pts),

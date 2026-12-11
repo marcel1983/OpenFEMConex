@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 The OpenFEMConex contributors
-"""CalculiX model of the unstiffened seat (shear_seat_fem)."""
+"""CalculiX model of the seats (shear_seat_fem)."""
 
 import shutil
 
@@ -17,19 +17,19 @@ INCH = 25.4
 KIP = 4448.2216
 
 
-def seated(**changes):
+def seated(configuration="seated", **changes):
     """Design Example II.A-12A: W16X50 on an L6X4X5/8 seat 8 in. long, bolted to a
-    W14X90 column web with four 3/4 in. bolts, L4X4X1/4 top angle."""
-    data = stp.new_connection(configuration="seated")
+    W14X90 column web with four 3/4 in. bolts, L4X4X1/4 top angle (or the template of
+    another seat)."""
+    data = stp.new_connection(configuration=configuration)
     for key, value in changes.items():
         block, _, field = key.partition("__")
         data[block][field] = value
     return data, stp.build(data, US)
 
 
-def test_the_unstiffened_seat_has_a_calculix_model():
-    assert "seated" not in stp.NO_FEM
-    assert "stiffened_seat" in stp.NO_FEM and "bolted_stiffened_seat" in stp.NO_FEM
+def test_the_seats_have_a_calculix_model():
+    assert not set(stp.SEATS) & set(stp.NO_FEM)
 
 
 def test_workable_gages():
@@ -172,3 +172,67 @@ def test_solve_the_seat(tmp_path):
     assert {"shear_tab.fem_bolt", "shear_tab.fem_top_angle_bolt_tension",
             "shear_tab.fem_beam_bolts", "shear_tab.fem_top_angle_strain"} <= ids
     assert sides[0].vtu.exists()
+
+
+def test_mesh_of_the_welded_stiffened_seat():
+    """II.A-14/15: PL 5/8 × 7 × 15 stiffener under a 3/8 in. seat plate 8 in. wide,
+    welded to the column web; welded top angle."""
+    _, st = seated("stiffened_seat")
+    m = sf.build_model(st, fast=True)
+    ss = st.plate
+    d = st.beam.d
+    c = m.nodes[np.unique(m.plate) - 1]
+    assert c[:, 0].max() == pytest.approx(ss.width, abs=1e-3)
+    assert c[:, 2].min() == pytest.approx(-d - ss.length, abs=1e-3)
+    assert np.abs(c[:, 1]).max() == pytest.approx(4 * INCH, abs=1e-3)  # seat plate
+    # below the seat plate only the stiffener, centred under the web
+    low = c[c[:, 2] < -d - ss.seat_plate_thickness - 1e-3]
+    assert np.abs(low[:, 1]).max() == pytest.approx(ss.thickness / 2, abs=1e-3)
+    # no bolts to the support: all of its face is welded, and so is the top angle
+    assert not m.bolt_yz and m.tied_face[:m.tied_face.size].any()
+    seat_face = m.face_nodes[m.nodes[m.face_nodes - 1, 2] < -d + 1e-3]
+    tied = set(m.face_nodes[m.tied_face].tolist())
+    assert set(seat_face.tolist()) <= tied
+    assert m.flange_ties
+    # the bottom flange bears on the 8 in. seat plate beyond the setback
+    bottom = sum(a for *_, a, s in m.contacts if s < 0)
+    assert bottom == pytest.approx(8 * INCH * (ss.width - st.setback), rel=1e-6)
+    assert len(m.beam_bolt_xy) == 2
+
+
+def test_mesh_of_the_bolted_stiffened_seat():
+    """Two L4X3-1/2X3/8 back to back (4 in. outstanding), three bolts each at 3 in.,
+    under a 3/8 × 7 in. seat plate, on the column flange."""
+    _, st = seated("bolted_stiffened_seat")
+    m = sf.build_model(st, fast=True)
+    ss = st.plate
+    d = st.beam.d
+    c = m.nodes[np.unique(m.plate) - 1]
+    assert c[:, 0].max() == pytest.approx(4 * INCH, abs=1e-3)
+    top = -d - ss.seat_plate_thickness
+    assert c[:, 2].min() == pytest.approx(top - 9 * INCH, abs=1e-3)
+    # the legs on the support reach 3 1/2 in. each side; the outstanding legs back to
+    # back are 2 t thick
+    low = c[c[:, 2] < top - 1e-3]
+    assert np.abs(low[:, 1]).max() == pytest.approx(3.5 * INCH, abs=1e-3)
+    away = low[low[:, 0] > ss.thickness + 1e-3]
+    assert np.abs(away[:, 1]).max() == pytest.approx(ss.thickness, abs=1e-3)
+    # six bolts to the support on a 2 in. gage, two of the top angle
+    assert m.seat_bolts == 6 and len(m.bolt_yz) == 8
+    assert sorted({round(abs(y) / INCH, 3) for y, _ in m.bolt_yz[:6]}) == [2.0]
+    assert not m.tied_face.any()
+    assert m.grip == pytest.approx(ss.thickness + st.plate.support_t)
+    bottom = sum(a for *_, a, s in m.contacts if s < 0)
+    assert bottom == pytest.approx(st.beam.bf * (4 * INCH - st.setback), rel=0.02)
+
+
+@pytest.mark.ccx
+@pytest.mark.skipif(shutil.which("ccx") is None, reason="CalculiX no está instalado")
+@pytest.mark.parametrize("configuration", ["stiffened_seat", "bolted_stiffened_seat"])
+def test_solve_the_stiffened_seats(tmp_path, configuration):
+    data, st = seated(configuration)
+    combo = max(stp.combinations(data, US), key=lambda c: c.V)
+    sides = sf.solve_combination(st, combo, tmp_path, fast=True)
+    r = sides[0].results
+    assert r.converged and r.V == pytest.approx(combo.V, rel=1e-3)
+    assert all(c.status.value == "ok" for c in sides[0].checks)

@@ -1365,6 +1365,12 @@ _SHEAR_TAB: dict[str, str] = {
 
 _M, _MEN = "AISC Manual 16.ª ed., Parte 10", "AISC Manual 16th ed., Part 10"
 _SHEAR_TAB.update({
+    "El rigidizador y la placa de asiento se unen al apoyo en toda su cara (sus "
+    "soldaduras se revisan analíticamente). Con asientos a ambos lados del alma de la "
+    "columna se modela solo este lado.":
+        "The stiffener and the seat plate are joined to the support over their whole face "
+        "(their welds are checked analytically). With seats on both sides of the column web "
+        "only this side is modelled.",
     "Deformación plástica máxima del asiento": "Largest plastic strain of the seat",
     "Deformación plástica máxima del ángulo superior": "Largest plastic strain of the top angle",
     "Perno más exigido en un ala de la viga: corte":

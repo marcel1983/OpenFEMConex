@@ -103,7 +103,7 @@ CONFIGURATIONS = {
 SEATS = ("seated", "stiffened_seat", "bolted_stiffened_seat")
 """Configurations where the beam bears on a seat instead of being bolted by its web."""
 
-NO_FEM = ("stiffened_seat", "bolted_stiffened_seat", "bent_plate")
+NO_FEM = ("bent_plate",)
 """Configurations without a CalculiX model yet (analytic checks only)."""
 
 SUPPORTS = {
@@ -228,14 +228,15 @@ STIFFENED_SEAT: dict[str, Any] = {
                   "seat_plate_weld": "5/16 in"},
     "top_angle": TOP_ANGLE,
     "beam_end": {"setback": "1/2 in", "top_offset": "", "cope": None},
-    "rotation": {"span": "30 ft", "target": "0.03", "drift_check": False, "drift": ""},
+    "rotation": {"span": "16 ft", "target": "0.03", "drift_check": False, "drift": ""},
     "cases": [{"name": "D", "type": "D", "V": "21.5 kip"},
               {"name": "L", "type": "L", "V": "62 kip"}],
 }
 """What a stiffened seat changes in TEMPLATE: Design Examples II.A-14 and II.A-15
 (W21X68 on a PL 5/8 × 7 × 15 stiffener with 5/16 in. welds, A572 Gr. 50, to a W14X90
 column web; R = 21.5 kip dead + 62 kip live). An empty ``seat_plate_width`` takes the
-stiffener width plus 1 in."""
+stiffener width plus 1 in. The span is 16 ft (the examples give none), short enough for
+the W21X68 to carry the factored reaction at midspan."""
 
 BOLTED_STIFFENED_SEAT: dict[str, Any] = {
     "configuration": "bolted_stiffened_seat", "beam": "W16X50", "support": "W14X90",
@@ -247,7 +248,7 @@ BOLTED_STIFFENED_SEAT: dict[str, Any] = {
     "bolts": {"diameter": "3/4 in", "grade": "ASTM F3125 Gr. A325", "threads": "N",
               "hole": "STD", "rows": 3, "spacing": "3 in", "top": "1 3/4 in"},
     "beam_end": {"setback": "1/2 in", "top_offset": "", "cope": None},
-    "rotation": {"span": "30 ft", "target": "0.03", "drift_check": False, "drift": ""},
+    "rotation": {"span": "20 ft", "target": "0.03", "drift_check": False, "drift": ""},
     "cases": [{"name": "D", "type": "D", "V": "9 kip"},
               {"name": "L", "type": "L", "V": "27.5 kip"}],
 }
@@ -257,7 +258,8 @@ legs, bolted to a W14X90 column flange with three 3/4 in. bolts in each angle at
 the first 1 3/4 in. below the top of the angles; the beam and the reactions of II.A-12A.
 ``stiffener_angles.osl`` is the outstanding leg (W), ``gage`` the heel to the bolt row,
 ``bolts.rows`` the bolts in each angle and ``bolts.top`` is measured from the top of
-the angles. No published example: the values are the program's own."""
+the angles. No published example: the values are the program's own. Span 20 ft, as the
+unstiffened seat."""
 
 BENT_PLATE: dict[str, Any] = {
     "configuration": "bent_plate", "beam": "W16X77", "support": "W27X94",
@@ -875,7 +877,7 @@ def _seat_connection(data: dict[str, Any], r: _Reader, configuration: str, kind:
             seat_plate_thickness=r.q(p.get("seat_plate_thickness"), T, SEAT_PLATE_THICKNESS),
             seat_plate_weld=r.q(p.get("seat_plate_weld"), T, SEAT_PLATE_WELD),
             web_support=support.name if kind == "column_web" else "",
-            beam_bolts=r.q(p.get("beam_bolts"), L, 0.0),
+            beam_bolts=r.q(p.get("beam_bolts"), L, 0.0), bolt=bolt,
             top_angle_bolts=0, **beam_args, **top_args)
         stype = ShearType.STIFFENED_SEAT
         legs = (element.width, element.length)

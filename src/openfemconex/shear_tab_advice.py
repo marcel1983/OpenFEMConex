@@ -445,9 +445,28 @@ def _seat_limitations(st) -> list[str]:
            "analíticamente (J10).",
            support_note(st),
            "Pernos ajustados sin pretensión: el modelo no incluye pretensión."]
+    if st.configuration == "stiffened_seat":
+        out.append("El rigidizador y la placa de asiento se unen al apoyo en toda su cara "
+                   "(sus soldaduras se revisan analíticamente). Con asientos a ambos lados "
+                   "del alma de la columna se modela solo este lado.")
+    out += _stiffener_notes(st)
     if st.drift is not None:
         out.append("La revisión de deriva es monotónica y no es una conexión precalificada "
                    "AISC 358.")
+    return out
+
+
+def _stiffener_notes(st) -> list[str]:
+    """What the analytic checks of a stiffened seat take from the Manual."""
+    out = []
+    if st.angle_stiffener:
+        out.append("Ángulos rigidizadores según la tabla 10-7 del Manual: la excentricidad "
+                   "0.8 W sobre sus pernos solo se considera en el alma de la columna "
+                   "(Caso II de la Parte 7, con palanca), como indica el Manual.")
+    if st.seat and st.support_kind == "column_web" and st.configuration != "seated":
+        out.append("Punzonado del alma de la columna con el criterio simplificado del "
+                   "Manual (Sputo y Ellifritt, 1991); fuera de su rango la verificación no "
+                   "cumple y se necesita un análisis detallado.")
     return out
 
 
@@ -463,14 +482,7 @@ def _analytic_limitations(st) -> list[str]:
            "(θ = R·L²/12EI)."]
     if st.seat:
         out.append("Solo carga vertical: el asiento no toma carga axial.")
-    if st.angle_stiffener:
-        out.append("Ángulos rigidizadores según la tabla 10-7 del Manual: la excentricidad "
-                   "0.8 W sobre sus pernos solo se considera en el alma de la columna "
-                   "(Caso II de la Parte 7, con palanca), como indica el Manual.")
-    if st.seat and st.support_kind == "column_web" and st.configuration != "seated":
-        out.append("Punzonado del alma de la columna con el criterio simplificado del "
-                   "Manual (Sputo y Ellifritt, 1991); fuera de su rango la verificación no "
-                   "cumple y se necesita un análisis detallado.")
+    out += _stiffener_notes(st)
     if st.bent_plate:
         out.append("Solo carga vertical. El reparto entre las placas es una hipótesis "
                    "estática (Manual, ejemplo II.A-10), no un análisis de rigidez, y cada "

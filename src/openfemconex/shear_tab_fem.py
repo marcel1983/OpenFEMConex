@@ -339,10 +339,15 @@ def _beam_grid(st: ShearTab, nodes: list, h: float, W: float, x0: float, near_x:
     yb = sorted({round(v, 4) for v in
                  [-bf / 2, -bf / 2 + half / 3, -bf / 2 + 2 * half / 3, -tw / 2, 0.0, tw / 2,
                   tw / 2 + half / 3, tw / 2 + 2 * half / 3, bf / 2]})
-    if near_y:  # the extra lines replace the thirds of the flange outstand
-        keep = [-bf / 2, -tw / 2, 0.0, tw / 2, bf / 2]
-        extra = sorted({round(v, 4) for v in near_y if tw / 2 + EPS < abs(v) < bf / 2 - EPS})
-        yb = sorted({round(v, 4) for v in _lines(keep + extra, -bf / 2, bf / 2, half / 3)})
+    if near_y:  # the extra lines replace the thirds of the flange outstand, the same on
+        # both sides; none closer than a tenth of a cell to another
+        gap = 0.1 * half / 3
+        kept = [tw / 2, bf / 2]
+        for v in sorted({abs(v) for v in near_y}):
+            if tw / 2 < v < bf / 2 and all(abs(v - k) > gap for k in kept):
+                kept.append(v)
+        lines = [s * v for v in kept for s in (-1, 1)] + [0.0]
+        yb = sorted({round(v, 4) for v in _lines(lines, -bf / 2, bf / 2, half / 3)})
 
     def steel(cx: float, cy: float, cz: float) -> bool:
         if cz > -tf:  # top flange
