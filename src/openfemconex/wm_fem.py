@@ -68,8 +68,9 @@ from openfemconex.shear_tab_fem import (
 from openfemconex.splice_fem import _set
 from openfemconex.verdict import unconverged
 
-__all__ = ["WMFemModel", "FemLoads", "FemResult", "FemSide", "build_model", "fem_checks",
-           "has_fem", "moment_rotation", "solve_combination", "write_inp", "write_vtu"]
+__all__ = ["WMFemModel", "FemLoads", "FemResult", "FemSide", "SeismicPush", "build_model",
+           "fem_checks", "has_fem", "moment_rotation", "seismic_push", "solve_combination",
+           "write_inp", "write_vtu"]
 
 INCH = 25.4
 EPS = 1e-3
@@ -85,15 +86,26 @@ WELD_STIFFNESS = 20.0
 P = "moment"
 CURVE = "curva_momento_rotacion"
 """File name of the CalculiX run of the moment-rotation curve."""
+SEISMIC = "ensayo_sismico"
+"""File name of the CalculiX run of the seismic criterion (AISC 341 §E3.6b, §E2.6b)."""
+HARDENING_STRAIN = 0.15
+"""Plastic strain at which the steel of the drift test reaches F_u (as ``Steel``)."""
+SEISMIC_MOMENT = 0.80
+"""Flexural resistance at the column face required at the drift angle, times M_p."""
 
 
 def has_fem(mc: MomentConnection) -> bool:
     """Whether the connection has a CalculiX model: CJP-welded flanges (II.B-3, WUF-W,
     RBS) or flange plates, welded (II.B-2) or bolted (II.B-1, BFP), with a web plate, to
-    a column flange no narrower than the beam flange and the plates. The beam framing to
-    the column web stays analytic for now."""
-    if mc.support is not ColumnFace.FLANGE or mc.web is None:
+    a column flange no narrower than the beam flange and the plates; or CJP flanges to
+    connection plates fitted between the flanges of the column, the beam framing to its
+    web (Design Guide 13, Appendix D; not seismic)."""
+    if mc.web is None:
         return False
+    if mc.support is ColumnFace.WEB:
+        return (mc.detail is FlangeDetail.WELDED_FLANGE and mc.seismic is None
+                and mc.top is not None and mc.top.weld_to_column > 0
+                and mc.beam.bf <= mc.column.d - 2 * mc.column.tf + EPS)
     if mc.detail is FlangeDetail.WELDED_FLANGE:
         return mc.beam.bf <= mc.column.bf + EPS
     plates = flange_plates(mc)
@@ -317,6 +329,8 @@ def build_model(mc: MomentConnection, size: float | None = None,
     """Hexahedra of the column, the beam and the web plate (see the module)."""
     if not has_fem(mc):
         raise ValueError("este tipo de conexión no tiene modelo CalculiX")
+    if mc.support is ColumnFace.WEB:
+        return _build_weak(mc, size, fast)
     b, col, w = mc.beam, mc.column, mc.web
     assert w is not None
     d, bf, tf, tw = b.d, b.bf, b.tf, b.tw
@@ -568,6 +582,181 @@ def build_model(mc: MomentConnection, size: float | None = None,
         flange_bolts=fbolt_list)
 
 
+def _build_weak(mc: MomentConnection, size: float | None, fast: bool) -> WMFemModel:
+    """The beam framing to the column web (Design Guide 13, Appendix D): the column with
+    its web normal to the beam (x), a connection plate at each beam flange fitted between
+    the column flanges and fillet-welded to their inner faces up to the flange tips (stiff
+    springs; not tied to the web, as the design assumes), the beam flanges CJP-welded to
+    the plate ends past the tips (shared nodes) and the web plate welded to the column web
+    and bolted to the beam web."""
+    b, col, w = mc.beam, mc.column, mc.web
+    assert w is not None and mc.top is not None
+    d, bf, tf, tw = b.d, b.bf, b.tf, b.tw
+    dc, bfc, tfc, twc = col.d, col.bf, col.tf, col.tw
+    db = w.bolt.diameter
+    h = size or max(db / 2.5, min(tf, 12.0), 8.0)
+    if fast:
+        h *= 1.6
+    r = db / 2
+    clear = dc - 2 * tfc
+    x_tip = (bfc - twc) / 2
+    x_back = -(bfc + twc) / 2
+    from openfemconex.wm_scene import beam_start
+
+    x0 = beam_start(mc)
+    hole_l, hole_h = _hole(mc)
+    web_start = x0 + WEB_GAP
+    xb = web_bolt_line(mc)
+    W = xb + w.leh
+    bolts_xz = web_bolts(mc)
+    zp0, zp1 = -w.length / 2, w.length / 2
+    tp = w.thickness
+    plates = [(mc.top, 1.0), (mc.bottom or mc.top, -1.0)]
+    zc = d / 2 - tf / 2
+    reach = max(W, x0 + hole_l)
+    x_fine = reach + d / 2
+    L = x_fine + d
+    nodes: list = []
+    y_req = [-clear / 2, clear / 2, -bf / 2, bf / 2, -tw / 2, 0.0, tw / 2, tw / 2 + tp,
+             -dc / 2, dc / 2]
+    ys = _merge(_lines(y_req, -dc / 2, dc / 2, h), h, y_req)
+    z_plate = [(zc - p.thickness / 2, zc + p.thickness / 2) if sign > 0
+               else (-zc - p.thickness / 2, -zc + p.thickness / 2) for p, sign in plates]
+    z_hi = max(d / 2, z_plate[0][1])
+    z_lo = min(-d / 2, z_plate[1][0])
+    z_holes = [d / 2 - tf - hole_h, -d / 2 + tf + hole_h]
+    z_req = [-d / 2, -d / 2 + tf, d / 2 - tf, d / 2, zp0, zp1, *z_holes,
+             *[v for pair in z_plate for v in pair],
+             *[z + f * r for _, z in bolts_xz for f in (-1, 0, 1)]]
+    zf = _merge(_lines(z_req, z_lo, z_hi, h), h, z_req)
+    ext = max(bfc, d)
+    up = _graded(z_hi, z_hi + ext, 1.5 * h, largest=max(bfc / 3, 4 * h))
+    down = _graded(-z_lo, -z_lo + ext, 1.5 * h, largest=max(bfc / 3, 4 * h))
+    zs_col = sorted({*[round(v, 4) for v in zf], *[round(v, 4) for v in up],
+                     *[round(-v, 4) for v in down]})
+    x_req = [0.0, x_tip, x0, web_start, x0 + hole_l, W, xb - r, xb, xb + r]
+    xl = _merge(_lines(x_req, 0.0, x_fine, h), h, x_req)
+    xl += _graded(x_fine, L, 1.5 * h, largest=max(d / 3, 4 * h))
+    # ------------------------------------------------------------ column
+    column = _Grid(nodes, 1)
+    xs_col = sorted({*[round(v, 4) for v in _lines([x_back, -twc], x_back, -twc, 2 * h)],
+                     *[round(v, 4) for v in xl if v <= x_tip + EPS]})
+
+    def column_tag(cx: float, cy: float, cz: float) -> int | None:
+        if abs(cy) > clear / 2:
+            return 0
+        if -twc < cx < 0:
+            return 1
+        return None
+
+    col_tags = _fill(column, xs_col, ys, zs_col, column_tag)
+    coords = np.array(nodes, dtype=float)
+    col_ids = np.array(sorted(column.ids.values()))
+    cc = coords[col_ids - 1]
+    column_ends = col_ids[(np.abs(cc[:, 2] - zs_col[0]) < EPS)
+                          | (np.abs(cc[:, 2] - zs_col[-1]) < EPS)]
+    web_face = {(round(float(c[1]), 4), round(float(c[2]), 4)): int(i)
+                for i, c in zip(col_ids, cc) if abs(c[0]) < EPS and abs(c[1]) <= clear / 2 + EPS}
+    flange_face = {(round(float(c[0]), 4), round(float(c[1]), 4), round(float(c[2]), 4)):
+                   int(i) for i, c in zip(col_ids, cc)
+                   if abs(abs(c[1]) - clear / 2) < EPS and c[0] >= -EPS}
+    # ------------------------------------------------------------ connection plates
+    beam = _Grid(nodes, 0)  # ids preloaded below, first id set before filling
+    fp_cells: list = []
+    fp_column_weld: list = []
+    fp_data: list = []
+    xs_p = [v for v in xl if v <= x0 + EPS]
+    for (p, sign), (za, zb) in zip(plates, z_plate):
+        grid = _Grid(nodes, len(nodes) + 1)
+        grid.fill(xs_p, [v for v in ys if abs(v) <= clear / 2 + EPS],
+                  [v for v in zf if za - EPS <= v <= zb + EPS], lambda cx, cy, cz: True)
+        fp_cells += grid.cells
+        pairs = []
+        for (x, y, z), nid in grid.ids.items():
+            if abs(abs(y) - clear / 2) < EPS and x <= x_tip + EPS:
+                partner = flange_face.get((x, y, z))
+                if partner:
+                    pairs.append((nid, partner))
+            if abs(x - x0) < EPS and abs(y) <= bf / 2 + EPS \
+                    and d / 2 - tf - EPS <= sign * z <= d / 2 + EPS:
+                beam.ids[(x, y, z)] = nid  # the CJP weld of the beam flange
+        fp_column_weld.append(pairs)
+        fp_data.append({"sign": sign, "width": clear, "length": x_tip, "thickness": p.thickness,
+                        "column_weld": p.weld_to_column, "beam_weld": 0.0, "weld_length": 0.0,
+                        "transverse": False, "yw": clear / 2, "x0": 0.0, "weak": True})
+    # ------------------------------------------------------------ beam
+    beam.first = len(nodes) + 1
+
+    def beam_tag(cx: float, cy: float, cz: float) -> int | None:
+        if abs(cz) > d / 2 or cx < x0:
+            return None
+        if abs(cz) > d / 2 - tf:
+            return 0 if abs(cy) < bf / 2 else None
+        if abs(cy) >= tw / 2 or cx < web_start:
+            return None
+        if cx < x0 + hole_l and abs(cz) > d / 2 - tf - hole_h:
+            return None
+        return 0
+
+    _fill(beam, [v for v in xl if v >= x0 - EPS],
+          [v for v in ys if abs(v) <= bf / 2 + EPS], zf, beam_tag)
+    # ------------------------------------------------------------ web plate
+    plate = _Grid(nodes, len(nodes) + 1)
+    plate.fill([v for v in xl if v <= W + EPS], [tw / 2, tw / 2 + tp],
+               [v for v in zf if zp0 - EPS <= v <= zp1 + EPS], lambda cx, cy, cz: True)
+    coords = np.array(nodes, dtype=float)
+    beam_ids = np.array(sorted(set(beam.ids.values())))
+    plate_ids = np.array(sorted(set(plate.ids.values())))
+    weld = []
+    for nid in plate_ids:
+        x, y, z = coords[nid - 1]
+        if abs(x) < EPS:
+            partner = web_face.get((round(float(y), 4), round(float(z), 4)))
+            if partner:
+                weld.append((int(nid), partner))
+    web_ids = beam_ids[np.abs(coords[beam_ids - 1, 1]) <= tw / 2 + EPS]
+    r_ult = _bolt_r_ult(mc)
+    bolts = []
+    for x, z in bolts_xz:
+        def near(ids: np.ndarray, x=x, z=z) -> np.ndarray:
+            c = coords[ids - 1]
+            return ids[(np.abs(c[:, 0] - x) <= r + EPS) & (np.abs(c[:, 2] - z) <= r + EPS)]
+
+        bolts.append(Bolt(x, z, near(plate_ids), near(web_ids), r_ult))
+    # ------------------------------------------------------------ sets
+    bc = coords[beam_ids - 1]
+    beam_end = beam_ids[np.abs(bc[:, 0] - L) < EPS]
+    brace = beam_ids[(np.abs(bc[:, 1]) < EPS) & (np.abs(bc[:, 2] - d / 2) < EPS)
+                     & (bc[:, 0] < L - EPS)]
+    beam_cells = np.array(beam.cells, dtype=int)
+    beam_elastic = coords[beam_cells - 1, 0].mean(axis=1) > x_fine + d / 2
+    x_rot = min(xl, key=lambda v: abs(v - (reach + d / 4)))
+
+    def at(ids: np.ndarray, x: float, y: float, z: float) -> np.ndarray:
+        c = coords[ids - 1]
+        return ids[(np.abs(c[:, 0] - x) < EPS) & (np.abs(c[:, 1] - y) < EPS)
+                   & (np.abs(c[:, 2] - z) < EPS)]
+
+    z_near = min(zs_col, key=lambda v: abs(v))
+    sections = {
+        "top": at(beam_ids, x_rot, 0.0, d / 2), "bottom": at(beam_ids, x_rot, 0.0, -d / 2),
+        "face_top": at(col_ids, 0.0, 0.0, d / 2), "face_bottom": at(col_ids, 0.0, 0.0, -d / 2),
+        "near": at(col_ids, x_tip, dc / 2, z_near), "far": at(col_ids, x_back, dc / 2, z_near),
+    }
+    I = (bf * d ** 3 - (bf - tw) * (d - 2 * tf) ** 3) / 12
+    return WMFemModel(
+        nodes=coords, beam=beam_cells, beam_elastic=beam_elastic,
+        column=np.array(column.cells, dtype=int), column_region=np.array(col_tags, dtype=int),
+        plate=np.array(plate.cells, dtype=int), bolts=bolts, weld=weld,
+        beam_end=beam_end, column_ends=column_ends, brace=brace, length=L, size=h,
+        beam_steel=_steel(b), column_steel=_steel(col), plate_steel=Steel(w.Fy, w.Fu),
+        weld_size=w.weld, FEXX=mc.FEXX, plate_length=w.length, reach=reach,
+        rotation_x=float(x_rot), sections=sections, EI=E_STEEL * I,
+        flange_plates=np.array(fp_cells, dtype=int).reshape(-1, 8),
+        fp_steel=Steel(mc.plate_Fy, mc.plate_Fu), fp_column_weld=fp_column_weld,
+        fp_data=fp_data)
+
+
 # ------------------------------------------------------------------------- the deck
 @dataclass(frozen=True)
 class FemLoads:
@@ -592,10 +781,12 @@ def end_loads(m: WMFemModel, loads: FemLoads) -> dict[tuple[str, int], float]:
 
 def write_inp(path: str | Path, m: WMFemModel, loads: FemLoads, *, increments: int = 200,
               initial: float = 0.25, max_increment: float = 0.5, min_increment: float = 1e-6,
-              curve: bool = False) -> Path:
+              curve: bool = False, push: tuple[float, float] | None = None) -> Path:
     """The CalculiX deck of one combination. With ``curve`` it is the deck of the
     moment-rotation curve: the moment of ``loads`` alone, small increments, every one
-    printed, the beam kept elastic past the connection."""
+    printed, the beam kept elastic past the connection. With ``push`` = (a, δ) it is the
+    deck of the seismic test (``seismic_push``): a rigid lever of length a past the beam
+    end, its tip pushed down by δ, every increment printed, geometric nonlinearity on."""
     from openfemconex.inp import _material
 
     path = Path(path)
@@ -614,6 +805,7 @@ def write_inp(path: str | Path, m: WMFemModel, loads: FemLoads, *, increments: i
         bolt_refs = [[node(bt.x, bt.y, bt.z) for _ in range(4)]
                      for bt in m.bolts + m.flange_bolts]
         end_ref, end_rot = node(m.length, 0.0, 0.0), node(m.length, 0.0, 0.0)
+        tip = node(m.length + push[0], 0.0, 0.0) if push else 0
         region = m.column_region
         groups = (("NEARBEAM", m.beam[~m.beam_elastic], "C3D8I"),
                   ("FARBEAM", m.beam[m.beam_elastic], "C3D8"),
@@ -666,7 +858,11 @@ def write_inp(path: str | Path, m: WMFemModel, loads: FemLoads, *, increments: i
                   ("PLSTEEL", m.plate_steel)) + ((("FPSTEEL", m.fp_steel),)
                                                  if m.fp_steel is not None else ())
         for name, steel in steels:
-            _material(f, name, steel.E, steel.nu, steel.plastic_curve())
+            # the drift test follows the strain hardening of the steel up to F_u (tests
+            # show it); the design runs keep the flat law of the other models
+            law = steel.plastic_curve(hardening=(steel.Fu - steel.Fy) / HARDENING_STRAIN) \
+                if push else steel.plastic_curve()
+            _material(f, name, steel.E, steel.nu, law)
         _material(f, "ELASTIC", m.beam_steel.E, m.beam_steel.nu)
         mats = {"NEARBEAM": "BEAMSTEEL", "FARBEAM": "ELASTIC", "COLFLANGE": "COLSTEEL",
                 "COLWEB": "COLSTEEL", "CONTINUITY": "PLSTEEL", "DOUBLER": "PLSTEEL",
@@ -688,6 +884,19 @@ def write_inp(path: str | Path, m: WMFemModel, loads: FemLoads, *, increments: i
             f.write(f"*SPRING, ELSET=FBOLT3\n3, 3\n{K_CLAMP:.6e}\n")
         f.write("*BOUNDARY\nCOLENDS, 1, 3\nBRACE, 2, 2\n")
         f.write(f"{end_ref}, 2, 2\n{end_rot}, 1, 1\n{end_rot}, 3, 3\n")
+        if push:
+            # the lever: u_ref,z = u_tip,z + a·θ_y (a rotation about y moves +x down)
+            f.write(f"{tip}, 1, 2\n*EQUATION\n3\n{end_ref}, 3, 1.0, {tip}, 3, -1.0, "
+                    f"{end_rot}, 2, {-push[0]:.6e}\n")
+            _set(f, "TIP", [tip])
+            f.write("*STEP, NLGEOM, INC=400\n*STATIC\n0.01, 1.0, 1e-4, 0.02\n")
+            f.write("*CONTROLS, PARAMETERS=TIME INCREMENTATION\n8, 10, 9, 30, 15, 4, 0, 10\n")
+            f.write(f"*BOUNDARY\n{tip}, 3, 3, {-push[1]:.6e}\n")
+            f.write("*NODE PRINT, NSET=TIP, FREQUENCY=1\nU, RF\n")
+            if joint:
+                f.write("*NODE PRINT, NSET=JOINT, FREQUENCY=1\nU\n")
+            f.write("*NODE FILE\nU\n*EL FILE\nS, PEEQ\n*END STEP\n")
+            return path
         if curve:
             increments, initial, max_increment, min_increment = 400, 0.025, 0.05, 1e-3
         f.write(f"*STEP, INC={increments}\n*STATIC\n{initial}, 1.0, {min_increment:g}, "
@@ -797,8 +1006,12 @@ def flange_plate_welds(u: dict, m: WMFemModel):
     transverse one)."""
     column, beam = [], []
     for k, info in enumerate(m.fp_data):
-        def col_key(a, f):
-            return 0, m.nodes[a - 1, 1], -f[0], (f[1], f[2])
+        def col_key(a, f, info=info):
+            x, y = m.nodes[a - 1, 0], m.nodes[a - 1, 1]
+            if info.get("weak"):  # along the inner faces of the column flanges
+                sy = 1.0 if y > 0 else -1.0
+                return y > 0, x, sy * f[1], (f[0], f[2])
+            return 0, y, -f[0], (f[1], f[2])
 
         pairs = m.fp_column_weld[k] if k < len(m.fp_column_weld) else []
         column.append(_mean_flow(u, m, pairs, col_key) if pairs else (0.0, 0.0))
@@ -1033,13 +1246,13 @@ class FemSide:
 
 
 def _run(m: WMFemModel, loads: FemLoads, inp: Path, *, ccx, threads, reuse, cancel,
-         stage, started=None, curve: bool = False):
+         stage, started=None, curve: bool = False, push=None):
     from openfemconex.i18n import tr
     from openfemconex.runner import read_run, run_ccx
 
     previous = inp.read_text() if inp.exists() else None
     stage(tr("Escribiendo el archivo de CalculiX (.inp)"))
-    write_inp(inp, m, loads, curve=curve)
+    write_inp(inp, m, loads, curve=curve, push=push)
     done = inp.with_suffix(".json")
     if started is not None:
         started(loads.name, inp.with_suffix(".sta"))
@@ -1165,3 +1378,112 @@ def moment_rotation(mc: MomentConnection, span: float, combos, workdir: str | Pa
     return MomentRotation(points=points, target=target, converged=run.converged, span=span,
                           EI=m.EI, Ms=service_moment(combos), pretension=0.0, vtu=vtu,
                           panel_zone=panel_zone, other=other)
+
+
+# ------------------------------------------------------------------------- seismic
+@dataclass
+class SeismicPush:
+    """The seismic criterion of AISC 341-22 §E3.6b(b) (SMF) or §E2.6b(b) (IMF) on the
+    CalculiX model: the beam as a cantilever from the column face to the inflection point
+    (half the span), its tip pushed down monotonically; the flexural resistance at the
+    face at the required story drift angle must be at least 0.80 M_p of the beam."""
+
+    points: list[tuple[float, float]]
+    """(drift angle [rad], moment at the column face [N·mm])."""
+    Mp: float
+    drift: float
+    """Required story drift angle: 0.04 (SMF) or 0.02 (IMF)."""
+    system: str
+    lever: float
+    """Distance from the column face to the tip (inflection point) [mm]."""
+    converged: bool
+    vtu: Path | None = None
+
+    @property
+    def drift_max(self) -> float:
+        return max((t for t, _ in self.points), default=0.0)
+
+    @property
+    def M_max(self) -> float:
+        return max((M for _, M in self.points), default=0.0)
+
+    def moment_at(self, drift: float) -> float | None:
+        pts = self.points
+        for (t0, m0), (t1, m1) in zip(pts, pts[1:]):
+            if t0 <= drift <= t1 and t1 > t0:
+                return m0 + (m1 - m0) * (drift - t0) / (t1 - t0)
+        return None
+
+    def check(self, label: str = "AISC 341 · FEM") -> CheckResult:
+        smf = self.system == "smf"
+        clause = "AISC 341-22 " + ("§E3.6b(b)" if smf else "§E2.6b(b)") + "; FEM"
+        c = _calc(Method.LRFD, label)
+        Mp = c.step("M_p", "F_y Z_x", self.Mp, Kind.MOMENT, clause)
+        c.step(r"\theta", r"\text{deriva de entrepiso requerida}", self.drift,
+               Kind.DIMENSIONLESS, clause)
+        M = self.moment_at(self.drift)
+        if M is None:  # the model does not get there: compare the drift reached
+            c.step(r"\theta_{max}", r"\text{FEM: deriva alcanzada}", self.drift_max,
+                   Kind.DIMENSIONLESS, "FEM")
+            return c.result(f"{P}.fem_seismic_drift", clause, self.drift,
+                            max(self.drift_max, 1e-9), Kind.DIMENSIONLESS)
+        need = c.step(r"0.80 M_p", "", SEISMIC_MOMENT * Mp, Kind.MOMENT, clause)
+        cap = c.step(r"M_{\theta}", r"\text{FEM: momento en la cara a la deriva requerida}",
+                     M, Kind.MOMENT, "FEM")
+        return c.result(f"{P}.fem_seismic_drift", clause, need, cap, Kind.MOMENT)
+
+
+def seismic_applies(mc: MomentConnection) -> bool:
+    return mc.seismic is not None and has_fem(mc)
+
+
+def seismic_push(mc: MomentConnection, span: float, workdir: str | Path, *,
+                 ccx: str | None = None, threads: int | None = None, reuse: bool = True,
+                 cancel=None, progress=None, fast: bool = False, settings=None,
+                 started=None) -> SeismicPush:
+    """Monotonic push of the beam tip to 1.1 times the required drift angle (geometric
+    nonlinearity on). The beam past the model end is a rigid lever to the inflection
+    point; its elastic deflection is added to the drift analytically. The drift angle is
+    the tip deflection over the lever from the face (the column ends stay fixed, so the
+    drift of the column is not part of it)."""
+    from openfemconex.results import read_dat_history
+    from openfemconex.solve import file_stem
+
+    def stage(text: str) -> None:
+        if progress is not None:
+            progress(text)
+
+    size = getattr(settings, "size_fine", None) if settings is not None else None
+    fast = fast or bool(getattr(settings, "fast", False))
+    workdir = Path(workdir)
+    workdir.mkdir(parents=True, exist_ok=True)
+    m = build_model(mc, size, fast)
+    s = mc.seismic
+    assert s is not None
+    system = s.system.value
+    drift = 0.04 if system == "smf" else 0.02
+    lever = span / 2 if span / 2 > m.length + mc.beam.d else m.length + 3 * mc.beam.d
+    a = lever - m.length
+    b = mc.beam
+    Z = b.bf * b.tf * (b.d - b.tf) + b.tw * (b.d - 2 * b.tf) ** 2 / 4
+    Mp = b.material.Fy * Z
+    inp = workdir / f"{file_stem(SEISMIC)}.inp"
+    run = _run(m, FemLoads(SEISMIC), inp, ccx=ccx, threads=threads, reuse=reuse,
+               cancel=cancel, stage=stage, started=started,
+               push=(a, 1.1 * drift * lever))
+    dat = inp.with_suffix(".dat")
+    disp = read_dat_history(dat, "displacements/TIP") if dat.exists() else []
+    force = read_dat_history(dat, "forces/TIP") if dat.exists() else []
+    points = [(0.0, 0.0)]
+    for (t, u), (_, f) in zip(disp, force):
+        if t <= 0 or not u or not f:
+            continue
+        uz, rz = float(next(iter(u.values()))[2]), float(next(iter(f.values()))[2])
+        V = -rz
+        theta = (-uz + V * a ** 3 / (3 * m.EI)) / lever
+        if theta > points[-1][0]:
+            points.append((theta, V * lever))
+    frd = inp.with_suffix(".frd")
+    vtu = write_vtu(workdir / f"{file_stem(SEISMIC)}.vtu", m, frd if frd.exists() else None)
+    inp.with_suffix(".json").write_text(json.dumps({"points": points}))
+    return SeismicPush(points, Mp, drift, system, lever, run.converged, vtu)

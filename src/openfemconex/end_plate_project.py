@@ -93,6 +93,8 @@ METHODS = ("LRFD", "ASD")
 
 SEISMIC_COMBO = "AISC 358"
 """Name of the capacity-design result block."""
+SEISMIC_FEM_ID = "moment.fem_seismic_drift"
+"""Check of the AISC 341 drift test of the welded connections (``wm_fem.SeismicPush``)."""
 
 TEMPLATE: dict[str, Any] = {
     "type": TYPE,
@@ -478,6 +480,9 @@ class EndPlateResults:
     """The moment-rotation curve (``end_plate_fem.MomentRotation``), once solved."""
     detailing: list[CheckResult] = field(default_factory=list)
     """Bolt spacing, edge distances and flange clearance (``bolt_detailing``)."""
+    seismic_push: Any = None
+    """AISC 341 drift test of a welded connection (``wm_fem.SeismicPush``), once solved;
+    its check is in ``seismic``."""
 
     @property
     def ok(self) -> bool:
@@ -793,6 +798,41 @@ def _wm_fem_blocks(side, units: UnitSystem, figures: dict | None = None,
     return blocks
 
 
+def _push_blocks(push, units: UnitSystem) -> list:
+    """The AISC 341 drift test of a welded connection on the CalculiX model."""
+    if push is None:
+        return []
+    from openconex.report.builder import fmt
+
+    M = Kind.MOMENT
+    at = push.moment_at(push.drift)
+    rows = [
+        ["Sistema", "SMF (§E3.6b)" if push.system == "smf" else "IMF (§E2.6b)"],
+        ["Voladizo de la cara al punto de inflexión", fmt(push.lever, Kind.LENGTH, units)],
+        ["M_p de la viga (F_y Z_x)", fmt(push.Mp, M, units)],
+        ["Momento máximo en la cara", tr("{m} ({r} M_p)", m=fmt(push.M_max, M, units),
+                                        r=f"{push.M_max / push.Mp:.2f}")],
+        [tr("Momento en la cara a {d} rad", d=f"{push.drift:.2f}"),
+         tr("{m} ({r} M_p)", m=fmt(at, M, units), r=f"{at / push.Mp:.2f}")
+         if at is not None else "no se alcanza"],
+        ["Deriva máxima alcanzada", f"{push.drift_max:.3f} rad"],
+    ]
+    step = max(1, len(push.points) // 10)
+    pts = [[f"{t:.4f}", fmt(m, M, units), f"{m / push.Mp:.2f}"]
+           for t, m in push.points[::step]]
+    return [
+        ("h3", "Ensayo de deriva con CalculiX"),
+        ("p", "La viga es un voladizo desde la cara de la columna hasta el punto de inflexión "
+              "(media luz) y su extremo se empuja hacia abajo de forma monótona, con no "
+              "linealidad geométrica, hasta 1.1 veces la deriva requerida. La deriva es la "
+              "flecha del extremo sobre el voladizo (la columna no se deforma lateralmente). "
+              "AISC 341 pide al menos 0.80 M_p en la cara a esa deriva; el ensayo es monótono "
+              "y no reemplaza los ensayos cíclicos ni la precalificación.", ""),
+        ("table", ["Resultado", "FEM"], rows, {1}),
+        ("table", [tr("Deriva [rad]"), tr("Momento en la cara"), "M/M_p"], pts, {1, 2}),
+    ]
+
+
 def _curve_blocks(curve, units: UnitSystem, figure: str = "", figure_base: str = "") -> list:
     """The moment-rotation curve, its stiffness and the FR/PR classification."""
     from openconex.report.builder import fmt
@@ -980,6 +1020,7 @@ def report_blocks(data: dict[str, Any], results: EndPlateResults, units: UnitSys
             ("h2", "Diseño sísmico (AISC 358-22 y AISC 341-22)"),
             ("p", "Diseño por capacidad para el momento probable en la rótula plástica de la "
                   "viga; no depende de las combinaciones de carga (LRFD).", ""),
+            *_push_blocks(results.seismic_push, units),
             _checks_block(results.seismic, units),
             _traces_block(results.seismic, units),
         ]

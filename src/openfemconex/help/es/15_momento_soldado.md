@@ -25,8 +25,10 @@ dibujos propios.
 
 Con la viga al ala de la columna, todos los tipos (alas CJP, WUF-W, RBS y placas de ala
 soldadas o apernadas) tienen además modelo CalculiX y curva momento-giro (ver «Modelo
-CalculiX»). La viga al alma de la columna se verifica por ahora solo con el diseño
-analítico; Resolver lo indica en el registro.
+CalculiX»); las conexiones sísmicas, además, el ensayo de deriva de AISC 341. Con la viga
+al alma de la columna tienen modelo las alas CJP con placas de conexión (no sísmicas);
+las placas de ala apernadas al alma se verifican solo con el diseño analítico y Resolver
+lo indica en el registro.
 
 ## Configuraciones de momento soldado
 
@@ -166,3 +168,31 @@ la conexión (respecto de la cara), y la rigidez inicial K<sub>s</sub>·L/EI cla
 conexión como FR, PR o simple. Con placas de ala, la conexión sola puede resultar más
 rígida que la viga a la que reemplaza (la placa suma inercia): esa comparación se
 muestra como ∞.
+
+## Viga al alma de la columna en CalculiX
+
+Con alas CJP al alma de la columna (Guía de Diseño 13, Apéndice D) la columna se modela
+con su alma frente a la viga. Cada placa de conexión llena el espacio entre las alas de la
+columna, va soldada con filetes a sus caras interiores hasta las puntas (no al alma, como
+supone el diseño) y sobresale la extensión de la placa; las alas de la viga se sueldan con
+CJP a los extremos de las placas (nodos compartidos) y la placa del alma va soldada al
+alma de la columna. Las soldaduras de las placas toman la fuerza de ala sobre todo como
+cortante a lo largo de las alas de la columna; como en las placas de ala, la fuerza es la
+resultante del modelo repartida en todo el largo de los filetes.
+
+## Ensayo de deriva de AISC 341
+
+En las conexiones sísmicas (WUF-W, RBS y BFP al ala de la columna) Resolver corre un modelo
+más: la viga como voladizo desde la cara de la columna hasta el punto de inflexión (media
+luz), con su extremo empujado hacia abajo de forma monótona y con no linealidad
+geométrica hasta 1,1 veces la deriva requerida: 0,04 rad en SMF (§E3.6b) y 0,02 rad en
+IMF (§E2.6b). La deriva es la flecha del extremo sobre el voladizo; el tramo de viga más
+allá del modelo es una palanca rígida y su flecha elástica se suma a mano. AISC 341 pide
+que el momento en la cara a esa deriva sea al menos 0,80 M<sub>p</sub> de la viga
+(M<sub>p</sub> = F<sub>y</sub>Z<sub>x</sub> con el F<sub>y</sub> nominal). La
+verificación «FEM: momento en la cara a la deriva de AISC 341» va con el bloque AISC 358 y
+cuenta en el resultado; si el modelo no llega a la deriva, la razón es la deriva requerida
+sobre la alcanzada. El ensayo es monótono, sin ciclos ni fractura: muestra la pérdida de
+resistencia por pandeo local, pero no reemplaza los ensayos que respaldan la
+precalificación.
+

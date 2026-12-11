@@ -54,14 +54,50 @@ def test_cjp_templates_mesh(kind):
         assert width(a + b / 2) < width(a / 2) - cut
 
 
-def test_weak_axis_has_no_model_yet():
+def weak_axis():
     data = wm.new_connection("MS-1", "moment_welded_flange")
     data["support"] = "web"
     data["column"] = "W14X90"
     data["flange_plates"].update(top_thickness="7/8 in", top_weld_to_column="3/8 in",
                                  bottom_thickness="1 in", bottom_weld_to_column="3/8 in")
     data["column_side"].update(continuity_plate="")
-    assert not F.has_fem(epp.build(data, UNITS))
+    return data, epp.build(data, UNITS)
+
+
+def test_weak_axis_mesh():
+    """CJP flanges to connection plates between the column flanges (DG13 App. D)."""
+    _, mc = weak_axis()
+    assert F.has_fem(mc)
+    m = F.build_model(mc, fast=True)
+    c = m.nodes
+    clear = mc.column.d - 2 * mc.column.tf
+    # the plates are welded to the inner faces of the column flanges, up to the tips
+    for pairs in m.fp_column_weld:
+        assert pairs
+        pc = c[[a - 1 for a, _ in pairs]]
+        assert np.allclose(np.abs(pc[:, 1]), clear / 2)
+        assert pc[:, 0].max() == pytest.approx((mc.column.bf - mc.column.tw) / 2)
+    # the beam flanges share the nodes of the plate ends (CJP)
+    beam = np.unique(m.beam)
+    x0 = c[beam - 1, 0].min()
+    assert x0 == pytest.approx((mc.column.bf - mc.column.tw) / 2 + mc.plate_extension)
+    end = beam[np.abs(c[beam - 1, 0] - x0) < 1e-6]
+    assert set(end.tolist()) <= set(np.unique(m.flange_plates).tolist())
+    assert len(m.bolts) == mc.web.rows and all(b.web.size for b in m.bolts)
+
+
+def test_drift_check():
+    """0.80 M_p at the required drift, interpolated on the push; the drift itself when
+    the model does not get there."""
+    push = F.SeismicPush([(0.0, 0.0), (0.02, 1.05), (0.05, 0.9)], Mp=1.0, drift=0.04,
+                         system="smf", lever=3000.0, converged=True)
+    c = push.check()
+    assert c.id == "moment.fem_seismic_drift"
+    assert push.moment_at(0.04) == pytest.approx(0.95)
+    assert c.ratio == pytest.approx(0.8 / 0.95)
+    short = F.SeismicPush([(0.0, 0.0), (0.03, 1.0)], 1.0, 0.04, "smf", 3000.0, False)
+    assert short.check().ratio == pytest.approx(0.04 / 0.03)
+    assert short.check().status.value == "ng"
 
 
 @pytest.mark.parametrize("kind", ["moment_welded_flange_plate", "moment_bfp"])
@@ -161,6 +197,36 @@ def test_bfp_template_solves(tmp_path):
     assert sum(r.flange_bolt_shear[:2 * mc.rows]) == pytest.approx(Pf, rel=0.15)
     assert "moment.fem_flange_bolt" in {c.id for c in sides[0].checks}
     assert all(c.status.value == "ok" for c in sides[0].checks)
+
+
+@pytest.mark.ccx
+@CCX
+def test_weak_axis_solves(tmp_path):
+    data, mc = weak_axis()
+    combo = epp.combinations(data, UNITS)[0]
+    sides = F.solve_combination(mc, combo, tmp_path, fast=True)
+    r = sides[0].results
+    assert r.converged and len(r.fp_column_weld) == 2
+    # the plate welds take the flange force in shear along the column flanges
+    normal, shear = r.fp_column_weld[0]
+    assert shear > 2 * abs(normal)
+    assert "moment.fem_flange_plate_column_weld" in {c.id for c in sides[0].checks}
+
+
+@pytest.mark.ccx
+@CCX
+def test_wuf_w_drift_test(tmp_path):
+    """AISC 341 §E3.6b: WUF-W keeps more than 0.80 M_p at 0.04 rad (coarse mesh)."""
+    data, mc = connection("moment_wuf_w")
+    push = F.seismic_push(mc, 7900.0, tmp_path, fast=True, settings=Coarse())
+    assert push.drift == 0.04 and push.drift_max >= 0.04
+    assert push.M_max > push.Mp
+    assert push.check().status.value == "ok"
+
+
+class Coarse:
+    size_fine = 30.0
+    fast = True
 
 
 @pytest.mark.ccx

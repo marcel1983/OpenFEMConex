@@ -24,8 +24,9 @@ beam framing to the column web. The sketches of this topic are the program's own
 
 With the beam on the column flange, every type (CJP flanges, WUF-W, RBS and welded or
 bolted flange plates) also has a CalculiX model and moment-rotation curve (see "CalculiX
-model"). The beam on the column web is checked with the analytic design only for now;
-Solve says so in the log.
+model"); the seismic connections also get the AISC 341 drift test. With the beam on the
+column web, CJP flanges with connection plates (not seismic) have a model; bolted flange
+plates to the web are checked with the analytic design only and Solve says so in the log.
 
 ## Welded moment configurations
 
@@ -160,3 +161,29 @@ the connection only (relative to the face), and the initial stiffness K<sub>s</s
 classifies the connection as FR, PR or simple. With flange plates the connection alone
 may come out stiffer than the beam it replaces (the plate adds inertia): that comparison
 shows as ∞.
+
+## Beam on the column web in CalculiX
+
+With CJP flanges to the column web (Design Guide 13, Appendix D) the column is modelled
+with its web facing the beam. Each connection plate fills the space between the column
+flanges, is fillet-welded to their inner faces up to the tips (not to the web, as the
+design assumes) and sticks out by the plate extension; the beam flanges are CJP-welded to
+the plate ends (shared nodes) and the web plate is welded to the column web. The plate
+welds take the flange force mostly as shear along the column flanges; as for flange
+plates, the force is the model resultant spread over the whole length of the fillets.
+
+## AISC 341 drift test
+
+For the seismic connections (WUF-W, RBS and BFP on the column flange) Solve runs one more
+model: the beam as a cantilever from the column face to the inflection point (half the
+span), its tip pushed down monotonically with geometric nonlinearity up to 1.1 times the
+required drift: 0.04 rad for SMF (§E3.6b) and 0.02 rad for IMF (§E2.6b). The drift is the
+tip deflection over the cantilever; the beam past the model is a rigid lever and its
+elastic deflection is added by hand. AISC 341 asks for a moment at the face of at least
+0.80 M<sub>p</sub> of the beam at that drift (M<sub>p</sub> = F<sub>y</sub>Z<sub>x</sub>
+with the nominal F<sub>y</sub>). The check "FEM: moment at the face at the AISC 341 drift"
+goes with the AISC 358 block and counts in the result; if the model does not reach the
+drift, the ratio is the required drift over the one reached. The test is monotonic,
+without cycles or fracture: it shows the strength loss from local buckling but does not
+replace the tests behind the prequalification.
+

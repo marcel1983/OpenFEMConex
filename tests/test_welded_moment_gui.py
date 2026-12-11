@@ -138,3 +138,33 @@ def test_welded_help_figures_exist():
         assert len(figures) == 3
         for f in figures:
             assert (root / f).exists(), f
+
+
+def test_drift_test_counts_in_the_verdict(window, monkeypatch):
+    """The AISC 341 drift test joins the AISC 358 block: a failing one fails the
+    connection and appears in the report."""
+    import openfemconex.gui.end_plate_window as epw
+    from openfemconex import end_plate_project as epp
+    from openfemconex import wm_fem
+
+    monkeypatch.setattr(epw.QMessageBox, "warning", lambda *a, **k: None)
+
+    def no_ccx(*_):
+        raise epw.CcxError("sin CalculiX")
+
+    monkeypatch.setattr(epw, "find_ccx", no_ccx)
+    index = window.state.add_connection("moment_wuf_w")
+    window.set_mode("moment_end_plate", index)
+    window.solve_ep()
+    assert window.ep.results and all(r.ok for r in window.ep.results)
+    Mp = 1.0e9
+    push = wm_fem.SeismicPush([(0.0, 0.0), (0.02, 0.9 * Mp), (0.044, 0.7 * Mp)], Mp, 0.04,
+                              "smf", 4000.0, True)
+    window.ep.set_seismic_push(push)
+    window.ep.set_seismic_push(push)  # a second solution replaces the check
+    ids = [c.id for c in window.ep.seismic]
+    assert ids.count(epp.SEISMIC_FEM_ID) == 1
+    results = window.ep.end_plate_results()
+    assert results.seismic_push is push and not results.ok
+    html = window.ep.report_html(help_figures=False, picture=False)
+    assert "Ensayo de deriva con CalculiX" in html
