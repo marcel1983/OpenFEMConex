@@ -125,7 +125,13 @@ def limitations(data: dict[str, Any], mc: MomentConnection) -> list[str]:
         "Las soldaduras de penetración completa con metal de aporte compatible desarrollan "
         "el ala y no se verifican por resistencia.",
     ]
-    if wm_fem.has_fem(mc):
+    if wm_fem.has_fem(mc) and mc.detail is not FlangeDetail.WELDED_FLANGE:
+        out.append("Modelo CalculiX de sólidos: placas de ala con sus filetes a la columna "
+                   "(y a la viga si son soldadas) o con pernos de la Parte 7, viga separada de "
+                   "la cara; la fuerza de cada soldadura de las placas es la resultante del "
+                   "FEM repartida en todo su largo. La curva momento-rotación no lleva "
+                   "pretensión.")
+    elif wm_fem.has_fem(mc):
         out.append("Modelo CalculiX de sólidos: soldaduras CJP como nodos compartidos con la "
                    "cara de la columna, agujeros de acceso recortados, pernos del alma con la "
                    "rigidez de la Parte 7; la curva momento-rotación no lleva pretensión.")

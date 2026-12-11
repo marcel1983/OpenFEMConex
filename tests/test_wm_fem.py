@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 The OpenFEMConex contributors
-"""CalculiX model of the moment connections with CJP-welded flanges (II.B-3, WUF-W,
-RBS)."""
+"""CalculiX model of the welded moment connections: CJP flanges (II.B-3, WUF-W, RBS) and
+flange plates (II.B-2, BFP)."""
 
+import math
 import shutil
 
 import numpy as np
@@ -53,9 +54,7 @@ def test_cjp_templates_mesh(kind):
         assert width(a + b / 2) < width(a / 2) - cut
 
 
-def test_flange_plates_and_weak_axis_have_no_model_yet():
-    for kind in ("moment_welded_flange_plate", "moment_bfp"):
-        assert not F.has_fem(connection(kind)[1])
+def test_weak_axis_has_no_model_yet():
     data = wm.new_connection("MS-1", "moment_welded_flange")
     data["support"] = "web"
     data["column"] = "W14X90"
@@ -63,6 +62,27 @@ def test_flange_plates_and_weak_axis_have_no_model_yet():
                                  bottom_thickness="1 in", bottom_weld_to_column="3/8 in")
     data["column_side"].update(continuity_plate="")
     assert not F.has_fem(epp.build(data, UNITS))
+
+
+@pytest.mark.parametrize("kind", ["moment_welded_flange_plate", "moment_bfp"])
+def test_flange_plate_templates_mesh(kind):
+    _, mc = connection(kind)
+    assert F.has_fem(mc)
+    m = F.build_model(mc, fast=True)
+    c = m.nodes
+    # the beam is set back from the face: none of its nodes on the column face
+    assert c[np.unique(m.beam) - 1, 0].min() >= F.setback(mc) - 1e-6
+    assert len(m.flange_plates) and len(m.fp_column_weld) == 2
+    assert all(len(g) for g in m.fp_column_weld)
+    # the plates sit on the outer faces of the flanges
+    zp = c[np.unique(m.flange_plates) - 1, 2]
+    assert zp.max() == pytest.approx(mc.beam.d / 2 + mc.top.thickness)
+    assert zp.min() == pytest.approx(-mc.beam.d / 2 - (mc.bottom or mc.top).thickness)
+    if kind == "moment_bfp":
+        assert len(m.flange_bolts) == 2 * 2 * mc.rows and not m.fp_beam_weld
+        assert all(len(b.plate) and len(b.web) for b in m.flange_bolts)
+    else:
+        assert not m.flange_bolts and all(len(g) for g in m.fp_beam_weld)
 
 
 def test_continuity_and_doubler_plates_are_meshed():
@@ -104,6 +124,43 @@ def test_ii_b_3_template_solves(tmp_path):
             "end_plate.fem_flange_strain", "end_plate.fem_continuity_strain"} <= ids
     assert all(c.status.value == "ok" for c in sides[0].checks)
     assert sides[0].vtu.exists()
+
+
+@pytest.mark.ccx
+@CCX
+def test_ii_b_2_template_solves(tmp_path):
+    """Welded flange plates: the FEM weld forces are those of the hand calculation of
+    II.B-2 (flange force M/(d + t_p) over each weld group)."""
+    data, mc = connection("moment_welded_flange_plate")
+    combo = max(epp.combinations(data, UNITS), key=lambda c: abs(c.M))
+    sides = F.solve_combination(mc, combo, tmp_path, fast=True)
+    r = sides[0].results
+    assert r.converged
+    top = mc.top
+    Pf = combo.M / (mc.beam.d + top.thickness)
+    normal, shear = r.fp_column_weld[0]
+    assert normal == pytest.approx(Pf / top.width, rel=0.1)
+    along = 2 * top.weld_length + (top.width if top.transverse_weld else 0.0)
+    assert math.hypot(*r.fp_beam_weld[0]) == pytest.approx(Pf / along, rel=0.1)
+    ids = {c.id for c in sides[0].checks}
+    assert {"moment.fem_flange_plate_column_weld", "moment.fem_flange_plate_beam_weld",
+            "moment.fem_flange_plate_strain"} <= ids
+    assert all(c.status.value == "ok" for c in sides[0].checks)
+
+
+@pytest.mark.ccx
+@CCX
+def test_bfp_template_solves(tmp_path):
+    data, mc = connection("moment_bfp")
+    combo = max(epp.combinations(data, UNITS), key=lambda c: abs(c.M))
+    sides = F.solve_combination(mc, combo, tmp_path, fast=True)
+    r = sides[0].results
+    assert r.converged and len(r.flange_bolt_shear) == 4 * mc.rows
+    # the bolts of one plate carry its flange force
+    Pf = combo.M / (mc.beam.d + mc.top.thickness)
+    assert sum(r.flange_bolt_shear[:2 * mc.rows]) == pytest.approx(Pf, rel=0.15)
+    assert "moment.fem_flange_bolt" in {c.id for c in sides[0].checks}
+    assert all(c.status.value == "ok" for c in sides[0].checks)
 
 
 @pytest.mark.ccx

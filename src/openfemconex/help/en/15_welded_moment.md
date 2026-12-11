@@ -22,10 +22,10 @@ those of the OpenConex engine (modules `openconex.connections.moment.fr_moment` 
 16th ed. Manual, Parts 9 and 12), AISC 341-22 and 358-22, AISC Design Guide 13 for the
 beam framing to the column web. The sketches of this topic are the program's own.
 
-CJP flanges (II.B-3), WUF-W and RBS with the beam on the column flange also have a
-CalculiX model and moment-rotation curve (see "CalculiX model"). Welded and bolted
-flange plates and the beam on the column web are checked with the analytic design only
-for now; Solve says so in the log.
+With the beam on the column flange, every type (CJP flanges, WUF-W, RBS and welded or
+bolted flange plates) also has a CalculiX model and moment-rotation curve (see "CalculiX
+model"). The beam on the column web is checked with the analytic design only for now;
+Solve says so in the log.
 
 ## Welded moment configurations
 
@@ -125,8 +125,8 @@ This block does not depend on the combinations (it is LRFD) and appears in the r
 
 ## CalculiX model
 
-For CJP flanges, WUF-W and RBS with the beam on the column flange, Solve also runs a solid
-model in CalculiX for each ticked combination:
+With the beam on the column flange, Solve also runs a solid model in CalculiX for each
+ticked combination:
 
 - **Column.** A segment extending max(d<sub>c</sub>, d) above and below the beam, fixed
   at both ends, with flanges, web, continuity plates and the doubler plate if any.
@@ -138,14 +138,25 @@ model in CalculiX for each ticked combination:
 - **Web plate.** Its own mesh welded to the column with fillets (stiff springs); in II.B-3
   and RBS it is bolted to the beam web with bolts following the Part 7 stiffness; in the
   WUF-W it is welded to the web.
+- **Flange plates.** The beam stops 1/2 in. from the face, without access holes, and each
+  plate is its own mesh on the outer face of its flange, fillet-welded to the column
+  (stiff springs). Welded plates (II.B-2) are tied to the flange by springs along the
+  longitudinal fillets and the transverse one, if any; bolted plates (BFP) by bolts
+  following the Part 7 stiffness in the plane of the flange and a stiff clamp along
+  their axis.
 
-Model checks: shear of the most loaded bolt against its strength, force per unit length
-of the web-plate fillets against the two fillets, and plastic strain of the beam, web
-plate, column flange and web, continuity plates and doubler against the limit set in
-Analysis. If the model does not converge the connection fails. As in every connection,
+Model checks: shear of the most loaded bolt (web and flange plates) against its strength,
+force per unit length of the fillets of the web plate and of the flange plates, and
+plastic strain of the beam, the plates, column flange and web, continuity plates and
+doubler against the limit set in Analysis. For the flange plates the force of each weld
+is the model resultant spread over its whole length: fillets yield and redistribute, as
+AISC design assumes, and the elastic peaks next to the column web or at the ends of a
+longitudinal fillet are not taken as the demand (the program's interpretation). If the model does not converge the connection fails. As in every connection,
 each check is governed by the larger of FEM and analytic.
 
 The moment-rotation curve is always computed at the end, without pretension: rotation is
 measured with the panel zone (relative to the column section on the beam axis) and for
 the connection only (relative to the face), and the initial stiffness K<sub>s</sub>·L/EI
-classifies the connection as FR, PR or simple.
+classifies the connection as FR, PR or simple. With flange plates the connection alone
+may come out stiffer than the beam it replaces (the plate adds inertia): that comparison
+shows as ∞.

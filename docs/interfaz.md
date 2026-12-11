@@ -106,10 +106,10 @@ Las conexiones de momento soldadas y con placas de ala (alas CJP, WUF-W, RBS, pl
 de ala soldadas y apernadas) usan la misma ventana: el dato `detail` cambia las páginas
 Placa de extremo, Pernos y Soldaduras por Placa del alma, Alas y placas de ala y
 Agujero de acceso, la página Columna agrega la cara de la columna (ala o alma) y Diseño
-sísmico elige WUF-W, RBS o BFP. En alas CJP, WUF-W y RBS al ala de la columna Resolver
-corre además CalculiX en las combinaciones marcadas y la curva momento-rotación, con los
-resultados en la vista 3D; las placas de ala y la viga al alma de la columna son por
-ahora solo analíticas (cálculo y bloque AISC 358). El ejemplo `examples/momento_soldado.ocnx` tiene los cinco tipos y una
+sísmico elige WUF-W, RBS o BFP. Con la viga al ala de la columna Resolver corre además
+CalculiX en las combinaciones marcadas y la curva momento-rotación, con los resultados en
+la vista 3D; la viga al alma de la columna es por ahora solo analítica (cálculo y bloque
+AISC 358). El ejemplo `examples/momento_soldado.ocnx` tiene los cinco tipos y una
 viga al alma de la columna.
 
 ![Conexión de momento con placa de extremo](img/placa_extremo_interfaz.png)
