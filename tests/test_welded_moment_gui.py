@@ -3,6 +3,7 @@
 """Interface of the welded and flange-plated moment connections, without OpenGL."""
 
 import os
+import shutil
 
 import pytest
 
@@ -37,6 +38,11 @@ def test_new_welded_connection_solves_analytically(window, monkeypatch, kind):
     import openfemconex.gui.end_plate_window as epw
 
     monkeypatch.setattr(epw.QMessageBox, "warning", lambda *a, **k: None)
+
+    def no_ccx(*_):
+        raise epw.CcxError("sin CalculiX")
+
+    monkeypatch.setattr(epw, "find_ccx", no_ccx)  # analytic only here
     index = window.state.add_connection(kind)
     window.set_mode("moment_end_plate", index)
     conn = window.state.connections()[index]
@@ -52,6 +58,27 @@ def test_new_welded_connection_solves_analytically(window, monkeypatch, kind):
     assert "Cumple" in window.status_label.text()
     html = window.ep.report_html(help_figures=False, picture=False)
     assert "Placa del alma" in html
+
+
+@pytest.mark.ccx
+@pytest.mark.skipif(shutil.which("ccx") is None, reason="CalculiX no está instalado")
+def test_cjp_connection_solves_with_calculix(window, qtbot, tmp_path):
+    """Resolver runs CalculiX on the ticked combination and the curve; the FEM checks
+    join the analytic ones and the report has the model and the curve."""
+    index = window.state.add_connection("moment_welded_flange")
+    window.set_mode("moment_end_plate", index)
+    window.state.path = tmp_path / "p.ocnx"
+    window.state.settings.fast = True
+    window.solve_ep()
+    assert window.ep_worker is not None
+    qtbot.waitUntil(lambda: getattr(window, "ep_worker", None) is None, timeout=1_200_000)
+    sides = window.ep.fem_sides()
+    assert sides and sides[0][1].results.converged
+    assert any(r.id.startswith("moment.fem_")
+               for res in window.ep.results for r in res.all_checks)
+    assert window.ep.curve is not None and window.ep.curve.classification == "FR"
+    html = window.ep.report_html(help_figures=False, picture=False)
+    assert "Modelo CalculiX" in html and "Curva momento-rotación" in html
 
 
 def test_welded_fields_follow_the_detail(window):

@@ -571,9 +571,13 @@ class EndPlateFemWorker(FemWorker):
 
     def __init__(self, conn, combos: list, out, edition, *, span: float, all_combos: list,
                  panel_zone: bool = True, **kwargs) -> None:
-        from openfemconex import end_plate_fem as epf
+        from openconex.connections.moment.fr_moment import FlangeDetail
 
-        super().__init__(conn, combos, out, edition, solver=epf.solve_combination,
+        from openfemconex import end_plate_fem as epf
+        from openfemconex import wm_fem
+
+        self.module = epf if conn.detail is FlangeDetail.END_PLATE else wm_fem
+        super().__init__(conn, combos, out, edition, solver=self.module.solve_combination,
                          extra_runs=1, **kwargs)
         self.span, self.all_combos, self.panel_zone = span, all_combos, panel_zone
 
@@ -585,7 +589,7 @@ class EndPlateFemWorker(FemWorker):
         from openfemconex.runner import CcxCancelled
 
         try:
-            curve = epf.moment_rotation(
+            curve = self.module.moment_rotation(
                 self.conn, self.span, self.all_combos, self.out, ccx=self.ccx,
                 threads=self.threads, cancel=self.cancel, fast=self.fast,
                 settings=self.settings, panel_zone=self.panel_zone,

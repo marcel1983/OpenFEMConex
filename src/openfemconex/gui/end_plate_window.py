@@ -22,7 +22,7 @@ from PySide6.QtGui import QColor, QDesktopServices, QPageLayout, QPageSize, QTex
 from PySide6.QtPrintSupport import QPrinter
 from PySide6.QtWidgets import QComboBox, QFileDialog, QMessageBox, QTreeWidgetItem
 
-from openfemconex import end_plate_fem, welded_moment
+from openfemconex import end_plate_fem, welded_moment, wm_fem
 from openfemconex import end_plate_project as epp
 from openfemconex.gui.connection_picker import type_icon, type_title
 from openfemconex.gui.help import about, topics
@@ -36,6 +36,7 @@ from openfemconex.gui.stages import (
 )
 from openfemconex.gui.viewer import FIELDS
 from openfemconex.i18n import tr
+from openfemconex.report import check_title
 from openfemconex.runner import CcxError, find_ccx
 
 MODE = epp.TYPE
@@ -198,6 +199,10 @@ class EndPlateWindow:
         self.central.setCurrentWidget(self.viewer)
         self._view = "ep_fem"
         sample = fmt(1000.0, Kind.FORCE, self.state.units, 6).split()
+        if isinstance(side.model, wm_fem.WMFemModel):
+            self.viewer.show_welded_moment_results(side.vtu,
+                                                   str(self.ep_field_box.currentData()), label)
+            return
         self.viewer.show_results(side.vtu, side.model, side.results,
                                  str(self.ep_field_box.currentData()), 20.0,
                                  unit_force=float(sample[0]) / 1000.0, force_label=sample[-1],
@@ -229,8 +234,8 @@ class EndPlateWindow:
                                  if epp.is_end_plate(self.ep.data) else
                                  tr("Conexión de momento: {n} combinaciones calculadas.", n=n))
         self.show_ep_checks()
-        if not epp.is_end_plate(self.ep.data):
-            # the CalculiX model of welded and flange-plated connections comes later
+        if not epp.is_end_plate(self.ep.data) and not wm_fem.has_fem(self.ep.connection()):
+            # flange plates and the beam on the column web: analytic only for now
             self.log.appendPlainText(tr("Este tipo de conexión todavía no tiene modelo "
                                         "CalculiX: el resultado es analítico."))
             self._fill_tree()
@@ -288,7 +293,25 @@ class EndPlateWindow:
         worker.start()
 
     def _ep_combo_done(self, name: str, sides: list) -> None:
-        self._tb_combo_done(name, sides, self.ep)
+        res = sides[0].results if sides else None
+        if not isinstance(res, wm_fem.FemResult):
+            self._tb_combo_done(name, sides, self.ep)
+            return
+        self.ep.attach_fem(name, sides)
+        checks = [c for s in sides for c in s.checks if c.applicable]
+        worst = max(checks, key=lambda r: r.ratio, default=None)
+        summary = (
+            f"{name}: " + (tr("convergió") if res.converged else
+                           tr("NO convergió ({pct} % de la carga)",
+                              pct=f"{100 * res.fraction:.0f}"))
+            + tr(" en {s} s. Perno del alma más cargado {f}; deformación plástica de la "
+                 "viga {p} %.", s=f"{res.seconds:.0f}",
+                 f=fmt(max(res.bolt_shear, default=0.0), Kind.FORCE, self.state.units),
+                 p=f"{100 * res.peeq.get('beam', 0.0):.2f}")
+            + (tr(" Gobierna {check}: {ratio}.", check=check_title(worst),
+                  ratio=f"{worst.ratio:.2f}") if worst else ""))
+        self.log.appendPlainText(summary)
+        self.solve_progress.combo_finished(summary, name)
 
     def _ep_curve_done(self, curve) -> None:
         self.ep.set_curve(curve)
@@ -402,6 +425,14 @@ class EndPlateWindow:
         QApplication.processEvents()
         sample = fmt(1000.0, Kind.FORCE, self.state.units, 6).split()
         errors: list[str] = []
+        if isinstance(sides[0].model, wm_fem.WMFemModel):
+            from openfemconex import wm_scene
+
+            figures = wm_scene.render_figures(folder, sides, errors=errors)
+            for error in errors:
+                self.log.appendPlainText(tr("No se pudieron generar los gráficos del "
+                                            "reporte: {error}", error=error))
+            return figures
         figures = render_through_bolt_figures(folder, sides, unit_force=float(sample[0]) / 1000.0,
                                               force_label=sample[-1], errors=errors)
         for error in errors:

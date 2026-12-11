@@ -274,6 +274,19 @@ class Viewer(QWidget):
             self.plotter.camera_position = camera
         self.plotter.render()
 
+    def show_welded_moment_results(self, vtu: str | Path, field: str, label: str,
+                                   reset: bool = True) -> None:
+        """One field of a solved welded moment connection on its deformed shape."""
+        from openfemconex import wm_scene
+
+        if not self._begin(tr("Resultados {combo}: {field}", combo=label, field=tr(field))):
+            return
+        camera = None if reset else self.plotter.camera_position
+        wm_scene.draw_results(self.plotter, vtu, field, reset=camera is None)
+        if camera is not None:
+            self.plotter.camera_position = camera
+        self.plotter.render()
+
     def show_column_on_beam(self, conn, reset: bool = True) -> None:
         """Column supported on a beam: beam, column(s), plate, bolts and stiffeners."""
         from openfemconex import cb_scene

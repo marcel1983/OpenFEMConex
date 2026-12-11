@@ -23,9 +23,10 @@ Capítulos J y K del Manual 16.ª ed., Partes 9 y 12), AISC 341-22 y 358-22, Gu�
 Diseño 13 de AISC para la viga al alma de la columna. Los esquemas de este tema son
 dibujos propios.
 
-En esta versión estos tipos se verifican solo con el diseño analítico: el modelo CalculiX
-y la curva momento-giro llegan en una versión siguiente. Resolver lo indica en el
-registro.
+Las alas CJP (II.B-3), WUF-W y RBS con la viga al ala de la columna tienen además modelo
+CalculiX y curva momento-giro (ver «Modelo CalculiX»). Las placas de ala soldadas y
+apernadas y la viga al alma de la columna se verifican por ahora solo con el diseño
+analítico; Resolver lo indica en el registro.
 
 ## Configuraciones de momento soldado
 
@@ -122,3 +123,34 @@ perfiles, esbeltez, relación columna-viga, zona de panel y placas de continuida
 
 Este bloque no depende de las combinaciones (es LRFD) y aparece en el reporte como
 «AISC 358».
+
+## Modelo CalculiX
+
+Para las alas CJP, WUF-W y RBS con la viga al ala de la columna, Resolver corre además
+un modelo de sólidos en CalculiX para cada combinación marcada:
+
+- **Columna.** Un tramo que sigue max(d<sub>c</sub>, d) por encima y por debajo de la
+  viga, empotrado en los dos extremos, con las alas, el alma, las placas de continuidad y
+  la placa de refuerzo del alma si las hay.
+- **Viga.** Sólidos con plasticidad cerca de la columna y elásticos más lejos; los
+  agujeros de acceso están recortados del alma y, en la RBS, el corte circular de las
+  alas. V, M y P se aplican en el extremo libre (el momento en la cara es el de la
+  combinación).
+- **Soldaduras CJP.** Las alas (y en la WUF-W también el alma) comparten los nodos con
+  la cara de la columna: la soldadura de penetración completa se modela como continuidad
+  del material.
+- **Placa del alma.** Malla propia soldada a la columna con filetes (resortes rígidos);
+  en II.B-3 y RBS se une al alma de la viga con pernos que siguen la rigidez de la
+  Parte 7; en la WUF-W va soldada al alma.
+
+Verificaciones del modelo: corte del perno más exigido contra su resistencia, fuerza por
+unidad de largo de los filetes de la placa del alma contra los dos filetes, y deformación
+plástica de la viga, la placa del alma, el ala y el alma de la columna, las placas de
+continuidad y la placa de refuerzo contra el límite de Análisis. Si el modelo no converge
+la conexión no cumple. Como en todas las conexiones, en cada verificación gobierna el
+mayor entre el FEM y el analítico.
+
+La curva momento-giro se calcula siempre al final, sin pretensión: el giro se mide con
+la zona de panel (respecto de la sección de la columna en el eje de la viga) y solo de
+la conexión (respecto de la cara), y la rigidez inicial K<sub>s</sub>·L/EI clasifica la
+conexión como FR, PR o simple.
