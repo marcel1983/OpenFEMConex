@@ -3712,6 +3712,13 @@ _WELDED_MOMENT: dict[str, str] = {
         "flanges up to their tips (not to the web), beam flanges CJP-welded to the plates "
         "as shared nodes; the force of the plate welds is the FEM resultant spread over "
         "their length.",
+    "Modelo CalculiX de sólidos: placas de ala soldadas a las caras interiores de las alas de "
+    "la columna hasta sus puntas (no al alma) y unidas a la viga con filetes o con pernos de "
+    "la Parte 7; la fuerza de las soldaduras de las placas es la resultante del FEM repartida "
+    "en su largo.":
+        "Solid CalculiX model: flange plates welded to the inner faces of the column flanges "
+        "up to their tips (not to the web) and tied to the beam by fillets or Part 7 bolts; "
+        "the force of the plate welds is the FEM resultant spread over their length.",
     "Ensayo de deriva de AISC 341 con CalculiX: empuje monótono del voladizo hasta el punto "
     "de inflexión, sin ciclos ni fractura; no reemplaza los ensayos que respaldan la "
     "precalificación.":

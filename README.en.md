@@ -31,7 +31,7 @@ with the types grouped by family and an isometric view of each one.
 | Through-bolts in concrete | Beam end plate to a wall or column; one beam or two opposite beams | AISC 360, Design Guides 4 and 16, ACI 318 | Yes | — |
 | Simple shear | Conventional or extended single plate, shear end plate, double angle, unstiffened, welded stiffened and bolted stiffened seats, skewed bent plates | AISC 360-22, Manual Parts 9, 10 and 12 | Single plate, end plate, double angle and seats, with the real support (column flange or web, girder web) | M-θ |
 | Moment end plate | 4E, 4ES, 8ES and multi-row; column at the joint; prequalified seismic | AISC 360-22, Design Guides 4, 16 and 39, AISC 358-22 | Yes | M-θ with FR/PR classification |
-| Welded and flange-plated moment | CJP flanges, WUF-W, RBS, welded and bolted flange plates (BFP); beam to the column flange or web | AISC 360-22, Manual Parts 9 and 12, Design Guide 13, AISC 358-22 | Yes (to the web, CJP flanges only) | M-θ with FR/PR classification; AISC 341 drift |
+| Welded and flange-plated moment | CJP flanges, WUF-W, RBS, welded and bolted flange plates (BFP); beam to the column flange or web | AISC 360-22, Manual Parts 9 and 12, Design Guide 13, AISC 358-22 | Yes | M-θ with FR/PR classification; AISC 341 drift |
 | W-shape splices | Bolted with splice plates, welded (CJP, PJP, flange plates), end plates, butt plate with stiffeners | AISC 360-22, Manual Parts 7, 8, 11 and 14, AISC 341-22 | Yes | M-θ |
 | L and 2L angle splices | Six configurations with splice plates, central plate or splice angles | AISC 360-22 Ch. D, H and J | Yes | N-δ |
 | HSS splices | Round flange, flanges on two or four sides, CJP/PJP, butt plate, through plate, side plates (through or blind bolts); stiffeners | AISC 360-22, Design Guide 24, AISC 341-22 | Flanges, butt plate and side plates | M-θ |
@@ -193,7 +193,7 @@ with the OpenConex engine; interface, 3D view, report and help. With the beam on
 the column flange every type has a CalculiX model (CJP welds as continuity, real access
 holes and RBS cut, flange plates with their fillets or bolts) and the moment-rotation
 curve, and the seismic ones the AISC 341 drift test (0.80 M_p at 0.04 rad); on the
-column web, CJP flanges with connection plates. Example
+column web, the non-seismic types too. Example
 `examples/momento_soldado.ocnx`.
 
 </details>
