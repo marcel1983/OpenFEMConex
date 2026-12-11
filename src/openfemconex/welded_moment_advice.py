@@ -125,7 +125,12 @@ def limitations(data: dict[str, Any], mc: MomentConnection) -> list[str]:
         "Las soldaduras de penetración completa con metal de aporte compatible desarrollan "
         "el ala y no se verifican por resistencia.",
     ]
-    if wm_fem.has_fem(mc) and mc.detail is not FlangeDetail.WELDED_FLANGE:
+    if wm_fem.has_fem(mc) and mc.support is ColumnFace.WEB:
+        out.append("Modelo CalculiX de sólidos: placas de conexión soldadas a las caras "
+                   "interiores de las alas de la columna hasta sus puntas (no al alma), alas "
+                   "de la viga con CJP a las placas como nodos compartidos; la fuerza de las "
+                   "soldaduras de las placas es la resultante del FEM repartida en su largo.")
+    elif wm_fem.has_fem(mc) and mc.detail is not FlangeDetail.WELDED_FLANGE:
         out.append("Modelo CalculiX de sólidos: placas de ala con sus filetes a la columna "
                    "(y a la viga si son soldadas) o con pernos de la Parte 7, viga separada de "
                    "la cara; la fuerza de cada soldadura de las placas es la resultante del "
@@ -141,4 +146,8 @@ def limitations(data: dict[str, Any], mc: MomentConnection) -> list[str]:
     if data.get("seismic"):
         out.append("El diseño sísmico revisa la conexión precalificada para el momento "
                    "probable de la viga; no reemplaza la revisión del pórtico.")
+        if wm_fem.seismic_applies(mc):
+            out.append("Ensayo de deriva de AISC 341 con CalculiX: empuje monótono del "
+                       "voladizo hasta el punto de inflexión, sin ciclos ni fractura; no "
+                       "reemplaza los ensayos que respaldan la precalificación.")
     return out

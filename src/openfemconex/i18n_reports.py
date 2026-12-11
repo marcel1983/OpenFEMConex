@@ -3497,6 +3497,35 @@ _WELDED_MOMENT: dict[str, str] = {
         "Web plate weld: normal and shear force per unit length",
     "Perno del alma": "Web bolt",
     "FEM: perno de ala más exigido": "FEM: most loaded flange bolt",
+    "FEM: momento en la cara a la deriva de AISC 341 (0.80 M_p)":
+        "FEM: moment at the face at the AISC 341 drift (0.80 M_p)",
+    "Ensayo de deriva con CalculiX": "Drift test with CalculiX",
+    "La viga es un voladizo desde la cara de la columna hasta el punto de inflexión (media "
+    "luz) y su extremo se empuja hacia abajo de forma monótona, con no linealidad "
+    "geométrica, hasta 1.1 veces la deriva requerida. La deriva es la flecha del extremo "
+    "sobre el voladizo (la columna no se deforma lateralmente). AISC 341 pide al menos 0.80 "
+    "M_p en la cara a esa deriva; el ensayo es monótono y no reemplaza los ensayos cíclicos "
+    "ni la precalificación.":
+        "The beam is a cantilever from the column face to the inflection point (half the "
+        "span) and its tip is pushed down monotonically, with geometric nonlinearity, up to "
+        "1.1 times the required drift. The drift is the tip deflection over the cantilever "
+        "(the column does not sway). AISC 341 asks for at least 0.80 M_p at the face at that "
+        "drift; the test is monotonic and does not replace cyclic tests or prequalification.",
+    "Sistema": "System",
+    "Voladizo de la cara al punto de inflexión": "Cantilever from the face to the inflection "
+    "point",
+    "M_p de la viga (F_y Z_x)": "M_p of the beam (F_y Z_x)",
+    "Momento máximo en la cara": "Maximum moment at the face",
+    "Momento en la cara a {d} rad": "Moment at the face at {d} rad",
+    "{m} ({r} M_p)": "{m} ({r} M_p)",
+    "no se alcanza": "not reached",
+    "Deriva máxima alcanzada": "Maximum drift reached",
+    "Deriva [rad]": "Drift [rad]",
+    "Momento en la cara": "Moment at the face",
+    "\\text{deriva de entrepiso requerida}": "\\text{required story drift angle}",
+    "\\text{FEM: deriva alcanzada}": "\\text{FEM: drift reached}",
+    "\\text{FEM: momento en la cara a la deriva requerida}":
+        "\\text{FEM: moment at the face at the required drift}",
     "FEM: soldadura de las placas de ala a la columna":
         "FEM: weld of the flange plates to the column",
     "FEM: soldadura de las placas de ala a la viga": "FEM: weld of the flange plates to the beam",
@@ -3675,6 +3704,20 @@ _WELDED_MOMENT: dict[str, str] = {
         "beam if welded) or with Part 7 bolts, beam set back from the face; the force of each "
         "plate weld is the FEM resultant spread over its whole length. The moment-rotation "
         "curve has no pretension.",
+    "Modelo CalculiX de sólidos: placas de conexión soldadas a las caras interiores de las "
+    "alas de la columna hasta sus puntas (no al alma), alas de la viga con CJP a las placas "
+    "como nodos compartidos; la fuerza de las soldaduras de las placas es la resultante del "
+    "FEM repartida en su largo.":
+        "Solid CalculiX model: connection plates welded to the inner faces of the column "
+        "flanges up to their tips (not to the web), beam flanges CJP-welded to the plates "
+        "as shared nodes; the force of the plate welds is the FEM resultant spread over "
+        "their length.",
+    "Ensayo de deriva de AISC 341 con CalculiX: empuje monótono del voladizo hasta el punto "
+    "de inflexión, sin ciclos ni fractura; no reemplaza los ensayos que respaldan la "
+    "precalificación.":
+        "AISC 341 drift test with CalculiX: monotonic push of the cantilever to the "
+        "inflection point, without cycles or fracture; it does not replace the tests behind "
+        "the prequalification.",
     "Este tipo todavía no tiene modelo CalculiX ni curva momento-rotación: el reporte es "
     "analítico.":
         "This type has no CalculiX model or moment-rotation curve yet: the report is "

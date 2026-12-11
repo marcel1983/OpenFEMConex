@@ -493,6 +493,8 @@ class EndPlateEditor(ThroughBoltEditor):
         self.detailing: list = []
         self.curve = None
         """Moment-rotation curve (end_plate_fem.MomentRotation) of the last solution."""
+        self.seismic_push = None
+        """AISC 341 drift test of a welded connection (wm_fem.SeismicPush)."""
 
     @staticmethod
     def load(data: dict[str, Any]) -> dict[str, Any]:
@@ -521,8 +523,20 @@ class EndPlateEditor(ThroughBoltEditor):
         self.curve = curve
         self.results_changed.emit()
 
+    def set_seismic_push(self, push) -> None:
+        """Keep the drift test and put its check with the AISC 358 block, so that it
+        counts in the verdict."""
+        self.seismic_push = push
+        self.seismic[:] = [c for c in self.seismic if c.id != epp.SEISMIC_FEM_ID]
+        self.seismic.append(push.check())
+        if not any(r.combo.name == epp.SEISMIC_COMBO for r in self.results):
+            self.results.append(epp.ComboResult(epp.Combination(epp.SEISMIC_COMBO),
+                                                self.seismic))
+        self.results_changed.emit()
+
     def run(self) -> list:
         self.curve = None
+        self.seismic_push = None
         res = epp.run(self.data, self.state.units)
         self.seismic, self.detailing = res.seismic, res.detailing
         out = list(res.combos)
@@ -535,7 +549,8 @@ class EndPlateEditor(ThroughBoltEditor):
     def end_plate_results(self) -> epp.EndPlateResults:
         combos = [r for r in self.results
                   if r.combo.name not in (epp.SEISMIC_COMBO, epp.DETAIL_COMBO)]
-        return epp.EndPlateResults(combos, self.seismic, self.curve, self.detailing)
+        return epp.EndPlateResults(combos, self.seismic, self.curve, self.detailing,
+                                   self.seismic_push)
 
     def _report_args(self) -> tuple:
         return (self.data, self.end_plate_results(), self.state.units,
@@ -568,6 +583,8 @@ class EndPlateFemWorker(FemWorker):
 
     curve_done = Signal(object)
     curve_failed = Signal(str)
+    seismic_done = Signal(object)
+    seismic_failed = Signal(str)
 
     def __init__(self, conn, combos: list, out, edition, *, span: float, all_combos: list,
                  panel_zone: bool = True, **kwargs) -> None:
@@ -577,12 +594,32 @@ class EndPlateFemWorker(FemWorker):
         from openfemconex import wm_fem
 
         self.module = epf if conn.detail is FlangeDetail.END_PLATE else wm_fem
+        self.seismic = self.module is wm_fem and wm_fem.seismic_applies(conn)
         super().__init__(conn, combos, out, edition, solver=self.module.solve_combination,
-                         extra_runs=1, **kwargs)
+                         extra_runs=2 if self.seismic else 1, **kwargs)
         self.span, self.all_combos, self.panel_zone = span, all_combos, panel_zone
 
     def extra_tasks(self) -> list:
-        return [self._curve]
+        return [self._curve, self._seismic] if self.seismic else [self._curve]
+
+    def _seismic(self) -> None:
+        """The AISC 341 drift test of a prequalified welded connection (wm_fem)."""
+        from openfemconex import wm_fem
+        from openfemconex.runner import CcxCancelled
+
+        try:
+            push = wm_fem.seismic_push(
+                self.conn, self.span, self.out, ccx=self.ccx, threads=self.threads,
+                cancel=self.cancel, fast=self.fast, settings=self.settings,
+                started=lambda name, sta: self.started_combo.emit(name, str(sta)),
+                progress=lambda text: self.stage.emit(f"{wm_fem.SEISMIC}: {text}"))
+        except CcxCancelled:
+            self._stopped.set()
+            return
+        except Exception as exc:
+            self.seismic_failed.emit(f"{type(exc).__name__}: {exc}")
+            return
+        self.seismic_done.emit(push)
 
     def _curve(self) -> None:
         from openfemconex import end_plate_fem as epf

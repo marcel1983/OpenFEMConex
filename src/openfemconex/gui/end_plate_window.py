@@ -267,6 +267,8 @@ class EndPlateWindow:
                                    strain_limit=st.strain_limit)
         worker.curve_done.connect(self._ep_curve_done)
         worker.curve_failed.connect(self._ep_curve_failed)
+        worker.seismic_done.connect(self._ep_seismic_done)
+        worker.seismic_failed.connect(self._ep_seismic_failed)
         worker.stage.connect(self._tb_stage)
         worker.started_combo.connect(self._tb_combo_started)
         worker.combo_done.connect(self._ep_combo_done)
@@ -284,8 +286,12 @@ class EndPlateWindow:
                                     out=self.ep.fem_dir(),
                                     mesh=tr("malla rápida") if st.fast else tr("malla normal")))
         self.log.appendPlainText(tr("Además, la curva momento-rotación (un modelo más)."))
+        if worker.seismic:
+            self.log.appendPlainText(tr("Además, el ensayo de deriva de AISC 341 (un modelo "
+                                        "más)."))
         axial = any(c.P > 0 for c in combos)  # then two load steps
-        self.solve_progress.start(len(combos) + 1, 0, 0, worker.plan.threads,
+        self.solve_progress.start(len(combos) + (2 if worker.seismic else 1), 0, 0,
+                                  worker.plan.threads,
                                   steps=2 if axial else 1, runs=worker.plan.runs)
         self.progress.setValue(0)
         self.progress.show()
@@ -323,6 +329,23 @@ class EndPlateWindow:
                   r=f"{curve.stiffness_ratio:.1f}", name=name)
         self.log.appendPlainText(text)
         self.solve_progress.combo_finished(text, end_plate_fem.CURVE)
+
+    def _ep_seismic_done(self, push) -> None:
+        self.ep.set_seismic_push(push)
+        M = push.moment_at(push.drift)
+        units = self.state.units
+        text = tr("Ensayo de deriva (AISC 341): deriva máxima {t} rad, momento en la cara a "
+                  "{d} rad {m} (0,80 M_p = {need}).", t=f"{push.drift_max:.3f}",
+                  d=f"{push.drift:.2f}",
+                  m=fmt(M, Kind.MOMENT, units) if M is not None else tr("no se alcanza"),
+                  need=fmt(0.8 * push.Mp, Kind.MOMENT, units))
+        self.log.appendPlainText(text)
+        self.solve_progress.combo_finished(text, wm_fem.SEISMIC)
+
+    def _ep_seismic_failed(self, msg: str) -> None:
+        text = tr("Ensayo de deriva (AISC 341): no se pudo resolver: {error}", error=msg)
+        self.log.appendPlainText(text)
+        self.solve_progress.combo_finished(text, wm_fem.SEISMIC)
 
     def _ep_curve_failed(self, msg: str) -> None:
         text = tr("Curva momento-rotación: no se pudo resolver: {error}", error=msg)

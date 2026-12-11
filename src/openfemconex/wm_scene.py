@@ -14,7 +14,7 @@ from openconex.connections.moment.fr_moment import ColumnFace, FlangeDetail, Mom
 from openfemconex.ep_scene import COLUMN, INCH, STIFFENER, _column, _column_plates, isometric
 from openfemconex.tb_scene import BOLT, PLATE, STEEL, Part, _box
 
-__all__ = ["draw", "isometric", "parts", "setback", "web_bolt_line"]
+__all__ = ["beam_start", "draw", "isometric", "parts", "setback", "web_bolt_line"]
 
 WELD = "#c7903a"
 
@@ -25,9 +25,18 @@ def setback(mc: MomentConnection) -> float:
     return 0.0 if mc.detail is FlangeDetail.WELDED_FLANGE else 0.5 * INCH
 
 
+def beam_start(mc: MomentConnection) -> float:
+    """Distance from the column face (the web face for the weak axis) to the beam end: past
+    the connection plates when the CJP flanges frame to the column web."""
+    if mc.support is ColumnFace.WEB and mc.detail is FlangeDetail.WELDED_FLANGE:
+        return mc.column.bf / 2 - mc.column.tw / 2 + mc.plate_extension
+    return setback(mc)
+
+
 def web_bolt_line(mc: MomentConnection) -> float:
-    """Distance from the column face to the bolt line of the web plate (3 in.)."""
-    return setback(mc) + 3 * INCH
+    """Distance from the column face to the bolt line of the web plate (3 in. past the
+    beam end)."""
+    return beam_start(mc) + 3 * INCH
 
 
 def _cyl(center, direction, radius, height):
@@ -137,8 +146,7 @@ def parts(mc: MomentConnection) -> list[Part]:
     if mc.seismic is not None and mc.seismic.rbs_b > 0:
         length = max(length, mc.seismic.rbs_a + mc.seismic.rbs_b + beam.d)
     if mc.support is ColumnFace.WEB:
-        x0 = mc.column.bf / 2 - mc.column.tw / 2 + mc.plate_extension \
-            if mc.detail is FlangeDetail.WELDED_FLANGE else setback(mc)
+        x0 = beam_start(mc)
         out = _column_web(mc, height)
         side = _beam(mc, x0, length) + _web_plate(mc)
         if mc.detail is not FlangeDetail.WELDED_FLANGE:

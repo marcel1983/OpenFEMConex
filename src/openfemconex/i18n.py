@@ -3209,6 +3209,15 @@ EN.update({
         "The curve is solved with CalculiX when it is ticked in Identification.",
     "Columna HSS redonda: se verifica solo con el diseño analítico (sin modelo CalculiX).":
         "Round HSS column: checked with the analytic design only (no CalculiX model).",
+    "Además, el ensayo de deriva de AISC 341 (un modelo más).":
+        "Also the AISC 341 drift test (one more model).",
+    "Ensayo de deriva (AISC 341): deriva máxima {t} rad, momento en la cara a {d} rad {m} "
+    "(0,80 M_p = {need}).":
+        "Drift test (AISC 341): maximum drift {t} rad, moment at the face at {d} rad {m} "
+        "(0.80 M_p = {need}).",
+    "Ensayo de deriva (AISC 341): no se pudo resolver: {error}":
+        "Drift test (AISC 341): could not be solved: {error}",
+    "no se alcanza": "not reached",
     " en {s} s. Perno del alma más cargado {f}; deformación plástica de la viga {p} %.":
         " in {s} s. Most loaded web bolt {f}; beam plastic strain {p} %.",
     " en {s} s. Perno más traccionado {f}; deformación plástica de la viga {p} %.":

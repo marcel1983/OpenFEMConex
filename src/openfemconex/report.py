@@ -333,6 +333,7 @@ TITLES = {
     "moment.fem_beam_strain": "FEM: deformación plástica de la viga",
     "moment.fem_web_plate_strain": "FEM: deformación plástica de la placa del alma",
     "moment.fem_flange_bolt": "FEM: perno de ala más exigido",
+    "moment.fem_seismic_drift": "FEM: momento en la cara a la deriva de AISC 341 (0.80 M_p)",
     "moment.fem_flange_plate_column_weld": "FEM: soldadura de las placas de ala a la columna",
     "moment.fem_flange_plate_beam_weld": "FEM: soldadura de las placas de ala a la viga",
     "moment.fem_flange_plate_strain": "FEM: deformación plástica de las placas de ala",
