@@ -154,8 +154,9 @@ Verificaciones (OpenConex, Manual Parte 10, AISC 360-22):
 OpenFEMConex agrega que el asiento quepa en el ala o entre las alas de la columna,
 que la viga quepa entre las alas cuando llega al alma, y la disposición de los
 pernos del ala vertical (§J3.3, §J3.4: separación, borde inferior del ala y extremos
-del ángulo). El asiento no toma carga axial. El modelo CalculiX llegará en una fase
-posterior: por ahora **Resolver** hace solo el cálculo analítico.
+del ángulo). El asiento no toma carga axial. **Resolver** agrega el modelo CalculiX
+del asiento con su ángulo superior y su curva momento-giro (ver **Modelo CalculiX ›
+Asientos**).
 
 ## Asiento rigidizado
 
@@ -187,8 +188,57 @@ Verificaciones (OpenConex, Manual Partes 9 y 10, AISC 360-22):
   (§J7.1), y el detalle estándar de la placa de asiento y del ángulo superior.
 
 OpenFEMConex agrega que la placa de asiento quepa en el ala o entre las alas de la
-columna y que la viga quepa entre las alas. El modelo CalculiX llegará en una fase
-posterior.
+columna y que la viga quepa entre las alas. Con el asiento al alma de la columna
+también revisa el criterio simplificado de punzonado del alma (ver el asiento
+rigidizado apernado). **Resolver** agrega su modelo CalculiX y su curva momento-giro
+(ver **Modelo CalculiX › Asientos**).
+
+## Asiento rigidizado apernado
+
+![Asiento rigidizado apernado](img/es/corte_simple_asiento_rigidizado_apernado.png)
+
+El rigidizador es un par de ángulos espalda con espalda: sus alas salientes, de ancho
+W, sostienen la placa de asiento, y sus alas verticales se apernan al ala o al alma de
+la columna con una fila de pernos cada una (Manual, figura 10-11a y tabla 10-7). La
+viga se aperna a la placa de asiento y lleva el ángulo superior de estabilidad
+apernado. Se agrega con **Proyecto › Agregar conexión › Corte simple con asiento
+rigidizado apernado**; la plantilla (dos L4X3-1/2X3/8 de 9 in con tres pernos de 3/4 in
+cada uno, al ala de una W14X90, con la viga y las cargas de II.A-12A) es del programa,
+porque el Manual no publica un ejemplo resuelto de esta conexión.
+
+Datos (página **Asiento rigidizado apernado**): el perfil de los ángulos, cuál ala
+sale del apoyo (W), su largo y acero, el gramil del talón a la fila de pernos, la
+placa de asiento (espesor y ancho) y, al alma de la columna, la distancia B de la cara
+del alma a los pernos de la viga. En **Pernos**: diámetro, grado, pernos de cada
+ángulo, separación y el primer perno desde el tope de los ángulos.
+
+Verificaciones (OpenConex, Manual Partes 7, 9 y 10, AISC 360-22):
+
+- ancho mínimo W por fluencia local y aplastamiento del alma de la viga, como el
+  asiento rigidizado soldado;
+- aplastamiento de las dos alas salientes, 1.8 F<sub>y</sub> · 2 t (W − 3/4 in)
+  (§J7; los 3/4 in son la separación más la tolerancia, como la tabla 10-7);
+- transferencia de corte en los agujeros: en cada perno el menor entre su corte, el
+  aplastamiento o desgarre en el ángulo y el aplastamiento en el apoyo. El ángulo baja
+  contra los pernos, así que el perno superior desgarra hacia el extremo superior del
+  ángulo y los demás hacia el perno de arriba;
+- al alma de la columna, donde el Manual sí considera la excentricidad, la reacción a
+  0.8 W tracciona los pernos de arriba del centro del grupo (Caso II de la Parte 7):
+  se revisan con el corte (F′<sub>nt</sub>, §J3.8) y con la palanca del ala del ángulo
+  (Parte 9). En el ala de la columna la excentricidad no se considera;
+- placa de asiento de al menos 3/8 in que sobresale de las alas salientes, y el
+  ángulo superior estándar;
+- al alma de la columna, con el asiento a un solo lado, el criterio simplificado del
+  Manual para que el punzonado del alma no rija (Sputo y Ellifritt, 1991): la columna
+  en la lista del Manual (W14×43 a 873, W12×40 a 336, W10×33 a 112, W8×24 a 67, W6×20 y
+  25, W5×16 y 19), B ≤ máx(W/2, 2 1/2 in), fuera de los casos que el Manual remite al
+  artículo (W = 8 o 9 in con B entre 3 1/2 in y W/2) y el ángulo superior de 1/4 in.
+  Fuera de ese rango la verificación no cumple y pide un análisis detallado.
+
+OpenFEMConex agrega la separación y las distancias al borde de los pernos de los
+ángulos (§J3.3, §J3.4, siempre como error), que el asiento quepa en el apoyo y que la
+viga quepa entre las alas. **Resolver** agrega su modelo CalculiX y su curva
+momento-giro (ver **Modelo CalculiX › Asientos**).
 
 ## Placa doblada esviada
 
@@ -543,6 +593,54 @@ tracción que no cumple, la conexión no cumple (rige el mayor entre FEM y
 analítico). La palanca del perno superior es local a las alas delgadas y casi no
 baja con el apoyo real (ver *Apoyo real en el modelo*). La rotura del primer perno
 por tracción (T = F<sub>nt</sub>A<sub>b</sub>) también corta la curva momento-giro.
+
+### Asientos
+
+La viga no cuelga de su alma: su ala inferior se apoya en el ángulo de asiento y un
+ángulo superior en el ala de arriba la mantiene derecha. El modelo tiene:
+
+- **Ángulo de asiento** en hexaedros elastoplásticos: el ala vertical contra la cara
+  del apoyo (apoyada por contacto sin fricción y tomada por sus pernos al apoyo,
+  como la placa de extremo) y el ala saliente bajo la viga. Un asiento soldado se une
+  al apoyo a lo largo de los dos extremos de su ala vertical (los filetes del
+  detalle del Manual, que se revisan analíticamente).
+- **Asiento rigidizado soldado**: la placa de asiento sobre la placa rigidizadora,
+  centrada bajo el alma de la viga, ambas unidas al apoyo en toda su cara (las
+  soldaduras se revisan analíticamente); el ángulo superior va soldado. Con asientos
+  a ambos lados del alma de la columna se modela solo este lado.
+- **Asiento rigidizado apernado**: la placa de asiento sobre los dos ángulos espalda
+  con espalda; sus alas salientes forman el rigidizador y sus otras alas se apoyan en
+  el apoyo por contacto y se apernan a él como la placa de extremo.
+- **Ángulo superior** igual, sobre el ala superior: su ala vertical apernada al apoyo
+  y su ala horizontal apernada al ala de la viga (soldado: unido a lo largo del
+  talón de cada ala). Se toma de acero A36, con los pernos en el gramil usual del
+  ala.
+- **Apoyo de las alas**: cada nodo del ala inferior sobre el asiento se apoya en el
+  nodo del asiento en el mismo lugar por un contacto sin fricción (comprime, no
+  tracciona); el ala superior toca el ángulo superior igual.
+- **Pernos que atraviesan las alas** (dos en el asiento, en el gramil del ala de la
+  viga, y los del ángulo superior): un parche rígido del ala y otro del ángulo
+  alrededor del agujero, unidos por resortes lineales (a corte, la rigidez inicial de
+  la ley del Manual Parte 7; axial, E·A<sub>b</sub>/agarre).
+
+Al girar el extremo de la viga, el ala inferior se acerca al apoyo sobre el asiento y
+el ala superior tira del ángulo superior, cuyos pernos al apoyo toman tracción. El
+programa revisa, con la regla del mayor entre FEM y analítico:
+
+- la deformación del perno más exigido del asiento (o de los ángulos rigidizadores)
+  al apoyo y la del ángulo superior
+  (Δ<sub>max</sub> = 0.34 in);
+- la tracción con corte de esos pernos (§J3.8), por separado para el asiento y para
+  el ángulo superior;
+- el corte del perno más exigido que atraviesa un ala, contra el menor entre
+  F<sub>nv</sub>A<sub>b</sub> y el aplastamiento 2.4 d t F<sub>u</sub>;
+- la deformación plástica del asiento, del ángulo superior, de la viga y del apoyo
+  real (5 %).
+
+El ángulo superior es flexible a propósito: en vanos largos fluye al girar la viga.
+Si su deformación plástica pasa el límite, use un ángulo más grueso o revise el vano.
+La abolladura y la fluencia local del alma de la viga se revisan solo
+analíticamente (J10).
 
 ### Apoyo real en el modelo
 

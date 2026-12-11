@@ -82,6 +82,23 @@ ADVICE: list[tuple[str, str]] = [
      "En el modelo la placa de extremo hace palanca sobre los pernos superiores al girar "
      "la viga: use una placa más delgada o más corta (gira con menos momento), un gramil "
      "mayor o pernos de mayor grado o diámetro."),
+    ("shear_tab.fem_seat_strain",
+     "El asiento se plastifica demasiado en el modelo: use un ángulo más grueso o un ala "
+     "saliente más corta, o pase a un asiento rigidizado."),
+    ("shear_tab.fem_top_angle_strain",
+     "El ángulo superior se plastifica demasiado al girar la viga: use un ángulo más "
+     "grueso o con alas más largas (es flexible por diseño, pero no debe romperse), o "
+     "acorte el vano libre de la viga."),
+    ("shear_tab.fem_top_angle_bolt",
+     "Un perno del ángulo superior al apoyo llega a su deformación de rotura: use pernos "
+     "de mayor diámetro o grado."),
+    ("shear_tab.fem_top_angle_bolt_tension",
+     "La viga al girar tira del ángulo superior y sus pernos al apoyo no alcanzan a "
+     "tracción: use pernos de mayor diámetro o grado, o un ángulo más delgado (más "
+     "flexible, tira menos)."),
+    ("shear_tab.fem_beam_bolts",
+     "Un perno que atraviesa un ala de la viga no alcanza a corte o aplastamiento: use "
+     "pernos de mayor diámetro o grado."),
     ("shear_tab.fem_plate_strain",
      "La placa se plastifica demasiado en el modelo: aumente su espesor o su largo, o "
      "reduzca la distancia a."),
@@ -142,6 +159,19 @@ ADVICE: list[tuple[str, str]] = [
     ("stiffened_seat.support_thickness",
      "El apoyo es delgado para la soldadura: use un filete menor con un rigidizador más "
      "largo, o refuerce el alma del apoyo."),
+    ("stiffened_seat.angle_bearing",
+     "Use ángulos rigidizadores más gruesos o con el ala saliente más larga."),
+    ("stiffened_seat.bolts",
+     "Agregue pernos a cada ángulo, use pernos de mayor diámetro o grado, o ángulos más "
+     "gruesos si rige el aplastamiento o el desgarre."),
+    ("stiffened_seat.bolt_tension",
+     "En el alma del apoyo los pernos superiores toman tracción por la excentricidad: "
+     "agregue pernos (alarga el brazo), use ángulos más gruesos contra la palanca o pernos "
+     "de mayor grado."),
+    ("stiffened_seat.column_web_punching",
+     "Fuera del criterio simplificado del Manual para el alma de la columna: acerque los "
+     "pernos de la viga al alma (B ≤ máx(W/2, 2 1/2 in)), use el ángulo superior de 1/4 in, "
+     "o revise el punzonado del alma con un análisis detallado (Sputo y Ellifritt, 1991)."),
     ("stiffened_seat.seat_plate",
      "Use la placa de asiento estándar: 3/8 in de espesor, 1 in más ancha que el "
      "rigidizador y soldada con filete de 5/16 in en al menos 0.2 l."),
@@ -236,6 +266,10 @@ def installation_notes(data: dict[str, Any], st) -> list[str]:
                  "lo reemplace por una conexión rígida."]
         if st.bolted_seat:
             notes.append(snug)
+        if st.angle_stiffener:
+            notes.append("Ángulos rigidizadores espalda con espalda, ajustados para apoyar "
+                         "contra la placa de asiento (Manual, figura 10-11a); pernos de "
+                         "los ángulos al apoyo apretados al contacto firme.")
         if st.configuration == "stiffened_seat":
             notes.append("Rigidizador y placa de asiento soldados en taller con los "
                          "filetes de los datos; la placa de asiento centrada sobre el "
@@ -267,6 +301,8 @@ def limitations(data: dict[str, Any], st) -> list[str]:
     """Scope and limitations of the report."""
     if st.configuration in NO_FEM:
         return _analytic_limitations(st)
+    if st.seat:
+        return _seat_limitations(st)
     if st.end_plate:
         return _end_plate_limitations(st)
     if st.double_angle:
@@ -328,6 +364,8 @@ SCOPE = {
               "superior de estabilidad",
     "stiffened_seat": "Asiento rigidizado soldado al apoyo con ángulo superior de "
                       "estabilidad",
+    "bolted_stiffened_seat": "Asiento rigidizado con dos ángulos rigidizadores apernados "
+                             "al apoyo y ángulo superior de estabilidad",
     "bent_plate": "Placas dobladas esviadas soldadas al alma de la viga y empernadas al "
                   "apoyo, con el reparto estático de la reacción entre las dos filas de "
                   "pernos",
@@ -381,6 +419,57 @@ def _double_angle_limitations(st) -> list[str]:
     return out
 
 
+def _seat_limitations(st) -> list[str]:
+    """Scope of the seats with a CalculiX model."""
+    out = [_scope(st.configuration),
+           "Las comprobaciones geométricas del apoyo son condiciones del programa, no "
+           "cláusulas de AISC.",
+           "El giro requerido usa una viga simplemente apoyada con carga repartida "
+           "(θ = R·L²/12EI). El giro disponible se obtiene con el modelo CalculiX.",
+           "Solo carga vertical: el asiento no toma carga axial.",
+           "Modelo CalculiX: asiento, ángulo superior y viga elastoplásticos (hexaedros). "
+           "El ala inferior de la viga se apoya en el asiento y el ala superior toca el "
+           "ángulo superior por contacto sin fricción; los pernos que atraviesan las alas "
+           "son resortes lineales (rigidez a corte de la ley del Manual Parte 7 y axial "
+           "E·A_b/agarre) y su fuerza se revisa contra el corte y el aplastamiento. Las "
+           "alas verticales se apoyan en el apoyo por contacto; cada perno al apoyo toma la "
+           "tracción con su rigidez axial (la palanca sale del contacto) y el corte con un "
+           "cubo elastoplástico que sigue la ley del Manual Parte 7. Un asiento soldado se "
+           "une al apoyo a lo largo de los dos extremos de su ala vertical, y el ángulo "
+           "superior soldado a lo largo del talón de cada ala.",
+           "El ángulo superior se modela y se revisa como el resto: su deformación plástica "
+           "y la tracción de sus pernos al apoyo entran al veredicto. Se supone de acero "
+           "ASTM A36, con los pernos en su gramil usual; los pernos del asiento a la viga, "
+           "en el gramil del ala de la viga.",
+           "La abolladura y la fluencia local del alma de la viga se revisan solo "
+           "analíticamente (J10).",
+           support_note(st),
+           "Pernos ajustados sin pretensión: el modelo no incluye pretensión."]
+    if st.configuration == "stiffened_seat":
+        out.append("El rigidizador y la placa de asiento se unen al apoyo en toda su cara "
+                   "(sus soldaduras se revisan analíticamente). Con asientos a ambos lados "
+                   "del alma de la columna se modela solo este lado.")
+    out += _stiffener_notes(st)
+    if st.drift is not None:
+        out.append("La revisión de deriva es monotónica y no es una conexión precalificada "
+                   "AISC 358.")
+    return out
+
+
+def _stiffener_notes(st) -> list[str]:
+    """What the analytic checks of a stiffened seat take from the Manual."""
+    out = []
+    if st.angle_stiffener:
+        out.append("Ángulos rigidizadores según la tabla 10-7 del Manual: la excentricidad "
+                   "0.8 W sobre sus pernos solo se considera en el alma de la columna "
+                   "(Caso II de la Parte 7, con palanca), como indica el Manual.")
+    if st.seat and st.support_kind == "column_web" and st.configuration != "seated":
+        out.append("Punzonado del alma de la columna con el criterio simplificado del "
+                   "Manual (Sputo y Ellifritt, 1991); fuera de su rango la verificación no "
+                   "cumple y se necesita un análisis detallado.")
+    return out
+
+
 def _analytic_limitations(st) -> list[str]:
     """Scope of the configurations without a CalculiX model yet."""
     out = [_scope(st.configuration),
@@ -393,6 +482,7 @@ def _analytic_limitations(st) -> list[str]:
            "(θ = R·L²/12EI)."]
     if st.seat:
         out.append("Solo carga vertical: el asiento no toma carga axial.")
+    out += _stiffener_notes(st)
     if st.bent_plate:
         out.append("Solo carga vertical. El reparto entre las placas es una hipótesis "
                    "estática (Manual, ejemplo II.A-10), no un análisis de rigidez, y cada "

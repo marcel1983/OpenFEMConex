@@ -152,6 +152,19 @@ def _seat_and_angles(st: ShearTab) -> list[Part]:
                      "asiento")]
         if st.bolted_seat:
             out += _support_bolts(st, t)
+    elif st.angle_stiffener:
+        from openconex.connections.shear.stiffened_seat import seat_plate_width
+
+        tsp, half = p.seat_plate_thickness, seat_plate_width(p) / 2
+        t, top, bottom = p.thickness, -d - tsp, -d - tsp - p.length
+        out.append(Part(_box(0.0, p.width, -half, half, top, -d), PLATE, 1.0, "asiento"))
+        for sign in (-1, 1):  # outstanding legs back to back, legs on the support face
+            y0, y1 = sorted((0.0, sign * t))
+            out.append(Part(_box(0.0, p.width, y0, y1, bottom, top), PLATE, 1.0,
+                            "rigidizador"))
+            y0, y1 = sorted((0.0, sign * p.angle_leg))
+            out.append(Part(_box(0.0, t, y0, y1, bottom, top), PLATE, 1.0, "rigidizador"))
+        out += _support_bolts(st, t)
     else:
         from openconex.connections.shear.stiffened_seat import seat_plate_width
 

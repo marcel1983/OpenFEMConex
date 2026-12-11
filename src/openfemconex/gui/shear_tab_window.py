@@ -49,7 +49,7 @@ ST_FIELDS = ("von Mises", "Deformación plástica", "Desplazamiento", "Modelo")
 
 GEOMETRY_PAGES = (("Configuración y perfiles", "column"), ("Placa", "plate"),
                   ("Ángulos", "plate"), ("Placas dobladas", "plate"), ("Asiento", "plate"),
-                  ("Asiento rigidizado", "plate"),
+                  ("Asiento rigidizado", "plate"), ("Asiento rigidizado apernado", "plate"),
                   ("Ángulo superior", "plate"), ("Pernos", "anchor"),
                   ("Extremo de la viga", "column"), ("Destaje", "plate"), ("Giro", "view"))
 
@@ -156,6 +156,7 @@ class ShearTabWindow:
             if self.properties.currentWidget() not in self.st.pages.values():
                 first = {"double_angle": "Ángulos", "seated": "Asiento",
                          "stiffened_seat": "Asiento rigidizado",
+                         "bolted_stiffened_seat": "Asiento rigidizado apernado",
                          "bent_plate": "Placas dobladas"}
                 page = first.get(self.st.data.get("configuration") or "", "Placa")
                 self.properties.setCurrentWidget(self.st.pages[page])

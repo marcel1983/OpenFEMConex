@@ -111,6 +111,27 @@ class FaceModel(FemModel):
     support_holes: list | None = None
     """Real support: nodes of the support around each bolt to the support (a rigid
     patch the bolt pulls on and the cube of the bolt shears against)."""
+    bolt_r: list[float] | None = None
+    """Nominal strength of each bolt to the support when they differ (a seat and its
+    top angle); None: ``r_ult`` for all."""
+
+    def r_of(self, k: int) -> float:
+        """Nominal strength of bolt ``k`` to the support [N]."""
+        return self.bolt_r[k] if self.bolt_r else self.r_ult
+
+    # hooks of the seats (:mod:`openfemconex.shear_seat_fem`): parts, contacts and bolts
+    # the face model does not have
+    def write_extra_elements(self, f, eid: int, grounds: np.ndarray) -> int:
+        return eid
+
+    def write_extra_sections(self, f, rotation: float | None, method: Method) -> None:
+        return None
+
+    def extra_prints(self) -> str:
+        return ""
+
+    def extra_results(self, dat: dict, peeq: np.ndarray, method: Method) -> dict:
+        return {}
 
     def bolt_ids(self, k: int) -> list[int]:
         """Extra nodes of bolt ``k`` to the support (see BOLT_NODES)."""
@@ -393,10 +414,12 @@ def write_inp(path: str | Path, m: FaceModel, loads: FemLoads, *, increments: in
                 eid += 1
                 f.write(f"{eid}, " + ", ".join(str(v) for v in c) + "\n")
         bolts = [m.bolt_ids(k) for k in range(len(m.bolt_yz))]
-        f.write("*ELEMENT, TYPE=C3D8, ELSET=BOLTS\n")
-        for ids in bolts:
-            eid += 1
-            f.write(f"{eid}, " + ", ".join(str(v) for v in ids[5:]) + "\n")
+        laws = _bolt_laws(m)
+        for name, ks in laws:
+            f.write(f"*ELEMENT, TYPE=C3D8, ELSET={name}\n")
+            for k in ks:
+                eid += 1
+                f.write(f"{eid}, " + ", ".join(str(v) for v in bolts[k][5:]) + "\n")
         webs = [m.web_bolt_ids(k) for k in range(len(m.bolt_xz))]
         eid = _web_bolt_elements(f, m, webs, eid)
         # contact of the face on the support: plate node, support node (a fixed ground
@@ -413,7 +436,8 @@ def write_inp(path: str | Path, m: FaceModel, loads: FemLoads, *, increments: in
             for a, g in pairs:
                 eid += 1
                 f.write(f"{eid}, {a}, {g}\n")
-        f.write("*ELEMENT, TYPE=SPRING2, ELSET=TENSION\n")
+        if bolts:
+            f.write("*ELEMENT, TYPE=SPRING2, ELSET=TENSION\n")
         for ids in bolts:  # the bolt holds the hole patch on the support
             eid += 1
             f.write(f"{eid}, {ids[0]}, {ids[2]}\n")
@@ -433,14 +457,18 @@ def write_inp(path: str | Path, m: FaceModel, loads: FemLoads, *, increments: in
                         f"ROT NODE={m.support_rot(k)}\n*EQUATION\n")
                 for dof in (1, 2, 3):
                     f.write(f"2\n{ids[4]}, {dof}, 1.0, {m.support_rot(k)}, {dof}, -1.0\n")
+        eid = m.write_extra_elements(f, eid, grounds)
         f.write("*NSET, NSET=MID\n" + ",\n".join(str(v) for v in m.mid_nodes) + "\n")
         f.write(f"*RIGID BODY, NSET=MID, REF NODE={mid_ref}, ROT NODE={mid_rot}\n")
         f.write("*NSET, NSET=WELD\n" + ",\n".join(str(v) for v in m.weld_nodes) + "\n")
-        f.write("*NSET, NSET=BOLTREF\n" + ",\n".join(
-            [f"{i[2]}, {i[3]}" for i in bolts] + [f"{i[0]}, {i[2]}, {i[4]}" for i in webs])
-            + "\n")
-        f.write("*NSET, NSET=TENS\n" + ",\n".join(f"{i[0]}, {i[2]}" for i in bolts) + "\n")
-        f.write("*NSET, NSET=CUBEROT\n" + ",\n".join(f"{i[4]}" for i in bolts) + "\n")
+        if bolts or webs:
+            f.write("*NSET, NSET=BOLTREF\n" + ",\n".join(
+                [f"{i[2]}, {i[3]}" for i in bolts] + [f"{i[0]}, {i[2]}, {i[4]}" for i in webs])
+                + "\n")
+        if bolts:
+            f.write("*NSET, NSET=TENS\n" + ",\n".join(f"{i[0]}, {i[2]}" for i in bolts)
+                    + "\n")
+            f.write("*NSET, NSET=CUBEROT\n" + ",\n".join(f"{i[4]}" for i in bolts) + "\n")
         f.write("*NSET, NSET=ROT\n" + ",\n".join(
             str(v) for v in np.concatenate(m.rotation_nodes)) + "\n")
         f.write(f"*NSET, NSET=MIDREF\n{mid_ref}\n")
@@ -457,10 +485,14 @@ def write_inp(path: str | Path, m: FaceModel, loads: FemLoads, *, increments: in
         if far.any():
             _material(f, "BEAMELASTIC", m.beam_steel.E, m.beam_steel.nu)
             f.write("*SOLID SECTION, ELSET=BEAMFAR, MATERIAL=BEAMELASTIC\n\n")
-        r = m.r_ult if rotation is not None else design_strength(m.r_ult, loads.method)
-        E, curve = bolt_material(r, BLOCK)
-        _material(f, "BOLTLAW", E, 0.0, curve)
-        f.write("*SOLID SECTION, ELSET=BOLTS, MATERIAL=BOLTLAW\n\n")
+        for name, ks in laws:
+            r_k = m.r_of(ks[0])
+            r = r_k if rotation is not None else design_strength(r_k, loads.method)
+            E, curve = bolt_material(r, BLOCK)
+            law = name.replace("BOLTS", "BOLTLAW")
+            _material(f, law, E, 0.0, curve)
+            f.write(f"*SOLID SECTION, ELSET={name}, MATERIAL={law}\n\n")
+        m.write_extra_sections(f, rotation, loads.method)
         if webs:
             r_web = (m.web_r_ult if rotation is not None
                      else design_strength(m.web_r_ult, loads.method))
@@ -479,17 +511,28 @@ def write_inp(path: str | Path, m: FaceModel, loads: FemLoads, *, increments: in
             kc = k_face * area
             f.write(f"*GAP, ELSET=CONTACT{k + 1}\n0.0, -1, 0, 0, , {kc:.6e}, "
                     f"{kc * SMOOTH:.6e}\n")
-        f.write(f"*SPRING, ELSET=TENSION\n1, 1\n{m.tension_stiffness:.6e}\n")
-        if not real:
+        if bolts:
+            f.write(f"*SPRING, ELSET=TENSION\n1, 1\n{m.tension_stiffness:.6e}\n")
+        if bolts and not real:
             f.write("*BOUNDARY\nCUBEROT, 1, 3\n")
         _beam_step(f, m, loads, mid_ref, mid_rot, rotation, increments, initial,
                    max_increment)
-        prints = ("*NODE PRINT, NSET=BOLTREF\nU\n*NODE PRINT, NSET=ROT\nU\n"
-                  "*NODE PRINT, NSET=WELD\nRF\n*NODE PRINT, NSET=TENS\nU\n"
-                  "*NODE PRINT, NSET=MIDREF\nU\n")
-        f.write(prints + flange_prints)
+        prints = ("*NODE PRINT, NSET=BOLTREF\nU\n" if bolts or webs else "") + \
+            "*NODE PRINT, NSET=ROT\nU\n*NODE PRINT, NSET=WELD\nRF\n" + \
+            ("*NODE PRINT, NSET=TENS\nU\n" if bolts else "") + "*NODE PRINT, NSET=MIDREF\nU\n"
+        f.write(prints + flange_prints + m.extra_prints())
         f.write("*NODE FILE\nU\n*EL FILE\nS, PEEQ\n*END STEP\n")
     return path
+
+
+def _bolt_laws(m: FaceModel) -> list[tuple[str, list[int]]]:
+    """Element sets of the bolts to the support, one per nominal strength: BOLTS, then
+    BOLTS2, BOLTS3... (a seat and its top angle bear on different thicknesses)."""
+    groups: dict[float, list[int]] = {}
+    for k in range(len(m.bolt_yz)):
+        groups.setdefault(round(m.r_of(k), 3), []).append(k)
+    return [("BOLTS" if i == 0 else f"BOLTS{i + 1}", ks)
+            for i, ks in enumerate(groups.values())]
 
 
 def _web_bolt_elements(f, m: FaceModel, webs: list[list[int]], eid: int) -> int:
@@ -589,6 +632,8 @@ def tension_rupture(m: FaceModel) -> float:
 class FaceResult(FemResult):
     bolt_tensions: list[float] | None = None
     """Tension of each bolt [N]."""
+    extra: dict | None = None
+    """What a seat adds (:meth:`FaceModel.extra_results`)."""
 
 
 def read_result(base: Path, m: FaceModel, run, method: Method = Method.LRFD) -> FaceResult:
@@ -597,8 +642,9 @@ def read_result(base: Path, m: FaceModel, run, method: Method = Method.LRFD) -> 
     dat = read_dat(base.with_suffix(".dat"))
     defs = bolt_shears(dat.get("displacements/BOLTREF", {}), m)
     ns = len(m.bolt_yz)
-    r, r_web = design_strength(m.r_ult, method), design_strength(m.web_r_ult, method)
-    forces = [bolt_force(r if k < ns else r_web, d) for k, d in enumerate(defs)]
+    r_web = design_strength(m.web_r_ult, method)
+    forces = [bolt_force(design_strength(m.r_of(k), method) if k < ns else r_web, d)
+              for k, d in enumerate(defs)]
     tensions = bolt_tensions(dat.get("displacements/TENS", {}), m)
     V, N, M = connection_forces(dat.get("forces/WELD", {}), m)
     ur = dat.get("displacements/ROT", {})
@@ -619,7 +665,8 @@ def read_result(base: Path, m: FaceModel, run, method: Method = Method.LRFD) -> 
                     if m.real_support and len(m.support) else 0.0)
     return FaceResult(run.converged, run.step_time if run.step else 0.0, forces, defs,
                       abs(V), N, M, 0.0, 0.0, rotation, plate_peeq, beam_peeq, run.seconds,
-                      run.increments, support_peeq=support_peeq, bolt_tensions=tensions)
+                      run.increments, support_peeq=support_peeq, bolt_tensions=tensions,
+                      extra=m.extra_results(dat, peeq, method))
 
 
 def _bolt_check(res: FaceResult, m: FaceModel, ed: Edition, combo: str, method: Method,

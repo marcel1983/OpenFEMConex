@@ -1365,6 +1365,72 @@ _SHEAR_TAB: dict[str, str] = {
 
 _M, _MEN = "AISC Manual 16.ª ed., Parte 10", "AISC Manual 16th ed., Part 10"
 _SHEAR_TAB.update({
+    "El rigidizador y la placa de asiento se unen al apoyo en toda su cara (sus "
+    "soldaduras se revisan analíticamente). Con asientos a ambos lados del alma de la "
+    "columna se modela solo este lado.":
+        "The stiffener and the seat plate are joined to the support over their whole face "
+        "(their welds are checked analytically). With seats on both sides of the column web "
+        "only this side is modelled.",
+    "Deformación plástica máxima del asiento": "Largest plastic strain of the seat",
+    "Deformación plástica máxima del ángulo superior": "Largest plastic strain of the top angle",
+    "Perno más exigido en un ala de la viga: corte":
+        "Most loaded bolt through a beam flange: shear",
+    "Modelo CalculiX: asiento, ángulo superior y viga elastoplásticos (hexaedros). El ala "
+    "inferior de la viga se apoya en el asiento y el ala superior toca el ángulo superior "
+    "por contacto sin fricción; los pernos que atraviesan las alas son resortes lineales "
+    "(rigidez a corte de la ley del Manual Parte 7 y axial E·A_b/agarre) y su fuerza se "
+    "revisa contra el corte y el aplastamiento. Las alas verticales se apoyan en el apoyo "
+    "por contacto; cada perno al apoyo toma la tracción con su rigidez axial (la palanca "
+    "sale del contacto) y el corte con un cubo elastoplástico que sigue la ley del Manual "
+    "Parte 7. Un asiento soldado se une al apoyo a lo largo de los dos extremos de su ala "
+    "vertical, y el ángulo superior soldado a lo largo del talón de cada ala.":
+        "CalculiX model: elastoplastic seat, top angle and beam (hexahedra). The beam bottom "
+        "flange bears on the seat and the top flange touches the top angle by frictionless "
+        "contact; the bolts through the flanges are linear springs (shear stiffness of the "
+        "Manual Part 7 law and axial E·A_b/grip) and their force is checked against shear "
+        "and bearing. The vertical legs bear on the support by contact; each bolt to the "
+        "support takes tension with its axial stiffness (prying comes from the contact) and "
+        "shear with an elastoplastic cube that follows the Manual Part 7 law. A welded seat "
+        "is joined to the support along both ends of its vertical leg, and a welded top "
+        "angle along the toe of each leg.",
+    "El ángulo superior se modela y se revisa como el resto: su deformación plástica y la "
+    "tracción de sus pernos al apoyo entran al veredicto. Se supone de acero ASTM A36, con "
+    "los pernos en su gramil usual; los pernos del asiento a la viga, en el gramil del ala "
+    "de la viga.":
+        "The top angle is modelled and checked like the rest: its plastic strain and the "
+        "tension of its bolts to the support enter the verdict. It is taken as ASTM A36 "
+        "steel, with the bolts at its usual gage; the seat-to-beam bolts at the workable "
+        "gage of the beam flange.",
+    "La abolladura y la fluencia local del alma de la viga se revisan solo analíticamente "
+    "(J10).":
+        "Web crippling and web local yielding of the beam are checked analytically only "
+        "(J10).",
+    "El asiento se plastifica demasiado en el modelo: use un ángulo más grueso o un ala "
+    "saliente más corta, o pase a un asiento rigidizado.":
+        "The seat yields too much in the model: use a thicker angle or a shorter "
+        "outstanding leg, or change to a stiffened seat.",
+    "El ángulo superior se plastifica demasiado al girar la viga: use un ángulo más grueso "
+    "o con alas más largas (es flexible por diseño, pero no debe romperse), o acorte el "
+    "vano libre de la viga.":
+        "The top angle yields too much as the beam end turns: use a thicker angle or longer "
+        "legs (it is flexible by design, but it must not tear), or shorten the beam span.",
+    "Un perno del ángulo superior al apoyo llega a su deformación de rotura: use pernos de "
+    "mayor diámetro o grado.":
+        "A bolt of the top angle to the support reaches its rupture deformation: use larger "
+        "or higher-grade bolts.",
+    "La viga al girar tira del ángulo superior y sus pernos al apoyo no alcanzan a "
+    "tracción: use pernos de mayor diámetro o grado, o un ángulo más delgado (más "
+    "flexible, tira menos).":
+        "The turning beam pulls the top angle and its bolts to the support fall short in "
+        "tension: use larger or higher-grade bolts, or a thinner angle (more flexible, it "
+        "pulls less).",
+    "Un perno que atraviesa un ala de la viga no alcanza a corte o aplastamiento: use "
+    "pernos de mayor diámetro o grado.":
+        "A bolt through a beam flange falls short in shear or bearing: use larger or "
+        "higher-grade bolts.",
+})
+
+_SHEAR_TAB.update({
     _M: _MEN,
     f"{_M}, tabla 10-9": f"{_MEN}, Table 10-9",
     f"{_M}, tabla 10-9 (configuración convencional)":

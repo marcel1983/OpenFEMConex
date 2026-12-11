@@ -113,6 +113,21 @@ def shear_stiffened_seat(p):
     box(p, (160, 172, -50, 50, 237, 330), PLATE)
 
 
+def shear_stiffened_seat_bolted(p):
+    column_w(p, -700, 700, "z", d=320, bf=300)
+    column_w(p, 170, 1100, "x", d=450, bf=190, tf=14, tw=9)
+    box(p, (160, 300, -110, 110, -243, -225), PLATE)  # seat plate
+    for y in (-1, 1):  # two angles back to back: outstanding legs and legs on the flange
+        y0, y1 = sorted((0, y * 10))
+        box(p, (160, 290, y0, y1, -480, -243), PLATE)
+        y0, y1 = sorted((0, y * 90))
+        box(p, (160, 170, y0, y1, -480, -243), PLATE)
+        for z in (-290, -360, -430):
+            rod(p, (175, y * 50, z), (1, 0, 0), 40, 10)
+    box(p, (160, 260, -50, 50, 225, 237), PLATE)
+    box(p, (160, 172, -50, 50, 237, 330), PLATE)
+
+
 def shear_bent_plate(p):
     import math
 
@@ -271,6 +286,7 @@ TYPES = {
     "shear_bent_plate": shear_bent_plate,
     "shear_seat": shear_seat,
     "shear_stiffened_seat": shear_stiffened_seat,
+    "shear_stiffened_seat_bolted": shear_stiffened_seat_bolted,
     "moment_end_plate": moment_end_plate,
     "splice_beam": splice_beam,
     "splice_column": splice_column,
@@ -297,7 +313,7 @@ ZOOM = {"through_bolt": 1.0, "splice_beam": 1.3, "splice_column": 1.2, "splice_b
         "truss_support_w": 0.95, "splice_angle": 1.1, "splice_double_angle": 1.05,
         **dict.fromkeys(HSS_SPLICES, 0.95), **dict.fromkeys(COLUMNS_ON_BEAM, 1.0),
         **dict.fromkeys(WELDED_MOMENT, 1.15)}
-BELOW = ("shear_seat", "shear_stiffened_seat")
+BELOW = ("shear_seat", "shear_stiffened_seat", "shear_stiffened_seat_bolted")
 
 
 def main(names: list[str] | None = None) -> None:

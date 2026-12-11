@@ -230,6 +230,12 @@ TITLES = {
     "shear_tab.fem_plate_strain": "FEM: deformación plástica de la placa",
     "shear_tab.fem_beam_strain": "FEM: deformación plástica del alma de la viga",
     "shear_tab.fem_support_strain": "FEM: deformación plástica del apoyo",
+    "shear_tab.fem_seat_strain": "FEM: deformación plástica del asiento",
+    "shear_tab.fem_top_angle_strain": "FEM: deformación plástica del ángulo superior",
+    "shear_tab.fem_top_angle_bolt": "FEM: deformación del perno del ángulo superior más exigido",
+    "shear_tab.fem_top_angle_bolt_tension":
+        "FEM: perno del ángulo superior más traccionado (tracción y corte)",
+    "shear_tab.fem_beam_bolts": "FEM: perno más exigido que atraviesa un ala de la viga",
     "shear_tab.fem_converged": "FEM: carga alcanzada",
     "splice.fem_flange_bolt": "FEM: deformación del perno de ala más exigido",
     "splice.fem_web_bolt": "FEM: deformación del perno de alma más exigido",
@@ -313,6 +319,12 @@ TITLES = {
         "Distancia mínima de los pernos al borde inferior del ala vertical del asiento",
     "detail.bolt_edge_seat_end": "Distancia mínima de los pernos a los extremos del ángulo de "
                                  "asiento",
+    "detail.bolt_edge_stiffener_top":
+        "Distancia mínima de los pernos al extremo superior de los ángulos rigidizadores",
+    "detail.bolt_edge_stiffener_bottom":
+        "Distancia mínima de los pernos al extremo inferior de los ángulos rigidizadores",
+    "detail.bolt_edge_stiffener_edge":
+        "Distancia mínima de los pernos al borde del ala vertical de los ángulos rigidizadores",
     "detail.anchor_spacing": "Separación mínima entre anclajes",
     "detail.anchor_plate_edge": "Distancia mínima de los anclajes al borde de la placa",
     "end_plate.column_flange_end": "Flexión del ala de la columna en su extremo (borde libre)",

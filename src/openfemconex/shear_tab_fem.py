@@ -312,13 +312,14 @@ class _BeamSets:
 
 
 def _beam_grid(st: ShearTab, nodes: list, h: float, W: float, x0: float, near_x: list,
-               web_z: list, x_mid: float, shared: dict | None = None
-               ) -> tuple[_Grid, list[float], list[float]]:
+               web_z: list, x_mid: float, shared: dict | None = None,
+               near_y: list | None = None) -> tuple[_Grid, list[float], list[float]]:
     """Hexahedra of the beam from its end (x0) to midspan, with its cope: fine up to
     half a depth past the connection (width ``W``), graded beyond. ``near_x`` and
     ``web_z`` are grid lines the connection needs. Returns the grid, its x lines and
     the z lines of the web. ``shared`` maps coordinates to ids of nodes the beam shares
-    with a part built before it (the web welded to an end plate)."""
+    with a part built before it (the web welded to an end plate). ``near_y`` are extra
+    lines across the flanges (the edges and the bolts of a seat or of a top angle)."""
     b = st.beam
     d, bf, tf, tw = b.d, b.bf, b.tf, b.tw
     cope = st.cope
@@ -338,6 +339,15 @@ def _beam_grid(st: ShearTab, nodes: list, h: float, W: float, x0: float, near_x:
     yb = sorted({round(v, 4) for v in
                  [-bf / 2, -bf / 2 + half / 3, -bf / 2 + 2 * half / 3, -tw / 2, 0.0, tw / 2,
                   tw / 2 + half / 3, tw / 2 + 2 * half / 3, bf / 2]})
+    if near_y:  # the extra lines replace the thirds of the flange outstand, the same on
+        # both sides; none closer than a tenth of a cell to another
+        gap = 0.1 * half / 3
+        kept = [tw / 2, bf / 2]
+        for v in sorted({abs(v) for v in near_y}):
+            if tw / 2 < v < bf / 2 and all(abs(v - k) > gap for k in kept):
+                kept.append(v)
+        lines = [s * v for v in kept for s in (-1, 1)] + [0.0]
+        yb = sorted({round(v, 4) for v in _lines(lines, -bf / 2, bf / 2, half / 3)})
 
     def steel(cx: float, cy: float, cz: float) -> bool:
         if cz > -tf:  # top flange
@@ -386,6 +396,10 @@ def _beam_sets(st: ShearTab, coords: np.ndarray, beam: _Grid, xb: list[float], W
 def build_model(st: ShearTab, size: float | None = None, fast: bool = False) -> FemModel:
     """Hexahedra of the plate and of the beam to midspan, with the bolt holes, the
     fixed weld line and the loaded faces (the end plate: :mod:`shear_face_fem`)."""
+    if st.seat:
+        from openfemconex import shear_seat_fem
+
+        return shear_seat_fem.build_model(st, size, fast)
     if st.end_plate or st.double_angle:
         from openfemconex import shear_face_fem
 
@@ -754,9 +768,12 @@ def bolt_shears(u: dict, m: FemModel) -> list[float]:
 
 
 def _face(m: FemModel):
-    """The module of the end-plate model when ``m`` is one, else None."""
-    from openfemconex import shear_face_fem
+    """The module of the end-plate model (or of the seat model) when ``m`` is one, else
+    None."""
+    from openfemconex import shear_face_fem, shear_seat_fem
 
+    if isinstance(m, shear_seat_fem.SeatModel):
+        return shear_seat_fem
     return shear_face_fem if isinstance(m, shear_face_fem.FaceModel) else None
 
 
@@ -830,6 +847,9 @@ def write_vtu(path: Path, m: FemModel, frd: Path | None) -> Path:
 
     n = len(m.nodes)
     blocks_ = [(m.plate, PLATE), (m.beam, BEAM)]
+    top = getattr(m, "top_cells", None)
+    if top is not None and len(top):  # the top angle of a seat
+        blocks_.append((top, PLATE))
     if m.real_support:
         blocks_.append((m.support, SUPPORT))
     conn = np.vstack([c for c, _ in blocks_]) - 1

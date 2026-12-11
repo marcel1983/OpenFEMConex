@@ -70,6 +70,12 @@ TYPES = (
                    "Viga apoyada en una placa de asiento sobre un rigidizador soldado al ala o "
                    "al alma de una columna, con ángulo superior de estabilidad. Cálculo "
                    "analítico AISC 360-22 y Manual 16.ª ed., Partes 9 y 10; giro requerido."),
+    ConnectionType("shear_stiffened_seat_bolted", "Corte simple con asiento rigidizado "
+                   "apernado",
+                   "Viga apoyada en una placa de asiento sobre dos ángulos rigidizadores "
+                   "apernados al ala o al alma de una columna, con ángulo superior de "
+                   "estabilidad. Cálculo analítico AISC 360-22 y Manual 16.ª ed., Partes 7, "
+                   "9 y 10 (tabla 10-7); giro requerido."),
     ConnectionType("moment_end_plate", "Momento con placa de extremo",
                    "Viga de acero al ala de una columna con placa de extremo al ras o "
                    "extendida (4E, 4ES, 8ES, multifila), con diseño sísmico AISC 358. "
