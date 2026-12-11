@@ -25,8 +25,8 @@ beam framing to the column web. The sketches of this topic are the program's own
 With the beam on the column flange, every type (CJP flanges, WUF-W, RBS and welded or
 bolted flange plates) also has a CalculiX model and moment-rotation curve (see "CalculiX
 model"); the seismic connections also get the AISC 341 drift test. With the beam on the
-column web, CJP flanges with connection plates (not seismic) have a model; bolted flange
-plates to the web are checked with the analytic design only and Solve says so in the log.
+column web, CJP flanges with connection plates and welded or bolted flange plates also
+have a model and curve when they are not seismic.
 
 ## Welded moment configurations
 
@@ -171,6 +171,14 @@ design assumes) and sticks out by the plate extension; the beam flanges are CJP-
 the plate ends (shared nodes) and the web plate is welded to the column web. The plate
 welds take the flange force mostly as shear along the column flanges; as for flange
 plates, the force is the model resultant spread over the whole length of the fillets.
+
+With flange plates (welded or bolted) to the web, each plate lies on the outer face of its
+beam flange, fills the space between the column flanges up to their tips (as the design
+assumes; past them, its own width) and is welded to their inner faces; the beam stops
+1/2 in. from the web and is tied to the plates by fillets or bolts, as on the strong axis.
+Since the plates are not tied to the web, the rotation of the connection alone is
+measured relative to the tips of the column flanges at the beam flanges, and the rotation
+with the column relative to its section (the weak axis has no panel zone).
 
 ## AISC 341 drift test
 

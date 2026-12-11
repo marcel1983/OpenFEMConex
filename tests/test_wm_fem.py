@@ -86,6 +86,35 @@ def test_weak_axis_mesh():
     assert len(m.bolts) == mc.web.rows and all(b.web.size for b in m.bolts)
 
 
+def weak_plates(kind):
+    data = wm.new_connection("MS-1", kind)
+    data.update(support="web", column="W14X90", seismic=None)
+    return data, epp.build(data, UNITS)
+
+
+@pytest.mark.parametrize("kind", ["moment_welded_flange_plate", "moment_bfp"])
+def test_weak_axis_flange_plates_mesh(kind):
+    """Flange plates to the column web: on the outer faces of the beam flanges, welded to
+    the column flanges up to their tips, tied to the beam by fillets or bolts."""
+    _, mc = weak_plates(kind)
+    assert F.has_fem(mc)
+    m = F.build_model(mc, fast=True)
+    c = m.nodes
+    clear = mc.column.d - 2 * mc.column.tf
+    tip = (mc.column.bf - mc.column.tw) / 2
+    for pairs in m.fp_column_weld:
+        pc = c[[a - 1 for a, _ in pairs]]
+        assert len(pairs) and np.allclose(np.abs(pc[:, 1]), clear / 2)
+        assert pc[:, 0].max() == pytest.approx(tip)
+    zp = c[np.unique(m.flange_plates) - 1, 2]
+    assert zp.max() == pytest.approx(mc.beam.d / 2 + mc.top.thickness)
+    assert c[np.unique(m.beam) - 1, 0].min() == pytest.approx(F.setback(mc))
+    if kind == "moment_bfp":
+        assert len(m.flange_bolts) == 4 * mc.rows and all(b.web.size for b in m.flange_bolts)
+    else:
+        assert all(len(g) for g in m.fp_beam_weld)
+
+
 def test_drift_check():
     """0.80 M_p at the required drift, interpolated on the push; the drift itself when
     the model does not get there."""
@@ -211,6 +240,19 @@ def test_weak_axis_solves(tmp_path):
     normal, shear = r.fp_column_weld[0]
     assert shear > 2 * abs(normal)
     assert "moment.fem_flange_plate_column_weld" in {c.id for c in sides[0].checks}
+
+
+@pytest.mark.ccx
+@CCX
+def test_weak_axis_bfp_solves(tmp_path):
+    data, mc = weak_plates("moment_bfp")
+    combo = max(epp.combinations(data, UNITS), key=lambda c: abs(c.M))
+    sides = F.solve_combination(mc, combo, tmp_path, fast=True)
+    r = sides[0].results
+    assert r.converged and len(r.flange_bolt_shear) == 4 * mc.rows
+    Pf = combo.M / (mc.beam.d + mc.top.thickness)
+    assert sum(r.flange_bolt_shear[:2 * mc.rows]) == pytest.approx(Pf, rel=0.15)
+    assert all(c.status.value == "ok" for c in sides[0].checks)
 
 
 @pytest.mark.ccx

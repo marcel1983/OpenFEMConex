@@ -26,9 +26,8 @@ dibujos propios.
 Con la viga al ala de la columna, todos los tipos (alas CJP, WUF-W, RBS y placas de ala
 soldadas o apernadas) tienen además modelo CalculiX y curva momento-giro (ver «Modelo
 CalculiX»); las conexiones sísmicas, además, el ensayo de deriva de AISC 341. Con la viga
-al alma de la columna tienen modelo las alas CJP con placas de conexión (no sísmicas);
-las placas de ala apernadas al alma se verifican solo con el diseño analítico y Resolver
-lo indica en el registro.
+al alma de la columna también tienen modelo y curva las alas CJP con placas de conexión y
+las placas de ala soldadas o apernadas, si no son sísmicas.
 
 ## Configuraciones de momento soldado
 
@@ -179,6 +178,14 @@ CJP a los extremos de las placas (nodos compartidos) y la placa del alma va sold
 alma de la columna. Las soldaduras de las placas toman la fuerza de ala sobre todo como
 cortante a lo largo de las alas de la columna; como en las placas de ala, la fuerza es la
 resultante del modelo repartida en todo el largo de los filetes.
+
+Con placas de ala (soldadas o apernadas) al alma, cada placa va sobre la cara exterior de
+su ala de viga, llena el espacio entre las alas de la columna hasta sus puntas (como
+supone el diseño; más allá, su propio ancho) y va soldada a sus caras interiores; la viga
+queda a 1/2 in del alma y se une a las placas con filetes o con pernos, como en el eje
+fuerte. Como las placas no se atan al alma, el giro «solo de la conexión» se mide respecto
+de las puntas de las alas de la columna a la altura de las alas de la viga, y el giro con
+la columna respecto de su sección (en el eje débil no hay zona de panel).
 
 ## Ensayo de deriva de AISC 341
 

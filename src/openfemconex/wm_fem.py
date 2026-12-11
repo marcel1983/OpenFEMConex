@@ -98,19 +98,27 @@ def has_fem(mc: MomentConnection) -> bool:
     """Whether the connection has a CalculiX model: CJP-welded flanges (II.B-3, WUF-W,
     RBS) or flange plates, welded (II.B-2) or bolted (II.B-1, BFP), with a web plate, to
     a column flange no narrower than the beam flange and the plates; or CJP flanges to
-    connection plates fitted between the flanges of the column, the beam framing to its
-    web (Design Guide 13, Appendix D; not seismic)."""
+    connection plates, or flange plates, fitted between the flanges of the column, the
+    beam framing to its web (Design Guide 13, Appendix D; not seismic)."""
     if mc.web is None:
         return False
-    if mc.support is ColumnFace.WEB:
-        return (mc.detail is FlangeDetail.WELDED_FLANGE and mc.seismic is None
-                and mc.top is not None and mc.top.weld_to_column > 0
-                and mc.beam.bf <= mc.column.d - 2 * mc.column.tf + EPS)
-    if mc.detail is FlangeDetail.WELDED_FLANGE:
+    weak = mc.support is ColumnFace.WEB
+    if weak:
+        clear = mc.column.d - 2 * mc.column.tf
+        if mc.seismic is not None or mc.top is None or mc.beam.bf > clear + EPS:
+            return False
+        if mc.detail is FlangeDetail.WELDED_FLANGE:
+            return mc.top.weld_to_column > 0
+    elif mc.detail is FlangeDetail.WELDED_FLANGE:
         return mc.beam.bf <= mc.column.bf + EPS
     plates = flange_plates(mc)
-    if len(plates) != 2 or any(p.width > mc.column.bf + EPS for p, _ in plates):
+    room = clear if weak else mc.column.bf
+    if len(plates) != 2 or any(p.width > room + EPS for p, _ in plates):
         return False
+    if weak:
+        tip = (mc.column.bf - mc.column.tw) / 2
+        if any(p.weld_to_column <= 0 or plate_length(mc, p) <= tip + EPS for p, _ in plates):
+            return False
     if mc.detail is FlangeDetail.BOLTED_FLANGE_PLATE:
         return mc.bolt is not None and mc.rows > 0 and mc.gage > 0
     return all(p.weld_to_beam > 0 and p.weld_length > 0 for p, _ in plates)
@@ -588,7 +596,10 @@ def _build_weak(mc: MomentConnection, size: float | None, fast: bool) -> WMFemMo
     the column flanges and fillet-welded to their inner faces up to the flange tips (stiff
     springs; not tied to the web, as the design assumes), the beam flanges CJP-welded to
     the plate ends past the tips (shared nodes) and the web plate welded to the column web
-    and bolted to the beam web."""
+    and bolted to the beam web. With flange plates (welded or bolted) the plates lie on the
+    outer faces of the beam flanges, fill the space between the column flanges up to their
+    tips (as the design assumes; their own width past them), and are fillet-welded or
+    bolted to the beam set back from the web as on the strong axis."""
     b, col, w = mc.beam, mc.column, mc.web
     assert w is not None and mc.top is not None
     d, bf, tf, tw = b.d, b.bf, b.tf, b.tw
@@ -604,8 +615,11 @@ def _build_weak(mc: MomentConnection, size: float | None, fast: bool) -> WMFemMo
     from openfemconex.wm_scene import beam_start
 
     x0 = beam_start(mc)
-    hole_l, hole_h = _hole(mc)
-    web_start = x0 + WEB_GAP
+    plated = mc.detail is not FlangeDetail.WELDED_FLANGE
+    bolted = mc.detail is FlangeDetail.BOLTED_FLANGE_PLATE
+    hole_l, hole_h = (0.0, 0.0) if plated else _hole(mc)
+    web_start = x0 if plated else x0 + WEB_GAP
+    fbolts = flange_bolts(mc)
     xb = web_bolt_line(mc)
     W = xb + w.leh
     bolts_xz = web_bolts(mc)
@@ -613,15 +627,25 @@ def _build_weak(mc: MomentConnection, size: float | None, fast: bool) -> WMFemMo
     tp = w.thickness
     plates = [(mc.top, 1.0), (mc.bottom or mc.top, -1.0)]
     zc = d / 2 - tf / 2
-    reach = max(W, x0 + hole_l)
+    lengths = [plate_length(mc, p) if plated else x0 for p, _ in plates]
+    reach = max(W, x0 + hole_l, *lengths)
     x_fine = reach + d / 2
     L = x_fine + d
     nodes: list = []
     y_req = [-clear / 2, clear / 2, -bf / 2, bf / 2, -tw / 2, 0.0, tw / 2, tw / 2 + tp,
              -dc / 2, dc / 2]
+    if plated:
+        for p, _ in plates:
+            y_req += [-p.width / 2, p.width / 2, -min(p.width, bf) / 2, min(p.width, bf) / 2]
+        for _, yb_ in fbolts[:2]:
+            y_req += [yb_ - r, yb_, yb_ + r]
     ys = _merge(_lines(y_req, -dc / 2, dc / 2, h), h, y_req)
-    z_plate = [(zc - p.thickness / 2, zc + p.thickness / 2) if sign > 0
-               else (-zc - p.thickness / 2, -zc + p.thickness / 2) for p, sign in plates]
+    if plated:  # on the outer faces of the beam flanges
+        z_plate = [(d / 2, d / 2 + plates[0][0].thickness),
+                   (-d / 2 - plates[1][0].thickness, -d / 2)]
+    else:  # centred on the beam flanges
+        z_plate = [(zc - p.thickness / 2, zc + p.thickness / 2) if sign > 0
+                   else (-zc - p.thickness / 2, -zc + p.thickness / 2) for p, sign in plates]
     z_hi = max(d / 2, z_plate[0][1])
     z_lo = min(-d / 2, z_plate[1][0])
     z_holes = [d / 2 - tf - hole_h, -d / 2 + tf + hole_h]
@@ -634,7 +658,10 @@ def _build_weak(mc: MomentConnection, size: float | None, fast: bool) -> WMFemMo
     down = _graded(-z_lo, -z_lo + ext, 1.5 * h, largest=max(bfc / 3, 4 * h))
     zs_col = sorted({*[round(v, 4) for v in zf], *[round(v, 4) for v in up],
                      *[round(-v, 4) for v in down]})
-    x_req = [0.0, x_tip, x0, web_start, x0 + hole_l, W, xb - r, xb, xb + r]
+    x_req = [0.0, x_tip, x0, web_start, x0 + hole_l, W, xb - r, xb, xb + r, *lengths,
+             *[x + f * r for x, _ in fbolts[::2] for f in (-1, 0, 1)]]
+    if plated and not bolted:
+        x_req += [Lp - p.weld_length for (p, _), Lp in zip(plates, lengths)]
     xl = _merge(_lines(x_req, 0.0, x_fine, h), h, x_req)
     xl += _graded(x_fine, L, 1.5 * h, largest=max(d / 3, 4 * h))
     # ------------------------------------------------------------ column
@@ -665,25 +692,35 @@ def _build_weak(mc: MomentConnection, size: float | None, fast: bool) -> WMFemMo
     fp_cells: list = []
     fp_column_weld: list = []
     fp_data: list = []
-    xs_p = [v for v in xl if v <= x0 + EPS]
-    for (p, sign), (za, zb) in zip(plates, z_plate):
+    plate_grids = []
+    for (p, sign), (za, zb), Lp in zip(plates, z_plate, lengths):
         grid = _Grid(nodes, len(nodes) + 1)
-        grid.fill(xs_p, [v for v in ys if abs(v) <= clear / 2 + EPS],
-                  [v for v in zf if za - EPS <= v <= zb + EPS], lambda cx, cy, cz: True)
+        half = min(p.width, clear) / 2 if plated else clear / 2
+
+        def keep(cx: float, cy: float, cz: float, half=half) -> bool:
+            return abs(cy) < (clear / 2 if cx < x_tip else half)
+
+        grid.fill([v for v in xl if v <= Lp + EPS],
+                  [v for v in ys if abs(v) <= clear / 2 + EPS],
+                  [v for v in zf if za - EPS <= v <= zb + EPS], keep)
         fp_cells += grid.cells
+        plate_grids.append(grid)
         pairs = []
         for (x, y, z), nid in grid.ids.items():
             if abs(abs(y) - clear / 2) < EPS and x <= x_tip + EPS:
                 partner = flange_face.get((x, y, z))
                 if partner:
                     pairs.append((nid, partner))
-            if abs(x - x0) < EPS and abs(y) <= bf / 2 + EPS \
+            if not plated and abs(x - x0) < EPS and abs(y) <= bf / 2 + EPS \
                     and d / 2 - tf - EPS <= sign * z <= d / 2 + EPS:
                 beam.ids[(x, y, z)] = nid  # the CJP weld of the beam flange
         fp_column_weld.append(pairs)
-        fp_data.append({"sign": sign, "width": clear, "length": x_tip, "thickness": p.thickness,
-                        "column_weld": p.weld_to_column, "beam_weld": 0.0, "weld_length": 0.0,
-                        "transverse": False, "yw": clear / 2, "x0": 0.0, "weak": True})
+        yw = min(p.width, bf) / 2
+        fp_data.append({"sign": sign, "width": clear, "length": Lp, "thickness": p.thickness,
+                        "column_weld": p.weld_to_column,
+                        "beam_weld": p.weld_to_beam if plated and not bolted else 0.0,
+                        "weld_length": p.weld_length, "transverse": p.transverse_weld,
+                        "yw": yw, "x0": Lp - p.weld_length, "weak": True})
     # ------------------------------------------------------------ beam
     beam.first = len(nodes) + 1
 
@@ -723,6 +760,38 @@ def _build_weak(mc: MomentConnection, size: float | None, fast: bool) -> WMFemMo
             return ids[(np.abs(c[:, 0] - x) <= r + EPS) & (np.abs(c[:, 2] - z) <= r + EPS)]
 
         bolts.append(Bolt(x, z, near(plate_ids), near(web_ids), r_ult))
+    # ------------------------------------------------------------ flange plates to the beam
+    fp_beam_weld: list = []
+    fbolt_list: list[Bolt] = []
+    if plated:
+        bc = coords[beam_ids - 1]
+        beam_at = {(round(float(c[0]), 4), round(float(c[1]), 4), round(float(c[2]), 4)):
+                   int(i) for i, c in zip(beam_ids, bc) if abs(abs(c[2]) - d / 2) < EPS}
+        for (p, sign), grid, Lp, info in zip(plates, plate_grids, lengths, fp_data):
+            z_face, yw = round(sign * d / 2, 4), info["yw"]
+            if not bolted:
+                pairs = []
+                for (x, y, z), nid in grid.ids.items():
+                    if abs(z - z_face) > EPS:
+                        continue
+                    longitudinal = abs(abs(y) - yw) < EPS and x >= Lp - p.weld_length - EPS
+                    transverse = p.transverse_weld and abs(x - Lp) < EPS and abs(y) <= yw + EPS
+                    partner = beam_at.get((x, y, z)) if longitudinal or transverse else None
+                    if partner:
+                        pairs.append((nid, partner))
+                fp_beam_weld.append(pairs)
+                continue
+            ids = np.array(sorted(grid.ids.values()))
+            flange = beam_ids[sign * bc[:, 2] >= d / 2 - tf - EPS]
+            r_f = _fbolt_r_ult(mc, p)
+            for x, y in fbolts:
+                def near_f(ids_: np.ndarray, x=x, y=y) -> np.ndarray:
+                    c = coords[ids_ - 1]
+                    return ids_[(np.abs(c[:, 0] - x) <= r + EPS)
+                                & (np.abs(c[:, 1] - y) <= r + EPS)]
+
+                fbolt_list.append(Bolt(x, sign * (d / 2 + p.thickness / 2), near_f(ids),
+                                       near_f(flange), r_f, y=y, axis=3))
     # ------------------------------------------------------------ sets
     bc = coords[beam_ids - 1]
     beam_end = beam_ids[np.abs(bc[:, 0] - L) < EPS]
@@ -740,7 +809,10 @@ def _build_weak(mc: MomentConnection, size: float | None, fast: bool) -> WMFemMo
     z_near = min(zs_col, key=lambda v: abs(v))
     sections = {
         "top": at(beam_ids, x_rot, 0.0, d / 2), "bottom": at(beam_ids, x_rot, 0.0, -d / 2),
-        "face_top": at(col_ids, 0.0, 0.0, d / 2), "face_bottom": at(col_ids, 0.0, 0.0, -d / 2),
+        # the plates are not tied to the web: the connection alone turns relative to the
+        # tips of the column flanges at the beam flanges, where the plates are welded
+        "face_top": at(col_ids, x_tip, clear / 2, d / 2),
+        "face_bottom": at(col_ids, x_tip, clear / 2, -d / 2),
         "near": at(col_ids, x_tip, dc / 2, z_near), "far": at(col_ids, x_back, dc / 2, z_near),
     }
     I = (bf * d ** 3 - (bf - tw) * (d - 2 * tf) ** 3) / 12
@@ -754,7 +826,7 @@ def _build_weak(mc: MomentConnection, size: float | None, fast: bool) -> WMFemMo
         rotation_x=float(x_rot), sections=sections, EI=E_STEEL * I,
         flange_plates=np.array(fp_cells, dtype=int).reshape(-1, 8),
         fp_steel=Steel(mc.plate_Fy, mc.plate_Fu), fp_column_weld=fp_column_weld,
-        fp_data=fp_data)
+        fp_beam_weld=fp_beam_weld, fp_data=fp_data, flange_bolts=fbolt_list)
 
 
 # ------------------------------------------------------------------------- the deck
