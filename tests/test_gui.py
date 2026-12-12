@@ -222,9 +222,12 @@ def test_english_interface(qtbot, monkeypatch):
     finally:
         set_language("es")
     # every English text has its fields in common with the Spanish one
+    import re
     import string
 
     def fields(text):
+        # LaTeX \text{...} labels are not format fields (they are never formatted)
+        text = re.sub(r"\\text\{[^}]*\}", "", text)
         return {f for _, f, _, _ in string.Formatter().parse(text) if f}
 
     assert all(fields(k) == fields(v) for k, v in EN.items())
