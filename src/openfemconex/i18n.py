@@ -3634,6 +3634,25 @@ EN.update({
         "thinner than 3.09 D/F_u the weld is reduced in proportion.",
 })
 
+EN.update({
+    "La columna HSS entra en el modelo: el tubo un ancho de la HSS (al menos "
+    "media viga) arriba y abajo del asiento, con el espesor de diseño y esquinas "
+    "rectas (sin el radio de la esquina), en acero elastoplástico; la pared "
+    "cargada recibe las soldaduras del asiento. El extremo inferior está fijo y "
+    "el superior baja lo que acorta la columna con N_c y M_c de cada combinación "
+    "(sección plana, interpretación del programa), así que la pared trabaja con "
+    "la compresión de la columna. Su deformación plástica se revisa y entra al "
+    "veredicto. No incluye otras conexiones en el mismo nudo.":
+        "The HSS column enters the model: the tube one HSS width (at least half a beam "
+        "depth) above and below the seat, with the design thickness and square corners "
+        "(without the corner radius), in elastic-plastic steel; the loaded wall takes the "
+        "welds of the seat. The lower end is fixed and the upper end moves down by the "
+        "shortening of the column under N_c and M_c of each combination (plane section, "
+        "program interpretation), so the wall works with the column compression. Its "
+        "plastic strain is checked and enters the verdict. Other connections at the same "
+        "joint are not included.",
+})
+
 # the texts of the connection reports (they use EN above)
 from openfemconex import i18n_reports  # noqa: E402,F401
 

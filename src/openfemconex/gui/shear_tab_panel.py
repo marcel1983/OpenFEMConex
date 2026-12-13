@@ -349,7 +349,8 @@ class STForm(TBForm):
                for f in PAGES["Placa"]},
             **{f.path: bent for f in PAGES["Placas dobladas"]},
             ("electrode",): not angles,
-            ("rigid_support",): stp.fem_available(conf, data.get("support_kind")),
+            ("rigid_support",): (stp.fem_available(conf, data.get("support_kind"))
+                                 and data.get("support_kind") != "hss_column"),
             ("hss_face",): hss,
             **{f.path: angles for f in PAGES["Ángulos"]},
             **{f.path: seated for f in PAGES["Asiento"]},

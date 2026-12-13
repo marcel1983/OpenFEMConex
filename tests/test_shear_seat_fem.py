@@ -30,6 +30,7 @@ def seated(configuration="seated", **changes):
 
 def test_the_seats_have_a_calculix_model():
     assert not set(stp.SEATS) & set(stp.NO_FEM)
+    assert stp.fem_available("stiffened_seat", "hss_column")
 
 
 def test_workable_gages():
@@ -236,3 +237,78 @@ def test_solve_the_stiffened_seats(tmp_path, configuration):
     r = sides[0].results
     assert r.converged and r.V == pytest.approx(combo.V, rel=1e-3)
     assert all(c.status.value == "ok" for c in sides[0].checks)
+
+
+# --- seats on an HSS column: the tube is the real support ---
+
+
+def test_mesh_of_the_hss_column():
+    """The HSS10X10X1/2 of the template (t_des 0.465 in.): the loaded wall on the face,
+    the tube a tube depth above and below, always a real support."""
+    data = stp.new_connection(configuration="stiffened_seat_hss")
+    data["rigid_support"] = True  # ignored: the wall is what the model checks
+    st = stp.build(data, US)
+    assert stp.fem_available(st.configuration, st.support_kind)
+    m = sf.build_model(st, fast=True)
+    sup = m.support_mesh
+    assert sup is not None and sup.kind == "hss_column"
+    c = m.nodes[np.unique(m.support) - 1]
+    t = 0.465 * INCH
+    assert c[:, 0].max() == pytest.approx(0.0, abs=1e-3)
+    assert c[:, 0].min() == pytest.approx(-10 * INCH, abs=1e-3)
+    assert np.abs(c[:, 1]).max() == pytest.approx(5 * INCH, abs=1e-3)
+    assert sup.thickness == pytest.approx(t, rel=1e-3)
+    # hollow: no node inside the tube walls
+    inside = ((c[:, 0] < -t - 1e-3) & (c[:, 0] > -10 * INCH + t + 1e-3)
+              & (np.abs(c[:, 1]) < 5 * INCH - t - 1e-3))
+    assert not inside.any()
+    A, inertia, xc = sup.column
+    B = 10 * INCH
+    assert A == pytest.approx(B**2 - (B - 2 * t) ** 2)
+    assert xc == pytest.approx(-5 * INCH)
+
+
+def test_column_load_is_a_plane_shortening():
+    """N_c gives the upper end a uniform push N L/(E A); M_c adds a linear one that
+    shortens the loaded face (x = 0) and lengthens the back wall."""
+    _, st = seated("stiffened_seat_hss")
+    m = sf.build_model(st, fast=True)
+    sup = m.support_mesh
+    E = m.support_steel.E
+    A, inertia, xc = sup.column
+    N = 500e3
+    push = sup.column_push(m.nodes, N, 0.0, E)
+    assert set(push) == set(sup.top.tolist())
+    assert np.allclose(list(push.values()), -N * sup.length / (E * A))
+    bend = sup.column_push(m.nodes, 0.0, 50e6, E)
+    front = [v for n, v in bend.items() if abs(m.nodes[n - 1, 0]) < 1e-3]
+    back = [v for n, v in bend.items() if abs(m.nodes[n - 1, 0] - 2 * xc) < 1e-3]
+    assert max(front) < 0 < min(back)
+    assert sup.column_push(m.nodes, 0.0, 0.0, E) == {}
+
+
+def test_column_load_in_the_deck(tmp_path):
+    _, st = seated("stiffened_seat_hss")
+    m = sf.build_model(st, fast=True)
+    plain = sf.write_inp(tmp_path / "a.inp", m, sf.FemLoads("a", 100e3)).read_text()
+    loaded = sf.write_inp(tmp_path / "b.inp", m,
+                          sf.FemLoads("b", 100e3, Nc=500e3)).read_text()
+    assert plain.count("*BOUNDARY") + 1 == loaded.count("*BOUNDARY")
+    node = int(m.support_mesh.top[0])
+    assert f"\n{node}, 3, 3, -" in loaded
+
+
+@pytest.mark.ccx
+@pytest.mark.skipif(shutil.which("ccx") is None, reason="CalculiX no está instalado")
+def test_solve_the_stiffened_seat_on_hss(tmp_path):
+    """The template (HSS10X10X1/2, LRFD-2 with 216 kip on the column): converges, the
+    wall yields a little under the stiffener and stays within the strain limit."""
+    data, st = seated("stiffened_seat_hss")
+    combo = max(stp.combinations(data, US), key=lambda c: c.V)
+    assert combo.Nc > 0
+    sides = sf.solve_combination(st, combo, tmp_path, fast=True)
+    r = sides[0].results
+    assert r.converged and r.V == pytest.approx(combo.V, rel=1e-3)
+    assert 0 < r.support_peeq
+    checks = {c.id: c for c in sides[0].checks}
+    assert checks["shear_tab.fem_support_strain"].status.value == "ok"

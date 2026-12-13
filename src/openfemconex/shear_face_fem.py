@@ -255,6 +255,7 @@ def _with_support(m: FaceModel, sup, r: float) -> FaceModel:
     m.support = sup.cells
     m.support_steel = sup.steel
     m.support_ends = sup.ends
+    m.support_mesh = sup
     m.partners = sup.match(m.nodes[m.face_nodes - 1, 1:])
     m.support_holes = [sup.patch(m.nodes, y, -z, r) for y, z in m.bolt_yz]
     m.weld_nodes = np.concatenate([grounds, sup.ends])

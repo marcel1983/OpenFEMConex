@@ -165,8 +165,9 @@ def test_seats_from_the_dialog_to_the_report(window, tmp_path, kind, page, expec
     ("shear_stiffened_seat_hss", "Asiento rigidizado", "stiffened_seat.hss_wall"),
 ])
 def test_hss_seats_from_the_dialog_to_the_report(window, tmp_path, kind, page, wall):
-    """The seats on an HSS column: the face and the column loads are shown, the FEM is
-    off (analytic only for now), Resolver gives the wall checks and the report has them."""
+    """The seats on an HSS column: the face and the column loads are shown, Resolver
+    gives the wall checks (CalculiX is tested in test_shear_seat_fem) and the report has
+    them."""
     index = window.state.add_connection(kind)
     data = window.state.connections()[index]
     assert data["support_kind"] == "hss_column"
@@ -422,6 +423,9 @@ def test_rigid_support_box_and_its_help(window, monkeypatch):
     window.st.update(("configuration",), "seated")  # the seat has its CalculiX model
     assert box.isEnabled()
     window.st.update(("configuration",), "bent_plate")  # not yet
+    assert not box.isEnabled()
+    window.st.update(("configuration",), "stiffened_seat")
+    window.st.update(("support_kind",), "hss_column")  # the tube is always modelled
     assert not box.isEnabled()
 
 

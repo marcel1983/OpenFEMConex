@@ -317,12 +317,12 @@ def test_extended_plate_exception_to_t_max():
     ("stiffened_seat_hss", ("stiffened_seat.hss_flat_width", "stiffened_seat.hss_wall")),
 ])
 def test_hss_seat_templates(configuration, ids):
-    """The two HSS seat templates solve with the checks of the HSS wall and have no
-    CalculiX model yet."""
+    """The two HSS seat templates solve with the checks of the HSS wall and have their
+    CalculiX model (the tube as a real support)."""
     data = stp.new_connection(configuration=configuration)
     assert data["support_kind"] == "hss_column"
     st = stp.build(data, UNITS)
-    assert st.hss is not None and not st.fem_available
+    assert st.hss is not None and st.fem_available
     results = stp.run(data, UNITS)
     assert all(r.ok for r in results.combos)
     checks = by_id(lrfd(results).checks)

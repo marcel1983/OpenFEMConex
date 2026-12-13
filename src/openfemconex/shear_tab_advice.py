@@ -107,7 +107,9 @@ ADVICE: list[tuple[str, str]] = [
     ("shear_tab.fem_support_strain",
      "El ala o el alma del apoyo se plastifica demasiado bajo la conexión: use un apoyo "
      "más grueso, un gramil menor (pernos más cerca del alma de la columna), una placa o "
-     "ángulos más largos (reparten la carga) o una placa de refuerzo en el apoyo."),
+     "ángulos más largos (reparten la carga) o una placa de refuerzo en el apoyo. En una "
+     "columna HSS, la pared se plastifica bajo el asiento: use una HSS de pared más "
+     "gruesa, un asiento o rigidizador más largo, o reduzca la carga de la columna."),
     ("shear_tab.rotation_capacity",
      "La conexión no alcanza el giro requerido: use agujeros de ranura corta horizontal, "
      "una placa más delgada, más separación entre la viga y el apoyo (si toca el ala) o "
@@ -350,6 +352,15 @@ def support_note(st) -> str:
         return ("El apoyo (columna o viga principal) se modela rígido, como pidió el "
                 "usuario: su flexión local, que en la realidad deja girar más a la conexión "
                 "y reduce la palanca sobre los pernos y el momento, no se incluye.")
+    if st.support_kind == "hss_column":
+        return ("La columna HSS entra en el modelo: el tubo un ancho de la HSS (al menos "
+                "media viga) arriba y abajo del asiento, con el espesor de diseño y esquinas "
+                "rectas (sin el radio de la esquina), en acero elastoplástico; la pared "
+                "cargada recibe las soldaduras del asiento. El extremo inferior está fijo y "
+                "el superior baja lo que acorta la columna con N_c y M_c de cada combinación "
+                "(sección plana, interpretación del programa), así que la pared trabaja con "
+                "la compresión de la columna. Su deformación plástica se revisa y entra al "
+                "veredicto. No incluye otras conexiones en el mismo nudo.")
     segment = {"column_flange": "la columna un peralte de columna arriba y abajo de la "
                                 "conexión, con el ala en la cara",
                "column_web": "la columna un peralte de columna arriba y abajo de la "
@@ -461,6 +472,8 @@ def _seat_limitations(st) -> list[str]:
                    "(sus soldaduras se revisan analíticamente). Con asientos a ambos lados "
                    "del alma de la columna se modela solo este lado.")
     out += _stiffener_notes(st)
+    if st.hss is not None:
+        out += _hss_notes(st)
     if st.drift is not None:
         out.append("La revisión de deriva es monotónica y no es una conexión precalificada "
                    "AISC 358.")

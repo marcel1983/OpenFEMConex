@@ -20,6 +20,14 @@ supporting member meshed with hexahedra like the beam:
 * **girder web**: the girder (axis y) a girder depth (at least a beam depth) each side
   of the connection, web on the support face between its flanges, at the level given
   by the top offset; both ends fixed.
+* **HSS column** (seats only): the rectangular tube (axis z) a tube depth (at least
+  half a beam depth) above and below the connection, the loaded wall on the support
+  face (x ∈ [−t, 0]), the side walls and the back wall, square corners (the corner
+  radius is left out: the flat of the face is the whole width, slightly stiffer than
+  the real tube). The lower end is fixed; the upper end is fixed across and, when the
+  combination gives the column an axial force N_c or a moment M_c, pushed down by
+  u_z = −L/E · (N_c/A + M_c (x − x_c)/I), the plane-section shortening that puts the
+  column stress at the connection (the moment compresses the loaded face).
 
 The face of the support carries the grid lines of the connection, so each node of the
 plate (or angle) face finds a node of the support at the same place: the contact gaps
@@ -52,7 +60,10 @@ E · (element size) [-]: much stiffer than the plate, still well conditioned."""
 
 def uses_real_support(st) -> bool:
     """Whether the model of ``st`` includes the support (not when the user asked for a
-    rigid support, data key ``rigid_support``)."""
+    rigid support, data key ``rigid_support``). An HSS column is always modelled: its
+    wall is what the model checks."""
+    if getattr(st, "support_kind", "") == "hss_column":
+        return True
     return not getattr(st, "rigid_support", False)
 
 
@@ -72,6 +83,20 @@ class SupportMesh:
     kind: str
     length: float
     """Length of the segment along the member [mm]."""
+    top: np.ndarray | None = None
+    """HSS column: nodes of the upper end (pushed down by the column load)."""
+    column: tuple[float, float, float] | None = None
+    """HSS column: area A [mm²], moment of inertia I about the axis parallel to the
+    loaded face [mm⁴] and x of the centroid x_c [mm] of the meshed tube."""
+
+    def column_push(self, coords: np.ndarray, Nc: float, Mc: float, E: float) -> dict:
+        """Downward displacement of each node of the upper end for the column
+        compression ``Nc`` and the moment ``Mc`` that compresses the loaded face [mm]."""
+        if self.top is None or self.column is None or not (Nc or Mc):
+            return {}
+        A, inertia, xc = self.column
+        return {int(n): -self.length / E * (Nc / A + Mc * (coords[n - 1, 0] - xc) / inertia)
+                for n in self.top}
 
     def match(self, yz: np.ndarray) -> np.ndarray:
         """Node of the face at each (y, z) of ``yz``; 0 where the face has none."""
@@ -227,6 +252,20 @@ def build_support(st, nodes: list, face_ys, face_zs, h: float) -> SupportMesh:
             return xc - bf / 2 < cx < xc + bf / 2
 
         along = 2
+    elif kind == "hss_column":
+        t = s.t
+        W, D = (s.bf, s.d) if getattr(st, "hss_face", "B") == "B" else (s.d, s.bf)
+        xs = sorted({round(v, 4) for v in _plates([-D, -D + t], [-t, 0.0])
+                     + _span(-D + t, -t, max(2 * h, (D - 2 * t) / 6))})
+        ys = _axis(face_ys, _plates([-W / 2, -W / 2 + t], [W / 2 - t, W / 2]) + [0.0],
+                   -W / 2, W / 2, h, (y0, y1), big)
+        zs = _axis(face_zs, [], z0 - max(D, st.beam.d / 2), z1 + max(D, st.beam.d / 2), h,
+                   (z0, z1), big)
+
+        def keep(cx: float, cy: float, cz: float) -> bool:
+            return abs(cy) < W / 2 and (cx > -t or cx < -D + t or abs(cy) > W / 2 - t)
+
+        along = 2
     else:  # girder web; the girder runs along y
         t = tw
         zt = st.top_offset
@@ -250,5 +289,11 @@ def build_support(st, nodes: list, face_ys, face_zs, h: float) -> SupportMesh:
     ends = ids[(np.abs(c[:, along] - lines[0]) < EPS) | (np.abs(c[:, along] - lines[-1]) < EPS)]
     on_face = ids[np.abs(c[:, 0]) < EPS]
     face = {(float(coords[i - 1, 1]), float(coords[i - 1, 2])): int(i) for i in on_face}
-    return SupportMesh(np.array(grid.cells, dtype=int), ends, face, t,
-                       Steel(s.material.Fy, s.material.Fu), kind, lines[-1] - lines[0])
+    out = SupportMesh(np.array(grid.cells, dtype=int), ends, face, t,
+                      Steel(s.material.Fy, s.material.Fu), kind, lines[-1] - lines[0])
+    if kind == "hss_column":
+        out.top = ids[np.abs(c[:, along] - lines[-1]) < EPS]
+        area = W * D - (W - 2 * t) * (D - 2 * t)
+        inertia = (W * D**3 - (W - 2 * t) * (D - 2 * t) ** 3) / 12
+        out.column = (area, inertia, -D / 2)
+    return out

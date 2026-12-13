@@ -289,8 +289,24 @@ F<sub>y</sub>/50 ksi (nunca hacia arriba); y la compresión y el momento de la c
 cada combinación reducen la pared con el parámetro Q<sub>f</sub> de AISC 360-22 §K1.3
 (ec. K1-4), con β = (t<sub>s</sub> + 0.4 l)/B.
 
-El modelo CalculiX de los asientos sobre HSS llega en la fase siguiente; por ahora
-**Resolver** da las verificaciones analíticas y el giro requerido.
+### Modelo CalculiX con la columna HSS
+
+**Resolver** también arma el modelo CalculiX con el tubo como apoyo real (siempre: la
+casilla de apoyo rígido no aplica, porque la pared es lo que se revisa). El tubo se
+malla con hexaedros un ancho de la HSS (al menos media viga) arriba y abajo del
+asiento: la pared cargada en la cara del apoyo, las dos paredes laterales y la del
+fondo, con el espesor de diseño t<sub>des</sub> y esquinas rectas (se omite el radio de
+la esquina, un poco más rígido que el tubo real). Las soldaduras del asiento unen sus
+nodos a los de la pared, como en los otros apoyos.
+
+La carga de la columna de cada combinación (N<sub>c</sub> y M<sub>c</sub>) entra al
+modelo: el extremo inferior del tramo está fijo y el superior, fijo de lado, baja
+u<sub>z</sub> = −L/E · (N<sub>c</sub>/A + M<sub>c</sub>·(x − x<sub>c</sub>)/I), el
+acortamiento de sección plana que da en la conexión la compresión de la columna (el
+momento comprime la cara cargada). La deformación plástica de la pared es la
+verificación *FEM: deformación plástica del apoyo* y entra al veredicto junto con la tabla
+10-15: gobierna el mayor de FEM y analítico. La curva momento-giro usa la combinación
+de mayor reacción, con su carga de columna.
 
 ## Placa doblada esviada
 
