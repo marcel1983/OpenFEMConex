@@ -160,6 +160,27 @@ def test_seats_from_the_dialog_to_the_report(window, tmp_path, kind, page, expec
     assert "Ángulo superior" in html
 
 
+@pytest.mark.parametrize(("kind", "page", "wall"), [
+    ("shear_seat_hss", "Asiento", "seated.hss_wall_rupture"),
+    ("shear_stiffened_seat_hss", "Asiento rigidizado", "stiffened_seat.hss_wall"),
+])
+def test_hss_seats_from_the_dialog_to_the_report(window, tmp_path, kind, page, wall):
+    """The seats on an HSS column: the face and the column loads are shown, the FEM is
+    off (analytic only for now), Resolver gives the wall checks and the report has them."""
+    index = window.state.add_connection(kind)
+    data = window.state.connections()[index]
+    assert data["support_kind"] == "hss_column"
+    window.set_mode("shear_tab", index)
+    window.state.path = tmp_path / "p.ocnx"
+    assert window.st.forms[page].widgets[next(iter(window.st.forms[page].widgets))].isEnabled()
+    window.solve_st()
+    assert all(r.ok for r in window.st.results)
+    ids = {c.id for r in window.st.results for c in r.checks}
+    assert wall in ids and not any(".fem_" in i for i in ids)
+    html = window.generate_st_report().read_text(encoding="utf-8")
+    assert "HSS10X10X1/2" in html
+
+
 def test_skewed_bent_plate_from_the_dialog_to_the_report(window, tmp_path):
     """The skewed bent plates of the Agregar conexión dialog: their page on; Resolver
     splits the reaction 37.5/62.5 % between the plates (e_B/g) and gives the checks of

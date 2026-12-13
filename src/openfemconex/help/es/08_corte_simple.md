@@ -240,6 +240,58 @@ OpenFEMConex agrega la separación y las distancias al borde de los pernos de lo
 viga quepa entre las alas. **Resolver** agrega su modelo CalculiX y su curva
 momento-giro (ver **Modelo CalculiX › Asientos**).
 
+## Asientos sobre columnas HSS
+
+![Asiento rigidizado sobre una columna HSS](img/es/corte_simple_asiento_hss.png)
+
+El asiento no rigidizado y el asiento rigidizado también se pueden soldar a la cara de
+una columna HSS rectangular o cuadrada (Manual AISC 16.ª ed., pág. 10-97). Se agregan
+con **Proyecto › Agregar conexión › Corte simple con asiento en columna HSS** o **…
+con asiento rigidizado en columna HSS**, o eligiendo **Cara de una columna HSS** en el
+tipo de apoyo de un asiento. Las plantillas son del programa (no hay un ejemplo
+resuelto publicado): una HSS10X10X1/2 de A500 Gr. C con la viga W16X50.
+
+![Cara plana, soldaduras y pared de la HSS](img/es/corte_simple_asiento_hss_esquema.png)
+
+Lo que cambia respecto a una columna W es la pared del tubo: es delgada y se apoya solo
+en las dos paredes laterales, y la cara plana limita el ancho del asiento y de sus
+soldaduras. Solo se admiten asientos **soldados** (el Manual no trata asientos
+apernados a una HSS), en una sola cara, y el rigidizador debe ser una placa soldada.
+
+Datos: en **Configuración y perfiles**, la columna HSS del catálogo y la **cara** que
+recibe el asiento (la de ancho B o la de ancho H del perfil). En **Cargas** aparecen
+dos columnas más en cada caso: **N columna**, la compresión de la columna a la altura
+del asiento, y **M columna**, su momento que comprime la cara del asiento. Déjelas en
+cero si no las conoce o si la columna está en tracción.
+
+Verificaciones de la pared (OpenConex), además de las del asiento:
+
+- **cara plana útil**: el ángulo con sus dos soldaduras (L + 2w) o la soldadura de la
+  placa de asiento, 0.2 l a cada lado del rigidizador (t<sub>s</sub> + 0.4 l), deben
+  caber en B − 3t, el ancho plano de AISC 360-22 §B4.1b cuando no se conoce el radio de
+  la esquina. Si no caben, no cumple, igual que una distancia mínima de pernos;
+- **asiento no rigidizado**: rotura por cortante de la pared en las dos soldaduras del
+  ángulo, con dos planos por cordón (talón y pie):
+  t<sub>min</sub> = R / (4 · φ 0.60 F<sub>u</sub> l) ≤ t<sub>des</sub> (Manual ec. 10-5);
+- **asiento rigidizado**: resistencia de la pared por el mecanismo de líneas de fluencia
+  de la tabla 10-15: φR<sub>n</sub> o R<sub>n</sub>/Ω = k · t<sub>des</sub>² / W, con k
+  el valor de la tabla para el ancho B y el largo l. El programa **no interpola**, como
+  advierte el Manual: redondea l hacia abajo y, entre dos anchos B de la tabla, toma el
+  menor de los dos valores. Fuera de la tabla, o en una celda sin valor, la verificación
+  no cumple;
+- con una pared más delgada que 3.09 D/F<sub>u</sub> (los espesores mínimos de la tabla
+  10-15) la resistencia de la soldadura del rigidizador se reduce en proporción, en lugar
+  de no cumplir.
+
+Interpretaciones del programa, indicadas en la traza y en el reporte: la tabla es para
+F<sub>y</sub> = 50 ksi, así que con un acero menor el valor se multiplica por
+F<sub>y</sub>/50 ksi (nunca hacia arriba); y la compresión y el momento de la columna de
+cada combinación reducen la pared con el parámetro Q<sub>f</sub> de AISC 360-22 §K1.3
+(ec. K1-4), con β = (t<sub>s</sub> + 0.4 l)/B.
+
+El modelo CalculiX de los asientos sobre HSS llega en la fase siguiente; por ahora
+**Resolver** da las verificaciones analíticas y el giro requerido.
+
 ## Placa doblada esviada
 
 ![Placas dobladas esviadas](img/es/corte_simple_placa_doblada.png)
@@ -292,6 +344,8 @@ modelo CalculiX llegará en una fase posterior.
   radio de la viga principal (d<sub>c</sub> ≥ k<sub>des</sub> de la principal menos
   el desnivel, y c ≥ (b<sub>f</sub> − t<sub>w</sub>)/2 − separación + ½ in) y
   verifica la viga destajada.
+- **Cara de una columna HSS.** Solo para los asientos soldados (ver **Asientos sobre
+  columnas HSS**): el asiento debe caber en la cara y la pared se revisa con el Manual.
 
 Estas tres comprobaciones del apoyo son condiciones geométricas del programa, no
 cláusulas de AISC. La flexión local del ala o del alma del apoyo bajo la conexión no

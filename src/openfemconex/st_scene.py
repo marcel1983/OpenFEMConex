@@ -65,7 +65,13 @@ def _support(st: ShearTab, height: float) -> list[Part]:
     d, bf, tf, tw = s.d, s.bf, s.tf, s.tw
     zc = -b.d / 2
     lo, hi = zc - height / 2, zc + height / 2
-    if st.support_kind == "column_flange":
+    if st.support_kind == "hss_column":  # the tube, its loaded face on x = 0
+        B, H = (s.bf, s.d) if st.hss_face == "B" else (s.d, s.bf)
+        t = s.t
+        boxes = [_box(-t, 0, -B / 2, B / 2, lo, hi), _box(-H, -H + t, -B / 2, B / 2, lo, hi),
+                 _box(-H + t, -t, B / 2 - t, B / 2, lo, hi),
+                 _box(-H + t, -t, -B / 2, -B / 2 + t, lo, hi)]
+    elif st.support_kind == "column_flange":
         boxes = [_box(-tf, 0, -bf / 2, bf / 2, lo, hi), _box(-d, -d + tf, -bf / 2, bf / 2, lo, hi),
                  _box(-d + tf, -tf, -tw / 2, tw / 2, lo, hi)]
     elif st.support_kind == "column_web":

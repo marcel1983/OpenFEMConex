@@ -257,10 +257,13 @@ class ShearTabWindow:
         from openfemconex.model import MeshSettings
 
         conf = self.st.data.get("configuration")
-        if conf in stp.NO_FEM:
+        if not stp.fem_available(conf, self.st.data.get("support_kind")):
+            what = tr(stp.CONFIGURATIONS.get(conf or "conventional", ""))
+            if self.st.data.get("support_kind") in stp.NO_FEM_SUPPORTS:
+                what += " " + tr("en columna HSS")
             self.log.appendPlainText(tr(
                 "{c}: verificaciones analíticas listas; su modelo CalculiX llega en una fase "
-                "posterior.", c=tr(stp.CONFIGURATIONS[conf])))
+                "posterior.", c=what))
             return
         try:
             find_ccx(self.state.settings.ccx)

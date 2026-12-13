@@ -234,6 +234,56 @@ always as errors), that the seat fits on the support and that the beam fits betw
 the flanges. **Solve** adds its CalculiX model and its moment-rotation curve (see
 **CalculiX model › Seats**).
 
+## Seats on HSS columns
+
+![Stiffened seat on an HSS column](img/en/corte_simple_asiento_hss.png)
+
+The unstiffened and the stiffened seat can also be welded to the face of a rectangular
+or square HSS column (AISC Manual 16th ed., p. 10-97). Add them with **Project › Add
+connection › Simple shear with seat on an HSS column** or **… with stiffened seat on an
+HSS column**, or choose **Face of an HSS column** as the support of a seat. The
+templates are the program's own (there is no published worked example): an HSS10X10X1/2
+of A500 Gr. C with a W16X50 beam.
+
+![Flat, welds and wall of the HSS](img/en/corte_simple_asiento_hss_esquema.png)
+
+What changes from a W column is the tube wall: it is thin and supported only by the two
+sidewalls, and the flat of the face limits the width of the seat and its welds. Only
+**welded** seats are accepted (the Manual does not cover seats bolted to an HSS), on one
+face, and the stiffener must be a welded plate.
+
+Data: in **Configuration and shapes**, the HSS column of the catalogue and the **face**
+that carries the seat (the one of width B or of width H of the shape). **Loads** shows
+two more columns in each case: **Column N**, the column compression at the seat, and
+**Column M**, its moment that compresses the seat face. Leave them at zero if unknown or
+if the column is in tension.
+
+Checks of the wall (OpenConex), on top of those of the seat:
+
+- **workable flat**: the angle with its two welds (L + 2w) or the seat plate weld, 0.2 l
+  on each side of the stiffener (t<sub>s</sub> + 0.4 l), must fit on B − 3t, the flat
+  width of AISC 360-22 §B4.1b when the corner radius is not known. If they do not fit,
+  the check fails, like a minimum bolt distance;
+- **unstiffened seat**: shear rupture of the wall at the two welds of the angle, two
+  planes per weld (toe and heel):
+  t<sub>min</sub> = R / (4 · φ 0.60 F<sub>u</sub> l) ≤ t<sub>des</sub> (Manual Eq. 10-5);
+- **stiffened seat**: strength of the wall by the yield-line mechanism of Table 10-15:
+  φR<sub>n</sub> or R<sub>n</sub>/Ω = k · t<sub>des</sub>² / W, with k the value of the
+  table for the width B and the length l. The program **does not interpolate**, as the
+  Manual warns: it rounds l down and, between two tabulated widths B, takes the smaller
+  value. Outside the table, or in a cell without a value, the check fails;
+- with a wall thinner than 3.09 D/F<sub>u</sub> (the minimum thicknesses of Table 10-15)
+  the strength of the stiffener weld is reduced in proportion instead of failing.
+
+Program interpretations, stated in the trace and in the report: the table is for
+F<sub>y</sub> = 50 ksi, so a lower steel multiplies the value by F<sub>y</sub>/50 ksi
+(never upwards); and the column compression and moment of each combination reduce the
+wall with the parameter Q<sub>f</sub> of AISC 360-22 §K1.3 (Eq. K1-4), with
+β = (t<sub>s</sub> + 0.4 l)/B.
+
+The CalculiX model of the seats on HSS comes in the next phase; for now **Solve** gives
+the analytic checks and the required rotation.
+
 ## Skewed bent plate
 
 ![Skewed bent plates](img/en/corte_simple_placa_doblada.png)
@@ -284,6 +334,8 @@ comes in a later phase.
   (d<sub>c</sub> ≥ girder k<sub>des</sub> minus the drop, and
   c ≥ (b<sub>f</sub> − t<sub>w</sub>)/2 − setback + ½ in.) and checks the coped
   beam.
+- **Face of an HSS column.** Only for the welded seats (see **Seats on HSS columns**):
+  the seat must fit on the face and the wall is checked with the Manual.
 
 These three support checks are geometric conditions of the program, not AISC
 clauses. Local bending of the support flange or web under the connection is not an

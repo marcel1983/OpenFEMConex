@@ -18,7 +18,6 @@ from typing import Any
 from openconex.core.checks import CheckResult
 
 from openfemconex.i18n import tr
-from openfemconex.shear_tab_project import NO_FEM
 
 __all__ = ["ADVICE", "installation_notes", "limitations", "recommendations"]
 
@@ -149,10 +148,22 @@ ADVICE: list[tuple[str, str]] = [
      "Use el ángulo superior estándar: L4X4X1/4 de 4 in con dos pernos por ala, o soldado "
      "con filete de 3/16 in."),
     ("seated.bolts", "Agregue una fila de pernos o use pernos de mayor diámetro o grado."),
+    ("seated.hss_flat_width",
+     "Acorte el ángulo de asiento o use una columna HSS más ancha o más delgada en sus "
+     "esquinas: el ángulo y sus soldaduras deben caber en la cara plana."),
+    ("seated.hss_wall_rupture",
+     "Use una columna HSS de pared más gruesa o un ángulo con el ala vertical más larga "
+     "(soldaduras más largas), o pase a un asiento rigidizado."),
     ("seated.weld", "Aumente el filete o use un ángulo con el ala vertical más larga."),
     ("seated.",
      "Use un ángulo de asiento más grueso o más largo, o un acero de mayor resistencia; si "
      "no alcanza, use un asiento rigidizado."),
+    ("stiffened_seat.hss_flat_width",
+     "Acorte el rigidizador o use una columna HSS más ancha: la soldadura de la placa de "
+     "asiento (0.2 l a cada lado del rigidizador) debe caber en la cara plana."),
+    ("stiffened_seat.hss_wall",
+     "Alargue el rigidizador, reduzca su ancho W o use una columna HSS de pared más gruesa; "
+     "si no alcanza, refuerce la cara con una placa o use una placa pasante."),
     ("stiffened_seat.width", "Aumente el ancho W del rigidizador."),
     ("stiffened_seat.weld", "Aumente el filete o el largo l del rigidizador."),
     ("stiffened_seat.stiffener_thickness", "Aumente el espesor del rigidizador."),
@@ -299,7 +310,7 @@ def installation_notes(data: dict[str, Any], st) -> list[str]:
 
 def limitations(data: dict[str, Any], st) -> list[str]:
     """Scope and limitations of the report."""
-    if st.configuration in NO_FEM:
+    if not st.fem_available:
         return _analytic_limitations(st)
     if st.seat:
         return _seat_limitations(st)
@@ -470,6 +481,25 @@ def _stiffener_notes(st) -> list[str]:
     return out
 
 
+def _hss_notes(st) -> list[str]:
+    """What the checks of a seat on an HSS column take from the Manual and what the
+    program adds."""
+    out = ["Asiento soldado a la cara de una columna HSS rectangular (Manual AISC 16.ª ed., "
+           "pág. 10-97). La cara plana útil se toma como B − 3t (AISC 360-22 §B4.1b) y el "
+           "asiento con sus soldaduras debe caber en ella."]
+    if st.configuration == "seated":
+        out.append("Rotura por cortante de la pared en las dos soldaduras del ángulo, con "
+                   "dos planos por cordón (ec. 10-5 del Manual).")
+    else:
+        out.append("Resistencia de la pared con los valores de la tabla 10-15 del Manual, "
+                   "sin interpolar (largo redondeado hacia abajo y, entre dos anchos B, el "
+                   "menor); fuera de la tabla no cumple. Interpretación del programa: la "
+                   "escala por F_y/50 ksi y la reducción Q_f de AISC 360-22 §K1.3 con la "
+                   "compresión y el momento de la columna de cada combinación. Con una "
+                   "pared más delgada que 3.09 D/F_u la soldadura se reduce en proporción.")
+    return out
+
+
 def _analytic_limitations(st) -> list[str]:
     """Scope of the configurations without a CalculiX model yet."""
     out = [_scope(st.configuration),
@@ -483,6 +513,8 @@ def _analytic_limitations(st) -> list[str]:
     if st.seat:
         out.append("Solo carga vertical: el asiento no toma carga axial.")
     out += _stiffener_notes(st)
+    if st.hss:
+        out += _hss_notes(st)
     if st.bent_plate:
         out.append("Solo carga vertical. El reparto entre las placas es una hipótesis "
                    "estática (Manual, ejemplo II.A-10), no un análisis de rigidez, y cada "
