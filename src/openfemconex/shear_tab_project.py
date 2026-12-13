@@ -107,9 +107,9 @@ SEATS = ("seated", "stiffened_seat", "bolted_stiffened_seat")
 NO_FEM = ("bent_plate",)
 """Configurations without a CalculiX model yet (analytic checks only)."""
 
-NO_FEM_SUPPORTS = ("hss_column",)
-"""Supports without a CalculiX model yet (seats on HSS columns: analytic checks only
-until the model of the HSS wall)."""
+NO_FEM_SUPPORTS: tuple[str, ...] = ()
+"""Supports without a CalculiX model (none: the seats on HSS columns have the model of
+the tube, :mod:`openfemconex.shear_support_fem`)."""
 
 
 def fem_available(configuration: str | None, support_kind: str | None) -> bool:

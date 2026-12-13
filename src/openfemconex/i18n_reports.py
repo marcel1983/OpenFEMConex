@@ -1029,10 +1029,14 @@ _SHEAR_TAB: dict[str, str] = {
         "end distance and the cope.",
     "El ala o el alma del apoyo se plastifica demasiado bajo la conexión: use un apoyo más "
     "grueso, un gramil menor (pernos más cerca del alma de la columna), una placa o ángulos "
-    "más largos (reparten la carga) o una placa de refuerzo en el apoyo.":
+    "más largos (reparten la carga) o una placa de refuerzo en el apoyo. En una columna HSS, "
+    "la pared se plastifica bajo el asiento: use una HSS de pared más gruesa, un asiento o "
+    "rigidizador más largo, o reduzca la carga de la columna.":
         "The flange or web of the support yields too much under the connection: use a "
         "thicker support, a smaller gage (bolts closer to the column web), a longer plate or "
-        "angles (they spread the load) or a reinforcing plate on the support.",
+        "angles (they spread the load) or a reinforcing plate on the support. On an HSS "
+        "column the wall yields under the seat: use an HSS with a thicker wall, a longer "
+        "seat or stiffener, or reduce the column load.",
     "La conexión no alcanza el giro requerido: use agujeros de ranura corta horizontal, una "
     "placa más delgada, más separación entre la viga y el apoyo (si toca el ala) o pernos "
     "de mayor diámetro; una placa más corta (menos pernos) también gira más.":

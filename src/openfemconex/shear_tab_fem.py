@@ -35,6 +35,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 from openconex.core.checks import CheckResult
@@ -282,6 +283,9 @@ class FemModel:
     flange_support: np.ndarray | None = None
     """Real support: face nodes in front of the end of the bottom flange (the flange
     closes the gap on them, which move too)."""
+    support_mesh: Any = None
+    """The real support (:class:`shear_support_fem.SupportMesh`); an HSS column carries
+    the column load through it."""
 
     @property
     def real_support(self) -> bool:
@@ -460,6 +464,7 @@ def build_model(st: ShearTab, size: float | None = None, fast: bool = False) -> 
         # the weld: a stiff spring (x, y, z) between each node of the plate edge and the
         # support node at the same place
         m.support, m.support_steel, m.support_ends = sup.cells, sup.steel, sup.ends
+        m.support_mesh = sup
         m.partners = sup.match(coords[weld - 1, 1:])
         m.weld_k = WELD_STIFFNESS * E_STEEL * h
         m.flange_support = flange_support(sup, m, h)
@@ -523,6 +528,11 @@ class FemLoads:
     P: float = 0.0
     """Axial force [N], positive in compression."""
     method: Method = Method.LRFD
+    Nc: float = 0.0
+    """HSS column: axial force of the column at the connection [N], compression
+    positive."""
+    Mc: float = 0.0
+    """HSS column: moment of the column that compresses the loaded face [N·mm]."""
 
 
 def write_inp(path: str | Path, m: FemModel, loads: FemLoads, *, increments: int = 200,
@@ -711,6 +721,13 @@ def _beam_step(f, m: FemModel, loads: FemLoads, mid_ref: int, mid_rot: int,
         f.write(f"{nid}, 3, {value:.6e}\n")
     if loads.P:
         f.write(f"{mid_ref}, 1, {-loads.P:.6e}\n")
+    sup = m.support_mesh
+    push = (sup.column_push(m.nodes, loads.Nc, abs(loads.Mc), m.support_steel.E)
+            if sup is not None else {})
+    if push:  # the HSS column load: the upper end pushed down (shear_support_fem)
+        f.write(f"*BOUNDARY{amplitude}\n")
+        for nid, value in sorted(push.items()):
+            f.write(f"{nid}, 3, 3, {value:.6e}\n")
 
 
 # ------------------------------------------------------------------------- results
@@ -992,7 +1009,8 @@ def solve_combination(st: ShearTab, combo, workdir: str | Path, *, ed: Edition =
     inp = workdir / f"{stem}.inp"
     previous = inp.read_text() if inp.exists() else None
     stage(tr("Escribiendo el archivo de CalculiX (.inp)"))
-    write_inp(inp, m, FemLoads(combo.name, abs(combo.V), combo.P, combo.method))
+    write_inp(inp, m, FemLoads(combo.name, abs(combo.V), combo.P, combo.method,
+                               getattr(combo, "Nc", 0.0), getattr(combo, "Mc", 0.0)))
     done = workdir / f"{stem}.json"
     if started is not None:
         started(combo.name, workdir / f"{stem}.sta")
@@ -1209,16 +1227,19 @@ def moment_rotation(st: ShearTab, combos, workdir: str | Path, *, required: floa
         size = settings.size_fine
     workdir = Path(workdir)
     workdir.mkdir(parents=True, exist_ok=True)
-    V = max((abs(c.V) for c in combos), default=0.0)
+    governing = max(combos, key=lambda c: abs(c.V), default=None)
+    V = abs(governing.V) if governing is not None else 0.0
     if V <= 0:
         raise ValueError("sin reacción en las combinaciones: no hay curva")
+    # an HSS column keeps the column load of that combination along the curve
+    Nc, Mc = getattr(governing, "Nc", 0.0), getattr(governing, "Mc", 0.0)
     stage("Generando la malla")
     m = build_model(st, size, fast)
     target = max(2.0 * required, 0.06)
     stem = file_stem(CURVE)
     inp = workdir / f"{stem}.inp"
     previous = inp.read_text() if inp.exists() else None
-    write_inp(inp, m, FemLoads(CURVE, V), rotation=target)
+    write_inp(inp, m, FemLoads(CURVE, V, Nc=Nc, Mc=Mc), rotation=target)
     if started is not None:
         started(CURVE, workdir / f"{stem}.sta")
     frd = inp.with_suffix(".frd")
@@ -1243,7 +1264,9 @@ def moment_rotation(st: ShearTab, combos, workdir: str | Path, *, required: floa
     top, bot = m.rotation_nodes
     points, shears, defs, closing = [(0.0, 0.0)], [0.0], [0.0], [0.0]
     tensions = [0.0]
-    for k in range(min(len(bolts), len(rots), len(welds))):
+    # a welded seat has no bolt to the support (no set BOLTREF)
+    count = min(len(rots), len(welds), *([len(bolts)] if bolts else []))
+    for k in range(count):
         u = rots[k][1]
         ux_t = np.mean([u[i][0] for i in top if i in u])
         ux_b = np.mean([u[i][0] for i in bot if i in u])
@@ -1253,7 +1276,7 @@ def moment_rotation(st: ShearTab, combos, workdir: str | Path, *, required: floa
         else:
             rf = weld_reactions(m, welds[k][1], lines[k][1] if k < len(lines) else {})
             Vk, _, M = _weld_forces(rf, m)
-        worst = max(bolt_shears(bolts[k][1], m), default=0.0)
+        worst = max(bolt_shears(bolts[k][1], m), default=0.0) if bolts else 0.0
         uf = flanges[k][1] if k < len(flanges) else {}
         us = fronts[k][1] if k < len(fronts) else {}
         close = -float(np.mean([v[0] for v in uf.values()])) if uf else 0.0

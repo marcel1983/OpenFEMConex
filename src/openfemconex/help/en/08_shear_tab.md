@@ -281,8 +281,24 @@ F<sub>y</sub> = 50 ksi, so a lower steel multiplies the value by F<sub>y</sub>/5
 wall with the parameter Q<sub>f</sub> of AISC 360-22 §K1.3 (Eq. K1-4), with
 β = (t<sub>s</sub> + 0.4 l)/B.
 
-The CalculiX model of the seats on HSS comes in the next phase; for now **Solve** gives
-the analytic checks and the required rotation.
+### CalculiX model with the HSS column
+
+**Solve** also builds the CalculiX model with the tube as a real support (always: the
+rigid support box does not apply, because the wall is what is checked). The tube is
+meshed with hexahedra one HSS width (at least half a beam depth) above and below the
+seat: the loaded wall on the support face, the two side walls and the back wall, with
+the design thickness t<sub>des</sub> and square corners (the corner radius is left out,
+slightly stiffer than the real tube). The welds of the seat join its nodes to those of
+the wall, as with the other supports.
+
+The column load of each combination (N<sub>c</sub> and M<sub>c</sub>) enters the
+model: the lower end of the segment is fixed and the upper end, fixed sideways, moves
+down u<sub>z</sub> = −L/E · (N<sub>c</sub>/A + M<sub>c</sub>·(x − x<sub>c</sub>)/I),
+the plane-section shortening that gives the column compression at the connection (the
+moment compresses the loaded face). The plastic strain of the wall is the check
+*FEM: plastic strain of the support* and enters the verdict together with Table 10-15: the
+larger of FEM and analytic governs. The moment-rotation curve uses the combination with
+the largest reaction, with its column load.
 
 ## Skewed bent plate
 
