@@ -1264,7 +1264,9 @@ def moment_rotation(st: ShearTab, combos, workdir: str | Path, *, required: floa
     top, bot = m.rotation_nodes
     points, shears, defs, closing = [(0.0, 0.0)], [0.0], [0.0], [0.0]
     tensions = [0.0]
-    for k in range(min(len(bolts), len(rots), len(welds))):
+    # a welded seat has no bolt to the support (no set BOLTREF)
+    count = min(len(rots), len(welds), *([len(bolts)] if bolts else []))
+    for k in range(count):
         u = rots[k][1]
         ux_t = np.mean([u[i][0] for i in top if i in u])
         ux_b = np.mean([u[i][0] for i in bot if i in u])
@@ -1274,7 +1276,7 @@ def moment_rotation(st: ShearTab, combos, workdir: str | Path, *, required: floa
         else:
             rf = weld_reactions(m, welds[k][1], lines[k][1] if k < len(lines) else {})
             Vk, _, M = _weld_forces(rf, m)
-        worst = max(bolt_shears(bolts[k][1], m), default=0.0)
+        worst = max(bolt_shears(bolts[k][1], m), default=0.0) if bolts else 0.0
         uf = flanges[k][1] if k < len(flanges) else {}
         us = fronts[k][1] if k < len(fronts) else {}
         close = -float(np.mean([v[0] for v in uf.values()])) if uf else 0.0
