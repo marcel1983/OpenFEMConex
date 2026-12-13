@@ -14,9 +14,10 @@ from dataclasses import dataclass
 from typing import Any
 
 from openconex.core.materials import ELECTRODES
+from openconex.core.shapes import aisc_shapes
 from openconex.units import Kind
-from PySide6.QtCore import Signal
-from PySide6.QtWidgets import QComboBox, QSpinBox, QWidget
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtWidgets import QComboBox, QCompleter, QSpinBox, QWidget
 
 from openfemconex import shear_tab_project as stp
 from openfemconex.detailing import DETAIL_COMBO
@@ -60,6 +61,7 @@ BP = ("bent_plate",)
 H_SEAT, H_STIFF = "Asiento no rigidizado", "Asiento rigidizado"
 H_BOLTED_STIFF = "Asiento rigidizado apernado"
 H_BENT = "Placa doblada esviada"
+H_HSS = "Asientos sobre columnas HSS"
 BO = ("bolts",)
 BE = ("beam_end",)
 CO = ("beam_end", "cope")
@@ -82,7 +84,11 @@ PAGES: dict[str, list[TBField]] = {
         F(("beam_grade",), "Acero de la viga", "steel", help=H_SHAPES),
         F(("support_kind",), "Tipo de apoyo", "choice", tuple(stp.SUPPORTS.items()),
           help="Apoyos", tip="Define qué espesor del apoyo recibe la soldadura"),
-        F(("support",), "Apoyo (columna o viga principal)", "beam", help=H_SHAPES),
+        F(("support",), "Apoyo (columna o viga principal)", "support", help=H_SHAPES,
+          tip="Perfil I; en la cara de una columna HSS, una HSS rectangular o cuadrada"),
+        F(("hss_face",), "Cara de la columna HSS", "choice", tuple(stp.HSS_FACES.items()),
+          help=H_HSS, tip="La cara que recibe el asiento: la de ancho B o la de ancho H "
+          "del perfil del catálogo"),
         F(("support_grade",), "Acero del apoyo", "steel", help=H_SHAPES),
         F(("rigid_support",), "Apoyo rígido en el modelo CalculiX", "bool",
           help="Apoyo real en el modelo", tip="Sin marcar (recomendado): el modelo incluye "
@@ -264,6 +270,16 @@ NOTES = {
 }
 
 
+def _support_labels() -> list[str]:
+    """I-shapes and rectangular or square HSS of the AISC catalogue (an HSS only for the
+    seats on the face of an HSS column)."""
+    db = aisc_shapes()
+    out: list[str] = []
+    for t in ("W", "M", "S", "HP"):
+        out += db.labels(t)
+    return out + [label for label in db.labels("HSS") if label.count("X") == 2]
+
+
 class STForm(TBForm):
     TOGGLES = {"Destaje": (CO, "La viga tiene destaje", stp.COPE)}
     NOTES = NOTES
@@ -275,7 +291,24 @@ class STForm(TBForm):
                 "Placa": H_PLATE, "Pernos": H_BOLTS, "Extremo de la viga": H_END,
                 "Destaje": H_END, "Giro": H_ROT}
 
+    def _commit(self, f: TBField, value: Any) -> None:
+        if f.kind == "support" and _get(self.editor.data, f.path) == value:
+            return
+        super()._commit(f, value)
+
     def _make(self, f: TBField) -> QWidget:
+        if f.kind == "support":
+            box = QComboBox()
+            box.setEditable(True)
+            box.addItems(_support_labels())
+            box.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
+            completer = box.completer()
+            completer.setFilterMode(Qt.MatchFlag.MatchContains)
+            completer.setCompletionMode(QCompleter.CompletionMode.PopupCompletion)
+            box.textActivated.connect(lambda text, f=f: self._commit(f, text))
+            box.lineEdit().editingFinished.connect(
+                lambda f=f, b=box: self._commit(f, b.currentText().strip()))
+            return box
         if f.kind == "int":
             spin = QSpinBox()
             spin.setRange(1, getattr(f, "maximum", 12))
@@ -305,6 +338,7 @@ class STForm(TBForm):
         seated, stiffened = conf == "seated", conf == "stiffened_seat"
         bolted_stiff = conf == "bolted_stiffened_seat"
         web = data.get("support_kind") == "column_web"
+        hss = data.get("support_kind") == "hss_column"
         bent = conf == "bent_plate"
         welded = seated and bool(str(_get(data, SE + ("weld",)) or "").strip())
         bolts = not stiffened and not welded
@@ -315,11 +349,13 @@ class STForm(TBForm):
                for f in PAGES["Placa"]},
             **{f.path: bent for f in PAGES["Placas dobladas"]},
             ("electrode",): not angles,
-            ("rigid_support",): conf not in stp.NO_FEM,
+            ("rigid_support",): stp.fem_available(conf, data.get("support_kind")),
+            ("hss_face",): hss,
             **{f.path: angles for f in PAGES["Ángulos"]},
             **{f.path: seated for f in PAGES["Asiento"]},
             SE + ("gage",): seated and not welded,
             **{f.path: stiffened for f in PAGES["Asiento rigidizado"]},
+            SF + ("two_sided",): stiffened and not hss,
             SF + ("beam_bolts",): stiffened and web,
             **{f.path: bolted_stiff for f in PAGES["Asiento rigidizado apernado"]},
             SA + ("beam_bolts",): bolted_stiff and web,
@@ -341,9 +377,10 @@ class STForm(TBForm):
 class ShearTabLoads(ThroughBoltLoads):
     """Cases and combinations of the shear connection being edited (LRFD or ASD)."""
 
-    columns = (CaseColumn("V", "V"), CaseColumn("P", "P"))
+    columns = (CaseColumn("V", "V"), CaseColumn("P", "P"),
+               CaseColumn("Nc", "N columna"), CaseColumn("Mc", "M columna", Kind.MOMENT))
     methods = stp.METHODS
-    result_heads = ("V", "P")
+    result_heads = ("V", "P", "Nc", "Mc")
 
     def combinations(self):
         from openfemconex.load_cases import load_combinations
@@ -351,11 +388,13 @@ class ShearTabLoads(ThroughBoltLoads):
         data = self.editor.data
         combos = {c.name: c for c in load_combinations(data.get("cases") or [],
                                                        self.options(), self.methods)}
-        return [(combos[c.name], [(c.V, Kind.FORCE), (c.P, Kind.FORCE)])
+        return [(combos[c.name], [(c.V, Kind.FORCE), (c.P, Kind.FORCE), (c.Nc, Kind.FORCE),
+                                  (c.Mc, Kind.MOMENT)])
                 for c in stp.combinations(data, self.units)]
 
     def hidden(self) -> set[str]:
-        return set()
+        """The column forces only for a seat on an HSS column."""
+        return set() if self.editor.data.get("support_kind") == "hss_column" else {"Nc", "Mc"}
 
 
 class STLoadsPanel(TBLoadsPanel):
@@ -365,11 +404,17 @@ class STLoadsPanel(TBLoadsPanel):
         super(TBLoadsPanel, self).__init__(ShearTabLoads(editor), intro=(
             "Casos de carga de servicio en el extremo de la viga: las combinaciones ASCE 7 "
             "(LRFD o ASD) se generan de sus tipos y se pueden editar o agregar propias. V es "
-            "la reacción vertical y P la carga axial, positiva en compresión. Un número sin "
+            "la reacción vertical y P la carga axial, positiva en compresión. En un asiento "
+            "sobre una columna HSS, N columna es la compresión de la columna y M columna su "
+            "momento que comprime la cara del asiento (parámetro Q_f). Un número sin "
             "unidad se toma en las unidades del proyecto."))
+        self.result_heads_hidden()
 
     def result_heads_hidden(self) -> None:
-        pass  # V and P are always shown
+        """V and P always; the column forces only on an HSS column."""
+        hss = self.source.editor.data.get("support_kind") == "hss_column"
+        for col in (5, 6):
+            self.combos.setColumnHidden(col, not hss)
 
 
 class ShearTabEditor(ThroughBoltEditor):
@@ -395,6 +440,8 @@ class ShearTabEditor(ThroughBoltEditor):
     def update(self, path: tuple[str, ...], value: Any) -> None:
         if path == ("configuration",):  # the blocks the new configuration needs
             stp.fill_configuration(self.data, value)
+        if path == ("support_kind",):  # an HSS column needs an HSS, the others an I-shape
+            stp.fill_support(self.data, value)
         super().update(path, value)
 
     def connection(self) -> stp.ShearTab:

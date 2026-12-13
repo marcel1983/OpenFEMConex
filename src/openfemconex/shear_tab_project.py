@@ -51,6 +51,7 @@ from openconex.connections.shear.double_angle import DoubleAngle, _hole_net
 from openconex.connections.shear.double_angle_axial import AxialBeam
 from openconex.connections.shear.end_plate import EndPlate
 from openconex.connections.shear.extended_single_plate import ExtendedSinglePlate
+from openconex.connections.shear.hss_seat import HSSWall
 from openconex.connections.shear.seated import (
     TOP_ANGLE_BOLTS,
     TOP_ANGLE_LEG,
@@ -70,7 +71,7 @@ from openconex.core.bolting import HoleType
 from openconex.core.checks import CheckResult
 from openconex.core.loads import Forces, Method
 from openconex.core.materials import BOLTS, E_STEEL, ELECTRODES, STEELS
-from openconex.core.model import BoltSpec, IShape, Threads
+from openconex.core.model import BoltSpec, HSSKind, HSSShape, IShape, Threads
 from openconex.core.shapes import aisc_shapes
 from openconex.kernel.bolt_group import icr_coefficient
 from openconex.kernel.design import Calc
@@ -106,16 +107,36 @@ SEATS = ("seated", "stiffened_seat", "bolted_stiffened_seat")
 NO_FEM = ("bent_plate",)
 """Configurations without a CalculiX model yet (analytic checks only)."""
 
+NO_FEM_SUPPORTS = ("hss_column",)
+"""Supports without a CalculiX model yet (seats on HSS columns: analytic checks only
+until the model of the HSS wall)."""
+
+
+def fem_available(configuration: str | None, support_kind: str | None) -> bool:
+    """Whether a connection of this configuration and support has a CalculiX model."""
+    return (configuration or "conventional") not in NO_FEM and \
+        (support_kind or "column_flange") not in NO_FEM_SUPPORTS
+
 SUPPORTS = {
     "column_flange": "Ala de la columna",
     "column_web": "Alma de la columna",
     "girder": "Alma de una viga principal",
+    "hss_column": "Cara de una columna HSS",
 }
 """What the plate is welded to."""
 
-CASE_KEYS = ("V", "P")
+HSS_SEATS = ("seated", "stiffened_seat")
+"""Configurations that may sit on the face of a rectangular HSS column (welded seats of
+Manual p. 10-97; the seat angle must be welded, the stiffener a welded plate)."""
+
+HSS_FACES = {"B": "Cara de ancho B", "H": "Cara de ancho H"}
+"""Face of the HSS column that carries the seat: the catalogue width B or depth H."""
+
+CASE_KEYS = ("V", "P", "Nc", "Mc")
 """Forces of a load case at the beam end: vertical reaction V and axial force P,
-positive in compression (the convention of the other connections)."""
+positive in compression (the convention of the other connections). Seats on an HSS
+column also take the column axial compression ``Nc`` and the column moment ``Mc`` that
+compresses the loaded face, for the chord-stress parameter Q_f (AISC 360-22 §K1.3)."""
 
 METHODS = ("LRFD", "ASD")
 
@@ -286,6 +307,40 @@ the load line 2 1/4 in. from row B; R = 13.3 kip dead + 40 kip live). The elevat
 of the beam (flush tops) and the cope that clears the girder flange are the
 program's own choice."""
 
+HSS_SEATED: dict[str, Any] = {
+    **SEATED, "support": "HSS10X10X1/2", "support_grade": "ASTM A500 Gr. C (rectangular)",
+    "support_kind": "hss_column", "hss_face": "B",
+    "seat": {"size": "L8X4X5/8", "grade": "ASTM A36", "osl": "short", "length": "6 in",
+             "gage": "", "weld": "5/16 in"},
+    "top_angle": {**TOP_ANGLE, "weld": "3/16 in"},
+}
+"""Unstiffened seat welded to the face of an HSS10X10X1/2 column (Manual p. 10-97): the
+beam and reactions of II.A-12A on an L8X4X5/8 seat (4 in. outstanding leg) 6 in. long,
+so the angle and its end welds fit on the flat (B - 3t), welded with 5/16 in. fillets
+down both ends of the 8 in. vertical leg (as II.A-13). No published example: the values
+are the program's own."""
+
+HSS_STIFFENED_SEAT: dict[str, Any] = {
+    **STIFFENED_SEAT, "beam": "W16X50", "support": "HSS10X10X1/2",
+    "support_grade": "ASTM A500 Gr. C (rectangular)", "support_kind": "hss_column",
+    "hss_face": "B",
+    "stiffener": {"width": "6 in", "length": "12 in", "thickness": "1/2 in",
+                  "grade": "ASTM A572 Gr. 50", "weld": "5/16 in", "two_sided": False,
+                  "seat_plate_width": "", "seat_plate_thickness": "3/8 in",
+                  "seat_plate_weld": "5/16 in"},
+    "rotation": {"span": "20 ft", "target": "0.03", "drift_check": False, "drift": ""},
+    "cases": [{"name": "D", "type": "D", "V": "10 kip", "Nc": "60 kip"},
+              {"name": "L", "type": "L", "V": "25 kip", "Nc": "90 kip"}],
+}
+"""Stiffened seat welded to the face of an HSS10X10X1/2 column (Manual p. 10-97 and
+Table 10-15): PL 1/2 × 6 × 12 stiffener with 5/16 in. welds, W16X50 beam, the column
+compressed by 60 kip dead + 90 kip live (Q_f). No published example: the values are the
+program's own; the wall (Table 10-15) governs."""
+
+HSS_TEMPLATES = {"seated_hss": HSS_SEATED, "stiffened_seat_hss": HSS_STIFFENED_SEAT}
+"""Templates of the seats on an HSS column (types of the Agregar conexión dialog); their
+configuration is ``seated`` or ``stiffened_seat``."""
+
 CONFIGURATION_TEMPLATES: dict[str, dict[str, Any]] = {
     "double_angle": DOUBLE_ANGLE, "end_plate": END_PLATE, "seated": SEATED,
     "stiffened_seat": STIFFENED_SEAT, "bolted_stiffened_seat": BOLTED_STIFFENED_SEAT,
@@ -293,7 +348,9 @@ CONFIGURATION_TEMPLATES: dict[str, dict[str, Any]] = {
 NAMES = {"double_angle": "Corte con ángulo doble", "end_plate": "Corte con placa de extremo",
          "seated": "Corte con asiento", "stiffened_seat": "Corte con asiento rigidizado",
          "bolted_stiffened_seat": "Corte con asiento rigidizado apernado",
-         "bent_plate": "Corte con placa doblada"}
+         "bent_plate": "Corte con placa doblada",
+         "seated_hss": "Corte con asiento en columna HSS",
+         "stiffened_seat_hss": "Corte con asiento rigidizado en columna HSS"}
 
 COPE: dict[str, Any] = {"length": "4 in", "top": "2 in", "bottom": ""}
 """Cope block when the user switches it on."""
@@ -301,7 +358,10 @@ COPE: dict[str, Any] = {"length": "4 in", "top": "2 in", "bottom": ""}
 
 def new_connection(name: str = "", configuration: str = "") -> dict[str, Any]:
     data = copy.deepcopy(TEMPLATE)
-    if configuration in CONFIGURATION_TEMPLATES:
+    if configuration in HSS_TEMPLATES:
+        data.update(copy.deepcopy(HSS_TEMPLATES[configuration]))
+        data["name"] = NAMES[configuration]
+    elif configuration in CONFIGURATION_TEMPLATES:
         data.update(copy.deepcopy(CONFIGURATION_TEMPLATES[configuration]))
         data["name"] = NAMES[configuration]
     if name:
@@ -327,6 +387,20 @@ def fill_configuration(data: dict[str, Any], configuration: str) -> None:
         for key in ("width", "gage"):
             if not str(plate.get(key) or "").strip():
                 plate[key] = template["plate"][key]
+
+
+def fill_support(data: dict[str, Any], kind: str) -> None:
+    """Switch the support shape when the user switches the support kind: an HSS column
+    takes the HSS of the template (and A500 Gr. C), the other kinds a W column (A992)
+    when the current shape does not fit."""
+    hss = str(data.get("support") or "").upper().startswith("HSS")
+    if kind == "hss_column" and not hss:
+        data["support"] = HSS_SEATED["support"]
+        data["support_grade"] = HSS_SEATED["support_grade"]
+        data.setdefault("hss_face", "B")
+    elif kind != "hss_column" and hss:
+        data["support"] = TEMPLATE["support"]
+        data["support_grade"] = TEMPLATE["support_grade"]
 
 
 def _text(value: Any) -> str:
@@ -364,6 +438,45 @@ def _shape(name: str, grade: str, role: str):
     return row, row.to_ishape(grade)
 
 
+def _hss_shape(name: str, grade: str):
+    """A rectangular or square HSS column of the catalogue; an empty grade (or the W
+    default A992) takes ASTM A500 Gr. C."""
+    if not grade or grade == "ASTM A992":
+        grade = "ASTM A500 Gr. C (rectangular)"
+    if grade not in STEELS:
+        raise ValueError(f"acero desconocido: {grade}")
+    try:
+        row = aisc_shapes().get(name)
+    except Exception as exc:
+        raise ValueError(f"perfil no válido para la columna HSS: {name}") from exc
+    shape = row.to_column(grade) if row.type == "HSS" else None
+    if not isinstance(shape, HSSShape) or shape.kind is HSSKind.ROUND:
+        raise ValueError(f"la columna debe ser una HSS rectangular o cuadrada: {name}")
+    return row, shape
+
+
+def hss_wall(st: ShearTab, Nc: float = 0.0, Mc: float = 0.0) -> HSSWall | None:
+    """The loaded face of the HSS column of ``st`` with the column forces of a
+    combination (compression positive), or None on an I-shape support."""
+    if st.support_kind != "hss_column":
+        return None
+    s = st.support
+    B, H = (s.bf, s.d) if st.hss_face == "B" else (s.d, s.bf)
+    m = s.material
+    return HSSWall(label=s.name, B=B, H=H, t=s.t, Fy=m.Fy, Fu=m.Fu, N=-Nc, M=abs(Mc))
+
+
+def _with_column_forces(st: ShearTab, combo: Combination) -> ShearConnection:
+    """The OpenConex connection with the column forces of ``combo`` on the HSS wall."""
+    import dataclasses
+
+    wall = hss_wall(st, combo.Nc, combo.Mc)
+    if wall is None:
+        return st.conn
+    return dataclasses.replace(st.conn, element=dataclasses.replace(st.conn.element,
+                                                                    hss=wall))
+
+
 def _ratio(value: Any, label: str) -> float:
     """A rotation or a drift: a bare number in rad, or a percentage ("2 %")."""
     text = _text(value).replace(",", ".")
@@ -394,7 +507,7 @@ class ShearTab:
     beam: IShape
     beam_Ix: float
     beam_A: float
-    support: IShape
+    support: IShape | HSSShape
     setback: float
     top_bolt: float
     """Top of the beam to the top bolt."""
@@ -422,6 +535,19 @@ class ShearTab:
     rigid_support: bool = False
     """CalculiX model with a rigid support instead of the real one (data key
     ``rigid_support``, :mod:`openfemconex.shear_support_fem`)."""
+    hss_face: str = "B"
+    """Seat on an HSS column: the face that carries it (``B`` or ``H``, data key
+    ``hss_face``)."""
+
+    @property
+    def hss(self) -> bool:
+        """The seat is welded to the face of a rectangular HSS column."""
+        return self.support_kind == "hss_column"
+
+    @property
+    def fem_available(self) -> bool:
+        """The configuration has a CalculiX model."""
+        return fem_available(self.configuration, self.support_kind)
 
     @property
     def plate(self) -> SinglePlate | ExtendedSinglePlate | DoubleAngle | EndPlate:
@@ -585,9 +711,16 @@ def _build(data: dict[str, Any], units: UnitSystem) -> ShearTab:
         raise ValueError(f"apoyo desconocido: {kind}")
     beam_row, beam = _shape(data.get("beam", ""), data.get("beam_grade") or "ASTM A992",
                             "la viga")
-    support_row, support = _shape(data.get("support", ""),
-                                  data.get("support_grade") or "ASTM A992",
-                                  "el apoyo")
+    if kind == "hss_column":
+        if configuration not in HSS_SEATS:
+            raise ValueError("sobre una columna HSS solo se calculan el asiento no "
+                             "rigidizado soldado y el asiento rigidizado soldado")
+        _, support = _hss_shape(data.get("support", ""),
+                                          data.get("support_grade") or "")
+    else:
+        _, support = _shape(data.get("support", ""),
+                                      data.get("support_grade") or "ASTM A992",
+                                      "el apoyo")
     p = data.get("plate") or {}
     b = data.get("bolts") or {}
     grade = p.get("grade") or "ASTM A572 Gr. 50"
@@ -797,6 +930,14 @@ def _seat_connection(data: dict[str, Any], r: _Reader, configuration: str, kind:
         raise ValueError("los asientos se calculan sobre el ala o el alma de una columna")
     T, L = Kind.THICKNESS, Kind.LENGTH
     support_t = support.tf if kind == "column_flange" else support.tw
+    face = (data.get("hss_face") or "B") if kind == "hss_column" else "B"
+    if face not in HSS_FACES:
+        raise ValueError(f"cara de la columna HSS desconocida: {face}")
+    wall = None
+    if kind == "hss_column":
+        B, H = (support.bf, support.d) if face == "B" else (support.d, support.bf)
+        m = support.material
+        wall = HSSWall(label=support.name, B=B, H=H, t=support.t, Fy=m.Fy, Fu=m.Fu)
     top = data.get("top_angle") or {}
     top_row = _angle(top) if top.get("size") else None
     top_leg = min(float(top_row["d"]), float(top_row["b"])) if top_row else TOP_ANGLE_LEG
@@ -819,13 +960,16 @@ def _seat_connection(data: dict[str, Any], r: _Reader, configuration: str, kind:
         short, long_ = sorted((float(row["d"]), float(row["b"])))
         legs = (short, long_) if (p.get("osl") or "short") == "short" else (long_, short)
         weld = r.q(p.get("weld"), T, 0.0)
+        if weld <= 0 and wall is not None:
+            raise ValueError("sobre una columna HSS el ángulo de asiento va soldado: "
+                             "indique el filete al apoyo")
         if weld <= 0 and rows not in (1, 2):
             raise ValueError("el asiento apernado lleva 1 o 2 filas de dos pernos")
         element: SeatedAngle | StiffenedSeat = SeatedAngle(
             length=r.need(p, "length", "el largo del ángulo de asiento"),
             thickness=float(row["t"]), leg=legs[0], Fy=STEELS[grade].Fy, bolt=bolt,
             bolts=2 * rows, angle_Fu=STEELS[grade].Fu, setback=setback + UNDERRUN,
-            support_weld=weld, vertical_leg=legs[1], **beam_args, **top_args)
+            support_weld=weld, vertical_leg=legs[1], hss=wall, **beam_args, **top_args)
         stype, angle = ShearType.SEATED, row.label
         width = r.need(p, "gage", "el gramil de los pernos del asiento") if weld <= 0 else 0.0
     elif configuration == "bolted_stiffened_seat":
@@ -866,6 +1010,9 @@ def _seat_connection(data: dict[str, Any], r: _Reader, configuration: str, kind:
         if grade not in STEELS:
             raise ValueError(f"acero desconocido: {grade}")
         top_args.pop("top_angle_bolts")
+        if wall is not None and p.get("two_sided"):
+            raise ValueError("sobre una columna HSS el asiento rigidizado va en una sola "
+                             "cara")
         element = StiffenedSeat(
             width=r.need(p, "width", "el ancho W del rigidizador"),
             length=r.need(p, "length", "el largo l del rigidizador"),
@@ -878,7 +1025,7 @@ def _seat_connection(data: dict[str, Any], r: _Reader, configuration: str, kind:
             seat_plate_weld=r.q(p.get("seat_plate_weld"), T, SEAT_PLATE_WELD),
             web_support=support.name if kind == "column_web" else "",
             beam_bolts=r.q(p.get("beam_bolts"), L, 0.0), bolt=bolt,
-            top_angle_bolts=0, **beam_args, **top_args)
+            top_angle_bolts=0, hss=wall, **beam_args, **top_args)
         stype = ShearType.STIFFENED_SEAT
         legs = (element.width, element.length)
     beam_end = data.get("beam_end") or {}
@@ -900,7 +1047,8 @@ def _seat_connection(data: dict[str, Any], r: _Reader, configuration: str, kind:
         if configuration in ("seated", "bolted_stiffened_seat") else 0.0,
         top_offset=0.0, cope=cope, electrode=electrode, angle=angle, legs=legs, width=width,
         top_angle=top_row.label if top_row else "",
-        bolt_spacing=r.q(b.get("spacing"), L, 0.0) if rows > 1 else 0.0, **_rotation(data, r))
+        bolt_spacing=r.q(b.get("spacing"), L, 0.0) if rows > 1 else 0.0, hss_face=face,
+        **_rotation(data, r))
 
 
 def _end_plate(p: dict[str, Any], r: _Reader, common: dict[str, Any]) -> tuple[EndPlate, float]:
@@ -1107,7 +1255,11 @@ def _seat_limits(st: ShearTab) -> list[CheckResult]:
     else:
         across, label = seat_plate_width(st.plate), r"b_{placa\ de\ asiento}"  # type: ignore
     fit = "Geometría: el asiento sobre el apoyo (condición del programa)"
-    if st.support_kind == "column_flange":
+    if st.hss:
+        wall = hss_wall(st)
+        out.append(_limit("shear_tab.seat_width_fit", fit, "B", "cara de la HSS", across,
+                          wall.B, L, label=label))  # type: ignore[union-attr]
+    elif st.support_kind == "column_flange":
         out.append(_limit("shear_tab.seat_width_fit", fit, "b_f", "", across, sup.bf, L,
                           label=label))
     else:
@@ -1376,6 +1528,10 @@ class Combination:
     method: Method = Method.LRFD
     V: float = 0.0
     P: float = 0.0
+    Nc: float = 0.0
+    """Seat on an HSS column: column axial compression (positive)."""
+    Mc: float = 0.0
+    """Seat on an HSS column: column moment that compresses the loaded face."""
     factors: dict[str, float] = field(default_factory=dict)
     source: str = ""
 
@@ -1420,7 +1576,7 @@ class ShearTabResults:
 
 
 def _kind(key: str) -> Kind:
-    return Kind.FORCE
+    return Kind.MOMENT if key == "Mc" else Kind.FORCE
 
 
 def case_values(data: dict[str, Any], units: UnitSystem) -> dict[str, dict[str, float]]:
@@ -1456,7 +1612,8 @@ def run(data: dict[str, Any], units: UnitSystem) -> ShearTabResults:
         if not blocked:
             try:
                 checks = apply_table_10_9(st, check_shear_connection(
-                    st.conn, forces, combo.method, combo.name), combo.method)
+                    _with_column_forces(st, combo), forces, combo.method, combo.name),
+                    combo.method)
             except ValueError as exc:
                 # a bolt closer than the minimum to another bolt or to an edge: report it
                 # in the layout block instead of stopping (rule of every connection)

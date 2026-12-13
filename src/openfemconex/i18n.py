@@ -3553,6 +3553,87 @@ EN.update({  # HSS splice with side plates (S-1)
         "whole splice: it is the application of the rules of §J3, §J4 and §D3.",
 })
 
+# Seats on HSS columns (shear_tab with support_kind hss_column)
+EN.update({
+    "Cara de una columna HSS": "Face of an HSS column",
+    "Cara de ancho B": "Face of width B",
+    "Cara de ancho H": "Face of width H",
+    "Cara de la columna HSS": "Face of the HSS column",
+    "en columna HSS": "on an HSS column",
+    "N columna": "Column N",
+    "M columna": "Column M",
+    "Asientos sobre columnas HSS": "Seats on HSS columns",
+    "Perfil I; en la cara de una columna HSS, una HSS rectangular o cuadrada":
+        "I-shape; on the face of an HSS column, a rectangular or square HSS",
+    "La cara que recibe el asiento: la de ancho B o la de ancho H del perfil del catálogo":
+        "The face that carries the seat: the one of width B or of width H of the catalogue "
+        "shape",
+    "Corte simple con asiento en columna HSS": "Simple shear with seat on an HSS column",
+    "Corte simple con asiento rigidizado en columna HSS":
+        "Simple shear with stiffened seat on an HSS column",
+    "Corte con asiento en columna HSS": "Shear seat on HSS column",
+    "Corte con asiento rigidizado en columna HSS": "Shear stiffened seat on HSS column",
+    "Viga apoyada en un ángulo de asiento soldado a la cara de una columna HSS rectangular o "
+    "cuadrada, con ángulo superior soldado. Cálculo analítico AISC 360-22 y Manual 16.ª ed., "
+    "Parte 10: rotura de la pared en las soldaduras y cara plana útil; giro requerido.":
+        "Beam on a seat angle welded to the face of a rectangular or square HSS column, with "
+        "a welded top angle. Analytic checks to AISC 360-22 and the 16th ed. Manual, Part "
+        "10: rupture of the wall at the welds and workable flat; required rotation.",
+    "Viga apoyada en una placa de asiento sobre un rigidizador soldado a la cara de una "
+    "columna HSS rectangular o cuadrada. Cálculo analítico AISC 360-22 y Manual 16.ª ed., "
+    "tablas 10-8 y 10-15 (pared del tubo, con la carga de la columna); giro requerido.":
+        "Beam on a seat plate over a stiffener welded to the face of a rectangular or square "
+        "HSS column. Analytic checks to AISC 360-22 and the 16th ed. Manual, Tables 10-8 and "
+        "10-15 (tube wall, with the column load); required rotation.",
+    "Casos de carga de servicio en el extremo de la viga: las combinaciones ASCE 7 (LRFD o "
+    "ASD) se generan de sus tipos y se pueden editar o agregar propias. V es la reacción "
+    "vertical y P la carga axial, positiva en compresión. En un asiento sobre una columna "
+    "HSS, N columna es la compresión de la columna y M columna su momento que comprime la "
+    "cara del asiento (parámetro Q_f). Un número sin unidad se toma en las unidades del "
+    "proyecto.":
+        "Service load cases at the beam end: the ASCE 7 combinations (LRFD or ASD) are "
+        "generated from their types and can be edited or extended. V is the vertical "
+        "reaction and P the axial load, positive in compression. On a seat on an HSS column, "
+        "column N is the column compression and column M its moment that compresses the "
+        "seat face (parameter Q_f). A bare number is taken in the project units.",
+    "Acorte el ángulo de asiento o use una columna HSS más ancha o más delgada en sus "
+    "esquinas: el ángulo y sus soldaduras deben caber en la cara plana.":
+        "Shorten the seat angle or use a wider HSS column: the angle and its welds must fit "
+        "on the flat of the face.",
+    "Use una columna HSS de pared más gruesa o un ángulo con el ala vertical más larga "
+    "(soldaduras más largas), o pase a un asiento rigidizado.":
+        "Use an HSS column with a thicker wall or an angle with a longer vertical leg "
+        "(longer welds), or change to a stiffened seat.",
+    "Acorte el rigidizador o use una columna HSS más ancha: la soldadura de la placa de "
+    "asiento (0.2 l a cada lado del rigidizador) debe caber en la cara plana.":
+        "Shorten the stiffener or use a wider HSS column: the seat plate weld (0.2 l on each "
+        "side of the stiffener) must fit on the flat of the face.",
+    "Alargue el rigidizador, reduzca su ancho W o use una columna HSS de pared más gruesa; "
+    "si no alcanza, refuerce la cara con una placa o use una placa pasante.":
+        "Lengthen the stiffener, reduce its width W or use an HSS column with a thicker wall; "
+        "if that is not enough, reinforce the face with a plate or use a through plate.",
+    "Asiento soldado a la cara de una columna HSS rectangular (Manual AISC 16.ª ed., pág. "
+    "10-97). La cara plana útil se toma como B − 3t (AISC 360-22 §B4.1b) y el asiento con "
+    "sus soldaduras debe caber en ella.":
+        "Seat welded to the face of a rectangular HSS column (AISC Manual 16th ed., p. "
+        "10-97). The workable flat is taken as B − 3t (AISC 360-22 §B4.1b) and the seat with "
+        "its welds must fit on it.",
+    "Rotura por cortante de la pared en las dos soldaduras del ángulo, con dos planos por "
+    "cordón (ec. 10-5 del Manual).":
+        "Shear rupture of the wall at the two welds of the angle, two planes per weld "
+        "(Manual Eq. 10-5).",
+    "Resistencia de la pared con los valores de la tabla 10-15 del Manual, sin interpolar "
+    "(largo redondeado hacia abajo y, entre dos anchos B, el menor); fuera de la tabla no "
+    "cumple. Interpretación del programa: la escala por F_y/50 ksi y la reducción Q_f de "
+    "AISC 360-22 §K1.3 con la compresión y el momento de la columna de cada combinación. Con "
+    "una pared más delgada que 3.09 D/F_u la soldadura se reduce en proporción.":
+        "Wall strength with the values of Manual Table 10-15, not interpolated (length "
+        "rounded down and, between two widths B, the smaller); outside the table it fails. "
+        "Program interpretation: the F_y/50 ksi scaling and the Q_f reduction of AISC 360-22 "
+        "§K1.3 with the column compression and moment of each combination. With a wall "
+        "thinner than 3.09 D/F_u the weld is reduced in proportion.",
+})
+
 # the texts of the connection reports (they use EN above)
 from openfemconex import i18n_reports  # noqa: E402,F401
 

@@ -128,6 +128,33 @@ def shear_stiffened_seat_bolted(p):
     box(p, (160, 172, -50, 50, 237, 330), PLATE)
 
 
+def column_hss(p, x0, x1, b=300.0, t=14.0):
+    """Square HSS along z, its loaded face on x = 160 (as the W flange of the others)."""
+    box(p, (160 - t, 160, -b / 2, b / 2, x0, x1), STEEL)
+    box(p, (160 - b, 160 - b + t, -b / 2, b / 2, x0, x1), STEEL)
+    for y in (-1, 1):
+        y0, y1 = sorted((y * b / 2, y * (b / 2 - t)))
+        box(p, (160 - b + t, 160 - t, y0, y1, x0, x1), STEEL)
+
+
+def shear_seat_hss(p):
+    column_hss(p, -700, 700)
+    column_w(p, 170, 1100, "x", d=450, bf=190, tf=14, tw=9)
+    box(p, (160, 260, -75, 75, -241, -225), PLATE)  # welded seat angle
+    box(p, (160, 176, -75, 75, -430, -241), PLATE)
+    box(p, (160, 260, -50, 50, 225, 237), PLATE)
+    box(p, (160, 172, -50, 50, 237, 330), PLATE)
+
+
+def shear_stiffened_seat_hss(p):
+    column_hss(p, -700, 700)
+    column_w(p, 170, 1100, "x", d=450, bf=190, tf=14, tw=9)
+    box(p, (160, 320, -90, 90, -243, -225), PLATE)  # seat plate
+    box(p, (160, 320, -8, 8, -540, -243), PLATE)  # stiffener
+    box(p, (160, 260, -50, 50, 225, 237), PLATE)
+    box(p, (160, 172, -50, 50, 237, 330), PLATE)
+
+
 def shear_bent_plate(p):
     import math
 
@@ -287,6 +314,8 @@ TYPES = {
     "shear_seat": shear_seat,
     "shear_stiffened_seat": shear_stiffened_seat,
     "shear_stiffened_seat_bolted": shear_stiffened_seat_bolted,
+    "shear_seat_hss": shear_seat_hss,
+    "shear_stiffened_seat_hss": shear_stiffened_seat_hss,
     "moment_end_plate": moment_end_plate,
     "splice_beam": splice_beam,
     "splice_column": splice_column,
@@ -313,7 +342,8 @@ ZOOM = {"through_bolt": 1.0, "splice_beam": 1.3, "splice_column": 1.2, "splice_b
         "truss_support_w": 0.95, "splice_angle": 1.1, "splice_double_angle": 1.05,
         **dict.fromkeys(HSS_SPLICES, 0.95), **dict.fromkeys(COLUMNS_ON_BEAM, 1.0),
         **dict.fromkeys(WELDED_MOMENT, 1.15)}
-BELOW = ("shear_seat", "shear_stiffened_seat", "shear_stiffened_seat_bolted")
+BELOW = ("shear_seat", "shear_stiffened_seat", "shear_stiffened_seat_bolted",
+         "shear_seat_hss", "shear_stiffened_seat_hss")
 
 
 def main(names: list[str] | None = None) -> None:

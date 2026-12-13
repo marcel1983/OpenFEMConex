@@ -1,12 +1,13 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 The OpenFEMConex contributors
-"""Render the 3D picture of the bolted stiffened seat for help topic 08.
+"""Render the 3D pictures of the bolted stiffened seat and of the stiffened seat on an HSS
+column for help topic 08.
 
     xvfb-run -a .venv/bin/python tools/render_seat_help.py
 
 Writes ``src/openfemconex/help/img/<lang>/corte_simple_asiento_rigidizado_apernado.png``
-(the same picture in Spanish and English: it has no text) from the scene of the program
-with the template of the configuration.
+and ``corte_simple_asiento_hss.png`` (the same picture in Spanish and English: they have
+no text) from the scene of the program with the template of each configuration.
 """
 
 from __future__ import annotations
@@ -22,8 +23,17 @@ from openfemconex import st_scene
 OUT = Path(__file__).resolve().parents[1] / "src" / "openfemconex" / "help" / "img"
 
 
+PICTURES = {"bolted_stiffened_seat": "corte_simple_asiento_rigidizado_apernado.png",
+            "stiffened_seat_hss": "corte_simple_asiento_hss.png"}
+
+
 def main() -> None:
-    st = stp.build(stp.new_connection(configuration="bolted_stiffened_seat"), UnitSystem())
+    for template, name in PICTURES.items():
+        render(template, name)
+
+
+def render(template: str, name: str) -> None:
+    st = stp.build(stp.new_connection(configuration=template), UnitSystem())
     p = pv.Plotter(off_screen=True, window_size=(900, 650))
     p.set_background("white")
     st_scene.draw(p, st)
@@ -35,7 +45,7 @@ def main() -> None:
     p.camera.position = tuple(pos[i] - old[i] + focal[i] for i in range(3))
     p.camera.zoom(2.0)
     for lang in ("es", "en"):
-        path = OUT / lang / "corte_simple_asiento_rigidizado_apernado.png"
+        path = OUT / lang / name
         p.screenshot(str(path))
         print(path)
     p.close()

@@ -307,3 +307,53 @@ def test_extended_plate_exception_to_t_max():
     rule = by_id(stp.run(data, UNITS).combos[0].checks)["extended_plate.max_thickness"]
     assert "excepción" in rule.clause  # one line: the beam web meets Table 10-9
     assert rule.status.value == "ok"
+
+
+# --- seats on an HSS column (Manual 16th, p. 10-97, Tables 10-6, 10-8 and 10-15) ---
+
+
+@pytest.mark.parametrize(("configuration", "ids"), [
+    ("seated_hss", ("seated.hss_flat_width", "seated.hss_wall_rupture")),
+    ("stiffened_seat_hss", ("stiffened_seat.hss_flat_width", "stiffened_seat.hss_wall")),
+])
+def test_hss_seat_templates(configuration, ids):
+    """The two HSS seat templates solve with the checks of the HSS wall and have no
+    CalculiX model yet."""
+    data = stp.new_connection(configuration=configuration)
+    assert data["support_kind"] == "hss_column"
+    st = stp.build(data, UNITS)
+    assert st.hss is not None and not st.fem_available
+    results = stp.run(data, UNITS)
+    assert all(r.ok for r in results.combos)
+    checks = by_id(lrfd(results).checks)
+    for key in ids:
+        assert key in checks
+    assert "seated.bolts" not in checks  # welded to the tube
+
+
+def test_hss_column_load_reduces_the_wall():
+    """A large compression of the column lowers the wall strength (Q_f, Eq. K1-4 is
+    below 1 only when U > 0.75 beta); the template load leaves Q_f = 1."""
+    free = stp.new_connection(configuration="stiffened_seat_hss")
+    data = copy.deepcopy(free)
+    for case in data["cases"]:
+        case["Nc"] = "250 kip"
+    loaded = by_id(lrfd(stp.run(data, UNITS)).checks)["stiffened_seat.hss_wall"]
+    unloaded = by_id(lrfd(stp.run(free, UNITS)).checks)["stiffened_seat.hss_wall"]
+    assert loaded.capacity < unloaded.capacity
+
+
+def test_hss_column_only_for_seats():
+    data = stp.new_connection(configuration="stiffened_seat_hss")
+    data["configuration"] = "conventional"
+    stp.fill_configuration(data, "conventional")
+    with pytest.raises(ValueError):
+        stp.build(data, UNITS)
+
+
+def test_fill_support_switches_the_shape():
+    data = stp.new_connection(configuration="seated")
+    stp.fill_support(data, "hss_column")
+    assert data["support"].startswith("HSS")
+    stp.fill_support(data, "column_flange")
+    assert data["support"].startswith("W")

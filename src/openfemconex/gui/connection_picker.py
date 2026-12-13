@@ -76,6 +76,17 @@ TYPES = (
                    "apernados al ala o al alma de una columna, con ángulo superior de "
                    "estabilidad. Cálculo analítico AISC 360-22 y Manual 16.ª ed., Partes 7, "
                    "9 y 10 (tabla 10-7); giro requerido."),
+    ConnectionType("shear_seat_hss", "Corte simple con asiento en columna HSS",
+                   "Viga apoyada en un ángulo de asiento soldado a la cara de una columna HSS "
+                   "rectangular o cuadrada, con ángulo superior soldado. Cálculo analítico "
+                   "AISC 360-22 y Manual 16.ª ed., Parte 10: rotura de la pared en las "
+                   "soldaduras y cara plana útil; giro requerido."),
+    ConnectionType("shear_stiffened_seat_hss", "Corte simple con asiento rigidizado en "
+                   "columna HSS",
+                   "Viga apoyada en una placa de asiento sobre un rigidizador soldado a la cara "
+                   "de una columna HSS rectangular o cuadrada. Cálculo analítico AISC 360-22 y "
+                   "Manual 16.ª ed., tablas 10-8 y 10-15 (pared del tubo, con la carga de la "
+                   "columna); giro requerido."),
     ConnectionType("moment_end_plate", "Momento con placa de extremo",
                    "Viga de acero al ala de una columna con placa de extremo al ras o "
                    "extendida (4E, 4ES, 8ES, multifila), con diseño sísmico AISC 358. "
