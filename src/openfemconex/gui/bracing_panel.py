@@ -54,7 +54,7 @@ H_UI, H_CONFIG, H_SHAPES = "Cargas y reporte", "Configuraciones", "Perfiles y ma
 H_BRACE, H_GUSSET, H_FORCES = "Arriostre", "Cartela", "Reparto de fuerzas en la cartela"
 H_LINK, H_BEAM, H_WEB = "Unión de la cartela a la columna", "Unión de la viga a la columna", \
     "Unión al alma de la columna"
-H_CURVES = "Curvas de la unión"
+H_CURVES, H_SEISMIC = "Curvas de la unión", "Diseño sísmico"
 """Sections of help topic 16 (Spanish headings) that F1 opens for the fields."""
 CONFIG = tuple((key, f"{short}: {title}") for key, (short, title)
                in bp.CONFIGURATIONS.items())
@@ -64,9 +64,14 @@ KIND = tuple(bp.SECTION_KINDS.items())
 GRADES = (("", "Del perfil (A500 Gr. C en HSS, A572 Gr. 50 en ángulos)"),
           *((g, g) for g in STEELS))
 ELECTRODES = (("E70XX", "E70XX"), ("E80XX", "E80XX"))
+SYSTEMS = (("", "Sin diseño sísmico"), ("OCBF", "Ordinario, OCBF (AISC 341-22 §F1)"),
+           ("SCBF", "Especial, SCBF (AISC 341-22 §F2)"))
+CLEARANCES = tuple(bp.CLEARANCES.items())
 THREADS = (("N", "Incluida en el plano de corte (N)"), ("X", "Excluida (X)"))
 HOLES = (("STD", "Estándar (STD)"), ("SSL", "Ranura corta (SSL)"))
-GL, BL, BO = ("gusset_link",), ("beam_link",), ("bolts",)
+GL, BL, BO, SE = ("gusset_link",), ("beam_link",), ("bolts",), ("seismic",)
+REINFORCEMENT = ("plate_thickness", "plate_width", "plate_before", "plate_beyond",
+                 "plate_weld")
 
 
 def _brace_fields(role: str) -> list[TBField]:
@@ -98,6 +103,18 @@ def _brace_fields(role: str) -> list[TBField]:
         F(b + ("gage_heel",), "Ángulos: del talón a la primera línea", help=H_BRACE,
           tip="Vacío: la mitad del ala"),
         F(b + ("end",), "Ángulos: del último perno al extremo", help=H_BRACE),
+        F(b + ("plate_thickness",), "Refuerzo: espesor de cada placa", help=H_SEISMIC,
+          tip="Vacío: sin placas. En HSS rectangulares, una en cada cara paralela a la "
+              "cartela; en ángulos, una sobre cada ala saliente"),
+        F(b + ("plate_width",), "Refuerzo: ancho de cada placa", help=H_SEISMIC),
+        F(b + ("plate_before",), "Refuerzo: largo hacia la cartela", help=H_SEISMIC,
+          tip="Desde la sección reducida (fin de la soldadura o último perno)"),
+        F(b + ("plate_beyond",), "Refuerzo: largo hacia el arriostre", help=H_SEISMIC),
+        F(b + ("plate_weld",), "Refuerzo: filete de las placas", help=H_SEISMIC),
+        F(b + ("length",), "Sismo: largo del arriostre", help=H_SEISMIC,
+          tip="De extremo a extremo. Vacío: la compresión esperada se toma igual a la "
+              "fluencia"),
+        F(b + ("k_brace",), "Sismo: K del arriostre", "float", help=H_SEISMIC),
     ]
 
 
@@ -147,7 +164,7 @@ def _link_fields(block: tuple[str, ...], h: str) -> list[TBField]:
 
 UPPER, LOWER = "Arriostre superior", "Arriostre inferior"
 UPPER_G, LOWER_G = "Cartela superior", "Cartela inferior"
-LINK, BEAM = "Cartela a la columna", "Viga a la columna"
+LINK, BEAM, SEISMIC = "Cartela a la columna", "Viga a la columna", "Sismo"
 PAGES: dict[str, list[TBField]] = {
     "Identificación": [
         F(("name",), "Nombre de la conexión", "name", help=H_UI,
@@ -173,6 +190,14 @@ PAGES: dict[str, list[TBField]] = {
         F(("eta",), "η: parte del momento excéntrico en la viga", "name", help=H_FORCES,
           tip="Caso especial 1, de 0 a 1. Vacío: según los módulos plásticos de la viga y la "
               "columna"),
+    ],
+    SEISMIC: [
+        F(SE + ("system",), "Pórtico arriostrado", "choice", SYSTEMS, help=H_SEISMIC,
+          tip="Agrega las fuerzas de capacidad de los arriostres y los requisitos de la unión"),
+        F(SE + ("clearance",), "Zona libre de la cartela", "choice", CLEARANCES,
+          help=H_SEISMIC, tip="Para que el extremo del arriostre gire fuera del plano (SCBF)"),
+        F(SE + ("clear_length",), "Luz libre de la viga", help=H_SEISMIC,
+          tip="SCBF con alas CJP al ala de la columna: corte de las rótulas de la viga"),
     ],
     UPPER: _brace_fields("upper"),
     UPPER_G: _gusset_fields("upper"),
@@ -207,6 +232,8 @@ NOTES = {
              "arriostre.",
     LINK: "Pernos comunes a las cartelas y a la viga; placas o ángulos de las cartelas.",
     BEAM: "Usa los pernos de «Cartela a la columna».",
+    SEISMIC: "Necesita un caso de carga de tipo E y, en OCBF, combinaciones con "
+             "sobrerresistencia (Ω0). El largo y el refuerzo se dan en cada arriostre.",
 }
 
 
@@ -225,7 +252,8 @@ class ARForm(TBForm):
     NOTES = NOTES
     HELP_TOPIC = "16"
     SECTIONS = {"Identificación": H_UI, "Perfiles": H_SHAPES, UPPER: H_BRACE, LOWER: H_BRACE,
-                UPPER_G: H_GUSSET, LOWER_G: H_GUSSET, LINK: H_LINK, BEAM: H_BEAM}
+                UPPER_G: H_GUSSET, LOWER_G: H_GUSSET, LINK: H_LINK, BEAM: H_BEAM,
+                SEISMIC: H_SEISMIC}
 
     def _make(self, f: TBField) -> QWidget:
         if f.kind == "degrees":
@@ -286,7 +314,10 @@ def enabled(data: dict[str, Any]) -> dict[tuple[str, ...], bool]:
     config = str(data.get("configuration") or "")
     joint = str(data.get("beam_joint") or "")
     web = bp.on_web(data)
-    out: dict[tuple[str, ...], bool] = {("web_backed",): web}
+    system = bp.system(data)
+    out: dict[tuple[str, ...], bool] = {
+        ("web_backed",): web, SE + ("clearance",): system == "SCBF",
+        SE + ("clear_length",): system == "SCBF" and joint == "cjp" and not web}
     bolted = config != "welded"
     linked = eccentric = False
     for role in bp.ROLES:
@@ -305,6 +336,10 @@ def enabled(data: dict[str, Any]) -> dict[tuple[str, ...], bool]:
                 ok = on and not hss
             elif key == "gage":
                 ok = on and not hss and two
+            elif key in ("length", "k_brace"):
+                ok = on and bool(system)
+            elif key in REINFORCEMENT[1:]:
+                ok = on and bool(str(_get(data, (role, "plate_thickness")) or "").strip())
             out[f.path] = ok
         gusset = (f"{role}_gusset",)
         joined = on and bool(_get(data, gusset + ("to_column",)))
@@ -346,7 +381,7 @@ def pages_used(data: dict[str, Any]) -> list[str]:
     """Geometry pages that apply to ``data``, in ribbon order."""
     out = ["Perfiles", UPPER] + ([UPPER_G] if bp.used(data, "upper") else []) + \
         [LOWER] + ([LOWER_G] if bp.used(data, "lower") else [])
-    return [*out, LINK, BEAM]
+    return [*out, LINK, BEAM, SEISMIC]
 
 
 class BracingLoads(ThroughBoltLoads):
@@ -363,8 +398,9 @@ class BracingLoads(ThroughBoltLoads):
         data = self.editor.data
         combos = {c.name: c for c in load_combinations(data.get("cases") or [],
                                                        self.options(), self.methods)}
-        return [(combos[c.name], [(c.values.get(col.key, 0.0), col.kind)
-                                  for col in self.columns])
+        return [(combos[c.base or c.name].model_copy(update={"name": c.name,
+                                                             "source": c.source}),
+                 [(c.values.get(col.key, 0.0), col.kind) for col in self.columns])
                 for c in bp.combinations(data, self.units)]
 
     def hidden(self) -> set[str]:
@@ -401,6 +437,8 @@ class BracingEditor(ThroughBoltEditor):
     def __init__(self, state) -> None:
         super().__init__(state)
         self.detailing: list = []
+        self.requirements: list = []
+        """AISC 341-22 requirements that do not depend on the loads."""
         self.curves: list = []
         """Curves (``ar_curves.ARCurve``) of the last solution."""
 
@@ -433,19 +471,27 @@ class BracingEditor(ThroughBoltEditor):
 
     def add_curve(self, curve) -> None:
         self.curves = [c for c in self.curves if c.key != curve.key] + [curve]
-        order = bp.curve_keys({"curves": True}, self.connection())
+        order = bp.curve_keys({**self.data, "curves": True}, self.connection())
         self.curves.sort(key=lambda c: order.index(c.key) if c.key in order else len(order))
+        for r in self.results:
+            if r.combo.name == bp.SEISMIC_COMBO:  # with the rotation of the curve
+                r.checks = self.bracing_results().seismic
         self.results_changed.emit()
 
     def run(self) -> list:
         self.curves = []
         res = bp.run(self.data, self.state.units)
-        self.detailing = res.detailing
-        return [bp.ComboResult(bp.Combination(DETAIL_COMBO), res.detailing), *res.combos]
+        self.detailing, self.requirements = res.detailing, res.requirements
+        out = [bp.ComboResult(bp.Combination(DETAIL_COMBO), res.detailing), *res.combos]
+        if res.requirements:
+            out.insert(1, bp.ComboResult(bp.Combination(bp.SEISMIC_COMBO), res.seismic))
+        return out
 
     def bracing_results(self) -> bp.BracingResults:
-        combos = [r for r in self.results if r.combo.name != DETAIL_COMBO]
-        return bp.BracingResults(combos, self.detailing, list(self.curves))
+        combos = [r for r in self.results
+                  if r.combo.name not in (DETAIL_COMBO, bp.SEISMIC_COMBO)]
+        return bp.BracingResults(combos, self.detailing, list(self.curves), self.requirements,
+                                 bp.must_rotate(self.data))
 
     def _report_args(self) -> tuple:
         return (self.data, self.bracing_results(), self.state.units,

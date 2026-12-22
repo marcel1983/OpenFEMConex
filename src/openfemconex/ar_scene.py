@@ -23,7 +23,7 @@ from openconex.connections.bracing.corner import BeamColumnBrace, GussetShear, p
 from openconex.connections.moment.fr_moment import MomentConnection
 from openconex.connections.shear.check import ShearConnection, ShearType
 
-from openfemconex.ar_mesh import beam_start, web_plate_bolts
+from openfemconex.ar_mesh import beam_start, plate_span, web_plate_bolts
 from openfemconex.tb_scene import BOLT, PLATE, STEEL, Part, _box
 
 __all__ = ["draw", "draw_results", "isometric", "parts", "render_figures", "scene_data"]
@@ -93,6 +93,22 @@ def _profile(brace: Brace) -> list[list[tuple[float, float]]]:
     return out
 
 
+def _plates(brace: Brace) -> list[list[tuple[float, float]]]:
+    """Reinforcing plates of the brace in the coordinates of ``_profile``."""
+    sec, r = brace.section, brace.plates
+    half = r.width / 2
+    if sec.kind is BraceKind.HSS:
+        w = sec.width / 2
+        return [[(-half, b), (half, b), (half, b + r.thickness), (-half, b + r.thickness)]
+                for b in (w, -w - r.thickness)]
+    down = brace.bolt_group.gage_heel or sec.leg / 2
+    middle = brace.gusset.thickness / 2 + sec.width / 2
+    sides = (-1.0, 1.0) if sec.kind is BraceKind.DOUBLE_ANGLE else (-1.0,)
+    return [[(-down - r.thickness, k * middle - half), (-down, k * middle - half),
+             (-down, k * middle + half), (-down - r.thickness, k * middle + half)]
+            for k in sides]
+
+
 def _brace_parts(conn: BeamColumnBrace, role: str) -> list[Part]:
     import numpy as np
     import pyvista as pv
@@ -110,11 +126,20 @@ def _brace_parts(conn: BeamColumnBrace, role: str) -> list[Part]:
     outline = [at(p, -g.thickness / 2) for p in gusset_polygon(brace, ec)]
     out = [Part(_prism(outline, (0.0, g.thickness, 0.0)), GUSSET, 1.0, name)]
     end = j.s_start + 2.2 * max(sec.height, sec.leg, 120.0)
+    span = plate_span(brace)
+    if span:
+        end = max(end, span[1] + max(sec.height, sec.leg))
     label = "arriostre superior" if role == "upper" else "arriostre inferior"
     along = at(f.at(end)) - at(f.at(brace.tip))
     for piece in _profile(brace):
         out.append(Part(_prism([at(f.at(brace.tip, a), b) for a, b in piece], along), BRACE,
                         1.0, label))
+    if span:
+        s0, s1 = span
+        for piece in _plates(brace):
+            out.append(Part(_prism([at(f.at(s0, a), b) for a, b in piece],
+                                   at(f.at(s1)) - at(f.at(s0))), PLATE, 1.0,
+                            "placas de refuerzo"))
     if sec.kind is BraceKind.HSS and sec.round:
         a, b = at(f.at(brace.tip)), at(f.at(end))
         r = sec.height / 2

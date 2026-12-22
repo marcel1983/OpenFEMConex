@@ -179,9 +179,96 @@ block. A value outside the limits makes the connection fail.
 
 The CalculiX model adds its own checks (see *CalculiX model*).
 
-Not checked: the strength of the braces, the beam and the column as members; the seismic
-rules of AISC 341 (OCBF and SCBF); and the additional force in the gussets when the frame
-deforms and opens or closes the angle between the beam and the column.
+With a seismic system chosen, the requirements of AISC 341 are added (see *Seismic design*).
+
+Not checked: the strength of the braces, the beam and the column as members; and the additional
+force in the gussets when the frame deforms and opens or closes the angle between the beam and the
+column, except in an SCBF, where the curves test that rotation.
+
+## Seismic design
+
+The *Seismic* page chooses the system of AISC 341-22: **ordinary** (OCBF, §F1) or **special**
+(SCBF, §F2) concentrically braced frame. Without a system the design is only that of AISC 360. The
+idea is that the brace yields in tension and buckles in compression without an earlier failure of
+the joint, so the joint is designed for the **expected strength** of the brace and not for the
+force of the analysis:
+
+- tension: T = R<sub>y</sub> F<sub>y</sub> A<sub>g</sub>
+- compression: C = the lesser of T and F<sub>ne</sub> A<sub>g</sub> (OCBF) or F<sub>ne</sub>
+  A<sub>g</sub> / 0.877 (SCBF), with F<sub>ne</sub> from §E3 and R<sub>y</sub> F<sub>y</sub> instead of F<sub>y</sub>
+- after buckling (SCBF): 0.3 C
+
+R<sub>y</sub> and R<sub>t</sub> come from Table A3.2. The compression needs the **length** and the
+**K** factor of the brace; without the length C = T is taken, on the safe side, and the
+slenderness is not checked. The forces are divided by α<sub>s</sub> (1.0 in LRFD and 1.5 in ASD).
+
+**Combinations**. In an SCBF, every combination with overstrength (or every seismic combination, if
+there is none) is replaced by two: **SCBF-a**, with the braces at their expected strength, and
+**SCBF-b**, with the one in compression at its strength after buckling. The direction of each force
+is that of the seismic case. In an OCBF the combinations with overstrength stay and the force of
+each brace is limited to the expected one. In both systems the beam balances the change: the
+horizontal force that the joint passes to the column is that of the combination. This is an
+interpretation of the program; if the analysis of the frame gives another force in the beam, put it
+in the load case.
+
+In these combinations the strengths that depend on the steel of the brace itself (shear of its
+walls, bearing, block shear and, in an OCBF, rupture of the net section) use R<sub>y</sub>
+F<sub>y</sub> and R<sub>t</sub> F<sub>u</sub>. The yielding of the brace is not checked, because it
+is what the design looks for; in an SCBF the net section is covered by the requirement on its area.
+
+**Requirements of the joint** (**AISC 341-22** block of the results):
+
+| Requirement | OCBF | SCBF |
+|---|---|---|
+| Width-to-thickness ratio of the brace (Table D1.1a) | λ<sub>md</sub> | λ<sub>hd</sub> |
+| Slenderness L<sub>c</sub>/r up to 200 | | Yes |
+| Effective net area not less than the gross one, or reinforcing plates | | Yes |
+| Free zone of the gusset | | Yes |
+| Fillets of the gusset stronger than the gusset: 0.6 R<sub>y</sub> F<sub>y</sub> t / α<sub>s</sub> | | Yes |
+| Rotation of 0.025 rad, or joint for the moment of the hinges | | Yes |
+
+**Reinforcing plates**. The slot of the HSS and the holes of the angles remove area, and in an SCBF
+the brace must yield along its whole length. The plates give that area back: one on each face
+parallel to the gusset in rectangular HSS, one on each outstanding leg in angles. Their thickness,
+width, fillet and length on each side of the **reduced section** (the end of the weld to the
+gusset, or the last bolt) are given; the fillet on each side must develop the expected yielding of
+the plate. Round HSS and PIPE do not take plates in the program.
+
+**Free zone of the gusset**. When the brace buckles out of plane its end rotates, and the gusset
+must bend without breaking. A free strip is left for that between the end of the brace and the held
+edges:
+
+![Free zone of the gusset](img/en/ar_sismico.png)
+
+- **Linear**: 2 times the thickness, from the line perpendicular to the brace through the held
+  point that is farthest along it.
+- **Elliptical**: 8 times the thickness, from an ellipse that joins the ends of the held edges,
+  centered on the opposite corner. It gives smaller gussets. The whole end of the brace must stay
+  out of the strip.
+
+**Rotation of the joint** (§F2.6b). With plates or angles, the joint of the beam and the gussets
+must rotate 0.025 rad. It is checked in two ways: the gaps to the column must not close with that
+rotation, taken about the middle height of the joint, and in the moment-rotation curves of
+CalculiX, in both directions, nothing may fail before it: a bolt at its ultimate deformation, a
+fillet of the plates at its nominal strength, a part with 5 % of plastic strain or a moment that
+drops more than 20 % from its maximum. The fillets of the gussets do not count here: the
+requirement of the table makes them stronger than the gusset, which yields next to them. With an
+SCBF those two curves are solved even when the box of the curves is not ticked, and they enter the
+verdict.
+
+With the **CJP flange** beam the other option is used: the joint resists a moment of 1.1 times the
+expected strength of the beam or the sum of those of the columns, whichever is less, over
+α<sub>s</sub>. At the column flange the CJP welds take the flanges and the web plate is checked with
+the shear of the hinges, which uses the *clear span of the beam*. At the column web the moment is
+added to that of the combination. The CalculiX model does not carry that moment.
+
+In the capacity combinations the brace of the CalculiX model has its expected strength
+(R<sub>y</sub> F<sub>y</sub> and R<sub>t</sub> F<sub>u</sub>), because the force applied to it is
+just the one that makes it yield. The reinforcing plates share the nodes of the brace: their
+fillets are checked only with the formulas.
+
+Outside the scope: the capacity forces in the design of the beam and the column, their
+width-to-thickness ratio, the column splice and the lateral bracing of the beam.
 
 ## CalculiX model
 
@@ -246,7 +333,9 @@ With *Curves of the joint with CalculiX* ticked in *Identification*, Solve adds 
 
 The curves use nominal strengths, without factors: they describe the behaviour, not the design
 strength. They end where a bolt reaches its ultimate deformation, a fillet its nominal strength
-or the force stops growing, whichever comes first. They do not enter the verdict.
+or the force stops growing, whichever comes first. They do not enter the verdict, except for the
+rotation that an SCBF asks for (see *Seismic design*): the moment-rotation curve is then solved in
+both directions.
 Each curve is a separate model and may take several minutes; they can be left unticked while the
 design is being refined.
 
@@ -272,7 +361,8 @@ web. The forces and the common limit states agree within 0.5 to 2 %. The program
 than the Guide in two points: it counts only the part of the Whitmore section inside the
 gusset, and it uses K = 0.65 instead of 0.50 for buckling. The end of the slotted HSS and
 the layout were checked by hand, and the equilibrium of each gusset and of the joint is
-checked in every configuration.
+checked in every configuration. The requirements of AISC 341 were checked only by hand;
+a comparison with published examples is still to be done.
 
 In the CalculiX model, the forces on the edges are checked to balance each brace and the beam
 connection, and the result does not change with a finer mesh.

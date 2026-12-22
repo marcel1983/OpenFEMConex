@@ -32,6 +32,33 @@ FEM_SCOPE = (
 
 # part of the check id after "bracing.<part>." -> what to change (first match wins)
 ADVICE: list[tuple[str, str]] = [
+    ("fem_rotation", "La unión se rompe antes de girar lo que pide AISC 341: aleje los pernos "
+                     "del borde de la viga y de la cartela, use placas o ángulos más delgados y "
+                     "largos hasta el primer perno, o filetes más grandes; la otra opción es la "
+                     "viga con alas CJP."),
+    ("reinforcement_grade", "Use placas de refuerzo de un acero con F_y igual o mayor que el del "
+                            "arriostre."),
+    ("reinforcement_fit", "Use placas de refuerzo más angostas: deben caber con sus filetes en "
+                          "la parte plana de la cara del arriostre."),
+    ("reinforcement_", "Alargue las placas de refuerzo a los dos lados de la sección reducida o "
+                       "aumente su filete."),
+    ("net_area", "Agregue placas de refuerzo en la sección reducida del arriostre, o aumente su "
+                 "espesor o su ancho."),
+    ("ductility", "Use un perfil de arriostre de paredes más gruesas (menor relación ancho a "
+                  "espesor)."),
+    ("slenderness", "Use un arriostre de mayor radio de giro o más corto."),
+    ("hinge_clearance", "Agrande la cartela, aleje la punta del arriostre de la esquina o use la "
+                        "zona libre elíptica: la cartela debe poder doblarse fuera del plano sin "
+                        "que la viga, la columna o las placas la sujeten."),
+    ("weld_ductility", "Aumente el filete de la cartela para que sea más resistente que la "
+                       "cartela, o use una cartela más delgada."),
+    ("rotation_gap", "Aleje la viga y la cartela de la columna (separación) o acorte el alto de "
+                     "la unión: al girar 0.025 rad no deben tocarse."),
+    ("seismic_web_plate_weld", "Aumente el filete de la placa del alma a la columna."),
+    ("seismic_web_plate", "Aumente el espesor o el alto de la placa del alma: debe tomar el "
+                          "cortante de las rótulas de la viga junto con la fuerza horizontal."),
+    ("seismic_web_", "Agregue filas de pernos o use un diámetro o grado mayor en la placa del "
+                     "alma."),
     ("fem_brace_bolt", "Agregue pernos al arriostre, use un diámetro mayor o aumente el espesor "
                        "de la cartela."),
     ("fem_brace_weld", "Alargue los filetes del HSS sobre la ranura o aumente su tamaño."),
@@ -205,6 +232,22 @@ def installation_notes(data: Mapping[str, Any], conn: BeamColumnBrace) -> list[s
     if isinstance(conn.beam_column, MomentConnection):
         notes.append("Soldaduras de penetración completa de las alas de la viga con inspección "
                      "por ultrasonido.")
+    system = data.get("seismic", {}).get("system")
+    if system:
+        notes.append("Soldaduras del sistema sísmico con metal de aporte de tenacidad garantizada "
+                     "(AISC 341-22 §A3.4a, AWS D1.8).")
+    if system == "SCBF":
+        if isinstance(conn.beam_column, MomentConnection):
+            notes.append("Soldaduras de penetración completa de las alas de la viga: de demanda "
+                         "crítica (AISC 341-22 §F2.6a).")
+        notes.append("Zonas protegidas sin soldaduras, taladros ni fijaciones ajenas (AISC 341-22 "
+                     "§F2.5c): el cuarto central del arriostre, un tramo junto a cada unión igual "
+                     "a su dimensión en el plano de pandeo, y las cartelas y sus uniones.")
+        notes.append("Losa y protección contra el fuego separadas de la zona libre de la cartela, "
+                     "para que pueda doblarse fuera del plano.")
+    if any(b.reinforcement is not None for b in braces):
+        notes.append("Placas de refuerzo del arriostre soldadas con filete en sus dos bordes "
+                     "largos, centradas en la sección reducida, antes del montaje.")
     if conn.web_backed:
         notes.append("La unión igual del otro lado del alma de la columna debe estar armada "
                      "antes de cargar los arriostres.")
@@ -225,10 +268,22 @@ def limitations(data: Mapping[str, Any], conn: BeamColumnBrace) -> list[str]:
         "pórtico, que abre y cierra el ángulo entre la viga y la columna: no se verifica ese "
         "efecto.",
         FEM_SCOPE,
-        "Sin requisitos sísmicos (AISC 341): no use este cálculo para pórticos arriostrados "
-        "concéntricamente ordinarios o especiales (OCBF, SCBF) sin verificar sus reglas "
-        "(capacidad del arriostre, holgura de la cartela para la rótula y giro de la unión).",
     ]
+    system = data.get("seismic", {}).get("system")
+    if system:
+        out.append(
+            "Requisitos sísmicos de AISC 341-22 para la unión. Fuera del alcance: las fuerzas de "
+            "capacidad en el análisis de la viga y la columna, la esbeltez de esos miembros, la "
+            "relación ancho a espesor de sus perfiles, el empalme de la columna y el "
+            "arriostramiento lateral de la viga.")
+        if isinstance(conn.beam_column, MomentConnection) and system == "SCBF":
+            out.append(
+                "Con la viga de alas CJP, el momento que sus rótulas o el pórtico llevan a la "
+                "columna se verifica solo con las fórmulas, no en el modelo CalculiX.")
+    else:
+        out.append(
+            "Sin requisitos sísmicos (AISC 341): para un pórtico arriostrado concéntrico "
+            "ordinario o especial (OCBF, SCBF) elija el sistema en la página Sismo.")
     if conn.on_web:
         out.insert(3, "En el alma de la columna, la flexión del alma por la fuerza normal de "
                       "cada unión se verifica con líneas de fluencia, una unión a la vez, salvo "

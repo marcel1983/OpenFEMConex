@@ -34,7 +34,7 @@ from __future__ import annotations
 
 import json
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import numpy as np
@@ -672,6 +672,20 @@ class ARFemSide:
     vtu: Path | None = None
 
 
+def expected_joint(conn: BeamColumnBrace) -> BeamColumnBrace:
+    """The joint with its braces of expected strength, R_y F_y and R_t F_u, for the
+    capacity-design combinations (AISC 341-22 A3.2)."""
+    from openconex.connections.bracing.seismic import expected_steel
+
+    library = dict(conn.library or {})
+    sides = {}
+    for role, side in conn.sides():
+        name = f"{side.brace.grade} (R_y F_y)"  # the gusset may have the same grade
+        library[name] = expected_steel(side.brace, conn.library)
+        sides[role] = replace(side, brace=replace(side.brace, grade=name))
+    return replace(conn, library=library, **sides)
+
+
 def solve_deck(inp: Path, write, *, ccx: str | None = None, threads: int | None = None,
                reuse: bool = True, cancel=None, stage=lambda text: None):
     """Write the deck with ``write(path)`` and solve it, unless it is the one solved
@@ -712,6 +726,8 @@ def solve_combination(conn: BeamColumnBrace, combo, workdir: str | Path, *,
     workdir = Path(workdir)
     workdir.mkdir(parents=True, exist_ok=True)
     stage("Generando la malla")
+    if combo.capacity:
+        conn = expected_joint(conn)
     m = build_model(conn, size, fast)
     stem = file_stem(combo.name)
     inp = workdir / f"{stem}.inp"

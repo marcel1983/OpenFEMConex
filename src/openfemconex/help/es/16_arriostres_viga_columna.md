@@ -181,9 +181,94 @@ cumpla.
 
 El modelo CalculiX agrega sus propias verificaciones (ver *Modelo CalculiX*).
 
-No se verifican: la resistencia de los arriostres, la viga y la columna como miembros; las
-reglas sísmicas de AISC 341 (OCBF y SCBF); ni la fuerza adicional en las cartelas cuando el
-pórtico se deforma y abre o cierra el ángulo entre la viga y la columna.
+Con un sistema sísmico elegido se agregan los requisitos de AISC 341 (ver *Diseño sísmico*).
+
+No se verifican: la resistencia de los arriostres, la viga y la columna como miembros; ni la
+fuerza adicional en las cartelas cuando el pórtico se deforma y abre o cierra el ángulo entre la
+viga y la columna, salvo en SCBF, donde las curvas prueban ese giro.
+
+## Diseño sísmico
+
+En la página *Sismo* se elige el sistema de AISC 341-22: pórtico **ordinario** (OCBF, §F1) o
+**especial** (SCBF, §F2). Sin sistema, el cálculo es solo el de AISC 360. La idea es que el
+arriostre fluya en tracción y pandee en compresión sin que la unión se rompa antes, así que la
+unión se diseña para la **resistencia esperada** del arriostre y no para la fuerza del análisis:
+
+- tracción: T = R<sub>y</sub> F<sub>y</sub> A<sub>g</sub>
+- compresión: C = lo menor entre T y F<sub>ne</sub> A<sub>g</sub> (OCBF) o F<sub>ne</sub>
+  A<sub>g</sub> / 0.877 (SCBF), con F<sub>ne</sub> de §E3 y R<sub>y</sub> F<sub>y</sub> en lugar
+  de F<sub>y</sub>
+- después del pandeo (SCBF): 0.3 C
+
+R<sub>y</sub> y R<sub>t</sub> salen de la Tabla A3.2. La compresión necesita el **largo** y el
+factor **K** del arriostre; sin el largo se toma C = T, del lado seguro, y la esbeltez no se
+verifica. Las fuerzas se dividen entre α<sub>s</sub> (1.0 en LRFD y 1.5 en ASD).
+
+**Combinaciones**. En SCBF, cada combinación con sobrerresistencia (o cada combinación sísmica, si
+no hay) se cambia por dos: **SCBF-a**, con los arriostres en su resistencia esperada, y
+**SCBF-b**, con el que va a compresión en su resistencia después del pandeo. El sentido de cada
+fuerza es el del caso de sismo. En OCBF se quedan las combinaciones con sobrerresistencia y la
+fuerza de cada arriostre se limita a la esperada. En los dos sistemas la viga equilibra el cambio:
+la fuerza horizontal que el nudo pasa a la columna es la de la combinación. Es una interpretación
+del programa; si el análisis del pórtico da otra fuerza en la viga, póngala en el caso de carga.
+
+En estas combinaciones, las resistencias que dependen del acero del propio arriostre (corte de sus
+paredes, aplastamiento, bloque de corte y, en OCBF, rotura de la sección neta) usan
+R<sub>y</sub> F<sub>y</sub> y R<sub>t</sub> F<sub>u</sub>. La fluencia del arriostre no se
+verifica, porque es lo que se busca; en SCBF la sección neta se verifica con el requisito de área.
+
+**Requisitos de la unión** (bloque **AISC 341-22** de los resultados):
+
+| Requisito | OCBF | SCBF |
+|---|---|---|
+| Relación ancho a espesor del arriostre (Tabla D1.1a) | λ<sub>md</sub> | λ<sub>hd</sub> |
+| Esbeltez L<sub>c</sub>/r hasta 200 | | Sí |
+| Área neta efectiva no menor que la bruta, o placas de refuerzo | | Sí |
+| Zona libre de la cartela | | Sí |
+| Filetes de la cartela más resistentes que ella: 0.6 R<sub>y</sub> F<sub>y</sub> t / α<sub>s</sub> | | Sí |
+| Giro de 0.025 rad, o unión para el momento de las rótulas | | Sí |
+
+**Placas de refuerzo**. La ranura del HSS y los agujeros de los ángulos quitan área, y en SCBF el
+arriostre debe fluir en toda su longitud. Las placas devuelven esa área: una en cada cara paralela
+a la cartela en los HSS rectangulares, una sobre cada ala saliente en los ángulos. Se dan su
+espesor, su ancho, su filete y su largo a cada lado de la **sección reducida** (el fin de la
+soldadura a la cartela, o el último perno); el filete de cada lado debe desarrollar la fluencia
+esperada de la placa. Los HSS redondos y PIPE no admiten placas en el programa.
+
+**Zona libre de la cartela**. Cuando el arriostre pandea fuera del plano, su extremo gira y la
+cartela debe doblarse sin romperse. Para eso se deja una franja libre entre la punta del arriostre
+y los bordes sujetos:
+
+![Zona libre de la cartela](img/es/ar_sismico.png)
+
+- **Lineal**: 2 veces el espesor, desde la recta perpendicular al arriostre que pasa por el punto
+  sujeto más avanzado.
+- **Elíptica**: 8 veces el espesor, desde una elipse que une los extremos de los bordes sujetos,
+  con centro en la esquina opuesta. Da cartelas más pequeñas. El extremo completo del arriostre
+  debe quedar fuera de la franja.
+
+**Giro de la unión** (§F2.6b). Con placas o ángulos la unión de la viga y las cartelas debe girar
+0.025 rad. Se comprueba de dos maneras: que las separaciones con la columna no se cierren con ese
+giro, tomado alrededor de la mitad del alto de la unión, y que en las curvas momento-giro de
+CalculiX, en los dos sentidos, nada se rompa antes: un perno en su deformación última, un filete de
+las placas en su resistencia nominal, una pieza con 5 % de deformación plástica o un momento que
+baja más de 20 % desde su máximo. Los filetes de las cartelas no cuentan aquí: el requisito de la
+tabla los hace más resistentes que la cartela, que fluye junto a ellos. Con un sistema SCBF esas
+dos curvas se resuelven aunque la casilla de las curvas esté sin marcar, y entran en el veredicto.
+
+Con la viga de **alas CJP** se usa la otra opción: la unión resiste un momento de 1.1 veces la
+resistencia esperada de la viga o la suma de las columnas, lo que sea menor, entre
+α<sub>s</sub>. Al ala de la columna las soldaduras CJP toman las alas y la placa del alma se
+verifica con el cortante de las rótulas, que usa la *luz libre de la viga*. Al alma de la columna
+el momento se suma al de la combinación. El modelo CalculiX no lleva ese momento.
+
+En las combinaciones de capacidad, el arriostre del modelo CalculiX tiene su resistencia esperada
+(R<sub>y</sub> F<sub>y</sub> y R<sub>t</sub> F<sub>u</sub>), porque la fuerza que se le aplica es
+justo la que lo hace fluir. Las placas de refuerzo comparten los nodos del arriostre: sus filetes
+se verifican solo con las fórmulas.
+
+Fuera del alcance: las fuerzas de capacidad en el diseño de la viga y la columna, su relación
+ancho a espesor, el empalme de la columna y el arriostramiento lateral de la viga.
 
 ## Modelo CalculiX
 
@@ -247,7 +332,8 @@ Con *Curvas de la unión con CalculiX* marcado en *Identificación*, Resolver ag
 
 Las curvas usan resistencias nominales, sin factores: describen el comportamiento, no la
 resistencia de diseño. Terminan donde un perno llega a su deformación última, un filete a su
-resistencia nominal o la fuerza deja de crecer, lo primero que ocurra. No entran en el veredicto.
+resistencia nominal o la fuerza deja de crecer, lo primero que ocurra. No entran en el veredicto, salvo el giro que exige un SCBF (ver
+*Diseño sísmico*): entonces se resuelve la curva momento-giro en los dos sentidos.
 Cada curva es un modelo aparte y puede tardar varios minutos; se pueden desmarcar mientras se
 afina el diseño.
 
@@ -274,7 +360,9 @@ columna. El reparto de fuerzas y los estados límite comunes coinciden con difer
 a 2 %. El programa es más exigente que la Guía en dos puntos: cuenta solo la parte de la
 sección de Whitmore que queda dentro de la cartela, y usa K = 0.65 en vez de 0.50 en el
 pandeo. El extremo del HSS ranurado y la disposición se comprobaron con cálculos a mano, y
-el equilibrio de cada cartela y del nudo se comprueba en todas las configuraciones.
+el equilibrio de cada cartela y del nudo se comprueba en todas las configuraciones. Los
+requisitos de AISC 341 se comprobaron solo con cálculos a mano; falta compararlos con ejemplos
+publicados.
 
 En el modelo CalculiX se comprueba que las fuerzas de los bordes equilibren cada arriostre y la
 unión de la viga, y que el resultado no cambie con una malla más fina.

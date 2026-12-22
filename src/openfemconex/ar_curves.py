@@ -11,6 +11,10 @@
   takes moment. The rotation is that of the beam over the column, without the elastic
   bending of the beam segment.
 
+  A joint of a special concentrically braced frame (SCBF) with a simple beam connection has
+  to turn 0.025 rad (AISC 341-22 F2.6b(a)): it is solved in both senses and
+  :func:`rotation_checks` compares the rotation that each curve reaches before a failure.
+
 They describe the behaviour of the joint, not its design strength: bolts with their nominal
 strength and no resistance factors. The first bolt that reaches its ultimate deformation
 (0.34 in, AISC Manual Part 7) and the first fillet that reaches its nominal strength are
@@ -26,11 +30,16 @@ from pathlib import Path
 
 import numpy as np
 from openconex.connections.bracing.corner import BeamColumnBrace, BracingForces
+from openconex.core.checks import CheckResult
+from openconex.core.loads import Method
+from openconex.kernel.design import Calc
 from openconex.units import Kind
 
 from openfemconex.ar_fem import (
     CJP,
+    STRAIN_LIMIT,
     Curve,
+    _peeq_by_part,
     bolt_results,
     build_model,
     numbering,
@@ -44,9 +53,14 @@ from openfemconex.model import E_STEEL
 from openfemconex.shear_tab_fem import DELTA_MAX
 
 __all__ = ["ARCurve", "curve_blocks", "curve_figures", "curve_keys", "curve_title",
-           "solve_curve"]
+           "rotation_checks", "solve_curve"]
 
 MOMENT = "moment"
+MOMENT_BACK = "moment.negative"
+"""The beam turned in the other sense: its top flange in compression."""
+ROTATION_KEYS = (MOMENT, MOMENT_BACK)
+REQUIRED_ROTATION = 0.025
+"""AISC 341-22 F2.6b(a) [rad]."""
 TENSION, COMPRESSION = "tension", "compression"
 DISPLACEMENT = 16.0
 """Displacement of the end of a brace [mm]: past the ultimate deformation of a bolt."""
@@ -74,6 +88,10 @@ class ARCurve:
     """Of the beam (moment curve) [N·mm²]."""
     sideways: list[float] = field(default_factory=list)
     """Out-of-plane displacement of the end of the brace, by point [mm]."""
+    other_weld: list[float] = field(default_factory=list)
+    """As ``weld`` without the fillets of the gussets (moment curves)."""
+    strain: list[float] = field(default_factory=list)
+    """Largest plastic strain of a part over ``STRAIN_LIMIT``, by point (moment curves)."""
 
     def _crossing(self, values: list[float]) -> float | None:
         """Position (point number, with its fraction) where ``values`` reach 1."""
@@ -117,6 +135,27 @@ class ARCurve:
         return max([y for _, y in self.points[:int(end) + 1]] + [self.at(end)[1]])
 
     @property
+    def rotation(self) -> tuple[float, str]:
+        """Rotation of the joint before a failure, and the failure. The fillets of the
+        gussets do not count: AISC 341-22 F2.6c.4 makes them stronger than the gusset, which
+        yields next to them, and has its own check. The moment may stop growing, but not lose
+        a fifth of its largest value."""
+        marks = [(self.bolt_mark, "primer perno en su deformación última"),
+                 (self._crossing(self.other_weld or self.weld),
+                  "primer filete en su resistencia nominal"),
+                 (self._crossing(self.strain), "deformación plástica límite de una pieza")]
+        found = [(p, text) for p, text in marks if p is not None]
+        peak = 0.0
+        for i, (_, y) in enumerate(self.points):
+            peak = max(peak, y)
+            if y < 0.8 * peak:
+                found.append((float(i), "pérdida de resistencia"))
+                break
+        last = "fin de la curva" if self.converged else "el modelo no avanzó más"
+        position, text = min([*found, (float(len(self.points) - 1), last)], key=lambda v: v[0])
+        return self.at(position)[0], text
+
+    @property
     def limit(self) -> str:
         end = self.end
         if self.bolt_mark == end:
@@ -147,8 +186,8 @@ def curve_keys(conn: BeamColumnBrace) -> list[str]:
 
 def curve_title(key: str) -> str:
     """Spanish name of a curve; also that of its files."""
-    if key == MOMENT:
-        return "Curva momento-giro"
+    if key in ROTATION_KEYS:
+        return "Curva momento-giro" + (" en el otro sentido" if key == MOMENT_BACK else "")
     role, way = key.split(".")
     return ("Curva del arriostre " + ("superior" if role == "upper" else "inferior")
             + (" en tracción" if way == TENSION else " en compresión"))
@@ -163,11 +202,16 @@ def _beam(conn: BeamColumnBrace) -> tuple[float, float]:
     return s.material.Fy * Z, E_STEEL * inertia
 
 
-def weld_ratio(u: dict, m: ARModel) -> float:
-    """Largest force of a fillet over its nominal strength (AISC 360-22 J2.4)."""
+GUSSET_WELDS = (".beam", ".column")
+"""End of the names of the groups of fillets that join a gusset to the beam or the column."""
+
+
+def weld_ratio(u: dict, m: ARModel, gussets: bool = True) -> float:
+    """Largest force of a fillet over its nominal strength (AISC 360-22 J2.4), with those of
+    the gussets to the beam and the column or without them."""
     worst = 0.0
     for w in m.welds:
-        if w.group == CJP:
+        if w.group == CJP or not gussets and w.group.endswith(GUSSET_WELDS):
             continue
         normal, shear = weld_line(u, m, w)
         r = math.hypot(normal, shear)
@@ -187,6 +231,7 @@ def read_curve(dat: Path, m: ARModel, conn: BeamColumnBrace, key: str) -> dict:
     from openfemconex.results import read_dat_history
 
     num = numbering(m)
+    back = -1.0 if key == MOMENT_BACK else 1.0
     joints = read_dat_history(dat, "displacements/JOINTS")
     ends = read_dat_history(dat, "displacements/ENDS")
     forces = read_dat_history(dat, "forces/ENDS")
@@ -194,7 +239,9 @@ def read_curve(dat: Path, m: ARModel, conn: BeamColumnBrace, key: str) -> dict:
     Mp, EI = _beam(conn)
     out: dict = {"points": [(0.0, 0.0)], "bolt": [0.0], "weld": [0.0], "sideways": [0.0],
                  "reference": Mp, "EI": EI}
-    if key != MOMENT:
+    if key in ROTATION_KEYS:
+        out["other_weld"], out["strain"] = [0.0], _strains(dat.with_suffix(".frd"), m)
+    if key not in ROTATION_KEYS:
         role, way = key.split(".")
         sign = 1.0 if way == TENSION else -1.0
         brace = dict(conn.sides())[role].brace
@@ -205,15 +252,15 @@ def read_curve(dat: Path, m: ARModel, conn: BeamColumnBrace, key: str) -> dict:
         ref, _, control = num.braces[role]
         ex, ez = m.brace_axes[role]
     for (_, u), (_, ue), (_, rf), (_, uc) in zip(joints, ends, forces, column, strict=False):
-        if key == MOMENT:
+        if key in ROTATION_KEYS:
             top = np.mean([uc[i][0] for i in m.column_line[0]])
             low = np.mean([uc[i][0] for i in m.column_line[1]])
             M = float(rf[num.beam[1]][1])
             x = float(ue[num.beam[1]][1]) - float(top - low) / conn.beam.d
-            x -= M * (m.beam_x - conn.ec) / EI
+            x = back * (x - M * (m.beam_x - conn.ec) / EI)
             # the gusset stiffens the beam segment: a rigid joint does not turn back
             x = max(x, out["points"][-1][0])
-            y, side = M, 0.0
+            y, side = back * M, 0.0
         else:
             axis = np.mean([uc[i] for i in m.column_axis], axis=0)
             F = float(rf[control][0])
@@ -223,7 +270,24 @@ def read_curve(dat: Path, m: ARModel, conn: BeamColumnBrace, key: str) -> dict:
         out["points"].append((x, y))
         out["bolt"].append(_bolt_ratio(u, m))
         out["weld"].append(weld_ratio(u, m))
+        if key in ROTATION_KEYS:
+            out["other_weld"].append(weld_ratio(u, m, gussets=False))
         out["sideways"].append(side)
+    if key in ROTATION_KEYS:  # the last increment may be in only one of the two files
+        n = len(out["points"])
+        out["strain"] = (out["strain"] + out["strain"][-1:] * n)[:n]
+    return out
+
+
+def _strains(frd: Path, m: ARModel) -> list[float]:
+    """Largest plastic strain of a part over its limit, by point from zero."""
+    from openfemconex.results import read_frd_history
+
+    out = [0.0]
+    for ids, values in read_frd_history(frd, "PE") if frd.exists() else []:
+        peeq, keep = np.zeros(m.mesh_nodes), ids <= m.mesh_nodes
+        peeq[ids[keep] - 1] = values[keep]
+        out.append(max(_peeq_by_part(peeq, m).values(), default=0.0) / STRAIN_LIMIT)
     return out
 
 
@@ -245,9 +309,10 @@ def solve_curve(conn: BeamColumnBrace, key: str, workdir: str | Path, *, ccx: st
     workdir.mkdir(parents=True, exist_ok=True)
     stage("Generando la malla")
     m = build_model(conn, size, fast)
-    if key == MOMENT:
+    if key in ROTATION_KEYS:
         Mp, EI = _beam(conn)
-        run_of = Curve("", ROTATION + Mp * (m.beam_x - conn.ec) / EI)
+        amount = ROTATION + Mp * (m.beam_x - conn.ec) / EI
+        run_of = Curve("", -amount if key == MOMENT_BACK else amount)
     else:
         role, way = key.split(".")
         run_of = Curve(role, DISPLACEMENT if way == TENSION else -DISPLACEMENT)
@@ -266,6 +331,23 @@ def solve_curve(conn: BeamColumnBrace, key: str, workdir: str | Path, *, ccx: st
     inp.with_suffix(".json").write_text(json.dumps(data, indent=1))
     vtu = write_vtu(workdir / f"{stem}.vtu", m, inp.with_suffix(".frd"))
     return ARCurve(key, converged=run.converged, vtu=vtu, **data)
+
+
+def rotation_checks(curves: list[ARCurve]) -> list[CheckResult]:
+    """Required rotation of a simple beam connection of an SCBF against the one that each
+    curve reaches before a failure (:attr:`ARCurve.rotation`)."""
+    out = []
+    for c in curves:
+        if c.key not in ROTATION_KEYS:
+            continue
+        clause = "AISC 341-22 F2.6b(a); FEM"
+        t = Calc(Method.LRFD, "AISC 341-22 · FEM")
+        need = t.step(r"\theta_r", r"0.025\ \text{rad}", REQUIRED_ROTATION, clause=clause)
+        have = t.step(r"\theta_u", r"\text{FEM}", c.rotation[0], clause="FEM")
+        name = "fem_rotation" if c.key == MOMENT else "fem_rotation_negative"
+        r = t.result(f"bracing.beam_column.{name}", clause, need, have, Kind.DIMENSIONLESS)
+        out.append(r.model_copy(update={"text_id": f"check.bracing.{name}"}))
+    return out
 
 
 # ------------------------------------------------------------------------- the report
@@ -297,7 +379,7 @@ def curve_figures(curves: list[ARCurve], folder: str | Path, units=None,
         try:
             seen: set[str] = set()
             for c in items:
-                sign = -1.0 if c.key.endswith(COMPRESSION) else 1.0
+                sign = -1.0 if c.key.endswith(COMPRESSION) or c.key == MOMENT_BACK else 1.0
                 sx = sign * (1000.0 if group == MOMENT else 1.0)
                 ax.plot([sx * x for x, _ in c.points], [sign * k * y for _, y in c.points],
                         color="#1f5fa8", lw=2, marker="o", ms=2.5,
@@ -320,8 +402,15 @@ def curve_figures(curves: list[ARCurve], folder: str | Path, units=None,
             if group == MOMENT:
                 ax.set_xlabel(tr("Giro de la viga respecto a la columna [mrad]"))
                 ax.set_ylabel(tr("Momento [{unit}]", unit=unit))
-                ax.set_xlim(left=0)
-                ax.set_ylim(bottom=0)
+                if len(items) > 1:  # both senses: the rotation AISC 341-22 asks for
+                    for x in (-REQUIRED_ROTATION, REQUIRED_ROTATION):
+                        ax.axvline(1000 * x, color="#7a4fa3", lw=1.0, ls=":",
+                                   label=tr("giro requerido, 0.025 rad") if x > 0 else None)
+                    ax.axhline(0, color="#777777", lw=0.8)
+                    ax.axvline(0, color="#777777", lw=0.8)
+                else:
+                    ax.set_xlim(left=0)
+                    ax.set_ylim(bottom=0)
             else:
                 ax.set_xlabel(tr("Desplazamiento de la unión en el eje del arriostre [mm]"))
                 ax.set_ylabel(tr("Fuerza del arriostre, tracción + [{unit}]", unit=unit))
@@ -345,7 +434,7 @@ def _stiffness(c: ARCurve, units) -> str:
 
     if not math.isfinite(c.K_i):
         return tr("rígida")
-    if c.key == MOMENT:
+    if c.key in ROTATION_KEYS:
         return fmt(c.K_i, Kind.MOMENT, units) + " / rad"
     return fmt(c.K_i, Kind.FORCE, units) + " / mm"
 
@@ -358,7 +447,7 @@ def curve_blocks(curves: list[ARCurve], units, figures: dict[str, str] | None = 
 
     figures = figures or {}
     out: list = []
-    pulls = [c for c in curves if c.key != MOMENT]
+    pulls = [c for c in curves if c.key not in ROTATION_KEYS]
     if pulls:
         rows = []
         for c in pulls:
@@ -380,28 +469,30 @@ def curve_blocks(curves: list[ARCurve], units, figures: dict[str, str] | None = 
             if role in figures:
                 title = tr("Arriostre superior" if role == "upper" else "Arriostre inferior")
                 out.append(("figs", title, [(title, figures[role])], False))
-    for c in curves:
-        if c.key != MOMENT:
-            continue
+    turns = [c for c in curves if c.key in ROTATION_KEYS]
+    for c in turns:
         rows = [[tr("Momento alcanzado M_u ({limit})", limit=tr(c.limit)),
                  fmt(c.y_u, Kind.MOMENT, units)],
                 ["Momento plástico de la viga M_p = F_y Z", fmt(c.reference, Kind.MOMENT, units)],
                 ["M_u / M_p", f"{c.y_u / c.reference:.2f}"],
                 ["Giro en M_u", f"{c.x_u:.4f} rad"],
                 ["Rigidez inicial K_i (secante a M_u/3)", _stiffness(c, units)]]
+        if len(turns) > 1:  # AISC 341-22
+            rows.append([tr("Giro antes de una rotura ({limit}), sin contar los filetes de las "
+                            "cartelas", limit=tr(c.rotation[1])), f"{c.rotation[0]:.4f} rad"])
         if math.isfinite(c.K_i) and c.EI > 0:
             rows.append(["Rígida (K_i L / EI ≥ 20) con vigas de más de",
                          fmt(20 * c.EI / c.K_i, Kind.LENGTH, units)])
             rows.append(["Simple (K_i L / EI ≤ 2) con vigas de menos de",
                          fmt(2 * c.EI / c.K_i, Kind.LENGTH, units)])
-        out += [("h2", "Curva momento-giro"),
+        out += [("h2", curve_title(c.key)),
                 ("p", "Giro de la viga respecto a la columna bajo momento puro, con los "
                       "arriostres libres y sin factores. Las cartelas rigidizan la esquina: "
                       "aunque la unión de la viga sea de cortante, el nudo toma momento cuando el "
                       "pórtico se deforma. El giro descuenta la flexión elástica del tramo de "
                       "viga.", "note"),
                 ("table", ["Resultado", "Valor"], rows, {1})]
-        if MOMENT in figures:
+        if MOMENT in figures and c is turns[-1]:
             out.append(("figs", "Curva momento-giro", [("Curva momento-giro",
                                                         figures[MOMENT])], False))
     if any(not c.converged for c in curves):

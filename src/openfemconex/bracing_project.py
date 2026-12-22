@@ -28,7 +28,13 @@ braces and how the parts reach the column:
   ``line_gage``, ``weld``; angles also ``gage`` and ``outstanding_leg``; the beam also
   ``rows``, ``setback`` and, with ``cjp`` on a column web, the connection plates at its
   flanges (``plate_thickness``, ``plate_weld``);
-* ``curves``: whether "Resolver" adds the curves of the joint (on when missing).
+* ``curves``: whether "Resolver" adds the curves of the joint (on when missing);
+* ``seismic``: AISC 341-22. ``system`` (empty, ``OCBF`` or ``SCBF``), ``clearance`` of the
+  gusset for the rotation of the brace end (``linear`` 2t or ``elliptical`` 8t) and
+  ``clear_length`` of the beam (SCBF with ``cjp`` at the column flange). Each brace then uses
+  its ``length`` and ``k_brace``. Its reinforcing plates (``plate_thickness``,
+  ``plate_width``, ``plate_before``, ``plate_beyond``, ``plate_weld``; empty: none) also
+  apply without seismic design.
 
 The load cases give the brace forces ``P1`` (upper) and ``P2`` (lower), tension positive,
 and at the end of the beam the reaction ``V`` (upward on the beam), the axial force ``N``
@@ -46,7 +52,14 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
-from openconex.connections.bracing.brace import Brace, BraceBolts, BraceKind, Gusset, section_of
+from openconex.connections.bracing.brace import (
+    Brace,
+    BraceBolts,
+    BraceKind,
+    Gusset,
+    Reinforcement,
+    section_of,
+)
 from openconex.connections.bracing.corner import (
     BeamColumnBrace,
     BracingForces,
@@ -56,6 +69,15 @@ from openconex.connections.bracing.corner import (
     check_bracing,
     detailing_checks,
     joint_forces,
+)
+from openconex.connections.bracing.seismic import (
+    BracedFrame,
+    Clearance,
+    SeismicFrame,
+    capacity,
+    capacity_forces,
+    check_seismic_bracing,
+    seismic_detailing,
 )
 from openconex.connections.moment.fr_moment import (
     ColumnFace,
@@ -118,7 +140,9 @@ _BRACE = {"use": True, "name": "", "kind": "hss", "section": "HSS5X5X3/8", "grad
           "angle": 48.0, "tip": "24 in", "weld": "5/16 in", "weld_length": "10 in",
           "slot_gap": "1/8 in", "bolt_diameter": "7/8 in",
           "bolt_grade": "ASTM F3125 Gr. A325", "bolt_threads": "X", "rows": 4, "lines": 1,
-          "pitch": "3 in", "gage": "2 1/2 in", "gage_heel": "", "end": "1 1/2 in"}
+          "pitch": "3 in", "gage": "2 1/2 in", "gage_heel": "", "end": "1 1/2 in",
+          "length": "", "k_brace": 1.0, "plate_thickness": "", "plate_width": "3 in",
+          "plate_before": "6 in", "plate_beyond": "7 in", "plate_weld": "1/4 in"}
 _GUSSET = {"thickness": "5/8 in", "length": "16 in", "height": "14 in", "edge": "1 1/4 in",
            "side": "1 1/4 in", "clip": "3/4 in", "k": 0.65, "beam_weld": "5/16 in",
            "column_weld": "5/16 in", "to_column": True, "setback": "1/2 in", "rows": 3,
@@ -134,7 +158,7 @@ BASE: dict[str, Any] = {
     "type": TYPE, "name": "Arriostres", "configuration": "plates", "beam_joint": "plate",
     "support": "flange", "beam": "W18X50", "beam_grade": "ASTM A992", "column": "W12X96",
     "column_grade": "ASTM A992", "column_near_end": False, "web_backed": False, "eta": "",
-    "curves": True,
+    "curves": True, "seismic": {"system": "", "clearance": "linear", "clear_length": ""},
     "plate_grade": "ASTM A572 Gr. 50", "electrode": "E70XX",
     "upper": dict(_BRACE), "upper_gusset": dict(_GUSSET),
     "lower": {**_BRACE, "use": False}, "lower_gusset": dict(_GUSSET),
@@ -197,11 +221,24 @@ def used(data: Mapping[str, Any], role: str) -> bool:
     return bool((data.get(role) or {}).get("use"))
 
 
+def system(data: Mapping[str, Any]) -> str:
+    """``OCBF``, ``SCBF`` or empty: no seismic design."""
+    return str((data.get("seismic") or {}).get("system") or "")
+
+
+def must_rotate(data: Mapping[str, Any]) -> bool:
+    """Whether the beam connection has to turn 0.025 rad (AISC 341-22 F2.6b(a))."""
+    return system(data) == "SCBF" and data.get("beam_joint") != "cjp"
+
+
 def curve_keys(data: Mapping[str, Any], conn: BeamColumnBrace) -> list[str]:
-    """Curves that "Resolver" adds (:func:`openfemconex.ar_curves.curve_keys`)."""
+    """Curves that "Resolver" adds (:func:`openfemconex.ar_curves.curve_keys`). The two
+    moment-rotation curves of a joint that must turn are always solved."""
     from openfemconex import ar_curves
 
-    return ar_curves.curve_keys(conn) if data.get("curves", True) else []
+    keys = ar_curves.curve_keys(conn) if data.get("curves", True) else []
+    return [k for k in keys if k != ar_curves.MOMENT] + list(ar_curves.ROTATION_KEYS) \
+        if must_rotate(data) else keys
 
 
 def used_keys(data: Mapping[str, Any]) -> tuple[str, ...]:
@@ -318,7 +355,32 @@ def _brace(data: Mapping[str, Any], role: str, r: _Reader) -> Brace:
             r.need(b, "end", "la distancia al extremo del ángulo"))
     return Brace(role, angle, section, gusset, tip, grade=grade, weld=weld,
                  weld_length=weld_length, slot_gap=slot, bolts=bolts,
-                 electrode=data.get("electrode") or "E70XX", name=_text(b.get("name")))
+                 electrode=data.get("electrode") or "E70XX", name=_text(b.get("name")),
+                 length=r.q(b.get("length"), Kind.LENGTH, 0.0),
+                 k=_positive(_number(b, "k_brace", 1.0, "el factor K del arriostre"),
+                             "el factor K del arriostre"),
+                 reinforcement=_reinforcement(b, plate_grade, section, who, r))
+
+
+def _reinforcement(b: Mapping[str, Any], grade: str, section, who: str,
+                   r: _Reader) -> Reinforcement | None:
+    """Plates on the net section of the brace; none without their thickness."""
+    if not _text(b.get("plate_thickness")):
+        return None
+    if section.round:
+        raise ValueError("las placas de refuerzo del arriostre solo van en HSS rectangulares "
+                         "o cuadrados y en ángulos")
+    what = f"las placas de refuerzo del {who}"
+    T = Kind.THICKNESS
+    return Reinforcement(
+        *(_positive(r.need(b, key, f"{label} de {what}", kind), f"{label} de {what}")
+          for key, label, kind in (("plate_thickness", "el espesor", T),
+                                   ("plate_width", "el ancho", Kind.LENGTH),
+                                   ("plate_before", "el largo hacia la cartela", Kind.LENGTH),
+                                   ("plate_beyond", "el largo hacia el arriostre",
+                                    Kind.LENGTH))),
+        grade, _positive(r.need(b, "plate_weld", f"el filete de {what}", T),
+                         f"el filete de {what}"))
 
 
 def _link(data: Mapping[str, Any], block: str, style: str, rows: int, r: _Reader,
@@ -493,6 +555,32 @@ def _spanish(message: str) -> str:
     return next((text for key, text in _SPANISH if key in message), message)
 
 
+# -- seismic design ----------------------------------------------------------------------
+SYSTEMS = {"OCBF": "pórtico arriostrado concéntrico ordinario, OCBF (§F1)",
+           "SCBF": "pórtico arriostrado concéntrico especial, SCBF (§F2)"}
+CLEARANCES = {"linear": "Lineal, 2t", "elliptical": "Elíptica, 8t"}
+SEISMIC_COMBO = "AISC 341-22"
+"""Name of the block of the seismic requirements in the checks table."""
+
+
+def seismic_frame(data: Mapping[str, Any], units: UnitSystem) -> SeismicFrame | None:
+    """Seismic data of the entry; None without seismic design."""
+    name = system(data)
+    if not name:
+        return None
+    s = data.get("seismic") or {}
+    if name not in SYSTEMS:
+        raise ValueError(f"sistema sísmico desconocido: {name}")
+    clearance = str(s.get("clearance") or "linear")
+    if clearance not in CLEARANCES:
+        raise ValueError(f"holgura de la cartela desconocida: {clearance}")
+    length = 0.0
+    if name == "SCBF" and data.get("beam_joint") == "cjp" and not on_web(data):
+        length = _positive(_Reader(units).need(s, "clear_length", "la luz libre de la viga"),
+                           "la luz libre de la viga")
+    return SeismicFrame(BracedFrame(name), Clearance(clearance), length)
+
+
 # -- combinations and checks -------------------------------------------------------------
 def _kind(key: str) -> Kind:
     return Kind.MOMENT if key == "M" else Kind.FORCE
@@ -506,6 +594,15 @@ class Combination:
     """Factored forces by ``CASE_KEYS``."""
     factors: dict[str, float] = field(default_factory=dict)
     source: str = ""
+    base: str = ""
+    """Capacity design (AISC 341-22): the combination of the load cases it replaces."""
+    post: bool = False
+    """Analysis (b) of F2.3: the braces in compression at their post-buckling strength."""
+
+    @property
+    def capacity(self) -> bool:
+        """The brace forces are those of capacity design."""
+        return bool(self.base)
 
     def forces(self) -> BracingForces:
         v = {k: self.values.get(k, 0.0) for k in CASE_KEYS}
@@ -533,13 +630,25 @@ class BracingResults:
     """Bolt spacing and edges, fillet sizes and geometry."""
     curves: list = field(default_factory=list)
     """Curves (``ar_curves.ARCurve``), once solved."""
+    requirements: list[CheckResult] = field(default_factory=list)
+    """AISC 341-22 requirements that do not depend on the loads."""
+    rotation: bool = False
+    """The joint has to turn 0.025 rad (:func:`must_rotate`)."""
+
+    @property
+    def seismic(self) -> list[CheckResult]:
+        """The requirements and, once solved, the rotation reached by the curves."""
+        from openfemconex.ar_curves import rotation_checks
+
+        return self.requirements + (rotation_checks(self.curves) if self.rotation else [])
 
     @property
     def ok(self) -> bool:
-        return all(r.ok for r in self.combos) and passes(self.detailing)
+        return all(r.ok for r in self.combos) and passes(self.detailing) \
+            and passes(self.seismic)
 
     def all_checks(self) -> list[CheckResult]:
-        return [c for r in self.combos for c in r.all_checks] + self.detailing
+        return [c for r in self.combos for c in r.all_checks] + self.detailing + self.seismic
 
 
 def case_values(data: Mapping[str, Any], units: UnitSystem) -> dict[str, dict[str, float]]:
@@ -551,23 +660,79 @@ def case_values(data: Mapping[str, Any], units: UnitSystem) -> dict[str, dict[st
             for c in data.get("cases") or []}
 
 
-def combinations(data: Mapping[str, Any], units: UnitSystem) -> list[Combination]:
-    """Factored forces of every combination of the load cases."""
+def combinations(data: Mapping[str, Any], units: UnitSystem,
+                 conn: BeamColumnBrace | None = None) -> list[Combination]:
+    """Factored forces of every combination of the load cases. With seismic design, the
+    ones with the overstrength seismic load are replaced by those of capacity design
+    (:func:`_capacity`)."""
     from openfemconex.load_cases import factored, load_combinations
 
     values = case_values(data, units)
+    frame = seismic_frame(data, units)
+    combos = load_combinations(data.get("cases") or [], data.get("combinations"), METHODS)
+    strong: list[str] = []
+    if frame is not None:
+        seismic = [c for c in combos if c.seismic]
+        strong = [c.name for c in seismic if c.overstrength]
+        if not strong and frame.system is BracedFrame.SCBF:
+            strong = [c.name for c in seismic]
+        if not strong:
+            raise ValueError("el diseño sísmico necesita combinaciones con sismo: agregue un "
+                             "caso de tipo E y, en OCBF, las combinaciones con "
+                             "sobrerresistencia (Ω0)")
+        conn = conn or build(data, units)
+    quakes = {_text(c.get("name")) for c in data.get("cases") or [] if c.get("type") == "E"}
     out = []
-    for combo in load_combinations(data.get("cases") or [], data.get("combinations"),
-                                   METHODS):
+    for combo in combos:
         f = factored(combo, values)
-        out.append(Combination(combo.name, combo.method, {k: f.get(k, 0.0) for k in CASE_KEYS},
-                               factors=dict(combo.factors), source=combo.source))
+        c = Combination(combo.name, combo.method, {k: f.get(k, 0.0) for k in CASE_KEYS},
+                        factors=dict(combo.factors), source=combo.source)
+        if combo.name in strong and frame is not None and conn is not None:
+            quake = {k: sum(q * values[n][k] for n, q in combo.factors.items() if n in quakes)
+                     for k in ("P1", "P2")}
+            out += _capacity(conn, frame, c, quake)
+        else:
+            out.append(c)
     return out
 
 
-def check(conn: BeamColumnBrace, c: Combination) -> list[CheckResult]:
+def _capacity(conn: BeamColumnBrace, frame: SeismicFrame, c: Combination,
+              quake: Mapping[str, float]) -> list[Combination]:
+    """The capacity-design combinations of ``c``: one for an OCBF, with the brace forces
+    limited to the expected strengths; the two analyses of F2.3 for an SCBF, each brace
+    in the sense of its earthquake force."""
+    signs = {role: quake[k] or c.values[k] for role, k in zip(ROLES, ("P1", "P2"), strict=True)}
+    special = frame.system is BracedFrame.SCBF
+    out = []
+    for post, name in ((False, "SCBF-a"), (True, "SCBF-b")) if special else ((False, ""),):
+        f = capacity_forces(conn, frame, c.forces(), signs, post, c.method)
+        values = {**c.values, "P1": f.upper, "P2": f.lower, "N": f.N_beam}
+        clause = f"{SEISMIC_COMBO} " + (f"F2.3({name[-1]})" if special else "F1.6a")
+        out.append(Combination(f"{c.name} {name}".strip(), c.method, values, dict(c.factors),
+                               f"{c.source}; {clause}" if c.source else clause, c.name, post))
+    return out
+
+
+def check(conn: BeamColumnBrace, c: Combination,
+          frame: SeismicFrame | None = None) -> list[CheckResult]:
     """Limit states of one combination, without the checks of :func:`layout`."""
-    return [r for r in check_bracing(conn, c.forces(), c.method, c.name) if r.combo]
+    if c.capacity and frame is not None:
+        found = check_seismic_bracing(conn, frame, c.forces(), c.method, c.name, c.post)
+    else:
+        found = check_bracing(conn, c.forces(), c.method, c.name)
+    return [r for r in found if r.combo]
+
+
+def requirements(conn: BeamColumnBrace, frame: SeismicFrame | None,
+                 combos: list[Combination]) -> list[CheckResult]:
+    """AISC 341-22 requirements that do not depend on the loads, with the method of the
+    capacity-design combinations (LRFD when both are used)."""
+    if frame is None:
+        return []
+    methods = {c.method for c in combos if c.capacity}
+    method = Method.ASD if methods == {Method.ASD} else Method.LRFD
+    return [r.model_copy(update={"combo": SEISMIC_COMBO})
+            for r in seismic_detailing(conn, frame, method)]
 
 
 def layout(conn: BeamColumnBrace) -> list[CheckResult]:
@@ -581,9 +746,11 @@ def layout(conn: BeamColumnBrace) -> list[CheckResult]:
 
 def run(data: Mapping[str, Any], units: UnitSystem) -> BracingResults:
     """Analytic checks of every combination and the layout once."""
-    conn = build(data, units)
-    return BracingResults([ComboResult(c, check(conn, c)) for c in combinations(data, units)],
-                          layout(conn))
+    conn, frame = build(data, units), seismic_frame(data, units)
+    combos = combinations(data, units, conn)
+    return BracingResults([ComboResult(c, check(conn, c, frame)) for c in combos],
+                          layout(conn), requirements=requirements(conn, frame, combos),
+                          rotation=must_rotate(data))
 
 
 def summary(data: Mapping[str, Any]) -> str:
@@ -623,6 +790,10 @@ def _brace_rows(data: Mapping[str, Any], role: str, side: GussetSide) -> list[li
         bolts = brace.bolt_group
         text += tr("; {lines} × {rows} pernos de {bolt} a {pitch}", lines=bolts.lines,
                    rows=bolts.rows, bolt=_bolt_text(b), pitch=b.get("pitch"))
+    if brace.reinforcement is not None:
+        text += tr("; placas de refuerzo de {t} × {w} × {l} con filetes de {f}",
+                   t=b.get("plate_thickness"), w=b.get("plate_width"),
+                   l=f"({b.get('plate_before')} + {b.get('plate_beyond')})", f=b.get("plate_weld"))
     if brace.name:
         text = f"{brace.name}: {text}"
     plate = tr("{t}, {grade}; {length} en la viga × {height} en la columna; filetes de {w} a "
@@ -691,6 +862,50 @@ def _data_rows(data: Mapping[str, Any], conn: BeamColumnBrace) -> list[list[str]
             data, "beam_link", str(data.get("beam_joint")), is_extended(conn.beam_column))
     rows.append(["Viga a la columna", text])
     return rows
+
+
+def _seismic_blocks(data: Mapping[str, Any], conn: BeamColumnBrace, results: BracingResults,
+                    units: UnitSystem) -> list:
+    """The seismic design: system, expected strengths, capacity-design combinations and
+    the requirements that do not depend on the loads."""
+    from openconex.report.builder import fmt
+
+    from openfemconex.report import _checks_block, _traces_block
+
+    frame = seismic_frame(data, units)
+    if frame is None:
+        return []
+    special = frame.system is BracedFrame.SCBF
+    names = ", ".join(r.combo.name for r in results.combos if r.combo.capacity)
+    text = tr("Diseño sísmico según AISC 341-22: {system}. Combinaciones con las fuerzas de "
+              "capacidad de los arriostres, entre α_s (1.0 LRFD, 1.5 ASD): {names}. ",
+              system=tr(SYSTEMS[frame.system.value]), names=names)
+    text += tr("Cada arriostre llega a su resistencia esperada en el sentido del sismo; en el "
+               "análisis (b), el que va a compresión queda en su resistencia después del pandeo. "
+               if special else
+               "La fuerza de cada arriostre se limita a su resistencia esperada. ")
+    text += tr("La viga equilibra el cambio de fuerza de los arriostres: la fuerza horizontal que "
+               "el nudo pasa a la columna es la de la combinación (interpretación del programa).")
+    rows = []
+    for role, side in conn.sides():
+        cap = capacity(side.brace, frame.system, conn.library)
+        F = Kind.FORCE
+        rows.append(["Arriostre superior" if role == "upper" else "Arriostre inferior",
+                     f"{cap.Ry:g}", f"{cap.Rt:g}", f"{cap.slenderness:.0f}" if cap.KL else "—",
+                     fmt(cap.tension, F, units), fmt(cap.compression, F, units),
+                     fmt(cap.post_buckling, F, units) if special else "—"])
+    out: list = [("h2", "Diseño sísmico (AISC 341-22)"), ("p", text, ""),
+                 ("table", ["Arriostre", "R_y", "R_t", "L_c/r", "Tracción esperada",
+                            "Compresión esperada", "Después del pandeo"], rows,
+                  {1, 2, 3, 4, 5, 6})]
+    if any(not side.brace.length for _, side in conn.sides()):
+        out.append(("p", "Sin el largo del arriostre, su compresión esperada se toma igual a la "
+                         "fluencia y su esbeltez no se verifica.", "note"))
+    if results.rotation and not any(".fem_rotation" in r.id for r in results.seismic):
+        out.append(("p", "Falta comprobar el giro de 0.025 rad de la unión (§F2.6b(a)): resuelva "
+                         "las curvas momento-giro con CalculiX.", "ng"))
+    checks = results.seismic
+    return [*out, _checks_block(checks, units), _traces_block(checks, units)]
 
 
 def _loads_blocks(data: Mapping[str, Any], results: BracingResults, units: UnitSystem) -> list:
@@ -839,7 +1054,10 @@ def report_blocks(data: Mapping[str, Any], results: BracingResults, units: UnitS
                    ("Ingeniero", str(info.get("engineer", ""))),
                    ("Revisión", str(info.get("revision", ""))),
                    ("Normas", "AISC 360-22 (Capítulos D, E y J), Manual AISC 16.ª ed. "
-                              "(Partes 7, 9, 10 y 13) y Guía de Diseño 29 de AISC."),
+                              "(Partes 7, 9, 10 y 13) y Guía de Diseño 29 de AISC."
+                    if not system(data) else
+                    "AISC 360-22 (Capítulos D, E y J), AISC 341-22 (Capítulo F), Manual AISC "
+                    "16.ª ed. (Partes 7, 9, 10 y 13) y Guía de Diseño 29 de AISC."),
                    ("Fecha", str(info.get("date") or dt.date.today().isoformat()))]),
         ("p", "Modelo de elementos finitos con CalculiX y verificaciones analíticas."
          if solved else "Cálculo analítico.", "note"),
@@ -869,6 +1087,7 @@ def report_blocks(data: Mapping[str, Any], results: BracingResults, units: UnitS
                    _checks_block(results.detailing, units),
                    _traces_block(results.detailing, units)]
     blocks += _loads_blocks(data, results, units)
+    blocks += _seismic_blocks(data, conn, results, units)
     for r in results.combos:
         c = r.combo
         blocks.append(("h2", tr("Combinación {name} ({method})", name=c.name,
@@ -896,6 +1115,10 @@ def report_blocks(data: Mapping[str, Any], results: BracingResults, units: UnitS
             for r in results.combos]
     if results.detailing:
         rows.insert(0, summary_row(DETAIL_COMBO, False, [], results.detailing))
+    if results.seismic:
+        fem = [r for r in results.seismic if ".fem_rotation" in r.id]
+        rows.insert(0, summary_row(SEISMIC_COMBO, bool(fem), fem,
+                                   [r for r in results.seismic if r not in fem]))
     if results.curves:
         from openfemconex.ar_curves import curve_blocks
 

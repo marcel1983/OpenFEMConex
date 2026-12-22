@@ -158,7 +158,53 @@ def _forces() -> str:
             f'<text x="14" y="384" class="m">$legend</text></svg>')
 
 
-FIGURES = {"configuraciones": Template(_configurations()), "fuerzas": Template(_forces())}
+def _hinge(ellipse: bool) -> str:
+    """Gusset with the free zone in which it bends when the brace buckles out of plane."""
+    x, y, a = 60.0, 300.0, 210.0  # corner of the joint and length of the held edges
+    cx, cy = x + a, y - a  # free corner of the rectangle of the held edges
+    c = 2 ** -0.5
+    gap = 40.0 if ellipse else 16.0
+    # distance from the free corner to the end of the brace, towards the joint
+    tip = a - gap - 3 if ellipse else -gap
+    ux, uy = cx - tip * c, cy + tip * c
+    if not ellipse:
+        ux, uy = x + a / 2 + gap * c, y - a / 2 - gap * c
+    w = 22.0
+
+    def at(s: float, v: float) -> str:
+        return f"{ux + (s + v) * c:.1f} {uy - (s - v) * c:.1f}"
+
+    lap = 105.0
+    out = (f'<rect class="flg" x="{x - 9}" y="40" width="9" height="300"/>'
+           f'<rect class="flg" x="{x}" y="{y}" width="260" height="9"/>'
+           + GUSSET.format(d=f"M{x} {y}H{x + a}L{at(lap + 14, w + 14)}L{at(lap + 14, -w - 14)}"
+                             f"L{x} {y - a}z")
+           + f'<path class="weld" d="M{x} {y - a}h4v{a}h{a - 4}v-4h-{a}z"/>'
+           + f'<path d="M{at(0, -w)}L{at(150, -w)}L{at(150, w)}L{at(0, w)}z" '
+             'style="fill:#a9bccf;fill-opacity:.75;stroke:#41566b;stroke-width:1.2"/>')
+    if ellipse:
+        r = a - gap
+        out += (f'<path d="M{x} {cy}A{a} {a} 0 0 0 {cx} {y}V{y - gap}A{r} {r} 0 0 1 {x + gap} '
+                f'{cy}z" style="fill:#c62828;fill-opacity:.22;stroke:#c62828"/>')
+        label = (ux - 78, uy + 40)
+    else:
+        d = gap * c
+        out += (f'<path d="M{x} {y - a}L{x + a} {y}l{d} {-d}L{x + d} {y - a - d}z" '
+                'style="fill:#c62828;fill-opacity:.22;stroke:#c62828"/>')
+        label = (ux - 62, uy + 34)
+    name = "8t" if ellipse else "2t"
+    return out + f'<text x="{label[0]:.0f}" y="{label[1]:.0f}" class="lbl t">{name}</text>'
+
+
+def _seismic() -> str:
+    cells = "".join(f'<g transform="translate({i * 420},0)">{_hinge(bool(i))}'
+                    f'<text x="50" y="24" class="b">$c{i}</text></g>' for i in (0, 1))
+    return (f'<svg width="860" height="370" viewBox="0 0 860 370">{DEFS}{cells}'
+            '<text x="14" y="358" class="m">$legend</text></svg>')
+
+
+FIGURES = {"configuraciones": Template(_configurations()), "fuerzas": Template(_forces()),
+           "sismico": Template(_seismic())}
 
 TEXTS = {
     "es": {
@@ -182,6 +228,10 @@ TEXTS = {
             "n9": "8. En el alma de la columna, e_c = 0 y H_c = 0.",
             "legend": "Fuerzas de la cartela sobre la viga y la columna, con el arriostre en "
                       "tracción. Rojo: normal; verde: cortante."},
+        "sismico": {
+            "c0": "Zona libre lineal", "c1": "Zona libre elíptica",
+            "legend": "En rojo, la franja que se dobla cuando el arriostre pandea fuera del "
+                      "plano; t es el espesor de la cartela. Sin escala."},
     },
     "en": {
         "configuraciones": {
@@ -204,6 +254,10 @@ TEXTS = {
             "n9": "8. At the column web, e_c = 0 and H_c = 0.",
             "legend": "Forces of the gusset on the beam and the column, with the brace in "
                       "tension. Red: normal; green: shear."},
+        "sismico": {
+            "c0": "Linear free zone", "c1": "Elliptical free zone",
+            "legend": "In red, the strip that bends when the brace buckles out of plane; t is "
+                      "the thickness of the gusset. Not to scale."},
     },
 }
 
