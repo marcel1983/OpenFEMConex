@@ -209,6 +209,140 @@ def test_advice_for_every_check():
                 assert ba.advice_for(i) != default, i
 
 
+# ------------------------------------------------------------------------ AISC 341-22
+def seismic_example() -> dict:
+    conns = json.loads(EXAMPLE.read_text(encoding="utf-8"))["openfemconex"]["connections"]
+    return next(c for c in conns if bp.system(c))
+
+
+def test_scbf_combinations_carry_the_capacity_of_the_braces():
+    data = seismic_example()
+    usual = {**data, "seismic": {}}
+    names = [c.name for c in bp.combinations(usual, UNITS)]
+    over = [n for n in names if "Ω0" in n]
+    combos = bp.combinations(data, UNITS)
+    assert [c.name for c in combos if not c.capacity] == [n for n in names if n not in over]
+    assert [c.name for c in combos if c.capacity] == \
+        [f"{n} {s}" for n in over for s in ("SCBF-a", "SCBF-b")]
+    a, b = [c for c in combos if c.base == over[0]]
+    side = bp.build(data, UNITS).upper
+    T = 1.3 * side.brace.section.area * 50 * 6.894757  # A500 Gr. C: R_y = 1.3, 50 ksi
+    assert a.values["P1"] == pytest.approx(T, rel=1e-3) == b.values["P1"]
+    assert b.values["P2"] == pytest.approx(0.3 * a.values["P2"])
+    # the beam takes the difference: the force that goes to the column does not change
+    base = next(c for c in bp.combinations(usual, UNITS) if c.name == over[0]).values
+    for c in (a, b):
+        joints = [sum(v[k] * math.sin(side.brace.theta) for k in ("P1", "P2")) + v["N"]
+                  for v in (c.values, base)]
+        assert joints[0] == pytest.approx(joints[1])
+
+
+def test_ocbf_caps_the_force_of_the_brace():
+    data = seismic_example()
+    data["seismic"]["system"] = "OCBF"
+    low = [c.values["P1"] for c in bp.combinations(data, UNITS) if c.capacity]
+    data["combinations"]["omega0"] = 20.0
+    high = [c.values["P1"] for c in bp.combinations(data, UNITS) if c.capacity]
+    side = bp.build(data, UNITS).upper
+    assert max(low) < max(high) == pytest.approx(
+        1.3 * side.brace.section.area * 50 * 6.894757, rel=1e-3)
+    assert bp.curve_keys({**data, "curves": False}, bp.build(data, UNITS)) == []
+
+
+def test_seismic_requirements_and_missing_rotation():
+    from openfemconex import ar_curves
+
+    data = seismic_example()
+    conn = bp.build(data, UNITS)
+    results = bp.run(data, UNITS)
+    names = {r.id.split(".")[-1] for r in results.seismic}
+    assert {"ductility", "slenderness", "net_area", "hinge_clearance", "beam_weld_ductility",
+            "rotation_gap"} <= names
+    assert "Falta comprobar el giro" in bp.report_html(data, results, UNITS, {})
+    assert tuple(bp.curve_keys({**data, "curves": False}, conn)) == ar_curves.ROTATION_KEYS
+    # without plates the slot leaves less net area than the gross one
+    data["upper"]["plate_thickness"] = ""
+    bad = bp.run(data, UNITS)
+    assert not bad.ok
+    assert "bracing.upper.net_area" in {r.id for r in bad.seismic if r.ratio > 1.0}
+
+
+def test_rotation_curves_enter_the_verdict():
+    from openfemconex.ar_curves import ROTATION_KEYS, ARCurve
+
+    data = seismic_example()
+    results = bp.run(data, UNITS)
+    points = [(0.0, 0.0), (0.02, 1e8), (0.04, 1.5e8)]
+
+    def curves(weld):
+        return [ARCurve(k, points, [0, .1, .2], [0, w, 2 * w], 5e8, True, EI=6e13)
+                for k, w in zip(ROTATION_KEYS, weld, strict=True)]
+
+    results.curves = curves((.1, .1))
+    assert results.ok
+    found = [r for r in results.seismic if "fem_rotation" in r.id]
+    assert [r.ratio for r in found] == pytest.approx([0.025 / 0.04] * 2)
+    results.curves = curves((.1, 1.0))  # a fillet at its strength at 0.02 rad
+    assert not results.ok
+    assert found[0].text_id != found[1].text_id
+    # the fillets of the gussets have their own check (F2.6c.4); the strain counts
+    c = results.curves[1]
+    c.other_weld, c.strain = [0, .2, .3], [0, .5, .9]
+    assert results.ok and c.rotation == (0.04, "fin de la curva")
+    c.strain = [0, .5, 1.5]
+    assert c.rotation[0] == pytest.approx(0.03)
+    c.points = [(0.0, 0.0), (0.02, 2e8), (0.022, 1.5e8)]
+    c.strain = [0, .1, .2]
+    assert c.rotation == (0.022, "pérdida de resistencia")
+    results.curves[1] = curves((.1, 1.0))[1]
+    assert "Falta comprobar" not in bp.report_html(data, results, UNITS, {})
+
+
+@pytest.mark.parametrize(("change", "message"), [
+    ({"system": "BRBF"}, "sistema"), ({"clearance": "3t"}, "holgura")])
+def test_bad_seismic_data(change, message):
+    data = seismic_example()
+    data["seismic"].update(change)
+    with pytest.raises(ValueError, match=message):
+        bp.run(data, UNITS)
+
+
+def test_seismic_design_needs_an_earthquake():
+    data = seismic_example()
+    data["cases"] = [c for c in data["cases"] if c["type"] != "E"]
+    with pytest.raises(ValueError, match="tipo E"):
+        bp.run(data, UNITS)
+
+
+@pytest.mark.parametrize("support", ["flange", "web"])
+def test_scbf_with_a_cjp_beam_has_no_rotation_check(support):
+    data = {**seismic_example(), "beam_joint": "cjp", "support": support}
+    data["seismic"]["clear_length"] = "7 m"
+    results = bp.run(data, UNITS)
+    keys = {r.id.split(".")[-1] for r in results.all_checks()}
+    assert "rotation_gap" not in keys and not bp.must_rotate(data)
+    assert any(k.startswith("seismic_web_") for k in keys) == (support == "flange")
+    default = "Revise los datos que intervienen en esta verificación."
+    for i in {r.id for r in results.all_checks() if r.applicable}:
+        assert ba.advice_for(i) != default, i
+
+
+def test_seismic_report_in_english():
+    from openfemconex import i18n
+
+    data = seismic_example()
+    i18n.set_language("en")
+    try:
+        html = bp.report_html(data, bp.run(data, UNITS), UNITS, {})
+    finally:
+        i18n.set_language("es")
+    for text in ("Seismic design to AISC 341-22", "reinforcing plates", "Expected tension",
+                 "is still to be checked", "Protected zones"):
+        assert text in html, text
+    for text in ("Diseño sísmico", "refuerzo", "Zonas protegidas", "Capítulo"):
+        assert text not in html, text
+
+
 def test_report(tmp_path):
     data = bp.new_connection("AR-7", "bracing_angles")
     for case in data["cases"]:
@@ -264,11 +398,14 @@ def test_scene_draws_every_part():
         parts = ar_scene.parts(conn)
         assert len(parts) > 8
         assert all(p.mesh.n_points for p in parts)
+    parts = ar_scene.parts(bp.build(seismic_example(), UNITS))
+    assert sum(p.name == "placas de refuerzo" for p in parts) == 4
 
 
 def test_example_project_passes():
     conns = json.loads(EXAMPLE.read_text(encoding="utf-8"))["openfemconex"]["connections"]
     assert [bp.kind_of(c) for c in conns[:4]] == list(bp.KINDS)
-    assert len(conns) == 6
+    assert len(conns) == 7
+    assert bp.system(conns[6]) == "SCBF"
     for c in conns:
         assert bp.run(c, UNITS).ok, c["name"]

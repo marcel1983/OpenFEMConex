@@ -49,7 +49,7 @@ MODE = bp.TYPE
 GEOMETRY_PAGES = (("Perfiles", "column"), ("Arriostre superior", "column"),
                   ("Cartela superior", "plate"), ("Arriostre inferior", "column"),
                   ("Cartela inferior", "plate"), ("Cartela a la columna", "anchor"),
-                  ("Viga a la columna", "anchor"))
+                  ("Viga a la columna", "anchor"), ("Sismo", "brace"))
 HELP_TOPIC = "16"
 AR_FIELDS = ("von Mises", "Deformación plástica", "Desplazamiento", "Presión de contacto",
              "Modelo")
@@ -211,7 +211,8 @@ class BracingWindow:
             QMessageBox.warning(self, tr("Resolver"), tr("No se pudo calcular: {error}",
                                                           error=self.ar.error))
             return
-        n = len([r for r in self.ar.results if r.combo.name != DETAIL_COMBO])
+        n = len([r for r in self.ar.results
+                 if r.combo.name not in (DETAIL_COMBO, bp.SEISMIC_COMBO)])
         self.log.appendPlainText(tr("Arriostres: {n} combinaciones calculadas.",
                                     n=n))
         bad = [c for c in self.ar.detailing if c.status.value == "ng"]
@@ -243,8 +244,9 @@ class BracingWindow:
         st = self.state.settings
         mesh = MeshSettings(size_fine=st.size, plate_layers=st.layers, fast=st.fast)
         worker = ARFemWorker(conn, combos, self.ar.fem_dir(), EDITIONS["current"],
-                             curves=curves, ccx=st.ccx, fast=st.fast, threads=st.threads,
-                             parallel=st.parallel, settings=mesh, strain_limit=st.strain_limit)
+                             curves=curves, seismic=bp.must_rotate(self.ar.data), ccx=st.ccx,
+                             fast=st.fast, threads=st.threads, parallel=st.parallel,
+                             settings=mesh, strain_limit=st.strain_limit)
         worker.curve_done.connect(self._ar_curve_done)
         worker.curve_failed.connect(self._ar_curve_failed)
         worker.stage.connect(self._tb_stage)
@@ -293,10 +295,10 @@ class BracingWindow:
         self.solve_progress.combo_finished(summary, name)
 
     def _ar_curve_done(self, curve) -> None:
-        from openfemconex.ar_curves import MOMENT, curve_title
+        from openfemconex.ar_curves import ROTATION_KEYS, curve_title
 
         self.ar.add_curve(curve)
-        kind = Kind.MOMENT if curve.key == MOMENT else Kind.FORCE
+        kind = Kind.MOMENT if curve.key in ROTATION_KEYS else Kind.FORCE
         title = tr(curve_title(curve.key))
         text = tr("{title}: {n} puntos; máximo {v} ({limit}).", title=title,
                   n=len(curve.points) - 1, v=fmt(curve.y_u, kind, self.state.units),
@@ -492,7 +494,8 @@ class BracingWindow:
         loads.setData(0, Qt.ItemDataRole.UserRole, ("ar_loads", index))
         results = self.ar.results if current else []
         try:
-            names = [DETAIL_COMBO] + [c.name for c in bp.combinations(conn, self.state.units)]
+            names = [DETAIL_COMBO, *([bp.SEISMIC_COMBO] if bp.system(conn) else []),
+                     *(c.name for c in bp.combinations(conn, self.state.units))]
         except Exception:  # the cases are being edited
             names = [DETAIL_COMBO]
         for name in names:

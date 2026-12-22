@@ -153,7 +153,7 @@ def test_bad_layout_and_bad_data(window):
 
 def test_example_opens_and_reports(window, tmp_path):
     window.state.open(EXAMPLE)
-    assert [c["type"] for c in window.state.connections()] == [bp.TYPE] * 6
+    assert [c["type"] for c in window.state.connections()] == [bp.TYPE] * 7
     window.set_mode(bp.TYPE, 1)
     window.state.path = tmp_path / "p.ocnx"
     path = window.generate_ar_report()
@@ -164,6 +164,27 @@ def test_example_opens_and_reports(window, tmp_path):
     assert window.export_ar_docx(str(tmp_path / "r.docx")).exists()
     pdf = window.export_ar_pdf(str(tmp_path / "r.pdf"))
     assert pdf.exists() and pdf.stat().st_size > 10000
+
+
+def test_seismic_page_and_results(window):
+    window.state.open(EXAMPLE)
+    window.set_mode(bp.TYPE, 6)
+    assert "Sismo" in pages_used(window.ar.data)
+    on = enabled(window.ar.data)
+    assert on[("seismic", "clearance")] and on[("upper", "length")]
+    window.solve_ar()
+    names = [r.combo.name for r in window.ar.results]
+    assert names[:2] == ["Disposición de pernos", bp.SEISMIC_COMBO]
+    assert sum("SCBF-" in n for n in names) == 8
+    assert "14 combinaciones calculadas" in window.log.toPlainText()
+    texts = walk(window.tree.topLevelItem(0), [])
+    assert any(t.startswith("AISC 341-22: ratio") for t in texts)
+    window.ar.update(("seismic", "system"), "OCBF")
+    assert not enabled(window.ar.data)[("seismic", "clearance")]
+    window.ar.update(("seismic", "system"), "")
+    assert not enabled(window.ar.data)[("upper", "length")]
+    window.solve_ar()
+    assert bp.SEISMIC_COMBO not in [r.combo.name for r in window.ar.results]
 
 
 def test_every_field_names_a_section_of_topic_16():
@@ -201,7 +222,7 @@ def test_help_figures_exist():
     for lang in ("es", "en"):
         text = next(t for name, t in _files(lang) if name.startswith("16"))
         figures = re.findall(r"\]\((img/[^)]+)\)", text)
-        assert len(figures) == 2
+        assert len(figures) == 3
         assert all((root / f).exists() for f in figures)
 
 

@@ -6,6 +6,7 @@ import json
 import math
 import shutil
 from dataclasses import replace
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -109,6 +110,44 @@ def test_mesh_volumes_match_the_parts(kind, brace):
         along = x[:, 0] * ax + x[:, 2] * az
         solid = side.brace.section.area * np.ptp(along)
         assert 0.85 * solid < volumes(m.nodes, cells).sum() < 1.05 * solid
+
+
+@pytest.mark.parametrize("brace", [
+    {"section": "HSS5X5X3/8", "plate_width": "3 in"},
+    {**ANGLES, "plate_width": "3 in"},
+    {**ANGLES, "kind": "angle", "plate_width": "3 in"}])
+def test_reinforcing_plates_are_part_of_the_brace(brace):
+    plate = {"plate_thickness": "3/8 in", "plate_before": "5 in", "plate_beyond": "6 in",
+             "plate_weld": "1/4 in"}
+    conn = joint("bracing_angles", {**brace, **plate})
+    m = ar_mesh.build_model(conn, fast=True)
+    parts = [p for p in m.parts if p.name.endswith(".plates")]
+    r = conn.upper.brace.plates
+    n = 1 if brace.get("kind") == "angle" else 2
+    total = 0.0
+    for p in parts:
+        v = volumes(m.nodes, p.cells)
+        assert (v > 0).all()
+        total += v.sum()
+        others = np.unique(np.concatenate([q.cells.ravel() for q in m.parts
+                                           if q.kind == "brace" and q is not p]))
+        assert np.isin(p.cells, others).any()  # it moves with the brace
+    assert total == pytest.approx(n * r.thickness * r.width * (r.before + r.beyond), rel=0.05)
+
+
+def test_expected_strength_is_only_that_of_the_brace():
+    conn = joint()
+    m = ar_mesh.build_model(conn, fast=True)
+    e = ar_mesh.build_model(ar_fem.expected_joint(conn), fast=True)
+    steel = {p.name: p.steel for p in e.parts}
+    for p in m.parts:
+        k = 1.3 if p.kind == "brace" else 1.0  # A500 Gr. C: R_y = 1.3, R_t = 1.2
+        assert steel[p.name].Fy == pytest.approx(k * p.steel.Fy), p.name
+        assert steel[p.name].Fu == pytest.approx((1.2 if k > 1 else 1.0) * p.steel.Fu)
+    beam = ar_mesh.build_model(ar_fem.expected_beam(conn), fast=True)
+    steel = {p.name: p.steel.Fy for p in beam.parts}
+    for p in m.parts:  # A992: R_y = 1.1
+        assert steel[p.name] == pytest.approx((1.1 if p.name == "beam" else 1.0) * p.steel.Fy)
 
 
 @pytest.mark.parametrize("kind", ["bracing_plates", "bracing_angles"])
@@ -277,3 +316,22 @@ def test_slender_gusset_buckles(tmp_path):
     assert curve.limit == "pandeo de la cartela"
     assert 1.0 < curve.y_u / nominal < 1.6
     assert max(map(abs, curve.sideways)) > 10.0
+
+
+@pytest.mark.ccx
+@needs_ccx
+def test_yielding_brace_with_plates_takes_its_capacity(tmp_path):
+    """SCBF: the expected yield force of the brace goes through the joint."""
+    example = Path(__file__).parents[1] / "examples" / "arriostres_viga_columna.ocnx"
+    conns = json.loads(example.read_text(encoding="utf-8"))["openfemconex"]["connections"]
+    data = next(c for c in conns if bp.system(c))
+    data["lower"]["use"] = False
+    conn = bp.build(data, UNITS)
+    combo = next(c for c in bp.combinations(data, UNITS, conn)
+                 if c.capacity and c.values["P1"] > 0)
+    side = ar_fem.solve_combination(conn, combo, tmp_path, threads=1, fast=True)[0]
+    res = side.results
+    assert res.converged and res.fraction == pytest.approx(1.0)
+    assert 1e-4 < res.peeq["upper.brace"] < 0.05
+    assert res.peeq["upper.gusset"] < 1e-3
+    assert all(c.ratio < 1.0 for c in side.checks)

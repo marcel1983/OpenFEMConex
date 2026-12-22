@@ -16,8 +16,8 @@ from openfemconex.mesh import Mesh
 from openfemconex.model import BasePlateModel, Loads, SectionKind
 
 __all__ = ["AnchorForce", "Results", "WeldPoint", "gusset_weld_forces", "read_dat",
-           "read_dat_history", "read_frd", "stiffener_weld_forces", "summarize", "von_mises",
-           "weld_forces"]
+           "read_dat_history", "read_frd", "read_frd_history",
+           "stiffener_weld_forces", "summarize", "von_mises", "weld_forces"]
 
 
 # --------------------------------------------------------------------------- .dat
@@ -96,6 +96,27 @@ def read_frd(path: str | Path) -> dict[str, tuple[np.ndarray, np.ndarray]]:
             elif key == " -3" and name is not None:
                 out[name] = (np.asarray(ids), np.asarray(rows))
                 name = None
+    return out
+
+
+def read_frd_history(path: str | Path, name: str) -> list[tuple[np.ndarray, np.ndarray]]:
+    """Every block of one nodal result, in the order of the increments: [(node ids, first
+    component)]."""
+    out: list[tuple[np.ndarray, np.ndarray]] = []
+    on, ids, values = False, [], []
+    with Path(path).open(errors="replace") as f:
+        for line in f:
+            key = line[:3]
+            if key == " -4":
+                on, ids, values = line.split()[1] == name, [], []
+            elif not on:
+                continue
+            elif key == " -1":
+                ids.append(int(line[3:13]))
+                values.append(float(line[13:25]))
+            elif key == " -3":
+                out.append((np.asarray(ids), np.asarray(values)))
+                on = False
     return out
 
 

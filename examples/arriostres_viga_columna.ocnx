@@ -952,6 +952,184 @@
             "LRFD"
           ]
         }
+      },
+      {
+        "type": "bracing",
+        "name": "AR-7",
+        "configuration": "angles",
+        "beam_joint": "angles",
+        "support": "flange",
+        "beam": "W18X50",
+        "beam_grade": "ASTM A992",
+        "column": "W12X96",
+        "column_grade": "ASTM A992",
+        "column_near_end": false,
+        "web_backed": false,
+        "eta": "",
+        "curves": true,
+        "seismic": {
+          "system": "SCBF",
+          "clearance": "elliptical",
+          "clear_length": ""
+        },
+        "plate_grade": "ASTM A572 Gr. 50",
+        "electrode": "E70XX",
+        "upper": {
+          "use": true,
+          "name": "",
+          "kind": "hss",
+          "section": "HSS3-1/2X3-1/2X5/16",
+          "grade": "",
+          "angle": 48.0,
+          "tip": "28 in",
+          "weld": "5/16 in",
+          "weld_length": "10 in",
+          "slot_gap": "1/8 in",
+          "bolt_diameter": "7/8 in",
+          "bolt_grade": "ASTM F3125 Gr. A325",
+          "bolt_threads": "X",
+          "rows": 4,
+          "lines": 1,
+          "pitch": "3 in",
+          "gage": "2 1/2 in",
+          "gage_heel": "",
+          "end": "1 1/2 in",
+          "length": "4.5 m",
+          "k_brace": 1.0,
+          "plate_thickness": "1/2 in",
+          "plate_width": "2 in",
+          "plate_before": "6 in",
+          "plate_beyond": "6 in",
+          "plate_weld": "1/4 in"
+        },
+        "upper_gusset": {
+          "thickness": "1/2 in",
+          "length": "18 in",
+          "height": "17 in",
+          "edge": "1 1/4 in",
+          "side": "1 1/4 in",
+          "clip": "3/4 in",
+          "k": 0.65,
+          "beam_weld": "3/8 in",
+          "column_weld": "3/8 in",
+          "to_column": true,
+          "setback": "3/4 in",
+          "rows": 4,
+          "bottom": "3 in",
+          "transfer": 0.0,
+          "work_x": "",
+          "work_y": ""
+        },
+        "lower": {
+          "use": true,
+          "name": "",
+          "kind": "hss",
+          "section": "HSS3-1/2X3-1/2X5/16",
+          "grade": "",
+          "angle": 48.0,
+          "tip": "28 in",
+          "weld": "5/16 in",
+          "weld_length": "10 in",
+          "slot_gap": "1/8 in",
+          "bolt_diameter": "7/8 in",
+          "bolt_grade": "ASTM F3125 Gr. A325",
+          "bolt_threads": "X",
+          "rows": 4,
+          "lines": 1,
+          "pitch": "3 in",
+          "gage": "2 1/2 in",
+          "gage_heel": "",
+          "end": "1 1/2 in",
+          "length": "4.5 m",
+          "k_brace": 1.0,
+          "plate_thickness": "1/2 in",
+          "plate_width": "2 in",
+          "plate_before": "6 in",
+          "plate_beyond": "6 in",
+          "plate_weld": "1/4 in"
+        },
+        "lower_gusset": {
+          "thickness": "1/2 in",
+          "length": "18 in",
+          "height": "17 in",
+          "edge": "1 1/4 in",
+          "side": "1 1/4 in",
+          "clip": "3/4 in",
+          "k": 0.65,
+          "beam_weld": "3/8 in",
+          "column_weld": "3/8 in",
+          "to_column": true,
+          "setback": "3/4 in",
+          "rows": 4,
+          "bottom": "3 in",
+          "transfer": 0.0,
+          "work_x": "",
+          "work_y": ""
+        },
+        "bolts": {
+          "bolt_diameter": "1 in",
+          "bolt_grade": "ASTM F3125 Gr. A325",
+          "bolt_threads": "X",
+          "hole": "STD",
+          "spacing": "3 in",
+          "lev": "1 1/2 in"
+        },
+        "gusset_link": {
+          "thickness": "1/2 in",
+          "a": "3 in",
+          "leh": "1 1/2 in",
+          "lines": 1,
+          "line_gage": "3 in",
+          "weld": "5/16 in",
+          "gage": "5 1/2 in",
+          "outstanding_leg": "4 in"
+        },
+        "beam_link": {
+          "thickness": "1/2 in",
+          "a": "3 in",
+          "leh": "1 1/2 in",
+          "lines": 1,
+          "line_gage": "3 in",
+          "weld": "5/16 in",
+          "gage": "5 1/2 in",
+          "outstanding_leg": "4 in",
+          "rows": 4,
+          "setback": "3/4 in",
+          "plate_thickness": "1 in",
+          "plate_weld": "3/8 in"
+        },
+        "cases": [
+          {
+            "name": "D",
+            "type": "D",
+            "P1": "-40 kN",
+            "V": "45 kN",
+            "Nc": "600 kN"
+          },
+          {
+            "name": "L",
+            "type": "L",
+            "P1": "-30 kN",
+            "V": "60 kN",
+            "Nc": "400 kN"
+          },
+          {
+            "name": "E",
+            "type": "E",
+            "P1": "250 kN",
+            "P2": "-250 kN",
+            "N": "-60 kN",
+            "Vc": "20 kN"
+          }
+        ],
+        "combinations": {
+          "methods": [
+            "LRFD"
+          ],
+          "omega0": 2.0,
+          "SDS": 1.0,
+          "rho": 1.0
+        }
       }
     ]
   }

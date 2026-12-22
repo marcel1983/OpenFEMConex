@@ -298,6 +298,9 @@ TITLES = {
     "bracing.fem_brace_strain": "FEM: deformación plástica del arriostre",
     "bracing.fem_beam_strain": "FEM: deformación plástica de la viga",
     "bracing.fem_column_strain": "FEM: deformación plástica de la columna",
+    "bracing.fem_rotation": "FEM: giro de la unión antes de una rotura",
+    "bracing.fem_rotation_negative": "FEM: giro de la unión antes de una rotura, en el otro "
+                                     "sentido",
     "bracing.fem_converged": "FEM: carga alcanzada (pandeo de la cartela o agotamiento)",
     "hss_splice.seismic_location": "AISC 341: ubicación del empalme de columna",
     "hss_splice.seismic_pjp_tension": "AISC 341: soldadura PJP en tracción al 200 %",

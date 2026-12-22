@@ -4133,6 +4133,194 @@ _BRACING: dict[str, str] = {
         "members, belong to the global analysis.",
 }
 
+_BRACING_SEISMIC: dict[str, str] = {
+    "Giro antes de una rotura ({limit}), sin contar los filetes de las cartelas":
+        "Rotation before a failure ({limit}), without the fillets of the gussets",
+    "deformación plástica límite de una pieza":
+        "limit plastic strain of a part",
+    "pérdida de resistencia":
+        "loss of strength",
+    "giro requerido, 0.025 rad":
+        "required rotation, 0.025 rad",
+    "Sismo":
+        "Seismic",
+    "FEM: giro de la unión antes de una rotura":
+        "FEM: rotation of the joint before a failure",
+    "FEM: giro de la unión antes de una rotura, en el otro sentido":
+        "FEM: rotation of the joint before a failure, in the other direction",
+    "Curva momento-giro en el otro sentido":
+        "Moment-rotation curve in the other direction",
+    "; placas de refuerzo de {t} × {w} × {l} con filetes de {f}":
+        "; reinforcing plates {t} × {w} × {l} with {f} fillets",
+    "placas de refuerzo":
+        "reinforcing plates",
+    "pórtico arriostrado concéntrico ordinario, OCBF (§F1)":
+        "ordinary concentrically braced frame, OCBF (§F1)",
+    "pórtico arriostrado concéntrico especial, SCBF (§F2)":
+        "special concentrically braced frame, SCBF (§F2)",
+    "Lineal, 2t":
+        "Linear, 2t",
+    "Elíptica, 8t":
+        "Elliptical, 8t",
+    "Diseño sísmico según AISC 341-22: {system}. Combinaciones con las fuerzas de capacidad de "
+    "los arriostres, entre α_s (1.0 LRFD, 1.5 ASD): {names}. ":
+        "Seismic design to AISC 341-22: {system}. Combinations with the capacity forces of the "
+        "braces, over α_s (1.0 LRFD, 1.5 ASD): {names}. ",
+    "Cada arriostre llega a su resistencia esperada en el sentido del sismo; en el análisis "
+    "(b), el que va a compresión queda en su resistencia después del pandeo. ":
+        "Every brace reaches its expected strength in the direction of the earthquake; in "
+        "analysis (b), the one in compression stays at its strength after buckling. ",
+    "La fuerza de cada arriostre se limita a su resistencia esperada. ":
+        "The force of every brace is limited to its expected strength. ",
+    "La viga equilibra el cambio de fuerza de los arriostres: la fuerza horizontal que el nudo "
+    "pasa a la columna es la de la combinación (interpretación del programa).":
+        "The beam balances the change in the brace forces: the horizontal force that the joint "
+        "passes to the column is that of the combination (interpretation of the program).",
+    "Tracción esperada":
+        "Expected tension",
+    "Compresión esperada":
+        "Expected compression",
+    "Después del pandeo":
+        "After buckling",
+    "Sin el largo del arriostre, su compresión esperada se toma igual a la fluencia y su "
+    "esbeltez no se verifica.":
+        "Without the length of the brace, its expected compression is taken as its yielding "
+        "force and its slenderness is not checked.",
+    "Falta comprobar el giro de 0.025 rad de la unión (§F2.6b(a)): resuelva las curvas "
+    "momento-giro con CalculiX.":
+        "The 0.025 rad rotation of the joint (§F2.6b(a)) is still to be checked: solve the "
+        "moment-rotation curves with CalculiX.",
+    "AISC 360-22 (Capítulos D, E y J), AISC 341-22 (Capítulo F), Manual AISC 16.ª ed. (Partes "
+    "7, 9, 10 y 13) y Guía de Diseño 29 de AISC.":
+        "AISC 360-22 (Chapters D, E and J), AISC 341-22 (Chapter F), AISC Manual 16th ed. "
+        "(Parts 7, 9, 10 and 13) and AISC Design Guide 29.",
+    "Ordinario, OCBF (AISC 341-22 §F1)":
+        "Ordinary, OCBF (AISC 341-22 §F1)",
+    "Especial, SCBF (AISC 341-22 §F2)":
+        "Special, SCBF (AISC 341-22 §F2)",
+    "Refuerzo: espesor de cada placa":
+        "Reinforcement: thickness of each plate",
+    "Refuerzo: ancho de cada placa":
+        "Reinforcement: width of each plate",
+    "Refuerzo: largo hacia la cartela":
+        "Reinforcement: length towards the gusset",
+    "Refuerzo: largo hacia el arriostre":
+        "Reinforcement: length towards the brace",
+    "Refuerzo: filete de las placas":
+        "Reinforcement: fillet of the plates",
+    "Sismo: largo del arriostre":
+        "Seismic: length of the brace",
+    "Sismo: K del arriostre":
+        "Seismic: K of the brace",
+    "Vacío: sin placas. En HSS rectangulares, una en cada cara paralela a la cartela; en "
+    "ángulos, una sobre cada ala saliente":
+        "Empty: no plates. In rectangular HSS, one on each face parallel to the gusset; in "
+        "angles, one on each outstanding leg",
+    "Desde la sección reducida (fin de la soldadura o último perno)":
+        "From the reduced section (end of the weld or last bolt)",
+    "De extremo a extremo. Vacío: la compresión esperada se toma igual a la fluencia":
+        "End to end. Empty: the expected compression is taken as the yielding force",
+    "Pórtico arriostrado":
+        "Braced frame",
+    "Zona libre de la cartela":
+        "Free zone of the gusset",
+    "Luz libre de la viga":
+        "Clear span of the beam",
+    "Agrega las fuerzas de capacidad de los arriostres y los requisitos de la unión":
+        "Adds the capacity forces of the braces and the requirements of the joint",
+    "Para que el extremo del arriostre gire fuera del plano (SCBF)":
+        "So that the end of the brace can rotate out of plane (SCBF)",
+    "SCBF con alas CJP al ala de la columna: corte de las rótulas de la viga":
+        "SCBF with CJP flanges to the column flange: shear of the beam hinges",
+    "Necesita un caso de carga de tipo E y, en OCBF, combinaciones con sobrerresistencia (Ω0). "
+    "El largo y el refuerzo se dan en cada arriostre.":
+        "It needs a load case of type E and, for an OCBF, combinations with overstrength (Ω0). "
+        "The length and the reinforcement are given in each brace.",
+    "La unión se rompe antes de girar lo que pide AISC 341: aleje los pernos del borde de la "
+    "viga y de la cartela, use placas o ángulos más delgados y largos hasta el primer perno, o "
+    "filetes más grandes; la otra opción es la viga con alas CJP.":
+        "The joint fails before the rotation that AISC 341 asks for: move the bolts away from "
+        "the edge of the beam and of the gusset, use thinner plates or angles with more length "
+        "to the first bolt, or larger fillets; the other option is the beam with CJP flanges.",
+    "Use placas de refuerzo de un acero con F_y igual o mayor que el del arriostre.":
+        "Use reinforcing plates of a steel with F_y equal to or greater than that of the brace.",
+    "Use placas de refuerzo más angostas: deben caber con sus filetes en la parte plana de la "
+    "cara del arriostre.":
+        "Use narrower reinforcing plates: they must fit with their fillets on the flat part of "
+        "the face of the brace.",
+    "Alargue las placas de refuerzo a los dos lados de la sección reducida o aumente su filete.":
+        "Lengthen the reinforcing plates on both sides of the reduced section or increase their "
+        "fillet.",
+    "Agregue placas de refuerzo en la sección reducida del arriostre, o aumente su espesor o su "
+    "ancho.":
+        "Add reinforcing plates at the reduced section of the brace, or increase their "
+        "thickness or width.",
+    "Use un perfil de arriostre de paredes más gruesas (menor relación ancho a espesor).":
+        "Use a brace shape with thicker walls (lower width-to-thickness ratio).",
+    "Use un arriostre de mayor radio de giro o más corto.":
+        "Use a brace with a larger radius of gyration or a shorter one.",
+    "Agrande la cartela, aleje la punta del arriostre de la esquina o use la zona libre "
+    "elíptica: la cartela debe poder doblarse fuera del plano sin que la viga, la columna o las "
+    "placas la sujeten.":
+        "Enlarge the gusset, move the end of the brace away from the corner or use the "
+        "elliptical free zone: the gusset must be able to bend out of plane without being held "
+        "by the beam, the column or the plates.",
+    "Aumente el filete de la cartela para que sea más resistente que la cartela, o use una "
+    "cartela más delgada.":
+        "Increase the fillet of the gusset so that it is stronger than the gusset, or use a "
+        "thinner gusset.",
+    "Aleje la viga y la cartela de la columna (separación) o acorte el alto de la unión: al "
+    "girar 0.025 rad no deben tocarse.":
+        "Move the beam and the gusset away from the column (setback) or shorten the height of "
+        "the joint: they must not touch when it rotates 0.025 rad.",
+    "Aumente el filete de la placa del alma a la columna.":
+        "Increase the fillet of the web plate to the column.",
+    "Aumente el espesor o el alto de la placa del alma: debe tomar el cortante de las rótulas "
+    "de la viga junto con la fuerza horizontal.":
+        "Increase the thickness or the height of the web plate: it must take the shear of the "
+        "beam hinges together with the horizontal force.",
+    "Agregue filas de pernos o use un diámetro o grado mayor en la placa del alma.":
+        "Add bolt rows or use a larger diameter or grade in the web plate.",
+    "Soldaduras del sistema sísmico con metal de aporte de tenacidad garantizada (AISC 341-22 "
+    "§A3.4a, AWS D1.8).":
+        "Welds of the seismic system with filler metal of guaranteed toughness (AISC 341-22 "
+        "§A3.4a, AWS D1.8).",
+    "Soldaduras de penetración completa de las alas de la viga: de demanda crítica (AISC 341-22 "
+    "§F2.6a).":
+        "Complete joint penetration welds of the beam flanges: demand critical (AISC 341-22 "
+        "§F2.6a).",
+    "Zonas protegidas sin soldaduras, taladros ni fijaciones ajenas (AISC 341-22 §F2.5c): el "
+    "cuarto central del arriostre, un tramo junto a cada unión igual a su dimensión en el plano "
+    "de pandeo, y las cartelas y sus uniones.":
+        "Protected zones without unrelated welds, holes or attachments (AISC 341-22 §F2.5c): "
+        "the middle quarter of the brace, a length next to each connection equal to its "
+        "dimension in the plane of buckling, and the gussets and their connections.",
+    "Losa y protección contra el fuego separadas de la zona libre de la cartela, para que pueda "
+    "doblarse fuera del plano.":
+        "Slab and fireproofing kept apart from the free zone of the gusset, so that it can bend "
+        "out of plane.",
+    "Placas de refuerzo del arriostre soldadas con filete en sus dos bordes largos, centradas "
+    "en la sección reducida, antes del montaje.":
+        "Reinforcing plates of the brace fillet welded along their two long edges, at the "
+        "reduced section, before erection.",
+    "Requisitos sísmicos de AISC 341-22 para la unión. Fuera del alcance: las fuerzas de "
+    "capacidad en el análisis de la viga y la columna, la esbeltez de esos miembros, la "
+    "relación ancho a espesor de sus perfiles, el empalme de la columna y el arriostramiento "
+    "lateral de la viga.":
+        "Seismic requirements of AISC 341-22 for the joint. Outside the scope: the capacity "
+        "forces in the analysis of the beam and the column, the slenderness of those members, "
+        "the width-to-thickness ratio of their shapes, the column splice and the lateral "
+        "bracing of the beam.",
+    "Con la viga de alas CJP, el momento que sus rótulas o el pórtico llevan a la columna se "
+    "verifica solo con las fórmulas, no en el modelo CalculiX.":
+        "With the CJP flange beam, the moment that its hinges or the frame bring to the column "
+        "is checked only with the formulas, not in the CalculiX model.",
+    "Sin requisitos sísmicos (AISC 341): para un pórtico arriostrado concéntrico ordinario o "
+    "especial (OCBF, SCBF) elija el sistema en la página Sismo.":
+        "Without seismic requirements (AISC 341): for an ordinary or special concentrically "
+        "braced frame (OCBF, SCBF) choose the system on the Seismic page.",
+}
+
 _BRACING_FEM: dict[str, str] = {
     "Casos de carga de servicio. P1 y P2: fuerza de los arriostres superior e inferior "
     "(tracción positiva, compresión negativa). En el extremo de la viga: V reacción "
@@ -4422,7 +4610,8 @@ _BRACING_FEM: dict[str, str] = {
         "Beam to the column: normal T",
 }
 
-for _texts in (_BRACING, _BRACING_FEM, _WELDED_MOMENT, _COMMON, _END_PLATE_CURVE, _COLUMN_ON_BEAM,
+for _texts in (_BRACING, _BRACING_FEM, _BRACING_SEISMIC, _WELDED_MOMENT, _COMMON,
+               _END_PLATE_CURVE, _COLUMN_ON_BEAM,
                _COLUMN_ON_HSS, _END_PLATE, _SHEAR_TAB,
                _SPLICE, _HSS_SPLICE, _ANGLE_SPLICE,
                _THROUGH_BOLT, _TRUSS, _EXPRESSIONS):
