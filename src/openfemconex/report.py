@@ -283,6 +283,20 @@ TITLES = {
     "column_on_beam.fem_plate_strain": "FEM: deformación plástica de las placas",
     "column_on_beam.fem_stiffener_strain": "FEM: deformación plástica de los atiezadores",
     "column_on_beam.fem_converged": "FEM: carga alcanzada",
+    "bracing.fem_brace_bolt": "FEM: perno más exigido del arriostre",
+    "bracing.fem_brace_weld": "FEM: filetes del arriostre a la cartela",
+    "bracing.fem_link_bolt": "FEM: perno más exigido de la placa o los ángulos",
+    "bracing.fem_link_weld": "FEM: filetes de la placa a la columna",
+    "bracing.fem_support_bolt": "FEM: cortante del perno más exigido de la columna",
+    "bracing.fem_support_bolt_tension": "FEM: tracción (con palanca) y cortante del perno más "
+                                        "exigido de la columna",
+    "bracing.fem_beam_weld": "FEM: filetes de la cartela a la viga",
+    "bracing.fem_gusset_strain": "FEM: deformación plástica de la cartela",
+    "bracing.fem_link_strain": "FEM: deformación plástica de la placa o los ángulos",
+    "bracing.fem_brace_strain": "FEM: deformación plástica del arriostre",
+    "bracing.fem_beam_strain": "FEM: deformación plástica de la viga",
+    "bracing.fem_column_strain": "FEM: deformación plástica de la columna",
+    "bracing.fem_converged": "FEM: carga alcanzada (pandeo de la cartela o agotamiento)",
     "hss_splice.seismic_location": "AISC 341: ubicación del empalme de columna",
     "hss_splice.seismic_pjp_tension": "AISC 341: soldadura PJP en tracción al 200 %",
     "hss_splice.seismic_smf_cjp": "AISC 341: soldadura CJP en columnas de SMF",
@@ -365,7 +379,8 @@ def check_title(result: CheckResult) -> str:
             if title.startswith(prefix):
                 title = title[len(prefix)].upper() + title[len(prefix) + 1:]
         return _("Arriostre {face}", face=parts[1]) + " — " + title
-    title = tr(result.text_id, language())
+    own = TITLES.get(result.text_id.removeprefix("check."))
+    title = _(own) if own else tr(result.text_id, language())
     if title == result.text_id:
         title = tr(result.text_id, "es")
     if title == result.text_id:

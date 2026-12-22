@@ -226,12 +226,12 @@ def draw_results(plotter, vtu, field: str = "von Mises", scale: float = RESULT_S
 def render_figures(out, sides: list, *, scale: float = RESULT_SCALE,
                    size: tuple[int, int] = (1100, 800),
                    errors: list[str] | None = None, draw=None,
-                   plastic=None) -> dict[str, list[tuple[str, str]]]:
+                   plastic=None, contact: bool = False) -> dict[str, list[tuple[str, str]]]:
     """Report figures of the CalculiX models (``cb_fem.FemSide`` with a .vtu): under
     ``""`` the model and its mesh, under each .vtu file name the von Mises stress, the
     plastic strain and the displacements. Without PyVista or OpenGL it returns what it
     could draw. ``draw`` (like draw_results) and ``plastic`` (the caption of the plastic
-    strain from the results) serve other models."""
+    strain from the results) serve other models; ``contact`` adds the contact pressure."""
     from pathlib import Path
 
     from openfemconex.i18n import tr
@@ -279,6 +279,9 @@ def render_figures(out, sides: list, *, scale: float = RESULT_SCALE,
                 ("Deformación plástica", caption),
                 ("Desplazamiento", tr("Desplazamiento total (deformada × {s})",
                                       s=f"{scale:g}"))]
+            if contact:
+                entries.append(("Presión de contacto", tr("Presión de contacto: máx. {p} MPa",
+                                                          p=f"{r.pressure:.0f}")))
             figures[vtu.name] = [
                 (caption, shot(f"{stem}_{FIELDS[field][0]}.png", field, vtu))
                 for field, caption in entries]

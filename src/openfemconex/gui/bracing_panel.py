@@ -17,13 +17,14 @@ from typing import Any
 from openconex.core.materials import STEELS
 from openconex.core.shapes import aisc_shapes
 from openconex.units import Kind
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QComboBox, QCompleter, QDoubleSpinBox, QSpinBox, QWidget
 
 from openfemconex import bracing_project as bp
 from openfemconex.detailing import DETAIL_COMBO
 from openfemconex.gui.loads import CaseColumn
 from openfemconex.gui.through_bolt_panel import (
+    FemWorker,
     TBField,
     TBForm,
     TBLoadsPanel,
@@ -31,8 +32,9 @@ from openfemconex.gui.through_bolt_panel import (
     ThroughBoltLoads,
     _get,
 )
+from openfemconex.i18n import tr
 
-__all__ = ["PAGES", "ARField", "BracingEditor", "enabled", "pages_used"]
+__all__ = ["PAGES", "ARFemWorker", "ARField", "BracingEditor", "enabled", "pages_used"]
 
 THICKNESS = {"thickness", "weld", "beam_weld", "column_weld", "plate_thickness", "plate_weld"}
 
@@ -52,6 +54,7 @@ H_UI, H_CONFIG, H_SHAPES = "Cargas y reporte", "Configuraciones", "Perfiles y ma
 H_BRACE, H_GUSSET, H_FORCES = "Arriostre", "Cartela", "Reparto de fuerzas en la cartela"
 H_LINK, H_BEAM, H_WEB = "Unión de la cartela a la columna", "Unión de la viga a la columna", \
     "Unión al alma de la columna"
+H_CURVES = "Curvas de la unión"
 """Sections of help topic 16 (Spanish headings) that F1 opens for the fields."""
 CONFIG = tuple((key, f"{short}: {title}") for key, (short, title)
                in bp.CONFIGURATIONS.items())
@@ -149,6 +152,9 @@ PAGES: dict[str, list[TBField]] = {
     "Identificación": [
         F(("name",), "Nombre de la conexión", "name", help=H_UI,
           tip="Por ejemplo: AR-1, eje B-3, nivel 2"),
+        F(("curves",), "Curvas de la unión con CalculiX", "bool", help=H_CURVES,
+          tip="Fuerza-desplazamiento de cada arriostre en tracción y en compresión, y "
+              "momento-giro de la unión: dos modelos más por arriostre y otro del giro"),
     ],
     "Perfiles": [
         F(("configuration",), "Cartelas a la columna", "choice", CONFIG, help=H_CONFIG),
@@ -280,7 +286,8 @@ def enabled(data: dict[str, Any]) -> dict[tuple[str, ...], bool]:
     config = str(data.get("configuration") or "")
     joint = str(data.get("beam_joint") or "")
     web = bp.on_web(data)
-    out: dict[tuple[str, ...], bool] = {("web_backed",): web}
+    out: dict[tuple[str, ...], bool] = {("web_backed",): web,
+                                        ("curves",): bp.fem_available(data)}
     bolted = config != "welded"
     linked = eccentric = False
     for role in bp.ROLES:
@@ -395,6 +402,8 @@ class BracingEditor(ThroughBoltEditor):
     def __init__(self, state) -> None:
         super().__init__(state)
         self.detailing: list = []
+        self.curves: list = []
+        """Curves (``ar_curves.ARCurve``) of the last solution."""
 
     @staticmethod
     def load(data: dict[str, Any]) -> dict[str, Any]:
@@ -419,14 +428,25 @@ class BracingEditor(ThroughBoltEditor):
     def combination_list(self) -> list:
         return bp.combinations(self.data, self.state.units)
 
+    def curve_keys(self) -> list[str]:
+        """Curves that "Resolver" adds (none without a CalculiX model)."""
+        return bp.curve_keys(self.data, self.connection())
+
+    def add_curve(self, curve) -> None:
+        self.curves = [c for c in self.curves if c.key != curve.key] + [curve]
+        order = bp.curve_keys({"curves": True}, self.connection())
+        self.curves.sort(key=lambda c: order.index(c.key) if c.key in order else len(order))
+        self.results_changed.emit()
+
     def run(self) -> list:
+        self.curves = []
         res = bp.run(self.data, self.state.units)
         self.detailing = res.detailing
         return [bp.ComboResult(bp.Combination(DETAIL_COMBO), res.detailing), *res.combos]
 
     def bracing_results(self) -> bp.BracingResults:
         combos = [r for r in self.results if r.combo.name != DETAIL_COMBO]
-        return bp.BracingResults(combos, self.detailing)
+        return bp.BracingResults(combos, self.detailing, list(self.curves))
 
     def _report_args(self) -> tuple:
         return (self.data, self.bracing_results(), self.state.units,
@@ -437,12 +457,12 @@ class BracingEditor(ThroughBoltEditor):
         folder = help_figures if isinstance(help_figures, str) else (
             self.help_dir() if help_figures else "")
         return bp.report_html(*self._report_args(), figures=folder, figure_base=figure_base,
-                              picture=picture)
+                              picture=picture, fem_figures=fem_figures)
 
     def report_docx(self, path, figure_dir, fem_figures: dict | None = None,
                     picture: bool = True):
         return bp.report_docx(path, figure_dir, *self._report_args(), figures=self.help_dir(),
-                              picture=picture)
+                              picture=picture, fem_figures=fem_figures)
 
     def summary(self) -> str:
         return bp.summary(self.data)
@@ -450,3 +470,42 @@ class BracingEditor(ThroughBoltEditor):
     @staticmethod
     def new(name: str) -> dict[str, Any]:
         return copy.deepcopy(bp.new_connection(name))
+
+
+class ARFemWorker(FemWorker):
+    """The CalculiX runs of a bracing connection: the ticked combinations and the curves
+    alongside them."""
+
+    curve_done = Signal(object)
+    curve_failed = Signal(str, str)
+
+    def __init__(self, conn, combos: list, out, edition, *, curves: list[str] | tuple = (),
+                 **kwargs) -> None:
+        from openfemconex import ar_fem
+
+        super().__init__(conn, combos, out, edition, solver=ar_fem.solve_combination,
+                         extra_runs=len(curves), **kwargs)
+        self.curves = list(curves)
+        """Keys of the curves to solve (``ar_curves.curve_keys``)."""
+
+    def extra_tasks(self) -> list:
+        return [lambda k=key: self._curve(k) for key in self.curves]
+
+    def _curve(self, key: str) -> None:
+        from openfemconex import ar_curves
+        from openfemconex.runner import CcxCancelled
+
+        title = tr(ar_curves.curve_title(key))
+        try:
+            curve = ar_curves.solve_curve(
+                self.conn, key, self.out, ccx=self.ccx, threads=self.threads,
+                cancel=self.cancel, fast=self.fast, settings=self.settings,
+                started=lambda name, sta: self.started_combo.emit(tr(name), str(sta)),
+                progress=lambda text: self.stage.emit(f"{title}: {text}"))
+        except CcxCancelled:
+            self._stopped.set()
+            return
+        except Exception as exc:
+            self.curve_failed.emit(key, f"{type(exc).__name__}: {exc}")
+            return
+        self.curve_done.emit(curve)

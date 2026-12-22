@@ -10,10 +10,12 @@ In the Add connection dialog it is in the *Braces* family. Braces that reach a b
 are another topic (*Braces at the base plate*), although the end of the brace and the gusset
 are checked with the same engine.
 
-The calculation is analytic: the checks are those of the OpenConex engine
-(`openconex.connections.bracing`), called by OpenFEMConex with the project data (module
-`openfemconex.bracing_project`). The CalculiX model of this connection is not available yet.
-Codes: AISC 360-22 (Chapters D, E and J), AISC Manual 16th ed. (Parts 7, 9, 10, 12 and 13)
+Every combination is calculated in two ways. The analytic checks are those of the OpenConex
+engine (`openconex.connections.bracing`), called by OpenFEMConex with the project data (module
+`openfemconex.bracing_project`). The joints bolted to the column flange (C-1 and C-2 with the
+beam bolted too) are also solved with a **CalculiX model** (modules `ar_mesh` and `ar_fem`); the
+welded ones and those at the column web do not have it yet. The larger ratio of both methods
+governs, and when one fails the connection fails. Codes: AISC 360-22 (Chapters D, E and J), AISC Manual 16th ed. (Parts 7, 9, 10, 12 and 13)
 and Design Guide 29. The sketches of this topic are the program's own drawings.
 
 ## Configurations
@@ -176,9 +178,68 @@ The program checks that the beam flange fits between the column flanges.
 The layout checks do not depend on the loads and appear only once, in the **Bolt layout**
 block. A value outside the limits makes the connection fail.
 
+The CalculiX model adds its own checks (see *CalculiX model*).
+
 Not checked: the strength of the braces, the beam and the column as members; the seismic
 rules of AISC 341 (OCBF and SCBF); and the additional force in the gussets when the frame
 deforms and opens or closes the angle between the beam and the column.
+
+## CalculiX model
+
+The model has a segment of the column and another of the beam, the gussets, their plates or
+angles and the real end of each brace: the tube with its slot and its four fillets, or the angles
+with their bolts. All the steel is elastic-plastic; the beam, the column and the brace stay
+elastic away from the joint.
+
+- **Bolts**: each shear plane follows the load-deformation curve of Part 7 of the Manual with the
+  design strength of the bolt (shear or bearing). There is no clearance in the holes. On the
+  column flange they also work in tension, with the prying that comes from the contact.
+- **Fillets**: they join the edges with very stiff springs; their force is checked with the
+  directional strength of §J2.4. Along the long edges the demand is the straight line that best
+  follows the force along the fillet, without the local peaks; in the slot of the tube, the mean
+  of each fillet.
+- **Contact** without friction between the plates or angles and the gusset, the beam web and the
+  column.
+- **Loads**: all together. The reaction and the axial force of the beam are applied so that their
+  resultant passes through the column face, as the uniform force method assumes.
+
+**Gusset buckling**. The analysis uses large displacements and every gusset starts with a small
+out-of-plane bow: 1/200 of its unsupported length (the equivalent imperfection of EN 1993-1-5,
+Annex C), at least 2 mm. The end of the brace can move sideways but does not turn out of plane,
+as in a long and stiff brace. When the gusset buckles, the model takes no more load: the report
+gives the part that was reached and the connection fails.
+
+The report compares the force on each edge with that of the uniform force method. They normally
+differ: the method gives an admissible distribution, and the FEM the one that corresponds to the
+stiffness of each edge. More vertical force usually goes through the weld to the beam, which is
+stiffer than the bolts of the column. With two braces, part of the beam reaction also goes down through
+the gussets: the three connections to the column work in parallel. The
+shortening of the column under its axial force (Nc) also loads the gussets a little in the FEM;
+the analytic method leaves it out.
+
+The checks of the FEM are: the deformation of the bolts against the ultimate one (0.34 in, Manual
+Part 7), the tension with shear of the column bolts, the fillets, the plastic strain of each part
+(up to 5 %) and the load that was reached. The column shear (Vc) only enters the analytic
+calculation.
+
+## Curves of the joint
+
+With *Curves of the joint with CalculiX* ticked in *Identification*, Solve adds these models:
+
+- **Force-displacement of each brace**, in tension and in compression. Its end moves along the
+  axis until it passes the strength of the joint. The displacement leaves out the elastic stretch
+  of the brace segment and the motion of the column. K<sub>i</sub>, the secant stiffness at a
+  third of the maximum, serves as an axial spring in the model of the structure.
+- **Moment-rotation** of the beam connection with the gussets. Even when the beam has a simple
+  connection, the gusset stiffens the corner: the curve gives the moment that the joint takes when
+  the frame deforms. The report also gives the beam lengths with which the joint can be taken as
+  rigid or as simple.
+
+The curves use nominal strengths, without factors: they describe the behaviour, not the design
+strength. They end where a bolt reaches its ultimate deformation, a fillet its nominal strength
+or the force stops growing, whichever comes first. They do not enter the verdict.
+Each curve is a separate model and may take several minutes; they can be left unticked while the
+design is being refined.
 
 ## Loads and report
 
@@ -188,9 +249,11 @@ positive), M (only with CJP flanges) and Vc and Nc (shear and axial force of the
 the joint). The columns that do not apply are hidden. The ASCE 7 combinations are generated
 from the case types, with wind and seismic in both directions, and can be edited.
 
-The report gives the data, the layout, the loads, the forces and moments of every
-edge and the checks of each combination with their development, the recommendations for what does not pass and the installation notes. It is
-exported to HTML, PDF and Word.
+The combinations solved with CalculiX are ticked in *Loads*. The report gives the data, the model
+and its mesh, the layout, the loads, the results of the FEM (von Mises, plastic strain,
+displacement, contact pressure and force on each edge), the checks of each combination with their
+development, the curves, the recommendations for what does not pass and the installation notes.
+It is exported to HTML, PDF and Word.
 
 ## Validation
 
@@ -201,3 +264,6 @@ than the Guide in two points: it counts only the part of the Whitmore section in
 gusset, and it uses K = 0.65 instead of 0.50 for buckling. The end of the slotted HSS and
 the layout were checked by hand, and the equilibrium of each gusset and of the joint is
 checked in every configuration.
+
+In the CalculiX model, the forces on the edges are checked to balance each brace and the beam
+connection, and the result does not change with a finer mesh.

@@ -27,13 +27,15 @@ braces and how the parts reach the column:
   ``thickness``, ``a`` (column face to the first bolt line), ``leh``, ``lines``,
   ``line_gage``, ``weld``; angles also ``gage`` and ``outstanding_leg``; the beam also
   ``rows``, ``setback`` and, with ``cjp`` on a column web, the connection plates at its
-  flanges (``plate_thickness``, ``plate_weld``).
+  flanges (``plate_thickness``, ``plate_weld``);
+* ``curves``: whether "Resolver" adds the curves of the joint (on when missing).
 
 The load cases give the brace forces ``P1`` (upper) and ``P2`` (lower), tension positive,
 and at the end of the beam the reaction ``V`` (upward on the beam), the axial force ``N``
 beyond the gussets (tension positive) and the moment ``M`` (``cjp`` only), plus the shear
 ``Vc`` and axial force ``Nc`` of the column. The analytic checks are those of OpenConex
-(:mod:`openconex.connections.bracing.corner`).
+(:mod:`openconex.connections.bracing.corner`); the joints bolted to a column flange also have
+a CalculiX model (:mod:`openfemconex.ar_fem`).
 """
 
 from __future__ import annotations
@@ -132,6 +134,7 @@ BASE: dict[str, Any] = {
     "type": TYPE, "name": "Arriostres", "configuration": "plates", "beam_joint": "plate",
     "support": "flange", "beam": "W18X50", "beam_grade": "ASTM A992", "column": "W12X96",
     "column_grade": "ASTM A992", "column_near_end": False, "web_backed": False, "eta": "",
+    "curves": True,
     "plate_grade": "ASTM A572 Gr. 50", "electrode": "E70XX",
     "upper": dict(_BRACE), "upper_gusset": dict(_GUSSET),
     "lower": {**_BRACE, "use": False}, "lower_gusset": dict(_GUSSET),
@@ -192,6 +195,21 @@ def kind_of(data: Mapping[str, Any]) -> str:
 def used(data: Mapping[str, Any], role: str) -> bool:
     """Whether the entry has the brace of ``role``."""
     return bool((data.get(role) or {}).get("use"))
+
+
+def fem_available(data: Mapping[str, Any]) -> bool:
+    """Whether the joint has a CalculiX model: everything bolted to a column flange. The
+    same as :func:`openfemconex.ar_mesh.has_fem`, from the data."""
+    return (not on_web(data) and data.get("beam_joint") != "cjp"
+            and data.get("configuration") != "welded")
+
+
+def curve_keys(data: Mapping[str, Any], conn: BeamColumnBrace) -> list[str]:
+    """Curves that "Resolver" adds (:func:`openfemconex.ar_curves.curve_keys`)."""
+    from openfemconex import ar_curves
+    from openfemconex.ar_mesh import has_fem
+
+    return ar_curves.curve_keys(conn) if data.get("curves", True) and has_fem(conn) else []
 
 
 def used_keys(data: Mapping[str, Any]) -> tuple[str, ...]:
@@ -521,6 +539,8 @@ class BracingResults:
     combos: list[ComboResult]
     detailing: list[CheckResult] = field(default_factory=list)
     """Bolt spacing and edges, fillet sizes and geometry."""
+    curves: list = field(default_factory=list)
+    """Curves (``ar_curves.ARCurve``), once solved."""
 
     @property
     def ok(self) -> bool:
@@ -725,6 +745,69 @@ def interface_table(conn: BeamColumnBrace, c: Combination, units: UnitSystem) ->
     return ("table", ["Borde", "Cortante", "Fuerza normal (tracción +)", "Momento"], rows, set())
 
 
+EDGES = {
+    "upper": (("Hb", "Cartela superior a la viga: cortante H_b"),
+              ("Vb", "Cartela superior a la viga: normal V_b"),
+              ("Mb", "Cartela superior a la viga: momento M_b"),
+              ("Vc", "Cartela superior a la columna: cortante V_c"),
+              ("Hc", "Cartela superior a la columna: normal H_c"),
+              ("Mc", "Cartela superior a la columna: momento M_c")),
+    "lower": (("Hb", "Cartela inferior a la viga: cortante H_b"),
+              ("Vb", "Cartela inferior a la viga: normal V_b"),
+              ("Mb", "Cartela inferior a la viga: momento M_b"),
+              ("Vc", "Cartela inferior a la columna: cortante V_c"),
+              ("Hc", "Cartela inferior a la columna: normal H_c"),
+              ("Mc", "Cartela inferior a la columna: momento M_c")),
+    "beam": (("V", "Viga a la columna: cortante V"), ("T", "Viga a la columna: normal T")),
+}
+"""Rows of the table that compares the uniform force method with the FEM."""
+
+
+def _fem_blocks(conn: BeamColumnBrace, combo: Combination, side, units: UnitSystem,
+                figures: Mapping[str, Any], figure_base: str) -> list:
+    """Results, figures and checks of the CalculiX model of one combination."""
+    from openconex.report.builder import fmt
+
+    from openfemconex.ar_fem import interface_comparison
+    from openfemconex.report import _checks_block
+
+    r = side.results
+    F, M = Kind.FORCE, Kind.MOMENT
+    out: list = [("h3", "Modelo CalculiX")]
+    if not r.converged:
+        out.append(("p", tr("El análisis no convergió: llegó al {pct} % de la carga. Los "
+                            "resultados son los del último incremento resuelto.",
+                            pct=f"{100 * r.fraction:.0f}"), "ng"))
+    titles = {(edge, key): text for edge, rows in EDGES.items() for key, text in rows}
+    rows = [[titles[edge, key], fmt(ufm, M if key[0] == "M" else F, units),
+             fmt(fem, M if key[0] == "M" else F, units)]
+            for edge, key, ufm, fem in interface_comparison(conn, combo.forces(), r)]
+    out += [("table", ["Fuerza en cada borde", "Fuerzas uniformes (Manual, Parte 13)", "FEM"],
+             rows, {1, 2}),
+            ("p", "El método de fuerzas uniformes es un reparto admisible, no el elástico: el FEM "
+                  "reparte según la rigidez de cada borde. Las dos columnas equilibran la misma "
+                  "fuerza del arriostre y cada una entra en sus propias verificaciones.", "note")]
+    rows = []
+    for role in r.sideways:
+        up = role == "upper"
+        rows += [["Arriostre superior: desplazamiento en su eje" if up else
+                  "Arriostre inferior: desplazamiento en su eje",
+                  fmt(r.axial[role], Kind.LENGTH, units)],
+                 ["Arriostre superior: desplazamiento fuera del plano" if up else
+                  "Arriostre inferior: desplazamiento fuera del plano",
+                  fmt(abs(r.sideways[role]), Kind.LENGTH, units)]]
+    rows += [["Deformación plástica máxima", f"{100 * max(r.peeq.values(), default=0.0):.2f} %"],
+             ["Presión de contacto máxima", fmt(r.pressure, Kind.STRESS, units)],
+             ["Incrementos y tiempo de CalculiX", f"{r.increments}, {r.seconds:.0f} s"]]
+    out.append(("table", ["Resultado", "FEM"], rows, {1}))
+    vtu = side.vtu
+    figs = [(c, f"{figure_base}{f}") for c, f in figures.get(
+        vtu.name if vtu is not None else "", []) if f]
+    if figs:
+        out.append(("figs", "Resultados del modelo", figs, False))
+    return [*out, ("h3", "Verificaciones con demandas del FEM"), _checks_block(side.checks, units)]
+
+
 def member_moments(conn: BeamColumnBrace, c: Combination) -> tuple[float, float]:
     """Couples that an eccentric work point leaves in the beam and in the column."""
     jf = joint_forces(conn, c.forces())
@@ -733,10 +816,12 @@ def member_moments(conn: BeamColumnBrace, c: Combination) -> tuple[float, float]
 
 def report_blocks(data: Mapping[str, Any], results: BracingResults, units: UnitSystem,
                   info: Mapping[str, Any], figures: str = "", figure_base: str = "",
-                  picture: bool = False) -> list:
+                  picture: bool = False, fem_figures: Mapping[str, Any] | None = None) -> list:
     """Calculation report of one bracing connection, as the blocks of
-    ``openfemconex.report``: data, layout, loads, the forces on every edge and the checks
-    of each combination with their traces, and the common closing."""
+    ``openfemconex.report``: data, layout, loads, then for each combination the CalculiX
+    results, the forces on every edge and the checks with their traces, the curves of the
+    joint and the common closing. ``fem_figures``: those of ``ar_scene.render_figures`` and,
+    under ``curves``, those of ``ar_curves.curve_figures``."""
     from openconex.report.builder import fmt
 
     from openfemconex.bracing_advice import installation_notes, limitations, recommendations
@@ -744,6 +829,8 @@ def report_blocks(data: Mapping[str, Any], results: BracingResults, units: UnitS
 
     conn = build(data, units)
     name = data.get("name") or "Arriostres"
+    fem_figures = fem_figures or {}
+    solved = any(r.fem for r in results.combos) or bool(results.curves)
     live = [x for x in results.all_checks() if x.applicable]
     worst = max(live, key=lambda x: x.ratio, default=None)
     short, title = CONFIGURATIONS[str(data.get("configuration") or "plates")]
@@ -761,7 +848,8 @@ def report_blocks(data: Mapping[str, Any], results: BracingResults, units: UnitS
                    ("Normas", "AISC 360-22 (Capítulos D, E y J), Manual AISC 16.ª ed. "
                               "(Partes 7, 9, 10 y 13) y Guía de Diseño 29 de AISC."),
                    ("Fecha", str(info.get("date") or dt.date.today().isoformat()))]),
-        ("p", "Cálculo analítico.", "note"),
+        ("p", "Modelo de elementos finitos con CalculiX y verificaciones analíticas."
+         if solved else "Cálculo analítico.", "note"),
         ("verdict", results.ok, tr(". Rige: {check} ({combo}), ratio {ratio}.",
                                    check=check_title(worst), combo=tr(worst.combo),
                                    ratio=f"{worst.ratio:.2f}") if worst else "."),
@@ -775,6 +863,9 @@ def report_blocks(data: Mapping[str, Any], results: BracingResults, units: UnitS
         blocks.append(("figs", "Esquemas",
                        [("Configuraciones", f"{figures}/ar_configuraciones.png"),
                         ("Cómo viaja la fuerza", f"{figures}/ar_fuerzas.png")], False))
+    if fem_figures.get(""):
+        blocks.append(("figs", "Modelo de elementos finitos",
+                       [(c, f"{figure_base}{f}") for c, f in fem_figures[""] if f], False))
     if results.detailing:
         blocks += [("h2", DETAIL_COMBO),
                    ("p", "Tamaño y largo de los filetes (§J2.2b), separación y distancias a "
@@ -793,6 +884,11 @@ def report_blocks(data: Mapping[str, Any], results: BracingResults, units: UnitS
             blocks.append(("verdict", r.ok, tr(" · rige: {check} (ratio {ratio})",
                                                check=check_title(r.worst),
                                                ratio=f"{r.worst.ratio:.2f}")))
+        for side in r.fem:
+            blocks += _fem_blocks(conn, c, side, units, fem_figures, figure_base)
+        if not r.fem:
+            blocks.append(("p", "Esta combinación no se resolvió con CalculiX: solo tiene "
+                                "las verificaciones analíticas.", "note"))
         blocks += [("h3", "Fuerzas en los bordes de las cartelas"),
                    interface_table(conn, c, units)]
         mb, mc = member_moments(conn, c)
@@ -807,6 +903,11 @@ def report_blocks(data: Mapping[str, Any], results: BracingResults, units: UnitS
             for r in results.combos]
     if results.detailing:
         rows.insert(0, summary_row(DETAIL_COMBO, False, [], results.detailing))
+    if results.curves:
+        from openfemconex.ar_curves import curve_blocks
+
+        pngs = {k: f"{figure_base}{f}" for k, f in (fem_figures.get("curves") or {}).items()}
+        blocks += curve_blocks(results.curves, units, pngs)
     blocks += closing_blocks(results.ok, rows, recommendations(results.all_checks()),
                              installation_notes(data, conn), "Requisitos de instalación",
                              limitations(data, conn))
@@ -815,19 +916,19 @@ def report_blocks(data: Mapping[str, Any], results: BracingResults, units: UnitS
 
 def report_html(data: Mapping[str, Any], results: BracingResults, units: UnitSystem,
                 info: Mapping[str, Any], figures: str = "", figure_base: str = "",
-                picture: bool = False) -> str:
+                picture: bool = False, fem_figures: Mapping[str, Any] | None = None) -> str:
     """Calculation report as HTML (see ``report_blocks``)."""
     from openfemconex.report import blocks_to_html
 
     return blocks_to_html(report_blocks(data, results, units, info, figures, figure_base,
-                                        picture))
+                                        picture, fem_figures))
 
 
 def report_docx(path, figure_dir, data: Mapping[str, Any], results: BracingResults,
                 units: UnitSystem, info: Mapping[str, Any], figures: str = "",
-                picture: bool = False):
+                picture: bool = False, fem_figures: Mapping[str, Any] | None = None):
     """Editable Word report with the same content."""
     from openfemconex.report_docx import write_docx
 
-    return write_docx(report_blocks(data, results, units, info, figures, "", picture), path,
-                      figure_dir)
+    return write_docx(report_blocks(data, results, units, info, figures, "", picture, fem_figures),
+                      path, figure_dir)

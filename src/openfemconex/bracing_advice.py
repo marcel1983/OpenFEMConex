@@ -19,11 +19,39 @@ from openconex.connections.moment.fr_moment import MomentConnection
 from openconex.core.checks import CheckResult
 
 from openfemconex import shear_tab_advice, welded_moment_advice
+from openfemconex.ar_mesh import has_fem
 
 __all__ = ["ADVICE", "advice_for", "installation_notes", "limitations", "recommendations"]
 
+FEM_SCOPE = (
+    "Modelo CalculiX: tramos de la columna, de la viga y de los arriostres; pernos sin holgura en "
+    "los agujeros y sin fricción; cartelas con una curvatura inicial fuera del plano de 1/200 de "
+    "su longitud libre, al menos 2 mm; extremo del arriostre libre de moverse a un lado, pero no "
+    "de girar fuera del plano. El cortante de la columna (Vc) solo entra en el cálculo analítico.")
+"""What the CalculiX model assumes."""
+
 # part of the check id after "bracing.<part>." -> what to change (first match wins)
 ADVICE: list[tuple[str, str]] = [
+    ("fem_brace_bolt", "Agregue pernos al arriostre, use un diámetro mayor o aumente el espesor "
+                       "de la cartela."),
+    ("fem_brace_weld", "Alargue los filetes del HSS sobre la ranura o aumente su tamaño."),
+    ("fem_link_bolt", "Agregue filas de pernos en la placa o los ángulos, o use un diámetro o "
+                      "grado mayor."),
+    ("fem_link_weld", "Aumente el filete de la placa a la columna."),
+    ("fem_support_bolt_tension", "Use ángulos más gruesos o un gramil menor, agregue filas o use "
+                                 "pernos de mayor diámetro: el efecto palanca suma tracción."),
+    ("fem_support_bolt", "Agregue filas de pernos o use un diámetro o grado mayor."),
+    ("fem_beam_weld", "Aumente el filete de la cartela a la viga o alargue la cartela sobre la "
+                      "viga."),
+    ("fem_gusset_strain", "Aumente el espesor de la cartela o agrándela."),
+    ("fem_link_strain", "Aumente el espesor de la placa o de los ángulos."),
+    ("fem_brace_strain", "Use un arriostre de más espesor o alargue su unión a la cartela."),
+    ("fem_beam_strain", "Alargue la cartela sobre la viga o use una viga de alma más gruesa."),
+    ("fem_column_strain", "Use una columna de ala y alma más gruesas o agregue atiezadores."),
+    ("fem_converged", "El modelo no llegó a toda la carga: revise la verificación del FEM con "
+                      "mayor razón. Con el arriostre a compresión y un desplazamiento lateral "
+                      "grande es el pandeo de la cartela: aumente su espesor o acerque la punta "
+                      "del arriostre a la esquina."),
     ("member_yield", "Use un perfil de arriostre de mayor área."),
     ("member_rupture", "Use un perfil de mayor área o alargue la unión (filetes más largos o "
                        "más pernos por línea) para mejorar el factor U."),
@@ -194,7 +222,10 @@ def limitations(data: Mapping[str, Any], conn: BeamColumnBrace) -> list[str]:
         "Las fuerzas normales de las cartelas a la columna no se reducen por la deformación del "
         "pórtico, que abre y cierra el ángulo entre la viga y la columna: no se verifica ese "
         "efecto.",
-        "Cálculo analítico: el modelo CalculiX de esta conexión todavía no está disponible.",
+        FEM_SCOPE if has_fem(conn) else
+        "Cálculo analítico: el modelo CalculiX cubre por ahora las uniones empernadas al ala de "
+        "la columna; las cartelas soldadas, las vigas con alas CJP y el alma de la columna "
+        "todavía no.",
         "Sin requisitos sísmicos (AISC 341): no use este cálculo para pórticos arriostrados "
         "concéntricamente ordinarios o especiales (OCBF, SCBF) sin verificar sus reglas "
         "(capacidad del arriostre, holgura de la cartela para la rótula y giro de la unión).",
@@ -204,6 +235,9 @@ def limitations(data: Mapping[str, Any], conn: BeamColumnBrace) -> list[str]:
                       "cada unión se verifica con líneas de fluencia, una unión a la vez, salvo "
                       "que otra igual del otro lado la equilibre.")
     if any(side.brace.section.kind is BraceKind.ANGLE for _, side in conn.sides()):
-        out.append("Ángulo sencillo: la excentricidad fuera del plano de la cartela no se "
-                   "verifica en la cartela.")
+        out.append(
+            "Ángulo sencillo: la excentricidad fuera del plano de la cartela solo entra en el "
+            "modelo CalculiX, no en las verificaciones analíticas." if has_fem(conn) else
+            "Ángulo sencillo: la excentricidad fuera del plano de la cartela no se verifica en la "
+            "cartela.")
     return out

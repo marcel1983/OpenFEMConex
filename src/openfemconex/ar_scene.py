@@ -25,7 +25,7 @@ from openconex.connections.shear.check import ShearConnection, ShearType
 
 from openfemconex.tb_scene import BOLT, PLATE, STEEL, Part, _box
 
-__all__ = ["draw", "isometric", "parts", "scene_data"]
+__all__ = ["draw", "draw_results", "isometric", "parts", "render_figures", "scene_data"]
 
 BEAM = "#a9b8cc"
 BRACE = "#8aa36b"
@@ -240,3 +240,74 @@ def scene_data(data: Mapping[str, Any], units) -> BeamColumnBrace:
     from openfemconex.bracing_project import build
 
     return build(data, units)
+
+
+RESULT_SCALE = 20.0
+"""Displacement magnification of the deformed shape."""
+PART_COLORS = {1: BEAM, 2: STEEL, 3: GUSSET, 4: PLATE, 5: BRACE}
+"""Colours of the parts of ``ar_fem`` (beam, column, gussets, plates or angles, braces)."""
+LINK_CODE, BRACE_CODE = 4, 5
+
+
+def draw_results(plotter, vtu, field: str = "von Mises", scale: float = RESULT_SCALE,
+                 reset: bool = True, edges: bool = False, whole: bool = False) -> None:
+    """One field of a solved bracing connection (``ar_fem``) on its deformed shape; the
+    layout of the .vtu is that of ``cb_fem``. The contact pressure has its own drawing."""
+    from openfemconex import cb_scene
+
+    if field == "Presión de contacto":
+        _draw_contact(plotter, vtu, scale, reset, whole)
+        return
+    cb_scene.draw_results(plotter, vtu, field, scale, reset, edges, whole, colors=PART_COLORS,
+                          view=isometric)
+
+
+def _draw_contact(plotter, vtu, scale: float, reset: bool, whole: bool) -> None:
+    """The contact pressure on the plates, angles and angle braces, which carry it on their
+    hidden faces: seen from the column, with the other parts transparent."""
+    import numpy as np
+    import pyvista as pv
+
+    from openfemconex.i18n import tr
+    from openfemconex.scenes import FIELDS
+
+    grid = pv.read(str(vtu))
+    if not whole:
+        grid = grid.extract_cells(np.nonzero(grid.cell_data["near"])[0])
+    if "U" in grid.point_data and scale:
+        grid = grid.warp_by_vector("U", factor=scale)
+    name, title, _ = FIELDS["Presión de contacto"]
+    shown = grid.cell_data["part"] == LINK_CODE
+    brace = grid.cell_data["part"] == BRACE_CODE
+    if brace.any() and grid.extract_cells(np.nonzero(brace)[0]).point_data[name].max() > 0:
+        shown = shown | brace
+    plotter.add_mesh(grid.extract_cells(np.nonzero(~shown)[0]).extract_surface(),
+                     color="#9aa4b0", opacity=0.15)
+    plotter.add_mesh(grid.extract_cells(np.nonzero(shown)[0]), scalars=name, cmap="YlOrRd",
+                     scalar_bar_args={"title": tr(title), "color": "black", "vertical": True,
+                                      "position_x": 0.86, "position_y": 0.15})
+    if reset:
+        plotter.view_vector((-1.3, -1.0, 0.5), viewup=(0.0, 0.0, 1.0))
+        plotter.reset_camera()
+
+
+def _plastic(r) -> str:
+    from openfemconex.i18n import tr
+
+    def worst(key: str) -> str:
+        return f"{100 * max((v for k, v in r.peeq.items() if k.endswith(key)), default=0.0):.2f}"
+
+    return tr("Deformación plástica equivalente: máx. {g} % en las cartelas, {p} % en las "
+              "placas o ángulos, {a} % en los arriostres", g=worst("gusset"), p=worst("link"),
+              a=worst("brace"))
+
+
+def render_figures(out, sides: list, *, scale: float = RESULT_SCALE,
+                   size: tuple[int, int] = (1100, 800),
+                   errors: list[str] | None = None) -> dict[str, list[tuple[str, str]]]:
+    """Report figures of the CalculiX models (``ar_fem.ARFemSide``), as those of
+    ``cb_scene.render_figures`` plus the contact pressure."""
+    from openfemconex import cb_scene
+
+    return cb_scene.render_figures(out, sides, scale=scale, size=size, errors=errors,
+                                   draw=draw_results, plastic=_plastic, contact=True)
