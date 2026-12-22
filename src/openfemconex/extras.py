@@ -357,7 +357,11 @@ def parse_braces(project: Project, items) -> tuple:
             raise ValueError("el ángulo del arriostre con la horizontal debe estar entre "
                              "15° y 75°")
         kind = BraceKind(item.get("kind", "hss"))
-        section = section_of(str(item["section"]), kind)
+        try:
+            section = section_of(str(item["section"]), kind)
+        except (KeyError, ValueError) as exc:
+            raise ValueError(f"perfil no válido para el arriostre {face}: "
+                             f"{item['section'] if 'section' in item else '—'}") from exc
         if kind is BraceKind.HSS:
             grade = item.get("grade") or ("ASTM A500 Gr. C (round)" if section.round
                                           else "ASTM A500 Gr. C (rectangular)")

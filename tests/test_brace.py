@@ -239,6 +239,13 @@ def _example_base() -> dict:
     return split_data(json.loads(EXAMPLE.read_text(encoding="utf-8")))[0]
 
 
+def test_wrong_section_is_reported_in_spanish():
+    from openfemconex.extras import parse_braces
+
+    with pytest.raises(ValueError, match="perfil no válido para el arriostre"):
+        parse_braces(None, [{"face": "+x", "kind": "hss", "section": "L4X4X1/2"}])
+
+
 def test_combination_factor_on_brace_force():
     project, extras = load_extended(EXAMPLE)
     combo = LoadCombination(name="X", method=Method.LRFD, factors={"E": 2.0})
