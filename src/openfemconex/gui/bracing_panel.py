@@ -380,9 +380,9 @@ class ARLoadsPanel(TBLoadsPanel):
             "(tracción positiva, compresión negativa). En el extremo de la viga: V reacción "
             "(hacia arriba sobre la viga), N fuerza axial de la viga más allá de las cartelas "
             "(tracción positiva) y M momento (solo con alas CJP; positivo con el ala superior en "
-            "tracción). Vc y Nc: cortante y fuerza axial de la columna en la "
-            "unión. Las combinaciones ASCE 7 (LRFD o ASD) se generan de los tipos, con el viento y el sismo en los dos sentidos. Un número sin unidad "
-            "se toma en las unidades del proyecto."))
+            "tracción). Vc y Nc: cortante y fuerza axial de la columna en la unión. Las "
+            "combinaciones ASCE 7 (LRFD o ASD) se generan de los tipos, con el viento y el sismo "
+            "en los dos sentidos. Un número sin unidad se toma en las unidades del proyecto."))
         self.result_heads_hidden()
 
     def result_heads_hidden(self) -> None:

@@ -201,6 +201,15 @@ def test_curve_keys_and_limits():
     assert first.x_u == pytest.approx(1.5)
 
 
+def test_curve_of_a_rigid_joint():
+    """Several points without rotation: the end and its moment come from their order."""
+    points = [(0.0, 0.0), (0.0, 200.0), (0.0, 400.0), (0.002, 500.0), (0.01, 550.0)]
+    curve = ar_curves.ARCurve("moment", points, [0.0] * 5, [0, .5, 1.5, 2, 2], 560.0, True)
+    assert (curve.x_u, curve.y_u) == pytest.approx((0.0, 300.0))
+    assert curve.K_i == math.inf
+    assert curve.limit == "primer filete en su resistencia nominal"
+
+
 # ------------------------------------------------------------------------- with CalculiX
 @pytest.mark.ccx
 @needs_ccx

@@ -76,45 +76,54 @@ class ARCurve:
     """Out-of-plane displacement of the end of the brace, by point [mm]."""
 
     def _crossing(self, values: list[float]) -> float | None:
-        xs = [x for x, _ in self.points]
-        for v0, v1, x0, x1 in zip(values, values[1:], xs, xs[1:], strict=False):
+        """Position (point number, with its fraction) where ``values`` reach 1."""
+        for i, (v0, v1) in enumerate(zip(values, values[1:], strict=False)):
             if v0 < 1.0 <= v1:
-                return x0 + (x1 - x0) * (1.0 - v0) / (v1 - v0)
+                return i + (1.0 - v0) / (v1 - v0)
         return None
 
+    def at(self, position: float) -> tuple[float, float]:
+        """(x, y) at a position; a rigid joint has several points at the same x."""
+        i = min(int(position), len(self.points) - 2)
+        (x0, y0), (x1, y1) = self.points[i:i + 2]
+        f = position - i
+        return x0 + f * (x1 - x0), y0 + f * (y1 - y0)
+
     @property
-    def x_bolt(self) -> float | None:
+    def bolt_mark(self) -> float | None:
+        """Position of the first bolt at its ultimate deformation."""
         return self._crossing(self.bolt)
 
     @property
-    def x_weld(self) -> float | None:
+    def weld_mark(self) -> float | None:
+        """Position of the first fillet at its nominal strength."""
         return self._crossing(self.weld)
 
     @property
-    def x_u(self) -> float:
+    def end(self) -> float:
         """End of the useful curve: the first bolt or fillet at its limit, or the peak."""
-        marks = [x for x in (self.x_bolt, self.x_weld) if x is not None]
-        peak = max(self.points, key=lambda q: q[1])[0]
-        return min([*marks, peak])
+        marks = [v for v in (self.bolt_mark, self.weld_mark) if v is not None]
+        peak = max(range(len(self.points)), key=lambda i: self.points[i][1])
+        return min([*marks, float(peak)])
 
-    def at(self, x: float) -> float:
-        xs, ys = zip(*self.points, strict=True)
-        return float(np.interp(x, xs, ys))
+    @property
+    def x_u(self) -> float:
+        return self.at(self.end)[0]
 
     @property
     def y_u(self) -> float:
-        """Largest force or moment up to ``x_u``."""
-        end = self.x_u
-        return max([y for x, y in self.points if x <= end + 1e-12] + [self.at(end)])
+        """Largest force or moment up to ``end``."""
+        end = self.end
+        return max([y for _, y in self.points[:int(end) + 1]] + [self.at(end)[1]])
 
     @property
     def limit(self) -> str:
-        end = self.x_u
-        if self.x_bolt is not None and abs(self.x_bolt - end) < 1e-12:
+        end = self.end
+        if self.bolt_mark == end:
             return "primer perno en su deformación última"
-        if self.x_weld is not None and abs(self.x_weld - end) < 1e-12:
+        if self.weld_mark == end:
             return "primer filete en su resistencia nominal"
-        if self.points and self.points[-1][0] > 1.02 * end:
+        if self.points[-1][0] > 1.02 * self.x_u:
             return "pandeo de la cartela" if self.key.endswith(COMPRESSION) \
                 else "resistencia máxima"
         return "fin de la curva" if self.converged else "el modelo no avanzó más"
@@ -202,6 +211,8 @@ def read_curve(dat: Path, m: ARModel, conn: BeamColumnBrace, key: str) -> dict:
             M = float(rf[num.beam[1]][1])
             x = float(ue[num.beam[1]][1]) - float(top - low) / conn.beam.d
             x -= M * (m.beam_x - conn.ec) / EI
+            # the gusset stiffens the beam segment: a rigid joint does not turn back
+            x = max(x, out["points"][-1][0])
             y, side = M, 0.0
         else:
             axis = np.mean([uc[i] for i in m.column_axis], axis=0)
@@ -292,12 +303,12 @@ def curve_figures(curves: list[ARCurve], folder: str | Path, units=None,
                         color="#1f5fa8", lw=2, marker="o", ms=2.5,
                         label=None if "c" in seen else "CalculiX")
                 seen.add("c")
-                for x, colour, text in ((c.x_bolt, "#d03040", "primer perno en su deformación "
-                                                              "última"),
-                                        (c.x_weld, "#c9883a", "primer filete en su resistencia "
-                                                              "nominal")):
-                    if x is not None:
-                        ax.plot([sx * x], [sign * k * c.at(x)], "D", color=colour, ms=7,
+                for mark, colour, text in (
+                        (c.bolt_mark, "#d03040", "primer perno en su deformación última"),
+                        (c.weld_mark, "#c9883a", "primer filete en su resistencia nominal")):
+                    if mark is not None:
+                        x, y = c.at(mark)
+                        ax.plot([sx * x], [sign * k * y], "D", color=colour, ms=7,
                                 label=None if text in seen else tr(text))
                         seen.add(text)
                 if c.reference <= 2.5 * max(y for _, y in c.points):
