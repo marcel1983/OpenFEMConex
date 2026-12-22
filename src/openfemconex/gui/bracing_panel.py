@@ -1,0 +1,452 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 The OpenFEMConex contributors
+"""Panels of the braces at a beam-column joint: data forms, loads, checks and traces.
+
+Built on the widgets of the through-bolt connection, like the other types; the pages of
+data (shapes, each brace and its gusset, the connections to the column), the load columns
+and the help sections of each field (F1, help topic 16) are its own.
+"""
+
+from __future__ import annotations
+
+import copy
+from dataclasses import dataclass
+from functools import cache
+from typing import Any
+
+from openconex.core.materials import STEELS
+from openconex.core.shapes import aisc_shapes
+from openconex.units import Kind
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QComboBox, QCompleter, QDoubleSpinBox, QSpinBox, QWidget
+
+from openfemconex import bracing_project as bp
+from openfemconex.detailing import DETAIL_COMBO
+from openfemconex.gui.loads import CaseColumn
+from openfemconex.gui.through_bolt_panel import (
+    TBField,
+    TBForm,
+    TBLoadsPanel,
+    ThroughBoltEditor,
+    ThroughBoltLoads,
+    _get,
+)
+
+__all__ = ["PAGES", "ARField", "BracingEditor", "enabled", "pages_used"]
+
+THICKNESS = {"thickness", "weld", "beam_weld", "column_weld", "plate_thickness", "plate_weld"}
+
+
+@dataclass(frozen=True)
+class ARField(TBField):
+    maximum: int = 12
+    """``int`` fields: largest value."""
+    minimum: int = 1
+
+    def quantity_kind(self) -> Kind:
+        return Kind.THICKNESS if self.key in THICKNESS else Kind.LENGTH
+
+
+F = ARField
+H_UI, H_CONFIG, H_SHAPES = "Cargas y reporte", "Configuraciones", "Perfiles y materiales"
+H_BRACE, H_GUSSET, H_FORCES = "Arriostre", "Cartela", "Reparto de fuerzas en la cartela"
+H_LINK, H_BEAM, H_WEB = "Unión de la cartela a la columna", "Unión de la viga a la columna", \
+    "Unión al alma de la columna"
+"""Sections of help topic 16 (Spanish headings) that F1 opens for the fields."""
+CONFIG = tuple((key, f"{short}: {title}") for key, (short, title)
+               in bp.CONFIGURATIONS.items())
+JOINTS = tuple(bp.BEAM_JOINTS.items())
+SUPPORT = (("flange", "Ala de la columna"), ("web", "Alma de la columna"))
+KIND = tuple(bp.SECTION_KINDS.items())
+GRADES = (("", "Del perfil (A500 Gr. C en HSS, A572 Gr. 50 en ángulos)"),
+          *((g, g) for g in STEELS))
+ELECTRODES = (("E70XX", "E70XX"), ("E80XX", "E80XX"))
+THREADS = (("N", "Incluida en el plano de corte (N)"), ("X", "Excluida (X)"))
+HOLES = (("STD", "Estándar (STD)"), ("SSL", "Ranura corta (SSL)"))
+GL, BL, BO = ("gusset_link",), ("beam_link",), ("bolts",)
+
+
+def _brace_fields(role: str) -> list[TBField]:
+    b = (role,)
+    where = "superior, sobre la viga" if role == "upper" else "inferior, bajo la viga"
+    return [
+        F(b + ("use",), f"Hay arriostre {where}", "bool", help=H_BRACE),
+        F(b + ("name",), "Nombre", "name", help=H_BRACE, tip="Por ejemplo: D-3, eje B"),
+        F(b + ("kind",), "Tipo", "choice", KIND, help=H_BRACE),
+        F(b + ("section",), "Perfil", "section", help=H_BRACE,
+          tip="HSS rectangular, cuadrado o redondo, o PIPE; o un ángulo L del catálogo AISC "
+              "(se conecta por su ala mayor)"),
+        F(b + ("grade",), "Acero", "choice", GRADES, help=H_BRACE),
+        F(b + ("angle",), "Ángulo con la horizontal", "degrees", help=H_BRACE,
+          tip="Entre 15° y 75°"),
+        F(b + ("tip",), "Del punto de trabajo a la punta del arriostre", help=H_BRACE,
+          tip="Sobre el eje del arriostre, desde el cruce de los ejes de la viga y la columna"),
+        F(b + ("weld",), "HSS: filete a la cartela", help=H_BRACE, tip="Cuatro filetes"),
+        F(b + ("weld_length",), "HSS: largo de cada filete", help=H_BRACE),
+        F(b + ("slot_gap",), "HSS: holgura de la ranura", help=H_BRACE,
+          tip="Ancho de la ranura menos el espesor de la cartela"),
+        F(b + ("bolt_diameter",), "Ángulos: diámetro de los pernos", help=H_BRACE),
+        F(b + ("bolt_grade",), "Ángulos: grado de los pernos", "bolt", help=H_BRACE),
+        F(b + ("bolt_threads",), "Ángulos: rosca", "choice", THREADS, help=H_BRACE),
+        F(b + ("rows",), "Ángulos: pernos por línea", "int", minimum=2, help=H_BRACE),
+        F(b + ("lines",), "Ángulos: líneas de pernos", "int", maximum=2, help=H_BRACE),
+        F(b + ("pitch",), "Ángulos: paso", help=H_BRACE),
+        F(b + ("gage",), "Ángulos: entre líneas", help=H_BRACE),
+        F(b + ("gage_heel",), "Ángulos: del talón a la primera línea", help=H_BRACE,
+          tip="Vacío: la mitad del ala"),
+        F(b + ("end",), "Ángulos: del último perno al extremo", help=H_BRACE),
+    ]
+
+
+def _gusset_fields(role: str) -> list[TBField]:
+    g = (f"{role}_gusset",)
+    return [
+        F(g + ("thickness",), "Espesor", help=H_GUSSET),
+        F(g + ("length",), "Largo en la viga", help=H_GUSSET,
+          tip="El contorno se cierra solo alrededor de la unión del arriostre"),
+        F(g + ("height",), "Alto en la columna", help=H_GUSSET),
+        F(g + ("edge",), "Más allá de la unión, a lo largo del arriostre", help=H_GUSSET),
+        F(g + ("side",), "Más allá de la unión, a cada lado", help=H_GUSSET),
+        F(g + ("clip",), "Recorte de la esquina", help=H_GUSSET,
+          tip="Los filetes empiezan en el recorte"),
+        F(g + ("k",), "K de la cartela a compresión", "float", help=H_GUSSET,
+          tip="Factor de longitud efectiva de la franja de Whitmore"),
+        F(g + ("beam_weld",), "Filete a la viga (dos caras)", help=H_GUSSET),
+        F(g + ("to_column",), "Unida a la columna", "bool", help=H_FORCES,
+          tip="Si no, la cartela solo se suelda a la viga (caso especial 3)"),
+        F(g + ("column_weld",), "Filete a la columna (dos caras)", help=H_LINK,
+          tip="Solo con cartelas soldadas a la columna"),
+        F(g + ("setback",), "Separación a la cara de la columna", help=H_LINK),
+        F(g + ("rows",), "Filas de pernos a la columna", "int", minimum=2, help=H_LINK),
+        F(g + ("bottom",), "De la viga a la placa o ángulos", help=H_LINK),
+        F(g + ("transfer",), "Fracción de V_b que pasa a la columna", "float", help=H_FORCES,
+          tip="Caso especial 2: de 0 a 1; descarga la unión de la viga"),
+        F(g + ("work_x",), "Punto de trabajo: x desde la esquina", help=H_FORCES,
+          tip="Caso especial 1: de la cara de la columna hacia su eje. Vacío: en los ejes"),
+        F(g + ("work_y",), "Punto de trabajo: y desde la esquina", help=H_FORCES,
+          tip="Caso especial 1: del ala de la viga hacia su eje. Vacío: en los ejes"),
+    ]
+
+
+def _link_fields(block: tuple[str, ...], h: str) -> list[TBField]:
+    return [
+        F(block + ("thickness",), "Espesor", help=h),
+        F(block + ("a",), "De la columna a la primera línea de pernos (a)", help=h,
+          tip="Con a mayor que 3 1/2 in o dos líneas, la placa simple es extendida"),
+        F(block + ("leh",), "De los pernos al borde (l_eh)", help=h),
+        F(block + ("lines",), "Placa: líneas de pernos", "int", maximum=3, help=h),
+        F(block + ("line_gage",), "Placa: entre líneas", help=h),
+        F(block + ("weld",), "Placa: filete a la columna", help=h),
+        F(block + ("gage",), "Ángulos: gramil en la columna", help=h),
+        F(block + ("outstanding_leg",), "Ángulos: ala a la columna", help=h),
+    ]
+
+
+UPPER, LOWER = "Arriostre superior", "Arriostre inferior"
+UPPER_G, LOWER_G = "Cartela superior", "Cartela inferior"
+LINK, BEAM = "Cartela a la columna", "Viga a la columna"
+PAGES: dict[str, list[TBField]] = {
+    "Identificación": [
+        F(("name",), "Nombre de la conexión", "name", help=H_UI,
+          tip="Por ejemplo: AR-1, eje B-3, nivel 2"),
+    ],
+    "Perfiles": [
+        F(("configuration",), "Cartelas a la columna", "choice", CONFIG, help=H_CONFIG),
+        F(("beam_joint",), "Viga a la columna", "choice", JOINTS, help=H_CONFIG),
+        F(("support",), "La unión llega a", "choice", SUPPORT, help=H_WEB),
+        F(("column",), "Columna", "beam", help=H_SHAPES),
+        F(("column_grade",), "Acero de la columna", "steel", help=H_SHAPES),
+        F(("beam",), "Viga", "beam", help=H_SHAPES),
+        F(("beam_grade",), "Acero de la viga", "steel", help=H_SHAPES),
+        F(("plate_grade",), "Acero de cartelas, placas y ángulos", "steel", help=H_SHAPES),
+        F(("electrode",), "Electrodo", "choice", ELECTRODES, help=H_SHAPES),
+        F(("column_near_end",), "La columna termina en la unión", "bool", help=H_SHAPES,
+          tip="Resistencias menores del alma de la columna (Ec. J10-3 y J10-5)"),
+        F(("web_backed",), "Alma: unión igual del otro lado", "bool", help=H_WEB,
+          tip="El alma de la columna no se dobla si otra unión igual equilibra la fuerza"),
+        F(("eta",), "η: parte del momento excéntrico en la viga", "name", help=H_FORCES,
+          tip="Caso especial 1, de 0 a 1. Vacío: según los módulos plásticos de la viga y la "
+              "columna"),
+    ],
+    UPPER: _brace_fields("upper"),
+    UPPER_G: _gusset_fields("upper"),
+    LOWER: _brace_fields("lower"),
+    LOWER_G: _gusset_fields("lower"),
+    LINK: [
+        F(BO + ("bolt_diameter",), "Diámetro de los pernos", help=H_LINK,
+          tip="Los mismos pernos en las cartelas y en la viga"),
+        F(BO + ("bolt_grade",), "Grado", "bolt", help=H_LINK),
+        F(BO + ("bolt_threads",), "Rosca", "choice", THREADS, help=H_LINK),
+        F(BO + ("hole",), "Agujero", "choice", HOLES, help=H_LINK),
+        F(BO + ("spacing",), "Separación vertical", help=H_LINK),
+        F(BO + ("lev",), "Distancia vertical al borde (l_ev)", help=H_LINK),
+        *_link_fields(GL, H_LINK),
+    ],
+    BEAM: [
+        F(BL + ("rows",), "Filas de pernos", "int", minimum=2, help=H_BEAM),
+        F(BL + ("setback",), "Separación de la viga a la columna", help=H_BEAM),
+        *_link_fields(BL, H_BEAM),
+        F(BL + ("plate_thickness",), "Alma y alas CJP: espesor de las placas de conexión",
+          help=H_WEB, tip="Entre las alas de la columna, a nivel de las alas de la viga"),
+        F(BL + ("plate_weld",), "Alma y alas CJP: filete de las placas de conexión",
+          help=H_WEB),
+    ],
+}
+NOTES = {
+    "Perfiles": "La viga y los arriostres llegan por el mismo lado de la columna, en un "
+                "mismo plano.",
+    UPPER: "El ángulo y la punta se miden desde el punto de trabajo, donde se cruzan los ejes "
+           "de la viga y la columna.",
+    UPPER_G: "El largo y el alto son mínimos: la cartela crece para envolver la unión del "
+             "arriostre.",
+    LINK: "Pernos comunes a las cartelas y a la viga; placas o ángulos de las cartelas.",
+    BEAM: "Usa los pernos de «Cartela a la columna».",
+}
+
+
+@cache
+def _section_labels() -> tuple[str, ...]:
+    """HSS, PIPE and L shapes of the AISC catalogue."""
+    db = aisc_shapes()
+    out: list[str] = []
+    for t in ("HSS", "PIPE", "L"):
+        out += db.labels(t)
+    return tuple(out)
+
+
+class ARForm(TBForm):
+    TOGGLES: dict = {}
+    NOTES = NOTES
+    HELP_TOPIC = "16"
+    SECTIONS = {"Identificación": H_UI, "Perfiles": H_SHAPES, UPPER: H_BRACE, LOWER: H_BRACE,
+                UPPER_G: H_GUSSET, LOWER_G: H_GUSSET, LINK: H_LINK, BEAM: H_BEAM}
+
+    def _make(self, f: TBField) -> QWidget:
+        if f.kind == "degrees":
+            angle = QDoubleSpinBox()
+            angle.setRange(15.0, 75.0)
+            angle.setDecimals(1)
+            angle.setSingleStep(1.0)
+            angle.setSuffix(" °")
+            angle.valueChanged.connect(lambda v, f=f: self._commit(f, round(v, 2)))
+            return angle
+        if f.kind == "int":
+            spin = QSpinBox()
+            spin.setRange(getattr(f, "minimum", 1), getattr(f, "maximum", 12))
+            spin.valueChanged.connect(lambda v, f=f: self._commit(f, int(v)))
+            return spin
+        if f.kind == "section":
+            box = QComboBox()
+            box.setEditable(True)
+            box.addItems(list(_section_labels()))
+            box.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
+            completer = box.completer()
+            completer.setFilterMode(Qt.MatchFlag.MatchContains)
+            completer.setCompletionMode(QCompleter.CompletionMode.PopupCompletion)
+            box.textActivated.connect(lambda text, f=f: self._commit(f, text))
+            box.lineEdit().editingFinished.connect(
+                lambda f=f, b=box: self._commit(f, b.currentText().strip()))
+            return box
+        return super()._make(f)
+
+    def _commit(self, f: TBField, value: Any) -> None:
+        if _get(self.editor.data, f.path) == value:
+            return
+        if f.key == "kind" and not self._loading:
+            self.editor.set_brace_kind(f.path[0], value)
+            return
+        super()._commit(f, value)
+
+    def refresh(self, data: dict[str, Any]) -> None:
+        super().refresh(data)
+        self._loading = True
+        try:
+            for f in self.fields:
+                w = self.widgets[f.path]
+                if isinstance(w, QSpinBox):
+                    value = _get(data, f.path)
+                    w.setValue(int(value) if str(value).strip() else w.minimum())
+        finally:
+            self._loading = False
+
+    def _enable(self, data: dict[str, Any]) -> None:
+        for path, on in enabled(data).items():
+            if path in self.widgets:
+                self.widgets[path].setEnabled(on)
+
+
+def enabled(data: dict[str, Any]) -> dict[tuple[str, ...], bool]:
+    """Which fields apply to ``data``."""
+    config = str(data.get("configuration") or "")
+    joint = str(data.get("beam_joint") or "")
+    web = bp.on_web(data)
+    out: dict[tuple[str, ...], bool] = {("web_backed",): web}
+    bolted = config != "welded"
+    linked = eccentric = False
+    for role in bp.ROLES:
+        on = bp.used(data, role)
+        hss = str(_get(data, (role, "kind")) or "hss") == "hss"
+        two = int(_get(data, (role, "lines")) or 1) > 1
+        for f in _brace_fields(role):
+            key = f.key
+            if key == "use":
+                continue
+            ok = on
+            if key in ("weld", "weld_length", "slot_gap"):
+                ok = on and hss
+            elif key in ("bolt_diameter", "bolt_grade", "bolt_threads", "rows", "lines",
+                         "pitch", "gage_heel", "end"):
+                ok = on and not hss
+            elif key == "gage":
+                ok = on and not hss and two
+            out[f.path] = ok
+        gusset = (f"{role}_gusset",)
+        joined = on and bool(_get(data, gusset + ("to_column",)))
+        linked = linked or (joined and bolted)
+        eccentric = eccentric or (on and any(str(_get(data, gusset + (k,)) or "").strip()
+                                             for k in ("work_x", "work_y")))
+        for f in _gusset_fields(role):
+            key = f.key
+            ok = on
+            if key == "column_weld":
+                ok = joined and not bolted
+            elif key == "setback":
+                ok = on and not (joined and not bolted)
+            elif key in ("rows", "bottom"):
+                ok = joined and bolted
+            elif key == "transfer":
+                ok = joined
+            out[f.path] = ok
+    out[("eta",)] = eccentric
+
+    def link(block: tuple[str, ...], plate: bool, angles: bool, web_plate: bool) -> None:
+        lines = int(_get(data, block + ("lines",)) or 1)
+        out.update({
+            block + ("thickness",): plate or angles or web_plate,
+            block + ("a",): plate or angles, block + ("leh",): plate or angles or web_plate,
+            block + ("lines",): plate, block + ("line_gage",): plate and lines > 1,
+            block + ("weld",): plate or web_plate, block + ("gage",): angles,
+            block + ("outstanding_leg",): angles})
+
+    link(GL, linked and config == "plates", linked and config == "angles", False)
+    link(BL, joint == "plate", joint == "angles", joint == "cjp")
+    out[BL + ("setback",)] = joint != "cjp"
+    for key in ("plate_thickness", "plate_weld"):
+        out[BL + (key,)] = joint == "cjp" and web
+    return out
+
+
+def pages_used(data: dict[str, Any]) -> list[str]:
+    """Geometry pages that apply to ``data``, in ribbon order."""
+    out = ["Perfiles", UPPER] + ([UPPER_G] if bp.used(data, "upper") else []) + \
+        [LOWER] + ([LOWER_G] if bp.used(data, "lower") else [])
+    return [*out, LINK, BEAM]
+
+
+class BracingLoads(ThroughBoltLoads):
+    """Cases and combinations of the bracing connection being edited (LRFD or ASD)."""
+
+    columns = tuple(CaseColumn(k, k, Kind.MOMENT if k == "M" else Kind.FORCE)
+                    for k in bp.CASE_KEYS)
+    methods = bp.METHODS
+    result_heads = bp.CASE_KEYS
+
+    def combinations(self):
+        from openfemconex.load_cases import load_combinations
+
+        data = self.editor.data
+        combos = {c.name: c for c in load_combinations(data.get("cases") or [],
+                                                       self.options(), self.methods)}
+        return [(combos[c.name], [(c.values.get(col.key, 0.0), col.kind)
+                                  for col in self.columns])
+                for c in bp.combinations(data, self.units)]
+
+    def hidden(self) -> set[str]:
+        return set(bp.CASE_KEYS) - set(bp.used_keys(self.editor.data))
+
+
+class ARLoadsPanel(TBLoadsPanel):
+    """The Loads tab of a bracing connection."""
+
+    def __init__(self, editor: BracingEditor) -> None:
+        super(TBLoadsPanel, self).__init__(BracingLoads(editor), intro=(
+            "Casos de carga de servicio. P1 y P2: fuerza de los arriostres superior e inferior "
+            "(tracción positiva, compresión negativa). En el extremo de la viga: V reacción "
+            "(hacia arriba sobre la viga), N fuerza axial de la viga más allá de las cartelas "
+            "(tracción positiva) y M momento (solo con alas CJP). Vc y Nc: cortante y fuerza "
+            "axial de la columna en la unión. Las combinaciones ASCE 7 (LRFD o ASD) se generan "
+            "de los tipos, con el viento y el sismo en los dos sentidos. Un número sin unidad "
+            "se toma en las unidades del proyecto."))
+        self.result_heads_hidden()
+
+    def result_heads_hidden(self) -> None:
+        hidden = self.source.hidden()
+        for i, key in enumerate(bp.CASE_KEYS):
+            self.combos.setColumnHidden(3 + i, key in hidden)
+
+
+class BracingEditor(ThroughBoltEditor):
+    """The widgets of the bracing connection selected in the project tree."""
+
+    PAGES = PAGES
+    FORM = ARForm
+    LOADS = ARLoadsPanel
+
+    def __init__(self, state) -> None:
+        super().__init__(state)
+        self.detailing: list = []
+
+    @staticmethod
+    def load(data: dict[str, Any]) -> dict[str, Any]:
+        return data
+
+    def set_brace_kind(self, role: str, kind: str) -> None:
+        """Change the kind of a brace; a section of the other family is replaced by the
+        usual one, so the data stay valid."""
+        section = str(_get(self.data, (role, "section"))).upper()
+        angle = section.startswith("L")
+        if (kind == "hss") == angle:
+            block = dict(self.data.get(role) or {})
+            block.update(kind=kind, grade="", section="HSS5X5X3/8" if kind == "hss"
+                         else "L6X4X1/2")
+            self.update((role,), block)
+        else:
+            self.update((role, "kind"), kind)
+
+    def connection(self):
+        return bp.build(self.data, self.state.units)
+
+    def combination_list(self) -> list:
+        return bp.combinations(self.data, self.state.units)
+
+    def run(self) -> list:
+        res = bp.run(self.data, self.state.units)
+        self.detailing = res.detailing
+        return [bp.ComboResult(bp.Combination(DETAIL_COMBO), res.detailing), *res.combos]
+
+    def bracing_results(self) -> bp.BracingResults:
+        combos = [r for r in self.results if r.combo.name != DETAIL_COMBO]
+        return bp.BracingResults(combos, self.detailing)
+
+    def _report_args(self) -> tuple:
+        return (self.data, self.bracing_results(), self.state.units,
+                self.state.data.get("info", {}))
+
+    def report_html(self, figure_base: str = "", help_figures: bool | str = True,
+                    fem_figures: dict | None = None, picture: bool = True) -> str:
+        folder = help_figures if isinstance(help_figures, str) else (
+            self.help_dir() if help_figures else "")
+        return bp.report_html(*self._report_args(), figures=folder, figure_base=figure_base,
+                              picture=picture)
+
+    def report_docx(self, path, figure_dir, fem_figures: dict | None = None,
+                    picture: bool = True):
+        return bp.report_docx(path, figure_dir, *self._report_args(), figures=self.help_dir(),
+                              picture=picture)
+
+    def summary(self) -> str:
+        return bp.summary(self.data)
+
+    @staticmethod
+    def new(name: str) -> dict[str, Any]:
+        return copy.deepcopy(bp.new_connection(name))

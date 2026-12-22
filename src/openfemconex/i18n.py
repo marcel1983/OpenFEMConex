@@ -25,8 +25,24 @@ def language() -> str:
 
 
 ES: dict[str, str] = {"strong": "eje fuerte", "weak": "eje débil", "both": "ambas (en cruz)",
-                      "90": "gancho de 90°", "180": "gancho de 180°", "recta": "recta"}
-"""Spanish texts of the few codes that are stored in English in the project file."""
+                      "90": "gancho de 90°", "180": "gancho de 180°", "recta": "recta",
+                      # words of the traces of openconex.connections.bracing
+                      "Table D3.1, Case 5": "Tabla D3.1, caso 5",
+                      "bolts outside the gusset": "pernos fuera de la cartela",
+                      "brace end to reduced section":
+                          "del extremo del arriostre a la sección reducida",
+                      "brace end to the beam or plate": "punta del arriostre a la viga o placa",
+                      "brace end to the column": "punta del arriostre a la columna",
+                      "brace to the plate or angles": "del arriostre a la placa o ángulos",
+                      "corners of the joint outside the gusset":
+                          "esquinas de la unión fuera de la cartela",
+                      "inside the gusset": "dentro de la cartela",
+                      "outstanding leg": "ala saliente",
+                      "plate or angles": "placa o ángulos",
+                      "slot gap": "holgura de la ranura",
+                      "weld length": "largo de la soldadura",
+                      "OpenConex (geometry)": "OpenConex (geometría)"}
+"""Spanish texts of the codes and trace words that come in English."""
 
 
 def tr(text: str, context: str = "", **values: object) -> str:
@@ -46,6 +62,7 @@ EN_CONTEXT: dict[tuple[str, str], str] = {
     ("family", "Momento"): "Moment",
     ("family", "Empalmes"): "Splices",
     ("family", "Apoyos de armadura"): "Truss supports",
+    ("family", "Arriostres"): "Braces",
     ("family", "Otras"): "Other",
 }
 

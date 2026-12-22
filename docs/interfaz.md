@@ -75,7 +75,7 @@ Un proyecto puede tener varias conexiones. **Proyecto › Agregar conexión** (y
 lista de familias a la izquierda y, a la derecha, la vista isométrica de cada tipo
 de la familia elegida, en un área con barra de desplazamiento; el diálogo se ajusta
 al tamaño de la pantalla. Las familias son placa base, pernos pasantes en concreto, corte simple (siete tipos), momento con
-placa de extremo y empalmes de viga y de columna (pernados, soldados y de viga con placas de extremo). El árbol del proyecto lista
+placa de extremo, soldada o con placas de ala, empalmes, apoyos de armadura, columna sobre viga y arriostres. El árbol del proyecto lista
 las conexiones con su icono; al seleccionar una, el ribbon, las propiedades,
 la vista 3D y la tabla de verificaciones pasan a ese tipo, con las mismas
 etapas (Geometría, Cargas, Análisis, Verificación, Reporte). **Quitar
@@ -112,6 +112,14 @@ la vista 3D, y en las sísmicas el ensayo de deriva de AISC 341 (un modelo más,
 verificación va con el bloque AISC 358); con la viga al alma de la columna tienen modelo
 todos los tipos no sísmicos (alas CJP con placas de conexión y placas de ala). El ejemplo `examples/momento_soldado.ocnx` tiene los cinco tipos y una
 viga al alma de la columna.
+
+Los arriostres en la unión viga-columna tienen en Geometría las páginas Perfiles,
+Arriostre superior, Cartela superior, Arriostre inferior, Cartela inferior, Cartela a la
+columna y Viga a la columna; los campos que no aplican a la configuración quedan
+desactivados, y las columnas de cargas que no aplican se ocultan. Resolver corre el cálculo
+analítico de todas las combinaciones y la disposición; todavía no tiene modelo CalculiX. El
+ejemplo `examples/arriostres_viga_columna.ocnx` tiene seis uniones: los cuatro tipos, una con
+ángulos dobles como arriostres y una con el punto de trabajo en la esquina.
 
 ![Conexión de momento con placa de extremo](img/placa_extremo_interfaz.png)
 

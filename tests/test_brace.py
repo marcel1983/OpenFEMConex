@@ -8,16 +8,15 @@ import math
 from pathlib import Path
 
 import pytest
+from openconex.connections.bracing.brace import TAN30, _hss_shear_lag
 from openconex.core.loads import LoadCombination, Method
 from openconex.core.model import BoltSpec
 from openconex.core.shapes import aisc_shapes
 
 from openfemconex.brace import (
-    TAN30,
     Brace,
     BraceBolts,
     Gusset,
-    _hss_U,
     brace_forces,
     check_brace,
     column_edge,
@@ -123,7 +122,7 @@ def test_shear_lag_of_slotted_rectangular_hss():
     sec = b.section
     H, half, t = sec.height, sec.width / 2, sec.t
     xbar = half - (2 * half**2 + t * H - 2 * t * t) / (2 * H + 4 * half - 4 * t)
-    U, x = _hss_U(b, 19.0)
+    U, x = _hss_shear_lag(b, 19.0)
     assert x == pytest.approx(xbar)
     assert U == pytest.approx(1 - xbar / b.weld_length)
 
@@ -135,7 +134,7 @@ def test_shear_lag_of_slotted_round_hss():
     R = (b.section.height - b.section.t) / 2
     th = math.pi / 2 - 8.0 / R
     xbar = R * math.sin(th) / th - 8.0
-    U, x = _hss_U(b, 16.0)
+    U, x = _hss_shear_lag(b, 16.0)
     assert x == pytest.approx(xbar)
     assert U == pytest.approx((1 + (xbar / 250.0) ** 3.2) ** -10)
 
@@ -176,6 +175,30 @@ def test_bolted_angles_checks():
     assert res["brace.-x.bolts_gusset"].capacity > 0
 
 
+def test_unequal_leg_angle_uses_the_properties_of_its_long_leg():
+    """L6X4X1/2 bolted through its 6 in leg: x is measured from the back of that leg
+    (0.981 in in the Manual, not 1.98 in), so 1 - x/l is larger than with y."""
+    s = section_of("L6X4X1/2", "angle")
+    assert s.leg == pytest.approx(6.0 * 25.4)
+    assert s.xbar == pytest.approx(0.981 * 25.4, rel=0.01)
+    assert s.i_long < s.i_short
+
+
+def test_block_shear_of_angles_counts_both_bolt_lines():
+    """Two gage lines, by hand: the tension plane goes from the first line to the toe."""
+    bolts = BraceBolts(BoltSpec(diameter=19.05), rows=3, lines=2, pitch=75.0, gage=60.0,
+                       gage_heel=50.0, end=40.0)
+    brace = Brace("+x", 45.0, section_of("L6X4X1/2", "angle"),
+                  Gusset(thickness=12.7, length=400.0, height=350.0), tip=420.0, bolts=bolts,
+                  grade="ASTM A572 Gr. 50")
+    checks = {c.id: c for c in check_brace(brace, 100e3, COLUMN)}
+    t, d_h, Fy, Fu = 12.7, 22.225, 345.0, 450.0
+    shear = min(0.6 * Fu * (190 - 2.5 * d_h), 0.6 * Fy * 190) * t
+    tension = Fu * (6 * 25.4 - 50 - 1.5 * d_h) * t
+    assert checks["brace.+x.angle_block_shear"].capacity == pytest.approx(
+        0.75 * (shear + tension), rel=0.01)
+
+
 def test_brace_reaching_the_plate_is_flagged():
     b = hss_brace(angle=20.0)
     b = Brace(b.face, 20.0, b.section, b.gusset, tip=150.0, weld_length=250.0)
@@ -214,6 +237,13 @@ def _example_base() -> dict:
     from openfemconex.extras import split_data
 
     return split_data(json.loads(EXAMPLE.read_text(encoding="utf-8")))[0]
+
+
+def test_wrong_section_is_reported_in_spanish():
+    from openfemconex.extras import parse_braces
+
+    with pytest.raises(ValueError, match="perfil no válido para el arriostre"):
+        parse_braces(None, [{"face": "+x", "kind": "hss", "section": "L4X4X1/2"}])
 
 
 def test_combination_factor_on_brace_force():

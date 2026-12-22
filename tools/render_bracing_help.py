@@ -1,0 +1,233 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 The OpenFEMConex contributors
+"""Render the figures of the help topic of the braces at a beam-column joint.
+
+    .venv/bin/pip install playwright
+    .venv/bin/python tools/render_bracing_help.py [--chromium /path/to/chrome]
+
+Writes ``src/openfemconex/help/img/<lang>/ar_*.png`` in Spanish and English. The
+drawings are the program's own SVG sketches, written here; they are not taken from
+AISC or any other source.
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+from string import Template
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from render_shear_tab_help import DEFS, STYLE  # noqa: E402
+
+OUT = Path(__file__).resolve().parents[1] / "src" / "openfemconex" / "help" / "img"
+
+CX, TOP, D, TF = 46.0, 150.0, 50.0, 6.0
+"""Column face x, beam top, beam depth and flange thickness of the sketches (px)."""
+GUSSET = '<path d="{d}" style="fill:#e9c79b;stroke:#a8691f;stroke-width:1.2"/>'
+
+
+def _column(web: bool = False) -> str:
+    """Column in elevation: seen on its web (joint at the flange) or on its flange tips."""
+    h = 2 * TOP + D
+    if web:
+        return (f'<rect class="web" x="{CX - 6}" y="10" width="6" height="{h - 20}"/>'
+                f'<rect x="{CX}" y="10" width="34" height="{h - 20}" '
+                f'style="fill:none;stroke:#4f6f93;stroke-dasharray:4 3"/>')
+    return (f'<rect class="web" x="{CX - 36}" y="10" width="36" height="{h - 20}"/>'
+            f'<rect class="flg" x="{CX - 42}" y="10" width="6" height="{h - 20}"/>'
+            f'<rect class="flg" x="{CX - 6}" y="10" width="6" height="{h - 20}"/>')
+
+
+def _beam(gap: float, length: float = 150.0) -> str:
+    x, w = CX + gap, length - gap
+    return (f'<rect class="web" x="{x}" y="{TOP}" width="{w}" height="{D}"/>'
+            f'<rect class="flg" x="{x}" y="{TOP}" width="{w}" height="{TF}"/>'
+            f'<rect class="flg" x="{x}" y="{TOP + D - TF}" width="{w}" height="{TF}"/>')
+
+
+def _brace(gap: float) -> str:
+    """Upper gusset with the end of its brace."""
+    x, y = CX + gap, TOP
+    d = (f"M{x + 8} {y}H{x + 92}L{x + 104} {y - 62}L{x + 66} {y - 100}H{x}V{y - 8}z")
+    return (GUSSET.format(d=d)
+            + f'<g transform="translate({x + 47},{y - 47}) rotate(-45)">'
+              '<rect x="0" y="-11" width="82" height="22" '
+              'style="fill:#b9cba3;stroke:#5f7a3f;stroke-width:1.2"/>'
+              '<path class="weld" d="M0 -14h42v3h-42z M0 11h42v3h-42z"/></g>'
+            + f'<path class="weld" d="M{x + 8} {y}h84v-3h-84z"/>')
+
+
+def _plates(y0: float, n: int) -> str:
+    h = 14 * n + 4
+    return (f'<rect class="plate" x="{CX}" y="{y0}" width="24" height="{h}"/>'
+            f'<path class="weld" d="M{CX} {y0}h3v{h}h-3z"/>'
+            + "".join(f'<circle class="hole" cx="{CX + 16}" cy="{y0 + 9 + 14 * i}" r="3"/>'
+                      for i in range(n)))
+
+
+def _angles(y0: float, n: int) -> str:
+    h = 14 * n + 4
+    return (f'<rect class="plate" x="{CX}" y="{y0}" width="24" height="{h}"/>'
+            f'<line class="sup" x1="{CX + 4}" y1="{y0}" x2="{CX + 4}" y2="{y0 + h}"/>'
+            + "".join(f'<circle class="hole" cx="{CX + 16}" cy="{y0 + 9 + 14 * i}" r="3"/>'
+                      f'<line class="bolt" x1="{CX - 9}" y1="{y0 + 9 + 14 * i}" '
+                      f'x2="{CX + 7}" y2="{y0 + 9 + 14 * i}"/>' for i in range(n)))
+
+
+def _cell(i: int, title: str, body: str) -> str:
+    return (f'<g transform="translate({8 + i * 212},-10)">{body}'
+            f'<text x="6" y="{TOP + D + 78}" class="b">{title}</text>'
+            f'<text x="6" y="{TOP + D + 96}" class="m">{title}n</text></g>')
+
+
+def _configurations() -> str:
+    clip = ('<clipPath id="cut"><rect x="-10" y="10" width="230" height="250"/></clipPath>')
+    beam_plate, beam_angles = _plates(TOP + 9, 2), _angles(TOP + 9, 2)
+    cjp = "".join(f'<path class="weld" d="M{CX} {y}l8 0l-8 {TF}z"/>'
+                  for y in (TOP, TOP + D - TF))
+    cells = [
+        _column() + _beam(6) + _brace(6) + _plates(TOP - 84, 4) + beam_plate,
+        _column() + _beam(6) + _brace(6) + _angles(TOP - 84, 4) + beam_angles,
+        _column() + _beam(0) + cjp + _brace(0)
+        + f'<path class="weld" d="M{CX} {TOP - 100}h3v92h-3z"/>' + beam_plate,
+        _column(web=True) + _beam(6) + _brace(6) + _angles(TOP - 84, 4) + beam_angles,
+    ]
+    body = "".join(_cell(i, f"$c{i}", f'<g clip-path="url(#cut)">{c}</g>')
+                   for i, c in enumerate(cells))
+    body = body.replace("$c0n", "$n0").replace("$c1n", "$n1").replace(
+        "$c2n", "$n2").replace("$c3n", "$n3")
+    return (f'<svg width="860" height="326" viewBox="0 0 860 326">{DEFS}{clip}{body}'
+            f'<text x="14" y="314" class="m">$legend</text></svg>')
+
+
+def _arrow(x1, y1, x2, y2, kind: str) -> str:
+    return (f'<line class="l{kind}" x1="{x1}" y1="{y1}" x2="{x2}" y2="{y2}" '
+            f'marker-end="url(#a{kind})"/>')
+
+
+def _forces() -> str:
+    # joint: work point at the crossing of the member axes, brace at 45 degrees
+    face, top, ec, eb = 110.0, 250.0, 55.0, 38.0
+    wx, wy = face - ec, top + eb
+    alpha, beta = 92.0, 92.0 + ec - eb  # Eq. 13-1 with the brace at 45 degrees
+    ax, by = face + alpha, top - beta
+    left = (
+        f'<rect class="web" x="{wx - ec}" y="40" width="{2 * ec}" height="300" '
+        'style="fill:#a9bccf;opacity:.45"/>'
+        f'<rect class="flg" x="{face - 8}" y="40" width="8" height="300"/>'
+        f'<rect class="web" x="{face + 5}" y="{top}" width="245" height="{2 * eb}" '
+        'style="fill:#a9bccf;opacity:.45"/>'
+        f'<rect class="flg" x="{face + 5}" y="{top}" width="245" height="7"/>'
+        + GUSSET.format(d=f"M{face + 14} {top}H{face + 190}L{face + 196} {top - 126}"
+                          f"L{face + 118} {top - 205}H{face + 4}V{top - 10}z")
+        + f'<line class="dash" x1="{wx}" y1="40" x2="{wx}" y2="340"/>'
+          f'<line class="dash" x1="{wx}" y1="{wy}" x2="{face + 250}" y2="{wy}"/>'
+          f'<line class="dash" x1="{wx}" y1="{wy}" x2="{wx + 262}" y2="{wy - 262}"/>'
+          f'<circle cx="{wx}" cy="{wy}" r="4"/>'
+        + _arrow(wx + 195, wy - 195, wx + 262, wy - 262, "t")
+        + f'<text x="{wx + 252}" y="{wy - 270}" class="lbl t">P</text>'
+          f'<path class="dash" d="M{wx} {wy - 60}A60 60 0 0 1 {wx + 42} {wy - 42}"/>'
+          f'<text x="{wx + 14}" y="{wy - 66}" class="lbl">θ</text>'
+        # forces of the gusset on the beam and on the column
+        + _arrow(ax, top + 4, ax + 48, top + 4, "s")
+        + f'<text x="{ax + 52}" y="{top + 20}" class="lbl s">H_b</text>'
+        + _arrow(ax, top, ax, top - 42, "t")
+        + f'<text x="{ax + 6}" y="{top - 30}" class="lbl t">V_b</text>'
+        + _arrow(face - 2, by, face - 2, by - 48, "s")
+        + f'<text x="{face - 30}" y="{by - 36}" class="lbl s">V_c</text>'
+        + _arrow(face, by, face + 42, by, "t")
+        + f'<text x="{face + 46}" y="{by + 5}" class="lbl t">H_c</text>'
+          f'<circle cx="{ax}" cy="{top}" r="3.5"/><circle cx="{face}" cy="{by}" r="3.5"/>'
+        # dimensions
+          f'<line class="dim" x1="{face}" y1="{top + 90}" x2="{ax}" y2="{top + 90}" '
+          'marker-start="url(#ad)" marker-end="url(#ad)"/>'
+          f'<text x="{face + alpha / 2 - 4}" y="{top + 106}" class="lbl">α</text>'
+          f'<line class="dim" x1="{wx}" y1="{top + 90}" x2="{face}" y2="{top + 90}" '
+          'marker-start="url(#ad)" marker-end="url(#ad)"/>'
+          f'<text x="{wx + ec / 2 - 6}" y="{top + 106}" class="lbl">e_c</text>'
+          f'<line class="dim" x1="{face + 232}" y1="{top}" x2="{face + 232}" y2="{by}" '
+          'marker-start="url(#ad)" marker-end="url(#ad)"/>'
+          f'<text x="{face + 238}" y="{top - beta / 2}" class="lbl">β</text>'
+          f'<line class="dim" x1="{face + 232}" y1="{top}" x2="{face + 232}" y2="{wy}" '
+          'marker-start="url(#ad)" marker-end="url(#ad)"/>'
+          f'<text x="{face + 238}" y="{top + eb / 2 + 4}" class="lbl">e_b</text>')
+    lines = "".join(f'<text x="410" y="{58 + i * 24}" class="{"b" if i == 0 else "lbl"}">'
+                    f'$n{i}</text>' for i in range(10))
+    return (f'<svg width="860" height="396" viewBox="0 0 860 396">{DEFS}{left}{lines}'
+            f'<text x="14" y="384" class="m">$legend</text></svg>')
+
+
+FIGURES = {"configuraciones": Template(_configurations()), "fuerzas": Template(_forces())}
+
+TEXTS = {
+    "es": {
+        "configuraciones": {
+            "c0": "C-1 Placas simples", "n0": "soldadas a la columna",
+            "c1": "C-2 Ángulos dobles", "n1": "empernados a la columna",
+            "c2": "C-3 Soldada", "n2": "y viga con alas CJP",
+            "c3": "Alma de la columna", "n3": "entre las alas",
+            "legend": "Elevación con el arriostre superior; puede haber otro igual bajo la "
+                      "viga. Esquemas propios, sin escala."},
+        "fuerzas": {
+            "n0": "Cómo viaja la fuerza del arriostre",
+            "n1": "1. Arriostre a cartela: cuatro filetes o pernos.",
+            "n2": "2. En la cartela se abre a 30° (sección de Whitmore).",
+            "n3": "3. A la viga: H_b como cortante, V_b como fuerza normal.",
+            "n4": "4. A la columna: V_c como cortante, H_c como fuerza normal.",
+            "n5": "5. Las fuerzas pasan por α y β: sin momento en los bordes.",
+            "n6": "6. Si los centros reales no coinciden con α y β, queda",
+            "n7": "    un momento en la soldadura a la viga.",
+            "n8": "7. La unión de la viga toma su reacción, V_b y H_b.",
+            "n9": "8. En el alma de la columna, e_c = 0 y H_c = 0.",
+            "legend": "Fuerzas de la cartela sobre la viga y la columna, con el arriostre en "
+                      "tracción. Rojo: normal; verde: cortante."},
+    },
+    "en": {
+        "configuraciones": {
+            "c0": "C-1 Single plates", "n0": "welded to the column",
+            "c1": "C-2 Double angles", "n1": "bolted to the column",
+            "c2": "C-3 Welded", "n2": "and beam with CJP flanges",
+            "c3": "Column web", "n3": "between the flanges",
+            "legend": "Elevation with the upper brace; there can be another one below the "
+                      "beam. The program's own sketches, not to scale."},
+        "fuerzas": {
+            "n0": "How the force of the brace travels",
+            "n1": "1. Brace to gusset: four fillets or bolts.",
+            "n2": "2. In the gusset it spreads at 30° (Whitmore section).",
+            "n3": "3. To the beam: H_b as shear, V_b as normal force.",
+            "n4": "4. To the column: V_c as shear, H_c as normal force.",
+            "n5": "5. The forces pass through α and β: no moment on the edges.",
+            "n6": "6. When the actual centers are not at α and β, there is",
+            "n7": "    a moment in the weld to the beam.",
+            "n8": "7. The beam connection takes its reaction, V_b and H_b.",
+            "n9": "8. At the column web, e_c = 0 and H_c = 0.",
+            "legend": "Forces of the gusset on the beam and the column, with the brace in "
+                      "tension. Red: normal; green: shear."},
+    },
+}
+
+
+def main() -> None:
+    from playwright.sync_api import sync_playwright
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--chromium", help="Chrome or Chromium executable")
+    args = parser.parse_args()
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(executable_path=args.chromium)
+        page = browser.new_page(device_scale_factor=1)
+        for lang, texts in TEXTS.items():
+            (OUT / lang).mkdir(parents=True, exist_ok=True)
+            for name, template in FIGURES.items():
+                svg = template.substitute(texts[name])
+                page.set_content(f"<!doctype html><meta charset=utf-8>{STYLE}"
+                                 f"<div class=card>{svg}</div>")
+                path = OUT / lang / f"ar_{name}.png"
+                page.locator(".card").screenshot(path=str(path))
+                print(path)
+        browser.close()
+
+
+if __name__ == "__main__":
+    main()
