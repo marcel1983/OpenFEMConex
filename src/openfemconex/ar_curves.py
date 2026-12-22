@@ -29,6 +29,7 @@ from openconex.connections.bracing.corner import BeamColumnBrace, BracingForces
 from openconex.units import Kind
 
 from openfemconex.ar_fem import (
+    CJP,
     Curve,
     bolt_results,
     build_model,
@@ -157,6 +158,8 @@ def weld_ratio(u: dict, m: ARModel) -> float:
     """Largest force of a fillet over its nominal strength (AISC 360-22 J2.4)."""
     worst = 0.0
     for w in m.welds:
+        if w.group == CJP:
+            continue
         normal, shear = weld_line(u, m, w)
         r = math.hypot(normal, shear)
         if r > 0:

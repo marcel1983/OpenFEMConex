@@ -225,12 +225,6 @@ def test_report(tmp_path):
     assert Path(path).stat().st_size > 20_000
 
 
-def test_report_of_a_joint_without_fem():
-    data = bp.new_connection("AR-8", "bracing_welded")
-    html = bp.report_html(data, bp.run(data, UNITS), UNITS, {})
-    assert "las cartelas soldadas, las vigas con alas CJP" in html
-
-
 def test_report_with_fem_results_and_curves():
     """Results of the CalculiX model written by hand: the report shows them first."""
     from openfemconex import ar_curves, ar_fem, ar_mesh

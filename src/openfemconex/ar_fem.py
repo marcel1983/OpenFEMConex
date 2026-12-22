@@ -44,11 +44,12 @@ from openconex.connections.bracing.corner import (
     GussetShear,
     joint_forces,
 )
+from openconex.connections.moment.fr_moment import MomentConnection
 from openconex.core.checks import CheckResult
 from openconex.core.loads import Method
 from openconex.units import Kind
 
-from openfemconex.ar_mesh import ARModel, Bolt, Weld, build_model, has_fem
+from openfemconex.ar_mesh import ARModel, Bolt, Weld, build_model
 from openfemconex.cb_fem import _fit_ends
 from openfemconex.checks import CURRENT, Edition, _calc, fillet_weld_line, rod_combined
 from openfemconex.model import E_STEEL
@@ -65,7 +66,7 @@ from openfemconex.shear_tab_fem import (
 from openfemconex.splice_fem import _set
 from openfemconex.verdict import unconverged
 
-__all__ = ["ARFemResult", "ARFemSide", "build_model", "fem_checks", "has_fem",
+__all__ = ["ARFemResult", "ARFemSide", "build_model", "fem_checks",
            "read_result", "solve_combination", "write_inp", "write_vtu"]
 
 P = "bracing"
@@ -76,6 +77,8 @@ BLOCK = 200.0
 displacements do not change its law."""
 SMOOTH = 2e-5
 """Smoothing of the contact gaps [mm], as in :mod:`.shear_face_fem`."""
+CJP = "beam.cjp"
+"""CJP welds of the beam flanges: as strong as the flange, they are not checked."""
 PART_CODES = {"beam": 1, "column": 2, "gusset": 3, "link": 4, "brace": 5}
 """Part numbers (cell data ``part`` of the .vtu)."""
 PART_NAMES = {1: "viga", 2: "columna", 3: "cartela", 4: "placas o ángulos", 5: "arriostre"}
@@ -289,6 +292,9 @@ def _step(f, m: ARModel, num: Numbering, forces: BracingForces, ec: float, incre
     ref, rot = num.beam
     f.write(f"*BOUNDARY\n{low}, 1, 3\n{low_rot}, 3, 3\n{top}, 1, 2\n{top_rot}, 3, 3\n"
             f"{ref}, 2, 2\n{rot}, 1, 1\n{rot}, 3, 3\n")
+    if len(m.web_fixed):
+        _set(f, "WEBFIXED", m.web_fixed)
+        f.write("*BOUNDARY\nWEBFIXED, 1, 1\n")
     for _, turn, control in num.braces.values():
         f.write(f"{turn}, 1, 1\n{turn}, 3, 3\n{control}, 2, 3\n")
     _set(f, "JOINTS", sorted({v for w in m.welds for q in w.pairs for v in q}
@@ -307,7 +313,7 @@ def _step(f, m: ARModel, num: Numbering, forces: BracingForces, ec: float, incre
             if role in num.braces and P:
                 loads.append((num.braces[role][2], 1, P))
         R, N = forces.R_beam, forces.N_beam
-        loads += [(ref, 1, N), (ref, 3, -R), (rot, 2, -(m.beam_x - ec) * R),
+        loads += [(ref, 1, N), (ref, 3, -R), (rot, 2, forces.M_beam - (m.beam_x - ec) * R),
                   (top, 3, -abs(forces.column_axial))]
         f.write("*CLOAD\n")
         for node, dof, v in loads:
@@ -447,9 +453,15 @@ def interface_results(u: dict, m: ARModel, conn: BeamColumnBrace, method: Method
         middle = (w.position[0] + w.position[-1]) / 2
         row["Hb"], row["Vb"] = float(F[:, 0].sum()), float(sign * F[:, 2].sum())
         row["Mb"] = float(sign * (F[:, 2] * (x - middle)).sum())
-        assert isinstance(side.column, GussetShear)
-        beta = side.column.bottom + side.column.connection.element.length / 2
-        Vc = Hc = Mc = 0.0
+        Vc = Hc = Mc = beta = 0.0
+        if isinstance(side.column, GussetShear):
+            beta = side.column.bottom + side.column.connection.element.length / 2
+        for w in m.welds:
+            if w.group == f"{role}.column":
+                F = weld_pair_forces(u, m, w)
+                z = sign * m.nodes[np.array([a for a, _ in w.pairs]) - 1, 2]
+                Hc, Vc = float(F[:, 0].sum()), float(sign * F[:, 2].sum())
+                Mc = float((F[:, 0] * (z - (z.min() + z.max()) / 2)).sum())
         for (f, _, _), b in zip(planes, m.bolts, strict=True):
             if b.group == f"{role}.link":  # force of the gusset on the plate or angle
                 fx, fw = -float(f[0]), -sign * float(f[2])
@@ -462,7 +474,21 @@ def interface_results(u: dict, m: ARModel, conn: BeamColumnBrace, method: Method
             if b.group == "beam.link")
     T = -sum(float(f[0]) for (f, _, _), b in zip(planes, m.bolts, strict=True)
              if b.group == "beam.link")
-    out["beam"] = {"V": V, "T": T}
+    M = 0.0
+    if isinstance(conn.beam_column, MomentConnection):
+        # top flange in tension: positive, as the moment of the loads
+        M = -sum(float(f[0]) * b.point[2] - float(f[2]) * (b.point[0] - ec)
+                 for (f, _, _), b in zip(planes, m.bolts, strict=True) if b.group == "beam.link")
+        # at a column web the plates take the beam flanges and the end of the gusset welds
+        group = f"beam.{'plate' if conn.on_web else 'cjp'}"
+        for w in m.welds:
+            if w.group == group:  # force of the flanges or of their plates on the column
+                F = weld_pair_forces(u, m, w)
+                x, _, z = m.nodes[np.array([a for a, _ in w.pairs]) - 1].T
+                V -= float(F[:, 2].sum())
+                T += float(F[:, 0].sum())
+                M += float((F[:, 0] * z - F[:, 2] * (x - ec)).sum())
+    out["beam"] = {"V": V, "T": T, "M": M}
     return out
 
 
@@ -504,6 +530,8 @@ def read_result(base: Path, m: ARModel, conn: BeamColumnBrace, run,
         peeq[ids[keep] - 1] = values[keep][:, 0]
     welds: dict[str, tuple[float, float]] = {}
     for w in m.welds:
+        if w.group == CJP:
+            continue
         line = weld_line(u, m, w)
         if math.hypot(*line) >= math.hypot(*welds.get(w.group, (0.0, 0.0))):
             welds[w.group] = line
@@ -565,7 +593,8 @@ def write_vtu(path: Path, m: ARModel, frd: Path | None) -> Path:
 
 
 # ------------------------------------------------------------------------- checks
-WELD_IDS = {"beam": "beam_weld", "link": "link_weld", "brace": "brace_weld"}
+WELD_IDS = {"beam": "beam_weld", "link": "link_weld", "brace": "brace_weld",
+            "column": "column_weld", "plate": "plate_weld"}
 BOLT_IDS = {"link": "link_bolt", "brace": "brace_bolt", "support": "support_bolt"}
 
 
@@ -676,7 +705,7 @@ def solve_combination(conn: BeamColumnBrace, combo, workdir: str | Path, *,
         if progress is not None:
             progress(tr(text))
 
-    if not combo.any_load() or not has_fem(conn):
+    if not combo.any_load():
         return []
     if size is None and settings is not None and getattr(settings, "size_fine", None):
         size = settings.size_fine
@@ -711,5 +740,5 @@ def interface_comparison(conn: BeamColumnBrace, forces: BracingForces, res: ARFe
     for role, _ in conn.sides():
         out += [(role, k, float(jf.interfaces[role][k]), res.interfaces[role][k])
                 for k in ("Hb", "Vb", "Mb", "Vc", "Hc", "Mc")]
-    return [*out, ("beam", "V", jf.V, res.interfaces["beam"]["V"]),
-            ("beam", "T", jf.T, res.interfaces["beam"]["T"])]
+    keys = ("V", "T", "M") if isinstance(conn.beam_column, MomentConnection) else ("V", "T")
+    return out + [("beam", k, float(getattr(jf, k)), res.interfaces["beam"][k]) for k in keys]

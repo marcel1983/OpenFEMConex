@@ -99,8 +99,7 @@ class BracingWindow:
             solve_tip="Calcula las verificaciones de AISC 360-22 (Capítulos D, E y J), del "
                       "Manual (Partes 7, 9, 10 y 13) y de la Guía de Diseño 29 para todas las "
                       "combinaciones y la disposición, y resuelve con CalculiX las "
-                      "combinaciones marcadas en Cargas y las curvas (uniones empernadas al ala "
-                      "de la columna)",
+                      "combinaciones marcadas en Cargas y las curvas",
             ficha_tip="Nombre de la conexión; el proyecto, cliente e ingeniero son los del "
                       "proyecto")
         add_loads_tab(self.ar_ribbon, actions)
@@ -225,16 +224,10 @@ class BracingWindow:
 
     def _solve_ar_fem(self) -> None:
         """CalculiX for the combinations ticked in Cargas and the curves."""
-        from openfemconex.ar_fem import has_fem
         from openfemconex.gui.bracing_panel import ARFemWorker
         from openfemconex.model import MeshSettings
 
         conn = self.ar.connection()
-        if not has_fem(conn):
-            self.log.appendPlainText(tr(
-                "El modelo CalculiX cubre las uniones empernadas al ala de la columna: esta "
-                "conexión solo tiene las verificaciones analíticas."))
-            return
         chosen = set(self.ar.combinations.selected())
         combos = [c for c in self.ar.combination_list() if c.name in chosen and c.any_load()]
         curves = self.ar.curve_keys()

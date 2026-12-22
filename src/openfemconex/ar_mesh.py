@@ -4,7 +4,9 @@
 
 Every part is made of hexahedra (C3D8I) and meshed on its own: the column segment, the
 beam segment, the gussets (quadrilaterals of Gmsh in their plane, two layers), the plates
-or double angles and the end of each brace (the slotted tube, or the angles). The meshes
+or double angles and the end of each brace (the slotted tube, or the angles). A beam with
+CJP flanges has its web plate, its access holes and, at a column web, the plates between
+the column flanges that take its flanges. The meshes
 do not match where the parts meet. They are joined through *auxiliary points*, whose
 displacement is a linear combination of the nodes of one part (``*EQUATION``):
 
@@ -41,6 +43,7 @@ from openconex.connections.bracing.brace import (
 from openconex.connections.bracing.corner import (
     BeamColumnBrace,
     GussetShear,
+    GussetWeld,
     placed_brace,
 )
 from openconex.connections.moment.fr_moment import MomentConnection
@@ -50,9 +53,9 @@ from openconex.core.materials import ELECTRODES
 from openfemconex.mesh import MeshError, _polygon_quads, distorted_elements
 from openfemconex.model import E_STEEL, Steel
 from openfemconex.shear_tab_fem import K_CLAMP, _graded, _Grid, _lines
-from openfemconex.wm_fem import _merge, _steel
+from openfemconex.wm_fem import WEB_GAP, _hole, _merge, _steel
 
-__all__ = ["ARModel", "Bolt", "Part", "Weld", "build_model", "has_fem", "imperfection"]
+__all__ = ["ARModel", "Bolt", "Part", "Weld", "build_model", "imperfection"]
 
 SIZE = 12.0
 """Default element size of the gussets and plates [mm]."""
@@ -66,12 +69,6 @@ IMPERFECTION_MIN = 2.0
 """Least bow of a gusset, adopted by the program [mm]."""
 Point = tuple[float, float, float]
 Terms = list[tuple[int, float]]
-
-
-def has_fem(conn: BeamColumnBrace) -> bool:
-    """Whether the joint has a CalculiX model: everything bolted to a column flange."""
-    return (not conn.on_web and not isinstance(conn.beam_column, MomentConnection)
-            and all(isinstance(side.column, GussetShear) for _, side in conn.sides()))
 
 
 # ------------------------------------------------------------------------- the model
@@ -117,7 +114,9 @@ class Weld:
     """Fillets of one welded edge: pairs of (node of the edge, auxiliary node)."""
 
     group: str
-    """``<role>.beam``, ``<role>.link``, ``beam.link`` or ``<role>.brace``."""
+    """``<role>.beam``, ``<role>.column``, ``<role>.link``, ``beam.link``, ``beam.plate``
+    (plates between the column flanges), ``<role>.brace`` or ``beam.cjp`` (the beam flanges,
+    as strong as they are: not checked)."""
     pairs: list[tuple[int, int]]
     station: np.ndarray
     """Station of each pair along the weld."""
@@ -167,6 +166,9 @@ class ARModel:
     column_axis: np.ndarray
     """Nodes of the column web at the level of the beam axis."""
     size: float
+    web_fixed: np.ndarray = field(default_factory=lambda: np.zeros(0, dtype=int))
+    """Nodes of the middle of the column web that do not move along x: a matching
+    connection on the other side balances the force."""
     bow: dict[str, float] = field(default_factory=dict)
     """Initial out-of-plane bow at the end of each brace [mm]."""
 
@@ -296,9 +298,10 @@ class _Builder:
         self.bolts.append(Bolt(group, number, axis, ia, ib, r_ult, k_axial, point, d,
                                BOLTS[spec.grade].Fnt, spec.Fnv))
 
-    def weld(self, group: str, ids: np.ndarray, along: np.ndarray, other: str, target,
+    def weld(self, group: str, ids: np.ndarray, along: np.ndarray, other, target,
              face, size: float, FEXX: float, *, mean: bool = False, line: int = 0) -> None:
-        """Tie the nodes ``ids`` to the part ``other`` at ``target(x, y, z)``."""
+        """Tie the nodes ``ids`` to the part ``other`` (a name, or a function of the node
+        that gives it) at ``target(x, y, z)``."""
         xyz = np.asarray([self.nodes[i - 1] for i in ids])
         s = xyz @ along
         order = np.argsort(s)
@@ -308,11 +311,11 @@ class _Builder:
         keys = np.array([s[station == k].mean() for k in range(jump[-1] + 1)])
         ends = np.concatenate([[keys[0]], (keys[1:] + keys[:-1]) / 2, [keys[-1]]])
         lengths = np.diff(ends)
-        body = self.bodies[other]
         pairs = []
         for i, p in zip(ids, xyz, strict=True):
             # the auxiliary node sits on the node, tied to the element of the other part
             # by the shape functions there: the gap between both adds no moment
+            body = self.bodies[other(*p) if callable(other) else other]
             pairs.append((int(i), self.point(p, body.at(target(*p)))))
         self.welds.append(Weld(group, pairs, station, np.asarray([face(*p) for p in xyz]),
                                keys, lengths, along, size, FEXX, mean, line))
@@ -392,13 +395,19 @@ def _link_info(link: ShearConnection) -> tuple[Any, bool, list[float], float]:
     return el, False, [el.a + i * gage for i in range(n)], el.leh
 
 
+def _support(conn: BeamColumnBrace) -> tuple[float, float]:
+    """(thickness, half width) of the face of the column that takes the joint."""
+    s = conn.column
+    return (s.tw, s.d / 2 - s.tf) if conn.on_web else (s.tf, s.bf / 2)
+
+
 def _bearing(bolt, t: float, Fu: float) -> float:
     return 2.4 * bolt.diameter * t * Fu
 
 
 def _build_link(b: _Builder, conn: BeamColumnBrace, link: ShearConnection, name: str,
                 web: str, web_t: float, web_Fu: float, z0: float, inside, FEXX: float) -> None:
-    """Single plate or double angles between the column flange and the part ``web`` (a
+    """Single plate or double angles between the column face and the part ``web`` (a
     gusset or the beam), with their welds, bolts and contacts."""
     el, double, lines, edge = _link_info(link)
     h, ec, z1 = b.size, conn.ec, z0 + el.length
@@ -408,6 +417,7 @@ def _build_link(b: _Builder, conn: BeamColumnBrace, link: ShearConnection, name:
     xb = [ec + v for v in lines]
     x1 = xb[-1] + edge
     k_c = E_STEEL / t
+    support, reach = _support(conn)
     Fu, col = getattr(el, "angle_Fu", 0.0) or getattr(el, "plate_Fu", 0.0), conn.column
     Fy = getattr(el, "angle_Fy", 0.0) or getattr(el, "plate_Fy", 0.0)
     shear = bolt.Fnv * bolt.area
@@ -438,15 +448,15 @@ def _build_link(b: _Builder, conn: BeamColumnBrace, link: ShearConnection, name:
             part = f"{name}.link{k + 1}"
             b.add(part, grid.cells, Steel(Fy, Fu), "link", role=name)
             names.append((part, s))
-            grip = t + col.tf
+            grip = t + support
             k_t = E_STEEL * bolt.area / grip
             r_col = min(shear, _bearing(bolt, t, Fu),
-                        _bearing(bolt, col.tf, col.material.Fu))
+                        _bearing(bolt, support, col.material.Fu))
             for i, z in enumerate(zb):
                 b.bolt(f"{name}.support", i + k * el.rows, 0, (ec, s * g, z), bolt, part,
                        "column", r_col, k_t)
             b.contact(part, lambda x, y, z: abs(x - ec) < 1e-3, 0, 1, "column",
-                      lambda x, y, z: abs(y) <= col.bf / 2 + 1e-6, k_c)
+                      lambda x, y, z: abs(y) <= reach + 1e-6, k_c)
     for part, s in names:
         y = s * web_t / 2
         for i, (x, z) in enumerate((x, z) for x in xb for z in zb):
@@ -462,14 +472,21 @@ def _build_column(b: _Builder, conn: BeamColumnBrace, lo: float, hi: float,
     eb = conn.eb
     zs = _refined([-eb, eb, 0.0, -eb + conn.beam.tf, eb - conn.beam.tf], lo, hi, near, 2.0 * h)
     grid = _Grid(b.nodes, 0)
-    grid.fill(depth, width, zs, lambda x, y, z: _in_section(s, x, y))
+    if conn.on_web:  # the web normal to the beam, in two layers
+        depth, _ = _w_section(s, h, [], 1, across)
+        half = _lines([], s.tw / 2, s.bf / 2, 2.2 * h)
+        grid.fill([-v for v in half[::-1]] + [0.0] + half, depth, zs,
+                  lambda x, y, z: _in_section(s, y, x))
+    else:
+        grid.fill(depth, width, zs, lambda x, y, z: _in_section(s, x, y))
     b.add("column", grid.cells, _steel(s), "column",
           lambda x, y, z: not near[0] <= z <= near[1])
 
 
 def _gages(conn: BeamColumnBrace) -> list[float]:
     """Lines of the column flange next to the bolts, plates and gussets."""
-    out = [conn.beam.tw / 2]
+    out = [conn.beam.tw / 2, *[s.brace.gusset.thickness / 2 for _, s in conn.sides()
+                               if isinstance(s.column, GussetWeld)]]
     links = [conn.beam_column] + [s.column.connection for _, s in conn.sides()
                                   if isinstance(s.column, GussetShear)]
     for link in links:
@@ -479,22 +496,125 @@ def _gages(conn: BeamColumnBrace) -> list[float]:
     return out
 
 
+def beam_start(conn: BeamColumnBrace) -> float:
+    """End of the beam: at its setback, or at the connection plates of a column web."""
+    if conn.on_web and isinstance(conn.beam_column, MomentConnection):
+        return conn.column.bf / 2 + conn.beam_column.plate_extension
+    return conn.ec + conn.beam_setback
+
+
+def web_plate_bolts(conn: BeamColumnBrace) -> tuple[float, list[float]]:
+    """(x, [z]) of the bolts of the web plate of a beam with CJP flanges."""
+    assert isinstance(conn.beam_column, MomentConnection)
+    w: Any = conn.beam_column.web
+    x = beam_start(conn) + 1.5 * w.bolt.diameter + w.leh
+    return x, [-w.length / 2 + w.lev + i * w.spacing for i in range(w.rows)]
+
+
+def _build_moment(b: _Builder, conn: BeamColumnBrace, mc: MomentConnection, FEXX: float) -> None:
+    """Web plate of a beam with CJP flanges, the welds of the flanges and, at a column web,
+    the plates between the column flanges that take them (welded to those flanges, not to
+    the web, as the design assumes)."""
+    w: Any = mc.web
+    s, col, h = conn.beam, conn.column, b.size
+    ec, edge, d, t = conn.ec, beam_start(conn), w.bolt.diameter, w.thickness
+    xb, zb = web_plate_bolts(conn)
+    # ---- web plate
+    grid = _Grid(b.nodes, 0)
+    y0 = -s.tw / 2
+    grid.fill(_span([ec, xb + w.leh, xb - d / 2, xb + d / 2], 1.2 * h), _layers(y0 - t, y0, 2),
+              _span([-w.length / 2, w.length / 2, *[z + k * d / 2 for z in zb for k in (-1, 1)]],
+                    1.2 * h), lambda *_: True)
+    b.add("beam.link", grid.cells, Steel(w.Fy, w.Fu), "link", role="beam")
+    b.weld("beam.link", b.select("beam.link", lambda x, y, z: abs(x - ec) < 1e-3),
+           np.array([0.0, 0.0, 1.0]), "column", lambda x, y, z: (x, y, z),
+           lambda x, y, z: (y - y0 + t) / t, w.weld, FEXX)
+    r_ult = min(w.bolt.Fnv * w.bolt.area, _bearing(w.bolt, t, w.Fu),
+                _bearing(w.bolt, s.tw, s.material.Fu))
+    for i, z in enumerate(zb):
+        b.bolt("beam.link", i, 1, (xb, y0, z), w.bolt, "beam.link", "beam", r_ult, K_CLAMP)
+    hole_l, hole_h = _hole(mc)
+
+    def on_web(x: float, y: float, z: float) -> bool:
+        """The beam web behind the plate, past its gap and out of the access holes."""
+        free = x < edge + hole_l - 1e-6 and abs(z) > s.d / 2 - s.tf - hole_h + 1e-6
+        return x >= edge + WEB_GAP - 1e-6 and abs(z) <= s.d / 2 - s.tf and not free
+
+    b.contact("beam.link", lambda x, y, z: abs(y - y0) < 1e-3, 1, -1, "beam", on_web, E_STEEL / t)
+    # ---- the beam flanges
+    zc = s.d / 2 - s.tf / 2
+    across = np.array([0.0, 1.0, 0.0])
+    tp = 0.0
+    if conn.on_web:
+        assert mc.top is not None
+        half, tp = col.d / 2 - col.tf, mc.top.thickness
+        ys = _span([-half, half, -s.bf / 2, s.bf / 2], 1.6 * h)
+        for k, sign in enumerate((1.0, -1.0)):
+            grid = _Grid(b.nodes, 0)
+            grid.fill(_span([ec, edge, col.bf / 2], 1.6 * h), ys,
+                      _layers(sign * zc - tp / 2, sign * zc + tp / 2, 2), lambda *_: True)
+            name = f"beam.plate{k + 1}"
+            b.add(name, grid.cells, Steel(w.Fy, w.Fu), "link", role="beam")
+            for j, side in enumerate((1.0, -1.0)):
+                ids = b.select(name, lambda x, y, z, side=side: abs(y - side * half) < 1e-3
+                               and x <= col.bf / 2 + 1e-3)
+                b.weld("beam.plate", ids, np.array([1.0, 0.0, 0.0]), "column",
+                       lambda x, y, z: (x, y, z),
+                       lambda x, y, z, c=sign * zc: (z - c) / tp + 0.5, mc.top.weld_to_column,
+                       FEXX, line=2 * k + j)
+    for k, sign in enumerate((1.0, -1.0)):
+        ids = b.select("beam", lambda x, y, z, sign=sign: abs(x - edge) < 1e-3
+                       and sign * z >= s.d / 2 - s.tf - 1e-3)
+        c = sign * zc
+        if conn.on_web:
+            b.weld("beam.cjp", ids, across, f"beam.plate{k + 1}",
+                   lambda x, y, z, c=c: (x, y, min(max(z, c - tp / 2), c + tp / 2)),
+                   lambda *_: 1.0, s.tf, FEXX, line=k)
+        else:
+            b.weld("beam.cjp", ids, across, "column", lambda x, y, z: (x, y, z), lambda *_: 1.0,
+                   s.tf, FEXX, line=k)
+
+
 def _build_beam(b: _Builder, conn: BeamColumnBrace, x1: float, near: float) -> None:
     s, h = conn.beam, b.size
-    x0 = conn.ec + conn.beam_setback
+    x0 = beam_start(conn)
     half = max((side.brace.gusset.thickness / 2 for _, side in conn.sides()), default=0.0)
     keys, rows = [], []
-    if isinstance(conn.beam_column, ShearConnection):
+    gap = hole_l = hole_h = 0.0
+    if isinstance(conn.beam_column, MomentConnection):
+        d = conn.beam_column.web.bolt.diameter
+        xb, zb = web_plate_bolts(conn)
+        hole_l, hole_h = _hole(conn.beam_column)
+        gap = WEB_GAP
+        keys = [x0 + gap, x0 + hole_l, xb - d / 2, xb + d / 2]
+        rows = [z + k * d / 2 for z in zb for k in (-1, 1)]
+        rows += [k * (s.d / 2 - s.tf - hole_h) for k in (-1, 1)]
+    else:
         el, _, lines, _ = _link_info(conn.beam_column)
         d = el.bolt.diameter
         keys = [conn.ec + v + k * d / 2 for v in lines for k in (-1, 1)]
         zb = [-el.length / 2 + el.lev + i * el.spacing for i in range(el.rows)]
         rows = [z + k * d / 2 for z in zb for k in (-1, 1)]
     depth, width = _w_section(s, h, [-half, half], inner=rows)
-    xs = _refined([k for k in keys if k > x0 + 0.3 * h], x0, x1, (x0, near), 1.5 * h)
+    xs = _refined([k for k in keys if gap or k > x0 + 0.3 * h], x0, x1, (x0, near), 1.5 * h)
+
+    def solid(x: float, y: float, z: float) -> bool:
+        if abs(z) > s.d / 2 - s.tf:
+            return True
+        cut = x < x0 + gap or (x < x0 + hole_l and abs(z) > s.d / 2 - s.tf - hole_h)
+        return abs(y) < s.tw / 2 and not cut
+
     grid = _Grid(b.nodes, 0)
-    grid.fill(xs, width, depth, lambda x, y, z: _in_section(s, z, y))
+    grid.fill(xs, width, depth, solid)
     b.add("beam", grid.cells, _steel(s), "beam", lambda x, y, z: x > near)
+
+
+def _plate_face(conn: BeamColumnBrace) -> float:
+    """|z| of the outer face of the connection plates of a column web (0: there are none)."""
+    mc = conn.beam_column
+    if not (conn.on_web and isinstance(mc, MomentConnection) and mc.top is not None):
+        return 0.0
+    return conn.beam.d / 2 - conn.beam.tf / 2 + mc.top.thickness / 2
 
 
 def _clipped(poly: list, clip: float) -> list:
@@ -726,8 +846,6 @@ def build_model(conn: BeamColumnBrace, size: float | None = None, fast: bool = F
     """Column, beam, gussets, plates or angles, brace ends and what joins them."""
     from openconex.connections.bracing.brace import _inside
 
-    if not has_fem(conn):
-        raise ValueError("the CalculiX model covers the joints bolted to a column flange")
     b = _Builder(size or (FAST_SIZE if fast else SIZE))
     eb, ec = conn.eb, conn.ec
     placed = {role: _place(conn, role) for role, _ in conn.sides()}
@@ -744,10 +862,14 @@ def build_model(conn: BeamColumnBrace, size: float | None = None, fast: bool = F
     FEXX = ELECTRODES[conn.sides()[0][1].brace.electrode].FEXX
     s = conn.beam
     link = conn.beam_column
-    assert isinstance(link, ShearConnection)
-    x0 = ec + conn.beam_setback
-    _build_link(b, conn, link, "beam", "beam", s.tw, s.material.Fu, -link.element.length / 2,
-                lambda x, y, z: x >= x0 - 1e-6 and abs(z) <= s.d / 2 - s.tf, FEXX)
+    x0 = beam_start(conn)
+    if isinstance(link, MomentConnection):
+        _build_moment(b, conn, link, FEXX)
+    else:
+        _build_link(b, conn, link, "beam", "beam", s.tw, s.material.Fu,
+                    -link.element.length / 2,
+                    lambda x, y, z: x >= x0 - 1e-6 and abs(z) <= s.d / 2 - s.tf, FEXX)
+    plate_z = _plate_face(conn)
     ends, points, axes, lengths, bow = {}, {}, {}, {}, {}
     shift = []
     for role, side in conn.sides():
@@ -758,17 +880,28 @@ def build_model(conn: BeamColumnBrace, size: float | None = None, fast: bool = F
         name = f"{role}.gusset"
         ids = b.select(name, lambda x, y, z, p=p: abs(p.local(x, z)[1]) < 1e-3)
         t = g.thickness
-        b.weld(f"{role}.beam", ids, np.array([1.0, 0.0, 0.0]), "beam",
-               lambda x, y, z: (x, y, z), lambda x, y, z, t=t: y / t + 0.5, side.beam_weld,
+        over = f"beam.plate{1 if role == 'upper' else 2}"
+        b.weld(f"{role}.beam", ids, np.array([1.0, 0.0, 0.0]),
+               lambda x, y, z, over=over: over if plate_z and x < x0 else "beam",
+               lambda x, y, z, k=p.sign: (x, y, k * plate_z if plate_z and x < x0 else z),
+               lambda x, y, z, t=t: y / t + 0.5, side.beam_weld,
                fexx)
-        assert isinstance(side.column, GussetShear)
-        shear = side.column.connection
-        el, _, lines, edge = _link_info(shear)
-        z = eb + side.column.bottom
-        z0 = z if role == "upper" else -z - el.length
-        mat = steel_grade(g.grade, conn.library)
-        _build_link(b, conn, shear, role, name, t, mat.Fu, z0,
-                    lambda x, y, z, p=p, poly=poly: _inside(poly, p.local(x, z)), fexx)
+        held = -math.inf  # gusset welded only to the beam
+        if isinstance(side.column, GussetShear):
+            shear = side.column.connection
+            el, _, lines, edge = _link_info(shear)
+            z = eb + side.column.bottom
+            z0 = z if role == "upper" else -z - el.length
+            mat = steel_grade(g.grade, conn.library)
+            _build_link(b, conn, shear, role, name, t, mat.Fu, z0,
+                        lambda x, y, z, p=p, poly=poly: _inside(poly, p.local(x, z)), fexx)
+            held = ec + lines[-1] + edge - p.x0
+        elif side.column is not None:
+            ids = b.select(name, lambda x, y, z, p=p: abs(p.local(x, z)[0]) < 1e-3)
+            b.weld(f"{role}.column", ids, np.array([0.0, 0.0, 1.0]), "column",
+                   lambda x, y, z: (x, y, z), lambda x, y, z, t=t: y / t + 0.5,
+                   side.column.size, fexx)
+            held = 0.0
         sec, j = brace.section, joint_of(brace)
         across = max(sec.height, sec.width, sec.leg)
         end = j.s_start + g.edge + SLOT_CLEARANCE + 2.0 * across
@@ -784,7 +917,7 @@ def build_model(conn: BeamColumnBrace, size: float | None = None, fast: bool = F
         axes[role] = (p.frame.e[0], p.sign * p.frame.e[1])
         lengths[role] = end - j.s_start
         bow[role] = imperfection(conn, role)
-        shift.append((role, p, ec + lines[-1] + edge - p.x0, j.half_width + g.side))
+        shift.append((role, p, held, j.half_width + g.side))
     # ---- the initial bow of each gusset and its brace
     xyz = np.asarray(b.nodes, dtype=float)
     moved = xyz.copy()
@@ -819,12 +952,22 @@ def build_model(conn: BeamColumnBrace, size: float | None = None, fast: bool = F
         return b.select("column", lambda x, y, zz: abs(zz - z) < 1e-3 and test(x, y))
 
     def back(x: float, y: float) -> bool:
+        if conn.on_web:  # the flanges, without the bending of the web
+            return abs(y) > conn.column.d / 2 - conn.column.tf - 1e-3
         return abs(x + conn.column.d / 2) < 1e-3
 
+    def middle(x: float, y: float) -> bool:
+        if conn.on_web:
+            return back(x, y)
+        return abs(x) < conn.column.d / 2 - conn.column.tf - 1e-3
+
+    fixed = b.select("column", lambda x, y, z: abs(x) < 1e-3 and lo + 1 < z < hi - 1
+                     and abs(y) < conn.column.d / 2 - conn.column.tf - 1e-3) \
+        if conn.web_backed else np.zeros(0, dtype=int)
     return ARModel(
         np.vstack([moved, np.asarray(aux)]), n, b.parts, equations, b.bolts, b.welds, contacts,
         (b.select("column", lambda x, y, z: abs(z - lo) < 1e-3),
          b.select("column", lambda x, y, z: abs(z - hi) < 1e-3)),
         b.select("beam", lambda x, y, z: abs(x - beam_x) < 1e-3), beam_x, ends, points, axes,
         lengths, (level(eb, back), level(-eb, back)),
-        level(0.0, lambda x, y: abs(x) < conn.column.d / 2 - conn.column.tf - 1e-3), b.size, bow)
+        level(0.0, middle), b.size, fixed, bow)

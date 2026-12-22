@@ -12,9 +12,8 @@ arriostre y la cartela se verifican con el mismo motor.
 
 Cada combinación se calcula de dos maneras. Las verificaciones analíticas son las del motor de
 OpenConex (`openconex.connections.bracing`), que OpenFEMConex llama con los datos del proyecto
-(módulo `openfemconex.bracing_project`). Las uniones empernadas al ala de la columna (C-1 y C-2
-con la viga también empernada) se resuelven además con un **modelo CalculiX** (módulos
-`ar_mesh` y `ar_fem`); las soldadas y las que llegan al alma todavía no lo tienen. Rige la mayor
+(módulo `openfemconex.bracing_project`), y un **modelo CalculiX** (módulos `ar_mesh` y `ar_fem`)
+resuelve la misma unión, empernada o soldada, al ala o al alma de la columna. Rige la mayor
 razón de los dos métodos, y si uno no cumple, la conexión no cumple. Normas: AISC 360-22 (Capítulos D, E y J), Manual AISC 16.ª ed. (Partes 7, 9, 10,
 12 y 13) y Guía de Diseño 29. Los esquemas de este tema son dibujos propios.
 
@@ -200,6 +199,13 @@ lejos de la unión.
   resistencia direccional de §J2.4. En los bordes largos la demanda es la recta que mejor sigue
   la fuerza a lo largo del filete, sin los picos locales; en la ranura del tubo, la media de cada
   filete.
+- **Viga con alas CJP**: las alas se unen a la columna (o, en su alma, a las placas de conexión) y
+  no se verifica esa soldadura, tan resistente como el ala; el alma lleva sus agujeros de acceso,
+  con las medidas mínimas de §J1.6, y solo se une a la columna por la placa empernada.
+- **Alma de la columna**: se modela con dos capas de sólidos y se dobla con las fuerzas de la
+  cartela y de la viga. Las placas de conexión van soldadas a las alas de la columna y no a su
+  alma, como supone el diseño. Con *Unión igual del otro lado* el plano medio del alma no se mueve
+  en la dirección de la viga.
 - **Contacto** sin fricción entre las placas o ángulos y la cartela, el alma de la viga y la
   columna.
 - **Cargas**: todas a la vez. La reacción y la fuerza axial de la viga se aplican de modo que su
@@ -215,7 +221,9 @@ El reporte compara la fuerza en cada borde con la del método de fuerzas uniform
 no coincidan: el método da un reparto admisible y el FEM el que corresponde a la rigidez de cada
 borde. Suele pasar más fuerza vertical por la soldadura a la viga, que es más rígida que los
 pernos de la columna. Con dos arriostres, la reacción de la viga baja también en parte por las cartelas:
-las tres uniones a la columna trabajan en paralelo. El
+las tres uniones a la columna trabajan en paralelo. Con
+la cartela soldada y la viga CJP, la esquina es muy rígida y la cartela toma parte del momento de
+la viga, que el método analítico deja entero en las alas. El
 acortamiento de la columna bajo su fuerza axial (Nc) también carga un poco las cartelas en el FEM;
 el método analítico no lo incluye.
 
@@ -247,7 +255,7 @@ afina el diseño.
 
 Casos de servicio con P1 y P2 (fuerza de los arriostres superior e inferior, tracción
 positiva), V (reacción de la viga, hacia arriba sobre ella), N (fuerza axial de la viga más
-allá de las cartelas, tracción positiva), M (solo con alas CJP) y Vc y Nc (cortante y fuerza
+allá de las cartelas, tracción positiva), M (solo con alas CJP, positivo con el ala superior en tracción) y Vc y Nc (cortante y fuerza
 axial de la columna en la unión). Las columnas que no aplican se ocultan. Las combinaciones
 ASCE 7 se generan de los tipos de los casos, con el viento y el sismo en los dos sentidos, y
 se pueden editar.
