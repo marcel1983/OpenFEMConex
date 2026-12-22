@@ -8,16 +8,15 @@ import math
 from pathlib import Path
 
 import pytest
+from openconex.connections.bracing.brace import TAN30, _hss_shear_lag
 from openconex.core.loads import LoadCombination, Method
 from openconex.core.model import BoltSpec
 from openconex.core.shapes import aisc_shapes
 
 from openfemconex.brace import (
-    TAN30,
     Brace,
     BraceBolts,
     Gusset,
-    _hss_U,
     brace_forces,
     check_brace,
     column_edge,
@@ -123,7 +122,7 @@ def test_shear_lag_of_slotted_rectangular_hss():
     sec = b.section
     H, half, t = sec.height, sec.width / 2, sec.t
     xbar = half - (2 * half**2 + t * H - 2 * t * t) / (2 * H + 4 * half - 4 * t)
-    U, x = _hss_U(b, 19.0)
+    U, x = _hss_shear_lag(b, 19.0)
     assert x == pytest.approx(xbar)
     assert U == pytest.approx(1 - xbar / b.weld_length)
 
@@ -135,7 +134,7 @@ def test_shear_lag_of_slotted_round_hss():
     R = (b.section.height - b.section.t) / 2
     th = math.pi / 2 - 8.0 / R
     xbar = R * math.sin(th) / th - 8.0
-    U, x = _hss_U(b, 16.0)
+    U, x = _hss_shear_lag(b, 16.0)
     assert x == pytest.approx(xbar)
     assert U == pytest.approx((1 + (xbar / 250.0) ** 3.2) ** -10)
 

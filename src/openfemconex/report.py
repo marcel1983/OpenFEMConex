@@ -345,6 +345,12 @@ TITLES = {
 }
 
 
+_BRACING_PARTS = {"bracing.upper": "Arriostre superior", "bracing.lower": "Arriostre inferior",
+                  "bracing.upper.column": "Cartela superior a la columna",
+                  "bracing.lower.column": "Cartela inferior a la columna",
+                  "bracing.beam_column": "Viga a la columna"}
+
+
 def check_title(result: CheckResult) -> str:
     if result.id in TITLES:
         return _(TITLES[result.id])
@@ -364,6 +370,11 @@ def check_title(result: CheckResult) -> str:
         title = tr(result.text_id, "es")
     if title == result.text_id:
         return result.id
+    names = result.id.split(".")
+    part = _BRACING_PARTS.get(".".join(names[:3])) or _BRACING_PARTS.get(".".join(names[:2]))
+    if part:
+        # braces at a beam-column joint: each check names its brace or the beam end
+        return _(part) + " — " + title
     if result.id.startswith("column_on_beam.lower."):
         # A-4: the same check on the column below the beam
         return _("Columna inferior") + " — " + title
@@ -450,7 +461,7 @@ def _checks_block(checks: list[CheckResult], units: UnitSystem) -> Block:
              "—" if not r.applicable else
              f"{r.ratio:.2f}" + (_(" (límite {limit})", limit=f"{r.ratio_limit:g}")
                                  if r.ratio_limit != 1 else ""),
-             _status_cell(r), r.clause] for r in checks]
+             _status_cell(r), clause_text(r.clause)] for r in checks]
     return ("table", [_(h, "column") for h in ("Verificación", "Demanda", "Capacidad", "Ratio",
                                                 "Estado", "Referencia")], rows, {1, 2, 3})
 
@@ -744,7 +755,11 @@ def translate_blocks(blocks: list[Block]) -> list[Block]:
     they are built. In the traces the symbols stay and only the words of the expressions
     are translated."""
     if language() == "es":
-        return blocks
+        # the engine writes the words of some formulas in English
+        return [("traces", [(t, ratio, [(sym, _expression(expr), value, clause_text(clause))
+                                        for sym, expr, value, clause in steps])
+                            for t, ratio, steps in b[1]]) if b[0] == "traces" else b
+                for b in blocks] if any(b[0] == "traces" for b in blocks) else blocks
     out: list[Block] = []
     for b in blocks:
         if b[0] == "traces":
