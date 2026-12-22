@@ -238,6 +238,6 @@ def test_solve_one_combination(qtbot, monkeypatch, tmp_path):
     monkeypatch.setattr(w.ar.combinations, "selected", lambda: [first])
     w.solve_ar()
     qtbot.waitUntil(lambda: w.ar_worker is None or w.ar_worker.isFinished(), timeout=600_000)
-    qtbot.waitUntil(lambda: any(c.fem for c in w.ar.results.combos), timeout=10_000)
+    qtbot.waitUntil(lambda: any(c.fem for c in w.ar.results), timeout=10_000)
     path = w.generate_ar_report()
     assert "Verificaciones con demandas del FEM" in Path(path).read_text(encoding="utf-8")
