@@ -71,7 +71,7 @@ def _brace_fields(role: str) -> list[TBField]:
     where = "superior, sobre la viga" if role == "upper" else "inferior, bajo la viga"
     return [
         F(b + ("use",), f"Hay arriostre {where}", "bool", help=H_BRACE),
-        F(b + ("name",), "Nombre", "name", help=H_BRACE, tip="Por ejemplo: AR-3, eje B"),
+        F(b + ("name",), "Nombre", "name", help=H_BRACE, tip="Por ejemplo: D-3, eje B"),
         F(b + ("kind",), "Tipo", "choice", KIND, help=H_BRACE),
         F(b + ("section",), "Perfil", "section", help=H_BRACE,
           tip="HSS rectangular, cuadrado o redondo, o PIPE; o un ángulo L del catálogo AISC "
@@ -377,6 +377,12 @@ class ARLoadsPanel(TBLoadsPanel):
             "axial de la columna en la unión. Las combinaciones ASCE 7 (LRFD o ASD) se generan "
             "de los tipos, con el viento y el sismo en los dos sentidos. Un número sin unidad "
             "se toma en las unidades del proyecto."))
+        self.result_heads_hidden()
+
+    def result_heads_hidden(self) -> None:
+        hidden = self.source.hidden()
+        for i, key in enumerate(bp.CASE_KEYS):
+            self.combos.setColumnHidden(3 + i, key in hidden)
 
 
 class BracingEditor(ThroughBoltEditor):

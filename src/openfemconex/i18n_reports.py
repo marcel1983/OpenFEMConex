@@ -3735,7 +3735,452 @@ _WELDED_MOMENT: dict[str, str] = {
         "the beam; it does not replace the frame design.",
 }
 
-for _texts in (_WELDED_MOMENT, _COMMON, _END_PLATE_CURVE, _COLUMN_ON_BEAM, _COLUMN_ON_HSS,
+_BRACING: dict[str, str] = {
+    # data and report
+    "Cartelas a la columna con placas simples": "Gussets to the column with single plates",
+    "Cartelas a la columna con ángulos dobles": "Gussets to the column with double angles",
+    "Cartelas soldadas a la columna": "Gussets welded to the column",
+    "C-1: Cartelas a la columna con placas simples":
+        "C-1: Gussets to the column with single plates",
+    "C-2: Cartelas a la columna con ángulos dobles":
+        "C-2: Gussets to the column with double angles",
+    "C-3: Cartelas soldadas a la columna": "C-3: Gussets welded to the column",
+    "Placa simple": "Single plate",
+    "Ángulos dobles": "Double angles",
+    "Alas CJP y placa de alma empernada": "CJP flanges and bolted web plate",
+    "HSS o PIPE ranurado y soldado": "HSS or PIPE, slotted and welded",
+    "Ángulo sencillo empernado": "Bolted single angle",
+    "Ángulo doble empernado": "Bolted double angle",
+    "Arriostre superior": "Upper brace",
+    "Arriostre inferior": "Lower brace",
+    "Cartela superior": "Upper gusset",
+    "Cartela inferior": "Lower gusset",
+    "Cartela superior a la columna": "Upper gusset to the column",
+    "Cartela inferior a la columna": "Lower gusset to the column",
+    "Cartela a la columna": "Gusset to the column",
+    "Cartelas a la columna": "Gussets to the column",
+    "Viga a la columna": "Beam to the column",
+    "a la viga": "to the beam",
+    "a la columna": "to the column",
+    "Borde": "Edge",
+    "Fuerza normal (tracción +)": "Normal force (tension +)",
+    "{name}: arriostres en la unión viga-columna, {short} {title}":
+        "{name}: braces at the beam-column joint, {short} {title}",
+    "{name}, {grade}; la unión llega al ala": "{name}, {grade}; joint at the flange",
+    "{name}, {grade}; la unión llega al alma": "{name}, {grade}; joint at the web",
+    "la columna termina en la unión": "the column ends at the joint",
+    "con una unión igual del otro lado del alma":
+        "with an equal joint on the other side of the web",
+    "{section}, {grade}, a {angle}° de la horizontal; punta a {tip} del punto de trabajo":
+        "{section}, {grade}, at {angle}° from the horizontal; end at {tip} from the work point",
+    "; ranurado y soldado con 4 filetes de {w} × {l}":
+        "; slotted and welded with 4 fillets of {w} × {l}",
+    "; {lines} × {rows} pernos de {bolt} a {pitch}": "; {lines} × {rows} bolts {bolt} at {pitch}",
+    "{t}, {grade}; {length} en la viga × {height} en la columna; filetes de {w} a la viga":
+        "{t}, {grade}; {length} on the beam × {height} on the column; {w} fillets to the beam",
+    "; filetes de {w} a la columna": "; {w} fillets to the column",
+    "; {n} filas de pernos a la columna, a {setback} de su cara":
+        "; {n} rows of bolts to the column, {setback} from its face",
+    "sin unión a la columna (caso especial 3)": "not connected to the column (Special Case 3)",
+    "; {f} de V_b pasa a la columna (caso especial 2)":
+        "; {f} of V_b goes to the column (Special Case 2)",
+    "; punto de trabajo a {x} y {y} de la esquina (caso especial 1)":
+        "; work point at {x} and {y} from the corner (Special Case 1)",
+    "ángulos dobles de {t}, ala a la columna {leg}, gramil {gage}":
+        "double angles {t} thick, outstanding leg {leg}, gage {gage}",
+    "placa simple de {t}, filetes de {w}": "single plate {t} thick, {w} fillets",
+    "placa simple extendida de {t}, filetes de {w}": "extended single plate {t} thick, {w} fillets",
+    "; pernos de {bolt} a {s}, a {a} de la columna": "; bolts {bolt} at {s}, {a} from the column",
+    "{n} filas, ": "{n} rows, ",
+    "alas soldadas con CJP y placa de alma de {t} con {n} pernos de {bolt}":
+        "CJP welded flanges and web plate {t} thick with {n} bolts {bolt}",
+    "; placas de conexión de {t} con filetes de {w} entre las alas de la columna":
+        "; connection plates {t} thick with {w} fillets between the column flanges",
+    "El punto de trabajo excéntrico deja {mb} en la viga y {mc} en la columna (repartido "
+    "arriba y abajo): agréguelos al diseño de esos miembros.":
+        "The eccentric work point leaves {mb} in the beam and {mc} in the column (shared above "
+        "and below): add them in the design of those members.",
+    "{braces} en {beam} al ala de {column}, {short}":
+        "{braces} on {beam} to the flange of {column}, {short}",
+    "{braces} en {beam} al alma de {column}, {short}":
+        "{braces} on {beam} to the web of {column}, {short}",
+    # recommendations
+    "Use un perfil de arriostre de mayor área.": "Use a brace shape with a larger area.",
+    "Use un perfil de mayor área o alargue la unión (filetes más largos o más pernos por "
+    "línea) para mejorar el factor U.":
+        "Use a shape with a larger area or lengthen the joint (longer fillets or more bolts "
+        "per line) to improve the factor U.",
+    "Alargue los filetes del HSS sobre la ranura o aumente su tamaño.":
+        "Lengthen the HSS fillets along the slot or increase their size.",
+    "Alargue los filetes del HSS sobre la ranura.": "Lengthen the HSS fillets along the slot.",
+    "Alargue los filetes del HSS o aumente el espesor de la cartela.":
+        "Lengthen the HSS fillets or thicken the gusset.",
+    "Aumente el filete del arriostre al mínimo de la Tabla J2.4.":
+        "Increase the brace fillet to the minimum of Table J2.4.",
+    "Agregue pernos al arriostre o use un diámetro o grado mayor.":
+        "Add bolts to the brace or use a larger diameter or grade.",
+    "Agregue pernos al arriostre, use un diámetro mayor o aumente el espesor de la cartela.":
+        "Add bolts to the brace, use a larger diameter or thicken the gusset.",
+    "Agregue pernos por línea o aumente la distancia al extremo del ángulo.":
+        "Add bolts per line or increase the distance to the end of the angle.",
+    "Separe los pernos del arriostre al menos 2⅔ d, mejor 3 d.":
+        "Space the brace bolts at least 2⅔ d, better 3 d.",
+    "Aumente la distancia de los pernos al extremo del ángulo hasta el mínimo de la Tabla "
+    "J3.4.":
+        "Increase the distance from the bolts to the end of the angle to the minimum of Table "
+        "J3.4.",
+    "Acerque los pernos del arriostre (§J3.5).": "Bring the brace bolts closer (§J3.5).",
+    "Aumente lo que la cartela sobresale de los pernos del arriostre (borde y lados).":
+        "Increase how far the gusset extends beyond the brace bolts (edge and sides).",
+    "Aumente el espesor de la cartela o acerque la punta del arriostre a la esquina para "
+    "acortar las longitudes de Thornton.":
+        "Thicken the gusset or bring the end of the brace closer to the corner to shorten the "
+        "Thornton lengths.",
+    "Aumente el espesor de la cartela o alargue la unión del arriostre (ensancha la sección "
+    "de Whitmore).":
+        "Thicken the gusset or lengthen the brace joint (it widens the Whitmore section).",
+    "Aumente el espesor de la cartela o alargue la unión del arriostre.":
+        "Thicken the gusset or lengthen the brace joint.",
+    "Agrande la cartela o acerque el arriostre: parte de su unión queda fuera de la cartela.":
+        "Enlarge the gusset or bring the brace closer: part of its joint is outside the gusset.",
+    "El arriostre choca con la placa o los ángulos de la cartela: aleje su punta, baje las "
+    "filas de pernos o cambie el ángulo.":
+        "The brace hits the plate or angles of the gusset: move its end away, lower the bolt "
+        "rows or change the angle.",
+    "Aleje la punta del arriostre: queda demasiado cerca de la viga o de la columna.":
+        "Move the end of the brace away: it is too close to the beam or the column.",
+    "Aumente el filete de la cartela a la viga al mínimo de §J2.2b.":
+        "Increase the fillet of the gusset to the beam to the minimum of §J2.2b.",
+    "Aumente el filete de la cartela a la viga o alargue la cartela sobre la viga.":
+        "Increase the fillet of the gusset to the beam or lengthen the gusset on the beam.",
+    "Aumente el espesor de la cartela o alárguela sobre la viga.":
+        "Thicken the gusset or lengthen it on the beam.",
+    "Alargue las cartelas o agregue un atiezador en el alma de la viga entre ellas.":
+        "Lengthen the gussets or add a stiffener to the beam web between them.",
+    "Agregue filas de pernos en la viga o aumente la distancia de los pernos a su extremo.":
+        "Add bolt rows in the beam or increase the distance from the bolts to its end.",
+    "Separe los pernos al menos 2⅔ d, mejor 3 d.":
+        "Space the bolts at least 2⅔ d, better 3 d.",
+    "Aumente la distancia a de los pernos a la columna o reduzca la separación de la viga: el "
+    "extremo del alma queda muy cerca de los pernos.":
+        "Increase the distance a from the bolts to the column or reduce the setback of the "
+        "beam: the end of the web is too close to the bolts.",
+    "Acerque los pernos (§J3.5).": "Bring the bolts closer (§J3.5).",
+    "Alargue la cartela sobre la viga (reparte la fuerza en más largo de alma) o agregue un "
+    "atiezador.":
+        "Lengthen the gusset on the beam (it spreads the force over a longer web) or add a "
+        "stiffener.",
+    "Aumente el filete de la cartela a la columna al mínimo de §J2.2b.":
+        "Increase the fillet of the gusset to the column to the minimum of §J2.2b.",
+    "Aumente el filete de la cartela a la columna o la altura de la cartela.":
+        "Increase the fillet of the gusset to the column or the height of the gusset.",
+    "Aumente la distancia a de los pernos a la columna, reduzca la separación de la cartela o "
+    "aumente su altura.":
+        "Increase the distance a from the bolts to the column, reduce the setback of the gusset "
+        "or increase its height.",
+    "Aumente el espesor o la altura de la cartela, o agregue filas de pernos.":
+        "Increase the thickness or the height of the gusset, or add bolt rows.",
+    "Aumente la altura de la cartela en la columna o acerque la placa o los ángulos a la viga.":
+        "Increase the height of the gusset on the column or bring the plate or angles closer to "
+        "the beam.",
+    "El alma de la columna se dobla con la fuerza normal de la unión: use una columna de alma "
+    "más gruesa, refuércela, o ponga una unión igual del otro lado.":
+        "The column web bends under the normal force of the joint: use a column with a thicker "
+        "web, reinforce it, or place an equal joint on the other side.",
+    "Use una columna de alma más gruesa, agregue una placa doble en el alma o alargue la "
+    "cartela en la columna.":
+        "Use a column with a thicker web, add a web doubler plate or lengthen the gusset on the "
+        "column.",
+    "Alargue la unión en la columna o agregue atiezadores en la columna.":
+        "Lengthen the connection on the column or add stiffeners to the column.",
+    "El ala de la columna es delgada para la tracción de los pernos: reduzca el gramil, "
+    "agregue filas o use una columna de ala más gruesa.":
+        "The column flange is thin for the tension of the bolts: reduce the gage, add rows or "
+        "use a column with a thicker flange.",
+    "Use ángulos más gruesos o un gramil menor: el alma flexible de la columna no toma el "
+    "efecto palanca.":
+        "Use thicker angles or a smaller gage: the flexible column web does not take prying.",
+    "Reduzca las filas de pernos de la viga: la placa o los ángulos no caben en la parte recta "
+    "del alma.":
+        "Reduce the bolt rows of the beam: the plate or angles do not fit in the flat part of "
+        "the web.",
+    "La viga no cabe entre las alas de la columna: aléjela (placa extendida) o use una viga "
+    "más angosta.":
+        "The beam does not fit between the column flanges: move it away (extended plate) or use "
+        "a narrower beam.",
+    "Agregue filas de pernos o use un diámetro mayor: la fuerza normal tracciona los pernos de "
+    "la columna.":
+        "Add bolt rows or use a larger diameter: the normal force puts the column bolts in "
+        "tension.",
+    "Agregue filas de pernos o use un diámetro o grado mayor.":
+        "Add bolt rows or use a larger diameter or grade.",
+    "Aumente el espesor de los ángulos o acerque los pernos a la columna.":
+        "Thicken the angles or bring the bolts closer to the column.",
+    "La viga o la cartela no resiste junto a los ángulos: use un alma más gruesa o agregue "
+    "filas de pernos.":
+        "The beam or the gusset fails next to the angles: use a thicker web or add bolt rows.",
+    "Aumente el espesor o el largo de los ángulos (más filas de pernos).":
+        "Increase the thickness or the length of the angles (more bolt rows).",
+    "Aumente el filete de la placa del alma de la viga.":
+        "Increase the fillet of the beam web plate.",
+    "Agregue placas de continuidad en la columna o use una columna de ala más gruesa.":
+        "Add continuity plates to the column or use a column with a thicker flange.",
+    "Agregue placas de continuidad en la columna o use una columna de alma más gruesa.":
+        "Add continuity plates to the column or use a column with a thicker web.",
+    # interface
+    "Por ejemplo: AR-1, eje B-3, nivel 2": "For example: AR-1, grid B-3, level 2",
+    "Por ejemplo: D-3, eje B": "For example: D-3, grid B",
+    "La unión llega a": "Joint at the",
+    "Acero de cartelas, placas y ángulos": "Steel of gussets, plates and angles",
+    "La columna termina en la unión": "The column ends at the joint",
+    "Resistencias menores del alma de la columna (Ec. J10-3 y J10-5)":
+        "Lower strengths of the column web (Eq. J10-3 and J10-5)",
+    "Alma: unión igual del otro lado": "Web: same joint on the other side",
+    "El alma de la columna no se dobla si otra unión igual equilibra la fuerza":
+        "The column web does not bend when another equal joint balances the force",
+    "η: parte del momento excéntrico en la viga": "η: share of the eccentric moment in the beam",
+    "Caso especial 1, de 0 a 1. Vacío: según los módulos plásticos de la viga y la columna":
+        "Special Case 1, from 0 to 1. Empty: from the plastic moduli of the beam and the column",
+    "La viga y los arriostres llegan por el mismo lado de la columna, en un mismo plano.":
+        "The beam and the braces reach the same side of the column, in one plane.",
+    "Hay arriostre superior, sobre la viga": "Upper brace, above the beam",
+    "Hay arriostre inferior, bajo la viga": "Lower brace, below the beam",
+    "HSS rectangular, cuadrado o redondo, o PIPE; o un ángulo L del catálogo AISC (se conecta "
+    "por su ala mayor)":
+        "Rectangular, square or round HSS, or PIPE; or an L from the AISC catalogue (connected "
+        "through its longer leg)",
+    "Del perfil (A500 Gr. C en HSS, A572 Gr. 50 en ángulos)":
+        "Of the shape (A500 Gr. C for HSS, A572 Gr. 50 for angles)",
+    "Ángulo con la horizontal": "Angle from the horizontal",
+    "Entre 15° y 75°": "Between 15° and 75°",
+    "Del punto de trabajo a la punta del arriostre": "From the work point to the end of the brace",
+    "Sobre el eje del arriostre, desde el cruce de los ejes de la viga y la columna":
+        "Along the axis of the brace, from the crossing of the beam and column axes",
+    "HSS: filete a la cartela": "HSS: fillet to the gusset",
+    "Cuatro filetes": "Four fillets",
+    "HSS: largo de cada filete": "HSS: length of each fillet",
+    "HSS: holgura de la ranura": "HSS: slot clearance",
+    "Ángulos: diámetro de los pernos": "Angles: bolt diameter",
+    "Ángulos: grado de los pernos": "Angles: bolt grade",
+    "Ángulos: rosca": "Angles: threads",
+    "Ángulos: pernos por línea": "Angles: bolts per line",
+    "Ángulos: líneas de pernos": "Angles: bolt lines",
+    "Ángulos: paso": "Angles: pitch",
+    "Ángulos: entre líneas": "Angles: between lines",
+    "Ángulos: del talón a la primera línea": "Angles: from the heel to the first line",
+    "Vacío: la mitad del ala": "Empty: half the leg",
+    "Ángulos: del último perno al extremo": "Angles: from the last bolt to the end",
+    "El ángulo y la punta se miden desde el punto de trabajo, donde se cruzan los ejes de la "
+    "viga y la columna.":
+        "The angle and the end are measured from the work point, where the axes of the beam and "
+        "the column cross.",
+    "Largo en la viga": "Length on the beam",
+    "El contorno se cierra solo alrededor de la unión del arriostre":
+        "The outline closes by itself around the brace joint",
+    "Alto en la columna": "Height on the column",
+    "Más allá de la unión, a lo largo del arriostre": "Beyond the joint, along the brace",
+    "Más allá de la unión, a cada lado": "Beyond the joint, on each side",
+    "Los filetes empiezan en el recorte": "The fillets start at the clip",
+    "K de la cartela a compresión": "K of the gusset in compression",
+    "Factor de longitud efectiva de la franja de Whitmore":
+        "Effective length factor of the Whitmore strip",
+    "Filete a la viga (dos caras)": "Fillet to the beam (both faces)",
+    "Filete a la columna (dos caras)": "Fillet to the column (both faces)",
+    "Unida a la columna": "Connected to the column",
+    "Si no, la cartela solo se suelda a la viga (caso especial 3)":
+        "If not, the gusset is only welded to the beam (Special Case 3)",
+    "Solo con cartelas soldadas a la columna": "Only with gussets welded to the column",
+    "Separación a la cara de la columna": "Setback from the column face",
+    "Filas de pernos a la columna": "Rows of bolts to the column",
+    "De la viga a la placa o ángulos": "From the beam to the plate or angles",
+    "Fracción de V_b que pasa a la columna": "Fraction of V_b moved to the column",
+    "Caso especial 2: de 0 a 1; descarga la unión de la viga":
+        "Special Case 2: from 0 to 1; relieves the beam connection",
+    "Punto de trabajo: x desde la esquina": "Work point: x from the corner",
+    "Punto de trabajo: y desde la esquina": "Work point: y from the corner",
+    "Caso especial 1: de la cara de la columna hacia su eje. Vacío: en los ejes":
+        "Special Case 1: from the column face towards its axis. Empty: on the axes",
+    "Caso especial 1: del ala de la viga hacia su eje. Vacío: en los ejes":
+        "Special Case 1: from the beam flange towards its axis. Empty: on the axes",
+    "El largo y el alto son mínimos: la cartela crece para envolver la unión del arriostre.":
+        "The length and the height are minimums: the gusset grows to enclose the brace joint.",
+    "Los mismos pernos en las cartelas y en la viga": "The same bolts in the gussets and the beam",
+    "Separación vertical": "Vertical spacing",
+    "Distancia vertical al borde (l_ev)": "Vertical edge distance (l_ev)",
+    "De la columna a la primera línea de pernos (a)":
+        "From the column to the first bolt line (a)",
+    "Con a mayor que 3 1/2 in o dos líneas, la placa simple es extendida":
+        "With a over 3 1/2 in or two lines, the single plate is extended",
+    "De los pernos al borde (l_eh)": "From the bolts to the edge (l_eh)",
+    "Placa: líneas de pernos": "Plate: bolt lines",
+    "Placa: entre líneas": "Plate: between lines",
+    "Placa: filete a la columna": "Plate: fillet to the column",
+    "Ángulos: gramil en la columna": "Angles: gage on the column",
+    "Ángulos: ala a la columna": "Angles: leg on the column",
+    "Pernos comunes a las cartelas y a la viga; placas o ángulos de las cartelas.":
+        "Bolts shared by the gussets and the beam; plates or angles of the gussets.",
+    "Filas de pernos": "Bolt rows",
+    "Separación de la viga a la columna": "Setback of the beam from the column",
+    "Alma y alas CJP: espesor de las placas de conexión":
+        "Web and CJP flanges: thickness of the connection plates",
+    "Alma y alas CJP: filete de las placas de conexión":
+        "Web and CJP flanges: fillet of the connection plates",
+    "Entre las alas de la columna, a nivel de las alas de la viga":
+        "Between the column flanges, at the level of the beam flanges",
+    "Usa los pernos de «Cartela a la columna».": "It uses the bolts of “Gusset to the column”.",
+    "Casos de carga de servicio. P1 y P2: fuerza de los arriostres superior e inferior "
+    "(tracción positiva, compresión negativa). En el extremo de la viga: V reacción (hacia "
+    "arriba sobre la viga), N fuerza axial de la viga más allá de las cartelas (tracción "
+    "positiva) y M momento (solo con alas CJP). Vc y Nc: cortante y fuerza axial de la "
+    "columna en la unión. Las combinaciones ASCE 7 (LRFD o ASD) se generan de los tipos, con "
+    "el viento y el sismo en los dos sentidos. Un número sin unidad se toma en las unidades "
+    "del proyecto.":
+        "Service load cases. P1 and P2: force of the upper and lower braces (tension positive, "
+        "compression negative). At the end of the beam: V reaction (upward on the beam), N "
+        "axial force of the beam beyond the gussets (tension positive) and M moment (only with "
+        "CJP flanges). Vc and Nc: shear and axial force of the column at the joint. The ASCE 7 "
+        "combinations (LRFD or ASD) are generated from the types, with wind and seismic in both "
+        "directions. A number without a unit is taken in the project units.",
+    "Opciones de CalculiX; esta conexión todavía no las usa: su cálculo es analítico":
+        "CalculiX options; this connection does not use them yet: its calculation is analytic",
+    "Calcula las verificaciones de AISC 360-22 (Capítulos D, E y J), del Manual (Partes 7, 9, "
+    "10 y 13) y de la Guía de Diseño 29 para todas las combinaciones y la disposición":
+        "Runs the checks of AISC 360-22 (Chapters D, E and J), the Manual (Parts 7, 9, 10 and "
+        "13) and Design Guide 29 for every combination and the layout",
+    "Configuraciones, reparto de fuerzas y estados límite de los arriostres en la unión "
+    "viga-columna (F1 en un campo abre su sección)":
+        "Configurations, forces on the edges and limit states of the braces at a beam-column "
+        "joint (F1 in a field opens its section)",
+    "Arriostres en la unión viga-columna": "Braces at a beam-column joint",
+    "Arriostres: {n} combinaciones calculadas.": "Braces: {n} combinations calculated.",
+    "Arriostres con placas simples": "Braces with single plates",
+    "Arriostres con ángulos dobles": "Braces with double angles",
+    "Arriostres con cartela soldada": "Braces with welded gusset",
+    "Arriostres al alma de la columna": "Braces at the column web",
+    "Uno o dos arriostres (HSS, L o 2L) con cartela en la unión viga-columna; cartelas y viga "
+    "con placas simples empernadas al ala de la columna. Reparto de fuerzas uniformes. "
+    "Cálculo analítico AISC 360-22, Manual 16.ª ed. Parte 13 y Guía de Diseño 29.":
+        "One or two braces (HSS, L or 2L) with a gusset at the beam-column joint; gussets and "
+        "beam bolted to single plates on the column flange. Uniform force method. Analytic "
+        "design to AISC 360-22, Manual 16th ed. Part 13 and Design Guide 29.",
+    "Uno o dos arriostres con cartela en la unión viga-columna; cartelas y viga con ángulos "
+    "dobles empernados al ala de la columna. Cálculo analítico AISC 360-22, Manual 16.ª ed. "
+    "Parte 13 y Guía de Diseño 29.":
+        "One or two braces with a gusset at the beam-column joint; gussets and beam with double "
+        "angles bolted to the column flange. Analytic design to AISC 360-22, Manual 16th ed. "
+        "Part 13 and Design Guide 29.",
+    "Cartelas soldadas a la columna y a la viga, y viga con alas soldadas con penetración "
+    "completa (CJP), en una unión de momento. Cálculo analítico AISC 360-22, Manual 16.ª ed. "
+    "Partes 12 y 13 y Guía de Diseño 29.":
+        "Gussets welded to the column and the beam, and beam with complete penetration (CJP) "
+        "flange welds, in a moment joint. Analytic design to AISC 360-22, Manual 16th ed. Parts "
+        "12 and 13 and Design Guide 29.",
+    "Uno o dos arriostres con cartela y viga unidas al alma de la columna, con placas simples, "
+    "ángulos dobles o soldadura. Cálculo analítico AISC 360-22, Manual 16.ª ed. Parte 13 y "
+    "Guía de Diseño 29.":
+        "One or two braces with the gusset and the beam connected to the column web, with single "
+        "plates, double angles or welds. Analytic design to AISC 360-22, Manual 16th ed. Part 13 "
+        "and Design Guide 29.",
+    # notes, scope and introductions
+    "Cartela ajustada a la viga y a la columna antes de soldar; una abertura mayor que "
+    "1/16 in se suma al tamaño del filete (AWS D1.1).":
+        "Gusset fitted to the beam and the column before welding; a gap over 1/16 in is"
+        " added to the fillet size (AWS D1.1).",
+    "Cálculo analítico: el modelo CalculiX de esta conexión todavía no está disponible.":
+        "Analytic calculation: the CalculiX model of this connection is not available "
+        "yet.",
+    "Ejes de la viga, la columna y los arriostres en un mismo plano y cruzándose en el "
+    "punto de trabajo de los datos: una excentricidad no prevista agrega momento a la "
+    "cartela y a los miembros.":
+        "Axes of the beam, the column and the braces in one plane and crossing at the "
+        "work point of the data: an eccentricity not accounted for adds moment to the "
+        "gusset and the members.",
+    "En el alma de la columna, la flexión del alma por la fuerza normal de cada unión "
+    "se verifica con líneas de fluencia, una unión a la vez, salvo que otra igual del "
+    "otro lado la equilibre.":
+        "At the column web, the bending of the web under the normal force of each "
+        "connection is checked with yield lines, one connection at a time, unless an "
+        "equal one on the other side balances it.",
+    "Filetes de las cartelas en las dos caras, del tamaño de los datos, desde el "
+    "recorte de la esquina, con inspección visual según AWS D1.1.":
+        "Gusset fillets on both faces, of the size in the data, from the corner clip, "
+        "with visual inspection to AWS D1.1.",
+    "Fuerzas en los bordes de las cartelas":
+        "Forces on the gusset edges",
+    "Fuerzas en los bordes de las cartelas por el método de fuerzas uniformes (Manual "
+    "Parte 13) con los centroides reales: la excentricidad que queda da un momento en "
+    "la soldadura a la viga (o en la columna si está soldada).":
+        "Forces on the gusset edges by the uniform force method (Manual Part 13) with "
+        "the actual centroids: the eccentricity that is left gives a moment in the weld"
+        " to the beam (or at the column when welded).",
+    "La unión igual del otro lado del alma de la columna debe estar armada antes de "
+    "cargar los arriostres.":
+        "The equal joint on the other side of the column web must be in place before "
+        "the braces are loaded.",
+    "Las fuerzas normales de las cartelas a la columna no se reducen por la deformación"
+    " del pórtico, que abre y cierra el ángulo entre la viga y la columna: no se "
+    "verifica ese efecto.":
+        "The normal forces of the gussets on the column do not include the deformation "
+        "of the frame, which opens and closes the angle between the beam and the "
+        "column: that effect is not checked.",
+    "P1 y P2 son las fuerzas de los arriostres superior e inferior (tracción positiva);"
+    " V la reacción de la viga en su extremo (hacia arriba sobre la viga), N la fuerza "
+    "axial de la viga más allá de las cartelas (tracción positiva), M el momento de la "
+    "viga (solo con alas CJP), y Vc y Nc el cortante y la fuerza axial de la columna en"
+    " la unión.":
+        "P1 and P2 are the forces of the upper and lower braces (tension positive); V "
+        "the reaction at the end of the beam (upward on the beam), N the axial force of"
+        " the beam beyond the gussets (tension positive), M the moment of the beam "
+        "(only with CJP flanges), and Vc and Nc the shear and axial force of the column"
+        " at the joint.",
+    "Pernos de los arriostres de ángulos al menos ajustados (snug-tight); pretensados "
+    "si la fuerza se invierte con frecuencia o hay sismo o fatiga.":
+        "Bolts of angle braces at least snug-tight; pretensioned when the force "
+        "reverses often or there is seismic load or fatigue.",
+    "Ranura del HSS centrada, con la holgura de los datos y sin muescas en su extremo; "
+    "los cuatro filetes del largo completo, sin rodear el extremo de la ranura.":
+        "Slot of the HSS centered, with the clearance of the data and no notches at its"
+        " end; the four fillets of full length, without wrapping around the end of the "
+        "slot.",
+    "Sin requisitos sísmicos (AISC 341): no use este cálculo para pórticos arriostrados"
+    " concéntricamente ordinarios o especiales (OCBF, SCBF) sin verificar sus reglas "
+    "(capacidad del arriostre, holgura de la cartela para la rótula y giro de la "
+    "unión).":
+        "No seismic requirements (AISC 341): do not use this calculation for ordinary "
+        "or special concentrically braced frames (OCBF, SCBF) without checking their "
+        "rules (brace capacity, gusset clearance for the hinge and joint rotation).",
+    "Soldaduras de penetración completa de las alas de la viga con inspección por "
+    "ultrasonido.":
+        "Complete penetration welds of the beam flanges with ultrasonic inspection.",
+    "Superficies de las placas o ángulos en contacto con la cartela, la viga y la "
+    "columna, con pernos al menos ajustados; pretensados donde trabajan a tracción con "
+    "la fuerza que se invierte.":
+        "Surfaces of the plates or angles in contact with the gusset, the beam and the "
+        "column, with bolts at least snug-tight; pretensioned where they work in "
+        "tension with a force that reverses.",
+    "Tamaño y largo de los filetes (§J2.2b), separación y distancias a los bordes de "
+    "los pernos (§J3.3 a §J3.5) y espacio entre el arriostre, la viga, la columna y las"
+    " placas o ángulos. No dependen de las cargas: un valor fuera de estos límites es "
+    "un error de la disposición.":
+        "Size and length of the fillets (§J2.2b), spacing and edge distances of the "
+        "bolts (§J3.3 to §J3.5) and room between the brace, the beam, the column and "
+        "the plates or angles. They do not depend on the loads: a value outside these "
+        "limits is a layout error.",
+    "Uno o dos arriostres (HSS o PIPE ranurado y soldado, ángulo sencillo o doble "
+    "empernado) en un lado de la columna, en el plano de la viga y la columna. La "
+    "resistencia de los arriostres a compresión, y la de la viga y la columna como "
+    "miembros, van en el análisis global.":
+        "One or two braces (HSS or PIPE slotted and welded, bolted single or double "
+        "angle) on one side of the column, in the plane of the beam and the column. The"
+        " compressive strength of the braces, and that of the beam and the column as "
+        "members, belong to the global analysis.",
+    "Ángulo sencillo: la excentricidad fuera del plano de la cartela no se verifica en "
+    "la cartela.":
+        "Single angle: the eccentricity out of the plane of the gusset is not checked "
+        "in the gusset.",
+}
+
+for _texts in (_BRACING, _WELDED_MOMENT, _COMMON, _END_PLATE_CURVE, _COLUMN_ON_BEAM, _COLUMN_ON_HSS,
                _END_PLATE, _SHEAR_TAB,
                _SPLICE, _HSS_SPLICE, _ANGLE_SPLICE,
                _THROUGH_BOLT, _TRUSS, _EXPRESSIONS):

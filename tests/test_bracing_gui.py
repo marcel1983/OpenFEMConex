@@ -1,0 +1,209 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 The OpenFEMConex contributors
+"""Interface of the braces at a beam-column joint and its F1 help, without OpenGL."""
+
+import os
+import re
+from pathlib import Path
+
+import pytest
+
+pytest.importorskip("PySide6")
+pytest.importorskip("pytestqt")
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+os.environ["OPENFEMCONEX_NO_3D"] = "1"
+
+from openfemconex import bracing_project as bp  # noqa: E402
+from openfemconex.gui.bracing_panel import PAGES, ARForm, enabled, pages_used  # noqa: E402
+from openfemconex.gui.connection_picker import ConnectionPicker, type_family  # noqa: E402
+from openfemconex.gui.help import _files, find_section, headings, topics  # noqa: E402
+from openfemconex.gui.main import MainWindow  # noqa: E402
+
+EXAMPLE = Path(__file__).parents[1] / "examples" / "arriostres_viga_columna.ocnx"
+
+
+@pytest.fixture
+def window(qtbot, monkeypatch):
+    w = MainWindow()
+    qtbot.addWidget(w)
+    monkeypatch.setattr(w, "_confirm_discard", lambda: True)
+    return w
+
+
+def add(window, kind="bracing_plates"):
+    index = window.state.add_connection(kind)
+    window.set_mode(bp.TYPE, index)
+    return index
+
+
+def walk(item, texts):
+    texts.append(item.text(0))
+    for i in range(item.childCount()):
+        walk(item.child(i), texts)
+    return texts
+
+
+def test_picker_family(qtbot):
+    picker = ConnectionPicker()
+    qtbot.addWidget(picker)
+    for kind in bp.KINDS:
+        assert picker.buttons[kind].isEnabled()
+        assert type_family(kind) == "Arriostres"
+
+
+def test_new_connections_and_shared_stages(window):
+    i = add(window)
+    j = add(window, "bracing_welded")
+    conns = window.state.connections()
+    assert (conns[i]["name"], conns[j]["name"]) == ("AR-1", "AR-2")
+    assert conns[j]["configuration"] == "welded"
+    assert window.ribbons.currentWidget() is window.ar_ribbon
+    assert {"Cargas", "Análisis", "Reporte"} <= set(window.ar_ribbon._names)
+    assert window.ar.error == ""
+    calls = []
+    window.solve_ar = lambda: calls.append("ar")
+    window.analysis_panel.solve_requested.emit()
+    assert calls == ["ar"]
+
+
+@pytest.mark.parametrize("kind", bp.KINDS)
+def test_solve_fills_checks_tree_and_status(window, kind):
+    add(window, kind)
+    window.solve_ar()
+    assert window.ar.results[0].combo.name == "Disposición de pernos"
+    assert window.ar.checks.rowCount() > 100
+    assert "Cumple" in window.status_label.text()
+    assert "6 combinaciones calculadas" in window.log.toPlainText()
+    texts = walk(window.tree.topLevelItem(0), [])
+    assert any(re.match(r"\S+: ratio máx\.", t) for t in texts)
+
+
+def test_fields_follow_the_configuration(window):
+    add(window)
+    data = window.ar.data
+    on = enabled(data)
+    assert on[("gusset_link", "weld")] and not on[("gusset_link", "gage")]
+    assert not on[("lower", "section")] and not on[("upper_gusset", "column_weld")]
+    window.ar.update(("configuration",), "angles")
+    on = enabled(window.ar.data)
+    assert on[("gusset_link", "gage")] and not on[("gusset_link", "weld")]
+    window.ar.update(("configuration",), "welded")
+    on = enabled(window.ar.data)
+    assert on[("upper_gusset", "column_weld")] and not on[("upper_gusset", "rows")]
+    assert not on[("gusset_link", "thickness")]
+    form = window.ar.forms["Cartela superior"]
+    assert form.widgets[("upper_gusset", "column_weld")].isEnabled()
+    window.ar.update(("beam_joint",), "cjp")
+    assert not enabled(window.ar.data)[("beam_link", "plate_thickness")]
+    window.ar.update(("support",), "web")
+    on = enabled(window.ar.data)
+    assert on[("beam_link", "plate_thickness")] and on[("web_backed",)]
+
+
+def test_lower_brace_shows_its_pages_and_loads(window):
+    add(window)
+    loads = window.ar.combinations.source
+    assert loads.hidden() == {"P2", "M"}
+    assert window.ar.combinations.combos.isColumnHidden(3 + bp.CASE_KEYS.index("P2"))
+    assert not window.ar.combinations.combos.isColumnHidden(3 + bp.CASE_KEYS.index("N"))
+    assert "Cartela inferior" not in pages_used(window.ar.data)
+    window.ar.update(("lower", "use"), True)
+    window.ar.update(("beam_joint",), "cjp")
+    assert loads.hidden() == set()
+    assert "Cartela inferior" in pages_used(window.ar.data)
+    assert not window.ar.combinations.combos.isColumnHidden(3 + bp.CASE_KEYS.index("P2"))
+
+
+def test_changing_the_kind_of_brace_keeps_valid_data(window):
+    add(window)
+    window.ar.set_brace_kind("upper", "double_angle")
+    assert window.ar.data["upper"]["section"].startswith("L")
+    assert window.ar.error == ""
+    on = enabled(window.ar.data)
+    assert on[("upper", "rows")] and not on[("upper", "weld")]
+    assert not on[("upper", "gage")]
+    window.ar.set_brace_kind("upper", "angle")
+    assert window.ar.data["upper"]["section"] == "L6X4X1/2"
+    window.ar.set_brace_kind("upper", "hss")
+    assert window.ar.data["upper"]["section"].startswith("HSS")
+    assert window.ar.error == ""
+
+
+def test_angle_and_counts_are_numbers(window):
+    add(window)
+    window.ar.forms["Arriostre superior"].widgets[("upper", "angle")].setValue(50.0)
+    window.ar.forms["Cartela superior"].widgets[("upper_gusset", "rows")].setValue(4)
+    assert window.ar.data["upper"]["angle"] == 50.0
+    assert window.ar.data["upper_gusset"]["rows"] == 4
+
+
+def test_bad_layout_and_bad_data(window):
+    add(window)
+    window.ar.update(("upper_gusset", "beam_weld"), "1/8 in")
+    window.solve_ar()
+    assert "No cumple" in window.status_label.text()
+    window.ar.update(("beam",), "HSS8X8X1/2")
+    assert window.ar.error
+    assert "no válidos" in window.ar.status()[0]
+
+
+def test_example_opens_and_reports(window, tmp_path):
+    window.state.open(EXAMPLE)
+    assert [c["type"] for c in window.state.connections()] == [bp.TYPE] * 6
+    window.set_mode(bp.TYPE, 1)
+    window.state.path = tmp_path / "p.ocnx"
+    path = window.generate_ar_report()
+    html = path.read_text(encoding="utf-8")
+    assert "Reporte de verificación" in html
+    assert "esquemas/ar_configuraciones.png" in html
+    assert (path.parent / "esquemas" / "ar_fuerzas.png").exists()
+    assert window.export_ar_docx(str(tmp_path / "r.docx")).exists()
+    pdf = window.export_ar_pdf(str(tmp_path / "r.pdf"))
+    assert pdf.exists() and pdf.stat().st_size > 10000
+
+
+def test_every_field_names_a_section_of_topic_16():
+    spanish = next(text for name, text in _files("es") if name.startswith("16"))
+    known = headings(spanish)
+    for page, fields in PAGES.items():
+        for f in fields:
+            assert f.help in known, (page, f.label, f.help)
+    assert set(ARForm.SECTIONS.values()) <= set(known)
+    english = next(text for name, text in _files("en") if name.startswith("16"))
+    assert len(headings(english)) == len(known)
+    assert find_section("16", "Cartela", "en")[1] == "Gusset"
+
+
+def test_f1_on_a_gusset_field(window, monkeypatch):
+    add(window)
+    window.show_ar_page("Cartela superior")
+    widget = window.ar.forms["Cartela superior"].widgets[("upper_gusset", "transfer")]
+    calls = []
+    monkeypatch.setattr(window, "show_help", lambda topic=0, section="":
+                        calls.append((topic, section)))
+    window.show()
+    widget.setFocus()
+    from PySide6.QtWidgets import QApplication
+
+    QApplication.processEvents()
+    window.context_help()
+    topic, section = calls[-1]
+    assert topics()[topic][0] == "Arriostres en la unión viga-columna"
+    assert section == "Reparto de fuerzas en la cartela"
+
+
+def test_help_figures_exist():
+    root = Path(__file__).parents[1] / "src" / "openfemconex" / "help"
+    for lang in ("es", "en"):
+        text = next(t for name, t in _files(lang) if name.startswith("16"))
+        figures = re.findall(r"\]\((img/[^)]+)\)", text)
+        assert len(figures) == 2
+        assert all((root / f).exists() for f in figures)
+
+
+def test_tree_clicks(window):
+    add(window)
+    window._ar_tree_clicked("ar_page", (0, "Cartela superior"))
+    assert window.properties.currentWidget() is window.ar.pages["Cartela superior"]
+    window._ar_tree_clicked("ar_loads", 0)
+    assert window.central.currentWidget() is window.ar.combinations

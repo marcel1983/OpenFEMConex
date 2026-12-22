@@ -230,3 +230,30 @@ def test_welded_moment_report_in_english(english, kind):
     page = epp.report_html(data, results, UnitSystem(), {"name": "P"}, figures="img")
     assert "Design check report" in page
     assert spanish_texts(page) == []
+
+
+@pytest.mark.parametrize("kind", ["bracing_plates", "bracing_angles", "bracing_welded",
+                                  "bracing_web"])
+def test_bracing_report_in_english(english, kind):
+    from openconex.units import UnitSystem
+
+    from openfemconex import bracing_project as bp
+
+    data = bp.new_connection("AR-1", kind)
+    for case in data["cases"]:  # overloaded: the report also gives its recommendations
+        case["P1"] = f"{8 * float(case['P1'].split()[0])} kN"
+    data["upper_gusset"]["work_x"] = data["upper_gusset"]["work_y"] = "1 in"
+    results = bp.run(data, UnitSystem())
+    page = bp.report_html(data, results, UnitSystem(), {"name": "P"}, figures="img")
+    assert "Design check report" in page and "Recommendations" in page
+    assert spanish_texts(page) == []
+
+
+def test_bracing_advice_and_fields_in_english(english):
+    from openfemconex import bracing_advice as ba
+    from openfemconex.gui.bracing_panel import NOTES, PAGES
+
+    texts = [t for _, t in ba.ADVICE + ba.ANGLE_ADVICE] + [*NOTES.values(), *PAGES]
+    for fields in PAGES.values():
+        texts += [t for f in fields for t in (f.label, f.tip) if t]
+    assert [t for t in texts if tr(t) == t and SPANISH.search(t)] == []

@@ -197,6 +197,14 @@ class ProjectState(QObject):
             while f"CV-{n}" in names:
                 n += 1
             return cb_project.new_connection(f"CV-{n}", kind)
+        from openfemconex import bracing_project as ar_project
+
+        if kind in (*ar_project.KINDS, ar_project.TYPE):
+            names = {c.get("name") for c in existing}
+            n = sum(1 for c in existing if c.get("type") == ar_project.TYPE) + 1
+            while f"AR-{n}" in names:
+                n += 1
+            return ar_project.new_connection(f"AR-{n}", kind)
         from openfemconex import hss_splice_project as hs_project
 
         if kind in (*hs_project.KINDS, hs_project.TYPE):

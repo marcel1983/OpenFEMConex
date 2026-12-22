@@ -89,9 +89,9 @@ TYPE = "bracing"
 P = TYPE
 ROLES = ("upper", "lower")
 CONFIGURATIONS: dict[str, tuple[str, str]] = {
-    "plates": ("AR-1", "Cartelas a la columna con placas simples"),
-    "angles": ("AR-2", "Cartelas a la columna con ángulos dobles"),
-    "welded": ("AR-3", "Cartelas soldadas a la columna"),
+    "plates": ("C-1", "Cartelas a la columna con placas simples"),
+    "angles": ("C-2", "Cartelas a la columna con ángulos dobles"),
+    "welded": ("C-3", "Cartelas soldadas a la columna"),
 }
 """Gusset-to-column connection: (short name, Spanish title)."""
 BEAM_JOINTS = {"plate": "Placa simple", "angles": "Ángulos dobles",
@@ -578,8 +578,9 @@ def summary(data: Mapping[str, Any]) -> str:
     """One line for the project tree."""
     config = str(data.get("configuration") or "")
     short = CONFIGURATIONS.get(config, ("?", "?"))[0]
-    sections = [_text((data.get(role) or {}).get("section")) or "?"
-                for role in ROLES if used(data, role)]
+    braces = [data.get(role) or {} for role in ROLES if used(data, role)]
+    sections = [("2" if b.get("kind") == "double_angle" else "") + (_text(b.get("section"))
+                or "?") for b in braces]
     text = tr("{braces} en {beam} al alma de {column}, {short}" if on_web(data) else
               "{braces} en {beam} al ala de {column}, {short}",
               braces=" + ".join(sections) or "?", beam=_text(data.get("beam")) or "?",

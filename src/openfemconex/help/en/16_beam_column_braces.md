@@ -1,0 +1,203 @@
+# Braces at a beam-column joint
+
+A **vertical brace** reaches the corner between a beam and a column through a **gusset**
+welded to the beam and also connected to the column. It is the usual joint of a braced
+frame. The connection takes one or two braces, one above the beam and one below, on one side
+of the column and in the same plane. The force of each brace is shared between the beam and
+the column, and every part is checked with its share.
+
+In the Add connection dialog it is in the *Braces* family. Braces that reach a base plate
+are another topic (*Braces at the base plate*), although the end of the brace and the gusset
+are checked with the same engine.
+
+The calculation is analytic: the checks are those of the OpenConex engine
+(`openconex.connections.bracing`), called by OpenFEMConex with the project data (module
+`openfemconex.bracing_project`). The CalculiX model of this connection is not available yet.
+Codes: AISC 360-22 (Chapters D, E and J), AISC Manual 16th ed. (Parts 7, 9, 10, 12 and 13)
+and Design Guide 29. The sketches of this topic are the program's own drawings.
+
+## Configurations
+
+![Configurations](img/en/ar_configuraciones.png)
+
+| Type | Gusset to column | Beam to column (template) |
+|---|---|---|
+| C-1 | Single plate welded to the column and bolted to the gusset | Single plate |
+| C-2 | Double angles bolted to the gusset and to the column | Double angles |
+| C-3 | Fillets on both faces of the gusset | CJP welded flanges and bolted web plate |
+
+The fourth type of the dialog is the joint **to the column web**, which starts with double
+angles. Everything can be changed later in *Shapes*: the beam connection is chosen apart
+from that of the gussets, and both gussets use the same kind of connection to the column.
+
+With single plates or double angles the gusset rotates a little with the beam and the
+connection to the column behaves as a flexible edge. With fillets both edges are rigid, and
+the beam should have welded flanges so that the gussets do not act as the haunch of a simple
+connection.
+
+## Forces on the edges of the gusset
+
+![Forces on the edges](img/en/ar_fuerzas.png)
+
+The program uses the **uniform force method** (Manual, Part 13). With θ the angle of the
+brace from the vertical, e<sub>b</sub> half the beam depth and e<sub>c</sub> half the column
+depth (0 when the joint is at its web), it looks for the points of the edges where the
+forces can pass without moment, at a distance α from the column and β from the beam:
+
+- α − β tan θ = e<sub>b</sub> tan θ − e<sub>c</sub>
+- r = √[(α + e<sub>c</sub>)² + (β + e<sub>b</sub>)²]
+- to the beam: shear H<sub>b</sub> = P α / r and normal force V<sub>b</sub> = P e<sub>b</sub> / r
+- to the column: shear V<sub>c</sub> = P β / r and normal force H<sub>c</sub> = P e<sub>c</sub> / r
+
+The actual centers of the connections, ᾱ and β̄, seldom satisfy the first equation. The
+difference becomes a moment: M<sub>b</sub> = V<sub>b</sub> (α − ᾱ) on the beam edge and
+M<sub>c</sub> = H<sub>c</sub> (β − β̄) on the column edge. When the gusset is bolted to the
+column, the whole moment stays in the weld to the beam; when it is welded, both edges share
+it with the smallest eccentricities. **To reduce M<sub>b</sub>**, change the length of the
+gusset on the beam or its height on the column until ᾱ gets close to α: the report gives the
+forces and the moment of every edge.
+
+The beam-to-column connection takes its own reaction and what the gussets leave in it:
+
+- shear V = R − V<sub>b,upper</sub> + V<sub>b,lower</sub>
+- axial force T = N + H<sub>b,upper</sub> + H<sub>b,lower</sub>
+
+R is the beam reaction, N its axial force beyond the gussets, and each component has the
+sign of its brace.
+
+**Special cases** (data of each gusset):
+
+- **Work point away from the member axes** (case 1): x from the column face and y from the
+  beam flange. With 0 and 0 the brace points at the corner. The moment P·e that appears is
+  shared between the beam (η) and the column (1 − η); when empty, η comes from the plastic
+  moduli. The report gives these moments: add them in the design of the beam and the column.
+- **Fraction of V<sub>b</sub> moved to the column** (case 2): relieves the beam connection
+  when V<sub>b</sub> adds to a large reaction. In exchange V<sub>c</sub> grows and a moment
+  appears on the beam edge.
+- **Gusset connected only to the beam** (case 3): clear *Connected to the column*. The beam
+  takes the whole force; at the column flange it needs a beam with CJP flanges, because its
+  connection also takes a moment.
+
+## Shapes and materials
+
+The column and the beam are W shapes. *The column ends at the joint* reduces the strength of
+the column web under concentrated forces (§J10.2 and §J10.3), because there is no column
+above to help. The steel of the gussets, plates and angles is a single one, and the
+electrode is used for every fillet.
+
+## Brace
+
+- **HSS or PIPE, slotted and welded**: the gusset goes into the slot and is welded with four
+  fillets. The slot clearance (its width minus the gusset thickness) takes area away:
+  A<sub>n</sub> = A<sub>g</sub> − 2 t (t<sub>g</sub> + clearance), and the factor U of Table
+  D3.1 drops when the fillets are short.
+- **Single or double angle**: bolted to the gusset through its longer leg, with one or two
+  lines of bolts. U is the larger of 1 − x̄/l and the table value for three or more bolts.
+
+The **angle** is measured from the horizontal (15° to 75°) and the **end** is the distance,
+along the axis of the brace, from the work point to the start of the brace. When the end is
+too close, the brace hits the beam, the column or the plate of the gusset, and the program
+flags it as an error; when it is too far, the gusset grows and its compression strip is
+longer.
+
+For angles, the program also checks the spacing and edge distances of the bolts (§J3.3 to
+§J3.5) in the brace and in the gusset.
+
+## Gusset
+
+The outline builds itself: it starts from the *length on the beam* and the *height on the
+column* and closes around the brace joint, with what is asked for beyond it along the brace
+and on each side. The *corner clip* leaves room for the weld of the beam; the fillets start
+there.
+
+- **Whitmore section**: the force spreads at 30° on each side of the joint. The width counts
+  only the part that falls inside the gusset.
+- **Buckling**: with the brace in compression, a strip of that width, with a length equal to
+  the average of three lines to the welded or bolted edges (Thornton), works as a column with
+  the factor K of the data (0.65 unless changed).
+- **Fillets to the beam**: they take shear, normal force and moment together. The demand is
+  the larger of the peak and 1.25 times the average, so that the fillet can redistribute.
+- **Edges**: the section of the gusset next to each edge is checked with the interaction of
+  shear, normal force and moment of the Manual (Part 9).
+
+## Gusset to the column
+
+Each plate or pair of angles takes V<sub>c</sub> as shear and H<sub>c</sub> as axial force.
+The bolts (diameter, grade, hole, vertical spacing and edge distance) are the same in the
+gussets and in the beam; the rows of each gusset are entered in its page.
+
+- **Single plate**: with *a* up to 3 1/2 in and one line of bolts it is conventional; with a
+  larger distance or more lines it is designed as **extended**.
+- **Double angles**: with H<sub>c</sub> in tension, prying is checked in the angles and in
+  the column flange, and so is the combined tension and shear of the bolts.
+- **Welded**: fillets on both faces, with M<sub>c</sub> included.
+
+*From the beam to the plate or angles* sets where they start above (or below) the beam
+flange. When the gusset does not cover the bolts, the program flags it.
+
+## Beam to the column
+
+- **Single plate** or **double angles**: they take V and T, with the same checks as the
+  connection of a gusset, plus the block shear of the beam web under the axial force and the
+  fit in the flat part of the web.
+- **CJP flanges and bolted web plate**: the flanges take the moment and the axial part, and
+  the plate the shear. The column flange, the column web and the panel zone are checked too.
+  Only this connection asks for the moment M in the loads.
+
+## Joint at the column web
+
+At the web, e<sub>c</sub> = 0: there is no normal force from the gusset to the column, and
+the whole horizontal component of the brace goes to the beam. The beam connection then
+pushes or pulls the column web, which bends:
+
+- The web is checked with **yield lines** for the normal force of each connection. It often
+  governs with a thin web.
+- *Same joint on the other side* means that another equal connection balances the force: the
+  web no longer bends and this check does not apply.
+- With angles in tension, when the web is flexible prying is not counted on and the angles
+  need more thickness.
+- With CJP flanges, the beam flanges are welded to connection plates placed between the
+  column flanges; their thickness and fillet are entered.
+
+The program checks that the beam flange fits between the column flanges.
+
+## Limit states
+
+| Part | Checks | Reference |
+|---|---|---|
+| Brace | Yielding and rupture of the effective net section; weld and wall shear of the HSS; bolts and block shear of the angles | §D2, §D3, §J2.4, §J3, §J4 |
+| Gusset | Whitmore: yielding, rupture and buckling; block shear; shear next to the weld; beam and column edges | §J4; Manual Part 9 |
+| Welds | Fillets to the beam and to the column with N, V and M; minimum size and length | §J2; Manual Part 13 |
+| Beam | Yielding, crippling and, between two gussets that push, buckling of the web | §J10.2, §J10.3, §J10.5 |
+| Connection to the column | Bolts, plate or angles, block shear of the gusset and of the beam web | §J3, §J4; Manual Parts 9 and 10 |
+| Column | Web yielding and crippling, web shear, flange prying; yield lines in the web | §J10; Manual Part 9; Guide 29 |
+| Layout | Spacing, edge distances, minimum fillets and room between the parts | §J2.2b, §J3.3 to §J3.5 |
+
+The layout checks do not depend on the loads and appear only once, in the **Bolt layout**
+block. A value outside the limits makes the connection fail.
+
+Not checked: the strength of the braces, the beam and the column as members; the seismic
+rules of AISC 341 (OCBF and SCBF); and the additional force in the gussets when the frame
+deforms and opens or closes the angle between the beam and the column.
+
+## Loads and report
+
+Service cases with P1 and P2 (force of the upper and lower braces, tension positive), V
+(beam reaction, upward on the beam), N (axial force of the beam beyond the gussets, tension
+positive), M (only with CJP flanges) and Vc and Nc (shear and axial force of the column at
+the joint). The columns that do not apply are hidden. The ASCE 7 combinations are generated
+from the case types, with wind and seismic in both directions, and can be edited.
+
+The report gives the data, the layout, the loads, the forces and moments of every
+edge and the checks of each combination with their development, the recommendations for what does not pass and the installation notes. It is
+exported to HTML, PDF and Word.
+
+## Validation
+
+The engine was checked in OpenConex against Examples 5.1 to 5.7 of AISC Design Guide 29
+(`tests/bracing/`): the general case, the three special cases and the joint at the column
+web. The forces and the common limit states agree within 0.5 to 2 %. The program is stricter
+than the Guide in two points: it counts only the part of the Whitmore section inside the
+gusset, and it uses K = 0.65 instead of 0.50 for buckling. The end of the slotted HSS and
+the layout were checked by hand, and the equilibrium of each gusset and of the joint is
+checked in every configuration.

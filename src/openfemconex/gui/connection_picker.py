@@ -202,6 +202,23 @@ TYPES = (
                    "Armadura soldada a una placa pernada directamente al ala de una columna "
                    "W; barras y perfiles editables. AISC 360-22 (Capítulos J y K, §J10) y "
                    "Manual 16.ª ed., Partes 7, 9 y 13, y modelo CalculiX."),
+    ConnectionType("bracing_plates", "Arriostres con placas simples",
+                   "Uno o dos arriostres (HSS, L o 2L) con cartela en la unión viga-columna; "
+                   "cartelas y viga con placas simples empernadas al ala de la columna. "
+                   "Reparto de fuerzas uniformes. Cálculo analítico AISC 360-22, Manual 16.ª "
+                   "ed. Parte 13 y Guía de Diseño 29."),
+    ConnectionType("bracing_angles", "Arriostres con ángulos dobles",
+                   "Uno o dos arriostres con cartela en la unión viga-columna; cartelas y viga "
+                   "con ángulos dobles empernados al ala de la columna. Cálculo analítico AISC "
+                   "360-22, Manual 16.ª ed. Parte 13 y Guía de Diseño 29."),
+    ConnectionType("bracing_welded", "Arriostres con cartela soldada",
+                   "Cartelas soldadas a la columna y a la viga, y viga con alas soldadas con "
+                   "penetración completa (CJP), en una unión de momento. Cálculo analítico "
+                   "AISC 360-22, Manual 16.ª ed. Partes 12 y 13 y Guía de Diseño 29."),
+    ConnectionType("bracing_web", "Arriostres al alma de la columna",
+                   "Uno o dos arriostres con cartela y viga unidas al alma de la columna, con "
+                   "placas simples, ángulos dobles o soldadura. Cálculo analítico AISC 360-22, "
+                   "Manual 16.ª ed. Parte 13 y Guía de Diseño 29."),
 )
 """Connection types, in the order of the dialog."""
 
@@ -229,6 +246,7 @@ FAMILIES = (
     ("splice_", "Empalmes"),
     ("truss_", "Apoyos de armadura"),
     ("column_on_beam_", "Columna sobre viga"),
+    ("bracing_", "Arriostres"),
 )
 """Families of the dialog, in order: key prefix and Spanish name. A new type goes to
 the first family whose prefix starts its key, or to "Otras"."""

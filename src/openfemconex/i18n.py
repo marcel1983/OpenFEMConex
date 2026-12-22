@@ -62,6 +62,7 @@ EN_CONTEXT: dict[tuple[str, str], str] = {
     ("family", "Momento"): "Moment",
     ("family", "Empalmes"): "Splices",
     ("family", "Apoyos de armadura"): "Truss supports",
+    ("family", "Arriostres"): "Braces",
     ("family", "Otras"): "Other",
 }
 

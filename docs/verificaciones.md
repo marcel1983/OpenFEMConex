@@ -1033,6 +1033,33 @@ mano, las combinaciones SCBF (a) y (b) y sus fuerzas, el límite OCBF, la zona l
 `tests/test_brace_gui.py` prueba la página de la interfaz (carga del ejemplo por cara,
 agregar y quitar un arriostre, cambio de tipo, sistema sísmico y F1).
 
+El extremo del arriostre y la cartela (`Brace`, `Gusset`, sección de Whitmore, pernos,
+soldaduras, refuerzo) son los del motor de OpenConex
+(`openconex.connections.bracing.brace`), compartidos con la unión viga-columna;
+`openfemconex.brace` agrega lo propio de la placa base: el reparto a la placa y a la columna,
+los bordes soldados y las holguras a los anclajes. Al pasar al motor cambiaron dos
+resultados de los arriostres de ángulos, que antes eran conservadores: los ángulos de alas
+desiguales usan x̄ e I del ala mayor, y el bloque de corte con dos líneas de pernos cuenta el
+plano de tracción desde la primera línea (`tests/test_brace.py`).
+
+## Arriostres en la unión viga-columna
+
+Módulo `openfemconex.bracing_project` sobre `openconex.connections.bracing.corner`
+(`check_bracing` y `detailing_checks`). El catálogo de estados límite, las fórmulas y la
+validación están en la documentación técnica de OpenConex (*Verificaciones* y *Validación*);
+la ayuda integrada (tema *Arriostres en la unión viga-columna*) los explica al usuario.
+
+| Tema | Cómo se hace |
+|---|---|
+| Fuerzas en los bordes | Método de fuerzas uniformes con los centroides reales (`ufm.py`) y los casos especiales 1 (`work_x`, `work_y`, `eta`), 2 (`transfer`) y 3 (`to_column` en falso); el reporte da una tabla en cada combinación |
+| Combinaciones | `check` toma los resultados con combinación; los que no dependen de la carga (filetes mínimos, separaciones, bordes, holguras) van una vez en el bloque «Disposición de pernos» (`layout`) y cuentan en el veredicto |
+| Placa simple | Convencional con `a` ≤ 3 1/2 in y una línea de pernos; si no, extendida (`_link`) |
+| Alma de la columna | e_c = 0; líneas de fluencia del alma salvo con `web_backed`; con `cjp`, placas de conexión entre las alas |
+| Sin cubrir | Modelo CalculiX, requisitos de AISC 341 y fuerza adicional por la deformación del pórtico; el reporte lo dice en su alcance |
+
+Pruebas: `tests/test_bracing.py` (plantillas, reparto de fuerzas a mano, equilibrio, casos
+especiales, datos no válidos, disposición, reporte y ejemplo) y `tests/test_bracing_gui.py`.
+
 ## Disposición de pernos y anclajes
 
 `openfemconex.detailing` revisa en todas las conexiones, sin cargas: separación

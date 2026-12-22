@@ -287,6 +287,20 @@ class Viewer(QWidget):
             self.plotter.camera_position = camera
         self.plotter.render()
 
+    def show_bracing(self, conn, reset: bool = True) -> None:
+        """Braces at a beam-column joint: members, gussets, plates or angles and bolts."""
+        from openfemconex import ar_scene
+
+        if not self._begin(tr("Arriostres en la unión viga-columna")):
+            return
+        camera = None if reset else self.plotter.camera_position
+        ar_scene.draw(self.plotter, conn)
+        if camera is None:
+            ar_scene.isometric(self.plotter, web=conn.on_web)
+        else:
+            self.plotter.camera_position = camera
+        self.plotter.render()
+
     def show_column_on_beam(self, conn, reset: bool = True) -> None:
         """Column supported on a beam: beam, column(s), plate, bolts and stiffeners."""
         from openfemconex import cb_scene
