@@ -4180,8 +4180,254 @@ _BRACING: dict[str, str] = {
         "in the gusset.",
 }
 
-for _texts in (_BRACING, _WELDED_MOMENT, _COMMON, _END_PLATE_CURVE, _COLUMN_ON_BEAM, _COLUMN_ON_HSS,
-               _END_PLATE, _SHEAR_TAB,
+_BRACING_FEM: dict[str, str] = {
+    "primer perno en su deformación última":
+        "first bolt at its ultimate deformation",
+    "primer filete en su resistencia nominal":
+        "first fillet at its nominal strength",
+    "pandeo de la cartela":
+        "gusset buckling",
+    "resistencia máxima":
+        "maximum strength",
+    "Curva del arriostre superior en tracción":
+        "Curve of the upper brace in tension",
+    "Curva del arriostre superior en compresión":
+        "Curve of the upper brace in compression",
+    "Curva del arriostre inferior en tracción":
+        "Curve of the lower brace in tension",
+    "Curva del arriostre inferior en compresión":
+        "Curve of the lower brace in compression",
+    "rígida":
+        "rigid",
+    "Límite":
+        "Limit",
+    "Desplazamiento en P_u":
+        "Displacement at P_u",
+    "Rigidez K_i":
+        "Stiffness K_i",
+    "Desplazamiento lateral final":
+        "Final sideways displacement",
+    "Curvas fuerza-desplazamiento de los arriostres":
+        "Force-displacement curves of the braces",
+    "Cada arriostre, solo, tirado y empujado hasta pasar la resistencia de la unión, sin "
+    "factores: describe el comportamiento, no la resistencia de diseño. El "
+    "desplazamiento es el de la unión: descuenta el alargamiento elástico del tramo de "
+    "arriostre y el movimiento de la columna. K_i (la secante a un tercio de P_u) da el "
+    "resorte axial de la unión para el modelo de la estructura.":
+        "Each brace alone, pulled and pushed until it passes the strength of the joint, "
+        "without factors: it describes the behavior, not the design strength. The "
+        "displacement is that of the joint: it leaves out the elastic stretch of the "
+        "brace segment and the motion of the column. K_i (the secant at a third of P_u) "
+        "gives the axial spring of the joint for the model of the structure.",
+    "Momento plástico de la viga M_p = F_y Z":
+        "Plastic moment of the beam M_p = F_y Z",
+    "Giro en M_u":
+        "Rotation at M_u",
+    "Rigidez inicial K_i (secante a M_u/3)":
+        "Initial stiffness K_i (secant at M_u/3)",
+    "Rígida (K_i L / EI ≥ 20) con vigas de más de":
+        "Rigid (K_i L / EI ≥ 20) with beams longer than",
+    "Simple (K_i L / EI ≤ 2) con vigas de menos de":
+        "Simple (K_i L / EI ≤ 2) with beams shorter than",
+    "Giro de la viga respecto a la columna bajo momento puro, con los arriostres libres "
+    "y sin factores. Las cartelas rigidizan la esquina: aunque la unión de la viga sea "
+    "de cortante, el nudo toma momento cuando el pórtico se deforma. El giro descuenta "
+    "la flexión elástica del tramo de viga.":
+        "Rotation of the beam relative to the column under pure moment, with free braces "
+        "and without factors. The gussets stiffen the corner: even when the beam has a "
+        "shear connection, the joint takes moment when the frame deforms. The rotation "
+        "leaves out the elastic bending of the beam segment.",
+    "Una curva que se detuvo antes del final previsto termina en el último incremento "
+    "resuelto.":
+        "A curve that stopped before its planned end finishes at the last solved "
+        "increment.",
+    "momento plástico de la viga M_p":
+        "plastic moment of the beam M_p",
+    "fluencia del arriostre F_y A_g":
+        "yielding of the brace F_y A_g",
+    "Giro de la viga respecto a la columna [mrad]":
+        "Rotation of the beam relative to the column [mrad]",
+    "Desplazamiento de la unión en el eje del arriostre [mm]":
+        "Displacement of the joint along the brace [mm]",
+    "Fuerza del arriostre, tracción + [{unit}]":
+        "Brace force, tension + [{unit}]",
+    "Deformación plástica equivalente: máx. {g} % en las cartelas, {p} % en las placas o "
+    "ángulos, {a} % en los arriostres":
+        "Equivalent plastic strain: max. {g} % in the gussets, {p} % in the plates or "
+        "angles, {a} % in the braces",
+    "Presión de contacto: máx. {p} MPa":
+        "Contact pressure: max. {p} MPa",
+    "Cartela superior a la viga: cortante H_b":
+        "Upper gusset to the beam: shear H_b",
+    "El método de fuerzas uniformes es un reparto admisible, no el elástico: el FEM "
+    "reparte según la rigidez de cada borde. Las dos columnas equilibran la misma fuerza "
+    "del arriostre y cada una entra en sus propias verificaciones.":
+        "The uniform force method is an admissible distribution, not the elastic one: "
+        "the FEM distributes by the stiffness of each edge. Both columns balance the "
+        "same brace force and each one enters its own checks.",
+    "Deformación plástica máxima":
+        "Largest plastic strain",
+    "Fuerza en cada borde":
+        "Force on each edge",
+    "Fuerzas uniformes (Manual, Parte 13)":
+        "Uniform force method (Manual, Part 13)",
+    "FEM: perno más exigido del arriostre":
+        "FEM: most loaded bolt of the brace",
+    "FEM: filetes del arriostre a la cartela":
+        "FEM: fillets of the brace to the gusset",
+    "FEM: perno más exigido de la placa o los ángulos":
+        "FEM: most loaded bolt of the plate or angles",
+    "FEM: filetes de la placa a la columna":
+        "FEM: fillets of the plate to the column",
+    "FEM: cortante del perno más exigido de la columna":
+        "FEM: shear of the most loaded bolt of the column",
+    "FEM: tracción (con palanca) y cortante del perno más exigido de la columna":
+        "FEM: tension (with prying) and shear of the most loaded bolt of the column",
+    "FEM: filetes de la cartela a la viga":
+        "FEM: fillets of the gusset to the beam",
+    "FEM: deformación plástica de la cartela":
+        "FEM: plastic strain of the gusset",
+    "FEM: deformación plástica de la placa o los ángulos":
+        "FEM: plastic strain of the plate or angles",
+    "FEM: deformación plástica del arriostre":
+        "FEM: plastic strain of the brace",
+    "FEM: carga alcanzada (pandeo de la cartela o agotamiento)":
+        "FEM: load reached (gusset buckling or exhaustion)",
+    "Curvas de la unión":
+        "Curves of the joint",
+    "Curvas de la unión con CalculiX":
+        "Curves of the joint with CalculiX",
+    "Fuerza-desplazamiento de cada arriostre en tracción y en compresión, y momento-giro "
+    "de la unión: dos modelos más por arriostre y otro del giro":
+        "Force-displacement of each brace in tension and compression, and "
+        "moment-rotation of the joint: two more models for each brace and another for "
+        "the rotation",
+    "Curvas":
+        "Curves",
+    "Curvas fuerza-desplazamiento de los arriostres y momento-giro de la unión":
+        "Force-displacement curves of the braces and moment-rotation of the joint",
+    "{title}: {n} puntos; máximo {v} ({limit}).":
+        "{title}: {n} points; maximum {v} ({limit}).",
+    "Momento-giro":
+        "Moment-rotation",
+    "Hilos, malla y opciones del modelo CalculiX":
+        "Threads, mesh and options of the CalculiX model",
+    "Calcula las verificaciones de AISC 360-22 (Capítulos D, E y J), del Manual (Partes "
+    "7, 9, 10 y 13) y de la Guía de Diseño 29 para todas las combinaciones y la "
+    "disposición, y resuelve con CalculiX las combinaciones marcadas en Cargas y las "
+    "curvas (uniones empernadas al ala de la columna)":
+        "Runs the checks of AISC 360-22 (Chapters D, E and J), the Manual (Parts 7, 9, "
+        "10 and 13) and Design Guide 29 for every combination and the layout, and solves "
+        "with CalculiX the combinations ticked in Loads and the curves (joints bolted to "
+        "the column flange)",
+    "El modelo CalculiX cubre las uniones empernadas al ala de la columna: esta conexión "
+    "solo tiene las verificaciones analíticas.":
+        "The CalculiX model covers the joints bolted to the column flange: this "
+        "connection only has the analytic checks.",
+    "Además, {n} curvas de la unión (un modelo cada una).":
+        "Also, {n} curves of the joint (one model each).",
+    "Las curvas se calculan con CalculiX al resolver, si se marcan en Identificación.":
+        "The curves are calculated with CalculiX when solving, if ticked in "
+        "Identification.",
+    " en {s} s. Deformación plástica máxima {p} %.":
+        " in {s} s. Largest plastic strain {p} %.",
+    "Modelo CalculiX: tramos de la columna, de la viga y de los arriostres; pernos sin "
+    "holgura en los agujeros y sin fricción; cartelas con una curvatura inicial fuera "
+    "del plano de 1/200 de su longitud libre, al menos 2 mm; extremo del arriostre libre "
+    "de moverse a un lado, pero no de girar fuera del plano. El cortante de la columna "
+    "(Vc) solo entra en el cálculo analítico.":
+        "CalculiX model: segments of the column, the beam and the braces; bolts without "
+        "clearance in the holes and without friction; gussets with an initial "
+        "out-of-plane bow of 1/200 of their unsupported length, at least 2 mm; brace end "
+        "free to move sideways but not to turn out of plane. The column shear (Vc) only "
+        "enters the analytic calculation.",
+    "Agregue filas de pernos en la placa o los ángulos, o use un diámetro o grado mayor.":
+        "Add rows of bolts in the plate or angles, or use a larger diameter or grade.",
+    "Aumente el filete de la placa a la columna.":
+        "Increase the fillet of the plate to the column.",
+    "Use ángulos más gruesos o un gramil menor, agregue filas o use pernos de mayor "
+    "diámetro: el efecto palanca suma tracción.":
+        "Use thicker angles or a smaller gage, add rows or use larger bolts: prying adds "
+        "tension.",
+    "Aumente el espesor de la cartela o agrándela.":
+        "Increase the thickness or the size of the gusset.",
+    "Aumente el espesor de la placa o de los ángulos.":
+        "Increase the thickness of the plate or the angles.",
+    "Use un arriostre de más espesor o alargue su unión a la cartela.":
+        "Use a thicker brace or lengthen its joint to the gusset.",
+    "Alargue la cartela sobre la viga o use una viga de alma más gruesa.":
+        "Lengthen the gusset on the beam or use a beam with a thicker web.",
+    "Use una columna de ala y alma más gruesas o agregue atiezadores.":
+        "Use a column with thicker flange and web or add stiffeners.",
+    "El modelo no llegó a toda la carga: revise la verificación del FEM con mayor razón. "
+    "Con el arriostre a compresión y un desplazamiento lateral grande es el pandeo de la "
+    "cartela: aumente su espesor o acerque la punta del arriostre a la esquina.":
+        "The model did not reach the full load: look at the FEM check with the largest "
+        "ratio. With the brace in compression and a large sideways displacement it is "
+        "gusset buckling: increase its thickness or bring the end of the brace closer to "
+        "the corner.",
+    "Cálculo analítico: el modelo CalculiX cubre por ahora las uniones empernadas al ala "
+    "de la columna; las cartelas soldadas, las vigas con alas CJP y el alma de la "
+    "columna todavía no.":
+        "Analytic calculation: for now the CalculiX model covers the joints bolted to "
+        "the column flange; not yet welded gussets, beams with CJP flanges or the column "
+        "web.",
+    "Ángulo sencillo: la excentricidad fuera del plano de la cartela solo entra en el "
+    "modelo CalculiX, no en las verificaciones analíticas.":
+        "Single angle: the eccentricity out of the plane of the gusset only enters the "
+        "CalculiX model, not the analytic checks.",
+    "Uno o dos arriostres (HSS, L o 2L) con cartela en la unión viga-columna; cartelas y "
+    "viga con placas simples empernadas al ala de la columna. Reparto de fuerzas "
+    "uniformes. Cálculo analítico AISC 360-22, Manual 16.ª ed. Parte 13 y Guía de Diseño "
+    "29, y modelo CalculiX.":
+        "One or two braces (HSS, L or 2L) with a gusset at the beam-column joint; "
+        "gussets and beam with single plates bolted at the column flange. Uniform force "
+        "method. Analytic design to AISC 360-22, Manual 16th ed. Part 13 and Design "
+        "Guide 29, and CalculiX model.",
+    "Uno o dos arriostres con cartela en la unión viga-columna; cartelas y viga con "
+    "ángulos dobles empernados al ala de la columna. Cálculo analítico AISC 360-22, "
+    "Manual 16.ª ed. Parte 13 y Guía de Diseño 29, y modelo CalculiX.":
+        "One or two braces with a gusset at the beam-column joint; gussets and beam with "
+        "double angles bolted to the column flange. Analytic design to AISC 360-22, "
+        "Manual 16th ed. Part 13 and Design Guide 29, and CalculiX model.",
+    "Cartela superior a la viga: normal V_b":
+        "Upper gusset to the beam: normal V_b",
+    "Cartela superior a la viga: momento M_b":
+        "Upper gusset to the beam: moment M_b",
+    "Cartela superior a la columna: cortante V_c":
+        "Upper gusset to the column: shear V_c",
+    "Cartela superior a la columna: normal H_c":
+        "Upper gusset to the column: normal H_c",
+    "Cartela superior a la columna: momento M_c":
+        "Upper gusset to the column: moment M_c",
+    "Arriostre superior: desplazamiento en su eje":
+        "Upper brace: displacement along its axis",
+    "Arriostre superior: desplazamiento fuera del plano":
+        "Upper brace: out-of-plane displacement",
+    "Cartela inferior a la viga: cortante H_b":
+        "Lower gusset to the beam: shear H_b",
+    "Cartela inferior a la viga: normal V_b":
+        "Lower gusset to the beam: normal V_b",
+    "Cartela inferior a la viga: momento M_b":
+        "Lower gusset to the beam: moment M_b",
+    "Cartela inferior a la columna: cortante V_c":
+        "Lower gusset to the column: shear V_c",
+    "Cartela inferior a la columna: normal H_c":
+        "Lower gusset to the column: normal H_c",
+    "Cartela inferior a la columna: momento M_c":
+        "Lower gusset to the column: moment M_c",
+    "Arriostre inferior: desplazamiento en su eje":
+        "Lower brace: displacement along its axis",
+    "Arriostre inferior: desplazamiento fuera del plano":
+        "Lower brace: out-of-plane displacement",
+    "Viga a la columna: cortante V":
+        "Beam to the column: shear V",
+    "Viga a la columna: normal T":
+        "Beam to the column: normal T",
+}
+
+for _texts in (_BRACING, _BRACING_FEM, _WELDED_MOMENT, _COMMON, _END_PLATE_CURVE, _COLUMN_ON_BEAM,
+               _COLUMN_ON_HSS, _END_PLATE, _SHEAR_TAB,
                _SPLICE, _HSS_SPLICE, _ANGLE_SPLICE,
                _THROUGH_BOLT, _TRUSS, _EXPRESSIONS):
     for _es, _en in _texts.items():

@@ -212,7 +212,8 @@ gives the part that was reached and the connection fails.
 The report compares the force on each edge with that of the uniform force method. They normally
 differ: the method gives an admissible distribution, and the FEM the one that corresponds to the
 stiffness of each edge. More vertical force usually goes through the weld to the beam, which is
-stiffer than the bolts of the column.
+stiffer than the bolts of the column. With two braces, part of the beam reaction also goes down through
+the gussets: the three connections to the column work in parallel.
 
 The checks of the FEM are: the deformation of the bolts against the ultimate one (0.34 in, Manual
 Part 7), the tension with shear of the column bolts, the fillets, the plastic strain of each part
@@ -235,6 +236,8 @@ With *Curves of the joint with CalculiX* ticked in *Identification*, Solve adds 
 The curves use nominal strengths, without factors: they describe the behaviour, not the design
 strength. They end where a bolt reaches its ultimate deformation, a fillet its nominal strength
 or the force stops growing, whichever comes first. They do not enter the verdict.
+Each curve is a separate model and may take several minutes; they can be left unticked while the
+design is being refined.
 
 ## Loads and report
 

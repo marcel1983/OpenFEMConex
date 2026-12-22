@@ -235,7 +235,9 @@ def limitations(data: Mapping[str, Any], conn: BeamColumnBrace) -> list[str]:
                       "cada unión se verifica con líneas de fluencia, una unión a la vez, salvo "
                       "que otra igual del otro lado la equilibre.")
     if any(side.brace.section.kind is BraceKind.ANGLE for _, side in conn.sides()):
-        out.append("Ángulo sencillo: la excentricidad fuera del plano de la cartela no se "
-                   "verifica en la cartela de forma analítica" + (
-                       "; el modelo CalculiX sí la incluye." if has_fem(conn) else "."))
+        out.append(
+            "Ángulo sencillo: la excentricidad fuera del plano de la cartela solo entra en el "
+            "modelo CalculiX, no en las verificaciones analíticas." if has_fem(conn) else
+            "Ángulo sencillo: la excentricidad fuera del plano de la cartela no se verifica en la "
+            "cartela.")
     return out

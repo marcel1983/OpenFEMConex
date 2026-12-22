@@ -4,6 +4,7 @@
 
 import os
 import re
+import shutil
 from pathlib import Path
 
 import pytest
@@ -27,6 +28,9 @@ def window(qtbot, monkeypatch):
     w = MainWindow()
     qtbot.addWidget(w)
     monkeypatch.setattr(w, "_confirm_discard", lambda: True)
+    # the CalculiX runs have their own tests
+    w.fem_solves = []
+    monkeypatch.setattr(w, "_solve_ar_fem", lambda: w.fem_solves.append(1))
     return w
 
 
@@ -207,3 +211,33 @@ def test_tree_clicks(window):
     assert window.properties.currentWidget() is window.ar.pages["Cartela superior"]
     window._ar_tree_clicked("ar_loads", 0)
     assert window.central.currentWidget() is window.ar.combinations
+
+
+def test_curves_only_for_joints_with_a_model(window):
+    add(window)
+    assert window.ar.curve_keys() == ["upper.tension", "upper.compression", "moment"]
+    window.solve_ar()
+    assert window.fem_solves == [1]
+    window.ar.data["curves"] = False
+    assert window.ar.curve_keys() == []
+    add(window, "bracing_welded")
+    assert window.ar.curve_keys() == []
+
+
+@pytest.mark.ccx
+@pytest.mark.skipif(shutil.which("ccx") is None, reason="CalculiX no está instalado")
+def test_solve_one_combination(qtbot, monkeypatch, tmp_path):
+    w = MainWindow()
+    qtbot.addWidget(w)
+    monkeypatch.setattr(w, "_confirm_discard", lambda: True)
+    add(w)
+    w.ar.data["curves"] = False
+    w.state.settings.fast = True
+    monkeypatch.setattr(w.ar, "fem_dir", lambda: tmp_path)
+    first = w.ar.combinations.selected()[0]
+    monkeypatch.setattr(w.ar.combinations, "selected", lambda: [first])
+    w.solve_ar()
+    qtbot.waitUntil(lambda: w.ar_worker is None or w.ar_worker.isFinished(), timeout=600_000)
+    qtbot.waitUntil(lambda: any(c.fem for c in w.ar.results.combos), timeout=10_000)
+    path = w.generate_ar_report()
+    assert "Verificaciones con demandas del FEM" in Path(path).read_text(encoding="utf-8")

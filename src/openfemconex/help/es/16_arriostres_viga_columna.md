@@ -214,7 +214,8 @@ de tomar carga: el reporte da la parte alcanzada y la conexión no cumple.
 El reporte compara la fuerza en cada borde con la del método de fuerzas uniformes. Es normal que
 no coincidan: el método da un reparto admisible y el FEM el que corresponde a la rigidez de cada
 borde. Suele pasar más fuerza vertical por la soldadura a la viga, que es más rígida que los
-pernos de la columna.
+pernos de la columna. Con dos arriostres, la reacción de la viga baja también en parte por las cartelas:
+las tres uniones a la columna trabajan en paralelo.
 
 Las verificaciones del FEM son: la deformación de los pernos contra la última (0.34 in, Manual
 Parte 7), la tracción con cortante de los pernos de la columna, los filetes, la deformación
@@ -237,6 +238,8 @@ Con *Curvas de la unión con CalculiX* marcado en *Identificación*, Resolver ag
 Las curvas usan resistencias nominales, sin factores: describen el comportamiento, no la
 resistencia de diseño. Terminan donde un perno llega a su deformación última, un filete a su
 resistencia nominal o la fuerza deja de crecer, lo primero que ocurra. No entran en el veredicto.
+Cada curva es un modelo aparte y puede tardar varios minutos; se pueden desmarcar mientras se
+afina el diseño.
 
 ## Cargas y reporte
 

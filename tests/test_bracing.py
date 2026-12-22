@@ -218,11 +218,47 @@ def test_report(tmp_path):
     html = bp.report_html(data, results, UNITS, {"name": "Obra"}, figures="esquemas")
     for text in ("AR-7", "Obra", "Fuerzas en los bordes de las cartelas", "Recomendaciones",
                  "Cartela superior — a la viga", "esquemas/ar_fuerzas.png",
-                 "modelo CalculiX de esta conexión todavía no"):
+                 "Modelo CalculiX: tramos de la columna"):
         assert text in html, text
     path = bp.report_docx(tmp_path / "r.docx", tmp_path, data, results, UNITS, {},
                           figures=str(Path(bp.__file__).parent / "help" / "img" / "es"))
     assert Path(path).stat().st_size > 20_000
+
+
+def test_report_of_a_joint_without_fem():
+    data = bp.new_connection("AR-8", "bracing_welded")
+    html = bp.report_html(data, bp.run(data, UNITS), UNITS, {})
+    assert "las cartelas soldadas, las vigas con alas CJP" in html
+
+
+def test_report_with_fem_results_and_curves():
+    """Results of the CalculiX model written by hand: the report shows them first."""
+    from openfemconex import ar_curves, ar_fem, ar_mesh
+
+    data = bp.new_connection("AR-9")
+    conn = bp.build(data, UNITS)
+    m = ar_mesh.build_model(conn, fast=True)
+    results = bp.run(data, UNITS)
+    target = results.combos[0]
+    edges = dict.fromkeys(("Hb", "Vb", "Mb", "Vc", "Hc", "Mc"), 1e3)
+    res = ar_fem.ARFemResult(
+        converged=True, fraction=1.0,
+        bolts={g: [(50e3, 12.0, 40e3)] for g in sorted({b.group for b in m.bolts})},
+        welds={w.group: (100.0, 100.0) for w in m.welds},
+        interfaces={**{role: edges for role in m.brace_ends}, "beam": {"V": 1e3, "T": 1e3}},
+        peeq={p.name: 0.0 for p in m.parts}, sideways=dict.fromkeys(m.brace_ends, 1.0),
+        axial=dict.fromkeys(m.brace_ends, 1.0))
+    checks = ar_fem.fem_checks(conn, res, m, combo=target.combo.name)
+    target.fem = [ar_fem.ARFemSide("unión", target.combo.name, res, m, checks, None)]
+    results.curves = [ar_curves.ARCurve("moment", [(0.0, 0.0), (0.01, 1e8), (0.02, 1.5e8)],
+                                        [0, .1, .2], [0, .1, .2], 5e8, True, EI=6e13)]
+    # a bolt past its ultimate deformation (12 mm > 0.34 in) fails the whole connection
+    assert not results.ok
+    html = bp.report_html(data, results, UNITS, {})
+    for text in ("Verificaciones con demandas del FEM", "Fuerzas uniformes (Manual, Parte 13)",
+                 "FEM: perno más exigido", "Curva momento-giro", "Momento plástico de la viga"):
+        assert text in html, text
+    assert html.index("Modelo CalculiX") < html.index("Fuerzas en los bordes de las cartelas")
 
 
 def test_scene_draws_every_part():
