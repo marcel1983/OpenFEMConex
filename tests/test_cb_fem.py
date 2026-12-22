@@ -65,11 +65,130 @@ def test_the_column_keeps_its_faces_next_to_the_stiffeners():
     assert x.max() == pytest.approx(conn.column.length / 2)
 
 
-def test_round_columns_have_no_model():
+def round_conn(config: str = "bolted", column: str = "HSS8.625X0.375", **changes):
+    data = cp.new_connection("x", f"column_on_beam_{config}")
+    data.update(column=column, combinations={"methods": ["LRFD"]}, **changes)
+    return data, cp.build(data, SI)
+
+
+def _guides_follow_their_faces(m) -> None:
+    for guide, face in m.guides:
+        assert sum(w for _, w in face) == pytest.approx(1.0)
+        at = sum(w * m.nodes[n - 1] for n, w in face)
+        assert at == pytest.approx(m.nodes[guide - 1], abs=0.02)
+
+
+@pytest.mark.parametrize("config", ("bolted", "stiffened", "through"))
+def test_round_column_meshes(config):
+    _, conn = round_conn(config)
+    m = F.build_model(conn, fast=True)
+    R, t = conn.column.shape.d / 2, conn.column.shape.t
+    e = conn.eccentricity
+    nodes = m.nodes[np.unique(m.columns) - 1]
+    radii = np.hypot(nodes[:, 0], nodes[:, 1] - e)
+    assert set(np.round(radii, 2)) <= {round(R, 2), round(R - t, 2)} | {
+        round(R + s, 2) for s in (-0.01, 0.01)} | {round(R - t + s, 2) for s in (-0.01, 0.01)}
+    _guides_follow_their_faces(m)
+    tied = {b for w in m.welds for _, b in w.pairs}
+    assert tied == {g for g, _ in m.guides}
+    for w in m.welds:
+        assert w.round and all(len(s) == 2 for s in w.stations)
+        assert sum(w.lengths) == pytest.approx(2 * np.pi * R, rel=0.005)
+        # the column and guide nodes of a pair coincide
+        for a, b in w.pairs:
+            assert m.nodes[a - 1] == pytest.approx(m.nodes[b - 1], abs=1e-3)
+    c = m.nodes[m.columns - 1]
+    vol = np.einsum("ij,ij->i", c[:, 1] - c[:, 0],
+                    np.cross(c[:, 3] - c[:, 0], c[:, 4] - c[:, 0]))
+    assert (vol > 0).all()
+
+
+def test_inclined_round_column_keeps_its_section():
+    """The mesh stands on the ellipse of the cut and its section across the axis is the
+    circle of the tube."""
+    from openfemconex.model import column_axes
+
     data = cp.new_connection("x", "column_on_beam_bolted")
-    data["column"] = "HSS8.625X0.375"
-    assert not cp.has_fem(data) and not cp.wants_curve({**data, "curve": True})
-    assert not F.has_fem(cp.build(data, SI))
+    data.update(column="HSS8.625X0.375", tilt_x=20.0, tilt_y=10.0)
+    data["plate"]["length"] = "18 in"
+    conn = cp.build(data, SI)
+    m = F.build_model(conn, fast=True)
+    nodes = m.nodes[np.unique(m.columns) - 1]
+    z0 = nodes[:, 2].min()
+    _, _, axis = column_axes(20.0, 10.0)
+    rel = nodes - (0.0, conn.eccentricity, z0)
+    distance = np.linalg.norm(np.cross(rel, axis), axis=1)
+    R, t = conn.column.shape.d / 2, conn.column.shape.t
+    assert distance.max() == pytest.approx(R, abs=0.02)
+    assert distance.min() == pytest.approx(R - t, abs=0.02)
+    foot = nodes[nodes[:, 2] < z0 + 1e-3]
+    assert np.abs(foot[:, 0]).max() > 1.05 * R
+    _guides_follow_their_faces(m)
+
+
+def test_round_column_wider_than_the_flange_is_an_error():
+    _, conn = round_conn("welded", "HSS10.000X0.375")
+    assert conn.column.length > conn.beam.shape.bf
+    with pytest.raises(ValueError, match="se sale de la placa o del ala"):
+        F.build_model(conn, fast=True)
+
+
+def test_ring_fit_keeps_the_linear_distribution_and_drops_a_local_peak():
+    theta = 2 * np.pi * np.arange(32) / 32
+    q = np.column_stack([100 + 50 * np.cos(theta) - 20 * np.sin(theta),
+                         np.zeros(32), 30 * np.cos(2 * theta)])
+    w = np.full(32, 20.0)
+    assert F._fit_ring(theta, q, w) == pytest.approx(q, abs=1e-9)
+    spike = q.copy()
+    spike[0, 0] += 100
+    fit = F._fit_ring(theta, spike, w)[:, 0]
+    assert 150 < fit.max() < 200 and fit.sum() == pytest.approx(spike[:, 0].sum())
+
+
+def test_bending_of_a_round_column():
+    from openconex.core.shapes import aisc_shapes
+
+    _, conn = round_conn()
+    p = aisc_shapes().get("HSS8.625X0.375").properties
+    for axis in ("x", "y"):
+        Mp, EI = F._bending(conn, axis)
+        assert Mp / conn.column.Fy == pytest.approx(p["Zx"], rel=0.01)
+        assert EI / F.E_STEEL == pytest.approx(p["Ix"], rel=0.01)
+
+
+@pytest.mark.ccx
+@pytest.mark.skipif(shutil.which("ccx") is None, reason="CalculiX no está instalado")
+@pytest.mark.parametrize("config, column", (("bolted", "HSS8.625X0.375"),
+                                            ("welded", "HSS6.625X0.375"),
+                                            ("hss", "HSS5.000X0.250")))
+def test_round_column_solves(tmp_path, config, column):
+    from openfemconex.results import read_dat
+
+    case = {"name": "D", "type": "D", "N": "60 kN", "My": "6 kN·m", "Vy": "5 kN"}
+    data, conn = round_conn(config, column, cases=[case])
+    combo = max((c for c in cp.combinations(data, SI) if c.any_load()),
+                key=lambda c: c.values["N"])
+    side = F.solve_combination(conn, combo, tmp_path, threads=2, fast=True)[0]
+    r, m = side.results, side.model
+    assert r.converged
+    dat = read_dat(side.vtu.with_suffix(".dat"))
+    w = m.welds[0]
+    forces = F.weld_stations(dat["displacements/WELDNODES"], m, w)
+    v = combo.values
+    assert sum(forces) == pytest.approx([0.0, v["Vy"], v["N"]], rel=0.01, abs=100)
+    # the moment of the stations about the y axis is that of the load
+    x = m.nodes[[w.pairs[s[1]][0] - 1 for s in w.stations], 0]
+    assert abs(sum(f[2] * xi for f, xi in zip(forces, x))) == pytest.approx(v["My"], rel=0.06)
+    analytic = {c.id: c for c in cp.check(conn, combo)}
+    fem = {c.id: c for c in side.checks}
+    # linear distribution of the elastic method, plus the concentration over the web of
+    # the beam (1.92 in A-1; 1.90 with a square HSS8X8X3/8 and the same load)
+    q = np.hypot(*r.weld["top"])
+    assert 0.9 < q / analytic["column_on_beam.column_weld"].demand < 2.2
+    if config == "bolted":
+        a = analytic["column_on_beam.bolt_tension"].demand
+        assert 0.9 * a < max(r.bolt_tension) < 1.6 * a
+    assert {"column_on_beam.fem_column_weld", "column_on_beam.fem_column_strain"} <= set(fem)
 
 
 def test_end_loads_give_the_plate_forces():

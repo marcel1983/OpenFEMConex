@@ -295,7 +295,6 @@ def enabled(data: dict[str, Any]) -> dict[tuple[str, ...], bool]:
             str(_get(data, BS + ("torsion_span",)) or "").strip()),
         WE + ("size",): fillet,
         ST + ("use",): config in ("welded", "through"),
-        ("curve",): cp.has_fem(data),
         ("tilt_x",): not through, ("tilt_y",): not through,
         ("curve_axes",): cp.wants_curve(data),
     }

@@ -36,7 +36,7 @@ con los tipos agrupados por familia y la vista isométrica de cada uno.
 | Empalmes de angulares L y 2L | Seis configuraciones con cubreplacas, placa central o ángulos de empalme | AISC 360-22 Cap. D, H y J | Sí | N-δ |
 | Empalmes de tubos HSS | Brida redonda, bridas en dos o cuatro lados, CJP/PJP, placa de tope, placa pasante, cubreplacas laterales (pernos pasantes o ciegos); atiezadores (cartelas) | AISC 360-22, Guía de Diseño 24, AISC 341-22 | Bridas, placa de tope y cubreplacas | M-θ |
 | Apoyo de armadura en columna | Columna HSS (placa pernada con atiezadores) o W (al ala) | AISC 360-22 Cap. J y K, Manual Partes 7, 9 y 13 | Sí | M-θ opcional |
-| Columna sobre viga | Placa base apernada al ala, con atiezadores, soldada, columna arriba y abajo; columna W o HSS, vertical o inclinada | AISC 360-22 §J10, Guías de Diseño 9 y 13 | Columnas W y HSS rectangulares | M-θ opcional |
+| Columna sobre viga | Placa base apernada al ala, con atiezadores, soldada, columna arriba y abajo; columna W o HSS, vertical o inclinada | AISC 360-22 §J10, Guías de Diseño 9 y 13 | Sí | M-θ opcional |
 
 ## Galería
 
@@ -281,8 +281,8 @@ orientación, excentricidad, extremo cepillado, arriostramiento y restricciones 
 torsión de la viga editables. Motor de OpenConex (AISC 360-22 §J10 y Capítulo J,
 Manual Partes 7 y 9, Guías de Diseño 9 y 13): soldadura, pernos con palanca en la
 placa y en el ala, alma de la viga (§J10.1 a §J10.5), atiezadores y torsión de la
-viga; disposición de pernos; modelo CalculiX para columnas W y HSS rectangulares
-(viga, atiezadores, placa con contacto, pernos y soldadura) y curva momento-giro
+viga; disposición de pernos; modelo CalculiX (viga,
+atiezadores, placa con contacto, pernos y soldadura) y curva momento-giro
 opcional; columna inclinada hasta 30° por eje (filete oblicuo); vista 3D, reporte (FEM
 primero) y ayuda.
 Ejemplo

@@ -915,8 +915,7 @@ CalculiX juntas (`verdict.CheckSet`).
 
 ### Modelo CalculiX (`cb_fem.py`)
 
-Columnas W y HSS rectangulares (`cb_fem.has_fem`; las HSS redondas quedan solo con el
-diseño analítico). Una sola grilla de líneas (x a lo largo de la viga, y a lo ancho, z
+Columnas W y HSS rectangulares, cuadradas o redondas. Una sola grilla de líneas (x a lo largo de la viga, y a lo ancho, z
 hacia arriba) para la viga, los atiezadores, las placas y las columnas, de modo que las
 caras atadas y en contacto compartan coordenadas; los agujeros y los atiezadores se
 ajustan a las caras de la columna, la placa y la viga cuando caen a menos de 0.1 h.
@@ -930,6 +929,18 @@ E A_b/agarre y dos al corte con `bolt_stiffness(design_strength(r_ult))`; column
 contorno. Carga: la cabeza de la columna es un cuerpo rígido con F = (V_x, V_y, ±N) y
 M_extremo = M − (0, 0, H) × F, para que en la placa queden M_x y M_y (en A-4 la columna
 inferior se refleja en z: F_z = −N y M_x, M_y cambian de signo).
+
+Una columna redonda (HSS o PIPE) tiene malla polar propia (`_ring`: un C3D8I en el
+espesor, `ROUND_DIVISIONS` = 32 o más alrededor) que no coincide con la grilla. Cada nudo
+de su extremo se ata con los mismos resortes a un nudo guía, que `*EQUATION` mantiene en
+la cara de la placa, del ala o del tubo con las funciones de forma bilineales del
+elemento donde cae (`CBFemModel.guides`). Inclinada, su huella es la elipse de
+`model.footprint_matrix` (el diseño analítico conserva el círculo). La fuerza por unidad
+de largo de la soldadura se ajusta por mínimos cuadrados con 1, cos θ, sen θ, cos 2θ y
+sen 2θ (`_fit_ring`) y se verifica la estación más cargada; una huella que se sale de la
+cara es un error. Con la plantilla A-1, HSS8.625X0.375, N = 210 kN y M_y = 42 kN·m, el
+perno más cargado da 161.5 kN (116 kN analítico, con otra palanca) y la soldadura
+2141 N/mm; con elementos de 10 mm, 161.8 kN y 2144 N/mm. Un HSS8X8X3/8 da 152.7 kN.
 
 Verificaciones con las demandas del modelo (ids `column_on_beam.fem_*`, las de la
 columna inferior `column_on_beam.lower.fem_*`): `fem_bolt_tension` (tracción del
@@ -973,8 +984,10 @@ del alma es un error de la disposición con su recomendación. `tests/test_cb_fe
 comprueba la malla de las cuatro plantillas (soldadura alrededor de todo el contorno,
 agujeros con nudos, superficies de contacto), las cargas en el extremo de la columna,
 y (con `ccx`) que la plantilla A-1 converge con la fuerza total de la soldadura igual a
-la carga y el perno más cargado cerca del analítico, y la curva momento-giro. La
-columna inclinada: `tests/test_cb_fem.py` (cizallado, carga proyectada y equilibrio
+la carga y el perno más cargado cerca del analítico, y la curva momento-giro. La columna
+redonda: nudos guía sobre su cara con pesos que suman 1, contorno soldado, elipse de la
+inclinada, huella fuera del ala, ajuste armónico, M_p y EI de las tablas y (con `ccx`)
+equilibrio en A-1, A-3 y con viga HSS. La columna inclinada: `tests/test_cb_fem.py` (cizallado, carga proyectada y equilibrio
 de la soldadura) y `tests/test_column_on_beam.py` (huella, filete oblicuo, límites).
 
 ## Arriostres en la placa base

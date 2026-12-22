@@ -229,10 +229,6 @@ class ColumnOnBeamWindow:
         from openfemconex.gui.column_on_beam_panel import CBFemWorker
         from openfemconex.model import MeshSettings
 
-        if not cp.has_fem(self.cb.data):
-            self.log.appendPlainText(tr("Columna HSS redonda: se verifica solo con el "
-                                        "diseño analítico (sin modelo CalculiX)."))
-            return
         try:
             find_ccx(self.state.settings.ccx)
         except CcxError as exc:

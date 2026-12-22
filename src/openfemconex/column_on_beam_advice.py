@@ -214,8 +214,7 @@ HSS_LIMITS = [
     "de la columna a cada lado (§H1.1, §H3.2).",
     "El veredicto es el peor entre el diseño analítico y el modelo CalculiX: si uno no "
     "cumple, la conexión no cumple. Modelo CalculiX con el tubo de esquinas vivas, extremos "
-    "empotrados a 1.5 H de la columna (columnas W y HSS rectangulares; las redondas solo "
-    "con el diseño analítico).",
+    "empotrados a 1.5 H de la columna.",
     "Sin requisitos sísmicos (AISC 341): para sistemas sísmicos, revise ASCE 7 §12.3.3.3 "
     "(elementos que soportan columnas discontinuas).",
 ]
@@ -240,8 +239,7 @@ def limitations(data: dict[str, Any], conn) -> list[str]:
         "con torsión y sin restricciones declaradas, la verificación no cumple. Cuenta en "
         "el veredicto como las demás.",
         "El veredicto es el peor entre el diseño analítico y el modelo CalculiX: si uno no "
-        "cumple, la conexión no cumple. Modelo CalculiX para columnas W y HSS "
-        "rectangulares (las HSS redondas solo con el diseño analítico): pernos ajustados "
+        "cumple, la conexión no cumple. Modelo CalculiX: pernos ajustados "
         "sin pretensión, contacto sin fricción entre la placa y el ala, extremos de la "
         "viga empotrados a 1.5 d de la columna.",
         "Sin requisitos sísmicos (AISC 341): para sistemas sísmicos, revise ASCE 7 "

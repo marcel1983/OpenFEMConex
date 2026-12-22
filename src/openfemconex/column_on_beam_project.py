@@ -580,15 +580,9 @@ class ColumnOnBeamResults:
         return [c for r in self.combos for c in r.all_checks] + self.detailing
 
 
-def has_fem(data: dict[str, Any]) -> bool:
-    """Whether the connection has a CalculiX model: every column but a round one."""
-    return not is_round(data)
-
-
 def wants_curve(data: dict[str, Any]) -> bool:
-    """Whether "Resolver" adds the moment-rotation curves (``curve``; not with a round
-    column)."""
-    return bool(data.get("curve")) and has_fem(data)
+    """Whether "Resolver" adds the moment-rotation curves (``curve``)."""
+    return bool(data.get("curve"))
 
 
 def curve_axes(data: dict[str, Any]) -> tuple[str, ...]:

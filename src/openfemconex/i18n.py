@@ -3207,8 +3207,8 @@ EN.update({
         "Moment-rotation curve {axis}: could not be solved: {error}",
     "La curva se calcula con CalculiX al resolver, si se marca en Identificación.":
         "The curve is solved with CalculiX when it is ticked in Identification.",
-    "Columna HSS redonda: se verifica solo con el diseño analítico (sin modelo CalculiX).":
-        "Round HSS column: checked with the analytic design only (no CalculiX model).",
+    "La huella de la columna redonda se sale de la placa o del ala donde se apoya.":
+        "The footprint of the round column runs off the plate or flange it stands on.",
     "Además, el ensayo de deriva de AISC 341 (un modelo más).":
         "Also the AISC 341 drift test (one more model).",
     "Ensayo de deriva (AISC 341): deriva máxima {t} rad, momento en la cara a {d} rad {m} "
