@@ -124,7 +124,7 @@ TITLES = {
     "brace.reinforcement_weld_vs_width":
         "Placas de refuerzo: filetes no más cortos que el ancho de la placa",
     "brace.reinforcement_fit":
-        "Placas de refuerzo: placa y filetes en la parte plana",
+        "Placas de refuerzo: asiento sobre la pared o el ala",
     "brace.reinforcement_on_brace":
         "Placas de refuerzo: la placa no pasa del extremo del arriostre",
     "brace.hinge_clearance":

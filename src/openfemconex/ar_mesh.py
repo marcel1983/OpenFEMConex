@@ -775,7 +775,10 @@ def _build_tube(b: _Builder, conn: BeamColumnBrace, p: _Placed, end: float, FEXX
         R, m = (sec.height - sec.t) / 2, 4 * max(4, math.ceil(math.pi * sec.height / 4 / 1.5 / h))
         # the slot crosses the tube at t = ±R (θ = 0 and π), y = ±slot
         a = math.asin(min(slot / R, 0.9))
-        quarter = _lines([], a, math.pi / 2, 2 * math.pi / m)
+        # half the angle that a reinforcing bar covers, 90° from the slot
+        cover = math.asin(brace.plates.width / 2 / (sec.height / 2)) if plates else 0.0
+        quarter = _lines([math.pi / 2 - cover] if plates else [], a, math.pi / 2,
+                         2 * math.pi / m)
         th = [-a, *quarter, *[math.pi - v for v in quarter[::-1]][1:]]
         th += [v + math.pi for v in quarter] + [2 * math.pi - v for v in quarter[::-1]][1:-1]
         th.append(2 * math.pi - a)
@@ -794,6 +797,8 @@ def _build_tube(b: _Builder, conn: BeamColumnBrace, p: _Placed, end: float, FEXX
                     grid.cells.append([node(s0, i, r0), node(s1, i, r0), node(s1, i + 1, r0),
                                        node(s0, i + 1, r0), node(s0, i, r1), node(s1, i, r1),
                                        node(s1, i + 1, r1), node(s0, i + 1, r1)])
+        if plates:
+            _round_bars(b, conn, p, _within(ss, *plates), th, cover, node, grid)
     else:
         H, W, t = sec.height / 2, sec.width / 2, sec.t
         half = min(brace.plates.width / 2, H - t) if plates else 0.0
@@ -892,13 +897,39 @@ def plate_span(brace) -> tuple[float, ...]:
     if lay is None:
         return ()
     r = brace.plates
-    return max(lay.s_reduced - r.before, brace.section_end), lay.s_reduced + r.beyond
+    start = lay.s_reduced - r.before
+    return max(start, brace.section_end), start + lay.length
 
 
 def _within(lines: list[float], lo: float, hi: float) -> list[tuple[float, float]]:
     """Consecutive pairs of mesh lines between ``lo`` and ``hi``."""
     return [(a, b) for a, b in zip(lines, lines[1:], strict=False)
             if lo - 1e-3 <= a and b <= hi + 1e-3]
+
+
+def _round_bars(b: _Builder, conn: BeamColumnBrace, p: _Placed, spans, th: list[float],
+                cover: float, node, grid: _Grid) -> None:
+    """Reinforcing bars of a round tube, 90° from the slot. The gap between the flat bar and
+    the tube is filled and the outer face lowered to keep the area of the bar."""
+    r, R = p.brace.plates, p.brace.section.height / 2
+    # area of the meshed tube, a polygon, between its axis and the bar
+    under = sum(R**2 * (math.cos(t0) - math.cos(t1)) * (math.sin(t0) + math.sin(t1)) / 2
+                for t0, t1 in zip(th, th[1:], strict=False)
+                if abs((t0 + t1) / 2 - math.pi / 2) < cover)
+    top = r.thickness + under / r.width
+    cells = []
+    for middle, side in ((math.pi / 2, 1.0), (3 * math.pi / 2, -1.0)):
+        for i, (t0, t1) in enumerate(zip(th, th[1:], strict=False)):
+            if abs((t0 + t1) / 2 - middle) > cover:
+                continue
+
+            def outer(s: float, k: int) -> int:
+                return grid.node(*p.along(s, R * math.cos(th[k]), p.off + side * top))
+
+            cells += [[node(s0, i, R), node(s1, i, R), node(s1, i + 1, R), node(s0, i + 1, R),
+                       outer(s0, i), outer(s1, i), outer(s1, i + 1), outer(s0, i + 1)]
+                      for s0, s1 in spans]
+    _add_plates(b, conn, p, cells, f"{p.role}.brace.plates")
 
 
 def _add_plates(b: _Builder, conn: BeamColumnBrace, p: _Placed, cells: list, name: str) -> None:

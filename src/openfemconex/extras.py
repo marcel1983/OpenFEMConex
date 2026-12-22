@@ -393,9 +393,6 @@ def parse_braces(project: Project, items) -> tuple:
         reinforcement = None
         rb = item.get("reinforcement") or {}
         if rb.get("thickness") not in (None, ""):
-            if section.round:
-                raise ValueError("el refuerzo de la sección neta solo se modela en HSS "
-                                 "rectangulares y en ángulos")
             reinforcement = Reinforcement(
                 thickness=q(rb["thickness"], Kind.THICKNESS),
                 width=q(rb.get("width") or "75 mm"),
@@ -406,6 +403,9 @@ def parse_braces(project: Project, items) -> tuple:
                    reinforcement.beyond, reinforcement.weld) <= 0:
                 raise ValueError("las dimensiones de las placas de refuerzo deben ser "
                                  "positivas")
+            if section.round and reinforcement.width >= section.height:
+                raise ValueError("las barras de refuerzo deben ser más angostas que el tubo "
+                                 "redondo")
         forces = {str(k): q(v, Kind.FORCE) for k, v in (item.get("forces") or {}).items()}
         out.append(Brace(
             face=face, angle=angle, section=section, gusset=gusset, tip=q(item["tip"]),

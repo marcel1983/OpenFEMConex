@@ -318,7 +318,13 @@ from the work point in angles (the whole brace force passes there).
   connected leg.
 - Each plate has a fillet along each long edge, on the gusset side (`l_before`,
   towards the end of the brace) and past the reduced section (`l_beyond`).
-- Round HSS is not supported: it would need curved plates.
+- **Round HSS or PIPE**: one flat or square bar on each side, on the outside of the tube
+  and 90° from the slot. It touches the tube only at its middle: between its edges and the
+  wall there is a gap g = D/2 − √((D/2)² − (b_r/2)²), which must not be more than 3/16 in
+  (AWS D1.1). Narrow and thick bars, square ones for instance, work best.
+- The slot runs past the fillets of the HSS until it clears the gusset. The plate crosses
+  that stretch too: its whole length is `l_before` + the edge of the gusset beyond the
+  joint + `l_beyond`.
 
 Data (Geometry › Braces › Net section reinforcement): thickness and width of each
 plate, the two lengths, the steel (A572 Gr. 50 when empty) and the fillet. With no
@@ -330,10 +336,10 @@ brace and the plates together. It is an interpretation of the program:
 
 - A_r = n_r t_r b_r (n_r = 2 for HSS and double angle, 1 for a single angle).
 - d_r: from the plane of the connection to the centroid of one plate. In the HSS,
-  B/2 + t_r/2 from the gusset axis. In angles, half the outstanding leg from the back
+  B/2 + t_r/2 (D/2 + t_r/2 if round) from the gusset axis. In angles, half the outstanding leg from the back
   of the connected leg.
 - x̄_r = (A_n x̄ + A_r d_r)/(A_n + A_r), with x̄ of the brace alone (the same as in the
-  net section rupture).
+  net section rupture; in a round HSS, also measured from the gusset axis: R sin θ/θ).
 - U_r = 1 − x̄_r/l, with l the length of the HSS fillets or the distance between the
   first and the last bolt.
 - A_e = U_r (A_n + A_r). This A_e is used in the seismic check A_e ≥ A_g and in the
@@ -463,5 +469,5 @@ and the column weld (14 mm) are larger than in `placa_base_arriostres.ocnx`.
   plate under the gusset is checked by the CalculiX model.
 - The CalculiX model leaves the gussets out when there is an opposite column
   (through-bolts).
-- Net section reinforcement is not supported in round HSS, and its U is an
+- The U of the net section reinforcement is an
   interpretation of the program (see **Net section reinforcement**).

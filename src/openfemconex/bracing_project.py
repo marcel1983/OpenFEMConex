@@ -394,12 +394,9 @@ def _reinforcement(b: Mapping[str, Any], grade: str, section, who: str,
     """Plates on the net section of the brace; none without their thickness."""
     if not _text(b.get("plate_thickness")):
         return None
-    if section.round:
-        raise ValueError("las placas de refuerzo del arriostre solo van en HSS rectangulares "
-                         "o cuadrados y en ángulos")
     what = f"las placas de refuerzo del {who}"
     T = Kind.THICKNESS
-    return Reinforcement(
+    out = Reinforcement(
         *(_positive(r.need(b, key, f"{label} de {what}", kind), f"{label} de {what}")
           for key, label, kind in (("plate_thickness", "el espesor", T),
                                    ("plate_width", "el ancho", Kind.LENGTH),
@@ -408,6 +405,9 @@ def _reinforcement(b: Mapping[str, Any], grade: str, section, who: str,
                                     Kind.LENGTH))),
         grade, _positive(r.need(b, "plate_weld", f"el filete de {what}", T),
                          f"el filete de {what}"))
+    if section.round and out.width >= section.height:
+        raise ValueError(f"{what} deben ser más angostas que el tubo redondo")
+    return out
 
 
 def _link(data: Mapping[str, Any], block: str, style: str, rows: int, r: _Reader,
@@ -845,9 +845,13 @@ def _brace_rows(data: Mapping[str, Any], role: str, side: GussetSide) -> list[li
         text += tr("; {lines} × {rows} pernos de {bolt} a {pitch}", lines=bolts.lines,
                    rows=bolts.rows, bolt=_bolt_text(b), pitch=b.get("pitch"))
     if brace.reinforcement is not None:
-        text += tr("; placas de refuerzo de {t} × {w} × {l} con filetes de {f}",
+        # past the welds, the slot runs as far as the gusset does
+        lengths = [b.get("plate_before"), *([g.get("edge") or "32 mm"] if brace.slotted else []),
+                   b.get("plate_beyond")]
+        text += tr("; barras de refuerzo a 90° de la ranura de {t} × {w} × {l} con filetes de {f}"
+                   if sec.round else "; placas de refuerzo de {t} × {w} × {l} con filetes de {f}",
                    t=b.get("plate_thickness"), w=b.get("plate_width"),
-                   l=f"({b.get('plate_before')} + {b.get('plate_beyond')})", f=b.get("plate_weld"))
+                   l=f"({' + '.join(map(str, lengths))})", f=b.get("plate_weld"))
     if brace.name:
         text = f"{brace.name}: {text}"
     plate = tr("{t}, {grade}; {length} en la viga × {height} en la columna",

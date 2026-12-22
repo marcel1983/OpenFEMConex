@@ -500,12 +500,12 @@ def _brace_profile(g) -> list[list[tuple[float, float]]]:
 
 def _reinforcement_profile(g) -> list[list[tuple[float, float]]]:
     """Cross sections of the reinforcing plates in (a, b), as :func:`_brace_profile`:
-    on the HSS walls parallel to the gusset, or on the outer face of the outstanding
-    leg of each angle."""
+    on the HSS walls parallel to the gusset (round HSS: 90° from the slot), or on the
+    outer face of the outstanding leg of each angle."""
     if g.reinforcement is None:
         return []
     _, _, wr, tr_ = g.reinforcement
-    if g.kind == "hss":
+    if g.kind in ("hss", "pipe"):
         w = g.width / 2
         return [[(-wr / 2, s * w), (wr / 2, s * w), (wr / 2, s * (w + tr_)),
                  (-wr / 2, s * (w + tr_))] for s in (1.0, -1.0)]

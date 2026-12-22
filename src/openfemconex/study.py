@@ -237,8 +237,11 @@ class Study:
         if lay is None:
             return ""
         r, L = brace.reinforcement, self.length_text
-        return tr("; refuerzo de la sección neta: {n} placas de {t} × {b} × {L} ({grade}), "
-                  "filete {w}", n=lay.count, t=L(r.thickness), b=L(r.width), L=L(r.length),
+        text = ("; refuerzo de la sección neta: {n} barras de {t} × {b} × {L} ({grade}), "
+                "filete {w}" if brace.section.round else
+                "; refuerzo de la sección neta: {n} placas de {t} × {b} × {L} ({grade}), "
+                "filete {w}")
+        return tr(text, n=lay.count, t=L(r.thickness), b=L(r.width), L=L(lay.length),
                   grade=r.grade, w=L(r.weld))
 
     def force_unit(self) -> tuple[float, str]:

@@ -1069,8 +1069,8 @@ la ayuda integrada (tema *Arriostres en la unión viga-columna*) los explica al 
 | Curvas (`ar_curves.py`) | Desplazamiento impuesto en el arriostre (±16 mm) y giro en la viga (0.04 rad), resistencias nominales; fin en el primer perno, filete o máximo. No cuentan en el veredicto, salvo el giro de un SCBF |
 | Sísmico (AISC 341-22, `seismic_frame`) | `combinations` cambia las combinaciones con Ω0 (en SCBF, las sísmicas si no hay) por las de capacidad (`_capacity`): en SCBF, `SCBF-a` y `SCBF-b` (§F2.3); en OCBF, la fuerza limitada a la esperada (§F1.6a). `requirements` va en el bloque «AISC 341-22» (`SEISMIC_COMBO`): `ductility`, `slenderness`, `net_area`, `reinforcement_*`, `hinge_clearance`, `beam_weld_ductility`, `column_weld_ductility`, `rotation_gap` |
 | Giro de 0.025 rad (§F2.6b(a)) | SCBF sin alas CJP: `ar_curves.ROTATION_KEYS` (momento-giro en los dos sentidos) se resuelven siempre y dan `bracing.beam_column.fem_rotation` y `fem_rotation_negative`, que cuentan en el veredicto. El giro disponible (`ARCurve.rotation`) acaba en el primer perno a 0.34 in, el primer filete de placa en su resistencia nominal, 5 % de deformación plástica en una pieza que no sea la viga o una caída de 20 % del momento; la viga lleva R_y F_y (`ar_fem.expected_beam`), porque con dos cartelas puede formar una rótula junto a ellas; los filetes de las cartelas no cuentan porque §F2.6c.4 (`*_weld_ductility`) los hace más resistentes que la cartela (criterio del programa). Sin las curvas, el reporte dice que falta esa comprobación |
-| FEM con fuerzas de capacidad | El arriostre lleva R_y F_y y R_t F_u (`ar_fem.expected_joint`); con el acero nominal no podría tomar la fuerza. Las placas de refuerzo comparten los nodos del arriostre y sus filetes se verifican solo con fórmulas. El momento de §F2.6b(b) y (c) con alas CJP tampoco está en el modelo |
-| Sin cubrir | Fuerza adicional por la deformación del pórtico (en SCBF la prueban las curvas de giro), viga y columna como miembros de AISC 341 y contraste con ejemplos publicados del giro de 0.025 rad (el resto de la parte sísmica se comparó en OpenConex con el Seismic Design Manual, 3.ª ed., 5.2.4, 5.3.9 y 5.3.10, y la DG29, 6.1a); el reporte da el alcance |
+| FEM con fuerzas de capacidad | El arriostre lleva R_y F_y y R_t F_u (`ar_fem.expected_joint`); con el acero nominal no podría tomar la fuerza. Las placas de refuerzo (barras en un HSS redondo, con el hueco bajo sus bordes relleno y la misma área) comparten los nodos del arriostre y sus filetes se verifican solo con fórmulas. El momento de §F2.6b(b) y (c) con alas CJP tampoco está en el modelo |
+| Sin cubrir | Fuerza adicional por la deformación del pórtico (en SCBF la prueban las curvas de giro), viga y columna como miembros de AISC 341 y contraste con ejemplos publicados del giro de 0.025 rad (el resto de la parte sísmica se comparó en OpenConex con el Seismic Design Manual, 3.ª ed., 5.2.4, 5.3.7, 5.3.9 y 5.3.10, y la DG29, 6.1a); el reporte da el alcance |
 
 Pruebas: `tests/test_bracing.py` (plantillas, reparto de fuerzas a mano, equilibrio, casos
 especiales, datos no válidos, disposición, sismo, reporte y ejemplo), `tests/test_ar_fem.py` (malla, amarres, imperfección, equilibrio
@@ -1096,6 +1096,6 @@ forman el bloque "Disposición de pernos" (`SpliceResults.detailing`).
 
 - Rotura del metal base en la soldadura (J4) y soldadura de penetración.
 - Diseño sísmico y verificación ASD del concreto.
-- Arriostres: cartelas con columna opuesta; zona libre elíptica 8t, refuerzo de la
-  sección neta y excepciones de F2.6c.1(b) y F2.6c.4 en SCBF.
+- Arriostres: cartelas con columna opuesta; zona libre elíptica 8t
+  y excepciones de F2.6c.1(b) y F2.6c.4 en SCBF.
 - Rigidizadores en HSS rectangular.

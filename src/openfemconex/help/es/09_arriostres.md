@@ -331,7 +331,13 @@ del punto de trabajo en los ángulos (por ahí pasa toda la fuerza del arriostre
 - Cada placa lleva un filete a lo largo de cada borde largo, del lado de la cartela
   (`l_antes`, hacia el extremo del arriostre) y más allá de la sección reducida
   (`l_después`).
-- El HSS redondo no se admite: necesitaría placas curvas.
+- **HSS redondo o PIPE**: una barra plana o cuadrada a cada lado, por fuera del tubo y a
+  90° de la ranura. Solo toca el tubo en el medio: entre sus bordes y la pared queda una
+  separación g = D/2 − √((D/2)² − (b_r/2)²), que no debe pasar de 3/16 in (AWS D1.1). Por
+  eso convienen barras angostas y gruesas, por ejemplo cuadradas.
+- La ranura sigue más allá de los filetes del HSS, hasta librar la cartela. La placa cruza
+  también ese tramo: su largo total es `l_antes` + el borde de la cartela más allá de la
+  unión + `l_después`.
 
 Datos (Geometría › Arriostres › Refuerzo de la sección neta): espesor y ancho de cada
 placa, los dos largos, el acero (A572 Gr. 50 si se deja vacío) y el filete. Sin
@@ -343,10 +349,11 @@ arriostre y las placas juntos. Es una interpretación del programa:
 
 - A_r = n_r t_r b_r (n_r = 2 en HSS y ángulo doble, 1 en ángulo simple).
 - d_r: del plano de la unión al centroide de una placa. En el HSS, B/2 + t_r/2
-  desde el eje de la cartela. En los ángulos, la mitad del ala saliente desde el
+  (D/2 + t_r/2 si es redondo) desde el eje de la cartela. En los ángulos, la mitad del ala saliente desde el
   dorso del ala conectada.
 - x̄_r = (A_n x̄ + A_r d_r)/(A_n + A_r), con x̄ del arriostre solo (el mismo de la
-  rotura de la sección neta).
+  rotura de la sección neta; en un HSS redondo, medido también desde el eje de la
+  cartela: R sen θ/θ).
 - U_r = 1 − x̄_r/l, con l el largo de los filetes del HSS o la distancia entre el
   primer y el último perno.
 - A_e = U_r (A_n + A_r). Esta A_e se usa en la verificación sísmica A_e ≥ A_g y en
@@ -480,5 +487,5 @@ h_ef = 635 mm) y la soldadura de la columna (14 mm) son mayores que en
   local de la placa bajo la cartela la revisa el modelo CalculiX.
 - El modelo CalculiX no incluye las cartelas cuando hay una columna opuesta (pernos
   pasantes).
-- El refuerzo de la sección neta no se admite en HSS redondos, y su U es una
+- El U del refuerzo de la sección neta es una
   interpretación del programa (ver **Refuerzo de la sección neta**).

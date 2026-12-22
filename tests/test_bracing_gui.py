@@ -178,7 +178,7 @@ def test_bad_layout_and_bad_data(window):
 
 def test_example_opens_and_reports(window, tmp_path):
     window.state.open(EXAMPLE)
-    assert [c["type"] for c in window.state.connections()] == [bp.TYPE] * 9
+    assert [c["type"] for c in window.state.connections()] == [bp.TYPE] * 10
     window.set_mode(bp.TYPE, 1)
     window.state.path = tmp_path / "p.ocnx"
     path = window.generate_ar_report()
@@ -247,7 +247,7 @@ def test_help_figures_exist():
     for lang in ("es", "en"):
         text = next(t for name, t in _files(lang) if name.startswith("16"))
         figures = re.findall(r"\]\((img/[^)]+)\)", text)
-        assert len(figures) == 4
+        assert len(figures) == 5
         assert all((root / f).exists() for f in figures)
 
 

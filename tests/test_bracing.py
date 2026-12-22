@@ -480,10 +480,34 @@ def test_scene_draws_every_part():
     assert names.count("pernos del arriostre") == 6
 
 
+def test_round_hss_with_reinforcing_bars():
+    conns = json.loads(EXAMPLE.read_text(encoding="utf-8"))["openfemconex"]["connections"]
+    from openfemconex import ar_scene
+
+    data = next(c for c in conns if c["name"] == "AR-10")
+    conn = bp.build(data, UNITS)
+    assert conn.upper.brace.section.round
+    names = [p.name for p in ar_scene.parts(conn)]
+    assert names.count("placas de refuerzo") == 4
+    results = bp.run(data, UNITS)
+    html = bp.report_html(data, results, UNITS, {})
+    # the bar crosses the slot past the welds too
+    assert "barras de refuerzo a 90° de la ranura" in html
+    assert "(5 in + 1 1/4 in + 5 in)" in html
+    assert "Barras de refuerzo de los HSS redondos" in html
+    data["upper"]["plate_width"] = "2 1/2 in"  # its edges stay too far from the tube
+    bad = bp.run(data, UNITS)
+    assert any(r.id == "bracing.upper.reinforcement_fit" and r.ratio > 1
+               for r in bad.all_checks())
+    data["upper"]["plate_width"] = "5 in"
+    with pytest.raises(ValueError, match="más angostas que el tubo"):
+        bp.build(data, UNITS)
+
+
 def test_example_project_passes():
     conns = json.loads(EXAMPLE.read_text(encoding="utf-8"))["openfemconex"]["connections"]
     assert [bp.kind_of(c) for c in conns[:4]] == list(bp.KINDS)
-    assert len(conns) == 9
+    assert len(conns) == 10
     assert bp.system(conns[6]) == "SCBF"
     for c in conns:
         assert bp.run(c, UNITS).ok, c["name"]
