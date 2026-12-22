@@ -188,7 +188,9 @@ cuenta la parte de l_w que queda dentro de la cartela.
 - **Pandeo en compresión** (J4.4): franja de ancho l_w con L_c = K (L1 + L2 + L3)/3,
   donde L1, L2 y L3 son las distancias del centro y de los extremos de la sección de
   Whitmore al borde de la cartela, hacia el WP, paralelas al arriostre (Thornton).
-  r = t_g/√12; si L_c/r ≤ 25, P_n = F_y A_g, y si no, el capítulo E.
+  r = t_g/√12; si L_c/r ≤ 25, P_n = F_y A_g, y si no, el capítulo E. En las
+  combinaciones de capacidad de SCBF la longitud es distinta (ver **Verificaciones
+  sísmicas**).
 - **Bloque de cortante de la cartela** (J4.3): con el HSS, dos planos de cortante a lo
   largo de los filetes y uno de tracción de ancho H; con dos líneas de pernos,
   cortante a lo largo de las líneas hasta el borde y tracción entre ellas.
@@ -291,6 +293,11 @@ En las combinaciones de capacidad:
   bloque de cortante del ángulo) usan R_y F_y y R_t F_u (A3.2).
 - La cartela, sus soldaduras y el alma de la columna se revisan como siempre, con
   la fuerza de capacidad.
+- En SCBF, el pandeo de la cartela usa L_c = K L1, con L1 medida sobre el eje del
+  arriostre, si es mayor que el promedio de las tres longitudes. La zona libre para la
+  rotación alarga la cartela en el eje, y los extremos de una sección de Whitmore ancha,
+  que quedan junto a los bordes, bajarían el promedio. Es la longitud de los ejemplos
+  5.3.9 y 5.3.10 del Seismic Design Manual y 6.1a de la Guía de Diseño 29.
 
 Y además, en SCBF:
 

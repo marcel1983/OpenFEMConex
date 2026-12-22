@@ -213,7 +213,7 @@ class BraceSeismic:
         expected = steel.model_copy(update={"Fy": cap.Ry * steel.Fy, "Fu": cap.Rt * steel.Fu})
         P = self.axial(brace, combo)
         out = br.check_brace(brace, P, column, combo.method, combo.name, library, plate_edge,
-                             expected)
+                             expected, on_axis=self.system == "SCBF")
         # the brace itself is designed with the other combinations (F2.6c.1 exception)
         skip = {f"brace.{brace.face}.{k}" for k in ("member_yield", "member_rupture")}
         lay = br.reinforcement_layout(brace)

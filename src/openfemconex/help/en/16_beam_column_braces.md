@@ -145,7 +145,9 @@ there.
   only the part that falls inside the gusset.
 - **Buckling**: with the brace in compression, a strip of that width, with a length equal to
   the average of three lines to the welded or bolted edges (Thornton), works as a column with
-  the factor K of the data (0.65 unless changed).
+  the factor K of the data (0.65 unless changed). In the SCBF capacity combinations the length
+  is the one on the axis of the brace when it is longer than that average: the clearance for the
+  rotation lengthens the gusset on the axis.
 - **Connection to the beam**: welded with fillets or bolted with double angles (see *Gusset bolted
   to the beam*).
 - **Fillets to the beam**: they take shear, normal force and moment together. The demand is
@@ -421,10 +423,24 @@ web. The forces and the common limit states agree within 0.5 to 2 %. The program
 than the Guide in two points: it counts only the part of the Whitmore section inside the
 gusset, and it uses K = 0.65 instead of 0.50 for buckling. The end of the slotted HSS and
 the layout were checked by hand, and the equilibrium of each gusset and of the joint is
-checked in every configuration. The requirements of AISC 341 were checked only by hand;
-a comparison with published examples is still to be done. The eccentricity of the bolted HSS and
-the gusset with angles on the beam were also checked only by hand: no published example with the
-AISC rules was found.
+checked in every configuration. The eccentricity of the bolted HSS and the gusset with angles on
+the beam were checked only by hand: no published example with the AISC rules was found.
+
+The AISC 341 part was compared with Examples 5.2.4 (OCBF), 5.3.9 and 5.3.10 (SCBF, 2t and 8t
+clearance) of the Seismic Design Manual, 3rd edition, and 6.1a (SCBF) of Design Guide 29. The
+expected strengths of the brace, the width-to-thickness ratio, the net area, block shear, the
+welds, the webs of the beam and the column and the position of the clearance agree within 1.5 %.
+Differences worth knowing:
+
+- The forces follow the uniform force method and, with the gusset welded to both the beam and
+  the column, the moment is shared by the two edges. Example 5.3.9 leaves it all on the column,
+  6.1a on the beam, and 5.3.10 uses the parallel force method.
+- Example 5.3.9 opens the Whitmore section 20° and the program 30°, without leaving the gusset:
+  the width is up to 9 % larger.
+- The fillet of the gusset is always asked for 0.6 R_y F_y t_g. Example 5.3.9 uses the exception
+  of F2.6c.4 and places 7/16 in where the program asks for 9/16 in.
+- The 0.025 rad rotation with a simple connection, the web plates with CJP flanges and the
+  hinged splice of the beam were not compared.
 
 In the CalculiX model, the forces on the edges are checked to balance each brace and the beam
 connection, and the result does not change with a finer mesh.
