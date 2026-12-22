@@ -160,6 +160,7 @@ def test_mesh_volumes_match_the_parts(kind, brace):
 
 @pytest.mark.parametrize("brace", [
     {"section": "HSS5X5X3/8", "plate_width": "3 in"},
+    {"section": "HSS5.500X0.375", "plate_width": "1.5 in"},
     {**ANGLES, "plate_width": "3 in"},
     {**ANGLES, "kind": "angle", "plate_width": "3 in"}])
 def test_reinforcing_plates_are_part_of_the_brace(brace):
@@ -170,6 +171,7 @@ def test_reinforcing_plates_are_part_of_the_brace(brace):
     parts = [p for p in m.parts if p.name.endswith(".plates")]
     r = conn.upper.brace.plates
     n = 1 if brace.get("kind") == "angle" else 2
+    overrun = 0.0 if brace.get("kind") else conn.upper.brace.gusset.edge
     total = 0.0
     for p in parts:
         v = volumes(m.nodes, p.cells)
@@ -178,7 +180,8 @@ def test_reinforcing_plates_are_part_of_the_brace(brace):
         others = np.unique(np.concatenate([q.cells.ravel() for q in m.parts
                                            if q.kind == "brace" and q is not p]))
         assert np.isin(p.cells, others).any()  # it moves with the brace
-    assert total == pytest.approx(n * r.thickness * r.width * (r.before + r.beyond), rel=0.05)
+    assert total == pytest.approx(n * r.thickness * r.width * (r.before + overrun + r.beyond),
+                                  rel=0.02)
 
 
 def test_expected_strength_is_only_that_of_the_brace():
@@ -386,11 +389,12 @@ def test_slender_gusset_buckles(tmp_path):
 
 @pytest.mark.ccx
 @needs_ccx
-def test_yielding_brace_with_plates_takes_its_capacity(tmp_path):
+@pytest.mark.parametrize("name", ["AR-7", "AR-10"])
+def test_yielding_brace_with_plates_takes_its_capacity(tmp_path, name):
     """SCBF: the expected yield force of the brace goes through the joint."""
     example = Path(__file__).parents[1] / "examples" / "arriostres_viga_columna.ocnx"
     conns = json.loads(example.read_text(encoding="utf-8"))["openfemconex"]["connections"]
-    data = next(c for c in conns if bp.system(c))
+    data = next(c for c in conns if c["name"] == name)
     data["lower"]["use"] = False
     conn = bp.build(data, UNITS)
     combo = next(c for c in bp.combinations(data, UNITS, conn)

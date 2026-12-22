@@ -288,10 +288,20 @@ is what the design looks for; in an SCBF the net section is covered by the requi
 
 **Reinforcing plates**. The slot of the HSS and the holes of the angles remove area, and in an SCBF
 the brace must yield along its whole length. The plates give that area back: one on each face
-parallel to the gusset in rectangular HSS, one on each outstanding leg in angles. Their thickness,
+parallel to the gusset in rectangular HSS, one bar on each side and 90° from the slot in round HSS
+and PIPE, one on each outstanding leg in angles. Their thickness,
 width, fillet and length on each side of the **reduced section** (the end of the weld to the
 gusset, or the last bolt) are given; the fillet on each side must develop the expected yielding of
-the plate. Round HSS and PIPE do not take plates in the program.
+the plate. In a slotted HSS the plate is longer than the sum of the two lengths: it also
+crosses the stretch of slot between the end of the weld and the edge of the gusset.
+
+![Reinforcing plates and bars of the net section](img/en/arriostres_refuerzo.png)
+
+The effective net area is U (A<sub>n</sub> + A<sub>r</sub>), with U = 1 − x̄/l and the x̄ of the
+brace and the plates together. In a **round HSS** the bar touches the tube only at its middle: the
+gap under its edges must not be more than 3/16 in. A gap over 1/16 in is taken off the fillet, and
+the wall that falls away also makes its throat thinner. With narrow square bars those losses are
+small.
 
 **Free zone of the gusset**. When the brace buckles out of plane its end rotates, and the gusset
 must bend without breaking. A free strip is left for that between the end of the brace and the held

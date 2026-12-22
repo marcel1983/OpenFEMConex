@@ -308,7 +308,9 @@ def test_reinforcing_plates_in_the_3d_view():
     b = hss_brace(reinforcement=Reinforcement(16.0, 100.0, 150.0, 250.0))
     g = gusset_plate(b, COLUMN)
     s_red = b.tip + b.weld_length
-    assert g.reinforcement == pytest.approx((s_red - 150.0, s_red + 250.0, 100.0, 16.0))
+    # past the welds, the slot runs to the edge of the gusset
+    end = s_red + b.gusset.edge + 250.0
+    assert g.reinforcement == pytest.approx((s_red - 150.0, end, 100.0, 16.0))
     parts = _reinforcement_profile(g)
     assert len(parts) == 2  # one plate on each wall parallel to the gusset
     # outside the walls, across the gusset plane

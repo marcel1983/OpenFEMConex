@@ -156,7 +156,8 @@ def _drawn_reinforcement(brace: Brace) -> tuple[float, float, float, float] | No
     if lay is None:
         return None
     r = brace.reinforcement
-    return (lay.s_reduced - r.before, lay.s_reduced + r.beyond, r.width, r.thickness)
+    start = lay.s_reduced - r.before
+    return (start, start + lay.length, r.width, r.thickness)
 
 
 def column_edge(column, face: str, g: Gusset) -> tuple[float, float, bool]:
@@ -456,7 +457,8 @@ ADVICE: dict[str, str] = {
     "reinforcement_base_metal_far": "Alargue las placas de refuerzo más allá de la sección "
                                     "reducida.",
     "reinforcement_fit": "Use placas de refuerzo más angostas o un filete menor: placa y "
-                         "filetes deben caber en la parte plana de la pared o del ala.",
+                         "filetes deben caber en la parte plana de la pared o del ala. En un "
+                         "HSS redondo, use barras más angostas y gruesas.",
     "reinforcement_weld_vs_width": "Cada filete de la placa de refuerzo debe ser al menos "
                                    "tan largo como el ancho de la placa (J2.2b).",
     "reinforcement_on_brace": "Acorte la placa de refuerzo del lado de la cartela: no puede "

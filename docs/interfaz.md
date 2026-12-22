@@ -119,9 +119,10 @@ columna, Cartela a la viga, Viga a la columna y Sismo; los campos que no aplican
 desactivados, y las columnas de cargas que no aplican se ocultan. Resolver corre el cálculo
 analítico de todas las combinaciones y la disposición y el modelo CalculiX de las combinaciones marcadas y las curvas (casilla *Curvas de la
 unión* en Identificación); la pestaña de resultados muestra el campo elegido en 3D. El
-ejemplo `examples/arriostres_viga_columna.ocnx` tiene nueve uniones: los cuatro tipos, una con
+ejemplo `examples/arriostres_viga_columna.ocnx` tiene diez uniones: los cuatro tipos, una con
 ángulos dobles como arriostres, una con el punto de trabajo en la esquina, una SCBF, una con la
-cartela empernada a la viga y una con el HSS empernado a la cartela. Con un
+cartela empernada a la viga, una con el HSS empernado a la cartela y otra SCBF con HSS redondos y
+barras de refuerzo. Con un
 sistema en la página Sismo, los resultados tienen el bloque «AISC 341-22» con los requisitos que
 no dependen de la carga, y Resolver agrega en SCBF las curvas momento-giro en los dos sentidos.
 

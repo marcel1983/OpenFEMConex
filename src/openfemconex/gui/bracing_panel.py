@@ -115,11 +115,13 @@ def _brace_fields(role: str) -> list[TBField]:
         F(b + ("end",), "Pernos: del primero al extremo del arriostre", help=H_BRACE),
         F(b + ("plate_thickness",), "Refuerzo: espesor de cada placa", help=H_SEISMIC,
           tip="Vacío: sin placas. En HSS rectangulares, una en cada cara paralela a la "
-              "cartela; en ángulos, una sobre cada ala saliente"),
+              "cartela; en HSS redondos, una barra a cada lado, a 90° de la ranura; en ángulos, "
+              "una sobre cada ala saliente"),
         F(b + ("plate_width",), "Refuerzo: ancho de cada placa", help=H_SEISMIC),
         F(b + ("plate_before",), "Refuerzo: largo hacia la cartela", help=H_SEISMIC,
           tip="Desde la sección reducida (fin de la soldadura o último perno)"),
-        F(b + ("plate_beyond",), "Refuerzo: largo hacia el arriostre", help=H_SEISMIC),
+        F(b + ("plate_beyond",), "Refuerzo: largo hacia el arriostre", help=H_SEISMIC,
+          tip="Desde el fin de la ranura o el último perno"),
         F(b + ("plate_weld",), "Refuerzo: filete de las placas", help=H_SEISMIC),
         F(b + ("length",), "Sismo: largo del arriostre", help=H_SEISMIC,
           tip="De extremo a extremo. Vacío: la compresión esperada se toma igual a la "

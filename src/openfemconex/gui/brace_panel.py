@@ -132,14 +132,16 @@ BRACE_FIELDS: dict[str, list[BraceField]] = {
     H_REINFORCEMENT: [
         _f("reinforcement/thickness", "Espesor de cada placa (vacío: sin refuerzo)", "",
            "thickness",
-           tip="HSS rectangular: una placa en cada pared paralela a la cartela; ángulos: una "
+           tip="HSS rectangular: una placa en cada pared paralela a la cartela; HSS redondo: "
+               "una barra a cada lado, a 90° de la ranura; ángulos: una "
                "placa en la cara exterior del ala saliente de cada ángulo (AISC 341-22 "
                "F2.5b(c))"),
         _f("reinforcement/width", "Ancho de cada placa", ""),
         _f("reinforcement/before", "Largo del lado de la cartela", "",
            tip="Desde la sección reducida (fin de la ranura o perno más lejano) hacia el "
                "extremo del arriostre"),
-        _f("reinforcement/beyond", "Largo más allá de la sección reducida", ""),
+        _f("reinforcement/beyond", "Largo más allá de la sección reducida", "",
+           tip="Desde el fin de la ranura o el último perno"),
         _f("reinforcement/grade", "Acero de las placas", "", "steel",
            tip="Vacío: ASTM A572 Gr. 50"),
         _f("reinforcement/weld", "Filete de las placas", "", "thickness"),

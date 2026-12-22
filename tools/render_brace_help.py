@@ -361,7 +361,7 @@ SEISMIC = Template(f"""
 """)
 
 REINFORCEMENT = Template(f"""
-<svg width="900" height="300" viewBox="0 0 900 300">{DEFS}
+<svg width="1160" height="300" viewBox="0 0 1160 300">{DEFS}
 <g>
  <text x="0" y="16" class="b">$hss</text>
  <rect class="brace" x="60" y="60" width="140" height="140"/>
@@ -379,7 +379,24 @@ REINFORCEMENT = Template(f"""
  <text x="140" y="44" class="m">$gusset</text>
  <text x="0" y="290" class="m">$hss_note</text>
 </g>
-<g transform="translate(300 0)">
+<g transform="translate(270 0)">
+ <text x="0" y="16" class="b">$pipe</text>
+ <circle class="brace" cx="130" cy="130" r="70"/>
+ <circle fill="#f6f7f8" cx="130" cy="130" r="60"/>
+ <rect class="gus" x="124" y="30" width="12" height="200"/>
+ <rect class="rein" x="200" y="116" width="28" height="28"/>
+ <rect class="rein" x="32" y="116" width="28" height="28"/>
+ <path class="weld" d="M200 116 L197 106 L210 116Z M200 144 L197 154 L210 144Z"/>
+ <path class="weld" d="M60 116 L63 106 L50 116Z M60 144 L63 154 L50 144Z"/>
+ <line x1="130" y1="22" x2="130" y2="240" class="axis"/>
+ <line x1="130" y1="250" x2="214" y2="250" class="dim" marker-start="url(#ad)"
+  marker-end="url(#ad)"/>
+ <text x="154" y="268" class="lbl">d_r</text>
+ <text x="206" y="98" class="lbl f">$bar</text>
+ <text x="140" y="44" class="m">$gusset</text>
+ <text x="0" y="290" class="m">$pipe_note</text>
+</g>
+<g transform="translate(550 0)">
  <text x="0" y="16" class="b">$angles</text>
  <rect class="gus" x="124" y="30" width="12" height="200"/>
  <path class="brace" d="M112 60 H124 V200 H54 V188 H112Z"/>
@@ -396,22 +413,23 @@ REINFORCEMENT = Template(f"""
  <text x="140" y="44" class="m">$gusset</text>
  <text x="0" y="290" class="m">$angles_note</text>
 </g>
-<g transform="translate(560 0)">
+<g transform="translate(820 0)">
  <text x="0" y="16" class="b">$elev</text>
- <path class="gus" d="M0 60 L150 115 L150 145 L0 220Z"/>
+ <path class="gus" d="M0 60 L170 115 L170 145 L0 220Z"/>
  <rect class="brace" x="60" y="100" width="270" height="60"/>
- <rect class="gus" x="60" y="124" width="90" height="12"/>
- <rect class="rein" x="95" y="112" width="135" height="36"/>
- <line x1="95" y1="112" x2="230" y2="112" class="wm"/>
- <line x1="95" y1="148" x2="230" y2="148" class="wm"/>
+ <rect class="gus" x="60" y="124" width="110" height="12"/>
+ <rect class="rein" x="95" y="112" width="160" height="36"/>
+ <line x1="95" y1="112" x2="255" y2="112" class="wm"/>
+ <line x1="95" y1="148" x2="255" y2="148" class="wm"/>
+ <line x1="175" y1="86" x2="175" y2="200" class="dash"/>
  <line x1="150" y1="60" x2="150" y2="200" class="dash"/>
  <text x="156" y="72" class="m">$reduced</text>
  <line x1="95" y1="186" x2="150" y2="186" class="dim" marker-start="url(#ad)"
   marker-end="url(#ad)"/>
- <line x1="150" y1="186" x2="230" y2="186" class="dim" marker-start="url(#ad)"
+ <line x1="175" y1="186" x2="255" y2="186" class="dim" marker-start="url(#ad)"
   marker-end="url(#ad)"/>
  <text x="98" y="204" class="lbl">$before</text>
- <text x="162" y="204" class="lbl">$beyond</text>
+ <text x="184" y="204" class="lbl">$beyond</text>
  <text x="0" y="250" class="m">$dev1</text>
  <text x="0" y="266" class="m">$dev2</text>
  <text x="0" y="290" class="m">$ae</text>
@@ -451,6 +469,8 @@ TEXTS = {
         "refuerzo": dict(
             hss="HSS rectangular ranurado", plate="placa", gusset="cartela",
             hss_note="Placas en las paredes paralelas a la cartela",
+            pipe="HSS redondo ranurado", bar="barra",
+            pipe_note="Barras a 90° de la ranura",
             angles="Ángulo doble empernado",
             angles_note="Placas en la cara exterior del ala saliente",
             elev="Elevación a lo largo del arriostre", reduced="sección reducida",
@@ -490,6 +510,8 @@ TEXTS = {
         "refuerzo": dict(
             hss="Slotted rectangular HSS", plate="plate", gusset="gusset",
             hss_note="Plates on the walls parallel to the gusset",
+            pipe="Slotted round HSS", bar="bar",
+            pipe_note="Bars 90° from the slot",
             angles="Bolted double angle",
             angles_note="Plates on the outer face of the outstanding leg",
             elev="Elevation along the brace", reduced="reduced section",

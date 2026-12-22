@@ -4326,6 +4326,8 @@ _BRACING_SEISMIC: dict[str, str] = {
         "Moment-rotation curve in the other direction",
     "; placas de refuerzo de {t} × {w} × {l} con filetes de {f}":
         "; reinforcing plates {t} × {w} × {l} with {f} fillets",
+    "; barras de refuerzo a 90° de la ranura de {t} × {w} × {l} con filetes de {f}":
+        "; reinforcing bars 90° from the slot, {t} × {w} × {l} with {f} fillets",
     "placas de refuerzo":
         "reinforcing plates",
     "pórtico arriostrado concéntrico ordinario, OCBF (§F1)":
@@ -4386,10 +4388,14 @@ _BRACING_SEISMIC: dict[str, str] = {
         "Seismic: length of the brace",
     "Sismo: K del arriostre":
         "Seismic: K of the brace",
-    "Vacío: sin placas. En HSS rectangulares, una en cada cara paralela a la cartela; en "
-    "ángulos, una sobre cada ala saliente":
+    "Vacío: sin placas. En HSS rectangulares, una en cada cara paralela a la cartela; en HSS "
+    "redondos, una barra a cada lado, a 90° de la ranura; en ángulos, una sobre cada ala "
+    "saliente":
         "Empty: no plates. In rectangular HSS, one on each face parallel to the gusset; in "
-        "angles, one on each outstanding leg",
+        "round HSS, one bar on each side, 90° from the slot; in angles, one on each "
+        "outstanding leg",
+    "Desde el fin de la ranura o el último perno":
+        "From the end of the slot or the last bolt",
     "Desde la sección reducida (fin de la soldadura o último perno)":
         "From the reduced section (end of the weld or last bolt)",
     "De extremo a extremo. Vacío: la compresión esperada se toma igual a la fluencia":
@@ -4419,9 +4425,9 @@ _BRACING_SEISMIC: dict[str, str] = {
     "Use placas de refuerzo de un acero con F_y igual o mayor que el del arriostre.":
         "Use reinforcing plates of a steel with F_y equal to or greater than that of the brace.",
     "Use placas de refuerzo más angostas: deben caber con sus filetes en la parte plana de la "
-    "cara del arriostre.":
+    "cara del arriostre. En un HSS redondo, use barras más angostas y gruesas.":
         "Use narrower reinforcing plates: they must fit with their fillets on the flat part of "
-        "the face of the brace.",
+        "the face of the brace. In a round HSS, use narrower and thicker bars.",
     "Alargue las placas de refuerzo a los dos lados de la sección reducida o aumente su filete.":
         "Lengthen the reinforcing plates on both sides of the reduced section or increase their "
         "fillet.",
@@ -4477,6 +4483,12 @@ _BRACING_SEISMIC: dict[str, str] = {
     "en la sección reducida, antes del montaje.":
         "Reinforcing plates of the brace fillet welded along their two long edges, at the "
         "reduced section, before erection.",
+    "Barras de refuerzo de los HSS redondos soldadas con filete en sus dos bordes largos, a 90° "
+    "de la ranura, antes del montaje. Donde la separación entre el borde de la barra y el tubo "
+    "pase de 1/16 in, el filete ya descuenta esa separación en el cálculo.":
+        "Reinforcing bars of the round HSS fillet welded along their two long edges, 90° from "
+        "the slot, before erection. Where the gap between the edge of the bar and the tube is "
+        "more than 1/16 in, the calculation already takes it off the fillet.",
     "Requisitos sísmicos de AISC 341-22 para la unión. Fuera del alcance: las fuerzas de "
     "capacidad en el análisis de la viga y la columna, la esbeltez de esos miembros, la "
     "relación ancho a espesor de sus perfiles, el empalme de la columna y el arriostramiento "

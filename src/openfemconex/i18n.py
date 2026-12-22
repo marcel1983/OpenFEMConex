@@ -178,8 +178,8 @@ EN: dict[str, str] = {
     "Placas de refuerzo: largo mínimo del filete": "Reinforcing plates: minimum fillet length",
     "Placas de refuerzo: filetes no más cortos que el ancho de la placa":
         "Reinforcing plates: fillets not shorter than the plate width",
-    "Placas de refuerzo: placa y filetes en la parte plana":
-        "Reinforcing plates: plate and fillets on the flat",
+    "Placas de refuerzo: asiento sobre la pared o el ala":
+        "Reinforcing plates: seat on the wall or the leg",
     "Placas de refuerzo: la placa no pasa del extremo del arriostre":
         "Reinforcing plates: the plate does not pass the end of the brace",
     "Refuerce la sección neta del arriostre con placas soldadas (AISC 341-22 F2.5b(c)): agregue "
@@ -199,9 +199,9 @@ EN: dict[str, str] = {
     "Alargue las placas de refuerzo más allá de la sección reducida.":
         "Lengthen the reinforcing plates past the reduced section.",
     "Use placas de refuerzo más angostas o un filete menor: placa y filetes deben caber en la "
-    "parte plana de la pared o del ala.":
+    "parte plana de la pared o del ala. En un HSS redondo, use barras más angostas y gruesas.":
         "Use narrower reinforcing plates or a smaller fillet: plate and fillets must fit on "
-        "the flat of the wall or the leg.",
+        "the flat of the wall or the leg. In a round HSS, use narrower and thicker bars.",
     "Cada filete de la placa de refuerzo debe ser al menos tan largo como el ancho de la "
     "placa (J2.2b).":
         "Each fillet of a reinforcing plate must be at least as long as the plate width "
@@ -217,10 +217,12 @@ EN: dict[str, str] = {
     "Largo más allá de la sección reducida": "Length past the reduced section",
     "Acero de las placas": "Plate steel",
     "Filete de las placas": "Fillet of the plates",
-    "HSS rectangular: una placa en cada pared paralela a la cartela; ángulos: una placa en la "
+    "HSS rectangular: una placa en cada pared paralela a la cartela; HSS redondo: una barra a "
+    "cada lado, a 90° de la ranura; ángulos: una placa en la "
     "cara exterior del ala saliente de cada ángulo (AISC 341-22 F2.5b(c))":
-        "Rectangular HSS: one plate on each wall parallel to the gusset; angles: one plate on "
-        "the outer face of the outstanding leg of each angle (AISC 341-22 F2.5b(c))",
+        "Rectangular HSS: one plate on each wall parallel to the gusset; round HSS: one bar on "
+        "each side, 90° from the slot; angles: one plate on the outer face of the outstanding "
+        "leg of each angle (AISC 341-22 F2.5b(c))",
     "Desde la sección reducida (fin de la ranura o perno más lejano) hacia el extremo del "
     "arriostre":
         "From the reduced section (end of the slot or farthest bolt) towards the end of the "
@@ -228,6 +230,9 @@ EN: dict[str, str] = {
     "Vacío: ASTM A572 Gr. 50": "Empty: ASTM A572 Gr. 50",
     "; refuerzo de la sección neta: {n} placas de {t} × {b} × {L} ({grade}), filete {w}":
         "; net section reinforcement: {n} plates {t} × {b} × {L} ({grade}), fillet {w}",
+    "; refuerzo de la sección neta: {n} barras de {t} × {b} × {L} ({grade}), filete {w}":
+        "; net section reinforcement: {n} bars {t} × {b} × {L} ({grade}), fillet {w}",
+    "Desde el fin de la ranura o el último perno": "From the end of the slot or the last bolt",
     "Soldadura cartela-placa base SCBF: 0.6 RyFy tp/αs":
         "SCBF gusset-to-base-plate weld: 0.6 RyFy tp/αs",
     "Soldadura cartela-columna SCBF: 0.6 RyFy tp/αs":

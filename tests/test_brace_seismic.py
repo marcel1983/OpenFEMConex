@@ -20,6 +20,7 @@ from openfemconex.brace import (
     Gusset,
     Reinforcement,
     column_edge,
+    gusset_plate,
     net_area,
     reinforcement_layout,
     section_of,
@@ -319,10 +320,23 @@ def test_reinforcement_detailing_and_ordinary_combinations():
     assert out["reinforcement_on_brace"].status.value == "ng"  # past the end of the HSS
 
 
-def test_round_hss_cannot_be_reinforced(tmp_path):
+def test_round_hss_takes_bars_beside_the_slot(tmp_path):
     data = json.loads(EXAMPLE.read_text(encoding="utf-8"))
-    data["openfemconex"]["braces"][0]["section"] = "HSS6.625X0.375"
+    item = data["openfemconex"]["braces"][0]
+    item["section"] = "HSS6.625X0.375"
+    item.pop("grade", None)
+    item["reinforcement"] = {"thickness": "1.25 in", "width": "1.25 in", "before": "150 mm",
+                             "beyond": "150 mm", "weld": "5/16 in"}
     path = tmp_path / "redondo.ocnx"
     path.write_text(json.dumps(data), encoding="utf-8")
-    with pytest.raises(ValueError, match="rectangulares"):
+    b = load_extended(path)[1].braces[0]
+    bare = b.__class__(**{**b.__dict__, "reinforcement": None})
+    assert net_area(bare)[1] < b.section.area < net_area(b)[1]
+    from openfemconex.scenes import _reinforcement_profile
+
+    parts = _reinforcement_profile(gusset_plate(b, COLUMN))
+    assert [min(abs(y) for _, y in p) for p in parts] == pytest.approx([b.section.width / 2] * 2)
+    item["reinforcement"]["width"] = "7 in"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    with pytest.raises(ValueError, match="más angostas"):
         load_extended(path)

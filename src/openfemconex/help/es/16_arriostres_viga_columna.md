@@ -288,10 +288,20 @@ verifica, porque es lo que se busca; en SCBF la sección neta se verifica con el
 
 **Placas de refuerzo**. La ranura del HSS y los agujeros de los ángulos quitan área, y en SCBF el
 arriostre debe fluir en toda su longitud. Las placas devuelven esa área: una en cada cara paralela
-a la cartela en los HSS rectangulares, una sobre cada ala saliente en los ángulos. Se dan su
+a la cartela en los HSS rectangulares, una barra a cada lado y a 90° de la ranura en los HSS
+redondos y PIPE, una sobre cada ala saliente en los ángulos. Se dan su
 espesor, su ancho, su filete y su largo a cada lado de la **sección reducida** (el fin de la
 soldadura a la cartela, o el último perno); el filete de cada lado debe desarrollar la fluencia
-esperada de la placa. Los HSS redondos y PIPE no admiten placas en el programa.
+esperada de la placa. En un HSS ranurado la placa es más larga que la suma
+de los dos largos: cruza también el tramo de ranura entre el fin de la soldadura y el borde de la
+cartela.
+
+![Placas y barras de refuerzo de la sección neta](img/es/arriostres_refuerzo.png)
+
+El área neta efectiva es U (A<sub>n</sub> + A<sub>r</sub>), con U = 1 − x̄/l y el x̄ del arriostre y
+las placas juntos. En un **HSS redondo** la barra solo toca el tubo en el medio: la separación bajo
+sus bordes no debe pasar de 3/16 in. La que pasa de 1/16 in se resta del filete, y la pared que se
+aleja reduce además su garganta. Con barras cuadradas angostas esas pérdidas son pequeñas.
 
 **Zona libre de la cartela**. Cuando el arriostre pandea fuera del plano, su extremo gira y la
 cartela debe doblarse sin romperse. Para eso se deja una franja libre entre la punta del arriostre

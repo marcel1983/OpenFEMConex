@@ -39,7 +39,8 @@ ADVICE: list[tuple[str, str]] = [
     ("reinforcement_grade", "Use placas de refuerzo de un acero con F_y igual o mayor que el del "
                             "arriostre."),
     ("reinforcement_fit", "Use placas de refuerzo más angostas: deben caber con sus filetes en "
-                          "la parte plana de la cara del arriostre."),
+                          "la parte plana de la cara del arriostre. En un HSS redondo, use "
+                          "barras más angostas y gruesas."),
     ("reinforcement_", "Alargue las placas de refuerzo a los dos lados de la sección reducida o "
                        "aumente su filete."),
     ("net_area", "Agregue placas de refuerzo en la sección reducida del arriostre, o aumente su "
@@ -299,7 +300,13 @@ def installation_notes(data: Mapping[str, Any], conn: BeamColumnBrace) -> list[s
                      "a su dimensión en el plano de pandeo, y las cartelas y sus uniones.")
         notes.append("Losa y protección contra el fuego separadas de la zona libre de la cartela, "
                      "para que pueda doblarse fuera del plano.")
-    if any(b.reinforcement is not None for b in braces):
+    reinforced = [b for b in braces if b.reinforcement is not None]
+    if any(b.section.round for b in reinforced):
+        notes.append("Barras de refuerzo de los HSS redondos soldadas con filete en sus dos bordes "
+                     "largos, a 90° de la ranura, antes del montaje. Donde la separación entre el "
+                     "borde de la barra y el tubo pase de 1/16 in, el filete ya descuenta esa "
+                     "separación en el cálculo.")
+    if any(not b.section.round for b in reinforced):
         notes.append("Placas de refuerzo del arriostre soldadas con filete en sus dos bordes "
                      "largos, centradas en la sección reducida, antes del montaje.")
     if conn.web_backed:
