@@ -133,6 +133,31 @@ def test_changing_the_kind_of_brace_keeps_valid_data(window):
     assert window.ar.error == ""
 
 
+def test_bolted_tube_and_angles_on_the_beam(window):
+    add(window)
+    del window.ar.data["beam_angles"]  # a project of an earlier version
+    for key in ("lap_thickness", "lap_width", "lap_free"):
+        del window.ar.data["upper"][key]
+    assert "Cartela a la viga" not in pages_used(window.ar.data)
+    window.ar.set_brace_kind("upper", "hss_bolted")
+    assert window.ar.error == ""
+    assert window.ar.data["upper"]["section"].startswith("HSS")
+    on = enabled(window.ar.data)
+    for key in ("weld", "lap_thickness", "rows", "bolt_diameter"):
+        assert on[("upper", key)], key
+    assert not on[("upper", "gage_heel")] and not on[("lower", "lap_width")]
+    assert not on[("beam_angles", "gage")]
+    form = window.ar.forms["Cartela superior"]
+    field = next(f for f in form.fields if f.key == "to_beam")
+    form._commit(field, "angles")
+    assert window.ar.error == ""
+    on = enabled(window.ar.data)
+    assert on[("beam_angles", "gage")] and on[("upper_gusset", "beam_start")]
+    assert not on[("upper_gusset", "beam_weld")]
+    assert "Cartela a la viga" in pages_used(window.ar.data)
+    window.show_ar_page("Cartela a la viga")
+
+
 def test_angle_and_counts_are_numbers(window):
     add(window)
     window.ar.forms["Arriostre superior"].widgets[("upper", "angle")].setValue(50.0)
@@ -153,7 +178,7 @@ def test_bad_layout_and_bad_data(window):
 
 def test_example_opens_and_reports(window, tmp_path):
     window.state.open(EXAMPLE)
-    assert [c["type"] for c in window.state.connections()] == [bp.TYPE] * 7
+    assert [c["type"] for c in window.state.connections()] == [bp.TYPE] * 9
     window.set_mode(bp.TYPE, 1)
     window.state.path = tmp_path / "p.ocnx"
     path = window.generate_ar_report()
@@ -222,7 +247,7 @@ def test_help_figures_exist():
     for lang in ("es", "en"):
         text = next(t for name, t in _files(lang) if name.startswith("16"))
         figures = re.findall(r"\]\((img/[^)]+)\)", text)
-        assert len(figures) == 3
+        assert len(figures) == 4
         assert all((root / f).exists() for f in figures)
 
 

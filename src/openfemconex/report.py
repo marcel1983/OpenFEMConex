@@ -284,7 +284,7 @@ TITLES = {
     "column_on_beam.fem_stiffener_strain": "FEM: deformación plástica de los atiezadores",
     "column_on_beam.fem_converged": "FEM: carga alcanzada",
     "bracing.fem_brace_bolt": "FEM: perno más exigido del arriostre",
-    "bracing.fem_brace_weld": "FEM: filetes del arriostre a la cartela",
+    "bracing.fem_brace_weld": "FEM: filetes del arriostre a la cartela o a su placa",
     "bracing.fem_link_bolt": "FEM: perno más exigido de la placa o los ángulos",
     "bracing.fem_link_weld": "FEM: filetes de la placa a la columna",
     "bracing.fem_column_weld": "FEM: filetes de la cartela a la columna",
@@ -293,6 +293,11 @@ TITLES = {
     "bracing.fem_support_bolt_tension": "FEM: tracción (con palanca) y cortante del perno más "
                                         "exigido de la columna",
     "bracing.fem_beam_weld": "FEM: filetes de la cartela a la viga",
+    "bracing.fem_beam_link_bolt": "FEM: perno más exigido de la cartela a los ángulos de la viga",
+    "bracing.fem_beam_support_bolt": "FEM: cortante del perno más exigido del ala de la viga",
+    "bracing.fem_beam_support_bolt_tension": "FEM: tracción (con palanca) y cortante del perno "
+                                             "más exigido del ala de la viga",
+    "bracing.fem_lap_strain": "FEM: deformación plástica de la placa del HSS",
     "bracing.fem_gusset_strain": "FEM: deformación plástica de la cartela",
     "bracing.fem_link_strain": "FEM: deformación plástica de la placa o los ángulos",
     "bracing.fem_brace_strain": "FEM: deformación plástica del arriostre",
@@ -367,6 +372,8 @@ TITLES = {
 _BRACING_PARTS = {"bracing.upper": "Arriostre superior", "bracing.lower": "Arriostre inferior",
                   "bracing.upper.column": "Cartela superior a la columna",
                   "bracing.lower.column": "Cartela inferior a la columna",
+                  "bracing.upper.beam": "Cartela superior a la viga",
+                  "bracing.lower.beam": "Cartela inferior a la viga",
                   "bracing.beam_column": "Viga a la columna"}
 
 

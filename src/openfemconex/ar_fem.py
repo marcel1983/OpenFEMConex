@@ -12,7 +12,7 @@ writes the deck, reads the results and checks them.
   follows the load-deformation law of AISC Manual Part 7 with the available strength of
   the plane (shear, or bearing on either part), as in :mod:`.shear_tab_fem`, without
   clearance in the holes. Along the bolt a spring: the clamping of the parts or, on the
-  column flange, the bolt in tension (E A_b / grip), with the prying that comes from the
+  column or beam flange, the bolt in tension (E A_b / grip), with the prying that comes from the
   contact of the angles.
 * **Fillets**: stiff springs along the welded edges, whose forces are checked with the
   directional strength.
@@ -79,7 +79,7 @@ SMOOTH = 2e-5
 """Smoothing of the contact gaps [mm], as in :mod:`.shear_face_fem`."""
 CJP = "beam.cjp"
 """CJP welds of the beam flanges: as strong as the flange, they are not checked."""
-PART_CODES = {"beam": 1, "column": 2, "gusset": 3, "link": 4, "brace": 5}
+PART_CODES = {"beam": 1, "column": 2, "gusset": 3, "link": 4, "lap": 4, "brace": 5}
 """Part numbers (cell data ``part`` of the .vtu)."""
 PART_NAMES = {1: "viga", 2: "columna", 3: "cartela", 4: "placas o ángulos", 5: "arriostre"}
 
@@ -184,7 +184,7 @@ def _block_point(axis: int, corner) -> tuple[float, float, float]:
     """Corner of a block: its layers along the bolt."""
     a, u, v = (BLOCK / 2 * c for c in corner)
     # keep the same handedness as in shear_tab_fem, where the bolt goes along y
-    return (u, a, v) if axis == 1 else (a, v, u)
+    return ((a, v, u), (u, a, v), (v, u, a))[axis]
 
 
 def _laws(m: ARModel) -> list[tuple[float, list[int]]]:
@@ -375,7 +375,7 @@ def plane_forces(u: dict, m: ARModel, method: Method | None) -> list[tuple[np.nd
         r = b.r_ult if method is None else design_strength(b.r_ult, method)
         force = slip / d * bolt_force(r, d) if d > 1e-12 else zero.copy()
         force[b.axis] = axial
-        out.append((force, d, axial))
+        out.append((force, d, b.sense * axial))
     return out
 
 
@@ -394,7 +394,7 @@ def bolt_results(u: dict, m: ARModel, method: Method | None
             q = [(f, d, a, b) for (f, d, a), b in zip(planes, m.bolts, strict=True)
                  if b.group == g and b.number == n]
             shear = [math.hypot(*np.delete(f, b.axis)) for f, _, _, b in q]
-            tension = max((max(a, 0.0) for _, _, a, b in q if b.axis == 0), default=0.0)
+            tension = max((max(a, 0.0) for _, _, a, b in q if b.axis != 1), default=0.0)
             rows.append((float(sum(shear)), max(d for _, d, _, _ in q), float(tension)))
         out[g] = rows
     return out
@@ -447,12 +447,21 @@ def interface_results(u: dict, m: ARModel, conn: BeamColumnBrace, method: Method
         sign = 1.0 if role == "upper" else -1.0
         p, _ = _place(conn, role)
         row = {}
-        w = next(w for w in m.welds if w.group == f"{role}.beam")
-        F = weld_pair_forces(u, m, w)
-        x = m.nodes[np.array([a for a, _ in w.pairs]) - 1, 0]
-        middle = (w.position[0] + w.position[-1]) / 2
-        row["Hb"], row["Vb"] = float(F[:, 0].sum()), float(sign * F[:, 2].sum())
-        row["Mb"] = float(sign * (F[:, 2] * (x - middle)).sum())
+        if side.beam_angles is None:
+            w = next(w for w in m.welds if w.group == f"{role}.beam")
+            F = weld_pair_forces(u, m, w)
+            x = m.nodes[np.array([a for a, _ in w.pairs]) - 1, 0]
+            middle = (w.position[0] + w.position[-1]) / 2
+            row["Hb"], row["Vb"] = float(F[:, 0].sum()), float(sign * F[:, 2].sum())
+            row["Mb"] = float(sign * (F[:, 2] * (x - middle)).sum())
+        else:  # force of the gusset on the angles, about their middle on the flange
+            on_beam = [(-f, b.point) for (f, _, _), b in zip(planes, m.bolts, strict=True)
+                       if b.group == f"{role}.beam_link"]
+            middle = ec + side.beam_angles.start + side.beam_angles.connection.element.length / 2
+            row["Hb"] = float(sum(f[0] for f, _ in on_beam))
+            row["Vb"] = float(sign * sum(f[2] for f, _ in on_beam))
+            row["Mb"] = float(sum(sign * f[2] * (q[0] - middle) - f[0] * (sign * q[2] - eb)
+                                  for f, q in on_beam))
         Vc = Hc = Mc = beta = 0.0
         if isinstance(side.column, GussetShear):
             beta = side.column.bottom + side.column.connection.element.length / 2
@@ -498,7 +507,7 @@ def _peeq_by_part(peeq: np.ndarray, m: ARModel) -> dict[str, float]:
         cells = p.cells[~p.elastic]
         if not len(cells):
             continue
-        key = {"link": "link", "brace": "brace", "gusset": "gusset"}.get(p.kind, "")
+        key = p.kind if p.kind in ("link", "lap", "brace", "gusset") else ""
         key = f"{p.role}.{key}" if key else p.kind
         out[key] = max(out.get(key, 0.0), float(peeq[cells - 1].mean(axis=1).max()))
     return out
@@ -595,7 +604,8 @@ def write_vtu(path: Path, m: ARModel, frd: Path | None) -> Path:
 # ------------------------------------------------------------------------- checks
 WELD_IDS = {"beam": "beam_weld", "link": "link_weld", "brace": "brace_weld",
             "column": "column_weld", "plate": "plate_weld"}
-BOLT_IDS = {"link": "link_bolt", "brace": "brace_bolt", "support": "support_bolt"}
+BOLT_IDS = {"link": "link_bolt", "brace": "brace_bolt", "support": "support_bolt",
+            "beam_link": "beam_link_bolt", "beam_support": "beam_support_bolt"}
 
 
 def _id(group: str, key: str) -> tuple[str, str]:
@@ -627,11 +637,11 @@ def _bolt_check(group: str, rows: list[tuple[float, float, float]], bolt: Bolt, 
 
 def _tension_check(group: str, rows: list[tuple[float, float, float]], bolt: Bolt, ed: Edition,
                    combo: str, method: Method) -> CheckResult:
-    """Tension (with prying) and shear of the most pulled bolt of the column flange."""
+    """Tension (with prying) and shear of the most pulled bolt of a flange (column or beam)."""
     force, _, tension = max(rows, key=lambda q: (q[2], q[0]))
     r = rod_combined(tension, force, bolt.d, bolt.Fnt, bolt.Fnv, 0.0, ed, method, combo)
     r = r.model_copy(update={"clause": r.clause.split(";")[0] + "; FEM"})
-    return _named(r, _id(group, "support_bolt_tension"))
+    return _named(r, _id(group, f"{BOLT_IDS[group.split('.')[1]]}_tension"))
 
 
 def fem_checks(conn: BeamColumnBrace, res: ARFemResult, m: ARModel, ed: Edition = CURRENT,
@@ -644,7 +654,7 @@ def fem_checks(conn: BeamColumnBrace, res: ARFemResult, m: ARModel, ed: Edition 
         same = [b for b in m.bolts if b.group == group]
         planes = sum(b.number == same[0].number for b in same)
         out.append(_bolt_check(group, rows, same[0], planes, ed, label, method))
-        if group.endswith(".support"):
+        if group.endswith("support"):
             out.append(_tension_check(group, rows, same[0], ed, label, method))
     for group, (normal, shear) in res.welds.items():
         w = next(w for w in m.welds if w.group == group)

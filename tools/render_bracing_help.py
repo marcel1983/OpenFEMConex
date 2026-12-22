@@ -203,11 +203,71 @@ def _seismic() -> str:
             '<text x="14" y="358" class="m">$legend</text></svg>')
 
 
-FIGURES = {"configuraciones": Template(_configurations()), "fuerzas": Template(_forces()),
-           "sismico": Template(_seismic())}
+def _bolted() -> str:
+    """Gusset with double angles on the beam and tube bolted with a plate in its slot."""
+    bolt = '<circle class="hole" cx="{}" cy="{}" r="4"/>'
+    top = 230.0
+    # elevation and section of the gusset on the beam
+    a = (f'<rect class="web" x="20" y="{top}" width="190" height="70"/>'
+         f'<rect class="flg" x="20" y="{top}" width="190" height="8"/>'
+         + GUSSET.format(d=f"M20 {top - 8}H190L200 {top - 110}L120 {top - 180}H20z")
+         + f'<rect class="plate" x="50" y="{top - 46}" width="120" height="46"/>'
+         f'<line class="sup" x1="50" y1="{top - 7}" x2="170" y2="{top - 7}"/>'
+         + "".join(bolt.format(65 + 30 * i, top - 28)
+                   + f'<line class="bolt" x1="{65 + 30 * i}" y1="{top - 13}" x2="{65 + 30 * i}" '
+                     f'y2="{top + 14}"/>' for i in range(4)))
+    x = 300.0
+    a += (f'<rect class="web" x="{x - 4}" y="{top}" width="8" height="70"/>'
+          f'<rect class="flg" x="{x - 62}" y="{top}" width="124" height="8"/>'
+          + GUSSET.format(d=f"M{x - 5} {top - 8}h10v-150h-10z")
+          + "".join(f'<path class="plate" d="M{x + s * 5} {top}V{top - 46}h{s * 7}V{top - 7}'
+                    f'h{s * 42}v7z"/><line class="bolt" x1="{x + s * 34}" y1="{top - 14}" '
+                    f'x2="{x + s * 34}" y2="{top + 15}"/>' for s in (1, -1))
+          + f'<line class="bolt" x1="{x - 19}" y1="{top - 28}" x2="{x + 19}" y2="{top - 28}"/>'
+          + _arrow(x, top - 160, x, top - 200, "t")
+          + f'<text x="{x + 8}" y="{top - 182}" class="lbl t">V_b</text>'
+          f'<line class="dim" x1="{x - 34}" y1="{top + 26}" x2="{x + 34}" y2="{top + 26}" '
+          'marker-start="url(#ad)" marker-end="url(#ad)"/>'
+          f'<text x="{x + 8}" y="{top + 44}" class="lbl">$gage</text>')
+    # plan and section along the axis of the bolted tube
+    y0, u = 105.0, 450.0
+    tube = 'style="fill:#b9cba3;stroke:#5f7a3f;stroke-width:1.2"'
+    b = (GUSSET.format(d=f"M{u} {y0 - 62}H{u + 150}V{y0 + 62}H{u}z")
+         + f'<rect class="plate" x="{u + 42}" y="{y0 - 36}" width="248" height="72"/>'
+         f'<rect x="{u + 175}" y="{y0 - 25}" width="205" height="50" {tube}/>'
+         f'<path class="weld" d="M{u + 175} {y0 - 29}h115v4h-115z"/>'
+         f'<path class="weld" d="M{u + 175} {y0 + 25}h115v4h-115z"/>'
+         + "".join(bolt.format(u + 60 + 33 * i, y0 + s * 17) for i in range(3) for s in (1, -1)))
+    z, t = 235.0, 15.0
+    b += (GUSSET.format(d=f"M{u} {z}H{u + 150}v{-t}H{u}z")
+          + f'<rect class="plate" x="{u + 42}" y="{z}" width="248" height="{t}"/>'
+          f'<rect x="{u + 175}" y="{z + t / 2 - 25}" width="205" height="50" '
+          'style="fill:#b9cba3;fill-opacity:.45;stroke:#5f7a3f;stroke-width:1.2"/>'
+          + "".join(f'<line class="bolt" x1="{u + 60 + 33 * i}" y1="{z - t - 8}" '
+                    f'x2="{u + 60 + 33 * i}" y2="{z + t + 8}"/>' for i in range(3))
+          + _arrow(u + 10, z - t / 2, u - 34, z - t / 2, "t")
+          + _arrow(u + 350, z + t / 2, u + 402, z + t / 2, "t")
+          + f'<line class="dash" x1="{u - 40}" y1="{z - t / 2}" x2="{u + 30}" y2="{z - t / 2}"/>'
+          f'<line class="dash" x1="{u - 40}" y1="{z + t / 2}" x2="{u + 380}" y2="{z + t / 2}"/>'
+          f'<text x="{u - 36}" y="{z + t / 2 + 42}" class="lbl t">e = (t_p + t_g)/2</text>'
+          f'<line class="dim" x1="{u + 126}" y1="{y0 + 78}" x2="{u + 175}" y2="{y0 + 78}" '
+          'marker-start="url(#ad)" marker-end="url(#ad)"/>'
+          f'<text x="{u + 182}" y="{y0 + 82}" class="lbl">$free</text>')
+    return (f'<svg width="880" height="350" viewBox="0 0 880 350">{DEFS}{a}{b}'
+            '<text x="20" y="24" class="b">$c0</text><text x="450" y="24" class="b">$c1</text>'
+            '<text x="14" y="338" class="m">$legend</text></svg>')
+
+
+FIGURES = {"empernados": Template(_bolted()), "configuraciones": Template(_configurations()),
+           "fuerzas": Template(_forces()), "sismico": Template(_seismic())}
 
 TEXTS = {
     "es": {
+        "empernados": {
+            "c0": "Cartela empernada a la viga", "c1": "HSS empernado con una placa",
+            "gage": "gramil", "free": "del último perno al tubo",
+            "legend": "Izquierda: elevación y corte. Derecha: vista de frente y de canto; la "
+                      "fuerza cambia de plano en e. Esquemas propios, sin escala."},
         "configuraciones": {
             "c0": "C-1 Placas simples", "n0": "soldadas a la columna",
             "c1": "C-2 Ángulos dobles", "n1": "empernados a la columna",
@@ -234,6 +294,11 @@ TEXTS = {
                       "plano; t es el espesor de la cartela. Sin escala."},
     },
     "en": {
+        "empernados": {
+            "c0": "Gusset bolted to the beam", "c1": "HSS bolted with a plate",
+            "gage": "gage", "free": "from the last bolt to the tube",
+            "legend": "Left: elevation and section. Right: front and edge views; the force "
+                      "changes plane by e. The program's own sketches, not to scale."},
         "configuraciones": {
             "c0": "C-1 Single plates", "n0": "welded to the column",
             "c1": "C-2 Double angles", "n1": "bolted to the column",

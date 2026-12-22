@@ -20,6 +20,11 @@ from openfemconex import bracing_project as bp
 
 UNITS = UnitSystem()
 ANGLES = {"kind": "double_angle", "section": "L5X5X1/2", "lines": 1}
+LAP = {"kind": "hss_bolted", "rows": 3, "lines": 2, "gage": "3 in", "lap_thickness": "1 1/4 in"}
+"""Tube bolted with a plate in its slot; it needs a gusset of about the same thickness."""
+THICK = {"thickness": "1 in"}
+FLANGE = {"to_beam": "angles", "length": "25 in"}
+"""Gusset bolted to the beam flange with double angles."""
 needs_ccx = pytest.mark.skipif(shutil.which("ccx") is None, reason="CalculiX no está instalado")
 
 
@@ -76,6 +81,47 @@ def test_every_configuration_has_a_model(name):
         x = m.nodes[np.unique(m.part("column").cells) - 1]
         assert np.ptp(x[:, 1]) == pytest.approx(conn.column.d)
         assert np.ptp(x[:, 0]) == pytest.approx(conn.column.bf)
+
+
+@pytest.mark.parametrize("brace, gusset", [(None, FLANGE), (LAP, THICK),
+                                           (LAP, {**FLANGE, **THICK}), (ANGLES, FLANGE),
+                                           ({**LAP, "section": "HSS5.500X0.375"}, THICK)])
+def test_bolted_options_have_a_model(brace, gusset):
+    conn = joint("bracing_plates", brace, gusset, both=True)
+    m = ar_mesh.build_model(conn, fast=True)
+    for part in m.parts:
+        assert (volumes(m.nodes, part.cells) > 0).all(), part.name
+    welds, bolts = {w.group for w in m.welds}, {b.group for b in m.bolts}
+    names = {p.name for p in m.parts}
+    angles = gusset.get("to_beam") == "angles"
+    assert ("upper.beam" in welds) != angles
+    assert ({"upper.beam_link", "upper.beam_support"} <= bolts) == angles
+    assert ({"upper.beam_link1", "upper.beam_link2"} <= names) == angles
+    assert ("upper.lap" in names) == (brace is not None and brace["kind"] == "hss_bolted")
+    if angles:  # clear of the flange, two bolts of the flange for each one of the gusset
+        g = m.nodes[np.unique(m.part("upper.gusset").cells) - 1]
+        assert g[:, 2].min() == pytest.approx(conn.beam.d / 2 + 12.7, abs=0.1)
+        count = [len({b.number for b in m.bolts if b.group == f"upper.beam_{k}"})
+                 for k in ("link", "support")]
+        assert count == [4, 8]
+
+
+def test_plate_of_the_bolted_tube():
+    """The plate bears on one face of the gusset, with the tube centred on it."""
+    conn = joint(brace=LAP, gusset=THICK)
+    m = ar_mesh.build_model(conn, fast=True)
+    lap, half = conn.upper.brace.lap, conn.upper.brace.gusset.thickness / 2
+    cells = m.part("upper.lap").cells
+    b = conn.upper.brace
+    long = b.section_end + b.weld_length - b.tip
+    assert volumes(m.nodes, cells).sum() == pytest.approx(lap.width * lap.thickness * long,
+                                                          rel=0.01)
+    # the bow, on the unfavourable side, adds to the eccentricity
+    assert m.bow["upper"] < 0
+    tube = np.unique(m.part("upper.brace").cells)
+    y = m.nodes[tube - 1, 1]
+    assert (y.max() + y.min()) / 2 == pytest.approx(
+        -half - lap.thickness / 2 + m.bow["upper"], abs=0.5)
 
 
 def test_backed_web_and_rotation_of_the_column():
@@ -271,6 +317,26 @@ def test_edges_balance_the_brace(tmp_path, kind, brace):
     assert ufm["Hb"] + ufm["Hc"] == pytest.approx(edges["Hb"] + edges["Hc"], rel=0.02)
     assert side.vtu.exists()
     json.loads((side.vtu.with_suffix(".json")).read_text())
+
+
+@pytest.mark.ccx
+@needs_ccx
+@pytest.mark.parametrize("P", [300e3, -300e3])
+def test_balance_of_the_bolted_options(tmp_path, P):
+    conn = joint(brace=LAP, gusset={**FLANGE, **THICK})
+    combo = bp.Combination("U", Method.LRFD, {"P1": P, "V": 120e3})
+    side = ar_fem.solve_combination(conn, combo, tmp_path, fast=True)[0]
+    assert side.results.converged
+    e, beam = side.results.interfaces["upper"], side.results.interfaces["beam"]
+    angle = math.radians(conn.upper.brace.angle)
+    assert e["Hb"] + e["Hc"] == pytest.approx(P * math.cos(angle), rel=0.02)
+    assert e["Vb"] + e["Vc"] == pytest.approx(P * math.sin(angle), rel=0.02)
+    assert beam["V"] == pytest.approx(120e3 - e["Vb"], abs=0.01 * abs(P))
+    ids = {c.id for c in side.checks}
+    assert {"bracing.upper.fem_beam_link_bolt", "bracing.upper.fem_beam_support_bolt",
+            "bracing.upper.fem_lap_strain", "bracing.upper.fem_brace_bolt",
+            "bracing.upper.fem_brace_weld"} <= ids
+    assert "bracing.upper.fem_beam_weld" not in ids
 
 
 @pytest.mark.ccx

@@ -115,12 +115,13 @@ viga al alma de la columna.
 
 Los arriostres en la unión viga-columna tienen en Geometría las páginas Perfiles,
 Arriostre superior, Cartela superior, Arriostre inferior, Cartela inferior, Cartela a la
-columna, Viga a la columna y Sismo; los campos que no aplican a la configuración quedan
+columna, Cartela a la viga, Viga a la columna y Sismo; los campos que no aplican a la configuración quedan
 desactivados, y las columnas de cargas que no aplican se ocultan. Resolver corre el cálculo
 analítico de todas las combinaciones y la disposición y el modelo CalculiX de las combinaciones marcadas y las curvas (casilla *Curvas de la
 unión* en Identificación); la pestaña de resultados muestra el campo elegido en 3D. El
-ejemplo `examples/arriostres_viga_columna.ocnx` tiene siete uniones: los cuatro tipos, una con
-ángulos dobles como arriostres, una con el punto de trabajo en la esquina y una SCBF. Con un
+ejemplo `examples/arriostres_viga_columna.ocnx` tiene nueve uniones: los cuatro tipos, una con
+ángulos dobles como arriostres, una con el punto de trabajo en la esquina, una SCBF, una con la
+cartela empernada a la viga y una con el HSS empernado a la cartela. Con un
 sistema en la página Sismo, los resultados tienen el bloque «AISC 341-22» con los requisitos que
 no dependen de la carga, y Resolver agrega en SCBF las curvas momento-giro en los dos sentidos.
 

@@ -49,7 +49,8 @@ MODE = bp.TYPE
 GEOMETRY_PAGES = (("Perfiles", "column"), ("Arriostre superior", "column"),
                   ("Cartela superior", "plate"), ("Arriostre inferior", "column"),
                   ("Cartela inferior", "plate"), ("Cartela a la columna", "anchor"),
-                  ("Viga a la columna", "anchor"), ("Sismo", "brace"))
+                  ("Cartela a la viga", "anchor"), ("Viga a la columna", "anchor"),
+                  ("Sismo", "brace"))
 HELP_TOPIC = "16"
 AR_FIELDS = ("von Mises", "Deformación plástica", "Desplazamiento", "Presión de contacto",
              "Modelo")

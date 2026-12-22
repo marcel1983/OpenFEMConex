@@ -1,7 +1,7 @@
 # Arriostres en la unión viga-columna
 
 Un **arriostre vertical** llega a la esquina entre una viga y una columna por medio de una
-**cartela** soldada a la viga y unida también a la columna. Es el nudo típico de un pórtico
+**cartela** soldada o empernada a la viga y unida también a la columna. Es el nudo típico de un pórtico
 arriostrado. La conexión admite uno o dos arriostres, uno sobre la viga y otro debajo, a un
 lado de la columna y en el mismo plano. La fuerza de cada arriostre se reparte entre la viga
 y la columna, y cada pieza se verifica con la parte que le toca.
@@ -54,7 +54,7 @@ columna y β de la viga:
 Los centros reales de las uniones, ᾱ y β̄, casi nunca cumplen la primera ecuación. La
 diferencia se convierte en un momento: M<sub>b</sub> = V<sub>b</sub> (α − ᾱ) en el borde de
 la viga y M<sub>c</sub> = H<sub>c</sub> (β − β̄) en el de la columna. Si la cartela va
-empernada a la columna, todo el momento queda en la soldadura a la viga; si va soldada, se
+empernada a la columna, todo el momento queda en la unión a la viga; si va soldada, se
 reparte entre los dos bordes con las menores excentricidades. **Para reducir M<sub>b</sub>**
 cambie el largo de la cartela sobre la viga o su alto en la columna hasta acercar ᾱ a α: el
 reporte da las fuerzas y el momento de cada borde.
@@ -93,6 +93,8 @@ electrodo sirve para todos los filetes.
   filetes. La holgura de la ranura (su ancho menos el espesor de la cartela) quita área:
   A<sub>n</sub> = A<sub>g</sub> − 2 t (t<sub>g</sub> + holgura), y el factor U de la Tabla
   D3.1 baja si los filetes son cortos.
+- **HSS o PIPE empernado con una placa en su ranura**: el tubo se suelda a una placa en taller y
+  la placa se emperna a la cartela en obra (ver *HSS empernado con una placa*).
 - **Ángulo sencillo o doble**: empernado a la cartela por su ala mayor, con una o dos líneas
   de pernos. U es el mayor entre 1 − x̄/l y el valor de la tabla para tres o más pernos.
 
@@ -102,8 +104,37 @@ la punta está muy cerca, el arriostre choca con la viga, la columna o la placa 
 cartela, y el programa lo marca como error; si está muy lejos, la cartela crece y su franja
 a compresión es más larga.
 
-En los ángulos, el programa revisa además la separación y las distancias al borde de los
+En los arriostres empernados, el programa revisa además la separación y las distancias al borde de los
 pernos (§J3.3 a §J3.5) en el arriostre y en la cartela.
+
+## HSS empernado con una placa
+
+![Uniones empernadas](img/es/ar_empernados.png)
+
+La placa entra en la ranura del tubo, con cuatro filetes, y se emperna a **un lado** de la
+cartela con una o dos líneas de pernos en corte simple. En obra no hace falta soldar. A cambio, la
+fuerza pasa de la cartela a la placa con una **excentricidad** e = (t<sub>p</sub> + t<sub>g</sub>)/2,
+que dobla las dos piezas fuera del plano. Datos propios:
+
+- **espesor** y **ancho** de la placa: el ancho debe dejar sitio a los filetes a cada lado del
+  tubo;
+- **del último perno al tubo**: es el tramo libre de la placa. Uno corto dobla menos, pero el
+  tubo no debe tocar la cartela (al menos 10 mm entre los dos);
+- los pernos, en los campos *Pernos*. La *punta del arriostre* es aquí el extremo de la placa.
+
+Se verifican la placa (fluencia, rotura, bloque de corte y corte junto a los filetes), los pernos
+(corte y aplastamiento en la placa y en la cartela) y el tubo como en el ranurado. Con el arriostre a
+**compresión**, la placa y la cartela trabajan juntas como una columna que puede moverse a un
+lado (K = 1.2), de largo igual al promedio de Thornton más el tramo hasta el tubo. El momento
+P·e se reparte entre las dos según su rigidez, b·t³, con al menos 10 % en cada una; se amplifica
+por el pandeo y se combina con la fuerza axial (§H1.1). El método sigue la nota técnica TN003 del
+Australian Steel Institute, con las resistencias de AISC 360. **Suele gobernar**: para mejorarla
+aumente los espesores de la placa y de la cartela, que deberían ser parecidos, o acerque la punta a
+la esquina. A tracción, la flexión por la excentricidad solo está en el modelo CalculiX.
+
+En un pórtico SCBF, donde el arriostre debe pandear, es mejor el HSS soldado a la cartela: la
+excentricidad concentra la deformación en la placa. El programa lo calcula, pero lo advierte en
+el reporte.
 
 ## Cartela
 
@@ -117,10 +148,33 @@ empiezan allí.
 - **Pandeo**: con el arriostre a compresión, una franja de ese ancho y de longitud igual al
   promedio de tres líneas hasta los bordes soldados o empernados (Thornton) trabaja como una
   columna con el factor K de los datos (0.65 si no se cambia).
+- **Unión a la viga**: soldada con filetes o empernada con ángulos dobles (ver *Cartela
+  empernada a la viga*).
 - **Filetes a la viga**: toman cortante, fuerza normal y momento a la vez. La demanda es la
   mayor entre el pico y 1.25 veces el promedio, para que el filete pueda redistribuir.
 - **Bordes**: la sección de la cartela junto a cada borde se verifica con la interacción de
   cortante, fuerza normal y momento del Manual (Parte 9).
+
+## Cartela empernada a la viga
+
+Dos ángulos, uno a cada lado de la cartela, se empernan a ella y al ala de la viga. Se elige en
+*Unión a la viga* de cada cartela, junto con los *pernos por línea*, la distancia *desde la cara de
+la columna* a los ángulos y la *holgura* entre la cartela y el ala. Los ángulos se describen en la
+página *Cartela a la viga* (son iguales arriba y abajo) y usan los pernos de *Cartela a la columna*.
+
+- La unión toma el cortante H<sub>b</sub>, la fuerza normal V<sub>b</sub> y el momento
+  M<sub>b</sub>. El momento se suma a la fuerza normal como la tracción (o compresión) uniforme que
+  da la misma fuerza en el perno más alejado.
+- Con **tracción** se verifican el efecto palanca en los ángulos y en el ala de la viga, y la
+  tracción combinada con cortante de los pernos. Un gramil grande dobla más los ángulos; uno muy
+  pequeño no deja sitio a los pernos junto al alma de la viga.
+- La cartela se verifica en la línea de pernos: corte, bloque de corte y rotura.
+- Los ángulos no deben chocar con la placa o los ángulos de la columna ni con el arriostre. En el
+  alma de la columna, con alas CJP, empiezan después del extremo de la viga.
+
+Los agujeros del ala reducen la resistencia a flexión de la viga (§F13.1): revíselo en su diseño.
+
+Con la cartela y la viga empernadas a la columna, todo el nudo se arma en obra sin soldar.
 
 ## Unión de la cartela a la columna
 
@@ -169,6 +223,8 @@ El programa revisa que el ala de la viga quepa entre las alas de la columna.
 |---|---|---|
 | Arriostre | Fluencia y rotura en la sección neta efectiva; soldadura y corte de las paredes del HSS; pernos y bloque de corte de los ángulos | §D2, §D3, §J2.4, §J3, §J4 |
 | Cartela | Whitmore: fluencia, rotura y pandeo; bloque de corte; corte junto a la soldadura; bordes de la viga y de la columna | §J4; Manual Parte 9 |
+| HSS empernado | Placa: fluencia, rotura, bloque de corte, corte junto a los filetes; pernos; placa y cartela con la excentricidad a compresión | §J3, §J4, §E3, §H1; ASI TN003 |
+| Cartela empernada a la viga | Pernos, ángulos, efecto palanca en los ángulos y en el ala de la viga; corte y bloque de corte de la cartela | §J3, §J4; Manual Partes 9 y 10 |
 | Soldaduras | Filetes a la viga y a la columna con N, V y M; tamaño y longitud mínimos | §J2; Manual Parte 13 |
 | Viga | Fluencia, aplastamiento y, entre dos cartelas que empujan, pandeo del alma | §J10.2, §J10.3, §J10.5 |
 | Unión a la columna | Pernos, placa o ángulos, bloque de corte de la cartela y del alma de la viga | §J3, §J4; Manual Partes 9 y 10 |
@@ -275,13 +331,13 @@ ancho a espesor, el empalme de la columna y el arriostramiento lateral de la vig
 ## Modelo CalculiX
 
 El modelo incluye un tramo de la columna y otro de la viga, las cartelas, sus placas o ángulos y
-el extremo real de cada arriostre: el tubo con su ranura y sus cuatro filetes, o los ángulos con
-sus pernos. Todo es acero elastoplástico; la viga, la columna y el arriostre quedan elásticos
+el extremo real de cada arriostre: el tubo con su ranura y sus cuatro filetes (y su placa con sus
+pernos, si es empernado), o los ángulos con sus pernos. Todo es acero elastoplástico; la viga, la columna y el arriostre quedan elásticos
 lejos de la unión.
 
 - **Pernos**: cada plano de corte sigue la curva fuerza-deformación de la Parte 7 del Manual con
   la resistencia de diseño del perno (corte o aplastamiento). No hay holgura en los agujeros. En
-  el ala de la columna trabajan también a tracción, con el efecto palanca que sale del contacto.
+  el ala de la columna y en el de la viga trabajan también a tracción, con el efecto palanca que sale del contacto.
 - **Filetes**: unen los bordes con resortes muy rígidos; su fuerza se verifica con la
   resistencia direccional de §J2.4. En los bordes largos la demanda es la recta que mejor sigue
   la fuerza a lo largo del filete, sin los picos locales; en la ranura del tubo, la media de cada
@@ -293,8 +349,9 @@ lejos de la unión.
   cartela y de la viga. Las placas de conexión van soldadas a las alas de la columna y no a su
   alma, como supone el diseño. Con *Unión igual del otro lado* el plano medio del alma no se mueve
   en la dirección de la viga.
-- **Contacto** sin fricción entre las placas o ángulos y la cartela, el alma de la viga y la
-  columna.
+- **Contacto** sin fricción entre las placas o ángulos y la cartela, el alma y el ala de la viga
+  y la columna. La placa de un HSS empernado apoya en un lado de la cartela, así que su
+  excentricidad ya está en el modelo; la curvatura inicial va en el mismo sentido.
 - **Cargas**: todas a la vez. La reacción y la fuerza axial de la viga se aplican de modo que su
   resultante pase por la cara de la columna, como supone el método de fuerzas uniformes.
 
@@ -315,7 +372,7 @@ acortamiento de la columna bajo su fuerza axial (Nc) también carga un poco las 
 el método analítico no lo incluye.
 
 Las verificaciones del FEM son: la deformación de los pernos contra la última (0.34 in, Manual
-Parte 7), la tracción con cortante de los pernos de la columna, los filetes, la deformación
+Parte 7), la tracción con cortante de los pernos de la columna y del ala de la viga, los filetes, la deformación
 plástica de cada pieza (hasta 5 %) y la carga alcanzada. El cortante de la columna (Vc) solo entra
 en el cálculo analítico.
 
@@ -364,7 +421,8 @@ sección de Whitmore que queda dentro de la cartela, y usa K = 0.65 en vez de 0.
 pandeo. El extremo del HSS ranurado y la disposición se comprobaron con cálculos a mano, y
 el equilibrio de cada cartela y del nudo se comprueba en todas las configuraciones. Los
 requisitos de AISC 341 se comprobaron solo con cálculos a mano; falta compararlos con ejemplos
-publicados.
+publicados. La excentricidad del HSS empernado y la cartela con ángulos sobre la viga también se
+comprobaron solo a mano: no se halló un ejemplo publicado con las reglas de AISC.
 
 En el modelo CalculiX se comprueba que las fuerzas de los bordes equilibren cada arriostre y la
 unión de la viga, y que el resultado no cambie con una malla más fina.

@@ -3,7 +3,8 @@
 """3D picture of the braces at a beam-column joint (PyVista meshes, no solver).
 
 Axes: x along the beam away from the column, y across the beam and z up, with the origin
-where the axes of the beam and the column cross. The gussets lie in the plane y = 0.
+where the axes of the beam and the column cross. The gussets lie in the plane y = 0,
+and the plate of a bolted tube against their side y < 0.
 Fillet welds and corner radii are not drawn. Units: mm.
 """
 
@@ -19,11 +20,16 @@ from openconex.connections.bracing.brace import (
     gusset_polygon,
     joint_of,
 )
-from openconex.connections.bracing.corner import BeamColumnBrace, GussetShear, placed_brace
+from openconex.connections.bracing.corner import (
+    BeamColumnBrace,
+    GussetAngles,
+    GussetShear,
+    placed_brace,
+)
 from openconex.connections.moment.fr_moment import MomentConnection
 from openconex.connections.shear.check import ShearConnection, ShearType
 
-from openfemconex.ar_mesh import beam_start, plate_span, web_plate_bolts
+from openfemconex.ar_mesh import beam_start, bolt_lines, plate_span, web_plate_bolts
 from openfemconex.tb_scene import BOLT, PLATE, STEEL, Part, _box
 
 __all__ = ["draw", "draw_results", "isometric", "parts", "render_figures", "scene_data"]
@@ -84,7 +90,7 @@ def _profile(brace: Brace) -> list[list[tuple[float, float]]]:
         h, w, t = sec.height / 2, sec.width / 2, sec.t
         return [rect(-h, -h + t, -w, w), rect(h - t, h, -w, w),
                 rect(-h + t, h - t, -w, -w + t), rect(-h + t, h - t, w - t, w)]
-    down = brace.bolt_group.gage_heel or sec.leg / 2
+    down = brace.axis_heel
     c, t = brace.gusset.thickness / 2, sec.t
     out = [rect(-down, sec.leg - down, -c - t, -c),
            rect(-down, -down + t, -c - sec.width, -c - t)]
@@ -101,7 +107,7 @@ def _plates(brace: Brace) -> list[list[tuple[float, float]]]:
         w = sec.width / 2
         return [[(-half, b), (half, b), (half, b + r.thickness), (-half, b + r.thickness)]
                 for b in (w, -w - r.thickness)]
-    down = brace.bolt_group.gage_heel or sec.leg / 2
+    down = brace.axis_heel
     middle = brace.gusset.thickness / 2 + sec.width / 2
     sides = (-1.0, 1.0) if sec.kind is BraceKind.DOUBLE_ANGLE else (-1.0,)
     return [[(-down - r.thickness, k * middle - half), (-down, k * middle - half),
@@ -119,49 +125,87 @@ def _brace_parts(conn: BeamColumnBrace, role: str) -> list[Part]:
     x0, sign = conn.ec + side.setback, 1.0 if role == "upper" else -1.0
     f, j = frame_of(brace, ec), joint_of(brace)
 
+    off = 0.0 if brace.lap is None else -(g.thickness + brace.lap.thickness) / 2
+
     def at(p, y: float = 0.0):
-        return np.array([x0 + p[0], y, sign * (conn.eb + p[1])])
+        return np.array([x0 + p[0], y, sign * (conn.eb + side.gap + p[1])])
 
     name = "cartela superior" if role == "upper" else "cartela inferior"
     outline = [at(p, -g.thickness / 2) for p in gusset_polygon(brace, ec)]
     out = [Part(_prism(outline, (0.0, g.thickness, 0.0)), GUSSET, 1.0, name)]
-    end = j.s_start + 2.2 * max(sec.height, sec.leg, 120.0)
+    start = brace.section_end
+    end = max(j.s_start, start) + 2.2 * max(sec.height, sec.leg, 120.0)
     span = plate_span(brace)
     if span:
         end = max(end, span[1] + max(sec.height, sec.leg))
     label = "arriostre superior" if role == "upper" else "arriostre inferior"
-    along = at(f.at(end)) - at(f.at(brace.tip))
+    along = at(f.at(end)) - at(f.at(start))
     for piece in _profile(brace):
-        out.append(Part(_prism([at(f.at(brace.tip, a), b) for a, b in piece], along), BRACE,
+        out.append(Part(_prism([at(f.at(start, a), b + off) for a, b in piece], along), BRACE,
                         1.0, label))
     if span:
         s0, s1 = span
         for piece in _plates(brace):
-            out.append(Part(_prism([at(f.at(s0, a), b) for a, b in piece],
+            out.append(Part(_prism([at(f.at(s0, a), b + off) for a, b in piece],
                                    at(f.at(s1)) - at(f.at(s0))), PLATE, 1.0,
                             "placas de refuerzo"))
     if sec.kind is BraceKind.HSS and sec.round:
-        a, b = at(f.at(brace.tip)), at(f.at(end))
+        a, b = at(f.at(start), off), at(f.at(end), off)
         r = sec.height / 2
         out.append(Part(pv.CylinderStructured(
             radius=[r - sec.t, r], center=(a + b) / 2, direction=b - a,
             height=float(np.linalg.norm(b - a)), theta_resolution=40, z_resolution=2), BRACE,
             1.0, label))
+    if brace.lap is not None:
+        w, t = brace.lap.width / 2, brace.lap.thickness
+        s1 = start + brace.weld_length
+        corners = [at(f.at(s, a), off - t / 2) for s, a in
+                   ((brace.tip, -w), (s1, -w), (s1, w), (brace.tip, w))]
+        out.append(Part(_prism(corners, (0.0, t, 0.0)), PLATE, 1.0, "placa del HSS"))
     if brace.bolts is not None:
-        b = brace.bolt_group
-        d = b.bolt.diameter
-        grip = g.thickness / 2 + sec.t + 0.7 * d
-        for k in range(b.rows):
-            for line in range(b.lines):
-                p = f.at(brace.tip + b.end + k * b.pitch, line * b.gage)
-                out.append(Part(_cylinder(at(p, -grip), at(p, grip), d), BOLT, 1.0,
-                                "pernos del arriostre"))
+        d = brace.bolt_group.bolt.diameter
+        grip = g.thickness / 2 + (sec.t if brace.lap is None else brace.lap.thickness) + 0.7 * d
+        ss, across = bolt_lines(brace)
+        for p in (f.at(s, a) for s in ss for a in across):
+            out.append(Part(_cylinder(at(p, -grip), at(p, grip), d), BOLT, 1.0,
+                            "pernos del arriostre"))
+    if side.beam_angles is not None:
+        out += _beam_angles(conn, side.beam_angles, sign, g.thickness)
     if isinstance(side.column, GussetShear):
         el: Any = side.column.connection.element
         z = conn.eb + side.column.bottom
         z0, z1 = sorted((sign * z, sign * (z + el.length)))
         out += _link(conn, side.column.connection, z0, z1, g.thickness)
     return out
+
+
+def _beam_angles(conn: BeamColumnBrace, angles: GussetAngles, sign: float,
+                 web: float) -> list[Part]:
+    """Double angles of a gusset of thickness ``web`` on the flange of the beam."""
+    link = angles.connection
+    el: Any = link.element
+    t, d, tf, half = el.thickness, el.bolt.diameter, conn.beam.tf, web / 2
+    x0 = conn.ec + angles.start
+    x1 = x0 + el.length
+    xs = [x0 + el.lev + i * el.spacing for i in range(el.rows)]
+    line = link.beam_bolt_line
+    grip = half + t + 0.7 * d
+
+    def z(h: float) -> float:
+        return sign * (conn.eb + h)
+
+    out = []
+    for s in (1.0, -1.0):
+        for y0, y1, top in ((half, half + t, line + el.leh_beam),
+                            (half + t, half + link.outstanding_leg, t)):
+            ya, yb = sorted((s * y0, s * y1))
+            out.append(Part(_box(x0, x1, ya, yb, *sorted((z(0.0), z(top)))), PLATE, 1.0,
+                            "ángulos"))
+        y = s * link.gage / 2
+        out += [Part(_cylinder((x, y, z(-tf - 0.7 * d)), (x, y, z(t + 0.7 * d)), d), BOLT, 1.0,
+                     "pernos a la viga") for x in xs]
+    return out + [Part(_cylinder((x, -grip, z(line)), (x, grip, z(line)), d), BOLT, 1.0,
+                       "pernos") for x in xs]
 
 
 def _link(conn: BeamColumnBrace, link: ShearConnection, z0: float, z1: float,
