@@ -283,15 +283,19 @@ def _rename(result: CheckResult, check_id: str) -> CheckResult:
 def check_brace(brace: Brace, P: float, column, method: Method = Method.LRFD,
                 combo: str = "", library: Mapping[str, SteelGrade] | None = None,
                 plate_edge: float | None = None,
-                brace_steel: SteelGrade | None = None) -> list[CheckResult]:
+                brace_steel: SteelGrade | None = None,
+                on_axis: bool = False) -> list[CheckResult]:
     """All the checks of one brace and its gusset for the brace force ``P``
-    (``brace_steel``: the steel of the brace, e.g. with expected properties)."""
+    (``brace_steel``: the steel of the brace, e.g. with expected properties;
+    ``on_axis``: buckling length of the gusset in an SCBF, see
+    :func:`openconex.connections.bracing.brace.check_brace_end`)."""
     g = brace.gusset
     pre = f"{brace.prefix}."
     gs = _grade(g.grade, library)
     ec, col_face, welded = column_edge(column, brace.face, g)
     brace_steel = brace_steel or _grade(brace.grade, library)
-    out = engine.check_brace_end(brace, P, ec, col_face, method, combo, library, brace_steel)
+    out = engine.check_brace_end(brace, P, ec, col_face, method, combo, library, brace_steel,
+                                 on_axis)
     # interfaces
     uf = interface_forces(brace, column).scaled(P)
     FEXX = ELECTRODES[brace.electrode].FEXX

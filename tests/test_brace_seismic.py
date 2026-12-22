@@ -9,6 +9,7 @@ import math
 from pathlib import Path
 
 import pytest
+from openconex.connections.bracing.brace import axis_length, whitmore
 from openconex.core.loads import LoadCombination, Method
 from openconex.core.materials import STEELS
 from openconex.core.shapes import aisc_shapes
@@ -134,6 +135,22 @@ def test_ocbf_caps_the_overstrength_force():
     small = hss_brace(forces={"E": 100e3})
     assert s.axial(small, over) == pytest.approx(200e3)
     assert s.axial(b, combo({"E": 1.0})) == pytest.approx(900e3)  # not Ω0: unchanged
+
+
+def test_scbf_gusset_buckles_with_the_length_on_the_axis():
+    """As in Examples 5.3.9 and 5.3.10 of the Seismic Design Manual."""
+    b = hss_brace(forces={"D": -20e3, "E": -400e3})
+    ec = column_edge(COLUMN, "+x", b.gusset)[0]
+    longest, average = axis_length(b, ec), whitmore(b, ec)[3]
+    assert longest > average
+    combos = {"SCBF": capacity_combinations([combo({"D": 1.2, "E": 1.0})], "SCBF")[0],
+              "OCBF": combo({"D": 1.2, "E": 2.0}, overstrength=True)}
+    for system, length in (("SCBF", longest), ("OCBF", average)):
+        s = BraceSeismic(system, frozenset({"E"}), STEELS)
+        r = next(r for r in s.checks(b, combos[system], COLUMN, STEELS)
+                 if r.id.endswith("whitmore_buckling"))
+        steps = {x.symbol: x.value for x in r.steps}
+        assert steps["L_c"] == pytest.approx(b.gusset.k * length)
 
 
 def test_scbf_checks_in_capacity_combinations():

@@ -181,7 +181,8 @@ part of l_w inside the gusset is counted.
 - **Compression buckling** (J4.4): strip of width l_w with L_c = K (L1 + L2 + L3)/3,
   where L1, L2 and L3 are the distances from the centre and the ends of the Whitmore
   section to the edge of the gusset, towards the WP, parallel to the brace
-  (Thornton). r = t_g/√12; if L_c/r ≤ 25, P_n = F_y A_g, otherwise Chapter E.
+  (Thornton). r = t_g/√12; if L_c/r ≤ 25, P_n = F_y A_g, otherwise Chapter E. The SCBF
+  capacity combinations use another length (see **Seismic checks**).
 - **Block shear of the gusset** (J4.3): with the HSS, two shear planes along the
   fillets and one tension plane of width H; with two bolt lines, shear along the lines
   to the edge and tension between them.
@@ -280,6 +281,11 @@ In the capacity combinations:
   angle) use R_y F_y and R_t F_u (A3.2).
 - The gusset, its welds and the column web are checked as always, with the capacity
   force.
+- In SCBF, the buckling of the gusset uses L_c = K L1, with L1 measured on the axis of
+  the brace, when it is longer than the average of the three lengths. The clearance for
+  the rotation lengthens the gusset on the axis, and the ends of a wide Whitmore section,
+  next to the edges, would lower the average. It is the length of Examples 5.3.9 and
+  5.3.10 of the Seismic Design Manual and 6.1a of Design Guide 29.
 
 And also, in SCBF:
 

@@ -147,7 +147,9 @@ empiezan allí.
   solo la parte que cae dentro de la cartela.
 - **Pandeo**: con el arriostre a compresión, una franja de ese ancho y de longitud igual al
   promedio de tres líneas hasta los bordes soldados o empernados (Thornton) trabaja como una
-  columna con el factor K de los datos (0.65 si no se cambia).
+  columna con el factor K de los datos (0.65 si no se cambia). En las combinaciones de
+  capacidad de SCBF la longitud es la del eje del arriostre, si es mayor que ese promedio:
+  la zona libre para el giro alarga la cartela en el eje.
 - **Unión a la viga**: soldada con filetes o empernada con ángulos dobles (ver *Cartela
   empernada a la viga*).
 - **Filetes a la viga**: toman cortante, fuerza normal y momento a la vez. La demanda es la
@@ -419,10 +421,25 @@ columna. El reparto de fuerzas y los estados límite comunes coinciden con difer
 a 2 %. El programa es más exigente que la Guía en dos puntos: cuenta solo la parte de la
 sección de Whitmore que queda dentro de la cartela, y usa K = 0.65 en vez de 0.50 en el
 pandeo. El extremo del HSS ranurado y la disposición se comprobaron con cálculos a mano, y
-el equilibrio de cada cartela y del nudo se comprueba en todas las configuraciones. Los
-requisitos de AISC 341 se comprobaron solo con cálculos a mano; falta compararlos con ejemplos
-publicados. La excentricidad del HSS empernado y la cartela con ángulos sobre la viga también se
-comprobaron solo a mano: no se halló un ejemplo publicado con las reglas de AISC.
+el equilibrio de cada cartela y del nudo se comprueba en todas las configuraciones. La
+excentricidad del HSS empernado y la cartela con ángulos sobre la viga se comprobaron solo a
+mano: no se halló un ejemplo publicado con las reglas de AISC.
+
+La parte de AISC 341 se comparó con los ejemplos 5.2.4 (OCBF), 5.3.9 y 5.3.10 (SCBF, zona libre
+2t y 8t) del Seismic Design Manual, 3.ª edición, y 6.1a (SCBF) de la Guía 29. Coinciden dentro
+de 1.5 % las resistencias esperadas del arriostre, el ancho-espesor, el área neta, el bloque de
+cortante, las soldaduras, el alma de la viga y de la columna y la posición de la zona libre.
+Diferencias que conviene conocer:
+
+- El reparto de fuerzas usa el método de fuerzas uniformes y, con la cartela soldada a la viga
+  y a la columna, reparte el momento entre los dos bordes. El ejemplo 5.3.9 lo deja todo en la
+  columna, el 6.1a en la viga y el 5.3.10 usa el método de fuerzas paralelas.
+- El ejemplo 5.3.9 abre la sección de Whitmore a 20° y el programa a 30°, sin salir de la
+  cartela: el ancho sale hasta 9 % mayor.
+- El filete de la cartela se pide siempre para 0.6 R_y F_y t_g. El ejemplo 5.3.9 usa la
+  excepción de F2.6c.4 y pone 7/16 in donde el programa pide 9/16 in.
+- El giro de 0.025 rad con unión simple, las placas de alma con alas CJP y el empalme articulado
+  de la viga no se compararon.
 
 En el modelo CalculiX se comprueba que las fuerzas de los bordes equilibren cada arriostre y la
 unión de la viga, y que el resultado no cambie con una malla más fina.
