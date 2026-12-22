@@ -37,7 +37,7 @@ con los tipos agrupados por familia y la vista isométrica de cada uno.
 | Empalmes de tubos HSS | Brida redonda, bridas en dos o cuatro lados, CJP/PJP, placa de tope, placa pasante, cubreplacas laterales (pernos pasantes o ciegos); atiezadores (cartelas) | AISC 360-22, Guía de Diseño 24, AISC 341-22 | Bridas, placa de tope y cubreplacas | M-θ |
 | Apoyo de armadura en columna | Columna HSS (placa pernada con atiezadores) o W (al ala) | AISC 360-22 Cap. J y K, Manual Partes 7, 9 y 13 | Sí | M-θ opcional |
 | Columna sobre viga | Placa base apernada al ala, con atiezadores, soldada, columna arriba y abajo; columna W o HSS, vertical o inclinada | AISC 360-22 §J10, Guías de Diseño 9 y 13 | Sí | M-θ opcional |
-| Arriostres en la unión viga-columna | Uno o dos arriostres (HSS, L o 2L) con cartela; placas simples, ángulos dobles o cartela soldada con viga CJP; al ala o al alma de la columna | AISC 360-22, Manual Partes 9, 10 y 13, Guía de Diseño 29 | Todavía no | — |
+| Arriostres en la unión viga-columna | Uno o dos arriostres (HSS, L o 2L) con cartela; placas simples, ángulos dobles o cartela soldada con viga CJP; al ala o al alma de la columna | AISC 360-22, Manual Partes 9, 10 y 13, Guía de Diseño 29 | Uniones empernadas al ala de la columna | Fuerza-desplazamiento del arriostre y momento-giro |
 
 ## Galería
 
@@ -299,8 +299,10 @@ al alma de la columna con placas simples, ángulos dobles o filetes; viga con pl
 o dobles empernados. Reparto de fuerzas uniformes con los casos especiales 1 a 3, sección
 de Whitmore, pandeo de la cartela, soldaduras, alma de la viga y de la columna. Motor de
 OpenConex (AISC 360-22, Manual Parte 13 y Guía de Diseño 29), disposición de pernos y
-soldaduras, vista 3D, reporte y ayuda. Cálculo analítico: el modelo CalculiX y las reglas
-sísmicas de AISC 341 todavía no están. Ejemplo `examples/arriostres_viga_columna.ocnx`.
+soldaduras, vista 3D, reporte y ayuda. Modelo CalculiX de las uniones empernadas al ala de la
+columna, con el extremo real del arriostre, contacto y pandeo de la cartela, y curvas
+fuerza-desplazamiento de cada arriostre y momento-giro del nudo. Todavía no están el modelo de
+las cartelas soldadas y del alma de la columna ni las reglas sísmicas de AISC 341. Ejemplo `examples/arriostres_viga_columna.ocnx`.
 
 </details>
 

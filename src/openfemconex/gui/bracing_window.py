@@ -6,7 +6,10 @@ A mixin of :class:`openfemconex.gui.main.MainWindow`, like the other connections
 ribbon (the same stages), the pages of data in the Properties dock, the 3D view, the
 calculation behind "Resolver", the report and its branch of the project tree. The window
 keeps one :class:`BracingEditor` in ``self.ar`` and edits it while ``self.mode`` is
-``bracing``. "Resolver" runs the analytic checks of every combination and the layout.
+``bracing``. "Resolver" runs the analytic checks of every combination and the layout,
+then CalculiX (:mod:`openfemconex.ar_fem`) for the combinations ticked in Cargas and the
+curves of the joint (:mod:`openfemconex.ar_curves`). The joints without a CalculiX model yet
+stop after the analytic checks.
 """
 
 from __future__ import annotations
@@ -15,12 +18,15 @@ import re
 import shutil
 from pathlib import Path
 
+from openconex.report.builder import fmt
+from openconex.units import Kind
 from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QColor, QDesktopServices, QPageLayout, QPageSize, QTextDocument
 from PySide6.QtPrintSupport import QPrinter
 from PySide6.QtWidgets import QComboBox, QFileDialog, QMessageBox, QTreeWidgetItem
 
 from openfemconex import bracing_project as bp
+from openfemconex.checks import EDITIONS
 from openfemconex.detailing import DETAIL_COMBO
 from openfemconex.gui.bracing_panel import pages_used
 from openfemconex.gui.connection_picker import type_icon, type_title
@@ -34,6 +40,8 @@ from openfemconex.gui.stages import (
     add_report_tab,
 )
 from openfemconex.i18n import tr
+from openfemconex.report import check_title
+from openfemconex.runner import CcxError, find_ccx
 
 MODE = bp.TYPE
 """``MainWindow.mode`` while the braces of a joint are edited."""
@@ -43,6 +51,8 @@ GEOMETRY_PAGES = (("Perfiles", "column"), ("Arriostre superior", "column"),
                   ("Cartela inferior", "plate"), ("Cartela a la columna", "anchor"),
                   ("Viga a la columna", "anchor"))
 HELP_TOPIC = "16"
+AR_FIELDS = ("von Mises", "Deformación plástica", "Desplazamiento", "Presión de contacto",
+             "Modelo")
 
 
 class BracingWindow:
@@ -85,16 +95,29 @@ class BracingWindow:
             generate=self.generate_ar_report, open_report=self.open_ar_report,
             pdf=self.export_ar_pdf, docx=self.export_ar_docx,
             ficha=lambda: self.show_ar_page("Identificación"),
-            settings_tip="Opciones de CalculiX; esta conexión todavía no las usa: su cálculo es "
-                         "analítico",
+            settings_tip="Hilos, malla y opciones del modelo CalculiX",
             solve_tip="Calcula las verificaciones de AISC 360-22 (Capítulos D, E y J), del "
                       "Manual (Partes 7, 9, 10 y 13) y de la Guía de Diseño 29 para todas las "
-                      "combinaciones y la disposición",
+                      "combinaciones y la disposición, y resuelve con CalculiX las "
+                      "combinaciones marcadas en Cargas y las curvas (uniones empernadas al ala "
+                      "de la columna)",
             ficha_tip="Nombre de la conexión; el proyecto, cliente e ingeniero son los del "
                       "proyecto")
         add_loads_tab(self.ar_ribbon, actions)
         buttons = add_analysis_tab(self.ar_ribbon, actions)
         self.ar_solve_button, self.ar_stop_button = buttons.solve, buttons.stop
+        g = buttons.results
+        self.ar_fem_box = QComboBox()
+        self.ar_fem_box.setMinimumWidth(170)
+        self.ar_fem_box.textActivated.connect(self.show_ar_fem)
+        g.add_widget("Combinación", self.ar_fem_box)
+        self.ar_field_box = QComboBox()
+        for name in AR_FIELDS:
+            self.ar_field_box.addItem(tr(name), name)
+        self.ar_field_box.activated.connect(lambda _: self.show_ar_fem())
+        g.add_widget("Resultado", self.ar_field_box)
+        g.add_button("Curvas", icon("view"), self.show_ar_curves,
+                     "Curvas fuerza-desplazamiento de los arriostres y momento-giro de la unión")
         tab = self.ar_ribbon.add_tab("Verificación")
         g = tab("Verificaciones")
         g.add_button("Resumen", icon("check"), self.show_ar_checks)
@@ -154,8 +177,26 @@ class BracingWindow:
             self.ar.checks.selectRow(0)
 
     def _on_ar_results(self) -> None:
+        current = self.ar_fem_box.currentText()
+        labels = [label for label, _ in self.ar.fem_sides()]
+        self.ar_fem_box.clear()
+        self.ar_fem_box.addItems(labels)
+        if current in labels:
+            self.ar_fem_box.setCurrentText(current)
         self._update_status()
         self._fill_tree()
+
+    def show_ar_fem(self, label: str | None = None) -> None:
+        """Results of the CalculiX model of one combination in the 3D view."""
+        sides = dict(self.ar.fem_sides())
+        label = label or self.ar_fem_box.currentText()
+        side = sides.get(label)
+        if side is None or side.vtu is None or not side.vtu.exists():
+            return
+        self.ar_fem_box.setCurrentText(label)
+        self.central.setCurrentWidget(self.viewer)
+        self._view = "ar_fem"
+        self.viewer.show_bracing_results(side.vtu, str(self.ar_field_box.currentData()), label)
 
     @staticmethod
     def _ar_topic() -> int:
@@ -163,7 +204,10 @@ class BracingWindow:
 
     # ------------------------------------------------------------------ calculation
     def solve_ar(self) -> None:
-        """Analytic checks of every combination and the layout."""
+        """Analytic checks of every combination and the layout, then CalculiX for the
+        combinations ticked in Cargas and the curves."""
+        if getattr(self, "ar_worker", None) is not None:
+            return
         if not self.ar.calculate():
             QMessageBox.warning(self, tr("Resolver"), tr("No se pudo calcular: {error}",
                                                           error=self.ar.error))
@@ -177,9 +221,149 @@ class BracingWindow:
                                         "360-22 (pernos o soldaduras): revise el bloque "
                                         "{block}.", block=DETAIL_COMBO))
         self.show_ar_checks()
+        self._solve_ar_fem()
+
+    def _solve_ar_fem(self) -> None:
+        """CalculiX for the combinations ticked in Cargas and the curves."""
+        from openfemconex.ar_fem import has_fem
+        from openfemconex.gui.bracing_panel import ARFemWorker
+        from openfemconex.model import MeshSettings
+
+        conn = self.ar.connection()
+        if not has_fem(conn):
+            self.log.appendPlainText(tr(
+                "El modelo CalculiX cubre las uniones empernadas al ala de la columna: esta "
+                "conexión solo tiene las verificaciones analíticas."))
+            return
+        chosen = set(self.ar.combinations.selected())
+        combos = [c for c in self.ar.combination_list() if c.name in chosen and c.any_load()]
+        curves = self.ar.curve_keys()
+        if not combos and not curves:
+            return
+        try:
+            find_ccx(self.state.settings.ccx)
+        except CcxError as exc:
+            QMessageBox.warning(self, "CalculiX", tr(
+                "Verificaciones analíticas listas; el modelo CalculiX no se resolvió: "
+                "{error}", error=exc))
+            return
+        st = self.state.settings
+        mesh = MeshSettings(size_fine=st.size, plate_layers=st.layers, fast=st.fast)
+        worker = ARFemWorker(conn, combos, self.ar.fem_dir(), EDITIONS["current"],
+                             curves=curves, ccx=st.ccx, fast=st.fast, threads=st.threads,
+                             parallel=st.parallel, settings=mesh, strain_limit=st.strain_limit)
+        worker.curve_done.connect(self._ar_curve_done)
+        worker.curve_failed.connect(self._ar_curve_failed)
+        worker.stage.connect(self._tb_stage)
+        worker.started_combo.connect(self._tb_combo_started)
+        worker.combo_done.connect(self._ar_combo_done)
+        worker.combo_failed.connect(self._tb_combo_failed)
+        worker.cancelled.connect(self._cancelled)
+        worker.finished.connect(self._ar_solve_finished)
+        self.ar_worker = worker
+        self._cancelled_run = False
+        self.ar_solve_button.setEnabled(False)
+        self.ar_stop_button.setEnabled(True)
+        self._sync_panel()
+        self.bottom.setCurrentWidget(self.log)
+        self.log.appendPlainText(tr("{n} combinaciones con CalculiX ({mesh}, {t} hilos). "
+                                    "Salida: {out}", n=len(combos), t=worker.plan.threads,
+                                    out=self.ar.fem_dir(),
+                                    mesh=tr("malla rápida") if st.fast else tr("malla normal")))
+        if curves:
+            self.log.appendPlainText(tr("Además, {n} curvas de la unión (un modelo cada una).",
+                                        n=len(curves)))
+        self.solve_progress.start(len(combos) + len(curves), 0, 0, worker.plan.threads,
+                                  runs=worker.plan.runs)
+        self.progress.setValue(0)
+        self.progress.show()
+        self._progress_timer.start()
+        worker.start()
+
+    def _ar_combo_done(self, name: str, sides: list) -> None:
+        self.ar.attach_fem(name, sides)
+        res = sides[0].results if sides else None
+        checks = [c for s in sides for c in s.checks if c.applicable]
+        worst = max(checks, key=lambda r: r.ratio, default=None)
+        if res is None:
+            summary = f"{name}: " + tr("sin carga")
+        else:
+            summary = (
+                f"{name}: " + (tr("convergió") if res.converged else
+                               tr("NO convergió ({pct} % de la carga)",
+                                  pct=f"{100 * res.fraction:.0f}"))
+                + tr(" en {s} s. Deformación plástica máxima {p} %.", s=f"{res.seconds:.0f}",
+                     p=f"{100 * max(res.peeq.values(), default=0.0):.2f}")
+                + (tr(" Gobierna {check}: {ratio}.", check=check_title(worst),
+                      ratio=f"{worst.ratio:.2f}") if worst else ""))
+        self.log.appendPlainText(summary)
+        self.solve_progress.combo_finished(summary, name)
+
+    def _ar_curve_done(self, curve) -> None:
+        from openfemconex.ar_curves import MOMENT, curve_title
+
+        self.ar.add_curve(curve)
+        kind = Kind.MOMENT if curve.key == MOMENT else Kind.FORCE
+        title = tr(curve_title(curve.key))
+        text = tr("{title}: {n} puntos; máximo {v} ({limit}).", title=title,
+                  n=len(curve.points) - 1, v=fmt(curve.y_u, kind, self.state.units),
+                  limit=tr(curve.limit))
+        self.log.appendPlainText(text)
+        self.solve_progress.combo_finished(text, title)
+
+    def _ar_curve_failed(self, key: str, msg: str) -> None:
+        from openfemconex.ar_curves import curve_title
+
+        title = tr(curve_title(key))
+        text = tr("{title}: no se pudo resolver: {error}", title=title, error=msg)
+        self.log.appendPlainText(text)
+        self.solve_progress.combo_finished(text, title)
+
+    def show_ar_curves(self) -> None:
+        """The curves of the joint in a window."""
+        from PySide6.QtGui import QPixmap
+        from PySide6.QtWidgets import QDialog, QLabel, QTabWidget, QVBoxLayout
+
+        from openfemconex.ar_curves import curve_figures
+
+        if not self.ar.curves:
+            QMessageBox.information(self, tr("Curvas"), tr(
+                "Las curvas se calculan con CalculiX al resolver, si se marcan en "
+                "Identificación."))
+            return
+        folder = Path(self.ar.fem_dir())
+        dialog = QDialog(self)
+        dialog.setWindowTitle(tr("Curvas"))
+        layout = QVBoxLayout(dialog)
+        tabs = QTabWidget()
+        layout.addWidget(tabs)
+        names = {"upper": "Arriostre superior", "lower": "Arriostre inferior",
+                 "moment": "Momento-giro"}
+        for key, name in curve_figures(self.ar.curves, folder, self.state.units).items():
+            picture = QLabel()
+            picture.setPixmap(QPixmap(str(folder / name)))
+            tabs.addTab(picture, tr(names[key]))
+        dialog.show()
+        self._curve_dialog = dialog
 
     def stop_ar(self) -> None:
-        """Nothing to stop: the analytic checks take a moment."""
+        if getattr(self, "ar_worker", None) is not None:
+            self.ar_worker.cancel.set()
+            self.log.appendPlainText(tr("Deteniendo CalculiX…"))
+
+    def _ar_solve_finished(self) -> None:
+        self.ar_worker = None
+        self.solve_progress.finished(self._cancelled_run)
+        self._progress_timer.stop()
+        self.ar_solve_button.setEnabled(True)
+        self.ar_stop_button.setEnabled(False)
+        self._sync_panel()
+        self.progress.hide()
+        self._update_status()
+        if self.ar.fem_sides():
+            self.ar_ribbon.select("Análisis")
+            self.show_ar_fem(self.ar.fem_sides()[0][0])
+            self.show_ar_checks()
 
     # ------------------------------------------------------------------ report
     def _ar_report_ready(self) -> bool:
@@ -206,6 +390,33 @@ class BracingWindow:
             return False
         return True
 
+    def _ar_fem_figures(self, folder: Path) -> dict:
+        """Figures of the CalculiX models and curves rendered into ``folder``."""
+        from PySide6.QtWidgets import QApplication
+
+        from openfemconex import ar_scene
+
+        figures: dict = {}
+        if self.ar.curves:
+            from openfemconex.ar_curves import curve_figures
+
+            figures["curves"] = curve_figures(self.ar.curves, folder, self.state.units)
+        sides = [s for _, s in self.ar.fem_sides()]
+        if not sides:
+            return figures
+        if self.viewer.plotter is None:
+            self.log.appendPlainText(tr("Reporte sin gráficos: el visor 3D (OpenGL) no está "
+                                        "disponible."))
+            return figures
+        self.status_label.setText(tr("Generando los gráficos del reporte…"))
+        QApplication.processEvents()
+        errors: list[str] = []
+        figures.update(ar_scene.render_figures(folder, sides, errors=errors))
+        for error in errors:
+            self.log.appendPlainText(tr("No se pudieron generar los gráficos del reporte: "
+                                        "{error}", error=error))
+        return figures
+
     def generate_ar_report(self) -> Path | None:
         if not self._ar_report_ready():
             return None
@@ -215,7 +426,8 @@ class BracingWindow:
         help_dir.mkdir(exist_ok=True)
         for png in Path(self.ar.help_dir()).glob("ar_*.png"):
             shutil.copy2(png, help_dir / png.name)
-        html = self.ar.report_html(figure_base="", help_figures="esquemas", picture=picture)
+        html = self.ar.report_html(figure_base="", help_figures="esquemas", picture=picture,
+                                   fem_figures=self._ar_fem_figures(folder))
         path = folder / "reporte.html"
         path.write_text(html, encoding="utf-8")
         self.status_label.setText(tr("Reporte escrito en {path}", path=path))
@@ -237,7 +449,8 @@ class BracingWindow:
         if not path:
             return None
         picture = self._ar_picture(folder)
-        out = self.ar.report_docx(Path(path), folder, picture=picture)
+        out = self.ar.report_docx(Path(path), folder, picture=picture,
+                                  fem_figures=self._ar_fem_figures(folder))
         self.log.appendPlainText(tr("Word escrito en {path}", path=out))
         self.status_label.setText(tr("Word escrito en {path}", path=out))
         return out
@@ -253,7 +466,8 @@ class BracingWindow:
             return None
         picture = self._ar_picture(folder)
         base = QUrl.fromLocalFile(str(folder.resolve())).toString() + "/"
-        html = self.ar.report_html(figure_base=base, picture=picture)
+        html = self.ar.report_html(figure_base=base, picture=picture,
+                                   fem_figures=self._ar_fem_figures(folder))
         html = html.replace("<details>", "<details open>")
         printer = QPrinter(QPrinter.PrinterMode.HighResolution)
         printer.setOutputFormat(QPrinter.OutputFormat.PdfFormat)

@@ -25,7 +25,7 @@ from openconex.connections.shear.check import ShearConnection, ShearType
 
 from openfemconex.tb_scene import BOLT, PLATE, STEEL, Part, _box
 
-__all__ = ["draw", "isometric", "parts", "scene_data"]
+__all__ = ["draw", "draw_results", "isometric", "parts", "render_figures", "scene_data"]
 
 BEAM = "#a9b8cc"
 BRACE = "#8aa36b"
@@ -240,3 +240,41 @@ def scene_data(data: Mapping[str, Any], units) -> BeamColumnBrace:
     from openfemconex.bracing_project import build
 
     return build(data, units)
+
+
+RESULT_SCALE = 20.0
+"""Displacement magnification of the deformed shape."""
+PART_COLORS = {1: BEAM, 2: STEEL, 3: GUSSET, 4: PLATE, 5: BRACE}
+"""Colours of the parts of ``ar_fem`` (beam, column, gussets, plates or angles, braces)."""
+
+
+def draw_results(plotter, vtu, field: str = "von Mises", scale: float = RESULT_SCALE,
+                 reset: bool = True, edges: bool = False, whole: bool = False) -> None:
+    """One field of a solved bracing connection (``ar_fem``) on its deformed shape; the
+    layout of the .vtu is that of ``cb_fem``."""
+    from openfemconex import cb_scene
+
+    cb_scene.draw_results(plotter, vtu, field, scale, reset, edges, whole, colors=PART_COLORS,
+                          view=isometric)
+
+
+def _plastic(r) -> str:
+    from openfemconex.i18n import tr
+
+    def worst(key: str) -> str:
+        return f"{100 * max((v for k, v in r.peeq.items() if k.endswith(key)), default=0.0):.2f}"
+
+    return tr("Deformación plástica equivalente: máx. {g} % en las cartelas, {p} % en las "
+              "placas o ángulos, {a} % en los arriostres", g=worst("gusset"), p=worst("link"),
+              a=worst("brace"))
+
+
+def render_figures(out, sides: list, *, scale: float = RESULT_SCALE,
+                   size: tuple[int, int] = (1100, 800),
+                   errors: list[str] | None = None) -> dict[str, list[tuple[str, str]]]:
+    """Report figures of the CalculiX models (``ar_fem.ARFemSide``), as those of
+    ``cb_scene.render_figures`` plus the contact pressure."""
+    from openfemconex import cb_scene
+
+    return cb_scene.render_figures(out, sides, scale=scale, size=size, errors=errors,
+                                   draw=draw_results, plastic=_plastic, contact=True)

@@ -10,10 +10,12 @@ En el diálogo Agregar conexión está en la familia *Arriostres*. Los arriostre
 una placa base son otro tema (*Arriostres en la placa base*), aunque el extremo del
 arriostre y la cartela se verifican con el mismo motor.
 
-El cálculo es analítico: las verificaciones son las del motor de OpenConex
-(`openconex.connections.bracing`), que OpenFEMConex llama con los datos del proyecto (módulo
-`openfemconex.bracing_project`). El modelo CalculiX de esta conexión todavía no está
-disponible. Normas: AISC 360-22 (Capítulos D, E y J), Manual AISC 16.ª ed. (Partes 7, 9, 10,
+Cada combinación se calcula de dos maneras. Las verificaciones analíticas son las del motor de
+OpenConex (`openconex.connections.bracing`), que OpenFEMConex llama con los datos del proyecto
+(módulo `openfemconex.bracing_project`). Las uniones empernadas al ala de la columna (C-1 y C-2
+con la viga también empernada) se resuelven además con un **modelo CalculiX** (módulos
+`ar_mesh` y `ar_fem`); las soldadas y las que llegan al alma todavía no lo tienen. Rige la mayor
+razón de los dos métodos, y si uno no cumple, la conexión no cumple. Normas: AISC 360-22 (Capítulos D, E y J), Manual AISC 16.ª ed. (Partes 7, 9, 10,
 12 y 13) y Guía de Diseño 29. Los esquemas de este tema son dibujos propios.
 
 ## Configuraciones
@@ -178,9 +180,63 @@ Las verificaciones de disposición no dependen de las cargas y aparecen una sola
 bloque **Disposición de pernos**. Un valor fuera de los límites hace que la conexión no
 cumpla.
 
+El modelo CalculiX agrega sus propias verificaciones (ver *Modelo CalculiX*).
+
 No se verifican: la resistencia de los arriostres, la viga y la columna como miembros; las
 reglas sísmicas de AISC 341 (OCBF y SCBF); ni la fuerza adicional en las cartelas cuando el
 pórtico se deforma y abre o cierra el ángulo entre la viga y la columna.
+
+## Modelo CalculiX
+
+El modelo incluye un tramo de la columna y otro de la viga, las cartelas, sus placas o ángulos y
+el extremo real de cada arriostre: el tubo con su ranura y sus cuatro filetes, o los ángulos con
+sus pernos. Todo es acero elastoplástico; la viga, la columna y el arriostre quedan elásticos
+lejos de la unión.
+
+- **Pernos**: cada plano de corte sigue la curva fuerza-deformación de la Parte 7 del Manual con
+  la resistencia de diseño del perno (corte o aplastamiento). No hay holgura en los agujeros. En
+  el ala de la columna trabajan también a tracción, con el efecto palanca que sale del contacto.
+- **Filetes**: unen los bordes con resortes muy rígidos; su fuerza se verifica con la
+  resistencia direccional de §J2.4. En los bordes largos la demanda es la recta que mejor sigue
+  la fuerza a lo largo del filete, sin los picos locales; en la ranura del tubo, la media de cada
+  filete.
+- **Contacto** sin fricción entre las placas o ángulos y la cartela, el alma de la viga y la
+  columna.
+- **Cargas**: todas a la vez. La reacción y la fuerza axial de la viga se aplican de modo que su
+  resultante pase por la cara de la columna, como supone el método de fuerzas uniformes.
+
+**Pandeo de la cartela**. El cálculo usa grandes desplazamientos y cada cartela parte con una
+pequeña curvatura fuera del plano: 1/200 de su longitud libre (la imperfección equivalente de EN
+1993-1-5, Anexo C), al menos 2 mm. El extremo del arriostre puede moverse a un lado, pero no
+girar fuera del plano, como en un arriostre largo y rígido. Si la cartela pandea, el modelo deja
+de tomar carga: el reporte da la parte alcanzada y la conexión no cumple.
+
+El reporte compara la fuerza en cada borde con la del método de fuerzas uniformes. Es normal que
+no coincidan: el método da un reparto admisible y el FEM el que corresponde a la rigidez de cada
+borde. Suele pasar más fuerza vertical por la soldadura a la viga, que es más rígida que los
+pernos de la columna.
+
+Las verificaciones del FEM son: la deformación de los pernos contra la última (0.34 in, Manual
+Parte 7), la tracción con cortante de los pernos de la columna, los filetes, la deformación
+plástica de cada pieza (hasta 5 %) y la carga alcanzada. El cortante de la columna (Vc) solo entra
+en el cálculo analítico.
+
+## Curvas de la unión
+
+Con *Curvas de la unión con CalculiX* marcado en *Identificación*, Resolver agrega estos modelos:
+
+- **Fuerza-desplazamiento de cada arriostre**, en tracción y en compresión. Su extremo se mueve
+  a lo largo del eje hasta pasar la resistencia de la unión. El desplazamiento descuenta el
+  alargamiento elástico del tramo de arriostre y el movimiento de la columna. K<sub>i</sub>, la
+  rigidez secante a un tercio del máximo, sirve como resorte axial en el modelo de la estructura.
+- **Momento-giro** de la unión de la viga con las cartelas. Aunque la viga tenga una unión
+  simple, la cartela rigidiza la esquina: la curva da el momento que toma el nudo cuando el
+  pórtico se deforma. El reporte da también los largos de viga con los que la unión se puede
+  tomar como rígida o como simple.
+
+Las curvas usan resistencias nominales, sin factores: describen el comportamiento, no la
+resistencia de diseño. Terminan donde un perno llega a su deformación última, un filete a su
+resistencia nominal o la fuerza deja de crecer, lo primero que ocurra. No entran en el veredicto.
 
 ## Cargas y reporte
 
@@ -191,9 +247,11 @@ axial de la columna en la unión). Las columnas que no aplican se ocultan. Las c
 ASCE 7 se generan de los tipos de los casos, con el viento y el sismo en los dos sentidos, y
 se pueden editar.
 
-El reporte da los datos, la disposición, las cargas, las fuerzas y momentos de cada
-borde y las verificaciones de cada combinación con su desarrollo, las recomendaciones para lo que no cumple y las notas de instalación. Se exporta
-a HTML, PDF y Word.
+En *Cargas* se marcan las combinaciones que se resuelven con CalculiX. El reporte da los datos,
+el modelo y su malla, la disposición, las cargas, los resultados del FEM (von Mises, deformación
+plástica, desplazamiento, presión de contacto y fuerza en cada borde), las verificaciones de cada
+combinación con su desarrollo, las curvas, las recomendaciones para lo que no cumple y las notas
+de instalación. Se exporta a HTML, PDF y Word.
 
 ## Validación
 
@@ -204,3 +262,6 @@ a 2 %. El programa es más exigente que la Guía en dos puntos: cuenta solo la p
 sección de Whitmore que queda dentro de la cartela, y usa K = 0.65 en vez de 0.50 en el
 pandeo. El extremo del HSS ranurado y la disposición se comprobaron con cálculos a mano, y
 el equilibrio de cada cartela y del nudo se comprueba en todas las configuraciones.
+
+En el modelo CalculiX se comprueba que las fuerzas de los bordes equilibren cada arriostre y la
+unión de la viga, y que el resultado no cambie con una malla más fina.

@@ -206,11 +206,11 @@ TYPES = (
                    "Uno o dos arriostres (HSS, L o 2L) con cartela en la unión viga-columna; "
                    "cartelas y viga con placas simples empernadas al ala de la columna. "
                    "Reparto de fuerzas uniformes. Cálculo analítico AISC 360-22, Manual 16.ª "
-                   "ed. Parte 13 y Guía de Diseño 29."),
+                   "ed. Parte 13 y Guía de Diseño 29, y modelo CalculiX."),
     ConnectionType("bracing_angles", "Arriostres con ángulos dobles",
                    "Uno o dos arriostres con cartela en la unión viga-columna; cartelas y viga "
                    "con ángulos dobles empernados al ala de la columna. Cálculo analítico AISC "
-                   "360-22, Manual 16.ª ed. Parte 13 y Guía de Diseño 29."),
+                   "360-22, Manual 16.ª ed. Parte 13 y Guía de Diseño 29, y modelo CalculiX."),
     ConnectionType("bracing_welded", "Arriostres con cartela soldada",
                    "Cartelas soldadas a la columna y a la viga, y viga con alas soldadas con "
                    "penetración completa (CJP), en una unión de momento. Cálculo analítico "

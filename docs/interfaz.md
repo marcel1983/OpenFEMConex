@@ -117,7 +117,9 @@ Los arriostres en la unión viga-columna tienen en Geometría las páginas Perfi
 Arriostre superior, Cartela superior, Arriostre inferior, Cartela inferior, Cartela a la
 columna y Viga a la columna; los campos que no aplican a la configuración quedan
 desactivados, y las columnas de cargas que no aplican se ocultan. Resolver corre el cálculo
-analítico de todas las combinaciones y la disposición; todavía no tiene modelo CalculiX. El
+analítico de todas las combinaciones y la disposición y, en las uniones empernadas al ala de la
+columna, el modelo CalculiX de las combinaciones marcadas y las curvas (casilla *Curvas de la
+unión* en Identificación); la pestaña de resultados muestra el campo elegido en 3D. El
 ejemplo `examples/arriostres_viga_columna.ocnx` tiene seis uniones: los cuatro tipos, una con
 ángulos dobles como arriostres y una con el punto de trabajo en la esquina.
 
