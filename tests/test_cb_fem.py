@@ -344,3 +344,24 @@ def test_hss_beam_solves(tmp_path, plate):
     ids = {c.id for c in sides[0].checks}
     assert "column_on_beam.fem_column_weld" in ids
     assert ("column_on_beam.fem_plate_weld" in ids) == plate
+
+
+@pytest.mark.ccx
+@pytest.mark.skipif(shutil.which("ccx") is None, reason="CalculiX no está instalado")
+def test_round_column_of_the_example_passes(tmp_path):
+    """CV-8 of the example: 1 in bolts and a 7/16 in fillet pass both ways (with 3/4 in
+    bolts the FEM tension, prying included, is 1.22 of the strength)."""
+    import json
+    from pathlib import Path
+
+    path = Path(__file__).parents[1] / "examples" / "columna_sobre_viga.ocnx"
+    project = json.loads(path.read_text(encoding="utf-8"))
+    data = next(c for c in project["openfemconex"]["connections"] if c["name"] == "CV-8")
+    conn = cp.build(data, SI)
+    assert conn.column.is_round
+    combo = max(cp.combinations(data, SI), key=lambda c: c.values["N"])
+    side = F.solve_combination(conn, combo, tmp_path, threads=2)[0]
+    assert side.results.converged
+    result = cp.ComboResult(combo, cp.check(conn, combo), [side])
+    assert all(c.ratio <= 1.0 for c in result.all_checks if c.applicable)
+    assert max(c.ratio for c in side.checks) > 0.8

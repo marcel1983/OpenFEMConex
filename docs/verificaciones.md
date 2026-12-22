@@ -941,6 +941,9 @@ sen 2θ (`_fit_ring`) y se verifica la estación más cargada; una huella que se
 cara es un error. Con la plantilla A-1, HSS8.625X0.375, N = 210 kN y M_y = 42 kN·m, el
 perno más cargado da 161.5 kN (116 kN analítico, con otra palanca) y la soldadura
 2141 N/mm; con elementos de 10 mm, 161.8 kN y 2144 N/mm. Un HSS8X8X3/8 da 152.7 kN.
+El ejemplo CV-8 (`examples/columna_sobre_viga.ocnx`) resuelve ese caso con pernos de
+1 in y filete de 7/16 in: perno 0.87 y soldadura 0.87 en el FEM (0.84 y 0.87 con
+elementos de 11 mm). Un perno más grueso es más rígido y toma más tracción (204 kN).
 
 Verificaciones con las demandas del modelo (ids `column_on_beam.fem_*`, las de la
 columna inferior `column_on_beam.lower.fem_*`): `fem_bolt_tension` (tracción del

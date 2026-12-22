@@ -118,7 +118,7 @@ def test_bad_layout_and_bad_data(window):
 
 def test_example_opens_and_reports(window, tmp_path):
     window.state.open(EXAMPLE)
-    assert [c["type"] for c in window.state.connections()] == [cp.TYPE] * 7
+    assert [c["type"] for c in window.state.connections()] == [cp.TYPE] * 8
     window.set_mode(cp.TYPE, 3)
     window.state.path = tmp_path / "p.ocnx"
     path = window.generate_cb_report()
