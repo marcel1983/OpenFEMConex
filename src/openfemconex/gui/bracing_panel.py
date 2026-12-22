@@ -36,7 +36,8 @@ from openfemconex.i18n import tr
 
 __all__ = ["PAGES", "ARFemWorker", "ARField", "BracingEditor", "enabled", "pages_used"]
 
-THICKNESS = {"thickness", "weld", "beam_weld", "column_weld", "plate_thickness", "plate_weld"}
+THICKNESS = {"thickness", "lap_thickness", "weld", "beam_weld", "column_weld",
+             "plate_thickness", "plate_weld"}
 
 
 @dataclass(frozen=True)
@@ -54,6 +55,7 @@ H_UI, H_CONFIG, H_SHAPES = "Cargas y reporte", "Configuraciones", "Perfiles y ma
 H_BRACE, H_GUSSET, H_FORCES = "Arriostre", "Cartela", "Reparto de fuerzas en la cartela"
 H_LINK, H_BEAM, H_WEB = "Unión de la cartela a la columna", "Unión de la viga a la columna", \
     "Unión al alma de la columna"
+H_LAP, H_FLANGE = "HSS empernado con una placa", "Cartela empernada a la viga"
 H_CURVES, H_SEISMIC = "Curvas de la unión", "Diseño sísmico"
 """Sections of help topic 16 (Spanish headings) that F1 opens for the fields."""
 CONFIG = tuple((key, f"{short}: {title}") for key, (short, title)
@@ -61,6 +63,7 @@ CONFIG = tuple((key, f"{short}: {title}") for key, (short, title)
 JOINTS = tuple(bp.BEAM_JOINTS.items())
 SUPPORT = (("flange", "Ala de la columna"), ("web", "Alma de la columna"))
 KIND = tuple(bp.SECTION_KINDS.items())
+TO_BEAM = tuple(bp.TO_BEAM.items())
 GRADES = (("", "Del perfil (A500 Gr. C en HSS, A572 Gr. 50 en ángulos)"),
           *((g, g) for g in STEELS))
 ELECTRODES = (("E70XX", "E70XX"), ("E80XX", "E80XX"))
@@ -70,6 +73,7 @@ CLEARANCES = tuple(bp.CLEARANCES.items())
 THREADS = (("N", "Incluida en el plano de corte (N)"), ("X", "Excluida (X)"))
 HOLES = (("STD", "Estándar (STD)"), ("SSL", "Ranura corta (SSL)"))
 GL, BL, BO, SE = ("gusset_link",), ("beam_link",), ("bolts",), ("seismic",)
+BA = ("beam_angles",)
 REINFORCEMENT = ("plate_thickness", "plate_width", "plate_before", "plate_beyond",
                  "plate_weld")
 
@@ -89,20 +93,26 @@ def _brace_fields(role: str) -> list[TBField]:
           tip="Entre 15° y 75°"),
         F(b + ("tip",), "Del punto de trabajo a la punta del arriostre", help=H_BRACE,
           tip="Sobre el eje del arriostre, desde el cruce de los ejes de la viga y la columna"),
-        F(b + ("weld",), "HSS: filete a la cartela", help=H_BRACE, tip="Cuatro filetes"),
+        F(b + ("weld",), "HSS: filete en la ranura", help=H_BRACE,
+          tip="Cuatro filetes: a la cartela o, si es empernado, a su placa"),
         F(b + ("weld_length",), "HSS: largo de cada filete", help=H_BRACE),
         F(b + ("slot_gap",), "HSS: holgura de la ranura", help=H_BRACE,
-          tip="Ancho de la ranura menos el espesor de la cartela"),
-        F(b + ("bolt_diameter",), "Ángulos: diámetro de los pernos", help=H_BRACE),
-        F(b + ("bolt_grade",), "Ángulos: grado de los pernos", "bolt", help=H_BRACE),
-        F(b + ("bolt_threads",), "Ángulos: rosca", "choice", THREADS, help=H_BRACE),
-        F(b + ("rows",), "Ángulos: pernos por línea", "int", minimum=2, help=H_BRACE),
-        F(b + ("lines",), "Ángulos: líneas de pernos", "int", maximum=2, help=H_BRACE),
-        F(b + ("pitch",), "Ángulos: paso", help=H_BRACE),
-        F(b + ("gage",), "Ángulos: entre líneas", help=H_BRACE),
+          tip="Ancho de la ranura menos el espesor de la cartela o de la placa"),
+        F(b + ("lap_thickness",), "HSS empernado: espesor de la placa", help=H_LAP,
+          tip="Va soldada en la ranura del tubo y empernada a un lado de la cartela"),
+        F(b + ("lap_width",), "HSS empernado: ancho de la placa", help=H_LAP,
+          tip="Más que la altura del tubo, para que quepan los filetes"),
+        F(b + ("lap_free",), "HSS empernado: del último perno al tubo", help=H_LAP),
+        F(b + ("bolt_diameter",), "Pernos: diámetro de los pernos", help=H_BRACE),
+        F(b + ("bolt_grade",), "Pernos: grado de los pernos", "bolt", help=H_BRACE),
+        F(b + ("bolt_threads",), "Pernos: rosca", "choice", THREADS, help=H_BRACE),
+        F(b + ("rows",), "Pernos: cantidad por línea", "int", minimum=2, help=H_BRACE),
+        F(b + ("lines",), "Pernos: líneas", "int", maximum=2, help=H_BRACE),
+        F(b + ("pitch",), "Pernos: paso", help=H_BRACE),
+        F(b + ("gage",), "Pernos: entre líneas", help=H_BRACE),
         F(b + ("gage_heel",), "Ángulos: del talón a la primera línea", help=H_BRACE,
           tip="Vacío: la mitad del ala"),
-        F(b + ("end",), "Ángulos: del último perno al extremo", help=H_BRACE),
+        F(b + ("end",), "Pernos: del primero al extremo del arriostre", help=H_BRACE),
         F(b + ("plate_thickness",), "Refuerzo: espesor de cada placa", help=H_SEISMIC,
           tip="Vacío: sin placas. En HSS rectangulares, una en cada cara paralela a la "
               "cartela; en ángulos, una sobre cada ala saliente"),
@@ -131,9 +141,15 @@ def _gusset_fields(role: str) -> list[TBField]:
           tip="Los filetes empiezan en el recorte"),
         F(g + ("k",), "K de la cartela a compresión", "float", help=H_GUSSET,
           tip="Factor de longitud efectiva de la franja de Whitmore"),
+        F(g + ("to_beam",), "Unión a la viga", "choice", TO_BEAM, help=H_FLANGE),
         F(g + ("beam_weld",), "Filete a la viga (dos caras)", help=H_GUSSET),
+        F(g + ("beam_rows",), "Ángulos a la viga: pernos por línea", "int", minimum=2,
+          help=H_FLANGE),
+        F(g + ("beam_start",), "Ángulos a la viga: desde la cara de la columna", help=H_FLANGE),
+        F(g + ("beam_gap",), "Ángulos a la viga: holgura bajo la cartela", help=H_FLANGE,
+          tip="Entre el borde de la cartela y el ala de la viga"),
         F(g + ("to_column",), "Unida a la columna", "bool", help=H_FORCES,
-          tip="Si no, la cartela solo se suelda a la viga (caso especial 3)"),
+          tip="Si no, la cartela solo se une a la viga (caso especial 3)"),
         F(g + ("column_weld",), "Filete a la columna (dos caras)", help=H_LINK,
           tip="Solo con cartelas soldadas a la columna"),
         F(g + ("setback",), "Separación a la cara de la columna", help=H_LINK),
@@ -165,6 +181,7 @@ def _link_fields(block: tuple[str, ...], h: str) -> list[TBField]:
 UPPER, LOWER = "Arriostre superior", "Arriostre inferior"
 UPPER_G, LOWER_G = "Cartela superior", "Cartela inferior"
 LINK, BEAM, SEISMIC = "Cartela a la columna", "Viga a la columna", "Sismo"
+FLANGE = "Cartela a la viga"
 PAGES: dict[str, list[TBField]] = {
     "Identificación": [
         F(("name",), "Nombre de la conexión", "name", help=H_UI,
@@ -213,6 +230,15 @@ PAGES: dict[str, list[TBField]] = {
         F(BO + ("lev",), "Distancia vertical al borde (l_ev)", help=H_LINK),
         *_link_fields(GL, H_LINK),
     ],
+    FLANGE: [
+        F(BA + ("thickness",), "Espesor de los ángulos", help=H_FLANGE),
+        F(BA + ("a",), "Del ala de la viga a los pernos de la cartela (a)", help=H_FLANGE),
+        F(BA + ("leh",), "De los pernos de la cartela al borde (l_eh)", help=H_FLANGE,
+          tip="Del ángulo; el borde de la cartela queda a la distancia a menos la holgura"),
+        F(BA + ("gage",), "Gramil en el ala de la viga", help=H_FLANGE,
+          tip="Entre las dos líneas de pernos del ala, a cada lado del alma"),
+        F(BA + ("outstanding_leg",), "Ala del ángulo sobre la viga", help=H_FLANGE),
+    ],
     BEAM: [
         F(BL + ("rows",), "Filas de pernos", "int", minimum=2, help=H_BEAM),
         F(BL + ("setback",), "Separación de la viga a la columna", help=H_BEAM),
@@ -231,6 +257,8 @@ NOTES = {
     UPPER_G: "El largo y el alto son mínimos: la cartela crece para envolver la unión del "
              "arriostre.",
     LINK: "Pernos comunes a las cartelas y a la viga; placas o ángulos de las cartelas.",
+    FLANGE: "Ángulos dobles sobre el ala de la viga. Usa los pernos de «Cartela a la columna»; "
+            "la cantidad y el inicio se dan en cada cartela.",
     BEAM: "Usa los pernos de «Cartela a la columna».",
     SEISMIC: "Necesita un caso de carga de tipo E y, en OCBF, combinaciones con "
              "sobrerresistencia (Ω0). El largo y el refuerzo se dan en cada arriostre.",
@@ -253,6 +281,7 @@ class ARForm(TBForm):
     HELP_TOPIC = "16"
     SECTIONS = {"Identificación": H_UI, "Perfiles": H_SHAPES, UPPER: H_BRACE, LOWER: H_BRACE,
                 UPPER_G: H_GUSSET, LOWER_G: H_GUSSET, LINK: H_LINK, BEAM: H_BEAM,
+                FLANGE: H_FLANGE,
                 SEISMIC: H_SEISMIC}
 
     def _make(self, f: TBField) -> QWidget:
@@ -289,6 +318,8 @@ class ARForm(TBForm):
         if f.key == "kind" and not self._loading:
             self.editor.set_brace_kind(f.path[0], value)
             return
+        if f.key == "to_beam" and value == "angles" and not self.editor.data.get("beam_angles"):
+            self.editor.update(("beam_angles",), copy.deepcopy(bp.BASE["beam_angles"]))
         super()._commit(f, value)
 
     def refresh(self, data: dict[str, Any]) -> None:
@@ -319,10 +350,11 @@ def enabled(data: dict[str, Any]) -> dict[tuple[str, ...], bool]:
         ("web_backed",): web, SE + ("clearance",): system == "SCBF",
         SE + ("clear_length",): system == "SCBF" and joint == "cjp" and not web}
     bolted = config != "welded"
-    linked = eccentric = False
+    linked = eccentric = flange = False
     for role in bp.ROLES:
         on = bp.used(data, role)
-        hss = str(_get(data, (role, "kind")) or "hss") == "hss"
+        kind = str(_get(data, (role, "kind")) or "hss")
+        hss, bolts = kind in bp.HSS_KINDS, kind != "hss"
         two = int(_get(data, (role, "lines")) or 1) > 1
         for f in _brace_fields(role):
             key = f.key
@@ -332,16 +364,22 @@ def enabled(data: dict[str, Any]) -> dict[tuple[str, ...], bool]:
             if key in ("weld", "weld_length", "slot_gap"):
                 ok = on and hss
             elif key in ("bolt_diameter", "bolt_grade", "bolt_threads", "rows", "lines",
-                         "pitch", "gage_heel", "end"):
+                         "pitch", "end"):
+                ok = on and bolts
+            elif key == "gage_heel":
                 ok = on and not hss
             elif key == "gage":
-                ok = on and not hss and two
+                ok = on and bolts and two
+            elif key in ("lap_thickness", "lap_width", "lap_free"):
+                ok = on and hss and bolts
             elif key in ("length", "k_brace"):
                 ok = on and bool(system)
             elif key in REINFORCEMENT[1:]:
                 ok = on and bool(str(_get(data, (role, "plate_thickness")) or "").strip())
             out[f.path] = ok
         gusset = (f"{role}_gusset",)
+        angles = str(_get(data, gusset + ("to_beam",)) or "weld") == "angles"
+        flange = flange or (on and angles)
         joined = on and bool(_get(data, gusset + ("to_column",)))
         linked = linked or (joined and bolted)
         eccentric = eccentric or (on and any(str(_get(data, gusset + (k,)) or "").strip()
@@ -349,7 +387,11 @@ def enabled(data: dict[str, Any]) -> dict[tuple[str, ...], bool]:
         for f in _gusset_fields(role):
             key = f.key
             ok = on
-            if key == "column_weld":
+            if key == "beam_weld":
+                ok = on and not angles
+            elif key in ("beam_rows", "beam_start", "beam_gap"):
+                ok = on and angles
+            elif key == "column_weld":
                 ok = joined and not bolted
             elif key == "setback":
                 ok = on and not (joined and not bolted)
@@ -359,6 +401,7 @@ def enabled(data: dict[str, Any]) -> dict[tuple[str, ...], bool]:
                 ok = joined
             out[f.path] = ok
     out[("eta",)] = eccentric
+    out.update({f.path: flange for f in PAGES[FLANGE]})
 
     def link(block: tuple[str, ...], plate: bool, angles: bool, web_plate: bool) -> None:
         lines = int(_get(data, block + ("lines",)) or 1)
@@ -381,7 +424,9 @@ def pages_used(data: dict[str, Any]) -> list[str]:
     """Geometry pages that apply to ``data``, in ribbon order."""
     out = ["Perfiles", UPPER] + ([UPPER_G] if bp.used(data, "upper") else []) + \
         [LOWER] + ([LOWER_G] if bp.used(data, "lower") else [])
-    return [*out, LINK, BEAM, SEISMIC]
+    angles = any(bp.used(data, role) and _get(data, (f"{role}_gusset", "to_beam")) == "angles"
+                 for role in bp.ROLES)
+    return [*out, LINK, *([FLANGE] if angles else []), BEAM, SEISMIC]
 
 
 class BracingLoads(ThroughBoltLoads):
@@ -451,13 +496,14 @@ class BracingEditor(ThroughBoltEditor):
         usual one, so the data stay valid."""
         section = str(_get(self.data, (role, "section"))).upper()
         angle = section.startswith("L")
-        if (kind == "hss") == angle:
-            block = dict(self.data.get(role) or {})
-            block.update(kind=kind, grade="", section="HSS5X5X3/8" if kind == "hss"
-                         else "L6X4X1/2")
+        hss = kind in bp.HSS_KINDS
+        if hss == angle:
+            block = {**bp.BASE["upper"], **(self.data.get(role) or {})}
+            block.update(kind=kind, grade="", section="HSS5X5X3/8" if hss else "L6X4X1/2")
             self.update((role,), block)
-        else:
-            self.update((role, "kind"), kind)
+        else:  # a project of an earlier version may lack the data of the new kind
+            self.update((role,), {**bp.BASE["upper"], **(self.data.get(role) or {}),
+                                  "kind": kind})
 
     def connection(self):
         return bp.build(self.data, self.state.units)

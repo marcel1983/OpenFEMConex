@@ -75,6 +75,29 @@ ADVICE: list[tuple[str, str]] = [
     ("fem_gusset_strain", "Aumente el espesor de la cartela o agrándela."),
     ("fem_link_strain", "Aumente el espesor de la placa o de los ángulos."),
     ("fem_brace_strain", "Use un arriostre de más espesor o alargue su unión a la cartela."),
+    ("fem_beam_link_bolt", "Agregue pernos entre la cartela y los ángulos de la viga, o use un "
+                           "diámetro o grado mayor."),
+    ("fem_beam_support_bolt_tension", "Use ángulos más gruesos o un gramil menor en el ala de la "
+                                      "viga, o agregue pernos: el efecto palanca suma tracción."),
+    ("fem_beam_support_bolt", "Agregue pernos entre los ángulos y el ala de la viga, o use un "
+                              "diámetro o grado mayor."),
+    ("fem_lap_strain", "Aumente el espesor o el ancho de la placa del HSS: la excentricidad la "
+                       "dobla."),
+    ("lap_eccentric", "Aumente el espesor o el ancho de la placa del HSS, o acerque el último "
+                      "perno al tubo: la excentricidad con la cartela la dobla."),
+    ("gusset_eccentric", "Aumente el espesor de la cartela o acerque la punta del arriostre a la "
+                         "esquina: la fuerza del HSS empernado a un lado también la dobla."),
+    ("lap_width", "Aumente el ancho de la placa del HSS: sus filetes deben caber a los dos lados "
+                  "del tubo."),
+    ("lap_block_shear", "Aumente el espesor de la placa del HSS o la separación y las distancias "
+                        "al borde de sus pernos."),
+    ("lap_", "Aumente el espesor o el ancho de la placa del HSS."),
+    ("bolts_lap", "Agregue pernos al arriostre, use un diámetro mayor o aumente el espesor de la "
+                  "placa del HSS."),
+    ("bolt_gage_max_", "Acerque los pernos del arriostre (§J3.5)."),
+    ("bolt_gage_min_", "Separe las líneas de pernos del arriostre al menos 2⅔ d, mejor 3 d."),
+    ("tube_clearance", "Aleje el tubo de la cartela: aumente la distancia del último perno al "
+                       "tubo o reduzca lo que la cartela sobresale de los pernos."),
     ("fem_beam_strain", "Alargue la cartela sobre la viga o use una viga de alma más gruesa."),
     ("fem_column_strain", "Use una columna de ala y alma más gruesas o agregue atiezadores."),
     ("fem_converged", "El modelo no llegó a toda la carga: revise la verificación del FEM con "
@@ -109,12 +132,33 @@ ADVICE: list[tuple[str, str]] = [
                      "de la cartela."),
     ("clearance_connection", "El arriostre choca con la placa o los ángulos de la cartela: "
                              "aleje su punta, baje las filas de pernos o cambie el ángulo."),
+    ("clearance_beam_connection", "El arriostre choca con los ángulos de la viga: aleje su punta, "
+                                  "acerque los ángulos a la columna o cambie el ángulo."),
+    ("clearance_angles", "Los ángulos de la viga chocan con la placa o los ángulos de la columna: "
+                         "empiece los ángulos de la viga más lejos de la columna o suba los de la "
+                         "columna."),
     ("clearance", "Aleje la punta del arriostre: queda demasiado cerca de la viga o de la "
                   "columna."),
     ("beam_weld_min_", "Aumente el filete de la cartela a la viga al mínimo de §J2.2b."),
     ("beam_weld", "Aumente el filete de la cartela a la viga o alargue la cartela sobre la "
                   "viga."),
     ("gusset_beam_edge", "Aumente el espesor de la cartela o alárguela sobre la viga."),
+    ("gusset_beam_bolt_min_spacing", "Separe los pernos al menos 2⅔ d, mejor 3 d."),
+    ("gusset_beam_bolt_min_edge", "Aumente la distancia a de los pernos al ala de la viga, reduzca "
+                                  "la holgura bajo la cartela o alargue la cartela."),
+    ("gusset_beam_bolt_max_", "Acerque los pernos (§J3.5)."),
+    ("gusset_beam_", "Aumente el espesor o el largo de la cartela, o agregue pernos a los ángulos "
+                     "de la viga."),
+    ("beam_flange_prying", "El ala de la viga es delgada para la tracción de los pernos: reduzca "
+                           "el gramil, agregue pernos o use una viga de ala más gruesa."),
+    ("beam_flange_bolt_min_spacing", "Separe los pernos al menos 2⅔ d, mejor 3 d."),
+    ("beam_flange_bolt_min_edge", "Reduzca el gramil de los ángulos de la viga, use un ala mayor "
+                                  "en los ángulos o una viga de ala más ancha."),
+    ("beam_flange_bolt_max_", "Acerque los pernos (§J3.5)."),
+    ("beam_flange_gage", "Aumente el gramil de los ángulos de la viga: sus pernos no caben junto "
+                         "al alma de la viga."),
+    ("beam_bolts_inside", "Alargue la cartela sobre la viga o acerque los ángulos a la "
+                          "columna."),
     ("beam_web_buckling", "Alargue las cartelas o agregue un atiezador en el alma de la viga "
                           "entre ellas."),
     ("beam_web_block_shear", "Agregue filas de pernos en la viga o aumente la distancia de los "
@@ -155,9 +199,9 @@ ADVICE: list[tuple[str, str]] = [
 
 ANGLE_ADVICE: list[tuple[str, str]] = [
     ("bolts_tension", "Agregue filas de pernos o use un diámetro mayor: la fuerza normal "
-                      "tracciona los pernos de la columna."),
+                      "tracciona los pernos del ala o del alma donde se apoyan los ángulos."),
     ("bolts", "Agregue filas de pernos o use un diámetro o grado mayor."),
-    ("compression", "Aumente el espesor de los ángulos o acerque los pernos a la columna."),
+    ("compression", "Aumente el espesor de los ángulos o acerque los pernos a su apoyo."),
     ("beam_", "La viga o la cartela no resiste junto a los ángulos: use un alma más gruesa o "
               "agregue filas de pernos."),
     ("", "Aumente el espesor o el largo de los ángulos (más filas de pernos)."),
@@ -213,15 +257,25 @@ def installation_notes(data: Mapping[str, Any], conn: BeamColumnBrace) -> list[s
     notes = ["Ejes de la viga, la columna y los arriostres en un mismo plano y cruzándose en el "
              "punto de trabajo de los datos: una excentricidad no prevista agrega momento a la "
              "cartela y a los miembros."]
-    if any(b.section.kind is BraceKind.HSS for b in braces):
+    if any(b.section.kind is BraceKind.HSS and b.lap is None for b in braces):
         notes.append("Ranura del HSS centrada, con la holgura de los datos y sin muescas en su "
                      "extremo; los cuatro filetes del largo completo, sin rodear el extremo de "
                      "la ranura.")
+    if any(b.lap is not None for b in braces):
+        notes.append("Placa del HSS centrada en su ranura y soldada en taller con cuatro "
+                     "filetes del largo completo; en obra va empernada al lado de la cartela que "
+                     "indica el modelo, con los pernos al menos ajustados y las caras en contacto.")
     if any(b.section.kind is not BraceKind.HSS for b in braces):
         notes.append("Pernos de los arriostres de ángulos al menos ajustados (snug-tight); "
                      "pretensados si la fuerza se invierte con frecuencia o hay sismo o fatiga.")
-    notes.append("Filetes de las cartelas en las dos caras, del tamaño de los datos, desde el "
-                 "recorte de la esquina, con inspección visual según AWS D1.1.")
+    angles = [side.beam_angles is not None for _, side in conn.sides()]
+    if any(angles):
+        notes.append("Ángulos de la viga apretados primero contra el ala de la viga y luego contra "
+                     "la cartela; la holgura bajo la cartela queda libre, sin soldadura. Pernos "
+                     "del ala pretensados si la fuerza se invierte.")
+    if not all(angles):
+        notes.append("Filetes de las cartelas en las dos caras, del tamaño de los datos, desde el "
+                     "recorte de la esquina, con inspección visual según AWS D1.1.")
     if any(isinstance(side.column, GussetWeld) for _, side in conn.sides()):
         notes.append("Cartela ajustada a la viga y a la columna antes de soldar; una abertura "
                      "mayor que 1/16 in se suma al tamaño del filete (AWS D1.1).")
@@ -257,10 +311,10 @@ def installation_notes(data: Mapping[str, Any], conn: BeamColumnBrace) -> list[s
 def limitations(data: Mapping[str, Any], conn: BeamColumnBrace) -> list[str]:
     """Scope of the calculation."""
     out = [
-        "Uno o dos arriostres (HSS o PIPE ranurado y soldado, ángulo sencillo o doble "
-        "empernado) en un lado de la columna, en el plano de la viga y la columna. La "
-        "resistencia de los arriostres a compresión, y la de la viga y la columna como "
-        "miembros, van en el análisis global.",
+        "Uno o dos arriostres (HSS o PIPE ranurado y soldado, o empernado con una placa; "
+        "ángulo sencillo o doble empernado) en un lado de la columna, en el plano de la viga y "
+        "la columna. La resistencia de los arriostres a compresión, y la de la viga y la columna "
+        "como miembros, van en el análisis global.",
         "Fuerzas en los bordes de las cartelas por el método de fuerzas uniformes (Manual "
         "Parte 13) con los centroides reales: la excentricidad que queda da un momento en la "
         "soldadura a la viga (o en la columna si está soldada).",
@@ -289,6 +343,17 @@ def limitations(data: Mapping[str, Any], conn: BeamColumnBrace) -> list[str]:
                       "cada unión se verifica con líneas de fluencia, una unión a la vez, salvo "
                       "que otra igual del otro lado la equilibre: entonces el modelo CalculiX "
                       "tampoco deja que el alma se doble.")
+    if any(side.brace.lap is not None for _, side in conn.sides()):
+        out.append(
+            "HSS empernado a un lado de la cartela: la excentricidad entre la placa y la cartela "
+            "se reparte entre las dos según su rigidez y dobla a ambas a compresión; a tracción "
+            "esa flexión solo entra en el modelo CalculiX. Para arriostres que deben "
+            "pandear en un sismo (SCBF) prefiera el HSS soldado a la cartela, sin "
+            "excentricidad.")
+    if any(side.beam_angles is not None for _, side in conn.sides()):
+        out.append(
+            "Cartela empernada a la viga: los agujeros del ala reducen la resistencia a flexión de "
+            "la viga (§F13.1), que debe revisarse en su diseño.")
     if any(side.brace.section.kind is BraceKind.ANGLE for _, side in conn.sides()):
         out.append(
             "Ángulo sencillo: la excentricidad fuera del plano de la cartela solo entra en el "

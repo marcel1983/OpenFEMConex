@@ -3776,8 +3776,6 @@ _BRACING: dict[str, str] = {
     "; ranurado y soldado con 4 filetes de {w} × {l}":
         "; slotted and welded with 4 fillets of {w} × {l}",
     "; {lines} × {rows} pernos de {bolt} a {pitch}": "; {lines} × {rows} bolts {bolt} at {pitch}",
-    "{t}, {grade}; {length} en la viga × {height} en la columna; filetes de {w} a la viga":
-        "{t}, {grade}; {length} on the beam × {height} on the column; {w} fillets to the beam",
     "; filetes de {w} a la columna": "; {w} fillets to the column",
     "; {n} filas de pernos a la columna, a {setback} de su cara":
         "; {n} rows of bolts to the column, {setback} from its face",
@@ -3908,14 +3906,14 @@ _BRACING: dict[str, str] = {
     "más angosta.":
         "The beam does not fit between the column flanges: move it away (extended plate) or use "
         "a narrower beam.",
-    "Agregue filas de pernos o use un diámetro mayor: la fuerza normal tracciona los pernos de "
-    "la columna.":
-        "Add bolt rows or use a larger diameter: the normal force puts the column bolts in "
-        "tension.",
+    "Agregue filas de pernos o use un diámetro mayor: la fuerza normal tracciona los pernos del "
+    "ala o del alma donde se apoyan los ángulos.":
+        "Add bolt rows or use a larger diameter: the normal force puts in tension the bolts of the "
+        "flange or web that supports the angles.",
     "Agregue filas de pernos o use un diámetro o grado mayor.":
         "Add bolt rows or use a larger diameter or grade.",
-    "Aumente el espesor de los ángulos o acerque los pernos a la columna.":
-        "Thicken the angles or bring the bolts closer to the column.",
+    "Aumente el espesor de los ángulos o acerque los pernos a su apoyo.":
+        "Thicken the angles or bring the bolts closer to their support.",
     "La viga o la cartela no resiste junto a los ángulos: use un alma más gruesa o agregue "
     "filas de pernos.":
         "The beam or the gusset fails next to the angles: use a thicker web or add bolt rows.",
@@ -3956,20 +3954,11 @@ _BRACING: dict[str, str] = {
     "Del punto de trabajo a la punta del arriostre": "From the work point to the end of the brace",
     "Sobre el eje del arriostre, desde el cruce de los ejes de la viga y la columna":
         "Along the axis of the brace, from the crossing of the beam and column axes",
-    "HSS: filete a la cartela": "HSS: fillet to the gusset",
     "Cuatro filetes": "Four fillets",
     "HSS: largo de cada filete": "HSS: length of each fillet",
     "HSS: holgura de la ranura": "HSS: slot clearance",
-    "Ángulos: diámetro de los pernos": "Angles: bolt diameter",
-    "Ángulos: grado de los pernos": "Angles: bolt grade",
-    "Ángulos: rosca": "Angles: threads",
-    "Ángulos: pernos por línea": "Angles: bolts per line",
-    "Ángulos: líneas de pernos": "Angles: bolt lines",
-    "Ángulos: paso": "Angles: pitch",
-    "Ángulos: entre líneas": "Angles: between lines",
     "Ángulos: del talón a la primera línea": "Angles: from the heel to the first line",
     "Vacío: la mitad del ala": "Empty: half the leg",
-    "Ángulos: del último perno al extremo": "Angles: from the last bolt to the end",
     "El ángulo y la punta se miden desde el punto de trabajo, donde se cruzan los ejes de la "
     "viga y la columna.":
         "The angle and the end are measured from the work point, where the axes of the beam and "
@@ -3987,8 +3976,6 @@ _BRACING: dict[str, str] = {
     "Filete a la viga (dos caras)": "Fillet to the beam (both faces)",
     "Filete a la columna (dos caras)": "Fillet to the column (both faces)",
     "Unida a la columna": "Connected to the column",
-    "Si no, la cartela solo se suelda a la viga (caso especial 3)":
-        "If not, the gusset is only welded to the beam (Special Case 3)",
     "Solo con cartelas soldadas a la columna": "Only with gussets welded to the column",
     "Separación a la cara de la columna": "Setback from the column face",
     "Filas de pernos a la columna": "Rows of bolts to the column",
@@ -4123,15 +4110,202 @@ _BRACING: dict[str, str] = {
         "bolts (§J3.3 to §J3.5) and room between the brace, the beam, the column and "
         "the plates or angles. They do not depend on the loads: a value outside these "
         "limits is a layout error.",
-    "Uno o dos arriostres (HSS o PIPE ranurado y soldado, ángulo sencillo o doble "
-    "empernado) en un lado de la columna, en el plano de la viga y la columna. La "
-    "resistencia de los arriostres a compresión, y la de la viga y la columna como "
-    "miembros, van en el análisis global.":
-        "One or two braces (HSS or PIPE slotted and welded, bolted single or double "
-        "angle) on one side of the column, in the plane of the beam and the column. The"
-        " compressive strength of the braces, and that of the beam and the column as "
-        "members, belong to the global analysis.",
 }
+
+_BRACING_BOLTED: dict[str, str] = {
+    # tube with a plate in its slot and gusset with double angles on the beam
+    "HSS o PIPE empernado con una placa en su ranura":
+        "HSS or PIPE, bolted with a plate in its slot",
+    "HSS empernado con una placa": "HSS bolted with a plate",
+    "AISC 360-22 (Capítulos D, E y J), Manual AISC 16.ª ed. (Partes 7, 9, 10 y 13) y Guía de "
+    "Diseño 29 de AISC.":
+        "AISC 360-22 (Chapters D, E and J), AISC Manual 16th ed. (Parts 7, 9, 10 and 13) and "
+        "AISC Design Guide 29.",
+    "Cartela empernada a la viga": "Gusset bolted to the beam",
+    "Cartela a la viga": "Gusset to the beam",
+    "Cartelas a la viga": "Gussets to the beam",
+    "Cartela superior a la viga": "Upper gusset to the beam",
+    "Cartela inferior a la viga": "Lower gusset to the beam",
+    "Soldada con filetes": "Welded with fillets",
+    "Empernada con ángulos dobles": "Bolted with double angles",
+    "Pernos: diámetro de los pernos": "Bolts: diameter",
+    "Pernos: grado de los pernos": "Bolts: grade",
+    "Pernos: rosca": "Bolts: threads",
+    "Pernos: cantidad por línea": "Bolts: number per line",
+    "Pernos: líneas": "Bolts: lines",
+    "Pernos: paso": "Bolts: pitch",
+    "Pernos: entre líneas": "Bolts: between lines",
+    "Pernos: del primero al extremo del arriostre": "Bolts: from the first one to the brace end",
+    "HSS: filete en la ranura": "HSS: fillet in the slot",
+    "Cuatro filetes: a la cartela o, si es empernado, a su placa":
+        "Four fillets: to the gusset or, when it is bolted, to its plate",
+    "Ancho de la ranura menos el espesor de la cartela o de la placa":
+        "Width of the slot minus the thickness of the gusset or of the plate",
+    "HSS empernado: espesor de la placa": "Bolted HSS: plate thickness",
+    "HSS empernado: ancho de la placa": "Bolted HSS: plate width",
+    "HSS empernado: del último perno al tubo": "Bolted HSS: from the last bolt to the tube",
+    "Va soldada en la ranura del tubo y empernada a un lado de la cartela":
+        "Welded in the slot of the tube and bolted to one side of the gusset",
+    "Más que la altura del tubo, para que quepan los filetes":
+        "More than the height of the tube, so that the fillets fit",
+    "Unión a la viga": "Connection to the beam",
+    "Ángulos a la viga: pernos por línea": "Angles on the beam: bolts per line",
+    "Ángulos a la viga: desde la cara de la columna": "Angles on the beam: from the column face",
+    "Ángulos a la viga: holgura bajo la cartela": "Angles on the beam: gap under the gusset",
+    "Entre el borde de la cartela y el ala de la viga":
+        "Between the edge of the gusset and the beam flange",
+    "Si no, la cartela solo se une a la viga (caso especial 3)":
+        "If not, the gusset is connected only to the beam (Special Case 3)",
+    "Espesor de los ángulos": "Thickness of the angles",
+    "Del ala de la viga a los pernos de la cartela (a)":
+        "From the beam flange to the bolts of the gusset (a)",
+    "De los pernos de la cartela al borde (l_eh)":
+        "From the bolts of the gusset to the edge (l_eh)",
+    "Del ángulo; el borde de la cartela queda a la distancia a menos la holgura":
+        "Of the angle; the edge of the gusset is at the distance a minus the gap",
+    "Gramil en el ala de la viga": "Gage on the beam flange",
+    "Entre las dos líneas de pernos del ala, a cada lado del alma":
+        "Between the two bolt lines of the flange, one on each side of the web",
+    "Ala del ángulo sobre la viga": "Leg of the angle on the beam",
+    "Ángulos dobles sobre el ala de la viga. Usa los pernos de «Cartela a la columna»; la "
+    "cantidad y el inicio se dan en cada cartela.":
+        "Double angles on the beam flange. They use the bolts of “Gusset to the column”; their "
+        "number and start are given in each gusset.",
+    "{t}, {grade}; {length} en la viga × {height} en la columna":
+        "{t}, {grade}; {length} on the beam × {height} on the column",
+    "; filetes de {w} a la viga": "; {w} fillets to the beam",
+    "; {n} pernos a los ángulos de la viga, desde {start} de la columna y a {gap} del ala":
+        "; {n} bolts to the angles of the beam, from {start} of the column and {gap} off the "
+        "flange",
+    "; placa de {t} × {b} soldada en su ranura con 4 filetes de {w} × {l}, el tubo a {free} del "
+    "último perno":
+        "; plate {t} × {b} welded in its slot with 4 fillets of {w} × {l}, the tube {free} from "
+        "the last bolt",
+    "ángulos dobles de {t}, ala a la viga {leg}, gramil {gage}; pernos de {bolt} a {s}, a {a} "
+    "del ala de la viga":
+        "double angles {t} thick, leg on the beam {leg}, gage {gage}; bolts {bolt} at {s}, {a} "
+        "from the beam flange",
+    "una cartela unida solo a la viga, en el ala de la columna, necesita la viga con alas CJP "
+    "(caso especial 3 de la Parte 13 del Manual)":
+        "a gusset connected only to the beam, at the column flange, needs a beam with CJP "
+        "flanges (Special Case 3 of Part 13 of the Manual)",
+    "los ángulos de la cartela sobre la viga deben empezar después del extremo de la viga, fuera "
+    "de las alas de la columna":
+        "the angles of the gusset on the beam must start after the end of the beam, outside the "
+        "column flanges",
+    "los ángulos de la cartela sobre la viga empiezan antes del extremo de la viga":
+        "the angles of the gusset on the beam start before the end of the beam",
+    "el arriostre empernado lleva 1 o 2 líneas de pernos": "a bolted brace has 1 or 2 bolt lines",
+    "placa del HSS": "plate of the HSS",
+    "pernos a la viga": "bolts to the beam",
+    "FEM: perno más exigido de la cartela a los ángulos de la viga":
+        "FEM: most loaded bolt of the gusset to the angles of the beam",
+    "FEM: cortante del perno más exigido del ala de la viga":
+        "FEM: shear of the most loaded bolt of the beam flange",
+    "FEM: tracción (con palanca) y cortante del perno más exigido del ala de la viga":
+        "FEM: tension (with prying) and shear of the most loaded bolt of the beam flange",
+    "FEM: filetes del arriostre a la cartela o a su placa":
+        "FEM: fillets of the brace to the gusset or to its plate",
+    "FEM: deformación plástica de la placa del HSS": "FEM: plastic strain of the plate of the HSS",
+    "Agregue pernos entre la cartela y los ángulos de la viga, o use un diámetro o grado mayor.":
+        "Add bolts between the gusset and the angles of the beam, or use a larger diameter or "
+        "grade.",
+    "Use ángulos más gruesos o un gramil menor en el ala de la viga, o agregue pernos: el efecto "
+    "palanca suma tracción.":
+        "Use thicker angles or a smaller gage on the beam flange, or add bolts: prying adds "
+        "tension.",
+    "Agregue pernos entre los ángulos y el ala de la viga, o use un diámetro o grado mayor.":
+        "Add bolts between the angles and the beam flange, or use a larger diameter or grade.",
+    "Aumente el espesor o el ancho de la placa del HSS: la excentricidad la dobla.":
+        "Increase the thickness or the width of the plate of the HSS: the eccentricity bends it.",
+    "Aumente el espesor o el ancho de la placa del HSS, o acerque el último perno al tubo: la "
+    "excentricidad con la cartela la dobla.":
+        "Increase the thickness or the width of the plate of the HSS, or move the last bolt "
+        "closer to the tube: the eccentricity with the gusset bends it.",
+    "Aumente el espesor de la cartela o acerque la punta del arriostre a la esquina: la fuerza "
+    "del HSS empernado a un lado también la dobla.":
+        "Increase the thickness of the gusset or move the end of the brace closer to the corner: "
+        "the force of the HSS bolted to one side bends it too.",
+    "Aumente el ancho de la placa del HSS: sus filetes deben caber a los dos lados del tubo.":
+        "Increase the width of the plate of the HSS: its fillets must fit on both sides of the "
+        "tube.",
+    "Aumente el espesor de la placa del HSS o la separación y las distancias al borde de sus "
+    "pernos.":
+        "Increase the thickness of the plate of the HSS or the spacing and edge distances of its "
+        "bolts.",
+    "Aumente el espesor o el ancho de la placa del HSS.":
+        "Increase the thickness or the width of the plate of the HSS.",
+    "Agregue pernos al arriostre, use un diámetro mayor o aumente el espesor de la placa del HSS.":
+        "Add bolts to the brace, use a larger diameter or increase the thickness of the plate of "
+        "the HSS.",
+    "Separe las líneas de pernos del arriostre al menos 2⅔ d, mejor 3 d.":
+        "Space the bolt lines of the brace at least 2⅔ d, better 3 d.",
+    "Aleje el tubo de la cartela: aumente la distancia del último perno al tubo o reduzca lo que "
+    "la cartela sobresale de los pernos.":
+        "Move the tube away from the gusset: increase the distance from the last bolt to the "
+        "tube or reduce what the gusset extends beyond the bolts.",
+    "El arriostre choca con los ángulos de la viga: aleje su punta, acerque los ángulos a la "
+    "columna o cambie el ángulo.":
+        "The brace hits the angles of the beam: move its end away, move the angles closer to the "
+        "column or change the angle.",
+    "Los ángulos de la viga chocan con la placa o los ángulos de la columna: empiece los ángulos "
+    "de la viga más lejos de la columna o suba los de la columna.":
+        "The angles of the beam hit the plate or the angles of the column: start the angles of "
+        "the beam farther from the column or raise those of the column.",
+    "Aumente la distancia a de los pernos al ala de la viga, reduzca la holgura bajo la cartela "
+    "o alargue la cartela.":
+        "Increase the distance a from the bolts to the beam flange, reduce the gap under the "
+        "gusset or lengthen the gusset.",
+    "Aumente el espesor o el largo de la cartela, o agregue pernos a los ángulos de la viga.":
+        "Increase the thickness or the length of the gusset, or add bolts to the angles of the "
+        "beam.",
+    "El ala de la viga es delgada para la tracción de los pernos: reduzca el gramil, agregue "
+    "pernos o use una viga de ala más gruesa.":
+        "The beam flange is thin for the tension of the bolts: reduce the gage, add bolts or use "
+        "a beam with a thicker flange.",
+    "Reduzca el gramil de los ángulos de la viga, use un ala mayor en los ángulos o una viga de "
+    "ala más ancha.":
+        "Reduce the gage of the angles of the beam, use a longer leg in the angles or a beam "
+        "with a wider flange.",
+    "Aumente el gramil de los ángulos de la viga: sus pernos no caben junto al alma de la viga.":
+        "Increase the gage of the angles of the beam: their bolts do not fit next to the beam "
+        "web.",
+    "Alargue la cartela sobre la viga o acerque los ángulos a la columna.":
+        "Lengthen the gusset on the beam or move the angles closer to the column.",
+    "Placa del HSS centrada en su ranura y soldada en taller con cuatro filetes del largo "
+    "completo; en obra va empernada al lado de la cartela que indica el modelo, con los pernos "
+    "al menos ajustados y las caras en contacto.":
+        "Plate of the HSS centered in its slot and shop welded with four full-length fillets; on "
+        "site it is bolted to the side of the gusset shown in the model, with the bolts at least "
+        "snug-tight and the faces in contact.",
+    "Ángulos de la viga apretados primero contra el ala de la viga y luego contra la cartela; la "
+    "holgura bajo la cartela queda libre, sin soldadura. Pernos del ala pretensados si la fuerza "
+    "se invierte.":
+        "Angles of the beam tightened first against the beam flange and then against the gusset; "
+        "the gap under the gusset stays free, without a weld. Pretensioned bolts in the flange "
+        "when the force reverses.",
+    "Uno o dos arriostres (HSS o PIPE ranurado y soldado, o empernado con una placa; ángulo "
+    "sencillo o doble empernado) en un lado de la columna, en el plano de la viga y la columna. "
+    "La resistencia de los arriostres a compresión, y la de la viga y la columna como miembros, "
+    "van en el análisis global.":
+        "One or two braces (HSS or PIPE, slotted and welded, or bolted with a plate; bolted "
+        "single or double angle) on one side of the column, in the plane of the beam and the "
+        "column. The compressive strength of the braces, and that of the beam and the column as "
+        "members, belong to the global analysis.",
+    "Cartela empernada a la viga: los agujeros del ala reducen la resistencia a flexión de la "
+    "viga (§F13.1), que debe revisarse en su diseño.":
+        "Gusset bolted to the beam: the holes of the flange reduce the flexural strength of the "
+        "beam (§F13.1), which must be checked in its design.",
+    "HSS empernado a un lado de la cartela: la excentricidad entre la placa y la cartela se "
+    "reparte entre las dos según su rigidez y dobla a ambas a compresión; a tracción esa flexión "
+    "solo entra en el modelo CalculiX. Para arriostres que deben pandear en un sismo (SCBF) "
+    "prefiera el HSS soldado a la cartela, sin excentricidad.":
+        "HSS bolted to one side of the gusset: the eccentricity between the plate and the gusset "
+        "is shared by both according to their stiffness and bends them in compression; in tension "
+        "that bending is only in the CalculiX model. For braces that must buckle in an "
+        "earthquake (SCBF) prefer the HSS welded to the gusset, without eccentricity.",
+}
+
 
 _BRACING_SEISMIC: dict[str, str] = {
     "Giro antes de una rotura ({limit}), sin contar los filetes de las cartelas":
@@ -4610,7 +4784,7 @@ _BRACING_FEM: dict[str, str] = {
         "Beam to the column: normal T",
 }
 
-for _texts in (_BRACING, _BRACING_FEM, _BRACING_SEISMIC, _WELDED_MOMENT, _COMMON,
+for _texts in (_BRACING, _BRACING_BOLTED, _BRACING_FEM, _BRACING_SEISMIC, _WELDED_MOMENT, _COMMON,
                _END_PLATE_CURVE, _COLUMN_ON_BEAM,
                _COLUMN_ON_HSS, _END_PLATE, _SHEAR_TAB,
                _SPLICE, _HSS_SPLICE, _ANGLE_SPLICE,

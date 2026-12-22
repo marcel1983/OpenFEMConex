@@ -20,6 +20,7 @@ from openconex.units import UnitSystem
 
 from openfemconex import bracing_advice as ba
 from openfemconex import bracing_project as bp
+from openfemconex import i18n
 from openfemconex.detailing import DETAIL_COMBO
 from openfemconex.report import check_title
 
@@ -138,6 +139,64 @@ def test_bolted_braces_and_special_cases():
     assert moved["Vb"] < base["Vb"] and moved["Vc"] > base["Vc"]
 
 
+def test_gusset_bolted_to_the_beam():
+    data = bp.new_connection()
+    data["upper_gusset"].update(to_beam="angles", length="25 in")
+    results = bp.run(data, UNITS)
+    assert results.ok
+    found = ids(results)
+    assert {"bracing.upper.beam.double_angle.bolts_tension", "bracing.upper.beam_flange_prying",
+            "bracing.upper.gusset_beam_block_shear"} <= found
+    assert "bracing.upper.beam_weld" not in found
+    conn = bp.build(data, UNITS)
+    assert conn.upper.gap == pytest.approx(12.7)
+    data["upper_gusset"]["length"] = "16 in"  # it does not cover the bolts of the angles
+    bad = {c.id for c in bp.run(data, UNITS).detailing if c.status.value == "ng"}
+    assert "bracing.upper.beam_bolts_inside" in bad
+
+
+def bolted_tube() -> dict:
+    data = bp.new_connection()
+    data["upper"].update(kind="hss_bolted", rows=3, lines=2, gage="3 in", tip="24 in",
+                         lap_thickness="1 1/4 in")
+    data["upper_gusset"]["thickness"] = "1 in"
+    return data
+
+
+def test_tube_bolted_with_a_plate():
+    data = bolted_tube()
+    results = bp.run(data, UNITS)
+    assert results.ok
+    assert {"bracing.upper.bolts_lap", "bracing.upper.lap_eccentric", "bracing.upper.brace_weld",
+            "bracing.upper.gusset_eccentric"} <= ids(results)
+    lap = bp.build(data, UNITS).upper.brace.lap
+    assert (lap.thickness, lap.width, lap.free) == pytest.approx((31.75, 177.8, 63.5))
+    # thin parts bend with the eccentricity of the compression
+    data["upper"]["lap_thickness"] = data["upper_gusset"]["thickness"] = "5/8 in"
+    bad = {c.id for c in bp.run(data, UNITS).all_checks() if c.status.value == "ng"}
+    assert {"bracing.upper.lap_eccentric", "bracing.upper.gusset_eccentric"} <= bad
+
+
+@pytest.mark.parametrize("language", ["es", "en"])
+def test_report_of_the_bolted_options(language):
+    data = bolted_tube()
+    data["upper_gusset"].update(to_beam="angles", length="25 in", thickness="1 1/4 in")
+    data["upper"]["tip"] = "27 in"
+    i18n.set_language(language)
+    try:
+        html = bp.report_html(data, bp.run(data, UNITS), UNITS, {})
+        titles = [check_title(c) for c in bp.run(data, UNITS).all_checks()]
+    finally:
+        i18n.set_language("es")
+    texts = {"es": ("Cartelas a la viga", "soldada en su ranura", "pernos a los ángulos de la viga",
+                    "HSS empernado a un lado de la cartela"),
+             "en": ("Gussets to the beam", "welded in its slot", "bolts to the angles of the beam",
+                    "HSS bolted to one side of the gusset")}
+    for text in texts[language]:
+        assert text in html, text
+    assert not [t for t in titles if "bracing." in t]
+
+
 def test_work_point_leaves_moments_in_the_members():
     data = bp.new_connection("", "bracing_welded")
     data["upper_gusset"].update(work_x="0 in", work_y="0 in")
@@ -155,6 +214,14 @@ def test_work_point_leaves_moments_in_the_members():
     ({"beam_joint": "x"}, "unión de la viga desconocida"),
     ({"beam": "HSS8X8X1/2"}, "viga"),
     ({"eta": 2}, "η"),
+    ({"upper": {**bp.BASE["upper"], "kind": "hss_bolted", "lap_width": ""}}, "ancho"),
+    ({"upper": {**bp.BASE["upper"], "kind": "hss_bolted", "section": "L4X4X1/2"}}, "perfil"),
+    ({"upper_gusset": {**bp.BASE["upper_gusset"], "to_beam": "x"}}, "a la viga desconocida"),
+    ({"upper_gusset": {**bp.BASE["upper_gusset"], "to_beam": "angles", "beam_gap": "0 in"}},
+     "holgura"),
+    ({"support": "web", "beam_joint": "cjp",
+      "upper_gusset": {**bp.BASE["upper_gusset"], "to_beam": "angles", "beam_start": "1 in"}},
+     "extremo de la viga"),
 ])
 def test_bad_data(change, message):
     with pytest.raises(ValueError, match=message):
@@ -207,6 +274,12 @@ def test_advice_for_every_check():
             data = {**bp.new_connection("", kind), "beam_joint": joint}
             for i in ids(bp.run(data, UNITS)):
                 assert ba.advice_for(i) != default, i
+    data = bolted_tube()
+    data["upper_gusset"].update(to_beam="angles", length="25 in")
+    for i in ids(bp.run(data, UNITS)):
+        assert ba.advice_for(i) != default, i
+    assert "HSS" in ba.advice_for("bracing.upper.lap_block_shear")
+    assert "ala de la viga" in ba.advice_for("bracing.upper.fem_beam_support_bolt_tension")
 
 
 # ------------------------------------------------------------------------ AISC 341-22
@@ -400,12 +473,17 @@ def test_scene_draws_every_part():
         assert all(p.mesh.n_points for p in parts)
     parts = ar_scene.parts(bp.build(seismic_example(), UNITS))
     assert sum(p.name == "placas de refuerzo" for p in parts) == 4
+    data = bolted_tube()
+    data["upper_gusset"].update(to_beam="angles", length="25 in")
+    names = [p.name for p in ar_scene.parts(bp.build(data, UNITS))]
+    assert names.count("placa del HSS") == 1 and names.count("pernos a la viga") == 8
+    assert names.count("pernos del arriostre") == 6
 
 
 def test_example_project_passes():
     conns = json.loads(EXAMPLE.read_text(encoding="utf-8"))["openfemconex"]["connections"]
     assert [bp.kind_of(c) for c in conns[:4]] == list(bp.KINDS)
-    assert len(conns) == 7
+    assert len(conns) == 9
     assert bp.system(conns[6]) == "SCBF"
     for c in conns:
         assert bp.run(c, UNITS).ok, c["name"]

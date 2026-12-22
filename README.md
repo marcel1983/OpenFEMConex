@@ -37,7 +37,7 @@ con los tipos agrupados por familia y la vista isométrica de cada uno.
 | Empalmes de tubos HSS | Brida redonda, bridas en dos o cuatro lados, CJP/PJP, placa de tope, placa pasante, cubreplacas laterales (pernos pasantes o ciegos); atiezadores (cartelas) | AISC 360-22, Guía de Diseño 24, AISC 341-22 | Bridas, placa de tope y cubreplacas | M-θ |
 | Apoyo de armadura en columna | Columna HSS (placa pernada con atiezadores) o W (al ala) | AISC 360-22 Cap. J y K, Manual Partes 7, 9 y 13 | Sí | M-θ opcional |
 | Columna sobre viga | Placa base apernada al ala, con atiezadores, soldada, columna arriba y abajo; columna W o HSS, vertical o inclinada | AISC 360-22 §J10, Guías de Diseño 9 y 13 | Sí | M-θ opcional |
-| Arriostres en la unión viga-columna | Uno o dos arriostres (HSS, L o 2L) con cartela; placas simples, ángulos dobles o cartela soldada con viga CJP; al ala o al alma de la columna; sismo OCBF y SCBF | AISC 360-22, AISC 341-22, Manual Partes 9, 10 y 13, Guía de Diseño 29 | Sí | Fuerza-desplazamiento del arriostre y momento-giro |
+| Arriostres en la unión viga-columna | Uno o dos arriostres (HSS soldado o empernado, L o 2L) con cartela soldada o empernada a la viga; placas simples, ángulos dobles o cartela soldada con viga CJP; al ala o al alma de la columna; sismo OCBF y SCBF | AISC 360-22, AISC 341-22, Manual Partes 9, 10 y 13, Guía de Diseño 29 | Sí | Fuerza-desplazamiento del arriostre y momento-giro |
 
 ## Galería
 
@@ -293,10 +293,10 @@ Ejemplo
 
 <details><summary><b>Arriostres en la unión viga-columna</b></summary>
 
-Uno o dos arriostres (sobre y bajo la viga) con cartela soldada a la viga y unida al ala o
-al alma de la columna con placas simples, ángulos dobles o filetes; viga con placa simple,
-ángulos dobles o alas CJP. Arriostres HSS o PIPE ranurados y soldados, y ángulos sencillos
-o dobles empernados. Reparto de fuerzas uniformes con los casos especiales 1 a 3, sección
+Uno o dos arriostres (sobre y bajo la viga) con cartela soldada a la viga, o empernada
+a ella con ángulos dobles, y unida al ala o al alma de la columna con placas simples, ángulos dobles o filetes; viga con placa simple,
+ángulos dobles o alas CJP. Arriostres HSS o PIPE ranurados y soldados, o empernados a
+la cartela con una placa en su ranura, y ángulos sencillos o dobles empernados. Reparto de fuerzas uniformes con los casos especiales 1 a 3, sección
 de Whitmore, pandeo de la cartela, soldaduras, alma de la viga y de la columna. Motor de
 OpenConex (AISC 360-22, Manual Parte 13 y Guía de Diseño 29), disposición de pernos y
 soldaduras, vista 3D, reporte y ayuda. Modelo CalculiX de todas las

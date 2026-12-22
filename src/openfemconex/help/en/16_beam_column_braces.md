@@ -1,7 +1,7 @@
 # Braces at a beam-column joint
 
 A **vertical brace** reaches the corner between a beam and a column through a **gusset**
-welded to the beam and also connected to the column. It is the usual joint of a braced
+welded or bolted to the beam and also connected to the column. It is the usual joint of a braced
 frame. The connection takes one or two braces, one above the beam and one below, on one side
 of the column and in the same plane. The force of each brace is shared between the beam and
 the column, and every part is checked with its share.
@@ -53,7 +53,7 @@ forces can pass without moment, at a distance α from the column and β from the
 The actual centers of the connections, ᾱ and β̄, seldom satisfy the first equation. The
 difference becomes a moment: M<sub>b</sub> = V<sub>b</sub> (α − ᾱ) on the beam edge and
 M<sub>c</sub> = H<sub>c</sub> (β − β̄) on the column edge. When the gusset is bolted to the
-column, the whole moment stays in the weld to the beam; when it is welded, both edges share
+column, the whole moment stays in the connection to the beam; when it is welded, both edges share
 it with the smallest eccentricities. **To reduce M<sub>b</sub>**, change the length of the
 gusset on the beam or its height on the column until ᾱ gets close to α: the report gives the
 forces and the moment of every edge.
@@ -92,6 +92,8 @@ electrode is used for every fillet.
   fillets. The slot clearance (its width minus the gusset thickness) takes area away:
   A<sub>n</sub> = A<sub>g</sub> − 2 t (t<sub>g</sub> + clearance), and the factor U of Table
   D3.1 drops when the fillets are short.
+- **HSS or PIPE bolted with a plate in its slot**: the tube is shop welded to a plate, and the
+  plate is bolted to the gusset on site (see *HSS bolted with a plate*).
 - **Single or double angle**: bolted to the gusset through its longer leg, with one or two
   lines of bolts. U is the larger of 1 − x̄/l and the table value for three or more bolts.
 
@@ -101,8 +103,36 @@ too close, the brace hits the beam, the column or the plate of the gusset, and t
 flags it as an error; when it is too far, the gusset grows and its compression strip is
 longer.
 
-For angles, the program also checks the spacing and edge distances of the bolts (§J3.3 to
+For bolted braces, the program also checks the spacing and edge distances of the bolts (§J3.3 to
 §J3.5) in the brace and in the gusset.
+
+## HSS bolted with a plate
+
+![Bolted connections](img/en/ar_empernados.png)
+
+The plate goes into the slot of the tube, with four fillets, and is bolted to **one side** of the
+gusset with one or two lines of bolts in single shear. No site weld is needed. In exchange, the
+force goes from the gusset to the plate with an **eccentricity** e = (t<sub>p</sub> +
+t<sub>g</sub>)/2, which bends both parts out of plane. Its own data:
+
+- **thickness** and **width** of the plate: the width must leave room for the fillets on each side
+  of the tube;
+- **from the last bolt to the tube**: the free length of the plate. A short one bends less, but the
+  tube must not touch the gusset (at least 10 mm between them);
+- the bolts, in the *Bolts* fields. The *end of the brace* is here the end of the plate.
+
+The checks cover the plate (yielding, rupture, block shear and shear next to the fillets), the bolts
+(shear, and bearing on the plate and on the gusset) and the tube as in the slotted one. With the
+brace in **compression**, the plate and the gusset work together as a column that can sway sideways
+(K = 1.2), with a length equal to the Thornton average plus the part up to the tube. The moment P·e
+is shared by both according to their stiffness, b·t³, with at least 10 % in each; it is amplified by
+buckling and combined with the axial force (§H1.1). The method follows Tech Note TN003 of the
+Australian Steel Institute, with the strengths of AISC 360. **It often governs**: to improve it,
+increase the thicknesses of the plate and the gusset, which should be similar, or move the end
+closer to the corner. In tension, the bending from the eccentricity is only in the CalculiX model.
+
+In an SCBF, where the brace must buckle, the HSS welded to the gusset is better: the eccentricity
+concentrates the deformation in the plate. The program calculates it, but warns in the report.
 
 ## Gusset
 
@@ -116,10 +146,35 @@ there.
 - **Buckling**: with the brace in compression, a strip of that width, with a length equal to
   the average of three lines to the welded or bolted edges (Thornton), works as a column with
   the factor K of the data (0.65 unless changed).
+- **Connection to the beam**: welded with fillets or bolted with double angles (see *Gusset bolted
+  to the beam*).
 - **Fillets to the beam**: they take shear, normal force and moment together. The demand is
   the larger of the peak and 1.25 times the average, so that the fillet can redistribute.
 - **Edges**: the section of the gusset next to each edge is checked with the interaction of
   shear, normal force and moment of the Manual (Part 9).
+
+## Gusset bolted to the beam
+
+Two angles, one on each side of the gusset, are bolted to it and to the beam flange. This is chosen
+in *Connection to the beam* of each gusset, together with the *bolts per line*, the distance *from
+the column face* to the angles and the *gap* between the gusset and the flange. The angles are
+described in the page *Gusset to the beam* (they are the same above and below) and use the bolts of
+*Gusset to the column*.
+
+- The connection takes the shear H<sub>b</sub>, the normal force V<sub>b</sub> and the moment
+  M<sub>b</sub>. The moment is added to the normal force as the uniform tension (or compression)
+  that gives the same force in the farthest bolt.
+- In **tension**, prying is checked in the angles and in the beam flange, and so is the combined
+  tension and shear of the bolts. A large gage bends the angles more; a very small one leaves no
+  room for the bolts next to the beam web.
+- The gusset is checked at the bolt line: shear, block shear and rupture.
+- The angles must not hit the plate or the angles of the column, or the brace. At the column web,
+  with CJP flanges, they start after the end of the beam.
+
+The holes of the flange reduce the flexural strength of the beam (§F13.1): check it in its design.
+
+When the gusset and the beam are bolted to the column, the whole joint is assembled on site without
+welding.
 
 ## Gusset to the column
 
@@ -168,6 +223,8 @@ The program checks that the beam flange fits between the column flanges.
 |---|---|---|
 | Brace | Yielding and rupture of the effective net section; weld and wall shear of the HSS; bolts and block shear of the angles | §D2, §D3, §J2.4, §J3, §J4 |
 | Gusset | Whitmore: yielding, rupture and buckling; block shear; shear next to the weld; beam and column edges | §J4; Manual Part 9 |
+| Bolted HSS | Plate: yielding, rupture, block shear, shear next to the fillets; bolts; plate and gusset with the eccentricity in compression | §J3, §J4, §E3, §H1; ASI TN003 |
+| Gusset bolted to the beam | Bolts, angles, prying in the angles and in the beam flange; shear and block shear of the gusset | §J3, §J4; Manual Parts 9 and 10 |
 | Welds | Fillets to the beam and to the column with N, V and M; minimum size and length | §J2; Manual Part 13 |
 | Beam | Yielding, crippling and, between two gussets that push, buckling of the web | §J10.2, §J10.3, §J10.5 |
 | Connection to the column | Bolts, plate or angles, block shear of the gusset and of the beam web | §J3, §J4; Manual Parts 9 and 10 |
@@ -275,13 +332,13 @@ width-to-thickness ratio, the column splice and the lateral bracing of the beam.
 ## CalculiX model
 
 The model has a segment of the column and another of the beam, the gussets, their plates or
-angles and the real end of each brace: the tube with its slot and its four fillets, or the angles
-with their bolts. All the steel is elastic-plastic; the beam, the column and the brace stay
+angles and the real end of each brace: the tube with its slot and its four fillets (and its plate with
+its bolts, when it is bolted), or the angles with their bolts. All the steel is elastic-plastic; the beam, the column and the brace stay
 elastic away from the joint.
 
 - **Bolts**: each shear plane follows the load-deformation curve of Part 7 of the Manual with the
   design strength of the bolt (shear or bearing). There is no clearance in the holes. On the
-  column flange they also work in tension, with the prying that comes from the contact.
+  column flange and on the beam flange they also work in tension, with the prying that comes from the contact.
 - **Fillets**: they join the edges with very stiff springs; their force is checked with the
   directional strength of §J2.4. Along the long edges the demand is the straight line that best
   follows the force along the fillet, without the local peaks; in the slot of the tube, the mean
@@ -294,8 +351,9 @@ elastic away from the joint.
   gusset and the beam. The connection plates are welded to the column flanges and not to its web,
   as the design assumes. With *Same joint on the other side* the middle plane of the web does not
   move along the beam.
-- **Contact** without friction between the plates or angles and the gusset, the beam web and the
-  column.
+- **Contact** without friction between the plates or angles and the gusset, the beam web and flange
+  and the column. The plate of a bolted HSS bears on one side of the gusset, so its eccentricity is
+  already in the model; the initial bow goes in the same direction.
 - **Loads**: all together. The reaction and the axial force of the beam are applied so that their
   resultant passes through the column face, as the uniform force method assumes.
 
@@ -316,7 +374,7 @@ shortening of the column under its axial force (Nc) also loads the gussets a lit
 the analytic method leaves it out.
 
 The checks of the FEM are: the deformation of the bolts against the ultimate one (0.34 in, Manual
-Part 7), the tension with shear of the column bolts, the fillets, the plastic strain of each part
+Part 7), the tension with shear of the bolts of the column and of the beam flange, the fillets, the plastic strain of each part
 (up to 5 %) and the load that was reached. The column shear (Vc) only enters the analytic
 calculation.
 
@@ -364,7 +422,9 @@ than the Guide in two points: it counts only the part of the Whitmore section in
 gusset, and it uses K = 0.65 instead of 0.50 for buckling. The end of the slotted HSS and
 the layout were checked by hand, and the equilibrium of each gusset and of the joint is
 checked in every configuration. The requirements of AISC 341 were checked only by hand;
-a comparison with published examples is still to be done.
+a comparison with published examples is still to be done. The eccentricity of the bolted HSS and
+the gusset with angles on the beam were also checked only by hand: no published example with the
+AISC rules was found.
 
 In the CalculiX model, the forces on the edges are checked to balance each brace and the beam
 connection, and the result does not change with a finer mesh.

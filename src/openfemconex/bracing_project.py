@@ -12,13 +12,18 @@ braces and how the parts reach the column:
 * ``beam_joint``: the beam to the column with a single ``plate``, double ``angles`` or
   ``cjp`` (flanges with complete penetration welds and a bolted web plate);
 * ``upper`` and ``lower``: brace above and below the beam, when ``use`` is set: ``kind``
-  (``hss`` slotted and welded; ``angle`` or ``double_angle`` bolted), ``section``,
+  (``hss`` slotted and welded to the gusset; ``hss_bolted``, with a plate in its slot that
+  is bolted to one side of the gusset; ``angle`` or ``double_angle`` bolted), ``section``,
   ``grade``, ``angle`` from the horizontal, ``tip`` (work point to the end of the brace)
   and its weld (``weld``, ``weld_length``, ``slot_gap``) or bolts (``bolt_diameter``,
-  ``rows``, ``lines``, ``pitch``, ``gage``, ``gage_heel``, ``end``);
+  ``rows``, ``lines``, ``pitch``, ``gage``, ``gage_heel``, ``end``); ``hss_bolted`` uses
+  both and its plate (``lap_thickness``, ``lap_width`` and ``lap_free``, from the last bolt
+  to the tube), and its ``tip`` is the end of the plate;
 * ``upper_gusset`` and ``lower_gusset``: ``thickness``, ``length`` along the beam,
   ``height`` along the column, ``edge`` and ``side`` beyond the brace joint, corner
-  ``clip``, ``k`` of the Whitmore strip, ``beam_weld``, ``column_weld`` (welded),
+  ``clip``, ``k`` of the Whitmore strip, ``to_beam`` (``weld``, with ``beam_weld``, or
+  ``angles``: bolted to the beam flange, with ``beam_rows`` bolts, ``beam_start`` from the
+  column face and ``beam_gap`` over the flange), ``column_weld`` (welded),
   ``to_column`` (off: gusset welded only to the beam), ``setback`` from the column face,
   ``rows`` and ``bottom`` of its plate or angles, ``transfer`` (Special Case 2) and the
   work point ``work_x``, ``work_y`` (empty: on the member axes);
@@ -28,6 +33,8 @@ braces and how the parts reach the column:
   ``line_gage``, ``weld``; angles also ``gage`` and ``outstanding_leg``; the beam also
   ``rows``, ``setback`` and, with ``cjp`` on a column web, the connection plates at its
   flanges (``plate_thickness``, ``plate_weld``);
+* ``beam_angles``: angles of the gussets on the beam flange: ``thickness``, ``a`` (flange
+  to the bolts of the gusset), ``leh``, ``gage`` and ``outstanding_leg`` on the flange;
 * ``curves``: whether "Resolver" adds the curves of the joint (on when missing);
 * ``seismic``: AISC 341-22. ``system`` (empty, ``OCBF`` or ``SCBF``), ``clearance`` of the
   gusset for the rotation of the brace end (``linear`` 2t or ``elliptical`` 8t) and
@@ -57,12 +64,14 @@ from openconex.connections.bracing.brace import (
     BraceBolts,
     BraceKind,
     Gusset,
+    LapPlate,
     Reinforcement,
     section_of,
 )
 from openconex.connections.bracing.corner import (
     BeamColumnBrace,
     BracingForces,
+    GussetAngles,
     GussetShear,
     GussetSide,
     GussetWeld,
@@ -100,6 +109,7 @@ from openconex.core.materials import BOLTS, ELECTRODES, STEELS, SteelGrade
 from openconex.core.model import BoltSpec, HoleType, Threads
 from openconex.units import Kind, UnitSystem, to_internal
 
+from openfemconex.ar_mesh import beam_start
 from openfemconex.detailing import DETAIL_COMBO
 from openfemconex.end_plate_project import _Reader, _shape, _text
 from openfemconex.i18n import tr
@@ -128,8 +138,12 @@ KINDS: dict[str, tuple[str, str]] = {
     "bracing_web": ("angles", "web"),
 }
 """Keys of the Agregar conexión dialog (and of their icons): (configuration, support)."""
-SECTION_KINDS = {"hss": "HSS o PIPE ranurado y soldado", "angle": "Ángulo sencillo empernado",
-                 "double_angle": "Ángulo doble empernado"}
+SECTION_KINDS = {"hss": "HSS o PIPE ranurado y soldado",
+                 "hss_bolted": "HSS o PIPE empernado con una placa en su ranura",
+                 "angle": "Ángulo sencillo empernado", "double_angle": "Ángulo doble empernado"}
+HSS_KINDS = ("hss", "hss_bolted")
+TO_BEAM = {"weld": "Soldada con filetes", "angles": "Empernada con ángulos dobles"}
+"""How a gusset is joined to the beam flange and its Spanish title."""
 CASE_KEYS = ("P1", "P2", "V", "N", "M", "Vc", "Nc")
 METHODS = ("LRFD", "ASD")
 HOLES = {"STD": HoleType.STANDARD, "SSL": HoleType.SHORT_SLOT}
@@ -142,9 +156,11 @@ _BRACE = {"use": True, "name": "", "kind": "hss", "section": "HSS5X5X3/8", "grad
           "bolt_grade": "ASTM F3125 Gr. A325", "bolt_threads": "X", "rows": 4, "lines": 1,
           "pitch": "3 in", "gage": "2 1/2 in", "gage_heel": "", "end": "1 1/2 in",
           "length": "", "k_brace": 1.0, "plate_thickness": "", "plate_width": "3 in",
-          "plate_before": "6 in", "plate_beyond": "7 in", "plate_weld": "1/4 in"}
+          "plate_before": "6 in", "plate_beyond": "7 in", "plate_weld": "1/4 in",
+          "lap_thickness": "3/4 in", "lap_width": "7 in", "lap_free": "2 1/2 in"}
 _GUSSET = {"thickness": "5/8 in", "length": "16 in", "height": "14 in", "edge": "1 1/4 in",
-           "side": "1 1/4 in", "clip": "3/4 in", "k": 0.65, "beam_weld": "5/16 in",
+           "side": "1 1/4 in", "clip": "3/4 in", "k": 0.65, "to_beam": "weld",
+           "beam_weld": "5/16 in", "beam_rows": 4, "beam_start": "8 in", "beam_gap": "1/2 in",
            "column_weld": "5/16 in", "to_column": True, "setback": "1/2 in", "rows": 3,
            "bottom": "3 in", "transfer": 0.0, "work_x": "", "work_y": ""}
 _BOLTS = {"bolt_diameter": "7/8 in", "bolt_grade": "ASTM F3125 Gr. A325",
@@ -152,6 +168,8 @@ _BOLTS = {"bolt_diameter": "7/8 in", "bolt_grade": "ASTM F3125 Gr. A325",
 _LINK = {"thickness": "1/2 in", "a": "3 in", "leh": "1 3/4 in", "lines": 1,
          "line_gage": "3 in", "weld": "5/16 in", "gage": "5 1/2 in",
          "outstanding_leg": "4 in"}
+_BEAM_ANGLES = {"thickness": "1/2 in", "a": "2 1/2 in", "leh": "1 1/2 in", "gage": "5 in",
+                "outstanding_leg": "4 in"}
 _BEAM_LINK = {"rows": 4, "setback": "1/2 in", "plate_thickness": "1 in", "plate_weld": "3/8 in"}
 
 BASE: dict[str, Any] = {
@@ -163,7 +181,7 @@ BASE: dict[str, Any] = {
     "upper": dict(_BRACE), "upper_gusset": dict(_GUSSET),
     "lower": {**_BRACE, "use": False}, "lower_gusset": dict(_GUSSET),
     "bolts": dict(_BOLTS), "gusset_link": dict(_LINK),
-    "beam_link": {**_LINK, **_BEAM_LINK},
+    "beam_link": {**_LINK, **_BEAM_LINK}, "beam_angles": dict(_BEAM_ANGLES),
     "cases": [{"name": "D", "type": "D", "P1": "-40 kN", "V": "45 kN", "Nc": "600 kN"},
               {"name": "L", "type": "L", "P1": "-30 kN", "V": "60 kN", "Nc": "400 kN"},
               {"name": "W", "type": "W", "P1": "300 kN", "N": "-60 kN", "Vc": "20 kN"}],
@@ -312,7 +330,8 @@ def _brace(data: Mapping[str, Any], role: str, r: _Reader) -> Brace:
     if kind not in SECTION_KINDS:
         raise ValueError(f"tipo de arriostre desconocido: {kind}")
     try:
-        section = section_of(_text(b.get("section")).upper().replace(" ", ""), kind)
+        section = section_of(_text(b.get("section")).upper().replace(" ", ""),
+                             "hss" if kind in HSS_KINDS else kind)
     except Exception as exc:
         raise ValueError(f"perfil no válido para el {who}: {b.get('section')}") from exc
     grade = _text(b.get("grade")) or default_grade(section)
@@ -334,32 +353,40 @@ def _brace(data: Mapping[str, Any], role: str, r: _Reader) -> Brace:
         raise ValueError(f"la cartela del {who} es más corta que su recorte de esquina")
     tip = _positive(r.need(b, "tip", "la distancia del punto de trabajo a la punta del "
                                      "arriostre"), "la distancia a la punta del arriostre")
-    bolts = None
+    bolts = lap = None
     weld = weld_length = slot = 0.0
-    if kind == "hss":
+    if kind in HSS_KINDS:
         weld = _positive(r.need(b, "weld", "el filete del arriostre", T),
                          "el filete del arriostre")
         weld_length = _positive(r.need(b, "weld_length", "el largo del filete del arriostre"),
                                 "el largo del filete del arriostre")
         slot = r.q(b.get("slot_gap"), Kind.LENGTH, 0.0)
-    else:
+    if kind == "hss_bolted":
+        what = f"la placa del HSS del {who}"
+        lap = LapPlate(*(_positive(r.need(b, key, f"{label} de {what}", quantity),
+                                   f"{label} de {what}") for key, label, quantity in (
+                             ("lap_thickness", "el espesor", T),
+                             ("lap_width", "el ancho", Kind.LENGTH),
+                             ("lap_free", "la distancia del último perno al tubo", Kind.LENGTH))),
+                       plate_grade)
+    if kind != "hss":
         lines = _int(b, "lines", "las líneas de pernos del arriostre")
         if lines > 2:
-            raise ValueError("el arriostre de ángulos lleva 1 o 2 líneas de pernos")
+            raise ValueError("el arriostre empernado lleva 1 o 2 líneas de pernos")
         bolts = BraceBolts(
             _bolt(b, r, "el diámetro de los pernos del arriostre"),
             _int(b, "rows", "los pernos por línea del arriostre", 2), lines,
             r.need(b, "pitch", "el paso de los pernos del arriostre"),
             r.need(b, "gage", "la separación entre líneas del arriostre") if lines > 1 else 0.0,
             r.q(b.get("gage_heel"), Kind.LENGTH, 0.0),
-            r.need(b, "end", "la distancia al extremo del ángulo"))
+            r.need(b, "end", "la distancia del primer perno al extremo del arriostre"))
     return Brace(role, angle, section, gusset, tip, grade=grade, weld=weld,
                  weld_length=weld_length, slot_gap=slot, bolts=bolts,
                  electrode=data.get("electrode") or "E70XX", name=_text(b.get("name")),
                  length=r.q(b.get("length"), Kind.LENGTH, 0.0),
                  k=_positive(_number(b, "k_brace", 1.0, "el factor K del arriostre"),
                              "el factor K del arriostre"),
-                 reinforcement=_reinforcement(b, plate_grade, section, who, r))
+                 reinforcement=_reinforcement(b, plate_grade, section, who, r), lap=lap)
 
 
 def _reinforcement(b: Mapping[str, Any], grade: str, section, who: str,
@@ -424,6 +451,17 @@ def _link(data: Mapping[str, Any], block: str, style: str, rows: int, r: _Reader
     return conn
 
 
+def _beam_angles(data: Mapping[str, Any], g: Mapping[str, Any], who: str,
+                 r: _Reader) -> GussetAngles:
+    """Angles of a gusset on the beam flange, with the bolts of ``bolts``."""
+    rows = _int(g, "beam_rows", f"los pernos de la cartela del {who} a la viga", 2)
+    link = _link(data, "beam_angles", "angles", rows, r, "los ángulos de la cartela a la viga")
+    return GussetAngles(link, r.need(g, "beam_start", "la distancia de la columna a los ángulos "
+                                                      "de la viga"),
+                        _positive(r.need(g, "beam_gap", "la holgura de la cartela sobre la viga"),
+                                  "la holgura de la cartela sobre la viga"))
+
+
 def _moment(data: Mapping[str, Any], beam, column, r: _Reader, rows: int) -> MomentConnection:
     e, b = data.get("beam_link") or {}, data.get("bolts") or {}
     steel = _steel(data.get("plate_grade") or "ASTM A572 Gr. 50", "la placa del alma")
@@ -484,10 +522,15 @@ def _side(data: Mapping[str, Any], role: str, r: _Reader) -> GussetSide:
         work = (r.need(g, "work_x", "la x del punto de trabajo"),
                 r.need(g, "work_y", "la y del punto de trabajo"))
     transfer = _number(g, "transfer", 0.0, "la fracción de V_b que pasa a la columna")
-    return GussetSide(brace, _positive(r.need(g, "beam_weld", "el filete de la cartela a la "
-                                                              "viga", Kind.THICKNESS),
-                                       "el filete de la cartela a la viga"),
-                      link, setback, transfer, work)
+    to_beam = str(g.get("to_beam") or "weld")
+    if to_beam not in TO_BEAM:
+        raise ValueError(f"unión de la cartela a la viga desconocida: {to_beam}")
+    if to_beam == "angles":
+        return GussetSide(brace, 0.0, link, setback, transfer, work,
+                          _beam_angles(data, g, who, r))
+    weld = _positive(r.need(g, "beam_weld", "el filete de la cartela a la viga", Kind.THICKNESS),
+                     "el filete de la cartela a la viga")
+    return GussetSide(brace, weld, link, setback, transfer, work)
 
 
 def build(data: Mapping[str, Any], units: UnitSystem) -> BeamColumnBrace:
@@ -529,6 +572,11 @@ def build(data: Mapping[str, Any], units: UnitSystem) -> BeamColumnBrace:
             web_backed=on_web(data) and bool(data.get("web_backed")),
             eta=eta if eta >= 0 else None)
         joint_forces(conn, BracingForces(1.0, 1.0))
+        if on_web(data) and joint == "cjp" and any(
+                s.beam_angles is not None and conn.ec + s.beam_angles.start < beam_start(conn)
+                for s in sides.values()):
+            raise ValueError("los ángulos de la cartela sobre la viga deben empezar después del "
+                             "extremo de la viga, fuera de las alas de la columna")
     except ZeroDivisionError as exc:
         raise ValueError("la geometría de la cartela no permite repartir la fuerza del "
                          "arriostre") from exc
@@ -538,8 +586,10 @@ def build(data: Mapping[str, Any], units: UnitSystem) -> BeamColumnBrace:
 
 
 _SPANISH = (
+    ("the angles start before the end of the beam",
+     "los ángulos de la cartela sobre la viga empiezan antes del extremo de la viga"),
     ("a gusset welded only to the beam at a column flange",
-     "una cartela soldada solo a la viga, en el ala de la columna, necesita la viga con alas "
+     "una cartela unida solo a la viga, en el ala de la columna, necesita la viga con alas "
      "CJP (caso especial 3 de la Parte 13 del Manual)"),
     ("the transfer must be between 0 and 1",
      "la fracción de V_b que pasa a la columna debe estar entre 0 y 1"),
@@ -783,10 +833,14 @@ def _brace_rows(data: Mapping[str, Any], role: str, side: GussetSide) -> list[li
     text = tr("{section}, {grade}, a {angle}° de la horizontal; punta a {tip} del punto de "
               "trabajo", section=double + sec.label, grade=brace.grade, angle=f"{brace.angle:g}",
               tip=b.get("tip"))
-    if sec.kind is BraceKind.HSS:
+    if brace.lap is not None:
+        text += tr("; placa de {t} × {b} soldada en su ranura con 4 filetes de {w} × {l}, el tubo "
+                   "a {free} del último perno", t=b.get("lap_thickness"), b=b.get("lap_width"),
+                   w=b.get("weld"), l=b.get("weld_length"), free=b.get("lap_free"))
+    elif sec.kind is BraceKind.HSS:
         text += tr("; ranurado y soldado con 4 filetes de {w} × {l}", w=b.get("weld"),
                    l=b.get("weld_length"))
-    else:
+    if brace.bolts is not None:
         bolts = brace.bolt_group
         text += tr("; {lines} × {rows} pernos de {bolt} a {pitch}", lines=bolts.lines,
                    rows=bolts.rows, bolt=_bolt_text(b), pitch=b.get("pitch"))
@@ -796,9 +850,15 @@ def _brace_rows(data: Mapping[str, Any], role: str, side: GussetSide) -> list[li
                    l=f"({b.get('plate_before')} + {b.get('plate_beyond')})", f=b.get("plate_weld"))
     if brace.name:
         text = f"{brace.name}: {text}"
-    plate = tr("{t}, {grade}; {length} en la viga × {height} en la columna; filetes de {w} a "
-               "la viga", t=g.get("thickness"), grade=brace.gusset.grade,
-               length=g.get("length"), height=g.get("height"), w=g.get("beam_weld"))
+    plate = tr("{t}, {grade}; {length} en la viga × {height} en la columna",
+               t=g.get("thickness"), grade=brace.gusset.grade, length=g.get("length"),
+               height=g.get("height"))
+    if side.beam_angles is None:
+        plate += tr("; filetes de {w} a la viga", w=g.get("beam_weld"))
+    else:
+        plate += tr("; {n} pernos a los ángulos de la viga, desde {start} de la columna y a {gap} "
+                    "del ala", n=side.beam_angles.connection.element.rows,
+                    start=g.get("beam_start"), gap=g.get("beam_gap"))
     if isinstance(side.column, GussetWeld):
         plate += tr("; filetes de {w} a la columna", w=g.get("column_weld"))
     elif side.column is None:
@@ -817,6 +877,11 @@ def _brace_rows(data: Mapping[str, Any], role: str, side: GussetSide) -> list[li
 
 def _link_text(data: Mapping[str, Any], block: str, style: str, extended: bool) -> str:
     e, b = data.get(block) or {}, data.get("bolts") or {}
+    if block == "beam_angles":
+        return tr("ángulos dobles de {t}, ala a la viga {leg}, gramil {gage}; pernos de {bolt} a "
+                  "{s}, a {a} del ala de la viga", t=e.get("thickness"),
+                  leg=e.get("outstanding_leg"), gage=e.get("gage"), bolt=_bolt_text(b),
+                  s=b.get("spacing"), a=e.get("a"))
     if style == "angles":
         text = tr("ángulos dobles de {t}, ala a la columna {leg}, gramil {gage}",
                   t=e.get("thickness"), leg=e.get("outstanding_leg"), gage=e.get("gage"))
@@ -849,6 +914,8 @@ def _data_rows(data: Mapping[str, Any], conn: BeamColumnBrace) -> list[list[str]
     if linked:
         rows.append(["Cartelas a la columna",
                      _link_text(data, "gusset_link", config, is_extended(linked[0]))])
+    if any(s.beam_angles is not None for _, s in conn.sides()):
+        rows.append(["Cartelas a la viga", _link_text(data, "beam_angles", "angles", False)])
     e = data.get("beam_link") or {}
     if isinstance(conn.beam_column, MomentConnection):
         text = tr("alas soldadas con CJP y placa de alma de {t} con {n} pernos de {bolt}",
