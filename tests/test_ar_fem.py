@@ -164,8 +164,7 @@ def test_curve_keys_and_limits():
 @pytest.mark.parametrize("kind, brace", [("bracing_plates", None), ("bracing_angles", ANGLES)])
 def test_edges_balance_the_brace(tmp_path, kind, brace):
     conn = joint(kind, brace)
-    combo = bp.Combination("U", Method.LRFD, P1=300e3, P2=0.0, V=120e3, N=-50e3, M=0.0, Vc=0.0,
-                           Nc=0.0)
+    combo = bp.Combination("U", Method.LRFD, {"P1": 300e3, "V": 120e3, "N": -50e3})
     side = ar_fem.solve_combination(conn, combo, tmp_path, fast=True)[0]
     res = side.results
     assert res.converged

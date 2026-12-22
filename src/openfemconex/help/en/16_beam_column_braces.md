@@ -213,7 +213,9 @@ The report compares the force on each edge with that of the uniform force method
 differ: the method gives an admissible distribution, and the FEM the one that corresponds to the
 stiffness of each edge. More vertical force usually goes through the weld to the beam, which is
 stiffer than the bolts of the column. With two braces, part of the beam reaction also goes down through
-the gussets: the three connections to the column work in parallel.
+the gussets: the three connections to the column work in parallel. The
+shortening of the column under its axial force (Nc) also loads the gussets a little in the FEM;
+the analytic method leaves it out.
 
 The checks of the FEM are: the deformation of the bolts against the ultimate one (0.34 in, Manual
 Part 7), the tension with shear of the column bolts, the fillets, the plastic strain of each part

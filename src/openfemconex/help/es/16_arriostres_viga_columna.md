@@ -215,7 +215,9 @@ El reporte compara la fuerza en cada borde con la del método de fuerzas uniform
 no coincidan: el método da un reparto admisible y el FEM el que corresponde a la rigidez de cada
 borde. Suele pasar más fuerza vertical por la soldadura a la viga, que es más rígida que los
 pernos de la columna. Con dos arriostres, la reacción de la viga baja también en parte por las cartelas:
-las tres uniones a la columna trabajan en paralelo.
+las tres uniones a la columna trabajan en paralelo. El
+acortamiento de la columna bajo su fuerza axial (Nc) también carga un poco las cartelas en el FEM;
+el método analítico no lo incluye.
 
 Las verificaciones del FEM son: la deformación de los pernos contra la última (0.34 in, Manual
 Parte 7), la tracción con cortante de los pernos de la columna, los filetes, la deformación
