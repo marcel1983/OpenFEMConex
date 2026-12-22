@@ -250,8 +250,10 @@ edges:
 must rotate 0.025 rad. It is checked in two ways: the gaps to the column must not close with that
 rotation, taken about the middle height of the joint, and in the moment-rotation curves of
 CalculiX, in both directions, nothing may fail before it: a bolt at its ultimate deformation, a
-fillet of the plates at its nominal strength, a part with 5 % of plastic strain or a moment that
-drops more than 20 % from its maximum. The fillets of the gussets do not count here: the
+fillet of the plates at its nominal strength, a part other than the beam with 5 % of plastic strain
+or a moment that drops more than 20 % from its maximum. With two gussets the joint is usually
+stronger than the beam, which turns with a hinge next to them: that is why the beam has here its
+expected strength (R<sub>y</sub> F<sub>y</sub>), the one that the joint must take. The fillets of the gussets do not count here: the
 requirement of the table makes them stronger than the gusset, which yields next to them. With an
 SCBF those two curves are solved even when the box of the curves is not ticked, and they enter the
 verdict.

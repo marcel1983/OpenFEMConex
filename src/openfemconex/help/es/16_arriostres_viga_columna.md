@@ -251,8 +251,10 @@ y los bordes sujetos:
 0.025 rad. Se comprueba de dos maneras: que las separaciones con la columna no se cierren con ese
 giro, tomado alrededor de la mitad del alto de la unión, y que en las curvas momento-giro de
 CalculiX, en los dos sentidos, nada se rompa antes: un perno en su deformación última, un filete de
-las placas en su resistencia nominal, una pieza con 5 % de deformación plástica o un momento que
-baja más de 20 % desde su máximo. Los filetes de las cartelas no cuentan aquí: el requisito de la
+las placas en su resistencia nominal, una pieza que no sea la viga con 5 % de deformación plástica
+o un momento que baja más de 20 % desde su máximo. Con dos cartelas la unión suele ser más fuerte
+que la viga, que gira con una rótula junto a ellas: por eso la viga tiene aquí su resistencia
+esperada (R<sub>y</sub> F<sub>y</sub>), que es la que la unión debe soportar. Los filetes de las cartelas no cuentan aquí: el requisito de la
 tabla los hace más resistentes que la cartela, que fluye junto a ellos. Con un sistema SCBF esas
 dos curvas se resuelven aunque la casilla de las curvas esté sin marcar, y entran en el veredicto.
 

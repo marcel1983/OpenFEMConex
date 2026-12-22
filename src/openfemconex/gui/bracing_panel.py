@@ -525,13 +525,15 @@ class ARFemWorker(FemWorker):
     curve_failed = Signal(str, str)
 
     def __init__(self, conn, combos: list, out, edition, *, curves: list[str] | tuple = (),
-                 **kwargs) -> None:
+                 seismic: bool = False, **kwargs) -> None:
         from openfemconex import ar_fem
 
         super().__init__(conn, combos, out, edition, solver=ar_fem.solve_combination,
                          extra_runs=len(curves), **kwargs)
         self.curves = list(curves)
         """Keys of the curves to solve (``ar_curves.curve_keys``)."""
+        self.seismic = seismic
+        """The moment curves check the rotation of AISC 341-22."""
 
     def extra_tasks(self) -> list:
         return [lambda k=key: self._curve(k) for key in self.curves]
@@ -544,7 +546,7 @@ class ARFemWorker(FemWorker):
         try:
             curve = ar_curves.solve_curve(
                 self.conn, key, self.out, ccx=self.ccx, threads=self.threads,
-                cancel=self.cancel, fast=self.fast, settings=self.settings,
+                cancel=self.cancel, fast=self.fast, settings=self.settings, seismic=self.seismic,
                 started=lambda name, sta: self.started_combo.emit(tr(name), str(sta)),
                 progress=lambda text: self.stage.emit(f"{title}: {text}"))
         except CcxCancelled:

@@ -244,8 +244,9 @@ class BracingWindow:
         st = self.state.settings
         mesh = MeshSettings(size_fine=st.size, plate_layers=st.layers, fast=st.fast)
         worker = ARFemWorker(conn, combos, self.ar.fem_dir(), EDITIONS["current"],
-                             curves=curves, ccx=st.ccx, fast=st.fast, threads=st.threads,
-                             parallel=st.parallel, settings=mesh, strain_limit=st.strain_limit)
+                             curves=curves, seismic=bp.must_rotate(self.ar.data), ccx=st.ccx,
+                             fast=st.fast, threads=st.threads, parallel=st.parallel,
+                             settings=mesh, strain_limit=st.strain_limit)
         worker.curve_done.connect(self._ar_curve_done)
         worker.curve_failed.connect(self._ar_curve_failed)
         worker.stage.connect(self._tb_stage)

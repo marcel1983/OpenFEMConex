@@ -144,6 +144,10 @@ def test_expected_strength_is_only_that_of_the_brace():
         k = 1.3 if p.kind == "brace" else 1.0  # A500 Gr. C: R_y = 1.3, R_t = 1.2
         assert steel[p.name].Fy == pytest.approx(k * p.steel.Fy), p.name
         assert steel[p.name].Fu == pytest.approx((1.2 if k > 1 else 1.0) * p.steel.Fu)
+    beam = ar_mesh.build_model(ar_fem.expected_beam(conn), fast=True)
+    steel = {p.name: p.steel.Fy for p in beam.parts}
+    for p in m.parts:  # A992: R_y = 1.1
+        assert steel[p.name] == pytest.approx((1.1 if p.name == "beam" else 1.0) * p.steel.Fy)
 
 
 @pytest.mark.parametrize("kind", ["bracing_plates", "bracing_angles"])

@@ -42,6 +42,7 @@ from openfemconex.ar_fem import (
     _peeq_by_part,
     bolt_results,
     build_model,
+    expected_beam,
     numbering,
     solve_deck,
     weld_line,
@@ -91,7 +92,8 @@ class ARCurve:
     other_weld: list[float] = field(default_factory=list)
     """As ``weld`` without the fillets of the gussets (moment curves)."""
     strain: list[float] = field(default_factory=list)
-    """Largest plastic strain of a part over ``STRAIN_LIMIT``, by point (moment curves)."""
+    """Largest plastic strain of a part other than the beam over ``STRAIN_LIMIT``, by point
+    (moment curves)."""
 
     def _crossing(self, values: list[float]) -> float | None:
         """Position (point number, with its fraction) where ``values`` reach 1."""
@@ -280,22 +282,26 @@ def read_curve(dat: Path, m: ARModel, conn: BeamColumnBrace, key: str) -> dict:
 
 
 def _strains(frd: Path, m: ARModel) -> list[float]:
-    """Largest plastic strain of a part over its limit, by point from zero."""
+    """Largest plastic strain of a part over its limit, by point from zero. The beam does not
+    count: a plastic hinge of the beam next to the gussets is not a failure of the joint."""
     from openfemconex.results import read_frd_history
 
     out = [0.0]
     for ids, values in read_frd_history(frd, "PE") if frd.exists() else []:
         peeq, keep = np.zeros(m.mesh_nodes), ids <= m.mesh_nodes
         peeq[ids[keep] - 1] = values[keep]
-        out.append(max(_peeq_by_part(peeq, m).values(), default=0.0) / STRAIN_LIMIT)
+        parts = _peeq_by_part(peeq, m)
+        parts.pop("beam", None)
+        out.append(max(parts.values(), default=0.0) / STRAIN_LIMIT)
     return out
 
 
 def solve_curve(conn: BeamColumnBrace, key: str, workdir: str | Path, *, ccx: str | None = None,
                 threads: int | None = None, reuse: bool = True, cancel=None, progress=None,
-                fast: bool = False, size: float | None = None, settings=None, started=None
-                ) -> ARCurve:
-    """Solve one curve (see :func:`curve_keys`)."""
+                fast: bool = False, size: float | None = None, settings=None, started=None,
+                seismic: bool = False) -> ARCurve:
+    """Solve one curve (see :func:`curve_keys`). ``seismic`` gives the beam its expected
+    strength in the moment curves (:func:`openfemconex.ar_fem.expected_beam`)."""
     from openfemconex.i18n import tr
     from openfemconex.solve import file_stem
 
@@ -308,7 +314,8 @@ def solve_curve(conn: BeamColumnBrace, key: str, workdir: str | Path, *, ccx: st
     workdir = Path(workdir)
     workdir.mkdir(parents=True, exist_ok=True)
     stage("Generando la malla")
-    m = build_model(conn, size, fast)
+    turned = seismic and key in ROTATION_KEYS
+    m = build_model(expected_beam(conn) if turned else conn, size, fast)
     if key in ROTATION_KEYS:
         Mp, EI = _beam(conn)
         amount = ROTATION + Mp * (m.beam_x - conn.ec) / EI

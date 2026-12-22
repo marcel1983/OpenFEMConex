@@ -686,6 +686,19 @@ def expected_joint(conn: BeamColumnBrace) -> BeamColumnBrace:
     return replace(conn, library=library, **sides)
 
 
+def expected_beam(conn: BeamColumnBrace) -> BeamColumnBrace:
+    """The joint with a beam of expected strength, R_y F_y and R_t F_u. When the gussets are
+    stiffer than the beam it yields next to them, and what the joint must take is its real
+    strength, not the specified one."""
+    from openconex.connections.bracing.seismic import expected_ratios
+
+    s = conn.beam
+    Ry, Rt = expected_ratios(s.grade)
+    steel = s.material.model_copy(update={"Fy": Ry * s.material.Fy, "Fu": Rt * s.material.Fu})
+    return replace(conn, beam=s.model_copy(
+        update={"materials": {**s.materials, s.grade: steel}}))
+
+
 def solve_deck(inp: Path, write, *, ccx: str | None = None, threads: int | None = None,
                reuse: bool = True, cancel=None, stage=lambda text: None):
     """Write the deck with ``write(path)`` and solve it, unless it is the one solved
