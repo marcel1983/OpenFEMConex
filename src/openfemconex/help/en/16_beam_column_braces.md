@@ -12,9 +12,8 @@ are checked with the same engine.
 
 Every combination is calculated in two ways. The analytic checks are those of the OpenConex
 engine (`openconex.connections.bracing`), called by OpenFEMConex with the project data (module
-`openfemconex.bracing_project`). The joints bolted to the column flange (C-1 and C-2 with the
-beam bolted too) are also solved with a **CalculiX model** (modules `ar_mesh` and `ar_fem`); the
-welded ones and those at the column web do not have it yet. The larger ratio of both methods
+`openfemconex.bracing_project`). A **CalculiX model** (modules `ar_mesh` and `ar_fem`)
+solves the same joint, bolted or welded, at the column flange or web. The larger ratio of both methods
 governs, and when one fails the connection fails. Codes: AISC 360-22 (Chapters D, E and J), AISC Manual 16th ed. (Parts 7, 9, 10, 12 and 13)
 and Design Guide 29. The sketches of this topic are the program's own drawings.
 
@@ -198,6 +197,14 @@ elastic away from the joint.
   directional strength of §J2.4. Along the long edges the demand is the straight line that best
   follows the force along the fillet, without the local peaks; in the slot of the tube, the mean
   of each fillet.
+- **Beam with CJP flanges**: the flanges are joined to the column (or, at its web, to the
+  connection plates) and that weld, as strong as the flange, is not checked; the web has its
+  access holes, with the least sizes of §J1.6, and is joined to the column only by the bolted
+  plate.
+- **Column web**: it is modelled with two layers of solids and bends under the forces of the
+  gusset and the beam. The connection plates are welded to the column flanges and not to its web,
+  as the design assumes. With *Same joint on the other side* the middle plane of the web does not
+  move along the beam.
 - **Contact** without friction between the plates or angles and the gusset, the beam web and the
   column.
 - **Loads**: all together. The reaction and the axial force of the beam are applied so that their
@@ -213,7 +220,9 @@ The report compares the force on each edge with that of the uniform force method
 differ: the method gives an admissible distribution, and the FEM the one that corresponds to the
 stiffness of each edge. More vertical force usually goes through the weld to the beam, which is
 stiffer than the bolts of the column. With two braces, part of the beam reaction also goes down through
-the gussets: the three connections to the column work in parallel. The
+the gussets: the three connections to the column work in parallel. With the
+welded gusset and the CJP beam the corner is very stiff and the gusset takes part of the beam
+moment, which the analytic method leaves entirely in the flanges. The
 shortening of the column under its axial force (Nc) also loads the gussets a little in the FEM;
 the analytic method leaves it out.
 
@@ -245,7 +254,7 @@ design is being refined.
 
 Service cases with P1 and P2 (force of the upper and lower braces, tension positive), V
 (beam reaction, upward on the beam), N (axial force of the beam beyond the gussets, tension
-positive), M (only with CJP flanges) and Vc and Nc (shear and axial force of the column at
+positive), M (only with CJP flanges, positive with the top flange in tension) and Vc and Nc (shear and axial force of the column at
 the joint). The columns that do not apply are hidden. The ASCE 7 combinations are generated
 from the case types, with wind and seismic in both directions, and can be edited.
 

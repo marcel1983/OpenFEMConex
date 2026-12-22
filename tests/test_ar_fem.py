@@ -38,14 +38,57 @@ def volumes(nodes, cells):
     return 8.0 * np.linalg.det(np.einsum("na,enb->eab", s, x))
 
 
-def test_which_joints_have_a_model():
-    assert ar_mesh.has_fem(joint("bracing_plates"))
-    assert ar_mesh.has_fem(joint("bracing_angles"))
-    for kind in ("bracing_welded", "bracing_web"):
-        conn = joint(kind)
-        assert not ar_mesh.has_fem(conn)
-        with pytest.raises(ValueError):
-            ar_mesh.build_model(conn, fast=True)
+CONFIGS = {  # kind, changes of the data, groups of welds and of bolts besides the brace
+    "welded gusset, CJP beam": ("bracing_welded", {}, {"upper.column", "beam.cjp", "beam.link"}),
+    "welded gusset, shear beam": ("bracing_welded", {"beam_joint": "plate"},
+                                  {"upper.column", "beam.link"}),
+    "gusset to the beam only": ("bracing_welded", {"to_column": False},
+                                {"beam.cjp", "beam.link"}),
+    "web, angles": ("bracing_web", {}, set()),
+    "web, plates": ("bracing_web", {"configuration": "plates", "beam_joint": "plate"},
+                    {"upper.link", "beam.link"}),
+    "web, CJP beam": ("bracing_web", {"beam_joint": "cjp"},
+                      {"beam.cjp", "beam.link", "beam.plate"}),
+    "web, all welded": ("bracing_web", {"beam_joint": "cjp", "configuration": "welded"},
+                        {"upper.column", "beam.cjp", "beam.link", "beam.plate"}),
+}
+
+
+def configured(name):
+    kind, changes, _ = CONFIGS[name]
+    data = bp.new_connection("AR-1", kind)
+    data["lower"]["use"] = False
+    changes = dict(changes)
+    data["upper_gusset"]["to_column"] = changes.pop("to_column", True)
+    data.update(changes)
+    return data
+
+
+@pytest.mark.parametrize("name", CONFIGS)
+def test_every_configuration_has_a_model(name):
+    conn = bp.build(configured(name), UNITS)
+    m = ar_mesh.build_model(conn, fast=True)
+    for part in m.parts:
+        assert (volumes(m.nodes, part.cells) > 0).all(), part.name
+    assert {w.group for w in m.welds} == CONFIGS[name][2] | {"upper.beam", "upper.brace"}
+    if conn.on_web:  # the column with its web normal to the beam
+        x = m.nodes[np.unique(m.part("column").cells) - 1]
+        assert np.ptp(x[:, 1]) == pytest.approx(conn.column.d)
+        assert np.ptp(x[:, 0]) == pytest.approx(conn.column.bf)
+
+
+def test_backed_web_and_rotation_of_the_column():
+    data = configured("web, angles")
+    assert not len(ar_mesh.build_model(bp.build(data, UNITS), fast=True).web_fixed)
+    data["web_backed"] = True
+    conn = bp.build(data, UNITS)
+    m = ar_mesh.build_model(conn, fast=True)
+    fixed = m.nodes[m.web_fixed - 1]
+    assert len(fixed) and np.allclose(fixed[:, 0], 0.0)
+    # the rotation of the column leaves out the bending of its web
+    flange = conn.column.d / 2 - conn.column.tf - 1e-3
+    for ids in m.column_line:
+        assert (abs(m.nodes[ids - 1, 1]) > flange).all()
 
 
 @pytest.mark.parametrize("kind, brace", [
@@ -158,6 +201,15 @@ def test_curve_keys_and_limits():
     assert first.x_u == pytest.approx(1.5)
 
 
+def test_curve_of_a_rigid_joint():
+    """Several points without rotation: the end and its moment come from their order."""
+    points = [(0.0, 0.0), (0.0, 200.0), (0.0, 400.0), (0.002, 500.0), (0.01, 550.0)]
+    curve = ar_curves.ARCurve("moment", points, [0.0] * 5, [0, .5, 1.5, 2, 2], 560.0, True)
+    assert (curve.x_u, curve.y_u) == pytest.approx((0.0, 300.0))
+    assert curve.K_i == math.inf
+    assert curve.limit == "primer filete en su resistencia nominal"
+
+
 # ------------------------------------------------------------------------- with CalculiX
 @pytest.mark.ccx
 @needs_ccx
@@ -180,6 +232,33 @@ def test_edges_balance_the_brace(tmp_path, kind, brace):
     assert ufm["Hb"] + ufm["Hc"] == pytest.approx(edges["Hb"] + edges["Hc"], rel=0.02)
     assert side.vtu.exists()
     json.loads((side.vtu.with_suffix(".json")).read_text())
+
+
+@pytest.mark.ccx
+@needs_ccx
+@pytest.mark.parametrize("name", ["welded gusset, CJP beam", "web, CJP beam", "web, angles"])
+def test_balance_of_the_other_configurations(tmp_path, name):
+    conn = bp.build(configured(name), UNITS)
+    rigid = "beam.cjp" in CONFIGS[name][2]
+    P, R, N, M = 300e3, 120e3, -50e3, 60e6 if rigid else 0.0
+    combo = bp.Combination("U", Method.LRFD, {"P1": P, "V": R, "N": N, "M": M})
+    side = ar_fem.solve_combination(conn, combo, tmp_path, fast=True)[0]
+    assert side.results.converged
+    e, beam = side.results.interfaces["upper"], side.results.interfaces["beam"]
+    angle = math.radians(conn.upper.brace.angle)
+    assert e["Hb"] + e["Hc"] == pytest.approx(P * math.cos(angle), rel=0.02)
+    assert e["Vb"] + e["Vc"] == pytest.approx(P * math.sin(angle), rel=0.02)
+    assert beam["V"] == pytest.approx(R - e["Vb"], abs=0.01 * P)
+    assert beam["T"] == pytest.approx(N + e["Hb"], abs=0.01 * P)
+    if conn.upper.column is not None and name.startswith("welded"):
+        # moments about the point of the column face on the beam axis
+        g = conn.upper.brace.gusset
+        z = conn.eb + (g.clip + g.height) / 2
+        total = beam["M"] + e["Hc"] * z + e["Mc"]
+        assert total == pytest.approx(M + conn.ec * P * math.sin(angle), rel=0.03)
+    ids = {c.id for c in side.checks}
+    assert ("bracing.beam_column.fem_plate_weld" in ids) == (name == "web, CJP beam")
+    assert ("bracing.upper.fem_column_weld" in ids) == (name == "welded gusset, CJP beam")
 
 
 @pytest.mark.ccx

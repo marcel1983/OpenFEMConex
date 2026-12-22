@@ -214,11 +214,12 @@ TYPES = (
     ConnectionType("bracing_welded", "Arriostres con cartela soldada",
                    "Cartelas soldadas a la columna y a la viga, y viga con alas soldadas con "
                    "penetración completa (CJP), en una unión de momento. Cálculo analítico "
-                   "AISC 360-22, Manual 16.ª ed. Partes 12 y 13 y Guía de Diseño 29."),
+                   "AISC 360-22, Manual 16.ª ed. Partes 12 y 13 y Guía de Diseño 29, y modelo "
+                   "CalculiX."),
     ConnectionType("bracing_web", "Arriostres al alma de la columna",
                    "Uno o dos arriostres con cartela y viga unidas al alma de la columna, con "
                    "placas simples, ángulos dobles o soldadura. Cálculo analítico AISC 360-22, "
-                   "Manual 16.ª ed. Parte 13 y Guía de Diseño 29."),
+                   "Manual 16.ª ed. Parte 13 y Guía de Diseño 29, y modelo CalculiX."),
 )
 """Connection types, in the order of the dialog."""
 

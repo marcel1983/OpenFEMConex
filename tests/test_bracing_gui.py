@@ -213,7 +213,7 @@ def test_tree_clicks(window):
     assert window.central.currentWidget() is window.ar.combinations
 
 
-def test_curves_only_for_joints_with_a_model(window):
+def test_curves_of_every_joint(window):
     add(window)
     assert window.ar.curve_keys() == ["upper.tension", "upper.compression", "moment"]
     window.solve_ar()
@@ -221,7 +221,7 @@ def test_curves_only_for_joints_with_a_model(window):
     window.ar.data["curves"] = False
     assert window.ar.curve_keys() == []
     add(window, "bracing_welded")
-    assert window.ar.curve_keys() == []
+    assert "moment" in window.ar.curve_keys()
 
 
 @pytest.mark.ccx

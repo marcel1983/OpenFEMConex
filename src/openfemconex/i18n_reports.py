@@ -4028,21 +4028,6 @@ _BRACING: dict[str, str] = {
     "Entre las alas de la columna, a nivel de las alas de la viga":
         "Between the column flanges, at the level of the beam flanges",
     "Usa los pernos de «Cartela a la columna».": "It uses the bolts of “Gusset to the column”.",
-    "Casos de carga de servicio. P1 y P2: fuerza de los arriostres superior e inferior "
-    "(tracción positiva, compresión negativa). En el extremo de la viga: V reacción (hacia "
-    "arriba sobre la viga), N fuerza axial de la viga más allá de las cartelas (tracción "
-    "positiva) y M momento (solo con alas CJP). Vc y Nc: cortante y fuerza axial de la "
-    "columna en la unión. Las combinaciones ASCE 7 (LRFD o ASD) se generan de los tipos, con "
-    "el viento y el sismo en los dos sentidos. Un número sin unidad se toma en las unidades "
-    "del proyecto.":
-        "Service load cases. P1 and P2: force of the upper and lower braces (tension positive, "
-        "compression negative). At the end of the beam: V reaction (upward on the beam), N "
-        "axial force of the beam beyond the gussets (tension positive) and M moment (only with "
-        "CJP flanges). Vc and Nc: shear and axial force of the column at the joint. The ASCE 7 "
-        "combinations (LRFD or ASD) are generated from the types, with wind and seismic in both "
-        "directions. A number without a unit is taken in the project units.",
-    "Opciones de CalculiX; esta conexión todavía no las usa: su cálculo es analítico":
-        "CalculiX options; this connection does not use them yet: its calculation is analytic",
     "Calcula las verificaciones de AISC 360-22 (Capítulos D, E y J), del Manual (Partes 7, 9, "
     "10 y 13) y de la Guía de Diseño 29 para todas las combinaciones y la disposición":
         "Runs the checks of AISC 360-22 (Chapters D, E and J), the Manual (Parts 7, 9, 10 and "
@@ -4069,18 +4054,6 @@ _BRACING: dict[str, str] = {
         "One or two braces with a gusset at the beam-column joint; gussets and beam with double "
         "angles bolted to the column flange. Analytic design to AISC 360-22, Manual 16th ed. "
         "Part 13 and Design Guide 29.",
-    "Cartelas soldadas a la columna y a la viga, y viga con alas soldadas con penetración "
-    "completa (CJP), en una unión de momento. Cálculo analítico AISC 360-22, Manual 16.ª ed. "
-    "Partes 12 y 13 y Guía de Diseño 29.":
-        "Gussets welded to the column and the beam, and beam with complete penetration (CJP) "
-        "flange welds, in a moment joint. Analytic design to AISC 360-22, Manual 16th ed. Parts "
-        "12 and 13 and Design Guide 29.",
-    "Uno o dos arriostres con cartela y viga unidas al alma de la columna, con placas simples, "
-    "ángulos dobles o soldadura. Cálculo analítico AISC 360-22, Manual 16.ª ed. Parte 13 y "
-    "Guía de Diseño 29.":
-        "One or two braces with the gusset and the beam connected to the column web, with single "
-        "plates, double angles or welds. Analytic design to AISC 360-22, Manual 16th ed. Part 13 "
-        "and Design Guide 29.",
     # notes, scope and introductions
     "Cartela ajustada a la viga y a la columna antes de soldar; una abertura mayor que "
     "1/16 in se suma al tamaño del filete (AWS D1.1).":
@@ -4095,12 +4068,6 @@ _BRACING: dict[str, str] = {
         "Axes of the beam, the column and the braces in one plane and crossing at the "
         "work point of the data: an eccentricity not accounted for adds moment to the "
         "gusset and the members.",
-    "En el alma de la columna, la flexión del alma por la fuerza normal de cada unión "
-    "se verifica con líneas de fluencia, una unión a la vez, salvo que otra igual del "
-    "otro lado la equilibre.":
-        "At the column web, the bending of the web under the normal force of each "
-        "connection is checked with yield lines, one connection at a time, unless an "
-        "equal one on the other side balances it.",
     "Filetes de las cartelas en las dos caras, del tamaño de los datos, desde el "
     "recorte de la esquina, con inspección visual según AWS D1.1.":
         "Gusset fillets on both faces, of the size in the data, from the corner clip, "
@@ -4123,16 +4090,6 @@ _BRACING: dict[str, str] = {
         "The normal forces of the gussets on the column do not include the deformation "
         "of the frame, which opens and closes the angle between the beam and the "
         "column: that effect is not checked.",
-    "P1 y P2 son las fuerzas de los arriostres superior e inferior (tracción positiva);"
-    " V la reacción de la viga en su extremo (hacia arriba sobre la viga), N la fuerza "
-    "axial de la viga más allá de las cartelas (tracción positiva), M el momento de la "
-    "viga (solo con alas CJP), y Vc y Nc el cortante y la fuerza axial de la columna en"
-    " la unión.":
-        "P1 and P2 are the forces of the upper and lower braces (tension positive); V "
-        "the reaction at the end of the beam (upward on the beam), N the axial force of"
-        " the beam beyond the gussets (tension positive), M the moment of the beam "
-        "(only with CJP flanges), and Vc and Nc the shear and axial force of the column"
-        " at the joint.",
     "Pernos de los arriostres de ángulos al menos ajustados (snug-tight); pretensados "
     "si la fuerza se invierte con frecuencia o hay sismo o fatiga.":
         "Bolts of angle braces at least snug-tight; pretensioned when the force "
@@ -4174,13 +4131,80 @@ _BRACING: dict[str, str] = {
         "angle) on one side of the column, in the plane of the beam and the column. The"
         " compressive strength of the braces, and that of the beam and the column as "
         "members, belong to the global analysis.",
-    "Ángulo sencillo: la excentricidad fuera del plano de la cartela no se verifica en "
-    "la cartela.":
-        "Single angle: the eccentricity out of the plane of the gusset is not checked "
-        "in the gusset.",
 }
 
 _BRACING_FEM: dict[str, str] = {
+    "Casos de carga de servicio. P1 y P2: fuerza de los arriostres superior e inferior "
+    "(tracción positiva, compresión negativa). En el extremo de la viga: V reacción "
+    "(hacia arriba sobre la viga), N fuerza axial de la viga más allá de las cartelas "
+    "(tracción positiva) y M momento (solo con alas CJP; positivo con el ala superior en "
+    "tracción). Vc y Nc: cortante y fuerza axial de la columna en la unión. Las "
+    "combinaciones ASCE 7 (LRFD o ASD) se generan de los tipos, con el viento y el sismo "
+    "en los dos sentidos. Un número sin unidad se toma en las unidades del proyecto.":
+        "Service load cases. P1 and P2: force of the upper and lower braces (tension "
+        "positive, compression negative). At the end of the beam: V reaction (upward on "
+        "the beam), N axial force of the beam beyond the gussets (tension positive) and "
+        "M moment (only with CJP flanges; positive with the top flange in tension). Vc "
+        "and Nc: shear and axial force of the column at the joint. The ASCE 7 "
+        "combinations (LRFD or ASD) are generated from the types, with wind and seismic "
+        "in both directions. A number without a unit is taken in the project units.",
+    "Cartelas soldadas a la columna y a la viga, y viga con alas soldadas con "
+    "penetración completa (CJP), en una unión de momento. Cálculo analítico AISC 360-22, "
+    "Manual 16.ª ed. Partes 12 y 13 y Guía de Diseño 29, y modelo CalculiX.":
+        "Gussets welded to the column and the beam, and beam with complete penetration "
+        "(CJP) flange welds, in a moment joint. Analytic design to AISC 360-22, Manual "
+        "16th ed. Parts 12 and 13 and Design Guide 29, and CalculiX model.",
+    "Uno o dos arriostres con cartela y viga unidas al alma de la columna, con placas "
+    "simples, ángulos dobles o soldadura. Cálculo analítico AISC 360-22, Manual 16.ª ed. "
+    "Parte 13 y Guía de Diseño 29, y modelo CalculiX.":
+        "One or two braces with the gusset and the beam connected to the column web, "
+        "with single plates, double angles or welds. Analytic design to AISC 360-22, "
+        "Manual 16th ed. Part 13 and Design Guide 29, and CalculiX model.",
+    "En el alma de la columna, la flexión del alma por la fuerza normal de cada unión se "
+    "verifica con líneas de fluencia, una unión a la vez, salvo que otra igual del otro "
+    "lado la equilibre: entonces el modelo CalculiX tampoco deja que el alma se doble.":
+        "At the column web, the bending of the web under the normal force of each "
+        "connection is checked with yield lines, one connection at a time, unless an "
+        "equal one on the other side balances it: then the CalculiX model does not let "
+        "the web bend either.",
+    "P1 y P2 son las fuerzas de los arriostres superior e inferior (tracción positiva); "
+    "V la reacción de la viga en su extremo (hacia arriba sobre la viga), N la fuerza "
+    "axial de la viga más allá de las cartelas (tracción positiva), M el momento de la "
+    "viga (solo con alas CJP; positivo con el ala superior en tracción), y Vc y Nc el "
+    "cortante y la fuerza axial de la columna en la unión.":
+        "P1 and P2 are the forces of the upper and lower braces (tension positive); V "
+        "the reaction at the end of the beam (upward on the beam), N the axial force of "
+        "the beam beyond the gussets (tension positive), M the moment of the beam (only "
+        "with CJP flanges; positive with the top flange in tension), and Vc and Nc the "
+        "shear and axial force of the column at the joint.",
+    "Calcula las verificaciones de AISC 360-22 (Capítulos D, E y J), del Manual (Partes "
+    "7, 9, 10 y 13) y de la Guía de Diseño 29 para todas las combinaciones y la "
+    "disposición, y resuelve con CalculiX las combinaciones marcadas en Cargas y las "
+    "curvas":
+        "Runs the checks of AISC 360-22 (Chapters D, E and J), the Manual (Parts 7, 9, "
+        "10 and 13) and Design Guide 29 for every combination and the layout, and solves "
+        "with CalculiX the combinations ticked in Loads and the curves",
+    "Modelo CalculiX: tramos de la columna, de la viga y de los arriostres; pernos sin "
+    "holgura en los agujeros y sin fricción; soldaduras CJP tan resistentes como el ala "
+    "de la viga; cartelas con una curvatura inicial fuera del plano de 1/200 de su "
+    "longitud libre, al menos 2 mm; extremo del arriostre libre de moverse a un lado, "
+    "pero no de girar fuera del plano. El cortante de la columna (Vc) solo entra en el "
+    "cálculo analítico.":
+        "CalculiX model: segments of the column, the beam and the braces; bolts without "
+        "clearance in the holes and without friction; CJP welds as strong as the beam "
+        "flange; gussets with an initial out-of-plane bow of 1/200 of their unsupported "
+        "length, at least 2 mm; brace end free to move sideways but not to turn out of "
+        "plane. The column shear (Vc) only enters the analytic calculation.",
+    "Viga a la columna: momento M":
+        "Beam to the column: moment M",
+    "FEM: filetes de la cartela a la columna":
+        "FEM: fillets of the gusset to the column",
+    "FEM: filetes de las placas de conexión a la columna":
+        "FEM: fillets of the connection plates to the column",
+    "Aumente el filete de la cartela a la columna o el alto de la cartela.":
+        "Increase the fillet of the gusset to the column or the height of the gusset.",
+    "Aumente el filete de las placas de conexión a las alas de la columna.":
+        "Increase the fillet of the connection plates to the column flanges.",
     "primer perno en su deformación última":
         "first bolt at its ultimate deformation",
     "primer filete en su resistencia nominal":
@@ -4312,18 +4336,6 @@ _BRACING_FEM: dict[str, str] = {
         "Moment-rotation",
     "Hilos, malla y opciones del modelo CalculiX":
         "Threads, mesh and options of the CalculiX model",
-    "Calcula las verificaciones de AISC 360-22 (Capítulos D, E y J), del Manual (Partes "
-    "7, 9, 10 y 13) y de la Guía de Diseño 29 para todas las combinaciones y la "
-    "disposición, y resuelve con CalculiX las combinaciones marcadas en Cargas y las "
-    "curvas (uniones empernadas al ala de la columna)":
-        "Runs the checks of AISC 360-22 (Chapters D, E and J), the Manual (Parts 7, 9, "
-        "10 and 13) and Design Guide 29 for every combination and the layout, and solves "
-        "with CalculiX the combinations ticked in Loads and the curves (joints bolted to "
-        "the column flange)",
-    "El modelo CalculiX cubre las uniones empernadas al ala de la columna: esta conexión "
-    "solo tiene las verificaciones analíticas.":
-        "The CalculiX model covers the joints bolted to the column flange: this "
-        "connection only has the analytic checks.",
     "Además, {n} curvas de la unión (un modelo cada una).":
         "Also, {n} curves of the joint (one model each).",
     "Las curvas se calculan con CalculiX al resolver, si se marcan en Identificación.":
@@ -4331,16 +4343,6 @@ _BRACING_FEM: dict[str, str] = {
         "Identification.",
     " en {s} s. Deformación plástica máxima {p} %.":
         " in {s} s. Largest plastic strain {p} %.",
-    "Modelo CalculiX: tramos de la columna, de la viga y de los arriostres; pernos sin "
-    "holgura en los agujeros y sin fricción; cartelas con una curvatura inicial fuera "
-    "del plano de 1/200 de su longitud libre, al menos 2 mm; extremo del arriostre libre "
-    "de moverse a un lado, pero no de girar fuera del plano. El cortante de la columna "
-    "(Vc) solo entra en el cálculo analítico.":
-        "CalculiX model: segments of the column, the beam and the braces; bolts without "
-        "clearance in the holes and without friction; gussets with an initial "
-        "out-of-plane bow of 1/200 of their unsupported length, at least 2 mm; brace end "
-        "free to move sideways but not to turn out of plane. The column shear (Vc) only "
-        "enters the analytic calculation.",
     "Agregue filas de pernos en la placa o los ángulos, o use un diámetro o grado mayor.":
         "Add rows of bolts in the plate or angles, or use a larger diameter or grade.",
     "Aumente el filete de la placa a la columna.":
@@ -4366,12 +4368,6 @@ _BRACING_FEM: dict[str, str] = {
         "ratio. With the brace in compression and a large sideways displacement it is "
         "gusset buckling: increase its thickness or bring the end of the brace closer to "
         "the corner.",
-    "Cálculo analítico: el modelo CalculiX cubre por ahora las uniones empernadas al ala "
-    "de la columna; las cartelas soldadas, las vigas con alas CJP y el alma de la "
-    "columna todavía no.":
-        "Analytic calculation: for now the CalculiX model covers the joints bolted to "
-        "the column flange; not yet welded gussets, beams with CJP flanges or the column "
-        "web.",
     "Ángulo sencillo: la excentricidad fuera del plano de la cartela solo entra en el "
     "modelo CalculiX, no en las verificaciones analíticas.":
         "Single angle: the eccentricity out of the plane of the gusset only enters the "

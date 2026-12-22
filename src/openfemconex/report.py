@@ -287,6 +287,8 @@ TITLES = {
     "bracing.fem_brace_weld": "FEM: filetes del arriostre a la cartela",
     "bracing.fem_link_bolt": "FEM: perno más exigido de la placa o los ángulos",
     "bracing.fem_link_weld": "FEM: filetes de la placa a la columna",
+    "bracing.fem_column_weld": "FEM: filetes de la cartela a la columna",
+    "bracing.fem_plate_weld": "FEM: filetes de las placas de conexión a la columna",
     "bracing.fem_support_bolt": "FEM: cortante del perno más exigido de la columna",
     "bracing.fem_support_bolt_tension": "FEM: tracción (con palanca) y cortante del perno más "
                                         "exigido de la columna",

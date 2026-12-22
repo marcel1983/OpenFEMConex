@@ -1055,15 +1055,17 @@ la ayuda integrada (tema *Arriostres en la unión viga-columna*) los explica al 
 | Combinaciones | `check` toma los resultados con combinación; los que no dependen de la carga (filetes mínimos, separaciones, bordes, holguras) van una vez en el bloque «Disposición de pernos» (`layout`) y cuentan en el veredicto |
 | Placa simple | Convencional con `a` ≤ 3 1/2 in y una línea de pernos; si no, extendida (`_link`) |
 | Alma de la columna | e_c = 0; líneas de fluencia del alma salvo con `web_backed`; con `cjp`, placas de conexión entre las alas |
-| Alcance del FEM | `ar_mesh.has_fem`: cartelas con placas simples o ángulos y viga empernada, al ala de la columna |
+| Alcance del FEM | Todas las configuraciones: cartelas con placas, ángulos, filetes o sin unión a la columna; viga con placa, ángulos o alas CJP; ala o alma de la columna |
+| Viga CJP | Alas unidas con resortes rígidos (grupo `beam.cjp`, sin verificar); alma con agujeros de acceso y ½ in de separación (`wm_fem._hole`, `WEB_GAP`); en el alma de la columna, placas de conexión soldadas a las alas de la columna (`beam.plate`) |
+| Alma de la columna | Dos capas de sólidos; con `web_backed`, u_x = 0 en su plano medio (`ARModel.web_fixed`). El giro y el desplazamiento de la columna en las curvas se miden en sus alas, sin la flexión del alma |
 | Malla (`ar_mesh.build_model`) | Sólidos C3D8I por pieza (columna, viga, cartela, placa o ángulos, extremo del arriostre), 12 mm (20 mm en rápida). Los pernos y filetes no exigen nodos comunes: cada punto se amarra a nodos auxiliares por `*EQUATION` con pesos que reproducen un campo lineal |
 | Pernos | Resorte de corte de 200 mm de cota numérica con la ley de la Parte 7 por φR_n (corte o aplastamiento) en cada plano; resorte axial solo a tracción en el ala de la columna. Sin holgura ni fricción |
 | Filetes | Resortes rígidos por estación; recta de mínimos cuadrados a lo largo de cada filete de la viga y de la placa, media en la ranura del HSS; resistencia direccional (§J2.4) |
 | Apoyos y cargas | Columna articulada en sus extremos; V y N de la viga con el momento equivalente para que pasen por la cara de la columna; arriostre cargado en su extremo, libre de moverse a un lado y sin giro fuera del plano; NLGEOM. Vc queda solo en el analítico |
 | Imperfección | Curvatura inicial de la cartela: máx(L_Thornton/200, 2 mm), hacia el lado desfavorable (EN 1993-1-5, Anexo C) |
-| Verificaciones FEM | `bracing.<upper, lower, beam_column>.fem_*`: `brace_bolt`, `link_bolt`, `support_bolt` (Δ/Δ_máx de 0.34 in), `support_bolt_tension` (tracción con corte, §J3.8), `brace_weld`, `link_weld`, `beam_weld`, `gusset_strain`, `link_strain`, `brace_strain` (5 %); `bracing.fem_beam_strain`, `fem_column_strain` y `fem_converged` (parte de la carga alcanzada) |
+| Verificaciones FEM | `bracing.<upper, lower, beam_column>.fem_*`: `brace_bolt`, `link_bolt`, `support_bolt` (Δ/Δ_máx de 0.34 in), `support_bolt_tension` (tracción con corte, §J3.8), `brace_weld`, `link_weld`, `beam_weld`, `column_weld`, `plate_weld`, `gusset_strain`, `link_strain`, `brace_strain` (5 %); `bracing.fem_beam_strain`, `fem_column_strain` y `fem_converged` (parte de la carga alcanzada) |
 | Curvas (`ar_curves.py`) | Desplazamiento impuesto en el arriostre (±16 mm) y giro en la viga (0.04 rad), resistencias nominales; fin en el primer perno, filete o máximo. No cuentan en el veredicto |
-| Sin cubrir | Modelo CalculiX de las cartelas soldadas, vigas CJP y alma de la columna, requisitos de AISC 341 y fuerza adicional por la deformación del pórtico; el reporte lo dice en su alcance |
+| Sin cubrir | Requisitos de AISC 341 y fuerza adicional por la deformación del pórtico; el reporte lo dice en su alcance |
 
 Pruebas: `tests/test_bracing.py` (plantillas, reparto de fuerzas a mano, equilibrio, casos
 especiales, datos no válidos, disposición, reporte y ejemplo), `tests/test_ar_fem.py` (malla, amarres, imperfección, equilibrio

@@ -23,6 +23,7 @@ from openconex.connections.bracing.corner import BeamColumnBrace, GussetShear, p
 from openconex.connections.moment.fr_moment import MomentConnection
 from openconex.connections.shear.check import ShearConnection, ShearType
 
+from openfemconex.ar_mesh import beam_start, web_plate_bolts
 from openfemconex.tb_scene import BOLT, PLATE, STEEL, Part, _box
 
 __all__ = ["draw", "draw_results", "isometric", "parts", "render_figures", "scene_data"]
@@ -60,15 +61,8 @@ def _column(conn: BeamColumnBrace, z0: float, z1: float) -> list[Part]:
     return [Part(_box(*r, z0, z1), STEEL, 1.0, "columna") for r in rects]
 
 
-def _beam_start(conn: BeamColumnBrace) -> float:
-    """End of the beam: at its setback, or at the connection plates of a column web."""
-    if conn.on_web and isinstance(conn.beam_column, MomentConnection):
-        return conn.column.bf / 2 + conn.beam_column.plate_extension
-    return conn.ec + conn.beam_setback
-
-
 def _beam(conn: BeamColumnBrace, x1: float) -> list[Part]:
-    s, x0 = conn.beam, _beam_start(conn)
+    s, x0 = conn.beam, beam_start(conn)
     return [Part(_box(x0, x1, -s.bf / 2, s.bf / 2, s.d / 2 - s.tf, s.d / 2), BEAM, 1.0, "viga"),
             Part(_box(x0, x1, -s.bf / 2, s.bf / 2, -s.d / 2, -s.d / 2 + s.tf), BEAM, 1.0,
                  "viga"),
@@ -183,7 +177,7 @@ def _moment_parts(conn: BeamColumnBrace, mc: MomentConnection) -> list[Part]:
     """Web plate of a beam with CJP flanges and, on a column web, its connection plates."""
     beam, col = conn.beam, conn.column
     w: Any = mc.web
-    x0, edge = conn.ec, _beam_start(conn)
+    x0, edge = conn.ec, beam_start(conn)
     out = []
     if conn.on_web and mc.top is not None:
         y = col.d / 2 - col.tf
@@ -191,12 +185,11 @@ def _moment_parts(conn: BeamColumnBrace, mc: MomentConnection) -> list[Part]:
             out.append(Part(_box(x0, edge, -y, y, z - mc.top.thickness / 2,
                                  z + mc.top.thickness / 2), PLATE, 1.0, "placas de conexión"))
     d = w.bolt.diameter
-    x = edge + 1.5 * d + w.leh
+    x, zs = web_plate_bolts(conn)
     z0 = -w.length / 2
     out.append(Part(_box(x0, x + w.leh, -beam.tw / 2 - w.thickness, -beam.tw / 2, z0, -z0), PLATE,
                     1.0, "placa del alma"))
     y0, y1 = beam.tw / 2 + 0.7 * d, -beam.tw / 2 - w.thickness - 0.7 * d
-    zs = [z0 + w.lev + i * w.spacing for i in range(w.rows)]
     return out + [Part(_cylinder((x, y0, z), (x, y1, z), d), BOLT, 1.0, "pernos") for z in zs]
 
 
@@ -246,7 +239,7 @@ RESULT_SCALE = 20.0
 """Displacement magnification of the deformed shape."""
 PART_COLORS = {1: BEAM, 2: STEEL, 3: GUSSET, 4: PLATE, 5: BRACE}
 """Colours of the parts of ``ar_fem`` (beam, column, gussets, plates or angles, braces)."""
-LINK_CODE, BRACE_CODE = 4, 5
+COLUMN_CODE, LINK_CODE, BRACE_CODE = 2, 4, 5
 
 
 def draw_results(plotter, vtu, field: str = "von Mises", scale: float = RESULT_SCALE,
@@ -259,7 +252,19 @@ def draw_results(plotter, vtu, field: str = "von Mises", scale: float = RESULT_S
         _draw_contact(plotter, vtu, scale, reset, whole)
         return
     cb_scene.draw_results(plotter, vtu, field, scale, reset, edges, whole, colors=PART_COLORS,
-                          view=isometric)
+                          view=lambda p: isometric(p, _at_web(vtu)))
+
+
+def _at_web(vtu) -> bool:
+    """Whether the joint of a .vtu is at the column web: no part of the column is on the
+    axis of the beam away from the web."""
+    import numpy as np
+    import pyvista as pv
+
+    grid = pv.read(str(vtu))
+    column = grid.extract_cells(np.nonzero(grid.cell_data["part"] == COLUMN_CODE)[0])
+    x, y = np.abs(column.cell_centers().points[:, :2]).T
+    return not ((y < 30.0) & (x > 40.0)).any()
 
 
 def _draw_contact(plotter, vtu, scale: float, reset: bool, whole: bool) -> None:

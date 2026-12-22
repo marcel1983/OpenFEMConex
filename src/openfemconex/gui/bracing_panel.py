@@ -286,8 +286,7 @@ def enabled(data: dict[str, Any]) -> dict[tuple[str, ...], bool]:
     config = str(data.get("configuration") or "")
     joint = str(data.get("beam_joint") or "")
     web = bp.on_web(data)
-    out: dict[tuple[str, ...], bool] = {("web_backed",): web,
-                                        ("curves",): bp.fem_available(data)}
+    out: dict[tuple[str, ...], bool] = {("web_backed",): web}
     bolted = config != "welded"
     linked = eccentric = False
     for role in bp.ROLES:
@@ -380,10 +379,10 @@ class ARLoadsPanel(TBLoadsPanel):
             "Casos de carga de servicio. P1 y P2: fuerza de los arriostres superior e inferior "
             "(tracción positiva, compresión negativa). En el extremo de la viga: V reacción "
             "(hacia arriba sobre la viga), N fuerza axial de la viga más allá de las cartelas "
-            "(tracción positiva) y M momento (solo con alas CJP). Vc y Nc: cortante y fuerza "
-            "axial de la columna en la unión. Las combinaciones ASCE 7 (LRFD o ASD) se generan "
-            "de los tipos, con el viento y el sismo en los dos sentidos. Un número sin unidad "
-            "se toma en las unidades del proyecto."))
+            "(tracción positiva) y M momento (solo con alas CJP; positivo con el ala superior en "
+            "tracción). Vc y Nc: cortante y fuerza axial de la columna en la unión. Las "
+            "combinaciones ASCE 7 (LRFD o ASD) se generan de los tipos, con el viento y el sismo "
+            "en los dos sentidos. Un número sin unidad se toma en las unidades del proyecto."))
         self.result_heads_hidden()
 
     def result_heads_hidden(self) -> None:

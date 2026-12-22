@@ -197,19 +197,11 @@ def used(data: Mapping[str, Any], role: str) -> bool:
     return bool((data.get(role) or {}).get("use"))
 
 
-def fem_available(data: Mapping[str, Any]) -> bool:
-    """Whether the joint has a CalculiX model: everything bolted to a column flange. The
-    same as :func:`openfemconex.ar_mesh.has_fem`, from the data."""
-    return (not on_web(data) and data.get("beam_joint") != "cjp"
-            and data.get("configuration") != "welded")
-
-
 def curve_keys(data: Mapping[str, Any], conn: BeamColumnBrace) -> list[str]:
     """Curves that "Resolver" adds (:func:`openfemconex.ar_curves.curve_keys`)."""
     from openfemconex import ar_curves
-    from openfemconex.ar_mesh import has_fem
 
-    return ar_curves.curve_keys(conn) if data.get("curves", True) and has_fem(conn) else []
+    return ar_curves.curve_keys(conn) if data.get("curves", True) else []
 
 
 def used_keys(data: Mapping[str, Any]) -> tuple[str, ...]:
@@ -718,8 +710,8 @@ def _loads_blocks(data: Mapping[str, Any], results: BracingResults, units: UnitS
     text = ("P1 y P2 son las fuerzas de los arriostres superior e inferior (tracción "
             "positiva); V la reacción de la viga en su extremo (hacia arriba sobre la viga), N "
             "la fuerza axial de la viga más allá de las cartelas (tracción positiva), M el "
-            "momento de la viga (solo con alas CJP), y Vc y Nc el cortante y la fuerza axial "
-            "de la columna en la unión.")
+            "momento de la viga (solo con alas CJP; positivo con el ala superior en tracción), "
+            "y Vc y Nc el cortante y la fuerza axial de la columna en la unión.")
     return [("h2", "Cargas"), ("p", text, ""),
             ("table", ["Caso", "Tipo", *keys], rows, set()),
             ("table", ["Combinación", "Método", "Factores", *keys], combos, set())]
@@ -758,7 +750,8 @@ EDGES = {
               ("Vc", "Cartela inferior a la columna: cortante V_c"),
               ("Hc", "Cartela inferior a la columna: normal H_c"),
               ("Mc", "Cartela inferior a la columna: momento M_c")),
-    "beam": (("V", "Viga a la columna: cortante V"), ("T", "Viga a la columna: normal T")),
+    "beam": (("V", "Viga a la columna: cortante V"), ("T", "Viga a la columna: normal T"),
+             ("M", "Viga a la columna: momento M")),
 }
 """Rows of the table that compares the uniform force method with the FEM."""
 
