@@ -567,6 +567,79 @@
             "LRFD"
           ]
         }
+      },
+      {
+        "type": "column_on_beam",
+        "name": "CV-8",
+        "configuration": "bolted",
+        "column": "HSS8.625X0.375",
+        "column_grade": "",
+        "orientation": "along",
+        "lower_column": "",
+        "beam": "W18X50",
+        "beam_grade": "",
+        "beam_side": {
+          "end_distance": "",
+          "flanges_braced": false,
+          "unbraced_length": "10 ft",
+          "loaded_flange_restrained": true,
+          "torsion_span": "20 ft",
+          "torsion_position": ""
+        },
+        "eccentricity": "0 in",
+        "milled": false,
+        "plate_grade": "ASTM A572 Gr. 50",
+        "plate": {
+          "length": "16 in",
+          "width": "12 in",
+          "thickness": "1 in",
+          "weld_size": "5/16 in"
+        },
+        "bolts": {
+          "bolt_diameter": "1 in",
+          "bolt_grade": "ASTM F3125 Gr. A325",
+          "bolt_threads": "N",
+          "hole": "STD",
+          "slip_critical": false,
+          "rows": 2,
+          "columns": 2,
+          "pitch": "13 in",
+          "gage": "4 in"
+        },
+        "weld": {
+          "kind": "fillet",
+          "size": "7/16 in",
+          "electrode": "E70XX"
+        },
+        "stiffeners": {
+          "use": false,
+          "thickness": "5/8 in",
+          "width": "3 1/4 in",
+          "pairs": 2,
+          "clip": "3/4 in",
+          "weld_size": "1/4 in",
+          "full_depth": true
+        },
+        "lower_forces": false,
+        "curve": false,
+        "curve_axes": "y",
+        "tilt_x": 0.0,
+        "tilt_y": 0.0,
+        "hss_plate": false,
+        "cases": [
+          {
+            "name": "W",
+            "type": "W",
+            "N": "210 kN",
+            "My": "42 kN·m",
+            "Vy": "14 kN"
+          }
+        ],
+        "combinations": {
+          "methods": [
+            "LRFD"
+          ]
+        }
       }
     ]
   }

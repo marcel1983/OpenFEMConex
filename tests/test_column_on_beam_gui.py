@@ -118,7 +118,7 @@ def test_bad_layout_and_bad_data(window):
 
 def test_example_opens_and_reports(window, tmp_path):
     window.state.open(EXAMPLE)
-    assert [c["type"] for c in window.state.connections()] == [cp.TYPE] * 7
+    assert [c["type"] for c in window.state.connections()] == [cp.TYPE] * 8
     window.set_mode(cp.TYPE, 3)
     window.state.path = tmp_path / "p.ocnx"
     path = window.generate_cb_report()
@@ -225,16 +225,16 @@ def test_solve_runs_calculix_on_the_ticked_combinations(window, qtbot, monkeypat
     assert "FEM: tracción del perno más exigido" in html
 
 
-def test_round_columns_skip_calculix(window, monkeypatch):
-    from openfemconex.gui.column_on_beam_window import ColumnOnBeamWindow
+def test_round_columns_offer_the_curve(window):
+    from openfemconex.gui.column_on_beam_panel import enabled
 
     add(window)
-    window.cb.data["column"] = "HSS8.625X0.375"
-    monkeypatch.setattr(window, "_solve_cb_fem",
-                        lambda: ColumnOnBeamWindow._solve_cb_fem(window))
-    window.solve_cb()
-    assert getattr(window, "cb_worker", None) is None
-    assert "solo con el diseño analítico" in window.log.toPlainText()
+    data = window.cb.data
+    data.update(column="HSS8.625X0.375", curve=True)
+    fields = enabled(data)
+    assert fields[("curve_axes",)] and not fields[("orientation",)]
+    assert fields.get(("curve",), True)
+    assert window.cb.curve_axes()
 
 
 def test_solve_runs_the_curves(window, qtbot, monkeypatch):

@@ -359,13 +359,11 @@ _COLUMN_ON_BEAM: dict[str, str] = {
         "no declared restraints, the check fails. It counts in the verdict like the "
         "others.",
     "El veredicto es el peor entre el diseño analítico y el modelo CalculiX: si uno no "
-    "cumple, la conexión no cumple. Modelo CalculiX para columnas W y HSS rectangulares "
-    "(las HSS redondas solo con el diseño analítico): pernos ajustados sin pretensión, "
+    "cumple, la conexión no cumple. Modelo CalculiX: pernos ajustados sin pretensión, "
     "contacto sin fricción entre la placa y el ala, extremos de la viga empotrados a 1.5 d "
     "de la columna.":
         "The verdict is the worse of the analytic design and the CalculiX model: if either "
-        "fails, the connection fails. CalculiX model for W and rectangular HSS columns "
-        "(round HSS with the analytic design only): snug-tight bolts without pretension, "
+        "fails, the connection fails. CalculiX model: snug-tight bolts without pretension, "
         "frictionless contact between plate and flange, beam ends fixed at 1.5 d from the "
         "column.",
     "Sin requisitos sísmicos (AISC 341): para sistemas sísmicos, revise ASCE 7 §12.3.3.3 "
@@ -430,12 +428,10 @@ _COLUMN_ON_HSS: dict[str, str] = {
         "forces on each side (§H1.1, §H3.2).",
     "El veredicto es el peor entre el diseño analítico y el modelo CalculiX: si uno no "
     "cumple, la conexión no cumple. Modelo CalculiX con el tubo de esquinas vivas, extremos "
-    "empotrados a 1.5 H de la columna (columnas W y HSS rectangulares; las redondas solo "
-    "con el diseño analítico).":
+    "empotrados a 1.5 H de la columna.":
         "The verdict is the worse of the analytic design and the CalculiX model: if either "
         "fails, the connection fails. CalculiX model with sharp corners on the tube and its "
-        "ends fixed 1.5 H from the column (W and rectangular HSS columns; round ones with "
-        "the analytic design only).",
+        "ends fixed 1.5 H from the column.",
     "Extremo de la columna cortado a escuadra y cepillado o fresado, en contacto pleno con "
     "la placa o el tubo (§M2.6): la compresión pasa por contacto y la soldadura solo toma "
     "la tracción y el corte.":

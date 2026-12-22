@@ -12,9 +12,8 @@ OpenConex engine (module `openconex.connections.column_on_beam.support`), which
 OpenFEMConex calls with the project data (module `openfemconex.column_on_beam_project`).
 Standards: AISC 360-22 §J10 and Chapter J; AISC Manual 16th ed., Parts 7 and 9; AISC
 Design Guides 9 (torsion) and 13 (stiffeners). The sketches of this topic are the
-program's own drawings. W columns and rectangular or square HSS also have a CalculiX
-model and an optional moment-rotation curve; round HSS are checked with the analytic
-design only. The column may be inclined (section *Inclined column*).
+program's own drawings. The connection also has a CalculiX model and an
+optional moment-rotation curve. The column may be inclined (section *Inclined column*).
 
 ## Configurations
 
@@ -233,6 +232,16 @@ The model reproduces the joint with a piece of each member:
   by its best-fit line: the linear distribution of the elastic method, without the local
   peak over the beam web, which a fillet weld redistributes. The report also gives that
   peak.
+- **Round column** (HSS or PIPE): its mesh is polar, one element through the wall and at
+  least 32 around, and does not match that of the plate. Each node of its end is tied to
+  the point of the face of the plate (or flange, or tube) under it, whose displacement is
+  interpolated between the four nodes of the element. When inclined it stands on the
+  ellipse of its cut, while the analytic design keeps the circle of diameter D. In the
+  weld, the line force is fitted around the tube with a constant, cos θ and sin θ (the
+  linear distribution of the elastic method) and cos 2θ and sin 2θ (the parts of the tube
+  over the web of the beam, stiffer, take more), and the most loaded point is checked. If
+  the footprint runs off the plate or the flange, the model is not solved and the program
+  says so.
 - **Loads**: the column top is a rigid section loaded on its axis with the forces of the
   combination and the moments that give M<sub>x</sub> and M<sub>y</sub> at the plate
   face. In A-4, the top of the column below with its forces (or those of the upper
@@ -243,8 +252,7 @@ with its shear (F'<sub>nt</sub> of §J3.7), the shear of the most loaded bolt, t
 weld (directional strength of §J2.4; with a milled end the compression goes by bearing),
 the plastic strain of the beam, column, plates and stiffeners (5 % limit) and that the
 model reaches the full load. As in every connection, the larger of FEM and analytic
-governs: if either fails, the connection fails. Round HSS columns have no model (the mesh
-is a rectangular grid).
+governs: if either fails, the connection fails.
 
 ## Moment-rotation curve
 

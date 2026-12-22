@@ -17,7 +17,7 @@ of each member:
   rigid washer on each) by a linear spring along the bolt, E A_b / grip (snug tight, as
   in the strength models of AISC Manual Part 9: the bolt tension includes prying), and
   two springs across it (the first stiffness of the Part 7 law of a bolt in shear);
-* the **column** (W or rectangular HSS), a column depth and a half long, plastic near
+* the **column** (W or HSS), a column depth and a half long, plastic near
   the plate and elastic past one depth; its **weld** to the plate (or to the flange in
   A-3) ties the end of the column to the plate node by node with stiff springs, grouped
   in stations along the welded outline (all around a W, the outside of an HSS); the
@@ -33,7 +33,11 @@ each wall; the column is welded to its top face, or stands on a plate pressed ag
 face by contact and tied to it along the weld of the plate (its edges on the face, or the
 corners of the tube when the plate reaches them), checked as a second weld (``plate``).
 
-Round HSS columns stay analytic only (the mesh is a tensor grid). Axes of
+A **round HSS** (or pipe) column has a polar mesh, one hexahedron through its wall, which
+does not match the grid of the part under it: each node of its end is tied to a guide
+node, kept on the face of the plate (or flange, or tube) by the bilinear shape functions
+of the element face it falls on (``*EQUATION``). An inclined one stands on the ellipse of
+its cut. Axes of
 :mod:`cb_scene`: x along the beam, y across it, z up, origin on the top of the flange on
 the web plane. Units: N, mm.
 """
@@ -55,7 +59,7 @@ from openconex.kernel import hss
 from openconex.units import Kind
 
 from openfemconex.checks import CURRENT, Edition, _calc, fillet_weld_line
-from openfemconex.model import E_STEEL, Steel
+from openfemconex.model import E_STEEL, Steel, footprint_matrix
 from openfemconex.shear_tab_fem import (
     STRAIN_LIMIT,
     _graded,
@@ -68,7 +72,7 @@ from openfemconex.shear_tab_fem import (
 from openfemconex.splice_fem import _set
 
 __all__ = ["CBFemModel", "FemLoads", "FemResult", "FemSide", "build_model", "fem_checks",
-           "fem_loads", "has_fem", "solve_combination", "write_inp", "write_vtu"]
+           "fem_loads", "solve_combination", "write_inp", "write_vtu"]
 
 EPS = 1e-3
 BEAM, COLUMN, PLATE, STIFFENER = 1, 2, 3, 4
@@ -83,16 +87,11 @@ TIE_STIFFNESS = 20.0
 BEAM_REACH = 1.5
 """Beam modelled on each side of the column, in beam depths (at least half the plate
 plus one depth)."""
+ROUND_DIVISIONS = 32
+"""Fewest elements around a round column (a multiple of 4)."""
 COLUMN_REACH = 1.5
 """Column modelled, in its largest footprint dimension."""
 P = "column_on_beam"
-
-
-def has_fem(conn: ColumnOnBeam) -> bool:
-    """Whether the connection has a CalculiX model: rectangular columns only."""
-    cols = [conn.column] + ([conn.lower_column] if conn.through and conn.lower_column
-                            else [])
-    return not any(c.is_round for c in cols)
 
 
 @dataclass
@@ -134,6 +133,9 @@ class Weld:
     """Coordinate of each station along its face [mm]."""
     dihedral: float = 90.0
     """Acute dihedral angle between the walls and the plate (inclined column)."""
+    round: bool = False
+    """A round tube: ``position`` is the angle [rad] around it and its line force is
+    fitted with harmonics instead of a line per face."""
     both_sides: bool = True
     """Fillets on both faces of each wall (a W); an HSS is welded from outside."""
 
@@ -171,6 +173,9 @@ class CBFemModel:
     milled: bool = False
     lean: tuple[float, float] = (0.0, 0.0)
     """(tan tilt_x, tan tilt_y) of the upper column: its axis is (lean_x, lean_y, 1)."""
+    guides: list[tuple[int, list[tuple[int, float]]]] = field(default_factory=list)
+    """Round columns: (guide node, [(face node, weight)]); the guide node moves with the
+    face of the plate, flange or tube under the column."""
 
     @property
     def ties(self) -> list[tuple[int, int]]:
@@ -197,6 +202,83 @@ def _rects(col: ColumnSection, e: float) -> list[tuple[float, float, float, floa
             x0, x1, y0, y1 = y0, y1, x0, x1
         out.append((x0, x1, e + y0, e + y1))
     return out
+
+
+def _footprint(conn: ColumnOnBeam, side: str) -> np.ndarray:
+    """Map from the section of a round column to its cut by the plate (2 × 2): the
+    identity, or an ellipse when it is inclined."""
+    tx, ty = getattr(conn, "tilt_x", 0.0), getattr(conn, "tilt_y", 0.0)
+    if side != "top" or not (tx or ty):
+        return np.eye(2)
+    return np.array(footprint_matrix(tx, ty))
+
+
+def _ring(grid: _Grid, col: ColumnSection, e: float, cut: np.ndarray, zs: list[float],
+          h: float) -> np.ndarray:
+    """Fill ``grid`` with the hexahedra of a round tube; returns the angles of its
+    divisions."""
+    R, t = col.shape.d / 2, col.shape.t
+    n = max(ROUND_DIVISIONS, 4 * math.ceil(2 * math.pi * R / (4 * h)))
+    theta = 2 * math.pi * np.arange(n) / n
+    circle = np.array([np.cos(theta), np.sin(theta)])
+    rings = [(cut @ (rad * circle)).T + (0.0, e) for rad in (R - t, R)]
+    for z0, z1 in zip(zs, zs[1:]):
+        for i in range(n):
+            j = (i + 1) % n
+            corners = [rings[0][i], rings[1][i], rings[1][j], rings[0][j]]
+            grid.cells.append([grid.node(x, y, z) for z in (z0, z1) for x, y in corners])
+    return theta
+
+
+def _on_face(coords: np.ndarray, quads: np.ndarray, x: float, y: float
+             ) -> list[tuple[int, float]]:
+    """(node, weight) of the bilinear interpolation at (x, y) on a face of rectangular
+    element faces ``quads``."""
+    c = coords[quads - 1][:, :, :2]
+    lo, hi = c.min(axis=1), c.max(axis=1)
+    p = np.array([x, y])
+    inside = np.nonzero(np.all((lo - 1e-2 <= p) & (p <= hi + 1e-2), axis=1))[0]
+    if not len(inside):
+        from openfemconex.i18n import tr
+
+        raise ValueError(tr("La huella de la columna redonda se sale de la placa o del ala "
+                            "donde se apoya."))
+    q = int(inside[0])
+    f = np.clip((p - lo[q]) / (hi[q] - lo[q]), 0.0, 1.0)
+    upper = c[q] > (lo[q] + hi[q]) / 2
+    w = np.where(upper, f, 1 - f).prod(axis=1)
+    return [(int(n), float(v)) for n, v in zip(quads[q], w) if v > 1e-9]
+
+
+def _round_weld(conn: ColumnOnBeam, side: str, sgn: float, theta: np.ndarray,
+                nodes: list, gc: _Grid, base: np.ndarray, z0: float) -> tuple[Weld, list]:
+    """Weld of a round column: the nodes of its end (both faces of the wall) tied to
+    guide nodes on the face of ``base`` (cells of the part under it), one station per
+    division of the tube. The guide nodes are added to ``nodes``."""
+    coords = np.array(nodes, dtype=float)
+    quads = base[:, 4:] if sgn > 0 else base[:, :4]
+    quads = quads[np.all(np.abs(coords[quads - 1, 2] - z0) < EPS, axis=1)]
+    n = len(theta)
+    cells = _cells(gc)
+    # the first layer of the ring touches the plate above it, the last one below it
+    end = cells[:n, :4] if sgn > 0 else cells[-n:, 4:]
+    pairs, guides = [], []
+    for i in [int(v) for v in end[:, 0]] + [int(v) for v in end[:, 1]]:
+        x, y = coords[i - 1, :2]
+        nodes.append((x, y, z0))
+        guides.append((len(nodes), _on_face(coords, quads, x, y)))
+        pairs.append((i, len(nodes)))
+    outer = coords[end[:, 1] - 1, :2]
+    side_length = np.linalg.norm(np.roll(outer, -1, axis=0) - outer, axis=1)
+    lengths = (side_length + np.roll(side_length, 1)) / 2
+    w = conn.weld
+    weld = Weld(side, pairs, [[k, k + n] for k in range(n)], [float(v) for v in lengths],
+                [[(k - 1) % n, (k + 1) % n] for k in range(n)], sgn,
+                getattr(conn, "weld_size", 0.0) or w.size, w.FEXX, [0] * n,
+                [float(v) for v in theta],
+                getattr(conn, "weld_dihedral", 90.0) if side == "top" else 90.0,
+                round=True, both_sides=False)
+    return weld, guides
 
 
 def _snap(values: list[float], fixed: list[float], tol: float) -> list[float]:
@@ -284,8 +366,6 @@ def build_model(conn: ColumnOnBeam, size: float | None = None,
     """Hexahedra of the beam, stiffeners, plates and columns on one set of grid lines
     (so that the tied and contact faces share coordinates), the bolts, the welds and the
     ends."""
-    if not has_fem(conn):
-        raise ValueError("sin modelo CalculiX para columnas HSS redondas")
     s = conn.beam.shape
     tube = isinstance(conn, ColumnOnHSSBeam)
     if tube:
@@ -322,7 +402,13 @@ def build_model(conn: ColumnOnBeam, size: float | None = None,
     ykeys = [0.0, bf / 2, -bf / 2, tw / 2, -tw / 2]
     if plate is not None:
         ykeys += [e - plate.width / 2, e + plate.width / 2]
-    for c in cols:
+    for side, c, _ in sides:
+        if c.is_round:
+            # half axes of the box of the (elliptical) cut
+            a, b = c.shape.d / 2 * np.linalg.norm(_footprint(conn, side), axis=1)
+            xkeys += [-a, a]
+            ykeys += [e - b, e + b]
+            continue
         for x0, x1, y0, y1 in _rects(c, e):
             xkeys += [x0, x1]
             ykeys += [y0, y1]
@@ -379,6 +465,7 @@ def build_model(conn: ColumnOnBeam, size: float | None = None,
     # ------------------------------------------------------------- plates and columns
     plate_grids, col_grids = [], []
     ends: dict = {}
+    angles: dict[str, np.ndarray] = {}
     for side, col, sgn in sides:
         face = 0.0 if side == "top" else -d
         if plate is not None:
@@ -393,6 +480,11 @@ def build_model(conn: ColumnOnBeam, size: float | None = None,
         H = COLUMN_REACH * max(col.length, col.width)
         zc = [z0 + sgn * v for v in [0.0] + _graded(0.0, H, h, largest=max(H / 4, 2 * h))]
         zc = sorted(zc)
+        if col.is_round:
+            gc = grid()
+            angles[side] = _ring(gc, col, e, _footprint(conn, side), zc, h)
+            col_grids.append((side, col, sgn, gc, z0, z0 + sgn * H))
+            continue
         rects = _rects(col, e)
         xs = within(X, min(r_[0] for r_ in rects), max(r_[1] for r_ in rects))
         ys = within(Y, min(r_[2] for r_ in rects), max(r_[3] for r_ in rects))
@@ -419,7 +511,15 @@ def build_model(conn: ColumnOnBeam, size: float | None = None,
 
     # ------------------------------------------------------------- welds
     welds: list[Weld] = []
+    guides: list = []
     for side, col, sgn, gc, z0, _ in col_grids:
+        if col.is_round:
+            base = (_cells(next(g for s_, g, _ in plate_grids if s_ == side))
+                    if plate is not None else beam_cells)
+            weld, on = _round_weld(conn, side, sgn, angles[side], nodes, gc, base, z0)
+            welds.append(weld)
+            guides += on
+            continue
         base_ids = (_ids(next(g for s_, g, _ in plate_grids if s_ == side))
                     if plate is not None else beam_ids)
         below = at_z(base_ids, z0)
@@ -479,6 +579,9 @@ def build_model(conn: ColumnOnBeam, size: float | None = None,
                           size, w.FEXX, faces, position,
                           getattr(conn, "weld_dihedral", 90.0) if side == "top" else 90.0,
                           col.is_w))
+
+    # the guide nodes of the round columns were added after the mesh
+    coords = np.vstack([coords, np.array(nodes[len(coords):], dtype=float).reshape(-1, 3)])
 
     # ------------------------------------------------------------- contact and bolts
     contact: list[tuple[int, int]] = []
@@ -552,7 +655,7 @@ def build_model(conn: ColumnOnBeam, size: float | None = None,
         np.vstack(plate_cells_list) if plate_cells_list else np.zeros((0, 8), dtype=int),
         np.vstack(col_cells_list), np.concatenate(col_elastic), bolts, welds, contact,
         surfaces, ends_beam, ends, (x0, x1), h, beam_steel, col_steel, pst,
-        conn.weld.kind == "fillet", conn.milled, lean)
+        conn.weld.kind == "fillet", conn.milled, lean, guides)
 
 
 # ------------------------------------------------------------------------- loads
@@ -667,6 +770,13 @@ def write_inp(path: str | Path, m: CBFemModel, loads: FemLoads, *, increments: i
             for a, b in ties:
                 eid += 1
                 f.write(f"{eid}, {a}, {b}\n")
+        for guide, face in m.guides:
+            for dof in (1, 2, 3):
+                terms = [(guide, -1.0), *face]
+                f.write(f"*EQUATION\n{len(terms)}\n")
+                for k in range(0, len(terms), 4):
+                    f.write(", ".join(f"{i}, {dof}, {c:.9f}" for i, c in terms[k:k + 4])
+                            + "\n")
         for k, (b, ids) in enumerate(zip(m.bolts, bolt_refs)):
             for tag, holes, ref, rot in (("P", b.plate, ids[0], ids[1]),
                                          ("F", b.flange, ids[2], ids[3])):
@@ -838,6 +948,16 @@ def _fit_ends(x: np.ndarray, y: np.ndarray, w: np.ndarray) -> tuple[float, float
     return ym + slope * (x.min() - xm), ym + slope * (x.max() - xm)
 
 
+def _fit_ring(theta: np.ndarray, q: np.ndarray, w: np.ndarray) -> np.ndarray:
+    """Least-squares fit of the line force around a round tube at its stations:
+    1, cos θ and sin θ (the linear distribution of the elastic method) plus cos 2θ and
+    sin 2θ (the walls over the web of the beam stiffer than those beside it)."""
+    A = np.column_stack([np.ones_like(theta), np.cos(theta), np.sin(theta),
+                         np.cos(2 * theta), np.sin(2 * theta)])
+    root = np.sqrt(w)[:, None]
+    return A @ np.linalg.lstsq(A * root, q * root, rcond=None)[0]
+
+
 def weld_forces(u: dict, m: CBFemModel, peak: bool = False) -> dict[str, tuple[float, float]]:
     """(normal, shear) line force [N/mm] of each weld at its most loaded point.
 
@@ -845,7 +965,8 @@ def weld_forces(u: dict, m: CBFemModel, peak: bool = False) -> dict[str, tuple[f
     wall of an HSS) the station line forces are replaced by their least-squares line:
     the linear distribution of the elastic method, without the local peak over the beam
     web or at a stiff corner, which a fillet weld redistributes. The check takes the
-    worst end of those lines. With ``peak`` the most loaded single station is
+    worst end of those lines. Around a round tube the fit is that of ``_fit_ring`` and the
+    check takes its worst station. With ``peak`` the most loaded single station is
     returned."""
     out = {}
     for w in m.welds:
@@ -854,7 +975,9 @@ def weld_forces(u: dict, m: CBFemModel, peak: bool = False) -> dict[str, tuple[f
         q = np.array([f / ln for f, ln in zip(forces, lengths)]).reshape(-1, 3)
         # the plate of B-1 bears on the tube: its weld takes no compression
         milled = m.milled or w.side == "plate"
-        if peak or not w.faces:
+        if w.round and not peak:
+            q = _fit_ring(np.asarray(w.position), q, lengths)
+        if peak or w.round or not w.faces:
             out[w.side] = _worst([(float(r[2]), math.hypot(r[0], r[1])) for r in q], milled)
             continue
         cands = []
@@ -1087,7 +1210,7 @@ def solve_combination(conn: ColumnOnBeam, combo, workdir: str | Path, *,
 
     workdir = Path(workdir)
     workdir.mkdir(parents=True, exist_ok=True)
-    if not combo.any_load() or not has_fem(conn):
+    if not combo.any_load():
         return []
     stage(tr("Generando la malla"))
     m = build_model(conn, size, fast)
@@ -1213,8 +1336,11 @@ class CBCurve:
 
 def _bending(conn: ColumnOnBeam, axis: str) -> tuple[float, float]:
     """(M_p, EI) of the upper column about the beam axis ``axis`` [N·mm, N·mm²], from its
-    rectangles (no fillets or corner radii)."""
+    rectangles (no fillets or corner radii) or its ring."""
     col = getattr(conn, "true_column", None) or conn.column
+    if col.is_round:
+        D, d = col.shape.d, col.shape.d - 2 * col.shape.t
+        return col.Fy * (D ** 3 - d ** 3) / 6, E_STEEL * math.pi * (D ** 4 - d ** 4) / 64
     Z = I_ = 0.0
     for x0, x1, y0, y1 in _rects(col, 0.0):
         a0, a1, b = (x0, x1, y1 - y0) if axis == "y" else (y0, y1, x1 - x0)

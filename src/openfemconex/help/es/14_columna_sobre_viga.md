@@ -12,9 +12,8 @@ motor de OpenConex (módulo `openconex.connections.column_on_beam.support`), que
 OpenFEMConex llama con los datos del proyecto (módulo
 `openfemconex.column_on_beam_project`). Normas: AISC 360-22 §J10 y Capítulo J; Manual
 AISC 16.ª ed., Partes 7 y 9; Guías de Diseño 9 (torsión) y 13 (atiezadores) de AISC.
-Los esquemas de este tema son dibujos propios. Las columnas W y HSS rectangulares o
-cuadradas tienen además un modelo CalculiX y una curva momento-giro opcional; las HSS
-redondas se verifican solo con el diseño analítico. La columna puede llegar inclinada
+Los esquemas de este tema son dibujos propios. La conexión
+tiene además un modelo CalculiX y una curva momento-giro opcional. La columna puede llegar inclinada
 (sección *Columna inclinada*).
 
 ## Configuraciones
@@ -238,6 +237,16 @@ El modelo reproduce la junta con un tramo de cada miembro:
   sección (un ala con sus dos caras, el alma, una pared) se reemplaza por su recta de
   mejor ajuste: la distribución lineal del método elástico, sin el pico local sobre el
   alma de la viga, que un filete redistribuye. El reporte da también ese pico.
+- **Columna redonda** (HSS o PIPE): su malla es polar, con un elemento en el espesor y al
+  menos 32 alrededor, y no coincide con la de la placa. Cada nudo de su extremo se ata al
+  punto de la cara de la placa (o del ala, o del tubo) que tiene debajo, cuyo
+  desplazamiento se interpola entre los cuatro nudos del elemento. Inclinada, se apoya en
+  la elipse de su corte, mientras que el diseño analítico conserva el círculo de diámetro
+  D. En la soldadura, la fuerza por unidad de largo se ajusta alrededor del tubo con una
+  constante, cos θ y sen θ (la distribución lineal del método elástico) y cos 2θ y sen 2θ
+  (las zonas del tubo sobre el alma de la viga, más rígidas, toman más), y se verifica el
+  punto más cargado. Si la huella se sale de la placa o del ala, el modelo no se resuelve
+  y el programa lo avisa.
 - **Cargas**: la cabeza de la columna es una sección rígida cargada en su eje con las
   fuerzas de la combinación y los momentos que dan M<sub>x</sub> y M<sub>y</sub> en la
   cara de la placa. En A-4, la cabeza inferior de la columna de abajo con sus fuerzas
@@ -249,8 +258,7 @@ la columna (resistencia direccional de §J2.4; con el extremo cepillado la compr
 por contacto), la deformación plástica de la viga, la columna, las placas y los
 atiezadores (límite del 5 %) y que el modelo llegue a toda la carga. Como en todas las
 conexiones, gobierna el mayor entre el FEM y el analítico: si uno no cumple, la conexión
-no cumple. Las columnas HSS redondas no tienen modelo (la malla es una grilla
-rectangular).
+no cumple.
 
 ## Curva momento-giro
 

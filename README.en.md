@@ -36,7 +36,7 @@ with the types grouped by family and an isometric view of each one.
 | L and 2L angle splices | Six configurations with splice plates, central plate or splice angles | AISC 360-22 Ch. D, H and J | Yes | N-δ |
 | HSS splices | Round flange, flanges on two or four sides, CJP/PJP, butt plate, through plate, side plates (through or blind bolts); stiffeners | AISC 360-22, Design Guide 24, AISC 341-22 | Flanges, butt plate and side plates | M-θ |
 | Truss support on a column | HSS column (bolted plate with stiffeners) or W column (to the flange) | AISC 360-22 Ch. J and K, Manual Parts 7, 9 and 13 | Yes | Optional M-θ |
-| Column on a beam | Base plate bolted to the flange, with stiffeners, welded, column above and below; W or HSS column, vertical or inclined | AISC 360-22 §J10, Design Guides 9 and 13 | W and rectangular HSS columns | Optional M-θ |
+| Column on a beam | Base plate bolted to the flange, with stiffeners, welded, column above and below; W or HSS column, vertical or inclined | AISC 360-22 §J10, Design Guides 9 and 13 | Yes | Optional M-θ |
 
 ## Gallery
 
@@ -273,8 +273,7 @@ welded to the flange and column above and below the beam. Column in either
 orientation, offset, milled end, beam bracing and torsional restraints editable.
 OpenConex engine (AISC 360-22 §J10 and Chapter J, Manual Parts 7 and 9, Design Guides
 9 and 13): weld, bolts with prying on the plate and the flange, beam web (§J10.1 to
-§J10.5), stiffeners and beam torsion; bolt layout; CalculiX model for W and rectangular
-HSS columns (beam, stiffeners, plate with contact, bolts and weld) and optional
+§J10.5), stiffeners and beam torsion; bolt layout; CalculiX model (beam, stiffeners, plate with contact, bolts and weld) and optional
 moment-rotation curve; column inclined up to 30° per axis (skewed fillet); 3D view,
 report (FEM first) and help. Example
 `examples/columna_sobre_viga.ocnx`.
