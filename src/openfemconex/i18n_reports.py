@@ -5271,10 +5271,121 @@ _CHEVRON: dict[str, str] = {
         "Both are admissible distributions in equilibrium, not the elastic one.",
     "Cálculo solo analítico: esta conexión todavía no tiene modelo CalculiX.":
         "Analytic design only: this connection does not have a CalculiX model yet.",
-    "Sin requisitos sísmicos (AISC 341): para pórticos OCBF o SCBF faltan las fuerzas de "
-    "capacidad, la viga con los arriostres pandeados y la zona libre de la cartela.":
-        "Without seismic requirements (AISC 341): for OCBF or SCBF frames the capacity forces, "
-        "the beam with the braces buckled and the clearance zone of the gusset are missing.",
+    "En cada cartela un arriostre tira y el otro empuja, en el sentido del sismo. V y M de la "
+    "viga deben ser los de sus cargas sin el apoyo de los arriostres.":
+        "In each gusset one brace pulls and the other pushes, in the direction of the "
+        "earthquake. V and M of the beam must be those of its loads without the support of the "
+        "braces.",
+    "el diseño sísmico necesita la luz de la viga (página Viga como miembro)":
+        "the seismic design needs the span of the beam (page Beam as a member)",
+    "el diseño sísmico necesita el largo de cada arriostre: sin él, la fuerza que queda después "
+    "del pandeo no se conoce":
+        "the seismic design needs the length of every brace: without it, the force left after "
+        "buckling is not known",
+    "En el análisis (a) los dos arriostres llegan a su resistencia esperada; en el (b), el que "
+    "va a compresión queda en su resistencia después del pandeo y la fuerza vertical que no se "
+    "equilibra dobla la viga. ":
+        "In analysis (a) the two braces reach their expected strength; in analysis (b), the one "
+        "in compression stays at its strength after buckling and the unbalanced vertical force "
+        "bends the beam. ",
+    "La fuerza de cada arriostre se limita a su resistencia esperada. En las combinaciones "
+    "OCBF-b la viga lleva la tracción con sobrerresistencia de un arriostre y solo 0.3 P_n del "
+    "que va a compresión (§F1.4a). ":
+        "The force of every brace is limited to its expected strength. In the OCBF-b "
+        "combinations the beam takes the overstrength tension of one brace and only 0.3 P_n of "
+        "the one in compression (§F1.4a). ",
+    "el arriostramiento lateral de la viga necesita su resistencia y su rigidez, o ninguna de "
+    "las dos":
+        "the lateral bracing of the beam needs its strength and its stiffness, or neither",
+    "la resistencia del arriostramiento lateral":
+        "the strength of the lateral bracing",
+    "la rigidez del arriostramiento lateral":
+        "the stiffness of the lateral bracing",
+    "la resistencia y la rigidez del arriostramiento lateral deben ser mayores que cero":
+        "the strength and the stiffness of the lateral bracing must be greater than zero",
+    "Viga con la Excepción (d) de §F2.3: para su flexión y su fuerza axial, la tracción no pasa "
+    "de la compresión esperada. La viga puede fluir junto a la cartela; la unión y el cortante "
+    "conservan la tracción completa.":
+        "Beam with Exception (d) of §F2.3: for its flexure and its axial force, the tension does "
+        "not exceed the expected compression. The beam may yield next to the gusset; the joint "
+        "and the shear keep the full tension.",
+    "Arriostramiento lateral de la viga en el punto de trabajo, en cada ala: fuerza de {P} y "
+    "rigidez de {beta} como mínimo (AISC 360-22 Apéndice 6).":
+        "Lateral bracing of the beam at the work point, at each flange: force of {P} and "
+        "stiffness of {beta} as a minimum (AISC 360-22 Appendix 6).",
+    "Use una viga de alas más gruesas (menor b_f/2t_f).":
+        "Use a beam with thicker flanges (smaller b_f/2t_f).",
+    "Use una viga de alma más gruesa o reduzca su fuerza axial.":
+        "Use a beam with a thicker web or reduce its axial force.",
+    "Agregue arriostramiento lateral a la viga: en un SCBF las dos alas deben quedar sujetas a "
+    "una separación menor.":
+        "Add lateral bracing to the beam: in an SCBF both flanges must be held at a closer "
+        "spacing.",
+    "Use un arriostramiento lateral más resistente y rígido en el punto de trabajo, en las dos "
+    "alas de la viga.":
+        "Use a stronger and stiffer lateral brace at the work point, at both flanges of the beam.",
+    "Aumente el filete de la cartela a la viga para que sea más resistente que la cartela, o use "
+    "una cartela más delgada.":
+        "Increase the fillet of the gusset to the beam so that it is stronger than the gusset, "
+        "or use a thinner gusset.",
+    "Aleje la punta del arriostre de la viga o reduzca el espesor de la cartela: debe poder "
+    "doblarse fuera del plano junto a la viga.":
+        "Move the end of the brace away from the beam or reduce the thickness of the gusset: it "
+        "must be able to bend out of plane next to the beam.",
+    "Viga continua en el punto de trabajo, con las dos alas sujetas a los lados allí (AISC "
+    "341-22 §F1.4a y §F2.4b).":
+        "Beam continuous at the work point, with both flanges held sideways there (AISC 341-22 "
+        "§F1.4a and §F2.4b).",
+    "Requisitos sísmicos de AISC 341-22 para la unión y la viga. Fuera del alcance: las "
+    "columnas, las uniones de la viga a ellas, la torsión que el pandeo de un arriostre lleva a "
+    "la viga y la distribución de los arriostres en el edificio (§F2.4a).":
+        "Seismic requirements of AISC 341-22 for the joint and the beam. Out of scope: the "
+        "columns, the connections of the beam to them, the torsion that the buckling of a brace "
+        "brings to the beam and the distribution of the braces in the building (§F2.4a).",
+    "También es zona protegida la viga, en un largo igual a su peralte a cada lado de la cartela "
+    "(§F2.5c(c)).":
+        "The beam is also a protected zone, over a length equal to its depth on each side of the "
+        "gusset (§F2.5c(c)).",
+    "Viga simplemente apoyada, sin acción compuesta con la losa. Su arriostramiento lateral en "
+    "el punto de trabajo se verifica con los datos de la página Sismo.":
+        "Simply supported beam, without composite action with the slab. Its lateral bracing at "
+        "the work point is checked with the data of the Seismic page.",
+    "AISC 341-22 (Tabla A3.2) no da R_y ni R_t para uno de los aceros: use otro acero en los "
+    "arriostres, la viga o las cartelas":
+        "AISC 341-22 (Table A3.2) does not give R_y nor R_t for one of the steels: use another "
+        "steel in the braces, the beam or the gussets",
+    "el diseño sísmico necesita combinaciones con sismo: agregue un caso de tipo E y, en OCBF, "
+    "las combinaciones con sobrerresistencia (Ω0)":
+        "the seismic design needs combinations with earthquake: add a case of type E and, in "
+        "OCBF, the combinations with overstrength (Ω0)",
+    "En el análisis (b), el modelo lleva la tracción limitada a la compresión esperada "
+    "(Excepción (d) de §F2.3): la viga no puede sostener más.":
+        "In analysis (b), the model has the tension limited to the expected compression "
+        "(Exception (d) of §F2.3): the beam cannot hold more.",
+    "AISC 360-22 (Capítulos D a H y J), AISC 341-22 (Capítulo F), Manual AISC 16.ª ed. (Partes "
+    "7, 9, 10 y 13) y Guía de Diseño 29 de AISC.":
+        "AISC 360-22 (Chapters D to H and J), AISC 341-22 (Chapter F), AISC Manual 16th ed. "
+        "(Parts 7, 9, 10 and 13) and AISC Design Guide 29.",
+    "Necesita un caso de carga de tipo E, la luz de la viga, el largo de cada arriostre y, en "
+    "OCBF, combinaciones con sobrerresistencia (Ω0).":
+        "It needs a load case of type E, the span of the beam, the length of every brace and, in "
+        "OCBF, combinations with overstrength (Ω0).",
+    "Viga: tracción limitada a la compresión esperada":
+        "Beam: tension limited to the expected compression",
+    "Arriostramiento lateral de la viga: resistencia":
+        "Lateral bracing of the beam: strength",
+    "Arriostramiento lateral de la viga: rigidez":
+        "Lateral bracing of the beam: stiffness",
+    "Agrega las fuerzas de capacidad de los arriostres y los requisitos de la unión y de la viga":
+        "Adds the capacity forces of the braces and the requirements of the joint and of the beam",
+    "SCBF, Excepción (d) de §F2.3: viga más ligera, que puede fluir junto a la cartela":
+        "SCBF, Exception (d) of §F2.3: lighter beam, which may yield next to the gusset",
+    "Disponible en cada ala, en el punto de trabajo. Vacío: solo se informa la que necesita":
+        "Available at each flange, at the work point. Empty: only the one it needs is reported",
+    "Por ejemplo, 20 kN/mm. Vacío: solo se informa la que necesita":
+        "For example, 20 kN/mm. Empty: only the one it needs is reported",
+    "De extremo a extremo. El diseño sísmico lo necesita":
+        "From end to end. The seismic design needs it",
     "Ángulos de la viga apretados primero contra el ala de la viga y luego contra la cartela; "
     "la holgura entre la cartela y el ala queda libre, sin soldadura. Pernos del ala "
     "pretensados si la fuerza se invierte.":

@@ -130,15 +130,17 @@ no dependen de la carga, y Resolver agrega en SCBF las curvas momento-giro en lo
 
 Los arriostres en chevrón (V, V invertida y X de dos pisos) siguen el mismo esquema (editor
 `ChevronEditor`, ventana `ChevronWindow`, modo `chevron`), con las páginas Perfiles, Viga como
-miembro, un arriostre derecho, uno izquierdo y una cartela por cada ala, Cartela a la viga y
-Atiezadores. El arriostre izquierdo repite el derecho mientras está marcada *Igual al arriostre
+miembro, un arriostre derecho, uno izquierdo y una cartela por cada ala, Cartela a la viga,
+Atiezadores y Sismo. El arriostre izquierdo repite el derecho mientras está marcada *Igual al arriostre
 derecho*; al desmarcarla se copian sus datos. En Cargas solo se ven las columnas de los arriostres
 que existen, y M y N cuando se da la luz de la viga. Resolver corre el cálculo analítico y la
 disposición de pernos, y después CalculiX en las combinaciones marcadas y las curvas
 fuerza-desplazamiento (*Curvas de la unión con CalculiX*, en Identificación). El ejemplo
-`examples/arriostres_chevron.ocnx` tiene seis uniones: V invertida, V con
+`examples/arriostres_chevron.ocnx` tiene siete uniones: V invertida, V con
 ángulos dobles y cartela empernada, X de dos pisos, esfuerzo concentrado con atiezadores, HSS
-empernados con una placa y arriostres desiguales.
+empernados con una placa, arriostres desiguales y un pórtico especial (SCBF). Con un sistema en la
+página Sismo, los resultados tienen el bloque «AISC 341-22» y las combinaciones con las fuerzas por
+capacidad.
 
 La placa embebida en concreto sigue el mismo esquema (editor `EmbeddedPlateEditor`, ventana
 `EmbeddedPlateWindow`, modo `embedded_plate`), con las páginas Viga y configuración, Placa

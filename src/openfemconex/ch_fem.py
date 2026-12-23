@@ -47,6 +47,7 @@ from openfemconex.ar_fem import (
 )
 from openfemconex.ch_mesh import CHModel, build_model
 from openfemconex.checks import CURRENT, Edition
+from openfemconex.chevron_seismic import expected_joint
 from openfemconex.splice_fem import _set
 
 __all__ = ["CHNumbering", "Push", "end_moments", "interface_comparison",
@@ -228,9 +229,12 @@ def solve_combination(joint: ChevronJoint, combo, workdir: str | Path, *,
     ``options`` see :func:`.ar_fem.solve_model`."""
     if not combo.any_load():
         return []
+    forces = combo.fem_forces()
+    if combo.capacity:
+        joint = expected_joint(joint)
     return solve_model(
         lambda: build_model(joint, _size(size, settings), fast), combo, workdir,
-        lambda path, m: write_inp(path, m, joint, combo.forces(), method=combo.method),
+        lambda path, m: write_inp(path, m, joint, forces, method=combo.method),
         lambda base, m, run: read_result(base, m, joint, run, combo.method),
         lambda res, m, limit: fem_checks(joint, res, m, ed, combo.name, combo.method, limit),
         **options)
