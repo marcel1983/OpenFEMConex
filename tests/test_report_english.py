@@ -305,3 +305,39 @@ def test_chevron_advice_and_fields_in_english(english):
     for fields in PAGES.values():
         texts += [t for f in fields for t in (f.label, f.tip) if t]
     assert [t for t in texts if tr(t) == t and SPANISH.search(t)] == []
+
+
+@pytest.mark.parametrize("index", range(6))
+@pytest.mark.parametrize("overloaded", [False, True])
+def test_hss_joint_report_in_english(english, index, overloaded):
+    import json
+
+    from openconex.units import UnitSystem
+
+    from openfemconex import hss_joint_project as hj
+
+    path = Path(__file__).parents[1] / "examples" / "nudos_armadura_hss.ocnx"
+    data = json.loads(path.read_text(encoding="utf-8"))["openfemconex"]["connections"][index]
+    data["name"] = "NA-1"  # the user's own words
+    if overloaded:  # the report also gives its recommendations and the sections that pass
+        for case in data["cases"]:
+            for key in ("N1", "N2"):
+                if case.get(key):
+                    case[key] = f"{3 * float(case[key].split()[0])} kN"
+    results = hj.run(data, UnitSystem())
+    page = hj.report_html(data, results, UnitSystem(), {"name": "P"}, figures="img")
+    assert "Design check report" in page
+    assert bool(re.search(r"<h\d[^>]*>Recommendations", page)) == overloaded
+    assert spanish_texts(page) == []
+
+
+def test_hss_joint_advice_and_fields_in_english(english):
+    from openfemconex import hss_joint_advice as ha
+    from openfemconex import hss_joint_project as hj
+    from openfemconex.gui.hss_joint_panel import NOTES, PAGES
+
+    texts = [t for _, t in ha.ADVICE] + [*NOTES.values(), *PAGES, *(t for _, t in hj._SPANISH)]
+    texts += [*hj.CONFIGURATIONS.values(), *hj.WELDS.values(), *hj.CASE_LABELS.values()]
+    for fields in PAGES.values():
+        texts += [t for f in fields for t in (f.label, f.tip) if t]
+    assert [t for t in texts if tr(t) == t and SPANISH.search(t)] == []

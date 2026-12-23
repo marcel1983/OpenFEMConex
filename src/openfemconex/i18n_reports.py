@@ -5160,8 +5160,362 @@ _CHEVRON: dict[str, str] = {
         "Analytic design per AISC 360-22, Manual 16th ed. Part 13 and Design Guide 29.",
 }
 
-for _texts in (_CHEVRON, _BRACING, _BRACING_BOLTED, _BRACING_FEM, _BRACING_SEISMIC, _WELDED_MOMENT,
-               _COMMON, _END_PLATE_CURVE, _COLUMN_ON_BEAM,
+# -- welded HSS truss joints (openfemconex.hss_joint_project) ------------------------------------
+_HSS_JOINT: dict[str, str] = {
+    "T o Y: una diagonal": "T or Y: one branch",
+    "X: diagonales en caras opuestas": "X: branches on opposite faces",
+    "K o N con separación entre las diagonales": "K or N with a gap between the branches",
+    "K o N con diagonales traslapadas": "K or N with overlapped branches",
+    "Filete con el largo efectivo de §K5": "Fillet with the effective length of §K5",
+    "Filete que desarrolla la pared de la diagonal": "Fillet that develops the wall of the branch",
+    "M1 plano": "M1 in plane",
+    "M1 fuera": "M1 out",
+    "M2 plano": "M2 in plane",
+    "M2 fuera": "M2 out",
+    "N0 cordón": "N0 chord",
+    "M0 cordón": "M0 chord",
+    "V0 cordón": "V0 chord",
+    "F0 opuesta": "F0 opposite",
+    "Nudo de armadura HSS": "HSS truss joint",
+    "el cordón": "the chord",
+    "la diagonal 1": "branch 1",
+    "la diagonal 2": "branch 2",
+    "la separación entre las diagonales": "the gap between the branches",
+    "un cordón redondo solo recibe diagonales redondas": "a round chord takes only round branches",
+    "una diagonal es más ancha que el cordón": "a branch is wider than the chord",
+    "§K5 no da un largo efectivo para nudos K de tubos redondos: elija el filete que desarrolla "
+    "la pared o CJP":
+        "§K5 gives no effective length for K joints of round tubes: choose the fillet that "
+        "develops the wall or CJP",
+    "§K5 no da un largo efectivo para diagonales redondas en un cordón rectangular: elija el "
+    "filete que desarrolla la pared o CJP":
+        "§K5 gives no effective length for round branches on a rectangular chord: choose the "
+        "fillet that develops the wall or CJP",
+    "las diagonales de un nudo K no pueden ser casi paralelas":
+        "the branches of a K joint cannot be almost parallel",
+    "la distancia al extremo libre del cordón": "the distance to the open end of the chord",
+    "la excentricidad del nudo": "the eccentricity of the joint",
+    "el traslape": "the overlap",
+    "con esa excentricidad las diagonales no se traslapan: redúzcala o elija el nudo con "
+    "separación":
+        "with that eccentricity the branches do not overlap: reduce it or choose the gapped joint",
+    "con esa excentricidad las diagonales se traslapan: auméntela o elija el nudo con traslape":
+        "with that eccentricity the branches overlap: increase it or choose the overlapped joint",
+    "el traslape debe estar entre 0 y 100 %": "the overlap must be between 0 and 100 %",
+    "{branches} en T o Y sobre {chord}": "{branches} in T or Y on {chord}",
+    "{branches} en X con {chord}": "{branches} in X with {chord}",
+    "{branches} en K con separación sobre {chord}": "{branches} in gapped K on {chord}",
+    "{branches} en K con traslape sobre {chord}": "{branches} in overlapped K on {chord}",
+    "{label}, {grade}; espesor de diseño {t}": "{label}, {grade}; design thickness {t}",
+    "; {d} en el plano de la armadura": "; {d} in the plane of the truss",
+    "; extremo libre a {d} de las diagonales": "; open end at {d} from the branches",
+    "; continuo": "; continuous",
+    "; a {angle}° del cordón": "; at {angle}° from the chord",
+    ", garganta {t}": ", throat {t}",
+    ", tamaño {w}": ", size {w}",
+    "Cordón": "Chord",
+    "Diagonal {n}": "Branch {n}",
+    "Diagonal 1": "Branch 1",
+    "Diagonal 2": "Branch 2",
+    "Geometría que resulta": "Resulting geometry",
+    "Excentricidad e": "Eccentricity e",
+    "Traslape": "Overlap",
+    "Traslape O_v": "Overlap O_v",
+    "Separación g": "Gap g",
+    "β efectivo": "Effective β",
+    "N sen θ": "Normal part",
+    "Como K": "As K",
+    "Como Y": "As Y",
+    "Como X": "As X",
+    "Izquierda": "Left",
+    "Derecha": "Right",
+    "Fuerzas en el nudo": "Forces at the joint",
+    "la diagonal {n} se suelda sobre la otra": "branch {n} is welded on the other",
+    "Diagonal {n} a {angle}° del cordón: por debajo de {limit}° confirme con el taller que el "
+    "talón se puede soldar y dé la garganta efectiva.":
+        "Branch {n} at {angle}° from the chord: below {limit}° confirm with the shop that the "
+        "heel can be welded and give the effective throat.",
+    "Las dos diagonales forman menos de 30° entre sí: confirme con el taller que se puede soldar "
+    "entre ellas.":
+        "The two branches form less than 30° with each other: confirm with the shop that the weld "
+        "between them can be made.",
+    "Las diagonales están demasiado separadas para equilibrarse en la cara del cordón: el nudo se "
+    "calcula como dos nudos Y.":
+        "The branches are too far apart to balance each other on the face of the chord: the joint "
+        "is designed as two Y joints.",
+    "N1 y N2 son las fuerzas de las diagonales y N0 la del cordón a la izquierda del nudo, "
+    "positivas en tracción. M0 es el momento del cordón a la izquierda, positivo si comprime la "
+    "cara de la diagonal 1. F0 es la fuerza de una correa o un colgante en la cara sin "
+    "diagonales, positiva si tira de ella. El lado derecho del cordón sale del equilibrio.":
+        "N1 and N2 are the forces of the branches and N0 the one of the chord on the left of the "
+        "joint, positive in tension. M0 is the moment of the chord on the left, positive if it "
+        "compresses the face of branch 1. F0 is the force of a purlin or a hanger on the face "
+        "without branches, positive if it pulls on it. The right side of the chord comes from "
+        "equilibrium.",
+    "Sin V0 en los casos de carga, la fuerza perpendicular al cordón se reparte por mitades a "
+    "cada lado del nudo.":
+        "Without V0 in the load cases, half of the force normal to the chord goes to each side of "
+        "the joint.",
+    "Límites de aplicación": "Limits of applicability",
+    "Las resistencias del Capítulo K y de la Guía de Diseño 24 solo valen dentro de estos "
+    "límites: fuera de ellos el nudo no cumple. Algunos dependen de la combinación; se muestra el "
+    "caso más desfavorable de cada uno.":
+        "The strengths of Chapter K and of Design Guide 24 hold only within these limits: outside "
+        "them the joint does not pass. Some depend on the combination; the worst case of each one "
+        "is shown.",
+    "Con el cordón {label} el nudo cumple en todas las combinaciones.":
+        "With the chord {label} the joint passes in every combination.",
+    "Con diagonales {label} el nudo cumple en todas las combinaciones.":
+        "With branches {label} the joint passes in every combination.",
+    "Perfiles que cumplen, sin otros cambios": "Sections that pass, without other changes",
+    "AISC 360-22 (Capítulos H, J y K) y Guía de Diseño 24 de AISC, 2.ª ed.":
+        "AISC 360-22 (Chapters H, J and K) and AISC Design Guide 24, 2nd ed.",
+    "{name}: nudo de armadura HSS, {title}": "{name}: HSS truss joint, {title}",
+    "Geometría del nudo": "Geometry of the joint",
+    "Signos de las fuerzas": "Signs of the forces",
+    "Reparto entre K, Y y X": "Split between K, Y and X",
+    "Aumente el espesor del cordón (la resistencia crece casi con su cuadrado) o use diagonales "
+    "más anchas: β cerca de 0.7 a 0.8 suele ser lo más económico.":
+        "Increase the thickness of the chord (the strength grows almost with its square) or use "
+        "wider branches: β around 0.7 to 0.8 is usually the most economical.",
+    "Aumente el espesor del cordón o use diagonales más anchas.":
+        "Increase the thickness of the chord or use wider branches.",
+    "Aumente el espesor de la diagonal, use un cordón de pared más gruesa o, en un nudo "
+    "traslapado, aumente el traslape.":
+        "Increase the thickness of the branch, use a chord with a thicker wall or, in an "
+        "overlapped joint, increase the overlap.",
+    "Use un cordón de pared más gruesa: con diagonales casi tan anchas como él, la fuerza baja "
+    "por sus paredes laterales.":
+        "Use a chord with a thicker wall: with branches almost as wide as the chord, the force "
+        "goes down its sidewalls.",
+    "Use un cordón de pared más gruesa o de menor altura.":
+        "Use a chord with a thicker wall or less depth.",
+    "Use un cordón de más altura o de pared más gruesa: entre las dos diagonales toma toda la "
+    "fuerza perpendicular.":
+        "Use a deeper chord or one with a thicker wall: between the two branches it takes the "
+        "whole normal force.",
+    "Aumente el espesor del cordón o reduzca el momento fuera del plano con arriostramiento.":
+        "Increase the thickness of the chord or reduce the out-of-plane moment with bracing.",
+    "Use un cordón de más área: la fuerza axial y el momento junto al nudo agotan su sección. En "
+    "un nudo K, reducir la excentricidad baja el momento.":
+        "Use a chord with more area: the axial force and the moment next to the joint exhaust its "
+        "section. In a K joint, a smaller eccentricity lowers the moment.",
+    "Es la suma de la fuerza axial y los momentos de la diagonal: aumente el espesor del cordón, "
+    "el ancho de la diagonal o reduzca los momentos.":
+        "It is the sum of the axial force and the moments of the branch: increase the thickness "
+        "of the chord or the width of the branch, or reduce the moments.",
+    "Aumente el filete al mínimo de la tabla J2.4 para el espesor más delgado.":
+        "Increase the fillet to the minimum of Table J2.4 for the thinner part.",
+    "Aumente el filete, dé la garganta que resulta del bisel o use penetración completa.":
+        "Increase the fillet, give the throat that results from the bevel or use complete "
+        "penetration.",
+    "Aleje las diagonales del extremo libre del cordón o ciérrelo con una placa de tapa.":
+        "Move the branches away from the open end of the chord or close it with a cap plate.",
+    "Fuera de los límites del Capítulo K: use un cordón de pared más gruesa.":
+        "Outside the limits of Chapter K: use a chord with a thicker wall.",
+    "Fuera de los límites del Capítulo K: use diagonales de pared más gruesa.":
+        "Outside the limits of Chapter K: use branches with a thicker wall.",
+    "Fuera de los límites del Capítulo K: use diagonales más anchas o un cordón más angosto. Una "
+    "diagonal redonda en un cordón rectangular tampoco puede ser demasiado ancha.":
+        "Outside the limits of Chapter K: use wider branches or a narrower chord. A round branch "
+        "on a rectangular chord cannot be too wide either.",
+    "Fuera de los límites del Capítulo K: use tubos cuyo lado mayor no pase del doble del menor.":
+        "Outside the limits of Chapter K: use tubes whose larger side is no more than twice the "
+        "smaller one.",
+    "Fuera de los límites del Capítulo K: use un acero de F_y no mayor de 52 ksi y F_y/F_u no "
+    "mayor de 0.8 (A500 Gr. C se acepta).":
+        "Outside the limits of Chapter K: use a steel with F_y no greater than 52 ksi and F_y/F_u "
+        "no greater than 0.8 (A500 Gr. C is accepted).",
+    "Fuera de los límites del Capítulo K: acerque las diagonales para bajar la excentricidad, o "
+    "sepárelas si es negativa.":
+        "Outside the limits of Chapter K: bring the branches closer to lower the eccentricity, or "
+        "move them apart if it is negative.",
+    "Fuera de los límites del Capítulo K: ajuste la separación entre las diagonales. Debe dejar "
+    "lugar a las soldaduras y no ser tan grande que cada una trabaje sola.":
+        "Outside the limits of Chapter K: adjust the gap between the branches. It must leave room "
+        "for the welds and not be so large that each one works alone.",
+    "Fuera de los límites del Capítulo K: use un traslape entre 25 y 100 %.":
+        "Outside the limits of Chapter K: use an overlap between 25 and 100 %.",
+    "Fuera de los límites del Capítulo K: use diagonales de tamaño más parecido y, si se "
+    "traslapan, suelde la más angosta y delgada sobre la otra.":
+        "Outside the limits of Chapter K: use branches closer in size and, if they overlap, weld "
+        "the narrower and thinner one on the other.",
+    "Las resistencias con momento fuera del plano solo valen para una diagonal a 90° del cordón.":
+        "The strengths with out-of-plane moment hold only for a branch at 90° to the chord.",
+    "Cordón continuo y sin agujeros en el nudo; diagonales cortadas a la forma de la cara del "
+    "cordón, con sus ejes en el plano de la armadura.":
+        "Chord continuous and without holes at the joint; branches cut to the shape of the face "
+        "of the chord, with their axes in the plane of the truss.",
+    "Soldadura en todo el contorno de cada diagonal, sin empezar ni terminar en las esquinas, con "
+    "procedimiento y soldadores calificados para uniones de tubos según AWS D1.1.":
+        "Weld all around each branch, without starting or stopping at the corners, with a "
+        "procedure and welders qualified for tubular joints per AWS D1.1.",
+    "Los ángulos entre las caras cambian alrededor de la diagonal: la garganta de los datos debe "
+    "lograrse también en el talón y en la punta.":
+        "The angles between the faces change around the branch: the throat of the data must also "
+        "be achieved at the heel and at the toe.",
+    "La diagonal {n} se suelda sobre la otra. Suelde primero todo el contorno de la que va por "
+    "debajo, también la parte que queda oculta.":
+        "Branch {n} is welded on the other. First weld all around the one below, including the "
+        "part that becomes hidden.",
+    "Si la parte oculta no se suelda, las componentes de las diagonales perpendiculares al cordón "
+    "no deben diferir en más de 20 %.":
+        "If the hidden part is not welded, the components of the branches normal to the chord "
+        "must not differ by more than 20 %.",
+    "Separación entre las diagonales con la tolerancia de fabricación: medida entre las puntas, "
+    "sobre la cara del cordón y sin contar las soldaduras.":
+        "Gap between the branches within the fabrication tolerance: measured between the toes, on "
+        "the face of the chord and without counting the welds.",
+    "Distancia del extremo libre del cordón a la diagonal no menor que la de los datos.":
+        "Distance from the open end of the chord to the branch not less than the one of the data.",
+    "Nudos planos de tubos HSS soldados directamente, sin placas de refuerzo del cordón, según "
+    "AISC 360-22 Capítulo K y la Guía de Diseño 24 de AISC (2.ª ed.).":
+        "Planar joints of directly welded HSS tubes, without reinforcement plates on the chord, "
+        "per AISC 360-22 Chapter K and AISC Design Guide 24 (2nd ed.).",
+    "Se verifica el nudo y la sección del cordón a cada lado. El pandeo de las barras corresponde "
+    "al diseño de la armadura.":
+        "The joint and the section of the chord on each side are checked. Buckling of the members "
+        "belongs to the design of the truss.",
+    "Cada diagonal suma las utilizaciones de las partes de su fuerza que trabajan como K, como Y "
+    "y como X en cada combinación.":
+        "Each branch adds the utilizations of the parts of its force that work as K, as Y and as "
+        "X in each combination.",
+    "Sin fatiga ni requisitos sísmicos de AISC 341.":
+        "Without fatigue or the seismic requirements of AISC 341.",
+    "En los nudos K las diagonales solo llevan fuerza axial: el Capítulo K no da resistencias con "
+    "momento.":
+        "In K joints the branches carry only axial force: Chapter K gives no strengths with "
+        "moment.",
+    "Una diagonal redonda en un cordón rectangular se calcula como una cuadrada de lado igual a "
+    "su diámetro, con π/4 de su resistencia.":
+        "A round branch on a rectangular chord is designed as a square one with a side equal to "
+        "its diameter, with π/4 of its strength.",
+    "Nudo y cordón": "Joint and chord",
+    "Separación o traslape": "Gap or overlap",
+    "El cordón pasa continuo por el nudo. Un cordón redondo solo recibe diagonales redondas.":
+        "The chord runs continuous through the joint. A round chord takes only round branches.",
+    "En un nudo K es la de la izquierda; en un nudo X, la de arriba.":
+        "In a K joint it is the left one; in an X joint, the upper one.",
+    "En un nudo K es la de la derecha; en un nudo X, la de abajo.":
+        "In a K joint it is the right one; in an X joint, the lower one.",
+    "Solo para nudos K y N.": "Only for K and N joints.",
+    "Tubo": "Tube",
+    "Lado mayor fuera del plano": "Larger side out of plane",
+    "Ángulo θ con el cordón": "Angle θ with the chord",
+    "Garganta efectiva": "Effective throat",
+    "Tipo de nudo": "Type of joint",
+    "Acero del cordón": "Steel of the chord",
+    "De las diagonales al extremo libre": "From the branches to the open end",
+    "La diagonal 1 se inclina hacia": "Branch 1 leans to the",
+    "La derecha": "Right",
+    "La izquierda": "Left",
+    "Posición de las diagonales": "Position of the branches",
+    "Por la separación o el traslape": "By the gap or the overlap",
+    "Por la excentricidad": "By the eccentricity",
+    "Diagonal que va encima": "Overlapping branch",
+    "El momento por e ya está en M0": "The moment from e is already in M0",
+    "Igual a la diagonal 1, salvo el ángulo": "Same as branch 1, except the angle",
+    "Solo rectangulares. Sin marcar, el lado mayor va en el plano de la armadura":
+        "Rectangular ones only. If unchecked, the larger side lies in the plane of the truss",
+    "HSS o PIPE del catálogo AISC": "HSS or PIPE of the AISC catalogue",
+    "Entre los ejes, de 15° a 90°. Por debajo de 30° la soldadura del talón es difícil":
+        "Between the axes, from 15° to 90°. Below 30° the weld at the heel is difficult",
+    "La garganta se toma como 0.707 del tamaño: vale para caras a 90°":
+        "The throat is taken as 0.707 of the size: it holds for faces at 90°",
+    "Vacío: la del filete. Con las caras a otro ángulo o con bisel, dé la real":
+        "Empty: the one of the fillet. With faces at another angle or with a bevel, give the real "
+        "one",
+    "Por ejemplo: NA-1, nudo 4": "For example: NA-1, joint 4",
+    "Vacío: el cordón continúa a los dos lados": "Empty: the chord continues on both sides",
+    "Solo T, Y y X: al alejarse del cordón": "Only T, Y and X: as it leaves the chord",
+    "El programa calcula el dato que no se da": "The program works out the value that is not given",
+    "Entre las puntas de las diagonales, sobre la cara del cordón":
+        "Between the toes of the branches, on the face of the chord",
+    "Parte de la huella de la diagonal de encima que cae sobre la otra":
+        "Part of the footprint of the overlapping branch that lies on the other one",
+    "La que se suelda sobre la otra: la más angosta y de pared más delgada":
+        "The one welded on the other: the narrower one, with the thinner wall",
+    "Del eje del cordón al cruce de los ejes de las diagonales; positiva si se cruzan más lejos "
+    "de ellas":
+        "From the axis of the chord to the crossing of the axes of the branches; positive if they "
+        "cross farther from the branches",
+    "Márquelo si el modelo de la armadura tiene la excentricidad":
+        "Check it if the model of the truss has the eccentricity",
+    "Casos de carga de servicio, del análisis de la armadura. N1 y N2: fuerza de cada diagonal "
+    "(tracción positiva, compresión negativa). M en el plano, positivo en sentido antihorario "
+    "sobre el nudo, y M fuera del plano, en la cara del cordón: solo en nudos T, Y y X. Del "
+    "cordón, a la izquierda del nudo: N0 (tracción positiva), M0 (positivo si comprime la cara de "
+    "la diagonal 1) y V0 (positivo hacia esa cara); el lado derecho sale del equilibrio. Sin V0, "
+    "la fuerza perpendicular se reparte por mitades. F0: correa o colgante en la cara sin "
+    "diagonales, positiva si tira de ella. Las combinaciones ASCE 7 (LRFD o ASD) se generan de "
+    "los tipos. Un número sin unidad se toma en las unidades del proyecto.":
+        "Service load cases, from the analysis of the truss. N1 and N2: force of each branch "
+        "(tension positive, compression negative). M in plane, positive counterclockwise on the "
+        "joint, and M out of plane, at the face of the chord: only in T, Y and X joints. Of the "
+        "chord, on the left of the joint: N0 (tension positive), M0 (positive if it compresses "
+        "the face of branch 1) and V0 (positive towards that face); the right side comes from "
+        "equilibrium. Without V0, half of the normal force goes to each side. F0: purlin or "
+        "hanger on the face without branches, positive if it pulls on it. The ASCE 7 combinations "
+        "(LRFD or ASD) are generated from the types. A number without a unit is taken in the "
+        "project units.",
+    "el ángulo de {who} debe estar entre 15° y 90°":
+        "the angle of {who} must be between 15° and 90°",
+    "método de soldadura desconocido: {method}": "unknown weld method: {method}",
+    "configuración desconocida: {config}": "unknown configuration: {config}",
+    "Los casos de carga tienen valores que este nudo no toma y el cálculo no los cuenta: "
+    "{names}.":
+        "The load cases have values that this joint does not take and the design leaves them out: "
+        "{names}.",
+    "Nudos HSS": "HSS joints",
+    "Configuraciones, geometría, reparto K, Y y X, estados límite y soldadura de los nudos HSS "
+    "(F1 en un campo abre su sección)":
+        "Configurations, geometry, K, Y and X split, limit states and weld of the HSS joints (F1 "
+        "in a field opens its section)",
+    "Calcula las verificaciones de AISC 360-22 (Capítulo K) y de la Guía de Diseño 24, y los "
+    "límites de aplicación, para todas las combinaciones":
+        "Computes the checks of AISC 360-22 (Chapter K) and of Design Guide 24, and the limits of "
+        "applicability, for every combination",
+    "Nudo de armadura HSS: {n} combinaciones calculadas.":
+        "HSS truss joint: {n} combinations computed.",
+    "El nudo está fuera de los límites de aplicación del Capítulo K: sus resistencias no valen y "
+    "no cumple.":
+        "The joint is outside the limits of applicability of Chapter K: its strengths do not hold "
+        "and it does not pass.",
+    "Nudos de armadura": "Truss joints",
+    "Nudo T o Y": "T or Y joint",
+    "Una diagonal o montante HSS soldado directamente a un cordón HSS continuo. Tubos "
+    "rectangulares o redondos, fuerza axial y momentos. Cálculo analítico AISC 360-22 Capítulo K "
+    "y Guía de Diseño 24.":
+        "One HSS diagonal or vertical welded directly to a continuous HSS chord. Rectangular or "
+        "round tubes, axial force and moments. Analytic design per AISC 360-22 Chapter K and "
+        "Design Guide 24.",
+    "Nudo X": "X joint",
+    "Dos diagonales HSS soldadas en caras opuestas del cordón: la fuerza de una pasa a la otra a "
+    "través de él. Cálculo analítico AISC 360-22 Capítulo K y Guía de Diseño 24.":
+        "Two HSS branches welded on opposite faces of the chord: the force of one passes to the "
+        "other through it. Analytic design per AISC 360-22 Chapter K and Design Guide 24.",
+    "Nudo K o N con separación": "Gapped K or N joint",
+    "Dos diagonales HSS en la misma cara del cordón, separadas entre sí. Separación o "
+    "excentricidad, límites de aplicación y reparto entre K, Y y X en cada combinación. Cálculo "
+    "analítico AISC 360-22 Capítulo K y Guía de Diseño 24.":
+        "Two HSS branches on the same face of the chord, apart from each other. Gap or "
+        "eccentricity, limits of applicability and split between K, Y and X in each combination. "
+        "Analytic design per AISC 360-22 Chapter K and Design Guide 24.",
+    "Nudo K o N con traslape": "Overlapped K or N joint",
+    "Dos diagonales HSS en la misma cara del cordón, una soldada en parte sobre la otra. Traslape "
+    "de 25 a 100 % o excentricidad. Cálculo analítico AISC 360-22 Capítulo K y Guía de Diseño 24.":
+        "Two HSS branches on the same face of the chord, one partly welded on the other. Overlap "
+        "from 25 to 100 % or eccentricity. Analytic design per AISC 360-22 Chapter K and Design "
+        "Guide 24.",
+    "diagonales 1 y 2": "branches 1 and 2",
+    "diagonal {n}": "branch {n}",
+    "a la izquierda": "on the left",
+    "a la derecha": "on the right",
+    " como {mode}": " as {mode}",
+}
+
+for _texts in (_HSS_JOINT, _CHEVRON, _BRACING, _BRACING_BOLTED, _BRACING_FEM, _BRACING_SEISMIC,
+               _WELDED_MOMENT, _COMMON, _END_PLATE_CURVE, _COLUMN_ON_BEAM,
                _COLUMN_ON_HSS, _END_PLATE, _SHEAR_TAB,
                _SPLICE, _HSS_SPLICE, _ANGLE_SPLICE,
                _THROUGH_BOLT, _TRUSS, _EXPRESSIONS):

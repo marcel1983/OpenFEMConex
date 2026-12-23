@@ -39,6 +39,7 @@ with the types grouped by family and an isometric view of each one.
 | Column on a beam | Base plate bolted to the flange, with stiffeners, welded, column above and below; W or HSS column, vertical or inclined | AISC 360-22 §J10, Design Guides 9 and 13 | Yes | Optional M-θ |
 | Braces at a beam-column joint | One or two braces (welded or bolted HSS, L or 2L) with gussets welded or bolted to the beam; single plates, double angles or welded gusset with a CJP beam; at the column flange or web; seismic OCBF and SCBF | AISC 360-22, AISC 341-22, Manual Parts 9, 10 and 13, Design Guide 29 | Yes | Force-displacement of the brace and moment-rotation |
 | Chevron braces (V, inverted V and two-storey X) | Two braces per gusset (welded or bolted HSS, L or 2L); gusset welded or bolted to the beam; uniform or concentrated stress, with optional stiffeners; beam as a member | AISC 360-22, Manual Parts 9, 10 and 13, Design Guide 29 | Not yet | No |
+| HSS truss joints (T, Y, X, K and N) | Tubes welded directly to a continuous chord: rectangular or round chord, gapped or overlapped branches; split between K, Y and X, moments in T, Y and X, limits of applicability and weld | AISC 360-22 Chapters H, J and K, Design Guide 24 | Not yet | No |
 
 ## Gallery
 
@@ -309,6 +310,21 @@ a member with the unbalanced vertical force. HSS or PIPE braces, welded or bolte
 and single or double angles. Analytic design with the OpenConex engine (AISC 360-22, Manual Part
 13 and Design Guide 29), bolt and weld layout, 3D view, report and help; the CalculiX model and
 the seismic design are not there yet. Example `examples/arriostres_chevron.ocnx`.
+
+</details>
+
+<details><summary><b>HSS truss joints</b></summary>
+
+Joints of directly welded tubes, without plates: T, Y, X, and K or N with gapped or overlapped
+branches. Rectangular chord with rectangular or round branches, and round chord with round
+branches. The position of the branches is given by the gap, the overlap or the eccentricity, and
+the program works out the others. In each combination it splits the force of each branch between K,
+Y and X according to how it is balanced, and checks the face and the walls of the chord, the
+branch, the weld (effective length of §K5 or development of the wall), the section of the chord on
+each side and the limits of applicability: outside them the joint does not pass. If it does not
+pass, it proposes the sections with which it would. Analytic design with the OpenConex engine
+(AISC 360-22 and Design Guide 24), 3D view, report and help; the CalculiX model is not there yet.
+Example `examples/nudos_armadura_hss.ocnx`.
 
 </details>
 

@@ -39,6 +39,7 @@ con los tipos agrupados por familia y la vista isométrica de cada uno.
 | Columna sobre viga | Placa base apernada al ala, con atiezadores, soldada, columna arriba y abajo; columna W o HSS, vertical o inclinada | AISC 360-22 §J10, Guías de Diseño 9 y 13 | Sí | M-θ opcional |
 | Arriostres en la unión viga-columna | Uno o dos arriostres (HSS soldado o empernado, L o 2L) con cartela soldada o empernada a la viga; placas simples, ángulos dobles o cartela soldada con viga CJP; al ala o al alma de la columna; sismo OCBF y SCBF | AISC 360-22, AISC 341-22, Manual Partes 9, 10 y 13, Guía de Diseño 29 | Sí | Fuerza-desplazamiento del arriostre y momento-giro |
 | Arriostres en chevrón (V, V invertida y X de dos pisos) | Dos arriostres por cartela (HSS soldado o empernado, L o 2L); cartela soldada o empernada a la viga; esfuerzo uniforme o concentrado, con atiezadores opcionales; viga como miembro | AISC 360-22, Manual Partes 9, 10 y 13, Guía de Diseño 29 | Todavía no | No |
+| Nudos de armadura HSS (T, Y, X, K y N) | Tubos soldados directamente a un cordón continuo: cordón rectangular o redondo, diagonales separadas o traslapadas; reparto entre K, Y y X, momentos en T, Y y X, límites de aplicación y soldadura | AISC 360-22 Capítulos H, J y K, Guía de Diseño 24 | Todavía no | No |
 
 ## Galería
 
@@ -320,6 +321,21 @@ soldados o empernados con una placa, y ángulos sencillos o dobles. Cálculo ana
 de OpenConex (AISC 360-22, Manual Parte 13 y Guía de Diseño 29), disposición de pernos y
 soldaduras, vista 3D, reporte y ayuda; el modelo CalculiX y el diseño sísmico todavía no están.
 Ejemplo `examples/arriostres_chevron.ocnx`.
+
+</details>
+
+<details><summary><b>Nudos de armadura HSS</b></summary>
+
+Nudos de tubos soldados directamente, sin placas: T, Y, X, y K o N con las diagonales separadas o
+traslapadas. Cordón rectangular con diagonales rectangulares o redondas, y cordón redondo con
+diagonales redondas. La posición de las diagonales se da por la separación, el traslape o la
+excentricidad, y el programa calcula las otras. En cada combinación reparte la fuerza de cada
+diagonal entre K, Y y X según cómo se equilibra, y verifica la cara y las paredes del cordón, la
+diagonal, la soldadura (largo efectivo de §K5 o desarrollo de la pared), la sección del cordón a
+cada lado y los límites de aplicación: fuera de ellos el nudo no cumple. Si no cumple, propone los
+perfiles con que cumpliría. Cálculo analítico con el motor de OpenConex (AISC 360-22 y Guía de
+Diseño 24), vista 3D, reporte y ayuda; el modelo CalculiX todavía no está. Ejemplo
+`examples/nudos_armadura_hss.ocnx`.
 
 </details>
 

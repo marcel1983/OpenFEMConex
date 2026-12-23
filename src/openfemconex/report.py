@@ -385,6 +385,17 @@ _ON_GUSSET = ("beam_", "gusset_beam_", "gusset_middle", "gusset_free_edge", "sti
 """Checks of ``bracing.<upper, lower>`` on the gusset and its joint to the beam, not on a brace."""
 
 
+def _hss_joint_part(key: str) -> str:
+    """Part of an HSS truss joint named at the end of a check id: a side of the chord, a
+    branch (``1``), one that acts as K, Y or X (``k1``) or both (``y12``)."""
+    if key in ("left", "right"):
+        return _("a la izquierda") if key == "left" else _("a la derecha")
+    mode = key[0].upper() if key[0] in "kxy" else ""
+    digits = key[1:] if mode else key
+    text = _("diagonales 1 y 2") if digits == "12" else _("diagonal {n}", n=digits)
+    return text + (_(" como {mode}", mode=mode) if mode else "")
+
+
 def check_title(result: CheckResult) -> str:
     if result.id in TITLES:
         return _(TITLES[result.id])
@@ -412,6 +423,8 @@ def check_title(result: CheckResult) -> str:
     if part:
         # braces: each check names its brace, its gusset or the end of the beam
         return _(part) + " — " + title
+    if names[0] == "hss_joint" and len(names) == 3:
+        return title + " · " + _hss_joint_part(names[2])
     if result.id.startswith("column_on_beam.lower."):
         # A-4: the same check on the column below the beam
         return _("Columna inferior") + " — " + title

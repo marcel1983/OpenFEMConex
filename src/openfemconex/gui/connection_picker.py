@@ -233,6 +233,23 @@ TYPES = (
                    "Cuatro arriostres en la misma viga, dos por encima y dos por debajo, con una "
                    "cartela en cada ala. Cálculo analítico AISC 360-22, Manual 16.ª ed. Parte 13 "
                    "y Guía de Diseño 29."),
+    ConnectionType("tube_joint_ty", "Nudo T o Y",
+                   "Una diagonal o montante HSS soldado directamente a un cordón HSS continuo. "
+                   "Tubos rectangulares o redondos, fuerza axial y momentos. Cálculo analítico "
+                   "AISC 360-22 Capítulo K y Guía de Diseño 24."),
+    ConnectionType("tube_joint_x", "Nudo X",
+                   "Dos diagonales HSS soldadas en caras opuestas del cordón: la fuerza de una "
+                   "pasa a la otra a través de él. Cálculo analítico AISC 360-22 Capítulo K y "
+                   "Guía de Diseño 24."),
+    ConnectionType("tube_joint_k_gap", "Nudo K o N con separación",
+                   "Dos diagonales HSS en la misma cara del cordón, separadas entre sí. "
+                   "Separación o excentricidad, límites de aplicación y reparto entre K, Y y X en "
+                   "cada combinación. Cálculo analítico AISC 360-22 Capítulo K y Guía de Diseño "
+                   "24."),
+    ConnectionType("tube_joint_k_overlap", "Nudo K o N con traslape",
+                   "Dos diagonales HSS en la misma cara del cordón, una soldada en parte sobre la "
+                   "otra. Traslape de 25 a 100 % o excentricidad. Cálculo analítico AISC 360-22 "
+                   "Capítulo K y Guía de Diseño 24."),
 )
 """Connection types, in the order of the dialog."""
 
@@ -262,6 +279,7 @@ FAMILIES = (
     ("column_on_beam_", "Columna sobre viga"),
     ("bracing_", "Arriostres"),
     ("chevron_", "Arriostres"),
+    ("tube_joint_", "Nudos de armadura"),
 )
 """Families of the dialog, in order: key prefix and Spanish name. A new type goes to
 the first family whose prefix starts its key, or to "Otras"."""
