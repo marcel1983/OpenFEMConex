@@ -15,7 +15,7 @@ from html import escape
 from typing import Any
 
 from openconex.units import Kind
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QComboBox, QCompleter, QDoubleSpinBox, QLabel, QWidget
 
 from openfemconex import hss_joint_project as hj
@@ -23,6 +23,7 @@ from openfemconex.gui.bracing_panel import ELECTRODES
 from openfemconex.gui.hss_splice_panel import GRADES, _tube_labels
 from openfemconex.gui.loads import CaseColumn
 from openfemconex.gui.through_bolt_panel import (
+    FemWorker,
     TBField,
     TBForm,
     TBLoadsPanel,
@@ -33,7 +34,7 @@ from openfemconex.gui.through_bolt_panel import (
 from openfemconex.i18n import tr
 from openfemconex.report import check_title, combo_text
 
-__all__ = ["NOTES", "PAGES", "HJForm", "HSSJointEditor", "enabled", "pages_used"]
+__all__ = ["NOTES", "PAGES", "HJFemWorker", "HJForm", "HSSJointEditor", "enabled", "pages_used"]
 
 
 @dataclass(frozen=True)
@@ -44,6 +45,7 @@ class HJField(TBField):
 
 F = HJField
 H_UI, H_CONFIG, H_TUBES = "Cargas y reporte", "Configuraciones", "Tubos y materiales"
+H_CURVES = "Curvas del nudo"
 H_GEOMETRY, H_WELD, H_LIMITS = "Separación, traslape y excentricidad", "Soldadura", \
     "Límites de aplicación"
 """Sections of help topic 19 (Spanish headings) that F1 opens for the fields."""
@@ -75,6 +77,9 @@ def _branch_fields(block: str) -> list[TBField]:
 PAGES: dict[str, list[TBField]] = {
     "Identificación": [
         F(("name",), "Nombre de la conexión", "name", help=H_UI, tip="Por ejemplo: NA-1, nudo 4"),
+        F(("curves",), "Curvas del nudo con CalculiX", "bool", help=H_CURVES,
+          tip="Nudos T, Y y X: fuerza-indentación y, si la norma da resistencia a momento, "
+              "momento-giro en el plano y fuera de él. Un modelo más por cada curva"),
     ],
     CHORD: [
         F(("configuration",), "Tipo de nudo", "choice", tuple(hj.CONFIGURATIONS.items()),
@@ -204,7 +209,8 @@ def enabled(data: dict[str, Any]) -> dict[tuple[str, ...], bool]:
     k, used = hj.is_k(data), hj.branches(data)
     lap = hj.configuration(data) == "k_overlap"
     by_e = _get(data, ND + ("by",)) == "eccentricity"
-    out = {CH + ("turned",): _rectangular(data.get("chord")), ("lean",): not k,
+    out = {("curves",): hj.has_fem(data), ("lean",): not k,
+           CH + ("turned",): _rectangular(data.get("chord")),
            ND + ("by",): k, ND + ("included",): k, ND + ("eccentricity",): k and by_e,
            ND + ("gap",): k and not lap and not by_e, ND + ("overlap",): lap and not by_e,
            ND + ("overlapping",): lap}
@@ -275,6 +281,11 @@ class HSSJointEditor(ThroughBoltEditor):
     FORM = HJForm
     LOADS = HJLoadsPanel
 
+    def __init__(self, state) -> None:
+        super().__init__(state)
+        self.curves: list = []
+        """Curves (``hj_curves.HJCurve``) of the last solution."""
+
     @staticmethod
     def load(data: dict[str, Any]) -> dict[str, Any]:
         return data
@@ -286,10 +297,23 @@ class HSSJointEditor(ThroughBoltEditor):
         return hj.combinations(self.data, self.state.units)
 
     def run(self) -> list:
+        self.curves = []
         return hj.run(self.data, self.state.units).combos
 
+    def curve_runs(self) -> list[str]:
+        """Curves that "Resolver" adds."""
+        return hj.curve_runs(self.data, self.state.units)
+
+    def add_curves(self, curves: list) -> None:
+        from openfemconex.hj_curves import TITLES
+
+        new = {c.key for c in curves}
+        self.curves = sorted([c for c in self.curves if c.key not in new] + curves,
+                             key=lambda c: list(TITLES).index(c.key))
+        self.results_changed.emit()
+
     def joint_results(self) -> hj.JointResults:
-        return hj.JointResults(self.results)
+        return hj.JointResults(self.results, list(self.curves))
 
     def status(self) -> tuple[str, str]:
         text, color = super().status()
@@ -311,12 +335,52 @@ class HSSJointEditor(ThroughBoltEditor):
         folder = help_figures if isinstance(help_figures, str) else (
             self.help_dir() if help_figures else "")
         return hj.report_html(*self._report_args(), figures=folder, figure_base=figure_base,
-                              picture=picture)
+                              picture=picture, fem_figures=fem_figures)
 
     def report_docx(self, path, figure_dir, fem_figures: dict | None = None,
                     picture: bool = True):
         return hj.report_docx(path, figure_dir, *self._report_args(), figures=self.help_dir(),
-                              picture=picture)
+                              picture=picture, fem_figures=fem_figures)
 
     def summary(self) -> str:
         return hj.summary(self.data)
+
+
+class HJFemWorker(FemWorker):
+    """The CalculiX runs of an HSS truss joint: the ticked combinations and the curves
+    alongside them."""
+
+    curves_done = Signal(str, list)
+    """Key of a run and its curves."""
+    curves_failed = Signal(str, str)
+
+    def __init__(self, joint, combos: list, out, edition, *, curves: list[str] | tuple = (),
+                 **kwargs) -> None:
+        from openfemconex import hj_fem
+
+        super().__init__(joint, combos, out, edition, solver=hj_fem.solve_combination,
+                         extra_runs=len(curves), **kwargs)
+        self.curves = list(curves)
+        """Keys of the runs to solve (``hj_curves.run_keys``)."""
+
+    def extra_tasks(self) -> list:
+        return [lambda k=key: self._curves(k) for key in self.curves]
+
+    def _curves(self, key: str) -> None:
+        from openfemconex import hj_curves
+        from openfemconex.runner import CcxCancelled
+
+        title = tr(hj_curves.curve_title(key))
+        try:
+            curves = hj_curves.solve_run(
+                self.conn, key, self.out, ccx=self.ccx, threads=self.threads,
+                cancel=self.cancel, fast=self.fast, settings=self.settings,
+                started=lambda name, sta: self.started_combo.emit(tr(name), str(sta)),
+                progress=lambda text: self.stage.emit(f"{title}: {text}"))
+        except CcxCancelled:
+            self._stopped.set()
+            return
+        except Exception as exc:
+            self.curves_failed.emit(key, f"{type(exc).__name__}: {exc}")
+            return
+        self.curves_done.emit(key, curves)

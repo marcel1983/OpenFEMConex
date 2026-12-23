@@ -16,11 +16,13 @@ from openconex.connections.truss.hss_joint import HSSBranch, HSSJoint
 from openconex.core.model import HSSKind, HSSShape
 
 from openfemconex.ar_scene import BRACE
+from openfemconex.cb_scene import RESULT_SCALE
 from openfemconex.hss_scene import _tube
 from openfemconex.sp_scene import WELD
 from openfemconex.tb_scene import STEEL, Part
 
-__all__ = ["branch_length", "draw", "foot", "isometric", "parts"]
+__all__ = ["branch_length", "draw", "foot", "draw_results", "isometric", "parts",
+           "render_figures"]
 
 SIDE = 24
 """Lines along each wall of a rectangular branch."""
@@ -163,3 +165,36 @@ def isometric(plotter) -> None:
     plotter.view_vector((0.6, -1.3, 0.55), viewup=(0.0, 0.0, 1.0))
     plotter.reset_camera()
     plotter.camera.zoom(1.1)
+
+
+# ------------------------------------------------------------------------- CalculiX results
+PART_COLORS = {1: STEEL, 2: BRACE, 3: BRACE, 4: WELD}
+"""Colours of the parts of ``hj_fem`` (chord, branches, fillets)."""
+
+
+def draw_results(plotter, vtu, field: str = "von Mises", scale: float = RESULT_SCALE,
+                 reset: bool = True, edges: bool = False, whole: bool = True) -> None:
+    """One field of a solved joint (``hj_fem``) on its deformed shape."""
+    from openfemconex import cb_scene
+
+    cb_scene.draw_results(plotter, vtu, field, scale, reset, edges, whole, colors=PART_COLORS,
+                          view=isometric)
+
+
+def _plastic(r) -> str:
+    """Caption of the plastic strain."""
+    from openfemconex.i18n import tr
+
+    branches = max((v for k, v in r.peeq.items() if k != "chord"), default=0.0)
+    return tr("Deformación plástica equivalente: máx. {c} % en el cordón y {d} % en las "
+              "diagonales", c=f"{100 * r.peeq['chord']:.2f}", d=f"{100 * branches:.2f}")
+
+
+def render_figures(out, sides: list, *, scale: float = RESULT_SCALE,
+                   size: tuple[int, int] = (1100, 800),
+                   errors: list[str] | None = None) -> dict[str, list[tuple[str, str]]]:
+    """Report figures of the CalculiX models (``hj_fem.HJFemSide``)."""
+    from openfemconex import cb_scene
+
+    return cb_scene.render_figures(out, sides, scale=scale, size=size, errors=errors,
+                                   draw=draw_results, plastic=_plastic)

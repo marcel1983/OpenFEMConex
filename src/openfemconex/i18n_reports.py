@@ -5665,6 +5665,122 @@ _CHEVRON: dict[str, str] = {
 
 # -- welded HSS truss joints (openfemconex.hss_joint_project) ------------------------------------
 _HSS_JOINT: dict[str, str] = {
+    "Con 1 %": "At 1 %",
+    "Con 3 %": "At 3 %",
+    "Con diagonales más largas que la primera columna el nudo se comporta como rígido (K_i L / EI "
+    "≥ 20) y con las más cortas que la segunda, como simple (K_i L / EI ≤ 2), con los límites del "
+    "comentario de AISC 360-22 B3.4.":
+        "With branches longer than the first column the joint behaves as rigid (K_i L / EI ≥ 20) "
+        "and with those shorter than the second, as simple (K_i L / EI ≤ 2), with the limits of "
+        "the commentary of AISC 360-22 B3.4.",
+    "Curva fuerza-indentación, diagonal en compresión":
+        "Force-indentation curve, branch in compression",
+    "Curva fuerza-indentación, diagonal en tracción": "Force-indentation curve, branch in tension",
+    "Curva momento-giro en el plano": "Moment-rotation curve in plane",
+    "Curva momento-giro fuera del plano": "Moment-rotation curve out of plane",
+    "Curvas del nudo": "Joint curves",
+    "Curvas del nudo con CalculiX": "Joint curves with CalculiX",
+    "Fuerza de la diagonal [{unit}]": "Force of the branch [{unit}]",
+    "Giro de la diagonal respecto al cordón [mrad]":
+        "Rotation of the branch relative to the chord [mrad]",
+    "Indentación [{unit}]": "Indentation [{unit}]",
+    "La diagonal sola, empujada, tirada o girada hasta pasar la resistencia del nudo, con el "
+    "cordón sujeto en sus dos extremos y sin factores: describe el comportamiento, no la "
+    "resistencia de diseño. La indentación y el giro son los del pie de la diagonal respecto al "
+    "cordón. Las marcas de 1 % y 3 % del ancho del cordón son los límites de servicio y último "
+    "del IIW y de CIDECT; AISC 360-22 no da ninguno en números. K_i es la secante a un tercio del "
+    "último valor útil.":
+        "The branch alone, pushed, pulled or turned past the strength of the joint, with the "
+        "chord held at both ends and without factors: it describes the behaviour, not the design "
+        "strength. The indentation and the rotation are those of the foot of the branch relative "
+        "to the chord. The marks at 1 % and 3 % of the width of the chord are the service and "
+        "ultimate limits of the IIW and CIDECT; AISC 360-22 gives none in numbers. K_i is the "
+        "secant at a third of the last useful value.",
+    "Resistencia de diseño analítica": "Analytic design strength",
+    "Rígido desde": "Rigid from",
+    "Simple hasta": "Simple up to",
+    "deformación plástica de 5 %": "plastic strain of 5 %",
+    "deformación plástica límite": "limit plastic strain",
+    "indentación de 1 % (servicio)": "indentation of 1 % (service)",
+    "indentación de 3 % (límite)": "indentation of 3 % (limit)",
+    "indentación de 3 % del ancho del cordón": "indentation of 3 % of the width of the chord",
+    "resistencia de diseño analítica (LRFD)": "analytic design strength (LRFD)",
+    "Último valor útil": "Last useful value",
+    "Deformación plástica máxima de la diagonal 1": "Largest plastic strain of branch 1",
+    "Deformación plástica máxima de la diagonal 2": "Largest plastic strain of branch 2",
+    "Deformación plástica máxima del cordón": "Largest plastic strain of the chord",
+    "En una combinación ASD el modelo lleva las cargas por 1.5: la respuesta del nudo no es "
+    "lineal y los límites de indentación y de deformación son de resistencia. Las fuerzas de las "
+    "soldaduras se dividen otra vez por 1.5.":
+        "In an ASD combination the model carries the loads times 1.5: the response of the joint "
+        "is not linear and the limits of indentation and strain are strength limits. The forces "
+        "of the welds are divided again by 1.5.",
+    "Giro del pie de la diagonal {n}, en el plano y fuera de él":
+        "Rotation of the foot of branch {n}, in and out of plane",
+    "Indentación media bajo la diagonal {n}": "Mean indentation under branch {n}",
+    "Indentación máxima bajo la diagonal {n}": "Largest indentation under branch {n}",
+    "La indentación es el desplazamiento del pie de la diagonal, perpendicular al cordón, "
+    "respecto al centro de sus paredes laterales. Su límite, 3 % del ancho del cordón, es el de "
+    "resistencia última del IIW y de CIDECT: AISC 360-22 pide considerar la deformación, pero no "
+    "da un valor.":
+        "The indentation is the displacement of the foot of the branch, normal to the chord, "
+        "relative to the middle of its side walls. Its limit, 3 % of the width of the chord, is "
+        "the ultimate strength one of the IIW and CIDECT: AISC 360-22 asks to consider the "
+        "deformation, but gives no value.",
+    "Perfiles con los que cumplen las verificaciones analíticas; resuelva otra vez con CalculiX":
+        "Sections with which the analytic checks pass; solve again with CalculiX",
+    "Traza de las verificaciones FEM": "Trace of the FEM checks",
+    "Aumente el espesor de la diagonal, o el del cordón para que la fuerza se reparta en todo su "
+    "contorno.":
+        "Increase the thickness of the branch, or that of the chord so that the force spreads "
+        "over its whole perimeter.",
+    "Aumente el espesor del cordón o use diagonales más anchas: la pared del cordón fluye "
+    "demasiado junto a la diagonal.":
+        "Increase the thickness of the chord or use wider branches: the wall of the chord yields "
+        "too much next to the branch.",
+    "Aumente el filete donde la fuerza se concentra (las esquinas y los lados transversales) o "
+    "use un cordón de pared más gruesa, que la reparte mejor.":
+        "Increase the fillet where the force concentrates (the corners and the transverse sides) "
+        "or use a chord with a thicker wall, which spreads it better.",
+    "El modelo CalculiX no incluye tensiones residuales, defectos ni la rotura del acero o de la "
+    "soldadura; su límite de indentación es del IIW y de CIDECT, no de AISC.":
+        "The CalculiX model does not include residual stresses, defects or the rupture of the "
+        "steel or the weld; its indentation limit is from the IIW and CIDECT, not from AISC.",
+    "El modelo no llegó a toda la carga: el nudo no la resiste o se deforma demasiado. Aumente el "
+    "espesor del cordón o el ancho de las diagonales.":
+        "The model did not reach the whole load: the joint does not resist it or deforms too "
+        "much. Increase the thickness of the chord or the width of the branches.",
+    "La cara del cordón se hunde o se levanta demasiado: aumente el espesor del cordón (es lo que "
+    "más cuenta) o use diagonales más anchas.":
+        "The face of the chord sinks or rises too much: increase the thickness of the chord (it "
+        "counts the most) or use wider branches.",
+    "Los nudos K y N todavía no tienen modelo CalculiX: su cálculo es solo analítico.":
+        "K- and N-joints have no CalculiX model yet: their design is only analytic.",
+    "Los nudos K y N todavía no tienen modelo CalculiX: el cálculo es analítico.":
+        "K- and N-joints have no CalculiX model yet: the design is analytic.",
+    "Una diagonal casi tan ancha como el cordón se une en el modelo por su pared, sin el cordón "
+    "de soldadura de los lados.":
+        "A branch almost as wide as the chord is joined in the model by its wall, without the "
+        "weld bead of its sides.",
+    "Deformación plástica equivalente: máx. {c} % en el cordón y {d} % en las diagonales":
+        "Equivalent plastic strain: max. {c} % in the chord and {d} % in the branches",
+    "FEM: deformación plástica de la diagonal": "FEM: plastic strain of the branch",
+    "FEM: deformación plástica del cordón": "FEM: plastic strain of the chord",
+    "FEM: fracción de la carga alcanzada": "FEM: fraction of the load reached",
+    "FEM: indentación de la cara del cordón": "FEM: indentation of the chord face",
+    "FEM: soldadura al cordón": "FEM: weld to the chord",
+    "Nudos T, Y y X: fuerza-indentación y, si la norma da resistencia a momento, momento-giro en "
+    "el plano y fuera de él. Un modelo más por cada curva":
+        "T-, Y- and X-joints: force-indentation and, if the code gives a moment strength, "
+        "moment-rotation in and out of plane. One more model for each curve",
+    "Calcula las verificaciones de AISC 360-22 (Capítulo K) y de la Guía de Diseño 24, y los "
+    "límites de aplicación, para todas las combinaciones, y resuelve con CalculiX las "
+    "combinaciones marcadas en Cargas y las curvas (nudos T, Y y X)":
+        "Runs the checks of AISC 360-22 (Chapter K) and of Design Guide 24, and the limits of "
+        "applicability, for every combination, and solves with CalculiX the combinations ticked "
+        "in Loads and the curves (T-, Y- and X-joints)",
+    "Curvas fuerza-indentación y momento-giro del nudo":
+        "Force-indentation and moment-rotation curves of the joint",
     "T o Y: una diagonal": "T or Y: one branch",
     "X: diagonales en caras opuestas": "X: branches on opposite faces",
     "K o N con separación entre las diagonales": "K or N with a gap between the branches",

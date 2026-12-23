@@ -446,6 +446,29 @@ def test_hss_joint_report_in_english(english, index, overloaded):
     assert spanish_texts(page) == []
 
 
+@pytest.mark.parametrize("kind", ["tube_joint_ty", "tube_joint_x"])
+def test_hss_joint_report_with_calculix_in_english(english, kind):
+    from openconex.core.loads import Method
+    from openconex.units import UnitSystem
+
+    from openfemconex import hj_curves as hc
+    from openfemconex import hss_joint_project as hj
+    from test_hss_joint_fem import fake_side
+
+    data = hj.new_connection("NA-1", kind)
+    data["combinations"] = {"methods": ["ASD"]}
+    results = hj.run(data, UnitSystem())
+    combo = results.combos[-1]
+    combo.fem = [fake_side(hj.build(data, UnitSystem()), combo.combo.name, Method.ASD)]
+    points = [(0.0, 0.0), (0.01, 10e6), (0.02, 20e6), (0.05, 25e6)]
+    results.curves = [hc.HJCurve(key, points, [0.0, 0.01, 0.02, 0.05], strain, 18e6, 1e12, False)
+                      for key, strain in zip(hc.TITLES, ([0.0] * 4, [0.0, 0.0, 0.06, 0.1]) * 2,
+                                             strict=True)]
+    page = hj.report_html(data, results, UnitSystem(), {"name": "P"}, figures="img",
+                          fem_figures={"curves": {key: "c.png" for key in hc.TITLES}})
+    assert "CalculiX model" in page and spanish_texts(page) == []
+
+
 def test_hss_joint_advice_and_fields_in_english(english):
     from openfemconex import hss_joint_advice as ha
     from openfemconex import hss_joint_project as hj

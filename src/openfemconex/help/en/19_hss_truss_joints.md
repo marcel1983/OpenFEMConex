@@ -7,10 +7,11 @@ thin wall, and it is that wall, not the weld or the member, that usually limits 
 In the Add connection dialog the four types are in the *Truss joints* family. The support of a
 truss on a column is another topic (*Truss support on a column*).
 
-The design is **analytic**, with the OpenConex engine
+The design is analytic, with the OpenConex engine
 (`openconex.connections.truss.hss_joint`), which OpenFEMConex calls with the data of the project
-(module `openfemconex.hss_joint_project`). This connection has no CalculiX model yet. Codes: AISC
-360-22 (Chapters H, J and K) and AISC Design Guide 24, 2nd ed. The sketches of this topic are the
+(module `openfemconex.hss_joint_project`), and T-, Y- and X-joints also have a **CalculiX model**
+(module `openfemconex.hj_fem`). The larger of the two governs and the joint passes only if both
+pass. K- and N-joints are still only analytic. Codes: AISC 360-22 (Chapters H, J and K) and AISC Design Guide 24, 2nd ed. The sketches of this topic are the
 program's own.
 
 ## Configurations
@@ -162,6 +163,56 @@ The **throat** is taken as 0.707 of the size of the fillet, which holds for face
 heel and at the toe of an inclined branch the faces form another angle: give the effective throat
 that results. The minimum size of Table J2.4 is also checked.
 
+## CalculiX model
+
+*Solve* also runs the T-, Y- and X-joints with solid elements, in the combinations ticked in
+*Loads*. The model has a piece of the chord, the end of each branch with its fillet, the rounded
+corners of the tubes, steel that yields and large displacements. The side walls of a rectangular
+chord start with a small bow, as those of real tubes do.
+
+![Indentation of the chord face](img/en/hj_indentacion.png)
+
+The model is checked with four criteria:
+
+- **Indentation**: how much the foot of the branch sinks or rises relative to the middle of the
+  side walls of the chord. It must be less than **3 % of the width of the chord**. This limit is
+  from the IIW and CIDECT, and it defines the strength of many tests. AISC 360-22 asks to consider
+  the deformation of the joint, but gives no value.
+- **Plastic strain** of the chord and of each branch: up to 5 %, the limit chosen in *Settings*.
+- **Weld**: the force that the wall of the branch passes to each part of the fillet. It is
+  averaged over the most loaded quarter of the perimeter, a corner with half of its two sides,
+  because the fillet spreads shorter peaks before it breaks.
+- **Whole load**: if the model does not reach 100 % of the load, the joint does not pass.
+
+The face of a thin chord deforms a lot before it breaks. That is why a joint may fail by
+indentation with its steel far from its limit.
+
+In an ASD combination the model carries the loads times 1.5, because its response is not linear
+and the limits are strength limits.
+
+The model does not change the limits of applicability: a joint outside them does not pass even if
+the model resists. It does not include residual stresses, defects or the rupture of the steel or
+of the weld.
+
+## Joint curves
+
+With *Joint curves with CalculiX* ticked in Identification, *Solve* adds these curves of the T-,
+Y- and X-joints, each one with one more model:
+
+- **Force-indentation**, in compression, in tension or both, by the sign of N1 in the
+  combinations.
+- **Moment-rotation**, in and out of plane, in the joints for which the code gives a moment
+  strength.
+
+The branch works alone, with the chord held at both ends. The indentation of 1 % (service), that
+of 3 % (limit) and the plastic strain of 5 % are marked, and the curve is compared with the
+analytic design strength. The curves have no resistance factors: they describe the behaviour, not
+the design strength.
+
+The **initial stiffness** of the moment-rotation curve gives a spring for the model of the truss.
+The report also gives the length of branch from which the joint behaves as rigid and the one up to
+which it behaves as simple.
+
 ## Loads and report
 
 ![Signs of the forces](img/en/hj_signos.png)
@@ -179,8 +230,8 @@ Each load case holds, from the analysis of the truss:
 
 The ASCE 7 combinations are generated from the load types, in LRFD or ASD, and others can be added.
 The report (HTML, PDF and Word) gives the data with the resulting geometry, the limits of
-applicability, the loads and, in each combination, the split between K, Y and X, the forces of the
-chord on each side and the checks with their trace; at the end, the summary, the recommendations
+applicability, the loads and, in each combination, the results of the CalculiX model, the split between K, Y and X, the forces of the
+chord on each side and the checks with their trace; at the end, the curves, the summary, the recommendations
 and the fabrication requirements.
 
 Buckling of the members, fatigue and the seismic requirements of AISC 341 are not checked. KT
@@ -192,3 +243,38 @@ The engine was compared with Examples 9.1 to 9.5 and 10.1 to 10.4 of Design Guid
 joints, round and rectangular, with gap, with overlap and with moment) and with its Examples 3.4
 and 3.5 on welds. The difference is 1 % or less, from the rounding of the guide. The detail is in
 the technical documentation of OpenConex (*Validation*).
+
+The **CalculiX model** was compared with 13 published tests of T and X joints in compression, with
+the measured sizes and steels of each one. The load is the largest up to an indentation of 3 % of
+the width of the chord. β is the width of the branch over that of the chord, and the last column is
+the design strength (LRFD) of the code, also with the measured steels.
+
+| Joint (mm) | β | Test (kN) | Model (kN) | Model / test | AISC design (kN) |
+|---|---|---|---|---|---|
+| T, chord 200x200x8, branch 150x150x5 [1] | 0.75 | 446 | 479 | 1.07 | 384 |
+| T, chord 100x100x8, branch 60x60x6 [1] | 0.60 | 279 | 313 | 1.12 | 222 |
+| T, chord 200x200x6, branch 100x100x8 [2] | 0.50 | 171 | 130 | 0.76 | 115 |
+| T, chord 400x400x16, branch 200x200x12.5 [2] | 0.50 | 1075 | 910 | 0.85 | 845 |
+| X, chord 150x150x6, branches 125x125x4 [2] | 0.83 | 356 | 352 | 0.99 | 298 |
+| X at 60°, chord 250x250x6, branches 150x150x6 [2] | 0.60 | 181 | 181 | 1.00 | 185 |
+| X at 44°, chord 100x200x5, branches 100x150x5 [2] | 0.75 | 226 | 264 | 1.17 | 205 |
+| X, chord 350x350x8, branches 300x300x8 [2] | 0.86 | 848 | 860 | 1.01 | 617 |
+| X, chord 250x150x5, branches 125x125x5 [2] | 0.84 | 251 | 315 | 1.25 | 214 |
+| X, chord 250x150x5, branches 150x150x5 [2] | 1.00 | 413 | 557 | 1.35 | 214 |
+| X, chord 400x300x8, branches 300x300x8 [2] | 1.00 | 1291 | 1571 | 1.22 | 545 |
+| Round T, chord 252x10, branch 152x6 [3] | 0.61 | 544 | 602 | 1.11 | 472 |
+| Round T, chord 252x10, branch 201x6 [3] | 0.80 | 679 | 752 | 1.11 | 709 |
+
+[1] Jehlička and Wald (2023), PMC10746440. [2] Becque and Wilkinson (2017), C450 steel, *J. Constr. Steel
+Research*, White Rose 113178. [3] Chung et al., The Hong Kong Polytechnic University, PolyU 97404.
+
+The model gives 1.08 times the test on average, with values between 0.76 and 1.35:
+
+- With narrow branches (β = 0.50) the face of the chord is more flexible than in the test: the model
+  is on the safe side.
+- With branches almost as wide as the chord and **slender side walls** (the three X joints whose chord
+  is deeper than wide) the model carries 22 to 35 % more than the test, probably because it lacks
+  the residual stresses of the cold-formed tube. There the checks of the code govern, and they are below the
+  three tests. That is why the joint must satisfy both: the model and the code.
+
+The model in tension or with moment, and the force of the welds, were not compared with tests.
