@@ -291,6 +291,12 @@ class FemModel:
     def real_support(self) -> bool:
         return self.support is not None
 
+    @property
+    def anchorage(self) -> Any:
+        """The support when it is a plate embedded in concrete
+        (:class:`.embedded_plate_fem.AnchorMesh`), else None."""
+        return self.support_mesh if hasattr(self.support_mesh, "concrete") else None
+
 
 def _bolt_r_ult(st: ShearTab) -> float:
     p = st.plate
@@ -575,6 +581,9 @@ def write_inp(path: str | Path, m: FemModel, loads: FemLoads, *, increments: int
         xm = float(m.nodes[m.mid_nodes[0] - 1, 0])
         for nid in (mid_ref, mid_rot):
             f.write(f"{nid}, {xm:.5f}, 0.0, {float(m.nodes[m.mid_nodes - 1, 2].mean()):.5f}\n")
+        anchorage = m.anchorage
+        if anchorage is not None:
+            extra = anchorage.write_nodes(f, extra)
         eid = 0
         # the curve keeps the beam elastic past the connection: its own plastic hinge
         # is not part of the connection (and would stop the rotation)
@@ -599,6 +608,8 @@ def write_inp(path: str | Path, m: FemModel, loads: FemLoads, *, increments: int
                 for a, b in pairs:
                     eid += 1
                     f.write(f"{eid}, {a}, {b}\n")
+        if anchorage is not None:
+            eid = anchorage.write_elements(f, eid)
         gap = m.gap > 0
         f.write("*ELEMENT, TYPE=C3D8, ELSET=BOLTS\n")
         for ids in refs:
@@ -658,6 +669,8 @@ def write_inp(path: str | Path, m: FemModel, loads: FemLoads, *, increments: int
             f.write("*SOLID SECTION, ELSET=SUPPORT, MATERIAL=SUPPORTSTEEL\n\n")
             for k, axis in enumerate("XYZ", start=1):
                 f.write(f"*SPRING, ELSET=WELD{axis}\n{k}, {k}\n{m.weld_k:.6e}\n")
+        if anchorage is not None:
+            anchorage.write_sections(f)
         if far.any():
             _material(f, "BEAMELASTIC", m.beam_steel.E, m.beam_steel.nu)
             f.write("*SOLID SECTION, ELSET=BEAMFAR, MATERIAL=BEAMELASTIC\n\n")
@@ -678,6 +691,8 @@ def write_inp(path: str | Path, m: FemModel, loads: FemLoads, *, increments: int
                   "*NODE PRINT, NSET=WELD\nRF\n*NODE PRINT, NSET=MIDREF\nU\n")
         if real:
             prints += "*NODE PRINT, NSET=WLINE\nU\n"
+        if anchorage is not None:
+            prints += anchorage.PRINTS
         f.write(prints + flange_prints)
         f.write("*NODE FILE\nU\n*EL FILE\nS, PEEQ\n*END STEP\n")
     return path
@@ -760,9 +775,15 @@ class FemResult:
     increments: int = 0
     support_peeq: float = 0.0
     """Largest plastic strain of the real support (0 with a rigid support)."""
+    anchorage: Any = None
+    """Plate embedded in concrete: forces of the studs and of the contact
+    (:class:`.embedded_plate_fem.AnchorResult`)."""
 
     def to_dict(self) -> dict:
-        return dict(self.__dict__)
+        out = dict(self.__dict__)
+        if self.anchorage is not None:
+            out["anchorage"] = self.anchorage.to_dict()
+        return out
 
 
 def bolt_shears(u: dict, m: FemModel) -> list[float]:
@@ -823,9 +844,15 @@ def read_result(base: Path, m: FemModel, run, method: Method = Method.LRFD) -> F
     beam_peeq = float(peeq[m.beam - 1].mean(axis=1).max()) if len(m.beam) else 0.0
     support_peeq = (float(peeq[m.support - 1].mean(axis=1).max())
                     if m.real_support and len(m.support) else 0.0)
+    anchorage = None
+    if m.anchorage is not None:
+        from openfemconex.embedded_plate_fem import anchor_result
+
+        anchorage = anchor_result(m.anchorage, m.nodes, dat.get("displacements/STUDREF", {}),
+                                  dat.get("displacements/PRESSED", {}))
     return FemResult(run.converged, run.step_time if run.step else 0.0, forces, defs,
                      abs(V), N, M, fn, fv, rotation, plate_peeq, beam_peeq, run.seconds,
-                     run.increments, support_peeq)
+                     run.increments, support_peeq, anchorage)
 
 
 def _weld_forces(rf: dict, m: FemModel) -> tuple[float, float, float]:
@@ -869,6 +896,10 @@ def write_vtu(path: Path, m: FemModel, frd: Path | None) -> Path:
         blocks_.append((top, PLATE))
     if m.real_support:
         blocks_.append((m.support, SUPPORT))
+    if m.anchorage is not None:
+        from openfemconex.embedded_plate_fem import CONCRETE
+
+        blocks_.append((m.anchorage.concrete, CONCRETE))
     conn = np.vstack([c for c, _ in blocks_]) - 1
     part = np.concatenate([np.full(len(c), k) for c, k in blocks_])
     fields: dict[str, np.ndarray] = {}
@@ -961,6 +992,10 @@ def fem_checks(st: ShearTab, res: FemResult, m: FemModel, ed: Edition = CURRENT,
     if m.real_support:
         out.append(_strain("shear_tab.fem_support_strain", res.support_peeq, strain_limit,
                            label))
+    if m.anchorage is not None and res.anchorage is not None:
+        from openfemconex.embedded_plate_fem import anchor_checks
+
+        out += anchor_checks(m.anchorage, res.anchorage, label, method)
     if not res.converged:
         out.append(unconverged("shear_tab.fem_converged", res.fraction, label, method))
     return out

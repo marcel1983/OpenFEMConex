@@ -538,6 +538,9 @@ class ShearTab:
     hss_face: str = "B"
     """Seat on an HSS column: the face that carries it (``B`` or ``H``, data key
     ``hss_face``)."""
+    anchorage: Any = None
+    """Embedded plate in concrete that takes the place of the support
+    (:mod:`openfemconex.embedded_plate_fem`)."""
 
     @property
     def hss(self) -> bool:
