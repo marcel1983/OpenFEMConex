@@ -15,7 +15,6 @@ from openconex.connections.truss.gusset_joint import AngleChord, GussetJoint, HS
 from openconex.core.checks import CheckResult
 
 from openfemconex import bracing_advice
-from openfemconex.gusset_joint_project import has_fem
 
 __all__ = ["ADVICE", "advice_for", "installation_notes", "limitations", "recommendations"]
 
@@ -27,6 +26,9 @@ ADVICE: list[tuple[str, str]] = [
     ("fem_chord_bolt", "Agregue pernos en el cordón, aumente su diámetro o use un cordón o una "
                        "cartela más gruesos."),
     ("fem_chord_weld", "Alargue la cartela en el cordón o aumente su soldadura."),
+    ("fem_chord_indentation", "La cara del cordón se hunde o se levanta demasiado: alargue la "
+                              "cartela, pásela a través del tubo o use un tubo de pared más "
+                              "gruesa."),
     ("fem_gusset_strain", "Aumente el espesor de la cartela o agrándela."),
     ("fem_lap_strain", "Aumente el espesor o el ancho de la placa del HSS: la excentricidad la "
                        "dobla."),
@@ -203,22 +205,21 @@ def limitations(joint: GussetJoint) -> list[str]:
         "veredicto.",
         "Sin fatiga ni requisitos sísmicos de AISC 341.",
     ]
-    if has_fem(joint):
-        out.append("El modelo CalculiX toma el tramo del cordón junto al nudo, sin arriostre "
-                   "lateral en el nudo, y las puntas de las barras libres de moverse fuera del "
-                   "plano pero no de girar. Los pernos no tienen holgura y la rotura de pernos y "
-                   "soldaduras no se modela: se verifica con la fuerza de cada uno.")
-        out.append("Si gobierna el pandeo de la cartela en el modelo CalculiX, use la malla "
-                   "normal: con la malla rápida la carga de pandeo de una cartela delgada "
-                   "sale entre 10 y 16 % mayor.")
-    else:
-        out.append("Con cordón HSS el cálculo es solo analítico: ese nudo todavía no tiene modelo "
-                   "CalculiX.")
+    out.append("El modelo CalculiX toma el tramo del cordón junto al nudo, sin arriostre "
+               "lateral en el nudo, y las puntas de las barras libres de moverse fuera del "
+               "plano pero no de girar. Los pernos no tienen holgura y la rotura de pernos y "
+               "soldaduras no se modela: se verifica con la fuerza de cada uno.")
+    out.append("Si gobierna el pandeo de la cartela en el modelo CalculiX, use la malla "
+               "normal: con la malla rápida la carga de pandeo de una cartela delgada "
+               "sale entre 10 y 16 % mayor.")
     if isinstance(joint.chord, HSSChord):
         out.append("Cara del cordón HSS con líneas de fluencia de la Guía de Diseño 24 y suma "
                    "lineal de la fuerza y el momento. Con cartela pasante solo se duplica la "
                    "resistencia a la fuerza perpendicular: para el momento no hay un "
                    "valor publicado.")
+        out.append("En el modelo CalculiX la cara del cordón HSS puede moverse hasta un 3 % del "
+                   "ancho del tubo (IIW y CIDECT, no AISC 360-22). La cartela no se apoya en el "
+                   "tubo: toda la fuerza pasa por los filetes.")
     if any(m.section.kind is BraceKind.ANGLE for m in joint.members.values()):
         out.append("Ángulo sencillo: su excentricidad fuera del plano de la cartela no entra en "
                    "las verificaciones.")

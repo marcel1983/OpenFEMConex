@@ -7330,10 +7330,10 @@ _GUSSET_JOINT: dict[str, str] = {
     "Nudo con cartela y cordón HSS": "Gusset joint, HSS chord",
     "Una a tres barras (L, 2L o HSS, soldadas o empernadas) unidas con una cartela soldada a la "
     "cara de un cordón HSS rectangular, o que lo atraviesa. Nudos K, N, KT y T. Cálculo analítico "
-    "AISC 360-22 y Guías de Diseño 24 y 29.":
+    "AISC 360-22 y Guías de Diseño 24 y 29, y modelo CalculiX.":
         "One to three members (L, 2L or HSS, welded or bolted) joined by a gusset welded to the "
         "face of a rectangular HSS chord, or passing through it. K, N, KT and T joints. Analytic "
-        "design per AISC 360-22 and Design Guides 24 and 29.",
+        "design per AISC 360-22 and Design Guides 24 and 29, and CalculiX model.",
     "entre las dos diagonales": "between the two diagonals",
     "entre la diagonal izquierda y el montante": "between the left diagonal and the post",
     "entre el montante y la diagonal derecha": "between the post and the right diagonal",
@@ -7425,9 +7425,17 @@ _GUSSET_JOINT: dict[str, str] = {
     "rápida la carga de pandeo de una cartela delgada sale entre 10 y 16 % mayor.":
         "If the buckling of the gusset governs in the CalculiX model, use the normal mesh: with "
         "the fast mesh the buckling load of a thin gusset comes out 10 to 16 % higher.",
-    "Con cordón HSS el cálculo es solo analítico: ese nudo todavía no tiene modelo CalculiX.":
-        "With an HSS chord the design is only analytic: that joint does not have a CalculiX model "
-        "yet.",
+    "En el modelo CalculiX la cara del cordón HSS puede moverse hasta un 3 % del ancho del tubo "
+    "(IIW y CIDECT, no AISC 360-22). La cartela no se apoya en el tubo: toda la fuerza pasa por "
+    "los filetes.":
+        "In the CalculiX model the face of the HSS chord may move up to 3 % of the width of the "
+        "tube (IIW and CIDECT, not AISC 360-22). The gusset does not bear on the tube: all the "
+        "force goes through the fillets.",
+    "Indentación de la cara del cordón": "Indentation of the face of the chord",
+    "La cara del cordón se hunde o se levanta demasiado: alargue la cartela, pásela a través del "
+    "tubo o use un tubo de pared más gruesa.":
+        "The face of the chord moves in or out too much: lengthen the gusset, pass it through the "
+        "tube or use a tube with a thicker wall.",
     "FEM: perno más exigido de la barra": "FEM: most loaded bolt of the member",
     "FEM: filetes de la barra a la cartela o a su placa":
         "FEM: fillets of the member to the gusset or to its plate",

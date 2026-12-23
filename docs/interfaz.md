@@ -175,10 +175,10 @@ cordón, Cartela al cordón, Diagonal izquierda, Montante, Diagonal derecha y Ca
 de las barras que tiene la configuración. Cambiar el tipo de cordón o de barra pone el perfil usual
 del tipo nuevo, y la lista de perfiles lo sigue. Los campos que no aplican quedan desactivados. Las
 páginas muestran la geometría que resulta (punta de cada barra, bordes y altura de la cartela) y los
-avisos o el error de los datos. Resolver corre el cálculo analítico y la disposición y, con cordón 2L o T,
-el modelo CalculiX (`GJFemWorker`) de las combinaciones marcadas y las curvas del nudo, si están
+avisos o el error de los datos. Resolver corre el cálculo analítico, la disposición y el modelo
+CalculiX (`GJFemWorker`) de las combinaciones marcadas y las curvas del nudo, si están
 marcadas en Nudo y cordón; Análisis muestra los resultados en la vista 3D y las curvas en una
-ventana. Con cordón HSS es solo analítico y el registro lo dice. El ejemplo
+ventana. El ejemplo
 `examples/nudos_armadura_cartela.ocnx` tiene siete nudos: K con cordón 2L soldado y empernado, N y KT
 con cordón WT, K con cordón HSS, K con cartela pasante y PIPE empernado, y T con carga en el nudo (ASD).
 
