@@ -39,7 +39,7 @@ con los tipos agrupados por familia y la vista isométrica de cada uno.
 | Columna sobre viga | Placa base apernada al ala, con atiezadores, soldada, columna arriba y abajo; columna W o HSS, vertical o inclinada | AISC 360-22 §J10, Guías de Diseño 9 y 13 | Sí | M-θ opcional |
 | Arriostres en la unión viga-columna | Uno o dos arriostres (HSS soldado o empernado, L o 2L) con cartela soldada o empernada a la viga; placas simples, ángulos dobles o cartela soldada con viga CJP; al ala o al alma de la columna; sismo OCBF y SCBF | AISC 360-22, AISC 341-22, Manual Partes 9, 10 y 13, Guía de Diseño 29 | Sí | Fuerza-desplazamiento del arriostre y momento-giro |
 | Arriostres en chevrón (V, V invertida y X de dos pisos) | Dos arriostres por cartela (HSS soldado o empernado, L o 2L); cartela soldada o empernada a la viga; esfuerzo uniforme o concentrado, con atiezadores opcionales; viga como miembro | AISC 360-22, Manual Partes 9, 10 y 13, Guía de Diseño 29 | Todavía no | No |
-| Placa embebida en concreto | Placa simple (convencional o extendida) soldada a una placa embebida con pernos de cabeza, en muro o columna rectangular; bordes, tolerancia de colocación y refuerzo de anclaje | ACI 318-19 Cap. 17, AISC 360-22, Manual Parte 10, AWS D1.1 | Todavía no | No |
+| Placa embebida en concreto | Placa simple (convencional o extendida) soldada a una placa embebida con pernos de cabeza, en muro o columna rectangular; bordes, tolerancia de colocación y refuerzo de anclaje | ACI 318-19 Cap. 17, AISC 360-22, Manual Parte 10, AWS D1.1 | Sí, con pernos de cabeza y concreto elástico | M-θ |
 
 ## Galería
 
@@ -332,9 +332,10 @@ carga axial y el momento que deja la distancia a los pernos de la placa simple; 
 concreto a tracción y a corte con sus bordes, palanca trasera, interacción, flexión de la placa
 embebida y peor posición dentro de la tolerancia de colocación. Refuerzo de anclaje a tracción y
 horquillas a corte opcionales, y flexión local del muro o la columna. Cálculo analítico con el
-motor de OpenConex (ACI 318-19 Capítulo 17 y AISC 360-22), vista 3D, reporte y ayuda; el modelo
-CalculiX y los requisitos sísmicos de §17.10 todavía no están. Ejemplo
-`examples/placa_embebida.ocnx`.
+motor de OpenConex (ACI 318-19 Capítulo 17 y AISC 360-22), vista 3D, reporte y ayuda. El modelo
+CalculiX da la tracción y el corte de cada perno de cabeza, la presión en el concreto y la curva
+momento-giro; las roturas del concreto se verifican con ACI 318-19 y esas fuerzas. Los requisitos
+sísmicos de §17.10 todavía no están. Ejemplo `examples/placa_embebida.ocnx`.
 
 </details>
 

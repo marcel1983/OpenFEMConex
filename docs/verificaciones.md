@@ -1113,10 +1113,38 @@ OpenConex; la ayuda integrada (tema *Placa embebida en concreto*) los explica al
 | Refuerzo de anclaje | `tension_bars` reemplaza el cono a tracción; `hairpins`, la rotura hacia el borde superior o inferior |
 | Flexión del muro o la columna | Solo con `bars.use`; es una revisión local |
 | Combinaciones | Solo LRFD. Las dimensiones que no dependen de la carga van una vez en el bloque «Disposición de pernos» (`layout`) y cuentan en el veredicto; `governing` nombra la resistencia que rige, salvo que una dimensión no cumpla |
-| Identificadores | `single_plate.*` o `extended_plate.*`, `anchor.*` y `embedded_plate.*` |
-| Sin cubrir | Modelo CalculiX, requisitos sísmicos de ACI 318-19 §17.10, palanca por flexión de la placa embebida y fricción |
+| Identificadores | `single_plate.*` o `extended_plate.*`, `anchor.*` y `embedded_plate.*`; con las fuerzas del modelo, `embedded_plate.fem.*` y los `shear_tab.fem_*` de la placa simple |
+| Sin cubrir | Requisitos sísmicos de ACI 318-19 §17.10, reacción hacia arriba en el modelo y fricción |
 
-Pruebas: `tests/test_embedded_plate.py` y `tests/test_embedded_plate_gui.py`.
+### Modelo CalculiX (`embedded_plate_fem.py`)
+
+Extiende el modelo del corte simple (`shear_tab_fem`): la placa embebida, los pernos y el
+concreto toman el lugar del apoyo real (`shear_support_fem.build_support` entrega el caso a
+`build_anchorage` cuando `ShearTab.anchorage` no está vacío).
+
+| Tema | Cómo se hace |
+|---|---|
+| Posición | Un solo modelo por conexión, con la placa en la esquina de la tolerancia de mayor ratio analítico (`embedded_plate_project.fem_model`) |
+| Concreto | Bloque elástico con E_c de ACI 318-19 §19.2.2.1 y la caja de la placa vacía. No se fisura. Se fijan las caras alejadas; un borde libre a menor distancia queda libre |
+| Contacto | Resortes `GAP` sin fricción entre la espalda de la placa y el concreto, en serie con el área de cada nodo. El canto de la placa no transmite corte |
+| Pernos de cabeza | Sin adherencia. Tracción entre la placa y el concreto sobre la cabeza, elástica hasta Fy y con endurecimiento hasta Fu (`stud_axial_law`); corte en la raíz con la curva de Ollgaard, Slutter y Fisher (`stud_shear_law`). Dos bloques de material por perno llevan esas leyes |
+| Verificaciones | `anchor_checks` pasa la tracción y el corte de cada perno a `openconex…embedded_plate.check_stud_forces`: acero, conos, extracción, palanca trasera e interacción de ACI 318-19 con las fuerzas del modelo. Además, aplastamiento del concreto en el área de contacto y deformación plástica de la placa embebida |
+| Curva momento-giro | Termina también cuando los pernos o el concreto llegan a su resistencia nominal (φ = 1, `nominal_ratio`), en `ShearTabCurve.theta_anchor`. No incluye el giro por fisuras del concreto |
+
+El modelo da más tracción que el cálculo analítico porque cuenta el espesor de la placa embebida
+en el brazo del corte y la flexibilidad de la placa. En la plantilla de muro, con la placa
+en la misma esquina de la tolerancia, 29.2 kN en el perno más traccionado contra 20.9 kN, e
+interacción 0.76 contra 0.61. La reacción es igual a la carga y
+la compresión en el concreto, igual a la tracción de los pernos.
+
+Comparación con ensayos: Smithaniuk (2022), placa de 250 × 250 × 16 mm con cuatro pernos de
+16 mm cerca del borde inferior y la carga a 65 mm. La resistencia nominal con las fuerzas del
+modelo es 138 kN; los ensayos que no fallaron por la soldadura dieron de 254 a 287 kN, de 1.8 a
+2.1 veces. La verificación es conservadora, como la analítica (1.5 a 1.7).
+
+Pruebas: `tests/test_embedded_plate.py`, `tests/test_embedded_plate_gui.py` y
+`tests/test_embedded_plate_fem.py` (leyes de los pernos, malla, bordes libres, esquina de la
+tolerancia, archivo de entrada, verificaciones y, con CalculiX, equilibrio de la plantilla).
 
 ## Disposición de pernos y anclajes
 
