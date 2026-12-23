@@ -178,8 +178,7 @@ What is checked:
 With welded parts, the **transverse fillet** at the end of each part keeps longitudinal fillets alone
 from lowering the factor U (Table D3.1); its strength is not counted.
 
-For earthquakes, see *Seismic design*. With W-shape braces the calculation is only analytic: there is
-no CalculiX model or curves yet.
+For earthquakes, see *Seismic design*. The CalculiX model is described in *CalculiX model*.
 
 ## Gusset
 
@@ -351,9 +350,7 @@ with the flanges and the web connected, in one of these ways:
 - **bolted** parts, with a reinforcing plate on the outer face of each flange, under the angles. It
   starts at the end of the brace, so only its length towards the brace is given, from the last bolt.
 
-For the free zone, the brace ends where its parts end. With a simple beam connection, the 0.025 rad
-rotation **is not checked**, because there is no CalculiX model yet: check it separately or use a
-beam with CJP flanges.
+For the free zone, the brace ends where its parts end.
 
 ![Reinforcing plates and bars of the net section](img/en/arriostres_refuerzo.png)
 
@@ -403,8 +400,6 @@ width-to-thickness ratio, the column splice and the lateral bracing of the beam.
 
 ## CalculiX model
 
-With W-shape braces there is no model yet: *Solve* does only the analytic calculation.
-
 The model has a segment of the column and another of the beam, the gussets, their plates or
 angles and the real end of each brace: the tube with its slot and its four fillets (and its plate with
 its bolts, when it is bolted), or the angles with their bolts. All the steel is elastic-plastic; the beam, the column and the brace stay
@@ -413,10 +408,17 @@ elastic away from the joint.
 - **Bolts**: each shear plane follows the load-deformation curve of Part 7 of the Manual with the
   design strength of the bolt (shear or bearing). There is no clearance in the holes. On the
   column flange and on the beam flange they also work in tension, with the prying that comes from the contact.
+- **W-shape brace**: the model has the end of the shape, its reinforcing plates and every part (tees,
+  angles or plates) with its bolts and its longitudinal fillets. The force is shared between the web
+  and the flanges by the stiffness of the parts, so each group may take somewhat more or less than
+  with the sharing by areas of the formulas. The fillers are taken as rigid, and two angles back to
+  back work as one tee. The holes and the transverse fillet, whose strength is not counted, are not
+  in the model: the net section and block shear are checked only with the formulas. The bolts of the
+  parts are checked in shear, without the tension that the eccentricity of the angles gives them.
 - **Fillets**: they join the edges with very stiff springs; their force is checked with the
   directional strength of §J2.4. Along the long edges the demand is the straight line that best
-  follows the force along the fillet, without the local peaks; in the slot of the tube, the mean
-  of each fillet.
+  follows the force along the fillet, without the local peaks; in the slot of the tube and in the
+  parts of a W, the mean of each fillet.
 - **Beam with CJP flanges**: the flanges are joined to the column (or, at its web, to the
   connection plates) and that weld, as strong as the flange, is not checked; the web has its
   access holes, with the least sizes of §J1.6, and is joined to the column only by the bolted
@@ -519,6 +521,12 @@ Differences worth knowing:
   of F2.6c.4 and places 7/16 in where the program asks for 9/16 in.
 - The 0.025 rad rotation with a simple connection, the web plates with CJP flanges and the
   hinged splice of the beam were not compared.
+
+The CalculiX model of the joint of Example 5.5, with a fast mesh, gives the same failure mode as the
+formulas: the gusset governs. In compression it buckles at 390 kips and in tension it yields and
+reaches 432 kips, with no bolt or fillet at its limit. The nominal strength of the gusset in the
+Guide is 326 kips for buckling and 340 kips for yielding. No published test of this kind of joint was
+found to compare the model with.
 
 In the CalculiX model, the forces on the edges are checked to balance each brace and the beam
 connection, and the result does not change with a finer mesh.

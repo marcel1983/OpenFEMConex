@@ -64,6 +64,20 @@ ADVICE: list[tuple[str, str]] = [
                           "cortante de las rótulas de la viga junto con la fuerza horizontal."),
     ("seismic_web_", "Agregue filas de pernos o use un diámetro o grado mayor en la placa del "
                      "alma."),
+    ("fem_web_part_gusset_bolt", "Agregue filas de pernos de las piezas del alma a la cartela, o "
+                                 "use un diámetro o grado mayor."),
+    ("fem_web_part_brace_bolt", "Agregue filas de pernos de las piezas al alma del arriostre, o "
+                                "use un diámetro mayor: el alma es delgada."),
+    ("fem_claw_gusset_bolt", "Agregue filas de pernos de los ángulos a la cartela, o use un "
+                             "diámetro o grado mayor."),
+    ("fem_claw_brace_bolt", "Agregue filas de pernos de los ángulos a las alas del arriostre, o "
+                            "use un diámetro o grado mayor."),
+    ("fem_web_part_weld", "Alargue los filetes de las piezas al alma del arriostre."),
+    ("fem_claw_weld", "Alargue los filetes de los ángulos a las alas o aumente su tamaño."),
+    ("fem_web_part_strain", "Use piezas del alma de más espesor o acerque el arriostre a la "
+                            "cartela."),
+    ("fem_claw_strain", "Use ángulos de más espesor en las alas o acerque el arriostre a la "
+                        "cartela."),
     ("fem_brace_bolt", "Agregue pernos al arriostre, use un diámetro mayor o aumente el espesor "
                        "de la cartela."),
     ("fem_brace_weld", "Alargue los filetes del HSS sobre la ranura o aumente su tamaño."),
@@ -412,9 +426,11 @@ def limitations(data: Mapping[str, Any], conn: BeamColumnBrace) -> list[str]:
         FEM_SCOPE,
     ]
     if any(side.brace.section.kind is BraceKind.W for _, side in conn.sides()):
-        out[-1] = ("Cálculo solo analítico: con arriostres de perfil W la conexión todavía no "
-                   "tiene modelo CalculiX. La fuerza se reparte entre las alas "
-                   "y el alma del arriostre según sus áreas, solo por las que tienen piezas.")
+        out.append(
+            "Arriostre de perfil W: las fórmulas reparten la fuerza entre las alas y el alma "
+            "según sus áreas, solo por las que tienen piezas; el modelo CalculiX, según la "
+            "rigidez de las piezas. El modelo no tiene los agujeros ni el filete transversal: la "
+            "sección neta y el bloque de corte se verifican solo con las fórmulas.")
     system = data.get("seismic", {}).get("system")
     if system:
         out.append(

@@ -287,6 +287,16 @@ TITLES = {
     "column_on_beam.fem_converged": "FEM: carga alcanzada",
     "bracing.fem_brace_bolt": "FEM: perno más exigido del arriostre",
     "bracing.fem_brace_weld": "FEM: filetes del arriostre a la cartela o a su placa",
+    "bracing.fem_web_part_gusset_bolt": "FEM: perno más exigido de la cartela a las piezas del "
+                                        "alma",
+    "bracing.fem_web_part_brace_bolt": "FEM: perno más exigido del alma del arriostre",
+    "bracing.fem_claw_gusset_bolt": "FEM: perno más exigido de la cartela a los ángulos de las "
+                                    "alas",
+    "bracing.fem_claw_brace_bolt": "FEM: perno más exigido de las alas del arriostre",
+    "bracing.fem_web_part_weld": "FEM: filetes de las piezas del alma al arriostre",
+    "bracing.fem_claw_weld": "FEM: filetes de los ángulos a las alas del arriostre",
+    "bracing.fem_web_part_strain": "FEM: deformación plástica de las piezas del alma",
+    "bracing.fem_claw_strain": "FEM: deformación plástica de los ángulos de las alas",
     "bracing.fem_link_bolt": "FEM: perno más exigido de la placa o los ángulos",
     "bracing.fem_link_weld": "FEM: filetes de la placa a la columna",
     "bracing.fem_column_weld": "FEM: filetes de la cartela a la columna",
