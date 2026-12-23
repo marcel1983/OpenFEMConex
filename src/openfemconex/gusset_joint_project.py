@@ -403,7 +403,7 @@ def _edges(joint: GussetJoint, units: UnitSystem) -> tuple[float, float]:
     return tuple(math.copysign(_round_up(abs(x), units), x) for x in (left, right))  # type: ignore[return-value]
 
 
-def _depth(joint: GussetJoint) -> float:
+def inside_depth(joint: GussetJoint) -> float:
     """How far the gusset goes into the chord, or through it, from its edge."""
     chord = joint.chord
     if isinstance(chord, AngleChord):
@@ -415,7 +415,7 @@ def _depth(joint: GussetJoint) -> float:
 
 def plate_outline(joint: GussetJoint) -> list[tuple[float, float]]:
     """Whole outline of the gusset in (u, w), with the part inside the chord."""
-    poly, h = gusset_outline(joint), _depth(joint)
+    poly, h = gusset_outline(joint), inside_depth(joint)
     if h <= 0:
         return poly
     left, right = -joint.left_edge, joint.right_edge
@@ -483,8 +483,8 @@ def build(data: Mapping[str, Any], units: UnitSystem) -> GussetJoint:
 
 
 def has_fem(joint: GussetJoint) -> bool:
-    """The CalculiX model covers the chords of two angles and of a WT."""
-    return isinstance(joint.chord, AngleChord | TeeChord)
+    """The CalculiX model covers every chord."""
+    return isinstance(joint.chord, AngleChord | TeeChord | HSSChord)
 
 
 def curve_runs(data: Mapping[str, Any], joint: GussetJoint) -> list[str]:
