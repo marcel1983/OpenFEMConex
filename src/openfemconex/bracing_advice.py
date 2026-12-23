@@ -45,7 +45,10 @@ ADVICE: list[tuple[str, str]] = [
     ("reinforcement_", "Alargue las placas de refuerzo a los dos lados de la sección reducida o "
                        "aumente su filete."),
     ("net_area", "Agregue placas de refuerzo en la sección reducida del arriostre, o aumente su "
-                 "espesor o su ancho."),
+                 "espesor o su ancho. En un perfil W, una las alas y el alma con piezas soldadas "
+                 "que lleven también el filete transversal, o con piezas empernadas y placas de "
+                 "refuerzo en las alas."),
+    ("web_ductility", "Use un arriostre W de alma más gruesa (menor relación altura a espesor)."),
     ("ductility", "Use un perfil de arriostre de paredes más gruesas (menor relación ancho a "
                   "espesor)."),
     ("slenderness", "Use un arriostre de mayor radio de giro o más corto."),
@@ -333,7 +336,11 @@ def reinforcement_notes(braces: Sequence[Brace]) -> list[str]:
                      "largos, a 90° de la ranura, antes del montaje. Donde la separación entre el "
                      "borde de la barra y el tubo pase de 1/16 in, el filete ya descuenta esa "
                      "separación en el cálculo.")
-    if any(not b.section.round for b in reinforced):
+    if any(b.section.kind is BraceKind.W for b in reinforced):
+        notes.append("Placas de refuerzo del arriostre W en la cara exterior de sus alas, "
+                     "perforadas junto con ellas y soldadas en taller con filete en sus dos bordes "
+                     "largos; los ángulos van empernados encima.")
+    if any(not b.section.round and b.section.kind is not BraceKind.W for b in reinforced):
         notes.append("Placas de refuerzo del arriostre soldadas con filete en sus dos bordes "
                      "largos, centradas en la sección reducida, antes del montaje.")
     return notes
@@ -368,6 +375,10 @@ def installation_notes(data: Mapping[str, Any], conn: BeamColumnBrace) -> list[s
     if system:
         notes.append("Soldaduras del sistema sísmico con metal de aporte de tenacidad garantizada "
                      "(AISC 341-22 §A3.4a, AWS D1.8).")
+        if any(b.section.kind is BraceKind.W for b in braces):
+            notes.append("Pernos de los arriostres W pretensados, en agujeros estándar o de ranura "
+                         "corta perpendicular a la fuerza, con superficies de contacto Clase A o "
+                         "mejor (AISC 341-22 §D2.2).")
     if system == "SCBF":
         if isinstance(conn.beam_column, MomentConnection):
             notes.append("Soldaduras de penetración completa de las alas de la viga: de demanda "
@@ -402,7 +413,7 @@ def limitations(data: Mapping[str, Any], conn: BeamColumnBrace) -> list[str]:
     ]
     if any(side.brace.section.kind is BraceKind.W for _, side in conn.sides()):
         out[-1] = ("Cálculo solo analítico: con arriostres de perfil W la conexión todavía no "
-                   "tiene modelo CalculiX ni diseño sísmico. La fuerza se reparte entre las alas "
+                   "tiene modelo CalculiX. La fuerza se reparte entre las alas "
                    "y el alma del arriostre según sus áreas, solo por las que tienen piezas.")
     system = data.get("seismic", {}).get("system")
     if system:

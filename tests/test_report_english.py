@@ -270,6 +270,25 @@ def test_w_brace_report_in_english(english, kind, changes):
     assert spanish_texts(page) == []
 
 
+@pytest.mark.parametrize("changes", [{"plate_thickness": "1/2 in"}, {"w_joint": "weld"}])
+def test_seismic_w_brace_report_in_english(english, changes):
+    from openconex.units import UnitSystem
+
+    from openfemconex import bracing_project as bp
+    from openfemconex import bracing_w as bw
+
+    data = bp.new_connection("AR-1")
+    data["upper"].update(bw.DEFAULTS["w_flanges"], kind="w_flanges", w_plates=True, **changes)
+    data["seismic"] = {"system": "SCBF", "clearance": "linear", "clear_length": ""}
+    data["cases"].append({"name": "E", "type": "E", "P1": "300 kN"})
+    data["combinations"] = {"methods": ["LRFD"], "omega0": 2.0, "SDS": 1.0, "rho": 1.0}
+    results = bp.run(data, UnitSystem())
+    page = bp.report_html(data, results, UnitSystem(), {"name": "P"}, figures="img")
+    assert "Recommendations" in page and "is not checked" in page
+    assert spanish_texts(page) == []
+
+
+
 def test_bracing_advice_and_fields_in_english(english):
     from openfemconex import bracing_advice as ba
     from openfemconex.gui.bracing_panel import NOTES, PAGES

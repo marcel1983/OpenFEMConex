@@ -42,14 +42,15 @@ braces and how the parts reach the column:
   ``clear_length`` of the beam (SCBF with ``cjp`` at the column flange). Each brace then uses
   its ``length`` and ``k_brace``. Its reinforcing plates (``plate_thickness``,
   ``plate_width``, ``plate_before``, ``plate_beyond``, ``plate_weld``; empty: none) also
-  apply without seismic design.
+  apply without seismic design; a W has them on its flanges, without ``plate_before``, when
+  :func:`openfemconex.bracing_w.reinforced`.
 
 The load cases give the brace forces ``P1`` (upper) and ``P2`` (lower), tension positive,
 and at the end of the beam the reaction ``V`` (upward on the beam), the axial force ``N``
 beyond the gussets (tension positive) and the moment ``M`` (``cjp`` only), plus the shear
 ``Vc`` and axial force ``Nc`` of the column. The analytic checks are those of OpenConex
 (:mod:`openconex.connections.bracing.corner`); the joints also have a CalculiX
-model (:mod:`openfemconex.ar_fem`), except with W-shape braces, which have no seismic design
+model (:mod:`openfemconex.ar_fem`), except with W-shape braces, which have no model
 yet either.
 """
 
@@ -420,7 +421,8 @@ def read_brace(data: Mapping[str, Any], b: Mapping[str, Any], gusset: Gusset, fa
                  length=r.q(b.get("length"), Kind.LENGTH, 0.0),
                  k=_positive(_number(b, "k_brace", 1.0, "el factor K del arriostre"),
                              "el factor K del arriostre"),
-                 reinforcement=None if w else _reinforcement(b, plates, section, who, r),
+                 reinforcement=_reinforcement(b, plates, section, who, r)
+                 if not w or bracing_w.reinforced(b) else None,
                  lap=lap, w_end=w_end)
 
 
@@ -431,15 +433,16 @@ def _reinforcement(b: Mapping[str, Any], grade: str, section, who: str,
         return None
     what = f"las placas de refuerzo del {who}"
     T = Kind.THICKNESS
+
+    def need(key: str, label: str, kind: Kind = Kind.LENGTH) -> float:
+        return _positive(r.need(b, key, f"{label} de {what}", kind), f"{label} de {what}")
+
     out = Reinforcement(
-        *(_positive(r.need(b, key, f"{label} de {what}", kind), f"{label} de {what}")
-          for key, label, kind in (("plate_thickness", "el espesor", T),
-                                   ("plate_width", "el ancho", Kind.LENGTH),
-                                   ("plate_before", "el largo hacia la cartela", Kind.LENGTH),
-                                   ("plate_beyond", "el largo hacia el arriostre",
-                                    Kind.LENGTH))),
-        grade, _positive(r.need(b, "plate_weld", f"el filete de {what}", T),
-                         f"el filete de {what}"))
+        need("plate_thickness", "el espesor", T), need("plate_width", "el ancho"),
+        # those of a W start at its end, wherever it is
+        0.0 if section.kind is BraceKind.W else need("plate_before", "el largo hacia la cartela"),
+        need("plate_beyond", "el largo hacia el arriostre"), grade,
+        need("plate_weld", "el filete", T))
     if section.round and out.width >= section.height:
         raise ValueError(f"{what} deben ser más angostas que el tubo redondo")
     return out
@@ -646,6 +649,10 @@ SYSTEMS = {"OCBF": "pórtico arriostrado concéntrico ordinario, OCBF (§F1)",
 CLEARANCES = {"linear": "Lineal, 2t", "elliptical": "Elíptica, 8t"}
 SEISMIC_COMBO = "AISC 341-22"
 """Name of the block of the seismic requirements in the checks table."""
+ROTATION_W = ("El giro de 0.025 rad de la unión (§F2.6b(a)) queda sin comprobar: con arriostres de "
+              "perfil W todavía no hay modelo CalculiX. Compruébelo aparte o use la viga con alas "
+              "CJP.")
+"""Warning for an SCBF with W-shape braces and a simple beam connection."""
 
 
 def seismic_frame(data: Mapping[str, Any], units: UnitSystem) -> SeismicFrame | None:
@@ -653,9 +660,6 @@ def seismic_frame(data: Mapping[str, Any], units: UnitSystem) -> SeismicFrame | 
     name = system(data)
     if not name:
         return None
-    if not has_fem(data):
-        raise ValueError("el diseño sísmico todavía no admite arriostres de perfil W: quite el "
-                         "sistema en la página Sismo")
     s = data.get("seismic") or {}
     if name not in SYSTEMS:
         raise ValueError(f"sistema sísmico desconocido: {name}")
@@ -881,7 +885,12 @@ def brace_text(b: Mapping[str, Any], brace: Brace, g: Mapping[str, Any]) -> str:
         bolts = brace.bolt_group
         text += tr("; {lines} × {rows} pernos de {bolt} a {pitch}", lines=bolts.lines,
                    rows=bolts.rows, bolt=_bolt_text(b), pitch=b.get("pitch"))
-    if brace.reinforcement is not None:
+    if brace.reinforcement is not None and brace.w_end is not None:
+        text += tr("; placas de refuerzo de {t} × {w} en la cara exterior de cada ala, desde el "
+                   "extremo del arriostre hasta {l} después de su último perno, con filetes de "
+                   "{f}", t=b.get("plate_thickness"), w=b.get("plate_width"),
+                   l=b.get("plate_beyond"), f=b.get("plate_weld"))
+    elif brace.reinforcement is not None:
         # past the welds, the slot runs as far as the gusset does
         lengths = [b.get("plate_before"), *([g.get("edge") or "32 mm"] if brace.slotted else []),
                    b.get("plate_beyond")]
@@ -1020,7 +1029,8 @@ def _seismic_blocks(data: Mapping[str, Any], conn: BeamColumnBrace, results: Bra
                          "fluencia y su esbeltez no se verifica.", "note"))
     if results.rotation and not any(".fem_rotation" in r.id for r in results.seismic):
         out.append(("p", "Falta comprobar el giro de 0.025 rad de la unión (§F2.6b(a)): resuelva "
-                         "las curvas momento-giro con CalculiX.", "ng"))
+                         "las curvas momento-giro con CalculiX." if has_fem(data) else ROTATION_W,
+                    "ng"))
     checks = results.seismic
     return [*out, _checks_block(checks, units), _traces_block(checks, units)]
 
