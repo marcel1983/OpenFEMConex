@@ -309,7 +309,9 @@ def _constraints(f, m: JointModel, num, sections: list) -> None:
                 _equation(f, [(i, b.axis + 1, 1.0), *_along(node, b, b.axis)])
     for role, (ref, _, control) in num.braces.items():
         ex, ez = m.brace_axes[role]
-        _equation(f, [(ref, 1, ex), (ref, 3, ez), (control, 1, -1.0)])
+        # the first term is the dependent one: a member along z has none in x
+        _equation(f, [*[(ref, dof, v) for dof, v in ((1, ex), (3, ez)) if abs(v) > 1e-9],
+                      (control, 1, -1.0)])
     ends = sections + [(f"BRACE{role.upper().replace('.', '')}", ids, num.braces[role][:2])
                        for role, ids in m.brace_ends.items()]
     for name, ids, (ref, rot) in ends:

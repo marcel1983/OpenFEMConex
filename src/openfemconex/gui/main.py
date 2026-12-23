@@ -1904,7 +1904,7 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
                                        ("tb_worker", "ep_worker", "st_worker", "sp_worker",
                                         "tr_worker", "ang_worker", "hss_worker", "cb_worker",
                                         "ar_worker", "ch_worker",
-                                        "pe_worker", "hj_worker", "bc_worker")):
+                                        "pe_worker", "hj_worker", "gj_worker", "bc_worker")):
             return
         if not self.solve_progress.isVisible():
             self.solve_progress.poll()
@@ -2138,7 +2138,7 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
             self.worker.wait(5000)
         for name in ("tb_worker", "ep_worker", "st_worker", "sp_worker", "tr_worker",
                      "ang_worker", "hss_worker", "cb_worker", "ar_worker", "ch_worker",
-                     "pe_worker", "hj_worker", "bc_worker"):
+                     "pe_worker", "hj_worker", "gj_worker", "bc_worker"):
             if getattr(self, name, None) is not None:
                 getattr(self, name).cancel.set()
                 getattr(self, name).wait(5000)
