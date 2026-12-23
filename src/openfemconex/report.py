@@ -469,7 +469,8 @@ def check_title(result: CheckResult) -> str:
     if parts[0] == "brace" and len(parts) == 3:
         # the rest are those of the engine, as at a beam-column joint
         text_id = f"check.bracing.{parts[2]}"
-        title = tr(text_id, language())
+        own = TITLES.get(f"bracing.{parts[2]}")
+        title = _(own) if own else tr(text_id, language())
         if title != text_id:
             return _("Arriostre {face}", face=parts[1]) + " — " + title
     own = TITLES.get(result.text_id.removeprefix("check."))
@@ -509,6 +510,9 @@ class ComboReport:
     """Recommendations for the checks that do not pass, by check id."""
     braces: list[CheckResult] = field(default_factory=list)
     """Checks of the braces and their gussets (:mod:`openfemconex.brace`)."""
+    brace_runs: list = field(default_factory=list)
+    """CalculiX models of the W-shape braces (:class:`openfemconex.brace_w_fem.BraceRun`);
+    their checks are in ``fem_checks``."""
 
     @property
     def decisive(self) -> list[CheckResult]:
@@ -708,7 +712,8 @@ def report_blocks(title: str, edition: Edition, units: UnitSystem, combos: list[
                   image: str | None = None, traces: bool = True,
                   figures: dict[str, list[tuple[str, str]]] | None = None,
                   ficha: list[tuple[str, str]] | None = None,
-                  installation: list[str] | None = None) -> list[Block]:
+                  installation: list[str] | None = None, curves: list | None = None
+                  ) -> list[Block]:
     """The whole report as blocks: data, FEM results and checks of each combination,
     the analytical path, then :func:`closing_blocks` (summary, recommendations,
     installation requirements, limitations)."""
@@ -760,7 +765,12 @@ def report_blocks(title: str, edition: Edition, units: UnitSystem, combos: list[
         out += [("p", _("Aviso: {msg}", msg=w), "ng") for w in r.warnings]
         out += [("h3", _("Resultados del modelo FEM")), *_fem_summary_blocks(c, units),
                 ("figs", _("Gráficos de resultados"),
-                 [(cap, f) for cap, f in figures.get(r.load, []) if f]),
+                 [(cap, f) for cap, f in figures.get(r.load, []) if f])]
+        if c.brace_runs:
+            from openfemconex.brace_w_fem import run_blocks
+
+            out += run_blocks(c.brace_runs, units, figures)
+        out += [
                 ("h3", _("Verificaciones con demandas del FEM")),
                 _checks_block(c.fem_checks, units)]
         if traces:
@@ -787,6 +797,10 @@ def report_blocks(title: str, edition: Edition, units: UnitSystem, combos: list[
     for row, c in zip(rows, combos, strict=True):
         if not c.results.converged:
             row[1] = _("Incompleto")
+    if curves:
+        from openfemconex.brace_w_fem import curve_blocks
+
+        out += curve_blocks(curves, units, figures.get("curvas"))
     out += closing_blocks(ok, rows, _base_plate_advice(combos), installation or [],
                           _("Requisitos de instalación de la placa base"),
                           [_(n) for n in NOTES],
@@ -970,9 +984,10 @@ def render_report(title: str, edition: Edition, units: UnitSystem, combos: list[
                   image: str | None = None, traces: bool = True,
                   figures: dict[str, list[tuple[str, str]]] | None = None,
                   figure_base: str = "", ficha: list[tuple[str, str]] | None = None,
-                  installation: list[str] | None = None) -> str:
+                  installation: list[str] | None = None, curves: list | None = None) -> str:
     return blocks_to_html(report_blocks(title, edition, units, combos, inputs, today, image,
-                                        traces, figures, ficha, installation), figure_base)
+                                        traces, figures, ficha, installation, curves),
+                          figure_base)
 
 
 def write_report(path: str | Path, *args, **kwargs) -> Path:

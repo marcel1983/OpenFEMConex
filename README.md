@@ -27,7 +27,7 @@ con los tipos agrupados por familia y la vista isométrica de cada uno.
 
 | Familia | Configuraciones | Normas y guías | CalculiX | Curva |
 |---|---|---|---|---|
-| Placa base | Columnas W, HSS, Pipe, cruciformes y armadas, también inclinadas; anclajes, arandelas soldadas, rigidizadores, llave de cortante, pedestal reforzado; hasta cuatro arriostres con cartelas | AISC 360, Guía de Diseño 1, ACI 318 cap. 17, AISC 341 (SCBF/OCBF) | Sí | — |
+| Placa base | Columnas W, HSS, Pipe, cruciformes y armadas, también inclinadas; anclajes, arandelas soldadas, rigidizadores, llave de cortante, pedestal reforzado; hasta cuatro arriostres con cartelas | AISC 360, Guía de Diseño 1, ACI 318 cap. 17, AISC 341 (SCBF/OCBF) | Sí | Fuerza-desplazamiento de los arriostres W |
 | Pernos pasantes en concreto | Viga con placa de extremo a muro o columna; una viga o dos opuestas | AISC 360, Guías de Diseño 4 y 16, ACI 318 | Sí | — |
 | Corte simple | Placa simple convencional o extendida, placa de extremo a corte, ángulo doble, asientos no rigidizado, rigidizado soldado y rigidizado apernado, placas dobladas esviadas | AISC 360-22, Manual Partes 9, 10 y 12 | Placa simple, placa de extremo, ángulo doble y asientos, con el apoyo real (ala o alma de columna, alma de viga) | M-θ |
 | Momento con placa de extremo | 4E, 4ES, 8ES y multifila; columna en el nudo; sísmica precalificada | AISC 360-22, Guías de Diseño 4, 16 y 39, AISC 358-22 | Sí | M-θ con clasificación FR/PR |

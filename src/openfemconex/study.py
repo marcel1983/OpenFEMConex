@@ -11,6 +11,7 @@ import datetime as dt
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 from openconex.connections.base_plate.check import check_base_plate
 from openconex.core.loads import LoadCombination
@@ -33,10 +34,14 @@ from openfemconex.openconex_bridge import (
     tilted_base_plate,
 )
 from openfemconex.report import ComboReport, render_report, report_blocks
+from openfemconex.runner import CcxCancelled
 from openfemconex.solve import solve
 from openfemconex.units import display_units
 
 __all__ = ["Settings", "Study"]
+
+BRACE_DIR = "arriostres"
+"""Folder of the CalculiX models of the W-shape braces, inside that of the results."""
 
 
 @dataclass
@@ -65,6 +70,8 @@ class Study:
     project: Project
     settings: Settings = field(default_factory=Settings)
     extras: Extras = field(default_factory=Extras)
+    _solved_braces: set[Path] = field(default_factory=set, init=False, repr=False)
+    """Decks of the W-shape braces solved by this object (combinations share them)."""
 
     @property
     def edition(self) -> Edition:
@@ -136,8 +143,83 @@ class Study:
         # FEM and analytic checks decide together (openfemconex.verdict): advice for both
         advice = advise(bp, res, checks + analytical, display_units(self.project.info),
                         self.edition, self.extras)
+        runs = self.brace_runs(combo, out, reuse=reuse, cancel=cancel, progress=progress,
+                               threads=threads)
+        for r in runs:
+            from openfemconex.brace import brace_advice
+
+            checks += r.checks
+            advice |= brace_advice(r.checks)
         return ComboReport(res, combo.method.value, checks, analytical, reference, advice,
-                           braces)
+                           braces, runs)
+
+    def w_braces(self) -> list[tuple[Any, float, bool]]:
+        """(brace, e_c, welded to the column) of the W-shape braces."""
+        if not any(b.w_end is not None for b in self.extras.braces):
+            return []
+        from openfemconex.brace import column_edge
+
+        column = self.project.base_plate_model().column
+        out = []
+        for b in self.extras.braces:
+            if b.w_end is not None:
+                ec, _, welded = column_edge(column, b.face, b.gusset)
+                out.append((b, ec, welded))
+        return out
+
+    def _solver(self, threads: int | None = None) -> dict[str, Any]:
+        st = self.settings
+        return {"library": self.project.material_library(), "fast": st.fast, "ccx": st.ccx,
+                "threads": threads or st.threads}
+
+    def brace_runs(self, combo: LoadCombination, out: Path, *, reuse: bool = True, cancel=None,
+                   progress=None, threads: int | None = None) -> list:
+        """CalculiX models of the ends of the W-shape braces that carry force in ``combo``
+        (:mod:`openfemconex.brace_w_fem`)."""
+        braces = self.w_braces()
+        if not braces:
+            return []
+        from openfemconex.brace import brace_axial
+        from openfemconex.brace_w_fem import failed_run, solve_brace
+
+        seismic, runs = self.extras.brace_seismic, []
+        for b, ec, welded in braces:
+            P = seismic.axial(b, combo) if seismic is not None else brace_axial(b, combo)
+            if abs(P) < 1.0:
+                continue
+            try:
+                runs.append(solve_brace(
+                    b, ec, welded, P, Path(out) / BRACE_DIR, combo=combo.name,
+                    method=combo.method, ed=self.edition, reuse=reuse, cancel=cancel,
+                    expected=seismic is not None and seismic.applies(combo),
+                    progress=progress, strain_limit=self.settings.strain_limit,
+                    solved=self._solved_braces,
+                    **self._solver(threads)))
+            except CcxCancelled:
+                raise
+            except Exception as exc:  # a brace without results does not pass
+                runs.append(failed_run(b.face, P, f"{type(exc).__name__}: {exc}", combo.name,
+                                       combo.method))
+        return runs
+
+    def curve_tasks(self, out: Path) -> list[tuple[str, Any]]:
+        """(Spanish title, function that solves it) of the force-displacement curves of the
+        W-shape braces; the functions take ``reuse``, ``cancel``, ``progress`` and
+        ``threads``."""
+        braces = self.w_braces() if self.extras.brace_curves else []
+        if not braces:
+            return []
+        from openfemconex.ar_curves import COMPRESSION, TENSION
+        from openfemconex.brace_w_fem import curve_title, solve_curve
+
+        def task(b, ec, welded, way):
+            def solve_it(threads=None, **options):
+                return solve_curve(b, ec, welded, way, Path(out) / BRACE_DIR,
+                                   **self._solver(threads), **options)
+            return solve_it
+
+        return [(curve_title(f"{b.face}.{way}"), task(b, ec, welded, way))
+                for b, ec, welded in braces for way in (TENSION, COMPRESSION)]
 
     def brace_checks(self, combo: LoadCombination) -> list:
         """Checks of the braces and their gussets (:mod:`openfemconex.brace`)."""
@@ -301,7 +383,7 @@ class Study:
         return out
 
     def figures(self, out: Path, reports: list[ComboReport], model: BasePlateModel,
-                mesh: Mesh) -> dict[str, list[tuple[str, str]]]:
+                mesh: Mesh, curves: list | None = None) -> dict[str, list[tuple[str, str]]]:
         """Render the report figures into ``out`` (empty without PyVista or OpenGL)."""
         from openfemconex.scenes import render_figures
         from openfemconex.solve import file_stem
@@ -334,6 +416,13 @@ class Study:
                 (caption + next((f": {text}" for key, text in peaks.items()
                                  if name and name.endswith(f"{key.lstrip('_')}.png")), ""), name)
                 for caption, name in figures.get(res.load, [])]
+        runs = [run for r in reports for run in r.brace_runs]
+        if runs or curves:
+            from openfemconex.brace_w_fem import render_curves
+            from openfemconex.brace_w_fem import render_figures as render_runs
+
+            figures |= render_runs(out / BRACE_DIR, runs, BRACE_DIR, self.figure_errors)
+            figures["curvas"] = render_curves(out / BRACE_DIR, curves or [], u, BRACE_DIR)
         return figures
 
     def ficha(self) -> list[tuple[str, str]]:
@@ -357,27 +446,29 @@ class Study:
 
     def report_blocks(self, reports: list[ComboReport], model: BasePlateModel,
                       mesh: Mesh | None = None, traces: bool = True,
-                      figures: dict | None = None) -> list:
+                      figures: dict | None = None, curves: list | None = None) -> list:
         return report_blocks(self.report_title(), self.edition,
                              display_units(self.project.info), reports,
                              self.inputs(model, mesh), traces=traces, figures=figures,
-                             ficha=self.ficha(), installation=self.installation(model))
+                             ficha=self.ficha(), installation=self.installation(model),
+                             curves=curves)
 
     def report_html(self, reports: list[ComboReport], model: BasePlateModel,
                     mesh: Mesh | None = None, image: str | None = None,
                     traces: bool = True, figures: dict | None = None,
-                    figure_base: str = "") -> str:
+                    figure_base: str = "", curves: list | None = None) -> str:
         return render_report(self.report_title(), self.edition,
                              display_units(self.project.info), reports,
                              self.inputs(model, mesh), image=image, traces=traces,
                              figures=figures, figure_base=figure_base, ficha=self.ficha(),
-                             installation=self.installation(model))
+                             installation=self.installation(model), curves=curves)
 
     def report_docx(self, path: Path, reports: list[ComboReport], model: BasePlateModel,
                     mesh: Mesh | None = None, figures: dict | None = None,
-                    figure_dir: Path | None = None) -> Path:
+                    figure_dir: Path | None = None, curves: list | None = None) -> Path:
         """Editable Word report; the figures are read from ``figure_dir``."""
         from openfemconex.report_docx import write_docx
 
-        blocks = self.report_blocks(reports, model, mesh, traces=True, figures=figures)
+        blocks = self.report_blocks(reports, model, mesh, traces=True, figures=figures,
+                                    curves=curves)
         return write_docx(blocks, path, figure_dir or Path(path).parent)
