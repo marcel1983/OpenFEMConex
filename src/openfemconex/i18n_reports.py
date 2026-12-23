@@ -5695,12 +5695,16 @@ _HSS_JOINT: dict[str, str] = {
     "La diagonal sola, empujada, tirada o girada hasta pasar la resistencia del nudo, con el "
     "cordón sujeto en sus dos extremos y sin factores: describe el comportamiento, no la "
     "resistencia de diseño. La indentación y el giro son los del pie de la diagonal respecto al "
-    "cordón. Las marcas de 1 % y 3 % del ancho del cordón son los límites de servicio y último "
+    "cordón. En un nudo K se mueve la diagonal 1 con el extremo de la 2 sujeto: las dos fuerzas se "
+    "equilibran en la cara del cordón y cuenta la mayor indentación. Las marcas de 1 % y 3 % "
+    "del ancho del cordón son los límites de servicio y último "
     "del IIW y de CIDECT; AISC 360-22 no da ninguno en números. K_i es la secante a un tercio del "
     "último valor útil.":
         "The branch alone, pushed, pulled or turned past the strength of the joint, with the "
         "chord held at both ends and without factors: it describes the behaviour, not the design "
-        "strength. The indentation and the rotation are those of the foot of the branch relative "
+        "strength. In a K-joint branch 1 is moved with the end of branch 2 held: the two forces "
+        "balance on the face of the chord and the largest indentation counts. "
+        "The indentation and the rotation are those of the foot of the branch relative "
         "to the chord. The marks at 1 % and 3 % of the width of the chord are the service and "
         "ultimate limits of the IIW and CIDECT; AISC 360-22 gives none in numbers. K_i is the "
         "secant at a third of the last useful value.",
@@ -5762,10 +5766,12 @@ _HSS_JOINT: dict[str, str] = {
     "más cuenta) o use diagonales más anchas.":
         "The face of the chord sinks or rises too much: increase the thickness of the chord (it "
         "counts the most) or use wider branches.",
-    "Los nudos K y N todavía no tienen modelo CalculiX: su cálculo es solo analítico.":
-        "K- and N-joints have no CalculiX model yet: their design is only analytic.",
-    "Los nudos K y N todavía no tienen modelo CalculiX: el cálculo es analítico.":
-        "K- and N-joints have no CalculiX model yet: the design is analytic.",
+    "Los nudos K y N con traslape todavía no tienen modelo CalculiX: su cálculo es solo "
+    "analítico.":
+        "Overlapped K- and N-joints have no CalculiX model yet: their design is only analytic.",
+    "Los nudos K y N con traslape todavía no tienen modelo CalculiX: el cálculo es "
+    "analítico.":
+        "Overlapped K- and N-joints have no CalculiX model yet: the design is analytic.",
     "Una diagonal casi tan ancha como el cordón se une en el modelo por su pared, sin el cordón "
     "de soldadura de los lados.":
         "A branch almost as wide as the chord is joined in the model by its wall, without the "
@@ -5777,16 +5783,16 @@ _HSS_JOINT: dict[str, str] = {
     "FEM: fracción de la carga alcanzada": "FEM: fraction of the load reached",
     "FEM: indentación de la cara del cordón": "FEM: indentation of the chord face",
     "FEM: soldadura al cordón": "FEM: weld to the chord",
-    "Nudos T, Y y X: fuerza-indentación y, si la norma da resistencia a momento, momento-giro en "
-    "el plano y fuera de él. Un modelo más por cada curva":
-        "T-, Y- and X-joints: force-indentation and, if the code gives a moment strength, "
-        "moment-rotation in and out of plane. One more model for each curve",
+    "Todos los nudos menos los traslapados: fuerza-indentación y, si la norma da resistencia a "
+    "momento, momento-giro en el plano y fuera de él. Un modelo más por cada curva":
+        "Every joint except the overlapped ones: force-indentation and, if the code gives a "
+        "moment strength, moment-rotation in and out of plane. One more model for each curve",
     "Calcula las verificaciones de AISC 360-22 (Capítulo K) y de la Guía de Diseño 24, y los "
     "límites de aplicación, para todas las combinaciones, y resuelve con CalculiX las "
-    "combinaciones marcadas en Cargas y las curvas (nudos T, Y y X)":
+    "combinaciones marcadas en Cargas y las curvas (todos los nudos menos los traslapados)":
         "Runs the checks of AISC 360-22 (Chapter K) and of Design Guide 24, and the limits of "
         "applicability, for every combination, and solves with CalculiX the combinations ticked "
-        "in Loads and the curves (T-, Y- and X-joints)",
+        "in Loads and the curves (every joint except the overlapped ones)",
     "Curvas fuerza-indentación y momento-giro del nudo":
         "Force-indentation and moment-rotation curves of the joint",
     "T o Y: una diagonal": "T or Y: one branch",

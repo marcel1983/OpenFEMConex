@@ -9,9 +9,9 @@ truss on a column is another topic (*Truss support on a column*).
 
 The design is analytic, with the OpenConex engine
 (`openconex.connections.truss.hss_joint`), which OpenFEMConex calls with the data of the project
-(module `openfemconex.hss_joint_project`), and T-, Y- and X-joints also have a **CalculiX model**
+(module `openfemconex.hss_joint_project`), and there is also a **CalculiX model**
 (module `openfemconex.hj_fem`). The larger of the two governs and the joint passes only if both
-pass. K- and N-joints are still only analytic. Codes: AISC 360-22 (Chapters H, J and K) and AISC Design Guide 24, 2nd ed. The sketches of this topic are the
+pass. Overlapped K- and N-joints are still only analytic. Codes: AISC 360-22 (Chapters H, J and K) and AISC Design Guide 24, 2nd ed. The sketches of this topic are the
 program's own.
 
 ## Configurations
@@ -165,8 +165,8 @@ that results. The minimum size of Table J2.4 is also checked.
 
 ## CalculiX model
 
-*Solve* also runs the T-, Y- and X-joints with solid elements, in the combinations ticked in
-*Loads*. The model has a piece of the chord, the end of each branch with its fillet, the rounded
+*Solve* also runs every joint, except K- and N-joints with overlap, with solid elements, in the
+combinations ticked in *Loads*. The model has a piece of the chord, the end of each branch with its fillet, the rounded
 corners of the tubes, steel that yields and large displacements. The side walls of a rectangular
 chord start with a small bow, as those of real tubes do.
 
@@ -187,6 +187,11 @@ The model is checked with four criteria:
 The face of a thin chord deforms a lot before it breaks. That is why a joint may fail by
 indentation with its steel far from its limit.
 
+In a **K- or N-joint with gap** the two branches push and pull the same face. Their axes cross at the
+eccentricity of the joint, so its moment is in the model: if M0 does not include it, each side of the
+chord takes half. When the two fillets do not fit in the gap, the model makes them smaller; the check
+of the weld uses the real throat.
+
 In an ASD combination the model carries the loads times 1.5, because its response is not linear
 and the limits are strength limits.
 
@@ -196,15 +201,17 @@ of the weld.
 
 ## Joint curves
 
-With *Joint curves with CalculiX* ticked in Identification, *Solve* adds these curves of the T-,
-Y- and X-joints, each one with one more model:
+With *Joint curves with CalculiX* ticked in Identification, *Solve* adds these curves of the
+same joints, each one with one more model:
 
 - **Force-indentation**, in compression, in tension or both, by the sign of N1 in the
   combinations.
 - **Moment-rotation**, in and out of plane, in the joints for which the code gives a moment
   strength.
 
-The branch works alone, with the chord held at both ends. The indentation of 1 % (service), that
+The branch works alone, with the chord held at both ends. In a K-joint branch 1 is pushed or pulled
+with the end of branch 2 held: the two forces balance on the face of the chord, one end of the chord
+is free and the larger indentation of the two counts. The indentation of 1 % (service), that
 of 3 % (limit) and the plastic strain of 5 % are marked, and the curve is compared with the
 analytic design strength. The curves have no resistance factors: they describe the behaviour, not
 the design strength.

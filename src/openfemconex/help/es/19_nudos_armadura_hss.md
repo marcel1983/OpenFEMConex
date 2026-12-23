@@ -9,9 +9,9 @@ apoyo de una armadura en una columna es otro tema (*Apoyo de armadura en columna
 
 El cálculo es analítico, con el motor de OpenConex
 (`openconex.connections.truss.hss_joint`), que OpenFEMConex llama con los datos del proyecto
-(módulo `openfemconex.hss_joint_project`), y en los nudos T, Y y X también con un **modelo de
+(módulo `openfemconex.hss_joint_project`), y también con un **modelo de
 CalculiX** (módulo `openfemconex.hj_fem`). Rige el mayor de los dos y el nudo cumple solo si
-cumplen ambos. Los nudos K y N todavía son solo analíticos.
+cumplen ambos. Los nudos K y N con traslape todavía son solo analíticos.
 Normas: AISC 360-22 (Capítulos H, J y K) y Guía de Diseño 24 de AISC, 2.ª ed. Los esquemas de
 este tema son dibujos propios.
 
@@ -168,8 +168,8 @@ resulta. También se verifica el tamaño mínimo de la Tabla J2.4.
 
 ## Modelo de CalculiX
 
-Al pulsar *Resolver*, los nudos T, Y y X se resuelven también con elementos sólidos, en las
-combinaciones marcadas en *Cargas*. El modelo tiene un tramo del cordón, el extremo de cada
+Al pulsar *Resolver*, todos los nudos, menos los K y N con traslape, se resuelven también con
+elementos sólidos, en las combinaciones marcadas en *Cargas*. El modelo tiene un tramo del cordón, el extremo de cada
 diagonal con su filete, las esquinas redondeadas de los tubos, acero que fluye y grandes
 desplazamientos. Las paredes laterales de un cordón rectangular parten con una pequeña
 combadura, como las de los tubos reales.
@@ -192,6 +192,11 @@ El modelo se verifica con cuatro criterios:
 La cara de un cordón delgado se deforma mucho antes de romperse. Por eso el nudo puede no
 cumplir por indentación aunque el acero esté lejos de su límite.
 
+En un nudo **K o N con separación** las dos diagonales tiran y empujan de la misma cara. Los ejes
+se cruzan en la excentricidad del nudo, así que su momento está en el modelo: si M0 no lo incluye,
+cada lado del cordón toma la mitad. Cuando los dos filetes no caben en la separación, el modelo los
+hace más chicos; la verificación de la soldadura usa la garganta real.
+
 En una combinación ASD el modelo lleva las cargas por 1.5, porque su respuesta no es lineal y los
 límites son de resistencia.
 
@@ -202,14 +207,16 @@ soldadura.
 ## Curvas del nudo
 
 Con *Curvas del nudo con CalculiX* marcado en Identificación, *Resolver* agrega estas curvas de
-los nudos T, Y y X, cada una con un modelo más:
+los mismos nudos, cada una con un modelo más:
 
 - **Fuerza-indentación**, en compresión, en tracción o las dos, según el signo de N1 en las
   combinaciones.
 - **Momento-giro**, en el plano y fuera de él, en los nudos en que la norma da resistencia a
   momento.
 
-La diagonal trabaja sola, con el cordón sujeto en sus dos extremos. Se marcan la indentación de
+La diagonal trabaja sola, con el cordón sujeto en sus dos extremos. En un nudo K se empuja o se
+tira de la diagonal 1 con el extremo de la 2 sujeto: las dos fuerzas se equilibran en la cara del
+cordón, un extremo del cordón queda libre y cuenta la mayor indentación de las dos. Se marcan la indentación de
 1 % (servicio), la de 3 % (límite) y la deformación plástica de 5 %, y se compara con la
 resistencia de diseño analítica. Las curvas no llevan factores de resistencia: describen el
 comportamiento, no la resistencia de diseño.

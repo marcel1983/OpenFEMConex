@@ -78,7 +78,8 @@ PAGES: dict[str, list[TBField]] = {
     "Identificación": [
         F(("name",), "Nombre de la conexión", "name", help=H_UI, tip="Por ejemplo: NA-1, nudo 4"),
         F(("curves",), "Curvas del nudo con CalculiX", "bool", help=H_CURVES,
-          tip="Nudos T, Y y X: fuerza-indentación y, si la norma da resistencia a momento, "
+          tip="Todos los nudos menos los traslapados: fuerza-indentación y, si la norma "
+              "da resistencia a momento, "
               "momento-giro en el plano y fuera de él. Un modelo más por cada curva"),
     ],
     CHORD: [

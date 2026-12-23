@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 The OpenFEMConex contributors
-"""CalculiX model of the welded HSS truss joints in T, Y and cross."""
+"""CalculiX model of the welded HSS truss joints in T, Y, cross and gapped K."""
 
 from __future__ import annotations
 
@@ -62,6 +62,10 @@ MESHES = {
     "round": (Tube.round(250, 10), [Leg(Tube.round(150, 6), 60, fillet=6)]),
     "X": (Tube(200, 150, 6, 12), [Leg(Tube.round(100, 5), 60, fillet=5),
                                   Leg(Tube.round(100, 5), 60, face=-1, lean=-1, fillet=5)]),
+    "K": (Tube(200, 200, 8, 16), [Leg(Tube(120, 120, 5, 10), 45, lean=-1, x=-97.0, fillet=5),
+                                  Leg(Tube(120, 120, 5, 10), 45, x=97.0, fillet=5)]),
+    "round K": (Tube.round(250, 10), [Leg(Tube.round(120, 6), 90, x=-85.0, fillet=6),
+                                      Leg(Tube.round(120, 6), 50, x=105.0, fillet=6)]),
     "matched": (Tube(150, 150, 6, 14), [Leg(Tube(150, 150, 6, 14), 90)]),
 }
 
@@ -122,6 +126,64 @@ def test_loads_are_in_balance():
     assert total == pytest.approx([-right.N, 0.0, right.V], abs=1.0)
     assert moment[1] == pytest.approx(right.M, abs=2e3)
     assert moment[0] == pytest.approx(3e6, abs=2e3)
+
+
+@pytest.mark.parametrize("included", [False, True])
+def test_moment_of_the_eccentricity(included):
+    """The axes of a K joint cross below the axis of the chord: the loads give the moment of
+    the eccentricity, all of it on the right when M0 has its part and in halves otherwise."""
+    data, j = joint("tube_joint_k_gap")
+    assert j.eccentricity > 10
+    combo = hj.combinations(data, UNITS)[-1]
+    forces = combo.forces(j, included)
+    m = hf.build_model(j, fast=True)
+    assert hf.noding(m) == pytest.approx(j.eccentricity)
+    toes = [m.nodes[b.outer[0] - 1, 0] for b in m.branches]
+    assert toes[1].min() - toes[0].max() == pytest.approx(j.gap, abs=0.1)
+    num = hf.numbering(m)
+    where = {num.left[0]: (m.ends[0], 0.0, 0.0)}
+    where |= {r: b.centre for b, (r, _) in zip(m.branches, num.branches, strict=True)}
+    total, moment = np.zeros(3), 0.0
+    for node, dof, value in hf._loads(m, num, forces, 0, 1.0):
+        v = np.eye(3)[dof - 1] * value
+        if node in where:
+            total += v
+            moment += np.cross(where[node], v)[1]
+        else:
+            moment += v[1]
+    whole = j.eccentricity * (forces.right.N - forces.left.N)
+    assert total == pytest.approx([-forces.right.N, 0.0, 0.0], abs=1.0)
+    assert moment == pytest.approx(whole if included else whole / 2, abs=2e3)
+
+
+def test_fillets_share_a_small_gap():
+    _, j = joint("tube_joint_k_gap", noding__gap="0.75 in")
+    m = hf.build_model(j, fast=True)
+    leg = m.legs[0].fillet
+    assert 2 < leg < j.branches[0].weld.effective_throat * math.sqrt(2)
+    toes = [m.nodes[b.toe - 1, 0] for b in m.branches]
+    assert toes[1].min() - toes[0].max() == pytest.approx(j.t / 2, abs=0.1)
+
+
+def test_curve_of_a_k_joint(tmp_path):
+    """The first branch moves, the end of the other one is held and the chord takes no shear."""
+    _, j = joint("tube_joint_k_gap", branch_2__same=False, branch_2__angle=60.0,
+                 branch_2__section="HSS5X5X1/4")
+    forces = hc._forces(j, hc.COMPRESSION, 100e3)
+    assert forces.branches[1].N == pytest.approx(100e3 * math.sin(math.radians(45))
+                                                 / math.sin(math.radians(60)))
+    assert forces.right.V == pytest.approx(0.0, abs=1e-6)
+    m = hf.build_model(j, fast=True)
+    push = hc._push(j, m, hc.COMPRESSION)
+    assert push.axial[0] < -2 * hc.REACH * j.B and push.axial[1] == 0.0
+    text = hf.write_deck(tmp_path / "k.inp", m, hf.steels(j), push=push).read_text()
+    num = hf.numbering(m)
+    held = text.split("*STEP")[0].split("*BOUNDARY")[1].split()
+    assert "".join(held) == f"{num.right[0]},1,2{num.right[1]},1,3"
+    # the rest of the branch: 3 EI / (20 x 5 in), with I of the box without corners
+    box = (127 ** 4 - (127 - 2 * m.legs[0].tube.t) ** 4) / 12
+    assert hf.rest_stiffness(m.legs[0].tube) == pytest.approx(3 * 200e3 * box / 2540, rel=0.01)
+    assert text.count("TYPE=SPRING1") == 2 and text.count("*TRANSFORM") == 2
 
 
 def test_deck_with_an_open_end(tmp_path):
@@ -226,7 +288,8 @@ def test_runs_of_the_curves():
     assert hj.curve_runs(data, UNITS) == [hc.COMPRESSION, hc.TENSION]  # no moments in K4
     data["curves"] = False
     assert hj.curve_runs(data, UNITS) == []
-    assert hj.curve_runs(hj.new_connection("K", "tube_joint_k_gap"), UNITS) == []
+    assert hj.curve_runs(hj.new_connection("K", "tube_joint_k_gap"), UNITS) == [hc.COMPRESSION]
+    assert hj.curve_runs(hj.new_connection("K", "tube_joint_k_overlap"), UNITS) == []
 
 
 def test_marks_of_a_curve(tmp_path):

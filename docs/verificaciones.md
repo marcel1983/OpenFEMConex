@@ -1187,10 +1187,10 @@ integrada (tema *Nudos de armadura HSS*) los explica al usuario.
 | Límites de aplicación | `JointResults.limits`: el caso más desfavorable de cada uno entre las combinaciones, en un bloque propio. Fuera de ellos el nudo no cumple, aunque su utilización sea menor de 1 |
 | Perfiles que cumplirían | `alternatives`: si el nudo no cumple, el cordón más delgado del mismo tamaño y las diagonales más angostas del mismo espesor con que cumplen todas las combinaciones |
 | Identificadores | `hss_joint.<estado>.<k, y, x><n>` (parte de la fuerza de la diagonal n), `hss_joint.<estado>.<n>`, `hss_joint.chord_section.<left, right>` y `hss_joint.limit_*` |
-| Modelo CalculiX (T, Y y X) | `hj_mesh` y `hj_fem`: ver abajo. Los nudos K y N son solo analíticos |
-| Sin cubrir | Modelo CalculiX de los nudos K y N, nudos KT y fuera del plano, placas de refuerzo del cordón, fatiga y requisitos de AISC 341 |
+| Modelo CalculiX (todos menos K y N con traslape) | `hj_mesh` y `hj_fem`: ver abajo |
+| Sin cubrir | Modelo CalculiX de los nudos K y N con traslape, nudos KT y fuera del plano, placas de refuerzo del cordón, fatiga y requisitos de AISC 341 |
 
-### Modelo CalculiX de los nudos T, Y y X
+### Modelo CalculiX de los nudos T, Y, X y K con separación
 
 | Tema | Cómo se hace |
 |---|---|
@@ -1199,11 +1199,12 @@ integrada (tema *Nudos de armadura HSS*) los explica al usuario.
 | Imperfección | Las paredes laterales de un cordón rectangular parten con una combadura hacia afuera de 1/200 de su parte plana (EN 1993-1-5, Anexo C): sin ella los nudos con β alto salen más resistentes que los ensayos |
 | Acero | Elastoplástico, con grandes desplazamientos. El cordón a más de 1.25 veces su lado mayor de las diagonales, y las diagonales a más de 1.25 veces el suyo, son elásticos |
 | Cargas | Fuerza y momentos de cada diagonal en su extremo; N0, V0 y el momento que da M0 en el nudo, en el extremo izquierdo del cordón; F0 repartida en la cara opuesta, en el largo de la huella. El extremo derecho está fijo y toma lo que da el equilibrio. Con extremo libre, el lado sin fuerza axial ni momento queda suelto a la distancia dada |
+| K con separación | Los ejes se cruzan en x = 0, a la excentricidad del eje del cordón. Si `included` es falso, M0 se corrige con la mitad de e ΔN, para que cada lado del cordón tome la mitad del momento de la excentricidad. Los filetes se reducen para dejar una franja de t/2 en la separación |
 | ASD | Las cargas se multiplican por 1.5 (la respuesta no es lineal y los límites son de resistencia); la fuerza de las soldaduras se divide después por 1.5 |
 | Indentación (`hss_joint.fem_indentation.<n>`) | Desplazamiento del pie de la diagonal perpendicular al cordón, respecto al plano ajustado al centro de las paredes laterales; cuenta el mayor del plano ajustado al pie, así que limita también el giro. Límite: 3 % de B (IIW, CIDECT; no es de AISC) |
 | Deformación plástica (`fem_strain_chord`, `fem_strain_branch.<n>`) | Media de cada elemento, hasta 5 % (EN 1993-1-5 C.8) |
 | Soldadura (`fem_weld.<n>`) | Fuerza por largo de pie, de los esfuerzos de la pared justo encima del filete sobre un corte paralelo al pie, promediada en el cuarto del pie más cargado (una esquina con la mitad de sus dos lados); §J2.4 con aumento direccional. Interpretación del programa: el pico elástico de las esquinas es más corto y el filete lo reparte antes de romperse, que es en lo que se apoyan los largos efectivos de §K5 |
-| Curvas (`hj_curves`) | Fuerza-indentación con el signo de las combinaciones y, si §K4 da resistencias, momento-giro en el plano y fuera de él, con el cordón sujeto en los dos extremos. Marcas de 1 %, 3 % y 5 % de deformación, y la resistencia de diseño analítica como referencia |
+| Curvas (`hj_curves`) | Fuerza-indentación con el signo de las combinaciones y, si §K4 da resistencias, momento-giro en el plano y fuera de él, con el cordón sujeto en los dos extremos. En un K la diagonal 1 se mueve y el extremo de la 2 queda sujeto; un extremo del cordón es libre y el otro solo toma fuerza axial y momento. Marcas de 1 %, 3 % y 5 % de deformación, y la resistencia de diseño analítica como referencia |
 
 Comparación con 13 ensayos publicados de nudos T y X en compresión (carga máxima hasta 3 % de B):
 modelo/ensayo 1.08 en promedio, de 0.76 a 1.35. Los tres más altos (1.22 a 1.35) son cordones con

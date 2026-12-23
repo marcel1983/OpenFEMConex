@@ -354,10 +354,9 @@ diagonal entre K, Y y X según cómo se equilibra, y verifica la cara y las pare
 diagonal, la soldadura (largo efectivo de §K5 o desarrollo de la pared), la sección del cordón a
 cada lado y los límites de aplicación: fuera de ellos el nudo no cumple. Si no cumple, propone los
 perfiles con que cumpliría. Cálculo analítico con el motor de OpenConex (AISC 360-22 y Guía de
-Diseño 24), vista 3D, reporte y ayuda. Los nudos T, Y y X tienen además modelo CalculiX, comparado
+Diseño 24), vista 3D, reporte y ayuda. Todos menos los K y N traslapados tienen además modelo CalculiX, comparado
 con ensayos publicados: indentación de la cara del cordón (3 % de su ancho, IIW y CIDECT),
-deformación plástica, soldadura y curvas fuerza-indentación y momento-giro. En los K y N todavía
-no está. Ejemplo `examples/nudos_armadura_hss.ocnx`.
+deformación plástica, soldadura y curvas fuerza-indentación y momento-giro. Ejemplo `examples/nudos_armadura_hss.ocnx`.
 
 </details>
 
