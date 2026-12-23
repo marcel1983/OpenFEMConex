@@ -194,7 +194,7 @@ def test_tree_clicks(window):
     assert window.central.currentWidget() is window.hj.combinations
 
 
-def test_solve_runs_calculix_only_where_it_has_a_model(window):
+def test_solve_runs_calculix(window):
     add(window, "tube_joint_x")
     assert window.hj.curve_runs() == ["axial.compression", "moment.ip", "moment.op"]
     window.solve_hj()
@@ -202,12 +202,9 @@ def test_solve_runs_calculix_only_where_it_has_a_model(window):
     add(window, "tube_joint_k_gap")
     assert window.hj.curve_runs() == ["axial.compression"]
     add(window, "tube_joint_k_overlap")
-    assert window.hj.curve_runs() == []
-    assert not window.hj.forms["Identificación"].widgets[("curves",)].isEnabled()
+    assert window.hj.curve_runs() == ["axial.compression"]
     window.solve_hj()
-    assert window.fem_solves == [1]
-    text = window.log.toPlainText()
-    assert "Los nudos K y N con traslape todavía no tienen modelo CalculiX" in text
+    assert len(window.fem_solves) == 2
 
 
 def test_results_of_the_model_reach_the_window(window, tmp_path, monkeypatch):

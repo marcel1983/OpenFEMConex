@@ -128,6 +128,68 @@ def test_loads_are_in_balance():
     assert moment[0] == pytest.approx(3e6, abs=2e3)
 
 
+ROUND_K = {"chord__section": "HSS8.625X0.322", "branch_1__section": "HSS4.500X0.237",
+           "branch_1__weld": "develop"}
+
+
+@pytest.mark.parametrize("changes", [
+    {}, {"noding__overlap": 25.0}, {"noding__overlap": 100.0}, {"noding__overlapping": "1"},
+    {"branch_2__same": False, "branch_2__section": "HSS4X4X1/4", "branch_2__angle": 60.0},
+    ROUND_K, {"branch_1__section": "HSS4.500X0.237", "branch_1__weld": "develop"}])
+def test_overlapping_branch_ends_on_the_other_one(changes):
+    data = hj.new_connection("N", "tube_joint_k_overlap")
+    for key, value in changes.items():
+        block, _, name = key.partition("__")
+        data[block][name] = value
+    j = hj.build(data, UNITS)
+    m = hf.build_model(j, fast=True)
+    over, under = m.branches[j.overlapping], m.branches[1 - j.overlapping]
+    for cells in (m.chord, m.chord_wedges, *(b.cells.reshape(-1, 8) for b in m.branches),
+                  *(b.welds for b in m.branches if len(b.welds))):
+        assert (volumes(m.nodes, cells) > 0).all()
+    # its foot is tied, node by node, to points of the surfaces of the other parts
+    tied = {n for n, _, _ in m.ties}
+    assert len(tied) == len(m.ties)
+    assert tied == set(over.outer[0]) | set(over.inner[0]) | set(over.toe)
+    ground = set(m.outer) | set(under.outer.ravel()) | set(under.toe)
+    for node, held, weight in m.ties:
+        assert set(held) <= ground and sum(weight) == pytest.approx(1.0)
+        assert min(weight) > -1e-5
+        assert np.array(weight) @ m.nodes[np.array(held) - 1] == pytest.approx(
+            m.nodes[node - 1], abs=1e-3)
+    assert len(under.on_chord) == under.outer.shape[1]
+    share = len(over.on_chord) / over.outer.shape[1]
+    assert share == 0 if j.overlap > 99 else 0.2 < share < 0.8
+    # the highest point of the foot, where the line of the branch meets the face of the other
+    if not j.is_round and not j.branches[0].is_round:
+        a, b = j.branches[j.overlapping], j.branches[1 - j.overlapping]
+        rise = -j.gap * a.sin * b.sin / math.sin(a.theta + b.theta)
+        assert m.nodes[over.outer[0] - 1, 2].max() - j.H / 2 == pytest.approx(rise, rel=0.03)
+
+
+def test_deck_of_an_overlapped_joint(tmp_path):
+    data, j = joint("tube_joint_k_overlap")
+    m = hf.build_model(j, fast=True)
+    combo = hj.combinations(data, UNITS)[-1]
+    text = hf.write_deck(tmp_path / "a.inp", m, hf.steels(j),
+                         forces=combo.forces(j, False)).read_text()
+    assert text.count("*EQUATION") == 1
+    lines = text.split("*EQUATION\n")[1].split("*NSET")[0].split("\n")
+    assert sum("-1.0" in line for line in lines) == 3 * len(m.ties)
+    assert hf.noding(m) == pytest.approx(j.eccentricity) and j.eccentricity < 0
+
+
+def test_indentation_of_a_foot_on_the_other_branch():
+    """The foot of the overlapping branch counts only where it is on the chord."""
+    _, j = joint("tube_joint_k_overlap", noding__overlap=100.0)
+    m = hf.build_model(j, fast=True)
+    axis = {int(i): np.zeros(3) for i in hf._axis_nodes(m)}
+    feet = {int(i): np.array([0.0, 0.0, -2.0]) for b in m.branches for i in b.outer[0]}
+    motion, deepest = hf.foot_motion(m, feet, axis)
+    assert motion[0] == pytest.approx((-2.0, 0.0, 0.0), abs=1e-6)
+    assert deepest == pytest.approx([2.0, 0.0])
+
+
 @pytest.mark.parametrize("included", [False, True])
 def test_moment_of_the_eccentricity(included):
     """The axes of a K joint cross below the axis of the chord: the loads give the moment of
@@ -289,7 +351,8 @@ def test_runs_of_the_curves():
     data["curves"] = False
     assert hj.curve_runs(data, UNITS) == []
     assert hj.curve_runs(hj.new_connection("K", "tube_joint_k_gap"), UNITS) == [hc.COMPRESSION]
-    assert hj.curve_runs(hj.new_connection("K", "tube_joint_k_overlap"), UNITS) == []
+    assert hj.curve_runs(hj.new_connection("K", "tube_joint_k_overlap"), UNITS) == \
+        [hc.COMPRESSION]
 
 
 def test_marks_of_a_curve(tmp_path):
@@ -355,6 +418,25 @@ def test_gapped_k_joint_carries_its_loads(tmp_path):
         force = hf.ring_forces(side.model, i, stress).sum(axis=0)
         d, N = side.model.branches[i].axis, combo.values[name]
         assert force == pytest.approx([N * d[0], 0.0, N * d[1]], rel=0.08, abs=1e3)
+
+
+@ccx
+@pytest.mark.ccx
+def test_overlapped_k_joint_carries_its_loads(tmp_path):
+    """The overlapping branch passes its whole force; the foot of the other one only takes to
+    the chord what the first did not leave in it."""
+    data, j = joint("tube_joint_k_overlap")
+    combo = hj.combinations(data, UNITS)[-1]
+    side = hf.solve_combination(j, combo, tmp_path, fast=True, included=False)[0]
+    assert side.results.converged and all(c.status.value == "ok" for c in side.checks)
+    i, m = j.overlapping, side.model
+    total = []
+    for k in range(2):
+        stress = hf.read_foot_stress(tmp_path / f"{combo.name}.dat", f"FOOT{k + 1}")[-1]
+        total.append(hf.ring_forces(m, k, stress).sum(axis=0))
+    d, N = m.branches[i].axis, combo.values[f"N{i + 1}"]
+    assert total[i] == pytest.approx([N * d[0], 0.0, N * d[1]], rel=0.08, abs=1e3)
+    assert np.linalg.norm(total[1 - i]) < 1.2 * abs(combo.values[f"N{2 - i}"])
 
 
 @ccx

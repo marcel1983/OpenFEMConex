@@ -11,7 +11,7 @@ El cálculo es analítico, con el motor de OpenConex
 (`openconex.connections.truss.hss_joint`), que OpenFEMConex llama con los datos del proyecto
 (módulo `openfemconex.hss_joint_project`), y también con un **modelo de
 CalculiX** (módulo `openfemconex.hj_fem`). Rige el mayor de los dos y el nudo cumple solo si
-cumplen ambos. Los nudos K y N con traslape todavía son solo analíticos.
+cumplen ambos.
 Normas: AISC 360-22 (Capítulos H, J y K) y Guía de Diseño 24 de AISC, 2.ª ed. Los esquemas de
 este tema son dibujos propios.
 
@@ -168,7 +168,7 @@ resulta. También se verifica el tamaño mínimo de la Tabla J2.4.
 
 ## Modelo de CalculiX
 
-Al pulsar *Resolver*, todos los nudos, menos los K y N con traslape, se resuelven también con
+Al pulsar *Resolver*, todos los nudos se resuelven también con
 elementos sólidos, en las combinaciones marcadas en *Cargas*. El modelo tiene un tramo del cordón, el extremo de cada
 diagonal con su filete, las esquinas redondeadas de los tubos, acero que fluye y grandes
 desplazamientos. Las paredes laterales de un cordón rectangular parten con una pequeña
@@ -196,6 +196,14 @@ En un nudo **K o N con separación** las dos diagonales tiran y empujan de la mi
 se cruzan en la excentricidad del nudo, así que su momento está en el modelo: si M0 no lo incluye,
 cada lado del cordón toma la mitad. Cuando los dos filetes no caben en la separación, el modelo los
 hace más chicos; la verificación de la soldadura usa la garganta real.
+
+En un nudo **K o N con traslape** la diagonal que va encima termina en la otra y en el cordón, y queda
+unida a los dos en todo su contorno. La de abajo está soldada al cordón también en la parte tapada:
+esa soldadura debe hacerse antes de montar la segunda. Si las dos tienen el mismo ancho no hay lugar
+para el filete a los lados del traslape, y ahí el modelo las une solo por la pared. La indentación se
+mide en el pie que apoya en el cordón; si menos de la cuarta parte del pie de la diagonal de encima
+llega a él, cuenta solo la otra. Muchas veces el límite no es la cara del cordón sino la
+deformación plástica de las diagonales.
 
 En una combinación ASD el modelo lleva las cargas por 1.5, porque su respuesta no es lineal y los
 límites son de resistencia.
@@ -315,5 +323,27 @@ Con 3 % el modelo da en promedio 0.88 veces el máximo del ensayo, entre 0.56 y 
 su mayor carga, 0.99 veces. Los valores bajos son de diagonales angostas (menos de la mitad del
 cordón), que en los ensayos siguen ganando carga cuando la cara ya se hundió más de 3 %. En algunas
 de ellas el modelo da menos que la resistencia de la norma, y entonces gobierna el modelo.
+
+Los **nudos K con traslape** se compararon con los 4 ensayos de la misma serie de tubos redondos de
+acero inoxidable [6] que tienen todas sus medidas. La diagonal de encima trabaja en tracción. No se
+encontraron ensayos con datos completos de nudos traslapados rectangulares ni de acero al carbono.
+
+| Nudo K traslapado, redondo (mm) | Ángulo | Traslape | Máximo del ensayo (kN) | Modelo hasta 3 % (kN) | Modelo / ensayo | Diseño AISC (kN) |
+|---|---|---|---|---|---|---|
+| Cordón 100.8x2.8, diagonales 72.8x3.0 [6] | 45° | 19 % | 176 | 196 | 1.11 | 132 |
+| Cordón 101.3x2.9, diagonales 72.5x3.1 [6] | 60° | 33 % | 175 | 222 | 1.27 | 103 |
+| Cordón 102x2.9, diagonales 101.8x2.8 [6] | 45° | 29 % | 235 | 256 | 1.09 | 176 |
+| Cordón 101.8x2.9, diagonales 101.8x2.8 [6] | 60° | 49 % | 237 | 288 | 1.22 | 143 |
+
+El modelo da en promedio 1.17 veces el máximo del ensayo, entre 1.09 y 1.27, así que por sí solo **queda del
+lado inseguro**. La resistencia de diseño de la norma es menor que la de los cuatro ensayos y es la que
+gobierna en ellos. Todos están fuera de algún límite de aplicación (acero inoxidable, traslape de
+menos de 25 % o diagonales esbeltas).
+
+Quedan fuera de la tabla dos nudos de acero al carbono con carga **cíclica** [7], con diagonales
+redondas a 45° y cerca de 30 % de traslape: 232 kN con cordón redondo de 159x6 y 235 kN con uno
+cuadrado de 200x8. Son mucho menos que la resistencia de diseño de la norma (378 y 317 kN) y cerca de
+la mitad de lo que da el modelo (466 y 488 kN). La fuente no da el sentido de la excentricidad ni dice a qué
+fuerza corresponde esa carga, así que no se pudo saber la causa. [7] *Applied Sciences* 9(7), 1456 (2019).
 
 No se comparó con ensayos el modelo en tracción ni con momento, ni la fuerza de las soldaduras.

@@ -162,12 +162,22 @@ cordón, Diagonal 1, Diagonal 2 y Separación o traslape. La diagonal 2 repite l
 ángulo, mientras está marcada *Igual a la diagonal 1*. Las páginas de datos muestran la geometría
 que resulta (separación o traslape, excentricidad, β y γ) y los avisos del nudo mientras se
 escribe. En Cargas solo se ven las columnas que aplican: los momentos, en nudos T, Y y X; F0, si
-hay una cara sin diagonales. Resolver corre el cálculo analítico y los límites de aplicación y, en todos los nudos menos los K y N con traslape, el
+hay una cara sin diagonales. Resolver corre el cálculo analítico y los límites de aplicación y el
 modelo CalculiX (`HJFemWorker`) de las combinaciones marcadas y las curvas del nudo, si están
 marcadas en Identificación; Análisis muestra los resultados en la vista 3D y las curvas en una
-ventana. Los traslapados son solo analíticos y el registro lo dice. El ejemplo
+ventana. El ejemplo
 `examples/nudos_armadura_hss.ocnx` tiene seis nudos: K con separación, N con traslape, T con
 momentos, X, K de tubos redondos y K con una correa en la cara opuesta.
+
+Los nudos de armadura con cartela (cordón 2L, T o HSS) siguen el mismo esquema (editor
+`GussetJointEditor`, ventana `GussetJointWindow`, modo `gusset_joint`), con las páginas Nudo y
+cordón, Cartela al cordón, Diagonal izquierda, Montante, Diagonal derecha y Cartela; solo se ven las
+de las barras que tiene la configuración. Cambiar el tipo de cordón o de barra pone el perfil usual
+del tipo nuevo, y la lista de perfiles lo sigue. Los campos que no aplican quedan desactivados. Las
+páginas muestran la geometría que resulta (punta de cada barra, bordes y altura de la cartela) y los
+avisos o el error de los datos. Resolver corre solo el cálculo analítico y la disposición. El ejemplo
+`examples/nudos_armadura_cartela.ocnx` tiene siete nudos: K con cordón 2L soldado y empernado, N y KT
+con cordón WT, K con cordón HSS, K con cartela pasante y PIPE empernado, y T con carga en el nudo (ASD).
 
 La viga continua sobre columna sigue el mismo esquema (editor `BeamOnColumnEditor`, ventana
 `BeamOnColumnWindow`, modo `beam_on_column`); las páginas de placa, pernos y atiezadores solo

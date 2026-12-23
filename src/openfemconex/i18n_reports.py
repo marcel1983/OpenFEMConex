@@ -5766,12 +5766,12 @@ _HSS_JOINT: dict[str, str] = {
     "más cuenta) o use diagonales más anchas.":
         "The face of the chord sinks or rises too much: increase the thickness of the chord (it "
         "counts the most) or use wider branches.",
-    "Los nudos K y N con traslape todavía no tienen modelo CalculiX: su cálculo es solo "
-    "analítico.":
-        "Overlapped K- and N-joints have no CalculiX model yet: their design is only analytic.",
-    "Los nudos K y N con traslape todavía no tienen modelo CalculiX: el cálculo es "
-    "analítico.":
-        "Overlapped K- and N-joints have no CalculiX model yet: the design is analytic.",
+    "El modelo une la diagonal de encima a la otra y al cordón en todo su contorno, y la de abajo "
+    "al cordón en todo el suyo, también en la parte que queda tapada: esa soldadura debe hacerse "
+    "antes de montar la segunda.":
+        "The model joins the overlapping branch to the other one and to the chord all around, and "
+        "the one below to the chord all around too, also where it is hidden: that weld must be "
+        "made before the second branch is fitted.",
     "Una diagonal casi tan ancha como el cordón se une en el modelo por su pared, sin el cordón "
     "de soldadura de los lados.":
         "A branch almost as wide as the chord is joined in the model by its wall, without the "
@@ -5783,16 +5783,16 @@ _HSS_JOINT: dict[str, str] = {
     "FEM: fracción de la carga alcanzada": "FEM: fraction of the load reached",
     "FEM: indentación de la cara del cordón": "FEM: indentation of the chord face",
     "FEM: soldadura al cordón": "FEM: weld to the chord",
-    "Todos los nudos menos los traslapados: fuerza-indentación y, si la norma da resistencia a "
-    "momento, momento-giro en el plano y fuera de él. Un modelo más por cada curva":
-        "Every joint except the overlapped ones: force-indentation and, if the code gives a "
-        "moment strength, moment-rotation in and out of plane. One more model for each curve",
+    "Fuerza-indentación y, si la norma da resistencia a momento, momento-giro en el plano y fuera "
+    "de él. Un modelo más por cada curva":
+        "Force-indentation and, if the code gives a moment strength, "
+        "moment-rotation in and out of plane. One more model for each curve",
     "Calcula las verificaciones de AISC 360-22 (Capítulo K) y de la Guía de Diseño 24, y los "
     "límites de aplicación, para todas las combinaciones, y resuelve con CalculiX las "
-    "combinaciones marcadas en Cargas y las curvas (todos los nudos menos los traslapados)":
+    "combinaciones marcadas en Cargas y las curvas":
         "Runs the checks of AISC 360-22 (Chapter K) and of Design Guide 24, and the limits of "
         "applicability, for every combination, and solves with CalculiX the combinations ticked "
-        "in Loads and the curves (every joint except the overlapped ones)",
+        "in Loads and the curves",
     "Curvas fuerza-indentación y momento-giro del nudo":
         "Force-indentation and moment-rotation curves of the joint",
     "T o Y: una diagonal": "T or Y: one branch",
@@ -6820,6 +6820,543 @@ _EMBEDDED_PLATE = {
         "Stretch length of the headed studs",
 }
 
+# -- truss joints with a gusset plate (openfemconex.gusset_joint_project) ----------------------
+_GUSSET_JOINT: dict[str, str] = {
+    "Plano parcial de corte: AISC 360-22 no trae esta verificación con ese nombre. Sale de los "
+    "ensayos de cartelas de puentes del proyecto NCHRP 12-84: junto a una diagonal comprimida, la "
+    "cartela compacta puede fluir por corte a lo largo del cordón o de la barra vecina antes de "
+    "que su sección de Whitmore pandee. El programa usa 0.60 F_y L t / cos θ con los factores de "
+    "compresión (φ = 0.90, Ω = 1.67), y su resultado cuenta en el veredicto.":
+        "Partial shear plane: AISC 360-22 does not have this check under that name. It comes from "
+        "the tests of bridge gussets of the NCHRP 12-84 project: beside a compressed diagonal a "
+        "compact gusset can yield in shear along the chord or the neighbouring member before its "
+        "Whitmore section buckles. The program uses 0.60 F_y L t / cos θ with the factors for "
+        "compression (φ = 0.90, Ω = 1.67), and its result counts in the verdict.",
+    "K: dos diagonales": "K: two diagonals",
+    "N: un montante y una diagonal": "N: a post and a diagonal",
+    "KT: dos diagonales y un montante": "KT: two diagonals and a post",
+    "T: un montante": "T: a post",
+    "Dos ángulos espalda con espalda (2L)": "Two angles back to back (2L)",
+    "Perfil T (WT)": "Tee (WT)",
+    "Tubo HSS cuadrado o rectangular": "Square or rectangular HSS tube",
+    "Ángulo doble soldado": "Welded double angle",
+    "Ángulo sencillo soldado": "Welded single angle",
+    "P izquierda": "P left",
+    "P montante": "P post",
+    "P derecha": "P right",
+    "F0 nudo ⊥": "F0 node ⊥",
+    "H0 nudo ∥": "H0 node ∥",
+    "Nudo con cartela": "Gusset joint",
+    "la diagonal izquierda": "the left diagonal",
+    "el montante": "the post",
+    "la diagonal derecha": "the right diagonal",
+    "el filete de la cartela al cordón": "the fillet of the gusset to the chord",
+    "Diagonal izquierda": "Left diagonal",
+    "Diagonal derecha": "Right diagonal",
+    "AISC 360-22 (Capítulos D, E, F, G, H y J), Manual de AISC 16.ª ed. y Guía de Diseño 29 de "
+    "AISC":
+        "AISC 360-22 (Chapters D, E, F, G, H and J), AISC Manual 16th ed. and AISC Design Guide 29",
+    "AISC 360-22 (Capítulos D, E, F, G, H, J y K), Manual de AISC 16.ª ed. y Guías de Diseño 24 "
+    "(2.ª ed.) y 29 de AISC":
+        "AISC 360-22 (Chapters D, E, F, G, H, J and K), AISC Manual 16th ed. and AISC Design "
+        "Guides 24 (2nd ed.) and 29",
+    "un ángulo (L)": "an angle (L)",
+    "un perfil T (WT)": "a tee (WT)",
+    "el borde de la cartela en el cordón no tiene largo":
+        "the edge of the gusset at the chord has no length",
+    "un solo perno no puede tomar el momento de la cartela: agregue pernos al cordón":
+        "a single bolt cannot take the moment of the gusset: add bolts at the chord",
+    "la geometría de la cartela no es válida": "the geometry of the gusset is not valid",
+    "{members} en {config} con cartela sobre {chord}":
+        "{members} in {config} with a gusset on {chord}",
+    "; filetes de {w} en las puntas de las alas": "; {w} fillets at the toes of the legs",
+    "{section}, {grade}, a {angle}° del cordón; punta a {tip} del nudo":
+        "{section}, {grade}, at {angle}° to the chord; its end {tip} from the node",
+    "la cantidad de pernos por línea de {who}": "the number of bolts per line of {who}",
+    "la cantidad de líneas de pernos de {who}": "the number of bolt lines of {who}",
+    "el filete de la barra": "the fillet of the member",
+    "el largo de los filetes en la ranura": "the length of the fillets in the slot",
+    "perfil no válido para el cordón: {section}. Debe ser {what}":
+        "section not valid for the chord: {section}. It must be {what}",
+    "perfil no válido para {who}: {section}": "section not valid for {who}: {section}",
+    "la cartela": "the gusset",
+    "el espesor de la cartela": "the thickness of the gusset",
+    "la distancia del borde al nudo": "the distance from the edge to the node",
+    "{member}: ángulo sencillo. La excentricidad fuera del plano de la cartela no entra en las "
+    "verificaciones.":
+        "{member}: single angle. The eccentricity out of the plane of the gusset is not in the "
+        "checks.",
+    "{member} a {angle}° del cordón: con menos de 30° la cartela resulta larga y su soldadura, "
+    "difícil de alcanzar.":
+        "{member} at {angle}° to the chord: below 30° the gusset comes out long and its weld hard "
+        "to reach.",
+    "cartela entre las alas menores": "gusset between the short legs",
+    "cartela entre las alas mayores": "gusset between the long legs",
+    " y de {l} de largo en los talones": " and {l} long at the heels",
+    "; su eje cruza el del cordón a {d} del nudo":
+        "; its axis crosses that of the chord {d} from the node",
+    "; filetes de {w}, {a} en el talón y {b} en la punta del ala de cada ángulo":
+        "; {w} fillets, {a} at the heel and {b} at the toe of each angle",
+    "; conectores cada {s}": "; connectors every {s}",
+    ", y transversal en su extremo": ", and transverse at its end",
+    "P es la fuerza de cada barra y N0 la del cordón a la izquierda del nudo, positivas en "
+    "tracción. M0 es el momento del cordón a la izquierda, positivo si comprime el lado de la "
+    "cartela. F0 y H0 son la carga aplicada en el nudo: perpendicular al cordón, positiva hacia "
+    "la cartela, y a lo largo de él, positiva a la derecha. El lado derecho del cordón sale del "
+    "equilibrio.":
+        "P is the force of each member and N0 that of the chord to the left of the joint, "
+        "positive in tension. M0 is the moment of the chord to the left, positive if it "
+        "compresses the side of the gusset. F0 and H0 are the load applied at the node: normal to "
+        "the chord, positive towards the gusset, and along it, positive to the right. The right "
+        "side of the chord comes from equilibrium.",
+    "En la cartela, N es perpendicular al cordón (positiva si se aleja de él) y V va a lo largo "
+    "de él; en el cordón, N es su fuerza axial y V su cortante.":
+        "In the gusset, N is normal to the chord (positive away from it) and V runs along it; in "
+        "the chord, N is its axial force and V its shear.",
+    "Disposición y límites": "Layout and limits",
+    "Separaciones y bordes de los pernos (§J3.3 y §J3.4), tamaños y largos de los filetes "
+    "(§J2.2b), barras que chocan o que se salen de la cartela y límites del cordón. No dependen "
+    "de la carga; si una no cumple, el nudo no cumple.":
+        "Spacings and edges of the bolts (§J3.3 and §J3.4), sizes and lengths of the fillets "
+        "(§J2.2b), members that clash or leave the gusset and limits of the chord. They do not "
+        "depend on the load; if one does not pass, the joint does not pass.",
+    "{who} lleva 1 o 2 líneas de pernos": "{who} takes 1 or 2 lines of bolts",
+    "el diámetro de los pernos": "the diameter of the bolts",
+    "el paso de los pernos": "the pitch of the bolts",
+    "la separación entre las líneas de pernos": "the distance between the lines of bolts",
+    "tipo de barra desconocido: {kind}": "unknown type of member: {kind}",
+    "el ángulo de {who}": "the angle of {who}",
+    "el largo del filete en el talón": "the length of the fillet at the heel",
+    "el largo del filete en la punta del ala": "the length of the fillet at the toe of the leg",
+    "el espesor de la placa del HSS": "the thickness of the plate of the HSS",
+    "el ancho de la placa del HSS": "the width of the plate of the HSS",
+    "la distancia del último perno al tubo": "the distance from the last bolt to the tube",
+    "la distancia del primer perno al extremo": "the distance from the first bolt to the end",
+    "la separación de los conectores de {who} necesita el largo de la barra":
+        "the spacing of the connectors of {who} needs the length of the member",
+    "tipo de cordón desconocido: {kind}": "unknown type of chord: {kind}",
+    "el cordón con cartela debe ser un HSS cuadrado o rectangular":
+        "the chord with a gusset must be a square or rectangular HSS",
+    "la distancia al extremo abierto del cordón": "the distance to the open end of the chord",
+    "la distancia del nudo a la punta de la barra":
+        "the distance from the node to the end of the member",
+    "Borde en el cordón, a la izquierda del nudo": "Edge at the chord, to the left of the node",
+    "Borde en el cordón, a la derecha del nudo": "Edge at the chord, to the right of the node",
+    "Altura de la cartela": "Height of the gusset",
+    "cartela de {t}": "{t} gusset",
+    "cordón {label}": "{label} chord",
+    "borde de la cartela en el cordón de {l}": "edge of the gusset at the chord of {l}",
+    "filete de la cartela al cordón de {w}": "{w} fillet of the gusset to the chord",
+    "penetración completa (CJP) entre la cartela y el cordón":
+        "complete joint penetration (CJP) between the gusset and the chord",
+    "Con este cambio cumple en todas las combinaciones: {change}.":
+        "With this change it passes in every combination: {change}.",
+    "Con estos cambios juntos cumple en todas las combinaciones: {change}.":
+        "With these changes together it passes in every combination: {change}.",
+    "la cartela atraviesa el tubo y se suelda a sus dos caras con filetes de {w}":
+        "the gusset passes through the tube and is welded to both of its faces with {w} fillets",
+    "cartela soldada a la cara con dos filetes de {w}":
+        "gusset welded to the face with two {w} fillets",
+    "{t}, {grade}; {edge} más allá de cada unión y {side} a sus lados":
+        "{t}, {grade}; {edge} beyond each joint and {side} at its sides",
+    "Barra": "Member",
+    "Momento de las barras respecto al eje del cordón en el nudo: {m}. La mitad se suma al "
+    "momento del cordón a cada lado.":
+        "Moment of the members about the axis of the chord at the node: {m}. Half of it is added "
+        "to the moment of the chord on each side.",
+    "la garganta de la soldadura al alma de la T": "the throat of the weld to the stem of the tee",
+    "Excentricidad del nudo con el eje del cordón":
+        "Eccentricity of the node to the axis of the chord",
+    "{n} pernos por línea en el cordón": "{n} bolts per line at the chord",
+    "{n} pernos por línea en: {member}": "{n} bolts per line in: {member}",
+    "filetes de {a} en el talón y {b} en la punta del ala en: {member}":
+        "fillets of {a} at the heel and {b} at the toe in: {member}",
+    "filetes de {a} de largo en: {member}": "fillets {a} long in: {member}",
+    "; extremo abierto a {d} de la cartela": "; open end {d} from the gusset",
+    "cartela a tope con el alma, con penetración completa (CJP)":
+        "gusset butted to the stem, with complete joint penetration (CJP)",
+    "cartela a tope con el alma, con garganta de {t}":
+        "gusset butted to the stem, with a throat of {t}",
+    "Punta de la barra": "End of the member",
+    "De la cartela al cordón, en su borde": "From the gusset to the chord, at its edge",
+    "Cordón a la izquierda": "Chord to the left",
+    "Cordón a la derecha": "Chord to the right",
+    "{name}: nudo de armadura con cartela, {title}": "{name}: truss joint with a gusset, {title}",
+    "Secciones de la cartela que se verifican": "Sections of the gusset that are checked",
+    "Cambios con los que cumplen las verificaciones analíticas":
+        "Changes with which the analytic checks pass",
+    "Use una barra de más área o de un acero más resistente.":
+        "Use a member with more area or of a stronger steel.",
+    "Alargue la unión de la barra (baja el rezago de corte), use más pernos por línea o una barra "
+    "de más área.":
+        "Make the joint of the member longer (it lowers the shear lag), use more bolts per line "
+        "or a member with more area.",
+    "Alargue los filetes de la barra o aumente su tamaño sin pasar del máximo que admite el "
+    "espesor del ala o de la pared.":
+        "Make the fillets of the member longer or larger, without going over the maximum for the "
+        "thickness of the leg or of the wall.",
+    "Alargue los filetes de la barra o use ángulos más gruesos.":
+        "Make the fillets of the member longer or use thicker angles.",
+    "Alargue los filetes de la ranura o use un HSS de pared más gruesa.":
+        "Make the fillets in the slot longer or use an HSS with a thicker wall.",
+    "Alargue los filetes de la barra o aumente el espesor de la cartela.":
+        "Make the fillets of the member longer or the gusset thicker.",
+    "Aumente el filete de la barra al mínimo de la Tabla J2.4 para el espesor más delgado.":
+        "Enlarge the fillet of the member to the minimum of Table J2.4 for the thinner part.",
+    "Reduzca el filete de la barra: en un borde de 1/4 in o más, el máximo es su espesor menos "
+    "1/16 in (§J2.2b).":
+        "Reduce the fillet of the member: at an edge of 1/4 in or more the maximum is its "
+        "thickness less 1/16 in (§J2.2b).",
+    "Alargue los filetes de la barra: el mínimo es cuatro veces su tamaño.":
+        "Make the fillets of the member longer: the minimum is four times their size.",
+    "Agregue pernos por línea, aumente su diámetro o use ángulos más gruesos.":
+        "Add bolts per line, enlarge their diameter or use thicker angles.",
+    "Agregue pernos por línea, aumente su diámetro o el espesor de la cartela.":
+        "Add bolts per line, or enlarge their diameter or the thickness of the gusset.",
+    "Agregue pernos por línea, aumente su diámetro o el espesor de la placa del HSS.":
+        "Add bolts per line, or enlarge their diameter or the thickness of the plate of the HSS.",
+    "Agregue pernos por línea, aumente el paso o use ángulos más gruesos.":
+        "Add bolts per line, enlarge the pitch or use thicker angles.",
+    "Agregue pernos por línea, aumente el paso o el espesor de la cartela.":
+        "Add bolts per line, or enlarge the pitch or the thickness of the gusset.",
+    "Aumente el espesor de la placa del HSS o acorte el tramo entre el último perno y el tubo. El "
+    "HSS soldado a la cartela no tiene esta excentricidad.":
+        "Make the plate of the HSS thicker or shorten the stretch between the last bolt and the "
+        "tube. An HSS welded to the gusset does not have this eccentricity.",
+    "Aumente el espesor de la cartela. El HSS soldado a la cartela no tiene esta excentricidad.":
+        "Make the gusset thicker. An HSS welded to the gusset does not have this eccentricity.",
+    "Aumente el ancho de la placa del HSS para que quepan los filetes a los dos lados del tubo.":
+        "Make the plate of the HSS wider so that the fillets fit on both sides of the tube.",
+    "Aumente el espesor o el ancho de la placa del HSS, o el largo de sus filetes.":
+        "Enlarge the thickness or the width of the plate of the HSS, or the length of its fillets.",
+    "Aumente la distancia del último perno al tubo: el HSS toca la cartela.":
+        "Enlarge the distance from the last bolt to the tube: the HSS touches the gusset.",
+    "Separe más las dos líneas de pernos de la barra (mínimo 2⅔ d, §J3.3).":
+        "Move the two bolt lines of the member further apart (minimum 2⅔ d, §J3.3).",
+    "Aumente el paso de los pernos de la barra (mínimo 2⅔ d, §J3.3).":
+        "Enlarge the pitch of the bolts of the member (minimum 2⅔ d, §J3.3).",
+    "Acerque las dos líneas de pernos de la barra (máximo de §J3.5).":
+        "Bring the two bolt lines of the member closer (maximum of §J3.5).",
+    "Reduzca el paso de los pernos de la barra (máximo de §J3.5).":
+        "Reduce the pitch of the bolts of the member (maximum of §J3.5).",
+    "Aleje los pernos del borde de la barra (mínimo de la Tabla J3.4): aumente la distancia al "
+    "extremo o use un ala más ancha.":
+        "Move the bolts away from the edge of the member (minimum of Table J3.4): enlarge the "
+        "distance to its end or use a wider leg.",
+    "Acerque los pernos al borde de la barra (máximo de §J3.5).":
+        "Bring the bolts closer to the edge of the member (maximum of §J3.5).",
+    "Aumente lo que la cartela sobresale de la unión de la barra: sus pernos quedan muy cerca del "
+    "borde (mínimo de la Tabla J3.4).":
+        "Enlarge what the gusset goes beyond the joint of the member: its bolts are too near the "
+        "edge (minimum of Table J3.4).",
+    "Aumente el espesor de la cartela o acerque la punta de la barra al cordón: el largo sin "
+    "apoyo es lo que más cuenta.":
+        "Make the gusset thicker or bring the end of the member closer to the chord: the "
+        "unsupported length counts the most.",
+    "Aumente el espesor de la cartela o alargue la unión de la barra, para que la fuerza se "
+    "reparta en más ancho.":
+        "Make the gusset thicker or the joint of the member longer, so that the force spreads "
+        "over more width.",
+    "La unión de la barra se sale de la cartela: alargue el borde de la cartela en el cordón o lo "
+    "que sobresale de la unión.":
+        "The joint of the member leaves the gusset: make the edge of the gusset at the chord "
+        "longer, or what it goes beyond the joint.",
+    "Las dos barras chocan o quedan muy juntas: aleje del nudo la punta de una de ellas, o deje "
+    "la punta vacía para que la coloque el programa.":
+        "The two members clash or are too close: move the end of one of them away from the node, "
+        "or leave it empty for the program to place it.",
+    "La barra choca con el cordón o queda muy cerca: aleje su punta del nudo, o déjela vacía para "
+    "que la coloque el programa.":
+        "The member clashes with the chord or is too close: move its end away from the node, or "
+        "leave it empty for the program to place it.",
+    "Acerque los conectores entre los dos ángulos (§E6.2).":
+        "Bring the connectors between the two angles closer (§E6.2).",
+    "Aumente el espesor de la cartela o el largo de su borde en el cordón: el plano junto a la "
+    "diagonal comprimida fluye por corte.":
+        "Enlarge the thickness of the gusset or the length of its edge at the chord: the plane "
+        "beside the compressed diagonal yields in shear.",
+    "Aumente el espesor de la cartela, alárguela en el cordón o separe más los pernos.":
+        "Make the gusset thicker, lengthen it at the chord or space the bolts further apart.",
+    "Aumente el espesor de la cartela o su largo en el cordón.":
+        "Enlarge the thickness of the gusset or its length at the chord.",
+    "Aumente el espesor de la cartela o su altura entre las dos barras.":
+        "Enlarge the thickness of the gusset or its height between the two members.",
+    "Aumente el espesor de la cartela: su borde libre entre las dos barras puede pandear.":
+        "Make the gusset thicker: its free edge between the two members can buckle.",
+    "Aumente el filete de la cartela al cordón al mínimo de la Tabla J2.4.":
+        "Enlarge the fillet of the gusset to the chord to the minimum of Table J2.4.",
+    "Reduzca el filete de la cartela al cordón: el máximo es el espesor del ala menos 1/16 in "
+    "(§J2.2b).":
+        "Reduce the fillet of the gusset to the chord: the maximum is the thickness of the leg "
+        "less 1/16 in (§J2.2b).",
+    "Alargue los filetes de la cartela al cordón: el mínimo es cuatro veces su tamaño.":
+        "Make the fillets of the gusset to the chord longer: the minimum is four times their size.",
+    "La soldadura del cordón no cabe en la cartela: alargue la cartela o acorte la soldadura (en "
+    "un cordón T, reduzca la garganta).":
+        "The weld of the chord does not fit on the gusset: make the gusset longer or the weld "
+        "shorter (in a tee chord, reduce the throat).",
+    "Aumente el filete de la cartela al cordón o alargue la cartela: el momento de la cartela "
+    "baja con el cuadrado de su largo.":
+        "Enlarge the fillet of the gusset to the chord or make the gusset longer: the stress of "
+        "its moment drops with the square of its length.",
+    "Alargue la cartela en el cordón o use un cordón o una cartela más gruesos.":
+        "Make the gusset longer at the chord, or use a thicker chord or gusset.",
+    "Agregue pernos en el cordón (alargan también la cartela), aumente su diámetro o use un "
+    "cordón o una cartela más gruesos.":
+        "Add bolts at the chord (they also lengthen the gusset), enlarge their diameter or use a "
+        "thicker chord or gusset.",
+    "Corrija la distancia entre las dos líneas de pernos del cordón (§J3.3 y §J3.5).":
+        "Correct the distance between the two bolt lines of the chord (§J3.3 and §J3.5).",
+    "Aumente el paso de los pernos del cordón (mínimo 2⅔ d, §J3.3).":
+        "Enlarge the pitch of the bolts of the chord (minimum 2⅔ d, §J3.3).",
+    "Reduzca el paso de los pernos del cordón (máximo de §J3.5).":
+        "Reduce the pitch of the bolts of the chord (maximum of §J3.5).",
+    "Aleje los pernos del cordón del borde (mínimo de la Tabla J3.4): alargue la cartela, corrija "
+    "el gramil o reduzca lo que la cartela queda hundida entre los ángulos.":
+        "Move the bolts of the chord away from the edge (minimum of Table J3.4): make the gusset "
+        "longer, correct the gage or reduce how far the gusset is recessed between the angles.",
+    "Acerque los pernos del cordón a los bordes (máximo de §J3.5).":
+        "Bring the bolts of the chord closer to the edges (maximum of §J3.5).",
+    "Alargue la cartela en el cordón o use una T de alma más gruesa.":
+        "Make the gusset longer at the chord or use a tee with a thicker stem.",
+    "Alargue la cartela en el cordón o use un HSS de pared más gruesa.":
+        "Make the gusset longer at the chord or use an HSS with a thicker wall.",
+    "Alargue la cartela en el cordón: la cara del HSS toma el momento con muy poca rigidez. "
+    "También sirve una pared más gruesa.":
+        "Make the gusset longer at the chord: the face of the HSS takes the moment with very "
+        "little stiffness. A thicker wall also helps.",
+    "Use un HSS de pared más gruesa, alargue la cartela o hágala pasar a través del tubo.":
+        "Use an HSS with a thicker wall, make the gusset longer or pass it through the tube.",
+    "Alargue la cartela en el cordón (lo que más baja el momento sobre la cara), use un HSS de "
+    "pared más gruesa o haga pasar la cartela a través del tubo.":
+        "Make the gusset longer at the chord (what most lowers the effect of the moment on the "
+        "face), use an HSS with a thicker wall or pass the gusset through the tube.",
+    "Use un cordón de más área: la fuerza axial y el momento junto al nudo agotan su sección. "
+    "Hacer coincidir los ejes de las barras en el eje del cordón quita parte del momento.":
+        "Use a chord with more area: the axial force and the moment beside the joint exhaust its "
+        "section. Making the axes of the members meet on the axis of the chord removes part of "
+        "the moment.",
+    "Use un cordón de más altura o de alma más gruesa, o alargue la cartela.":
+        "Use a deeper chord or one with a thicker web, or make the gusset longer.",
+    "Use un cordón de más área, una sola línea de pernos o más pernos por línea.":
+        "Use a chord with more area, a single line of bolts or more bolts per line.",
+    "Fuera de los límites de la Guía de Diseño 24: use un HSS con B/t de 40 o menos.":
+        "Outside the limits of Design Guide 24: use an HSS with B/t of 40 or less.",
+    "Fuera de los límites de la Guía de Diseño 24: use un acero de F_y no mayor de 52 ksi y "
+    "F_y/F_u no mayor de 0.8 (A500 Gr. C se acepta).":
+        "Outside the limits of Design Guide 24: use a steel with F_y up to 52 ksi and F_y/F_u up "
+        "to 0.8 (A500 Gr. C is accepted).",
+    "Aleje la cartela del extremo abierto del HSS o ciérrelo con una placa de tapa.":
+        "Move the gusset away from the open end of the HSS or close it with a cap plate.",
+    "Cordón continuo en el nudo, y ejes de las barras y del cordón en un mismo plano, con la "
+    "posición de los datos: otra excentricidad agrega momento a la cartela y al cordón.":
+        "Chord continuous through the joint, and axes of the members and of the chord in one "
+        "plane, at the position of the data: another eccentricity adds moment to the gusset and "
+        "to the chord.",
+    "Soldaduras según AWS D1.1, con inspección visual de todos los filetes.":
+        "Welds to AWS D1.1, with visual inspection of all the fillets.",
+    "Nudos planos de una a tres barras (ángulos sencillos o dobles y HSS) con una sola cartela y "
+    "cordón continuo. No cubre el empalme del cordón en el nudo ni el nudo de apoyo de la "
+    "armadura.":
+        "Plane joints of one to three members (single or double angles and HSS) with a single "
+        "gusset and a continuous chord. It does not cover a splice of the chord at the joint or "
+        "the support joint of the truss.",
+    "Se verifica el nudo y la sección del cordón a cada lado. El pandeo de las barras y del "
+    "cordón corresponde al diseño de la armadura.":
+        "The joint and the section of the chord on each side are checked. Buckling of the members "
+        "and of the chord belongs to the design of the truss.",
+    "La cartela pasa al cordón la resultante de las barras con esfuerzos uniformes por fuerza y "
+    "de dos bloques por momento. La mitad del momento de las excentricidades va a cada lado del "
+    "cordón.":
+        "The gusset hands the resultant of the members to the chord with uniform stresses for "
+        "force and two blocks for moment. Half of the moment of the eccentricities goes to each "
+        "side of the chord.",
+    "El plano parcial de corte junto a la diagonal comprimida no está en AISC 360-22 con ese "
+    "nombre: viene de ensayos de cartelas de puentes (proyecto NCHRP 12-84). Cuenta en el "
+    "veredicto.":
+        "The partial shear plane beside the compressed diagonal is not in AISC 360-22 under that "
+        "name: it comes from tests of bridge gussets (NCHRP 12-84 project). It counts in the "
+        "verdict.",
+    "Cálculo solo analítico: este tipo de nudo todavía no tiene modelo CalculiX.":
+        "Analytic design only: this type of joint has no CalculiX model yet.",
+    "Los dos ángulos del cordón en contacto con la cartela en todo su largo, con separadores del "
+    "espesor de la cartela entre los nudos.":
+        "The two angles of the chord in contact with the gusset along its whole length, with "
+        "spacers of the thickness of the gusset between joints.",
+    "Filetes de las barras de ángulos en el talón y en la punta del ala de cada ángulo, del largo "
+    "de los datos, y retornos en los extremos según §J2.2b.":
+        "Fillets of the angle members at the heel and at the toe of each angle, of the length of "
+        "the data, and end returns per §J2.2b.",
+    "Ranura del HSS centrada, con la holgura de los datos y sin muescas en su extremo; los cuatro "
+    "filetes del largo completo.":
+        "Slot of the HSS centred, with the clearance of the data and without notches at its end; "
+        "the four fillets of full length.",
+    "Pernos al menos ajustados (snug-tight), con las superficies en contacto; pretensados si la "
+    "fuerza se invierte con frecuencia o hay fatiga.":
+        "Bolts at least snug-tight, with the surfaces in contact; pretensioned if the force "
+        "reverses often or there is fatigue.",
+    "Conectores entre los dos ángulos de cada barra a la separación de los datos o del diseño de "
+    "la barra (§E6 y §J3.5).":
+        "Connectors between the two angles of each member at the spacing of the data or of the "
+        "design of the member (§E6 and §J3.5).",
+    "Cara del cordón HSS con líneas de fluencia de la Guía de Diseño 24 y suma lineal de la "
+    "fuerza y el momento. Con cartela pasante solo se duplica la resistencia a la fuerza "
+    "perpendicular: para el momento no hay un valor publicado.":
+        "Face of the HSS chord with the yield lines of Design Guide 24 and linear sum of the "
+        "force and the moment. With a through gusset only the strength for the normal force is "
+        "doubled: there is no published value for the moment.",
+    "Ángulo sencillo: su excentricidad fuera del plano de la cartela no entra en las "
+    "verificaciones.":
+        "Single angle: its eccentricity out of the plane of the gusset is not in the checks.",
+    "Filetes de la cartela al cordón en los dos ángulos y por sus dos lados, del tamaño y largo "
+    "de los datos.":
+        "Fillets of the gusset to the chord on both angles and on both sides, of the size and "
+        "length of the data.",
+    "Borde de la cartela alineado con el alma de la T; soldadura a tope con placas de respaldo o "
+    "repelado, e inspección por ultrasonido si es de penetración completa.":
+        "Edge of the gusset aligned with the stem of the tee; groove weld with backing bars or "
+        "back gouging, and ultrasonic inspection if it has complete penetration.",
+    "Ranuras del cordón centradas en sus dos caras, soldadas en las dos: la cartela pasante "
+    "necesita las dos soldaduras.":
+        "Slots of the chord centred on its two faces and welded at both: the through gusset needs "
+        "both welds.",
+    "Cartela centrada en la cara del HSS, con un filete en cada lado en todo su largo.":
+        "Gusset centred on the face of the HSS, with a fillet on each side along its whole length.",
+    "Unión de la cartela al cordón": "Joint of the gusset to the chord",
+    "Barras": "Members",
+    "Tamaño y posición de la cartela": "Size and position of the gusset",
+    "Cartela al cordón": "Gusset to chord",
+    "El cordón pasa continuo por el nudo. El nudo es el punto donde se cruzan los ejes.":
+        "The chord runs through the joint. The node is the point where the axes cross.",
+    "Los datos que no aplican al tipo de cordón quedan desactivados.":
+        "The fields that do not apply to the type of chord are disabled.",
+    "El contorno se cierra solo alrededor de las barras. Con los bordes vacíos el programa da el "
+    "tamaño; escríbalos para fijarlo.":
+        "The outline closes itself around the members. With the edges empty the program gives the "
+        "size; type them to set it.",
+    "Del perfil (A500 Gr. C en HSS, A572 Gr. 50 en ángulos, A992 en T)":
+        "Of the section (A500 Gr. C in HSS, A572 Gr. 50 in angles, A992 in tees)",
+    "La punta de la barra se mide desde el nudo, sobre su eje. Los ángulos llevan la punta del "
+    "ala del lado del cordón.":
+        "The end of the member is measured from the node, on its axis. The angles have the toe of "
+        "the leg on the side of the chord.",
+    "Del nudo a la punta de la barra": "From the node to the end of the member",
+    "Excentricidad: del nudo al cruce de los ejes":
+        "Eccentricity: from the node to the crossing of the axes",
+    "Soldadura: filete": "Weld: fillet",
+    "Ángulos: largo del filete en el talón": "Angles: length of the fillet at the heel",
+    "Ángulos: largo del filete en la punta del ala": "Angles: length of the fillet at the toe",
+    "Ángulos: filete transversal en el extremo": "Angles: transverse fillet at the end",
+    "Pernos: del primero al extremo de la barra":
+        "Bolts: from the first one to the end of the member",
+    "Largo de la barra": "Length of the member",
+    "Ángulo doble: separación de los conectores": "Double angle: spacing of the connectors",
+    "La diagonal se inclina hacia": "The diagonal leans to",
+    "Tipo de cordón": "Type of chord",
+    "Perfil del cordón": "Section of the chord",
+    "2L: alas menores contra la cartela": "2L: short legs against the gusset",
+    "HSS: lado mayor fuera del plano": "HSS: larger side out of plane",
+    "HSS: de la cartela al extremo abierto": "HSS: from the gusset to the open end",
+    "2L: unión a la cartela": "2L: joint to the gusset",
+    "Filete de la cartela al cordón": "Fillet of the gusset to the chord",
+    "2L: largo del filete en las puntas": "2L: length of the fillet at the toes",
+    "2L: largo del filete en los talones": "2L: length of the fillet at the heels",
+    "2L: cartela hundida desde los talones": "2L: gusset recessed from the heels",
+    "T: garganta de la soldadura al alma": "Tee: throat of the weld to the stem",
+    "HSS: la cartela atraviesa el tubo": "HSS: the gusset passes through the tube",
+    "Pernos: agujero": "Bolts: hole",
+    "Más allá de la unión, a lo largo de la barra": "Beyond the joint, along the member",
+    "Holgura de las barras que coloca el programa":
+        "Clearance of the members that the program places",
+    "Del borde de la cartela al nudo": "From the edge of the gusset to the node",
+    "Vacío: las líneas centradas en el ala": "Empty: the lines centred on the leg",
+    "Igual a la diagonal izquierda, salvo el ángulo":
+        "Same as the left diagonal, but for the angle",
+    "Ángulo con el cordón": "Angle with the chord",
+    "HSS o PIPE, o un ángulo L del catálogo AISC (se conecta por su ala mayor)":
+        "HSS or PIPE, or an L angle of the AISC catalogue (connected by its longer leg)",
+    "Sobre el eje de la barra. Vacío: lo más cerca que deja la holgura con el cordón y las otras "
+    "barras":
+        "On the axis of the member. Empty: as near as the clearance to the chord and the other "
+        "members allows",
+    "A lo largo del cordón, positiva hacia el lado al que se inclina la barra":
+        "Along the chord, positive to the side to which the member leans",
+    "A la cartela o, en un HSS empernado, a su placa":
+        "To the gusset or, in a bolted HSS, to its plate",
+    "Entre nudos. Solo para revisar los conectores de un ángulo doble":
+        "Between joints. Only to check the connectors of a double angle",
+    "Vacío: no se verifica": "Empty: not checked",
+    "Por ejemplo: NC-1, nudo 4": "For example: NC-1, joint 4",
+    "Solo nudos N: al alejarse del cordón": "N joints only: going away from the chord",
+    "Un ángulo L, un perfil WT o un HSS rectangular del catálogo AISC":
+        "An L angle, a WT or a rectangular HSS of the AISC catalogue",
+    "Sin marcar, el lado mayor va en el plano de la armadura":
+        "Unchecked, the larger side is in the plane of the truss",
+    "Por los dos lados de la cartela": "On both sides of the gusset",
+    "Vacío: todo el borde de la cartela": "Empty: the whole edge of the gusset",
+    "Vacío: sin soldadura en los talones": "Empty: no weld at the heels",
+    "Negativa: la cartela sobresale": "Negative: the gusset sticks out",
+    "Vacío: penetración completa (CJP)": "Empty: complete joint penetration (CJP)",
+    "Vacío: hasta debajo de las uniones de las barras": "Empty: to below the joints of the members",
+    "Al cordón y entre barras vecinas; al menos 10 mm":
+        "To the chord and between neighbouring members; at least 10 mm",
+    "Hacia dentro del cordón. Vacío: en su eje": "Into the chord. Empty: on its axis",
+    "Entre los ejes, de 15° a 90°": "Between the axes, from 15° to 90°",
+    "Casos de carga de servicio, del análisis de la armadura. P: fuerza de cada barra (tracción "
+    "positiva, compresión negativa). Del cordón, a la izquierda del nudo: N0 (tracción positiva), "
+    "M0 (positivo si comprime el lado de la cartela) y V0 (positivo hacia la cartela); el lado "
+    "derecho sale del equilibrio. Sin V0, la fuerza perpendicular se reparte por mitades. Carga "
+    "aplicada en el nudo: F0 perpendicular al cordón, positiva hacia la cartela, y H0 a lo largo "
+    "de él, positiva a la derecha. Las combinaciones ASCE 7 (LRFD o ASD) se generan de los tipos. "
+    "Un número sin unidad se toma en las unidades del proyecto.":
+        "Service load cases, from the analysis of the truss. P: force of each member (tension "
+        "positive, compression negative). Of the chord, to the left of the joint: N0 (tension "
+        "positive), M0 (positive if it compresses the side of the gusset) and V0 (positive "
+        "towards the gusset); the right side comes from equilibrium. Without V0, half of the "
+        "normal force goes to each side. Load applied at the node: F0 normal to the chord, "
+        "positive towards the gusset, and H0 along it, positive to the right. The ASCE 7 "
+        "combinations (LRFD or ASD) are generated from the types. A number without a unit is "
+        "taken in the units of the project.",
+    "Nudos con cartela": "Gusset joints",
+    "Configuraciones, tamaño de la cartela, camino de la fuerza y estados límite de los nudos con "
+    "cartela (F1 en un campo abre su sección)":
+        "Configurations, size of the gusset, path of the force and limit states of the gusset "
+        "joints (F1 in a field opens its section)",
+    "Calcula las verificaciones de AISC 360-22, del Manual y de las Guías de Diseño 24 y 29 para "
+    "todas las combinaciones, y la disposición de pernos, soldaduras y barras":
+        "Computes the checks of AISC 360-22, of the Manual and of Design Guides 24 and 29 for "
+        "every combination, and the layout of bolts, welds and members",
+    "Nudo con cartela: {n} combinaciones calculadas.": "Gusset joint: {n} combinations computed.",
+    "Hay errores en la disposición: separaciones, bordes, filetes o barras que chocan. El nudo no "
+    "cumple.":
+        "There are errors in the layout: spacings, edges, fillets or members that clash. The "
+        "joint does not pass.",
+    "Nudo con cartela y cordón 2L": "Gusset joint, 2L chord",
+    "Nudo con cartela y cordón T": "Gusset joint, tee chord",
+    "Nudo con cartela y cordón HSS": "Gusset joint, HSS chord",
+    "Una a tres barras (L, 2L o HSS, soldadas o empernadas) unidas con una cartela a un cordón "
+    "continuo de dos ángulos. Nudos K, N, KT y T. La cartela se dimensiona sola o a mano. Cálculo "
+    "analítico AISC 360-22, Manual 16.ª ed. y Guía de Diseño 29.":
+        "One to three members (L, 2L or HSS, welded or bolted) joined by a gusset to a continuous "
+        "chord of two angles. K, N, KT and T joints. The gusset is sized by the program or by "
+        "hand. Analytic design per AISC 360-22, Manual 16th ed. and Design Guide 29.",
+    "Una a tres barras (L, 2L o HSS, soldadas o empernadas) unidas con una cartela soldada a tope "
+    "con el alma de un cordón WT continuo. Nudos K, N, KT y T. Cálculo analítico AISC 360-22, "
+    "Manual 16.ª ed. y Guía de Diseño 29.":
+        "One to three members (L, 2L or HSS, welded or bolted) joined by a gusset butt-welded to "
+        "the stem of a continuous WT chord. K, N, KT and T joints. Analytic design per AISC "
+        "360-22, Manual 16th ed. and Design Guide 29.",
+    "Una a tres barras (L, 2L o HSS, soldadas o empernadas) unidas con una cartela soldada a la "
+    "cara de un cordón HSS rectangular, o que lo atraviesa. Nudos K, N, KT y T. Cálculo analítico "
+    "AISC 360-22 y Guías de Diseño 24 y 29.":
+        "One to three members (L, 2L or HSS, welded or bolted) joined by a gusset welded to the "
+        "face of a rectangular HSS chord, or passing through it. K, N, KT and T joints. Analytic "
+        "design per AISC 360-22 and Design Guides 24 and 29.",
+    "entre las dos diagonales": "between the two diagonals",
+    "entre la diagonal izquierda y el montante": "between the left diagonal and the post",
+    "entre el montante y la diagonal derecha": "between the post and the right diagonal",
+}
+
 # -- beam continuous over a column ----------------------------------------------------
 _BEAM_ON_COLUMN: dict[str, str] = {
     "Viga sobre columna":
@@ -7293,7 +7830,8 @@ _BEAM_ON_COLUMN: dict[str, str] = {
         "The curves are calculated with CalculiX when solving, if ticked in Identification.",
 }
 
-for _texts in (_BEAM_ON_COLUMN, _HSS_JOINT, _EMBEDDED_PLATE, _BRACING_W, _CHEVRON, _BRACING,
+for _texts in (_BEAM_ON_COLUMN, _GUSSET_JOINT,
+               _HSS_JOINT, _EMBEDDED_PLATE, _BRACING_W, _CHEVRON, _BRACING,
                _BRACING_BOLTED,
                _BRACING_FEM, _BRACING_SEISMIC, _WELDED_MOMENT,
                _COMMON, _END_PLATE_CURVE, _COLUMN_ON_BEAM,
