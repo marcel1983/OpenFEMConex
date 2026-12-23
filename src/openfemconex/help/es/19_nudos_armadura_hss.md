@@ -7,9 +7,11 @@ una pared delgada, y es esa pared, no la soldadura ni la barra, la que suele lim
 En el diálogo Agregar conexión los cuatro tipos están en la familia *Nudos de armadura*. El
 apoyo de una armadura en una columna es otro tema (*Apoyo de armadura en columna*).
 
-El cálculo es **analítico**, con el motor de OpenConex
+El cálculo es analítico, con el motor de OpenConex
 (`openconex.connections.truss.hss_joint`), que OpenFEMConex llama con los datos del proyecto
-(módulo `openfemconex.hss_joint_project`). Esta conexión todavía no tiene modelo CalculiX.
+(módulo `openfemconex.hss_joint_project`), y en los nudos T, Y y X también con un **modelo de
+CalculiX** (módulo `openfemconex.hj_fem`). Rige el mayor de los dos y el nudo cumple solo si
+cumplen ambos. Los nudos K y N todavía son solo analíticos.
 Normas: AISC 360-22 (Capítulos H, J y K) y Guía de Diseño 24 de AISC, 2.ª ed. Los esquemas de
 este tema son dibujos propios.
 
@@ -164,6 +166,58 @@ La **garganta** se toma como 0.707 del tamaño del filete, que vale para caras a
 la punta de una diagonal inclinada las caras forman otro ángulo: dé la garganta efectiva que
 resulta. También se verifica el tamaño mínimo de la Tabla J2.4.
 
+## Modelo de CalculiX
+
+Al pulsar *Resolver*, los nudos T, Y y X se resuelven también con elementos sólidos, en las
+combinaciones marcadas en *Cargas*. El modelo tiene un tramo del cordón, el extremo de cada
+diagonal con su filete, las esquinas redondeadas de los tubos, acero que fluye y grandes
+desplazamientos. Las paredes laterales de un cordón rectangular parten con una pequeña
+combadura, como las de los tubos reales.
+
+![Indentación de la cara del cordón](img/es/hj_indentacion.png)
+
+El modelo se verifica con cuatro criterios:
+
+- **Indentación**: cuánto se hunde o se levanta el pie de la diagonal respecto al centro de las
+  paredes laterales del cordón. Debe ser menor que **3 % del ancho del cordón**. Este límite es del
+  IIW y de CIDECT, y es el que define la resistencia de muchos ensayos. AISC 360-22 pide considerar
+  la deformación del nudo, pero no da un valor.
+- **Deformación plástica** del cordón y de cada diagonal: hasta 5 %, el límite que se elige en
+  *Ajustes*.
+- **Soldadura**: la fuerza que la pared de la diagonal pasa a cada parte del filete. Se promedia
+  en el cuarto del contorno más cargado, una esquina con la mitad de sus dos lados, porque el
+  filete reparte los picos más cortos antes de romperse.
+- **Carga completa**: si el modelo no llega al 100 % de la carga, el nudo no cumple.
+
+La cara de un cordón delgado se deforma mucho antes de romperse. Por eso el nudo puede no
+cumplir por indentación aunque el acero esté lejos de su límite.
+
+En una combinación ASD el modelo lleva las cargas por 1.5, porque su respuesta no es lineal y los
+límites son de resistencia.
+
+El modelo no cambia los límites de aplicación: un nudo fuera de ellos no cumple aunque el
+modelo resista. No incluye tensiones residuales, defectos ni la rotura del acero o de la
+soldadura.
+
+## Curvas del nudo
+
+Con *Curvas del nudo con CalculiX* marcado en Identificación, *Resolver* agrega estas curvas de
+los nudos T, Y y X, cada una con un modelo más:
+
+- **Fuerza-indentación**, en compresión, en tracción o las dos, según el signo de N1 en las
+  combinaciones.
+- **Momento-giro**, en el plano y fuera de él, en los nudos en que la norma da resistencia a
+  momento.
+
+La diagonal trabaja sola, con el cordón sujeto en sus dos extremos. Se marcan la indentación de
+1 % (servicio), la de 3 % (límite) y la deformación plástica de 5 %, y se compara con la
+resistencia de diseño analítica. Las curvas no llevan factores de resistencia: describen el
+comportamiento, no la resistencia de diseño.
+
+La **rigidez inicial** de la curva momento-giro sirve para poner un resorte en el modelo de la
+armadura. El reporte da también desde qué largo de diagonal el nudo se comporta como rígido y
+hasta cuál como simple.
+
 ## Cargas y reporte
 
 ![Signos de las fuerzas](img/es/hj_signos.png)
@@ -181,8 +235,8 @@ Cada caso de carga lleva, del análisis de la armadura:
 
 Las combinaciones de ASCE 7 se generan de los tipos de carga, en LRFD o ASD, y se pueden agregar
 otras. El reporte (HTML, PDF y Word) da los datos con la geometría que resulta, los límites de
-aplicación, las cargas y, en cada combinación, el reparto entre K, Y y X, las fuerzas del cordón a
-cada lado y las verificaciones con su traza; al final, el resumen, las recomendaciones y los
+aplicación, las cargas y, en cada combinación, los resultados del modelo CalculiX, el reparto entre K, Y y X, las fuerzas del cordón a
+cada lado y las verificaciones con su traza; al final, las curvas, el resumen, las recomendaciones y los
 requisitos de fabricación.
 
 No se verifican el pandeo de las barras, la fatiga ni los requisitos sísmicos de AISC 341.
@@ -194,3 +248,38 @@ El motor se comparó con los ejemplos 9.1 a 9.5 y 10.1 a 10.4 de la Guía de Dis
 X y K, redondos y rectangulares, con separación, con traslape y con momento) y con sus ejemplos
 3.4 y 3.5 de soldadura. La diferencia es de 1 % o menos, por el redondeo de la guía. El detalle
 está en la documentación técnica de OpenConex (*Validación*).
+
+El **modelo de CalculiX** se comparó con 13 ensayos publicados de nudos T y X en compresión, con las
+medidas y los aceros medidos de cada uno. La carga es la mayor hasta una indentación de 3 % del
+ancho del cordón. β es el ancho de la diagonal entre el del cordón, y la última columna es la
+resistencia de diseño (LRFD) de la norma, también con los aceros medidos.
+
+| Nudo (mm) | β | Ensayo (kN) | Modelo (kN) | Modelo / ensayo | Diseño AISC (kN) |
+|---|---|---|---|---|---|
+| T, cordón 200x200x8, diagonal 150x150x5 [1] | 0.75 | 446 | 479 | 1.07 | 384 |
+| T, cordón 100x100x8, diagonal 60x60x6 [1] | 0.60 | 279 | 313 | 1.12 | 222 |
+| T, cordón 200x200x6, diagonal 100x100x8 [2] | 0.50 | 171 | 130 | 0.76 | 115 |
+| T, cordón 400x400x16, diagonal 200x200x12.5 [2] | 0.50 | 1075 | 910 | 0.85 | 845 |
+| X, cordón 150x150x6, diagonales 125x125x4 [2] | 0.83 | 356 | 352 | 0.99 | 298 |
+| X a 60°, cordón 250x250x6, diagonales 150x150x6 [2] | 0.60 | 181 | 181 | 1.00 | 185 |
+| X a 44°, cordón 100x200x5, diagonales 100x150x5 [2] | 0.75 | 226 | 264 | 1.17 | 205 |
+| X, cordón 350x350x8, diagonales 300x300x8 [2] | 0.86 | 848 | 860 | 1.01 | 617 |
+| X, cordón 250x150x5, diagonales 125x125x5 [2] | 0.84 | 251 | 315 | 1.25 | 214 |
+| X, cordón 250x150x5, diagonales 150x150x5 [2] | 1.00 | 413 | 557 | 1.35 | 214 |
+| X, cordón 400x300x8, diagonales 300x300x8 [2] | 1.00 | 1291 | 1571 | 1.22 | 545 |
+| T redondo, cordón 252x10, diagonal 152x6 [3] | 0.61 | 544 | 602 | 1.11 | 472 |
+| T redondo, cordón 252x10, diagonal 201x6 [3] | 0.80 | 679 | 752 | 1.11 | 709 |
+
+[1] Jehlička y Wald (2023), PMC10746440. [2] Becque y Wilkinson (2017), acero C450, *J. Constr. Steel
+Research*, White Rose 113178. [3] Chung y otros, Universidad Politécnica de Hong Kong, PolyU 97404.
+
+El modelo da en promedio 1.08 veces el ensayo, con valores entre 0.76 y 1.35:
+
+- Con diagonales angostas (β = 0.50) la cara del cordón sale más flexible que la del ensayo: el
+  modelo queda del lado seguro.
+- Con diagonales casi tan anchas como el cordón y **paredes laterales esbeltas** (los tres nudos X
+  de cordón más alto que ancho) el modelo resiste de 22 a 35 % más que el ensayo, probablemente porque
+  no tiene las tensiones residuales del tubo formado en frío. Ahí gobiernan las verificaciones de la norma, que
+  quedan por debajo de los tres ensayos. Por eso el nudo debe cumplir las dos cosas: el modelo y la norma.
+
+No se comparó con ensayos el modelo en tracción ni con momento, ni la fuerza de las soldaduras.

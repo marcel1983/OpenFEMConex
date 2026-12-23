@@ -20,6 +20,16 @@ __all__ = ["ADVICE", "advice_for", "installation_notes", "limitations", "recomme
 
 # start of the check id, without "hss_joint." -> what to change (first match wins)
 ADVICE: list[tuple[str, str]] = [
+    ("fem_convergence", "El modelo no llegó a toda la carga: el nudo no la resiste o se deforma "
+                        "demasiado. Aumente el espesor del cordón o el ancho de las diagonales."),
+    ("fem_indentation", "La cara del cordón se hunde o se levanta demasiado: aumente el espesor "
+                        "del cordón (es lo que más cuenta) o use diagonales más anchas."),
+    ("fem_strain_chord", "Aumente el espesor del cordón o use diagonales más anchas: la pared del "
+                         "cordón fluye demasiado junto a la diagonal."),
+    ("fem_strain_branch", "Aumente el espesor de la diagonal, o el del cordón para que la fuerza "
+                          "se reparta en todo su contorno."),
+    ("fem_weld", "Aumente el filete donde la fuerza se concentra (las esquinas y los lados "
+                 "transversales) o use un cordón de pared más gruesa, que la reparte mejor."),
     ("chord_plastification", "Aumente el espesor del cordón (la resistencia crece casi con su "
                              "cuadrado) o use diagonales más anchas: β cerca de 0.7 a 0.8 suele "
                              "ser lo más económico."),
@@ -112,12 +122,20 @@ def limitations(joint: HSSJoint) -> list[str]:
         "corresponde al diseño de la armadura.",
         "Cada diagonal suma las utilizaciones de las partes de su fuerza que trabajan como K, "
         "como Y y como X en cada combinación.",
-        "Cálculo solo analítico: esta conexión todavía no tiene modelo CalculiX.",
         "Sin fatiga ni requisitos sísmicos de AISC 341.",
     ]
     if joint.kind == "K":
+        out.append("Los nudos K y N todavía no tienen modelo CalculiX: su cálculo es solo "
+                   "analítico.")
         out.append("En los nudos K las diagonales solo llevan fuerza axial: el Capítulo K no da "
                    "resistencias con momento.")
+    else:
+        out.append("El modelo CalculiX no incluye tensiones residuales, defectos ni la rotura del "
+                   "acero o de la soldadura; su límite de indentación es del IIW y de CIDECT, no "
+                   "de AISC.")
+        if any(1.0 - b.B / joint.B < 0.1 for b in joint.branches):
+            out.append("Una diagonal casi tan ancha como el cordón se une en el modelo por su "
+                       "pared, sin el cordón de soldadura de los lados.")
     if any(b.is_round for b in joint.branches) and not joint.is_round:
         out.append("Una diagonal redonda en un cordón rectangular se calcula como una cuadrada de "
                    "lado igual a su diámetro, con π/4 de su resistencia.")

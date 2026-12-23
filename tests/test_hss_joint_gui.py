@@ -4,6 +4,7 @@
 
 import os
 import re
+import shutil
 from pathlib import Path
 
 import pytest
@@ -27,6 +28,8 @@ def window(qtbot, monkeypatch):
     w = MainWindow()
     qtbot.addWidget(w)
     monkeypatch.setattr(w, "_confirm_discard", lambda: True)
+    w.fem_solves = []
+    monkeypatch.setattr(w, "_solve_hj_fem", lambda: w.fem_solves.append(1))
     return w
 
 
@@ -179,7 +182,7 @@ def test_help_figures_exist():
     for lang in ("es", "en"):
         text = next(t for name, t in _files(lang) if name.startswith("19"))
         figures = re.findall(r"\]\((img/[^)]+)\)", text)
-        assert len(figures) == 5
+        assert len(figures) == 6
         assert all((root / f).exists() for f in figures)
 
 
@@ -189,3 +192,58 @@ def test_tree_clicks(window):
     assert window.properties.currentWidget() is window.hj.pages["Diagonal 1"]
     window._hj_tree_clicked("hj_loads", 0)
     assert window.central.currentWidget() is window.hj.combinations
+
+
+def test_solve_runs_calculix_only_where_it_has_a_model(window):
+    add(window, "tube_joint_x")
+    assert window.hj.curve_runs() == ["axial.compression", "moment.ip", "moment.op"]
+    window.solve_hj()
+    assert window.fem_solves == [1]
+    add(window, "tube_joint_k_gap")
+    assert window.hj.curve_runs() == []
+    assert not window.hj.forms["Identificación"].widgets[("curves",)].isEnabled()
+    window.solve_hj()
+    assert window.fem_solves == [1]
+    assert "Los nudos K y N todavía no tienen modelo CalculiX" in window.log.toPlainText()
+
+
+def test_results_of_the_model_reach_the_window(window, tmp_path, monkeypatch):
+    from openfemconex.hj_curves import HJCurve
+    from test_hss_joint_fem import fake_side
+
+    add(window, "tube_joint_ty")
+    monkeypatch.setattr(window.hj, "fem_dir", lambda: tmp_path)
+    window.solve_hj()
+    side = fake_side(window.hj.connection(), "LRFD-2")
+    window._hj_combo_done("LRFD-2", [side])
+    assert "FEM: indentación" in window.log.toPlainText()
+    assert window.status_label.text().startswith("No cumple")
+    assert window.hj_fem_box.count() == 1
+    points = [(0.0, 0.0), (0.002, 10e6), (0.02, 20e6), (0.05, 25e6)]
+    window._hj_curves_done("moment.ip", [HJCurve(
+        "moment.ip", points, [0.0, 0.004, 0.02, 0.05], [0.0, 0.0, 0.01, 0.03], 18e6, 1e12, True)])
+    assert "Curva momento-giro en el plano: 3 puntos" in window.log.toPlainText()
+    window.show_hj_curves()
+    assert (tmp_path / "curva_plano.png").exists()
+    page = window.hj.report_html(fem_figures=window._hj_fem_figures(tmp_path))
+    assert "curva_plano.png" in page and "Modelo CalculiX" in page
+    window.solve_hj()
+    assert window.hj.curves == []
+
+
+@pytest.mark.ccx
+@pytest.mark.skipif(shutil.which("ccx") is None, reason="CalculiX no está instalado")
+def test_solve_one_combination(qtbot, monkeypatch, tmp_path):
+    w = MainWindow()
+    qtbot.addWidget(w)
+    monkeypatch.setattr(w, "_confirm_discard", lambda: True)
+    add(w, "tube_joint_ty")
+    w.hj.data["curves"] = False
+    w.state.settings.fast = True
+    monkeypatch.setattr(w.hj, "fem_dir", lambda: tmp_path)
+    first = w.hj.combinations.selected()[0]
+    monkeypatch.setattr(w.hj.combinations, "selected", lambda: [first])
+    w.solve_hj()
+    qtbot.waitUntil(lambda: w.hj_worker is None, timeout=600_000)
+    assert len(w.hj.fem_sides()) == 1
+    assert "convergió" in w.log.toPlainText()

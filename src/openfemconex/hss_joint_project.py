@@ -20,13 +20,15 @@ and the branches welded directly to it, all of them in one plane:
   in percent, ``eccentricity`` (positive away from the branches), ``overlapping`` (``1`` or
   ``2``: the branch welded on the other) and ``included`` (the moments of the chord already
   hold the one of the eccentricity);
-* ``electrode``.
+* ``electrode``;
+* ``curves``: whether "Resolver" adds the force-indentation and moment-rotation curves.
 
 The load cases give the axial force of each branch (``N1``, ``N2``), its moments (``Mi1``,
 ``Mo1``, ``Mi2``, ``Mo2``; T, Y and cross), the axial force, moment and shear of the chord to
 the left of the joint (``N0``, ``M0``, ``V0``) and the force of a purlin or hanger on the
 face without branches (``F0``). The right side of the chord comes from equilibrium. The
-checks are those of OpenConex (:mod:`openconex.connections.truss.hss_joint`).
+checks are those of OpenConex (:mod:`openconex.connections.truss.hss_joint`), and those of
+the CalculiX model of T-, Y- and cross-connections (:mod:`.hj_fem`).
 """
 
 from __future__ import annotations
@@ -60,7 +62,7 @@ from openfemconex.bracing_project import METHODS, _fexx, _number, _positive
 from openfemconex.end_plate_project import _Reader, _text
 from openfemconex.hss_splice_project import _tube
 from openfemconex.i18n import tr
-from openfemconex.verdict import CheckSet, summary_row
+from openfemconex.verdict import CheckSet, passes, summary_row
 
 __all__ = ["BRANCHES", "CASE_KEYS", "CONFIGURATIONS", "KINDS", "METHODS", "TYPE", "Combination",
            "ComboResult", "JointResults", "alternatives", "branch_block", "build", "case_values",
@@ -96,7 +98,7 @@ BASE: dict[str, Any] = {
     "branch_1": dict(_BRANCH), "branch_2": {**_BRANCH, "same": True}, "lean": "right",
     "noding": {"by": "size", "gap": "2 in", "overlap": 50.0, "eccentricity": "0 in",
                "overlapping": "2", "included": False},
-    "electrode": "E70XX",
+    "electrode": "E70XX", "curves": True,
     "cases": [], "combinations": {"methods": ["LRFD"]},
 }
 _CASES: dict[str, dict[str, dict[str, str]]] = {
@@ -164,6 +166,21 @@ def moments_allowed(data: Mapping[str, Any]) -> bool:
     rectangular chord."""
     return not is_k(data) and (is_round(data.get("chord") or {}) or not any(
         is_round(branch_block(data, key)) for key in branches(data)))
+
+
+def has_fem(data: Mapping[str, Any]) -> bool:
+    """Whether the entry has a CalculiX model: the K joints do not yet."""
+    return not is_k(data)
+
+
+def curve_runs(data: Mapping[str, Any], units: UnitSystem) -> list[str]:
+    """Curves that "Resolver" adds (:func:`openfemconex.hj_curves.run_keys`)."""
+    from openfemconex.hj_curves import run_keys
+
+    if not data.get("curves", True) or not has_fem(data):
+        return []
+    forces = [c.values.get("N1", 0.0) for c in combinations(data, units)]
+    return run_keys(build(data, units), moments_allowed(data), forces)
 
 
 def used_keys(data: Mapping[str, Any]) -> tuple[str, ...]:
@@ -287,6 +304,9 @@ class Combination:
     shear: bool = False
     """The load cases give the shear of the chord."""
 
+    def any_load(self) -> bool:
+        return any(abs(v) > 1e-6 for v in self.values.values())
+
     def forces(self, joint: HSSJoint, included: bool = False) -> JointForces:
         """Forces of the engine, with the right side of the chord by equilibrium. Without the
         shear of the chord, half of the force normal to it goes to each side."""
@@ -324,7 +344,7 @@ class ComboResult(CheckSet):
     combo: Combination
     checks: list[CheckResult] = field(default_factory=list)
     fem: list = field(default_factory=list)
-    """CalculiX results: none, this connection has no CalculiX model yet."""
+    """CalculiX results (``hj_fem.HJFemSide``), once solved."""
 
     @property
     def worst(self) -> CheckResult | None:
@@ -334,6 +354,8 @@ class ComboResult(CheckSet):
 @dataclass
 class JointResults:
     combos: list[ComboResult]
+    curves: list = field(default_factory=list)
+    """Curves of the joint (``hj_curves.HJCurve``), once solved."""
 
     @property
     def ok(self) -> bool:
@@ -628,17 +650,69 @@ def force_blocks(joint: HSSJoint, f: JointForces, units: UnitSystem) -> list:
              [[name, fmt(s.N, F), fmt(s.M, M), fmt(s.V, F)] for name, s in sides], {1, 2, 3})]
 
 
+PEEQ_TITLES = {"chord": "Deformación plástica máxima del cordón",
+               "branch_1": "Deformación plástica máxima de la diagonal 1",
+               "branch_2": "Deformación plástica máxima de la diagonal 2"}
+
+
+def _fem_blocks(joint: HSSJoint, combo: Combination, side, units: UnitSystem,
+                figures: Mapping[str, Any], figure_base: str) -> list:
+    """Results, figures and checks of the CalculiX model of one combination."""
+    from openconex.report.builder import fmt
+
+    from openfemconex.report import _checks_block, _traces_block
+
+    r, L = side.results, Kind.LENGTH
+    out: list = [("h3", "Modelo CalculiX")]
+    if not r.converged:
+        out.append(("p", tr("El análisis no convergió: llegó al {pct} % de la carga. Los "
+                            "resultados son los del último incremento resuelto.",
+                            pct=f"{100 * r.fraction:.0f}"), "ng"))
+    if combo.method is Method.ASD:
+        out.append(("p", "En una combinación ASD el modelo lleva las cargas por 1.5: la respuesta "
+                         "del nudo no es lineal y los límites de indentación y de deformación son "
+                         "de resistencia. Las fuerzas de las soldaduras se dividen otra vez "
+                         "por 1.5.", "note"))
+    rows = []
+    for i, ((mean, ip, op), deepest) in enumerate(zip(r.indentation, r.deepest, strict=True)):
+        n = i + 1
+        rows += [[tr("Indentación media bajo la diagonal {n}", n=n),
+                  f"{fmt(abs(mean), L, units)} ({100 * abs(mean) / joint.B:.2f} % B)"],
+                 [tr("Indentación máxima bajo la diagonal {n}", n=n),
+                  f"{fmt(deepest, L, units)} ({100 * deepest / joint.B:.2f} % B)"],
+                 [tr("Giro del pie de la diagonal {n}, en el plano y fuera de él", n=n),
+                  f"{1000 * abs(ip):.2f}; {1000 * abs(op):.2f} mrad"]]
+    rows += [[PEEQ_TITLES[key], f"{100 * v:.2f} %"] for key, v in r.peeq.items()]
+    rows.append(["Incrementos y tiempo de CalculiX", f"{r.increments}, {r.seconds:.0f} s"])
+    out += [("table", ["Resultado", "FEM"], rows, {1}),
+            ("p", "La indentación es el desplazamiento del pie de la diagonal, perpendicular al "
+                  "cordón, respecto al centro de sus paredes laterales. Su límite, 3 % del ancho "
+                  "del cordón, es el de resistencia última del IIW y de CIDECT: AISC 360-22 pide "
+                  "considerar la deformación, pero no da un valor.", "note")]
+    vtu = side.vtu
+    figs = [(c, f"{figure_base}{f}") for c, f in figures.get(
+        vtu.name if vtu is not None else "", []) if f]
+    if figs:
+        out.append(("figs", "Resultados del modelo", figs, False))
+    return [*out, ("h3", "Verificaciones con demandas del FEM"), _checks_block(side.checks, units),
+            ("h3", "Traza de las verificaciones FEM"), _traces_block(side.checks, units)]
+
+
 def report_blocks(data: Mapping[str, Any], results: JointResults, units: UnitSystem,
                   info: Mapping[str, Any], figures: str = "", figure_base: str = "",
-                  picture: bool = False) -> list:
+                  picture: bool = False, fem_figures: Mapping[str, Any] | None = None) -> list:
     """Calculation report of one joint, as the blocks of ``openfemconex.report``: data, limits
-    of applicability, loads, then for each combination the division of the forces and the
-    checks with their traces, and the common closing."""
+    of applicability, loads, then for each combination the CalculiX results, the division of
+    the forces and the checks with their traces, the curves and the common closing.
+    ``fem_figures``: those of ``hss_joint_scene.render_figures`` and, under ``curves``, those
+    of ``hj_curves.curve_figures``."""
     from openfemconex.hss_joint_advice import installation_notes, limitations, recommendations
     from openfemconex.report import _checks_block, _traces_block, check_title, closing_blocks
 
     joint = build(data, units)
     name = data.get("name") or tr("Nudo de armadura HSS")
+    fem_figures = fem_figures or {}
+    solved = any(r.fem for r in results.combos) or bool(results.curves)
     worst = governing(results.all_checks())
     title = tr(CONFIGURATIONS[configuration(data)])
     blocks: list = [
@@ -653,7 +727,8 @@ def report_blocks(data: Mapping[str, Any], results: JointResults, units: UnitSys
                    ("Normas", "AISC 360-22 (Capítulos H, J y K) y Guía de Diseño 24 de AISC, 2.ª "
                               "ed."),
                    ("Fecha", str(info.get("date") or dt.date.today().isoformat()))]),
-        ("p", "Cálculo analítico.", "note"),
+        ("p", "Modelo de elementos finitos con CalculiX y verificaciones analíticas."
+         if solved else "Cálculo analítico.", "note"),
         ("verdict", results.ok, tr(". Rige: {check} ({combo}), ratio {ratio}.",
                                    check=check_title(worst), combo=tr(worst.combo),
                                    ratio=f"{worst.ratio:.2f}") if worst else "."),
@@ -669,6 +744,9 @@ def report_blocks(data: Mapping[str, Any], results: JointResults, units: UnitSys
                        [("Geometría del nudo", f"{figures}/hj_geometria.png"),
                         ("Signos de las fuerzas", f"{figures}/hj_signos.png"),
                         ("Reparto entre K, Y y X", f"{figures}/hj_reparto.png")], False))
+    if fem_figures.get(""):
+        blocks.append(("figs", "Modelo de elementos finitos",
+                       [(c, f"{figure_base}{f}") for c, f in fem_figures[""] if f], False))
     limits = results.limits
     blocks += [("h2", "Límites de aplicación"),
                ("p", "Las resistencias del Capítulo K y de la Guía de Diseño 24 solo valen dentro "
@@ -685,17 +763,32 @@ def report_blocks(data: Mapping[str, Any], results: JointResults, units: UnitSys
             blocks.append(("verdict", r.ok, tr(" · rige: {check} (ratio {ratio})",
                                                check=check_title(r.worst),
                                                ratio=f"{r.worst.ratio:.2f}")))
+        for side in r.fem:
+            blocks += _fem_blocks(joint, c, side, units, fem_figures, figure_base)
+        if solved and not r.fem:
+            blocks.append(("p", "Esta combinación no se resolvió con CalculiX: solo tiene "
+                                "las verificaciones analíticas.", "note"))
         blocks += [("h3", "Fuerzas en el nudo"),
                    *force_blocks(joint, c.forces(joint, moment_included(data)), units),
                    ("h3", "Verificaciones analíticas"), _checks_block(strength, units),
                    ("h3", "Traza de cálculo"), _traces_block(strength, units)]
-    rows = [summary_row(r.combo.name, False, [], [r.worst] if r.worst else [])
-            for r in results.combos]
+    rows = []
+    for r in results.combos:  # the limits near their value do not govern: see governing()
+        analytic = governing(r.checks)
+        rows.append(summary_row(r.combo.name, bool(r.fem), r.fem_checks,
+                                [analytic] if analytic else []))
+    if results.curves:
+        from openfemconex.hj_curves import curve_blocks
+
+        pngs = {k: f"{figure_base}{f}" for k, f in (fem_figures.get("curves") or {}).items()}
+        blocks += curve_blocks(results.curves, units, pngs)
     advice = recommendations(results.all_checks())
-    if advice:
+    if not all(passes(r.checks) for r in results.combos):
         found = alternatives(data, units)
         if found:
-            advice.append((tr("Perfiles que cumplen, sin otros cambios"), found))
+            advice.append((tr("Perfiles con los que cumplen las verificaciones analíticas; "
+                              "resuelva otra vez con CalculiX" if solved else
+                              "Perfiles que cumplen, sin otros cambios"), found))
     return blocks + closing_blocks(
         results.ok, rows, advice, installation_notes(data, joint),
         "Requisitos de instalación", limitations(joint))
@@ -703,19 +796,19 @@ def report_blocks(data: Mapping[str, Any], results: JointResults, units: UnitSys
 
 def report_html(data: Mapping[str, Any], results: JointResults, units: UnitSystem,
                 info: Mapping[str, Any], figures: str = "", figure_base: str = "",
-                picture: bool = False) -> str:
+                picture: bool = False, fem_figures: Mapping[str, Any] | None = None) -> str:
     """Calculation report as HTML (see ``report_blocks``)."""
     from openfemconex.report import blocks_to_html
 
     return blocks_to_html(report_blocks(data, results, units, info, figures, figure_base,
-                                        picture))
+                                        picture, fem_figures))
 
 
 def report_docx(path, figure_dir, data: Mapping[str, Any], results: JointResults,
                 units: UnitSystem, info: Mapping[str, Any], figures: str = "",
-                picture: bool = False):
+                picture: bool = False, fem_figures: Mapping[str, Any] | None = None):
     """Editable Word report with the same content."""
     from openfemconex.report_docx import write_docx
 
-    return write_docx(report_blocks(data, results, units, info, figures, "", picture), path,
-                      figure_dir)
+    return write_docx(report_blocks(data, results, units, info, figures, "", picture, fem_figures),
+                      path, figure_dir)

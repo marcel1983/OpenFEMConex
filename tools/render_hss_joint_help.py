@@ -210,9 +210,45 @@ def _modes() -> str:
     return _svg(860, 312, out)
 
 
+def _indentation() -> str:
+    # the deformed chord: its face sinks and its side walls bow out
+    x, top, w, sunk = 70.0, 130.0, 150.0, 30.0
+    left, right, low = x, x + w, top + w
+    foot = top + sunk
+    out = (f'<path d="M{left} {top}Q{left - 16} {top + w / 2} {left} {low}H{right}'
+           f'Q{right + 16} {top + w / 2} {right} {top}Q{right - 12} {top - 4} {right - 38} {foot}'
+           f'H{left + 38}Q{left + 12} {top - 4} {left} {top}z" '
+           'style="fill:none;stroke:#4f6f93;stroke-width:8;stroke-linejoin:round"/>')
+    out += _walls(left + 38, right - 38, foot - 3, 74, 7)
+    out += _line(left - 46, top, right + 60, top, 'class="dash"')
+    out += _line(right - 34, foot, right + 60, foot, 'class="dash"')
+    out += _line(right + 46, top, right + 46, foot, DIM) + _text(right + 54, foot - 8, "δ")
+    middle = top + w / 2
+    out += _line(left - 46, middle, right + 40, middle, 'class="dash"')
+    out += "".join(f'<circle cx="{u}" cy="{middle}" r="4"/>' for u in (left - 8, right + 8))
+    out += _text(right + 30, middle + 22, "$middle")
+    out += _line(left, low + 18, right, low + 18, DIM) + _text(x + w / 2 - 5, low + 36, "B")
+    centre = x + w / 2
+    out += _arrow(centre, 34, centre, 84, "c") + _text(10, 24, "$c0", "b")
+    # the curve with its marks
+    x0, y0 = 480.0, 290.0
+    out += _line(x0, y0, x0 + 340, y0, 'class="dim"') + _line(x0, y0, x0, 60, 'class="dim"')
+    out += (f'<path d="M{x0} {y0}L{x0 + 34} {y0 - 120}Q{x0 + 52} {y0 - 172} {x0 + 130} '
+            f'{y0 - 188}T{x0 + 330} {y0 - 212}" style="fill:none;stroke:#1f5fa8;'
+            'stroke-width:2.6"/>')
+    for u, h, colour, name in ((70, 169, "#2e9e4f", "1 %"), (210, 199, "#d03040", "3 %")):
+        out += _line(x0 + u, y0, x0 + u, y0 - h, 'class="dash"')
+        out += f'<circle cx="{x0 + u}" cy="{y0 - h}" r="6" style="fill:{colour}"/>'
+        out += _text(x0 + u - 12, y0 + 19, name)
+    out += _text(x0 + 286, y0 + 19, "δ / B") + _text(x0 + 10, 56, "$force")
+    out += _text(x0 + 82, y0 - 132, "$service") + _text(x0 + 222, y0 - 164, "$limit")
+    return _svg(860, 344, out + _text(x0 - 20, 24, "$c1", "b"))
+
+
 FIGURES = {name: Template(draw()) for name, draw in (
     ("configuraciones", _configurations), ("geometria", _geometry), ("signos", _signs),
-    ("reparto", _split), ("estados", _modes))}
+    ("reparto", _split), ("estados", _modes),
+    ("indentacion", _indentation))}
 
 TEXTS = {
     "es": {
@@ -246,6 +282,12 @@ TEXTS = {
                                                                               "pandean",
             "c3": "Fluencia local", "n3": "La pared de la diagonal", "m3": "trabaja en los bordes",
             "legend": "Corte transversal del cordón. Esquemas propios, sin escala."},
+        "indentacion": {
+            "c0": "Indentación δ de la cara", "c1": "Curva fuerza-indentación",
+            "middle": "centro de las paredes", "force": "Fuerza de la diagonal",
+            "service": "servicio", "limit": "límite",
+            "legend": "Izquierda: corte del cordón, con la deformación exagerada. Esquemas "
+                      "propios, sin escala."},
     },
     "en": {
         "configuraciones": {
@@ -278,6 +320,12 @@ TEXTS = {
             "c2": "Sidewalls", "n2": "With β near 1 they yield,", "m2": "cripple or buckle",
             "c3": "Local yielding", "n3": "The wall of the branch", "m3": "works at its edges",
             "legend": "Cross-section of the chord. The program's own sketches, not to scale."},
+        "indentacion": {
+            "c0": "Indentation δ of the face", "c1": "Force-indentation curve",
+            "middle": "middle of the walls", "force": "Force of the branch",
+            "service": "service", "limit": "limit",
+            "legend": "Left: section of the chord, with its deformation exaggerated. The "
+                      "program's own sketches, not to scale."},
     },
 }
 

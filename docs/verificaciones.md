@@ -1187,9 +1187,31 @@ integrada (tema *Nudos de armadura HSS*) los explica al usuario.
 | Límites de aplicación | `JointResults.limits`: el caso más desfavorable de cada uno entre las combinaciones, en un bloque propio. Fuera de ellos el nudo no cumple, aunque su utilización sea menor de 1 |
 | Perfiles que cumplirían | `alternatives`: si el nudo no cumple, el cordón más delgado del mismo tamaño y las diagonales más angostas del mismo espesor con que cumplen todas las combinaciones |
 | Identificadores | `hss_joint.<estado>.<k, y, x><n>` (parte de la fuerza de la diagonal n), `hss_joint.<estado>.<n>`, `hss_joint.chord_section.<left, right>` y `hss_joint.limit_*` |
-| Sin cubrir | Modelo CalculiX, nudos KT y fuera del plano, placas de refuerzo del cordón, fatiga y requisitos de AISC 341 |
+| Modelo CalculiX (T, Y y X) | `hj_mesh` y `hj_fem`: ver abajo. Los nudos K y N son solo analíticos |
+| Sin cubrir | Modelo CalculiX de los nudos K y N, nudos KT y fuera del plano, placas de refuerzo del cordón, fatiga y requisitos de AISC 341 |
 
-Pruebas: `tests/test_hss_joint.py` (plantillas, ejemplo, geometría, fuerzas a mano, reparto, datos
+### Modelo CalculiX de los nudos T, Y y X
+
+| Tema | Cómo se hace |
+|---|---|
+| Malla (`hj_mesh`) | Todo tubo es un rectángulo redondeado (el redondo tiene un radio de esquina de medio diámetro). La superficie del cordón se desarrolla en un plano (x, s), donde cada línea de la pared de la diagonal da su huella; gmsh llena el resto con cuadriláteros y algunos triángulos, y la malla se dobla otra vez con 2 elementos en el espesor, que dan el momento plástico exacto de la pared. La diagonal comparte sus nodos con el cordón; el filete son cuñas (C3D6) y lo demás C3D8I. Radio exterior de esquina: 2 t. Una diagonal sin lugar para el filete a sus lados (β cerca de 1) se une solo por su pared |
+| Tamaño | El mayor entre el espesor del cordón y 1/56 del perímetro de la diagonal, creciendo lejos de ella |
+| Imperfección | Las paredes laterales de un cordón rectangular parten con una combadura hacia afuera de 1/200 de su parte plana (EN 1993-1-5, Anexo C): sin ella los nudos con β alto salen más resistentes que los ensayos |
+| Acero | Elastoplástico, con grandes desplazamientos. El cordón a más de 1.25 veces su lado mayor de las diagonales, y las diagonales a más de 1.25 veces el suyo, son elásticos |
+| Cargas | Fuerza y momentos de cada diagonal en su extremo; N0, V0 y el momento que da M0 en el nudo, en el extremo izquierdo del cordón; F0 repartida en la cara opuesta, en el largo de la huella. El extremo derecho está fijo y toma lo que da el equilibrio. Con extremo libre, el lado sin fuerza axial ni momento queda suelto a la distancia dada |
+| ASD | Las cargas se multiplican por 1.5 (la respuesta no es lineal y los límites son de resistencia); la fuerza de las soldaduras se divide después por 1.5 |
+| Indentación (`hss_joint.fem_indentation.<n>`) | Desplazamiento del pie de la diagonal perpendicular al cordón, respecto al plano ajustado al centro de las paredes laterales; cuenta el mayor del plano ajustado al pie, así que limita también el giro. Límite: 3 % de B (IIW, CIDECT; no es de AISC) |
+| Deformación plástica (`fem_strain_chord`, `fem_strain_branch.<n>`) | Media de cada elemento, hasta 5 % (EN 1993-1-5 C.8) |
+| Soldadura (`fem_weld.<n>`) | Fuerza por largo de pie, de los esfuerzos de la pared justo encima del filete sobre un corte paralelo al pie, promediada en el cuarto del pie más cargado (una esquina con la mitad de sus dos lados); §J2.4 con aumento direccional. Interpretación del programa: el pico elástico de las esquinas es más corto y el filete lo reparte antes de romperse, que es en lo que se apoyan los largos efectivos de §K5 |
+| Curvas (`hj_curves`) | Fuerza-indentación con el signo de las combinaciones y, si §K4 da resistencias, momento-giro en el plano y fuera de él, con el cordón sujeto en los dos extremos. Marcas de 1 %, 3 % y 5 % de deformación, y la resistencia de diseño analítica como referencia |
+
+Comparación con 13 ensayos publicados de nudos T y X en compresión (carga máxima hasta 3 % de B):
+modelo/ensayo 1.08 en promedio, de 0.76 a 1.35. Los tres más altos (1.22 a 1.35) son cordones con
+paredes laterales esbeltas y β ≥ 0.84, donde gobierna la resistencia analítica. La tabla está en la
+ayuda, *Nudos de armadura HSS › Validación*.
+
+Pruebas: `tests/test_hss_joint_fem.py` (malla, archivo de entrada, equilibrio, criterios y ensayos)
+y `tests/test_hss_joint.py` (plantillas, ejemplo, geometría, fuerzas a mano, reparto, datos
 no válidos, límites, reporte, vista 3D) y `tests/test_hss_joint_gui.py`.
 
 ## Disposición de pernos y anclajes

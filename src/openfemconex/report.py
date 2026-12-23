@@ -285,6 +285,11 @@ TITLES = {
     "column_on_beam.fem_plate_strain": "FEM: deformación plástica de las placas",
     "column_on_beam.fem_stiffener_strain": "FEM: deformación plástica de los atiezadores",
     "column_on_beam.fem_converged": "FEM: carga alcanzada",
+    "hss_joint.fem_convergence": "FEM: fracción de la carga alcanzada",
+    "hss_joint.fem_indentation": "FEM: indentación de la cara del cordón",
+    "hss_joint.fem_strain_chord": "FEM: deformación plástica del cordón",
+    "hss_joint.fem_strain_branch": "FEM: deformación plástica de la diagonal",
+    "hss_joint.fem_weld": "FEM: soldadura al cordón",
     "bracing.fem_brace_bolt": "FEM: perno más exigido del arriostre",
     "bracing.fem_brace_weld": "FEM: filetes del arriostre a la cartela o a su placa",
     "bracing.fem_web_part_gusset_bolt": "FEM: perno más exigido de la cartela a las piezas del "
