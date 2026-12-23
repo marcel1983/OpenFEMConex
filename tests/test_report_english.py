@@ -341,13 +341,18 @@ def embedded_plate(option):
                               supplementary=True)
         for block in ("bars", "tension_bars", "hairpins"):
             data[block]["use"] = True
+    if option in ("overstrength", "ductile", "yield", "maximum"):
+        data["seismic"].update(use=True, option=option, Vmax="60 kip", Pmax="30 kip")
+        data["cases"].append({"name": "E", "type": "E", "V": "2 kip", "P": "4 kip"})
+        data["combinations"].update(SDS=1.0, rho=1.0, omega0=2.5)
     for case in data["cases"]:  # overloaded: the report also gives its recommendations
         case["V"] = f"{8 * float(case['V'].split()[0])} kip"
     return data
 
 
 @pytest.mark.parametrize("option", ["embedded_wall", "embedded_column", "extended",
-                                    "reinforced"])
+                                    "reinforced", "overstrength", "ductile", "yield",
+                                    "maximum"])
 def test_embedded_plate_report_in_english(english, option):
     from openconex.units import UnitSystem
 

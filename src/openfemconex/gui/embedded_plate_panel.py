@@ -15,6 +15,7 @@ from typing import Any
 from openconex.units import Kind
 
 from openfemconex import embedded_plate_project as epp
+from openfemconex import embedded_plate_seismic as eps
 from openfemconex.detailing import DETAIL_COMBO
 from openfemconex.gui.bracing_panel import ELECTRODES, ARField, ARForm
 from openfemconex.gui.loads import CaseColumn
@@ -40,7 +41,7 @@ class PEField(ARField):
     def quantity_kind(self) -> Kind:
         if self.key in STRESS:
             return Kind.STRESS
-        if self.key == "axial":
+        if self.key in ("axial", "Vmax", "Pmax"):
             return Kind.FORCE
         if self.key == "weld" or (self.key == "thickness" and self.path[0] != "member"):
             return Kind.THICKNESS
@@ -53,16 +54,18 @@ H_PLATE, H_STUDS, H_MEMBER = "Placa embebida", "Pernos de cabeza", "Muro o colum
 H_TENSION, H_SHEAR = "Roturas del concreto a tracción", "Roturas del concreto a corte"
 H_TOLERANCE, H_BARS, H_FLEXURE = "Tolerancia de colocación", "Refuerzo de anclaje", \
     "Flexión del muro o la columna"
-H_ROTATION = "Giro y curva momento-giro"
+H_ROTATION, H_QUAKE = "Giro y curva momento-giro", "Diseño sísmico"
 """Sections of help topic 18 (Spanish headings) that F1 opens for the fields."""
 PL, BO, BE, CO = ("plate",), ("bolts",), ("beam_end",), ("beam_end", "cope")
 EM, ST, MB = ("embedded",), ("studs",), ("member",)
 VB, TB, HP, RO = ("bars",), ("tension_bars",), ("hairpins",), ("rotation",)
+SI = ("seismic",)
 
 SHAPES, TAB, BOLTS, PLATE = "Viga y configuración", "Placa simple", "Pernos de la viga", \
     "Placa embebida"
 STUDS, MEMBER, BARS, ANCHOR = "Pernos de cabeza", "Concreto", "Barras del muro o columna", \
     "Refuerzo de anclaje"
+QUAKE = "Sismo"
 PAGES: dict[str, list[TBField]] = {
     "Identificación": [
         F(("name",), "Nombre de la conexión", "name", help=H_UI,
@@ -212,6 +215,18 @@ PAGES: dict[str, list[TBField]] = {
         F(RO + ("drift",), "Deriva de diseño Δ/h", "name", help=H_ROTATION,
           tip="En rad (0.02) o en porcentaje (2 %)"),
     ],
+    QUAKE: [
+        F(SI + ("use",), "Categoría de diseño sísmico C a F", "bool", help=H_QUAKE,
+          tip="Aplica ACI 318-19 §17.10. Necesita un caso de carga de tipo E"),
+        F(SI + ("option",), "Cómo se protegen los anclajes", "choice", tuple(eps.OPTIONS.items()),
+          help=H_QUAKE),
+        F(SI + ("Ry",), "R_y de la placa simple", "name", help=H_QUAKE,
+          tip="AISC 341, Tabla A3.2. ASTM A572 Gr. 50: 1.1; ASTM A36: 1.3"),
+        F(SI + ("Vmax",), "Reacción máxima que entrega la viga", help=H_QUAKE,
+          tip="Mayorada, en los pernos de la placa simple"),
+        F(SI + ("Pmax",), "Axial máxima que entrega la viga", help=H_QUAKE,
+          tip="Vacío: la de cada combinación"),
+    ],
 }
 NOTES = {
     TAB: "La reacción de la viga actúa en estos pernos: una distancia a menor baja la tracción de "
@@ -222,6 +237,8 @@ NOTES = {
     MEMBER: "Un borde que no se da se toma lejos: no limita la resistencia.",
     BARS: "El momento de la conexión se reparte arriba y abajo de la placa; f'c y el espesor son "
           "los de la página Concreto.",
+    QUAKE: "Las combinaciones con Ω0 se agregan en Cargas. El programa revisa en cada combinación "
+           "si el sismo da más del 20 % de la tracción o del corte.",
     ANCHOR: "Barras que cosen el cono de rotura y se anclan a los dos lados.",
 }
 
@@ -231,7 +248,7 @@ class PEForm(ARForm):
     HELP_TOPIC = "18"
     SECTIONS = {"Identificación": H_UI, SHAPES: H_CONFIG, TAB: H_TAB, BOLTS: H_TAB,
                 PLATE: H_PLATE, STUDS: H_STUDS, MEMBER: H_MEMBER, BARS: H_FLEXURE,
-                ANCHOR: H_BARS}
+                ANCHOR: H_BARS, QUAKE: H_QUAKE}
 
     def _commit(self, f: TBField, value: Any) -> None:
         if self._loading or _get(self.editor.data, f.path) == value:
@@ -262,6 +279,11 @@ def enabled(data: dict[str, Any]) -> dict[tuple[str, ...], bool]:
         MB + ("left",): not column, MB + ("right",): not column,
     }
     out[RO + ("drift",)] = bool(_get(data, RO + ("drift_check",)))
+    quake = epp.used(data, "seismic")
+    choice = _get(data, SI + ("option",)) or "overstrength"
+    out[SI + ("option",)] = quake
+    out[SI + ("Ry",)] = quake and choice == "yield"
+    out[SI + ("Vmax",)] = out[SI + ("Pmax",)] = quake and choice == "maximum"
     for page in (BARS, ANCHOR):
         out.update({f.path: epp.used(data, f.path[0]) for f in PAGES[page] if f.key != "use"})
     return out
@@ -285,7 +307,8 @@ class EmbeddedPlateLoads(ThroughBoltLoads):
         data = self.editor.data
         combos = {c.name: c for c in load_combinations(data.get("cases") or [],
                                                        self.options(), self.methods)}
-        return [(combos[c.name], [(c.V, Kind.FORCE), (c.P, Kind.FORCE)])
+        return [(combos[c.base or c.name].model_copy(update={"name": c.name}),
+                 [(c.V, Kind.FORCE), (c.P, Kind.FORCE)])
                 for c in epp.combinations(data, self.units)]
 
     def hidden(self) -> set[str]:

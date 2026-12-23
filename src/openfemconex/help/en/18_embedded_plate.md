@@ -11,9 +11,9 @@ joined with bolts that go through the wall is another topic (*Through-bolts in c
 The calculation has two parts: the **analytic** checks of the OpenConex engine
 (`openconex.connections.embedded_plate`), which OpenFEMConex calls with the data of the project
 (module `openfemconex.embedded_plate_project`), and a **CalculiX model** (module
-`openfemconex.embedded_plate_fem`). The larger ratio governs each check. It does not include the
-seismic requirements of ACI 318-19 §17.10 yet: **do not use this result for seismic design
-categories C to F**. Codes: ACI 318-19 Chapter 17, AISC 360-22, AISC Manual 16th ed. (Part 10) and
+`openfemconex.embedded_plate_fem`). The larger ratio governs each check. The
+seismic requirements of ACI 318-19 §17.10 are turned on in the *Seismic* page.
+Codes: ACI 318-19 Chapter 17, AISC 360-22, AISC Manual 16th ed. (Part 10) and
 AWS D1.1 for the headed studs. The sketches of this topic are the program's own drawings.
 
 ## Configurations
@@ -205,6 +205,42 @@ the contact of the bottom flange with the concrete.
 The elastic concrete does not rotate from cracks. Near failure the curve is stiffer than a test, so
 the available rotation is on the safe side.
 
+## Seismic design
+
+In a structure of seismic design category **C to F**, turn on the *Seismic* page. It needs a
+load case of type **E**. The program applies ACI 318-19 §17.10:
+
+- **20 % threshold** (§17.10.5.1 and §17.10.6.1). In each combination it checks which part of the
+  tension and of the shear of the studs comes from the earthquake. Up to 20 %, the normal rules
+  hold, with the earthquake not amplified. The part of the tension is the larger of what the
+  earthquake adds and what it gives alone (interpretation of the program).
+- **Concrete in tension times 0.75** (§17.10.5.4) when the earthquake exceeds the threshold:
+  breakout, pullout and side-face blowout. Steel, shear and anchor reinforcement are not reduced.
+
+What remains is how the anchors are protected from a brittle failure:
+
+| Option | Tension | Shear | What it needs |
+|---|---|---|---|
+| Ω0 | Combinations with Ω0 | Combinations with Ω0 | Ω0 in Loads |
+| Ductile studs | Earthquake not amplified | Combinations with Ω0 | Ω0 in Loads |
+| Yielding of the shear tab | Forces with which the tab yields | The same | R_y |
+| Largest force of the beam | Given reaction | The same | Largest reaction |
+
+**Ductile studs.** The most loaded stud must reach 1.2 times the nominal strength of its steel
+before the concrete reaches its own. It also needs 8 diameters to stretch between the plate and the
+head. The shank must be without bond along that length; the program does not check it. This option
+does not exist for shear.
+
+**Yielding of the shear tab.** The program takes the smallest load with which the tab yields in
+bending, shear or tension, with 1.1 R_y F_y, and designs the studs and the concrete for it. It
+appears as one more combination, named *fluencia* (yielding). The shear tab is checked with the
+earthquake not amplified.
+
+The **CalculiX model** uses the same rules with the forces of each stud. The *fluencia* combination
+is not solved: the forces of the studs are amplified in proportion.
+
+Chapter 17 does not cover anchors in **plastic hinge** zones (§17.10.2).
+
 ## Loads and report
 
 In the Loads tab, **V** is the vertical reaction of the beam, positive downward, and **P** its axial
@@ -217,8 +253,9 @@ summary, recommendations for what does not pass and the installation requirement
 
 ## Validation
 
-The engine was compared with four examples of ACI 349.2R-07, with Example 10 of ACI 355.3R-11 (a
-plate with eight studs and eccentric shear: interaction of 1.16 against 1.12) and with six tests of
+The engine was compared with four examples of ACI 349.2R-07, with Examples 10 and 12 of ACI 355.3R-11
+(a plate with eight studs and eccentric shear: interaction of 1.16 against 1.12; a plate with six
+studs under earthquake: the same strengths, and the steel governs) and with six tests of
 the University of Alberta (Smithaniuk, 2022) on embedded plates with a shear tab or angles near an
 edge: they carried between 1.5 and 1.7 times the calculated nominal strength, with the expected
 failure.

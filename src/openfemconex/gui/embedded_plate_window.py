@@ -253,7 +253,7 @@ class EmbeddedPlateWindow:
             return
         st = self.state.settings
         mesh = MeshSettings(size_fine=st.size, plate_layers=st.layers, fast=st.fast)
-        worker = ShearTabFemWorker(epp.fem_model(self.pe.connection(), solvable),
+        worker = ShearTabFemWorker(epp.fem_model(self.pe.connection(), every),
                                    combos, self.pe.fem_dir(),
                                    EDITIONS["current"], all_combos=solvable,
                                    required=self.pe.rotation.required, ccx=st.ccx,

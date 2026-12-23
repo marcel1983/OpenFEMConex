@@ -33,6 +33,9 @@ ADVICE: list[tuple[str, str]] = [
     ("anchor.pryout", "Use pernos de cabeza más largos o sepárelos más."),
     ("anchor.interaction", "Los pernos trabajan a tracción y corte a la vez: mejore primero la "
                            "verificación de tracción o de corte de mayor ratio."),
+    ("anchor.ductile_steel", "El concreto rompe antes de que fluyan los pernos: use pernos más "
+     "largos o de menor diámetro, sepárelos más, agregue refuerzo de anclaje o elija otra opción "
+     "sísmica."),
     ("anchor.reinforcement_", "Alargue las barras del refuerzo de anclaje más allá de la "
                               "superficie de rotura, use barras más delgadas o acérquelas al "
                               "perno."),
@@ -58,6 +61,8 @@ ADVICE: list[tuple[str, str]] = [
     ("embedded_plate.member_flexure", "Agregue barras verticales, use un muro o una columna de "
                                       "mayor espesor o reduzca la distancia a."),
     ("embedded_plate.fem_plate_strain", "Aumente el espesor de la placa embebida."),
+    ("embedded_plate.stretch_length", "Use pernos de cabeza más largos: a tracción sísmica deben "
+     "poder estirarse en 8 diámetros."),
     ("embedded_plate.stud_spacing", "Separe los pernos de cabeza al menos 4 veces su diámetro."),
     ("embedded_plate.stud_diameter", "Use una placa embebida más gruesa o pernos de menor "
                                      "diámetro."),
@@ -140,9 +145,19 @@ def limitations(data: Mapping[str, Any], model) -> list[str]:
         "ensayo cerca de la rotura.",
         "El modelo CalculiX no cubre las reacciones hacia arriba: esas combinaciones son solo "
         "analíticas.",
-        "Sin requisitos sísmicos de anclaje (ACI 318-19 §17.10): no use este resultado para "
-        "categorías de diseño sísmico C a F.",
     ]
+    if (data.get("seismic") or {}).get("use"):
+        out.append("El Capítulo 17 de ACI 318-19 no cubre anclajes en zonas de articulación "
+                   "plástica (§17.10.2): revise que la placa quede fuera de ellas.")
+        if (data.get("seismic") or {}).get("option") == "ductile":
+            out.append("Pernos dúctiles: el vástago debe poder estirarse 8 diámetros sin "
+                       "adherencia. El programa revisa el largo, no la forma de lograrlo.")
+        if (data.get("seismic") or {}).get("option") == "yield":
+            out.append("Fluencia de la placa simple: el modelo CalculiX no se carga hasta esa "
+                       "fuerza; las fuerzas de los pernos se amplían en proporción.")
+    else:
+        out.append("Sin requisitos sísmicos de anclaje (ACI 318-19 §17.10): no use este resultado "
+                   "para categorías de diseño sísmico C a F sin activar la página Sismo.")
     if conn.member.bars is None:
         out.append("La flexión del muro o la columna por el momento de la conexión no se verifica: "
                    "faltan sus barras verticales. Revísela en el diseño del concreto.")

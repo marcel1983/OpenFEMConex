@@ -1115,7 +1115,26 @@ OpenConex; la ayuda integrada (tema *Placa embebida en concreto*) los explica al
 | Flexión del muro o la columna | Solo con `bars.use`; es una revisión local |
 | Combinaciones | Solo LRFD. Las dimensiones que no dependen de la carga van una vez en el bloque «Disposición de pernos» (`layout`) y cuentan en el veredicto; `governing` nombra la resistencia que rige, salvo que una dimensión no cumpla |
 | Identificadores | `single_plate.*` o `extended_plate.*`, `anchor.*` y `embedded_plate.*`; con las fuerzas del modelo, `embedded_plate.fem.*` y los `shear_tab.fem_*` de la placa simple |
-| Sin cubrir | Requisitos sísmicos de ACI 318-19 §17.10, reacción hacia arriba en el modelo y fricción |
+| Sin cubrir | Reacción hacia arriba en el modelo, fricción y anclajes en zonas de articulación plástica |
+
+### Diseño sísmico (`embedded_plate_seismic.py`, ACI 318-19 §17.10)
+
+El bloque `seismic` activa los requisitos de las categorías C a F. Cada combinación con sismo
+lleva un `SeismicDemand` de OpenConex con las fuerzas a nivel de resistencia y la parte del sismo
+(E con ρ, más 0.2 S_DS D). El motor decide por separado, en tracción y en corte, si el sismo pasa
+del 20 %.
+
+| Opción (`option`) | Fuerzas de los pernos |
+|---|---|
+| `overstrength` | Las de las combinaciones con Ω0 |
+| `ductile` | Tracción a nivel de resistencia, con `anchor.ductile_steel` y `embedded_plate.stretch_length`; corte con Ω0 |
+| `yield` | Una combinación más por cada una con sismo, con el sufijo «fluencia»: la carga crece hasta que fluye la placa simple con 1.1 R_y F_y (`tab_mechanism`) |
+| `maximum` | Una combinación más, con el sufijo «capacidad»: `Vmax` y `Pmax` |
+
+Con `yield` y `maximum` las combinaciones con Ω0 no se usan. En el modelo CalculiX,
+`anchor_demands` lleva la tracción y el corte de cada perno a las fuerzas de diseño en proporción
+al cálculo elástico. Las combinaciones «fluencia» no se resuelven, porque el modelo tendría que
+pasar de la fluencia de la placa simple: se aplican a los pernos de su combinación de origen.
 
 ### Modelo CalculiX (`embedded_plate_fem.py`)
 

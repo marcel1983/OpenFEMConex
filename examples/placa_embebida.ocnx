@@ -732,6 +732,147 @@
             "LRFD"
           ]
         }
+      },
+      {
+        "type": "embedded_plate",
+        "name": "PE-7: muro con sismo axial, fuerzas con Ω0",
+        "configuration": "conventional",
+        "beam": "W16X50",
+        "beam_grade": "ASTM A992",
+        "electrode": "E70XX",
+        "deformation_considered": true,
+        "plate": {
+          "thickness": "3/8 in",
+          "length": "9 in",
+          "grade": "ASTM A572 Gr. 50",
+          "a": "3 in",
+          "lev": "1 1/2 in",
+          "leh": "1 1/2 in",
+          "weld": "1/4 in",
+          "lines": 1,
+          "gage": ""
+        },
+        "bolts": {
+          "diameter": "3/4 in",
+          "grade": "ASTM F3125 Gr. A325",
+          "threads": "N",
+          "hole": "SSL",
+          "rows": 3,
+          "spacing": "3 in",
+          "top": "5 in"
+        },
+        "beam_end": {
+          "setback": "1/2 in",
+          "cope": null
+        },
+        "embedded": {
+          "width": "12 in",
+          "height": "17 in",
+          "thickness": "1 in",
+          "grade": "ASTM A572 Gr. 50",
+          "tab_x": "0 in",
+          "tab_y": "0 in",
+          "tolerance_x": "1 in",
+          "tolerance_y": "1 in",
+          "projection": ""
+        },
+        "studs": {
+          "diameter": "3/4 in",
+          "length": "10 3/16 in",
+          "cols": 2,
+          "rows": 3,
+          "gage": "7 in",
+          "pitch": "6 in",
+          "perimeter": false,
+          "Fu": "65 ksi",
+          "Fy": "51 ksi"
+        },
+        "member": {
+          "kind": "wall",
+          "thickness": "16 in",
+          "width": "20 in",
+          "offset": "0 in",
+          "left": "",
+          "right": "",
+          "top": "",
+          "bottom": "",
+          "fc": "5 ksi",
+          "cover": "3/4 in",
+          "cracked": true,
+          "lightweight": "1.0",
+          "supplementary": false,
+          "edge_reinforcement": "none",
+          "corner_reinforcement": false
+        },
+        "bars": {
+          "use": false,
+          "diameter": "0.625 in",
+          "spacing": "12 in",
+          "axis": "1 1/2 in",
+          "fy": "60 ksi",
+          "axial": "0 kip",
+          "share": 1.0
+        },
+        "tension_bars": {
+          "use": false,
+          "diameter": "0.5 in",
+          "legs": 2,
+          "distance": "2 in",
+          "cover": "1 1/2 in",
+          "straight": "14 in",
+          "spacing": "4 in",
+          "side_cover": "2 in",
+          "tied": false,
+          "in_core": false,
+          "fy": "60 ksi"
+        },
+        "hairpins": {
+          "use": false,
+          "diameter": "0.5 in",
+          "legs": 4,
+          "straight": "14 in",
+          "axis": "2 in",
+          "fy": "60 ksi"
+        },
+        "rotation": {
+          "span": "30 ft",
+          "target": "0.03",
+          "drift_check": false,
+          "drift": ""
+        },
+        "seismic": {
+          "use": true,
+          "option": "overstrength",
+          "Ry": "1.1",
+          "Vmax": "",
+          "Pmax": ""
+        },
+        "cases": [
+          {
+            "name": "D",
+            "type": "D",
+            "V": "6 kip"
+          },
+          {
+            "name": "L",
+            "type": "L",
+            "V": "9 kip"
+          },
+          {
+            "name": "E",
+            "type": "E",
+            "V": "2 kip",
+            "P": "8 kip"
+          }
+        ],
+        "combinations": {
+          "methods": [
+            "LRFD"
+          ],
+          "SDS": 1.0,
+          "rho": 1.0,
+          "omega0": 2.5
+        }
       }
     ]
   }

@@ -32,7 +32,7 @@ y across (seen from the beam the right side is −y), z up. N, mm.
 from __future__ import annotations
 
 import math
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 
 import numpy as np
@@ -44,6 +44,7 @@ from openconex.kernel.anchors import Edges
 from openconex.units import Kind
 
 from openfemconex.checks import _calc
+from openfemconex.embedded_plate_seismic import AnchorDemand
 from openfemconex.model import E_STEEL, Steel
 from openfemconex.shear_support_fem import SupportMesh, _axis
 
@@ -149,6 +150,8 @@ class AnchorMesh(SupportMesh):
     """(y, z) of the centre of the embedded plate."""
     front: dict[tuple[float, float], int] = field(default_factory=dict)
     """Nodes of the concrete on its face, at (y, z)."""
+    demands: Mapping[str, AnchorDemand] = field(default_factory=dict)
+    """Seismic design of the anchors (§17.10), by combination."""
     first: int = 0
     """Node before the first extra node of the studs (set when the deck is written)."""
 
@@ -389,7 +392,8 @@ def build_anchorage(st, nodes: list, face_ys, face_zs, h: float) -> AnchorMesh:
         plate_patches=[patch(plate_ids, y, z, ys, zs, -t, 0.0) for y, z in studs],
         head_patches=[patch(concrete_ids, y, z, cy, cz, x_head, x_head) for y, z in studs],
         root_patches=[patch(concrete_ids, y, z, cy, cz, root, -t) for y, z in studs],
-        stud_yz=studs, x_head=x_head, center=(yc, zc), front=plan(on_face))
+        stud_yz=studs, x_head=x_head, center=(yc, zc), front=plan(on_face),
+        demands=st.anchor_demands)
 
 
 def _share(lines: Sequence[float], i: int) -> float:
@@ -438,10 +442,15 @@ def anchor_checks(mesh: AnchorMesh, res: AnchorResult, combo: str,
     embedded plate."""
     conn = mesh.conn
     assert conn is not None
+    q = mesh.demands.get(combo.removesuffix(" · FEM"), AnchorDemand(1.0, 1.0, False, False))
+    tension = [q.pull * t for t in res.tension]
+    shear = [(q.push * x, q.push * y) for x, y in res.shear]
     out = [r.model_copy(update={"id": "embedded_plate.fem." + r.id.split(".", 1)[1]})
-           for r in check_stud_forces(conn.plate, conn.member, res.tension, res.shear,
+           for r in check_stud_forces(conn.plate, conn.member, tension, shear,
+                                      seismic=q.reduced, ductile=q.ductile,
                                       tension_bars=conn.tension_bars, hairpins=conn.hairpins,
-                                      method=method, combo=combo)]
+                                      method=method, combo=combo)
+           if r.id != "embedded_plate.stretch_length"]
     if res.compression > 0:
         clause = "ACI 318-19 §22.8.3.2; FEM"
         c = _calc(method, combo)
