@@ -1093,10 +1093,14 @@ en chevrón*) los explica al usuario.
 | Combinaciones | `check` toma los resultados con combinación; los que no dependen de la carga van una vez en el bloque «Disposición de pernos» (`layout`) y cuentan en el veredicto |
 | Cartela empernada a la viga | Los mismos `GussetAngles` de los arriostres en la unión viga-columna; el largo del efecto chevrón es el de los ángulos. Solo con esfuerzo uniforme |
 | Identificadores | `bracing.<upper, lower>.<right, left>.*` (arriostre y su extremo), `bracing.<upper, lower>.*` (cartela y su unión) y `bracing.beam_*` (viga) |
-| Sin cubrir | Modelo CalculiX, requisitos de AISC 341 (viga con los arriostres pandeados, zona libre de la cartela), arriostramiento lateral de la viga y acción compuesta |
+| Modelo CalculiX | Con las cartelas soldadas y sin atiezadores (`ch_fem.has_model`). `ch_mesh.build_model` reutiliza los arriostres, filetes, pernos, contactos y curvatura de `ar_mesh`; `ch_fem` carga los arriostres en su extremo y pone en los cortes de la viga los momentos de la estática (`end_moments`). Verificaciones `bracing.*.fem_*` de `ar_fem.fem_checks`. El filete a la viga se verifica con el ajuste lineal de la fuerza en el borde |
+| Curvas | `ch_curves`: por cartela, un arriostre tirado y el otro empujado con desplazamiento impuesto; dos corridas si los arriostres son distintos (`run_keys`). Resistencias nominales; no entran en el veredicto |
+| Contraste del modelo | McManus y Puckett (2025), Ejemplo 1: V 400.2 kips y M 3582 kip-in en el borde (400 y 3580 publicados), alma sin fluir; el FEM publicado solo se da en figuras |
+| Sin cubrir | Modelo CalculiX de la cartela empernada a la viga y de los atiezadores, requisitos de AISC 341 (viga con los arriostres pandeados, zona libre de la cartela), arriostramiento lateral de la viga y acción compuesta |
 
 Pruebas: `tests/test_chevron.py` (plantillas, ejemplo, fuerzas a mano, combinaciones, datos no
-válidos, disposición, reporte) y `tests/test_chevron_gui.py`.
+válidos, disposición, reporte), `tests/test_ch_fem.py` (malla, estática, archivo de CalculiX,
+curvas y soluciones con equilibrio) y `tests/test_chevron_gui.py`.
 
 ## Placa embebida en concreto
 

@@ -383,7 +383,7 @@ _BRACING_PARTS = {"bracing.upper": "Arriostre superior", "bracing.lower": "Arrio
                   "bracing.lower.left": "Arriostre inferior izquierdo"}
 _GUSSETS = {"upper": "Cartela superior", "lower": "Cartela inferior"}
 _ON_GUSSET = ("beam_", "gusset_beam_", "gusset_middle", "gusset_free_edge", "stiffener_",
-              "angles_on_gusset", "clearance_braces")
+              "angles_on_gusset", "clearance_braces", "fem_beam_", "fem_gusset_")
 """Checks of ``bracing.<upper, lower>`` on the gusset and its joint to the beam, not on a brace."""
 
 
