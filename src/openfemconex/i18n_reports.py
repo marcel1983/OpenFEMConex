@@ -6087,6 +6087,105 @@ _EMBEDDED_PLATE = {
         "failure of the anchorage {t} rad",
     "resistencia nominal de los pernos de cabeza":
         "nominal strength of the headed studs",
+    "El concreto rompe antes de que fluyan los pernos: use pernos más largos o de menor "
+    "diámetro, sepárelos más, agregue refuerzo de anclaje o elija otra opción sísmica.":
+        "The concrete fails before the studs yield: use longer studs or a smaller diameter, "
+        "spread them more, add anchor reinforcement or choose another seismic option.",
+    "Use pernos de cabeza más largos: a tracción sísmica deben poder estirarse en 8 "
+    "diámetros.":
+        "Use longer headed studs: under seismic tension they must be able to stretch along 8 "
+        "diameters.",
+    "Las combinaciones con Ω0 se agregan en Cargas. El programa revisa en cada "
+    "combinación si el sismo da más del 20 % de la tracción o del corte.":
+        "The combinations with Ω0 are added in Loads. In each combination the program checks "
+        "whether the earthquake gives more than 20 % of the tension or of the shear.",
+    "Categoría de diseño sísmico C a F":
+        "Seismic design category C to F",
+    "Aplica ACI 318-19 §17.10. Necesita un caso de carga de tipo E":
+        "Applies ACI 318-19 §17.10. It needs a load case of type E",
+    "Cómo se protegen los anclajes":
+        "How the anchors are protected",
+    "Fuerzas con sobrerresistencia Ω0 (§17.10.5.3(d), §17.10.6.3(c))":
+        "Forces with overstrength Ω0 (§17.10.5.3(d), §17.10.6.3(c))",
+    "Pernos dúctiles a tracción y Ω0 a corte (§17.10.5.3(a))":
+        "Ductile studs in tension and Ω0 in shear (§17.10.5.3(a))",
+    "Fluencia de la placa simple (§17.10.5.3(b), §17.10.6.3(a))":
+        "Yielding of the shear tab (§17.10.5.3(b), §17.10.6.3(a))",
+    "Máximo que entrega la viga (§17.10.5.3(c), §17.10.6.3(b))":
+        "Largest force that the beam delivers (§17.10.5.3(c), §17.10.6.3(b))",
+    "R_y de la placa simple":
+        "R_y of the shear tab",
+    "AISC 341, Tabla A3.2. ASTM A572 Gr. 50: 1.1; ASTM A36: 1.3":
+        "AISC 341, Table A3.2. ASTM A572 Gr. 50: 1.1; ASTM A36: 1.3",
+    "Reacción máxima que entrega la viga":
+        "Largest reaction that the beam delivers",
+    "Mayorada, en los pernos de la placa simple":
+        "Factored, at the bolts of the shear tab",
+    "Axial máxima que entrega la viga":
+        "Largest axial force that the beam delivers",
+    "Vacío: la de cada combinación":
+        "Empty: that of each combination",
+    "el diseño sísmico necesita combinaciones con sismo: agregue un caso de tipo E y, con"
+    " Ω0, las combinaciones con sobrerresistencia en Cargas":
+        "the seismic design needs combinations with earthquake: add a case of type E and, "
+        "with Ω0, the overstrength combinations in Loads",
+    "la reacción máxima que entrega la viga":
+        "the largest reaction that the beam delivers",
+    "Los pernos y el concreto se diseñan para las combinaciones con Ω0.":
+        "The studs and the concrete are designed for the combinations with Ω0.",
+    "Los pernos deben fluir a tracción antes de que rompa el concreto: su tracción es la "
+    "del sismo a nivel de resistencia, y su corte, el de las combinaciones con Ω0.":
+        "The studs must yield in tension before the concrete fails: their tension is that of "
+        "the earthquake at strength level, and their shear, that of the combinations with Ω0.",
+    "Los pernos y el concreto se diseñan para las fuerzas con que fluye la placa simple, "
+    "con 1.1 R_y F_y. La placa simple se verifica con el sismo a nivel de resistencia.":
+        "The studs and the concrete are designed for the forces with which the shear tab "
+        "yields, with 1.1 R_y F_y. The shear tab is checked with the earthquake at strength "
+        "level.",
+    "Los pernos y el concreto se diseñan para la reacción máxima que entrega la viga, "
+    "dada por el ingeniero.":
+        "The studs and the concrete are designed for the largest reaction that the beam "
+        "delivers, given by the engineer.",
+    "Diseño sísmico de los anclajes":
+        "Seismic design of the anchors",
+    "Donde el sismo da más del 20 % de la tracción, la resistencia del concreto a "
+    "tracción se multiplica por 0.75 (§17.10.5.4). Donde no pasa del 20 %, valen las "
+    "fuerzas con el sismo a nivel de resistencia y no hay reducción.":
+        "Where the earthquake gives more than 20 % of the tension, the strength of the "
+        "concrete in tension is multiplied by 0.75 (§17.10.5.4). Up to 20 %, the forces with "
+        "the earthquake at strength level hold and there is no reduction.",
+    "ACI 318-19 §17.10, categorías de diseño sísmico C a F. Opción: {option}.":
+        "ACI 318-19 §17.10, seismic design categories C to F. Option: {option}.",
+    "Sismo en la tracción":
+        "Earthquake in the tension",
+    "Más del 20 %":
+        "More than 20 %",
+    "Sismo en el corte":
+        "Earthquake in the shear",
+    "V para la tracción":
+        "V for the tension",
+    "V para el corte":
+        "V for the shear",
+    "El Capítulo 17 de ACI 318-19 no cubre anclajes en zonas de articulación plástica "
+    "(§17.10.2): revise que la placa quede fuera de ellas.":
+        "Chapter 17 of ACI 318-19 does not cover anchors in plastic hinge zones (§17.10.2): "
+        "check that the plate is outside them.",
+    "Sin requisitos sísmicos de anclaje (ACI 318-19 §17.10): no use este resultado para "
+    "categorías de diseño sísmico C a F sin activar la página Sismo.":
+        "Without the seismic requirements for anchors (ACI 318-19 §17.10): do not use this "
+        "result for seismic design categories C to F without turning on the Seismic page.",
+    "Pernos dúctiles: el vástago debe poder estirarse 8 diámetros sin adherencia. El "
+    "programa revisa el largo, no la forma de lograrlo.":
+        "Ductile studs: the shank must be able to stretch along 8 diameters without bond. The"
+        " program checks the length, not how it is achieved.",
+    "Fluencia de la placa simple: el modelo CalculiX no se carga hasta esa fuerza; las "
+    "fuerzas de los pernos se amplían en proporción.":
+        "Yielding of the shear tab: the CalculiX model is not loaded up to that force; the "
+        "forces of the studs are amplified in proportion.",
+    "Fluencia del anclaje antes de la rotura del concreto (sismo)":
+        "Yielding of the anchor before the concrete fails (earthquake)",
+    "Longitud de estirado de los pernos de cabeza":
+        "Stretch length of the headed studs",
 }
 
 for _texts in (_EMBEDDED_PLATE, _BRACING_W, _CHEVRON, _BRACING, _BRACING_BOLTED, _BRACING_FEM,

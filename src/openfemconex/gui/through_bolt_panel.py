@@ -280,7 +280,9 @@ class TBForm(QWidget):
             return spin
         edit = QLineEdit()
         if f.kind == "text":
-            edit.setPlaceholderText(tr("valor con unidad, p. ej. 1 in o 25 mm"))
+            edit.setPlaceholderText(tr("valor con unidad, p. ej. 20 kip o 90 kN")
+                                    if f.quantity_kind() is Kind.FORCE
+                                    else tr("valor con unidad, p. ej. 1 in o 25 mm"))
         edit.editingFinished.connect(lambda f=f, e=edit: self._commit(f, e.text().strip()))
         return edit
 

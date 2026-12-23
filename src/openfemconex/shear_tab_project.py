@@ -41,6 +41,7 @@ from __future__ import annotations
 import copy
 import datetime as dt
 import math
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -541,6 +542,9 @@ class ShearTab:
     anchorage: Any = None
     """Embedded plate in concrete that takes the place of the support
     (:mod:`openfemconex.embedded_plate_fem`)."""
+    anchor_demands: Mapping[str, Any] = field(default_factory=dict)
+    """Seismic design of its anchors, by combination
+    (:class:`openfemconex.embedded_plate_seismic.AnchorDemand`)."""
 
     @property
     def hss(self) -> bool:

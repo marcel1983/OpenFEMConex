@@ -11,9 +11,9 @@ viga unida con pernos que atraviesan el muro es otro tema (*Pernos pasantes en c
 El cálculo tiene dos partes: las verificaciones **analíticas** del motor de OpenConex
 (`openconex.connections.embedded_plate`), que OpenFEMConex llama con los datos del proyecto
 (módulo `openfemconex.embedded_plate_project`), y un **modelo CalculiX** (módulo
-`openfemconex.embedded_plate_fem`). En cada verificación gobierna el ratio mayor. Todavía no
-incluye los requisitos sísmicos de ACI 318-19 §17.10: **no use este resultado para categorías de diseño
-sísmico C a F**. Normas: ACI 318-19 Capítulo 17, AISC 360-22, Manual AISC 16.ª ed. (Parte 10) y
+`openfemconex.embedded_plate_fem`). En cada verificación gobierna el ratio mayor. Los
+requisitos sísmicos de ACI 318-19 §17.10 se activan en la página *Sismo*.
+Normas: ACI 318-19 Capítulo 17, AISC 360-22, Manual AISC 16.ª ed. (Parte 10) y
 AWS D1.1 para los pernos de cabeza. Los esquemas de este tema son dibujos propios.
 
 ## Configuraciones
@@ -205,6 +205,41 @@ momento en que los pernos de cabeza o el concreto llegan a su **resistencia nomi
 El concreto elástico no gira por fisuras. Cerca de la rotura la curva es más rígida que un ensayo,
 así que el giro disponible queda del lado seguro.
 
+## Diseño sísmico
+
+En una estructura de categoría de diseño sísmico **C a F**, active la página *Sismo*. Hace falta
+un caso de carga de tipo **E**. El programa aplica ACI 318-19 §17.10:
+
+- **Umbral del 20 %** (§17.10.5.1 y §17.10.6.1). En cada combinación revisa qué parte de la
+  tracción y del corte de los pernos viene del sismo. Si no pasa del 20 %, valen las reglas
+  normales y el sismo sin amplificar. La parte de la tracción es la mayor entre la que el sismo
+  agrega y la que da solo (interpretación del programa).
+- **Concreto a tracción por 0.75** (§17.10.5.4) cuando el sismo pasa del umbral: cono, extracción y
+  desprendimiento lateral. El acero, el corte y el refuerzo de anclaje no se reducen.
+
+Falta decidir cómo se protegen los anclajes de una rotura frágil:
+
+| Opción | Tracción | Corte | Qué necesita |
+|---|---|---|---|
+| Ω0 | Combinaciones con Ω0 | Combinaciones con Ω0 | Ω0 en Cargas |
+| Pernos dúctiles | Sismo sin amplificar | Combinaciones con Ω0 | Ω0 en Cargas |
+| Fluencia de la placa simple | Fuerzas con que fluye la placa | Las mismas | R_y |
+| Máximo que entrega la viga | Reacción dada | La misma | Reacción máxima |
+
+**Pernos dúctiles.** El perno más cargado debe llegar a 1.2 veces la resistencia nominal de su
+acero antes de que el concreto llegue a la suya. Además, necesita 8 diámetros para estirarse entre
+la placa y la cabeza. El vástago debe quedar sin adherencia en ese largo; el programa no lo revisa.
+Esta opción no existe para el corte.
+
+**Fluencia de la placa simple.** El programa toma la menor carga con que la placa fluye en flexión,
+corte o tracción, con 1.1 R_y F_y, y diseña los pernos y el concreto para ella. Aparece como una
+combinación más, con el nombre *fluencia*. La placa simple se verifica con el sismo sin amplificar.
+
+En el **modelo CalculiX** se usan las mismas reglas con las fuerzas de cada perno. La combinación de
+*fluencia* no se resuelve: las fuerzas de los pernos se amplían en proporción.
+
+El Capítulo 17 no cubre anclajes en zonas de **articulación plástica** (§17.10.2).
+
 ## Cargas y reporte
 
 En la pestaña Cargas, **V** es la reacción vertical de la viga, positiva hacia abajo, y **P** su
@@ -217,8 +252,9 @@ traza, un resumen, recomendaciones para lo que no cumple y los requisitos de ins
 
 ## Validación
 
-El motor se comparó con cuatro ejemplos de ACI 349.2R-07, con el ejemplo 10 de ACI 355.3R-11
-(placa con ocho pernos y corte excéntrico: interacción de 1.16 contra 1.12) y con seis ensayos de
+El motor se comparó con cuatro ejemplos de ACI 349.2R-07, con los ejemplos 10 y 12 de
+ACI 355.3R-11 (placa con ocho pernos y corte excéntrico: interacción de 1.16 contra 1.12; placa con
+seis pernos bajo sismo: las mismas resistencias, y el acero gobierna) y con seis ensayos de
 la Universidad de Alberta (Smithaniuk, 2022) de placas embebidas con placa simple o ángulos cerca
 de un borde: resistieron entre 1.5 y 1.7 veces la resistencia nominal calculada, con la rotura
 prevista.

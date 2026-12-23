@@ -27,7 +27,9 @@ welded headed studs:
 * ``tension_bars`` and ``hairpins``: ``use``, and the anchor reinforcement that replaces the
   breakout in tension (``diameter``, ``legs`` of each stud, ``distance``, ``cover``,
   ``straight``, ``spacing``, ``side_cover``, ``tied``, ``in_core``, ``fy``) and in shear
-  toward the edge (``diameter``, ``legs`` in all, ``straight``, ``axis``, ``fy``).
+  toward the edge (``diameter``, ``legs`` in all, ``straight``, ``axis``, ``fy``);
+* ``seismic``: ``use``, ``option``, ``Ry``, ``Vmax`` and ``Pmax`` for the seismic design
+  categories C to F (:mod:`openfemconex.embedded_plate_seismic`).
 
 The load cases give the reaction ``V`` (down) and the axial force ``P`` (compression
 positive) at the bolts of the shear tab. The combinations are LRFD: ACI 318 is a strength
@@ -50,10 +52,13 @@ from openconex.connections.embedded_plate.check import (
     EmbeddedConnection,
     MemberBars,
     MemberKind,
+    SeismicDemand,
+    SeismicScope,
     ShearHairpins,
     TensionBars,
     check_embedded_plate,
     embedded_detailing,
+    seismic_scope,
 )
 from openconex.connections.embedded_plate.plate import (
     EmbeddedPlate,
@@ -68,6 +73,7 @@ from openconex.core.materials import STEELS
 from openconex.kernel.anchors import Edges
 from openconex.units import Kind, UnitSystem, to_internal
 
+from openfemconex import embedded_plate_seismic as eps
 from openfemconex import shear_tab_project as stp
 from openfemconex.detailing import DETAIL_COMBO
 from openfemconex.end_plate_project import _Reader, _text
@@ -126,6 +132,7 @@ BASE: dict[str, Any] = {
     "hairpins": {"use": False, "diameter": "0.5 in", "legs": 4, "straight": "14 in",
                  "axis": "2 in", "fy": "60 ksi"},
     "rotation": {"span": "30 ft", "target": "0.03", "drift_check": False, "drift": ""},
+    "seismic": {"use": False, "option": "overstrength", "Ry": "1.1", "Vmax": "", "Pmax": ""},
     "cases": [{"name": "D", "type": "D", "V": "6 kip"},
               {"name": "L", "type": "L", "V": "9 kip"}],
     "combinations": {"methods": ["LRFD"]},
@@ -390,6 +397,19 @@ class Combination:
     P: float = 0.0
     factors: dict[str, float] = field(default_factory=dict)
     source: str = ""
+    demand: SeismicDemand | None = None
+    """Earthquake of the combination, with the seismic design of the anchors."""
+    base: str = ""
+    """Combination it comes from, when its forces are those that the attachment delivers."""
+
+    @property
+    def forces(self) -> Forces:
+        return Forces(V2=self.V, P=self.P)
+
+    @property
+    def yielding(self) -> bool:
+        """Forces with which the shear tab yields."""
+        return self.demand is not None and self.demand.yielding_tab
 
 
 @dataclass
@@ -449,16 +469,90 @@ def case_values(data: Mapping[str, Any], units: UnitSystem) -> dict[str, dict[st
 
 
 def combinations(data: Mapping[str, Any], units: UnitSystem) -> list[Combination]:
-    """Factored forces of every combination of the load cases."""
+    """Factored forces of every combination of the load cases. With seismic design, those
+    with the earthquake carry its part and, when the option asks for it, one more is added
+    with the forces that the attachment can deliver."""
     from openfemconex.load_cases import factored, load_combinations
 
     values = case_values(data, units)
+    combos = load_combinations(data.get("cases") or [], data.get("combinations"), METHODS)
+    option = eps.option(data)
     out = []
-    for combo in load_combinations(data.get("cases") or [], data.get("combinations"), METHODS):
+    for combo in combos:
         f = factored(combo, values)
         out.append(Combination(combo.name, combo.method, f.get("V", 0.0), f.get("P", 0.0),
                                dict(combo.factors), combo.source))
+    if not option:
+        return out
+    strong = {c.name for c in combos if c.overstrength}
+    if not any(c.seismic for c in combos) or (option in ("overstrength", "ductile")
+                                              and not strong):
+        raise ValueError("el diseño sísmico necesita combinaciones con sismo: agregue un caso de "
+                         "tipo E y, con Ω0, las combinaciones con sobrerresistencia en Cargas")
+    seismic = {c.name for c in combos if c.seismic}
+    return _seismic(data, units, option, out, values, seismic, strong)
+
+
+def _seismic(data: Mapping[str, Any], units: UnitSystem, option: str,
+             combos: list[Combination], values: Mapping[str, Mapping[str, float]],
+             seismic: set[str], strong: set[str]) -> list[Combination]:
+    from openfemconex.load_cases import options
+
+    opts = options(data.get("combinations"))
+    kinds = {_text(c.get("name")): str(c.get("type") or "D") for c in data.get("cases") or []}
+    quakes = {name for name, kind in kinds.items() if kind == "E"}
+    r, block = _Reader(units), data.get("seismic") or {}
+    conn = build(data, units).conn if option in eps.SUFFIXES else None
+    Ry = _factor(block, "Ry", "R_y", 1.1) if option == "yield" else 1.0
+    Vmax = Pmax = 0.0
+    if option == "maximum":
+        Vmax = _positive(r.need(block, "Vmax", "la reacción máxima que entrega la viga",
+                                Kind.FORCE), "la reacción máxima que entrega la viga")
+        Pmax = abs(r.q(block.get("Pmax"), Kind.FORCE, 0.0))
+    out = []
+    for c in combos:
+        if c.name not in seismic:
+            out.append(c)
+            continue
+        if c.name in strong and option in eps.SUFFIXES:
+            continue  # the forces that the attachment delivers replace those with Ω0
+        level = eps.strength_level(c.factors, quakes, opts.rho)
+        part = {n: q for n, q in level.items() if n in quakes}
+        if opts.SDS is not None:  # the vertical effect, 0.2 S_DS D
+            part.update({n: math.copysign(0.2 * opts.SDS, q - 1.0) for n, q in level.items()
+                         if kinds.get(n) == "D"})
+        strength, quake = (Forces(**{key: sum(q * values[n][k] for n, q in f.items())
+                                     for key, k in (("V2", "V"), ("P", "P"))})
+                           for f in (level, part))
+        demand = SeismicDemand(strength, quake, option == "ductile")
+        out.append(dataclasses.replace(c, demand=demand))
+        if conn is not None:
+            grown = eps.grown(conn, option, strength, Ry, Vmax, Pmax)
+            out.append(dataclasses.replace(
+                c, name=f"{c.name} {eps.SUFFIXES[option]}", V=grown.V2, P=grown.P, base=c.name,
+                demand=dataclasses.replace(demand, yielding_tab=option == "yield")))
     return out
+
+
+def _factor(block: Mapping[str, Any], key: str, label: str, default: float) -> float:
+    text = _text(block.get(key)).replace(",", ".")
+    try:
+        value = float(text) if text else default
+    except ValueError:
+        raise ValueError(f"{label} no válido: {text!r}") from None
+    if value < 1:
+        raise ValueError(f"{label} debe ser al menos 1")
+    return value
+
+
+def scope(model: Embedded, c: Combination) -> SeismicScope | None:
+    """Part of the earthquake in the studs, for the combinations that have it."""
+    if c.demand is None:
+        return None
+    try:
+        return seismic_scope(model.conn, c.demand)
+    except ValueError as exc:
+        raise _spanish(exc) from exc
 
 
 def layout(model: Embedded) -> list[CheckResult]:
@@ -471,7 +565,7 @@ def layout(model: Embedded) -> list[CheckResult]:
 def check(model: Embedded, c: Combination) -> list[CheckResult]:
     """Limit states of one combination, without the checks of :func:`layout`."""
     try:
-        found = check_embedded_plate(model.conn, Forces(V2=c.V, P=c.P), c.method, c.name)
+        found = check_embedded_plate(model.conn, c.forces, c.method, c.name, c.demand)
     except ValueError as exc:
         raise _spanish(exc) from exc
     fixed = {r.id for r in embedded_detailing(model.conn)}
@@ -493,14 +587,28 @@ def run(data: Mapping[str, Any], units: UnitSystem) -> EmbeddedResults:
                     raise
                 blocked = str(exc)
         out.append(ComboResult(c, checks))
-    V = max((abs(r.combo.V) for r in out), default=0.0)
+    V = max((abs(r.combo.V) for r in out if not r.combo.base), default=0.0)
     return EmbeddedResults(out, layout(model), blocked, stp.rotation_demand(model.tab, V))
 
 
 # -- CalculiX -----------------------------------------------------------------------------
 def fem_combinations(combos: list[Combination]) -> list[Combination]:
-    """Combinations that the CalculiX model solves: an upward reaction stays analytic."""
-    return [c for c in combos if c.V > 0 or (c.V == 0 and c.P)]
+    """Combinations that the CalculiX model solves: an upward reaction stays analytic, and
+    the forces with which the shear tab yields are applied to the studs of the combination
+    they come from (:func:`anchor_demands`)."""
+    return [c for c in combos if not c.yielding and (c.V > 0 or (c.V == 0 and c.P))]
+
+
+def anchor_demands(conn: EmbeddedConnection,
+                   combos: list[Combination]) -> dict[str, eps.AnchorDemand]:
+    """What §17.10 changes in the forces of the studs, by solved combination."""
+    grown = {c.base: c for c in combos if c.yielding}
+    out = {}
+    for c in combos:
+        if c.demand is not None and not c.yielding:
+            design = grown.get(c.name, c)
+            out[c.name] = eps.anchor_demand(conn, c.demand, c.forces, design.forces)
+    return out
 
 
 def fem_model(model: Embedded, combos: list[Combination]) -> stp.ShearTab:
@@ -509,26 +617,40 @@ def fem_model(model: Embedded, combos: list[Combination]) -> stp.ShearTab:
     from openfemconex.embedded_plate_fem import moved
 
     conn = model.conn
+    combos = [c for c in combos if c.V > 0 or (c.V == 0 and c.P)]
 
     def demand(corner: EmbeddedConnection) -> float:
         return max((r.ratio for c in combos
-                    for r in check_embedded_plate(corner, Forces(V2=c.V, P=c.P), c.method, c.name)
+                    for r in check_embedded_plate(corner, c.forces, c.method, c.name, c.demand)
                     if r.applicable and r.kind not in (Kind.LENGTH, Kind.THICKNESS)
                     and r.id.startswith(("anchor.", "embedded_plate."))), default=0.0)
 
     corners = [moved(conn, sx * conn.tolerance_x, sy * conn.tolerance_y)
                for sx, sy in ((1, 1), (1, -1), (-1, 1), (-1, -1))]
-    return dataclasses.replace(model.tab, anchorage=max(corners, key=demand))
+    return dataclasses.replace(model.tab, anchorage=max(corners, key=demand),
+                               anchor_demands=anchor_demands(conn, combos))
+
+
+def design_forces(model: Embedded, c: Combination) -> tuple[Forces, Forces]:
+    """Forces for the tension and for the shear of the studs: those of the combination or, by
+    §17.10, those with the earthquake at strength level."""
+    s = scope(model, c)
+    if s is None or c.demand is None:
+        return c.forces, c.forces
+    strength = c.demand.strength
+    return (c.forces if s.tension and not c.demand.ductile else strength,
+            c.forces if s.shear else strength)
 
 
 def stud_forces(model: Embedded, c: Combination) -> tuple[list[tuple[float, float]], float]:
     """(tension, shear) of each stud with the plate in its place, and the compression on the
     concrete. Tension at the top and on the side of the tab for a pull off its centre."""
     conn = model.conn
-    a, N = conn.attachment, -c.P
-    d = stud_tension(conn.plate, a, conn.member.fc, N, c.V * conn.lever + N * a.y, N * a.x,
+    pull, push = design_forces(model, c)
+    a, N = conn.attachment, -pull.P
+    d = stud_tension(conn.plate, a, conn.member.fc, N, pull.V2 * conn.lever + N * a.y, N * a.x,
                      conn.projection)
-    shear = stud_shear(conn.plate.studs, c.V, a.x)
+    shear = stud_shear(conn.plate.studs, push.V2, a.x)
     return [(t, math.hypot(*v)) for t, v in zip(d.tension, shear, strict=True)], d.compression
 
 
@@ -633,19 +755,58 @@ def _loads_blocks(data: Mapping[str, Any], results: EmbeddedResults, units: Unit
             ("table", ["Combinación", "Método", "Factores", *CASE_KEYS], combos, set())]
 
 
+def seismic_blocks(data: Mapping[str, Any], model: Embedded, results: EmbeddedResults,
+                   units: UnitSystem) -> list:
+    """Option of §17.10 and part of the earthquake in each combination."""
+    from openconex.report.builder import fmt
+
+    option = eps.option(data)
+    if not option:
+        return []
+    text = {"overstrength": "Los pernos y el concreto se diseñan para las combinaciones con Ω0.",
+            "ductile": "Los pernos deben fluir a tracción antes de que rompa el concreto: su "
+                       "tracción es la del sismo a nivel de resistencia, y su corte, el de las "
+                       "combinaciones con Ω0.",
+            "yield": "Los pernos y el concreto se diseñan para las fuerzas con que fluye la placa "
+                     "simple, con 1.1 R_y F_y. La placa simple se verifica con el sismo a nivel de "
+                     "resistencia.",
+            "maximum": "Los pernos y el concreto se diseñan para la reacción máxima que entrega la "
+                       "viga, dada por el ingeniero."}[option]
+    rows = []
+    for r in results.combos:
+        s = scope(model, r.combo)
+        if s is None:
+            continue
+        pull, push = design_forces(model, r.combo)
+        rows.append([r.combo.name, f"{100 * s.tension_share:.0f} %", _yes(s.tension),
+                     f"{100 * s.shear_share:.0f} %", _yes(s.shear),
+                     fmt(pull.V2, Kind.FORCE, units), fmt(push.V2, Kind.FORCE, units)])
+    return [("h2", "Diseño sísmico de los anclajes"),
+            ("p", tr("ACI 318-19 §17.10, categorías de diseño sísmico C a F. Opción: {option}.",
+                     option=tr(eps.OPTIONS[option])), ""),
+            ("p", text, ""),
+            ("table", ["Combinación", "Sismo en la tracción", "Más del 20 %",
+                       "Sismo en el corte", "Más del 20 %", "V para la tracción",
+                       "V para el corte"], rows, {1, 3, 5, 6}),
+            ("p", "Donde el sismo da más del 20 % de la tracción, la resistencia del concreto a "
+                  "tracción se multiplica por 0.75 (§17.10.5.4). Donde no pasa del 20 %, valen las "
+                  "fuerzas con el sismo a nivel de resistencia y no hay reducción.", "note")]
+
+
 def force_blocks(model: Embedded, c: Combination, units: UnitSystem) -> list:
     """Forces of the studs with the plate in its place."""
     from openconex.report.builder import fmt
 
     F, L = Kind.FORCE, Kind.LENGTH
     forces, C = stud_forces(model, c)
+    pull, _ = design_forces(model, c)
     rows = [[str(i), fmt(x, L, units), fmt(y, L, units), fmt(t, F, units), fmt(v, F, units)]
             for i, ((x, y), (t, v)) in enumerate(zip(model.conn.plate.studs, forces,
                                                      strict=True), 1)]
     return [("p", tr("Momento en la cara del concreto: M = V·a = {M}, con a = {a}. Placa en su "
                      "lugar; las verificaciones usan la peor posición dentro de la tolerancia. "
                      "Compresión en el concreto: {C}.",
-                     M=fmt(c.V * model.conn.lever, Kind.MOMENT, units),
+                     M=fmt(pull.V2 * model.conn.lever, Kind.MOMENT, units),
                      a=fmt(model.conn.lever, L, units), C=fmt(C, F, units)), ""),
             ("table", ["Perno de cabeza", "x", "y", "Tracción", "Corte"], rows, {1, 2, 3, 4})]
 
@@ -736,6 +897,7 @@ def report_blocks(data: Mapping[str, Any], results: EmbeddedResults, units: Unit
                                "los pernos no es construible: {reason}",
                                reason=tr(results.blocked)), "ng"))
     blocks += _loads_blocks(data, results, units)
+    blocks += seismic_blocks(data, model, results, units)
     for r in results.combos:
         c = r.combo
         blocks.append(("h2", tr("Combinación {name} ({method})", name=c.name,

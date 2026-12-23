@@ -207,3 +207,125 @@ def test_titles_in_english():
     finally:
         i18n.set_language("es")
     assert not [t for t in titles if "embedded_plate." in t or "perno" in t.lower()]
+
+
+# -- earthquake, ACI 318-19 §17.10 --------------------------------------------------------
+def seismic(option: str = "overstrength", V: str = "2 kip", P: str = "8 kip", **block) -> dict:
+    data = changed(member={"thickness": "16 in", "fc": "5 ksi"},
+                   studs={"length": "10 3/16 in", "pitch": "6 in", "gage": "7 in"},
+                   embedded={"width": "12 in", "height": "17 in", "thickness": "1 in"},
+                   seismic={"use": True, "option": option, **block},
+                   combinations={"SDS": 1.0, "rho": 1.3, "omega0": 2.5})
+    data["cases"].append({"name": "E", "type": "E", "V": V, "P": P})
+    return data
+
+
+def by_name(data: dict) -> dict:
+    return {r.combo.name: r for r in ep.run(data, UNITS).combos}
+
+
+def of(result, check_id: str):
+    return next(c for c in result.checks if c.id == check_id)
+
+
+CONE = "anchor.concrete_breakout_tension"
+
+
+def test_overstrength_combinations_carry_the_earthquake_at_strength_level():
+    data = seismic()
+    combos = {c.name: c for c in ep.combinations(data, UNITS)}
+    strong = next(c for n, c in combos.items() if "Ω0" in n and "-E" in n)
+    assert strong.factors["E"] == pytest.approx(-2.5)
+    # E = 1.3 (ρ) at strength level; 0.2 S_DS D is the vertical part.
+    assert strong.demand.strength.P == pytest.approx(-1.3 * 8 * KIP, rel=1e-4)
+    assert strong.P == pytest.approx(-2.5 * 8 * KIP, rel=1e-4)
+    d = strong.factors["D"]
+    sign = 1 if d > 1 else -1
+    assert strong.demand.quake.V2 == pytest.approx((-1.3 * 2 + sign * 0.2 * 6) * KIP, rel=1e-4)
+    assert all(c.demand is None for c in combos.values() if "E" not in c.factors)
+    model = ep.build(data, UNITS)
+    s = ep.scope(model, strong)
+    assert s.tension and s.tension_share > 0.2
+    # the same combination without the seismic design: 0.75 only changes the concrete
+    data["seismic"]["use"] = False
+    plain, quake = by_name(data)[strong.name], ep.check(model, strong)
+    cone = next(c for c in quake if c.id == CONE)
+    assert cone.ratio == pytest.approx(of(plain, CONE).ratio / 0.75, rel=1e-6)
+
+
+def test_small_earthquake_keeps_the_strength_level():
+    """An earthquake below 20 % asks for nothing, whatever Ω0 is."""
+    data = seismic(V="1 kip", P="0 kip")
+    data["combinations"].update(SDS=0.0)
+    model = ep.build(data, UNITS)
+    c = next(c for c in ep.combinations(data, UNITS) if c.demand and "Ω0" in c.name
+             and c.V > 0 and "L" in c.factors and c.factors["E"] > 0)
+    s = ep.scope(model, c)
+    assert not s.tension and not s.shear
+    pull, push = ep.design_forces(model, c)
+    assert pull == push == c.demand.strength
+
+
+def test_ductile_studs():
+    data = seismic("ductile")
+    data["studs"].update(diameter="1/2 in", length="8 1/8 in")
+    found = [c for r in by_name(data).values() for c in r.checks]
+    steel = [c for c in found if c.id == "anchor.ductile_steel"]
+    stretch = [c for c in found if c.id == "embedded_plate.stretch_length"]
+    assert steel and stretch and all(c.status.value == "ok" for c in stretch)
+    assert stretch[0].demand == pytest.approx(4 * IN)
+    # a larger stud is stronger than the same concrete
+    data["studs"].update(diameter="7/8 in", length="8 3/16 in")
+    worse = [c for r in by_name(data).values() for c in r.checks if c.id == "anchor.ductile_steel"]
+    assert max(c.ratio for c in worse) > max(c.ratio for c in steel)
+    assert ea.advice_for("anchor.ductile_steel") != ea.advice_for("nothing")
+    assert "sismo" in check_title(steel[0])
+
+
+def test_yielding_of_the_tab_adds_its_combinations():
+    data = seismic("yield")
+    results = by_name(data)
+    assert not any("Ω0" in n for n in results)
+    grown = {n: r for n, r in results.items() if r.combo.base}
+    assert grown and all(n.endswith("fluencia") for n in grown)
+    for r in grown.values():
+        base = results[r.combo.base]
+        assert r.combo.V / base.combo.V == pytest.approx(r.combo.P / base.combo.P)
+        # the tab keeps the earthquake at strength level
+        assert of(r, "single_plate.bolts").ratio == pytest.approx(
+            of(base, "single_plate.bolts").ratio)
+    assert not any(c.yielding for c in ep.fem_combinations([r.combo for r in results.values()]))
+    data["seismic"]["Ry"] = "0.9"
+    with pytest.raises(ValueError, match="R_y"):
+        ep.run(data, UNITS)
+
+
+def test_largest_force_of_the_beam():
+    data = seismic("maximum")
+    with pytest.raises(ValueError, match="reacción máxima"):
+        ep.run(data, UNITS)
+    data["seismic"].update(Vmax="30 kip", Pmax="20 kip")
+    grown = [r.combo for r in by_name(data).values() if r.combo.base]
+    assert grown and all(abs(c.V) == pytest.approx(30 * KIP, rel=1e-4) for c in grown)
+    assert {round(abs(c.P) / KIP, 3) for c in grown} == {20.0}
+
+
+def test_seismic_design_needs_an_earthquake():
+    data = changed(seismic={"use": True})
+    with pytest.raises(ValueError, match="tipo E"):
+        ep.run(data, UNITS)
+    data = seismic()
+    data["combinations"].pop("omega0")
+    with pytest.raises(ValueError, match="sobrerresistencia"):
+        ep.run(data, UNITS)
+
+
+def test_seismic_block_of_the_report():
+    data = seismic()
+    html = ep.report_html(data, ep.run(data, UNITS), UNITS, {})
+    assert "Diseño sísmico de los anclajes" in html and "17.10.5.4" in html
+    assert "articulación plástica" in html and "sin activar la página Sismo" not in html
+    data = changed()
+    html = ep.report_html(data, ep.run(data, UNITS), UNITS, {})
+    assert "Diseño sísmico de los anclajes" not in html
+    assert "sin activar la página Sismo" in html

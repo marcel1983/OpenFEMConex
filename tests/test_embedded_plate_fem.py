@@ -135,6 +135,42 @@ def test_checks_with_the_forces_of_the_model(wall):
     assert ef.nominal_ratio(a, double) == pytest.approx(2 * q, rel=1e-6)
 
 
+
+def test_seismic_forces_of_the_studs():
+    """§17.10 with the forces of the model: amplified in proportion, and 0.75 in the concrete."""
+    data = ep.new_connection("PE-1", "embedded_wall")
+    data["seismic"].update(use=True, option="yield")
+    data["cases"].append({"name": "E", "type": "E", "V": "6 kip"})
+    data["combinations"].update(SDS=1.0, rho=1.0)
+    model, combos = ep.build(data, US), ep.combinations(data, US)
+    solved = ep.fem_combinations(combos)
+    c = next(c for c in solved if c.demand and c.factors["E"] > 0 and "L" in c.factors)
+    grown = next(g for g in combos if g.base == c.name)
+    st = ep.fem_model(model, combos)
+    q = st.anchor_demands[c.name]
+    assert q.push == pytest.approx(grown.V / c.V) and q.pull == pytest.approx(q.push, rel=0.02)
+    assert q.reduced and not q.ductile
+    m = sf.build_model(st, fast=True)
+    n = len(m.anchorage.stud_yz)
+    res = ef.AnchorResult([4e3] * n, [(0.0, -c.V / n)] * n, 0.0, 0.0, (0.0, 0.0))
+    # the caller names the checks "LRFD-5 · FEM"
+    found = {r.id: r for r in ef.anchor_checks(m.anchorage, res, f"{c.name} · FEM")}
+    plain = {r.id: r for r in ef.anchor_checks(m.anchorage, res, "otra")}
+    cone, steel = "embedded_plate.fem.concrete_breakout_tension", "embedded_plate.fem.steel_shear"
+    assert found[cone].ratio == pytest.approx(plain[cone].ratio * q.pull / 0.75)
+    assert found[steel].ratio == pytest.approx(plain[steel].ratio * q.push)
+    data["seismic"]["option"] = "ductile"
+    data["combinations"].update(omega0=2.5)
+    combos = ep.combinations(data, US)
+    st = ep.fem_model(model, combos)
+    q = next(q for name, q in st.anchor_demands.items() if "Ω0" in name and "+E" in name)
+    assert q.ductile and q.reduced and q.pull < 1 and q.push == 1.0
+    m.anchorage.demands = {"x": q}
+    found = {r.id for r in ef.anchor_checks(m.anchorage, res, "x")}
+    assert "embedded_plate.fem.ductile_steel" in found
+    assert "embedded_plate.fem.stretch_length" not in found
+
+
 @pytest.mark.ccx
 @pytest.mark.skipif(shutil.which("ccx") is None, reason="needs CalculiX")
 def test_solution_in_equilibrium(wall, tmp_path):

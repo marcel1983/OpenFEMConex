@@ -103,6 +103,26 @@ def test_fields_follow_the_configuration(window):
     assert on[("member", "width")] and not on[("member", "left")]
 
 
+def test_seismic_page(window):
+    add(window)
+    assert not enabled(window.pe.data)[("seismic", "option")]
+    window.pe.data.pop("seismic")  # a project saved before the page existed
+    window.pe.update(("seismic", "use"), True)
+    on = enabled(window.pe.data)
+    assert on[("seismic", "option")]
+    assert not on[("seismic", "Ry")] and not on[("seismic", "Vmax")]
+    assert "sismo" in window.pe.status()[0]  # it still needs a case of type E
+    window.pe.update(("seismic", "option"), "yield")
+    assert enabled(window.pe.data)[("seismic", "Ry")]
+    window.pe.data["cases"].append({"name": "E", "type": "E", "V": "2 kip", "P": "4 kip"})
+    window.pe.data["combinations"]["SDS"] = 1.0
+    window.solve_pe()
+    names = [r.combo.name for r in window.pe.results]
+    assert any(n.endswith("fluencia") for n in names)
+    window.show_pe_page("Sismo")
+    assert window.properties.currentWidget() is window.pe.pages["Sismo"]
+
+
 def test_bad_layout_and_bad_data(window):
     add(window)
     window.pe.update(("studs", "pitch"), "2 in")
