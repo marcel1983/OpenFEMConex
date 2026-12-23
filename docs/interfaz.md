@@ -137,6 +137,16 @@ tiene modelo. El ejemplo `examples/arriostres_chevron.ocnx` tiene seis uniones: 
 ángulos dobles y cartela empernada, X de dos pisos, esfuerzo concentrado con atiezadores, HSS
 empernados con una placa y arriostres desiguales.
 
+La placa embebida en concreto sigue el mismo esquema (editor `EmbeddedPlateEditor`, ventana
+`EmbeddedPlateWindow`, modo `embedded_plate`), con las páginas Viga y configuración, Placa
+simple, Pernos de la viga, Placa embebida, Pernos de cabeza, Concreto, Barras del muro o columna
+y Refuerzo de anclaje. En Cargas solo hay V y P, con combinaciones LRFD. Resolver corre el cálculo
+analítico y la disposición de pernos; las opciones de CalculiX están desactivadas porque la
+conexión todavía no tiene modelo. La barra de estado nombra la verificación de resistencia que
+gobierna; una dimensión solo aparece ahí cuando no cumple. El ejemplo
+`examples/placa_embebida.ocnx` tiene seis uniones: muro, columna, placa extendida, borde inferior
+con horquillas, refuerzo de anclaje a tracción y viga con tracción.
+
 ![Conexión de momento con placa de extremo](img/placa_extremo_interfaz.png)
 
 Los empalmes de viga y de columna tienen en Geometría las páginas Miembros,

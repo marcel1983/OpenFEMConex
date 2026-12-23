@@ -328,6 +328,20 @@ class Viewer(QWidget):
             self.plotter.camera_position = camera
         self.plotter.render()
 
+    def show_embedded_plate(self, model, reset: bool = True) -> None:
+        """Embedded plate: concrete, plate with its studs, shear tab, bolts and beam."""
+        from openfemconex import embedded_plate_scene
+
+        if not self._begin(tr("Placa embebida")):
+            return
+        camera = None if reset else self.plotter.camera_position
+        embedded_plate_scene.draw(self.plotter, model)
+        if camera is None:
+            embedded_plate_scene.isometric(self.plotter)
+        else:
+            self.plotter.camera_position = camera
+        self.plotter.render()
+
     def show_column_on_beam(self, conn, reset: bool = True) -> None:
         """Column supported on a beam: beam, column(s), plate, bolts and stiffeners."""
         from openfemconex import cb_scene
