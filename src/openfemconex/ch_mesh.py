@@ -2,10 +2,10 @@
 # Copyright (C) 2026 The OpenFEMConex contributors
 """Mesh of the CalculiX model of the chevron braces (:mod:`.ch_fem`).
 
-A segment of the beam, the gusset on each flange and the end of each brace, made and joined
-as those of the braces at a beam-column joint (:mod:`.ar_mesh`). The segment goes half a
-depth past the gussets with plastic steel and then grows, elastic, up to its two cut
-sections.
+A segment of the beam with its stiffeners, the gusset on each flange, welded or with its
+angles, and the end of each brace, made and joined as those of the braces at a beam-column
+joint (:mod:`.ar_mesh`). The segment goes half a depth past the gussets with plastic steel
+and then grows, elastic, up to its two cut sections.
 
 Axes: x along the beam to the right, y across and z up, from the point of the beam axis
 above or below the work point (as in :mod:`.chevron_scene`). Units: N, mm.
@@ -14,7 +14,8 @@ above or below the work point (as in :mod:`.chevron_scene`). Units: N, mm.
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from typing import Any
 
 import numpy as np
 from openconex.connections.bracing.brace import (
@@ -26,7 +27,12 @@ from openconex.connections.bracing.brace import (
     steel_grade,
     whitmore,
 )
-from openconex.connections.bracing.chevron import ChevronJoint, placed_braces, plate_outline
+from openconex.connections.bracing.chevron import (
+    ChevronJoint,
+    EndStiffeners,
+    placed_braces,
+    plate_outline,
+)
 from openconex.core.materials import ELECTRODES
 
 from openfemconex.ar_mesh import (
@@ -36,20 +42,24 @@ from openfemconex.ar_mesh import (
     SIZE,
     JointModel,
     _bow,
+    _build_beam_angles,
     _build_brace,
     _Builder,
     _in_section,
+    _layers,
     _numbered,
     _Placed,
     _refined,
+    _span,
     _w_section,
+    flange_bolt_keys,
 )
-from openfemconex.mesh import _polygon_quads
+from openfemconex.mesh import MeshError, _polygon_quads
 from openfemconex.model import Steel
 from openfemconex.shear_tab_fem import _Grid
 from openfemconex.wm_fem import _steel
 
-__all__ = ["CHModel", "build_model", "imperfection", "place"]
+__all__ = ["CHModel", "build_model", "imperfection", "place", "stiffener_pairs"]
 
 
 @dataclass(kw_only=True)
@@ -92,8 +102,13 @@ def imperfection(joint: ChevronJoint, role: str) -> float:
 def _build_beam(b: _Builder, joint: ChevronJoint, x1: float, near: tuple[float, float]) -> None:
     s, h = joint.beam, b.size
     across = sorted({k * g.thickness / 2 for _, g in joint.gussets() for k in (-1, 1)})
-    depth, width = _w_section(s, h, across, inner=[0.0])
     keys = [0.0, *[x for _, g in joint.gussets() for x in (-g.left_edge, g.right_edge)]]
+    for _, g in joint.gussets():
+        if g.angles is not None:
+            along, wide = flange_bolt_keys(g.angles, -g.left_edge)
+            keys += along
+            across += wide
+    depth, width = _w_section(s, h, across, inner=[0.0])
     grid = _Grid(b.nodes, 0)
     grid.fill(_refined(keys, -x1, x1, near, 1.5 * h), width, depth,
               lambda x, y, z: _in_section(s, z, y))
@@ -114,6 +129,79 @@ def _build_gusset(b: _Builder, joint: ChevronJoint, role: str, p: _Placed) -> li
     return poly
 
 
+@dataclass(frozen=True)
+class _Pair:
+    """A pair of stiffeners across the beam web."""
+
+    x: float
+    spec: EndStiffeners
+    roles: tuple[str, ...]
+    """Gussets at whose ends they are: the flanges they are welded to."""
+
+
+def stiffener_pairs(joint: ChevronJoint) -> list[_Pair]:
+    """Pairs of stiffeners of the beam. Those of full depth of an upper and a lower gusset
+    at the same place are one pair, welded to both flanges."""
+    out: list[_Pair] = []
+    for role, g in joint.gussets():
+        st = g.stiffeners
+        for x in () if st is None else (st.inset - g.left_edge, g.right_edge - st.inset):
+            twin = next((q for q in out if role not in q.roles and abs(q.x - x)
+                         < (q.spec.thickness + st.thickness) / 2 + 1.0), None)
+            if twin is None or not (st.full_depth or twin.spec.full_depth):
+                out.append(_Pair(x, st, (role,)))
+            elif twin.spec == st and abs(twin.x - x) < 1.0:
+                out[out.index(twin)] = replace(twin, roles=(*twin.roles, role))
+            else:
+                raise MeshError("los atiezadores de las dos cartelas se cruzan: iguale los "
+                                "extremos de las cartelas o sepárelos más que su espesor")
+    return out
+
+
+def _build_stiffeners(b: _Builder, joint: ChevronJoint) -> None:
+    """Stiffeners with their fillets to the web and to the flange of their gusset. The other
+    flange of a full-depth one is left free."""
+    s = joint.beam
+    top = s.d / 2 - s.tf
+    for n, pair in enumerate(stiffener_pairs(joint)):
+        st, t = pair.spec, pair.spec.thickness
+        mat, fexx = steel_grade(st.grade, joint.library), ELECTRODES[st.electrode].FEXX
+        role = pair.roles[0]
+        lo, hi = -top, top
+        if not st.full_depth:
+            lo, hi = (0.0, top) if role == "upper" else (-top, 0.0)
+        # the clip clears the fillet of the beam at the ends next to a flange
+        clips = [z for z, end in ((lo + st.clip, -top), (hi - st.clip, top))
+                 if min(abs(lo - end), abs(hi - end)) < 1e-6]
+        for k, y in enumerate((1.0, -1.0)):
+            face = s.tw / 2
+
+            def solid(_x, v, z, face=face, st=st) -> bool:
+                return abs(v) > face + st.clip or abs(z) < top - st.clip
+
+            grid = _Grid(b.nodes, 0)
+            grid.fill(_layers(pair.x - t / 2, pair.x + t / 2, 2),
+                      sorted(y * v for v in _span([face, face + st.clip, face + st.width],
+                                                  1.2 * b.size)),
+                      _span([lo, *clips, hi], 1.5 * b.size), solid)
+            name = f"{role}.stiffener{2 * n + k + 1}"
+            b.add(name, grid.cells, Steel(mat.Fy, mat.Fu), "stiffener", role=role)
+
+            def side(x, _y, _z, x0=pair.x - t / 2, t=t) -> float:
+                return (x - x0) / t
+
+            b.weld(f"{role}.stiffener",
+                   b.select(name, lambda x, v, z, face=face: abs(abs(v) - face) < 1e-3),
+                   np.array([0.0, 0.0, 1.0]), "beam", lambda x, v, z: (x, v, z), side,
+                   st.weld_size, fexx, line=2 * n + k)
+            for r in pair.roles:
+                z0 = top if r == "upper" else -top
+                b.weld(f"{r}.stiffener_flange",
+                       b.select(name, lambda x, v, z, z0=z0: abs(z - z0) < 1e-3),
+                       np.array([0.0, 1.0, 0.0]), "beam", lambda x, v, z: (x, v, z), side,
+                       st.weld_size, fexx, line=2 * n + k)
+
+
 def build_model(joint: ChevronJoint, size: float | None = None, fast: bool = False) -> CHModel:
     """Beam, gussets, brace ends and the welds and bolts that join them."""
     b = _Builder(size or (FAST_SIZE if fast else SIZE))
@@ -123,18 +211,28 @@ def build_model(joint: ChevronJoint, size: float | None = None, fast: bool = Fal
     near = (-left - 0.5 * d, right + 0.5 * d)
     beam_x = max(left, right) + 1.5 * d
     _build_beam(b, joint, beam_x, near)
+    _build_stiffeners(b, joint)
     ends, points, axes, lengths, bow = {}, {}, {}, {}, {}
+    low: dict[str, float] = {}
     placed = {role: place(joint, role) for role, _ in joint.gussets()}
     for role, g in joint.gussets():
         pair = placed[role]
         any_brace = pair["right"]
         poly = _build_gusset(b, joint, role, any_brace)
         t = g.thickness
-        edge = b.select(any_brace.gusset,
-                        lambda x, y, z, p=any_brace: abs(p.local(x, z)[1]) < 1e-3)
-        b.weld(f"{role}.beam", edge, np.array([1.0, 0.0, 0.0]), "beam",
-               lambda x, y, z: (x, y, z), lambda x, y, z, t=t: y / t + 0.5, g.weld,
-               ELECTRODES[g.right.electrode].FEXX)
+        low[role] = 0.0
+        if g.angles is not None:
+            _build_beam_angles(b, joint, any_brace, g.angles,
+                               lambda x, y, z, p=any_brace, poly=poly: _inside(
+                                   poly, p.local(x, z)), -g.left_edge, -beam_x)
+            link: Any = g.angles.connection
+            low[role] = link.beam_bolt_line + link.element.leh_beam - g.gap
+        else:
+            edge = b.select(any_brace.gusset,
+                            lambda x, y, z, p=any_brace: abs(p.local(x, z)[1]) < 1e-3)
+            b.weld(f"{role}.beam", edge, np.array([1.0, 0.0, 0.0]), "beam",
+                   lambda x, y, z: (x, y, z), lambda x, y, z, t=t: y / t + 0.5, g.weld,
+                   ELECTRODES[g.right.electrode].FEXX)
         for p in pair.values():
             def inside(x, y, z, p=p, poly=poly) -> bool:
                 return _inside(poly, p.local(x, z))
@@ -148,7 +246,7 @@ def build_model(joint: ChevronJoint, size: float | None = None, fast: bool = Fal
     moved = xyz.copy()
     for role, pair in placed.items():
         ids = b.bodies[f"{role}.gusset"].ids
-        shape = np.max([_bow(p, -math.inf, 0.0, joint_of(p.brace).half_width
+        shape = np.max([_bow(p, -math.inf, low[role], joint_of(p.brace).half_width
                              + p.brace.gusset.side, xyz[ids - 1]) for p in pair.values()], axis=0)
         moved[ids - 1, 1] += bow[f"{role}.right"] * shape
         for p in pair.values():

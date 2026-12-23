@@ -39,6 +39,7 @@ from openfemconex.ar_fem import (
     ARFemSide,
     _size,
     fem_checks,
+    plane_forces,
     read_joint,
     solve_model,
     weld_pair_forces,
@@ -48,13 +49,8 @@ from openfemconex.ch_mesh import CHModel, build_model
 from openfemconex.checks import CURRENT, Edition
 from openfemconex.splice_fem import _set
 
-__all__ = ["CHNumbering", "Push", "end_moments", "has_model", "interface_comparison",
+__all__ = ["CHNumbering", "Push", "end_moments", "interface_comparison",
            "interface_results", "numbering", "read_result", "solve_combination", "write_inp"]
-
-
-def has_model(joint: ChevronJoint) -> bool:
-    """Whether the joint has a CalculiX model: gussets welded to the beam, no stiffeners."""
-    return all(g.angles is None and g.stiffeners is None for _, g in joint.gussets())
 
 
 # ------------------------------------------------------------------------- statics
@@ -177,19 +173,34 @@ def edge_profile(u: dict, m: CHModel, role: str) -> tuple[np.ndarray, np.ndarray
     return w.position, w.lengths, F
 
 
-def interface_results(u: dict, m: CHModel, joint: ChevronJoint) -> dict[str, dict[str, float]]:
+def edge_forces_fem(u: dict, m: CHModel, joint: ChevronJoint, role: str, method: Method | None
+                    ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """(x, moment arm from the flange, force (n, 3)) of the forces of a gusset on the beam:
+    those of the stations of its fillets, or of its bolts to the angles."""
+    if dict(joint.gussets())[role].angles is None:
+        x, _, F = edge_profile(u, m, role)
+        return x, np.zeros(len(x)), F
+    rows = [(b.point[0], abs(b.point[2]) - joint.beam.d / 2, -f)
+            for (f, _, _), b in zip(plane_forces(u, m, method), m.bolts, strict=True)
+            if b.group == f"{role}.beam_link"]
+    x, arm, F = zip(*rows, strict=True)
+    return np.array(x), np.array(arm), np.array(F)
+
+
+def interface_results(u: dict, m: CHModel, joint: ChevronJoint, method: Method | None
+                      ) -> dict[str, dict[str, float]]:
     """``N``, ``V`` and ``M`` on the edge of each gusset with the signs of
     :func:`openconex.connections.bracing.chevron.edge_forces`, and the normal force of its
     ``left`` and ``right`` halves."""
     out = {}
     for role, g in joint.gussets():
         sign = 1.0 if role == "upper" else -1.0
-        x, _, F = edge_profile(u, m, role)
+        x, arm, F = edge_forces_fem(u, m, joint, role, method)
         normal = sign * F[:, 2]
         xc = g.contact[0]
         half = np.where(np.abs(x - xc) < 1e-3, 0.5, (x > xc).astype(float))
         out[role] = {"N": float(normal.sum()), "V": float(F[:, 0].sum()),
-                     "M": float((normal * (x - xc)).sum()),
+                     "M": float((normal * (x - xc) - F[:, 0] * arm).sum()),
                      "right": float(normal @ half), "left": float(normal @ (1.0 - half))}
     return out
 
@@ -201,7 +212,7 @@ def read_result(base: Path, m: CHModel, joint: ChevronJoint, run,
     from openfemconex.results import read_dat
 
     res = read_joint(base, m, numbering(m), run, method,
-                     lambda u: interface_results(u, m, joint))
+                     lambda u: interface_results(u, m, joint, method))
     axis = read_dat(base.with_suffix(".dat")).get("displacements/BEAMAXIS", {})
     if axis:
         moved = np.mean([axis[i] for i in m.beam_axis], axis=0)

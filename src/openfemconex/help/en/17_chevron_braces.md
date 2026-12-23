@@ -11,8 +11,7 @@ of each brace is checked with the same engine.
 
 The **analytic** design is that of the OpenConex engine (`openconex.connections.bracing.chevron`),
 which OpenFEMConex calls with the data of the project (module `openfemconex.chevron_project`). A
-**CalculiX model** (modules `ch_mesh` and `ch_fem`) solves the joints whose gussets are welded to the
-beam; the larger of the two governs the verdict. The seismic requirements of AISC 341 are not there
+**CalculiX model** (modules `ch_mesh` and `ch_fem`) solves the whole joint; the larger of the two governs the verdict. The seismic requirements of AISC 341 are not there
 yet. Codes: AISC
 360-22 (Chapters D to H and J), AISC Manual 16th ed. (Parts 7, 9, 10 and 13) and Design Guide 29.
 The sketches of this topic are the program's own.
@@ -194,6 +193,10 @@ The column formed by the stiffeners and a strip of the web (§J10.8), the bearin
 fillets, the shear of the web next to them and their proportions are checked. **Full-depth** ones
 also prevent the buckling of the web when two gussets push at the same time.
 
+The chevron effect pushes the flange at one end of the gusset and pulls it at the other, and when the
+load reverses both ends pull. So the stiffeners are **welded to the flange** of the gusset (§J10.8),
+with the same fillet as to the web, and their tension and that weld are checked.
+
 ## Limit states
 
 | Part | Checks | Reference |
@@ -202,7 +205,7 @@ also prevent the buckling of the web when two gussets push at the same time.
 | Gusset | Whitmore: yielding, rupture and buckling; block shear; shear along the weld; edge at the beam; vertical section and free edge | §J4; Manual Parts 9 and 13; Guide 29 |
 | Joint to the beam | Fillets with N, V and M; or angles and bolts with prying action | §J2, §J3, §J4; Manual Parts 9, 10 and 13 |
 | Beam web | Yielding, crippling and, between two gussets that push, buckling | §J10.2, §J10.3, §J10.5 |
-| Stiffeners | Compression, bearing on the flange, weld, shear of the web and proportions | §J10.8, §J4.4, §J7 |
+| Stiffeners | Compression, bearing on the flange, tension, welds to the flange and the web, shear of the web and proportions | §J10.8, §J4.1, §J4.4, §J7, §J2.4 |
 | Beam | Shear with the chevron effect, flexure, compression and interaction | §G2, §F2, §F3, §E3, §E4, §H1 |
 | Layout | Minimum fillets, spacing, edge distances and clearance between the parts | §J2.2b, §J3.3 to §J3.5 |
 
@@ -216,10 +219,8 @@ The CalculiX model adds its own checks (see *CalculiX model*).
 
 ## CalculiX model
 
-The joints whose gussets are **welded** to the beam, without stiffeners, have it. With the gusset
-bolted with angles or with stiffeners, Solve does only the analytic design and the report says so.
-
-The model has a segment of the beam, the gussets and the real end of each brace: the tube with its
+The model has a segment of the beam with its stiffeners, the gussets, the angles that join them to
+the beam, when they are bolted, and the real end of each brace: the tube with its
 slot and its fillets (and its plate with its bolts, when it is bolted), or the angles with their
 bolts or fillets. The steel is elastic-plastic; the beam and the braces stay elastic away from the
 joint. The bolts, the fillets, the contact and the initial bow of the gusset are modelled as in the
@@ -231,12 +232,20 @@ joint. The bolts, the fillets, the contact and the initial bow of the gusset are
   moments that the beam would have there by equilibrium: those of the braces in a simply supported
   beam (when the span is given) and those of the loads of the beam. The reactions are the shears.
   Without N in the cases, each side of the beam takes half of the horizontal force.
+- **Bolted gusset**: the bolts of the flange work in tension and shear, with the prying that comes
+  from the contact of the angles with the flange. Those of the gusset work in shear.
+- **Stiffeners**: they are joined with their fillets to the web and to the flange of their gusset. In
+  the model all the force goes through those fillets, also when the stiffener pushes and would bear on
+  the flange on site; it is conservative. The other flange is left free. In the X, the full-depth
+  stiffeners that coincide above and below are a single one.
 - **Chevron effect**: the model does not assume how the moment of the gusset enters the beam; it
   finds it from the stiffness of the gusset, the flange and the web. The beam web can yield under the
   shear that this moment produces.
 
 The report compares V, N and M on the edge of each gusset with those of the analytic design: they
-come from equilibrium and **must agree**. It also compares the normal force of each half of the edge,
+come from equilibrium and **must agree**, within about 1 % in the bolted gusset, because of the curve of
+the bolts. With angle braces M differs more: the bolt line is not on the axis of the angle and the
+model has that eccentricity, which the analytic design leaves out (§J1.7). It also compares the normal force of each half of the edge,
 which does depend on the distribution. The force normally concentrates towards the ends of the
 gusset, between the uniform and the concentrated distributions.
 

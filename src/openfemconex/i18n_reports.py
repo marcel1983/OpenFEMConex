@@ -5242,12 +5242,6 @@ _CHEVRON: dict[str, str] = {
         "Gusset fitted to the flange of the beam before welding, with fillets on both faces over "
         "its whole length and visual inspection per AWS D1.1; a gap larger than 1/16 in is added "
         "to the size of the fillet.",
-    "Atiezadores a los dos lados del alma, ajustados al ala que recibe la cartela para que "
-    "apoyen en ella, y soldados al alma con filetes en sus dos caras antes de montar los "
-    "arriostres.":
-        "Stiffeners on both sides of the web, fitted to the flange that receives the gusset so "
-        "that they bear on it, and welded to the web with fillets on both faces before the "
-        "braces are erected.",
     "Arriostramiento lateral de la viga colocado, según las longitudes sin arriostrar de los "
     "datos, antes de cargar los arriostres.":
         "Lateral bracing of the beam in place, according to the unbraced lengths of the data, "
@@ -5306,7 +5300,6 @@ _CHEVRON: dict[str, str] = {
     "Atiezadores en los extremos de la cartela": "Stiffeners at the ends of the gusset",
     "Ancho desde el alma": "Width from the web",
     "Del extremo de la cartela al atiezador": "From the end of the gusset to the stiffener",
-    "Filete al alma (dos caras)": "Fillet to the web (both faces)",
     "De todo el peralte de la viga": "Over the full depth of the beam",
     "Igual al arriostre derecho": "Same as the right brace",
     "Desde el punto de trabajo. El contorno se cierra solo alrededor de los arriostres":
@@ -5378,10 +5371,37 @@ _CHEVRON: dict[str, str] = {
         "Four braces on the same beam, two above and two below, with a gusset on each flange. "
         "Analytic design per AISC 360-22, Manual 16th ed. Part 13 and Design Guide 29.",
     # CalculiX model and curves
-    "Deformación plástica equivalente: máx. {v} % en la viga, {g} % en las cartelas, "
-    "{b} % en los arriostres":
-        "Equivalent plastic strain: max. {v} % in the beam, {g} % in the gussets, "
-        "{b} % in the braces",
+    "Modelo CalculiX: un tramo de la viga con sus atiezadores, las cartelas con sus ángulos "
+    "o filetes y el extremo real de cada arriostre; la viga recibe en sus cortes los "
+    "momentos del vano simplemente apoyado y se sostiene a un lado en el punto de trabajo. "
+    "No incluye la losa.":
+        "CalculiX model: a segment of the beam with its stiffeners, the gussets with their "
+        "angles or fillets and the real end of each brace; the beam takes at its cuts the "
+        "moments of the simply supported span and is held sideways at the work point. It "
+        "does not include the slab.",
+    "Atiezadores a los dos lados del alma, ajustados al ala que recibe la cartela para que "
+    "apoyen en ella, y soldados a esa ala y al alma con filetes en sus dos caras antes de "
+    "montar los arriostres.":
+        "Stiffeners on both sides of the web, fitted to the flange that receives the gusset "
+        "so that they bear on it, and welded to that flange and to the web with fillets on "
+        "both faces before the braces are erected.",
+    "Aumente el filete o el ancho de los atiezadores: en el extremo de la cartela que tira "
+    "cuelgan del ala.":
+        "Increase the fillet or the width of the stiffeners: at the end of the gusset that "
+        "pulls they hang from the flange.",
+    "Deformación plástica equivalente: máx. {v} % en la viga, {g} % en las cartelas, {p} % "
+    "en ángulos y atiezadores, {b} % en los arriostres":
+        "Equivalent plastic strain: max. {v} % in the beam, {g} % in the gussets, {p} % in "
+        "angles and stiffeners, {b} % in the braces",
+    "En los arriostres de ángulo, M incluye en el FEM la distancia entre la línea de pernos "
+    "y el eje del ángulo, que el cálculo analítico no cuenta (§J1.7).":
+        "In the angle braces, M includes in the FEM the distance between the bolt line and "
+        "the axis of the angle, which the analytic design does not count (§J1.7).",
+    "Filete al alma y al ala (dos caras)": "Fillet to the web and the flange (both faces)",
+    "FEM: filetes del atiezador al alma de la viga":
+        "FEM: fillets of the stiffener to the beam web",
+    "FEM: filetes del atiezador al ala de la viga":
+        "FEM: fillets of the stiffener to the beam flange",
     "Arriostre inferior derecho en tracción": "Lower right brace in tension",
     "Arriostre inferior derecho en compresión": "Lower right brace in compression",
     "Arriostre inferior izquierdo en tracción": "Lower left brace in tension",
@@ -5446,20 +5466,6 @@ _CHEVRON: dict[str, str] = {
     "el cortante del efecto chevrón o bajo los extremos de la cartela.":
         "Lengthen the gusset along the beam or use a beam with a thicker web: the web yields "
         "under the shear of the chevron effect or at the ends of the gusset.",
-    "Modelo CalculiX: un tramo de la viga con las cartelas, el extremo real de cada "
-    "arriostre, los filetes y los pernos; la viga recibe en sus cortes los momentos del vano "
-    "simplemente apoyado y se sostiene a un lado en el punto de trabajo. No incluye la losa.":
-        "CalculiX model: a segment of the beam with the gussets, the real end of each brace, "
-        "the fillets and the bolts; the beam takes at its cuts the moments of the simply "
-        "supported span and is held sideways at the work point. It does not include the slab.",
-    "Cálculo solo analítico: la cartela empernada a la viga y los atiezadores todavía no "
-    "tienen modelo CalculiX.":
-        "Analytic design only: the gusset bolted to the beam and the stiffeners do not have "
-        "a CalculiX model yet.",
-    "Solo cálculo analítico: la cartela empernada a la viga y los atiezadores todavía no "
-    "tienen modelo CalculiX.":
-        "Analytic design only: the gusset bolted to the beam and the stiffeners do not have "
-        "a CalculiX model yet.",
     "Curvas fuerza-desplazamiento": "Force-displacement curves",
     "Fuerza-desplazamiento de los dos arriostres de cada cartela, uno tirado y el otro "
     "empujado: un modelo más por cartela, o dos si los arriostres son distintos":

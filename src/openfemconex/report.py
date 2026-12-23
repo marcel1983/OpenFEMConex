@@ -300,6 +300,9 @@ TITLES = {
     "bracing.fem_lap_strain": "FEM: deformación plástica de la placa del HSS",
     "bracing.fem_gusset_strain": "FEM: deformación plástica de la cartela",
     "bracing.fem_link_strain": "FEM: deformación plástica de la placa o los ángulos",
+    "bracing.fem_stiffener_weld": "FEM: filetes del atiezador al alma de la viga",
+    "bracing.fem_stiffener_flange_weld": "FEM: filetes del atiezador al ala de la viga",
+    "bracing.fem_stiffener_strain": "FEM: deformación plástica de los atiezadores",
     "bracing.fem_brace_strain": "FEM: deformación plástica del arriostre",
     "bracing.fem_beam_strain": "FEM: deformación plástica de la viga",
     "bracing.fem_column_strain": "FEM: deformación plástica de la columna",
@@ -381,7 +384,8 @@ _BRACING_PARTS = {"bracing.upper": "Arriostre superior", "bracing.lower": "Arrio
                   "bracing.lower.left": "Arriostre inferior izquierdo"}
 _GUSSETS = {"upper": "Cartela superior", "lower": "Cartela inferior"}
 _ON_GUSSET = ("beam_", "gusset_beam_", "gusset_middle", "gusset_free_edge", "stiffener_",
-              "angles_on_gusset", "clearance_braces", "fem_beam_", "fem_gusset_")
+              "angles_on_gusset", "clearance_braces", "fem_beam_", "fem_gusset_",
+              "fem_stiffener_")
 """Checks of ``bracing.<upper, lower>`` on the gusset and its joint to the beam, not on a brace."""
 
 
