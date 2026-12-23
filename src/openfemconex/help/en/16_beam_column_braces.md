@@ -522,5 +522,11 @@ Differences worth knowing:
 - The 0.025 rad rotation with a simple connection, the web plates with CJP flanges and the
   hinged splice of the beam were not compared.
 
+The CalculiX model of the joint of Example 5.5, with a fast mesh, gives the same failure mode as the
+formulas: the gusset governs. In compression it buckles at 390 kips and in tension it yields and
+reaches 432 kips, with no bolt or fillet at its limit. The nominal strength of the gusset in the
+Guide is 326 kips for buckling and 340 kips for yielding. No published test of this kind of joint was
+found to compare the model with.
+
 In the CalculiX model, the forces on the edges are checked to balance each brace and the beam
 connection, and the result does not change with a finer mesh.

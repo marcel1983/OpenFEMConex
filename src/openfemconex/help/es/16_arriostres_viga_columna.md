@@ -523,5 +523,11 @@ Diferencias que conviene conocer:
 - El giro de 0.025 rad con unión simple, las placas de alma con alas CJP y el empalme articulado
   de la viga no se compararon.
 
+El modelo CalculiX de la unión del ejemplo 5.5, con una malla rápida, da el mismo modo de falla que
+las fórmulas: manda la cartela. En compresión pandea con 390 kips y en tracción fluye y llega a
+432 kips, sin perno ni filete en su límite. La resistencia nominal de la cartela en la Guía es de
+326 kips a pandeo y 340 kips a fluencia. No se halló un ensayo publicado de este tipo de unión para
+contrastar el modelo.
+
 En el modelo CalculiX se comprueba que las fuerzas de los bordes equilibren cada arriostre y la
 unión de la viga, y que el resultado no cambie con una malla más fina.
