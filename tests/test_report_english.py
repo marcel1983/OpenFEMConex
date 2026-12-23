@@ -552,6 +552,29 @@ def test_gusset_joint_report_in_english(english, index, overloaded):
     assert spanish_texts(page) == []
 
 
+@pytest.mark.parametrize("index", range(4))
+def test_gusset_joint_report_with_calculix_in_english(english, tmp_path, index):
+    from openconex.units import UnitSystem
+
+    from openfemconex import gj_curves
+    from openfemconex import gusset_joint_project as gj
+    from test_gj_fem import curves, fake_side
+
+    data = gusset_joints()[index]
+    data["name"] = "NC-1"
+    results = gj.run(data, UnitSystem())
+    combo = results.combos[-1]
+    combo.fem = [fake_side(gj.build(data, UnitSystem()), combo.combo.name, tmp_path)]
+    results.curves = curves()
+    page = gj.report_html(data, results, UnitSystem(), {"name": "P"}, figures="img",
+                          fem_figures={"curves": {"left": "c.png"}})
+    assert "CalculiX model" in page and spanish_texts(page) == []
+    for side in gj.SIDES:
+        for way in ("tension", "compression"):
+            for title in (gj_curves.run_title, gj_curves.curve_title):
+                assert tr(title(f"{side}.{way}")) != title(f"{side}.{way}")
+
+
 def test_gusset_joint_advice_and_fields_in_english(english):
     from openfemconex import gusset_joint_advice as ga
     from openfemconex import gusset_joint_project as gj

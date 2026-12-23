@@ -27,13 +27,15 @@ runs through the joint and the members that meet it at one gusset:
   beyond the joint of each member, ``clearance`` that the program leaves around the members
   it places, ``k`` of the Whitmore strip and ``work_point`` (from the edge into the chord;
   empty: the axis of the chord);
-* ``electrode``.
+* ``electrode``;
+* ``curves``: "Resolver" adds the force-displacement curves of the members.
 
 The load cases give the axial force of each member (``PL``, ``PM``, ``PR``), the axial
 force, moment and shear of the chord to the left of the joint (``N0``, ``M0``, ``V0``) and
 the load applied at the node, normal to the chord and along it (``F0``, ``H0``). The right
 side of the chord comes from equilibrium. The checks are those of OpenConex
-(:mod:`openconex.connections.truss.gusset_joint`).
+(:mod:`openconex.connections.truss.gusset_joint`); with a chord of angles or of a WT there is
+also a CalculiX model (:mod:`openfemconex.gj_fem`).
 """
 
 from __future__ import annotations
@@ -68,6 +70,7 @@ from openconex.connections.truss.gusset_joint import (
     chord_right,
     edge_forces,
     gusset_joint_detailing,
+    gusset_outline,
     node_moment,
     placed_members,
 )
@@ -97,9 +100,9 @@ from openfemconex.verdict import CheckSet, passes, summary_row
 
 __all__ = ["CASE_KEYS", "CHORDS", "CONFIGURATIONS", "KINDS", "MEMBERS", "METHODS", "SIDES",
            "TYPE", "Combination", "ComboResult", "JointResults", "alternatives", "build",
-           "case_values", "combinations", "geometry", "governing", "kind_of", "member_block",
-           "new_connection", "report_blocks", "report_docx", "report_html", "run", "sides",
-           "summary", "used_keys", "warnings"]
+           "case_values", "combinations", "curve_runs", "geometry", "governing", "has_fem",
+           "kind_of", "member_block", "new_connection", "plate_outline", "report_blocks",
+           "report_docx", "report_html", "run", "sides", "summary", "used_keys", "warnings"]
 
 TYPE = "gusset_joint"
 SIDES = ("left", "middle", "right")
@@ -148,7 +151,7 @@ BASE: dict[str, Any] = {
     "gusset": {"thickness": "1/2 in", "grade": "ASTM A572 Gr. 50", "left_edge": "",
                "right_edge": "", "edge": "1 1/4 in", "side": "1 in", "clearance": "1 in",
                "k": 0.65, "work_point": ""},
-    "electrode": "E70XX", "cases": [], "combinations": {"methods": ["LRFD"]},
+    "electrode": "E70XX", "curves": True, "cases": [], "combinations": {"methods": ["LRFD"]},
 }
 _CASES: dict[str, dict[str, dict[str, str]]] = {
     "k": {"D": {"PL": "60 kN", "PR": "-60 kN", "N0": "100 kN"},
@@ -400,6 +403,27 @@ def _edges(joint: GussetJoint, units: UnitSystem) -> tuple[float, float]:
     return tuple(math.copysign(_round_up(abs(x), units), x) for x in (left, right))  # type: ignore[return-value]
 
 
+def _depth(joint: GussetJoint) -> float:
+    """How far the gusset goes into the chord, or through it, from its edge."""
+    chord = joint.chord
+    if isinstance(chord, AngleChord):
+        return chord.leg - chord.recess
+    if isinstance(chord, HSSChord) and chord.through:
+        return chord.shape.d + max(25.0, 2 * chord.weld)
+    return 0.0
+
+
+def plate_outline(joint: GussetJoint) -> list[tuple[float, float]]:
+    """Whole outline of the gusset in (u, w), with the part inside the chord."""
+    poly, h = gusset_outline(joint), _depth(joint)
+    if h <= 0:
+        return poly
+    left, right = -joint.left_edge, joint.right_edge
+    i = min(range(len(poly)), key=lambda k: (abs(poly[k][1]), -poly[k][0]))
+    poly = poly[i:] + poly[:i]  # from the right end of the edge round to the left one
+    return [*poly, (left, -h), (right, -h)]
+
+
 _SPANISH = (
     ("edge of the gusset has no length", "el borde de la cartela en el cordón no tiene largo"),
     ("one bolt cannot take the moment", "un solo perno no puede tomar el momento de la cartela: "
@@ -458,6 +482,18 @@ def build(data: Mapping[str, Any], units: UnitSystem) -> GussetJoint:
     return joint
 
 
+def has_fem(joint: GussetJoint) -> bool:
+    """The CalculiX model covers the chords of two angles and of a WT."""
+    return isinstance(joint.chord, AngleChord | TeeChord)
+
+
+def curve_runs(data: Mapping[str, Any], joint: GussetJoint) -> list[str]:
+    """Runs of the curves that "Resolver" adds (:func:`openfemconex.gj_curves.runs`)."""
+    from openfemconex.gj_curves import run_keys
+
+    return run_keys(joint) if has_fem(joint) and data.get("curves", True) else []
+
+
 # -- combinations and checks -------------------------------------------------------------
 def key_kind(key: str) -> Kind:
     return Kind.MOMENT if key == "M0" else Kind.FORCE
@@ -511,6 +547,7 @@ class ComboResult(CheckSet):
     combo: Combination
     checks: list[CheckResult] = field(default_factory=list)
     fem: list = field(default_factory=list)
+    """CalculiX results of this combination (``ar_fem.ARFemSide``), when solved."""
 
 
 @dataclass
@@ -518,6 +555,8 @@ class JointResults:
     combos: list[ComboResult]
     detailing: list[CheckResult] = field(default_factory=list)
     """Bolt spacing and edges, fillet sizes, clearances and limits of the tubes."""
+    curves: list = field(default_factory=list)
+    """Curves of the members (``ar_curves.ARCurve``), once solved."""
 
     @property
     def ok(self) -> bool:
@@ -584,7 +623,6 @@ MEMBER_TITLES = {"left": "Diagonal izquierda", "middle": "Montante", "right": "D
 
 def geometry(joint: GussetJoint, units: UnitSystem) -> list[tuple[str, str]]:
     """(quantity, value) of the geometry that comes out of the data."""
-    from openconex.connections.truss.gusset_joint import gusset_outline
     from openconex.report.builder import fmt
 
     L = Kind.LENGTH
@@ -987,12 +1025,59 @@ PARTIAL = (
     "compresión (φ = 0.90, Ω = 1.67), y su resultado cuenta en el veredicto.")
 
 
+EDGE_TITLES = {"N": "N, perpendicular al cordón", "V": "V, a lo largo del cordón",
+               "M": "M, respecto al centro del borde"}
+
+
+def _fem_blocks(joint: GussetJoint, combo: Combination, side, units: UnitSystem,
+                figures: Mapping[str, Any], figure_base: str) -> list:
+    """Results, figures and checks of the CalculiX model of one combination."""
+    from openconex.report.builder import fmt
+
+    from openfemconex.gj_fem import interface_comparison
+    from openfemconex.report import _checks_block
+
+    r = side.results
+    out: list = [("h3", "Modelo CalculiX")]
+    if not r.converged:
+        out.append(("p", tr("El análisis no convergió: llegó al {pct} % de la carga. Los "
+                            "resultados son los del último incremento resuelto.",
+                            pct=f"{100 * r.fraction:.0f}"), "ng"))
+    rows = [[EDGE_TITLES[key], *(fmt(v, Kind.MOMENT if key == "M" else Kind.FORCE, units)
+                                 for v in values)]
+            for key, *values in interface_comparison(joint, combo.forces(joint), r)]
+    out += [("table", ["De la cartela al cordón", "Equilibrio", "FEM"], rows, {1, 2}),
+            ("p", "El nudo tiene una sola cartela: estas fuerzas salen del equilibrio y deben "
+                  "coincidir. Comprueban que el modelo lleva las cargas de la combinación.",
+             "note")]
+    rows = []
+    for who in r.sideways:
+        title = tr(MEMBER_TITLES[who])
+        rows += [[tr("{member}: desplazamiento en su eje", member=title),
+                  fmt(r.axial[who], Kind.LENGTH, units)],
+                 [tr("{member}: desplazamiento fuera del plano", member=title),
+                  fmt(abs(r.sideways[who]), Kind.LENGTH, units)]]
+    rows += [["Deformación plástica máxima", f"{100 * max(r.peeq.values(), default=0.0):.2f} %"],
+             ["Incrementos y tiempo de CalculiX", f"{r.increments}, {r.seconds:.0f} s"]]
+    if side.model.contacts:
+        rows.insert(-1, ["Presión de contacto máxima", fmt(r.pressure, Kind.STRESS, units)])
+    out.append(("table", ["Resultado", "FEM"], rows, {1}))
+    vtu = side.vtu
+    figs = [(c, f"{figure_base}{f}") for c, f in figures.get(
+        vtu.name if vtu is not None else "", []) if f]
+    if figs:
+        out.append(("figs", "Resultados del modelo", figs, False))
+    return [*out, ("h3", "Verificaciones con demandas del FEM"), _checks_block(side.checks, units)]
+
+
 def report_blocks(data: Mapping[str, Any], results: JointResults, units: UnitSystem,
                   info: Mapping[str, Any], figures: str = "", figure_base: str = "",
                   picture: bool = False, fem_figures: Mapping[str, Any] | None = None) -> list:
     """Calculation report of one joint, as the blocks of ``openfemconex.report``: data, loads,
-    layout, then for each combination the forces and the checks with their traces, and the
-    common closing."""
+    layout, then for each combination the CalculiX model, the forces and the checks with their
+    traces, the curves of the members and the common closing. ``fem_figures``: those of
+    ``gusset_joint_scene.render_figures`` and, under ``curves``, those of
+    ``gj_curves.curve_figures``."""
     from openfemconex.gusset_joint_advice import (
         installation_notes,
         limitations,
@@ -1001,6 +1086,8 @@ def report_blocks(data: Mapping[str, Any], results: JointResults, units: UnitSys
     from openfemconex.report import _checks_block, _traces_block, check_title, closing_blocks
 
     joint = build(data, units)
+    fem_figures = fem_figures or {}
+    solved = any(r.fem for r in results.combos) or bool(results.curves)
     name = data.get("name") or tr("Nudo con cartela")
     worst = governing(results.all_checks())
     title = tr(CONFIGURATIONS[configuration(data)])
@@ -1020,7 +1107,8 @@ def report_blocks(data: Mapping[str, Any], results: JointResults, units: UnitSys
                    ("Revisión", str(info.get("revision", ""))),
                    ("Normas", norms),
                    ("Fecha", str(info.get("date") or dt.date.today().isoformat()))]),
-        ("p", "Cálculo analítico.", "note"),
+        ("p", "Modelo CalculiX de las combinaciones marcadas y cálculo analítico de todas."
+         if solved else "Cálculo analítico.", "note"),
         ("verdict", results.ok, tr(". Rige: {check} ({combo}), ratio {ratio}.",
                                    check=check_title(worst), combo=tr(worst.combo),
                                    ratio=f"{worst.ratio:.2f}") if worst else "."),
@@ -1036,6 +1124,9 @@ def report_blocks(data: Mapping[str, Any], results: JointResults, units: UnitSys
                         ("Signos de las fuerzas", f"{figures}/gj_signos.png"),
                         ("Secciones de la cartela que se verifican",
                          f"{figures}/gj_cartela.png")], False))
+    if fem_figures.get(""):
+        blocks.append(("figs", "Modelo de elementos finitos",
+                       [(c, f"{figure_base}{f}") for c, f in fem_figures[""] if f], False))
     blocks += _loads_blocks(data, results, units)
     blocks += [("h2", "Disposición y límites"),
                ("p", "Separaciones y bordes de los pernos (§J3.3 y §J3.4), tamaños y largos de los "
@@ -1051,11 +1142,21 @@ def report_blocks(data: Mapping[str, Any], results: JointResults, units: UnitSys
             blocks.append(("verdict", r.ok, tr(" · rige: {check} (ratio {ratio})",
                                                check=check_title(r.worst),
                                                ratio=f"{r.worst.ratio:.2f}")))
+        for side in r.fem:
+            blocks += _fem_blocks(joint, c, side, units, fem_figures, figure_base)
+        if solved and not r.fem:
+            blocks.append(("p", "Esta combinación no se resolvió con CalculiX: solo tiene "
+                                "las verificaciones analíticas.", "note"))
         blocks += [("h3", "Fuerzas en el nudo"), *force_blocks(joint, c.forces(joint), units),
                    ("h3", "Verificaciones analíticas"), _checks_block(r.checks, units)]
         if any(x.id.endswith(".partial_shear") for x in r.checks):
             blocks.append(("p", PARTIAL, "note"))
         blocks += [("h3", "Traza de cálculo"), _traces_block(r.checks, units)]
+    if results.curves:
+        from openfemconex.gj_curves import curve_blocks
+
+        pngs = {k: f"{figure_base}{f}" for k, f in (fem_figures.get("curves") or {}).items()}
+        blocks += curve_blocks(results.curves, units, pngs)
     rows = [summary_row(r.combo.name, bool(r.fem), r.fem_checks, r.checks)
             for r in results.combos]
     rows.append(summary_row(tr("Disposición y límites"), False, [], results.detailing))

@@ -4,6 +4,7 @@
 
 import os
 import re
+import shutil
 from pathlib import Path
 
 import pytest
@@ -32,6 +33,8 @@ def window(qtbot, monkeypatch):
     w = MainWindow()
     qtbot.addWidget(w)
     monkeypatch.setattr(w, "_confirm_discard", lambda: True)
+    w.fem_solves = []
+    monkeypatch.setattr(w, "_solve_gj_fem", lambda: w.fem_solves.append(1))
     return w
 
 
@@ -212,3 +215,58 @@ def test_tree_clicks(window):
     assert window.properties.currentWidget() is window.gj.pages["Cartela"]
     window._gj_tree_clicked("gj_loads", 0)
     assert window.central.currentWidget() is window.gj.combinations
+
+
+def test_solve_runs_calculix_and_the_curves(window):
+    add(window)
+    assert window.gj.curve_runs() == ["left.tension"]
+    window.solve_gj()
+    assert window.fem_solves == [1]
+    window.gj.data["curves"] = False
+    assert window.gj.curve_runs() == []
+
+
+def test_a_chord_of_a_tube_says_that_it_has_no_model(window):
+    add(window, "plate_joint_hss")
+    MainWindow._solve_gj_fem(window)
+    assert "todavía no tiene modelo CalculiX" in window.log.toPlainText()
+    assert getattr(window, "gj_worker", None) is None
+
+
+def test_results_of_the_curves_reach_the_window(window, tmp_path, monkeypatch):
+    from openfemconex.ar_curves import ARCurve
+
+    add(window)
+    monkeypatch.setattr(window.gj, "fem_dir", lambda: tmp_path)
+    window.solve_gj()
+    points = [(0.0, 0.0), (0.5, 700e3), (1.0, 1200e3), (1.5, 1400e3)]
+    window._gj_curves_done("left.tension", [
+        ARCurve(key, points, [0.0] * 4, [0, .5, .9, 1.1], 1400e3, True, sideways=[0.1])
+        for key in ("right.compression", "left.tension")])
+    assert [c.key for c in window.gj.curves] == ["left.tension", "right.compression"]
+    assert "puntos; máximo" in window.log.toPlainText()
+    window.show_gj_curves()
+    assert (tmp_path / "curva_left.png").exists()
+    page = window.gj.report_html(fem_figures=window._gj_fem_figures(tmp_path))
+    assert "curva_right.png" in page
+    window.solve_gj()
+    assert window.gj.curves == []
+
+
+@pytest.mark.ccx
+@pytest.mark.skipif(shutil.which("ccx") is None, reason="CalculiX no está instalado")
+def test_solve_one_combination(qtbot, monkeypatch, tmp_path):
+    w = MainWindow()
+    qtbot.addWidget(w)
+    monkeypatch.setattr(w, "_confirm_discard", lambda: True)
+    add(w, "plate_joint_tee")
+    w.gj.data["curves"] = False
+    w.state.settings.fast = True
+    monkeypatch.setattr(w.gj, "fem_dir", lambda: tmp_path)
+    first = w.gj.combinations.selected()[0]
+    monkeypatch.setattr(w.gj.combinations, "selected", lambda: [first])
+    w.solve_gj()
+    qtbot.waitUntil(lambda: w.gj_worker is None or w.gj_worker.isFinished(), timeout=600_000)
+    qtbot.waitUntil(lambda: any(c.fem for c in w.gj.results), timeout=10_000)
+    path = w.generate_gj_report()
+    assert "Verificaciones con demandas del FEM" in Path(path).read_text(encoding="utf-8")

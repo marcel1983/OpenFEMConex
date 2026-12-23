@@ -42,7 +42,7 @@ with the types grouped by family and an isometric view of each one.
 | Chevron braces (V, inverted V and two-storey X) | Two braces per gusset (welded or bolted HSS, L or 2L, W shape); gusset welded or bolted to the beam; uniform or concentrated stress, with optional stiffeners; beam as a member; OCBF and SCBF | AISC 360-22, AISC 341-22, Manual Parts 9, 10 and 13, Design Guide 29 | Yes | Force-displacement of both braces |
 | Embedded plate in concrete | Shear tab (conventional or extended) welded to an embedded plate with headed studs, in a wall or a rectangular column; edges, placement tolerance and anchor reinforcement | ACI 318-19 Ch. 17 (seismic §17.10), AISC 360-22, Manual Part 10, AWS D1.1 | Yes, with headed studs and elastic concrete | M-θ |
 | HSS truss joints (T, Y, X, K and N) | Tubes welded directly to a continuous chord: rectangular or round chord, gapped or overlapped branches; split between K, Y and X, moments in T, Y and X, limits of applicability and weld | AISC 360-22 Chapters H, J and K, Design Guide 24 | Yes | Force-indentation and moment-rotation (T, Y and X) |
-| Truss joints with a gusset plate (K, N, KT and T) | One to three members (L, 2L or HSS, welded or bolted) with a gusset to a continuous chord of two angles, a tee or a rectangular HSS; the gusset is sized by the program or by hand | AISC 360-22 Chapters D to H, J and K, Manual Parts 7 to 9 and 13, Design Guides 24 and 29 | Not yet | — |
+| Truss joints with a gusset plate (K, N, KT and T) | One to three members (L, 2L or HSS, welded or bolted) with a gusset to a continuous chord of two angles, a tee or a rectangular HSS; the gusset is sized by the program or by hand | AISC 360-22 Chapters D to H, J and K, Manual Parts 7 to 9 and 13, Design Guides 24 and 29 | Yes, with a 2L or tee chord | Force-displacement of each member (2L or tee chord) |
 
 ## Gallery
 
@@ -360,7 +360,8 @@ members and their joints, the gusset (Whitmore, partial shear plane, section bet
 free edge and edge at the chord), the joint to the chord, the face of the HSS and the section of the
 chord on each side, and flags as errors the bolts that are too close together or to an edge and the
 members that clash. If the joint does not pass, it proposes the changes with which it would. Analytic
-design with the OpenConex engine, 3D view, report and help; no CalculiX model yet. The partial shear
+design with the OpenConex engine and, with a 2L or tee chord, CalculiX model of the whole joint with
+force-displacement curves (analytic only with an HSS chord); 3D view, report and help. The partial shear
 plane comes from tests of bridge gussets (NCHRP 12-84), not from AISC 360-22. Example
 `examples/nudos_armadura_cartela.ocnx`.
 
