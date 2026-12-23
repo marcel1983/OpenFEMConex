@@ -535,6 +535,14 @@ def _braces(plotter, model: BasePlateModel, meshed: bool = False) -> None:
             plotter.add_mesh(plate, color=GUSSET_COLOR)
             plotter.add_mesh(plate.extract_feature_edges(feature_angle=40), color="#5a3a12",
                              line_width=1.2)
+        if g.brace is not None:
+            from openfemconex.ar_scene import brace_end
+
+            for part in brace_end(g.brace, g.ec, lambda p, b=0.0, at=at: at(*p, b), "arriostre"):
+                plotter.add_mesh(part.mesh, color=part.color, opacity=part.opacity)
+                plotter.add_mesh(part.mesh.extract_feature_edges(feature_angle=40),
+                                 color="#24364d", line_width=1.2)
+            continue
         du, dw = g.direction
         pu, pw = dw, -du  # across the axis, in the gusset plane
         along = (at(g.wp[0] + du, g.wp[1] + dw) - at(*g.wp)) * g.length

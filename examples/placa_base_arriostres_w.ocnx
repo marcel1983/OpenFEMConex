@@ -1,0 +1,147 @@
+{
+  "format_version": 9,
+  "info": {
+    "name": "Placa base con arriostres W OCBF",
+    "number": "OFC-0034",
+    "client": "OpenFEMConex",
+    "engineer": "",
+    "revision": "0",
+    "date": "2026-12-23",
+    "language": "es",
+    "units": "SI_kN_m"
+  },
+  "base_plate": {
+    "column": "W12X96",
+    "N": "1000 mm",
+    "B": "560 mm",
+    "tp": "65 mm",
+    "plate_grade": "ASTM A572 Gr. 50",
+    "fc": "28 MPa",
+    "A2_over_A1": 2.0,
+    "grout": "40 mm",
+    "rod_diameter": "1.75 in",
+    "rod_grade": "ASTM F1554 Gr. 55",
+    "rods_per_side": 2,
+    "f": "400 mm",
+    "rod_spacing": "300 mm",
+    "hef": "635 mm",
+    "flange_weld": "14 mm",
+    "cracked": true,
+    "shear_lug": {
+      "width": "500 mm",
+      "embedment": "200 mm",
+      "thickness": "75 mm",
+      "weld": "22 mm",
+      "direction": "strong",
+      "grade": "ASTM A572 Gr. 50"
+    }
+  },
+  "cases": [
+    {
+      "name": "D",
+      "type": "D",
+      "P": "450 kN"
+    },
+    {
+      "name": "L",
+      "type": "L",
+      "P": "250 kN"
+    },
+    {
+      "name": "E",
+      "type": "E",
+      "P": "0 kN"
+    }
+  ],
+  "combinations": {
+    "methods": [
+      "LRFD"
+    ],
+    "include_code": true,
+    "SDS": 1.0,
+    "rho": 1.0,
+    "omega0": 2.0
+  },
+  "openfemconex": {
+    "connection": "PB-W-OCBF",
+    "braces": [
+      {
+        "name": "A1",
+        "face": "+x",
+        "angle": 45,
+        "kind": "w_web",
+        "section": "W8X35",
+        "tip": "480 mm",
+        "w_part": "tee",
+        "w_section": "WT5X15",
+        "w_gage": "3 1/2 in",
+        "w_rows": 4,
+        "w_pitch": "3 in",
+        "w_end": "1 1/2 in",
+        "w_free": "2 1/2 in",
+        "w_joint": "bolts",
+        "w_brace_rows": 4,
+        "w_brace_pitch": "3 in",
+        "w_edge": "1 1/2 in",
+        "bolts": {
+          "diameter": "7/8 in",
+          "grade": "ASTM F3125 Gr. A325",
+          "threads": "X"
+        },
+        "gusset": {
+          "thickness": "16 mm",
+          "length": "320 mm",
+          "height": "350 mm",
+          "edge": "40 mm",
+          "side": "40 mm",
+          "weld_plate": "10 mm",
+          "weld_column": "10 mm"
+        },
+        "forces": {
+          "D": "-20 kN",
+          "E": "300 kN"
+        },
+        "length": "4000 mm"
+      },
+      {
+        "name": "A2",
+        "face": "-x",
+        "angle": 45,
+        "kind": "w_web",
+        "section": "W8X35",
+        "tip": "480 mm",
+        "w_part": "tee",
+        "w_section": "WT5X15",
+        "w_gage": "3 1/2 in",
+        "w_rows": 4,
+        "w_pitch": "3 in",
+        "w_end": "1 1/2 in",
+        "w_free": "2 1/2 in",
+        "w_joint": "bolts",
+        "w_brace_rows": 4,
+        "w_brace_pitch": "3 in",
+        "w_edge": "1 1/2 in",
+        "bolts": {
+          "diameter": "7/8 in",
+          "grade": "ASTM F3125 Gr. A325",
+          "threads": "X"
+        },
+        "gusset": {
+          "thickness": "16 mm",
+          "length": "320 mm",
+          "height": "350 mm",
+          "edge": "40 mm",
+          "side": "40 mm",
+          "weld_plate": "10 mm",
+          "weld_column": "10 mm"
+        },
+        "forces": {
+          "D": "-20 kN",
+          "E": "-300 kN"
+        },
+        "length": "4000 mm"
+      }
+    ],
+    "brace_system": "OCBF"
+  }
+}
