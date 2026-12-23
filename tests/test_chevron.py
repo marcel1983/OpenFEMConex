@@ -79,6 +79,13 @@ def test_every_check_has_a_title_and_advice():
                     assert name in title, (c.id, title)
 
 
+def test_gusset_checks_name_the_gusset():
+    titles = {c.id: check_title(c) for c in cp.run(stiffened(), UNITS).all_checks()}
+    assert titles["bracing.lower.beam_weld"].startswith("Cartela inferior — ")
+    assert titles["bracing.lower.stiffener_weld"].startswith("Cartela inferior — ")
+    assert titles["bracing.lower.left.brace_weld"].startswith("Arriostre inferior izquierdo — ")
+
+
 def test_edge_forces_by_hand():
     """+-100 kN at 45 degrees below a W21X73 (d/2 = 10.6 in), gusset of 20 in on each side:
     N = 0, V = 2 P cos 45 and M = e V."""

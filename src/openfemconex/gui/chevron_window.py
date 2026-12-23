@@ -215,7 +215,7 @@ class ChevronWindow:
         picture = self._ch_picture(folder)
         help_dir = folder / "esquemas"
         help_dir.mkdir(exist_ok=True)
-        for png in Path(self.ch.help_dir()).glob("ar_*.png"):
+        for png in Path(self.ch.help_dir()).glob("ch_*.png"):
             shutil.copy2(png, help_dir / png.name)
         html = self.ch.report_html(figure_base="", help_figures="esquemas", picture=picture)
         path = folder / "reporte.html"

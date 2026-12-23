@@ -379,6 +379,10 @@ _BRACING_PARTS = {"bracing.upper": "Arriostre superior", "bracing.lower": "Arrio
                   "bracing.upper.left": "Arriostre superior izquierdo",
                   "bracing.lower.right": "Arriostre inferior derecho",
                   "bracing.lower.left": "Arriostre inferior izquierdo"}
+_GUSSETS = {"upper": "Cartela superior", "lower": "Cartela inferior"}
+_ON_GUSSET = ("beam_", "gusset_beam_", "gusset_middle", "gusset_free_edge", "stiffener_",
+              "angles_on_gusset", "clearance_braces")
+"""Checks of ``bracing.<upper, lower>`` on the gusset and its joint to the beam, not on a brace."""
 
 
 def check_title(result: CheckResult) -> str:
@@ -403,8 +407,10 @@ def check_title(result: CheckResult) -> str:
         return result.id
     names = result.id.split(".")
     part = _BRACING_PARTS.get(".".join(names[:3])) or _BRACING_PARTS.get(".".join(names[:2]))
+    if part and len(names) == 3 and names[1] in _GUSSETS and names[2].startswith(_ON_GUSSET):
+        part = _GUSSETS[names[1]]
     if part:
-        # braces at a beam-column joint: each check names its brace or the beam end
+        # braces: each check names its brace, its gusset or the end of the beam
         return _(part) + " — " + title
     if result.id.startswith("column_on_beam.lower."):
         # A-4: the same check on the column below the beam

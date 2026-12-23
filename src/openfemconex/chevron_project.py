@@ -524,11 +524,15 @@ def _loads_blocks(data: Mapping[str, Any], results: ChevronResults, units: UnitS
 
 def force_tables(joint: ChevronJoint, c: Combination, units: UnitSystem) -> list:
     """The forces of the braces on the gussets and on the beam, as report blocks."""
-    from openconex.report.builder import fmt
+    from openconex.report.builder import fmt as number
 
     f = c.forces()
     edges = edge_forces(joint, f, c.method)
     F, M, L = Kind.FORCE, Kind.MOMENT, Kind.LENGTH
+
+    def fmt(value: float, kind: Kind, units: UnitSystem) -> str:
+        return number(0.0 if abs(value) < 1e-3 else value, kind, units)  # rounding residue
+
     edge_rows, middle_rows = [], []
     for role, e in sorted(edges.items()):
         m = middle_forces(joint, role, f.of(role), e)
