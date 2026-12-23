@@ -210,9 +210,9 @@ montante queda libre; en un nudo T, el montante trabaja solo, en tracción y en 
 
 El desplazamiento es el del extremo de la barra respecto al eje del cordón, sin el alargamiento
 elástico de su tramo. K<sub>i</sub>, la rigidez secante a un tercio del máximo, sirve como resorte
-axial en el modelo de la armadura. Las curvas usan resistencias nominales, sin factores, y terminan
-donde un perno llega a su deformación última, un filete a su resistencia nominal o la fuerza deja de
-crecer. No entran en el veredicto. Cada modelo puede tardar varios minutos; se pueden dejar sin
+axial en el modelo de la armadura. Las curvas usan resistencias nominales, sin factores. La
+resistencia P<sub>u</sub> se marca donde un perno llega a su deformación última, un filete a su
+resistencia nominal o la fuerza deja de crecer; la curva sigue un poco más allá. No entran en el veredicto. Cada modelo puede tardar varios minutos; se pueden dejar sin
 marcar mientras se ajusta el diseño.
 
 ## Cargas y reporte
@@ -254,21 +254,26 @@ En el modelo CalculiX se comprobó lo siguiente:
 
 - **Equilibrio**: en los cuatro nudos 2L y T del ejemplo, las fuerzas en el borde de la cartela
   coinciden con la estática (el cortante es igual y el momento difiere menos de 1 %).
-- **Malla**: al pasar de elementos de 20 mm a 12 mm, las utilizaciones de las soldaduras de dos de
+- **Malla**: con las cargas del ejemplo, al pasar de elementos de 20 mm a 12 mm, las utilizaciones de las soldaduras de dos de
   esos nudos cambian menos de 2 %.
 - **Pandeo de la cartela**: cuatro nudos K con cordón WT9X48.5, diagonales 2L5X3X1/2 y cartela A36,
   llevados hasta su carga máxima y comparados con la resistencia **nominal** de la franja de Whitmore
   (§J4.4 con K = 0.65):
 
-| Cartela | Del nudo a la punta de la barra | CalculiX (kN) | Fórmula (kN) | CalculiX / fórmula |
-|---|---|---|---|---|
-| 1/8 in | 20 in | 78 | 63 | 1.24 |
-| 1/4 in | 20 in | 303 | 364 | 0.83 |
-| 1/4 in | la del programa | 419 | 404 | 1.04 |
-| 3/8 in | 20 in | 647 | 650 | 1.00 |
+| Cartela | Del nudo a la punta de la barra | Malla rápida (kN) | Malla normal (kN) | Fórmula (kN) | Malla normal / fórmula |
+|---|---|---|---|---|---|
+| 1/8 in | 20 in | 78 | 67 | 63 | 1.06 |
+| 1/4 in | 20 in | 303 | 272 | 364 | 0.75 |
+| 1/4 in | la del programa | 419 | 381 | 404 | 0.94 |
+| 3/8 in | 20 in | 647 | 559 | 650 | 0.86 |
 
-En la cartela de 1/4 in con la barra lejos del cordón el modelo da **menos** que la fórmula. Rige el
-mayor de los dos usos, así que en un caso como ese gobierna el modelo.
+Con cartelas delgadas el modelo da **menos** que la fórmula, hasta un 25 %. El modelo deja que la
+punta de la barra se mueva fuera del plano, y K = 0.65 supone que la franja está más sujeta. Rige el
+mayor de los dos usos, así que en esos casos gobierna el modelo.
+
+**Si gobierna el pandeo, use la malla normal** (quite *Malla rápida* en Análisis): la rápida da una
+carga entre 10 y 16 % mayor. Con elementos de 9 mm, el segundo caso de la tabla da 282 kN, un 4 % más
+que con la malla normal.
 
 Esta comparación es con una fórmula y no con ensayos. **El modelo de estos nudos todavía no se ha
 comparado con ensayos de cartelas.**

@@ -7421,6 +7421,10 @@ _GUSSET_JOINT: dict[str, str] = {
         "brace at the node, and the ends of the members free to move out of plane but not to "
         "turn. The bolts have no clearance and the rupture of bolts and welds is not modelled: it "
         "is checked with the force of each one.",
+    "Si gobierna el pandeo de la cartela en el modelo CalculiX, use la malla normal: con la malla "
+    "rápida la carga de pandeo de una cartela delgada sale entre 10 y 16 % mayor.":
+        "If the buckling of the gusset governs in the CalculiX model, use the normal mesh: with "
+        "the fast mesh the buckling load of a thin gusset comes out 10 to 16 % higher.",
     "Con cordón HSS el cálculo es solo analítico: ese nudo todavía no tiene modelo CalculiX.":
         "With an HSS chord the design is only analytic: that joint does not have a CalculiX model "
         "yet.",

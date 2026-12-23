@@ -212,9 +212,9 @@ free; in a T joint the post works alone, in tension and in compression.
 
 The displacement is that of the end of the member relative to the axis of the chord, without the
 elastic stretch of its segment. K<sub>i</sub>, the secant stiffness at a third of the maximum, serves
-as an axial spring in the model of the truss. The curves use nominal strengths, without factors, and
-end where a bolt reaches its ultimate deformation, a fillet its nominal strength or the force stops
-growing. They do not enter the verdict. Each model may take several minutes; they can be left
+as an axial spring in the model of the truss. The curves use nominal strengths, without factors. The
+strength P<sub>u</sub> is marked where a bolt reaches its ultimate deformation, a fillet its nominal
+strength or the force stops growing; the curve goes on a little further. They do not enter the verdict. Each model may take several minutes; they can be left
 unticked while the design is being refined.
 
 ## Loads and report
@@ -256,21 +256,26 @@ The CalculiX model was checked as follows:
 
 - **Equilibrium**: in the four 2L and tee joints of the example, the forces on the edge of the gusset
   agree with statics (the shear is the same and the moment differs by less than 1 %).
-- **Mesh**: going from elements of 20 mm to 12 mm, the utilisation of the welds of two of those
+- **Mesh**: with the loads of the example, going from elements of 20 mm to 12 mm, the utilisation of the welds of two of those
   joints changes by less than 2 %.
 - **Buckling of the gusset**: four K joints with a WT9X48.5 chord, 2L5X3X1/2 diagonals and an A36
   gusset, taken to their maximum load and compared with the **nominal** strength of the Whitmore
   strip (§J4.4 with K = 0.65):
 
-| Gusset | From the node to the tip of the member | CalculiX (kN) | Formula (kN) | CalculiX / formula |
-|---|---|---|---|---|
-| 1/8 in | 20 in | 78 | 63 | 1.24 |
-| 1/4 in | 20 in | 303 | 364 | 0.83 |
-| 1/4 in | that of the program | 419 | 404 | 1.04 |
-| 3/8 in | 20 in | 647 | 650 | 1.00 |
+| Gusset | From the node to the tip of the member | Fast mesh (kN) | Normal mesh (kN) | Formula (kN) | Normal mesh / formula |
+|---|---|---|---|---|---|
+| 1/8 in | 20 in | 78 | 67 | 63 | 1.06 |
+| 1/4 in | 20 in | 303 | 272 | 364 | 0.75 |
+| 1/4 in | that of the program | 419 | 381 | 404 | 0.94 |
+| 3/8 in | 20 in | 647 | 559 | 650 | 0.86 |
 
-With the 1/4 in gusset and the member far from the chord the model gives **less** than the formula.
-The larger of the two utilisations governs, so in a case like that the model does.
+With thin gussets the model gives **less** than the formula, by up to 25 %. The model lets the tip of
+the member move out of plane, and K = 0.65 assumes that the strip is held better. The larger of the
+two utilisations governs, so in those cases the model does.
+
+**If buckling governs, use the normal mesh** (untick *Fast mesh* in Analysis): the fast one gives a
+load 10 to 16 % higher. With elements of 9 mm, the second case of the table gives 282 kN, 4 % more
+than with the normal mesh.
 
 This comparison is with a formula and not with tests. **The model of these joints has not been
 compared with gusset tests yet.**

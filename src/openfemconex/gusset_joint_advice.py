@@ -208,6 +208,9 @@ def limitations(joint: GussetJoint) -> list[str]:
                    "lateral en el nudo, y las puntas de las barras libres de moverse fuera del "
                    "plano pero no de girar. Los pernos no tienen holgura y la rotura de pernos y "
                    "soldaduras no se modela: se verifica con la fuerza de cada uno.")
+        out.append("Si gobierna el pandeo de la cartela en el modelo CalculiX, use la malla "
+                   "normal: con la malla rápida la carga de pandeo de una cartela delgada "
+                   "sale entre 10 y 16 % mayor.")
     else:
         out.append("Con cordón HSS el cálculo es solo analítico: ese nudo todavía no tiene modelo "
                    "CalculiX.")
