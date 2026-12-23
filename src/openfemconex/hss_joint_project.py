@@ -168,16 +168,11 @@ def moments_allowed(data: Mapping[str, Any]) -> bool:
         is_round(branch_block(data, key)) for key in branches(data)))
 
 
-def has_fem(data: Mapping[str, Any]) -> bool:
-    """Whether the entry has a CalculiX model: the K joints with overlap do not yet."""
-    return configuration(data) != "k_overlap"
-
-
 def curve_runs(data: Mapping[str, Any], units: UnitSystem) -> list[str]:
     """Curves that "Resolver" adds (:func:`openfemconex.hj_curves.run_keys`)."""
     from openfemconex.hj_curves import run_keys
 
-    if not data.get("curves", True) or not has_fem(data):
+    if not data.get("curves", True):
         return []
     forces = [c.values.get("N1", 0.0) for c in combinations(data, units)]
     return run_keys(build(data, units), moments_allowed(data), forces)
