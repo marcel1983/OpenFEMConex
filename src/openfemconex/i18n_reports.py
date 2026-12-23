@@ -7177,8 +7177,6 @@ _GUSSET_JOINT: dict[str, str] = {
         "The partial shear plane beside the compressed diagonal is not in AISC 360-22 under that "
         "name: it comes from tests of bridge gussets (NCHRP 12-84 project). It counts in the "
         "verdict.",
-    "Cálculo solo analítico: este tipo de nudo todavía no tiene modelo CalculiX.":
-        "Analytic design only: this type of joint has no CalculiX model yet.",
     "Los dos ángulos del cordón en contacto con la cartela en todo su largo, con separadores del "
     "espesor de la cartela entre los nudos.":
         "The two angles of the chord in contact with the gusset along its whole length, with "
@@ -7322,10 +7320,6 @@ _GUSSET_JOINT: dict[str, str] = {
     "cartela (F1 en un campo abre su sección)":
         "Configurations, size of the gusset, path of the force and limit states of the gusset "
         "joints (F1 in a field opens its section)",
-    "Calcula las verificaciones de AISC 360-22, del Manual y de las Guías de Diseño 24 y 29 para "
-    "todas las combinaciones, y la disposición de pernos, soldaduras y barras":
-        "Computes the checks of AISC 360-22, of the Manual and of Design Guides 24 and 29 for "
-        "every combination, and the layout of bolts, welds and members",
     "Nudo con cartela: {n} combinaciones calculadas.": "Gusset joint: {n} combinations computed.",
     "Hay errores en la disposición: separaciones, bordes, filetes o barras que chocan. El nudo no "
     "cumple.":
@@ -7334,18 +7328,6 @@ _GUSSET_JOINT: dict[str, str] = {
     "Nudo con cartela y cordón 2L": "Gusset joint, 2L chord",
     "Nudo con cartela y cordón T": "Gusset joint, tee chord",
     "Nudo con cartela y cordón HSS": "Gusset joint, HSS chord",
-    "Una a tres barras (L, 2L o HSS, soldadas o empernadas) unidas con una cartela a un cordón "
-    "continuo de dos ángulos. Nudos K, N, KT y T. La cartela se dimensiona sola o a mano. Cálculo "
-    "analítico AISC 360-22, Manual 16.ª ed. y Guía de Diseño 29.":
-        "One to three members (L, 2L or HSS, welded or bolted) joined by a gusset to a continuous "
-        "chord of two angles. K, N, KT and T joints. The gusset is sized by the program or by "
-        "hand. Analytic design per AISC 360-22, Manual 16th ed. and Design Guide 29.",
-    "Una a tres barras (L, 2L o HSS, soldadas o empernadas) unidas con una cartela soldada a tope "
-    "con el alma de un cordón WT continuo. Nudos K, N, KT y T. Cálculo analítico AISC 360-22, "
-    "Manual 16.ª ed. y Guía de Diseño 29.":
-        "One to three members (L, 2L or HSS, welded or bolted) joined by a gusset butt-welded to "
-        "the stem of a continuous WT chord. K, N, KT and T joints. Analytic design per AISC "
-        "360-22, Manual 16th ed. and Design Guide 29.",
     "Una a tres barras (L, 2L o HSS, soldadas o empernadas) unidas con una cartela soldada a la "
     "cara de un cordón HSS rectangular, o que lo atraviesa. Nudos K, N, KT y T. Cálculo analítico "
     "AISC 360-22 y Guías de Diseño 24 y 29.":
@@ -7355,6 +7337,119 @@ _GUSSET_JOINT: dict[str, str] = {
     "entre las dos diagonales": "between the two diagonals",
     "entre la diagonal izquierda y el montante": "between the left diagonal and the post",
     "entre el montante y la diagonal derecha": "between the post and the right diagonal",
+    "Una a tres barras (L, 2L o HSS, soldadas o empernadas) unidas con una cartela a un cordón "
+    "continuo de dos ángulos. Nudos K, N, KT y T. La cartela se dimensiona sola o a mano. Cálculo "
+    "analítico AISC 360-22, Manual 16.ª ed. y Guía de Diseño 29, y modelo CalculiX.":
+        "One to three members (L, 2L or HSS, welded or bolted) joined by a gusset to a continuous "
+        "chord of two angles. K, N, KT and T joints. The gusset is sized by the program or by "
+        "hand. Analytic design per AISC 360-22, Manual 16th ed. and Design Guide 29, and CalculiX "
+        "model.",
+    "Una a tres barras (L, 2L o HSS, soldadas o empernadas) unidas con una cartela soldada a tope "
+    "con el alma de un cordón WT continuo. Nudos K, N, KT y T. Cálculo analítico AISC 360-22, "
+    "Manual 16.ª ed. y Guía de Diseño 29, y modelo CalculiX.":
+        "One to three members (L, 2L or HSS, welded or bolted) joined by a gusset butt-welded to "
+        "the stem of a continuous WT chord. K, N, KT and T joints. Analytic design per AISC "
+        "360-22, Manual 16th ed. and Design Guide 29, and CalculiX model.",
+    "Calcula las verificaciones de AISC 360-22, del Manual y de las Guías de Diseño 24 y 29 para "
+    "todas las combinaciones, y la disposición de pernos, soldaduras y barras. Con cordón 2L o T "
+    "resuelve además con CalculiX las combinaciones marcadas en Cargas y las curvas":
+        "Computes the checks of AISC 360-22, of the Manual and of Design Guides 24 and 29 for "
+        "every combination, and the layout of bolts, welds and members. With a 2L or tee chord it "
+        "also solves with CalculiX the combinations ticked in Loads and the curves",
+    "Curvas fuerza-desplazamiento de las barras": "Force-displacement curves of the members",
+    "Dos barras a la vez, una tirada y la otra empujada la misma distancia, hasta pasar la "
+    "resistencia de la unión y sin factores (en un nudo KT las dos diagonales, con el montante "
+    "libre; en uno T, el montante solo). Describe el comportamiento, no la resistencia de diseño. "
+    "El desplazamiento es el de la unión: descuenta el alargamiento elástico del tramo de barra y "
+    "el movimiento del eje del cordón. K_i (la secante a un tercio de P_u) da el resorte axial de "
+    "la unión para el modelo de la armadura.":
+        "Two members at a time, one pulled and the other pushed the same distance, past the "
+        "strength of the joint and without factors (in a KT joint the two diagonals, with the "
+        "post free; in a T joint, the post alone). It describes the behaviour, not the design "
+        "strength. The displacement is that of the joint: it takes out the elastic stretch of the "
+        "segment of the member and the motion of the axis of the chord. K_i (the secant at a "
+        "third of P_u) gives the axial spring of the joint for the model of the truss.",
+    "Curvas de las barras": "Curves of the members",
+    "Las dos diagonales son iguales: la curva en tracción de una y la de compresión de la otra "
+    "valen para las dos.":
+        "The two diagonals are alike: the tension curve of one and the compression curve of the "
+        "other hold for both.",
+    "Desplazamiento de la unión en el eje de la barra [mm]":
+        "Displacement of the joint along the axis of the member [mm]",
+    "Fuerza de la barra, tracción + [{unit}]": "Force of the member, tension + [{unit}]",
+    "fluencia de la barra F_y A_g": "yielding of the member F_y A_g",
+    "N, perpendicular al cordón": "N, normal to the chord",
+    "V, a lo largo del cordón": "V, along the chord",
+    "M, respecto al centro del borde": "M, about the middle of the edge",
+    "El nudo tiene una sola cartela: estas fuerzas salen del equilibrio y deben coincidir. "
+    "Comprueban que el modelo lleva las cargas de la combinación.":
+        "The joint has a single gusset: these forces come from equilibrium and must agree. They "
+        "show that the model carries the loads of the combination.",
+    "De la cartela al cordón": "From the gusset to the chord",
+    "Equilibrio": "Equilibrium",
+    "Modelo CalculiX de las combinaciones marcadas y cálculo analítico de todas.":
+        "CalculiX model of the ticked combinations and analytic design of all of them.",
+    "{member}: desplazamiento en su eje": "{member}: displacement along its axis",
+    "{member}: desplazamiento fuera del plano": "{member}: displacement out of plane",
+    "Deformación plástica equivalente: máx. {c} % en el cordón, {g} % en la cartela, {b} % en las "
+    "barras":
+        "Equivalent plastic strain: max. {c} % in the chord, {g} % in the gusset, {b} % in the "
+        "members",
+    "Agregue pernos a la barra, use un diámetro mayor o aumente el espesor de la cartela.":
+        "Add bolts to the member, use a larger diameter or a thicker gusset.",
+    "Alargue los filetes de la barra o aumente su tamaño.":
+        "Lengthen the fillets of the member or make them larger.",
+    "Agregue pernos en el cordón, aumente su diámetro o use un cordón o una cartela más gruesos.":
+        "Add bolts at the chord, use a larger diameter or a thicker chord or gusset.",
+    "Alargue la cartela en el cordón o aumente su soldadura.":
+        "Lengthen the gusset along the chord or use a larger weld.",
+    "Use una barra de más espesor o alargue su unión a la cartela.":
+        "Use a thicker member or lengthen its joint to the gusset.",
+    "Use un cordón de más área o de alma más gruesa, o alargue la cartela.":
+        "Use a chord with more area or a thicker web, or lengthen the gusset.",
+    "El modelo no llegó a toda la carga: revise la verificación del FEM con el ratio más alto. Si "
+    "la barra comprimida se fue de lado, la cartela pandea: aumente su espesor o acerque la barra "
+    "al cordón.":
+        "The model did not reach the whole load: look at the FEM check with the highest ratio. If "
+        "the compressed member went sideways, the gusset buckles: make it thicker or bring the "
+        "member closer to the chord.",
+    "El modelo CalculiX toma el tramo del cordón junto al nudo, sin arriostre lateral en el nudo, "
+    "y las puntas de las barras libres de moverse fuera del plano pero no de girar. Los pernos no "
+    "tienen holgura y la rotura de pernos y soldaduras no se modela: se verifica con la fuerza de "
+    "cada uno.":
+        "The CalculiX model takes the segment of the chord next to the joint, without a lateral "
+        "brace at the node, and the ends of the members free to move out of plane but not to "
+        "turn. The bolts have no clearance and the rupture of bolts and welds is not modelled: it "
+        "is checked with the force of each one.",
+    "Si gobierna el pandeo de la cartela en el modelo CalculiX, use la malla normal: con la malla "
+    "rápida la carga de pandeo de una cartela delgada sale entre 10 y 16 % mayor.":
+        "If the buckling of the gusset governs in the CalculiX model, use the normal mesh: with "
+        "the fast mesh the buckling load of a thin gusset comes out 10 to 16 % higher.",
+    "Con cordón HSS el cálculo es solo analítico: ese nudo todavía no tiene modelo CalculiX.":
+        "With an HSS chord the design is only analytic: that joint does not have a CalculiX model "
+        "yet.",
+    "FEM: perno más exigido de la barra": "FEM: most loaded bolt of the member",
+    "FEM: filetes de la barra a la cartela o a su placa":
+        "FEM: fillets of the member to the gusset or to its plate",
+    "FEM: deformación plástica de la barra": "FEM: plastic strain of the member",
+    "FEM: perno más exigido del cordón": "FEM: most loaded bolt of the chord",
+    "FEM: soldadura de la cartela al cordón": "FEM: weld of the gusset to the chord",
+    "Fuerza-desplazamiento de las barras, una tirada y la otra empujada: un modelo más, o dos si "
+    "las barras son distintas. Solo con cordón 2L o T":
+        "Force-displacement of the members, one pulled and the other pushed: one more model, or "
+        "two if the members differ. Only with a 2L or tee chord",
+    "Diagonal izquierda en tracción": "Left diagonal in tension",
+    "Curva con la diagonal izquierda en tracción": "Curve with the left diagonal in tension",
+    "Diagonal izquierda en compresión": "Left diagonal in compression",
+    "Curva con la diagonal izquierda en compresión": "Curve with the left diagonal in compression",
+    "Montante en tracción": "Post in tension",
+    "Curva con el montante en tracción": "Curve with the post in tension",
+    "Montante en compresión": "Post in compression",
+    "Curva con el montante en compresión": "Curve with the post in compression",
+    "Diagonal derecha en tracción": "Right diagonal in tension",
+    "Curva con la diagonal derecha en tracción": "Curve with the right diagonal in tension",
+    "Diagonal derecha en compresión": "Right diagonal in compression",
+    "Curva con la diagonal derecha en compresión": "Curve with the right diagonal in compression",
 }
 
 # -- beam continuous over a column ----------------------------------------------------

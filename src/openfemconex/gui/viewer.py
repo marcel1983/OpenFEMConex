@@ -313,6 +313,19 @@ class Viewer(QWidget):
             self.plotter.camera_position = camera
         self.plotter.render()
 
+    def show_gusset_joint_results(self, vtu: str | Path, field: str, label: str,
+                                  reset: bool = True) -> None:
+        """One field of a solved truss joint with a gusset on its deformed shape."""
+        from openfemconex import gusset_joint_scene
+
+        if not self._begin(tr("Resultados {combo}: {field}", combo=label, field=tr(field))):
+            return
+        camera = None if reset else self.plotter.camera_position
+        gusset_joint_scene.draw_results(self.plotter, vtu, field, reset=camera is None)
+        if camera is not None:
+            self.plotter.camera_position = camera
+        self.plotter.render()
+
     def show_hss_joint_results(self, vtu: str | Path, field: str, label: str,
                                reset: bool = True) -> None:
         """One field of a solved HSS truss joint on its deformed shape."""
