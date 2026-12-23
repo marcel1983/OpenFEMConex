@@ -1171,6 +1171,26 @@ Pruebas: `tests/test_embedded_plate.py`, `tests/test_embedded_plate_gui.py` y
 `tests/test_embedded_plate_fem.py` (leyes de los pernos, malla, bordes libres, esquina de la
 tolerancia, archivo de entrada, verificaciones y, con CalculiX, equilibrio de la plantilla).
 
+## Nudos de armadura HSS
+
+Módulo `openfemconex.hss_joint_project` sobre `openconex.connections.truss.hss_joint`
+(`check_hss_joint` y `chord_side_forces`). El catálogo de estados límite, las fórmulas y la
+validación con la Guía de Diseño 24 están en la documentación técnica de OpenConex; la ayuda
+integrada (tema *Nudos de armadura HSS*) los explica al usuario.
+
+| Tema | Cómo se hace |
+|---|---|
+| Posición de las diagonales (`noding`) | Con `by: size` se da `gap` u `overlap`; con `eccentricity`, e, y el programa calcula la otra. Una excentricidad que cambia una K con separación en una con traslape, o al revés, es un dato no válido |
+| Fuerzas del cordón | N0, M0 y V0 a la izquierda; la derecha, por equilibrio. Sin V0 en ningún caso, la fuerza perpendicular se reparte por mitades (interpretación del programa). El momento de la excentricidad se suma por mitades, salvo con `included` |
+| Reparto entre K, Y y X | `classify`, en cada combinación (§K3); el reporte da los porcentajes. Las utilizaciones de las partes se suman |
+| Límites de aplicación | `JointResults.limits`: el caso más desfavorable de cada uno entre las combinaciones, en un bloque propio. Fuera de ellos el nudo no cumple, aunque su utilización sea menor de 1 |
+| Perfiles que cumplirían | `alternatives`: si el nudo no cumple, el cordón más delgado del mismo tamaño y las diagonales más angostas del mismo espesor con que cumplen todas las combinaciones |
+| Identificadores | `hss_joint.<estado>.<k, y, x><n>` (parte de la fuerza de la diagonal n), `hss_joint.<estado>.<n>`, `hss_joint.chord_section.<left, right>` y `hss_joint.limit_*` |
+| Sin cubrir | Modelo CalculiX, nudos KT y fuera del plano, placas de refuerzo del cordón, fatiga y requisitos de AISC 341 |
+
+Pruebas: `tests/test_hss_joint.py` (plantillas, ejemplo, geometría, fuerzas a mano, reparto, datos
+no válidos, límites, reporte, vista 3D) y `tests/test_hss_joint_gui.py`.
+
 ## Disposición de pernos y anclajes
 
 `openfemconex.detailing` revisa en todas las conexiones, sin cargas: separación

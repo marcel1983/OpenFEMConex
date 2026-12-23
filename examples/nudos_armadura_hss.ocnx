@@ -1,0 +1,404 @@
+{
+  "format_version": 14,
+  "info": {
+    "name": "Ejemplo: nudos de armadura HSS",
+    "number": "OFC-0028",
+    "client": "OpenFEMConex",
+    "engineer": "",
+    "revision": "0",
+    "language": "es",
+    "units": "SI_kN_m"
+  },
+  "openfemconex": {
+    "connections": [
+      {
+        "type": "hss_joint",
+        "name": "NA-1 K con separación",
+        "configuration": "k_gap",
+        "chord": {
+          "section": "HSS8X8X3/8",
+          "grade": "",
+          "turned": false,
+          "end_distance": ""
+        },
+        "branch_1": {
+          "section": "HSS5X5X1/4",
+          "grade": "",
+          "turned": false,
+          "angle": 45.0,
+          "weld": "effective",
+          "size": "5/16 in",
+          "throat": ""
+        },
+        "branch_2": {
+          "section": "HSS5X5X1/4",
+          "grade": "",
+          "turned": false,
+          "angle": 45.0,
+          "weld": "effective",
+          "size": "5/16 in",
+          "throat": "",
+          "same": true
+        },
+        "lean": "right",
+        "noding": {
+          "by": "size",
+          "gap": "2 in",
+          "overlap": 50.0,
+          "eccentricity": "0 in",
+          "overlapping": "2",
+          "included": false
+        },
+        "electrode": "E70XX",
+        "cases": [
+          {
+            "name": "D",
+            "type": "D",
+            "N1": "-120 kN",
+            "N2": "120 kN",
+            "N0": "-150 kN"
+          },
+          {
+            "name": "L",
+            "type": "L",
+            "N1": "-110 kN",
+            "N2": "110 kN",
+            "N0": "-130 kN"
+          },
+          {
+            "name": "W",
+            "type": "W",
+            "N1": "60 kN",
+            "N2": "-60 kN",
+            "N0": "70 kN"
+          }
+        ],
+        "combinations": {
+          "methods": [
+            "LRFD"
+          ]
+        }
+      },
+      {
+        "type": "hss_joint",
+        "name": "NA-2 N con traslape",
+        "configuration": "k_overlap",
+        "chord": {
+          "section": "HSS8X8X3/8",
+          "grade": "",
+          "turned": false,
+          "end_distance": ""
+        },
+        "branch_1": {
+          "section": "HSS5X5X1/4",
+          "grade": "",
+          "turned": false,
+          "angle": 45.0,
+          "weld": "effective",
+          "size": "5/16 in",
+          "throat": ""
+        },
+        "branch_2": {
+          "section": "HSS4X4X1/4",
+          "grade": "",
+          "turned": false,
+          "angle": 90.0,
+          "weld": "effective",
+          "size": "5/16 in",
+          "throat": "",
+          "same": false
+        },
+        "lean": "right",
+        "noding": {
+          "by": "size",
+          "gap": "2 in",
+          "overlap": 60.0,
+          "eccentricity": "0 in",
+          "overlapping": "2",
+          "included": false
+        },
+        "electrode": "E70XX",
+        "cases": [
+          {
+            "name": "D",
+            "type": "D",
+            "N1": "100 kN",
+            "N2": "-71 kN",
+            "N0": "-150 kN"
+          },
+          {
+            "name": "L",
+            "type": "L",
+            "N1": "90 kN",
+            "N2": "-64 kN",
+            "N0": "-140 kN"
+          }
+        ],
+        "combinations": {
+          "methods": [
+            "LRFD"
+          ]
+        }
+      },
+      {
+        "type": "hss_joint",
+        "name": "NA-3 T con momentos",
+        "configuration": "ty",
+        "chord": {
+          "section": "HSS8X8X3/8",
+          "grade": "",
+          "turned": false,
+          "end_distance": ""
+        },
+        "branch_1": {
+          "section": "HSS6X6X1/4",
+          "grade": "",
+          "turned": false,
+          "angle": 90.0,
+          "weld": "effective",
+          "size": "5/16 in",
+          "throat": ""
+        },
+        "branch_2": {
+          "section": "HSS5X5X1/4",
+          "grade": "",
+          "turned": false,
+          "angle": 45.0,
+          "weld": "effective",
+          "size": "5/16 in",
+          "throat": "",
+          "same": true
+        },
+        "lean": "right",
+        "noding": {
+          "by": "size",
+          "gap": "2 in",
+          "overlap": 50.0,
+          "eccentricity": "0 in",
+          "overlapping": "2",
+          "included": false
+        },
+        "electrode": "E70XX",
+        "cases": [
+          {
+            "name": "D",
+            "type": "D",
+            "N1": "-60 kN",
+            "Mi1": "3 kN·m",
+            "N0": "-80 kN"
+          },
+          {
+            "name": "L",
+            "type": "L",
+            "N1": "-50 kN",
+            "Mi1": "2 kN·m",
+            "N0": "-60 kN"
+          },
+          {
+            "name": "W",
+            "type": "W",
+            "N1": "10 kN",
+            "Mi1": "4 kN·m",
+            "Mo1": "1.5 kN·m"
+          }
+        ],
+        "combinations": {
+          "methods": [
+            "LRFD"
+          ]
+        }
+      },
+      {
+        "type": "hss_joint",
+        "name": "NA-4 X",
+        "configuration": "x",
+        "chord": {
+          "section": "HSS8X8X3/8",
+          "grade": "",
+          "turned": false,
+          "end_distance": ""
+        },
+        "branch_1": {
+          "section": "HSS5X5X1/4",
+          "grade": "",
+          "turned": false,
+          "angle": 45.0,
+          "weld": "effective",
+          "size": "5/16 in",
+          "throat": ""
+        },
+        "branch_2": {
+          "section": "HSS5X5X1/4",
+          "grade": "",
+          "turned": false,
+          "angle": 45.0,
+          "weld": "effective",
+          "size": "5/16 in",
+          "throat": "",
+          "same": true
+        },
+        "lean": "right",
+        "noding": {
+          "by": "size",
+          "gap": "2 in",
+          "overlap": 50.0,
+          "eccentricity": "0 in",
+          "overlapping": "2",
+          "included": false
+        },
+        "electrode": "E70XX",
+        "cases": [
+          {
+            "name": "D",
+            "type": "D",
+            "N1": "-70 kN",
+            "N2": "-70 kN",
+            "N0": "-90 kN"
+          },
+          {
+            "name": "L",
+            "type": "L",
+            "N1": "-60 kN",
+            "N2": "-60 kN",
+            "N0": "-80 kN"
+          },
+          {
+            "name": "W",
+            "type": "W",
+            "N1": "50 kN",
+            "N2": "50 kN"
+          }
+        ],
+        "combinations": {
+          "methods": [
+            "LRFD"
+          ]
+        }
+      },
+      {
+        "type": "hss_joint",
+        "name": "NA-5 K de tubos redondos",
+        "configuration": "k_gap",
+        "chord": {
+          "section": "HSS8.625X0.375",
+          "grade": "",
+          "turned": false,
+          "end_distance": ""
+        },
+        "branch_1": {
+          "section": "HSS4.000X0.250",
+          "grade": "",
+          "turned": false,
+          "angle": 45.0,
+          "weld": "develop",
+          "size": "1/2 in",
+          "throat": ""
+        },
+        "branch_2": {
+          "section": "HSS5X5X1/4",
+          "grade": "",
+          "turned": false,
+          "angle": 45.0,
+          "weld": "effective",
+          "size": "5/16 in",
+          "throat": "",
+          "same": true
+        },
+        "lean": "right",
+        "noding": {
+          "by": "eccentricity",
+          "gap": "2 in",
+          "overlap": 50.0,
+          "eccentricity": "0 in",
+          "overlapping": "2",
+          "included": false
+        },
+        "electrode": "E70XX",
+        "cases": [
+          {
+            "name": "D",
+            "type": "D",
+            "N1": "-90 kN",
+            "N2": "90 kN",
+            "N0": "-120 kN"
+          },
+          {
+            "name": "L",
+            "type": "L",
+            "N1": "-80 kN",
+            "N2": "80 kN",
+            "N0": "-100 kN"
+          }
+        ],
+        "combinations": {
+          "methods": [
+            "LRFD"
+          ]
+        }
+      },
+      {
+        "type": "hss_joint",
+        "name": "NA-6 K con correa",
+        "configuration": "k_gap",
+        "chord": {
+          "section": "HSS8X8X3/8",
+          "grade": "",
+          "turned": false,
+          "end_distance": ""
+        },
+        "branch_1": {
+          "section": "HSS5X5X1/4",
+          "grade": "",
+          "turned": false,
+          "angle": 45.0,
+          "weld": "effective",
+          "size": "5/16 in",
+          "throat": ""
+        },
+        "branch_2": {
+          "section": "HSS5X5X1/4",
+          "grade": "",
+          "turned": false,
+          "angle": 45.0,
+          "weld": "effective",
+          "size": "5/16 in",
+          "throat": "",
+          "same": true
+        },
+        "lean": "right",
+        "noding": {
+          "by": "size",
+          "gap": "2 in",
+          "overlap": 50.0,
+          "eccentricity": "0 in",
+          "overlapping": "2",
+          "included": false
+        },
+        "electrode": "E70XX",
+        "cases": [
+          {
+            "name": "D",
+            "type": "D",
+            "N1": "-110 kN",
+            "N2": "80 kN",
+            "N0": "-120 kN",
+            "F0": "-21 kN"
+          },
+          {
+            "name": "L",
+            "type": "L",
+            "N1": "-100 kN",
+            "N2": "70 kN",
+            "N0": "-110 kN",
+            "F0": "-21 kN"
+          }
+        ],
+        "combinations": {
+          "methods": [
+            "LRFD"
+          ]
+        }
+      }
+    ]
+  }
+}

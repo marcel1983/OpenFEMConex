@@ -154,6 +154,17 @@ gobierna; una dimensión solo aparece ahí cuando no cumple. El ejemplo
 `examples/placa_embebida.ocnx` tiene siete uniones: muro, columna, placa extendida, borde inferior
 con horquillas, refuerzo de anclaje a tracción, viga con tracción y sismo con Ω0.
 
+Los nudos de armadura HSS (T o Y, X, K con separación y K con traslape) siguen el mismo esquema
+(editor `HSSJointEditor`, ventana `HSSJointWindow`, modo `hss_joint`), con las páginas Nudo y
+cordón, Diagonal 1, Diagonal 2 y Separación o traslape. La diagonal 2 repite la 1, salvo el
+ángulo, mientras está marcada *Igual a la diagonal 1*. Las páginas de datos muestran la geometría
+que resulta (separación o traslape, excentricidad, β y γ) y los avisos del nudo mientras se
+escribe. En Cargas solo se ven las columnas que aplican: los momentos, en nudos T, Y y X; F0, si
+hay una cara sin diagonales. Resolver corre el cálculo analítico y los límites de aplicación; las
+opciones de CalculiX están desactivadas porque la conexión todavía no tiene modelo. El ejemplo
+`examples/nudos_armadura_hss.ocnx` tiene seis nudos: K con separación, N con traslape, T con
+momentos, X, K de tubos redondos y K con una correa en la cara opuesta.
+
 ![Conexión de momento con placa de extremo](img/placa_extremo_interfaz.png)
 
 Los empalmes de viga y de columna tienen en Geometría las páginas Miembros,
