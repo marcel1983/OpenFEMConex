@@ -1102,6 +1102,27 @@ Pruebas: `tests/test_chevron.py` (plantillas, ejemplo, fuerzas a mano, combinaci
 válidos, disposición, reporte), `tests/test_ch_fem.py` (malla, estática, archivo de CalculiX,
 curvas y soluciones con equilibrio) y `tests/test_chevron_gui.py`.
 
+## Placa embebida en concreto
+
+Módulo `openfemconex.embedded_plate_project` sobre
+`openconex.connections.embedded_plate` (`check_embedded_plate` y `embedded_detailing`). El
+catálogo de estados límite, las fórmulas y la validación están en la documentación técnica de
+OpenConex; la ayuda integrada (tema *Placa embebida en concreto*) los explica al usuario.
+
+| Tema | Cómo se hace |
+|---|---|
+| Fuerzas | V y P actúan en los pernos de la placa simple; M = V·a en la cara del concreto. `stud_forces` da la tracción y el corte de cada perno de cabeza con la placa en su lugar |
+| Placa simple | Los mismos datos y verificaciones del corte simple (`shear_tab_project`), con la placa embebida como apoyo |
+| Tolerancia (`tolerance_x`, `tolerance_y`) | Cada verificación se repite en las cuatro esquinas y queda la de mayor ratio; vacío: 1 in |
+| Franja de apoyo (`projection`) | Vacío: dos espesores de la placa embebida alrededor de la placa simple (interpretación del programa) |
+| Refuerzo de anclaje | `tension_bars` reemplaza el cono a tracción; `hairpins`, la rotura hacia el borde superior o inferior |
+| Flexión del muro o la columna | Solo con `bars.use`; es una revisión local |
+| Combinaciones | Solo LRFD. Las dimensiones que no dependen de la carga van una vez en el bloque «Disposición de pernos» (`layout`) y cuentan en el veredicto; `governing` nombra la resistencia que rige, salvo que una dimensión no cumpla |
+| Identificadores | `single_plate.*` o `extended_plate.*`, `anchor.*` y `embedded_plate.*` |
+| Sin cubrir | Modelo CalculiX, requisitos sísmicos de ACI 318-19 §17.10, palanca por flexión de la placa embebida y fricción |
+
+Pruebas: `tests/test_embedded_plate.py` y `tests/test_embedded_plate_gui.py`.
+
 ## Disposición de pernos y anclajes
 
 `openfemconex.detailing` revisa en todas las conexiones, sin cargas: separación
