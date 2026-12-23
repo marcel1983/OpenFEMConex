@@ -41,7 +41,8 @@ with the types grouped by family and an isometric view of each one.
 | Braces at a beam-column joint | One or two braces (welded or bolted HSS, L, 2L or W shape) with gussets welded or bolted to the beam; single plates, double angles or welded gusset with a CJP beam; at the column flange or web; seismic OCBF and SCBF | AISC 360-22, AISC 341-22, Manual Parts 9, 10 and 13, Design Guide 29 | Yes | Force-displacement of the brace and moment-rotation |
 | Chevron braces (V, inverted V and two-storey X) | Two braces per gusset (welded or bolted HSS, L or 2L, W shape); gusset welded or bolted to the beam; uniform or concentrated stress, with optional stiffeners; beam as a member; OCBF and SCBF | AISC 360-22, AISC 341-22, Manual Parts 9, 10 and 13, Design Guide 29 | Yes | Force-displacement of both braces |
 | Embedded plate in concrete | Shear tab (conventional or extended) welded to an embedded plate with headed studs, in a wall or a rectangular column; edges, placement tolerance and anchor reinforcement | ACI 318-19 Ch. 17 (seismic §17.10), AISC 360-22, Manual Part 10, AWS D1.1 | Yes, with headed studs and elastic concrete | M-θ |
-| HSS truss joints (T, Y, X, K and N) | Tubes welded directly to a continuous chord: rectangular or round chord, gapped or overlapped branches; split between K, Y and X, moments in T, Y and X, limits of applicability and weld | AISC 360-22 Chapters H, J and K, Design Guide 24 | T, Y and X; K and N not yet | Force-indentation and moment-rotation (T, Y and X) |
+| HSS truss joints (T, Y, X, K and N) | Tubes welded directly to a continuous chord: rectangular or round chord, gapped or overlapped branches; split between K, Y and X, moments in T, Y and X, limits of applicability and weld | AISC 360-22 Chapters H, J and K, Design Guide 24 | Yes | Force-indentation and moment-rotation (T, Y and X) |
+| Truss joints with a gusset plate (K, N, KT and T) | One to three members (L, 2L or HSS, welded or bolted) with a gusset to a continuous chord of two angles, a tee or a rectangular HSS; the gusset is sized by the program or by hand | AISC 360-22 Chapters D to H, J and K, Manual Parts 7 to 9 and 13, Design Guides 24 and 29 | Not yet | — |
 
 ## Gallery
 
@@ -344,9 +345,24 @@ Y and X according to how it is balanced, and checks the face and the walls of th
 branch, the weld (effective length of §K5 or development of the wall), the section of the chord on
 each side and the limits of applicability: outside them the joint does not pass. If it does not
 pass, it proposes the sections with which it would. Analytic design with the OpenConex engine
-(AISC 360-22 and Design Guide 24), 3D view, report and help. All but the overlapped K- and
-N-joints also have a CalculiX model, compared with published tests: indentation of the chord face (3 % of its width, IIW
+(AISC 360-22 and Design Guide 24), 3D view, report and help. All of them also have a CalculiX model, compared with published tests: indentation of the chord face (3 % of its width, IIW
 and CIDECT), plastic strain, weld, and force-indentation and moment-rotation curves. Example `examples/nudos_armadura_hss.ocnx`.
+
+</details>
+
+<details><summary><b>Truss joints with a gusset plate</b></summary>
+
+Diagonals and posts joined by a gusset to a chord that runs through the joint: K, N, KT and T
+joints. Chord of two angles (welded or bolted), of a tee or of a rectangular HSS, with the gusset on
+its face or passing through it. Each member is an angle, a double angle or an HSS, welded or bolted.
+With the geometry left empty the program places the members and sizes the gusset. It checks the
+members and their joints, the gusset (Whitmore, partial shear plane, section between the members,
+free edge and edge at the chord), the joint to the chord, the face of the HSS and the section of the
+chord on each side, and flags as errors the bolts that are too close together or to an edge and the
+members that clash. If the joint does not pass, it proposes the changes with which it would. Analytic
+design with the OpenConex engine, 3D view, report and help; no CalculiX model yet. The partial shear
+plane comes from tests of bridge gussets (NCHRP 12-84), not from AISC 360-22. Example
+`examples/nudos_armadura_cartela.ocnx`.
 
 </details>
 

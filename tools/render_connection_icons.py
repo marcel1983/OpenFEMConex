@@ -327,6 +327,18 @@ def _hss_joint(p, kind):
         p.add_mesh(part.mesh, color=part.color, opacity=part.opacity)
 
 
+def _gusset_joint(p, kind):
+    from openfemconex import gusset_joint_scene
+    from openfemconex.gusset_joint_project import build, new_connection
+
+    data = new_connection("", kind, "kt" if kind == "plate_joint_tee" else "k")
+    if kind == "plate_joint_angles":  # bolts tell it from the tee
+        data["chord"].update(joint="bolts", bolt_diameter="1 in")
+        data["left"].update(kind="double_angle", bolt_diameter="1 in")
+    for part in gusset_joint_scene.parts(build(data, display_units("SI"))):
+        p.add_mesh(part.mesh, color=part.color, opacity=part.opacity)
+
+
 def _welded_moment(p, kind):
     from openconex.units import UnitSystem
 
@@ -344,6 +356,7 @@ BRACING = ("bracing_plates", "bracing_angles", "bracing_welded", "bracing_web")
 EMBEDDED = ("embedded_wall", "embedded_column")
 CHEVRON = ("chevron_inverted", "chevron_v", "chevron_x")
 HSS_JOINTS = ("tube_joint_ty", "tube_joint_x", "tube_joint_k_gap", "tube_joint_k_overlap")
+GUSSET_JOINTS = ("plate_joint_angles", "plate_joint_tee", "plate_joint_hss")
 COLUMNS_ON_BEAM = ("column_on_beam_bolted", "column_on_beam_stiffened",
                    "column_on_beam_welded", "column_on_beam_through", "column_on_beam_hss")
 BEAMS_ON_COLUMN = ("beam_on_column_bolted", "beam_on_column_stiffened",
@@ -384,6 +397,7 @@ TYPES = {
     **{k: (lambda p, k=k: _chevron(p, k)) for k in CHEVRON},
     **{k: (lambda p, k=k: _embedded(p, k)) for k in EMBEDDED},
     **{k: (lambda p, k=k: _hss_joint(p, k)) for k in HSS_JOINTS},
+    **{k: (lambda p, k=k: _gusset_joint(p, k)) for k in GUSSET_JOINTS},
     "truss_support_hss": truss_support_hss,
     "truss_support_w": truss_support_w,
 }
@@ -399,7 +413,7 @@ ZOOM = {"through_bolt": 1.0, "splice_beam": 1.3, "splice_column": 1.2, "splice_b
         **dict.fromkeys(WELDED_MOMENT, 1.15), **dict.fromkeys(BRACING, 1.25),
         **dict.fromkeys(CHEVRON, 1.3),
         **dict.fromkeys(EMBEDDED, 1.25),
-        **dict.fromkeys(HSS_JOINTS, 1.15)}
+        **dict.fromkeys(HSS_JOINTS, 1.15), **dict.fromkeys(GUSSET_JOINTS, 1.2)}
 BELOW = ("shear_seat", "shear_stiffened_seat", "shear_stiffened_seat_bolted",
          "shear_seat_hss", "shear_stiffened_seat_hss")
 
@@ -441,6 +455,10 @@ def main(names: list[str] | None = None) -> None:
             from openfemconex import hss_joint_scene
 
             hss_joint_scene.isometric(p)
+        elif name in GUSSET_JOINTS:
+            from openfemconex import gusset_joint_scene
+
+            gusset_joint_scene.isometric(p)
         elif name in HSS_SPLICES:
             from openfemconex import hss_scene
 

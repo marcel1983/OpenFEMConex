@@ -80,6 +80,9 @@ from openfemconex.gui.embedded_plate_window import EmbeddedPlateWindow
 from openfemconex.gui.end_plate_panel import EndPlateEditor
 from openfemconex.gui.end_plate_window import MODE as EP_MODE
 from openfemconex.gui.end_plate_window import EndPlateWindow
+from openfemconex.gui.gusset_joint_panel import GussetJointEditor
+from openfemconex.gui.gusset_joint_window import MODE as GJ_MODE
+from openfemconex.gui.gusset_joint_window import GussetJointWindow
 from openfemconex.gui.help import HelpDialog, about, topics
 from openfemconex.gui.hss_joint_panel import HSSJointEditor
 from openfemconex.gui.hss_joint_window import MODE as HJ_MODE
@@ -126,6 +129,7 @@ from openfemconex.gui.truss_window import MODE as TR_MODE
 from openfemconex.gui.truss_window import TrussWindow
 from openfemconex.gui.viewer import FIELDS, Viewer
 from openfemconex.gui.worker import SolveWorker
+from openfemconex.gusset_joint_project import KINDS as GJ_KINDS
 from openfemconex.hss_joint_project import KINDS as HJ_KINDS
 from openfemconex.hss_splice_project import KINDS as HSS_KINDS
 from openfemconex.i18n import LANGUAGES, language, set_language, tr
@@ -164,7 +168,8 @@ BASE_PLATE_HELP = {k: v for k, v in FIELD_HELP.items() if "/" not in k}
 
 class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
                  AngleSpliceWindow, HSSSpliceWindow, ColumnOnBeamWindow, BracingWindow,
-                 ChevronWindow, EmbeddedPlateWindow, HSSJointWindow, BeamOnColumnWindow,
+                 ChevronWindow, EmbeddedPlateWindow, HSSJointWindow, GussetJointWindow,
+                 BeamOnColumnWindow,
                  QMainWindow):
     def __init__(self) -> None:
         super().__init__()
@@ -182,12 +187,14 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
         self.ch = ChevronEditor(self.state)
         self.pe = EmbeddedPlateEditor(self.state)
         self.hj = HSSJointEditor(self.state)
+        self.gj = GussetJointEditor(self.state)
         self.bc = BeamOnColumnEditor(self.state)
         self.mode = "base_plate"
         """Type of the connection being edited: ``base_plate``, ``through_bolt``,
         ``moment_end_plate``, ``shear_tab``, ``splice``, ``truss_support``,
         ``angle_splice``, ``hss_splice``, ``column_on_beam``, ``bracing``,
-        ``chevron``, ``embedded_plate``, ``hss_joint`` or ``beam_on_column``."""
+        ``chevron``, ``embedded_plate``, ``hss_joint``, ``gusset_joint`` or
+        ``beam_on_column``."""
         self.worker: SolveWorker | None = None
         self._view = "model"
         self._edges = False
@@ -213,6 +220,7 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
         self.central.addWidget(self.ch.combinations)
         self.central.addWidget(self.pe.combinations)
         self.central.addWidget(self.hj.combinations)
+        self.central.addWidget(self.gj.combinations)
         self.central.addWidget(self.bc.combinations)
         self.setCentralWidget(self.central)
 
@@ -231,6 +239,7 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
         self._build_ch_ribbon()
         self._build_pe_ribbon()
         self._build_hj_ribbon()
+        self._build_gj_ribbon()
         self._build_bc_ribbon()
 
         self._refresh_timer = QTimer(self)
@@ -271,6 +280,8 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
         self.pe.results_changed.connect(self._on_pe_results)
         self.hj.changed.connect(self._show_hj_view)
         self.hj.results_changed.connect(self._on_hj_results)
+        self.gj.changed.connect(self._show_gj_view)
+        self.gj.results_changed.connect(self._on_gj_results)
         self.bc.changed.connect(self._show_bc_view)
         self.bc.results_changed.connect(self._on_bc_results)
         self._on_loaded()
@@ -291,6 +302,7 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
         self.ch_ribbon.setStyleSheet(RIBBON_STYLE)
         self.pe_ribbon.setStyleSheet(RIBBON_STYLE)
         self.hj_ribbon.setStyleSheet(RIBBON_STYLE)
+        self.gj_ribbon.setStyleSheet(RIBBON_STYLE)
         self.bc_ribbon.setStyleSheet(RIBBON_STYLE)
         f1 = QShortcut(QKeySequence(Qt.Key.Key_F1), self)
         f1.setContext(Qt.ShortcutContext.ApplicationShortcut)
@@ -402,7 +414,7 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
                      HSS_MODE: self.solve_hss, CB_MODE: self.solve_cb,
                      AR_MODE: self.solve_ar, CH_MODE: self.solve_ch,
                      PE_MODE: self.solve_pe, HJ_MODE: self.solve_hj,
-                     BC_MODE: self.solve_bc}.get(
+                     GJ_MODE: self.solve_gj, BC_MODE: self.solve_bc}.get(
                 self.mode, self.solve)())
         self.analysis_panel.stop_requested.connect(
             lambda: {"through_bolt": self.stop_tb, EP_MODE: lambda: None,
@@ -411,7 +423,7 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
                      HSS_MODE: self.stop_hss, CB_MODE: self.stop_cb,
                      AR_MODE: self.stop_ar, CH_MODE: self.stop_ch,
                      PE_MODE: self.stop_pe, HJ_MODE: self.stop_hj,
-                     BC_MODE: self.stop_bc}.get(
+                     GJ_MODE: self.stop_gj, BC_MODE: self.stop_bc}.get(
                 self.mode, self.stop)())
         self.analysis_panel.progress_requested.connect(lambda: self.show_progress())
         self.properties.addWidget(self.analysis_panel)
@@ -468,6 +480,7 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
         self._add_ch_widgets()
         self._add_pe_widgets()
         self._add_hj_widgets()
+        self._add_gj_widgets()
         self._add_bc_widgets()
         bottom = QDockWidget(tr("Resultados"), self)
         bottom.setObjectName("dockBottom")
@@ -671,7 +684,7 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
         prefix = {"through_bolt": "tb_", EP_MODE: "ep_", ST_MODE: "st_", SP_MODE: "sp_",
                   TR_MODE: "tr_", ANG_MODE: "ang_", HSS_MODE: "hss_", CB_MODE: "cb_",
                   AR_MODE: "ar_", CH_MODE: "ch_", PE_MODE: "pe_", HJ_MODE: "hj_",
-                  BC_MODE: "bc_"}.get(
+                  GJ_MODE: "gj_", BC_MODE: "bc_"}.get(
             getattr(self, "mode", ""), "")
         solve = getattr(self, f"{prefix}solve_button", None)
         stop = getattr(self, f"{prefix}stop_button", None)
@@ -694,10 +707,11 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
         chevron = mode == CH_MODE
         embedded = mode == PE_MODE
         tubes = mode == HJ_MODE
+        gusseted = mode == GJ_MODE
         on_column = mode == BC_MODE
         base = not (through or end_plate or shear or splice or truss or angle or tube
                     or on_beam or bracing or chevron or embedded or tubes
-                    or on_column)
+                    or gusseted or on_column)
         self.ribbons.setCurrentWidget(self.tb_ribbon if through else
                                       self.ep_ribbon if end_plate else
                                       self.st_ribbon if shear else
@@ -710,6 +724,7 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
                                       self.ch_ribbon if chevron else
                                       self.pe_ribbon if embedded else
                                       self.hj_ribbon if tubes else
+                                      self.gj_ribbon if gusseted else
                                       self.bc_ribbon if on_column else self.ribbon)
         self.viewer.dims.setVisible(base)
         self.viewer.numbers.setVisible(base)
@@ -721,7 +736,8 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
                       (self.ang.checks, angle), (self.hss.checks, tube),
                       (self.cb.checks, on_beam), (self.ar.checks, bracing),
                       (self.ch.checks, chevron), (self.pe.checks, embedded),
-                      (self.hj.checks, tubes), (self.bc.checks, on_column)):
+                      (self.hj.checks, tubes), (self.gj.checks, gusseted),
+                      (self.bc.checks, on_column)):
             self.bottom.setTabVisible(self.bottom.indexOf(w), on)
         if embedded:
             self.pe.set_index(index)
@@ -729,6 +745,12 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
             self.central.setCurrentWidget(self.viewer)
             self._pe_ribbon_tab(self.pe_ribbon.current())
             self._show_pe_view(reset=True)
+        elif gusseted:
+            self.gj.set_index(index)
+            self._view = "gj"
+            self.central.setCurrentWidget(self.viewer)
+            self._gj_ribbon_tab(self.gj_ribbon.current())
+            self._show_gj_view(reset=True)
         elif on_column:
             self.bc.set_index(index)
             self._view = "bc"
@@ -833,6 +855,9 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
         elif picker.selected in (*HJ_KINDS, HJ_MODE):
             self.set_mode(HJ_MODE, index)
             self.hj_ribbon.select("Geometría")
+        elif picker.selected in (*GJ_KINDS, GJ_MODE):
+            self.set_mode(GJ_MODE, index)
+            self.gj_ribbon.select("Geometría")
         elif picker.selected in (*CH_KINDS, CH_MODE):
             self.set_mode(CH_MODE, index)
             self.ch_ribbon.select("Geometría")
@@ -863,7 +888,7 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
                   SP_MODE: self.sp, TR_MODE: self.tr,
                   ANG_MODE: self.ang, HSS_MODE: self.hss, CB_MODE: self.cb,
                   AR_MODE: self.ar, CH_MODE: self.ch, PE_MODE: self.pe,
-                  HJ_MODE: self.hj, BC_MODE: self.bc}.get(self.mode)
+                  HJ_MODE: self.hj, GJ_MODE: self.gj, BC_MODE: self.bc}.get(self.mode)
         index = editor.index if editor is not None else -1
         name = (editor.data.get("name", "") if index >= 0 else tr("Placa base"))
         answer = QMessageBox.question(self, tr("Quitar conexión"),
@@ -889,7 +914,7 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
         kind = conns[index].get("type") if 0 <= index < len(conns) else ""
         return kind if kind in (EP_MODE, ST_MODE, SP_MODE, TR_MODE, ANG_MODE,
                                     HSS_MODE, CB_MODE, AR_MODE, CH_MODE, PE_MODE,
-                                    HJ_MODE, BC_MODE) \
+                                    HJ_MODE, GJ_MODE, BC_MODE) \
             else "through_bolt"
 
     def show_tb_page(self, name: str) -> None:
@@ -1243,6 +1268,8 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
             self._show_pe_view()
         elif self.mode == HJ_MODE:
             self._show_hj_view()
+        elif self.mode == GJ_MODE:
+            self._show_gj_view()
         elif self.mode == BC_MODE:
             self._show_bc_view()
         elif self._view == "results":
@@ -1274,7 +1301,7 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
                    SP_MODE: "10", TR_MODE: "11", ANG_MODE: "12",
                    HSS_MODE: "13", CB_MODE: "14", AR_MODE: "16",
                    CH_MODE: "17", PE_MODE: "18", HJ_MODE: "19",
-                   BC_MODE: "21"}
+                   GJ_MODE: "20", BC_MODE: "21"}
     """Help topic (file prefix) of each connection type, for F1 outside a field."""
 
     def context_help(self) -> None:
@@ -1324,6 +1351,7 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
         self.ch_units_box.setCurrentText(units)
         self.pe_units_box.setCurrentText(units)
         self.hj_units_box.setCurrentText(units)
+        self.gj_units_box.setCurrentText(units)
         self.bc_units_box.setCurrentText(units)
         self.log.clear()
         self._current_combo = None
@@ -1332,7 +1360,7 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
                   SP_MODE: self.sp, TR_MODE: self.tr,
                   ANG_MODE: self.ang, HSS_MODE: self.hss, CB_MODE: self.cb,
                   AR_MODE: self.ar, CH_MODE: self.ch, PE_MODE: self.pe,
-                  HJ_MODE: self.hj, BC_MODE: self.bc}.get(self.mode)
+                  HJ_MODE: self.hj, GJ_MODE: self.gj, BC_MODE: self.bc}.get(self.mode)
         conns = self.state.connections()
         if editor is not None and 0 <= editor.index < len(conns) \
                 and self._mode_of(editor.index) == self.mode:
@@ -1363,13 +1391,13 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
         st = self.state
         if self.mode in ("through_bolt", EP_MODE, ST_MODE, SP_MODE, TR_MODE, ANG_MODE,
                          HSS_MODE, CB_MODE, AR_MODE, CH_MODE, PE_MODE,
-                         HJ_MODE, BC_MODE):
+                         HJ_MODE, GJ_MODE, BC_MODE):
             text, color = {"through_bolt": self.tb, EP_MODE: self.ep,
                            ST_MODE: self.st, SP_MODE: self.sp,
                            TR_MODE: self.tr, ANG_MODE: self.ang,
                            HSS_MODE: self.hss, CB_MODE: self.cb,
                            AR_MODE: self.ar, CH_MODE: self.ch, PE_MODE: self.pe,
-                           HJ_MODE: self.hj, BC_MODE: self.bc}[self.mode].status()
+                           HJ_MODE: self.hj, GJ_MODE: self.gj, BC_MODE: self.bc}[self.mode].status()
             self.status_label.setText(text)
             self.status_label.setStyleSheet(f"color: {color};" if color else "")
             self.solve_button.setEnabled(False)
@@ -1435,6 +1463,8 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
                 self._fill_pe(top, i, conn)
             elif conn.get("type") == HJ_MODE:
                 self._fill_hj(top, i, conn)
+            elif conn.get("type") == GJ_MODE:
+                self._fill_gj(top, i, conn)
             elif conn.get("type") == BC_MODE:
                 self._fill_bc(top, i, conn)
             else:
@@ -1621,8 +1651,8 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
                           SP_MODE: self.sp, TR_MODE: self.tr,
                           ANG_MODE: self.ang, HSS_MODE: self.hss,
                           CB_MODE: self.cb, AR_MODE: self.ar, CH_MODE: self.ch,
-                          PE_MODE: self.pe, HJ_MODE: self.hj, BC_MODE: self.bc}.get(
-                    mode, self.tb)
+                          PE_MODE: self.pe, HJ_MODE: self.hj, GJ_MODE: self.gj,
+                          BC_MODE: self.bc}.get(mode, self.tb)
                 if self.mode != mode or editor.index != name:
                     self.set_mode(mode, name)
             return
@@ -1657,6 +1687,9 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
             self._pe_tree_clicked(kind, name)
         if kind.startswith("hj_"):
             self._hj_tree_clicked(kind, name)
+            return
+        if kind.startswith("gj_"):
+            self._gj_tree_clicked(kind, name)
             return
         if kind.startswith("bc_"):
             self._bc_tree_clicked(kind, name)
@@ -1696,6 +1729,8 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
                 self.show_pe_page("Identificación")
             elif self.mode == HJ_MODE:
                 self.show_hj_page("Identificación")
+            elif self.mode == GJ_MODE:
+                self.show_gj_page("Identificación")
             elif self.mode == BC_MODE:
                 self.show_bc_page("Identificación")
             elif self.mode == "through_bolt":
@@ -2053,7 +2088,8 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
             return
         self.tb.index = self.ep.index = self.st.index = self.sp.index = self.tr.index = \
             self.ang.index = self.hss.index = self.cb.index = self.ar.index = \
-            self.ch.index = self.pe.index = self.hj.index = self.bc.index = -1
+            self.ch.index = self.pe.index = self.hj.index = self.gj.index = \
+            self.bc.index = -1
         self.state.new(picker.selected)
         self._select_first()
 
@@ -2073,14 +2109,15 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
             return
         self.tb.index = self.ep.index = self.st.index = self.sp.index = self.tr.index = \
             self.ang.index = self.hss.index = self.cb.index = self.ar.index = \
-            self.ch.index = self.pe.index = self.hj.index = self.bc.index = -1
+            self.ch.index = self.pe.index = self.hj.index = self.gj.index = \
+            self.bc.index = -1
         self._select_first()
         {"through_bolt": self.tb_ribbon, EP_MODE: self.ep_ribbon,
          ST_MODE: self.st_ribbon, SP_MODE: self.sp_ribbon, TR_MODE: self.tr_ribbon,
          ANG_MODE: self.ang_ribbon, HSS_MODE: self.hss_ribbon,
          CB_MODE: self.cb_ribbon, AR_MODE: self.ar_ribbon, CH_MODE: self.ch_ribbon,
          PE_MODE: self.pe_ribbon, HJ_MODE: self.hj_ribbon,
-         BC_MODE: self.bc_ribbon}.get(
+         GJ_MODE: self.gj_ribbon, BC_MODE: self.bc_ribbon}.get(
              self.mode, self.ribbon).select("Geometría")
 
     def save_project(self) -> None:
