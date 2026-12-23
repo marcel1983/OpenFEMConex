@@ -7460,7 +7460,375 @@ _GUSSET_JOINT: dict[str, str] = {
     "Curva con la diagonal derecha en compresión": "Curve with the right diagonal in compression",
 }
 
-for _texts in (_GUSSET_JOINT, _HSS_JOINT, _EMBEDDED_PLATE, _BRACING_W, _CHEVRON, _BRACING,
+# -- beam continuous over a column ----------------------------------------------------
+_BEAM_ON_COLUMN: dict[str, str] = {
+    "Viga sobre columna":
+        "Beam over column",
+    "Placa superior apernada al ala de la viga":
+        "Cap plate bolted to the beam flange",
+    "Placa apernada con atiezadores en la viga":
+        "Bolted plate with stiffeners in the beam",
+    "Viga soldada a la columna":
+        "Beam welded to the column",
+    "Columna cerca del extremo de la viga":
+        "Column near the end of the beam",
+    "{beam} sobre {col}, {short} {title}":
+        "{beam} over {col}, {short} {title}",
+    "próximo arriostre del ala inferior a {length}":
+        "next brace of the bottom flange at {length}",
+    "Sujeción lateral en el apoyo":
+        "Lateral restraint at the support",
+    "Fuerzas que la viga trae a la columna. Lado 1: −x; lado 2: +x (en VC-4, el del "
+    "extremo). V1 y V2 son los cortes de cada lado, positivos si empujan la columna hacia "
+    "abajo; M1 y M2, los momentos de la viga a cada lado, positivos si traccionan el ala "
+    "inferior (sobre un apoyo interior son negativos). P es la carga sobre el ala superior "
+    "justo en la columna; Hx, la fuerza a lo largo de la viga a media altura; Hy, la fuerza "
+    "a lo ancho en el ala superior.":
+        "Forces that the beam brings to the column. Side 1: −x; side 2: +x (in VC-4, the one "
+        "of the end). V1 and V2 are the shears of each side, positive when they push the "
+        "column down; M1 and M2, the beam moments on each side, positive when they put the "
+        "bottom flange in tension (over an interior support they are negative). P is the "
+        "load on the top flange right over the column; Hx, the force along the beam at "
+        "mid-depth; Hy, the force across the beam at the top flange.",
+    "Fuerzas en la cabeza de la columna, por equilibrio de la junta: P es la compresión, My "
+    "el momento en el plano de la viga (positivo comprime el lado +x) y Mx el momento "
+    "alrededor del eje de la viga, sin el de la sujeción lateral.":
+        "Forces at the top of the column, by equilibrium of the joint: P is the compression, "
+        "My the moment in the plane of the beam (positive compresses the +x side) and Mx the "
+        "moment about the beam axis, without that of the lateral restraint.",
+    "ala superior sujeta":
+        "top flange held",
+    "ala superior sin sujetar":
+        "top flange not held",
+    "riostra al ala inferior de {strength} y {stiffness}":
+        "brace to the bottom flange of {strength} and {stiffness}",
+    "atiezadores de altura completa":
+        "full-depth stiffeners",
+    "Separación y distancias a los bordes de los pernos en la placa y en el ala de la viga "
+    "(§J3.3 a §J3.5), agujeros fuera del filete del alma, filete mínimo de la columna "
+    "(§J2.2b) y proporciones de los atiezadores (§J10.8). No dependen de las cargas: un "
+    "valor fuera de estos límites es un error de la disposición.":
+        "Bolt spacing and edge distances on the plate and the beam flange (§J3.3 to §J3.5), "
+        "holes clear of the web fillet, minimum fillet of the column (§J2.2b) and "
+        "proportions of the stiffeners (§J10.8). They do not depend on the loads: a value "
+        "outside these limits is a layout error.",
+    "largo no arriostrado a lo ancho de la viga {length}":
+        "unbraced length across the beam {length}",
+    "filete de {size} a los dos bordes del ala":
+        "{size} fillet to the two edges of the flange",
+    "Placa superior":
+        "Cap plate",
+    "Atiezadores de la viga":
+        "Beam stiffeners",
+    "AISC 360-22 (Capítulo J y Apéndice 6), Manual AISC 16.ª ed. (Partes 7 a 9) y Guías de "
+    "Diseño 13 y 24 de AISC.":
+        "AISC 360-22 (Chapter J and Appendix 6), AISC Manual 16th ed. (Parts 7 to 9) and "
+        "AISC Design Guides 13 and 24.",
+    "4 {grade} de {d}: separación {spacing} a lo largo de la viga y gramil {gage}; "
+    "{threads}, agujero {hole}":
+        "4 {d} {grade}: spacing {spacing} along the beam and gage {gage}; {threads}, {hole} hole",
+    "{name}: viga continua sobre columna, {short} {title}":
+        "{name}: beam continuous over a column, {short} {title}",
+    ", filete de {size} al ala inferior":
+        ", {size} fillet to the bottom flange",
+    "El apoyo no tiene sujeción lateral: sujete el ala superior en la columna y agregue una "
+    "riostra al ala inferior o atiezadores de altura completa en la viga.":
+        "The support has no lateral restraint: hold the top flange at the column and add a "
+        "brace to the bottom flange or full-depth stiffeners in the beam.",
+    "Use una riostra del ala inferior más resistente, o atiezadores de altura completa que "
+    "hagan la sujeción.":
+        "Use a stronger brace of the bottom flange, or full-depth stiffeners that provide "
+        "the restraint.",
+    "Use una riostra del ala inferior más rígida (más área, más corta o más horizontal), o "
+    "atiezadores de altura completa.":
+        "Use a stiffer brace of the bottom flange (more area, shorter or flatter), or "
+        "full-depth stiffeners.",
+    "Los atiezadores con la columna son poco rígidos: use atiezadores más anchos, dos pares "
+    "o una columna mayor, acerque el próximo arriostre del ala inferior o ponga una riostra.":
+        "The stiffeners with the column are too flexible: use wider stiffeners, two pairs or "
+        "a larger column, bring the next brace of the bottom flange closer or add a brace.",
+    "Use pernos de mayor diámetro o aumente la separación a lo largo de la viga (más brazo "
+    "para el momento).":
+        "Use larger bolts or increase the spacing along the beam (more lever arm for the "
+        "moment).",
+    "Use pernos de mayor diámetro o con la rosca excluida.":
+        "Use larger bolts or bolts with threads excluded.",
+    "Use pernos de mayor diámetro (tracción y corte juntos).":
+        "Use larger bolts (tension and shear together).",
+    "Use pernos de mayor diámetro.":
+        "Use larger bolts.",
+    "El ala de la viga es delgada para la tracción de los pernos: reduzca el gramil, agregue "
+    "atiezadores o separe más las filas.":
+        "The beam flange is thin for the bolt tension: reduce the gage, add stiffeners or "
+        "move the rows farther apart.",
+    "Aumente el espesor de la placa superior o acerque los pernos a la columna (menos efecto "
+    "palanca).":
+        "Increase the thickness of the cap plate or bring the bolts closer to the column "
+        "(less prying).",
+    "Aumente la distancia al borde de la placa.":
+        "Increase the edge distance on the plate.",
+    "Use pernos mayores (el ala de la viga aplasta).":
+        "Use larger bolts (bearing on the beam flange governs).",
+    "Aleje los pernos del borde del ala o del extremo de la viga.":
+        "Move the bolts away from the flange edge or the beam end.",
+    "Agregue atiezadores en la viga o separe más las filas de pernos (menos tracción).":
+        "Add stiffeners in the beam or move the bolt rows farther apart (less tension).",
+    "Agregue atiezadores en la viga o separe más las filas de pernos.":
+        "Add stiffeners in the beam or move the bolt rows farther apart.",
+    "Agregue atiezadores sobre las caras de la columna o aumente el espesor de la placa "
+    "superior (reparte la carga en más largo).":
+        "Add stiffeners over the faces of the column or increase the thickness of the cap "
+        "plate (it spreads the load over a longer length).",
+    "Agregue atiezadores sobre las caras de la columna o una viga de alma más gruesa.":
+        "Add stiffeners over the faces of the column or use a beam with a thicker web.",
+    "Agregue atiezadores de altura completa bajo la carga sobre la columna.":
+        "Add full-depth stiffeners under the load over the column.",
+    "El alma sola no lleva el momento fuera del plano: agregue atiezadores de altura "
+    "completa soldados al ala inferior.":
+        "The bare web cannot carry the out-of-plane moment: add full-depth stiffeners welded "
+        "to the bottom flange.",
+    "Aumente el espesor de la placa superior, use una columna de pared más gruesa o ponga "
+    "los atiezadores sobre las caras de la columna (reparten la carga en más ancho).":
+        "Increase the thickness of the cap plate, use a column with a thicker wall or place "
+        "the stiffeners over the faces of the column (they spread the load over a larger "
+        "width).",
+    "Aumente el filete de la columna al mínimo de la Tabla J2.4.":
+        "Increase the column fillet to the minimum of Table J2.4.",
+    "Aumente el filete o el largo de la placa superior.":
+        "Increase the fillet or the length of the cap plate.",
+    "Aumente el espesor de la placa superior o use una columna de pared más gruesa.":
+        "Increase the thickness of the cap plate or use a column with a thicker wall.",
+    "La sección de la columna no lleva la compresión con los momentos de la junta: use una "
+    "columna mayor.":
+        "The column section cannot carry the compression with the moments of the joint: use "
+        "a larger column.",
+    "Use atiezadores más anchos o más gruesos, dos pares, o una riostra al ala inferior que "
+    "tome la fuerza de la sujeción.":
+        "Use wider or thicker stiffeners, two pairs, or a brace to the bottom flange that "
+        "takes the bracing force.",
+    "Suelde los atiezadores al ala inferior (o aumente ese filete): por ahí pasa el momento "
+    "de la sujeción lateral.":
+        "Weld the stiffeners to the bottom flange (or increase that fillet): the moment of "
+        "the lateral restraint goes through it.",
+    "Ensanche los atiezadores (§J10.8: al menos b/3 − t_w/2).":
+        "Widen the stiffeners (§J10.8: at least b/3 − t_w/2).",
+    "Los atiezadores salen del ala: reduzca su ancho.":
+        "The stiffeners stick out of the flange: reduce their width.",
+    "Los agujeros debilitan el ala inferior en tracción: use pernos de menor diámetro o una "
+    "viga de ala más gruesa.":
+        "The holes weaken the bottom flange in tension: use smaller bolts or a beam with a "
+        "thicker flange.",
+    "La sección de la viga sobre la columna no resiste: use una viga mayor o revise los "
+    "momentos del análisis.":
+        "The beam section over the column is not strong enough: use a larger beam or review "
+        "the moments of the analysis.",
+    "Reduzca la placa: el borde queda lejos de los pernos (§J3.5).":
+        "Reduce the plate: the edge is far from the bolts (§J3.5).",
+    "Reduzca el gramil o aleje los pernos del extremo de la viga: falta distancia al borde "
+    "del ala.":
+        "Reduce the gage or move the bolts away from the beam end: the edge distance on the "
+        "flange is too small.",
+    "Aumente el gramil: el borde del ala queda lejos de los pernos (§J3.5).":
+        "Increase the gage: the flange edge is far from the bolts (§J3.5).",
+    "Ala superior de la viga sujeta lateralmente en la columna (cubierta, correa o puntal) "
+    "antes de cargar la viga.":
+        "Top flange of the beam held laterally at the column (deck, purlin or strut) before "
+        "the beam is loaded.",
+    "Viga W recta y horizontal, continua sobre una columna vertical W o HSS o que termina "
+    "cerca de ella. La viga y la columna como miembros (pandeo lateral de la viga entre "
+    "arriostres, pandeo de la columna) van en el análisis global.":
+        "Straight, horizontal W beam, continuous over a vertical W or HSS column or ending "
+        "near it. The beam and the column as members (lateral-torsional buckling of the beam "
+        "between braces, column buckling) belong to the global analysis.",
+    "Un apoyo sin sujeción lateral declarada no cumple. La fuerza y la rigidez de la "
+    "sujeción son las del Apéndice 6 de AISC 360-22 para la columna más las del ala inferior "
+    "comprimida de la viga; sumar las dos es un criterio del programa. La riostra y lo que "
+    "sujeta el ala superior no se diseñan aquí.":
+        "A support without a declared lateral restraint does not comply. The force and the "
+        "stiffness of the restraint are those of AISC 360-22 Appendix 6 for the column plus "
+        "those of the compressed bottom flange of the beam; adding both is a criterion of "
+        "the program. The brace and what holds the top flange are not designed here.",
+    "Los pernos giran sobre la cara comprimida de la columna (Guía de Diseño 24, ejemplo "
+    "6.1). En la pared de la columna solo trabaja la franja bajo el alma de la viga, o el "
+    "ancho de los atiezadores que quedan sobre ella.":
+        "The bolts pivot at the face of the column in compression (Design Guide 24, Example "
+        "6.1). Only the strip of the column wall under the beam web works, or the width of "
+        "the stiffeners that stand over it.",
+    "Un par de atiezadores en el eje de una columna HSS sujeta la junta, pero no descarga el "
+    "alma sobre las caras de la columna: para eso hacen falta dos pares.":
+        "One pair of stiffeners on the axis of an HSS column restrains the joint, but does "
+        "not relieve the web over the faces of the column: that takes two pairs.",
+    "Cálculo analítico: el modelo CalculiX de esta conexión todavía no está en el programa.":
+        "Analytic design: the CalculiX model of this connection is not in the program yet.",
+    "Sin requisitos sísmicos (AISC 341): el nudo no se diseña como conexión a momento de un "
+    "pórtico sísmico.":
+        "Without seismic requirements (AISC 341): the joint is not designed as a moment "
+        "connection of a seismic frame.",
+    "Riostra del ala inferior en la columna con la resistencia y la rigidez de los datos, "
+    "conectada a un punto fijo de la estructura; diséñela aparte.":
+        "Brace of the bottom flange at the column with the strength and the stiffness of the "
+        "data, connected to a fixed point of the structure; design it apart.",
+    "Atiezadores de altura completa soldados al alma y al ala inferior con los filetes de "
+    "los datos: por ellos pasa la fuerza que sujeta la cabeza de la columna.":
+        "Full-depth stiffeners welded to the web and the bottom flange with the fillets of "
+        "the data: the force that holds the top of the column goes through them.",
+    "Extremo de la columna cortado a escuadra y cepillado o fresado, en contacto pleno con "
+    "la placa o la viga (§M2.6): la compresión pasa por contacto y la soldadura toma la "
+    "tracción y el corte.":
+        "Column end cut square and planed or milled, in full contact with the plate or the "
+        "beam (§M2.6): the compression goes by contact and the weld takes the tension and "
+        "the shear.",
+    "Placa superior plana después de soldar la columna; agujeros de la placa y del ala "
+    "alineados, fuera del filete entre el ala y el alma.":
+        "Cap plate flat after welding the column; holes of the plate and the flange aligned, "
+        "clear of the fillet between the flange and the web.",
+    "Atiezadores ajustados (o soldados) al ala inferior y soldados al alma.":
+        "Stiffeners fitted (or welded) to the bottom flange and welded to the web.",
+    "Sujeción lateral":
+        "Lateral restraint",
+    "Ejes: x a lo largo de la viga (lado 1 en −x, lado 2 en +x), y a lo ancho, z hacia "
+    "arriba; origen en la cara inferior de la viga, bajo el alma.":
+        "Axes: x along the beam (side 1 at −x, side 2 at +x), y across it, z up; origin on "
+        "the bottom face of the beam, under the web.",
+    "La cabeza de la columna y el ala inferior comprimida necesitan una sujeción a lo ancho "
+    "de la viga: una riostra al ala inferior, o atiezadores de altura completa con el ala "
+    "superior sujeta. Un apoyo sin ella no cumple.":
+        "The top of the column and the compressed bottom flange need a restraint across the "
+        "beam: a brace to the bottom flange, or full-depth stiffeners with the top flange "
+        "held. A support without it does not comply.",
+    "Placa soldada a la columna y unida al ala inferior con cuatro pernos, dos a cada lado "
+    "de la columna, o soldada al ala (VC-3).":
+        "Plate welded to the column and joined to the bottom flange with four bolts, two on "
+        "each side of the column, or welded to the flange (VC-3).",
+    "A los dos lados del alma. Dos pares sobre las caras de una columna HSS (o las alas de "
+    "una W) descargan el alma y reparten la carga en la pared; un par en el eje solo sujeta "
+    "la junta.":
+        "On both sides of the web. Two pairs over the faces of an HSS column (or the flanges "
+        "of a W) relieve the web and spread the load on the wall; one pair on the axis only "
+        "restrains the joint.",
+    "Dos pares, sobre las caras de la columna":
+        "Two pairs, over the faces of the column",
+    "Un par, sobre el eje de la columna":
+        "One pair, over the column axis",
+    "Ala superior sujeta en la columna":
+        "Top flange held at the column",
+    "Del apoyo al próximo arriostre del ala inferior":
+        "From the support to the next brace of the bottom flange",
+    "Largo no arriostrado de la columna, a lo ancho de la viga":
+        "Unbraced length of the column, across the beam",
+    "C_d (doble curvatura)":
+        "C_d (double curvature)",
+    "Con riostra al ala inferior en la columna":
+        "With a brace to the bottom flange at the column",
+    "Resistencia disponible de la riostra":
+        "Available strength of the brace",
+    "Rigidez de la riostra":
+        "Stiffness of the brace",
+    "Con placa superior (VC-3)":
+        "With a cap plate (VC-3)",
+    "Filete de la placa al ala de la viga (VC-3)":
+        "Fillet of the plate to the beam flange (VC-3)",
+    "Con atiezadores en la viga (VC-3, VC-4)":
+        "With stiffeners in the beam (VC-3, VC-4)",
+    "Filete al ala inferior (en las dos caras)":
+        "Fillet to the bottom flange (on both faces)",
+    "Separación a lo largo de la viga":
+        "Spacing along the beam",
+    "Por ejemplo: VSC-1, viga V-3 sobre columna eje B-2":
+        "For example: VSC-1, beam V-3 over column B-2",
+    "W, M, S o HP del catálogo AISC":
+        "W, M, S or HP of the AISC catalogue",
+    "Vacío: la viga sigue a los dos lados. En VC-4 es obligatoria; el extremo queda del lado "
+    "2 (+x)":
+        "Empty: the beam goes on at both sides. Required in VC-4; the end is on side 2 (+x)",
+    "A lo ancho de la viga (y); 0 con la columna centrada bajo el alma":
+        "Across the beam (y); 0 with the column centred under the web",
+    "Por la cubierta, una correa o un puntal. Sin esta sujeción el apoyo no cumple":
+        "By the deck, a purlin or a strut. Without it the support does not comply",
+    "L_br de la viga (Apéndice 6, §6.3.1b): el mayor de los dos lados":
+        "L_br of the beam (Appendix 6, §6.3.1b): the larger of the two sides",
+    "L_br de la columna (Apéndice 6, §6.2.2)":
+        "L_br of the column (Appendix 6, §6.2.2)",
+    "1.0, o 2.0 en el arriostre más cercano al punto de inflexión (§6.3.1b)":
+        "1.0, or 2.0 at the brace nearest to the inflection point (§6.3.1b)",
+    "Un tornapunta o la cuerda inferior de una correa. Si no hay, la sujeción la hacen los "
+    "atiezadores de altura completa":
+        "A kicker or the bottom chord of a joist. Without it, the full-depth stiffeners "
+        "provide the restraint",
+    "A lo ancho de la viga y con el método de las combinaciones: φR_n en LRFD, R_n/Ω en ASD":
+        "Across the beam and with the method of the combinations: φR_n in LRFD, R_n/Ω in ASD",
+    "Fuerza por unidad de desplazamiento lateral, por ejemplo 5 kN/mm o 30 kip/in":
+        "Force per unit of lateral displacement, for example 5 kN/mm or 30 kip/in",
+    "Si no, la columna se suelda directamente al ala de la viga":
+        "Otherwise the column is welded directly to the beam flange",
+    "En los dos bordes del ala, en todo el largo de la placa":
+        "Along the two edges of the flange, over the whole length of the plate",
+    "Entre las dos filas, una a cada lado de la columna":
+        "Between the two rows, one on each side of the column",
+    "Los agujeros deben quedar fuera del filete del ala con el alma":
+        "The holes must be clear of the fillet between the flange and the web",
+    "Siempre en VC-2; nunca en VC-1":
+        "Always in VC-2; never in VC-1",
+    "Por él pasa el momento de la sujeción lateral a la placa y la columna. Sin él, la "
+    "verificación no cumple cuando hay momento":
+        "The moment of the lateral restraint goes through it to the plate and the column. "
+        "Without it, the check does not comply when there is a moment",
+    "Solo los de altura completa sujetan la cabeza de la columna":
+        "Only full-depth stiffeners hold the top of the column",
+    "Casos de carga de servicio: fuerzas que la viga trae a la columna. V1 y V2 son los "
+    "cortes del lado 1 (−x) y del lado 2 (+x), positivos si empujan la columna hacia abajo; "
+    "M1 y M2, los momentos de la viga a cada lado, positivos si traccionan el ala inferior "
+    "(sobre un apoyo interior, negativos). P es la carga sobre el ala superior justo en la "
+    "columna; Hx, la fuerza a lo largo de la viga; Hy, la fuerza a lo ancho en el ala "
+    "superior. Las combinaciones ASCE 7 (LRFD o ASD) se generan de los tipos. Un número sin "
+    "unidad se toma en las unidades del proyecto.":
+        "Service load cases: forces that the beam brings to the column. V1 and V2 are the "
+        "shears of side 1 (−x) and side 2 (+x), positive when they push the column down; M1 "
+        "and M2, the beam moments on each side, positive when they put the bottom flange in "
+        "tension (over an interior support, negative). P is the load on the top flange right "
+        "over the column; Hx, the force along the beam; Hy, the force across the beam at the "
+        "top flange. The ASCE 7 combinations (LRFD or ASD) are generated from the types. A "
+        "number without a unit is taken in the project units.",
+    "Configuraciones, sujeción lateral, camino de las fuerzas y estados límite de la viga "
+    "continua sobre una columna (F1 en un campo abre su sección)":
+        "Configurations, lateral restraint, load path and limit states of the beam "
+        "continuous over a column (F1 in a field opens its section)",
+    "Calcula las verificaciones de AISC 360-22 (Capítulo J y Apéndice 6), del Manual (Partes "
+    "7 a 9) y de las Guías de Diseño 13 y 24 para todas las combinaciones y la disposición":
+        "Calculates the checks of AISC 360-22 (Chapter J and Appendix 6), the Manual (Parts "
+        "7 to 9) and Design Guides 13 and 24 for all the combinations and the layout",
+    "Viga sobre columna: {n} combinaciones calculadas.":
+        "Beam over column: {n} combinations calculated.",
+    "Viga continua sobre columna":
+        "Beam continuous over a column",
+    "Viga W que pasa sobre una columna W o HSS, apernada a la placa superior, con riostra al "
+    "ala inferior. AISC 360-22 Capítulo J y Apéndice 6, y Guía de Diseño 24.":
+        "W beam that runs over a W or HSS column, bolted to the cap plate, with a brace to "
+        "the bottom flange. AISC 360-22 Chapter J and Appendix 6, and Design Guide 24.",
+    "Viga sobre columna con atiezadores":
+        "Beam over column with stiffeners",
+    "Placa superior apernada y atiezadores en el alma de la viga, que sujetan la cabeza de "
+    "la columna y descargan el alma. AISC 360-22 §J10.8 y Guías de Diseño 13 y 24.":
+        "Bolted cap plate and stiffeners on the beam web, which hold the top of the column "
+        "and relieve the web. AISC 360-22 §J10.8 and Design Guides 13 and 24.",
+    "Viga soldada sobre columna":
+        "Beam welded over a column",
+    "Viga W soldada a la placa superior de la columna o directamente a la columna, sin "
+    "pernos. AISC 360-22 §J2 y §J10.":
+        "W beam welded to the cap plate of the column or directly to the column, without "
+        "bolts. AISC 360-22 §J2 and §J10.",
+    "Viga sobre columna extrema":
+        "Beam over an end column",
+    "La viga termina cerca del eje de la columna: apoyo de borde o voladizo corto, con placa "
+    "apernada y atiezadores opcionales. AISC 360-22 §J10.":
+        "The beam ends near the column axis: edge support or short overhang, with a bolted "
+        "plate and optional stiffeners. AISC 360-22 §J10.",
+    "Viga sobre columna: {n} pernos":
+        "Beam over column: {n} bolts",
+}
+
+for _texts in (_BEAM_ON_COLUMN, _GUSSET_JOINT,
+               _HSS_JOINT, _EMBEDDED_PLATE, _BRACING_W, _CHEVRON, _BRACING,
                _BRACING_BOLTED,
                _BRACING_FEM, _BRACING_SEISMIC, _WELDED_MOMENT,
                _COMMON, _END_PLATE_CURVE, _COLUMN_ON_BEAM,
