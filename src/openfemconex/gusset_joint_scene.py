@@ -16,37 +16,24 @@ from openconex.connections.truss.gusset_joint import (
     HSSChord,
     JointMember,
     TeeChord,
-    gusset_outline,
     placed_members,
 )
 
-from openfemconex.ar_scene import GUSSET, _cylinder, _prism, brace_end, draw_parts
+from openfemconex.ar_scene import (
+    GUSSET,
+    PART_COLORS,
+    RESULT_SCALE,
+    _cylinder,
+    _prism,
+    brace_end,
+    draw_parts,
+)
+from openfemconex.gusset_joint_project import plate_outline
 from openfemconex.hss_scene import _tube
 from openfemconex.sp_scene import WELD
 from openfemconex.tb_scene import BOLT, STEEL, Part, _box
 
-__all__ = ["draw", "isometric", "parts", "plate_outline"]
-
-
-def _depth(joint: GussetJoint) -> float:
-    """How far the gusset goes into the chord, or through it, from its edge."""
-    chord = joint.chord
-    if isinstance(chord, AngleChord):
-        return chord.leg - chord.recess
-    if isinstance(chord, HSSChord) and chord.through:
-        return chord.shape.d + max(25.0, 2 * chord.weld)
-    return 0.0
-
-
-def plate_outline(joint: GussetJoint) -> list[tuple[float, float]]:
-    """Whole outline of the gusset in (u, w), with the part inside the chord."""
-    poly, h = gusset_outline(joint), _depth(joint)
-    if h <= 0:
-        return poly
-    left, right = -joint.left_edge, joint.right_edge
-    i = min(range(len(poly)), key=lambda k: (abs(poly[k][1]), -poly[k][0]))
-    poly = poly[i:] + poly[:i]  # from the right end of the edge round to the left one
-    return [*poly, (left, -h), (right, -h)]
+__all__ = ["draw", "draw_results", "isometric", "parts", "render_figures"]
 
 
 def _bead(p, q, size: float, name: str = "soldaduras") -> Part:
@@ -155,3 +142,38 @@ def isometric(plotter) -> None:
     plotter.view_vector((0.55, -1.3, 0.5), viewup=(0.0, 0.0, 1.0))
     plotter.reset_camera()
     plotter.camera.zoom(1.1)
+
+
+# ------------------------------------------------------------------------- results
+def draw_results(plotter, vtu, field: str = "von Mises", scale: float = RESULT_SCALE,
+                 reset: bool = True, edges: bool = False, whole: bool = False) -> None:
+    """One field of a solved joint (``gj_fem``) on its deformed shape."""
+    from openfemconex import ar_scene, cb_scene
+
+    if field == "Presión de contacto":
+        ar_scene.draw_results(plotter, vtu, field, scale, reset, edges, whole)
+        return
+    cb_scene.draw_results(plotter, vtu, field, scale, reset, edges, whole, colors=PART_COLORS,
+                          view=isometric)
+
+
+def _plastic(r) -> str:
+    """Caption of the plastic strain."""
+    from openfemconex.i18n import tr
+
+    def worst(*ends: str) -> str:
+        return f"{100 * max((v for k, v in r.peeq.items() if k.endswith(ends)), default=0.0):.2f}"
+
+    return tr("Deformación plástica equivalente: máx. {c} % en el cordón, {g} % en la cartela, "
+              "{b} % en las barras", c=worst("beam"), g=worst("gusset"), b=worst("brace", "lap"))
+
+
+def render_figures(out, sides: list, *, scale: float = RESULT_SCALE,
+                   size: tuple[int, int] = (1100, 800),
+                   errors: list[str] | None = None) -> dict[str, list[tuple[str, str]]]:
+    """Report figures of the CalculiX models (``ar_fem.ARFemSide``)."""
+    from openfemconex import cb_scene
+
+    contact = any(s.model.contacts for s in sides)
+    return cb_scene.render_figures(out, sides, scale=scale, size=size, errors=errors,
+                                   draw=draw_results, plastic=_plastic, contact=contact)

@@ -1237,10 +1237,16 @@ OpenConex; la ayuda integrada (tema *Nudos de armadura con cartela*) los explica
 | Verificación que rige | `governing`: la de resistencia con mayor utilización; una de disposición solo aparece si no cumple |
 | Cambios que cumplirían | `alternatives`: si el nudo no cumple, cada cambio suelto (cartela más gruesa, cordón de más espesor, cartela más larga, más soldadura o pernos en el cordón) con que cumplen todas las combinaciones; si ninguno alcanza, varios juntos, hasta un número fijo de pasos |
 | Identificadores | `gusset_joint.<left, middle, right>.<estado>` (barra), `gusset_joint.<barra>_<barra>.<estado>` (entre dos barras), `gusset_joint.chord_<left, right>.<estado>` (cordón a cada lado) y `gusset_joint.<estado>` |
-| Sin cubrir | Modelo CalculiX, cordón empalmado en el nudo, cordón redondo, nudos de cumbrera y de apoyo, dos cartelas, excentricidad fuera del plano de un ángulo sencillo, fatiga y requisitos de AISC 341 |
+| Modelo CalculiX | Con cordón 2L o T (`has_fem`). `gj_mesh.build_model` reutiliza los pernos, filetes, contactos y curvatura de `ar_mesh` y agrega los ángulos soldados y la unión al cordón; `gj_fem` carga las barras en su extremo y pone en los cortes del cordón la fuerza axial y los momentos de la estática (`cut_forces`). La curvatura inicial es 1/200 de la longitud de Thornton, 2 mm como mínimo |
+| Verificaciones del modelo | `gusset_joint.<barra>.fem_<brace_bolt, brace_weld, brace_strain, lap_strain>` y `gusset_joint.fem_<chord_bolt, chord_weld, chord_strain, gusset_strain>`: deformación de pernos frente a la última, fuerza en la línea de filetes y deformación plástica hasta 5 %. Si el modelo no toma toda la carga, `gusset_joint.fem_converged` no cumple |
+| Soldadura al cordón en el modelo | `chord_weld_line`: la fuerza a lo largo de la línea es su promedio y la transversal, un ajuste lineal. El ajuste lineal de la longitudinal contaba el pico elástico de los extremos y daba más del doble que la estática (criterio del programa). La CJP no se verifica |
+| Curvas | `gj_curves.runs`: dos barras opuestas a la vez, una en tracción y otra en compresión; el montante de una KT queda libre y el de una T trabaja solo. Resistencias nominales; no entran en el veredicto |
+| Validación del modelo | Equilibrio, sensibilidad a la malla y cuatro cartelas delgadas frente a la resistencia nominal de Whitmore (CalculiX / fórmula de 0.75 a 1.06 con la malla normal; la rápida da entre 10 y 16 % más; tabla en la ayuda). Falta la comparación con ensayos |
+| Sin cubrir | Modelo CalculiX con cordón HSS, cordón empalmado en el nudo, cordón redondo, nudos de cumbrera y de apoyo, dos cartelas, excentricidad fuera del plano de un ángulo sencillo, fatiga y requisitos de AISC 341 |
 
 Pruebas: `tests/test_gusset_joint.py` (plantillas, ejemplo, tamaño de la cartela, fuerzas a mano,
-datos no válidos, cambios que cumplen, reporte, vista 3D) y `tests/test_gusset_joint_gui.py`.
+datos no válidos, cambios que cumplen, reporte, vista 3D), `tests/test_gj_fem.py` (malla, cargas,
+criterios, curvas, equilibrio y pandeo) y `tests/test_gusset_joint_gui.py`.
 
 ## Disposición de pernos y anclajes
 
