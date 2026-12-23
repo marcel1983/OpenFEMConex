@@ -191,7 +191,7 @@ def test_published_example_1_of_mcmanus_and_puckett(tmp_path):
     tube = section_of("HSS8X8X1/2", BraceKind.HSS)
     brace = Brace("", 45.0, tube, Gusset(0.5 * IN, 0, 0, edge=IN, side=IN), 22 * IN,
                   weld=0.3125 * IN, weld_length=12 * IN)
-    j = ChevronJoint(ShapeDatabase().get("W18X40"),
+    j = ChevronJoint(rolled_shape("W18X40", aisc_shapes()),
                      lower=ChevronGusset(brace, brace, 25 * IN, 25 * IN, weld=0.5 * IN),
                      span=360 * IN)
     combo = cp.Combination("U", Method.LRFD, {})

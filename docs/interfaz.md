@@ -114,15 +114,17 @@ todos los tipos no sísmicos (alas CJP con placas de conexión y placas de ala).
 viga al alma de la columna.
 
 Los arriostres en la unión viga-columna tienen en Geometría las páginas Perfiles,
-Arriostre superior, Cartela superior, Arriostre inferior, Cartela inferior, Cartela a la
+Arriostre superior, Piezas del W superior, Cartela superior, Arriostre inferior, Piezas del W
+inferior, Cartela inferior, Cartela a la
 columna, Cartela a la viga, Viga a la columna y Sismo; los campos que no aplican a la configuración quedan
 desactivados, y las columnas de cargas que no aplican se ocultan. Resolver corre el cálculo
 analítico de todas las combinaciones y la disposición y el modelo CalculiX de las combinaciones marcadas y las curvas (casilla *Curvas de la
 unión* en Identificación); la pestaña de resultados muestra el campo elegido en 3D. El
-ejemplo `examples/arriostres_viga_columna.ocnx` tiene diez uniones: los cuatro tipos, una con
+ejemplo `examples/arriostres_viga_columna.ocnx` tiene doce uniones: los cuatro tipos, una con
 ángulos dobles como arriostres, una con el punto de trabajo en la esquina, una SCBF, una con la
-cartela empernada a la viga, una con el HSS empernado a la cartela y otra SCBF con HSS redondos y
-barras de refuerzo. Con un
+cartela empernada a la viga, una con el HSS empernado a la cartela, otra SCBF con HSS redondos y
+barras de refuerzo, y dos con arriostres de perfil W (por el alma con T y por las alas con placas
+en el alma). Con arriostres de perfil W, Resolver hace solo el cálculo analítico. Con un
 sistema en la página Sismo, los resultados tienen el bloque «AISC 341-22» con los requisitos que
 no dependen de la carga, y Resolver agrega en SCBF las curvas momento-giro en los dos sentidos.
 

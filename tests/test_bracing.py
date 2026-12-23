@@ -3,6 +3,7 @@
 """Braces at a beam-column joint: project data, combinations, checks and report. The
 limit states themselves are validated in OpenConex (``tests/bracing``)."""
 
+import copy
 import json
 import math
 from pathlib import Path
@@ -18,9 +19,11 @@ from openconex.connections.moment.fr_moment import MomentConnection
 from openconex.connections.shear.check import ShearType
 from openconex.units import UnitSystem
 
+from openfemconex import ar_scene, i18n
 from openfemconex import bracing_advice as ba
 from openfemconex import bracing_project as bp
-from openfemconex import i18n
+from openfemconex import bracing_w as bw
+from openfemconex import chevron_project as cp
 from openfemconex.detailing import DETAIL_COMBO
 from openfemconex.report import check_title
 
@@ -507,7 +510,99 @@ def test_round_hss_with_reinforcing_bars():
 def test_example_project_passes():
     conns = json.loads(EXAMPLE.read_text(encoding="utf-8"))["openfemconex"]["connections"]
     assert [bp.kind_of(c) for c in conns[:4]] == list(bp.KINDS)
-    assert len(conns) == 10
+    assert len(conns) == 12
     assert bp.system(conns[6]) == "SCBF"
     for c in conns:
         assert bp.run(c, UNITS).ok, c["name"]
+
+
+# ------------------------------------------------------------------------- W-shape braces
+W_CASES = {
+    "tees": ("w_web", {}),
+    "angles": ("w_web", {"w_part": "angles", "w_section": "L3X3X1/2"}),
+    "welded tees": ("w_web", {"w_joint": "weld"}),
+    "claws": ("w_flanges", {}),
+    "claws and plates": ("w_flanges", {"w_plates": True}),
+}
+
+
+def w_data(kind: str, template: str = "bracing_plates", **changes) -> dict:
+    data = bp.new_connection("AR-1", template)
+    for role in ("upper", "lower"):
+        if data[role]["use"]:
+            data[role].update(copy.deepcopy(bw.DEFAULTS[kind]), kind=kind, **changes)
+    return data
+
+
+@pytest.mark.parametrize("case", W_CASES)
+def test_w_brace_passes_with_titles_and_advice(case):
+    kind, changes = W_CASES[case]
+    results = bp.run(w_data(kind, **changes), UNITS)
+    assert results.ok
+    found = ids(results)
+    assert any("claw_" in i for i in found) is (kind == "w_flanges")
+    assert any("web_part_" in i for i in found) is (case != "claws")
+    for c in results.all_checks():
+        title = check_title(c)
+        assert "bracing" not in title and "check." not in title, c.id
+        assert ba.advice_for(c.id) != ba.advice_for("unknown"), c.id
+
+
+@pytest.mark.parametrize("template", ["bracing_welded", "bracing_web"])
+def test_w_braces_in_the_other_joints(template):
+    kind = "w_flanges" if template == "bracing_welded" else "w_web"
+    assert bp.run(w_data(kind, template), UNITS).ok
+
+
+def test_w_brace_has_no_calculix_model_nor_seismic_design():
+    data = w_data("w_web")
+    assert not bp.has_fem(data) and bp.curve_keys(data, bp.build(data, UNITS)) == []
+    assert bp.has_fem(bp.new_connection())
+    data["seismic"] = {"system": "OCBF"}
+    with pytest.raises(ValueError, match="todavía no admite arriostres de perfil W"):
+        bp.run(data, UNITS)
+
+
+def test_chevron_does_not_take_w_braces():
+    data = cp.new_connection("CV-1", "chevron_inverted")
+    data["lower_right"].update(copy.deepcopy(bw.DEFAULTS["w_web"]), kind="w_web")
+    with pytest.raises(ValueError, match="todavía no admite arriostres de perfil W"):
+        cp.build(data, UNITS)
+
+
+@pytest.mark.parametrize(("kind", "changes", "message"), [
+    ("w_web", {"w_section": "WT99X1"}, "T no válida"),
+    ("w_web", {"w_part": "angles", "w_section": "WT5X15"}, "ángulo no válido"),
+    ("w_flanges", {"w_section": "X"}, "ángulo no válido"),
+    ("w_web", {"w_joint": "glue"}, "unión de las piezas"),
+    ("w_web", {"w_grade": "X"}, "acero desconocido"),
+    ("w_web", {"w_rows": 1}, "al menos 2"),
+    ("w_web", {"w_free": "0 in"}, "mayor que cero"),
+    ("w_flanges", {"w_plates": True, "w_plate_rows": 5}, "no pueden entrar en la cartela"),
+    ("w_web", {"section": "HSS6X6X1/2"}, "perfil no válido"),
+])
+def test_bad_data_of_the_w_parts(kind, changes, message):
+    with pytest.raises(ValueError, match=message):
+        bp.run(w_data(kind, **changes), UNITS)
+
+
+def test_w_brace_in_the_scene():
+    pytest.importorskip("pyvista")
+
+    def names(kind, **changes):
+        items = ar_scene.parts(bp.build(w_data(kind, **changes), UNITS))
+        assert all(p.mesh.n_points for p in items)
+        return [p.name for p in items]
+
+    # tees: two lines of four bolts on the gusset and on the brace; claws: one line in each
+    # pair of legs on the gusset and in each of the four legs on the flanges
+    assert names("w_web").count("pernos del arriostre") == 16
+    assert names("w_web", w_joint="weld").count("pernos del arriostre") == 8
+    assert names("w_flanges").count("pernos del arriostre") == 24
+
+
+def test_w_brace_report():
+    data = w_data("w_flanges", w_plates=True)
+    page = bp.report_html(data, bp.run(data, UNITS), UNITS, {"name": "P"}, figures="img")
+    assert "4 ángulos L4X4X1/2" in page and "a cada lado del alma" in page
+    assert "bracing.upper" not in page
