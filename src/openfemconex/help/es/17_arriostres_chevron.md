@@ -14,8 +14,9 @@ El cálculo **analítico** es el del motor de OpenConex
 (`openconex.connections.bracing.chevron`), que OpenFEMConex llama con los datos del proyecto
 (módulo `openfemconex.chevron_project`). Un **modelo CalculiX** (módulos `ch_mesh` y `ch_fem`)
 resuelve la unión completa; en el veredicto gobierna el mayor de
-los dos. Todavía no están los requisitos sísmicos de AISC 341. Normas: AISC 360-22 (Capítulos D a H y J), Manual AISC 16.ª ed.
-(Partes 7, 9, 10 y 13) y Guía de Diseño 29. Los esquemas de este tema son dibujos propios.
+los dos. Con la página *Sismo* agrega los requisitos de AISC 341-22 para pórticos arriostrados.
+Normas: AISC 360-22 (Capítulos D a H y J), AISC 341-22 (Capítulo F), Manual AISC 16.ª ed. (Partes
+7, 9, 10 y 13) y Guía de Diseño 29. Los esquemas de este tema son dibujos propios.
 
 ## Configuraciones
 
@@ -215,10 +216,71 @@ Las verificaciones de disposición no dependen de las cargas y aparecen una sola
 bloque **Disposición de pernos**. Un valor fuera de los límites hace que la conexión no
 cumpla.
 
-No se verifican: los arriostres como miembros a compresión, los requisitos sísmicos de AISC 341
-ni el arriostramiento lateral de la viga.
+No se verifican los arriostres como miembros a compresión. El arriostramiento lateral de la viga solo
+se verifica en el *Diseño sísmico*, con los datos de la página *Sismo*.
 
 El modelo CalculiX agrega sus propias verificaciones (ver *Modelo CalculiX*).
+
+## Diseño sísmico
+
+En la página *Sismo* se elige el sistema de AISC 341-22: pórtico **ordinario** (OCBF, §F1) o
+**especial** (SCBF, §F2). Sin sistema, el cálculo es solo el de AISC 360. Las fuerzas esperadas de
+cada arriostre (tracción, compresión y después del pandeo), las placas de refuerzo y las zonas
+protegidas son las de los *Arriostres en la unión viga-columna*, tema que las explica.
+
+Lo propio del chevrón es la **viga**. Cuando un arriostre pandea, su fuerza baja y la del otro sigue
+subiendo: las componentes verticales dejan de equilibrarse y la diferencia tira de la viga en el
+centro de la luz. La viga debe sostenerla sin contar con los arriostres, así que **V y M de la viga**
+en los casos de carga deben ser los de sus cargas en toda la luz, sin el apoyo de los arriostres.
+
+Hacen falta la luz de la viga, el **largo** de cada arriostre y un caso de carga de tipo E. Las
+fuerzas de los arriostres se dividen entre α<sub>s</sub> (1.0 en LRFD y 1.5 en ASD).
+
+**Combinaciones**. Cada combinación con sobrerresistencia (en SCBF, cada combinación sísmica si no
+hay de esas) se cambia por dos. En cada cartela un arriostre tira y el otro empuja, según el signo
+del sismo:
+
+| Sistema | Combinación | Arriostre tirado | Arriostre empujado | Para |
+|---|---|---|---|---|
+| SCBF | **SCBF-a** | Tracción esperada | Compresión esperada | Unión y viga |
+| SCBF | **SCBF-b** | Tracción esperada | 0.3 veces la compresión esperada | Unión y viga |
+| OCBF | La misma | La de la combinación, hasta la esperada | La de la combinación, hasta la esperada | Unión y viga |
+| OCBF | **OCBF-b** | La de la combinación, hasta la esperada | 0.3 P<sub>n</sub> | Viga (§F1.4a) |
+
+**Viga más ligera** (SCBF, §F2.3, Excepción (d)). Con *tracción limitada a la compresión esperada*, la
+flexión y la fuerza axial de la viga se calculan con una tracción que no pasa de la compresión
+esperada: la viga puede fluir junto a la cartela y limita la fuerza que le llega. El cortante de la
+viga y la unión conservan la tracción completa, y ese tramo de la viga pasa a ser zona protegida.
+
+**Requisitos** (bloque **AISC 341-22** de los resultados):
+
+| Requisito | OCBF | SCBF |
+|---|---|---|
+| Ancho a espesor del arriostre (Tabla D1.1a) | λ<sub>md</sub> | λ<sub>hd</sub> |
+| Esbeltez L<sub>c</sub>/r | hasta 4 √(E/F<sub>y</sub>) | hasta 200 |
+| Área neta efectiva no menor que la bruta, o placas de refuerzo | | Sí |
+| Zona libre de la cartela | | Sí |
+| Filetes de la cartela más resistentes que ella | | Sí |
+| Ancho a espesor de las alas y el alma de la viga | | λ<sub>md</sub> |
+| Separación del arriostramiento lateral de la viga (§D1.2a) | | Sí |
+| Resistencia y rigidez de ese arriostramiento, si se dan | Sí | Sí |
+
+**Zona libre de la cartela**. En SCBF el arriostre pandea fuera del plano y la cartela debe doblarse
+en una línea paralela a la viga. *Horizontal, 6t* pide seis espesores de cartela entre la viga (o
+los ángulos) y la esquina más cercana del arriostre; *Lineal, 2t* pide dos espesores entre la línea de
+doblez y el extremo del arriostre. No hay zona elíptica: la cartela tiene un solo borde sujeto.
+
+**Arriostramiento lateral de la viga**. La viga debe quedar sujeta a los lados en el punto de
+trabajo, en las dos alas. El reporte da la fuerza y la rigidez que hacen falta (AISC 360-22,
+Apéndice 6); si se dan las disponibles, se verifican y cuentan en el veredicto.
+
+El modelo CalculiX resuelve estas combinaciones con el acero de los arriostres en su resistencia
+esperada, R<sub>y</sub> F<sub>y</sub> y R<sub>t</sub> F<sub>u</sub>. Con la Excepción (d), en
+SCBF-b lleva la tracción limitada, que es la que la viga puede sostener.
+
+No se verifican las columnas, las uniones de la viga a ellas, la torsión que el pandeo fuera del plano
+lleva a la viga ni la distribución de los arriostres en el edificio. La excepción de §F2.6c.4 para
+filetes más pequeños no se usa.
 
 ## Modelo CalculiX
 
@@ -295,11 +357,14 @@ traza, las curvas, un resumen, recomendaciones para lo que no cumple y los requi
 ## Validación
 
 El motor se comparó con ejemplos publicados: el Ejemplo 5.9 de la Guía de Diseño 29, los Ejemplos
-5.3.4 y 5.3.7 del *Seismic Design Manual* (3.ª ed.), en la parte que no depende de AISC 341, el
+5.3.2, 5.3.4 y 5.3.7 del *Seismic Design Manual* (3.ª ed.), el
 ejemplo de Sabelli y Saxey (2021) para el esfuerzo concentrado y el de McManus y Puckett (2025).
 Las fuerzas y las resistencias difieren entre 0.2 y 2 % en casi todos los casos; las mayores
 diferencias son de 4 % en el aplastamiento del alma y 8 % en la soldadura. El detalle está en la
-documentación técnica de OpenConex (*Validación*).
+documentación técnica de OpenConex (*Validación*). En el diseño sísmico, las fuerzas de los análisis
+(a) y (b) coinciden con las del *Seismic Design Manual* dentro de 1 %, y el arriostramiento lateral de
+la viga dentro de 0.5 %. No se encontró un ejemplo publicado de chevrón OCBF ni de la Excepción (d):
+se comprobaron con cálculos a mano.
 
 En el modelo CalculiX se comprueba que las fuerzas en el borde de la cartela equilibren las de los
 arriostres y la viga. El Ejemplo 1 de McManus y Puckett (2025), una W18X40 con dos HSS8X8 a 45°,

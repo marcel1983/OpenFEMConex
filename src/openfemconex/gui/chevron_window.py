@@ -25,6 +25,7 @@ from PySide6.QtPrintSupport import QPrinter
 from PySide6.QtWidgets import QComboBox, QFileDialog, QMessageBox, QTreeWidgetItem
 
 from openfemconex import chevron_project as cp
+from openfemconex import chevron_seismic as cs
 from openfemconex.checks import EDITIONS
 from openfemconex.detailing import DETAIL_COMBO
 from openfemconex.gui.chevron_panel import pages_used
@@ -50,7 +51,8 @@ GEOMETRY_PAGES = (("Perfiles", "column"), ("Viga como miembro", "column"),
                   ("Arriostre inferior izquierdo", "brace"), ("Cartela inferior", "plate"),
                   ("Arriostre superior derecho", "brace"),
                   ("Arriostre superior izquierdo", "brace"), ("Cartela superior", "plate"),
-                  ("Cartela a la viga", "anchor"), ("Atiezadores", "plate"))
+                  ("Cartela a la viga", "anchor"), ("Atiezadores", "plate"),
+                  ("Sismo", "brace"))
 HELP_TOPIC = "17"
 CH_FIELDS = ("von Mises", "Deformación plástica", "Desplazamiento", "Presión de contacto",
              "Modelo")
@@ -211,7 +213,8 @@ class ChevronWindow:
             QMessageBox.warning(self, tr("Resolver"), tr("No se pudo calcular: {error}",
                                                           error=self.ch.error))
             return
-        n = len([r for r in self.ch.results if r.combo.name != DETAIL_COMBO])
+        n = len([r for r in self.ch.results
+                 if r.combo.name not in (DETAIL_COMBO, cs.SEISMIC_COMBO)])
         self.log.appendPlainText(tr("Arriostres en chevrón: {n} combinaciones calculadas.",
                                     n=n))
         bad = [c for c in self.ch.detailing if c.status.value == "ng"]
@@ -491,7 +494,8 @@ class ChevronWindow:
         loads.setData(0, Qt.ItemDataRole.UserRole, ("ch_loads", index))
         results = self.ch.results if current else []
         try:
-            names = [DETAIL_COMBO] + [c.name for c in cp.combinations(conn, self.state.units)]
+            names = [DETAIL_COMBO, *([cs.SEISMIC_COMBO] if cs.system(conn) else []),
+                     *(c.name for c in cp.combinations(conn, self.state.units))]
         except Exception:  # the cases are being edited
             names = [DETAIL_COMBO]
         for name in names:

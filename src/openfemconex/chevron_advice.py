@@ -39,6 +39,16 @@ ADVICE: list[tuple[str, str]] = [
                          "L_z con arriostramiento lateral."),
     ("beam_interaction", "Use una viga más resistente o agregue arriostramiento lateral: la fuerza "
                          "axial y el momento de los arriostres se suman a sus propias cargas."),
+    ("beam_flange_ductility", "Use una viga de alas más gruesas (menor b_f/2t_f)."),
+    ("beam_web_ductility", "Use una viga de alma más gruesa o reduzca su fuerza axial."),
+    ("beam_brace_spacing", "Agregue arriostramiento lateral a la viga: en un SCBF las dos alas "
+                           "deben quedar sujetas a una separación menor."),
+    ("beam_bracing_", "Use un arriostramiento lateral más resistente y rígido en el punto de "
+                      "trabajo, en las dos alas de la viga."),
+    ("beam_weld_ductility", "Aumente el filete de la cartela a la viga para que sea más resistente "
+                            "que la cartela, o use una cartela más delgada."),
+    ("hinge_clearance", "Aleje la punta del arriostre de la viga o reduzca el espesor de la "
+                        "cartela: debe poder doblarse fuera del plano junto a la viga."),
     ("beam_web_buckling", "Alargue las cartelas o agregue atiezadores de todo el peralte entre "
                           "ellas."),
     ("beam_web_", "Alargue la cartela sobre la viga (reparte el momento en más largo de alma) o "
@@ -108,6 +118,21 @@ def installation_notes(data: Mapping[str, Any], joint: ChevronJoint) -> list[str
     if joint.span is not None:
         notes.append("Arriostramiento lateral de la viga colocado, según las longitudes sin "
                      "arriostrar de los datos, antes de cargar los arriostres.")
+    system = data.get("seismic", {}).get("system")
+    if system:
+        notes.append("Viga continua en el punto de trabajo, con las dos alas sujetas a los lados "
+                     "allí (AISC 341-22 §F1.4a y §F2.4b).")
+        notes.append("Soldaduras del sistema sísmico con metal de aporte de tenacidad garantizada "
+                     "(AISC 341-22 §A3.4a, AWS D1.8).")
+    if system == "SCBF":
+        notes.append("Zonas protegidas sin soldaduras, taladros ni fijaciones ajenas (AISC 341-22 "
+                     "§F2.5c): el cuarto central del arriostre, un tramo junto a cada unión igual "
+                     "a su dimensión en el plano de pandeo, y las cartelas y sus uniones.")
+        if data["seismic"].get("limited_beam"):
+            notes.append("También es zona protegida la viga, en un largo igual a su peralte a cada "
+                         "lado de la cartela (§F2.5c(c)).")
+        notes.append("Losa y protección contra el fuego separadas de la zona libre de la cartela, "
+                     "para que pueda doblarse fuera del plano.")
     notes += bracing_advice.reinforcement_notes(braces)
     return notes
 
@@ -126,15 +151,26 @@ def limitations(data: Mapping[str, Any], joint: ChevronJoint) -> list[str]:
         "filetes y el extremo real de cada arriostre; la viga recibe en sus cortes los momentos "
         "del vano simplemente apoyado y se sostiene a un lado en el punto de trabajo. No incluye "
         "la losa.",
-        "Sin requisitos sísmicos (AISC 341): para pórticos OCBF o SCBF faltan las fuerzas de "
-        "capacidad, la viga con los arriostres pandeados y la zona libre de la cartela.",
     ]
+    if data.get("seismic", {}).get("system"):
+        out.append(
+            "Requisitos sísmicos de AISC 341-22 para la unión y la viga. Fuera del alcance: las "
+            "columnas, las uniones de la viga a ellas, la torsión que el pandeo de un arriostre "
+            "lleva a la viga y la distribución de los arriostres en el edificio (§F2.4a).")
+    else:
+        out.append(
+            "Sin requisitos sísmicos (AISC 341): para un pórtico arriostrado concéntrico "
+            "ordinario o especial (OCBF, SCBF) elija el sistema en la página Sismo.")
     if joint.span is None:
         out.insert(2, "Sin la luz de la viga no se verifican su flexión, su fuerza axial ni la "
                       "interacción: solo el cortante que dejan los arriostres dentro de la "
                       "cartela.")
     else:
+        checked = data.get("seismic", {}).get("system") and data["seismic"].get("brace_strength")
         out.insert(2, "Viga simplemente apoyada, sin acción compuesta con la losa. Su "
+                      "arriostramiento lateral en el punto de trabajo se verifica con los datos de "
+                      "la página Sismo." if checked else
+                      "Viga simplemente apoyada, sin acción compuesta con la losa. Su "
                       "arriostramiento lateral se supone suficiente: su resistencia y su rigidez "
                       "no se verifican.")
     if any(b.lap is not None for b in braces):

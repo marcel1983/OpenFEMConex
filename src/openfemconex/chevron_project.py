@@ -27,7 +27,8 @@ gussets on its flanges, each with a brace to the right and another to the left:
 * ``bolts`` and ``beam_angles``: bolts and angles of the gussets on the beam flange;
 * ``stiffeners``: pairs on the beam web at the ends of the gussets, with the concentrated
   stress method: ``use``, ``thickness``, ``width``, ``inset`` (end of the gusset to the
-  stiffener), ``weld``, ``clip`` and ``full_depth``.
+  stiffener), ``weld``, ``clip`` and ``full_depth``;
+* ``seismic``: AISC 341-22 (:mod:`openfemconex.chevron_seismic`).
 
 The load cases give the forces of the braces, tension positive (``Plr`` lower right,
 ``Pll`` lower left, ``Pur`` upper right, ``Pul`` upper left), and those of the beam at the
@@ -42,7 +43,7 @@ from __future__ import annotations
 import copy
 import datetime as dt
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from openconex.connections.bracing.brace import Brace, Gusset
@@ -57,11 +58,13 @@ from openconex.connections.bracing.chevron import (
     edge_forces,
     middle_forces,
 )
+from openconex.connections.bracing.chevron_seismic import ChevronFrame
 from openconex.connections.bracing.corner import GussetAngles
 from openconex.core.checks import CheckResult
 from openconex.core.loads import Method
 from openconex.units import Kind, UnitSystem
 
+from openfemconex import chevron_seismic as cs
 from openfemconex.bracing_project import (
     _BRACE,
     METHODS,
@@ -125,7 +128,7 @@ BASE: dict[str, Any] = {
                    "weld": "5/16 in", "clip": "3/4 in", "full_depth": True},
     "cases": [],
     "combinations": {"methods": ["LRFD"]},
-    "curves": True,
+    "curves": True, "seismic": dict(cs.SEISMIC),
 }
 _LOWER = {"D": ("-40 kN", "-40 kN"), "L": ("-30 kN", "-30 kN"), "W": ("300 kN", "-300 kN")}
 _UPPER = {"D": ("30 kN", "30 kN"), "L": ("20 kN", "20 kN"), "W": ("-250 kN", "250 kN")}
@@ -318,6 +321,8 @@ _SPANISH = (
     ("within the end quarters", "los atiezadores deben quedar en el cuarto de cada extremo de la "
                                 "cartela: reduzca su distancia al extremo o alargue la cartela"),
     ("less than half", "z debe ser menor que la mitad del largo de la cartela"),
+    ("has no R_y", "AISC 341-22 (Tabla A3.2) no da R_y ni R_t para uno de los aceros: use otro "
+                   "acero en los arriostres, la viga o las cartelas"),
     ("noncompact web", "el alma de la viga no es compacta: use otro perfil (el cálculo de la viga "
                        "a flexión es el de §F2 y §F3)"),
 )
@@ -342,6 +347,24 @@ class Combination:
     source: str = ""
     axial: bool = False
     """The load cases give the axial force of the beam."""
+    seismic: cs.Capacity | None = None
+    """Capacity design (AISC 341-22): what it comes from."""
+
+    @property
+    def capacity(self) -> bool:
+        """The brace forces are those of capacity design."""
+        return self.seismic is not None
+
+    def beam_forces(self) -> ChevronForces:
+        """Forces for the beam as a member."""
+        return self.seismic.beam if self.seismic is not None else self.forces()
+
+    def fem_forces(self) -> ChevronForces:
+        """Forces of the CalculiX model. With the brace in compression buckled, the tension
+        does not pass what the beam of Exception (d) of F2.3 can hold."""
+        if self.seismic is not None and self.seismic.post:
+            return self.seismic.beam
+        return self.forces()
 
     def forces(self) -> ChevronForces:
         v = {k: self.values.get(k, 0.0) for k in CASE_KEYS}
@@ -370,13 +393,16 @@ class ChevronResults:
     """Bolt spacing and edges, fillet sizes, stiffeners and clearances."""
     curves: list = field(default_factory=list)
     """Curves of the braces (``ar_curves.ARCurve``), once solved."""
+    seismic: list[CheckResult] = field(default_factory=list)
+    """AISC 341-22 requirements that do not depend on the loads."""
 
     @property
     def ok(self) -> bool:
-        return all(r.ok for r in self.combos) and passes(self.detailing)
+        return all(r.ok for r in self.combos) and passes(self.detailing) \
+            and passes(self.seismic)
 
     def all_checks(self) -> list[CheckResult]:
-        return [c for r in self.combos for c in r.all_checks] + self.detailing
+        return [c for r in self.combos for c in r.all_checks] + self.detailing + self.seismic
 
 
 def case_values(data: Mapping[str, Any], units: UnitSystem) -> dict[str, dict[str, float]]:
@@ -392,23 +418,64 @@ def axial_given(data: Mapping[str, Any]) -> bool:
     return "N" in used_keys(data) and any(_text(c.get("N")) for c in data.get("cases") or [])
 
 
-def combinations(data: Mapping[str, Any], units: UnitSystem) -> list[Combination]:
-    """Factored forces of every combination of the load cases."""
+def combinations(data: Mapping[str, Any], units: UnitSystem,
+                 joint: ChevronJoint | None = None) -> list[Combination]:
+    """Factored forces of every combination of the load cases. With seismic design, the ones
+    with the overstrength seismic load are replaced by those of capacity design."""
     from openfemconex.load_cases import factored, load_combinations
 
     values, axial = case_values(data, units), axial_given(data)
+    frame = cs.frame_of(data, units)
+    combos = load_combinations(data.get("cases") or [], data.get("combinations"), METHODS)
+    strong: list[str] = []
+    if frame is not None:
+        joint = joint or build(data, units)
+        cs.validate(joint)
+        seismic = [c for c in combos if c.seismic]
+        strong = [c.name for c in seismic if c.overstrength]
+        if not strong and frame.system == "SCBF":
+            strong = [c.name for c in seismic]
+        if not strong:
+            raise ValueError("el diseño sísmico necesita combinaciones con sismo: agregue un "
+                             "caso de tipo E y, en OCBF, las combinaciones con "
+                             "sobrerresistencia (Ω0)")
+    quakes = {_text(c.get("name")) for c in data.get("cases") or [] if c.get("type") == "E"}
     out = []
-    for combo in load_combinations(data.get("cases") or [], data.get("combinations"), METHODS):
+    for combo in combos:
         f = factored(combo, values)
-        out.append(Combination(combo.name, combo.method, {k: f.get(k, 0.0) for k in CASE_KEYS},
-                               dict(combo.factors), combo.source, axial))
+        c = Combination(combo.name, combo.method, {k: f.get(k, 0.0) for k in CASE_KEYS},
+                        dict(combo.factors), combo.source, axial)
+        if combo.name in strong and frame is not None and joint is not None:
+            quake = ChevronForces(**{b: sum(q * values[n][k] for n, q in combo.factors.items()
+                                            if n in quakes) for k, b in FORCE_KEYS.items()})
+            out += _capacity(joint, frame, c, quake)
+        else:
+            out.append(c)
     return out
 
 
-def check(joint: ChevronJoint, c: Combination) -> list[CheckResult]:
+def _capacity(joint: ChevronJoint, frame: ChevronFrame, c: Combination,
+              quake: ChevronForces) -> list[Combination]:
+    """The capacity-design combinations that replace ``c``."""
+    out = []
+    for name, clause, f, seismic in cs.capacity_cases(joint, frame, c.name, c.forces(), quake,
+                                                      c.method):
+        values = {**c.values, **{k: getattr(f, b) for k, b in FORCE_KEYS.items()}}
+        if c.axial:
+            values["N"] = f.beam_axial or 0.0
+        out.append(replace(c, name=name, values=values, seismic=seismic,
+                           source=f"{c.source}; {clause}" if c.source else clause))
+    return out
+
+
+def check(joint: ChevronJoint, c: Combination,
+          frame: ChevronFrame | None = None) -> list[CheckResult]:
     """Limit states of one combination, without the checks of :func:`layout`."""
     try:
-        found = check_chevron(joint, c.forces(), c.method, c.name)
+        if c.seismic is not None and frame is not None:
+            found = cs.check(joint, frame, c.seismic, c.method, c.name)
+        else:
+            found = check_chevron(joint, c.forces(), c.method, c.name)
     except ValueError as exc:
         raise ValueError(_spanish(str(exc))) from exc
     return [r for r in found if r.combo]
@@ -424,9 +491,19 @@ def layout(joint: ChevronJoint) -> list[CheckResult]:
 
 def run(data: Mapping[str, Any], units: UnitSystem) -> ChevronResults:
     """Analytic checks of every combination and the layout once."""
-    joint = build(data, units)
-    return ChevronResults([ComboResult(c, check(joint, c)) for c in combinations(data, units)],
-                          layout(joint))
+    joint, frame = build(data, units), cs.frame_of(data, units)
+    combos = combinations(data, units, joint)
+    return ChevronResults([ComboResult(c, check(joint, c, frame)) for c in combos],
+                          layout(joint), seismic=requirements(joint, frame, combos))
+
+
+def requirements(joint: ChevronJoint, frame: ChevronFrame | None,
+                 combos: list[Combination]) -> list[CheckResult]:
+    """AISC 341-22 requirements that do not depend on the loads."""
+    try:
+        return cs.requirements(joint, frame, {c.method for c in combos if c.capacity})
+    except ValueError as exc:
+        raise ValueError(_spanish(str(exc))) from exc
 
 
 def _section(b: Mapping[str, Any]) -> str:
@@ -557,6 +634,10 @@ def force_tables(joint: ChevronJoint, c: Combination, units: UnitSystem) -> list
         middle_rows.append([GUSSET_TITLES[role], fmt(m.V, F, units), fmt(m.N, F, units),
                             fmt(m.M, M, units), fmt(m.h, L, units)])
     b = beam_forces(joint, f, edges)
+    if c.beam_forces() != f:  # as a member the beam has other forces than its shear
+        fb = c.beam_forces()
+        member = beam_forces(joint, fb, edge_forces(joint, fb, c.method))
+        b = replace(member, V=b.V)
     beam_rows = [["Cortante de los arriostres", fmt(b.V, F, units)],
                  ["Cortante total", fmt(b.V + abs(f.beam_shear), F, units)]]
     if joint.span is not None:
@@ -603,8 +684,12 @@ def _fem_blocks(joint: ChevronJoint, combo: Combination, side, units: UnitSystem
         out.append(("p", tr("El análisis no convergió: llegó al {pct} % de la carga. Los "
                             "resultados son los del último incremento resuelto.",
                             pct=f"{100 * r.fraction:.0f}"), "ng"))
+    if combo.fem_forces() != combo.forces():
+        out.append(("p", "En el análisis (b), el modelo lleva la tracción limitada a la compresión "
+                         "esperada (Excepción (d) de §F2.3): la viga no puede sostener más.",
+                    "note"))
     rows = [[EDGE_TITLES[role, key], *(fmt(v, _kind(key), units) for v in values)]
-            for role, key, *values in interface_comparison(joint, combo.forces(), r,
+            for role, key, *values in interface_comparison(joint, combo.fem_forces(), r,
                                                            combo.method)]
     out += [("table", ["Borde en la viga", "Analítico", "FEM"], rows, {1, 2}),
             ("p", "V, N y M salen del equilibrio y deben coincidir. La fuerza normal de cada mitad "
@@ -665,7 +750,10 @@ def report_blocks(data: Mapping[str, Any], results: ChevronResults, units: UnitS
                    ("Ingeniero", str(info.get("engineer", ""))),
                    ("Revisión", str(info.get("revision", ""))),
                    ("Normas", "AISC 360-22 (Capítulos D a H y J), Manual AISC 16.ª ed. (Partes "
-                              "7, 9, 10 y 13) y Guía de Diseño 29 de AISC."),
+                              "7, 9, 10 y 13) y Guía de Diseño 29 de AISC."
+                    if not cs.system(data) else
+                    "AISC 360-22 (Capítulos D a H y J), AISC 341-22 (Capítulo F), Manual AISC "
+                    "16.ª ed. (Partes 7, 9, 10 y 13) y Guía de Diseño 29 de AISC."),
                    ("Fecha", str(info.get("date") or dt.date.today().isoformat()))]),
         ("p", "Modelo de elementos finitos con CalculiX y verificaciones analíticas."
          if solved else "Cálculo analítico.", "note"),
@@ -692,6 +780,9 @@ def report_blocks(data: Mapping[str, Any], results: ChevronResults, units: UnitS
                      "espacio entre los arriostres, la viga y los ángulos. No dependen de las "
                      "cargas: un valor fuera de estos límites es un error de la disposición.", ""),
                _checks_block(results.detailing, units), _traces_block(results.detailing, units)]
+    capacity = [r.combo for r in results.combos if r.combo.capacity]
+    blocks += cs.report_blocks(data, joint, results.seismic, [c.name for c in capacity],
+                               {c.method for c in capacity}, units, BRACE_TITLES)
     blocks += _loads_blocks(data, results, units)
     for r in results.combos:
         c = r.combo
@@ -712,6 +803,8 @@ def report_blocks(data: Mapping[str, Any], results: ChevronResults, units: UnitS
     rows = [summary_row(DETAIL_COMBO, False, [], results.detailing),
             *(summary_row(r.combo.name, bool(r.fem), r.fem_checks, r.checks)
               for r in results.combos)]
+    if results.seismic:
+        rows.insert(1, summary_row(cs.SEISMIC_COMBO, False, [], results.seismic))
     if results.curves:
         from openfemconex.ch_curves import curve_blocks
 
