@@ -17,10 +17,12 @@ from openconex.units import Kind
 from PySide6.QtCore import Signal
 
 from openfemconex import chevron_project as cp
+from openfemconex import chevron_seismic as cs
 from openfemconex.detailing import DETAIL_COMBO
 from openfemconex.gui.bracing_panel import (
     ELECTRODES,
     HOLES,
+    SYSTEMS,
     THREADS,
     TO_BEAM,
     ARField,
@@ -53,16 +55,20 @@ H_PLATES, H_FORCES = "Refuerzo de la sección neta", "Cómo viaja la fuerza"
 CONFIG = tuple(cp.CONFIGURATIONS.items())
 METHOD = tuple(cp.STRESS_METHODS.items())
 MB, BO, BA, ST = ("member",), ("bolts",), ("beam_angles",), ("stiffeners",)
-SEISMIC = ("length", "k_brace")
-"""Data of a brace for the seismic design, which this connection does not have yet."""
+H_SEISMIC = "Diseño sísmico"
+CLEARANCES = tuple(cs.CLEARANCES.items())
+SE = ("seismic",)
 
 
 def _brace_page(key: str) -> list[TBField]:
     fields = [replace(f, help=H_LAP if f.key.startswith("lap_") else
-                      H_PLATES if f.key.startswith("plate_") else H_BRACE)
-              for f in brace_fields(key) if f.key not in SEISMIC]
+                      H_PLATES if f.key.startswith("plate_") else
+                      H_SEISMIC if f.key in ("length", "k_brace") else H_BRACE)
+              for f in brace_fields(key)]
     fields = [replace(f, tip="Sobre el eje del arriostre, desde el punto de trabajo")
-              if f.key == "tip" else f for f in fields]
+              if f.key == "tip" else
+              replace(f, tip="De extremo a extremo. El diseño sísmico lo necesita")
+              if f.key == "length" else f for f in fields]
     if key.endswith("_left"):
         fields.insert(0, F((key, "same"), "Igual al arriostre derecho", "bool", help=H_BRACE))
     return fields
@@ -101,6 +107,7 @@ BRACE_PAGES = {key: cp.BRACE_TITLES[key] for key in cp.BRACES}
 GUSSET_PAGES = dict(cp.GUSSET_TITLES)
 SHAPES, MEMBER, ANGLES, STIFFENERS = "Perfiles", "Viga como miembro", "Cartela a la viga", \
     "Atiezadores"
+SEISMIC = "Sismo"
 PAGES: dict[str, list[TBField]] = {
     "Identificación": [
         F(("name",), "Nombre de la conexión", "name", help=H_UI,
@@ -163,6 +170,21 @@ PAGES: dict[str, list[TBField]] = {
         F(ST + ("clip",), "Recorte de la esquina", help=H_STIFF),
         F(ST + ("full_depth",), "De todo el peralte de la viga", "bool", help=H_STIFF),
     ],
+    SEISMIC: [
+        F(SE + ("system",), "Pórtico arriostrado", "choice", SYSTEMS, help=H_SEISMIC,
+          tip="Agrega las fuerzas de capacidad de los arriostres y los requisitos de la unión y "
+              "de la viga"),
+        F(SE + ("clearance",), "Zona libre de la cartela", "choice", CLEARANCES,
+          help=H_SEISMIC, tip="Para que el extremo del arriostre gire fuera del plano (SCBF)"),
+        F(SE + ("limited_beam",), "Viga: tracción limitada a la compresión esperada", "bool",
+          help=H_SEISMIC, tip="SCBF, Excepción (d) de §F2.3: viga más ligera, que puede fluir "
+                              "junto a la cartela"),
+        F(SE + ("brace_strength",), "Arriostramiento lateral de la viga: resistencia",
+          help=H_SEISMIC, tip="Disponible en cada ala, en el punto de trabajo. Vacío: solo se "
+                              "informa la que necesita"),
+        F(SE + ("brace_stiffness",), "Arriostramiento lateral de la viga: rigidez",
+          help=H_SEISMIC, tip="Por ejemplo, 20 kN/mm. Vacío: solo se informa la que necesita"),
+    ],
 }
 NOTES = {
     SHAPES: "Los dos arriostres de cada cartela llegan en el plano del alma de la viga.",
@@ -178,6 +200,8 @@ NOTES = {
             "pernos y el inicio se dan en cada cartela.",
     STIFFENERS: "Un par en cada extremo de la cartela, a los dos lados del alma: toman las "
                 "fuerzas concentradas del momento.",
+    SEISMIC: "Necesita un caso de carga de tipo E, la luz de la viga, el largo de cada arriostre "
+             "y, en OCBF, combinaciones con sobrerresistencia (Ω0).",
 }
 
 
@@ -185,7 +209,8 @@ class CHForm(ARForm):
     NOTES = NOTES
     HELP_TOPIC = "17"
     SECTIONS = {"Identificación": H_UI, SHAPES: H_CONFIG, MEMBER: H_MEMBER, ANGLES: H_ANGLES,
-                STIFFENERS: H_STIFF, **dict.fromkeys(BRACE_PAGES.values(), H_BRACE),
+                STIFFENERS: H_STIFF, SEISMIC: H_SEISMIC,
+                **dict.fromkeys(BRACE_PAGES.values(), H_BRACE),
                 **dict.fromkeys(GUSSET_PAGES.values(), H_GUSSET)}
 
     def _commit(self, f: TBField, value: Any) -> None:
@@ -214,14 +239,14 @@ class CHForm(ARForm):
 def enabled(data: dict[str, Any]) -> dict[tuple[str, ...], bool]:
     """Which fields apply to ``data``."""
     span, concentrated = cp.has_span(data), cp.concentrated(data)
-    stiffened = cp.stiffened(data)
+    stiffened, seismic = cp.stiffened(data), cs.system(data)
     out: dict[tuple[str, ...], bool] = {
         MB + (key,): span for key in ("position", "Lb", "Cb", "Ly", "Lz")}
     for key in cp.BRACES:
         role = key.split("_")[0]
         own = not (key.endswith("_left") and _get(data, (key, "same")))
         on = role in cp.roles(data)
-        out.update(brace_rules(data, key, on and own))
+        out.update(brace_rules(data, key, on and own, bool(seismic)))
         if key.endswith("_left"):
             out[(key, "same")] = on
     for role in cp.ROLES:
@@ -234,6 +259,8 @@ def enabled(data: dict[str, Any]) -> dict[tuple[str, ...], bool]:
     out.update({f.path: cp.bolted(data) for f in PAGES[ANGLES]})
     out.update({f.path: stiffened for f in PAGES[STIFFENERS]})
     out[ST + ("use",)] = concentrated
+    out.update({SE + (key,): seismic == "SCBF" for key in ("clearance", "limited_beam")})
+    out.update({SE + (key,): bool(seismic) for key in ("brace_strength", "brace_stiffness")})
     return out
 
 
@@ -245,7 +272,7 @@ def pages_used(data: dict[str, Any]) -> list[str]:
             out += [BRACE_PAGES[f"{role}_right"], BRACE_PAGES[f"{role}_left"],
                     GUSSET_PAGES[role]]
     return [*out, *([ANGLES] if cp.bolted(data) else []),
-            *([STIFFENERS] if cp.concentrated(data) else [])]
+            *([STIFFENERS] if cp.concentrated(data) else []), SEISMIC]
 
 
 class ChevronLoads(ThroughBoltLoads):
@@ -262,7 +289,10 @@ class ChevronLoads(ThroughBoltLoads):
         data = self.editor.data
         combos = {c.name: c for c in load_combinations(data.get("cases") or [],
                                                        self.options(), self.methods)}
-        return [(combos[c.name], [(c.values.get(col.key, 0.0), col.kind) for col in self.columns])
+        # those of capacity design stand for one of the generated combinations
+        return [(combos[c.seismic.base if c.seismic else c.name].model_copy(
+                    update={"name": c.name, "source": c.source}),
+                 [(c.values.get(col.key, 0.0), col.kind) for col in self.columns])
                 for c in cp.combinations(data, self.units)]
 
     def hidden(self) -> set[str]:
@@ -302,6 +332,8 @@ class ChevronEditor(ThroughBoltEditor):
         self.detailing: list = []
         self.curves: list = []
         """Curves (``ar_curves.ARCurve``) of the last solution."""
+        self.requirements: list = []
+        """Those of AISC 341-22 that do not depend on the loads."""
 
     @staticmethod
     def load(data: dict[str, Any]) -> dict[str, Any]:
@@ -328,12 +360,16 @@ class ChevronEditor(ThroughBoltEditor):
     def run(self) -> list:
         self.curves = []
         res = cp.run(self.data, self.state.units)
-        self.detailing = res.detailing
-        return [cp.ComboResult(cp.Combination(DETAIL_COMBO), res.detailing), *res.combos]
+        self.detailing, self.requirements = res.detailing, res.seismic
+        out = [cp.ComboResult(cp.Combination(DETAIL_COMBO), res.detailing), *res.combos]
+        if res.seismic:
+            out.insert(1, cp.ComboResult(cp.Combination(cs.SEISMIC_COMBO), res.seismic))
+        return out
 
     def chevron_results(self) -> cp.ChevronResults:
-        return cp.ChevronResults([r for r in self.results if r.combo.name != DETAIL_COMBO],
-                                 self.detailing, list(self.curves))
+        combos = [r for r in self.results
+                  if r.combo.name not in (DETAIL_COMBO, cs.SEISMIC_COMBO)]
+        return cp.ChevronResults(combos, self.detailing, list(self.curves), self.requirements)
 
     def _report_args(self) -> tuple:
         return (self.data, self.chevron_results(), self.state.units,

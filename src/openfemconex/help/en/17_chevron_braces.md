@@ -11,9 +11,9 @@ of each brace is checked with the same engine.
 
 The **analytic** design is that of the OpenConex engine (`openconex.connections.bracing.chevron`),
 which OpenFEMConex calls with the data of the project (module `openfemconex.chevron_project`). A
-**CalculiX model** (modules `ch_mesh` and `ch_fem`) solves the whole joint; the larger of the two governs the verdict. The seismic requirements of AISC 341 are not there
-yet. Codes: AISC
-360-22 (Chapters D to H and J), AISC Manual 16th ed. (Parts 7, 9, 10 and 13) and Design Guide 29.
+**CalculiX model** (modules `ch_mesh` and `ch_fem`) solves the whole joint; the larger of the two governs the verdict. The *Seismic* page adds the
+requirements of AISC 341-22 for braced frames. Codes: AISC 360-22 (Chapters D to H and J), AISC 341-22
+(Chapter F), AISC Manual 16th ed. (Parts 7, 9, 10 and 13) and Design Guide 29.
 The sketches of this topic are the program's own.
 
 ## Configurations
@@ -212,10 +212,71 @@ with the same fillet as to the web, and their tension and that weld are checked.
 The layout checks do not depend on the loads and appear once, in the **Bolt layout** block. A value
 outside the limits makes the connection fail.
 
-Not checked: the braces as compression members, the seismic requirements of AISC 341 and the lateral
-bracing of the beam.
+The braces are not checked as compression members. The lateral bracing of the beam is checked only in the
+*Seismic design*, with the data of the *Seismic* page.
 
 The CalculiX model adds its own checks (see *CalculiX model*).
+
+## Seismic design
+
+The *Seismic* page sets the system of AISC 341-22: **ordinary** (OCBF, §F1) or **special** (SCBF, §F2)
+frame. Without a system, the design is only that of AISC 360. The expected forces of each brace
+(tension, compression and after buckling), the reinforcement plates and the protected zones are those
+of the *Braces at a beam-column joint*, the topic that explains them.
+
+What is particular to the chevron is the **beam**. When one brace buckles its force drops while that
+of the other keeps growing: the vertical components no longer balance and the difference pulls the
+beam at midspan. The beam must hold it without counting on the braces, so **V and M of the beam** in
+the load cases must be those of its loads over the whole span, without the support of the braces.
+
+The span of the beam, the **length** of every brace and a load case of type E are needed. The brace
+forces are divided by α<sub>s</sub> (1.0 in LRFD and 1.5 in ASD).
+
+**Combinations**. Every combination with overstrength (in SCBF, every seismic combination when there
+are none of those) is replaced by two. In each gusset one brace pulls and the other pushes, by the
+sign of the earthquake:
+
+| System | Combination | Pulled brace | Pushed brace | For |
+|---|---|---|---|---|
+| SCBF | **SCBF-a** | Expected tension | Expected compression | Joint and beam |
+| SCBF | **SCBF-b** | Expected tension | 0.3 times the expected compression | Joint and beam |
+| OCBF | The same | That of the combination, up to the expected one | That of the combination, up to the expected one | Joint and beam |
+| OCBF | **OCBF-b** | That of the combination, up to the expected one | 0.3 P<sub>n</sub> | Beam (§F1.4a) |
+
+**Lighter beam** (SCBF, §F2.3, Exception (d)). With *tension limited to the expected compression*, the
+flexure and the axial force of the beam are computed with a tension that does not exceed the expected
+compression: the beam may yield next to the gusset and limits the force that reaches it. The shear of
+the beam and the joint keep the full tension, and that part of the beam becomes a protected zone.
+
+**Requirements** (**AISC 341-22** block of the results):
+
+| Requirement | OCBF | SCBF |
+|---|---|---|
+| Width-to-thickness of the brace (Table D1.1a) | λ<sub>md</sub> | λ<sub>hd</sub> |
+| Slenderness L<sub>c</sub>/r | up to 4 √(E/F<sub>y</sub>) | up to 200 |
+| Effective net area not smaller than the gross one, or reinforcement plates | | Yes |
+| Clearance zone of the gusset | | Yes |
+| Fillets of the gusset stronger than the gusset | | Yes |
+| Width-to-thickness of the flanges and the web of the beam | | λ<sub>md</sub> |
+| Spacing of the lateral bracing of the beam (§D1.2a) | | Yes |
+| Strength and stiffness of that bracing, when given | Yes | Yes |
+
+**Clearance zone of the gusset**. In an SCBF the brace buckles out of plane and the gusset must bend on
+a line parallel to the beam. *Horizontal, 6t* asks for six gusset thicknesses between the beam (or the
+angles) and the nearest corner of the brace; *Linear, 2t* asks for two thicknesses between the bend line
+and the end of the brace. There is no elliptical zone: the gusset is held along a single edge.
+
+**Lateral bracing of the beam**. The beam must be held sideways at the work point, at both flanges. The
+report gives the force and the stiffness that are needed (AISC 360-22, Appendix 6); when the available
+ones are given, they are checked and count in the verdict.
+
+The CalculiX model solves these combinations with the steel of the braces at its expected strength,
+R<sub>y</sub> F<sub>y</sub> and R<sub>t</sub> F<sub>u</sub>. With Exception (d), SCBF-b has the limited
+tension, which is the one the beam can hold.
+
+Not checked: the columns, the connections of the beam to them, the torsion that the out-of-plane
+buckling brings to the beam and the distribution of the braces in the building. The exception of
+§F2.6c.4 for smaller fillets is not used.
 
 ## CalculiX model
 
@@ -291,12 +352,14 @@ recommendations for what fails and the installation requirements.
 
 ## Validation
 
-The engine was compared with published examples: Example 5.9 of Design Guide 29, Examples 5.3.4 and
-5.3.7 of the *Seismic Design Manual* (3rd ed.), in the part that does not depend on AISC 341, the
+The engine was compared with published examples: Example 5.9 of Design Guide 29, Examples 5.3.2, 5.3.4 and
+5.3.7 of the *Seismic Design Manual* (3rd ed.), the
 example of Sabelli and Saxey (2021) for the concentrated stress and that of McManus and Puckett
 (2025). The forces and strengths differ by 0.2 to 2 % in almost all cases; the largest differences
 are 4 % in web crippling and 8 % in the weld. The details are in the technical documentation of
-OpenConex (*Validation*).
+OpenConex (*Validation*). In the seismic design, the forces of analyses (a) and (b) agree with those of the
+*Seismic Design Manual* within 1 %, and the lateral bracing of the beam within 0.5 %. No published example
+of an OCBF chevron or of Exception (d) was found: they were checked with hand calculations.
 
 In the CalculiX model, the forces on the edge of the gusset are checked to balance those of the
 braces and the beam. Example 1 of McManus and Puckett (2025), a W18X40 with two HSS8X8 at 45°, ±283

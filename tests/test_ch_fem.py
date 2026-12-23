@@ -58,7 +58,7 @@ def stiffened(kind="chevron_x", **stiffeners):
     return data
 
 
-@pytest.mark.parametrize("name", ["CH-1", "CH-2", "CH-3", "CH-4", "CH-5", "CH-6"])
+@pytest.mark.parametrize("name", ["CH-1", "CH-2", "CH-3", "CH-4", "CH-5", "CH-6", "CH-7"])
 def test_mesh(name):
     j = cp.build(example(name), UNITS)
     m = ch_mesh.build_model(j, fast=True)
@@ -164,6 +164,28 @@ def test_deck(tmp_path):
     push = ch_fem.Push({"lower.right": 8.0, "lower.left": -8.0})
     text = ch_fem.write_inp(tmp_path / "p.inp", m, j, ChevronForces(), push=push).read_text()
     assert "*CLOAD" not in text and f"{num.braces['lower.left'][2]}, 1, 1, -8.0" in text
+
+
+def test_capacity_combinations_use_the_expected_steel(monkeypatch):
+    data = example("CH-7")
+    j, seen = cp.build(data, UNITS), {}
+    combo = next(c for c in cp.combinations(data, UNITS) if c.capacity)
+
+    def solve(build, c, workdir, write, *args, **options):
+        write("x.inp", None)
+        return []
+
+    monkeypatch.setattr(ch_fem, "solve_model", solve)
+    monkeypatch.setattr(ch_fem, "write_inp",
+                        lambda path, m, joint, f, **k: seen.update(joint=joint, forces=f))
+    ch_fem.solve_combination(j, combo, "x")
+    brace, plain = seen["joint"].lower.right, j.lower.right
+    assert seen["forces"] == combo.fem_forces()
+    # A500 Gr. C: R_y 1.3 and R_t 1.2 of Table A3.2
+    steel = seen["joint"].library[brace.grade]
+    assert steel.Fy == pytest.approx(1.3 * 50 * 6.894757, rel=1e-3)
+    assert steel.Fu == pytest.approx(1.2 * 62 * 6.894757, rel=5e-3)
+    assert seen["joint"].lower.right.gusset == plain.gusset and plain.grade != brace.grade
 
 
 def test_runs_of_the_curves():

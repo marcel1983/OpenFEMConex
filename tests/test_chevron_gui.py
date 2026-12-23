@@ -248,3 +248,22 @@ def test_solve_one_combination(qtbot, monkeypatch, tmp_path):
     qtbot.waitUntil(lambda: any(c.fem for c in w.ch.results), timeout=10_000)
     path = w.generate_ch_report()
     assert "Verificaciones con demandas del FEM" in Path(path).read_text(encoding="utf-8")
+
+
+def test_seismic_page_and_results(window):
+    index = add(window)
+    data = window.state.connections()[index]
+    on = enabled(data)
+    assert not on["seismic", "clearance"] and not on["seismic", "limited_beam"]
+    data["cases"][-1].update(name="E", type="E")
+    data["combinations"].update(SDS=1.0, omega0=2.0)
+    data["lower_right"]["length"] = "3.6 m"
+    data["seismic"]["system"] = "SCBF"
+    on = enabled(data)
+    assert on["seismic", "clearance"] and on["seismic", "limited_beam"]
+    assert pages_used(data)[-1] == "Sismo"
+    window.set_mode(cp.TYPE, index)
+    window.solve_ch()
+    names = [r.combo.name for r in window.ch.results]
+    assert names[:2] == ["Disposición de pernos", "AISC 341-22"]
+    assert any(n.endswith("SCBF-b") for n in names)
