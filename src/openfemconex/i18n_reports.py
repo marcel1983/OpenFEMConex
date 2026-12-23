@@ -7185,6 +7185,112 @@ _BEAM_ON_COLUMN: dict[str, str] = {
         "plate and optional stiffeners. AISC 360-22 §J10.",
     "Viga sobre columna: {n} pernos":
         "Beam over column: {n} bolts",
+    "FEM: soldadura de la placa al ala de la viga":
+        "FEM: weld of the plate to the beam flange",
+    "FEM: rigidez lateral de la sujeción":
+        "FEM: lateral stiffness of the restraint",
+    "Curva fuerza-desplazamiento lateral":
+        "Lateral force-displacement curve",
+    "rigidez exigida, combinación {name}":
+        "required stiffness, combination {name}",
+    "rigidez inicial de la junta":
+        "initial stiffness of the joint",
+    "Desplazamiento lateral del ala superior [{unit}]":
+        "Lateral displacement of the top flange [{unit}]",
+    "Fuerza lateral [{unit}]":
+        "Lateral force [{unit}]",
+    "Rigidez inicial de la junta, con el tramo de columna del modelo":
+        "Initial stiffness of the joint, with the piece of column of the model",
+    "Rigidez con la columna articulada en la base":
+        "Stiffness with the column pinned at its base",
+    "Fuerza máxima de la curva":
+        "Largest force of the curve",
+    "Desplazamiento con la rotura del primer perno (F_nt A_b)":
+        "Displacement at the rupture of the first bolt (F_nt A_b)",
+    "Fuerza a lo ancho de la viga en el ala superior contra su desplazamiento, con el "
+    "extremo del tramo de columna fijo, sin otras cargas y sin factores. Da la rigidez con "
+    "que la junta sujeta la cabeza de la columna; la rigidez con la columna articulada en la "
+    "base se compara con la que pide el Apéndice 6 cuando la sujeción la hacen los "
+    "atiezadores.":
+        "Force across the beam at the top flange against its displacement, with the end of "
+        "the piece of column fixed, no other loads and no factors. It gives the stiffness "
+        "with which the joint holds the top of the column; the stiffness with the column "
+        "pinned at its base is compared with the one that Appendix 6 asks for when the "
+        "stiffeners provide the restraint.",
+    "La curva se detuvo antes del desplazamiento previsto: el último punto es el último "
+    "incremento resuelto.":
+        "The curve stopped before the intended displacement: the last point is the last "
+        "solved increment.",
+    "Soldadura de la placa al ala de la viga: fuerza normal (tracción) y cortante por unidad "
+    "de largo":
+        "Weld of the plate to the beam flange: normal force (tension) and shear per unit length",
+    "A lo ancho de la viga, el modelo tiene el ala superior sujeta sobre la columna: la "
+    "riostra sujeta el ala inferior.":
+        "Across the beam, the model has the top flange held over the column: the brace holds "
+        "the bottom flange.",
+    "A lo ancho de la viga, el ala superior del modelo queda libre y lleva la fuerza del "
+    "arriostramiento, P_br = {force}: la sujetan los atiezadores.":
+        "Across the beam, the top flange of the model is free and carries the bracing force, "
+        "P_br = {force}: the stiffeners restrain it.",
+    "El modelo CalculiX da más tracción en el perno que el diseño analítico (palanca "
+    "elástica): aumente el espesor de la placa, use pernos de mayor diámetro o agregue "
+    "atiezadores.":
+        "The CalculiX model gives more bolt tension than the analytic design (elastic "
+        "prying): increase the plate thickness, use larger bolts or add stiffeners.",
+    "La viga fluye en la junta: agregue atiezadores sobre las caras de la columna o use una "
+    "viga de alma más gruesa.":
+        "The beam yields at the joint: add stiffeners over the faces of the column or use a "
+        "beam with a thicker web.",
+    "La columna fluye junto a la placa: use una columna de pared más gruesa o una placa "
+    "superior más gruesa.":
+        "The column yields next to the plate: use a column with a thicker wall or a thicker "
+        "cap plate.",
+    "Aumente el espesor de la placa superior.":
+        "Increase the thickness of the cap plate.",
+    "La junta del modelo es poco rígida a lo ancho de la viga: use una placa o un ala más "
+    "gruesa, atiezadores más anchos, dos pares o una columna mayor, o ponga una riostra al "
+    "ala inferior.":
+        "The joint of the model is too flexible across the beam: use a thicker plate or "
+        "flange, wider stiffeners, two pairs or a larger column, or add a brace to the "
+        "bottom flange.",
+    "Modelo CalculiX: un tramo corto de la viga y de la columna, con el extremo de la "
+    "columna fijo. La soldadura de los atiezadores no se modela (comparten nodos con la "
+    "viga) y se verifica con el cálculo analítico.":
+        "CalculiX model: a short piece of the beam and of the column, with the end of the "
+        "column fixed. The weld of the stiffeners is not modelled (they share nodes with the "
+        "beam) and is checked with the analytic design.",
+    "Curva momento-giro (un modelo CalculiX más)":
+        "Moment-rotation curve (one more CalculiX model)",
+    "Giro de la cabeza de la columna en el plano de la viga: el resorte del apoyo para el "
+    "modelo de la estructura":
+        "Rotation of the top of the column in the plane of the beam: the spring of the "
+        "support for the model of the structure",
+    "Curva fuerza-desplazamiento lateral (un modelo CalculiX más)":
+        "Lateral force-displacement curve (one more CalculiX model)",
+    "Rigidez de la junta a lo ancho de la viga; con ella se verifica la que pide el Apéndice "
+    "6 cuando sujetan los atiezadores":
+        "Stiffness of the joint across the beam; it is compared with the one that Appendix 6 "
+        "asks for when the stiffeners restrain",
+    "Curvas":
+        "Curves",
+    "Curvas momento-giro y fuerza-desplazamiento lateral del apoyo (si se marcan en "
+    "Identificación)":
+        "Moment-rotation and lateral force-displacement curves of the support (if ticked in "
+        "Identification)",
+    "Calcula las verificaciones de AISC 360-22 (Capítulo J y Apéndice 6), del Manual (Partes "
+    "7 a 9) y de las Guías de Diseño 13 y 24 para todas las combinaciones y la disposición, "
+    "y resuelve con CalculiX las combinaciones marcadas en Cargas (y las curvas si se piden)":
+        "Calculates the checks of AISC 360-22 (Chapter J and Appendix 6), the Manual (Parts "
+        "7 to 9) and Design Guides 13 and 24 for all the combinations and the layout, and "
+        "solves with CalculiX the combinations ticked in Loads (and the curves if asked for)",
+    "Además, {n} curvas (un modelo más por curva).":
+        "Also, {n} curves (one more model per curve).",
+    "Curva fuerza-desplazamiento lateral: {n} puntos; rigidez de la junta {k}, con la "
+    "columna {total}.":
+        "Lateral force-displacement curve: {n} points; stiffness of the joint {k}, with the "
+        "column {total}.",
+    "Las curvas se calculan con CalculiX al resolver, si se marcan en Identificación.":
+        "The curves are calculated with CalculiX when solving, if ticked in Identification.",
 }
 
 for _texts in (_BEAM_ON_COLUMN, _HSS_JOINT, _EMBEDDED_PLATE, _BRACING_W, _CHEVRON, _BRACING,

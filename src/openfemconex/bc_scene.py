@@ -103,3 +103,20 @@ def isometric(plotter) -> None:
     plotter.view_vector((1.0, -1.3, 0.5), viewup=(0.0, 0.0, 1.0))
     plotter.reset_camera()
     plotter.camera.zoom(1.1)
+
+
+def draw_results(plotter, vtu, field: str = "von Mises", scale: float | None = None,
+                 reset: bool = True, edges: bool = False) -> None:
+    """One field of a solved beam on a column (``bc_fem``) on its deformed shape."""
+    from openfemconex import cb_scene
+
+    cb_scene.draw_results(plotter, vtu, field,
+                          cb_scene.RESULT_SCALE if scale is None else scale, reset, edges,
+                          view=isometric)
+
+
+def render_figures(out, sides: list, *, errors: list[str] | None = None) -> dict:
+    """Report figures of the CalculiX models (as in :mod:`cb_scene`)."""
+    from openfemconex import cb_scene
+
+    return cb_scene.render_figures(out, sides, errors=errors, draw=draw_results)
