@@ -15,6 +15,7 @@ from typing import Any
 
 from openconex.connections.bracing.brace import (
     Brace,
+    BraceBolts,
     BraceKind,
     frame_of,
     gusset_polygon,
@@ -26,9 +27,11 @@ from openconex.connections.bracing.corner import (
     GussetShear,
     placed_brace,
 )
+from openconex.connections.bracing.wbrace import PartKind, PartWeld, claw_angle
 from openconex.connections.moment.fr_moment import MomentConnection
 from openconex.connections.shear.check import ShearConnection, ShearType
 from openconex.core.model import IShape
+from openconex.core.shapes import aisc_shapes
 
 from openfemconex.ar_mesh import beam_start, bolt_lines, plate_span, web_plate_bolts
 from openfemconex.tb_scene import BOLT, PLATE, STEEL, Part, _box
@@ -90,6 +93,10 @@ def _profile(brace: Brace) -> list[list[tuple[float, float]]]:
         h, w, t = sec.height / 2, sec.width / 2, sec.t
         return [rect(-h, -h + t, -w, w), rect(h - t, h, -w, w),
                 rect(-h + t, h - t, -w, -w + t), rect(-h + t, h - t, w - t, w)]
+    if sec.kind is BraceKind.W:
+        h, w = sec.height / 2, sec.width / 2
+        return [rect(-h, -h + sec.t, -w, w), rect(h - sec.t, h, -w, w),
+                rect(-h + sec.t, h - sec.t, -sec.tw / 2, sec.tw / 2)]
     down = brace.axis_heel
     c, t = brace.gusset.thickness / 2, sec.t
     out = [rect(-down, sec.leg - down, -c - t, -c),
@@ -153,6 +160,8 @@ def brace_end(brace: Brace, ec: float, at: Callable[..., Any], label: str) -> li
         corners = [at(f.at(s, a), off - t / 2) for s, a in
                    ((brace.tip, -w), (s1, -w), (s1, w), (brace.tip, w))]
         out.append(Part(_prism(corners, (0.0, t, 0.0)), PLATE, 1.0, "placa del HSS"))
+    if brace.w_end is not None:
+        out += w_parts(brace, lambda s, a, b: at(f.at(s, a), b))
     if brace.bolts is not None:
         d = brace.bolt_group.bolt.diameter
         grip = g.thickness / 2 + (sec.t if brace.lap is None else brace.lap.thickness) + 0.7 * d
@@ -161,6 +170,81 @@ def brace_end(brace: Brace, ec: float, at: Callable[..., Any], label: str) -> li
             out.append(Part(_cylinder(at(p, -grip), at(p, grip), d), BOLT, 1.0,
                             "pernos del arriostre"))
     return out
+
+
+def w_parts(brace: Brace, point: Callable[[float, float, float], Any]) -> list[Part]:
+    """The parts that join a W-shape brace to its gusset, their fillers and bolts.
+    ``point(s, a, b)``: the point at ``s`` along the brace, ``a`` across it in the plane of
+    the gusset and ``b`` out of that plane."""
+    end, sec, tg = brace.w_end, brace.section, brace.gusset.thickness
+    assert end is not None
+    s0, start = brace.tip, brace.section_end
+    far = joint_of(brace).s_start
+    out: list[Part] = []
+
+    def block(s: tuple[float, float], a: tuple[float, float], b: tuple[float, float],
+              name: str) -> None:
+        corners = [point(s[0], u, v) for u, v in ((a[0], b[0]), (a[1], b[0]), (a[1], b[1]),
+                                                  (a[0], b[1]))]
+        out.append(Part(_prism(corners, point(s[1], a[0], b[0]) - corners[0]), PLATE, 1.0, name))
+
+    def bolt(s: float, p: tuple[float, float], q: tuple[float, float], d: float) -> None:
+        out.append(Part(_cylinder(point(s, *p), point(s, *q), d), BOLT, 1.0,
+                        "pernos del arriostre"))
+
+    def reach(joint: BraceBolts | PartWeld, edge: float) -> tuple[float, list[float]]:
+        """End of a part on the brace and the positions of its bolts there."""
+        if isinstance(joint, PartWeld):
+            return start + joint.length, []
+        ss = [start + joint.end + i * joint.pitch for i in range(joint.rows)]
+        return ss[-1] + edge, ss
+
+    if end.web is not None:
+        w, part = end.web, end.web.section
+        face, d = max(tg, sec.tw) / 2, w.gusset.bolt.diameter
+        s1, on_brace = reach(w.brace, w.gusset.end)
+        first = far - (w.gusset.rows - 1) * w.gusset.pitch - w.gusset.end
+        half = part.width / 2
+        for k in (1.0, -1.0):
+            block((first, s1), (-half, half), (k * face, k * (face + part.t)), "piezas del alma")
+            if part.kind is PartKind.TEE:
+                stem = tee_stem(part.label) / 2
+                block((first, s1), (-stem, stem), (k * (face + part.t), k * (face + part.depth)),
+                      "piezas del alma")
+            elif part.kind is PartKind.ANGLES:
+                block((first, s1), (-part.t, part.t),
+                      (k * (face + part.t), k * (face + part.depth)), "piezas del alma")
+            for t, s in ((tg, (first, far + d)), (sec.tw, (start, s1))):
+                if face - t / 2 > 0.5:
+                    block(s, (-half, half), (k * t / 2, k * face), "rellenos")
+        grip = face + part.t + 0.7 * d
+        lines = [(i - (w.gusset.lines - 1) / 2) * w.gusset.gage for i in range(w.gusset.lines)]
+        for s in [far - i * w.gusset.pitch for i in range(w.gusset.rows)] + on_brace:
+            for a in lines:
+                bolt(s, (a, -grip), (a, grip), d)
+    if end.flanges is not None:
+        c, angle = end.flanges, claw_angle(end.flanges)
+        h, d, t = sec.height / 2, c.gusset.bolt.diameter, angle.t
+        s1, on_brace = reach(c.brace, c.gusset.end)
+        grip = tg / 2 + t + 0.7 * d
+        for k in (1.0, -1.0):
+            for m in (1.0, -1.0):
+                block((s0, s1), (k * h, k * (h + angle.leg_gusset)),
+                      (m * tg / 2, m * (tg / 2 + t)), "ángulos de las alas")
+                block((s0, s1), (k * h, k * (h + t)),
+                      (m * (tg / 2 + t), m * (tg / 2 + angle.leg_flange)), "ángulos de las alas")
+                b = m * (tg / 2 + getattr(c.brace, "gage_heel", 0.0))
+                for s in on_brace:
+                    bolt(s, (k * (h - sec.t - 0.7 * d), b), (k * (h + t + 0.7 * d), b), d)
+            a = k * (h + c.gusset.gage_heel)
+            for i in range(c.gusset.rows):
+                bolt(far - i * c.gusset.pitch, (a, -grip), (a, grip), d)
+    return out
+
+
+def tee_stem(label: str) -> float:
+    """Thickness of the stem of a tee of the catalogue."""
+    return float(aisc_shapes().get(label).properties["tw"] or 0.0)
 
 
 def _brace_parts(conn: BeamColumnBrace, role: str) -> list[Part]:

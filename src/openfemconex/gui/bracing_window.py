@@ -47,7 +47,8 @@ MODE = bp.TYPE
 """``MainWindow.mode`` while the braces of a joint are edited."""
 
 GEOMETRY_PAGES = (("Perfiles", "column"), ("Arriostre superior", "column"),
-                  ("Cartela superior", "plate"), ("Arriostre inferior", "column"),
+                  ("Piezas del W superior", "plate"), ("Cartela superior", "plate"),
+                  ("Arriostre inferior", "column"), ("Piezas del W inferior", "plate"),
                   ("Cartela inferior", "plate"), ("Cartela a la columna", "anchor"),
                   ("Cartela a la viga", "anchor"), ("Viga a la columna", "anchor"),
                   ("Sismo", "brace"))
@@ -229,6 +230,10 @@ class BracingWindow:
         from openfemconex.gui.bracing_panel import ARFemWorker
         from openfemconex.model import MeshSettings
 
+        if not bp.has_fem(self.ar.data):
+            self.log.appendPlainText(tr("Con arriostres de perfil W la conexión todavía no tiene "
+                                        "modelo CalculiX: solo el cálculo analítico."))
+            return
         conn = self.ar.connection()
         chosen = set(self.ar.combinations.selected())
         combos = [c for c in self.ar.combination_list() if c.name in chosen and c.any_load()]

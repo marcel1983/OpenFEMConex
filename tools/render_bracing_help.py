@@ -258,11 +258,83 @@ def _bolted() -> str:
             '<text x="14" y="338" class="m">$legend</text></svg>')
 
 
-FIGURES = {"empernados": Template(_bolted()), "configuraciones": Template(_configurations()),
-           "fuerzas": Template(_forces()), "sismico": Template(_seismic())}
+def _w_shapes() -> str:
+    """W-shape brace joined at its web and at its flanges: front view and section."""
+    bolt = '<circle class="hole" cx="{:.0f}" cy="{:.0f}" r="4"/>'
+    green = 'style="fill:#b9cba3;stroke:#5f7a3f;stroke-width:1.2"'
+    y, h, tf = 130.0, 46.0, 7.0  # axis of the brace, half its depth and its flange
+
+    def view(x: float, flanges: bool) -> str:
+        end = x + 158
+        out = GUSSET.format(d=f"M{x} {y - 98}H{x + 140}V{y + 98}H{x}z")
+        out += (f'<rect x="{end}" y="{y - h}" width="172" height="{2 * h}" {green}/>'
+                f'<rect x="{end}" y="{y - h}" width="172" height="{tf}" {green}/>'
+                f'<rect x="{end}" y="{y + h - tf}" width="172" height="{tf}" {green}/>')
+        rows = [x + 40 + 28 * i for i in range(4)]
+        brace = [end + 20 + 28 * i for i in range(4)]
+        if not flanges:
+            out += f'<rect class="plate" x="{x + 24}" y="{y - 32}" width="256" height="64"/>'
+            out += f'<rect class="plate" x="{x + 24}" y="{y - 3}" width="256" height="6"/>'
+            return out + "".join(bolt.format(u, y + k * 19) for u in rows + brace
+                                 for k in (1, -1))
+        for k in (1, -1):
+            leg = y + h if k > 0 else y - h - 42
+            out += f'<rect class="plate" x="{x + 24}" y="{leg}" width="256" height="42"/>'
+            out += (f'<line class="sup" x1="{x + 24}" y1="{y + k * (h + 6)}" x2="{x + 280}" '
+                    f'y2="{y + k * (h + 6)}"/>')
+            out += "".join(bolt.format(u, y + k * (h + 25)) for u in rows)
+            out += "".join(f'<line class="bolt" x1="{u}" y1="{y + k * (h - 15)}" x2="{u}" '
+                           f'y2="{y + k * (h + 15)}"/>' for u in brace)
+        return out
+
+    def section(x: float, flanges: bool) -> str:
+        z = 330.0  # centre of the section, on the brace
+        out = (f'<rect x="{x - 46}" y="{z - h}" width="92" height="{tf}" {green}/>'
+               f'<rect x="{x - 46}" y="{z + h - tf}" width="92" height="{tf}" {green}/>'
+               f'<rect x="{x - 2.5}" y="{z - h + tf}" width="5" height="{2 * (h - tf)}" {green}/>')
+        for s in (1, -1):
+            if not flanges:
+                out += (f'<path class="plate" d="M{x + s * 2.5} {z - 32}h{s * 7}v29h{s * 28}v6'
+                        f'h{-s * 28}v29h{-s * 7}z"/>')
+                out += (f'<line class="bolt" x1="{x - 17}" y1="{z + s * 19}" x2="{x + 17}" '
+                        f'y2="{z + s * 19}"/>')
+            else:
+                for k in (1, -1):
+                    out += (f'<path class="plate" d="M{x + s * 5} {z + k * h}v{k * 42}h{s * 7}'
+                            f'v{-k * 35}h{s * 32}v{-k * 7}z"/>'
+                            f'<line class="bolt" x1="{x + s * 28}" y1="{z + k * (h - 15)}" '
+                            f'x2="{x + s * 28}" y2="{z + k * (h + 15)}"/>')
+        return out
+
+    cells = ""
+    for i, x in enumerate((20.0, 460.0)):
+        cells += (f'<text x="{x}" y="22" class="b">$c{i}</text>' + view(x, bool(i))
+                  + section(x + 90, bool(i))
+                  + "".join(f'<text x="{x + 160}" y="{290 + 22 * j}" class="lbl">$t{i}{j}</text>'
+                            for j in range(4)))
+    x = 20.0
+    cells += (f'<line class="dim" x1="{x + 124}" y1="{y + 62}" x2="{x + 158}" y2="{y + 62}" '
+              'marker-start="url(#ad)" marker-end="url(#ad)"/>'
+              f'<text x="{x + 164}" y="{y + 72}" class="lbl">$free</text>')
+    return (f'<svg width="880" height="450" viewBox="0 0 880 450">{DEFS}{cells}'
+            '<text x="14" y="438" class="m">$legend</text></svg>')
+
+
+FIGURES = {"perfil_w": Template(_w_shapes()), "empernados": Template(_bolted()),
+           "configuraciones": Template(_configurations()), "fuerzas": Template(_forces()),
+           "sismico": Template(_seismic())}
 
 TEXTS = {
     "es": {
+        "perfil_w": {
+            "c0": "Unido por el alma", "c1": "Unido por las alas",
+            "free": "de los pernos al arriostre",
+            "t00": "Una T, o dos ángulos, a cada", "t01": "lado del alma y de la cartela.",
+            "t02": "Pernos en corte doble.", "t03": "",
+            "t10": "Cuatro ángulos por fuera de las", "t11": "alas; en la cartela, corte doble,",
+            "t12": "y en las alas, corte simple.", "t13": "Placas en el alma, si hacen falta.",
+            "legend": "Arriba, vista de frente; abajo, corte por el arriostre. Verde: arriostre; "
+                      "ocre: cartela. Esquemas propios, sin escala."},
         "empernados": {
             "c0": "Cartela empernada a la viga", "c1": "HSS empernado con una placa",
             "gage": "gramil", "free": "del último perno al tubo",
@@ -294,6 +366,15 @@ TEXTS = {
                       "plano; t es el espesor de la cartela. Sin escala."},
     },
     "en": {
+        "perfil_w": {
+            "c0": "Joined at the web", "c1": "Joined at the flanges",
+            "free": "from the bolts to the brace",
+            "t00": "One tee, or two angles, on each", "t01": "side of the web and the gusset.",
+            "t02": "Bolts in double shear.", "t03": "",
+            "t10": "Four angles outside the flanges;", "t11": "double shear in the gusset and",
+            "t12": "single shear in the flanges.", "t13": "Plates on the web, if needed.",
+            "legend": "Top, front view; bottom, section through the brace. Green: brace; "
+                      "ochre: gusset. The program's own sketches, not to scale."},
         "empernados": {
             "c0": "Gusset bolted to the beam", "c1": "HSS bolted with a plate",
             "gage": "gage", "free": "from the last bolt to the tube",
