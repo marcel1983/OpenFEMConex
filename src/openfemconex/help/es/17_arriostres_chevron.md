@@ -1,0 +1,241 @@
+# Arriostres en chevrón
+
+Dos **arriostres** que se encuentran en una viga, lejos de las columnas, comparten una
+**cartela** soldada o empernada al ala de la viga. Es el nudo de los pórticos arriostrados en
+V, en V invertida (chevrón) y en X de dos pisos. Como los arriostres no llegan al eje de la viga
+sino a su ala, dejan en ella un momento y un cortante que el análisis de un modelo de barras no
+muestra: el **efecto chevrón**.
+
+En el diálogo Agregar conexión los tres tipos están en la familia *Arriostres*. Los arriostres
+que llegan a la esquina entre la viga y la columna son otro tema (*Arriostres en la unión
+viga-columna*); el extremo de cada arriostre se verifica con el mismo motor.
+
+El cálculo es **analítico**, con el motor de OpenConex
+(`openconex.connections.bracing.chevron`), que OpenFEMConex llama con los datos del proyecto
+(módulo `openfemconex.chevron_project`). Esta conexión todavía no tiene modelo CalculiX ni
+requisitos sísmicos de AISC 341. Normas: AISC 360-22 (Capítulos D a H y J), Manual AISC 16.ª ed.
+(Partes 7, 9, 10 y 13) y Guía de Diseño 29. Los esquemas de este tema son dibujos propios.
+
+## Configuraciones
+
+![Configuraciones](img/es/ch_configuraciones.png)
+
+| Tipo | Cartelas |
+|---|---|
+| V invertida | Una, en el ala inferior: los arriostres llegan desde abajo |
+| V | Una, en el ala superior: los arriostres llegan desde arriba |
+| X de dos pisos | Dos, una en cada ala, con cuatro arriostres |
+
+Se puede pasar de una a otra en *Perfiles*. Cada cartela tiene sus propios datos: con dos,
+pueden tener distinto espesor, largo y unión a la viga.
+
+## Cómo viaja la fuerza
+
+![Fuerzas de la cartela](img/es/ch_fuerzas.png)
+
+Los ejes de los dos arriostres se cruzan en el **punto de trabajo**, que está en el eje de la
+viga si no se da otra distancia. Con P positiva en tracción, γ el ángulo de cada arriostre con
+la horizontal y e la distancia del punto de trabajo al ala, la cartela pasa a la viga:
+
+- fuerza normal N = P<sub>der</sub> sen γ<sub>der</sub> + P<sub>izq</sub> sen γ<sub>izq</sub>
+- cortante V = P<sub>der</sub> cos γ<sub>der</sub> − P<sub>izq</sub> cos γ<sub>izq</sub>
+- momento M = e V − x<sub>c</sub> N, con x<sub>c</sub> del punto de trabajo al centro de la unión
+
+El caso típico es un arriostre en tracción y el otro en compresión: las componentes verticales
+casi se anulan y las horizontales se suman, así que **V y M son grandes y N es pequeña**.
+
+La cartela también se corta por una **sección vertical** entre los dos arriostres. Allí pasan
+una fuerza axial N', un cortante V' y un momento M', que salen del equilibrio de la mitad
+derecha. Con los dos arriostres en compresión es el borde libre de la cartela el que puede
+pandear.
+
+## Efecto chevrón
+
+![Efecto chevrón](img/es/ch_efecto.png)
+
+El momento M entra en el alma de la viga a lo largo de la cartela y sale de ella como un par de
+fuerzas verticales: una mitad de la cartela tira del ala y la otra la empuja. Entre las dos, la
+viga toma un **cortante** que no aparece en el modelo de barras. Fuera de la cartela desaparece.
+
+Con el reparto uniforme ese cortante vale
+
+- V<sub>chevrón</sub> = 2 M / L
+
+donde L es el largo de la cartela sobre la viga. **Alargar la cartela es la manera más directa
+de reducirlo.** En una X de dos pisos los momentos de las dos cartelas suelen ir en el mismo
+sentido y sus cortantes se suman.
+
+El programa arma el diagrama completo de cortante y de momento de la viga con las fuerzas
+repartidas de las cartelas y toma sus máximos. Al cortante le suma el de las cargas de la viga.
+
+## Métodos de reparto
+
+El dato *Reparto del momento en la viga*, en *Perfiles*, elige cómo entra M:
+
+- **Esfuerzo uniforme** (Manual, Parte 13): cada mitad de la cartela toma N/2 ± 2 M/L. Es el
+  método habitual y el que viene elegido.
+- **Esfuerzo concentrado** (Sabelli y Saxey, *Engineering Journal*, 2021): M se concentra en
+  dos zonas de largo z en los extremos de la cartela, con una fuerza R<sub>z</sub> = M / (L − z)
+  en cada una, y N va al centro. El brazo es mayor y el cortante de la viga baja, como máximo hasta
+  la mitad; a cambio, el alma, la cartela y la soldadura trabajan más en los extremos.
+
+El **largo z** se puede dar en cada cartela. Vacío, el programa prueba doscientos largos y elige
+el que mejor equilibra el cortante de la viga con el alma, la cartela y la soldadura; si ninguno
+mejora el reparto uniforme, lo conserva. Con atiezadores, z es el doble de su distancia al
+extremo de la cartela, porque la fuerza queda centrada en ellos.
+
+Los dos repartos están en equilibrio con las mismas fuerzas y los dos son válidos. El
+concentrado necesita la cartela **soldada** a la viga.
+
+## Viga como miembro
+
+La viga se verifica también con las fuerzas de los arriostres: si no son iguales y opuestas,
+queda una **fuerza vertical desequilibrada** en la luz. Datos de la página *Viga como miembro*:
+
+- **Luz**: la viga se toma simplemente apoyada. Sin luz, solo se verifica el cortante dentro
+  de la cartela.
+- **Del apoyo izquierdo al punto de trabajo**: vacío, en el centro.
+- **L<sub>b</sub>**: longitud sin arriostrar para el pandeo lateral torsional, con su
+  C<sub>b</sub>. Vacío, la luz completa.
+- **L<sub>y</sub>** y **L<sub>z</sub>**: longitudes de pandeo a compresión en el eje débil y en
+  torsión. Vacío, L<sub>y</sub> = L<sub>b</sub> y L<sub>z</sub> = L<sub>y</sub>.
+
+Se verifican el cortante (§G2), la flexión (§F2 y §F3), la compresión (§E3 y §E4) y la
+interacción de fuerza axial y momento (§H1) a cada lado de la unión. La viga no cuenta con
+acción compuesta con la losa. El arriostramiento lateral en el punto de trabajo se supone
+suficiente: su resistencia y su rigidez no se verifican.
+
+## Arriostres
+
+Cada cartela tiene un arriostre **derecho** y uno **izquierdo**, visto en elevación. El
+izquierdo repite al derecho mientras esté marcado *Igual al arriostre derecho*; al quitar la
+marca se copian sus datos y ya se pueden cambiar.
+
+- **HSS o PIPE ranurado y soldado**: la cartela entra en la ranura y se suelda con cuatro
+  filetes. La holgura de la ranura quita área neta, y el factor U de la Tabla D3.1 baja si los
+  filetes son cortos.
+- **HSS o PIPE empernado con una placa en su ranura** (ver la sección siguiente).
+- **Ángulo sencillo o doble**: empernado a la cartela por su ala mayor, con una o dos líneas
+  de pernos.
+
+El **ángulo** se mide desde la horizontal (de 15° a 75°) y la **punta**, sobre el eje del
+arriostre desde el punto de trabajo. Si las puntas están muy cerca, los arriostres chocan con la
+viga o entre sí y el programa lo marca como error; si están muy lejos, la cartela crece y su
+franja a compresión es más larga.
+
+En los arriostres empernados se revisan también la separación y las distancias al borde de los
+pernos (§J3.3 a §J3.5).
+
+## HSS empernado con una placa
+
+La placa entra en la ranura del tubo, con cuatro filetes hechos en taller, y se emperna en obra a
+**un lado** de la cartela. La fuerza cambia de plano y la excentricidad dobla la placa y la
+cartela cuando el arriostre está en compresión. Datos propios: el **espesor** y el **ancho** de
+la placa, y la distancia **del último perno al tubo**; los pernos se dan en los campos *Pernos*
+y la *punta del arriostre* es el extremo de la placa. El método se explica en el tema
+*Arriostres en la unión viga-columna*. Suele gobernar: ayudan una placa y una cartela gruesas,
+de espesor parecido.
+
+## Refuerzo de la sección neta
+
+Donde la ranura o los pernos reducen el área del arriostre se pueden soldar **placas de
+refuerzo**. Con el espesor vacío no hay placas. En un HSS rectangular va una en cada cara
+paralela a la cartela; en uno redondo, una barra a cada lado, a 90° de la ranura; en los ángulos,
+una sobre cada ala saliente. Los largos se miden desde la sección reducida, hacia la cartela y
+hacia el arriostre. El programa verifica su soldadura, su largo, que quepan y que su acero no sea
+menos resistente que el del arriostre.
+
+## Cartela
+
+El contorno se arma solo: parte del **largo en la viga**, a la derecha y a la izquierda del punto
+de trabajo, y se cierra alrededor de la unión de cada arriostre, con lo que se pida más allá de
+ella a lo largo y a cada lado. Los dos arriostres comparten la misma placa.
+
+- **Sección de Whitmore**: la fuerza de cada arriostre se abre a 30° a cada lado de su unión.
+  El ancho cuenta solo la parte que cae dentro de la cartela.
+- **Pandeo**: con el arriostre a compresión, esa franja trabaja como una columna con el factor K
+  de los datos (0.65 si no se cambia) y la mayor entre la longitud del eje y el promedio de tres
+  líneas hasta la viga (Thornton).
+- **Borde en la viga**: la sección de la cartela junto al ala se verifica con la interacción de
+  cortante, fuerza normal y momento del Manual (Parte 9), o con los esfuerzos de cada zona en el
+  método concentrado.
+- **Filetes a la viga**: en las dos caras y en todo el largo. La demanda es la mayor entre el
+  pico y 1.25 veces el promedio.
+- **Sección vertical** entre los arriostres: la misma interacción con N', V' y M'.
+- **Borde libre** entre los arriostres: si hay compresión en él, se verifica su pandeo (Guía de
+  Diseño 29, Apéndice C).
+
+## Cartela empernada a la viga
+
+Dos ángulos, uno a cada lado de la cartela, se empernan a ella y al ala de la viga. Se elige en
+*Unión a la viga* de cada cartela, con los **pernos por línea**, el inicio **desde el extremo
+izquierdo** (vacío: centrados) y la **holgura** entre la cartela y el ala. La página *Cartela a la
+viga* describe los ángulos y los pernos, iguales en las dos cartelas.
+
+- El largo L del efecto chevrón es aquí el de los **ángulos**, no el de la cartela.
+- El momento se suma a la fuerza normal como la tracción (o compresión) uniforme que da la misma
+  fuerza en el perno más alejado.
+- Con tracción se verifican el efecto palanca en los ángulos y en el ala de la viga, y la
+  tracción combinada con cortante de los pernos.
+- La cartela se verifica en la línea de pernos: corte, bloque de corte y rotura.
+
+Los agujeros del ala reducen la resistencia a flexión de la viga (§F13.1): revíselo en su diseño.
+
+## Atiezadores
+
+![Atiezadores](img/es/ch_atiezadores.png)
+
+Con el método de esfuerzo concentrado se puede poner un par de atiezadores en cada extremo de la
+cartela, a los dos lados del alma. Toman la fuerza R<sub>z</sub> del ala y la pasan al alma a lo
+largo de su altura, así que el alma ya no se verifica a fluencia ni a aplastamiento en los
+extremos, sino solo en el centro. No reducen el cortante de la viga entre ellos.
+
+Se verifican la columna formada por los atiezadores y una franja del alma (§J10.8), el apoyo en
+el ala, sus filetes, el cortante del alma junto a ellos y sus proporciones. Los de **todo el
+peralte** también evitan el pandeo del alma cuando dos cartelas empujan a la vez.
+
+## Estados límite
+
+| Pieza | Verificaciones | Referencia |
+|---|---|---|
+| Arriostres | Fluencia y rotura en la sección neta efectiva; soldadura y corte de las paredes del HSS; pernos y bloque de corte de los ángulos | §D2, §D3, §J2.4, §J3, §J4 |
+| Cartela | Whitmore: fluencia, rotura y pandeo; bloque de corte; corte junto a la soldadura; borde en la viga; sección vertical y borde libre | §J4; Manual Partes 9 y 13; Guía 29 |
+| Unión a la viga | Filetes con N, V y M; o ángulos y pernos con efecto palanca | §J2, §J3, §J4; Manual Partes 9, 10 y 13 |
+| Alma de la viga | Fluencia, aplastamiento y, entre dos cartelas que empujan, pandeo | §J10.2, §J10.3, §J10.5 |
+| Atiezadores | Compresión, apoyo en el ala, soldadura, corte del alma y proporciones | §J10.8, §J4.4, §J7 |
+| Viga | Cortante con el efecto chevrón, flexión, compresión e interacción | §G2, §F2, §F3, §E3, §E4, §H1 |
+| Disposición | Filetes mínimos, separaciones, distancias al borde y espacio entre las piezas | §J2.2b, §J3.3 a §J3.5 |
+
+Las verificaciones de disposición no dependen de las cargas y aparecen una sola vez, en el
+bloque **Disposición de pernos**. Un valor fuera de los límites hace que la conexión no
+cumpla.
+
+No se verifican: los arriostres como miembros a compresión, los requisitos sísmicos de AISC 341
+ni el arriostramiento lateral de la viga.
+
+## Cargas y reporte
+
+En la pestaña Cargas, cada caso lleva las fuerzas de los arriostres, con **tracción positiva**, y
+las de la viga en el punto de trabajo:
+
+- **P inf. der.**, **P inf. izq.**, **P sup. der.** y **P sup. izq.**: solo se ven las de las
+  cartelas que existen;
+- **V viga** y **M viga**: cortante y momento de las cargas propias de la viga, **sin** los
+  arriostres. M es positivo con tracción abajo;
+- **N viga**: fuerza axial a la izquierda de la unión, tracción positiva. Sin N en ningún caso,
+  la viga reparte por mitades, a cada lado, la fuerza horizontal de los arriostres.
+
+M y N se piden solo si se da la luz. Las combinaciones de ASCE 7 se generan de los tipos de
+carga, con el viento y el sismo en los dos sentidos, y se pueden agregar otras. El reporte
+(HTML, PDF y Word) da los datos, la disposición, las cargas y, en cada combinación, las fuerzas
+en el borde de cada cartela, en su sección vertical y en la viga, las verificaciones con su
+traza, un resumen, recomendaciones para lo que no cumple y los requisitos de instalación.
+
+## Validación
+
+El motor se comparó con ejemplos publicados: el Ejemplo 5.9 de la Guía de Diseño 29, los Ejemplos
+5.3.4 y 5.3.7 del *Seismic Design Manual* (3.ª ed.), en la parte que no depende de AISC 341, el
+ejemplo de Sabelli y Saxey (2021) para el esfuerzo concentrado y el de McManus y Puckett (2025).
+Las fuerzas y las resistencias difieren entre 0.2 y 2 % en casi todos los casos; las mayores
+diferencias son de 4 % en el aplastamiento del alma y 8 % en la soldadura. El detalle está en la
+documentación técnica de OpenConex (*Validación*).

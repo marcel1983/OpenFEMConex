@@ -38,6 +38,7 @@ with the types grouped by family and an isometric view of each one.
 | Truss support on a column | HSS column (bolted plate with stiffeners) or W column (to the flange) | AISC 360-22 Ch. J and K, Manual Parts 7, 9 and 13 | Yes | Optional M-θ |
 | Column on a beam | Base plate bolted to the flange, with stiffeners, welded, column above and below; W or HSS column, vertical or inclined | AISC 360-22 §J10, Design Guides 9 and 13 | Yes | Optional M-θ |
 | Braces at a beam-column joint | One or two braces (welded or bolted HSS, L or 2L) with gussets welded or bolted to the beam; single plates, double angles or welded gusset with a CJP beam; at the column flange or web; seismic OCBF and SCBF | AISC 360-22, AISC 341-22, Manual Parts 9, 10 and 13, Design Guide 29 | Yes | Force-displacement of the brace and moment-rotation |
+| Chevron braces (V, inverted V and two-storey X) | Two braces per gusset (welded or bolted HSS, L or 2L); gusset welded or bolted to the beam; uniform or concentrated stress, with optional stiffeners; beam as a member | AISC 360-22, Manual Parts 9, 10 and 13, Design Guide 29 | Not yet | No |
 
 ## Gallery
 
@@ -295,6 +296,19 @@ Seismic design of OCBF and SCBF to AISC 341-22: capacity forces, reinforcing pla
 brace, linear (2t) or elliptical (8t) free zone of the gusset and 0.025 rad rotation of the joint
 with CalculiX. Example
 `examples/arriostres_viga_columna.ocnx`.
+
+</details>
+
+<details><summary><b>Chevron braces</b></summary>
+
+Two braces that meet at the beam away from the columns, in V, in inverted V or in two-storey X,
+with a single gusset per flange, welded or bolted with double angles. Chevron effect (the shear
+and moment that the braces leave in the beam within the gusset) with the uniform stress method of
+the Manual or the concentrated stress method, stiffeners at the ends of the gusset and the beam as
+a member with the unbalanced vertical force. HSS or PIPE braces, welded or bolted with a plate,
+and single or double angles. Analytic design with the OpenConex engine (AISC 360-22, Manual Part
+13 and Design Guide 29), bolt and weld layout, 3D view, report and help; the CalculiX model and
+the seismic design are not there yet. Example `examples/arriostres_chevron.ocnx`.
 
 </details>
 

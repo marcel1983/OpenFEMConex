@@ -1077,6 +1077,26 @@ especiales, datos no válidos, disposición, sismo, reporte y ejemplo), `tests/t
 del modelo, pandeo de una cartela delgada y curvas; los casos con `ccx` llevan la marca `ccx`) y
 `tests/test_bracing_gui.py`.
 
+## Arriostres en chevrón
+
+Módulo `openfemconex.chevron_project` sobre `openconex.connections.bracing.chevron`
+(`check_chevron` y `chevron_detailing`). El catálogo de estados límite, las fórmulas y la
+validación están en la documentación técnica de OpenConex; la ayuda integrada (tema *Arriostres
+en chevrón*) los explica al usuario.
+
+| Tema | Cómo se hace |
+|---|---|
+| Fuerzas en la cartela | `edge_forces` (borde en la viga: N, V, M) y `middle_forces` (sección vertical entre los arriostres); el reporte da una tabla en cada combinación |
+| Reparto del momento (`method`) | `uniform`: N/2 ± 2M/L en cada mitad (Manual, Parte 13); `concentrated`: M/(L − z) en dos zonas de largo z (Sabelli y Saxey, 2021). `zone` vacío: el motor elige z; con atiezadores, z = 2 veces `inset` |
+| Viga | `beam_forces` arma los diagramas de cortante y momento con las fuerzas repartidas de las cartelas; con `span`, §G2, §F2, §F3, §E3, §E4 y §H1 a cada lado de la unión. Sin N en los casos, la fuerza horizontal se reparte por mitades (interpretación del programa) |
+| Combinaciones | `check` toma los resultados con combinación; los que no dependen de la carga van una vez en el bloque «Disposición de pernos» (`layout`) y cuentan en el veredicto |
+| Cartela empernada a la viga | Los mismos `GussetAngles` de los arriostres en la unión viga-columna; el largo del efecto chevrón es el de los ángulos. Solo con esfuerzo uniforme |
+| Identificadores | `bracing.<upper, lower>.<right, left>.*` (arriostre y su extremo), `bracing.<upper, lower>.*` (cartela y su unión) y `bracing.beam_*` (viga) |
+| Sin cubrir | Modelo CalculiX, requisitos de AISC 341 (viga con los arriostres pandeados, zona libre de la cartela), arriostramiento lateral de la viga y acción compuesta |
+
+Pruebas: `tests/test_chevron.py` (plantillas, ejemplo, fuerzas a mano, combinaciones, datos no
+válidos, disposición, reporte) y `tests/test_chevron_gui.py`.
+
 ## Disposición de pernos y anclajes
 
 `openfemconex.detailing` revisa en todas las conexiones, sin cargas: separación

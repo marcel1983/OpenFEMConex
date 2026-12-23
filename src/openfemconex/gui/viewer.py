@@ -314,6 +314,20 @@ class Viewer(QWidget):
             self.plotter.camera_position = camera
         self.plotter.render()
 
+    def show_chevron(self, joint, reset: bool = True) -> None:
+        """Chevron braces: beam, gussets, braces, angles or stiffeners and bolts."""
+        from openfemconex import chevron_scene
+
+        if not self._begin(tr("Arriostres en chevrón")):
+            return
+        camera = None if reset else self.plotter.camera_position
+        chevron_scene.draw(self.plotter, joint)
+        if camera is None:
+            chevron_scene.isometric(self.plotter, below=joint.upper is None)
+        else:
+            self.plotter.camera_position = camera
+        self.plotter.render()
+
     def show_column_on_beam(self, conn, reset: bool = True) -> None:
         """Column supported on a beam: beam, column(s), plate, bolts and stiffeners."""
         from openfemconex import cb_scene

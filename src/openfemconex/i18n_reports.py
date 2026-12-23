@@ -4796,8 +4796,372 @@ _BRACING_FEM: dict[str, str] = {
         "Beam to the column: normal T",
 }
 
-for _texts in (_BRACING, _BRACING_BOLTED, _BRACING_FEM, _BRACING_SEISMIC, _WELDED_MOMENT, _COMMON,
-               _END_PLATE_CURVE, _COLUMN_ON_BEAM,
+# -- braces in V, inverted V and two-storey X (openfemconex.chevron_project) ---------------------
+_CHEVRON: dict[str, str] = {
+    "V invertida: arriostres bajo la viga": "Inverted V: braces below the beam",
+    "V: arriostres sobre la viga": "V: braces above the beam",
+    "X de dos pisos: arriostres sobre y bajo la viga":
+        "Two-storey X: braces above and below the beam",
+    "Esfuerzo uniforme (Manual, Parte 13)": "Uniform stress (Manual, Part 13)",
+    "Esfuerzo concentrado (Sabelli y Saxey, 2021)": "Concentrated stress (Sabelli and Saxey, 2021)",
+    "Arriostres en chevrón": "Chevron braces",
+    "arriostre inferior derecho": "lower right brace",
+    "arriostre inferior izquierdo": "lower left brace",
+    "arriostre superior derecho": "upper right brace",
+    "arriostre superior izquierdo": "upper left brace",
+    "la cartela inferior": "the lower gusset",
+    "la cartela superior": "the upper gusset",
+    "Arriostre inferior derecho": "Lower right brace",
+    "Arriostre inferior izquierdo": "Lower left brace",
+    "Arriostre superior derecho": "Upper right brace",
+    "Arriostre superior izquierdo": "Upper left brace",
+    "P inf. der.": "P low. right",
+    "P inf. izq.": "P low. left",
+    "P sup. der.": "P up. right",
+    "P sup. izq.": "P up. left",
+    "V viga": "V beam",
+    "M viga": "M beam",
+    "N viga": "N beam",
+    "los ángulos de la cartela a la viga": "the angles of the gusset to the beam",
+    "el punto de trabajo queda fuera de la luz de la viga":
+        "the work point is outside the span of the beam",
+    "el método de esfuerzo concentrado necesita la cartela soldada a la viga":
+        "the concentrated stress method needs a gusset welded to the beam",
+    "los atiezadores deben quedar en el cuarto de cada extremo de la cartela: reduzca su "
+    "distancia al extremo o alargue la cartela":
+        "the stiffeners must be within the quarter at each end of the gusset: reduce their "
+        "distance to the end or lengthen the gusset",
+    "z debe ser menor que la mitad del largo de la cartela":
+        "z must be less than half the length of the gusset",
+    "el alma de la viga no es compacta: use otro perfil (el cálculo de la viga a flexión es el "
+    "de §F2 y §F3)":
+        "the web of the beam is not compact: use another shape (the flexural strength of the "
+        "beam is that of §F2 and §F3)",
+    "{braces} en V invertida bajo {beam}": "{braces} in inverted V below {beam}",
+    "la holgura de la cartela a la viga": "the gap between the gusset and the beam",
+    "el recorte de los atiezadores debe ser menor que su ancho":
+        "the clip of the stiffeners must be smaller than their width",
+    "C_b debe ser al menos 1.0": "C_b must be at least 1.0",
+    "Reparto del momento en la viga": "Distribution of the moment in the beam",
+    "{t}, {grade}; {right} a la derecha y {left} a la izquierda del punto de trabajo":
+        "{t}, {grade}; {right} to the right and {left} to the left of the work point",
+    "P es la fuerza de cada arriostre (tracción positiva). V, M y N son las fuerzas de la viga "
+    "en el punto de trabajo por sus propias cargas, sin los arriostres: el programa suma las "
+    "que dejan los arriostres. M es positivo con tracción abajo y N es la fuerza axial a la "
+    "izquierda de la unión (tracción positiva).":
+        "P is the force of each brace (tension positive). V, M and N are the forces of the beam "
+        "at the work point from its own loads, without the braces: the program adds those the "
+        "braces leave. M is positive with tension at the bottom and N is the axial force on the "
+        "left of the joint (tension positive).",
+    "Cortante de los arriostres": "Shear from the braces",
+    "Borde de la cartela en la viga. V: horizontal, positiva a la derecha; N: perpendicular a "
+    "la viga, positiva si la cartela tira del ala; M: el momento que produce el efecto "
+    "chevrón, positivo con tracción en la mitad derecha.":
+        "Edge of the gusset at the beam. V: horizontal, positive to the right; N: normal to the "
+        "beam, positive if the gusset pulls the flange; M: the moment that produces the chevron "
+        "effect, positive with tension in the right half.",
+    "Tamaño y largo de los filetes (§J2.2b), separación y distancias a los bordes de los "
+    "pernos (§J3.3 a §J3.5), proporciones de los atiezadores y espacio entre los arriostres, "
+    "la viga y los ángulos. No dependen de las cargas: un valor fuera de estos límites es un "
+    "error de la disposición.":
+        "Size and length of the fillets (§J2.2b), bolt spacing and edge distances (§J3.3 to "
+        "§J3.5), proportions of the stiffeners and clearance between the braces, the beam and "
+        "the angles. They do not depend on the loads: a value outside these limits is an error "
+        "of the layout.",
+    "el factor K de la cartela": "the K factor of the gusset",
+    "la luz de la viga": "the span of the beam",
+    "la distancia del apoyo al punto de trabajo": "the distance from the support to the work point",
+    "la geometría de la cartela no permite repartir la fuerza de los arriostres":
+        "the geometry of the gusset does not allow the force of the braces to be distributed",
+    "{braces} en V sobre {beam}": "{braces} in V above {beam}",
+    "{braces} en X de dos pisos en {beam}": "{braces} in two-storey X at {beam}",
+    "Viga como miembro": "Beam as a member",
+    "sin la luz de la viga: solo se verifica su cortante dentro de la cartela":
+        "without the span of the beam: only its shear within the gusset is checked",
+    "; {n} pernos a los ángulos de la viga, que empiezan a {start} de su extremo izquierdo; "
+    "holgura de {gap} al ala":
+        "; {n} bolts to the angles of the beam, starting {start} from its left end; gap of {gap} "
+        "to the flange",
+    "; punto de trabajo a {e} del ala de la viga":
+        "; work point at {e} from the flange of the beam",
+    "Atiezadores de la viga": "Beam stiffeners",
+    "Sin N en los casos de carga, la viga reparte por mitades, a cada lado, la fuerza "
+    "horizontal de los arriostres.":
+        "Without N in the load cases, the beam takes half of the horizontal force of the braces "
+        "to each side.",
+    "Momento de los arriostres: tracción abajo": "Moment from the braces: tension at the bottom",
+    "Momento de los arriostres: tracción arriba": "Moment from the braces: tension at the top",
+    "Momento total": "Total moment",
+    "Fuerza axial a la izquierda": "Axial force on the left",
+    "Fuerza axial a la derecha": "Axial force on the right",
+    "Borde en la viga": "Edge at the beam",
+    "Largo": "Length",
+    "Mitad o zona izquierda": "Left half or zone",
+    "Mitad o zona derecha": "Right half or zone",
+    "Sección vertical de la cartela": "Vertical section of the gusset",
+    "Fuerzas en la viga": "Forces in the beam",
+    "Máximo": "Maximum",
+    "Fuerzas en la cartela y en la viga": "Forces in the gusset and in the beam",
+    "el espesor": "the thickness",
+    "el ancho": "the width",
+    "la distancia al extremo de la cartela": "the distance to the end of the gusset",
+    "el filete": "the fillet",
+    "el largo z de las zonas de los extremos": "the length z of the end zones",
+    "la distancia del punto de trabajo": "the distance of the work point",
+    "luz {span}, arriostres a {at} del apoyo izquierdo; L_b = {Lb}, C_b = {Cb}, L_y = {Ly}, "
+    "L_z = {Lz}":
+        "span {span}, braces at {at} from the left support; L_b = {Lb}, C_b = {Cb}, L_y = {Ly}, "
+        "L_z = {Lz}",
+    "AISC 360-22 (Capítulos D a H y J), Manual AISC 16.ª ed. (Partes 7, 9, 10 y 13) y Guía de "
+    "Diseño 29 de AISC.":
+        "AISC 360-22 (Chapters D to H and J), AISC Manual 16th ed. (Parts 7, 9, 10 and 13) and "
+        "AISC Design Guide 29.",
+    "igual al derecho": "same as the right one",
+    "de todo el peralte, a los dos lados del alma: {t} × {b}, a {inset} de cada extremo de la "
+    "cartela, con filetes de {w} al alma":
+        "full depth, on both sides of the web: {t} × {b}, {inset} from each end of the gusset, "
+        "with {w} fillets to the web",
+    "de medio peralte, a los dos lados del alma: {t} × {b}, a {inset} de cada extremo de la "
+    "cartela, con filetes de {w} al alma":
+        "half depth, on both sides of the web: {t} × {b}, {inset} from each end of the gusset, "
+        "with {w} fillets to the web",
+    "{name}: arriostres en chevrón, {title}": "{name}: chevron braces, {title}",
+    "Fuerzas de la cartela": "Forces of the gusset",
+    "Efecto chevrón": "Chevron effect",
+    "Alargue la cartela sobre la viga: el cortante del efecto chevrón baja en proporción a su "
+    "largo. También sirve el método de esfuerzo concentrado, que acerca las fuerzas a los "
+    "extremos de la cartela, o una viga de alma más gruesa.":
+        "Lengthen the gusset on the beam: the shear of the chevron effect drops in proportion to "
+        "its length. The concentrated stress method, which moves the forces towards the ends of "
+        "the gusset, or a beam with a thicker web also help.",
+    "Use una viga de mayor módulo plástico, reduzca la longitud sin arriostrar L_b o equilibre "
+    "las fuerzas verticales de los dos arriostres.":
+        "Use a beam with a larger plastic modulus, reduce the unbraced length L_b or balance the "
+        "vertical forces of the two braces.",
+    "Use una viga de mayor área o reduzca las longitudes de pandeo L_y y L_z con "
+    "arriostramiento lateral.":
+        "Use a beam with a larger area or reduce the buckling lengths L_y and L_z with lateral "
+        "bracing.",
+    "Use una viga más resistente o agregue arriostramiento lateral: la fuerza axial y el "
+    "momento de los arriostres se suman a sus propias cargas.":
+        "Use a stronger beam or add lateral bracing: the axial force and the moment from the "
+        "braces add to its own loads.",
+    "Alargue las cartelas o agregue atiezadores de todo el peralte entre ellas.":
+        "Lengthen the gussets or add full-depth stiffeners between them.",
+    "Alargue la cartela sobre la viga (reparte el momento en más largo de alma) o agregue "
+    "atiezadores en los extremos de la cartela, con el método de esfuerzo concentrado.":
+        "Lengthen the gusset on the beam (it spreads the moment over a longer web) or add "
+        "stiffeners at the ends of the gusset, with the concentrated stress method.",
+    "Alargue la cartela sobre la viga o reduzca los pernos de los ángulos.":
+        "Lengthen the gusset on the beam or reduce the bolts of the angles.",
+    "Aumente el espesor de la cartela o su alto entre los dos arriostres.":
+        "Thicken the gusset or increase its height between the two braces.",
+    "Aumente el espesor de la cartela, acorte su borde libre entre los arriostres o póngale un "
+    "atiezador en ese borde.":
+        "Thicken the gusset, shorten its free edge between the braces or add a stiffener on that "
+        "edge.",
+    "Los dos arriostres se tocan: aleje sus puntas del punto de trabajo o separe más sus "
+    "ángulos.":
+        "The two braces touch: move their ends away from the work point or spread their angles.",
+    "El arriostre choca con los ángulos de la viga: aleje su punta o acorte los ángulos.":
+        "The brace hits the angles of the beam: move its end away or shorten the angles.",
+    "Aleje la punta del arriostre: queda demasiado cerca de la viga.":
+        "Move the end of the brace away: it is too close to the beam.",
+    "Los ángulos sobresalen de la cartela: alárguela o cambie el inicio o la cantidad de "
+    "pernos de los ángulos.":
+        "The angles stick out of the gusset: lengthen it or change the start or the number of "
+        "bolts of the angles.",
+    "Aumente el espesor de la cartela o acerque la punta del arriostre a la viga para acortar "
+    "la longitud de pandeo.":
+        "Thicken the gusset or bring the end of the brace closer to the beam to shorten the "
+        "buckling length.",
+    "Aumente el espesor de la cartela o acerque la punta del arriostre a la viga: la fuerza "
+    "del HSS empernado a un lado también la dobla.":
+        "Thicken the gusset or bring the end of the brace closer to the beam: the force of the "
+        "HSS bolted to one side also bends it.",
+    "Use atiezadores más angostos: no deben pasar del ala de la viga.":
+        "Use narrower stiffeners: they must not extend beyond the flange of the beam.",
+    "Aumente el espesor de los atiezadores o reduzca su ancho.":
+        "Thicken the stiffeners or reduce their width.",
+    "Use atiezadores de todo el peralte de la viga.":
+        "Use stiffeners over the full depth of the beam.",
+    "Aumente el filete de los atiezadores al alma o úselos de todo el peralte.":
+        "Increase the fillet of the stiffeners to the web or use full-depth stiffeners.",
+    "Use atiezadores de todo el peralte o una viga de alma más gruesa.":
+        "Use full-depth stiffeners or a beam with a thicker web.",
+    "Ejes de la viga y de los arriostres en un mismo plano y cruzándose en el punto de trabajo "
+    "de los datos: una excentricidad no prevista cambia el momento de la cartela y de la viga.":
+        "Axes of the beam and of the braces in the same plane, crossing at the work point of the "
+        "data: an unforeseen eccentricity changes the moment of the gusset and of the beam.",
+    "Dos arriostres (HSS o PIPE ranurado y soldado, o empernado con una placa; ángulo sencillo "
+    "o doble empernado) en una sola cartela, en el plano del alma de la viga. La resistencia "
+    "de los arriostres a compresión como miembros va en el análisis global.":
+        "Two braces (HSS or PIPE slotted and welded, or bolted with a plate; single or double "
+        "angle, bolted) on a single gusset, in the plane of the web of the beam. The compressive "
+        "strength of the braces as members belongs to the global analysis.",
+    "El momento de los arriostres entra en la viga a lo largo de la cartela, con el método de "
+    "reparto elegido en los datos: esfuerzo uniforme en cada mitad o esfuerzo concentrado en "
+    "los extremos. Los dos son repartos admisibles en equilibrio, no el elástico.":
+        "The moment of the braces enters the beam along the gusset, with the distribution method "
+        "chosen in the data: uniform stress in each half or concentrated stress at the ends. "
+        "Both are admissible distributions in equilibrium, not the elastic one.",
+    "Cálculo solo analítico: esta conexión todavía no tiene modelo CalculiX.":
+        "Analytic design only: this connection does not have a CalculiX model yet.",
+    "Sin requisitos sísmicos (AISC 341): para pórticos OCBF o SCBF faltan las fuerzas de "
+    "capacidad, la viga con los arriostres pandeados y la zona libre de la cartela.":
+        "Without seismic requirements (AISC 341): for OCBF or SCBF frames the capacity forces, "
+        "the beam with the braces buckled and the clearance zone of the gusset are missing.",
+    "Ángulos de la viga apretados primero contra el ala de la viga y luego contra la cartela; "
+    "la holgura entre la cartela y el ala queda libre, sin soldadura. Pernos del ala "
+    "pretensados si la fuerza se invierte.":
+        "Angles of the beam tightened first against the flange of the beam and then against the "
+        "gusset; the gap between the gusset and the flange is left free, without weld. "
+        "Pretensioned bolts in the flange if the force reverses.",
+    "Cartela ajustada al ala de la viga antes de soldar, con filetes en las dos caras de todo "
+    "su largo e inspección visual según AWS D1.1; una abertura mayor que 1/16 in se suma al "
+    "tamaño del filete.":
+        "Gusset fitted to the flange of the beam before welding, with fillets on both faces over "
+        "its whole length and visual inspection per AWS D1.1; a gap larger than 1/16 in is added "
+        "to the size of the fillet.",
+    "Atiezadores a los dos lados del alma, ajustados al ala que recibe la cartela para que "
+    "apoyen en ella, y soldados al alma con filetes en sus dos caras antes de montar los "
+    "arriostres.":
+        "Stiffeners on both sides of the web, fitted to the flange that receives the gusset so "
+        "that they bear on it, and welded to the web with fillets on both faces before the "
+        "braces are erected.",
+    "Arriostramiento lateral de la viga colocado, según las longitudes sin arriostrar de los "
+    "datos, antes de cargar los arriostres.":
+        "Lateral bracing of the beam in place, according to the unbraced lengths of the data, "
+        "before the braces are loaded.",
+    "Sin la luz de la viga no se verifican su flexión, su fuerza axial ni la interacción: solo "
+    "el cortante que dejan los arriostres dentro de la cartela.":
+        "Without the span of the beam, its flexure, its axial force and their interaction are "
+        "not checked: only the shear that the braces leave within the gusset.",
+    "Viga simplemente apoyada, sin acción compuesta con la losa. Su arriostramiento lateral se "
+    "supone suficiente: su resistencia y su rigidez no se verifican.":
+        "Simply supported beam, without composite action with the slab. Its lateral bracing is "
+        "assumed to be sufficient: its strength and stiffness are not checked.",
+    "HSS empernado a un lado de la cartela: la excentricidad entre la placa y la cartela se "
+    "reparte entre las dos según su rigidez y las dobla a compresión; a tracción esa flexión "
+    "no se verifica.":
+        "HSS bolted to one side of the gusset: the eccentricity between the plate and the gusset "
+        "is shared by both according to their stiffness and bends them in compression; in "
+        "tension that bending is not checked.",
+    "Ángulo sencillo: la excentricidad fuera del plano de la cartela no se verifica.":
+        "Single angle: the eccentricity out of the plane of the gusset is not checked.",
+    "Cargas y reporte": "Loads and report",
+    "Métodos de reparto": "Distribution methods",
+    "Los dos arriostres de cada cartela llegan en el plano del alma de la viga.":
+        "The two braces of each gusset arrive in the plane of the web of the beam.",
+    "Viga simplemente apoyada. En Cargas, V y M son los de sus propias cargas en el punto de "
+    "trabajo: los de los arriostres los agrega el programa.":
+        "Simply supported beam. In Loads, V and M are those of its own loads at the work point: "
+        "the program adds those of the braces.",
+    "El ángulo y la punta se miden desde el punto de trabajo, en el eje de la viga si no se da "
+    "otro.":
+        "The angle and the tip are measured from the work point, on the axis of the beam unless "
+        "another is given.",
+    "Un largo mayor sobre la viga reduce el efecto chevrón.":
+        "A longer gusset on the beam reduces the chevron effect.",
+    "Ángulos dobles sobre el ala de la viga, iguales en las dos cartelas; la cantidad de "
+    "pernos y el inicio se dan en cada cartela.":
+        "Double angles on the flange of the beam, equal on both gussets; the number of bolts and "
+        "the start are given in each gusset.",
+    "Un par en cada extremo de la cartela, a los dos lados del alma: toman las fuerzas "
+    "concentradas del momento.":
+        "A pair at each end of the gusset, on both sides of the web: they take the concentrated "
+        "forces of the moment.",
+    "Largo en la viga a la derecha": "Length on the beam to the right",
+    "Largo en la viga a la izquierda": "Length on the beam to the left",
+    "Ángulos a la viga: desde el extremo izquierdo": "Angles to the beam: from the left end",
+    "Largo z de las zonas de los extremos": "Length z of the end zones",
+    "Del ala de la viga al punto de trabajo": "From the beam flange to the work point",
+    "Acero de cartelas, ángulos y atiezadores": "Steel of gussets, angles and stiffeners",
+    "Luz de la viga": "Span of the beam",
+    "Del apoyo izquierdo al punto de trabajo": "From the left support to the work point",
+    "L_b: longitud sin arriostrar, flexión": "L_b: unbraced length, flexure",
+    "L_y: longitud de pandeo, eje débil": "L_y: buckling length, weak axis",
+    "L_z: longitud de pandeo, torsión": "L_z: buckling length, torsion",
+    "Separación a lo largo de la viga": "Spacing along the beam",
+    "Del último perno al extremo del ángulo": "From the last bolt to the end of the angle",
+    "Atiezadores en los extremos de la cartela": "Stiffeners at the ends of the gusset",
+    "Ancho desde el alma": "Width from the web",
+    "Del extremo de la cartela al atiezador": "From the end of the gusset to the stiffener",
+    "Filete al alma (dos caras)": "Fillet to the web (both faces)",
+    "De todo el peralte de la viga": "Over the full depth of the beam",
+    "Igual al arriostre derecho": "Same as the right brace",
+    "Desde el punto de trabajo. El contorno se cierra solo alrededor de los arriostres":
+        "From the work point. The outline closes by itself around the braces",
+    "Vacío: igual que a la derecha": "Empty: same as to the right",
+    "Desde el extremo izquierdo de la cartela. Vacío: centrados":
+        "From the left end of the gusset. Empty: centered",
+    "Solo con el método de esfuerzo concentrado, sin atiezadores. Vacío: el que mejor "
+    "equilibra la viga, la cartela y la soldadura":
+        "Only with the concentrated stress method, without stiffeners. Empty: the one that best "
+        "balances the beam, the gusset and the weld",
+    "Hacia dentro de la viga. Vacío: en su eje":
+        "Towards the inside of the beam. Empty: on its axis",
+    "Por ejemplo: CH-1, eje B, nivel 2": "For example: CH-1, grid B, level 2",
+    "Vacío: no se verifican la flexión ni la fuerza axial de la viga":
+        "Empty: the flexure and the axial force of the beam are not checked",
+    "Vacío: en el centro de la luz": "Empty: at midspan",
+    "Entre puntos con arriostramiento lateral. Vacío: la luz":
+        "Between points with lateral bracing. Empty: the span",
+    "Vacío: 1.0": "Empty: 1.0",
+    "Vacío: igual a L_b": "Empty: same as L_b",
+    "Vacío: igual a L_y": "Empty: same as L_y",
+    "Solo con el método de esfuerzo concentrado": "Only with the concentrated stress method",
+    "Al centro del atiezador; las zonas de los extremos miden el doble":
+        "To the center of the stiffener; the end zones are twice as long",
+    "Casos de carga de servicio. P: fuerza de cada arriostre, inferior o superior, a la "
+    "derecha o a la izquierda (tracción positiva, compresión negativa). De la viga, en el "
+    "punto de trabajo y solo por sus propias cargas: V cortante, M momento (positivo con "
+    "tracción abajo) y N fuerza axial a la izquierda de la unión (tracción positiva). Sin N, "
+    "la viga reparte por mitades la fuerza horizontal de los arriostres. Las combinaciones "
+    "ASCE 7 (LRFD o ASD) se generan de los tipos, con el viento y el sismo en los dos "
+    "sentidos. Un número sin unidad se toma en las unidades del proyecto.":
+        "Service load cases. P: force of each brace, lower or upper, on the right or on the left "
+        "(tension positive, compression negative). Of the beam, at the work point and only from "
+        "its own loads: V shear, M moment (positive with tension at the bottom) and N axial "
+        "force on the left of the joint (tension positive). Without N, the beam takes half of "
+        "the horizontal force of the braces to each side. The ASCE 7 combinations (LRFD or ASD) "
+        "are generated from the types, with wind and earthquake in both senses. A number without "
+        "a unit is taken in the units of the project.",
+    "Sobre el eje del arriostre, desde el punto de trabajo":
+        "On the axis of the brace, from the work point",
+    "Chevrón": "Chevron",
+    "Configuraciones, efecto chevrón, viga y estados límite de los arriostres en chevrón (F1 "
+    "en un campo abre su sección)":
+        "Configurations, chevron effect, beam and limit states of the chevron braces (F1 in a "
+        "field opens its section)",
+    "Opciones de CalculiX; esta conexión todavía no las usa: su cálculo es analítico":
+        "CalculiX options; this connection does not use them yet: its design is analytic",
+    "Arriostres en chevrón: {n} combinaciones calculadas.":
+        "Chevron braces: {n} combinations computed.",
+    "Arriostres en V invertida": "Inverted V braces",
+    "Dos arriostres (HSS, L o 2L) que llegan desde abajo a una cartela en el ala inferior de "
+    "la viga, soldada o empernada con ángulos dobles. Efecto chevrón y viga con la fuerza "
+    "desequilibrada. Cálculo analítico AISC 360-22, Manual 16.ª ed. Parte 13 y Guía de Diseño "
+    "29.":
+        "Two braces (HSS, L or 2L) that come from below to a gusset on the bottom flange of the "
+        "beam, welded or bolted with double angles. Chevron effect and beam with the unbalanced "
+        "force. Analytic design per AISC 360-22, Manual 16th ed. Part 13 and Design Guide 29.",
+    "Arriostres en V": "V braces",
+    "Dos arriostres que llegan desde arriba a una cartela en el ala superior de la viga, "
+    "soldada o empernada con ángulos dobles. Cálculo analítico AISC 360-22, Manual 16.ª ed. "
+    "Parte 13 y Guía de Diseño 29.":
+        "Two braces that come from above to a gusset on the top flange of the beam, welded or "
+        "bolted with double angles. Analytic design per AISC 360-22, Manual 16th ed. Part 13 and "
+        "Design Guide 29.",
+    "Arriostres en X de dos pisos": "Two-storey X braces",
+    "Cuatro arriostres en la misma viga, dos por encima y dos por debajo, con una cartela en "
+    "cada ala. Cálculo analítico AISC 360-22, Manual 16.ª ed. Parte 13 y Guía de Diseño 29.":
+        "Four braces on the same beam, two above and two below, with a gusset on each flange. "
+        "Analytic design per AISC 360-22, Manual 16th ed. Part 13 and Design Guide 29.",
+}
+
+for _texts in (_CHEVRON, _BRACING, _BRACING_BOLTED, _BRACING_FEM, _BRACING_SEISMIC, _WELDED_MOMENT,
+               _COMMON, _END_PLATE_CURVE, _COLUMN_ON_BEAM,
                _COLUMN_ON_HSS, _END_PLATE, _SHEAR_TAB,
                _SPLICE, _HSS_SPLICE, _ANGLE_SPLICE,
                _THROUGH_BOLT, _TRUSS, _EXPRESSIONS):

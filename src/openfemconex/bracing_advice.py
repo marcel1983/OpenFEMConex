@@ -10,10 +10,10 @@ text of AISC.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
-from openconex.connections.bracing.brace import BraceKind
+from openconex.connections.bracing.brace import Brace, BraceKind
 from openconex.connections.bracing.corner import BeamColumnBrace, GussetWeld
 from openconex.connections.moment.fr_moment import MomentConnection
 from openconex.core.checks import CheckResult
@@ -234,9 +234,10 @@ def advice_for(check_id: str) -> str:
                 "Revise los datos que intervienen en esta verificación.")
 
 
-def recommendations(checks: list[CheckResult]) -> list[tuple[str, list[str]]]:
+def recommendations(checks: list[CheckResult],
+                    advice: Callable[[str], str] = advice_for) -> list[tuple[str, list[str]]]:
     """(failing check, [what to change]) for every applicable check that does not pass,
-    the worst first, once per check."""
+    the worst first, once per check. ``advice``: what to change, by check id."""
     from openfemconex.i18n import tr
     from openfemconex.report import check_title
 
@@ -248,16 +249,13 @@ def recommendations(checks: list[CheckResult]) -> list[tuple[str, list[str]]]:
             continue
         seen.add(r.id)
         out.append((tr("{check} ({combo}, ratio {ratio})", check=check_title(r),
-                       combo=tr(r.combo), ratio=f"{r.ratio:.2f}"), [advice_for(r.id)]))
+                       combo=tr(r.combo), ratio=f"{r.ratio:.2f}"), [advice(r.id)]))
     return out
 
 
-def installation_notes(data: Mapping[str, Any], conn: BeamColumnBrace) -> list[str]:
-    """What the construction must ensure for the analysis to be valid."""
-    braces = [side.brace for _, side in conn.sides()]
-    notes = ["Ejes de la viga, la columna y los arriostres en un mismo plano y cruzándose en el "
-             "punto de trabajo de los datos: una excentricidad no prevista agrega momento a la "
-             "cartela y a los miembros."]
+def brace_notes(braces: Sequence[Brace]) -> list[str]:
+    """Installation notes of the joints of the braces to their gussets."""
+    notes: list[str] = []
     if any(b.section.kind is BraceKind.HSS and b.lap is None for b in braces):
         notes.append("Ranura del HSS centrada, con la holgura de los datos y sin muescas en su "
                      "extremo; los cuatro filetes del largo completo, sin rodear el extremo de "
@@ -269,6 +267,31 @@ def installation_notes(data: Mapping[str, Any], conn: BeamColumnBrace) -> list[s
     if any(b.section.kind is not BraceKind.HSS for b in braces):
         notes.append("Pernos de los arriostres de ángulos al menos ajustados (snug-tight); "
                      "pretensados si la fuerza se invierte con frecuencia o hay sismo o fatiga.")
+    return notes
+
+
+def reinforcement_notes(braces: Sequence[Brace]) -> list[str]:
+    """Installation notes of the plates on the net section of the braces."""
+    notes: list[str] = []
+    reinforced = [b for b in braces if b.reinforcement is not None]
+    if any(b.section.round for b in reinforced):
+        notes.append("Barras de refuerzo de los HSS redondos soldadas con filete en sus dos bordes "
+                     "largos, a 90° de la ranura, antes del montaje. Donde la separación entre el "
+                     "borde de la barra y el tubo pase de 1/16 in, el filete ya descuenta esa "
+                     "separación en el cálculo.")
+    if any(not b.section.round for b in reinforced):
+        notes.append("Placas de refuerzo del arriostre soldadas con filete en sus dos bordes "
+                     "largos, centradas en la sección reducida, antes del montaje.")
+    return notes
+
+
+def installation_notes(data: Mapping[str, Any], conn: BeamColumnBrace) -> list[str]:
+    """What the construction must ensure for the analysis to be valid."""
+    braces = [side.brace for _, side in conn.sides()]
+    notes = ["Ejes de la viga, la columna y los arriostres en un mismo plano y cruzándose en el "
+             "punto de trabajo de los datos: una excentricidad no prevista agrega momento a la "
+             "cartela y a los miembros."]
+    notes += brace_notes(braces)
     angles = [side.beam_angles is not None for _, side in conn.sides()]
     if any(angles):
         notes.append("Ángulos de la viga apretados primero contra el ala de la viga y luego contra "
@@ -300,15 +323,7 @@ def installation_notes(data: Mapping[str, Any], conn: BeamColumnBrace) -> list[s
                      "a su dimensión en el plano de pandeo, y las cartelas y sus uniones.")
         notes.append("Losa y protección contra el fuego separadas de la zona libre de la cartela, "
                      "para que pueda doblarse fuera del plano.")
-    reinforced = [b for b in braces if b.reinforcement is not None]
-    if any(b.section.round for b in reinforced):
-        notes.append("Barras de refuerzo de los HSS redondos soldadas con filete en sus dos bordes "
-                     "largos, a 90° de la ranura, antes del montaje. Donde la separación entre el "
-                     "borde de la barra y el tubo pase de 1/16 in, el filete ya descuenta esa "
-                     "separación en el cálculo.")
-    if any(not b.section.round for b in reinforced):
-        notes.append("Placas de refuerzo del arriostre soldadas con filete en sus dos bordes "
-                     "largos, centradas en la sección reducida, antes del montaje.")
+    notes += reinforcement_notes(braces)
     if conn.web_backed:
         notes.append("La unión igual del otro lado del alma de la columna debe estar armada "
                      "antes de cargar los arriostres.")

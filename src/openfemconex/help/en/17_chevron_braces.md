@@ -1,0 +1,238 @@
+# Chevron braces
+
+Two **braces** that meet at a beam, away from the columns, share a **gusset** welded or bolted to
+the flange of the beam. It is the joint of the frames braced in V, in inverted V (chevron) and in
+two-storey X. Since the braces do not reach the axis of the beam but its flange, they leave in it
+a moment and a shear that the analysis of a frame model does not show: the **chevron effect**.
+
+In the Add connection dialog the three types are in the *Braces* family. The braces that reach the
+corner between the beam and the column are another topic (*Braces at a beam-column joint*); the end
+of each brace is checked with the same engine.
+
+The design is **analytic**, with the OpenConex engine (`openconex.connections.bracing.chevron`),
+which OpenFEMConex calls with the data of the project (module `openfemconex.chevron_project`). This
+connection does not have a CalculiX model or the seismic requirements of AISC 341 yet. Codes: AISC
+360-22 (Chapters D to H and J), AISC Manual 16th ed. (Parts 7, 9, 10 and 13) and Design Guide 29.
+The sketches of this topic are the program's own.
+
+## Configurations
+
+![Configurations](img/en/ch_configuraciones.png)
+
+| Type | Gussets |
+|---|---|
+| Inverted V | One, on the bottom flange: the braces come from below |
+| V | One, on the top flange: the braces come from above |
+| Two-storey X | Two, one on each flange, with four braces |
+
+You can change from one to another in *Shapes*. Each gusset has its own data: when there are two,
+they can have a different thickness, length and joint to the beam.
+
+## How the force travels
+
+![Forces of the gusset](img/en/ch_fuerzas.png)
+
+The axes of the two braces cross at the **work point**, on the axis of the beam unless another
+distance is given. With P positive in tension, γ the angle of each brace from the horizontal and e
+the distance from the work point to the flange, the gusset passes to the beam:
+
+- normal force N = P<sub>R</sub> sin γ<sub>R</sub> + P<sub>L</sub> sin γ<sub>L</sub>
+- shear V = P<sub>R</sub> cos γ<sub>R</sub> − P<sub>L</sub> cos γ<sub>L</sub>
+- moment M = e V − x<sub>c</sub> N, with x<sub>c</sub> from the work point to the middle of the
+  joint
+
+The usual case is one brace in tension and the other in compression: the vertical components almost
+cancel and the horizontal ones add up, so **V and M are large and N is small**.
+
+The gusset is also cut by a **vertical section** between the two braces. An axial force N', a shear
+V' and a moment M' pass there, from the equilibrium of the right half. With both braces in
+compression it is the free edge of the gusset that can buckle.
+
+## Chevron effect
+
+![Chevron effect](img/en/ch_efecto.png)
+
+The moment M goes into the web of the beam along the gusset as a couple of vertical forces: one
+half of the gusset pulls the flange and the other pushes it. Between them the beam takes a
+**shear** that does not appear in the frame model. Outside the gusset it disappears.
+
+With the uniform distribution that shear is
+
+- V<sub>chevron</sub> = 2 M / L
+
+where L is the length of the gusset on the beam. **A longer gusset is the most direct way to reduce
+it.** In a two-storey X the moments of the two gussets usually go in the same sense and their
+shears add up.
+
+The program builds the whole shear and moment diagrams of the beam with the distributed forces of
+the gussets and takes their maxima. It adds the shear from the loads of the beam.
+
+## Distribution methods
+
+The field *Distribution of the moment in the beam*, in *Shapes*, chooses how M goes in:
+
+- **Uniform stress** (Manual, Part 13): each half of the gusset takes N/2 ± 2 M/L. It is the usual
+  method and the one selected at first.
+- **Concentrated stress** (Sabelli and Saxey, *Engineering Journal*, 2021): M is concentrated in
+  two zones of length z at the ends of the gusset, with a force R<sub>z</sub> = M / (L − z) in
+  each, and N goes to the middle. The lever arm is longer and the shear of the beam drops, at most
+  to one half; in exchange, the web, the gusset and the weld work harder at the ends.
+
+The **length z** can be given for each gusset. When empty, the program tries two hundred lengths and
+chooses the one that best balances the shear of the beam with the web, the gusset and the weld; if
+none improves the uniform distribution, it keeps it. With stiffeners, z is twice their distance to
+the end of the gusset, because the force is centered on them.
+
+Both distributions are in equilibrium with the same forces and both are valid. The concentrated one
+needs a gusset **welded** to the beam.
+
+## Beam as a member
+
+The beam is also checked with the forces of the braces: when they are not equal and opposite, an
+**unbalanced vertical force** remains in the span. Data of the page *Beam as a member*:
+
+- **Span**: the beam is taken as simply supported. Without a span, only the shear within the gusset
+  is checked.
+- **From the left support to the work point**: empty, at midspan.
+- **L<sub>b</sub>**: unbraced length for lateral-torsional buckling, with its C<sub>b</sub>. Empty,
+  the whole span.
+- **L<sub>y</sub>** and **L<sub>z</sub>**: buckling lengths in compression about the weak axis and in
+  torsion. Empty, L<sub>y</sub> = L<sub>b</sub> and L<sub>z</sub> = L<sub>y</sub>.
+
+Shear (§G2), flexure (§F2 and §F3), compression (§E3 and §E4) and the interaction of axial force and
+moment (§H1) are checked on each side of the joint. The beam does not count on composite action with
+the slab. The lateral bracing at the work point is assumed to be sufficient: its strength and
+stiffness are not checked.
+
+## Braces
+
+Each gusset has a **right** and a **left** brace, seen in elevation. The left one repeats the right
+one while *Same as the right brace* is ticked; when the tick is removed its data are copied and can
+be changed.
+
+- **Slotted and welded HSS or PIPE**: the gusset goes into the slot and is welded with four fillets.
+  The gap of the slot takes net area away, and the factor U of Table D3.1 drops when the fillets are
+  short.
+- **HSS or PIPE bolted with a plate in its slot** (see the next section).
+- **Single or double angle**: bolted to the gusset through its longer leg, with one or two lines of
+  bolts.
+
+The **angle** is measured from the horizontal (15° to 75°) and the **tip**, on the axis of the brace
+from the work point. When the tips are too close, the braces hit the beam or each other and the
+program flags it as an error; when they are too far, the gusset grows and its strip in compression
+is longer.
+
+In bolted braces the spacing and the edge distances of the bolts are also checked (§J3.3 to §J3.5).
+
+## HSS bolted with a plate
+
+The plate goes into the slot of the tube, with four shop fillets, and is bolted in the field to
+**one side** of the gusset. The force changes plane and the eccentricity bends the plate and the
+gusset when the brace is in compression. Its own data: the **thickness** and the **width** of the
+plate, and the distance **from the last bolt to the tube**; the bolts are given in the *Bolts*
+fields and the *tip of the brace* is the end of the plate. The method is explained in the topic
+*Braces at a beam-column joint*. It usually governs: a thick plate and a thick gusset, of similar
+thickness, help.
+
+## Net section reinforcement
+
+Where the slot or the bolts reduce the area of the brace, **reinforcing plates** can be welded. With
+an empty thickness there are no plates. A rectangular HSS has one on each face parallel to the
+gusset; a round one, a bar on each side, at 90° from the slot; angles, one on each outstanding leg.
+The lengths are measured from the reduced section, towards the gusset and towards the brace. The
+program checks their weld, their length, that they fit and that their steel is not weaker than that
+of the brace.
+
+## Gusset
+
+The outline builds itself: it starts from the **length on the beam**, to the right and to the left
+of the work point, and closes around the joint of each brace, with what is asked beyond it along the
+brace and on each side. The two braces share the same plate.
+
+- **Whitmore section**: the force of each brace spreads at 30° on each side of its joint. The width
+  counts only the part inside the gusset.
+- **Buckling**: with the brace in compression, that strip works as a column with the factor K of the
+  data (0.65 unless changed) and the longer of the length on the axis and the average of three lines
+  to the beam (Thornton).
+- **Edge at the beam**: the section of the gusset next to the flange is checked with the interaction
+  of shear, normal force and moment of the Manual (Part 9), or with the stresses of each zone in the
+  concentrated method.
+- **Fillets to the beam**: on both faces and over the whole length. The demand is the larger of the
+  peak and 1.25 times the average.
+- **Vertical section** between the braces: the same interaction with N', V' and M'.
+- **Free edge** between the braces: when it is in compression, its buckling is checked (Design Guide
+  29, Appendix C).
+
+## Gusset bolted to the beam
+
+Two angles, one on each side of the gusset, are bolted to it and to the flange of the beam. Choose it
+in *Connection to the beam* of each gusset, with the **bolts per line**, the start **from the left end**
+(empty: centered) and the **gap** between the gusset and the flange. The page *Gusset to the beam*
+describes the angles and the bolts, equal on both gussets.
+
+- The length L of the chevron effect is here that of the **angles**, not that of the gusset.
+- The moment is added to the normal force as the uniform tension (or compression) that gives the
+  same force in the farthest bolt.
+- In tension, prying action in the angles and in the flange of the beam, and combined tension and
+  shear of the bolts are checked.
+- The gusset is checked at the line of bolts: shear, block shear and rupture.
+
+The holes in the flange reduce the flexural strength of the beam (§F13.1): check it in its design.
+
+## Stiffeners
+
+![Stiffeners](img/en/ch_atiezadores.png)
+
+With the concentrated stress method, a pair of stiffeners can be placed at each end of the gusset,
+on both sides of the web. They take the force R<sub>z</sub> from the flange and pass it to the web
+along their height, so the web is no longer checked for yielding and crippling at the ends, only in
+the middle. They do not reduce the shear of the beam between them.
+
+The column formed by the stiffeners and a strip of the web (§J10.8), the bearing on the flange, their
+fillets, the shear of the web next to them and their proportions are checked. **Full-depth** ones
+also prevent the buckling of the web when two gussets push at the same time.
+
+## Limit states
+
+| Part | Checks | Reference |
+|---|---|---|
+| Braces | Yielding and rupture of the effective net section; weld and shear of the HSS walls; bolts and block shear of the angles | §D2, §D3, §J2.4, §J3, §J4 |
+| Gusset | Whitmore: yielding, rupture and buckling; block shear; shear along the weld; edge at the beam; vertical section and free edge | §J4; Manual Parts 9 and 13; Guide 29 |
+| Joint to the beam | Fillets with N, V and M; or angles and bolts with prying action | §J2, §J3, §J4; Manual Parts 9, 10 and 13 |
+| Beam web | Yielding, crippling and, between two gussets that push, buckling | §J10.2, §J10.3, §J10.5 |
+| Stiffeners | Compression, bearing on the flange, weld, shear of the web and proportions | §J10.8, §J4.4, §J7 |
+| Beam | Shear with the chevron effect, flexure, compression and interaction | §G2, §F2, §F3, §E3, §E4, §H1 |
+| Layout | Minimum fillets, spacing, edge distances and clearance between the parts | §J2.2b, §J3.3 to §J3.5 |
+
+The layout checks do not depend on the loads and appear once, in the **Bolt layout** block. A value
+outside the limits makes the connection fail.
+
+Not checked: the braces as compression members, the seismic requirements of AISC 341 and the lateral
+bracing of the beam.
+
+## Loads and report
+
+In the Loads tab, each case has the forces of the braces, with **tension positive**, and those of the
+beam at the work point:
+
+- **P low. right**, **P low. left**, **P up. right** and **P up. left**: only those of the gussets
+  that exist are shown;
+- **V beam** and **M beam**: shear and moment from the loads of the beam itself, **without** the
+  braces. M is positive with tension at the bottom;
+- **N beam**: axial force on the left of the joint, tension positive. Without N in any case, the beam
+  takes half of the horizontal force of the braces to each side.
+
+M and N are asked for only when the span is given. The ASCE 7 combinations are generated from the
+load types, with wind and earthquake in both senses, and others can be added. The report (HTML, PDF
+and Word) gives the data, the layout, the loads and, for each combination, the forces on the edge of
+each gusset, on its vertical section and in the beam, the checks with their trace, a summary,
+recommendations for what fails and the installation requirements.
+
+## Validation
+
+The engine was compared with published examples: Example 5.9 of Design Guide 29, Examples 5.3.4 and
+5.3.7 of the *Seismic Design Manual* (3rd ed.), in the part that does not depend on AISC 341, the
+example of Sabelli and Saxey (2021) for the concentrated stress and that of McManus and Puckett
+(2025). The forces and strengths differ by 0.2 to 2 % in almost all cases; the largest differences
+are 4 % in web crippling and 8 % in the weld. The details are in the technical documentation of
+OpenConex (*Validation*).

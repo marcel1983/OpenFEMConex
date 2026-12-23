@@ -10,7 +10,7 @@ Fillet welds and corner radii are not drawn. Units: mm.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from typing import Any
 
 from openconex.connections.bracing.brace import (
@@ -28,6 +28,7 @@ from openconex.connections.bracing.corner import (
 )
 from openconex.connections.moment.fr_moment import MomentConnection
 from openconex.connections.shear.check import ShearConnection, ShearType
+from openconex.core.model import IShape
 
 from openfemconex.ar_mesh import beam_start, bolt_lines, plate_span, web_plate_bolts
 from openfemconex.tb_scene import BOLT, PLATE, STEEL, Part, _box
@@ -67,8 +68,7 @@ def _column(conn: BeamColumnBrace, z0: float, z1: float) -> list[Part]:
     return [Part(_box(*r, z0, z1), STEEL, 1.0, "columna") for r in rects]
 
 
-def _beam(conn: BeamColumnBrace, x1: float) -> list[Part]:
-    s, x0 = conn.beam, beam_start(conn)
+def beam_parts(s: IShape, x0: float, x1: float) -> list[Part]:
     return [Part(_box(x0, x1, -s.bf / 2, s.bf / 2, s.d / 2 - s.tf, s.d / 2), BEAM, 1.0, "viga"),
             Part(_box(x0, x1, -s.bf / 2, s.bf / 2, -s.d / 2, -s.d / 2 + s.tf), BEAM, 1.0,
                  "viga"),
@@ -115,30 +115,21 @@ def _plates(brace: Brace) -> list[list[tuple[float, float]]]:
             for k in sides]
 
 
-def _brace_parts(conn: BeamColumnBrace, role: str) -> list[Part]:
+def brace_end(brace: Brace, ec: float, at: Callable[..., Any], label: str) -> list[Part]:
+    """The end of a brace with its plates and bolts. ``at(p, y)`` gives the point of the
+    model at ``p``, in the frame of its gusset, and ``y`` from the middle of the gusset."""
     import numpy as np
     import pyvista as pv
 
-    side = dict(conn.sides())[role]
-    brace, ec = placed_brace(conn, role)
     g, sec = brace.gusset, brace.section
-    x0, sign = conn.ec + side.setback, 1.0 if role == "upper" else -1.0
     f, j = frame_of(brace, ec), joint_of(brace)
-
     off = 0.0 if brace.lap is None else -(g.thickness + brace.lap.thickness) / 2
-
-    def at(p, y: float = 0.0):
-        return np.array([x0 + p[0], y, sign * (conn.eb + side.gap + p[1])])
-
-    name = "cartela superior" if role == "upper" else "cartela inferior"
-    outline = [at(p, -g.thickness / 2) for p in gusset_polygon(brace, ec)]
-    out = [Part(_prism(outline, (0.0, g.thickness, 0.0)), GUSSET, 1.0, name)]
     start = brace.section_end
+    out: list[Part] = []
     end = max(j.s_start, start) + 2.2 * max(sec.height, sec.leg, 120.0)
     span = plate_span(brace)
     if span:
         end = max(end, span[1] + max(sec.height, sec.leg))
-    label = "arriostre superior" if role == "upper" else "arriostre inferior"
     along = at(f.at(end)) - at(f.at(start))
     for piece in _profile(brace):
         out.append(Part(_prism([at(f.at(start, a), b + off) for a, b in piece], along), BRACE,
@@ -169,8 +160,28 @@ def _brace_parts(conn: BeamColumnBrace, role: str) -> list[Part]:
         for p in (f.at(s, a) for s in ss for a in across):
             out.append(Part(_cylinder(at(p, -grip), at(p, grip), d), BOLT, 1.0,
                             "pernos del arriostre"))
+    return out
+
+
+def _brace_parts(conn: BeamColumnBrace, role: str) -> list[Part]:
+    import numpy as np
+
+    side = dict(conn.sides())[role]
+    brace, ec = placed_brace(conn, role)
+    g = brace.gusset
+    x0, sign = conn.ec + side.setback, 1.0 if role == "upper" else -1.0
+
+    def at(p, y: float = 0.0):
+        return np.array([x0 + p[0], y, sign * (conn.eb + side.gap + p[1])])
+
+    name = "cartela superior" if role == "upper" else "cartela inferior"
+    outline = [at(p, -g.thickness / 2) for p in gusset_polygon(brace, ec)]
+    out = [Part(_prism(outline, (0.0, g.thickness, 0.0)), GUSSET, 1.0, name)]
+    out += brace_end(brace, ec, at,
+                     "arriostre superior" if role == "upper" else "arriostre inferior")
     if side.beam_angles is not None:
-        out += _beam_angles(conn, side.beam_angles, sign, g.thickness)
+        out += beam_angles(conn.beam, side.beam_angles, conn.ec + side.beam_angles.start, sign,
+                           g.thickness)
     if isinstance(side.column, GussetShear):
         el: Any = side.column.connection.element
         z = conn.eb + side.column.bottom
@@ -179,20 +190,19 @@ def _brace_parts(conn: BeamColumnBrace, role: str) -> list[Part]:
     return out
 
 
-def _beam_angles(conn: BeamColumnBrace, angles: GussetAngles, sign: float,
-                 web: float) -> list[Part]:
-    """Double angles of a gusset of thickness ``web`` on the flange of the beam."""
+def beam_angles(beam: IShape, angles: GussetAngles, x0: float, sign: float,
+                web: float) -> list[Part]:
+    """Double angles from ``x0`` of a gusset of thickness ``web`` on the flange of a beam."""
     link = angles.connection
     el: Any = link.element
-    t, d, tf, half = el.thickness, el.bolt.diameter, conn.beam.tf, web / 2
-    x0 = conn.ec + angles.start
+    t, d, tf, half = el.thickness, el.bolt.diameter, beam.tf, web / 2
     x1 = x0 + el.length
     xs = [x0 + el.lev + i * el.spacing for i in range(el.rows)]
     line = link.beam_bolt_line
     grip = half + t + 0.7 * d
 
     def z(h: float) -> float:
-        return sign * (conn.eb + h)
+        return sign * (beam.d / 2 + h)
 
     out = []
     for s in (1.0, -1.0):
@@ -271,7 +281,7 @@ def parts(conn: BeamColumnBrace) -> list[Part]:
     low = max((max(w for _, w in outline[r]) for _, r in reach if r == "lower"), default=0.0)
     far = max(max(u for u, _ in p) for p in outline.values())
     out = _column(conn, -d / 2 - low - 0.6 * d, d / 2 + top + 0.6 * d)
-    out += _beam(conn, conn.ec + far + 1.2 * d)
+    out += beam_parts(conn.beam, beam_start(conn), conn.ec + far + 1.2 * d)
     for role, _ in conn.sides():
         out += _brace_parts(conn, role)
     bc = conn.beam_column
@@ -282,7 +292,12 @@ def parts(conn: BeamColumnBrace) -> list[Part]:
 
 
 def draw(plotter, conn: BeamColumnBrace) -> None:
-    for p in parts(conn):
+    draw_parts(plotter, parts(conn))
+
+
+def draw_parts(plotter, items: list[Part]) -> None:
+    """Parts with their edges."""
+    for p in items:
         plotter.add_mesh(p.mesh, color=p.color, opacity=p.opacity, smooth_shading=False,
                          show_edges=False)
         plotter.add_mesh(p.mesh.extract_feature_edges(feature_angle=40), color="#33404f",

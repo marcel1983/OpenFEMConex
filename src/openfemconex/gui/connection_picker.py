@@ -220,6 +220,19 @@ TYPES = (
                    "Uno o dos arriostres con cartela y viga unidas al alma de la columna, con "
                    "placas simples, ángulos dobles o soldadura. Cálculo analítico AISC 360-22, "
                    "Manual 16.ª ed. Parte 13 y Guía de Diseño 29, y modelo CalculiX."),
+    ConnectionType("chevron_inverted", "Arriostres en V invertida",
+                   "Dos arriostres (HSS, L o 2L) que llegan desde abajo a una cartela en el ala "
+                   "inferior de la viga, soldada o empernada con ángulos dobles. Efecto chevrón y "
+                   "viga con la fuerza desequilibrada. Cálculo analítico AISC 360-22, Manual 16.ª "
+                   "ed. Parte 13 y Guía de Diseño 29."),
+    ConnectionType("chevron_v", "Arriostres en V",
+                   "Dos arriostres que llegan desde arriba a una cartela en el ala superior de la "
+                   "viga, soldada o empernada con ángulos dobles. Cálculo analítico AISC 360-22, "
+                   "Manual 16.ª ed. Parte 13 y Guía de Diseño 29."),
+    ConnectionType("chevron_x", "Arriostres en X de dos pisos",
+                   "Cuatro arriostres en la misma viga, dos por encima y dos por debajo, con una "
+                   "cartela en cada ala. Cálculo analítico AISC 360-22, Manual 16.ª ed. Parte 13 "
+                   "y Guía de Diseño 29."),
 )
 """Connection types, in the order of the dialog."""
 
@@ -248,6 +261,7 @@ FAMILIES = (
     ("truss_", "Apoyos de armadura"),
     ("column_on_beam_", "Columna sobre viga"),
     ("bracing_", "Arriostres"),
+    ("chevron_", "Arriostres"),
 )
 """Families of the dialog, in order: key prefix and Spanish name. A new type goes to
 the first family whose prefix starts its key, or to "Otras"."""
@@ -277,7 +291,7 @@ def type_family(key: str) -> str:
 
 def families() -> list[tuple[str, list[ConnectionType]]]:
     """Families with at least one type, in dialog order, with their types."""
-    names = [name for _, name in FAMILIES] + [OTHER_FAMILY]
+    names = [*dict.fromkeys(name for _, name in FAMILIES), OTHER_FAMILY]
     groups = {name: [t for t in TYPES if type_family(t.key) == name] for name in names}
     return [(name, types) for name, types in groups.items() if types]
 

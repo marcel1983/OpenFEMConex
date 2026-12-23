@@ -126,6 +126,17 @@ barras de refuerzo. Con un
 sistema en la página Sismo, los resultados tienen el bloque «AISC 341-22» con los requisitos que
 no dependen de la carga, y Resolver agrega en SCBF las curvas momento-giro en los dos sentidos.
 
+Los arriostres en chevrón (V, V invertida y X de dos pisos) siguen el mismo esquema (editor
+`ChevronEditor`, ventana `ChevronWindow`, modo `chevron`), con las páginas Perfiles, Viga como
+miembro, un arriostre derecho, uno izquierdo y una cartela por cada ala, Cartela a la viga y
+Atiezadores. El arriostre izquierdo repite el derecho mientras está marcada *Igual al arriostre
+derecho*; al desmarcarla se copian sus datos. En Cargas solo se ven las columnas de los arriostres
+que existen, y M y N cuando se da la luz de la viga. Resolver corre el cálculo analítico y la
+disposición de pernos; las opciones de CalculiX están desactivadas porque la conexión todavía no
+tiene modelo. El ejemplo `examples/arriostres_chevron.ocnx` tiene seis uniones: V invertida, V con
+ángulos dobles y cartela empernada, X de dos pisos, esfuerzo concentrado con atiezadores, HSS
+empernados con una placa y arriostres desiguales.
+
 ![Conexión de momento con placa de extremo](img/placa_extremo_interfaz.png)
 
 Los empalmes de viga y de columna tienen en Geometría las páginas Miembros,

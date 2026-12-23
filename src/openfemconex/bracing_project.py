@@ -323,8 +323,30 @@ def default_grade(section) -> str:
 
 
 def _brace(data: Mapping[str, Any], role: str, r: _Reader) -> Brace:
-    b, g = data.get(role) or {}, data.get(f"{role}_gusset") or {}
-    who = ROLE_NAMES[role]
+    g, who = data.get(f"{role}_gusset") or {}, ROLE_NAMES[role]
+    gusset = Gusset(
+        _positive(r.need(g, "thickness", "el espesor de la cartela", Kind.THICKNESS),
+                  "el espesor de la cartela"),
+        r.need(g, "length", "el largo de la cartela en la viga"),
+        r.need(g, "height", "el alto de la cartela en la columna"), plate_grade(data),
+        edge=r.q(g.get("edge"), Kind.LENGTH, 32.0), side=r.q(g.get("side"), Kind.LENGTH, 32.0),
+        clip=r.q(g.get("clip"), Kind.LENGTH, 0.0),
+        k=_number(g, "k", 0.65, "el factor K de la cartela"))
+    if min(gusset.length, gusset.height) <= gusset.clip:
+        raise ValueError(f"la cartela del {who} es más corta que su recorte de esquina")
+    return read_brace(data, data.get(role) or {}, gusset, role, who, r)
+
+
+def plate_grade(data: Mapping[str, Any]) -> str:
+    """Steel of the gussets, plates and angles of an entry."""
+    grade = data.get("plate_grade") or "ASTM A572 Gr. 50"
+    _steel(grade, "las cartelas")
+    return grade
+
+
+def read_brace(data: Mapping[str, Any], b: Mapping[str, Any], gusset: Gusset, face: str,
+               who: str, r: _Reader) -> Brace:
+    """The brace of the block ``b`` of an entry, called ``who`` in the messages."""
     T = Kind.THICKNESS
     kind = str(b.get("kind") or "hss")
     if kind not in SECTION_KINDS:
@@ -339,18 +361,7 @@ def _brace(data: Mapping[str, Any], role: str, r: _Reader) -> Brace:
     angle = _number(b, "angle", 45.0, "el ángulo del arriostre")
     if not 15.0 <= angle <= 75.0:
         raise ValueError("el ángulo del arriostre con la horizontal debe estar entre 15° y 75°")
-    plate_grade = data.get("plate_grade") or "ASTM A572 Gr. 50"
-    _steel(plate_grade, "las cartelas")
-    gusset = Gusset(
-        _positive(r.need(g, "thickness", "el espesor de la cartela", T),
-                  "el espesor de la cartela"),
-        r.need(g, "length", "el largo de la cartela en la viga"),
-        r.need(g, "height", "el alto de la cartela en la columna"), plate_grade,
-        edge=r.q(g.get("edge"), Kind.LENGTH, 32.0), side=r.q(g.get("side"), Kind.LENGTH, 32.0),
-        clip=r.q(g.get("clip"), Kind.LENGTH, 0.0),
-        k=_number(g, "k", 0.65, "el factor K de la cartela"))
-    if min(gusset.length, gusset.height) <= gusset.clip:
-        raise ValueError(f"la cartela del {who} es más corta que su recorte de esquina")
+    plates = gusset.grade
     tip = _positive(r.need(b, "tip", "la distancia del punto de trabajo a la punta del "
                                      "arriostre"), "la distancia a la punta del arriostre")
     bolts = lap = None
@@ -368,7 +379,7 @@ def _brace(data: Mapping[str, Any], role: str, r: _Reader) -> Brace:
                              ("lap_thickness", "el espesor", T),
                              ("lap_width", "el ancho", Kind.LENGTH),
                              ("lap_free", "la distancia del último perno al tubo", Kind.LENGTH))),
-                       plate_grade)
+                       plates)
     if kind != "hss":
         lines = _int(b, "lines", "las líneas de pernos del arriostre")
         if lines > 2:
@@ -380,13 +391,13 @@ def _brace(data: Mapping[str, Any], role: str, r: _Reader) -> Brace:
             r.need(b, "gage", "la separación entre líneas del arriostre") if lines > 1 else 0.0,
             r.q(b.get("gage_heel"), Kind.LENGTH, 0.0),
             r.need(b, "end", "la distancia del primer perno al extremo del arriostre"))
-    return Brace(role, angle, section, gusset, tip, grade=grade, weld=weld,
+    return Brace(face, angle, section, gusset, tip, grade=grade, weld=weld,
                  weld_length=weld_length, slot_gap=slot, bolts=bolts,
                  electrode=data.get("electrode") or "E70XX", name=_text(b.get("name")),
                  length=r.q(b.get("length"), Kind.LENGTH, 0.0),
                  k=_positive(_number(b, "k_brace", 1.0, "el factor K del arriostre"),
                              "el factor K del arriostre"),
-                 reinforcement=_reinforcement(b, plate_grade, section, who, r), lap=lap)
+                 reinforcement=_reinforcement(b, plates, section, who, r), lap=lap)
 
 
 def _reinforcement(b: Mapping[str, Any], grade: str, section, who: str,
@@ -823,12 +834,9 @@ def _bolt_text(b: Mapping[str, Any]) -> str:
     return f"{b.get('bolt_diameter')} {b.get('bolt_grade')}, {threads}"
 
 
-def _brace_rows(data: Mapping[str, Any], role: str, side: GussetSide) -> list[list[str]]:
-    b, g = data[role], data[f"{role}_gusset"]
-    brace = side.brace
+def brace_text(b: Mapping[str, Any], brace: Brace, g: Mapping[str, Any]) -> str:
+    """The brace of the block ``b`` on the gusset of the block ``g``, for the report."""
     sec = brace.section
-    label = "Arriostre superior" if role == "upper" else "Arriostre inferior"
-    gusset = "Cartela superior" if role == "upper" else "Cartela inferior"
     double = "2" if sec.kind is BraceKind.DOUBLE_ANGLE else ""
     text = tr("{section}, {grade}, a {angle}° de la horizontal; punta a {tip} del punto de "
               "trabajo", section=double + sec.label, grade=brace.grade, angle=f"{brace.angle:g}",
@@ -854,6 +862,15 @@ def _brace_rows(data: Mapping[str, Any], role: str, side: GussetSide) -> list[li
                    l=f"({' + '.join(map(str, lengths))})", f=b.get("plate_weld"))
     if brace.name:
         text = f"{brace.name}: {text}"
+    return text
+
+
+def _brace_rows(data: Mapping[str, Any], role: str, side: GussetSide) -> list[list[str]]:
+    b, g = data[role], data[f"{role}_gusset"]
+    brace = side.brace
+    label = "Arriostre superior" if role == "upper" else "Arriostre inferior"
+    gusset = "Cartela superior" if role == "upper" else "Cartela inferior"
+    text = brace_text(b, brace, g)
     plate = tr("{t}, {grade}; {length} en la viga × {height} en la columna",
                t=g.get("thickness"), grade=brace.gusset.grade, length=g.get("length"),
                height=g.get("height"))
