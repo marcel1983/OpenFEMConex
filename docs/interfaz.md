@@ -169,6 +169,14 @@ ventana. Los traslapados son solo analíticos y el registro lo dice. El ejemplo
 `examples/nudos_armadura_hss.ocnx` tiene seis nudos: K con separación, N con traslape, T con
 momentos, X, K de tubos redondos y K con una correa en la cara opuesta.
 
+La viga continua sobre columna sigue el mismo esquema (editor `BeamOnColumnEditor`, ventana
+`BeamOnColumnWindow`, modo `beam_on_column`); las páginas de placa, pernos y atiezadores solo
+aparecen en las configuraciones que los tienen. Resolver corre el cálculo analítico y la
+disposición de pernos, y el registro dice que esta conexión todavía no tiene modelo CalculiX. El
+ejemplo `examples/viga_sobre_columna.ocnx` tiene cinco uniones: placa apernada sobre HSS con
+riostra (los datos del ejemplo 6.1 de la Guía de Diseño 24, con sujeción agregada), atiezadores
+sobre un tubo redondo, viga soldada sobre una W, columna extrema y columna W girada.
+
 ![Conexión de momento con placa de extremo](img/placa_extremo_interfaz.png)
 
 Los empalmes de viga y de columna tienen en Geometría las páginas Miembros,

@@ -41,7 +41,15 @@ ES: dict[str, str] = {"strong": "eje fuerte", "weak": "eje débil", "both": "amb
                       "plate or angles": "placa o ángulos",
                       "slot gap": "holgura de la ranura",
                       "weld length": "largo de la soldadura",
-                      "OpenConex (geometry)": "OpenConex (geometría)"}
+                      "OpenConex (geometry)": "OpenConex (geometría)",
+                      # words of the traces of openconex.connections.beam_on_column
+                      "column, about the beam axis": "columna, alrededor del eje de la viga",
+                      "from end": "desde el extremo",
+                      "missing restraints: top flange; brace or full-depth stiffeners":
+                          "sujeciones que faltan: ala superior; riostra o atiezadores de "
+                          "altura completa",
+                      "moment that compresses the bottom flange":
+                          "momento que comprime el ala inferior"}
 """Spanish texts of the codes and trace words that come in English."""
 
 
@@ -63,6 +71,7 @@ EN_CONTEXT: dict[tuple[str, str], str] = {
     ("family", "Empalmes"): "Splices",
     ("family", "Apoyos de armadura"): "Truss supports",
     ("family", "Arriostres"): "Braces",
+    ("family", "Viga sobre columna"): "Beam over column",
     ("family", "Otras"): "Other",
 }
 

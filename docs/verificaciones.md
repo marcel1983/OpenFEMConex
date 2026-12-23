@@ -1217,6 +1217,27 @@ Pruebas: `tests/test_hss_joint_fem.py` (malla, archivo de entrada, equilibrio, c
 y `tests/test_hss_joint.py` (plantillas, ejemplo, geometría, fuerzas a mano, reparto, datos
 no válidos, límites, reporte, vista 3D) y `tests/test_hss_joint_gui.py`.
 
+## Viga continua sobre columna
+
+Módulo `openfemconex.beam_on_column_project` sobre
+`openconex.connections.beam_on_column` (`check_beam_on_column` y `detailing_checks`). El catálogo de
+estados límite, las fórmulas y la validación (ejemplo 6.1 de la Guía de Diseño 24) están en la
+documentación técnica de OpenConex; la ayuda integrada (tema *Viga continua sobre columna*) los
+explica al usuario.
+
+| Tema | Cómo se hace |
+|---|---|
+| Fuerzas | V1, V2, M1, M2, P, Hx y Hy por caso; `combinations` da las combinaciones ASCE 7 y `column_forces` la compresión y los momentos en la cabeza de la columna, por equilibrio de la junta |
+| Sujeción lateral (`support_restraint`) | Cuenta las sujeciones que faltan: ala superior, y riostra al ala inferior o atiezadores de altura completa. Con una que falte, la conexión no cumple |
+| Riostra (`brace_strength`, `brace_stiffness`) o atiezadores (`joint_stiffness`, `stiffener_flexure`) | Fuerza y rigidez del Apéndice 6 para la columna más las del ala inferior comprimida de la viga; sumarlas es un criterio del programa |
+| Pernos | Giran sobre la cara comprimida de la columna (Guía 24); efecto palanca en la placa y en el ala |
+| Un par de atiezadores en el eje de un HSS | Sujeta la junta, pero no descarga el alma sobre las caras de la columna |
+| Combinaciones | LRFD o ASD. Las dimensiones que no dependen de la carga van una vez en el bloque «Disposición de pernos» y cuentan en el veredicto |
+| Identificadores | `beam_on_column.*` |
+| Sin cubrir | Modelo CalculiX (todavía no), viga inclinada, vigas de altura variable o acarteladas, sismo (AISC 341), y la viga y la columna como miembros |
+
+Pruebas: `tests/test_beam_on_column.py` y `tests/test_beam_on_column_gui.py`.
+
 ## Disposición de pernos y anclajes
 
 `openfemconex.detailing` revisa en todas las conexiones, sin cargas: separación

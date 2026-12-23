@@ -189,6 +189,14 @@ class ProjectState(QObject):
                 n += 1
             return tr_project.new_connection(f"AA-{n}", kind if kind in tr_project.KINDS
                                              else tr_project.KIND)
+        from openfemconex import beam_on_column_project as bc_project
+
+        if kind in (*bc_project.KINDS, bc_project.TYPE):
+            names = {c.get("name") for c in existing}
+            n = sum(1 for c in existing if c.get("type") == bc_project.TYPE) + 1
+            while f"VSC-{n}" in names:
+                n += 1
+            return bc_project.new_connection(f"VSC-{n}", kind)
         from openfemconex import column_on_beam_project as cb_project
 
         if kind in (*cb_project.KINDS, cb_project.TYPE):

@@ -193,6 +193,20 @@ TYPES = (
     ConnectionType("column_on_beam_hss", "Columna sobre viga HSS",
                    "Columna W o HSS soldada a la cara superior de una viga HSS rectangular, "
                    "directamente o con una placa soldada al tubo. AISC 360-22 Capítulo K."),
+    ConnectionType("beam_on_column_bolted", "Viga continua sobre columna",
+                   "Viga W que pasa sobre una columna W o HSS, apernada a la placa superior, "
+                   "con riostra al ala inferior. AISC 360-22 Capítulo J y Apéndice 6, y Guía "
+                   "de Diseño 24."),
+    ConnectionType("beam_on_column_stiffened", "Viga sobre columna con atiezadores",
+                   "Placa superior apernada y atiezadores en el alma de la viga, que sujetan "
+                   "la cabeza de la columna y descargan el alma. AISC 360-22 §J10.8 y Guías "
+                   "de Diseño 13 y 24."),
+    ConnectionType("beam_on_column_welded", "Viga soldada sobre columna",
+                   "Viga W soldada a la placa superior de la columna o directamente a la "
+                   "columna, sin pernos. AISC 360-22 §J2 y §J10."),
+    ConnectionType("beam_on_column_end", "Viga sobre columna extrema",
+                   "La viga termina cerca del eje de la columna: apoyo de borde o voladizo "
+                   "corto, con placa apernada y atiezadores opcionales. AISC 360-22 §J10."),
     ConnectionType("truss_support_hss", "Apoyo de armadura en columna HSS",
                    "Armadura soldada a una placa pernada a otra placa soldada a una columna "
                    "HSS, con atiezadores entre las filas de pernos; barras y perfiles "
@@ -286,6 +300,7 @@ FAMILIES = (
     ("splice_", "Empalmes"),
     ("truss_", "Apoyos de armadura"),
     ("column_on_beam_", "Columna sobre viga"),
+    ("beam_on_column_", "Viga sobre columna"),
     ("bracing_", "Arriostres"),
     ("chevron_", "Arriostres"),
     ("embedded_", "Placa embebida en concreto"),
