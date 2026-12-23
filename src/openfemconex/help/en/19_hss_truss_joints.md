@@ -281,7 +281,34 @@ The model gives 1.08 times the test on average, with values between 0.76 and 1.3
   is on the safe side.
 - With branches almost as wide as the chord and **slender side walls** (the three X joints whose chord
   is deeper than wide) the model carries 22 to 35 % more than the test, probably because it lacks
-  the residual stresses of the cold-formed tube. There the checks of the code govern, and they are below the
+  the residual stresses of the cold-formed tube. The bow counts too: with the one measured in the
+  250x150x5 joint with β = 1, 2 to 3 mm, the model goes down from 557 to 502 kN. There the checks of the code govern, and they are below the
   three tests. That is why the joint must satisfy both: the model and the code.
+
+**Gapped K-joints** were compared with 10 more tests. The sources give the largest load of each one,
+which may come with more than 3 % of indentation, so the table gives the load of the model at 3 %,
+the one that the program uses, and the largest that it reached.
+
+| K-joint (mm) | Angle | Gap (mm) | Largest load of the test (kN) | Model at 3 % (kN) | Model / test | Largest load of the model (kN) | AISC design (kN) |
+|---|---|---|---|---|---|---|---|
+| Chord 100x3.8, branches 40x4.0 [4] | 45° | 43 | 102 | 57 | 0.56 | 78 | 68 |
+| Chord 100x4.1, branches 60x4.2 [4] | 45° | 15 | 215 | 222 | 1.03 | 246 | 203 |
+| Chord 99.8x4.3, branches 59.7x4.4 [4] | 45° | 15 | 172 | 182 | 1.06 | 197 | 157 |
+| Chord 102x3.9, branches 64x3.3 [4] | 45° | 10 | 198 | 174 | 0.88 | 193 | 156 |
+| Chord 102x4.2, branches 64x4.0 [4] | 45° | 10 | 193 | 182 | 0.94 | 199 | 154 |
+| Chord 80.7x3.1, branches 38.1x3.1 [5] | 30° | 58 | 156 | 113 | 0.72 | 157 | 117 |
+| Chord 80.4x3.1, branches 38.1x3.1 [5] | 45° | 22 | 157 | 90 | 0.57 | 113 | 93 |
+| Chord 80.3x3.1, branches 51x3.0 [5] | 45° | 15 | 187 | 153 | 0.82 | 167 | 124 |
+| Round, chord 101.5x2.8, branches 48x2.9 [6] | 30° | 87 | 110 | 121 | 1.10 | 122 | 74 |
+| Round, chord 101x2.8, branches 72.3x2.9 [6] | 30° | 24 | 172 | 196 | 1.14 | 197 | 105 |
+
+[4] Tests of Delft University for CIDECT, published in *Applied Sciences* 9(8), 1553 (2019).
+[5] Young and Rasmussen, and [6] Hasham and Rasmussen, University of Sydney: stainless steel tubes,
+with their material curve; the design column uses the 0.2 % proof stress.
+
+At 3 % the model gives 0.88 times the largest load of the test on average, between 0.56 and
+1.14, and its largest load, 0.99 times. The low values are narrow branches (less than half of
+the chord), which in the tests keep gaining load after the face has sunk more than 3 %. For some of
+them the model gives less than the strength of the code, and then the model governs.
 
 The model in tension or with moment, and the force of the welds, were not compared with tests.

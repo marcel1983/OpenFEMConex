@@ -340,6 +340,25 @@ def test_template_carries_its_loads(tmp_path):
 
 @ccx
 @pytest.mark.ccx
+def test_gapped_k_joint_carries_its_loads(tmp_path):
+    """One branch pushes and the other pulls: the face sinks under the first one and rises
+    under the other by about the same."""
+    data, j = joint("tube_joint_k_gap")
+    combo = hj.combinations(data, UNITS)[-1]
+    side = hf.solve_combination(j, combo, tmp_path, fast=True, included=False)[0]
+    r = side.results
+    assert r.converged and all(c.status.value == "ok" for c in side.checks)
+    down, up = r.indentation[0][0], r.indentation[1][0]
+    assert -1.0 < down < -0.1 and up == pytest.approx(-down, rel=0.2)
+    for i, name in enumerate(("N1", "N2")):
+        stress = hf.read_foot_stress(tmp_path / f"{combo.name}.dat", f"FOOT{i + 1}")[-1]
+        force = hf.ring_forces(side.model, i, stress).sum(axis=0)
+        d, N = side.model.branches[i].axis, combo.values[name]
+        assert force == pytest.approx([N * d[0], 0.0, N * d[1]], rel=0.08, abs=1e3)
+
+
+@ccx
+@pytest.mark.ccx
 def test_thick_t_joint_of_a_published_test(tmp_path):
     """TC.2.A of Jehlicka and Wald (2023): 100x100x8 chord on a bed, 60x60x6 branch welded
     without fillet; 278.8 kN at an indentation of 3 %, and 298.9 kN in their model."""

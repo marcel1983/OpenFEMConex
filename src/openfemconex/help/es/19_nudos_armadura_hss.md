@@ -286,7 +286,34 @@ El modelo da en promedio 1.08 veces el ensayo, con valores entre 0.76 y 1.35:
   modelo queda del lado seguro.
 - Con diagonales casi tan anchas como el cordón y **paredes laterales esbeltas** (los tres nudos X
   de cordón más alto que ancho) el modelo resiste de 22 a 35 % más que el ensayo, probablemente porque
-  no tiene las tensiones residuales del tubo formado en frío. Ahí gobiernan las verificaciones de la norma, que
+  no tiene las tensiones residuales del tubo formado en frío. La combadura también cuenta: con la que se
+  midió en el nudo de 250x150x5 y β = 1, de 2 a 3 mm, el modelo baja de 557 a 502 kN. Ahí gobiernan las verificaciones de la norma, que
   quedan por debajo de los tres ensayos. Por eso el nudo debe cumplir las dos cosas: el modelo y la norma.
+
+Los **nudos K con separación** se compararon con 10 ensayos más. Las fuentes dan la carga máxima de
+cada uno, que puede llegar con más de 3 % de indentación, así que la tabla da del modelo la carga
+con 3 %, que es la que usa el programa, y la mayor que alcanzó.
+
+| Nudo K (mm) | Ángulo | Separación (mm) | Máximo del ensayo (kN) | Modelo con 3 % (kN) | Modelo / ensayo | Máximo del modelo (kN) | Diseño AISC (kN) |
+|---|---|---|---|---|---|---|---|
+| Cordón 100x3.8, diagonales 40x4.0 [4] | 45° | 43 | 102 | 57 | 0.56 | 78 | 68 |
+| Cordón 100x4.1, diagonales 60x4.2 [4] | 45° | 15 | 215 | 222 | 1.03 | 246 | 203 |
+| Cordón 99.8x4.3, diagonales 59.7x4.4 [4] | 45° | 15 | 172 | 182 | 1.06 | 197 | 157 |
+| Cordón 102x3.9, diagonales 64x3.3 [4] | 45° | 10 | 198 | 174 | 0.88 | 193 | 156 |
+| Cordón 102x4.2, diagonales 64x4.0 [4] | 45° | 10 | 193 | 182 | 0.94 | 199 | 154 |
+| Cordón 80.7x3.1, diagonales 38.1x3.1 [5] | 30° | 58 | 156 | 113 | 0.72 | 157 | 117 |
+| Cordón 80.4x3.1, diagonales 38.1x3.1 [5] | 45° | 22 | 157 | 90 | 0.57 | 113 | 93 |
+| Cordón 80.3x3.1, diagonales 51x3.0 [5] | 45° | 15 | 187 | 153 | 0.82 | 167 | 124 |
+| Redondo, cordón 101.5x2.8, diagonales 48x2.9 [6] | 30° | 87 | 110 | 121 | 1.10 | 122 | 74 |
+| Redondo, cordón 101x2.8, diagonales 72.3x2.9 [6] | 30° | 24 | 172 | 196 | 1.14 | 197 | 105 |
+
+[4] Ensayos de la Universidad de Delft para el CIDECT, publicados en *Applied Sciences* 9(8), 1553
+(2019). [5] Young y Rasmussen, y [6] Hasham y Rasmussen, Universidad de Sídney: tubos de acero
+inoxidable, con su curva de material; la columna de diseño usa la fluencia convencional de 0.2 %.
+
+Con 3 % el modelo da en promedio 0.88 veces el máximo del ensayo, entre 0.56 y 1.14, y
+su mayor carga, 0.99 veces. Los valores bajos son de diagonales angostas (menos de la mitad del
+cordón), que en los ensayos siguen ganando carga cuando la cara ya se hundió más de 3 %. En algunas
+de ellas el modelo da menos que la resistencia de la norma, y entonces gobierna el modelo.
 
 No se comparó con ensayos el modelo en tracción ni con momento, ni la fuerza de las soldaduras.

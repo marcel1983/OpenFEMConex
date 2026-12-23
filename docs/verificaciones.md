@@ -1208,7 +1208,9 @@ integrada (tema *Nudos de armadura HSS*) los explica al usuario.
 
 Comparación con 13 ensayos publicados de nudos T y X en compresión (carga máxima hasta 3 % de B):
 modelo/ensayo 1.08 en promedio, de 0.76 a 1.35. Los tres más altos (1.22 a 1.35) son cordones con
-paredes laterales esbeltas y β ≥ 0.84, donde gobierna la resistencia analítica. La tabla está en la
+paredes laterales esbeltas y β ≥ 0.84, donde gobierna la resistencia analítica. En 10 ensayos de nudos K con
+separación, la carga del modelo con 3 % de B es 0.88 veces la máxima del ensayo en promedio (de
+0.56 a 1.14) y su carga máxima, 0.99 veces. Las tablas están en la
 ayuda, *Nudos de armadura HSS › Validación*.
 
 Pruebas: `tests/test_hss_joint_fem.py` (malla, archivo de entrada, equilibrio, criterios y ensayos)
