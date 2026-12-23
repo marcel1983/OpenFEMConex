@@ -390,7 +390,7 @@ def test_the_face_of_a_tube_follows_its_yield_lines(tmp_path):
 OTREC = {1: (0.250, 47.02, 72.74, 0.12, 291.0), 3: (0.375, 45.93, 67.76, 0.38, 545.0)}
 
 
-def tested_gusset(number):
+def otrec_joint(number):
     """One of the two gussets of a test. The members were tubes between the gussets, bolted
     through their walls; here they are slotted and welded, with the width and the length of the
     bolted zone, and the box chord is a tube that the gusset passes through."""
@@ -422,7 +422,7 @@ def test_tested_gussets_buckle_at_their_load(tmp_path, monkeypatch, number):
     monkeypatch.setattr(gj_curves, "WELDED", 4.0)  # [mm]; they buckle at about 2 mm
     monkeypatch.setattr(gj_curves, "runs",
                         lambda joint: {"right.compression": {"right": -1.0, "left": 0.75}})
-    curves = gj_curves.solve_run(tested_gusset(number), "right.compression", tmp_path, size=60.0)
+    curves = gj_curves.solve_run(otrec_joint(number), "right.compression", tmp_path, size=60.0)
     curve = next(c for c in curves if c.key == "right.compression")
     assert curve.limit == "pandeo de la cartela"
     assert 2 * curve.y_u / 4448.22 == pytest.approx(OTREC[number][4], rel=0.15)
