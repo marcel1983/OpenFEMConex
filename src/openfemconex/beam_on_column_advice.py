@@ -148,7 +148,11 @@ def installation_notes(data: dict[str, Any], conn: BeamOnColumn) -> list[str]:
     elif conn.stiffeners is not None:
         notes.append("Atiezadores ajustados (o soldados) al ala inferior y soldados al alma.")
     if conn.milled:
-        notes.append("Extremo de la columna cortado a escuadra y cepillado o fresado, en "
+        notes.append("Extremo de la columna cortado en bisel con la pendiente de la viga y "
+                     "cepillado o fresado, en contacto pleno con la placa o la viga "
+                     "(§M2.6): la compresión pasa por contacto y la soldadura toma la "
+                     "tracción y el corte." if conn.slope else
+                     "Extremo de la columna cortado a escuadra y cepillado o fresado, en "
                      "contacto pleno con la placa o la viga (§M2.6): la compresión pasa por "
                      "contacto y la soldadura toma la tracción y el corte.")
     if conn.bolts is not None:
@@ -160,15 +164,20 @@ def installation_notes(data: dict[str, Any], conn: BeamOnColumn) -> list[str]:
                      "que se invierte, vibración o fatiga.")
     notes.append("Soldaduras de la columna del tamaño de los datos alrededor de todo el "
                  "contorno, con inspección visual según AWS D1.1.")
+    if conn.slope:
+        notes.append("Columna cortada en bisel con la pendiente de la viga; los filetes de "
+                     "las caras de adelante y de atrás son de una unión en T oblicua: "
+                     "verifique la garganta en los dos lados (AWS D1.1).")
     return notes
 
 
 def limitations(data: dict[str, Any], conn: BeamOnColumn) -> list[str]:
     """Scope of the calculation."""
     return [
-        "Viga W recta y horizontal, continua sobre una columna vertical W o HSS o que "
-        "termina cerca de ella. La viga y la columna como miembros (pandeo lateral de la "
-        "viga entre arriostres, pandeo de la columna) van en el análisis global.",
+        "Viga W recta, horizontal o con pendiente de hasta 15°, continua sobre una columna "
+        "vertical W o HSS o que termina cerca de ella. La viga y la columna como miembros "
+        "(pandeo lateral de la viga entre arriostres, pandeo de la columna) van en el "
+        "análisis global.",
         "Un apoyo sin sujeción lateral declarada no cumple. La fuerza y la rigidez de la "
         "sujeción son las del Apéndice 6 de AISC 360-22 para la columna más las del ala "
         "inferior comprimida de la viga; sumar las dos es un criterio del programa. La "

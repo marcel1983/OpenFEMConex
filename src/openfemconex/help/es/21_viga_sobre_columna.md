@@ -89,6 +89,31 @@ inferior de la viga, bajo el alma. El lado 1 es −x y el lado 2, +x.
 - **Momento a lo ancho.** H<sub>y</sub>, la excentricidad y la sujeción lateral flexionan los
   atiezadores (o el alma sola, si no los hay) y suman tracción en dos de los pernos.
 
+## Viga con pendiente
+
+![Viga con pendiente](img/es/vc_pendiente.png)
+
+La viga puede subir o bajar a lo largo de su eje hasta 15° (27 %), en cualquiera de las cuatro
+configuraciones; los documentos la llaman VC-5. La placa superior sigue a la viga y la columna,
+vertical, se corta en bisel. Es positiva si la viga sube hacia el lado 2.
+
+- **Cargas.** Con *Cargas verticales y horizontales*, V1, V2 y P son verticales, H<sub>x</sub> es
+  horizontal y el programa las pasa a los ejes de la viga. Sin esa casilla, V1, V2 y P son
+  perpendiculares a la viga y H<sub>x</sub> va a lo largo de ella, como las fuerzas en los extremos de
+  barra de un programa de análisis. M1 y M2 no cambian. Las fuerzas son las del punto donde se
+  cruzan los ejes de la viga y de la columna.
+- **Fuerza a lo largo de la placa.** Una reacción vertical R comprime la placa con R cos θ y deja
+  R sen θ a lo largo de ella. Esa parte la toman los pernos en corte y las soldaduras, aunque no
+  haya carga horizontal: con 10° es el 17 % de R.
+- **Columna.** Recibe R por su eje, sin corte ni momento si la carga es vertical. Su huella en la
+  placa crece 1/cos θ; los pernos deben quedar fuera de ella.
+- **Soldadura de la columna.** En las caras de adelante y de atrás la placa y la pared forman
+  ángulos de 90° − θ y 90° + θ. La garganta del filete es la de esa unión en T oblicua: la del lado
+  abierto en una HSS y el promedio de los dos lados en una W.
+- **Atiezadores.** Se suponen perpendiculares a las alas.
+
+La vista 3D, el modelo CalculiX y sus resultados muestran la viga con su pendiente.
+
 ## Estados límite
 
 | Elemento | Verificaciones |
@@ -113,7 +138,8 @@ combinación es el peor de todas sus verificaciones: si una no cumple, la conexi
 Configuración; viga W y su acero; distancia del eje de la columna al extremo de la viga
 (vacía si la viga sigue a los dos lados; obligatoria en VC-4, con el extremo en el lado 2).
 Columna (W, HSS o PIPE del catálogo AISC), su orientación (*alma a lo largo de la viga* o
-*girada 90°*) y su acero (vacío: A992 en W, A500 Gr. C en HSS). Excentricidad del eje de la
+*girada 90°*) y su acero (vacío: A992 en W, A500 Gr. C en HSS). Pendiente de la viga y si sus
+cargas son verticales (ver *Viga con pendiente*). Excentricidad del eje de la
 columna al alma de la viga y si el extremo de la columna está cepillado: con el extremo
 cepillado la compresión pasa por contacto; si no, pasa por la soldadura.
 
@@ -197,4 +223,5 @@ HSS8X8X1/4, en LRFD y ASD), con diferencias de hasta 1 %: tracción del perno 7.
 la guía), compresión en la cara 60.2 kip (60.2), fluencia y aplastamiento del alma 116 y 112 kip
 (116 y 113) y de la pared de la columna 78.6 y 79.7 kip (78.6 y 79.5). Es la unión VSC-1 de
 `examples/viga_sobre_columna.ocnx`. La sujeción lateral, los atiezadores y las otras configuraciones se comprobaron a mano
-en OpenConex (`tests/beam_on_column/test_support.py`), sin un ejemplo publicado.
+en OpenConex (`tests/beam_on_column/test_support.py`), sin un ejemplo publicado. La viga con pendiente, también: la
+reacción vertical baja por el eje de la columna y la pendiente casi cero da la viga horizontal.

@@ -16,6 +16,9 @@ real position. What changes with respect to a column on a beam:
   data), the load on the top flange over the column and the force along the beam at
   mid-depth. The reactions of the column are then those of the analytic design, by
   equilibrium;
+* a beam with a slope keeps its own axes: the column leans in the model, its section is
+  that of the cut by the plate and the combination comes in beam axes
+  (``Combination.beam_values``);
 * across the beam there are two cases, as in the analytic design. If the
   **stiffeners** restrain the joint, the top flange carries the lateral force of the
   combination plus the bracing force P_br of Appendix 6 and is free to move: the
@@ -35,7 +38,12 @@ from pathlib import Path
 
 import numpy as np
 from openconex.connections.beam_on_column.support import BeamOnColumn
-from openconex.connections.column_on_beam.support import BeamSide, BoltGrid, ColumnOnBeam
+from openconex.connections.column_on_beam.support import (
+    BeamSide,
+    BoltGrid,
+    ColumnOnBeam,
+    ColumnSection,
+)
 from openconex.core.checks import CheckResult
 from openconex.core.loads import Method
 from openconex.units import Kind
@@ -75,13 +83,36 @@ class InvertedSupport(ColumnOnBeam):
     beam_reach: tuple[float, float] | None = None
     """Beam on the −x and +x sides of the column."""
     plate_weld: float = 0.0
+    tilt_x: float = 0.0
+    """Lean of the column from the perpendicular to the plate [degrees]."""
+    true_column: ColumnSection | None = None
+    """Section across the axis of a leaning column; ``column`` is its cut by the plate."""
+    weld_size: float = 0.0
+    weld_dihedral: float = 90.0
 
     def __post_init__(self) -> None:
         """The data were checked by :class:`BeamOnColumn`."""
 
 
+def turn_of(conn: BeamOnColumn) -> np.ndarray:
+    """From the axes of the model to the real ones: the half turn, and the slope of the
+    beam (a matrix)."""
+    if not conn.slope:
+        return TURN
+    a = math.radians(conn.slope)
+    c, s = math.cos(a), math.sin(a)
+    return np.array([[c, 0.0, -s], [0.0, 1.0, 0.0], [s, 0.0, c]]) * TURN
+
+
+def axis_crossing(conn: BeamOnColumn) -> float:
+    """x, along the beam from the centre of the plate, of the point where the axes of the
+    beam and of the column cross: the forces of the data are given there. The column axis
+    starts at the bottom of the plate."""
+    return (conn.beam.shape.d / 2 + conn.tp) * math.tan(math.radians(conn.slope))
+
+
 def inverted(conn: BeamOnColumn) -> InvertedSupport:
-    beam, bolts, col = conn.beam, conn.bolts, conn.column
+    beam, bolts, col = conn.beam, conn.bolts, conn.footprint
     half = max(conn.plate.length if conn.plate is not None else 0.0, col.length) / 2
     reach = max(cb_fem.BEAM_REACH * beam.shape.d, half + beam.shape.d)
     right = reach if beam.end_distance is None else min(reach, beam.end_distance)
@@ -90,7 +121,10 @@ def inverted(conn: BeamOnColumn) -> InvertedSupport:
     return InvertedSupport(
         col, BeamSide(beam.shape, beam.end_distance), conn.weld, conn.plate, grid,
         conn.stiffeners, eccentricity=-conn.eccentricity, milled=conn.milled,
-        beam_reach=(reach, right), plate_weld=conn.plate_weld)
+        beam_reach=(reach, right), plate_weld=conn.plate_weld, tilt_x=-conn.slope,
+        true_column=conn.column if conn.slope else None,
+        weld_size=conn.weld.size if conn.slope else 0.0,
+        weld_dihedral=90.0 - abs(conn.slope))
 
 
 def _edge_weld(conn: InvertedSupport, m: CBFemModel) -> Weld:
@@ -165,12 +199,12 @@ def end_moment(moment: float, shear: float, distance: float) -> float:
 
 
 def _top_nodes(conn: BeamOnColumn, m: CBFemModel) -> np.ndarray:
-    """Nodes of the top flange over the column, on the web."""
+    """Nodes of the top flange over the plate end of the column, on the web."""
     s = conn.beam.shape
     ids = np.unique(m.beam)
     c = m.nodes[ids - 1]
     return ids[(np.abs(c[:, 2] + s.d) < EPS) & (np.abs(c[:, 1]) <= s.tw / 2 + EPS)
-               & (np.abs(c[:, 0]) <= conn.column.length / 2 + EPS)]
+               & (np.abs(c[:, 0]) <= conn.footprint.length / 2 + EPS)]
 
 
 def _shares(m: CBFemModel, ids: np.ndarray) -> np.ndarray:
@@ -196,8 +230,9 @@ def write_inp(path: str | Path, m: CBFemModel, conn: BeamOnColumn, combo, hold: 
     """The CalculiX deck of one combination (``beam_on_column_project.Combination``). With
     ``displacement`` it is that of the lateral curve: no loads, the top flange pushed across
     the beam and every increment printed."""
-    v = combo.values
+    v = combo.beam_values() if displacement is None else {}
     s = conn.beam.shape
+    crossing = axis_crossing(conn)
     top = _top_nodes(conn, m)
     shares = _shares(m, top)
     # the side to which the offset of the column already bends the joint
@@ -215,11 +250,17 @@ def write_inp(path: str | Path, m: CBFemModel, conn: BeamOnColumn, combo, hold: 
 
     def beam_loads(f, beam_refs) -> None:
         both = len(beam_refs) == 2
+        # P goes on the flange over the plate, not where the axes cross
+        shift = v.get("P", 0.0) * (crossing - float(shares @ m.nodes[top - 1, 0]))
         for k, (ref, rot) in enumerate(beam_refs):
             V, M = v.get(f"V{k + 1}", 0.0), v.get(f"M{k + 1}", 0.0)
+            if not both:  # the other side carries nothing but its share of Hx
+                V += v.get("V2", 0.0)
+            side = -1 if k == 0 else 1
             load(f, ref, 1, v.get("Hx", 0.0) / (2 if both else 1))
             load(f, ref, 3, V)
-            load(f, rot, 2, (-1 if k == 0 else 1) * end_moment(M, V, abs(m.beam_x[k])))
+            load(f, rot, 2, side * end_moment(M, V, side * (m.beam_x[k] - crossing))
+                 - (shift if k == 0 else 0.0))
         for i, q in zip(top, shares):
             load(f, int(i), 3, v.get("P", 0.0) * q)
 
@@ -270,9 +311,10 @@ def steps_of(combo, hold: Lateral) -> int:
     return 2 if hold.held and combo.values.get("Hy") else 1
 
 
-def write_vtu(path: Path, m: CBFemModel, frd: Path | None) -> Path:
+def write_vtu(path: Path, m: CBFemModel, frd: Path | None,
+              turn: np.ndarray | None = None) -> Path:
     """Results for the viewer, in the real position."""
-    return cb_fem.write_vtu(path, m, frd, turn=TURN)
+    return cb_fem.write_vtu(path, m, frd, turn=TURN if turn is None else turn)
 
 
 # ------------------------------------------------------------------------- checks
@@ -337,7 +379,7 @@ def solve_combination(conn: BeamOnColumn, combo, workdir: str | Path, *,
     stage("Leyendo los resultados")
     res = cb_fem.read_result(run.base, m, run, combo.method, steps)
     done.write_text(json.dumps(res.to_dict(), indent=1))
-    vtu = write_vtu(workdir / f"{stem}.vtu", m, frd)
+    vtu = write_vtu(workdir / f"{stem}.vtu", m, frd, turn_of(conn))
     return [FemSide("viga", combo.name, res, m,
                     fem_checks(conn, res, m, ed, combo.name, combo.method, strain_limit),
                     vtu)]
@@ -416,7 +458,7 @@ def moment_rotation(conn: BeamOnColumn, workdir: str | Path, *, size: float | No
     stub is turned with the beam fixed at its cut sections (only one in VC-4)."""
     m = _curve_model(conn, size, fast, settings)
     return cb_fem.moment_rotation(inverted(conn), workdir, axis="y", fast=fast, model=m,
-                                  turn=TURN, **options)
+                                  turn=turn_of(conn), **options)
 
 
 def _column_flexibility(conn: BeamOnColumn) -> float:
@@ -479,7 +521,7 @@ def lateral_curve(conn: BeamOnColumn, workdir: str | Path, *, ccx: str | None = 
     if conn.bolts is not None and m.bolts:
         b = conn.bolts.bolt
         rupture = BOLTS[b.grade].Fnt * math.pi * b.diameter ** 2 / 4
-    vtu = write_vtu(workdir / f"{stem}.vtu", m, frd)
+    vtu = write_vtu(workdir / f"{stem}.vtu", m, frd, turn_of(conn))
     return LateralCurve(points, tensions, rupture, _column_flexibility(conn), run.converged,
                         vtu)
 

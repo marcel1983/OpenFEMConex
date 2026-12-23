@@ -89,6 +89,31 @@ under the web. Side 1 is −x and side 2, +x.
 - **Moment across the beam.** H<sub>y</sub>, the offset and the lateral restraint bend the
   stiffeners (or the bare web, if there are none) and add tension to two of the bolts.
 
+## Sloped beam
+
+![Sloped beam](img/en/vc_pendiente.png)
+
+The beam can rise or fall along its axis up to 15° (27 %), in any of the four configurations;
+the documents call it VC-5. The cap plate follows the beam and the vertical column is cut on a
+bevel. The slope is positive when the beam rises toward side 2.
+
+- **Loads.** With *Vertical and horizontal loads*, V1, V2 and P are vertical, H<sub>x</sub> is
+  horizontal and the program turns them into the axes of the beam. Without that box, V1, V2 and P are
+  perpendicular to the beam and H<sub>x</sub> goes along it, like the member end forces of an
+  analysis program. M1 and M2 do not change. The forces are those at the point where the axes of
+  the beam and of the column cross.
+- **Force along the plate.** A vertical reaction R compresses the plate with R cos θ and leaves
+  R sin θ along it. The bolts in shear and the welds take that part even without a horizontal
+  load: at 10° it is 17 % of R.
+- **Column.** It takes R along its axis, without shear or moment when the load is vertical. Its
+  footprint on the plate grows by 1/cos θ; the bolts must lie outside it.
+- **Column weld.** On the front and back faces the plate and the wall form angles of 90° − θ and
+  90° + θ. The throat of the fillet is that of this skewed T-joint: the one on the open side for an
+  HSS and the mean of both sides for a W.
+- **Stiffeners.** They are taken as perpendicular to the flanges.
+
+The 3D view, the CalculiX model and its results show the beam with its slope.
+
 ## Limit states
 
 | Element | Checks |
@@ -113,7 +138,8 @@ is the worst of all its checks: if one does not comply, the connection does not 
 Configuration; W beam and its steel; distance from the column axis to the end of the beam (empty
 if the beam goes on at both sides; required in VC-4, with the end on side 2). Column (W, HSS or
 PIPE of the AISC catalogue), its orientation (*web along the beam* or *turned 90°*) and its steel
-(empty: A992 for W, A500 Gr. C for HSS). Offset of the column axis from the beam web and whether
+(empty: A992 for W, A500 Gr. C for HSS). Slope of the beam and whether its loads are vertical
+(see *Sloped beam*). Offset of the column axis from the beam web and whether
 the column end is milled: with a milled end the compression goes by contact; otherwise it goes
 through the weld.
 

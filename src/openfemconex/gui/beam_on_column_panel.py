@@ -13,6 +13,7 @@ from __future__ import annotations
 import copy
 from typing import Any
 
+from openconex.connections.beam_on_column.support import MAX_SLOPE
 from openconex.units import Kind
 from PySide6.QtCore import Signal
 
@@ -55,6 +56,7 @@ F = BCField
 H_UI, H_CONFIG, H_SHAPES = "Cargas y reporte", "Configuraciones", "Perfiles"
 H_BRACE, H_PLATE, H_WELD = "Sujeción lateral", "Placa y pernos", "Soldadura"
 H_STIFF, H_CURVES = "Atiezadores", "Curvas del apoyo"
+H_SLOPE = "Viga con pendiente"
 """Sections of help topic 21 (Spanish headings) that F1 opens for the fields."""
 CONFIG = tuple((key, f"{short}: {title}") for key, (short, title)
                in bp.CONFIGURATIONS.items())
@@ -82,6 +84,13 @@ PAGES: dict[str, list[TBField]] = {
         F(BS + ("end_distance",), "Distancia del eje de la columna al extremo de la viga",
           help=H_SHAPES, tip="Vacío: la viga sigue a los dos lados. En VC-4 es obligatoria; "
                              "el extremo queda del lado 2 (+x)"),
+        F(("slope",), "Pendiente de la viga (°)", "tilt", help=H_SLOPE,
+          tip="Hasta 15°; positiva si la viga sube hacia el lado 2 (+x). La placa sigue a "
+              "la viga y la columna, vertical, se corta en bisel"),
+        F(("vertical_loads",), "Cargas verticales y horizontales (viga con pendiente)",
+          "bool", help=H_SLOPE,
+          tip="V1, V2 y P verticales y Hx horizontal. Si no, van en los ejes de la viga: "
+              "perpendiculares a ella y a lo largo"),
         F(("column",), "Columna", "column", help=H_SHAPES,
           tip="W, HSS rectangular, cuadrado o redondo, o PIPE, del catálogo AISC"),
         F(("orientation",), "Orientación de la columna", "choice", ORIENT, help=H_SHAPES),
@@ -175,6 +184,12 @@ class BCForm(CBForm):
     SECTIONS = {"Identificación": H_UI, "Perfiles": H_SHAPES, "Sujeción lateral": H_BRACE,
                 "Placa y pernos": H_PLATE, "Soldadura": H_WELD, "Atiezadores": H_STIFF}
 
+    def _make(self, f: TBField):
+        widget = super()._make(f)
+        if f.path == ("slope",):
+            widget.setRange(-MAX_SLOPE, MAX_SLOPE)
+        return widget
+
     def _enable(self, data: dict[str, Any]) -> None:
         for path, on in enabled(data).items():
             if path in self.widgets:
@@ -189,6 +204,7 @@ def enabled(data: dict[str, Any]) -> dict[tuple[str, ...], bool]:
     stiff = bp.stiffened(data)
     out: dict[tuple[str, ...], bool] = {
         ("orientation",): not bp.is_round(data),
+        ("vertical_loads",): bool(data.get("slope")),
         ("cap_plate",): not bolted,
         PL + ("weld_size",): plate and not bolted,
         WE + ("size",): str(_get(data, WE + ("kind",)) or "fillet") == "fillet",

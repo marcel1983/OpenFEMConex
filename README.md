@@ -390,7 +390,8 @@ efecto palanca, la placa, el ala y el alma de la viga, los atiezadores, la solda
 sección de la columna. Cálculo analítico con el motor de OpenConex (AISC 360-22 Capítulo J y
 Apéndice 6, Guías de Diseño 13 y 24), comparado con el ejemplo 6.1 de la Guía 24; vista 3D, reporte y
 ayuda. Modelo CalculiX de las combinaciones marcadas y curvas momento-giro y fuerza-desplazamiento
-lateral. Ejemplo `examples/viga_sobre_columna.ocnx`.
+lateral. La viga puede tener una pendiente de hasta 15°. Ejemplo
+`examples/viga_sobre_columna.ocnx`.
 
 </details>
 

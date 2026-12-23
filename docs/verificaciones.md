@@ -1263,8 +1263,9 @@ explica al usuario.
 | Pernos | Giran sobre la cara comprimida de la columna (Guía 24); efecto palanca en la placa y en el ala |
 | Un par de atiezadores en el eje de un HSS | Sujeta la junta, pero no descarga el alma sobre las caras de la columna |
 | Combinaciones | LRFD o ASD. Las dimensiones que no dependen de la carga van una vez en el bloque «Disposición de pernos» y cuentan en el veredicto |
+| Viga con pendiente (VC-5, `slope`) | Hasta 15°. `Combination.forces` pasa las cargas verticales y horizontales a los ejes de la viga (`from_vertical`); la placa, los pernos, el alma y las soldaduras se verifican en esos ejes y la columna en los suyos. Filete con la garganta de la unión en T oblicua |
 | Identificadores | `beam_on_column.*` |
-| Sin cubrir | Viga inclinada, vigas de altura variable o acarteladas, sismo (AISC 341), y la viga y la columna como miembros |
+| Sin cubrir | Pendiente mayor de 15°, vigas de altura variable o acarteladas, sismo (AISC 341), y la viga y la columna como miembros |
 
 ### Modelo CalculiX (`bc_fem.py`)
 
@@ -1274,6 +1275,7 @@ eje de la viga (x, −y, −z); el `.vtu` vuelve a la posición real.
 | Tema | Cómo se hace |
 |---|---|
 | Apoyo y cargas | El extremo del tramo de columna está fijo. En los cortes de la viga van V y M, con el momento trasladado para que en el eje de la columna sea el de los datos; P, sobre el ala superior en el largo de la columna; Hx, a media altura. En VC-4 el extremo de la viga es un borde libre |
+| Viga con pendiente | El modelo va en los ejes de la viga, con la columna inclinada (la malla de la columna inclinada de `cb_fem`) y las cargas en esos ejes; el `.vtu` se gira a la posición real |
 | Con atiezadores (`Lateral(held=False)`) | El ala superior queda libre y lleva \|Hy\| + P_br, la fuerza que usó el cálculo analítico (`lateral` la toma de su traza) |
 | Con riostra (`held=True`) | Un primer paso con Hy, si la hay; después el ala superior queda fija donde está y entran las otras cargas. También es el caso de un apoyo sin sujeción, que ya no cumple en el analítico |
 | VC-3 con placa | La placa se une a los dos bordes del ala con resortes; en el resto hay contacto |
