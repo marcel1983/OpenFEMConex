@@ -96,6 +96,8 @@ electrode is used for every fillet.
   plate is bolted to the gusset on site (see *HSS bolted with a plate*).
 - **Single or double angle**: bolted to the gusset through its longer leg, with one or two
   lines of bolts. U is the larger of 1 − x̄/l and the table value for three or more bolts.
+- **W shape joined at its web or at its flanges**: the brace ends before the gusset and other
+  parts carry the force (see *W-shape brace*).
 
 The **angle** is measured from the horizontal (15° to 75°) and the **end** is the distance,
 along the axis of the brace, from the work point to the start of the brace. When the end is
@@ -133,6 +135,48 @@ closer to the corner. In tension, the bending from the eccentricity is only in t
 
 In an SCBF, where the brace must buckle, the HSS welded to the gusset is better: the eccentricity
 concentrates the deformation in the plate. The program calculates it, but warns in the report.
+
+## W-shape brace
+
+![W-shape brace](img/en/ar_perfil_w.png)
+
+The **web** of the brace is in the plane of the gusset. The shape ends before it and the force goes
+through parts bolted to the gusset, which are given on the *W parts* page:
+
+- **Joined at the web**: on each side, a **tee** (its flange against the web of the brace and the
+  gusset) or **two angles** back to back. It is the simplest joint, for moderate forces. The flanges
+  are not connected, so the factor U reduces the net section. Plates alone on the web are not
+  offered: they have little stiffness in compression.
+- **Joined at the flanges**: four **angles** on the outer faces of the flanges, two per flange, one
+  on each side of the gusset. It suits large forces, because most of the area is in the flanges.
+  With **plates on the web** both the flanges and the web are connected, U = 1, and the
+  force is shared by areas: 2 b<sub>f</sub> t<sub>f</sub> / A<sub>g</sub> to the flanges and the rest
+  to the web. Without plates, the whole force goes through the angles.
+
+The parts are **bolted or welded** to the brace, and always bolted to the gusset. The bolts are those of the
+page of the brace. The *end of the brace* is here the end of the parts, the one nearest the work
+point, and *from the bolts of the gusset to the brace* sets where the W shape ends: it must not
+touch the gusset (at least 10 mm between them).
+
+What is checked:
+
+- **Brace**: yielding; rupture with U of Table D3.1; block shear of the web and the flanges; bolts
+  in its thickness.
+- **Parts**: yielding, rupture, block shear, bolts or fillets, and compression in the length between
+  the gusset and the brace (K = 1.2, with the least radius of gyration).
+- **Gusset**: bolts and block shear of each group, the strip that takes the force of each flange, and
+  the Whitmore section, which adds the strips of the groups without counting twice where they cross.
+- **Fillers**: when the gusset and the web have different thicknesses there are fillers. Over 1/4 in
+  in total, they lower the shear strength of the bolts (§J5.2); for welded parts, their thickness is
+  taken off the fillet.
+- **Eccentricity of the flange angles**: it is left out when the distance between the centers of
+  their two bolt groups is at least 4 times the gage (Thornton). Otherwise the program flags an
+  error.
+- **Room**: the web parts fit between the fillets of the rolled shape, the angles fit on the flange
+  and the nut fits next to the web.
+
+With W-shape braces the calculation is only analytic: there is no CalculiX model, curves or
+seismic design yet.
 
 ## Gusset
 
@@ -224,6 +268,7 @@ The program checks that the beam flange fits between the column flanges.
 | Part | Checks | Reference |
 |---|---|---|
 | Brace | Yielding and rupture of the effective net section; weld and wall shear of the HSS; bolts and block shear of the angles | §D2, §D3, §J2.4, §J3, §J4 |
+| W-shape brace | Web and flanges: bolts and block shear; tees, angles and plates: yielding, rupture, block shear, compression, weld | §D3, §J3 to §J5; Design Guide 29 |
 | Gusset | Whitmore: yielding, rupture and buckling; block shear; shear next to the weld; beam and column edges | §J4; Manual Part 9 |
 | Bolted HSS | Plate: yielding, rupture, block shear, shear next to the fillets; bolts; plate and gusset with the eccentricity in compression | §J3, §J4, §E3, §H1; ASI TN003 |
 | Gusset bolted to the beam | Bolts, angles, prying in the angles and in the beam flange; shear and block shear of the gusset | §J3, §J4; Manual Parts 9 and 10 |
@@ -343,6 +388,8 @@ width-to-thickness ratio, the column splice and the lateral bracing of the beam.
 
 ## CalculiX model
 
+With W-shape braces there is no model yet: *Solve* does only the analytic calculation.
+
 The model has a segment of the column and another of the beam, the gussets, their plates or
 angles and the real end of each brace: the tube with its slot and its four fillets (and its plate with
 its bolts, when it is bolted), or the angles with their bolts. All the steel is elastic-plastic; the beam, the column and the brace stay
@@ -435,6 +482,11 @@ gusset, and it uses K = 0.65 instead of 0.50 for buckling. The end of the slotte
 the layout were checked by hand, and the equilibrium of each gusset and of the joint is
 checked in every configuration. The eccentricity of the bolted HSS and the gusset with angles on
 the beam were checked only by hand: no published example with the AISC rules was found.
+
+The W brace joined at its web with two tees was compared with Example 5.5 of Design Guide 29: it
+agrees within 0.7 % with the holes of the 2010 specification that the Guide uses, and with those of
+360-22 it gives up to 4 % less. For block shear of the tees the Guide counts the tension area twice
+and the program once. The joint at the flanges was checked by hand.
 
 The AISC 341 part was compared with Examples 5.2.4 (OCBF), 5.3.9 and 5.3.10 (SCBF, 2t and 8t
 clearance) of the Seismic Design Manual, 3rd edition, and 6.1a (SCBF) of Design Guide 29. The
