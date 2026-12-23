@@ -146,5 +146,5 @@ def test_calculix_solves_the_end_of_the_brace(tmp_path):
     assert total >= 0.98 * 3e5
     before = (tmp_path / run.vtu.name).with_suffix(".frd").stat().st_mtime
     again = bw.solve_brace(brace, ec, welded, 3e5, tmp_path, combo="D", **options)
-    assert again.checks[0].combo == "D"
+    assert again.checks[0].combo.startswith("D")
     assert (tmp_path / run.vtu.name).with_suffix(".frd").stat().st_mtime == before

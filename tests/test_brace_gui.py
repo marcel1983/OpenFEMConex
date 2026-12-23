@@ -184,6 +184,8 @@ def test_models_of_the_w_shape_braces_in_the_results(window, monkeypatch, tmp_pa
 
     vtu = tmp_path / "w.vtu"
     vtu.write_text("")
+    (tmp_path / "LRFD-1.vtu").write_text("")
+    monkeypatch.setattr(st, "output_dir", lambda: tmp_path)
     report = SimpleNamespace(brace_runs=[SimpleNamespace(face="+x", vtu=vtu)], decisive=[],
                              fem_checks=[], analytic=[])
     st.reports["LRFD-1"] = report
