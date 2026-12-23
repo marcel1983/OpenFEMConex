@@ -124,7 +124,7 @@ ejemplo `examples/arriostres_viga_columna.ocnx` tiene trece uniones: los cuatro 
 ángulos dobles como arriostres, una con el punto de trabajo en la esquina, una SCBF, una con la
 cartela empernada a la viga, una con el HSS empernado a la cartela, otra SCBF con HSS redondos y
 barras de refuerzo, y tres con arriostres de perfil W (por el alma con T, por las alas con placas
-en el alma y una SCBF con las piezas soldadas). Con arriostres de perfil W, Resolver hace solo el cálculo analítico. Con un
+en el alma y una SCBF con las piezas soldadas). Con un
 sistema en la página Sismo, los resultados tienen el bloque «AISC 341-22» con los requisitos que
 no dependen de la carga, y Resolver agrega en SCBF las curvas momento-giro en los dos sentidos.
 

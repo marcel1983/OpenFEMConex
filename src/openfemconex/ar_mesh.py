@@ -52,6 +52,7 @@ from openconex.connections.moment.fr_moment import MomentConnection
 from openconex.connections.shear.check import ShearConnection, ShearType
 from openconex.core.materials import ELECTRODES
 
+from openfemconex.ar_w_mesh import build_w
 from openfemconex.mesh import MeshError, _polygon_quads, distorted_elements
 from openfemconex.model import E_STEEL, Steel
 from openfemconex.shear_tab_fem import K_CLAMP, _graded, _Grid, _lines
@@ -69,6 +70,8 @@ IMPERFECTION_RATIO = 1 / 200
 equivalent imperfection that includes the residual stresses)."""
 IMPERFECTION_MIN = 2.0
 """Least bow of a gusset, adopted by the program [mm]."""
+ON_BRACE = ("brace", "lap", "web_part", "claw")
+"""Kinds of the parts that move with the end of a brace in the initial bow of its gusset."""
 Point = tuple[float, float, float]
 Terms = list[tuple[int, float]]
 
@@ -82,7 +85,7 @@ class Part:
     steel: Steel
     kind: str
     """``column``, ``beam``, ``gusset``, ``link`` (plates and angles), ``lap`` (plate in the
-    slot of a bolted HSS) or ``brace``."""
+    slot of a bolted HSS), ``web_part`` or ``claw`` (parts of a W shape) or ``brace``."""
     elastic: np.ndarray
     """Cells far from the joint, kept elastic."""
     role: str = ""
@@ -114,6 +117,13 @@ class Bolt:
     sense: float = 1.0
     """Sign along ``axis`` of the direction from ``b`` to ``a``: the bolt is in tension when
     ``a`` moves that way."""
+    frame: np.ndarray | None = None
+    """Rows: two directions across an inclined bolt and that of the bolt, which goes along
+    the row ``axis``; None when it is parallel to an axis of the model."""
+
+    @property
+    def directions(self) -> np.ndarray:
+        return np.eye(3) if self.frame is None else self.frame
 
 
 @dataclass
@@ -156,9 +166,9 @@ class JointModel:
     """Auxiliary node = Σ weight × node."""
     bolts: list[Bolt]
     welds: list[Weld]
-    contacts: list[tuple[int, int, int, int, float, float]]
+    contacts: list[tuple[int, int, int | Point, int, float, float]]
     """(node, auxiliary node of the face, axis, sign of the outward normal of the face,
-    stiffness [N/mm], area [mm²])."""
+    stiffness [N/mm], area [mm²]). The axis of an inclined face is a unit vector."""
     brace_ends: dict[str, np.ndarray]
     brace_points: dict[str, Point]
     """Centroid of the end section of each brace, where its force is applied."""
@@ -242,15 +252,17 @@ class _Body:
         return [(int(i), float(w)) for i, w in zip(self.cells[near[best]], n, strict=True)
                 if abs(w) > 1e-9]
 
-    def around(self, point: Iterable[float], axis: int, d: float) -> Terms:
+    def around(self, point: Iterable[float], axis: int, d: float,
+               frame: np.ndarray | None = None, depth: float = 80.0) -> Terms:
         """Weights of the nodes around a hole of a bolt along ``axis`` through ``point``:
         in the square of side ``d``, in all the thickness. They reproduce any linear
-        field at ``point``."""
+        field at ``point``. ``frame``: that of an inclined bolt; ``depth``: how far along
+        the bolt."""
         p = np.asarray(tuple(point), dtype=float)
-        rel = self.xyz - p
+        rel = self.xyz - p if frame is None else (self.xyz - p) @ frame.T
         plane = [k for k in range(3) if k != axis]
         dist = np.abs(rel[:, plane]).max(axis=1)
-        thick = np.abs(rel[:, axis]) < 80.0
+        thick = np.abs(rel[:, axis]) < depth
         for r in d * np.array([0.52, 0.65, 0.8, 1.0, 1.3, 1.7, 2.3, 3.0]):
             sel = np.nonzero((dist <= r) & thick)[0]
             if len(sel) < 8:
@@ -302,17 +314,19 @@ class _Builder:
         return body.ids[np.asarray([bool(test(*p)) for p in body.xyz])]
 
     def bolt(self, group: str, number: int, axis: int, point: Point, spec, a: str, b: str,
-             r_ult: float, k_axial: float, sense: float = 1.0) -> None:
+             r_ult: float, k_axial: float, sense: float = 1.0,
+             frame: np.ndarray | None = None, depth: float = 80.0) -> None:
         from openconex.core.materials import BOLTS
 
         d = spec.diameter
-        ia = self.point(point, self.bodies[a].around(point, axis, d))
-        ib = self.point(point, self.bodies[b].around(point, axis, d))
+        ia = self.point(point, self.bodies[a].around(point, axis, d, frame, depth))
+        ib = self.point(point, self.bodies[b].around(point, axis, d, frame, depth))
         self.bolts.append(Bolt(group, number, axis, ia, ib, r_ult, k_axial, point, d,
-                               BOLTS[spec.grade].Fnt, spec.Fnv, sense))
+                               BOLTS[spec.grade].Fnt, spec.Fnv, sense, frame))
 
     def weld(self, group: str, ids: np.ndarray, along: np.ndarray, other, target,
-             face, size: float, FEXX: float, *, mean: bool = False, line: int = 0) -> None:
+             face, size: float, FEXX: float, *, mean: bool = False, line: int = 0,
+             reach: float = 4.0) -> None:
         """Tie the nodes ``ids`` to the part ``other`` (a name, or a function of the node
         that gives it) at ``target(x, y, z)``."""
         xyz = np.asarray([self.nodes[i - 1] for i in ids])
@@ -329,12 +343,12 @@ class _Builder:
             # the auxiliary node sits on the node, tied to the element of the other part
             # by the shape functions there: the gap between both adds no moment
             body = self.bodies[other(*p) if callable(other) else other]
-            pairs.append((int(i), self.point(p, body.at(target(*p)))))
+            pairs.append((int(i), self.point(p, body.at(target(*p), reach))))
         self.welds.append(Weld(group, pairs, station, np.asarray([face(*p) for p in xyz]),
                                keys, lengths, along, size, FEXX, mean, line))
 
-    def contact(self, slave: str, on_face, axis: int, sign: int, master: str, inside,
-                stiffness: float) -> None:
+    def contact(self, slave: str, on_face, axis: int | Point, sign: int, master: str, inside,
+                stiffness: float, reach: float = 4.0) -> None:
         """Gaps between the nodes of ``slave`` on a face and the part ``master``. ``sign``:
         direction from the master to the slave along ``axis``."""
         body = self.bodies[slave]
@@ -357,7 +371,7 @@ class _Builder:
         for i in ids:
             p = self.nodes[i - 1]
             if area[i] > 0 and inside(*p):
-                aux = self.point(p, self.bodies[master].at(p))
+                aux = self.point(p, self.bodies[master].at(p, reach))
                 self.contacts.append((int(i), aux, axis, sign, float(area[i] * stiffness),
                                       float(area[i])))
 
@@ -906,6 +920,8 @@ def bolt_lines(brace: Brace) -> tuple[list[float], list[float]]:
 
 def plate_span(brace) -> tuple[float, ...]:
     """Ends of the reinforcing plates of a brace along its axis; empty without them."""
+    if brace.w_end is not None and brace.reinforcement is not None:  # they start at its end
+        return brace.section_end, brace.reduced_section + brace.plates.beyond
     lay = reinforcement_layout(brace)
     if lay is None:
         return ()
@@ -1007,7 +1023,7 @@ def _build_angles(b: _Builder, conn: BeamColumnBrace, p: _Placed, end: float, po
 def _centroid(p: _Placed) -> tuple[float, float]:
     """(t, y) of the centroid of the brace section: a single angle is off the gusset."""
     sec, brace = p.brace.section, p.brace
-    if sec.kind is BraceKind.HSS:
+    if sec.kind in (BraceKind.HSS, BraceKind.W):
         return 0.0, p.off
     a1, a2 = sec.leg * sec.t, (sec.width - sec.t) * sec.t
     down = brace.axis_heel
@@ -1025,7 +1041,8 @@ def _build_brace(b: _Builder, conn, p: _Placed, poly: list, inside, FEXX: float
     brace, g = p.brace, p.brace.gusset
     sec, j = brace.section, joint_of(brace)
     across = max(sec.height, sec.width, sec.leg)
-    far = j.s_start + g.edge if brace.lap is None else brace.reduced_section
+    detached = brace.lap is not None or brace.w_end is not None  # it ends off the gusset
+    far = brace.reduced_section if detached else j.s_start + g.edge
     end = far + SLOT_CLEARANCE + 2.0 * across
     if brace.reinforcement is not None:
         end = max(end, plate_span(brace)[1] + 1.5 * across)
@@ -1033,13 +1050,15 @@ def _build_brace(b: _Builder, conn, p: _Placed, poly: list, inside, FEXX: float
         if brace.lap is not None:
             _build_lap(b, conn, p, inside)
         _build_tube(b, conn, p, end, FEXX)
+    elif brace.w_end is not None:
+        build_w(b, conn, p, end, poly, FEXX)
     else:
         _build_angles(b, conn, p, end, poly)
     ids = np.concatenate([b.select(q.name, lambda x, y, z: abs(p.axis(x, z)[0] - end) < 1e-3)
                           for q in b.parts if q.kind == "brace" and q.role == p.role])
     ct, cy = _centroid(p)
-    return ids, p.along(end, ct, cy), end - (j.s_start if brace.lap is None
-                                             else brace.section_end)
+    return ids, p.along(end, ct, cy), end - (brace.section_end if detached
+                                             else j.s_start)
 
 
 def _numbered(b: _Builder, moved: np.ndarray) -> tuple[np.ndarray, list, list]:
@@ -1169,7 +1188,7 @@ def build_model(conn: BeamColumnBrace, size: float | None = None, fast: bool = F
         ids = b.bodies[f"{role}.gusset"].ids
         moved[ids - 1, 1] += bow[role] * _bow(p, u1, w1, half, xyz[ids - 1])
         ids = np.unique(np.concatenate([q.cells.ravel() for q in b.parts
-                                        if q.kind in ("brace", "lap") and q.role == role]))
+                                        if q.kind in ON_BRACE and q.role == role]))
         moved[ids - 1, 1] += bow[role]
         x, y, z = points[role]
         points[role] = (x, y + bow[role], z)

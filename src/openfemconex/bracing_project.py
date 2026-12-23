@@ -255,19 +255,10 @@ def must_rotate(data: Mapping[str, Any]) -> bool:
     return system(data) == "SCBF" and data.get("beam_joint") != "cjp"
 
 
-def has_fem(data: Mapping[str, Any]) -> bool:
-    """Whether the joint has a CalculiX model: not yet with W-shape braces."""
-    return not any(used(data, role) and (data.get(role) or {}).get("kind") in W_KINDS
-                   for role in ROLES)
-
-
 def curve_keys(data: Mapping[str, Any], conn: BeamColumnBrace) -> list[str]:
     """Curves that "Resolver" adds (:func:`openfemconex.ar_curves.curve_keys`). The two
     moment-rotation curves of a joint that must turn are always solved."""
     from openfemconex import ar_curves
-
-    if not has_fem(data):
-        return []
 
     keys = ar_curves.curve_keys(conn) if data.get("curves", True) else []
     return [k for k in keys if k != ar_curves.MOMENT] + list(ar_curves.ROTATION_KEYS) \
@@ -649,10 +640,6 @@ SYSTEMS = {"OCBF": "pórtico arriostrado concéntrico ordinario, OCBF (§F1)",
 CLEARANCES = {"linear": "Lineal, 2t", "elliptical": "Elíptica, 8t"}
 SEISMIC_COMBO = "AISC 341-22"
 """Name of the block of the seismic requirements in the checks table."""
-ROTATION_W = ("El giro de 0.025 rad de la unión (§F2.6b(a)) queda sin comprobar: con arriostres de "
-              "perfil W todavía no hay modelo CalculiX. Compruébelo aparte o use la viga con alas "
-              "CJP.")
-"""Warning for an SCBF with W-shape braces and a simple beam connection."""
 
 
 def seismic_frame(data: Mapping[str, Any], units: UnitSystem) -> SeismicFrame | None:
@@ -1029,8 +1016,7 @@ def _seismic_blocks(data: Mapping[str, Any], conn: BeamColumnBrace, results: Bra
                          "fluencia y su esbeltez no se verifica.", "note"))
     if results.rotation and not any(".fem_rotation" in r.id for r in results.seismic):
         out.append(("p", "Falta comprobar el giro de 0.025 rad de la unión (§F2.6b(a)): resuelva "
-                         "las curvas momento-giro con CalculiX." if has_fem(data) else ROTATION_W,
-                    "ng"))
+                         "las curvas momento-giro con CalculiX.", "ng"))
     checks = results.seismic
     return [*out, _checks_block(checks, units), _traces_block(checks, units)]
 

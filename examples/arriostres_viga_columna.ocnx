@@ -2223,7 +2223,7 @@
           "w_plate_rows": 2,
           "w_plate_lines": 2,
           "w_plate_gage": "3 in",
-          "w_plate_weld_length": "9 in",
+          "w_plate_weld_length": "11 in",
           "name": "W-3"
         },
         "upper_gusset": {

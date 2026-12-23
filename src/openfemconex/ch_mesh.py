@@ -33,6 +33,7 @@ from openfemconex.ar_mesh import (
     FAST_SIZE,
     IMPERFECTION_MIN,
     IMPERFECTION_RATIO,
+    ON_BRACE,
     SIZE,
     JointModel,
     _bow,
@@ -153,7 +154,7 @@ def build_model(joint: ChevronJoint, size: float | None = None, fast: bool = Fal
         moved[ids - 1, 1] += bow[f"{role}.right"] * shape
         for p in pair.values():
             ids = np.unique(np.concatenate([q.cells.ravel() for q in b.parts
-                                            if q.kind in ("brace", "lap") and q.role == p.role]))
+                                            if q.kind in ON_BRACE and q.role == p.role]))
             moved[ids - 1, 1] += bow[p.role]
             x, y, z = points[p.role]
             points[p.role] = (x, y + bow[p.role], z)

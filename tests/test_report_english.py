@@ -284,7 +284,7 @@ def test_seismic_w_brace_report_in_english(english, changes):
     data["combinations"] = {"methods": ["LRFD"], "omega0": 2.0, "SDS": 1.0, "rho": 1.0}
     results = bp.run(data, UnitSystem())
     page = bp.report_html(data, results, UnitSystem(), {"name": "P"}, figures="img")
-    assert "Recommendations" in page and "is not checked" in page
+    assert "Recommendations" in page and "moment-rotation curves" in page
     assert spanish_texts(page) == []
 
 

@@ -31,9 +31,9 @@ from openconex.connections.bracing.wbrace import PartKind, PartWeld, claw_angle,
 from openconex.connections.moment.fr_moment import MomentConnection
 from openconex.connections.shear.check import ShearConnection, ShearType
 from openconex.core.model import IShape
-from openconex.core.shapes import aisc_shapes
 
 from openfemconex.ar_mesh import beam_start, bolt_lines, plate_span, web_plate_bolts
+from openfemconex.ar_w_mesh import tee_stem
 from openfemconex.tb_scene import BOLT, PLATE, STEEL, Part, _box
 
 __all__ = ["draw", "draw_results", "isometric", "parts", "render_figures", "scene_data"]
@@ -139,8 +139,6 @@ def brace_end(brace: Brace, ec: float, at: Callable[..., Any], label: str) -> li
     out: list[Part] = []
     end = max(j.s_start, start) + 2.2 * max(sec.height, sec.leg, 120.0)
     span = plate_span(brace)
-    if span and brace.w_end is not None:  # its plates start at its end
-        span = start, brace.reduced_section + brace.plates.beyond
     if span:
         end = max(end, span[1] + max(sec.height, sec.leg))
     along = at(f.at(end)) - at(f.at(start))
@@ -247,11 +245,6 @@ def w_parts(brace: Brace, point: Callable[[float, float, float], Any]) -> list[P
             for i in range(c.gusset.rows):
                 bolt(far - i * c.gusset.pitch, (a, -grip), (a, grip), d)
     return out
-
-
-def tee_stem(label: str) -> float:
-    """Thickness of the stem of a tee of the catalogue."""
-    return float(aisc_shapes().get(label).properties["tw"] or 0.0)
 
 
 def _brace_parts(conn: BeamColumnBrace, role: str) -> list[Part]:

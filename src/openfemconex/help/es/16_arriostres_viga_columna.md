@@ -180,8 +180,7 @@ Qué se verifica:
 Con piezas soldadas, el **filete transversal** en el extremo de cada pieza evita que los filetes solo
 a lo largo bajen el factor U (Tabla D3.1); su resistencia no se cuenta.
 
-Para el sismo, ver *Diseño sísmico*. Con arriostres de perfil W el cálculo es solo analítico: todavía
-no hay modelo CalculiX ni curvas.
+Para el sismo, ver *Diseño sísmico*. El modelo CalculiX se describe en *Modelo CalculiX*.
 
 ## Cartela
 
@@ -353,9 +352,7 @@ y el alma unidas, de una de estas formas:
   ángulos. Empieza en el extremo del arriostre, así que solo se da su largo hacia el arriostre,
   desde el último perno.
 
-El arriostre termina, para la zona libre, donde terminan sus piezas. Con la viga en unión simple, el
-giro de 0.025 rad **queda sin comprobar**, porque todavía no hay modelo CalculiX: compruébelo aparte o
-use la viga con alas CJP.
+El arriostre termina, para la zona libre, donde terminan sus piezas.
 
 ![Placas y barras de refuerzo de la sección neta](img/es/arriostres_refuerzo.png)
 
@@ -403,8 +400,6 @@ ancho a espesor, el empalme de la columna y el arriostramiento lateral de la vig
 
 ## Modelo CalculiX
 
-Con arriostres de perfil W no hay modelo todavía: *Resolver* hace solo el cálculo analítico.
-
 El modelo incluye un tramo de la columna y otro de la viga, las cartelas, sus placas o ángulos y
 el extremo real de cada arriostre: el tubo con su ranura y sus cuatro filetes (y su placa con sus
 pernos, si es empernado), o los ángulos con sus pernos. Todo es acero elastoplástico; la viga, la columna y el arriostre quedan elásticos
@@ -413,10 +408,18 @@ lejos de la unión.
 - **Pernos**: cada plano de corte sigue la curva fuerza-deformación de la Parte 7 del Manual con
   la resistencia de diseño del perno (corte o aplastamiento). No hay holgura en los agujeros. En
   el ala de la columna y en el de la viga trabajan también a tracción, con el efecto palanca que sale del contacto.
+- **Arriostre de perfil W**: el modelo tiene el extremo del perfil, sus placas de refuerzo y cada
+  pieza (T, ángulos o placas) con sus pernos y sus filetes a lo largo. La fuerza se reparte entre el
+  alma y las alas según la rigidez de las piezas, así que cada grupo puede tomar algo más o menos que
+  con el reparto por áreas de las fórmulas. Los rellenos se toman rígidos, y dos ángulos espalda con
+  espalda trabajan como una T. No están los agujeros ni el filete transversal, cuya resistencia no se
+  cuenta: la sección neta y el bloque de corte se verifican solo con las fórmulas. La fuerza de los
+  pernos de las piezas se verifica a corte, sin la tracción que les da la excentricidad de los
+  ángulos.
 - **Filetes**: unen los bordes con resortes muy rígidos; su fuerza se verifica con la
   resistencia direccional de §J2.4. En los bordes largos la demanda es la recta que mejor sigue
-  la fuerza a lo largo del filete, sin los picos locales; en la ranura del tubo, la media de cada
-  filete.
+  la fuerza a lo largo del filete, sin los picos locales; en la ranura del tubo y en las piezas
+  de un W, la media de cada filete.
 - **Viga con alas CJP**: las alas se unen a la columna (o, en su alma, a las placas de conexión) y
   no se verifica esa soldadura, tan resistente como el ala; el alma lleva sus agujeros de acceso,
   con las medidas mínimas de §J1.6, y solo se une a la columna por la placa empernada.
