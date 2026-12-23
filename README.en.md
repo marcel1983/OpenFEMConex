@@ -37,6 +37,7 @@ with the types grouped by family and an isometric view of each one.
 | HSS splices | Round flange, flanges on two or four sides, CJP/PJP, butt plate, through plate, side plates (through or blind bolts); stiffeners | AISC 360-22, Design Guide 24, AISC 341-22 | Flanges, butt plate and side plates | M-θ |
 | Truss support on a column | HSS column (bolted plate with stiffeners) or W column (to the flange) | AISC 360-22 Ch. J and K, Manual Parts 7, 9 and 13 | Yes | Optional M-θ |
 | Column on a beam | Base plate bolted to the flange, with stiffeners, welded, column above and below; W or HSS column, vertical or inclined | AISC 360-22 §J10, Design Guides 9 and 13 | Yes | Optional M-θ |
+| Beam continuous over a column | Cap plate bolted to the beam flange, with stiffeners, welded, or column near the end of the beam; HSS, round or W column; lateral restraint required (brace or stiffeners) | AISC 360-22 Ch. J and Appendix 6, Manual Parts 7 to 9, Design Guides 13 and 24 | Not yet | — |
 | Braces at a beam-column joint | One or two braces (welded or bolted HSS, L, 2L or W shape) with gussets welded or bolted to the beam; single plates, double angles or welded gusset with a CJP beam; at the column flange or web; seismic OCBF and SCBF | AISC 360-22, AISC 341-22, Manual Parts 9, 10 and 13, Design Guide 29 | Yes | Force-displacement of the brace and moment-rotation |
 | Chevron braces (V, inverted V and two-storey X) | Two braces per gusset (welded or bolted HSS, L or 2L, W shape); gusset welded or bolted to the beam; uniform or concentrated stress, with optional stiffeners; beam as a member; OCBF and SCBF | AISC 360-22, AISC 341-22, Manual Parts 9, 10 and 13, Design Guide 29 | Yes | Force-displacement of both braces |
 | Embedded plate in concrete | Shear tab (conventional or extended) welded to an embedded plate with headed studs, in a wall or a rectangular column; edges, placement tolerance and anchor reinforcement | ACI 318-19 Ch. 17 (seismic §17.10), AISC 360-22, Manual Part 10, AWS D1.1 | Yes, with headed studs and elastic concrete | M-θ |
@@ -363,6 +364,21 @@ design with the OpenConex engine and, with a 2L or tee chord, CalculiX model of 
 force-displacement curves (analytic only with an HSS chord); 3D view, report and help. The partial shear
 plane comes from tests of bridge gussets (NCHRP 12-84), not from AISC 360-22. Example
 `examples/nudos_armadura_cartela.ocnx`.
+
+</details>
+
+<details><summary><b>Beam continuous over a column</b></summary>
+
+W beam that runs over an HSS, round HSS or W column, or that ends near it: cap plate with four
+bolts to the bottom flange, the same with stiffeners on the beam web, or welded beam, with or
+without a plate. The loads are the shear and the moment of the beam on each side, the load on the
+top flange and the horizontal forces. The support needs a lateral restraint: the top flange held and,
+in addition, a brace to the bottom flange or full-depth stiffeners. Without it, it does not comply;
+with it, its strength and its stiffness are checked. It also checks the bolts with prying, the
+plate, the flange and the web of the beam, the stiffeners, the weld, and the wall and the section
+of the column. Analytic design with the OpenConex engine (AISC 360-22 Chapter J and Appendix 6,
+Design Guides 13 and 24), compared with Example 6.1 of Design Guide 24; 3D view, report and help. No
+CalculiX model yet. Example `examples/viga_sobre_columna.ocnx`.
 
 </details>
 

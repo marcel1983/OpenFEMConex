@@ -37,6 +37,7 @@ con los tipos agrupados por familia y la vista isométrica de cada uno.
 | Empalmes de tubos HSS | Brida redonda, bridas en dos o cuatro lados, CJP/PJP, placa de tope, placa pasante, cubreplacas laterales (pernos pasantes o ciegos); atiezadores (cartelas) | AISC 360-22, Guía de Diseño 24, AISC 341-22 | Bridas, placa de tope y cubreplacas | M-θ |
 | Apoyo de armadura en columna | Columna HSS (placa pernada con atiezadores) o W (al ala) | AISC 360-22 Cap. J y K, Manual Partes 7, 9 y 13 | Sí | M-θ opcional |
 | Columna sobre viga | Placa base apernada al ala, con atiezadores, soldada, columna arriba y abajo; columna W o HSS, vertical o inclinada | AISC 360-22 §J10, Guías de Diseño 9 y 13 | Sí | M-θ opcional |
+| Viga continua sobre columna | Placa superior apernada al ala de la viga, con atiezadores, soldada, o columna cerca del extremo de la viga; columna HSS, redonda o W; sujeción lateral obligatoria (riostra o atiezadores) | AISC 360-22 Cap. J y Apéndice 6, Manual Partes 7 a 9, Guías de Diseño 13 y 24 | Todavía no | — |
 | Arriostres en la unión viga-columna | Uno o dos arriostres (HSS soldado o empernado, L, 2L o perfil W) con cartela soldada o empernada a la viga; placas simples, ángulos dobles o cartela soldada con viga CJP; al ala o al alma de la columna; sismo OCBF y SCBF | AISC 360-22, AISC 341-22, Manual Partes 9, 10 y 13, Guía de Diseño 29 | Sí | Fuerza-desplazamiento del arriostre y momento-giro |
 | Arriostres en chevrón (V, V invertida y X de dos pisos) | Dos arriostres por cartela (HSS soldado o empernado, L o 2L, perfil W); cartela soldada o empernada a la viga; esfuerzo uniforme o concentrado, con atiezadores opcionales; viga como miembro; OCBF y SCBF | AISC 360-22, AISC 341-22, Manual Partes 9, 10 y 13, Guía de Diseño 29 | Sí | Fuerza-desplazamiento de los dos arriostres |
 | Placa embebida en concreto | Placa simple (convencional o extendida) soldada a una placa embebida con pernos de cabeza, en muro o columna rectangular; bordes, tolerancia de colocación y refuerzo de anclaje | ACI 318-19 Cap. 17 (sísmico §17.10), AISC 360-22, Manual Parte 10, AWS D1.1 | Sí, con pernos de cabeza y concreto elástico | M-θ |
@@ -374,6 +375,21 @@ propone los cambios con que cumpliría. Cálculo analítico con el motor de Open
 T, modelo CalculiX del nudo completo con curvas fuerza-desplazamiento (con cordón HSS, solo
 analítico); vista 3D, reporte y ayuda. El plano parcial de corte viene de ensayos de cartelas de
 puentes (NCHRP 12-84), no de AISC 360-22. Ejemplo `examples/nudos_armadura_cartela.ocnx`.
+
+</details>
+
+<details><summary><b>Viga continua sobre columna</b></summary>
+
+Viga W que pasa sobre una columna HSS, de tubo redondo o W, o que termina cerca de ella: placa
+superior con cuatro pernos al ala inferior, la misma con atiezadores en el alma de la viga, o viga
+soldada, con o sin placa. Las cargas son el corte y el momento de la viga a cada lado, la carga
+sobre el ala superior y las fuerzas horizontales. El apoyo necesita una sujeción lateral: el ala
+superior sujeta y, además, una riostra al ala inferior o atiezadores de altura completa. Sin ella no
+cumple; con ella se verifican su resistencia y su rigidez. Verifica también los pernos con
+efecto palanca, la placa, el ala y el alma de la viga, los atiezadores, la soldadura, la pared y la
+sección de la columna. Cálculo analítico con el motor de OpenConex (AISC 360-22 Capítulo J y
+Apéndice 6, Guías de Diseño 13 y 24), comparado con el ejemplo 6.1 de la Guía 24; vista 3D, reporte y
+ayuda. Todavía sin modelo CalculiX. Ejemplo `examples/viga_sobre_columna.ocnx`.
 
 </details>
 

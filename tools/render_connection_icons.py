@@ -284,6 +284,14 @@ def _column_on_beam(p, kind):
         p.add_mesh(part.mesh, color=part.color, opacity=part.opacity)
 
 
+def _beam_on_column(p, kind):
+    from openfemconex import bc_scene
+    from openfemconex.beam_on_column_project import build, new_connection
+
+    for part in bc_scene.parts(build(new_connection("", kind), display_units("SI"))):
+        p.add_mesh(part.mesh, color=part.color, opacity=part.opacity)
+
+
 def _bracing(p, kind):
     from openfemconex import ar_scene
     from openfemconex.bracing_project import new_connection
@@ -351,6 +359,8 @@ HSS_JOINTS = ("tube_joint_ty", "tube_joint_x", "tube_joint_k_gap", "tube_joint_k
 GUSSET_JOINTS = ("plate_joint_angles", "plate_joint_tee", "plate_joint_hss")
 COLUMNS_ON_BEAM = ("column_on_beam_bolted", "column_on_beam_stiffened",
                    "column_on_beam_welded", "column_on_beam_through", "column_on_beam_hss")
+BEAMS_ON_COLUMN = ("beam_on_column_bolted", "beam_on_column_stiffened",
+                   "beam_on_column_welded", "beam_on_column_end")
 HSS_SPLICES = ("splice_hss_round_flange", "splice_hss_flange_two_sides",
                "splice_hss_flange_four_sides", "splice_hss_groove", "splice_hss_butt_plate",
                "splice_hss_through_plate", "splice_hss_side_plates")
@@ -381,6 +391,7 @@ TYPES = {
     "splice_double_angle": splice_double_angle,
     **{k: (lambda p, k=k: _hss_splice(p, k)) for k in HSS_SPLICES},
     **{k: (lambda p, k=k: _column_on_beam(p, k)) for k in COLUMNS_ON_BEAM},
+    **{k: (lambda p, k=k: _beam_on_column(p, k)) for k in BEAMS_ON_COLUMN},
     **{k: (lambda p, k=k: _welded_moment(p, k)) for k in WELDED_MOMENT},
     **{k: (lambda p, k=k: _bracing(p, k)) for k in BRACING},
     **{k: (lambda p, k=k: _chevron(p, k)) for k in CHEVRON},
@@ -398,6 +409,7 @@ ZOOM = {"through_bolt": 1.0, "splice_beam": 1.3, "splice_column": 1.2, "splice_b
         "shear_bent_plate": 0.9, "truss_support_hss": 0.95,
         "truss_support_w": 0.95, "splice_angle": 1.1, "splice_double_angle": 1.05,
         **dict.fromkeys(HSS_SPLICES, 0.95), **dict.fromkeys(COLUMNS_ON_BEAM, 1.0),
+        **dict.fromkeys(BEAMS_ON_COLUMN, 1.12),
         **dict.fromkeys(WELDED_MOMENT, 1.15), **dict.fromkeys(BRACING, 1.25),
         **dict.fromkeys(CHEVRON, 1.3),
         **dict.fromkeys(EMBEDDED, 1.25),
@@ -423,6 +435,10 @@ def main(names: list[str] | None = None) -> None:
             from openfemconex import cb_scene
 
             cb_scene.isometric(p)
+        elif name in BEAMS_ON_COLUMN:
+            from openfemconex import bc_scene
+
+            bc_scene.isometric(p)
         elif name in BRACING:
             from openfemconex import ar_scene
 

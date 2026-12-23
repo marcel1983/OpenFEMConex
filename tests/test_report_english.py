@@ -84,6 +84,30 @@ def test_column_on_beam_report_in_english(window, tmp_path, monkeypatch, index):
     assert spanish_texts(page) == []
 
 
+@pytest.mark.parametrize("index", range(5))
+@pytest.mark.parametrize("comply", (True, False))
+def test_beam_on_column_report_in_english(english, index, comply):
+    import json
+
+    from openconex.units import UnitSystem
+
+    from openfemconex import beam_on_column_project as bp
+
+    project = json.loads((EXAMPLES / "viga_sobre_columna.ocnx").read_text(encoding="utf-8"))
+    data = project["openfemconex"]["connections"][index]
+    if not comply:  # with every recommendation of the loads
+        for case in data["cases"]:
+            for key in ("V1", "V2", "M1", "M2"):
+                if case.get(key):
+                    value, unit = case[key].split(maxsplit=1)
+                    case[key] = f"{20 * float(value):g} {unit}"
+    results = bp.run(data, UnitSystem())
+    assert results.ok == comply
+    page = bp.report_html(data, results, UnitSystem(), {"name": "P"}, figures="f")
+    assert "Design check report" in page
+    assert spanish_texts(page) == []
+
+
 def _shear_configurations():
     from openfemconex.shear_tab_project import CONFIGURATIONS
 
