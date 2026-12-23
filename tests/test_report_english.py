@@ -315,6 +315,12 @@ def chevron(option):
     if option == "zones":
         data["method"] = "concentrated"
         data["lower_gusset"]["work_point"] = "1 in"
+    if option in ("OCBF", "SCBF"):
+        data["seismic"].update(system=option, limited_beam=True, brace_strength="1 kN",
+                               brace_stiffness="1 kN/mm")
+        data["lower_right"]["length"] = "3.6 m"
+        data["combinations"].update(SDS=1.0, omega0=2.0)
+        data["cases"][-1].update(name="E", type="E")
     for case in data["cases"]:  # overloaded: the report also gives its recommendations
         for key in ("Plr", "Pll", "Pur", "Pul"):
             if key in case:
@@ -323,7 +329,7 @@ def chevron(option):
 
 
 @pytest.mark.parametrize("option", ["chevron_inverted", "chevron_v", "chevron_x", "angles",
-                                    "stiffeners", "zones"])
+                                    "stiffeners", "zones", "OCBF", "SCBF"])
 def test_chevron_report_in_english(english, option):
     from openconex.units import UnitSystem
 
@@ -336,7 +342,7 @@ def test_chevron_report_in_english(english, option):
     assert spanish_texts(page) == []
 
 
-@pytest.mark.parametrize("option", ["chevron_x", "angles", "stiffeners"])
+@pytest.mark.parametrize("option", ["chevron_x", "angles", "stiffeners", "SCBF"])
 def test_chevron_report_with_calculix_in_english(english, tmp_path, option):
     from openconex.units import UnitSystem
 
@@ -346,7 +352,7 @@ def test_chevron_report_with_calculix_in_english(english, tmp_path, option):
 
     data = chevron(option)
     results = cp.run(data, UnitSystem())
-    results.combos[2].fem = [fake_side(cp.build(data, UnitSystem()), tmp_path)]
+    results.combos[-1].fem = [fake_side(cp.build(data, UnitSystem()), tmp_path)]
     results.curves = curves()
     page = cp.report_html(data, results, UnitSystem(), {"name": "P"}, figures="img",
                           fem_figures={"curves": {"lower": "c.png"}})

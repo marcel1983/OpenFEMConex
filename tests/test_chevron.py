@@ -3,6 +3,7 @@
 """Chevron braces: project data, combinations, checks and report. The limit states
 themselves are validated in OpenConex (``tests/bracing``)."""
 
+import copy
 import json
 import math
 from pathlib import Path
@@ -13,6 +14,7 @@ from openconex.units import UnitSystem
 
 from openfemconex import chevron_advice as ca
 from openfemconex import chevron_project as cp
+from openfemconex import chevron_seismic as cs
 from openfemconex import i18n
 from openfemconex.detailing import DETAIL_COMBO
 from openfemconex.report import check_title
@@ -72,7 +74,7 @@ def test_every_check_has_a_title_and_advice():
         for c in cp.run(data, UNITS).all_checks():
             title = check_title(c)
             assert "bracing" not in title and "check." not in title, c.id
-            assert ca.advice_for(c.id) != default, c.id
+            assert ca.advice_for(c.id) != default or not c.applicable, c.id
             for word, name in (("lower.", "inferior"), ("upper.", "superior"),
                                (".right.", "derecho"), (".left.", "izquierdo")):
                 if word in c.id:
@@ -247,3 +249,107 @@ def test_titles_in_english():
     finally:
         i18n.set_language("es")
     assert not [t for t in titles if "bracing." in t or "arriostre" in t.lower()]
+
+
+# -- seismic design (AISC 341-22) --------------------------------------------------------
+def seismic(system="SCBF", **changes) -> dict:
+    data = copy.deepcopy(next(d for d in examples() if d["name"] == "CH-7"))
+    data["seismic"].update(system=system, **changes)
+    return data
+
+
+def capacity(data) -> dict[str, cp.Combination]:
+    return {c.name: c for c in cp.combinations(data, UNITS) if c.capacity}
+
+
+def test_scbf_combinations_by_hand():
+    data = seismic()
+    combos = capacity(data)
+    assert combos and all(n.endswith(("SCBF-a", "SCBF-b")) for n in combos)
+    A = 4.78 * IN ** 2  # HSS4X4X3/8, A500 Gr. C
+    T = 1.3 * 50 * 6.894757 * A
+    for name, c in combos.items():
+        right, left = c.values["Plr"], c.values["Pll"]
+        pulled, pushed = (right, left) if "+E" in name else (left, right)
+        assert pulled == pytest.approx(T, rel=2e-3)
+        assert pushed < 0
+        other = combos[name[:-1] + ("b" if name.endswith("a") else "a")]
+        ratio = pushed / min(other.values["Plr"], other.values["Pll"])
+        assert ratio == pytest.approx(0.3 if name.endswith("b") else 1 / 0.3)
+        assert c.fem_forces() == c.forces() == c.beam_forces()
+
+
+def test_scbf_beam_with_limited_tension():
+    combos = capacity(seismic(limited_beam=True))
+    for name, c in combos.items():
+        beam, joint = c.beam_forces(), c.forces()
+        assert (c.fem_forces() == beam) == name.endswith("b")
+        if name.endswith("b"):
+            assert max(beam.lower_right, beam.lower_left) < max(joint.lower_right,
+                                                                joint.lower_left)
+    full = {c.id: c.ratio for r in cp.run(seismic(), UNITS).combos for c in r.checks
+            if r.combo.name.endswith("SCBF-b")}
+    light = {c.id: c.ratio for r in cp.run(seismic(limited_beam=True), UNITS).combos
+             for c in r.checks if r.combo.name.endswith("SCBF-b")}
+    assert light["bracing.beam_interaction"] < full["bracing.beam_interaction"]
+    assert light["bracing.lower.beam_weld"] == full["bracing.lower.beam_weld"]
+
+
+def test_ocbf_adds_the_beam_with_the_buckled_brace():
+    combos = capacity(seismic("OCBF"))
+    second = {n for n in combos if n.endswith("OCBF-b")}
+    assert second and {n.removesuffix(" OCBF-b") for n in second} == set(combos) - second
+    results = cp.run(seismic("OCBF"), UNITS)
+    assert not [c for c in results.seismic if "clearance" in c.id or "beam_flange" in c.id]
+
+
+def test_seismic_requirements_count_in_the_verdict():
+    data = seismic()
+    results = cp.run(data, UNITS)
+    assert results.ok
+    assert {"bracing.beam_flange_ductility", "bracing.lower.right.hinge_clearance",
+            "bracing.lower.beam_weld_ductility"} <= {c.id for c in results.seismic}
+    assert all(c.combo == cs.SEISMIC_COMBO for c in results.seismic)
+    data["lower_right"]["tip"] = "24 in"
+    results = cp.run(data, UNITS)
+    assert not results.ok
+    assert "bracing.lower.right.hinge_clearance" in failing(results)
+
+
+def test_lateral_bracing_is_checked_when_given():
+    ids_ = {"bracing.beam_bracing_strength", "bracing.beam_bracing_stiffness"}
+    plain = cp.run(seismic(), UNITS)
+    assert not [c for c in plain.seismic if c.id in ids_ and c.applicable]
+    given = cp.run(seismic(brace_strength="500 kN", brace_stiffness="50 kN/mm"), UNITS)
+    assert given.ok and ids_ <= {c.id for c in given.seismic if c.applicable}
+    weak = cp.run(seismic(brace_strength="1 kN", brace_stiffness="0.1 kN/mm"), UNITS)
+    assert ids_ <= failing(weak)
+
+
+@pytest.mark.parametrize(("change", "message"), [
+    (lambda d: d["member"].update(span=""), "luz"),
+    (lambda d: d["lower_right"].update(length=""), "largo"),
+    (lambda d: d["seismic"].update(brace_strength="10 kN"), "rigidez"),
+    (lambda d: d["seismic"].update(system="X"), "desconocido"),
+    (lambda d: d["cases"].__setitem__(slice(None), [c for c in d["cases"] if c["type"] != "E"]),
+     "tipo E"),
+])
+def test_bad_seismic_data(change, message):
+    data = seismic()
+    change(data)
+    with pytest.raises(ValueError, match=message):
+        cp.run(data, UNITS)
+
+
+def test_seismic_advice_and_report():
+    data = seismic(limited_beam=True, brace_strength="500 kN", brace_stiffness="50 kN/mm")
+    results = cp.run(data, UNITS)
+    default = "Revise los datos que intervienen en esta verificación."
+    for c in results.all_checks():
+        assert "bracing" not in check_title(c), c.id
+        assert ca.advice_for(c.id) != default or not c.applicable, c.id
+    page = cp.report_html(data, results, UNITS, {"name": "P"}, figures="img")
+    for text in ("Diseño sísmico (AISC 341-22)", "Excepción (d)", "SCBF-b", "Zonas protegidas",
+                 "Después del pandeo"):
+        assert text in page
+    assert "Sin requisitos sísmicos" not in page
