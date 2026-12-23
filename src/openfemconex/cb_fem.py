@@ -1046,12 +1046,14 @@ def read_result(base: Path, m: CBFemModel, run, method: Method = Method.LRFD,
 
 def write_vtu(path: Path, m: CBFemModel, frd: Path | None,
               turn: np.ndarray | None = None) -> Path:
-    """Results for the viewer; ``turn``: signs of the axes of a model solved turned."""
+    """Results for the viewer; ``turn``: signs of the axes of a model solved turned, or the
+    matrix from its axes to the real ones."""
     from openfemconex.results import read_frd, von_mises
     from openfemconex.vtk import _array
 
     n = len(m.nodes)
-    signs = np.ones(3) if turn is None else turn
+    turn = np.ones(3) if turn is None else np.asarray(turn)
+    real = turn if turn.ndim == 2 else np.diag(turn)
     blocks_ = [(m.beam, BEAM), (m.columns, COLUMN), (m.plates, PLATE),
                (m.stiffeners, STIFFENER)]
     conn = np.vstack([c for c, _ in blocks_ if len(c)]) - 1
@@ -1070,14 +1072,14 @@ def write_vtu(path: Path, m: CBFemModel, frd: Path | None,
                 out[ids[keep] - 1] = values[keep][:, :width]
             return out
 
-        fields["U"] = nodal("DISP", 3) * signs
+        fields["U"] = nodal("DISP", 3) @ real.T
         fields["von_Mises"] = von_mises(nodal("STRESS", 6))
         fields["PEEQ"] = nodal("PE", 1)[:, 0]
     with path.open("w") as f:
         f.write('<?xml version="1.0"?>\n<VTKFile type="UnstructuredGrid" version="0.1" '
                 'byte_order="LittleEndian">\n<UnstructuredGrid>\n')
         f.write(f'<Piece NumberOfPoints="{n}" NumberOfCells="{len(conn)}">\n<Points>\n')
-        _array(f, "Points", m.nodes * signs, "%.6f")
+        _array(f, "Points", m.nodes @ real.T, "%.6f")
         f.write("</Points>\n<Cells>\n")
         _array(f, "connectivity", conn, "%d", "Int64", components=1)
         _array(f, "offsets", 8 * np.arange(1, len(conn) + 1), "%d", "Int64")

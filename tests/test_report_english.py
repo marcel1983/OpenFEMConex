@@ -84,7 +84,7 @@ def test_column_on_beam_report_in_english(window, tmp_path, monkeypatch, index):
     assert spanish_texts(page) == []
 
 
-@pytest.mark.parametrize("index", range(5))
+@pytest.mark.parametrize("index", range(6))
 @pytest.mark.parametrize("comply", (True, False))
 def test_beam_on_column_report_in_english(english, index, comply):
     import json

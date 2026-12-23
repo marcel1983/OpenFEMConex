@@ -362,7 +362,7 @@ plate, the flange and the web of the beam, the stiffeners, the weld, and the wal
 of the column. Analytic design with the OpenConex engine (AISC 360-22 Chapter J and Appendix 6,
 Design Guides 13 and 24), compared with Example 6.1 of Design Guide 24; 3D view, report and help.
 CalculiX model of the ticked combinations, and moment-rotation and lateral force-displacement
-curves. Example `examples/viga_sobre_columna.ocnx`.
+curves. The beam can have a slope of up to 15°. Example `examples/viga_sobre_columna.ocnx`.
 
 </details>
 

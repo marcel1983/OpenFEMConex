@@ -114,6 +114,44 @@ def test_the_loads_reach_the_column_as_in_the_analytic_design(config, tmp_path):
         2 if config == "bolted" else 1)
 
 
+@pytest.mark.parametrize("slope", [10.0, -15.0])
+@pytest.mark.parametrize("config", ["bolted", "stiffened", "end"])
+def test_a_vertical_reaction_goes_down_the_column_of_a_sloped_beam(config, slope, tmp_path):
+    conn = conn_of(config, slope=slope, plate={"length": "15 in"},
+                   bolts={"spacing": "11.5 in"})
+    end = config == "end"
+    c = bp.Combination("C", slope=slope, values={
+        "V1": 80e3, "V2": 0.0 if end else 95e3, "M1": -70e6, "M2": 0.0 if end else -95e6,
+        "P": 30e3, "Hx": 6e3})
+    hold = F.lateral(check_beam_on_column(conn, c.forces(), c.method, c.name))
+    m = F._loaded_ends(F.build_model(conn, fast=True), conn, c.values)
+    force, moment = total(F.write_inp(tmp_path / "c.inp", m, conn, c, hold), m)
+    top = bp.column_forces(conn, c.forces())
+    assert [force[0], force[2]] == pytest.approx([top.Vx, -top.P], rel=1e-5)
+    # at the top of the column, under the plate: the analytic design leaves out H_x t_p
+    under = moment[1] + top.Vx * conn.tp
+    assert under == pytest.approx(top.My + 6e3 * conn.tp / np.cos(np.radians(slope)), rel=1e-5)
+    real = F.turn_of(conn) @ (F.TURN * force)
+    vertical = 80e3 + (0 if end else 95e3) + 30e3
+    assert [real[0], real[2]] == pytest.approx([6e3, -vertical], rel=1e-5)
+    assert (top.N, top.V) == (pytest.approx(vertical), pytest.approx(6e3))
+
+
+def test_the_column_of_a_sloped_beam_stays_vertical():
+    conn = conn_of("stiffened", slope=12.0, plate={"length": "15 in"},
+                   bolts={"spacing": "11.5 in"})
+    m = F.build_model(conn, fast=True)
+    real = m.nodes @ F.turn_of(conn).T
+    c = real[np.unique(m.columns) - 1]
+    # the sides of the prism are vertical: its width does not change from the true section
+    assert np.ptp(c[:, 0]) == pytest.approx(conn.column.length, rel=1e-6)
+    ids = np.unique(m.beam)
+    face = real[ids[np.abs(m.nodes[ids - 1, 2]) < 1e-6] - 1]
+    assert np.polyfit(face[:, 0], face[:, 2], 1) == pytest.approx(
+        [np.tan(np.radians(12.0)), 0.0], abs=1e-6)
+    assert {w.dihedral for w in m.welds} == {78.0}
+
+
 def test_bracing_force_is_that_of_the_analytic_trace():
     conn = conn_of("stiffened")
     c = combo(V1=100e3, V2=100e3, M1=-100e6, M2=-120e6)
@@ -175,6 +213,21 @@ def test_combination_balances_and_the_brace_step_holds_the_flange(tmp_path):
             assert abs(force[1]) == pytest.approx(3e3, rel=0.2)
         else:
             assert abs(force[1]) > 3e3 + 0.9 * 0.01 * 200e3
+
+
+@pytest.mark.ccx
+@pytest.mark.skipif(shutil.which("ccx") is None, reason="no ccx")
+def test_sloped_beam_balances(tmp_path):
+    slope = 10.0
+    conn = conn_of("stiffened", slope=slope)
+    c = bp.Combination("C", slope=slope, values={"V1": 100e3, "V2": 100e3, "M2": -30e6})
+    (side,) = F.solve_combination(conn, c, tmp_path, fast=True)
+    assert side.results.converged
+    rf = list(read_dat(tmp_path / "C.dat")["forces/COLREF"].values())
+    real = F.turn_of(conn) @ rf[0]
+    assert real[2] == pytest.approx(200e3, rel=1e-3)
+    assert abs(real[0]) < 200
+    assert abs(rf[1][1]) == pytest.approx(30e6, rel=0.005)
 
 
 @pytest.mark.ccx

@@ -6994,12 +6994,44 @@ _BEAM_ON_COLUMN: dict[str, str] = {
     "antes de cargar la viga.":
         "Top flange of the beam held laterally at the column (deck, purlin or strut) before "
         "the beam is loaded.",
-    "Viga W recta y horizontal, continua sobre una columna vertical W o HSS o que termina "
+    ", pendiente {angle}°": ", slope {angle}°",
+    "Pendiente de la viga (VC-5)": "Slope of the beam (VC-5)",
+    "{angle}° (sube hacia el lado {side}). La placa superior sigue a la viga y la columna "
+    "vertical se corta en bisel: huella de {length} × {width} mm y ángulo agudo de la "
+    "soldadura ψ = {psi}°.":
+        "{angle}° (it rises toward side {side}). The cap plate follows the beam and the "
+        "vertical column is cut on a bevel: footprint of {length} × {width} mm and acute "
+        "angle of the weld ψ = {psi}°.",
+    "La viga tiene pendiente: V1, V2 y P son verticales y Hx es horizontal; el programa los "
+    "pasa a los ejes de la viga.":
+        "The beam is sloped: V1, V2 and P are vertical and Hx is horizontal; the program turns "
+        "them into the axes of the beam.",
+    "La viga tiene pendiente: V1, V2 y P son perpendiculares a la viga y Hx va a lo largo de "
+    "ella.":
+        "The beam is sloped: V1, V2 and P are perpendicular to the beam and Hx goes along it.",
+    "P y Vx van en los ejes de la columna. Pn es la compresión perpendicular a la placa y Vp, "
+    "la fuerza a lo largo de ella, que toman los pernos y las soldaduras.":
+        "P and Vx are in the axes of the column. Pn is the compression perpendicular to the "
+        "plate and Vp, the force along it, which the bolts and the welds take.",
+    "Columna cortada en bisel con la pendiente de la viga; los filetes de las caras de "
+    "adelante y de atrás son de una unión en T oblicua: verifique la garganta en los dos "
+    "lados (AWS D1.1).":
+        "Column cut on a bevel with the slope of the beam; the fillets of the front and back "
+        "faces are those of a skewed T-joint: check the throat on both sides (AWS D1.1).",
+    "Extremo de la columna cortado en bisel con la pendiente de la viga y cepillado o "
+    "fresado, en contacto pleno con la placa o la viga (§M2.6): la compresión pasa por "
+    "contacto y la soldadura toma la tracción y el corte.":
+        "Column end cut on a bevel with the slope of the beam and planed or milled, in full "
+        "contact with the plate or the beam (§M2.6): the compression goes by contact and the "
+        "weld takes the tension and the shear.",
+    "Viga W recta, horizontal o con pendiente de hasta 15°, continua sobre una columna "
+    "vertical W o HSS o que termina "
     "cerca de ella. La viga y la columna como miembros (pandeo lateral de la viga entre "
     "arriostres, pandeo de la columna) van en el análisis global.":
-        "Straight, horizontal W beam, continuous over a vertical W or HSS column or ending "
-        "near it. The beam and the column as members (lateral-torsional buckling of the beam "
-        "between braces, column buckling) belong to the global analysis.",
+        "Straight W beam, level or with a slope of up to 15°, continuous over a vertical W or "
+        "HSS column or ending near it. The beam and the column as members (lateral-torsional "
+        "buckling of the beam between braces, column buckling) belong to the global "
+        "analysis.",
     "Un apoyo sin sujeción lateral declarada no cumple. La fuerza y la rigidez de la "
     "sujeción son las del Apéndice 6 de AISC 360-22 para la columna más las del ala inferior "
     "comprimida de la viga; sumar las dos es un criterio del programa. La riostra y lo que "
