@@ -159,7 +159,7 @@ PAGES: dict[str, list[TBField]] = {
         F(ST + ("width",), "Ancho desde el alma", help=H_STIFF),
         F(ST + ("inset",), "Del extremo de la cartela al atiezador", help=H_STIFF,
           tip="Al centro del atiezador; las zonas de los extremos miden el doble"),
-        F(ST + ("weld",), "Filete al alma (dos caras)", help=H_STIFF),
+        F(ST + ("weld",), "Filete al alma y al ala (dos caras)", help=H_STIFF),
         F(ST + ("clip",), "Recorte de la esquina", help=H_STIFF),
         F(ST + ("full_depth",), "De todo el peralte de la viga", "bool", help=H_STIFF),
     ],

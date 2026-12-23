@@ -17,7 +17,6 @@ from openconex.connections.bracing.chevron import ChevronJoint
 from openconex.core.checks import CheckResult
 
 from openfemconex import bracing_advice
-from openfemconex.ch_fem import has_model
 
 __all__ = ["ADVICE", "advice_for", "installation_notes", "limitations", "recommendations"]
 
@@ -63,6 +62,8 @@ ADVICE: list[tuple[str, str]] = [
     ("stiffener_width", "Use atiezadores más angostos: no deben pasar del ala de la viga."),
     ("stiffener_thickness", "Aumente el espesor de los atiezadores o reduzca su ancho."),
     ("stiffener_weld_min_length", "Use atiezadores de todo el peralte de la viga."),
+    ("stiffener_flange_weld", "Aumente el filete o el ancho de los atiezadores: en el extremo de "
+                              "la cartela que tira cuelgan del ala."),
     ("stiffener_weld", "Aumente el filete de los atiezadores al alma o úselos de todo el "
                        "peralte."),
     ("stiffener_web_shear", "Use atiezadores de todo el peralte o una viga de alma más gruesa."),
@@ -102,8 +103,8 @@ def installation_notes(data: Mapping[str, Any], joint: ChevronJoint) -> list[str
                      "mayor que 1/16 in se suma al tamaño del filete.")
     if any(g.stiffeners is not None for g in gussets):
         notes.append("Atiezadores a los dos lados del alma, ajustados al ala que recibe la "
-                     "cartela para que apoyen en ella, y soldados al alma con filetes en sus dos "
-                     "caras antes de montar los arriostres.")
+                     "cartela para que apoyen en ella, y soldados a esa ala y al alma con filetes "
+                     "en sus dos caras antes de montar los arriostres.")
     if joint.span is not None:
         notes.append("Arriostramiento lateral de la viga colocado, según las longitudes sin "
                      "arriostrar de los datos, antes de cargar los arriostres.")
@@ -121,12 +122,10 @@ def limitations(data: Mapping[str, Any], joint: ChevronJoint) -> list[str]:
         "El momento de los arriostres entra en la viga a lo largo de la cartela, con el método de "
         "reparto elegido en los datos: esfuerzo uniforme en cada mitad o esfuerzo concentrado en "
         "los extremos. Los dos son repartos admisibles en equilibrio, no el elástico.",
-        "Modelo CalculiX: un tramo de la viga con las cartelas, el extremo real de cada arriostre, "
-        "los filetes y los pernos; la viga recibe en sus cortes los momentos del vano simplemente "
-        "apoyado y se sostiene a un lado en el punto de trabajo. No incluye la losa."
-        if has_model(joint) else
-        "Cálculo solo analítico: la cartela empernada a la viga y los atiezadores todavía no "
-        "tienen modelo CalculiX.",
+        "Modelo CalculiX: un tramo de la viga con sus atiezadores, las cartelas con sus ángulos o "
+        "filetes y el extremo real de cada arriostre; la viga recibe en sus cortes los momentos "
+        "del vano simplemente apoyado y se sostiene a un lado en el punto de trabajo. No incluye "
+        "la losa.",
         "Sin requisitos sísmicos (AISC 341): para pórticos OCBF o SCBF faltan las fuerzas de "
         "capacidad, la viga con los arriostres pandeados y la zona libre de la cartela.",
     ]

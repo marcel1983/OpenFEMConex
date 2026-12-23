@@ -13,7 +13,7 @@ viga-columna*); el extremo de cada arriostre se verifica con el mismo motor.
 El cálculo **analítico** es el del motor de OpenConex
 (`openconex.connections.bracing.chevron`), que OpenFEMConex llama con los datos del proyecto
 (módulo `openfemconex.chevron_project`). Un **modelo CalculiX** (módulos `ch_mesh` y `ch_fem`)
-resuelve las uniones con las cartelas soldadas a la viga; en el veredicto gobierna el mayor de
+resuelve la unión completa; en el veredicto gobierna el mayor de
 los dos. Todavía no están los requisitos sísmicos de AISC 341. Normas: AISC 360-22 (Capítulos D a H y J), Manual AISC 16.ª ed.
 (Partes 7, 9, 10 y 13) y Guía de Diseño 29. Los esquemas de este tema son dibujos propios.
 
@@ -195,6 +195,10 @@ Se verifican la columna formada por los atiezadores y una franja del alma (§J10
 el ala, sus filetes, el cortante del alma junto a ellos y sus proporciones. Los de **todo el
 peralte** también evitan el pandeo del alma cuando dos cartelas empujan a la vez.
 
+El efecto chevrón empuja el ala en un extremo de la cartela y tira de ella en el otro, y al
+invertirse la carga los dos extremos tiran. Por eso los atiezadores van **soldados al ala** de la
+cartela (§J10.8), con el mismo filete que al alma, y se verifican su tracción y esa soldadura.
+
 ## Estados límite
 
 | Pieza | Verificaciones | Referencia |
@@ -203,7 +207,7 @@ peralte** también evitan el pandeo del alma cuando dos cartelas empujan a la ve
 | Cartela | Whitmore: fluencia, rotura y pandeo; bloque de corte; corte junto a la soldadura; borde en la viga; sección vertical y borde libre | §J4; Manual Partes 9 y 13; Guía 29 |
 | Unión a la viga | Filetes con N, V y M; o ángulos y pernos con efecto palanca | §J2, §J3, §J4; Manual Partes 9, 10 y 13 |
 | Alma de la viga | Fluencia, aplastamiento y, entre dos cartelas que empujan, pandeo | §J10.2, §J10.3, §J10.5 |
-| Atiezadores | Compresión, apoyo en el ala, soldadura, corte del alma y proporciones | §J10.8, §J4.4, §J7 |
+| Atiezadores | Compresión, apoyo en el ala, tracción, soldaduras al ala y al alma, corte del alma y proporciones | §J10.8, §J4.1, §J4.4, §J7, §J2.4 |
 | Viga | Cortante con el efecto chevrón, flexión, compresión e interacción | §G2, §F2, §F3, §E3, §E4, §H1 |
 | Disposición | Filetes mínimos, separaciones, distancias al borde y espacio entre las piezas | §J2.2b, §J3.3 a §J3.5 |
 
@@ -218,11 +222,8 @@ El modelo CalculiX agrega sus propias verificaciones (ver *Modelo CalculiX*).
 
 ## Modelo CalculiX
 
-Lo tienen las uniones con las cartelas **soldadas** a la viga y sin atiezadores. Con la cartela
-empernada con ángulos o con atiezadores, Resolver hace solo el cálculo analítico y el reporte lo
-dice.
-
-El modelo incluye un tramo de la viga, las cartelas y el extremo real de cada arriostre: el tubo
+El modelo incluye un tramo de la viga con sus atiezadores, las cartelas, los ángulos que las unen a
+la viga, si son empernadas, y el extremo real de cada arriostre: el tubo
 con su ranura y sus filetes (y su placa con sus pernos, si es empernado), o los ángulos con sus
 pernos o filetes. El acero es elastoplástico; la viga y los arriostres quedan elásticos lejos de
 la unión. Los pernos, los filetes, el contacto y la curvatura inicial de la cartela se modelan
@@ -234,12 +235,20 @@ como en los *Arriostres en la unión viga-columna*, tema que los explica.
   se aplican los momentos que tendría allí por equilibrio: los de los arriostres en una viga
   simplemente apoyada (si se da la luz) y los de las cargas de la viga. Las reacciones son los
   cortantes. Sin N en los casos, cada lado de la viga toma la mitad de la fuerza horizontal.
+- **Cartela empernada**: los pernos del ala trabajan a tracción y cortante, con el efecto palanca
+  que sale del contacto de los ángulos con el ala. Los de la cartela trabajan a cortante.
+- **Atiezadores**: van unidos con sus filetes al alma y al ala de su cartela. En el modelo toda la
+  fuerza pasa por esos filetes, también cuando el atiezador empuja y en la obra apoyaría en el ala;
+  es conservador. La otra ala queda libre. En la X, los atiezadores de todo el peralte que coinciden
+  arriba y abajo son uno solo.
 - **Efecto chevrón**: el modelo no supone cómo entra el momento de la cartela en la viga; lo
   encuentra con la rigidez de la cartela, del ala y del alma. El alma de la viga puede fluir con
   el cortante que ese momento produce.
 
 El reporte compara, en el borde de cada cartela, V, N y M con los del cálculo analítico: salen del
-equilibrio y **deben coincidir**. Compara también la fuerza normal de cada mitad del borde, que sí
+equilibrio y **deben coincidir**, con una diferencia de cerca de 1 % en la cartela empernada, por la
+curva de los pernos. Con arriostres de ángulo, M difiere más: la línea de pernos no está en el eje
+del ángulo y el modelo cuenta esa excentricidad, que el cálculo analítico no incluye (§J1.7). Compara también la fuerza normal de cada mitad del borde, que sí
 depende del reparto. Es normal que la fuerza se concentre hacia los extremos de la cartela, entre
 el reparto uniforme y el concentrado.
 

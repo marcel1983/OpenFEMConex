@@ -23,6 +23,7 @@ from openconex.units import UnitSystem
 
 from openfemconex import ar_curves, ar_fem, ch_curves, ch_fem, ch_mesh
 from openfemconex import chevron_project as cp
+from openfemconex.mesh import MeshError
 
 UNITS = UnitSystem()
 IN, KIP = 25.4, 4448.2216
@@ -44,21 +45,28 @@ def joint(kind="chevron_inverted", **changes):
     return cp.build(data, UNITS)
 
 
-def test_which_joints_have_a_model():
-    has = {n: cp.has_fem(example(n)) for n in ("CH-1", "CH-2", "CH-3", "CH-4", "CH-5", "CH-6")}
-    assert has == {"CH-1": True, "CH-2": False, "CH-3": True, "CH-4": False, "CH-5": True,
-                   "CH-6": True}
-    for name, value in has.items():
-        assert ch_fem.has_model(cp.build(example(name), UNITS)) is value
+def bolted():
+    data = cp.new_connection("CH-1")
+    data["lower_gusset"].update(to_beam="angles", beam_rows=10)
+    return data
 
 
-@pytest.mark.parametrize("name", ["CH-1", "CH-3", "CH-5", "CH-6"])
+def stiffened(kind="chevron_x", **stiffeners):
+    data = cp.new_connection("CH-1", kind)
+    data["method"] = "concentrated"
+    data["stiffeners"].update(use=True, **stiffeners)
+    return data
+
+
+@pytest.mark.parametrize("name", ["CH-1", "CH-2", "CH-3", "CH-4", "CH-5", "CH-6"])
 def test_mesh(name):
     j = cp.build(example(name), UNITS)
     m = ch_mesh.build_model(j, fast=True)
     roles = {f"{role}.{side}" for role, _ in j.gussets() for side in ("right", "left")}
     assert set(m.brace_ends) == set(m.brace_axes) == roles
-    assert {f"{role}.beam" for role, _ in j.gussets()} <= {w.group for w in m.welds}
+    joints = {w.group for w in m.welds} | {b.group for b in m.bolts}
+    for role, g in j.gussets():
+        assert (f"{role}.beam" if g.angles is None else f"{role}.beam_support") in joints
     corners = np.array([[-1, -1, -1], [1, -1, -1], [1, 1, -1], [-1, 1, -1],
                         [-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1]]) / 8.0
     for part in m.parts:
@@ -69,6 +77,53 @@ def test_mesh(name):
         role, side = who.split(".")
         assert (ex > 0) == (side == "right") and (ez > 0) == (role == "upper")
         assert math.hypot(ex, ez) == pytest.approx(1.0)
+
+
+def test_angles_on_the_flange():
+    data = bolted()
+    j = cp.build(data, UNITS)
+    m = ch_mesh.build_model(j, fast=True)
+    flange = [b for b in m.bolts if b.group == "lower.beam_support"]
+    gusset = [b for b in m.bolts if b.group == "lower.beam_link"]
+    assert len(flange) == len(gusset) == 20 and {b.axis for b in flange} == {2}
+    # centred on the work point, on the bottom flange, and in tension when the angle goes down
+    assert sum(b.point[0] for b in flange) == pytest.approx(0.0, abs=1e-6)
+    assert {round(b.point[2], 6) for b in flange} == {round(-j.beam.d / 2, 6)}
+    assert {b.sense for b in flange} == {-1.0}
+    assert any(axis == 2 for _, _, axis, *_ in m.contacts)
+    assert "lower.beam" not in {w.group for w in m.welds}
+
+
+def test_stiffeners():
+    j = cp.build(stiffened(), UNITS)
+    pairs = ch_mesh.stiffener_pairs(j)
+    # full depth: the same pair takes the ends of the upper and the lower gusset
+    assert [p.roles for p in pairs] == [("upper", "lower")] * 2 or \
+        [p.roles for p in pairs] == [("lower", "upper")] * 2
+    m = ch_mesh.build_model(j, fast=True)
+    plates = [p for p in m.parts if p.kind == "stiffener"]
+    assert len(plates) == 4
+    assert {"upper.stiffener_flange", "lower.stiffener_flange"} <= {w.group for w in m.welds}
+    s, st = j.beam, j.lower.stiffeners
+    x = m.nodes[plates[0].cells - 1]
+    corners = np.array([[-1, -1, -1], [1, -1, -1], [1, 1, -1], [-1, 1, -1],
+                        [-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1]]) / 8.0
+    volume = 8.0 * np.linalg.det(np.einsum("na,enb->eab", corners, x)).sum()
+    clear = s.d - 2 * s.tf
+    assert volume == pytest.approx((st.width * clear - 2 * st.clip**2) * st.thickness, rel=1e-6)
+    # half depth: each gusset has its own
+    half = cp.build(stiffened(full_depth=False), UNITS)
+    assert [len(p.roles) for p in ch_mesh.stiffener_pairs(half)] == [1] * 4
+    assert len([p for p in ch_mesh.build_model(half, fast=True).parts
+                if p.kind == "stiffener"]) == 8
+
+
+def test_crossed_stiffeners_are_an_error():
+    data = stiffened()
+    data["upper_gusset"]["right_edge"] = "20.3 in"
+    data["lower_gusset"]["right_edge"] = "20 in"
+    with pytest.raises(MeshError, match="atiezadores"):
+        ch_mesh.build_model(cp.build(data, UNITS), fast=True)
 
 
 def test_moments_at_the_cuts():
@@ -118,7 +173,6 @@ def test_runs_of_the_curves():
     data = example("CH-1")
     assert cp.curve_runs(data, cp.build(data, UNITS)) == ["lower.right"]
     assert cp.curve_runs({**data, "curves": False}, cp.build(data, UNITS)) == []
-    assert cp.curve_runs(example("CH-2"), cp.build(example("CH-2"), UNITS)) == []
 
 
 def curves():
@@ -181,6 +235,28 @@ def test_edges_follow_statics(tmp_path, name, k):
         assert got["left"] * got["right"] < 0.0  # the couple of the chevron effect
     assert all(c.ratio <= 1.0 for c in side.checks if c.applicable)
     assert side.vtu.exists()
+
+
+@pytest.mark.ccx
+@needs_ccx
+@pytest.mark.parametrize("option", ["angles", "stiffeners"])
+def test_edges_follow_statics_with_angles_and_stiffeners(tmp_path, option):
+    data = bolted() if option == "angles" else example("CH-4")
+    j = cp.build(data, UNITS)
+    combo = cp.combinations(data, UNITS)[2]
+    side = ch_fem.solve_combination(j, combo, tmp_path, fast=True)[0]
+    assert side.results.converged
+    e, got = edge_forces(j, combo.forces())["lower"], side.results.interfaces["lower"]
+    assert got["V"] == pytest.approx(e.V, rel=0.015)
+    assert got["N"] == pytest.approx(e.N, abs=0.01 * abs(e.V))
+    assert got["M"] == pytest.approx(e.M, rel=0.02)
+    ids = {c.id for c in side.checks}
+    expected = ({"bracing.lower.fem_beam_support_bolt_tension", "bracing.lower.fem_beam_link_bolt"}
+                if option == "angles" else
+                {"bracing.lower.fem_stiffener_weld", "bracing.lower.fem_stiffener_flange_weld",
+                 "bracing.lower.fem_stiffener_strain"})
+    assert expected <= ids
+    assert all(c.ratio <= 1.0 for c in side.checks if c.applicable)
 
 
 @pytest.mark.ccx

@@ -79,7 +79,8 @@ SMOOTH = 2e-5
 """Smoothing of the contact gaps [mm], as in :mod:`.shear_face_fem`."""
 CJP = "beam.cjp"
 """CJP welds of the beam flanges: as strong as the flange, they are not checked."""
-PART_CODES = {"beam": 1, "column": 2, "gusset": 3, "link": 4, "lap": 4, "brace": 5}
+PART_CODES = {"beam": 1, "column": 2, "gusset": 3, "link": 4, "lap": 4, "stiffener": 4,
+              "brace": 5}
 """Part numbers (cell data ``part`` of the .vtu)."""
 PART_NAMES = {1: "viga", 2: "columna", 3: "cartela", 4: "placas o ángulos", 5: "arriostre"}
 
@@ -517,7 +518,7 @@ def _peeq_by_part(peeq: np.ndarray, m: JointModel) -> dict[str, float]:
         cells = p.cells[~p.elastic]
         if not len(cells):
             continue
-        key = p.kind if p.kind in ("link", "lap", "brace", "gusset") else ""
+        key = p.kind if p.kind in ("link", "lap", "brace", "gusset", "stiffener") else ""
         key = f"{p.role}.{key}" if key else p.kind
         out[key] = max(out.get(key, 0.0), float(peeq[cells - 1].mean(axis=1).max()))
     return out
@@ -618,7 +619,8 @@ def write_vtu(path: Path, m: JointModel, frd: Path | None) -> Path:
 
 # ------------------------------------------------------------------------- checks
 WELD_IDS = {"beam": "beam_weld", "link": "link_weld", "brace": "brace_weld",
-            "column": "column_weld", "plate": "plate_weld"}
+            "column": "column_weld", "plate": "plate_weld", "stiffener": "stiffener_weld",
+            "stiffener_flange": "stiffener_flange_weld"}
 BOLT_IDS = {"link": "link_bolt", "brace": "brace_bolt", "support": "support_bolt",
             "beam_link": "beam_link_bolt", "beam_support": "beam_support_bolt"}
 

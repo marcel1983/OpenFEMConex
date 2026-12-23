@@ -82,7 +82,7 @@ class Part:
     steel: Steel
     kind: str
     """``column``, ``beam``, ``gusset``, ``link`` (plates and angles), ``lap`` (plate in the
-    slot of a bolted HSS) or ``brace``."""
+    slot of a bolted HSS), ``stiffener`` or ``brace``."""
     elastic: np.ndarray
     """Cells far from the joint, kept elastic."""
     role: str = ""
@@ -121,7 +121,8 @@ class Weld:
     """Fillets of one welded edge: pairs of (node of the edge, auxiliary node)."""
 
     group: str
-    """``<role>.beam``, ``<role>.column``, ``<role>.link``, ``beam.link``, ``beam.plate``
+    """``<role>.beam``, ``<role>.column``, ``<role>.link``, ``<role>.stiffener`` (to the web),
+    ``<role>.stiffener_flange``, ``beam.link``, ``beam.plate``
     (plates between the column flanges), ``<role>.brace`` or ``beam.cjp`` (the beam flanges,
     as strong as they are: not checked)."""
     pairs: list[tuple[int, int]]
@@ -486,19 +487,31 @@ def _angle_lines(link: ShearConnection, web_t: float, h: float
     return out, ys
 
 
-def _build_beam_angles(b: _Builder, conn: BeamColumnBrace, p: _Placed, angles: GussetAngles,
-                       inside) -> None:
-    """Double angles between the beam flange and the gusset, with bolts and contacts."""
+def flange_bolt_keys(angles: GussetAngles, origin: float) -> tuple[list[float], list[float]]:
+    """Mesh lines of the beam at the bolts of the angles on its flange: along the beam and
+    across it."""
+    el: Any = angles.connection.element
+    d, g = el.bolt.diameter, angles.connection.gage / 2
+    return ([origin + angles.start + el.lev + i * el.spacing + k * d / 2
+             for i in range(el.rows) for k in (-1, 1)],
+            [k * (g + j * d / 2) for k in (-1, 1) for j in (-1, 1)])
+
+
+def _build_beam_angles(b: _Builder, conn, p: _Placed, angles: GussetAngles, inside,
+                       origin: float, x0: float) -> None:
+    """Double angles between the beam flange and the gusset, with bolts and contacts.
+    ``origin``: x from which their ``start`` is measured; ``x0``: start of the beam."""
     link, beam = angles.connection, conn.beam
     el: Any = link.element
     g = p.brace.gusset
     h, t, bolt, d = b.size, el.thickness, el.bolt, el.bolt.diameter
     gus = steel_grade(g.grade, conn.library)
-    xa = conn.ec + angles.start
+    xa = origin + angles.start
+    role = p.gusset.removesuffix(".gusset")
     xb = [xa + el.lev + i * el.spacing for i in range(el.rows)]
     xs = _span([xa, xa + el.length, *[x + s * d / 2 for x in xb for s in (-1, 1)]], 1.2 * h)
     up, ys = _angle_lines(link, g.thickness, h)
-    face = p.sign * conn.eb
+    face = p.sign * beam.d / 2
     zs = sorted(face + p.sign * v for v in up)
     shear = bolt.Fnv * bolt.area
     r_web = min(shear, _bearing(bolt, t, el.angle_Fu),
@@ -506,23 +519,22 @@ def _build_beam_angles(b: _Builder, conn: BeamColumnBrace, p: _Placed, angles: G
     r_beam = min(shear, _bearing(bolt, t, el.angle_Fu),
                  _bearing(bolt, beam.tf, beam.material.Fu))
     k_t = E_STEEL * bolt.area / (t + beam.tf)
-    x0 = beam_start(conn)
     for k, s in enumerate((1.0, -1.0)):
         grid = _Grid(b.nodes, 0)
         grid.fill(xs, sorted(s * y for y in ys), zs,
                   lambda x, y, z: abs(z - face) < t or abs(y) < g.thickness / 2 + t)
-        part = f"{p.role}.beam_link{k + 1}"
-        b.add(part, grid.cells, Steel(el.angle_Fy, el.angle_Fu), "link", role=p.role)
+        part = f"{role}.beam_link{k + 1}"
+        b.add(part, grid.cells, Steel(el.angle_Fy, el.angle_Fu), "link", role=role)
         for i, x in enumerate(xb):
-            b.bolt(f"{p.role}.beam_support", i + k * el.rows, 2, (x, s * link.gage / 2, face),
+            b.bolt(f"{role}.beam_support", i + k * el.rows, 2, (x, s * link.gage / 2, face),
                    bolt, part, "beam", r_beam, k_t, p.sign)
-            b.bolt(f"{p.role}.beam_link", i, 1,
+            b.bolt(f"{role}.beam_link", i, 1,
                    (x, s * g.thickness / 2, face + p.sign * link.beam_bolt_line), bolt, part,
-                   f"{p.role}.gusset", r_web, K_CLAMP)
+                   p.gusset, r_web, K_CLAMP)
         b.contact(part, lambda x, y, z: abs(z - face) < 1e-3, 2, int(p.sign), "beam",
                   lambda x, y, z: x >= x0 - 1e-6 and abs(y) <= beam.bf / 2 + 1e-6, E_STEEL / t)
         b.contact(part, lambda x, y, z, y0=s * g.thickness / 2: abs(y - y0) < 1e-3, 1, int(s),
-                  f"{p.role}.gusset", inside, E_STEEL / t)
+                  p.gusset, inside, E_STEEL / t)
 
 
 def _build_column(b: _Builder, conn: BeamColumnBrace, lo: float, hi: float,
@@ -660,12 +672,9 @@ def _build_beam(b: _Builder, conn: BeamColumnBrace, x1: float, near: float) -> N
     for _, side in conn.sides():
         if side.beam_angles is None:
             continue
-        flange: Any = side.beam_angles.connection.element
-        db = flange.bolt.diameter
-        keys += [conn.ec + side.beam_angles.start + flange.lev + i * flange.spacing + k * db / 2
-                 for i in range(flange.rows) for k in (-1, 1)]
-        g = side.beam_angles.connection.gage / 2
-        across += [k * (g + j * db / 2) for k in (-1, 1) for j in (-1, 1)]
+        along, wide = flange_bolt_keys(side.beam_angles, conn.ec)
+        keys += along
+        across += wide
     depth, width = _w_section(s, h, across, inner=rows)
     xs = _refined([k for k in keys if gap or k > x0 + 0.3 * h], x0, x1, (x0, near), 1.5 * h)
 
@@ -1133,7 +1142,7 @@ def build_model(conn: BeamColumnBrace, size: float | None = None, fast: bool = F
         over = f"beam.plate{1 if role == 'upper' else 2}"
         low = 0.0
         if side.beam_angles is not None:
-            _build_beam_angles(b, conn, p, side.beam_angles, inside)
+            _build_beam_angles(b, conn, p, side.beam_angles, inside, conn.ec, x0)
             on_beam: Any = side.beam_angles.connection
             low = on_beam.beam_bolt_line + on_beam.element.leh_beam - side.gap
         else:

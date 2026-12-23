@@ -336,14 +336,15 @@ def test_chevron_report_in_english(english, option):
     assert spanish_texts(page) == []
 
 
-def test_chevron_report_with_calculix_in_english(english, tmp_path):
+@pytest.mark.parametrize("option", ["chevron_x", "angles", "stiffeners"])
+def test_chevron_report_with_calculix_in_english(english, tmp_path, option):
     from openconex.units import UnitSystem
 
     from openfemconex import ch_curves
     from openfemconex import chevron_project as cp
     from test_ch_fem import curves, fake_side
 
-    data = cp.new_connection("CH-1", "chevron_x")
+    data = chevron(option)
     results = cp.run(data, UnitSystem())
     results.combos[2].fem = [fake_side(cp.build(data, UnitSystem()), tmp_path)]
     results.curves = curves()
