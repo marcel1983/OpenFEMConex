@@ -365,3 +365,46 @@ def test_chevron_advice_and_fields_in_english(english):
     for fields in PAGES.values():
         texts += [t for f in fields for t in (f.label, f.tip) if t]
     assert [t for t in texts if tr(t) == t and SPANISH.search(t)] == []
+
+
+def embedded_plate(option):
+    from openfemconex import embedded_plate_project as ep
+
+    data = ep.new_connection("PE-1", option if option in ep.KINDS else "embedded_wall")
+    if option == "extended":
+        data["configuration"] = "extended"
+        data["plate"].update(a="9 in", lines=2, gage="3 in", length="12 in")
+        data["embedded"].update(height="20 in", width="14 in")
+    if option == "reinforced":
+        data["member"].update(bottom="14 in", right="10 in", edge_reinforcement="stirrups",
+                              supplementary=True)
+        for block in ("bars", "tension_bars", "hairpins"):
+            data[block]["use"] = True
+    for case in data["cases"]:  # overloaded: the report also gives its recommendations
+        case["V"] = f"{8 * float(case['V'].split()[0])} kip"
+    return data
+
+
+@pytest.mark.parametrize("option", ["embedded_wall", "embedded_column", "extended",
+                                    "reinforced"])
+def test_embedded_plate_report_in_english(english, option):
+    from openconex.units import UnitSystem
+
+    from openfemconex import embedded_plate_project as ep
+
+    data = embedded_plate(option)
+    results = ep.run(data, UnitSystem())
+    page = ep.report_html(data, results, UnitSystem(), {"name": "P"}, figures="img")
+    assert "Design check report" in page and "Recommendations" in page
+    assert spanish_texts(page) == []
+
+
+def test_embedded_plate_advice_and_fields_in_english(english):
+    from openfemconex import embedded_plate_advice as ea
+    from openfemconex import embedded_plate_project as ep
+    from openfemconex.gui.embedded_plate_panel import NOTES, PAGES
+
+    texts = [t for _, t in ea.ADVICE] + [*NOTES.values(), *PAGES, *(t for _, t in ep._SPANISH)]
+    for fields in PAGES.values():
+        texts += [t for f in fields for t in (f.label, f.tip) if t]
+    assert [t for t in texts if tr(t) == t and SPANISH.search(t)] == []
