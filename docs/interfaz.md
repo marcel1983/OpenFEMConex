@@ -169,6 +169,16 @@ ventana. Los traslapados son solo analíticos y el registro lo dice. El ejemplo
 `examples/nudos_armadura_hss.ocnx` tiene seis nudos: K con separación, N con traslape, T con
 momentos, X, K de tubos redondos y K con una correa en la cara opuesta.
 
+Los nudos de armadura con cartela (cordón 2L, T o HSS) siguen el mismo esquema (editor
+`GussetJointEditor`, ventana `GussetJointWindow`, modo `gusset_joint`), con las páginas Nudo y
+cordón, Cartela al cordón, Diagonal izquierda, Montante, Diagonal derecha y Cartela; solo se ven las
+de las barras que tiene la configuración. Cambiar el tipo de cordón o de barra pone el perfil usual
+del tipo nuevo, y la lista de perfiles lo sigue. Los campos que no aplican quedan desactivados. Las
+páginas muestran la geometría que resulta (punta de cada barra, bordes y altura de la cartela) y los
+avisos o el error de los datos. Resolver corre solo el cálculo analítico y la disposición. El ejemplo
+`examples/nudos_armadura_cartela.ocnx` tiene siete nudos: K con cordón 2L soldado y empernado, N y KT
+con cordón WT, K con cordón HSS, K con cartela pasante y PIPE empernado, y T con carga en el nudo (ASD).
+
 ![Conexión de momento con placa de extremo](img/placa_extremo_interfaz.png)
 
 Los empalmes de viga y de columna tienen en Geometría las páginas Miembros,

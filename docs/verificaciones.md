@@ -1217,6 +1217,28 @@ Pruebas: `tests/test_hss_joint_fem.py` (malla, archivo de entrada, equilibrio, c
 y `tests/test_hss_joint.py` (plantillas, ejemplo, geometría, fuerzas a mano, reparto, datos
 no válidos, límites, reporte, vista 3D) y `tests/test_hss_joint_gui.py`.
 
+## Nudos de armadura con cartela
+
+Módulo `openfemconex.gusset_joint_project` sobre `openconex.connections.truss.gusset_joint`
+(`check_gusset_joint`, `gusset_joint_detailing` y `chord_right`). El catálogo de estados límite, las
+fórmulas y la validación con las Guías de Diseño 24 y 29 están en la documentación técnica de
+OpenConex; la ayuda integrada (tema *Nudos de armadura con cartela*) los explica al usuario.
+
+| Tema | Cómo se hace |
+|---|---|
+| Punta de las barras sin dato (`tip`) | La menor distancia al nudo que deja `clearance` (10 mm como mínimo) con el cordón y las barras vecinas. Si dos chocan, cede el montante; dos diagonales se alejan por igual. Se redondea hacia arriba a 1/4 in o 5 mm |
+| Bordes de la cartela sin dato (`left_edge`, `right_edge`) | Hasta debajo de la sección de Whitmore de las barras y, en un 2L empernado, 1.75 d más allá de sus pernos extremos; en un 2L soldado, al menos el largo de sus filetes |
+| Fuerzas del cordón | N0, M0 y V0 a la izquierda; la derecha, por equilibrio. Sin V0 en ningún caso, la fuerza perpendicular (con F0) se reparte por mitades (interpretación del programa) |
+| Plano parcial de corte | Cuenta en el veredicto. No está en AISC 360-22 con ese nombre (NCHRP 12-84); el reporte lo dice en cada combinación donde aparece |
+| Disposición y límites | `layout`: separaciones, bordes, filetes, holguras y límites del cordón, una sola vez y sin cargas. Si una no cumple, el nudo no cumple |
+| Verificación que rige | `governing`: la de resistencia con mayor utilización; una de disposición solo aparece si no cumple |
+| Cambios que cumplirían | `alternatives`: si el nudo no cumple, cada cambio suelto (cartela más gruesa, cordón de más espesor, cartela más larga, más soldadura o pernos en el cordón) con que cumplen todas las combinaciones; si ninguno alcanza, varios juntos, hasta un número fijo de pasos |
+| Identificadores | `gusset_joint.<left, middle, right>.<estado>` (barra), `gusset_joint.<barra>_<barra>.<estado>` (entre dos barras), `gusset_joint.chord_<left, right>.<estado>` (cordón a cada lado) y `gusset_joint.<estado>` |
+| Sin cubrir | Modelo CalculiX, cordón empalmado en el nudo, cordón redondo, nudos de cumbrera y de apoyo, dos cartelas, excentricidad fuera del plano de un ángulo sencillo, fatiga y requisitos de AISC 341 |
+
+Pruebas: `tests/test_gusset_joint.py` (plantillas, ejemplo, tamaño de la cartela, fuerzas a mano,
+datos no válidos, cambios que cumplen, reporte, vista 3D) y `tests/test_gusset_joint_gui.py`.
+
 ## Disposición de pernos y anclajes
 
 `openfemconex.detailing` revisa en todas las conexiones, sin cargas: separación
