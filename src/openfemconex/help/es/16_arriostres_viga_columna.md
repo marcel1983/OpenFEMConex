@@ -97,6 +97,8 @@ electrodo sirve para todos los filetes.
   la placa se emperna a la cartela en obra (ver *HSS empernado con una placa*).
 - **Ángulo sencillo o doble**: empernado a la cartela por su ala mayor, con una o dos líneas
   de pernos. U es el mayor entre 1 − x̄/l y el valor de la tabla para tres o más pernos.
+- **Perfil W unido por el alma o por las alas**: el arriostre termina antes de la cartela y
+  otras piezas pasan la fuerza (ver *Arriostre de perfil W*).
 
 El **ángulo** se mide desde la horizontal (de 15° a 75°) y la **punta** es la distancia,
 sobre el eje del arriostre, desde el punto de trabajo hasta donde empieza el arriostre. Si
@@ -135,6 +137,48 @@ la esquina. A tracción, la flexión por la excentricidad solo está en el model
 En un pórtico SCBF, donde el arriostre debe pandear, es mejor el HSS soldado a la cartela: la
 excentricidad concentra la deformación en la placa. El programa lo calcula, pero lo advierte en
 el reporte.
+
+## Arriostre de perfil W
+
+![Arriostre de perfil W](img/es/ar_perfil_w.png)
+
+El **alma** del arriostre va en el plano de la cartela. El perfil termina antes de ella y la fuerza
+pasa por piezas empernadas a la cartela, que se dan en la página *Piezas del W*:
+
+- **Unido por el alma**: a cada lado, una **T** (con su ala contra el alma del arriostre y la
+  cartela) o **dos ángulos** espalda con espalda. Es la unión más simple, para fuerzas moderadas. Como las
+  alas quedan sin unir, el factor U reduce la sección neta. No se ofrecen placas solas en el
+  alma: a compresión son poco rígidas.
+- **Unido por las alas**: cuatro **ángulos** por la cara exterior de las alas, dos por ala, uno a cada
+  lado de la cartela. Conviene con fuerzas grandes, porque la mayor parte del área está en las
+  alas. Con **placas en el alma** se unen las alas y el alma, U = 1, y la fuerza se
+  reparte según las áreas: 2 b<sub>f</sub> t<sub>f</sub> / A<sub>g</sub> a las alas y el resto al
+  alma. Sin placas, toda la fuerza pasa por los ángulos.
+
+Las piezas van **empernadas o soldadas** al arriostre; a la cartela, siempre empernadas. Los pernos son los de la
+página del arriostre. La *punta del arriostre* es aquí el extremo de las piezas, el más cercano
+al punto de trabajo, y *de los pernos de la cartela al arriostre* fija dónde termina el perfil W:
+no debe tocar la cartela (al menos 10 mm entre los dos).
+
+Qué se verifica:
+
+- **Arriostre**: fluencia; rotura con U de la Tabla D3.1; bloque de corte del alma y de las
+  alas; pernos en su espesor.
+- **Piezas**: fluencia, rotura, bloque de corte, pernos o filetes, y compresión en el tramo
+  entre la cartela y el arriostre (K = 1.2, con el menor radio de giro).
+- **Cartela**: pernos y bloque de corte de cada grupo, la franja que recibe la fuerza de cada ala, y la
+  sección de Whitmore, que suma las franjas de los grupos sin contar dos veces donde se cruzan.
+- **Rellenos**: si la cartela y el alma tienen distinto espesor hay rellenos. Con más de 1/4 in en
+  total bajan la resistencia a corte de los pernos (§J5.2) y, en piezas soldadas, su espesor se
+  descuenta del filete.
+- **Excentricidad de los ángulos de las alas**: no se cuenta si la distancia entre los centros de
+  sus dos grupos de pernos es al menos 4 veces el gramil (Thornton). Si no, el programa lo marca
+  como error.
+- **Espacio**: las piezas del alma caben entre los filetes de laminación, los ángulos caben en el
+  ala y la tuerca cabe junto al alma.
+
+Con arriostres de perfil W el cálculo es solo analítico: todavía no hay modelo CalculiX, curvas ni
+diseño sísmico.
 
 ## Cartela
 
@@ -224,6 +268,7 @@ El programa revisa que el ala de la viga quepa entre las alas de la columna.
 | Pieza | Verificaciones | Referencia |
 |---|---|---|
 | Arriostre | Fluencia y rotura en la sección neta efectiva; soldadura y corte de las paredes del HSS; pernos y bloque de corte de los ángulos | §D2, §D3, §J2.4, §J3, §J4 |
+| Arriostre de perfil W | Alma y alas: pernos y bloque de corte; T, ángulos y placas: fluencia, rotura, bloque de corte, compresión, soldadura | §D3, §J3 a §J5; Guía 29 |
 | Cartela | Whitmore: fluencia, rotura y pandeo; bloque de corte; corte junto a la soldadura; bordes de la viga y de la columna | §J4; Manual Parte 9 |
 | HSS empernado | Placa: fluencia, rotura, bloque de corte, corte junto a los filetes; pernos; placa y cartela con la excentricidad a compresión | §J3, §J4, §E3, §H1; ASI TN003 |
 | Cartela empernada a la viga | Pernos, ángulos, efecto palanca en los ángulos y en el ala de la viga; corte y bloque de corte de la cartela | §J3, §J4; Manual Partes 9 y 10 |
@@ -342,6 +387,8 @@ ancho a espesor, el empalme de la columna y el arriostramiento lateral de la vig
 
 ## Modelo CalculiX
 
+Con arriostres de perfil W no hay modelo todavía: *Resolver* hace solo el cálculo analítico.
+
 El modelo incluye un tramo de la columna y otro de la viga, las cartelas, sus placas o ángulos y
 el extremo real de cada arriostre: el tubo con su ranura y sus cuatro filetes (y su placa con sus
 pernos, si es empernado), o los ángulos con sus pernos. Todo es acero elastoplástico; la viga, la columna y el arriostre quedan elásticos
@@ -434,6 +481,11 @@ pandeo. El extremo del HSS ranurado y la disposición se comprobaron con cálcul
 el equilibrio de cada cartela y del nudo se comprueba en todas las configuraciones. La
 excentricidad del HSS empernado y la cartela con ángulos sobre la viga se comprobaron solo a
 mano: no se halló un ejemplo publicado con las reglas de AISC.
+
+El arriostre W unido por el alma con dos T se comparó con el ejemplo 5.5 de la Guía 29: coincide
+dentro de 0.7 % con los agujeros de la norma de 2010 que usa la Guía, y con los de la 360-22 da
+hasta 4 % menos. En el bloque de corte de las T la Guía cuenta dos veces el área a tracción y el
+programa una. La unión por las alas se comprobó con cálculos a mano.
 
 La parte de AISC 341 se comparó con los ejemplos 5.2.4 (OCBF), 5.3.9 y 5.3.10 (SCBF, zona libre
 2t y 8t) del Seismic Design Manual, 3.ª edición, y 6.1a (SCBF) de la Guía 29. Coinciden dentro
