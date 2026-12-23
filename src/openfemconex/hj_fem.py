@@ -1,10 +1,11 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 The OpenFEMConex contributors
-"""CalculiX model of a welded HSS truss joint in T, Y, cross (X) or gapped K.
+"""CalculiX model of a welded HSS truss joint in T, Y, cross (X) or K.
 
 The mesh is that of :mod:`.hj_mesh`: a piece of the chord, the end of each branch, which
-shares its nodes with the chord, and its fillet. This module writes the deck, reads the
-results and checks them.
+shares its nodes with the chord, and its fillet. The branch that overlaps the other one in a K
+joint is tied to it and to the chord, and the weld of the one below is taken as complete. This
+module writes the deck, reads the results and checks them.
 
 * **Steel** elastic-plastic, with large displacements; the chord and the branches stay
   elastic away from the joint, whose design is not part of the connection.
@@ -24,7 +25,8 @@ results and checks them.
   the middle of the side walls of the chord, which follow its bending. Its limit is 3 % of
   the width of the chord, the ultimate deformation limit of the IIW and CIDECT rules: AISC
   360-22 has no such limit in numbers. The largest value of the plane fitted to the foot
-  counts, so the rotation of a branch with moment is limited too.
+  counts, so the rotation of a branch with moment is limited too. An overlapping branch has an
+  indentation if at least ``FOOT_PART`` of its foot is on the chord.
 * **Weld**: force per length of the foot from the stresses of the wall just above the
   fillet, averaged over a quarter of the foot (a corner with half of the sides next to it).
   The elastic peak at the corners is shorter: a fillet deforms enough before it breaks to
@@ -57,7 +59,7 @@ from openfemconex.splice_fem import _set
 from openfemconex.verdict import unconverged
 
 __all__ = ["HJFemResult", "HJFemSide", "INDENTATION", "SERVICE", "build_model", "fem_checks",
-           "has_fem", "solve_combination", "write_deck", "write_vtu"]
+           "solve_combination", "write_deck", "write_vtu"]
 
 INDENTATION = 0.03
 """Limit of the indentation of the chord over its width (IIW, CIDECT)."""
@@ -76,16 +78,13 @@ NEAR = 1.25
 """Part of it, and of the branches, that may yield."""
 WELD_PART = 0.25
 """Part of the foot of a branch over which the force of its weld is averaged."""
+FOOT_PART = 0.25
+"""Smallest part of the foot of an overlapping branch on the chord that has an indentation."""
 REST = 20.0
 """Length of a branch of a K joint beyond its segment, over its depth. The result hardly depends
 on it: a branch is much stiffer than the face of the chord."""
 STATIONS = 56
 """Elements around a branch with the default size."""
-
-
-def has_fem(joint: HSSJoint) -> bool:
-    """The K joints with overlap have no CalculiX model yet."""
-    return not joint.overlapped
 
 
 # ------------------------------------------------------------------------- the mesh
@@ -105,7 +104,8 @@ def _fillet(joint: HSSJoint, b: HSSBranch) -> float:
     room = joint.B / 2 - (0.02 * joint.B if joint.is_round else 0.0) - b.B / 2
     if room <= 1.05 * leg:
         return 0.0
-    if joint.kind == "K":  # half of the gap for each one, with a strip of the face between them
+    if joint.kind == "K" and not joint.overlapped:
+        # half of the gap for each one, with a strip of the face between them
         short = min(leg, (joint.gap / 2 - joint.t / 4) * b.sin)
         return short if short > leg / 3 else 0.0
     return leg
@@ -153,7 +153,8 @@ def build_model(joint: HSSJoint, size: float | None = None, fast: bool = False,
     if end and joint.end_distance is not None:
         short = min(max(joint.end_distance, 1.5 * size), free)
         ends[0 if end < 0 else 1] = lo - short if end < 0 else hi + short
-    m = build_mesh(tube_of(joint.chord), legs, (ends[0], ends[1]), size, bow=BOW)
+    m = build_mesh(tube_of(joint.chord), legs, (ends[0], ends[1]), size, bow=BOW,
+                   overlapping=joint.overlapping if joint.overlapped else None)
     reach = NEAR * max(joint.B, joint.H)
     for name, cells in (("near", m.chord), ("near_wedges", m.chord_wedges)):
         x = m.nodes[cells - 1, 0].mean(axis=1) if len(cells) else np.zeros(0)
@@ -313,6 +314,13 @@ def write_deck(path: str | Path, m: HJModel, steel: list[Steel], *,
                 eid += 1
                 f.write(f"*ELEMENT, TYPE=SPRING1, ELSET=REST{k}\n{eid}, {rot}\n"
                         f"*SPRING, ELSET=REST{k}\n2\n{rest_stiffness(leg.tube):.6e}\n\n")
+        if m.ties:  # the foot of the overlapping branch follows the surface under it
+            f.write("*EQUATION\n")
+        for node, held, weight in m.ties:
+            pairs = [(i, w) for i, w in zip(held, weight, strict=True) if abs(w) > 1e-6]
+            for dof in (1, 2, 3):
+                f.write(f"{len(pairs) + 1}\n{node}, {dof}, -1.0" +
+                        "".join(f", {i}, {dof}, {w:.8f}" for i, w in pairs) + "\n")
         _set(f, "AXIS", _axis_nodes(m))
         _set(f, "FEET", np.unique(np.concatenate([b.outer[0] for b in m.branches])))
         _set(f, "ENDS", [v for q in (num.left, num.right, *num.branches) for v in q])
@@ -418,10 +426,14 @@ def foot_motion(m: HJModel, feet: dict, axis: dict) -> tuple[list[tuple[float, f
     base = _plane_fit(p[:, 0], p[:, 1], w)
     rows, deepest = [], []
     for b, leg in zip(m.branches, m.legs, strict=True):
-        ids = b.outer[0]
+        ids = b.on_chord
+        if len(ids) < FOOT_PART * b.outer.shape[1]:  # on the other branch: it has no foot here
+            rows.append((0.0, 0.0, 0.0))
+            deepest.append(0.0)
+            continue
         x, y = m.nodes[ids - 1, 0], m.nodes[ids - 1, 1]
         rel = np.array([feet[int(i)][2] for i in ids]) - base @ np.array([np.ones(len(x)), x, y])
-        x = x - leg.x
+        x = x - (leg.x if len(ids) == b.outer.shape[1] else x.mean())
         c = _plane_fit(x, y, rel)
         fitted = c @ np.array([np.ones(len(x)), x, y])
         rows.append((float(leg.face * c[0]), float(c[1]), float(c[2])))

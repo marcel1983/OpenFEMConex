@@ -392,6 +392,20 @@ class Viewer(QWidget):
             self.plotter.camera_position = camera
         self.plotter.render()
 
+    def show_gusset_joint(self, joint, reset: bool = True) -> None:
+        """Truss joint with a gusset: chord, gusset, members, bolts and welds."""
+        from openfemconex import gusset_joint_scene
+
+        if not self._begin(tr("Nudo con cartela")):
+            return
+        camera = None if reset else self.plotter.camera_position
+        gusset_joint_scene.draw(self.plotter, joint)
+        if camera is None:
+            gusset_joint_scene.isometric(self.plotter)
+        else:
+            self.plotter.camera_position = camera
+        self.plotter.render()
+
     def show_column_on_beam(self, conn, reset: bool = True) -> None:
         """Column supported on a beam: beam, column(s), plate, bolts and stiffeners."""
         from openfemconex import cb_scene

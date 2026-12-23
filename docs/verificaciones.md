@@ -1189,10 +1189,10 @@ integrada (tema *Nudos de armadura HSS*) los explica al usuario.
 | Límites de aplicación | `JointResults.limits`: el caso más desfavorable de cada uno entre las combinaciones, en un bloque propio. Fuera de ellos el nudo no cumple, aunque su utilización sea menor de 1 |
 | Perfiles que cumplirían | `alternatives`: si el nudo no cumple, el cordón más delgado del mismo tamaño y las diagonales más angostas del mismo espesor con que cumplen todas las combinaciones |
 | Identificadores | `hss_joint.<estado>.<k, y, x><n>` (parte de la fuerza de la diagonal n), `hss_joint.<estado>.<n>`, `hss_joint.chord_section.<left, right>` y `hss_joint.limit_*` |
-| Modelo CalculiX (todos menos K y N con traslape) | `hj_mesh` y `hj_fem`: ver abajo |
-| Sin cubrir | Modelo CalculiX de los nudos K y N con traslape, nudos KT y fuera del plano, placas de refuerzo del cordón, fatiga y requisitos de AISC 341 |
+| Modelo CalculiX | `hj_mesh` y `hj_fem`: ver abajo |
+| Sin cubrir | Nudos KT y fuera del plano, placas de refuerzo del cordón, fatiga y requisitos de AISC 341 |
 
-### Modelo CalculiX de los nudos T, Y, X y K con separación
+### Modelo CalculiX de los nudos T, Y, X y K
 
 | Tema | Cómo se hace |
 |---|---|
@@ -1202,6 +1202,7 @@ integrada (tema *Nudos de armadura HSS*) los explica al usuario.
 | Acero | Elastoplástico, con grandes desplazamientos. El cordón a más de 1.25 veces su lado mayor de las diagonales, y las diagonales a más de 1.25 veces el suyo, son elásticos |
 | Cargas | Fuerza y momentos de cada diagonal en su extremo; N0, V0 y el momento que da M0 en el nudo, en el extremo izquierdo del cordón; F0 repartida en la cara opuesta, en el largo de la huella. El extremo derecho está fijo y toma lo que da el equilibrio. Con extremo libre, el lado sin fuerza axial ni momento queda suelto a la distancia dada |
 | K con separación | Los ejes se cruzan en x = 0, a la excentricidad del eje del cordón. Si `included` es falso, M0 se corrige con la mitad de e ΔN, para que cada lado del cordón tome la mitad del momento de la excentricidad. Los filetes se reducen para dejar una franja de t/2 en la separación |
+| K con traslape | La diagonal de encima tiene su propia malla: cada línea de su pared, y la punta de su filete, termina en lo primero que encuentra (la otra diagonal, su filete o el cordón) y ese nodo queda atado con `*EQUATION` a los tres del triángulo que toca (`HJModel.ties`). No hay cuñas de filete donde la punta cae fuera de la otra diagonal (los lados de dos diagonales de igual ancho). La malla se afina bajo ella y a lo largo de la otra hasta donde la cubre. La soldadura tapada se supone hecha. La indentación usa los nodos del pie que están en el cordón, si son al menos un cuarto (`on_chord`) |
 | ASD | Las cargas se multiplican por 1.5 (la respuesta no es lineal y los límites son de resistencia); la fuerza de las soldaduras se divide después por 1.5 |
 | Indentación (`hss_joint.fem_indentation.<n>`) | Desplazamiento del pie de la diagonal perpendicular al cordón, respecto al plano ajustado al centro de las paredes laterales; cuenta el mayor del plano ajustado al pie, así que limita también el giro. Límite: 3 % de B (IIW, CIDECT; no es de AISC) |
 | Deformación plástica (`fem_strain_chord`, `fem_strain_branch.<n>`) | Media de cada elemento, hasta 5 % (EN 1993-1-5 C.8) |
@@ -1212,12 +1213,35 @@ Comparación con 13 ensayos publicados de nudos T y X en compresión (carga máx
 modelo/ensayo 1.08 en promedio, de 0.76 a 1.35. Los tres más altos (1.22 a 1.35) son cordones con
 paredes laterales esbeltas y β ≥ 0.84, donde gobierna la resistencia analítica. En 10 ensayos de nudos K con
 separación, la carga del modelo con 3 % de B es 0.88 veces la máxima del ensayo en promedio (de
-0.56 a 1.14) y su carga máxima, 0.99 veces. Las tablas están en la
+0.56 a 1.14) y su carga máxima, 0.99 veces. En 4 de nudos K redondos con traslape, 1.17 veces (de 1.09 a
+1.27): ahí gobierna la resistencia analítica, menor que los cuatro ensayos. Las tablas están en la
 ayuda, *Nudos de armadura HSS › Validación*.
 
 Pruebas: `tests/test_hss_joint_fem.py` (malla, archivo de entrada, equilibrio, criterios y ensayos)
 y `tests/test_hss_joint.py` (plantillas, ejemplo, geometría, fuerzas a mano, reparto, datos
 no válidos, límites, reporte, vista 3D) y `tests/test_hss_joint_gui.py`.
+
+## Nudos de armadura con cartela
+
+Módulo `openfemconex.gusset_joint_project` sobre `openconex.connections.truss.gusset_joint`
+(`check_gusset_joint`, `gusset_joint_detailing` y `chord_right`). El catálogo de estados límite, las
+fórmulas y la validación con las Guías de Diseño 24 y 29 están en la documentación técnica de
+OpenConex; la ayuda integrada (tema *Nudos de armadura con cartela*) los explica al usuario.
+
+| Tema | Cómo se hace |
+|---|---|
+| Punta de las barras sin dato (`tip`) | La menor distancia al nudo que deja `clearance` (10 mm como mínimo) con el cordón y las barras vecinas. Si dos chocan, cede el montante; dos diagonales se alejan por igual. Se redondea hacia arriba a 1/4 in o 5 mm |
+| Bordes de la cartela sin dato (`left_edge`, `right_edge`) | Hasta debajo de la sección de Whitmore de las barras y, en un 2L empernado, 1.75 d más allá de sus pernos extremos; en un 2L soldado, al menos el largo de sus filetes |
+| Fuerzas del cordón | N0, M0 y V0 a la izquierda; la derecha, por equilibrio. Sin V0 en ningún caso, la fuerza perpendicular (con F0) se reparte por mitades (interpretación del programa) |
+| Plano parcial de corte | Cuenta en el veredicto. No está en AISC 360-22 con ese nombre (NCHRP 12-84); el reporte lo dice en cada combinación donde aparece |
+| Disposición y límites | `layout`: separaciones, bordes, filetes, holguras y límites del cordón, una sola vez y sin cargas. Si una no cumple, el nudo no cumple |
+| Verificación que rige | `governing`: la de resistencia con mayor utilización; una de disposición solo aparece si no cumple |
+| Cambios que cumplirían | `alternatives`: si el nudo no cumple, cada cambio suelto (cartela más gruesa, cordón de más espesor, cartela más larga, más soldadura o pernos en el cordón) con que cumplen todas las combinaciones; si ninguno alcanza, varios juntos, hasta un número fijo de pasos |
+| Identificadores | `gusset_joint.<left, middle, right>.<estado>` (barra), `gusset_joint.<barra>_<barra>.<estado>` (entre dos barras), `gusset_joint.chord_<left, right>.<estado>` (cordón a cada lado) y `gusset_joint.<estado>` |
+| Sin cubrir | Modelo CalculiX, cordón empalmado en el nudo, cordón redondo, nudos de cumbrera y de apoyo, dos cartelas, excentricidad fuera del plano de un ángulo sencillo, fatiga y requisitos de AISC 341 |
+
+Pruebas: `tests/test_gusset_joint.py` (plantillas, ejemplo, tamaño de la cartela, fuerzas a mano,
+datos no válidos, cambios que cumplen, reporte, vista 3D) y `tests/test_gusset_joint_gui.py`.
 
 ## Disposición de pernos y anclajes
 

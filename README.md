@@ -40,7 +40,8 @@ con los tipos agrupados por familia y la vista isométrica de cada uno.
 | Arriostres en la unión viga-columna | Uno o dos arriostres (HSS soldado o empernado, L, 2L o perfil W) con cartela soldada o empernada a la viga; placas simples, ángulos dobles o cartela soldada con viga CJP; al ala o al alma de la columna; sismo OCBF y SCBF | AISC 360-22, AISC 341-22, Manual Partes 9, 10 y 13, Guía de Diseño 29 | Sí | Fuerza-desplazamiento del arriostre y momento-giro |
 | Arriostres en chevrón (V, V invertida y X de dos pisos) | Dos arriostres por cartela (HSS soldado o empernado, L o 2L, perfil W); cartela soldada o empernada a la viga; esfuerzo uniforme o concentrado, con atiezadores opcionales; viga como miembro; OCBF y SCBF | AISC 360-22, AISC 341-22, Manual Partes 9, 10 y 13, Guía de Diseño 29 | Sí | Fuerza-desplazamiento de los dos arriostres |
 | Placa embebida en concreto | Placa simple (convencional o extendida) soldada a una placa embebida con pernos de cabeza, en muro o columna rectangular; bordes, tolerancia de colocación y refuerzo de anclaje | ACI 318-19 Cap. 17 (sísmico §17.10), AISC 360-22, Manual Parte 10, AWS D1.1 | Sí, con pernos de cabeza y concreto elástico | M-θ |
-| Nudos de armadura HSS (T, Y, X, K y N) | Tubos soldados directamente a un cordón continuo: cordón rectangular o redondo, diagonales separadas o traslapadas; reparto entre K, Y y X, momentos en T, Y y X, límites de aplicación y soldadura | AISC 360-22 Capítulos H, J y K, Guía de Diseño 24 | T, Y y X; K y N todavía no | Fuerza-indentación y momento-giro (T, Y y X) |
+| Nudos de armadura HSS (T, Y, X, K y N) | Tubos soldados directamente a un cordón continuo: cordón rectangular o redondo, diagonales separadas o traslapadas; reparto entre K, Y y X, momentos en T, Y y X, límites de aplicación y soldadura | AISC 360-22 Capítulos H, J y K, Guía de Diseño 24 | Sí | Fuerza-indentación y momento-giro (T, Y y X) |
+| Nudos de armadura con cartela (K, N, KT y T) | De una a tres barras (L, 2L o HSS, soldadas o empernadas) con una cartela a un cordón continuo de dos ángulos, perfil T o HSS rectangular; la cartela se dimensiona sola o a mano | AISC 360-22 Capítulos D a H, J y K, Manual Partes 7 a 9 y 13, Guías de Diseño 24 y 29 | Todavía no | — |
 
 ## Galería
 
@@ -354,9 +355,24 @@ diagonal entre K, Y y X según cómo se equilibra, y verifica la cara y las pare
 diagonal, la soldadura (largo efectivo de §K5 o desarrollo de la pared), la sección del cordón a
 cada lado y los límites de aplicación: fuera de ellos el nudo no cumple. Si no cumple, propone los
 perfiles con que cumpliría. Cálculo analítico con el motor de OpenConex (AISC 360-22 y Guía de
-Diseño 24), vista 3D, reporte y ayuda. Todos menos los K y N traslapados tienen además modelo CalculiX, comparado
+Diseño 24), vista 3D, reporte y ayuda. Todos tienen además modelo CalculiX, comparado
 con ensayos publicados: indentación de la cara del cordón (3 % de su ancho, IIW y CIDECT),
 deformación plástica, soldadura y curvas fuerza-indentación y momento-giro. Ejemplo `examples/nudos_armadura_hss.ocnx`.
+
+</details>
+
+<details><summary><b>Nudos de armadura con cartela</b></summary>
+
+Diagonales y montantes unidos con una cartela a un cordón que pasa continuo: nudos K, N, KT y T.
+Cordón de dos ángulos (soldado o empernado), de perfil T o de HSS rectangular, con la cartela en su
+cara o pasante. Cada barra es un ángulo, un ángulo doble o un HSS, soldado o empernado. Con la
+geometría vacía el programa coloca las barras y dimensiona la cartela. Verifica las barras y sus
+uniones, la cartela (Whitmore, plano parcial de corte, sección entre las barras, borde libre y borde
+en el cordón), la unión al cordón, la cara del HSS y la sección del cordón a cada lado, y marca como
+error los pernos demasiado juntos o cerca del borde y las barras que chocan. Si el nudo no cumple,
+propone los cambios con que cumpliría. Cálculo analítico con el motor de OpenConex, vista 3D, reporte
+y ayuda; todavía sin modelo CalculiX. El plano parcial de corte viene de ensayos de cartelas de
+puentes (NCHRP 12-84), no de AISC 360-22. Ejemplo `examples/nudos_armadura_cartela.ocnx`.
 
 </details>
 
