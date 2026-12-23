@@ -286,7 +286,8 @@ TYPES = (
     ConnectionType("plate_joint_hss", "Nudo con cartela y cordón HSS",
                    "Una a tres barras (L, 2L o HSS, soldadas o empernadas) unidas con una cartela "
                    "soldada a la cara de un cordón HSS rectangular, o que lo atraviesa. Nudos K, "
-                   "N, KT y T. Cálculo analítico AISC 360-22 y Guías de Diseño 24 y 29."),
+                   "N, KT y T. Cálculo analítico AISC 360-22 y Guías de Diseño 24 y 29, y "
+                   "modelo CalculiX."),
 )
 """Connection types, in the order of the dialog."""
 

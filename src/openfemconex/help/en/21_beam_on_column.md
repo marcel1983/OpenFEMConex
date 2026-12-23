@@ -10,8 +10,7 @@ The checks are those of the OpenConex engine (module
 `openconex.connections.beam_on_column.support`), which OpenFEMConex calls with the project
 data (module `openfemconex.beam_on_column_project`). Codes: AISC 360-22 (Chapter J and
 Appendix 6); AISC Manual 16th ed., Parts 7 to 9; AISC Design Guides 13 (stiffeners) and 24
-(HSS connections, §6.1). The diagrams of this topic are our own drawings. For now the design is
-analytic: the CalculiX model of this connection is not in the program yet.
+(HSS connections, §6.1). The diagrams of this topic are our own drawings.
 
 ## Configurations
 
@@ -90,6 +89,31 @@ under the web. Side 1 is −x and side 2, +x.
 - **Moment across the beam.** H<sub>y</sub>, the offset and the lateral restraint bend the
   stiffeners (or the bare web, if there are none) and add tension to two of the bolts.
 
+## Sloped beam
+
+![Sloped beam](img/en/vc_pendiente.png)
+
+The beam can rise or fall along its axis up to 15° (27 %), in any of the four configurations;
+the documents call it VC-5. The cap plate follows the beam and the vertical column is cut on a
+bevel. The slope is positive when the beam rises toward side 2.
+
+- **Loads.** With *Vertical and horizontal loads*, V1, V2 and P are vertical, H<sub>x</sub> is
+  horizontal and the program turns them into the axes of the beam. Without that box, V1, V2 and P are
+  perpendicular to the beam and H<sub>x</sub> goes along it, like the member end forces of an
+  analysis program. M1 and M2 do not change. The forces are those at the point where the axes of
+  the beam and of the column cross.
+- **Force along the plate.** A vertical reaction R compresses the plate with R cos θ and leaves
+  R sin θ along it. The bolts in shear and the welds take that part even without a horizontal
+  load: at 10° it is 17 % of R.
+- **Column.** It takes R along its axis, without shear or moment when the load is vertical. Its
+  footprint on the plate grows by 1/cos θ; the bolts must lie outside it.
+- **Column weld.** On the front and back faces the plate and the wall form angles of 90° − θ and
+  90° + θ. The throat of the fillet is that of this skewed T-joint: the one on the open side for an
+  HSS and the mean of both sides for a W.
+- **Stiffeners.** They are taken as perpendicular to the flanges.
+
+The 3D view, the CalculiX model and its results show the beam with its slope.
+
 ## Limit states
 
 | Element | Checks |
@@ -114,7 +138,8 @@ is the worst of all its checks: if one does not comply, the connection does not 
 Configuration; W beam and its steel; distance from the column axis to the end of the beam (empty
 if the beam goes on at both sides; required in VC-4, with the end on side 2). Column (W, HSS or
 PIPE of the AISC catalogue), its orientation (*web along the beam* or *turned 90°*) and its steel
-(empty: A992 for W, A500 Gr. C for HSS). Offset of the column axis from the beam web and whether
+(empty: A992 for W, A500 Gr. C for HSS). Slope of the beam and whether its loads are vertical
+(see *Sloped beam*). Offset of the column axis from the beam web and whether
 the column end is milled: with a milled end the compression goes by contact; otherwise it goes
 through the weld.
 
@@ -152,10 +177,44 @@ Service load cases, taken from the analysis of the beam at the column:
 - **Hy:** force across the beam, at the top flange.
 
 The ASCE 7 combinations in LRFD or ASD are generated from the types and can be edited.
-**Analysis › Solve** calculates all the combinations and the layout. The report (HTML, PDF or Word)
+**Analysis › Solve** calculates all the combinations and the layout, and solves with CalculiX
+the ticked combinations and the curves asked for. The report (HTML, PDF or Word)
 has the identification card, the data, the 3D view, the diagrams, the layout, the loads with the
 forces at the top of the column, the checks of each combination with their trace, the summary, the
 recommendations, the installation requirements and the scope.
+
+## CalculiX model
+
+The model has the joint and a short piece of each member, with hexahedra: the beam, the plate in
+contact with the flange, the bolts and the weld of the column as springs, the stiffeners and the
+column. The end of the column piece is fixed and the forces come in through the beam: V and M at the
+two cuts, P on the top flange and H<sub>x</sub> at mid-depth, so that at the column axis they are those of
+the data.
+
+Across the beam there are two cases, the same as in the analytic design:
+
+- **The stiffeners restrain.** The top flange is free and carries H<sub>y</sub> plus the bracing force
+  P<sub>br</sub> of Appendix 6: the web with its stiffeners, the bolts or the weld and the column take that
+  force and its moment.
+- **The brace restrains.** The top flange carries only H<sub>y</sub> and is then held where it is, before
+  the other loads are applied.
+
+Each combination ticked in Loads gives the bolt tension with prying, the bolt shear, the force of the
+welds and the plastic strain of each part (limit of 5 %). The worse of the model and the analytic
+design governs.
+
+## Curves of the support
+
+They are asked for in Identification, and each one is one more CalculiX model.
+
+- **Moment-rotation.** It turns the top of the column in the plane of the beam, with the beam fixed at
+  its cuts. It gives the stiffness K<sub>i</sub> of the support for the model of the structure and the
+  moment at which the first bolt breaks.
+- **Lateral force-displacement.** It pushes the top flange across the beam, with the column fixed. The
+  initial stiffness, combined with the bending of the column pinned at its base, is compared with the
+  one that Appendix 6 asks for when the stiffeners restrain. It is usually much lower than that of the
+  analytic design, which only counts the stiffeners and the column: the model adds the bending of the
+  plate, the flange and the column wall. If it is not enough, the connection does not comply.
 
 ## Validation
 

@@ -32,6 +32,7 @@ def window(qtbot, monkeypatch):
     w = MainWindow()
     qtbot.addWidget(w)
     monkeypatch.setattr(w, "_confirm_discard", lambda: True)
+    monkeypatch.setattr(w, "_solve_bc_fem", lambda: None)  # CalculiX in its own test
     return w
 
 
@@ -116,6 +117,50 @@ def test_numbers_get_their_unit(window):
     assert window.bc.connection().brace.stiffness == pytest.approx(6000.0)
 
 
+def test_solve_runs_calculix_and_the_curves(window, qtbot, monkeypatch):
+    """Resolver hands the ticked combinations and the curves to bc_fem (stand-ins) and lists
+    the results; the lateral stiffness enters the verdict."""
+    from openfemconex import bc_fem
+    from openfemconex.gui import beam_on_column_window as bcw
+
+    add(window, "beam_on_column_stiffened")
+    model = bc_fem.build_model(window.bc.connection(), fast=True)
+    calls = []
+
+    def solver(conn, combo, out, **kwargs):
+        calls.append(combo.name)
+        res = bc_fem.FemResult(True, 1.0, [60e3] * 4, [5e3] * 4, {"top": (300.0, 50.0)},
+                               {"beam": 0.0, "column": 0.0, "plate": 0.0})
+        return [bc_fem.FemSide("viga", combo.name, res, model,
+                               bc_fem.fem_checks(conn, res, model, combo=combo.name))]
+
+    monkeypatch.setattr(bc_fem, "solve_combination", solver)
+    monkeypatch.setattr(bc_fem, "lateral_curve", lambda conn, out, **kw: bc_fem.LateralCurve(
+        [(0.0, 0.0), (1.0, 100.0)], [0.0, 0.0], 0.0, 1e-5, True))
+    monkeypatch.setattr(bc_fem, "moment_rotation", lambda conn, out, **kw: bc_fem.CBCurve(
+        "y", [(0.0, 0.0), (0.01, 60e6), (0.03, 100e6)], [0.0, 1e5, 2e5], 1.8e5, 336e6,
+        2.3e13, 380.0, True))
+    monkeypatch.setattr(bcw, "find_ccx", lambda path=None: "ccx")
+    monkeypatch.setattr(window, "_solve_bc_fem",
+                        lambda: bcw.BeamOnColumnWindow._solve_bc_fem(window))
+    window.solve_bc()
+    qtbot.waitUntil(lambda: getattr(window, "bc_worker", None) is None, timeout=300_000)
+    assert calls and window.bc_fem_box.count() == len(calls)
+    assert window.bc_solve_button.isEnabled()
+    assert set(window.bc.curves) == {"rotation", "lateral"}
+    ids = {c.id for r in window.bc.results for c in r.all_checks}
+    assert {"beam_on_column.fem_bolt_tension", "beam_on_column.fem_joint_stiffness"} <= ids
+    text = window.status_label.text()
+    assert text.startswith("No cumple") and "rigidez lateral" in text
+    log = window.log.toPlainText()
+    assert "Curva momento-giro y" in log and "Curva fuerza-desplazamiento lateral" in log
+    html = window.bc.report_html(help_figures=False, picture=False)
+    assert html.index("Modelo CalculiX") < html.index("Verificaciones analíticas")
+    assert "FEM: rigidez lateral de la sujeción" in html and "queda libre" in html
+    window.show_bc_curve()
+    assert window._curve_dialog.isVisible()
+
+
 def test_unrestrained_support_and_bad_data(window):
     add(window)
     window.bc.update(("brace", "use"), False)
@@ -174,7 +219,7 @@ def test_help_figures_exist():
     for lang in ("es", "en"):
         text = next(t for name, t in _files(lang) if name.startswith("21"))
         figures = re.findall(r"\]\((img/[^)]+)\)", text)
-        assert len(figures) == 3
+        assert len(figures) == 4
         assert all((root / f).exists() for f in figures)
 
 

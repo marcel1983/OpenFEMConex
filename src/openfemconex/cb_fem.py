@@ -374,6 +374,7 @@ def build_model(conn: ColumnOnBeam, size: float | None = None,
     else:
         d, bf, tf, tw = s.d, s.bf, s.tf, s.tw
     e = conn.eccentricity
+    ep = getattr(conn, "plate_offset", e)  # the plate and its bolts, on the column axis
     plate, lay = conn.plate, conn.bolts
     tp = plate.thickness if plate is not None else 0.0
     sides: list[tuple[str, ColumnSection, float]] = [("top", conn.column, 1.0)]
@@ -388,7 +389,7 @@ def build_model(conn: ColumnOnBeam, size: float | None = None,
         h *= 1.6
     st = conn.stiffeners
     sx = stiffener_x(conn)
-    bolts_xy = ([(x, e + y) for x in lay.xs() for y in lay.ys()]
+    bolts_xy = ([(x, ep + y) for x in lay.xs() for y in lay.ys()]
                 if lay is not None and plate is not None else [])
 
     # ------------------------------------------------------------- grid lines
@@ -396,12 +397,14 @@ def build_model(conn: ColumnOnBeam, size: float | None = None,
                + [c.length / 2 for c in cols])
     core = half + 0.5 * d
     reach = max(BEAM_REACH * d, half + d)
+    left, right = getattr(conn, "beam_reach", None) or (reach, reach)
     xkeys = [0.0, half, -half, core, -core]
+    xkeys += [v for v in (-left, right) if abs(v) < core]
     if plate is not None:
         xkeys += [plate.length / 2, -plate.length / 2]
     ykeys = [0.0, bf / 2, -bf / 2, tw / 2, -tw / 2]
     if plate is not None:
-        ykeys += [e - plate.width / 2, e + plate.width / 2]
+        ykeys += [ep - plate.width / 2, ep + plate.width / 2]
     for side, c, _ in sides:
         if c.is_round:
             # half axes of the box of the (elliptical) cut
@@ -427,6 +430,10 @@ def build_model(conn: ColumnOnBeam, size: float | None = None,
     X = _lines(xkeys, -core, core, h)
     out = _graded(0.0, reach - core, h, largest=max(d / 3, 2 * h))
     X = sorted(set(X) | {core + v for v in out} | {-core - v for v in out})
+    Xb = sorted({v for v in X if -left < v < right} | {-left, right})
+    # no sliver between the end of the beam and the line before it
+    Xb = [v for k, v in enumerate(Xb) if k in (0, len(Xb) - 1)
+          or min(v - Xb[0], Xb[-1] - v) > 0.05 * h]
     ylo, yhi = min(ykeys), max(ykeys)
     Y = _lines(ykeys, ylo, yhi, h)
     z_stiff = -d + tf if (st is None or st.full_depth or conn.through) else -d / 2
@@ -451,14 +458,14 @@ def build_model(conn: ColumnOnBeam, size: float | None = None,
             return cz > -tf or cz < -d + tf or abs(cy) > bf / 2 - tf
         return cz > -tf or cz < -d + tf or abs(cy) < tw / 2
 
-    gb.fill(X, Y, Zb, in_beam)
+    gb.fill(Xb, Y, Zb, in_beam)
     n_beam = len(gb.cells)
     if st is not None:
         def in_stiff(cx, cy, cz) -> bool:
             return (any(abs(cx - x) < st.thickness / 2 for x in sx)
                     and tw / 2 < abs(cy) < tw / 2 + st.width and z_stiff < cz < -tf)
 
-        gb.fill(X, Y, Zb, in_stiff)
+        gb.fill(Xb, Y, Zb, in_stiff)
     beam_cells = _cells(gb)
     stiff_cells, beam_cells = beam_cells[n_beam:], beam_cells[:n_beam]
 
@@ -471,7 +478,7 @@ def build_model(conn: ColumnOnBeam, size: float | None = None,
         if plate is not None:
             gp = grid()
             xs = within(X, -plate.length / 2, plate.length / 2)
-            ys = within(Y, e - plate.width / 2, e + plate.width / 2)
+            ys = within(Y, ep - plate.width / 2, ep + plate.width / 2)
             zs = _lines([face, face + sgn * tp], min(face, face + sgn * tp),
                         max(face, face + sgn * tp), h)
             gp.fill(xs, ys, zs, lambda cx, cy, cz: True)
@@ -631,7 +638,7 @@ def build_model(conn: ColumnOnBeam, size: float | None = None,
             bolts.append(Bolt(x, y, side, hp, hf, E_STEEL * area / grip, r_ult))
 
     # ------------------------------------------------------------- ends and zones
-    x0, x1 = X[0], X[-1]
+    x0, x1 = Xb[0], Xb[-1]
     ends_beam = (beam_ids[np.abs(coords[beam_ids - 1, 0] - x0) < EPS],
                  beam_ids[np.abs(coords[beam_ids - 1, 0] - x1) < EPS])
     cx = coords[beam_cells - 1, 0].mean(axis=1)
@@ -716,11 +723,13 @@ def tie_stiffness(m: CBFemModel) -> float:
 
 def write_inp(path: str | Path, m: CBFemModel, loads: FemLoads, *, increments: int = 200,
               initial: float = 0.25, max_increment: float = 0.5,
-              min_increment: float = 1e-6, rotation: tuple[int, float] | None = None
-              ) -> Path:
+              min_increment: float = 1e-6, rotation: tuple[int, float] | None = None,
+              ref_z: float = 0.0, history=None) -> Path:
     """The CalculiX deck of one combination. With ``rotation`` (dof, angle [rad]) it is
     the deck of the moment-rotation curve: no forces, the top of the column turned about
-    x (dof 1) or y (dof 2) and every increment printed."""
+    x (dof 1) or y (dof 2) and every increment printed. ``ref_z``: height of the
+    reference nodes of the beam ends. ``history(f, beam_refs, col_refs)`` writes the
+    supports and the steps instead of those of this connection."""
     from openfemconex.inp import _material
 
     path = Path(path)
@@ -737,7 +746,7 @@ def write_inp(path: str | Path, m: CBFemModel, loads: FemLoads, *, increments: i
             return extra
 
         bolt_refs = [[node(b.x, b.y, 0.0) for _ in range(4)] for b in m.bolts]
-        beam_refs = [(node(x, 0.0, 0.0), node(x, 0.0, 0.0)) for x in m.beam_x]
+        beam_refs = [(node(x, 0.0, ref_z), node(x, 0.0, ref_z)) for x in m.beam_x]
         col_refs = {}
         for side, (_, (px, py, pz), H) in m.column_ends.items():
             lx, ly = m.lean if side == "top" else (0.0, 0.0)
@@ -834,6 +843,9 @@ def write_inp(path: str | Path, m: CBFemModel, loads: FemLoads, *, increments: i
             for side in sides:
                 f.write("*CONTACT PAIR, INTERACTION=STEEL, TYPE=NODE TO SURFACE\n"
                         f"PL{side}, FL{side}\n")
+        if history is not None:
+            history(f, beam_refs, col_refs)
+            return path
         f.write("*BOUNDARY\n")
         for ref, rot in beam_refs:
             f.write(f"{ref}, 1, 3\n{rot}, 1, 3\n")
@@ -1014,7 +1026,8 @@ def _peeq(frd: dict, m: CBFemModel) -> dict[str, float]:
     return out
 
 
-def read_result(base: Path, m: CBFemModel, run, method: Method = Method.LRFD) -> FemResult:
+def read_result(base: Path, m: CBFemModel, run, method: Method = Method.LRFD,
+                steps: int = 1) -> FemResult:
     from openfemconex.results import read_dat, read_frd
 
     dat = read_dat(base.with_suffix(".dat"))
@@ -1026,16 +1039,21 @@ def read_result(base: Path, m: CBFemModel, run, method: Method = Method.LRFD) ->
     for a, b in m.contact:
         if a in u and b in u:
             gap = max(gap, abs(float(u[a][2] - u[b][2])))
-    return FemResult(run.converged, run.step_time if run.step == 1 else 0.0, tensions,
+    return FemResult(run.converged, run.step_time if run.step == steps else 0.0, tensions,
                      shears, weld_forces(uw, m), _peeq(frd, m), gap, run.seconds,
                      run.increments, weld_forces(uw, m, peak=True))
 
 
-def write_vtu(path: Path, m: CBFemModel, frd: Path | None) -> Path:
+def write_vtu(path: Path, m: CBFemModel, frd: Path | None,
+              turn: np.ndarray | None = None) -> Path:
+    """Results for the viewer; ``turn``: signs of the axes of a model solved turned, or the
+    matrix from its axes to the real ones."""
     from openfemconex.results import read_frd, von_mises
     from openfemconex.vtk import _array
 
     n = len(m.nodes)
+    turn = np.ones(3) if turn is None else np.asarray(turn)
+    real = turn if turn.ndim == 2 else np.diag(turn)
     blocks_ = [(m.beam, BEAM), (m.columns, COLUMN), (m.plates, PLATE),
                (m.stiffeners, STIFFENER)]
     conn = np.vstack([c for c, _ in blocks_ if len(c)]) - 1
@@ -1054,14 +1072,14 @@ def write_vtu(path: Path, m: CBFemModel, frd: Path | None) -> Path:
                 out[ids[keep] - 1] = values[keep][:, :width]
             return out
 
-        fields["U"] = nodal("DISP", 3)
+        fields["U"] = nodal("DISP", 3) @ real.T
         fields["von_Mises"] = von_mises(nodal("STRESS", 6))
         fields["PEEQ"] = nodal("PE", 1)[:, 0]
     with path.open("w") as f:
         f.write('<?xml version="1.0"?>\n<VTKFile type="UnstructuredGrid" version="0.1" '
                 'byte_order="LittleEndian">\n<UnstructuredGrid>\n')
         f.write(f'<Piece NumberOfPoints="{n}" NumberOfCells="{len(conn)}">\n<Points>\n')
-        _array(f, "Points", m.nodes, "%.6f")
+        _array(f, "Points", m.nodes @ real.T, "%.6f")
         f.write("</Points>\n<Cells>\n")
         _array(f, "connectivity", conn, "%d", "Int64", components=1)
         _array(f, "offsets", 8 * np.arange(1, len(conn) + 1), "%d", "Int64")
@@ -1370,8 +1388,11 @@ def curve_axes(data: dict) -> tuple[str, ...]:
 def moment_rotation(conn: ColumnOnBeam, workdir: str | Path, *, axis: str = "y",
                     ccx: str | None = None, threads: int | None = None,
                     reuse: bool = True, cancel=None, progress=None, fast: bool = False,
-                    size: float | None = None, settings=None, started=None) -> CBCurve:
-    """Solve the moment-rotation curve about ``axis`` (see CBCurve)."""
+                    size: float | None = None, settings=None, started=None,
+                    model: CBFemModel | None = None, turn: np.ndarray | None = None
+                    ) -> CBCurve:
+    """Solve the moment-rotation curve about ``axis`` (see CBCurve), with the mesh ``model``
+    when it is given."""
     from openfemconex.results import read_dat_history
     from openfemconex.runner import read_run, run_ccx
     from openfemconex.solve import file_stem
@@ -1385,7 +1406,7 @@ def moment_rotation(conn: ColumnOnBeam, workdir: str | Path, *, axis: str = "y",
     workdir = Path(workdir)
     workdir.mkdir(parents=True, exist_ok=True)
     stage("Generando la malla")
-    m = build_model(conn, size, fast)
+    m = model or build_model(conn, size, fast)
     Mp, EI = _bending(conn, axis)
     dof = 2 if axis == "y" else 1
     name = f"{CURVE} {axis}"
@@ -1419,7 +1440,7 @@ def moment_rotation(conn: ColumnOnBeam, workdir: str | Path, *, axis: str = "y",
     if conn.bolts is not None and m.bolts:
         b = conn.bolts.bolt
         rupture = BOLTS[b.grade].Fnt * math.pi * b.diameter ** 2 / 4
-    vtu = write_vtu(workdir / f"{stem}.vtu", m, frd)
+    vtu = write_vtu(workdir / f"{stem}.vtu", m, frd, turn)
     return CBCurve(axis, points, tensions, rupture, Mp, EI,
                    abs(m.column_ends["top"][2]), run.converged, vtu)
 

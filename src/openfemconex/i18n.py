@@ -3322,6 +3322,18 @@ EN.update({  # butt plate between W columns (splice_column_butt)
         "Size of the butt plate: room for both columns, their fillets and the stiffeners. "
         "It does not depend on the loads.",
     "Inclinación de la columna en x-z (°)": "Column inclination in x-z (°)",
+    "Pendiente de la viga (°)": "Slope of the beam (°)",
+    "Hasta 15°; positiva si la viga sube hacia el lado 2 (+x). La placa sigue a la viga y la "
+    "columna, vertical, se corta en bisel":
+        "Up to 15°; positive when the beam rises toward side 2 (+x). The plate follows the "
+        "beam and the vertical column is cut on a bevel",
+    "Cargas verticales y horizontales (viga con pendiente)":
+        "Vertical and horizontal loads (sloped beam)",
+    "V1, V2 y P verticales y Hx horizontal. Si no, van en los ejes de la viga: "
+    "perpendiculares a ella y a lo largo":
+        "V1, V2 and P vertical and Hx horizontal. Otherwise they are in the axes of the beam: "
+        "perpendicular to it and along it",
+    "la pendiente de la viga está limitada a 15°": "the slope of the beam is limited to 15°",
     "Inclinación de la columna en y-z (°)": "Column inclination in y-z (°)",
     "Ángulo con la vertical visto en la elevación a lo largo de la viga; positivo hacia "
     "+x. Máximo 30°":

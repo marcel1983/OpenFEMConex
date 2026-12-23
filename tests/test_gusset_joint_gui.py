@@ -226,22 +226,15 @@ def test_solve_runs_calculix_and_the_curves(window):
     assert window.gj.curve_runs() == []
 
 
-def test_a_chord_of_a_tube_says_that_it_has_no_model(window):
-    add(window, "plate_joint_hss")
-    MainWindow._solve_gj_fem(window)
-    assert "todavía no tiene modelo CalculiX" in window.log.toPlainText()
-    assert getattr(window, "gj_worker", None) is None
-
-
 def test_results_of_the_curves_reach_the_window(window, tmp_path, monkeypatch):
-    from openfemconex.ar_curves import ARCurve
+    from openfemconex.gj_curves import GJCurve
 
     add(window)
     monkeypatch.setattr(window.gj, "fem_dir", lambda: tmp_path)
     window.solve_gj()
     points = [(0.0, 0.0), (0.5, 700e3), (1.0, 1200e3), (1.5, 1400e3)]
     window._gj_curves_done("left.tension", [
-        ARCurve(key, points, [0.0] * 4, [0, .5, .9, 1.1], 1400e3, True, sideways=[0.1])
+        GJCurve(key, points, [0.0] * 4, [0, .5, .9, 1.1], 1400e3, True, sideways=[0.1])
         for key in ("right.compression", "left.tension")])
     assert [c.key for c in window.gj.curves] == ["left.tension", "right.compression"]
     assert "puntos; máximo" in window.log.toPlainText()

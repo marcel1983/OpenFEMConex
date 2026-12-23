@@ -11,9 +11,8 @@ armadura HSS*), igual que el apoyo de la armadura (*Apoyo de armadura en columna
 
 El cálculo analítico es del motor de OpenConex
 (`openconex.connections.truss.gusset_joint`), que OpenFEMConex llama con los datos del proyecto
-(módulo `openfemconex.gusset_joint_project`). Con cordón de dos ángulos o de perfil T, un **modelo
-CalculiX** (módulos `gj_mesh` y `gj_fem`) resuelve además el nudo completo, y en el veredicto rige
-el mayor de los dos. Con cordón HSS el cálculo es solo analítico.
+(módulo `openfemconex.gusset_joint_project`). Un **modelo CalculiX** (módulos `gj_mesh` y `gj_fem`)
+resuelve además el nudo completo, y en el veredicto rige el mayor de los dos.
 Normas: AISC 360-22, Manual de AISC 16.ª ed. y Guías de Diseño 24 (2.ª ed.) y 29 de AISC. Los
 esquemas de este tema son dibujos propios.
 
@@ -181,8 +180,14 @@ viga-columna*, el tema que los explica.
   como pandea la cartela.
 - **Curvatura inicial**: la cartela tiene una de 1/200 de su longitud sin apoyo, de 2 mm como
   mínimo. Con ella el modelo encuentra el pandeo sin otra ayuda.
-- **Unión al cordón**: los filetes o los pernos del 2L, y la garganta de la T, son elementos propios.
-  Una soldadura CJP une las dos piezas y no se verifica.
+- **Unión al cordón**: los filetes o los pernos del 2L, la garganta de la T y los filetes del HSS son
+  elementos propios. Una soldadura CJP une las dos piezas y no se verifica.
+- **Cordón HSS**: la pared del tubo lleva dos elementos en su espesor, que siguen bien la flexión de
+  la cara, y las esquinas son redondeadas. La cartela tira de la cara solo por los filetes: el
+  contacto del borde de la cartela con el tubo no se cuenta. Si la cartela atraviesa el tubo, tiene
+  filetes en las dos caras.
+- **HSS que termina cerca del nudo**: con *distancia al extremo* y sin fuerzas del cordón en ese lado,
+  el tubo del modelo termina ahí, abierto, y se apoya solo en el otro lado.
 
 El reporte compara la fuerza perpendicular, el cortante y el momento en el borde de la cartela con
 los de la estática. Salen del equilibrio y **deben coincidir**, con una diferencia de 1 %
@@ -193,7 +198,11 @@ Las verificaciones del FEM son:
 - **Pernos**: su deformación frente a la última (0.34 in, Manual Parte 7).
 - **Filetes y garganta**: la fuerza en la línea frente a su resistencia. En el cordón la fuerza a lo
   largo de la línea se toma como su promedio, y la perpendicular, como la recta que mejor la sigue.
-  Así no cuentan los picos elásticos de los extremos, que un filete reparte al deformarse.
+  Así no cuentan los picos elásticos de los extremos, que un filete reparte al deformarse. En un HSS
+  los dos filetes también se empujan entre sí a través de la cartela; esa pareja no transmite carga
+  del nudo y no se cuenta.
+- **Cara del cordón HSS**: cuánto se hunde o se levanta el centro de la cara respecto a los lados del
+  tubo, hasta 3 % del ancho del cordón. Es el límite del IIW y del CIDECT, no de AISC.
 - **Deformación plástica** de la cartela, el cordón, las barras y la placa del tubo: hasta 5 %.
 - **Carga alcanzada**: si la cartela pandea o una sección fluye por completo, el modelo no toma más
   carga. El reporte da la parte que alcanzó y el nudo no cumple.
@@ -212,8 +221,9 @@ El desplazamiento es el del extremo de la barra respecto al eje del cordón, sin
 elástico de su tramo. K<sub>i</sub>, la rigidez secante a un tercio del máximo, sirve como resorte
 axial en el modelo de la armadura. Las curvas usan resistencias nominales, sin factores. La
 resistencia P<sub>u</sub> se marca donde un perno llega a su deformación última, un filete a su
-resistencia nominal o la fuerza deja de crecer; la curva sigue un poco más allá. No entran en el veredicto. Cada modelo puede tardar varios minutos; se pueden dejar sin
-marcar mientras se ajusta el diseño.
+resistencia nominal, la cara de un cordón HSS a 3 % de su ancho o la fuerza deja de crecer; la curva
+sigue un poco más allá. No entran en el veredicto. Cada modelo puede tardar varios minutos; se pueden
+dejar sin marcar mientras se ajusta el diseño.
 
 ## Cargas y reporte
 
@@ -252,10 +262,27 @@ fuerza ni el plano parcial de corte con los factores de AISC.
 
 En el modelo CalculiX se comprobó lo siguiente:
 
-- **Equilibrio**: en los cuatro nudos 2L y T del ejemplo, las fuerzas en el borde de la cartela
-  coinciden con la estática (el cortante es igual y el momento difiere menos de 1 %).
-- **Malla**: con las cargas del ejemplo, al pasar de elementos de 20 mm a 12 mm, las utilizaciones de las soldaduras de dos de
-  esos nudos cambian menos de 2 %.
+- **Equilibrio**: en los siete nudos del ejemplo, las fuerzas en el borde de la cartela coinciden con
+  la estática. El cortante es igual y el momento difiere menos de 1 %, salvo en el nudo T con cordón
+  HSS, donde es casi nulo (0.5 y 0.6 kN·m).
+- **Malla**: con las cargas del ejemplo, al pasar de elementos de 20 mm a 12 mm, las utilizaciones de
+  las soldaduras de dos nudos (2L y T) cambian menos de 2 %.
+- **Cara del cordón HSS**: nudos con cartela de 1/2 in llevados hasta que la cara se mueve 3 % del ancho
+  del tubo, comparados con la plastificación **nominal** de la cara (Guía de Diseño 24, Tabla 8-2):
+
+| Cordón | Nudo | Cartela | Elementos (mm) | Modelo (kN) | Fórmula (kN) | Modelo / fórmula |
+|---|---|---|---|---|---|---|
+| HSS8X8X1/4 | T, 190 mm de largo | En la cara | 20 | 80 | 74 | 1.08 |
+| HSS8X8X1/4 | T, 190 mm de largo | En la cara | 12 | 71 | 74 | 0.96 |
+| HSS8X8X1/4 | T, 190 mm de largo | Pasante | 20 | 158 | 148 | 1.07 |
+| HSS8X8X1/2 | K, 490 mm de largo | En la cara | 20 | 688 | 795 | 0.87 |
+| HSS8X8X1/4 | K, 490 mm de largo | En la cara | 20 | 151 | 200 | 0.76 |
+| HSS8X8X1/4 | K, 490 mm de largo | En la cara | 12 | 137 | 200 | 0.69 |
+
+En el nudo T la fuerza es perpendicular a la cara y el modelo sigue la fórmula. En el nudo K la cartela
+entrega un momento y el modelo llega al 3 % con un 13 a 31 % **menos** de carga que la fórmula, tanto
+menos cuanto más delgada es la cara. La cara es más flexible en los extremos de la cartela. En esos casos gobierna el modelo.
+
 - **Pandeo de la cartela**: cuatro nudos K con cordón WT9X48.5, diagonales 2L5X3X1/2 y cartela A36,
   llevados hasta su carga máxima y comparados con la resistencia **nominal** de la franja de Whitmore
   (§J4.4 con K = 0.65):
@@ -275,5 +302,32 @@ mayor de los dos usos, así que en esos casos gobierna el modelo.
 carga entre 10 y 16 % mayor. Con elementos de 9 mm, el segundo caso de la tabla da 282 kN, un 4 % más
 que con la malla normal.
 
-Esta comparación es con una fórmula y no con ensayos. **El modelo de estos nudos todavía no se ha
-comparado con ensayos de cartelas.**
+**Ensayos de cartelas.** La tabla anterior compara con una fórmula. El modelo se comparó también con los
+seis ensayos de compresión de la Universidad Estatal de Oregón (informe OTREC-RR-12-03, 2012): nudos de
+puente con dos cartelas A36 de 60 × 86.5 in que pandean junto a la diagonal comprimida. Se modeló una
+cartela con la mitad de la carga, el acero medido, la curvatura inicial medida y elementos de 40 mm:
+
+| Ensayo | Cartela | Diagonal | Curvatura inicial (in) | Ensayo (kips) | Modelo (kips) | Modelo / ensayo |
+|---|---|---|---|---|---|---|
+| 1 | 1/4 in | Rígida | 0.12 | 291 | 279 | 0.96 |
+| 2 | 1/4 in | Rígida | 0.05 | 325 | 275 | 0.85 |
+| 3 | 3/8 in | Rígida | 0.38 | 545 | 565 | 1.04 |
+| 4 | 1/4 in | Flexible | 0.11 | 256 | 273 | 1.07 |
+| 5 | 3/8 in | Flexible | 0.15 | 579 | 599 | 1.04 |
+| 6 | 3/8 in | Flexible | 0.37 | 498 | 569 | 1.14 |
+
+El promedio es 1.02. **El modelo sigue los ensayos**, con estas diferencias:
+
+- En los ensayos 4, 5 y 6 la diagonal era unas catorce veces más flexible fuera del plano. El modelo no deja
+  girar la punta de la barra, así que da hasta un 14 % más de carga.
+- Las barras del ensayo eran tubos empernados entre las dos cartelas. En el modelo están ranuradas y
+  soldadas, con el mismo ancho y largo de unión, y el cordón es un tubo con la cartela pasante.
+- En los ensayos 1 y 3 las otras barras también tenían carga en parte de los ciclos; en el modelo solo
+  están la diagonal comprimida y la que la equilibra.
+
+La franja de Whitmore con K = 0.65 da en estas cartelas 76 y 258 kips, entre un cuarto y la mitad del
+ensayo, porque mide la longitud sin apoyo hasta el cordón y no cuenta la ayuda de las barras vecinas. Como
+rige el mayor de los dos usos, en cartelas así gobierna la fórmula.
+
+No se encontraron ensayos con datos completos de una cartela sobre la cara de un cordón HSS. La malla del
+tubo es la de los *Nudos de armadura HSS*, que sí se comparó con ensayos.

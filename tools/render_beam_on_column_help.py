@@ -13,6 +13,7 @@ or any other source.
 from __future__ import annotations
 
 import argparse
+import math
 import sys
 from pathlib import Path
 from string import Template
@@ -162,8 +163,42 @@ def _restraint() -> str:
     return _svg(820, 382, out).replace("P_br", 'P<tspan dy="4" font-size="10">br</tspan>')
 
 
+def _slope() -> str:
+    """The sloped support, and the reaction resolved in the axes of the beam."""
+    cx, low, a = 220.0, 150.0, 12.0
+    # the column is vertical, cut by the underside of the plate
+    tan = math.tan(math.radians(a))
+    y0 = low + 7 / math.cos(math.radians(a))
+    out = _path(f"M{cx - 26} {y0 + 26 * tan:.1f}L{cx + 26} {y0 - 26 * tan:.1f}V252H{cx - 26}z",
+                COLUMN)
+    beam = _rect(cx - 150, low - 84, 300, 84, 'class="web"')
+    beam += _rect(cx - 150, low - 84, 300, 7, 'class="flg"')
+    beam += _rect(cx - 150, low - 7, 300, 7, 'class="flg"') + _rect(cx - 56, low, 112, 7, PLATE)
+    for x in (cx - 45, cx + 45):
+        beam += _rect(x - 2.5, low - 14, 5, 28, BOLT)
+        beam += _rect(x - 5, low - 12, 10, 5, BOLT) + _rect(x - 5, low + 7, 10, 5, BOLT)
+    for x in (cx - 24, cx + 24):
+        beam += _rect(x - 2, low - 77, 4, 70, STIFF)
+    out += f'<g transform="rotate({-a} {cx} {low})">{beam}</g>'
+    # slope
+    out += _line(cx + 60, 236, cx + 150, 236, 'class="dash"')
+    out += _line(cx + 60, 236, cx + 150, 236 - 90 * tan, 'class="dash"')
+    out += _text(cx + 156, 230, "θ")
+    out += _arrow(cx - 16, 14, cx - 16, 58, "c") + _text(cx - 34, 34, "R", "lbl c", "end")
+    # triangle of forces, drawn with a larger angle to be read
+    x, y, b = 590.0, 60.0, math.radians(22)
+    R = 150.0
+    foot = (x + R * math.cos(b) * math.sin(b), y + R * math.cos(b) ** 2)
+    out += _arrow(x, y, x, y + R, "c") + _text(x - 10, y + R / 2, "R", "lbl c", "end")
+    out += _arrow(x, y, *foot, "s") + _text(foot[0] - 8, y + 58, "$n", "lbl s")
+    out += _arrow(*foot, x + 3, y + R - 1, "t") + _text(x + 34, y + R + 8, "$t", "lbl t")
+    for i, cx in enumerate((cx, x + 20)):
+        out += _text(cx, 284, f"$c{i}", "b", "middle") + _text(cx, 303, f"$n{i}", "m", "middle")
+    return _svg(820, 342, out)
+
+
 FIGURES = {"configuraciones": Template(_configurations()), "fuerzas": Template(_forces()),
-           "sujecion": Template(_restraint())}
+           "sujecion": Template(_restraint()), "pendiente": Template(_slope())}
 
 TEXTS = {
     "es": {
@@ -186,6 +221,11 @@ TEXTS = {
             "m2": "el apoyo no cumple",
             "legend": "Cortes a lo ancho de la viga; el ala superior está sujeta. Croquis "
                       "propios, sin escala."},
+        "pendiente": {
+            "n": "R cos θ, contra la placa", "t": "R sen θ, a lo largo de la placa",
+            "c0": "La placa sigue a la viga", "n0": "la columna, vertical, se corta en bisel",
+            "c1": "La reacción vertical R", "n1": "tiene una parte que toman pernos y soldadura",
+            "legend": "El ángulo de la derecha está exagerado. Croquis propios, sin escala."},
     },
     "en": {
         "configuraciones": {
@@ -207,6 +247,12 @@ TEXTS = {
             "m2": "the support does not comply",
             "legend": "Sections across the beam; the top flange is held. The program's own "
                       "sketches, not to scale."},
+        "pendiente": {
+            "n": "R cos θ, against the plate", "t": "R sin θ, along the plate",
+            "c0": "The plate follows the beam", "n0": "the vertical column is cut on a bevel",
+            "c1": "The vertical reaction R", "n1": "has a part that bolts and weld take",
+            "legend": "The angle on the right is exaggerated. The program's own sketches, not to "
+                      "scale."},
     },
 }
 

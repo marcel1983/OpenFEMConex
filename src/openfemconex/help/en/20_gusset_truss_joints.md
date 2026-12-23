@@ -11,9 +11,8 @@ joints*), and so is the support of the truss (*Truss-to-column support*).
 
 The analytic design is that of the OpenConex engine
 (`openconex.connections.truss.gusset_joint`), which OpenFEMConex calls with the data of the project
-(module `openfemconex.gusset_joint_project`). With a chord of two angles or of a tee, a **CalculiX
-model** (modules `gj_mesh` and `gj_fem`) also solves the whole joint, and the larger of the two
-governs the verdict. With an HSS chord the calculation is analytic only.
+(module `openfemconex.gusset_joint_project`). A **CalculiX model** (modules `gj_mesh` and `gj_fem`)
+also solves the whole joint, and the larger of the two governs the verdict.
 Codes: AISC 360-22, AISC Manual 16th ed. and AISC Design Guides 24 (2nd ed.) and 29. The sketches
 in this topic are the program's own.
 
@@ -184,8 +183,14 @@ joint*, the topic that explains them.
   that is how the gusset buckles.
 - **Initial bow**: the gusset has one of 1/200 of its unsupported length, at least 2 mm. With it the
   model finds the buckling without other help.
-- **Joint to the chord**: the fillets or the bolts of the 2L, and the throat of the tee, are elements
-  of their own. A CJP weld joins the two parts and is not checked.
+- **Joint to the chord**: the fillets or the bolts of the 2L, the throat of the tee and the fillets of
+  the HSS are elements of their own. A CJP weld joins the two parts and is not checked.
+- **HSS chord**: the wall of the tube has two elements through its thickness, which follow the bending
+  of the face well, and rounded corners. The gusset pulls on the face through the fillets alone: the
+  bearing of its edge on the tube is not counted. A gusset that passes through the tube has fillets on
+  both faces.
+- **HSS that ends near the joint**: with a *distance to the end* and no forces of the chord on that
+  side, the tube of the model ends there, open, and is supported on the other side alone.
 
 The report compares the normal force, the shear and the moment on the edge of the gusset with those
 of statics. They come from equilibrium and **must agree**, within about 1 % in the moment.
@@ -195,7 +200,11 @@ The checks of the FEM are:
 - **Bolts**: their deformation against the ultimate one (0.34 in, Manual Part 7).
 - **Fillets and throat**: the force on the line against its strength. At the chord the force along
   the line is taken as its mean, and the one across it as the straight line that best follows it.
-  This leaves out the elastic peaks at the ends, which a fillet spreads as it deforms.
+  This leaves out the elastic peaks at the ends, which a fillet spreads as it deforms. On an HSS the
+  two fillets also push against each other across the gusset; that pair carries no load of the joint
+  and is not counted.
+- **Face of the HSS chord**: how far the middle of the face moves in or out with respect to the sides
+  of the tube, up to 3 % of the width of the chord. It is the limit of the IIW and CIDECT, not of AISC.
 - **Plastic strain** of the gusset, the chord, the members and the plate of the tube: up to 5 %.
 - **Load reached**: when the gusset buckles or a section yields completely, the model takes no more
   load. The report gives the part that was reached and the joint fails.
@@ -214,7 +223,8 @@ The displacement is that of the end of the member relative to the axis of the ch
 elastic stretch of its segment. K<sub>i</sub>, the secant stiffness at a third of the maximum, serves
 as an axial spring in the model of the truss. The curves use nominal strengths, without factors. The
 strength P<sub>u</sub> is marked where a bolt reaches its ultimate deformation, a fillet its nominal
-strength or the force stops growing; the curve goes on a little further. They do not enter the verdict. Each model may take several minutes; they can be left
+strength, the face of an HSS chord 3 % of its width or the force stops growing; the curve goes on a
+little further. They do not enter the verdict. Each model may take several minutes; they can be left
 unticked while the design is being refined.
 
 ## Loads and report
@@ -254,10 +264,27 @@ force or the partial shear plane with the AISC factors.
 
 The CalculiX model was checked as follows:
 
-- **Equilibrium**: in the four 2L and tee joints of the example, the forces on the edge of the gusset
-  agree with statics (the shear is the same and the moment differs by less than 1 %).
-- **Mesh**: with the loads of the example, going from elements of 20 mm to 12 mm, the utilisation of the welds of two of those
-  joints changes by less than 2 %.
+- **Equilibrium**: in the seven joints of the example, the forces on the edge of the gusset agree with
+  statics. The shear is the same and the moment differs by less than 1 %, except in the T joint with an
+  HSS chord, where it is almost zero (0.5 and 0.6 kN·m).
+- **Mesh**: with the loads of the example, going from elements of 20 mm to 12 mm, the utilisation of
+  the welds of two joints (2L and tee) changes by less than 2 %.
+- **Face of the HSS chord**: joints with a 1/2 in gusset taken until the face moves 3 % of the width of
+  the tube, compared with the **nominal** plastification of the face (Design Guide 24, Table 8-2):
+
+| Chord | Joint | Gusset | Elements (mm) | Model (kN) | Formula (kN) | Model / formula |
+|---|---|---|---|---|---|---|
+| HSS8X8X1/4 | T, 190 mm long | On the face | 20 | 80 | 74 | 1.08 |
+| HSS8X8X1/4 | T, 190 mm long | On the face | 12 | 71 | 74 | 0.96 |
+| HSS8X8X1/4 | T, 190 mm long | Through | 20 | 158 | 148 | 1.07 |
+| HSS8X8X1/2 | K, 490 mm long | On the face | 20 | 688 | 795 | 0.87 |
+| HSS8X8X1/4 | K, 490 mm long | On the face | 20 | 151 | 200 | 0.76 |
+| HSS8X8X1/4 | K, 490 mm long | On the face | 12 | 137 | 200 | 0.69 |
+
+In the T joint the force is normal to the face and the model follows the formula. In the K joint the
+gusset hands over a moment and the model reaches 3 % at a load 13 to 31 % **lower** than the formula,
+the lower the thinner the face. The face is more flexible at the ends of the gusset. In those cases the model governs.
+
 - **Buckling of the gusset**: four K joints with a WT9X48.5 chord, 2L5X3X1/2 diagonals and an A36
   gusset, taken to their maximum load and compared with the **nominal** strength of the Whitmore
   strip (§J4.4 with K = 0.65):
@@ -277,5 +304,32 @@ two utilisations governs, so in those cases the model does.
 load 10 to 16 % higher. With elements of 9 mm, the second case of the table gives 282 kN, 4 % more
 than with the normal mesh.
 
-This comparison is with a formula and not with tests. **The model of these joints has not been
-compared with gusset tests yet.**
+**Gusset tests.** The table above compares with a formula. The model was also compared with the six
+compression tests of Oregon State University (report OTREC-RR-12-03, 2012): bridge joints with two A36
+gussets of 60 × 86.5 in that buckle next to the compression diagonal. One gusset was modelled with half
+of the load, the measured steel, the measured initial bow and elements of 40 mm:
+
+| Test | Gusset | Diagonal | Initial bow (in) | Test (kips) | Model (kips) | Model / test |
+|---|---|---|---|---|---|---|
+| 1 | 1/4 in | Stiff | 0.12 | 291 | 279 | 0.96 |
+| 2 | 1/4 in | Stiff | 0.05 | 325 | 275 | 0.85 |
+| 3 | 3/8 in | Stiff | 0.38 | 545 | 565 | 1.04 |
+| 4 | 1/4 in | Flexible | 0.11 | 256 | 273 | 1.07 |
+| 5 | 3/8 in | Flexible | 0.15 | 579 | 599 | 1.04 |
+| 6 | 3/8 in | Flexible | 0.37 | 498 | 569 | 1.14 |
+
+The mean is 1.02. **The model follows the tests**, with these differences:
+
+- In tests 4, 5 and 6 the diagonal was about fourteen times more flexible out of plane. The model does not
+  let the tip of the member turn, so it gives up to 14 % more load.
+- The members of the tests were tubes bolted between the two gussets. In the model they are slotted and
+  welded, with the same width and length of the joint, and the chord is a tube with a through gusset.
+- In tests 1 and 3 the other members were also loaded in part of the cycles; the model has only the
+  compression diagonal and the one that balances it.
+
+The Whitmore strip with K = 0.65 gives 76 and 258 kips in these gussets, between a quarter and a half
+of the test, because it measures the unsupported length up to the chord and does not count the help of the adjacent
+members. As the larger of the two utilisations governs, the formula does in gussets like these.
+
+No tests with complete data of a gusset on the face of an HSS chord were found. The mesh of the tube is
+that of the *HSS truss joints*, which was compared with tests.

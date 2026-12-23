@@ -23,6 +23,12 @@ is milled to bear (``milled``) and one block per part:
   web, ``thickness``, ``width``, ``pairs`` (1 on the column axis or 2 over its faces),
   corner ``clip``, fillets ``weld_size`` to the web and ``flange_weld`` to the bottom
   flange, and ``full_depth``.
+* ``slope``: angle of the beam with the horizontal in degrees, up to 15, positive when it
+  rises toward +x (VC-5 of the documents: the plate follows the beam and the vertical column
+  is cut on a bevel), and ``vertical_loads``: whether the shears and ``P`` of a sloped beam
+  are vertical and ``Hx`` horizontal (True) or in beam axes.
+* ``curve`` and ``lateral_curve``: whether "Resolver" adds the moment-rotation and the
+  lateral force-displacement curves with CalculiX.
 * ``brace``: lateral brace of the bottom flange at the column (``use``), with its available
   ``strength`` and its ``stiffness``.
 
@@ -51,6 +57,7 @@ from openconex.connections.beam_on_column.support import (
     check_beam_on_column,
     column_forces,
     detailing_checks,
+    from_vertical,
 )
 from openconex.connections.column_on_beam.support import (
     BasePlate,
@@ -116,10 +123,11 @@ BASE: dict[str, Any] = {
     "type": TYPE, "name": "Viga sobre columna", "configuration": "bolted",
     "column": "HSS8X8X3/8", "column_grade": "", "orientation": "along",
     "column_length": "4 m", "beam": "W18X50", "beam_grade": "",
-    "beam_side": dict(_BEAM_SIDE), "eccentricity": "0 in", "milled": True,
+    "beam_side": dict(_BEAM_SIDE), "slope": 0.0, "vertical_loads": True,
+    "eccentricity": "0 in", "milled": True,
     "plate_grade": "ASTM A572 Gr. 50", "cap_plate": True, "plate": dict(_PLATE),
     "bolts": dict(_BOLTS), "weld": dict(_WELD), "stiffeners": dict(_STIFF),
-    "brace": dict(_BRACE),
+    "brace": dict(_BRACE), "curve": True, "lateral_curve": True,
     "cases": [{"name": "D", "type": "D", "V1": "40 kN", "V2": "45 kN", "M1": "-60 kN·m",
                "M2": "-66 kN·m"},
               {"name": "L", "type": "L", "V1": "50 kN", "V2": "60 kN", "M1": "-75 kN·m",
@@ -208,6 +216,15 @@ def _number(value: Any, label: str, default: float) -> float:
     return number
 
 
+def slope(data: dict[str, Any]) -> float:
+    """Angle of the beam with the horizontal [degrees]."""
+    text = str(data.get("slope") or 0.0).replace("°", "").strip()
+    try:
+        return float(text or 0.0)
+    except ValueError as exc:
+        raise ValueError(f"pendiente de la viga no válida: {data.get('slope')}") from exc
+
+
 def build(data: dict[str, Any], units: UnitSystem) -> BeamOnColumn:
     """The OpenConex model of a project entry."""
     r = _Reader(units)
@@ -276,12 +293,14 @@ def build(data: dict[str, Any], units: UnitSystem) -> BeamOnColumn:
             r.need(data, "column_length", "el largo no arriostrado de la columna"),
             plate=plate, bolts=bolts, plate_weld=plate_weld, stiffeners=stiff,
             stiffener_flange_weld=flange_weld, brace=brace, eccentricity=e,
-            milled=bool(data.get("milled")))
+            milled=bool(data.get("milled")), slope=slope(data))
     except ValueError as exc:
         raise ValueError(_SPANISH.get(str(exc), str(exc))) from exc
 
 
 _SPANISH = {
+    "the slope of the beam is limited to 15 degrees":
+        "la pendiente de la viga está limitada a 15°",
     "the column does not fit under the cap plate":
         "la columna no cabe bajo la placa superior: agrande la placa o "
         "reduzca la excentricidad",
@@ -306,12 +325,23 @@ class Combination:
     """Factored forces by ``CASE_KEYS``."""
     factors: dict[str, float] = field(default_factory=dict)
     source: str = ""
+    slope: float = 0.0
+    """Slope of the beam when the shears and ``P`` are vertical and ``Hx`` horizontal; 0
+    when they are already in beam axes."""
 
     def forces(self) -> SupportForces:
+        """The forces in beam axes."""
         v = self.values
-        return SupportForces(V_left=v.get("V1", 0.0), V_right=v.get("V2", 0.0),
-                             M_left=v.get("M1", 0.0), M_right=v.get("M2", 0.0),
-                             P_top=v.get("P", 0.0), Hx=v.get("Hx", 0.0), Hy=v.get("Hy", 0.0))
+        f = SupportForces(V_left=v.get("V1", 0.0), V_right=v.get("V2", 0.0),
+                          M_left=v.get("M1", 0.0), M_right=v.get("M2", 0.0),
+                          P_top=v.get("P", 0.0), Hx=v.get("Hx", 0.0), Hy=v.get("Hy", 0.0))
+        return from_vertical(f, self.slope) if self.slope else f
+
+    def beam_values(self) -> dict[str, float]:
+        """:meth:`forces` by ``CASE_KEYS``."""
+        f = self.forces()
+        return dict(zip(CASE_KEYS, (f.V_left, f.V_right, f.M_left, f.M_right, f.P_top, f.Hx,
+                                    f.Hy)))
 
     def any_load(self) -> bool:
         return any(self.values.values())
@@ -331,13 +361,26 @@ class BeamOnColumnResults:
     combos: list[ComboResult]
     detailing: list[CheckResult] = field(default_factory=list)
     """Bolt spacing and edges, holes clear of the web fillet, minimum weld, stiffeners."""
+    curves: dict[str, Any] = field(default_factory=dict)
+    """``rotation`` (``cb_fem.CBCurve``) and ``lateral`` (``bc_fem.LateralCurve``), once
+    solved."""
 
     @property
     def ok(self) -> bool:
-        return all(r.ok for r in self.combos) and passes(self.detailing)
+        return (all(r.ok for r in self.combos)
+                and passes(self.detailing + self.curve_checks()))
+
+    def curve_checks(self) -> list[CheckResult]:
+        """The stiffness that Appendix 6 asks for against that of the lateral curve."""
+        if "lateral" not in self.curves:
+            return []
+        from openfemconex.bc_fem import stiffness_checks
+
+        return stiffness_checks(self.curves["lateral"], self.combos)
 
     def all_checks(self) -> list[CheckResult]:
-        return [c for r in self.combos for c in r.all_checks] + self.detailing
+        return ([c for r in self.combos for c in r.all_checks] + self.detailing
+                + self.curve_checks())
 
 
 def governing(checks: list[CheckResult]) -> CheckResult | None:
@@ -361,13 +404,15 @@ def combinations(data: dict[str, Any], units: UnitSystem) -> list[Combination]:
     from openfemconex.load_cases import factored, load_combinations
 
     values = case_values(data, units)
+    angle = slope(data) if data.get("vertical_loads", True) else 0.0
     out = []
     for combo in load_combinations(data.get("cases") or [], data.get("combinations"),
                                    METHODS):
         f = factored(combo, values)
         out.append(Combination(combo.name, combo.method,
                                {k: f.get(k, 0.0) for k in CASE_KEYS},
-                               factors=dict(combo.factors), source=combo.source))
+                               factors=dict(combo.factors), source=combo.source,
+                               slope=angle))
     return out
 
 
@@ -390,6 +435,12 @@ def summary(data: dict[str, Any]) -> str:
     if is_bolted(data):
         b = data.get("bolts") or {}
         text += tr(", {n} pernos de {d}", n=4, d=b.get("bolt_diameter", "?"))
+    try:
+        angle = slope(data)
+    except ValueError:
+        angle = 0.0
+    if angle:
+        text += tr(", pendiente {angle}°", angle=f"{angle:g}")
     return text
 
 
@@ -412,6 +463,15 @@ def _data_rows(data: dict[str, Any], conn: BeamOnColumn) -> list[list[str]]:
          + "; " + tr("largo no arriostrado a lo ancho de la viga {length}",
                      length=_text(data.get("column_length")))],
     ]
+    if conn.slope:
+        rows.append(["Pendiente de la viga (VC-5)",
+                     tr("{angle}° (sube hacia el lado {side}). La placa superior sigue a la "
+                        "viga y la columna vertical se corta en bisel: huella de {length} × "
+                        "{width} mm y ángulo agudo de la soldadura ψ = {psi}°.",
+                        angle=f"{abs(conn.slope):g}", side=2 if conn.slope > 0 else 1,
+                        length=f"{conn.footprint.length:.0f}",
+                        width=f"{conn.footprint.width:.0f}",
+                        psi=f"{90 - abs(conn.slope):g}")])
     if conn.eccentricity:
         rows.append(["Excentricidad", tr("{e} del eje de la columna al alma de la viga",
                                          e=_text(data.get("eccentricity")))])
@@ -484,9 +544,18 @@ def _loads_blocks(data: dict[str, Any], conn: BeamOnColumn, results: BeamOnColum
     tops = []
     for r in results.combos:
         t = column_forces(conn, r.combo.forces())
-        tops.append([r.combo.name, fmt(t.P, Kind.FORCE, units), fmt(t.Vx, Kind.FORCE, units),
+        tops.append([r.combo.name, fmt(t.N, Kind.FORCE, units), fmt(t.V, Kind.FORCE, units),
                      fmt(t.Vy, Kind.FORCE, units), fmt(t.Mx, Kind.MOMENT, units),
-                     fmt(t.My, Kind.MOMENT, units)])
+                     fmt(t.My, Kind.MOMENT, units),
+                     *((fmt(t.P, Kind.FORCE, units), fmt(t.Vx, Kind.FORCE, units))
+                       if conn.slope else ())])
+    sloped: list = []
+    if conn.slope:
+        sloped = [("p", "La viga tiene pendiente: V1, V2 y P son verticales y Hx es "
+                        "horizontal; el programa los pasa a los ejes de la viga."
+                   if data.get("vertical_loads", True) else
+                   "La viga tiene pendiente: V1, V2 y P son perpendiculares a la viga y Hx va "
+                   "a lo largo de ella.", "")]
     return [
         ("h2", "Cargas"),
         ("p", "Fuerzas que la viga trae a la columna. Lado 1: −x; lado 2: +x (en VC-4, el "
@@ -495,18 +564,49 @@ def _loads_blocks(data: dict[str, Any], conn: BeamOnColumn, results: BeamOnColum
               "si traccionan el ala inferior (sobre un apoyo interior son negativos). P es "
               "la carga sobre el ala superior justo en la columna; Hx, la fuerza a lo largo "
               "de la viga a media altura; Hy, la fuerza a lo ancho en el ala superior.", ""),
+        *sloped,
         ("table", ["Caso", "Tipo", *CASE_KEYS], rows, set()),
         ("table", ["Combinación", "Método", "Factores", *CASE_KEYS], combos, set()),
         ("p", "Fuerzas en la cabeza de la columna, por equilibrio de la junta: P es la "
               "compresión, My el momento en el plano de la viga (positivo comprime el lado "
               "+x) y Mx el momento alrededor del eje de la viga, sin el de la sujeción "
               "lateral.", ""),
-        ("table", ["Combinación", "P", "Vx", "Vy", "Mx", "My"], tops, set())]
+        *([("p", "P y Vx van en los ejes de la columna. Pn es la compresión perpendicular a "
+                 "la placa y Vp, la fuerza a lo largo de ella, que toman los pernos y las "
+                 "soldaduras.", "")] if conn.slope else []),
+        ("table", ["Combinación", "P", "Vx", "Vy", "Mx", "My",
+                   *(("Pn", "Vp") if conn.slope else ())], tops, set())]
+
+
+def _fem_blocks(r: ComboResult, units: UnitSystem, figures: dict, figure_base: str) -> list:
+    """The CalculiX results of one combination and how the model is held across the beam."""
+    from openconex.report.builder import fmt
+
+    from openfemconex.bc_fem import lateral
+    from openfemconex.column_on_beam_project import _fem_blocks as blocks_of
+
+    if not r.fem:
+        return [("p", "Esta combinación no se resolvió con CalculiX: solo tiene las "
+                      "verificaciones analíticas.", "note")]
+    hold = lateral(r.checks)
+    out: list = []
+    for side in r.fem:
+        head, *rest = blocks_of(
+            side, units, figures, figure_base, r.checks, P,
+            "Soldadura de la placa al ala de la viga: fuerza normal (tracción) y cortante "
+            "por unidad de largo")
+        out += [head, ("p", "A lo ancho de la viga, el modelo tiene el ala superior sujeta "
+                            "sobre la columna: la riostra sujeta el ala inferior." if hold.held
+                       else tr("A lo ancho de la viga, el ala superior del modelo queda libre "
+                               "y lleva la fuerza del arriostramiento, P_br = {force}: la "
+                               "sujetan los atiezadores.",
+                               force=fmt(hold.bracing, Kind.FORCE, units)), ""), *rest]
+    return out
 
 
 def report_blocks(data: dict[str, Any], results: BeamOnColumnResults, units: UnitSystem,
                   info: dict[str, Any], figures: str = "", figure_base: str = "",
-                  picture: bool = False) -> list:
+                  picture: bool = False, fem_figures: dict | None = None) -> list:
     """Calculation report of one beam on a column, as the blocks of
     ``openfemconex.report``: data, layout, loads, the checks of each combination with
     their traces and the common closing."""
@@ -523,6 +623,8 @@ def report_blocks(data: dict[str, Any], results: BeamOnColumnResults, units: Uni
     )
 
     conn = build(data, units)
+    fem_figures = fem_figures or {}
+    solved = any(r.fem for r in results.combos) or bool(results.curves)
     name = data.get("name") or "Viga sobre columna"
     worst = governing(results.all_checks())
     short, title = CONFIGURATIONS[_config(data)]
@@ -540,7 +642,8 @@ def report_blocks(data: dict[str, Any], results: BeamOnColumnResults, units: Uni
                    ("Normas", "AISC 360-22 (Capítulo J y Apéndice 6), Manual AISC 16.ª ed. "
                               "(Partes 7 a 9) y Guías de Diseño 13 y 24 de AISC."),
                    ("Fecha", str(info.get("date") or dt.date.today().isoformat()))]),
-        ("p", "Cálculo analítico.", "note"),
+        ("p", "Modelo de elementos finitos con CalculiX y verificaciones analíticas."
+         if solved else "Cálculo analítico.", "note"),
         ("verdict", results.ok, tr(". Rige: {check} ({combo}), ratio {ratio}.",
                                    check=check_title(worst), combo=tr(worst.combo),
                                    ratio=f"{worst.ratio:.2f}") if worst else "."),
@@ -555,6 +658,9 @@ def report_blocks(data: dict[str, Any], results: BeamOnColumnResults, units: Uni
                        [("Cómo viaja la fuerza", f"{figures}/vc_fuerzas.png"),
                         ("Sujeción lateral en el apoyo", f"{figures}/vc_sujecion.png")],
                        False))
+    if fem_figures.get(""):
+        blocks.append(("figs", "Modelo de elementos finitos",
+                       [(c, f"{figure_base}{f}") for c, f in fem_figures[""] if f], False))
     if results.detailing:
         blocks += [("h2", DETAIL_COMBO),
                    ("p", "Separación y distancias a los bordes de los pernos en la placa y en "
@@ -573,11 +679,27 @@ def report_blocks(data: dict[str, Any], results: BeamOnColumnResults, units: Uni
             blocks.append(("verdict", r.ok, tr(" · rige: {check} (ratio {ratio})",
                                                check=check_title(r.worst),
                                                ratio=f"{r.worst.ratio:.2f}")))
+        blocks += _fem_blocks(r, units, fem_figures, figure_base)
         blocks += [("h3", "Verificaciones analíticas"), _checks_block(r.checks, units),
-                   ("h3", "Traza de cálculo"), _traces_block(r.checks, units)]
-    rows = [summary_row(r.combo.name, False, [], r.checks) for r in results.combos]
+                   ("h3", "Traza de cálculo"), _traces_block(r.all_checks, units)]
+    rows = [summary_row(r.combo.name, bool(r.fem), r.fem_checks, r.checks)
+            for r in results.combos]
     if results.detailing:
         rows.insert(0, summary_row(DETAIL_COMBO, False, [], results.detailing))
+    curve_checks = results.curve_checks()
+    pngs = {k: f"{figure_base}{fem_figures[f'curva_{k}']}" for k in results.curves
+            if fem_figures.get(f"curva_{k}")}
+    if "rotation" in results.curves:
+        from openfemconex.cb_fem import curve_blocks
+
+        blocks += curve_blocks(results.curves["rotation"], units, pngs.get("rotation", ""))
+    if "lateral" in results.curves:
+        from openfemconex.bc_fem import LATERAL_CURVE, lateral_blocks
+
+        blocks += lateral_blocks(results.curves["lateral"], curve_checks, units,
+                                 pngs.get("lateral", ""))
+        if curve_checks:
+            rows.append(summary_row(LATERAL_CURVE, True, curve_checks, []))
     blocks += closing_blocks(results.ok, rows, recommendations(results.all_checks()),
                              installation_notes(data, conn), "Requisitos de instalación",
                              limitations(data, conn))
@@ -586,19 +708,19 @@ def report_blocks(data: dict[str, Any], results: BeamOnColumnResults, units: Uni
 
 def report_html(data: dict[str, Any], results: BeamOnColumnResults, units: UnitSystem,
                 info: dict[str, Any], figures: str = "", figure_base: str = "",
-                picture: bool = False) -> str:
+                picture: bool = False, fem_figures: dict | None = None) -> str:
     """Calculation report as HTML (see ``report_blocks``)."""
     from openfemconex.report import blocks_to_html
 
     return blocks_to_html(report_blocks(data, results, units, info, figures, figure_base,
-                                        picture))
+                                        picture, fem_figures))
 
 
 def report_docx(path, figure_dir, data: dict[str, Any], results: BeamOnColumnResults,
                 units: UnitSystem, info: dict[str, Any], figures: str = "",
-                picture: bool = False):
+                picture: bool = False, fem_figures: dict | None = None):
     """Editable Word report with the same content."""
     from openfemconex.report_docx import write_docx
 
-    return write_docx(report_blocks(data, results, units, info, figures, "", picture), path,
-                      figure_dir)
+    return write_docx(report_blocks(data, results, units, info, figures, "", picture,
+                                    fem_figures), path, figure_dir)
