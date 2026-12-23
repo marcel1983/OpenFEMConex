@@ -116,6 +116,7 @@ def test_ribbon_switches_the_work_area(window):
 def test_plain_math():
     assert plain_math(r"\phi N_{cbg}") == "φ N_cbg"
     assert plain_math(r"\frac{A_{Nc}}{A_{Nco}}\psi_{ec,N}") == "(A_Nc)/(A_Nco)ψ_ec,N"
+    assert plain_math(r"\frac{4}{\sqrt{1-\beta}}\eta") == "(4)/(√(1-β))η"
 
 
 @pytest.mark.ccx

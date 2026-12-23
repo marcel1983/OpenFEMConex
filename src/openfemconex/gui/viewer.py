@@ -355,6 +355,20 @@ class Viewer(QWidget):
             self.plotter.camera_position = camera
         self.plotter.render()
 
+    def show_hss_joint(self, joint, reset: bool = True) -> None:
+        """HSS truss joint: chord, branches and welds."""
+        from openfemconex import hss_joint_scene
+
+        if not self._begin(tr("Nudo de armadura HSS")):
+            return
+        camera = None if reset else self.plotter.camera_position
+        hss_joint_scene.draw(self.plotter, joint)
+        if camera is None:
+            hss_joint_scene.isometric(self.plotter)
+        else:
+            self.plotter.camera_position = camera
+        self.plotter.render()
+
     def show_column_on_beam(self, conn, reset: bool = True) -> None:
         """Column supported on a beam: beam, column(s), plate, bolts and stiffeners."""
         from openfemconex import cb_scene

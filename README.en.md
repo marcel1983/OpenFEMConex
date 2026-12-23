@@ -40,6 +40,7 @@ with the types grouped by family and an isometric view of each one.
 | Braces at a beam-column joint | One or two braces (welded or bolted HSS, L, 2L or W shape) with gussets welded or bolted to the beam; single plates, double angles or welded gusset with a CJP beam; at the column flange or web; seismic OCBF and SCBF | AISC 360-22, AISC 341-22, Manual Parts 9, 10 and 13, Design Guide 29 | Yes | Force-displacement of the brace and moment-rotation |
 | Chevron braces (V, inverted V and two-storey X) | Two braces per gusset (welded or bolted HSS, L or 2L, W shape); gusset welded or bolted to the beam; uniform or concentrated stress, with optional stiffeners; beam as a member; OCBF and SCBF | AISC 360-22, AISC 341-22, Manual Parts 9, 10 and 13, Design Guide 29 | Yes | Force-displacement of both braces |
 | Embedded plate in concrete | Shear tab (conventional or extended) welded to an embedded plate with headed studs, in a wall or a rectangular column; edges, placement tolerance and anchor reinforcement | ACI 318-19 Ch. 17 (seismic §17.10), AISC 360-22, Manual Part 10, AWS D1.1 | Yes, with headed studs and elastic concrete | M-θ |
+| HSS truss joints (T, Y, X, K and N) | Tubes welded directly to a continuous chord: rectangular or round chord, gapped or overlapped branches; split between K, Y and X, moments in T, Y and X, limits of applicability and weld | AISC 360-22 Chapters H, J and K, Design Guide 24 | Not yet | No |
 
 ## Gallery
 
@@ -329,6 +330,21 @@ the wall or column. Analytic design with the OpenConex engine (ACI 318-19 Chapte
 stud, the pressure on the concrete and the moment-rotation curve; the concrete failures are
 checked with ACI 318-19 and those forces. For seismic design categories C to F it applies §17.10.
 Example `examples/placa_embebida.ocnx`.
+
+</details>
+
+<details><summary><b>HSS truss joints</b></summary>
+
+Joints of directly welded tubes, without plates: T, Y, X, and K or N with gapped or overlapped
+branches. Rectangular chord with rectangular or round branches, and round chord with round
+branches. The position of the branches is given by the gap, the overlap or the eccentricity, and
+the program works out the others. In each combination it splits the force of each branch between K,
+Y and X according to how it is balanced, and checks the face and the walls of the chord, the
+branch, the weld (effective length of §K5 or development of the wall), the section of the chord on
+each side and the limits of applicability: outside them the joint does not pass. If it does not
+pass, it proposes the sections with which it would. Analytic design with the OpenConex engine
+(AISC 360-22 and Design Guide 24), 3D view, report and help; the CalculiX model is not there yet.
+Example `examples/nudos_armadura_hss.ocnx`.
 
 </details>
 
