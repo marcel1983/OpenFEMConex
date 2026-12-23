@@ -13,7 +13,8 @@ braces and how the parts reach the column:
   ``cjp`` (flanges with complete penetration welds and a bolted web plate);
 * ``upper`` and ``lower``: brace above and below the beam, when ``use`` is set: ``kind``
   (``hss`` slotted and welded to the gusset; ``hss_bolted``, with a plate in its slot that
-  is bolted to one side of the gusset; ``angle`` or ``double_angle`` bolted), ``section``,
+  is bolted to one side of the gusset; ``angle`` or ``double_angle`` bolted; ``w_web`` or
+  ``w_flanges``, a W shape, see :mod:`openfemconex.bracing_w`), ``section``,
   ``grade``, ``angle`` from the horizontal, ``tip`` (work point to the end of the brace)
   and its weld (``weld``, ``weld_length``, ``slot_gap``) or bolts (``bolt_diameter``,
   ``rows``, ``lines``, ``pitch``, ``gage``, ``gage_heel``, ``end``); ``hss_bolted`` uses
@@ -47,8 +48,9 @@ The load cases give the brace forces ``P1`` (upper) and ``P2`` (lower), tension 
 and at the end of the beam the reaction ``V`` (upward on the beam), the axial force ``N``
 beyond the gussets (tension positive) and the moment ``M`` (``cjp`` only), plus the shear
 ``Vc`` and axial force ``Nc`` of the column. The analytic checks are those of OpenConex
-(:mod:`openconex.connections.bracing.corner`); the joints bolted to a column flange also have
-a CalculiX model (:mod:`openfemconex.ar_fem`).
+(:mod:`openconex.connections.bracing.corner`); the joints also have a CalculiX
+model (:mod:`openfemconex.ar_fem`), except with W-shape braces, which have no seismic design
+yet either.
 """
 
 from __future__ import annotations
@@ -109,6 +111,7 @@ from openconex.core.materials import BOLTS, ELECTRODES, STEELS, SteelGrade
 from openconex.core.model import BoltSpec, HoleType, Threads
 from openconex.units import Kind, UnitSystem, to_internal
 
+from openfemconex import bracing_w
 from openfemconex.ar_mesh import beam_start
 from openfemconex.detailing import DETAIL_COMBO
 from openfemconex.end_plate_project import _Reader, _shape, _text
@@ -142,6 +145,8 @@ SECTION_KINDS = {"hss": "HSS o PIPE ranurado y soldado",
                  "hss_bolted": "HSS o PIPE empernado con una placa en su ranura",
                  "angle": "Ángulo sencillo empernado", "double_angle": "Ángulo doble empernado"}
 HSS_KINDS = ("hss", "hss_bolted")
+W_KINDS = bracing_w.KINDS
+"""W-shape braces, only at a beam-column joint for now."""
 TO_BEAM = {"weld": "Soldada con filetes", "angles": "Empernada con ángulos dobles"}
 """How a gusset is joined to the beam flange and its Spanish title."""
 CASE_KEYS = ("P1", "P2", "V", "N", "M", "Vc", "Nc")
@@ -249,10 +254,19 @@ def must_rotate(data: Mapping[str, Any]) -> bool:
     return system(data) == "SCBF" and data.get("beam_joint") != "cjp"
 
 
+def has_fem(data: Mapping[str, Any]) -> bool:
+    """Whether the joint has a CalculiX model: not yet with W-shape braces."""
+    return not any(used(data, role) and (data.get(role) or {}).get("kind") in W_KINDS
+                   for role in ROLES)
+
+
 def curve_keys(data: Mapping[str, Any], conn: BeamColumnBrace) -> list[str]:
     """Curves that "Resolver" adds (:func:`openfemconex.ar_curves.curve_keys`). The two
     moment-rotation curves of a joint that must turn are always solved."""
     from openfemconex import ar_curves
+
+    if not has_fem(data):
+        return []
 
     keys = ar_curves.curve_keys(conn) if data.get("curves", True) else []
     return [k for k in keys if k != ar_curves.MOMENT] + list(ar_curves.ROTATION_KEYS) \
@@ -315,6 +329,8 @@ ROLE_NAMES = {"upper": "arriostre superior", "lower": "arriostre inferior"}
 
 def default_grade(section) -> str:
     """Steel of a brace whose ``grade`` is empty."""
+    if section.kind is BraceKind.W:
+        return "ASTM A992"
     if section.kind is not BraceKind.HSS:
         return "ASTM A572 Gr. 50"
     if section.label.upper().startswith("P"):
@@ -334,7 +350,7 @@ def _brace(data: Mapping[str, Any], role: str, r: _Reader) -> Brace:
         k=_number(g, "k", 0.65, "el factor K de la cartela"))
     if min(gusset.length, gusset.height) <= gusset.clip:
         raise ValueError(f"la cartela del {who} es más corta que su recorte de esquina")
-    return read_brace(data, data.get(role) or {}, gusset, role, who, r)
+    return read_brace(data, data.get(role) or {}, gusset, role, who, r, w_shapes=True)
 
 
 def plate_grade(data: Mapping[str, Any]) -> str:
@@ -345,15 +361,19 @@ def plate_grade(data: Mapping[str, Any]) -> str:
 
 
 def read_brace(data: Mapping[str, Any], b: Mapping[str, Any], gusset: Gusset, face: str,
-               who: str, r: _Reader) -> Brace:
-    """The brace of the block ``b`` of an entry, called ``who`` in the messages."""
+               who: str, r: _Reader, w_shapes: bool = False) -> Brace:
+    """The brace of the block ``b`` of an entry, called ``who`` in the messages.
+    ``w_shapes``: whether the connection takes W-shape braces."""
     T = Kind.THICKNESS
     kind = str(b.get("kind") or "hss")
-    if kind not in SECTION_KINDS:
+    w = kind in W_KINDS
+    if w and not w_shapes:
+        raise ValueError("esta conexión todavía no admite arriostres de perfil W")
+    if not w and kind not in SECTION_KINDS:
         raise ValueError(f"tipo de arriostre desconocido: {kind}")
     try:
         section = section_of(_text(b.get("section")).upper().replace(" ", ""),
-                             "hss" if kind in HSS_KINDS else kind)
+                             "hss" if kind in HSS_KINDS else "w" if w else kind)
     except Exception as exc:
         raise ValueError(f"perfil no válido para el {who}: {b.get('section')}") from exc
     grade = _text(b.get("grade")) or default_grade(section)
@@ -364,7 +384,10 @@ def read_brace(data: Mapping[str, Any], b: Mapping[str, Any], gusset: Gusset, fa
     plates = gusset.grade
     tip = _positive(r.need(b, "tip", "la distancia del punto de trabajo a la punta del "
                                      "arriostre"), "la distancia a la punta del arriostre")
-    bolts = lap = None
+    bolts = lap = w_end = None
+    if w:
+        w_end = bracing_w.read_end(b, _bolt(b, r, "el diámetro de los pernos del arriostre"),
+                                   plates, who, r)
     weld = weld_length = slot = 0.0
     if kind in HSS_KINDS:
         weld = _positive(r.need(b, "weld", "el filete del arriostre", T),
@@ -380,7 +403,7 @@ def read_brace(data: Mapping[str, Any], b: Mapping[str, Any], gusset: Gusset, fa
                              ("lap_width", "el ancho", Kind.LENGTH),
                              ("lap_free", "la distancia del último perno al tubo", Kind.LENGTH))),
                        plates)
-    if kind != "hss":
+    if kind != "hss" and not w:
         lines = _int(b, "lines", "las líneas de pernos del arriostre")
         if lines > 2:
             raise ValueError("el arriostre empernado lleva 1 o 2 líneas de pernos")
@@ -397,7 +420,8 @@ def read_brace(data: Mapping[str, Any], b: Mapping[str, Any], gusset: Gusset, fa
                  length=r.q(b.get("length"), Kind.LENGTH, 0.0),
                  k=_positive(_number(b, "k_brace", 1.0, "el factor K del arriostre"),
                              "el factor K del arriostre"),
-                 reinforcement=_reinforcement(b, plates, section, who, r), lap=lap)
+                 reinforcement=None if w else _reinforcement(b, plates, section, who, r),
+                 lap=lap, w_end=w_end)
 
 
 def _reinforcement(b: Mapping[str, Any], grade: str, section, who: str,
@@ -629,6 +653,9 @@ def seismic_frame(data: Mapping[str, Any], units: UnitSystem) -> SeismicFrame | 
     name = system(data)
     if not name:
         return None
+    if not has_fem(data):
+        raise ValueError("el diseño sísmico todavía no admite arriostres de perfil W: quite el "
+                         "sistema en la página Sismo")
     s = data.get("seismic") or {}
     if name not in SYSTEMS:
         raise ValueError(f"sistema sísmico desconocido: {name}")
@@ -848,6 +875,8 @@ def brace_text(b: Mapping[str, Any], brace: Brace, g: Mapping[str, Any]) -> str:
     elif sec.kind is BraceKind.HSS:
         text += tr("; ranurado y soldado con 4 filetes de {w} × {l}", w=b.get("weld"),
                    l=b.get("weld_length"))
+    if brace.w_end is not None:
+        text += "; " + bracing_w.end_text(b, brace, _bolt_text(b))
     if brace.bolts is not None:
         bolts = brace.bolt_group
         text += tr("; {lines} × {rows} pernos de {bolt} a {pitch}", lines=bolts.lines,
