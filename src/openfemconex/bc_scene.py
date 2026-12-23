@@ -16,6 +16,7 @@ import math
 
 from openconex.connections.beam_on_column.support import BeamOnColumn
 
+from openfemconex.bc_varying import Varying, varying_of
 from openfemconex.cb_scene import BEAM, STIFFENER, _column, _lean
 from openfemconex.tb_scene import BOLT, PLATE, Part, _box
 
@@ -52,8 +53,70 @@ def beam_ends(conn: BeamOnColumn) -> tuple[float, float]:
     """x of the two ends of the beam drawn."""
     L = BEAM_LENGTH * conn.beam.shape.d
     end = conn.beam.end_distance
-    x1 = L / 2 if end is None else min(end, L / 2)
-    return -L / 2, x1
+    left = right = L / 2
+    varying = varying_of(conn)
+    if varying is not None:
+        haunch = varying.profile.haunch
+        if haunch is None:
+            left, right = varying.reach(0, left), varying.reach(1, right)
+        else:  # past the end of the haunch
+            left, right = max(left, 1.2 * haunch.left), max(right, 1.2 * haunch.right)
+    return -left, right if end is None else min(end, right)
+
+
+def _strip(xs: list[float], low, high, y: float) -> list[Part]:
+    """Plate of half width ``y`` between the heights ``low(x)`` and ``high(x)``, straight
+    between the points ``xs``."""
+    out = []
+    for a, b in zip(xs, xs[1:]):
+        mesh = _box(a, b, -y, y, 0.0, 1.0)
+        mesh.points = [(px, py, high(px) if pz > 0.5 else low(px))
+                       for px, py, pz in mesh.points]
+        out.append(Part(mesh, BEAM, 1.0, "viga"))
+    return out
+
+
+def _varying_beam(conn: BeamOnColumn, v: Varying, x0: float, x1: float) -> list[Part]:
+    """Tapered beam, or beam with its haunch, and the stiffeners at the breaks."""
+    s, half = conn.beam.shape, v.profile.flat / 2
+    bf, tf, tw = v.upper
+
+    def rise(x: float) -> float:
+        return float(v.rises(x)[0])
+
+    def top(x: float) -> float:
+        return s.d - float(v.rises(x)[1])
+
+    def points(a: float, b: float) -> list[float]:
+        return [a, *(x for x in (-half, 0.0, half) if a < x < b), b]
+
+    xs = points(x0, x1)
+    out = _strip(xs, lambda x: top(x) - tf, top, bf / 2)
+    if v.base:
+        out += _strip(xs, lambda x: v.base, lambda x: v.base + tf, bf / 2)
+        out += _strip(xs, lambda x: v.base + tf, lambda x: top(x) - tf, tw / 2)
+        # the flange of the haunch ends where it meets the beam
+        ends = [half + (v.base - s.tf) / math.tan(math.radians(a)) if a else math.inf
+                for a in v.bottom]
+        xs = points(max(x0, -ends[0]), min(x1, ends[1]))
+        web_top = lambda x: v.base  # noqa: E731
+    else:
+        web_top = lambda x: top(x) - tf  # noqa: E731
+    out += _strip(xs, rise, lambda x: rise(x) + s.tf, s.bf / 2)
+    out += _strip(xs, lambda x: rise(x) + s.tf, web_top, s.tw / 2)
+    st = v.profile.stiffeners
+    if st is not None:
+        for x, angle in zip((-half, half), v.bottom):
+            if angle and x0 < x < x1:
+                out += _stiffener_pair(s.tw, st, x, s.tf,
+                                       top(x) - tf if st.full_depth else s.d / 2)
+    return out
+
+
+def _stiffener_pair(tw: float, st, x: float, z0: float, z1: float) -> list[Part]:
+    return [Part(_box(x - st.thickness / 2, x + st.thickness / 2, side * tw / 2,
+                      side * (tw / 2 + st.width), z0, z1), STIFFENER, 1.0, "atiezadores")
+            for side in (1, -1)]
 
 
 def parts(conn: BeamOnColumn) -> list[Part]:
@@ -63,9 +126,13 @@ def parts(conn: BeamOnColumn) -> list[Part]:
     s = conn.beam.shape
     x0, x1 = beam_ends(conn)
     tp = conn.tp
-    out = [Part(_box(x0, x1, -s.bf / 2, s.bf / 2, 0.0, s.tf), BEAM, 1.0, "viga"),
-           Part(_box(x0, x1, -s.bf / 2, s.bf / 2, s.d - s.tf, s.d), BEAM, 1.0, "viga"),
-           Part(_box(x0, x1, -s.tw / 2, s.tw / 2, s.tf, s.d - s.tf), BEAM, 1.0, "viga")]
+    varying = varying_of(conn)
+    if varying is not None:
+        out = _varying_beam(conn, varying, x0, x1)
+    else:
+        out = [Part(_box(x0, x1, -s.bf / 2, s.bf / 2, 0.0, s.tf), BEAM, 1.0, "viga"),
+               Part(_box(x0, x1, -s.bf / 2, s.bf / 2, s.d - s.tf, s.d), BEAM, 1.0, "viga"),
+               Part(_box(x0, x1, -s.tw / 2, s.tw / 2, s.tf, s.d - s.tf), BEAM, 1.0, "viga")]
     # the column of a sloped beam: its cut by the plate, sheared along the vertical
     out += _lean(_column(conn.footprint, conn.eccentricity, -tp - COLUMN_LENGTH * s.d, -tp,
                          "columna"),
@@ -84,12 +151,11 @@ def parts(conn: BeamOnColumn) -> list[Part]:
                             "pernos"))
     st = conn.stiffeners
     if st is not None:
-        z1 = s.d - s.tf if st.full_depth else s.d / 2
         for x in stiffener_xs(conn):
-            for side in (1, -1):
-                out.append(Part(_box(x - st.thickness / 2, x + st.thickness / 2,
-                                     side * s.tw / 2, side * (s.tw / 2 + st.width), s.tf,
-                                     z1), STIFFENER, 1.0, "atiezadores"))
+            z1 = s.d - s.tf
+            if varying is not None:
+                z1 = s.d - varying.upper[1] - float(varying.rises(x)[1])
+            out += _stiffener_pair(s.tw, st, x, s.tf, z1 if st.full_depth else s.d / 2)
     if conn.brace is not None:
         # from the edge of the bottom flange up to the level of the top flange
         y0, y1 = -s.bf / 2, -s.bf / 2 - 0.9 * s.d

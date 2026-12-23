@@ -226,3 +226,77 @@ def test_example_project_passes_and_reports(tmp_path):
             assert text in html
     out = bp.report_docx(tmp_path / "r.docx", tmp_path, conns[0], bp.run(conns[0], SI), SI, {})
     assert Path(out).stat().st_size > 10_000
+
+
+# -- variable depth and haunch ------------------------------------------------------------
+def test_an_entry_without_the_profile_block_is_a_constant_beam():
+    data = new("bolted")
+    del data["profile"]
+    assert bp.build(data, SI).beam.profile is None
+
+
+def test_tapered_beam_of_three_plates():
+    conn = bp.build(new("stiffened", profile={
+        "kind": "tapered", "depth": "26 in", "bottom_left": 4.0, "top_right": 3.0}), SI)
+    s, p = conn.beam.shape, conn.beam.profile
+    assert (s.d, s.bf, s.tf) == pytest.approx((660.4, 203.2, 12.7))
+    assert s.k_des == pytest.approx(12.7 + 6.35) and conn.beam.k1 is None
+    assert p.bottom(s) == (4.0, 5.0) and p.top_right == 3.0 and p.haunch is None
+    assert p.stiffeners.pairs == 1
+
+
+def test_haunched_beam_adds_the_haunch_under_the_rolled_beam():
+    data = new("stiffened", profile={"kind": "haunched", "haunch_left": "50 in"})
+    conn = bp.build(data, SI)
+    s, h = conn.beam.shape, conn.beam.profile.haunch
+    assert h.beam.name == "W18X50" and s.d == pytest.approx(h.beam.d + 203.2)
+    left, right = conn.beam.profile.bottom(s)
+    assert math.tan(math.radians(left)) == pytest.approx(203.2 / (1270 - 203.2))
+    assert right > left
+    assert "acartelada" in bp.summary(data)
+    rows = dict(bp._data_rows(data, conn))
+    assert "50 in" in rows["Cartela de la viga (VC-8)"]
+
+
+@pytest.mark.parametrize(("changes", "message"), [
+    ({"kind": "tapered", "bottom_left": 35.0}, "30°"),
+    ({"kind": "tapered", "bottom_left": -2.0}, "mayor altura sobre la columna"),
+    ({"kind": "tapered", "web_weld": ""}, "filete del alma"),
+    ({"kind": "haunched", "haunch_left": "6 in"}, "más allá"),
+    ({"kind": "haunched", "haunch_right": "0"}, "lado sin cartela"),
+    ({"kind": "tapered", "depth": "0.5 in"}, "sección I"),
+])
+def test_wrong_variable_beams_are_explained_in_spanish(changes, message):
+    with pytest.raises(ValueError, match=message):
+        bp.build(new("stiffened", profile=changes), SI)
+
+
+@pytest.mark.parametrize("name", ["VSC-7", "VSC-8"])
+def test_variable_depth_examples_comply_with_their_own_checks(name):
+    results = bp.run(example(name), SI)
+    assert results.ok
+    found = ratios(results)
+    assert {"kink_stiffener", "kink_stiffener_weld", "web_flange_weld",
+            "beam_flexure"} <= set(found)
+    layout = {c.id.removeprefix("beam_on_column.") for c in results.detailing}
+    assert {"flat_length", "web_weld_min_size"} <= layout
+
+
+def test_scene_of_a_haunched_and_of_a_tapered_beam():
+    from openfemconex import bc_scene
+
+    conn = bp.build(example("VSC-8"), SI)
+    beam = [p.mesh for p in bc_scene.parts(conn) if p.name == "viga"]
+    assert max(m.bounds[5] for m in beam) == pytest.approx(conn.beam.shape.d)
+    x0, x1 = bc_scene.beam_ends(conn)
+    assert -x0 > conn.beam.profile.haunch.left and x1 > conn.beam.profile.haunch.right
+    conn = bp.build(new("bolted", profile={"kind": "tapered", "top_left": 6.0}), SI)
+    beam = [p.mesh for p in bc_scene.parts(conn) if p.name == "viga"]
+    # every point of the beam lies between its two inclined flanges
+    assert min(m.bounds[4] for m in beam) == pytest.approx(0.0)
+    ends = [q for m in beam for q in m.points if abs(q[0] - bc_scene.beam_ends(conn)[0]) < 1e-3]
+    half = conn.beam.profile.flat / 2
+    x = -bc_scene.beam_ends(conn)[0]
+    assert min(q[2] for q in ends) == pytest.approx((x - half) * math.tan(math.radians(5)))
+    assert max(q[2] for q in ends) == pytest.approx(
+        conn.beam.shape.d - x * math.tan(math.radians(6)))

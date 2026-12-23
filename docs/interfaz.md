@@ -174,10 +174,12 @@ La viga continua sobre columna sigue el mismo esquema (editor `BeamOnColumnEdito
 aparecen en las configuraciones que los tienen. Resolver corre el cálculo analítico y la
 disposición de pernos y después (`BCFemWorker`) CalculiX en las combinaciones marcadas y las curvas
 marcadas en Identificación. La rigidez de la curva lateral entra en la tabla de verificaciones. El
-ejemplo `examples/viga_sobre_columna.ocnx` tiene seis uniones: placa apernada sobre HSS con
+ejemplo `examples/viga_sobre_columna.ocnx` tiene ocho uniones: placa apernada sobre HSS con
 riostra (los datos del ejemplo 6.1 de la Guía de Diseño 24, con sujeción agregada), atiezadores
 sobre un tubo redondo, viga soldada sobre una W, columna extrema, columna W
-girada y viga con pendiente de 8°.
+girada, viga con pendiente de 8°, viga armada de altura variable y viga acartelada. La página
+*Altura de la viga* (bloque `profile`) habilita los datos del tipo elegido: constante, variable o
+acartelada.
 
 ![Conexión de momento con placa de extremo](img/placa_extremo_interfaz.png)
 

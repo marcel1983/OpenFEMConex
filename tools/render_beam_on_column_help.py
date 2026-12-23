@@ -197,8 +197,54 @@ def _slope() -> str:
     return _svg(820, 342, out)
 
 
+def _variable() -> str:
+    """Tapered beam and beam with a haunch, and the force at a break of the flange."""
+    out = ""
+    low, half = 170.0, 40.0
+    # tapered: the bottom flange rises from the end of its flat part
+    cx, reach, rise = 150.0, 130.0, 26.0
+    top = 74.0
+    out += _path(f"M{cx - reach} {top}H{cx + reach}V{low - rise}L{cx + half} {low}H{cx - half}"
+                 f"L{cx - reach} {low - rise}z", 'class="web"')
+    flange = (f"M{cx - reach} {low - rise}L{cx - half} {low}H{cx + half}L{cx + reach} "
+              f"{low - rise}v-6L{cx + half} {low - 6}H{cx - half}L{cx - reach} {low - rise - 6}z")
+    out += _rect(cx - reach, top, 2 * reach, 6, 'class="flg"') + _path(flange, 'class="flg"')
+    # haunched: a rolled beam and a haunch under it
+    c2, tip, under = 425.0, 104.0, 34.0
+    beam = low - under
+    out += _rect(c2 - reach, top, 2 * reach, beam - top, 'class="web"')
+    out += _path(f"M{c2 - tip} {beam}L{c2 - half} {low}H{c2 + half}L{c2 + tip} {beam}z",
+                 'class="web"')
+    for y in (top, beam - 6):
+        out += _rect(c2 - reach, y, 2 * reach, 6, 'class="flg"')
+    out += _path(f"M{c2 - tip} {beam}L{c2 - half} {low}H{c2 + half}L{c2 + tip} {beam}h-16"
+                 f"L{c2 + half} {low - 6}H{c2 - half}L{c2 - tip + 16} {beam}z", 'class="flg"')
+    for c, y1 in ((cx, top + 6), (c2, top + 6)):
+        for x in (c - half, c + half):
+            out += _rect(x - 2, y1, 4, low - 6 - y1, STIFF)
+        out += _rect(c - 34, low, 68, 7, PLATE) + _rect(c - 22, low + 7, 44, 70, COLUMN)
+        out += _line(c - half, low + 88, c + half, low + 88, DIM)
+        out += _text(c + half + 8, low + 92, "$flat", "m")
+    # break of a compressed flange
+    x, y, a = 700.0, 150.0, math.radians(24)
+    c, s = math.cos(a), math.sin(a)
+    out += _path(f"M{x - 100} {y - 90}H{x + 100}V{y - 100 * math.tan(a):.1f}L{x} {y}H{x - 100}z",
+                 'class="web"')
+    out += _path(f"M{x - 100} {y}H{x}L{x + 100} {y - 100 * math.tan(a):.1f}v-8L{x} {y - 8}"
+                 f"H{x - 100}z", 'class="flg"')
+    out += _arrow(x - 92, y + 14, x - 22, y + 14, "c") + _text(x - 92, y + 32, "F", "lbl c")
+    out += _arrow(x + 96 * c + 12, y - 96 * s + 32, x + 28 * c + 12, y - 28 * s + 32, "c")
+    out += _text(x + 76, y + 20, "F", "lbl c")
+    out += _arrow(x, y + 6, x, y + 62, "t") + _text(x + 8, y + 56, "F $sin α", "lbl t")
+    out += _line(x, y, x + 60, y, 'class="dash"') + _text(x + 38, y - 4, "α", "m")
+    for i, c in enumerate((cx, c2, x)):
+        out += _text(c, 290, f"$c{i}", "b", "middle") + _text(c, 309, f"$n{i}", "m", "middle")
+    return _svg(840, 348, out)
+
+
 FIGURES = {"configuraciones": Template(_configurations()), "fuerzas": Template(_forces()),
-           "sujecion": Template(_restraint()), "pendiente": Template(_slope())}
+           "sujecion": Template(_restraint()), "pendiente": Template(_slope()),
+           "variable": Template(_variable())}
 
 TEXTS = {
     "es": {
@@ -226,6 +272,12 @@ TEXTS = {
             "c0": "La placa sigue a la viga", "n0": "la columna, vertical, se corta en bisel",
             "c1": "La reacción vertical R", "n1": "tiene una parte que toman pernos y soldadura",
             "legend": "El ángulo de la derecha está exagerado. Croquis propios, sin escala."},
+        "variable": {
+            "flat": "plana", "sin": "sen",
+            "c0": "VC-7: altura variable", "n0": "viga armada de tres placas",
+            "c1": "VC-8: acartelada", "n1": "viga W con una cartela debajo",
+            "c2": "Quiebre del ala comprimida", "n2": "tira del ala hacia afuera del alma",
+            "legend": "Con atiezadores en los quiebres. Croquis propios, sin escala."},
     },
     "en": {
         "configuraciones": {
@@ -252,6 +304,13 @@ TEXTS = {
             "c0": "The plate follows the beam", "n0": "the vertical column is cut on a bevel",
             "c1": "The vertical reaction R", "n1": "has a part that bolts and weld take",
             "legend": "The angle on the right is exaggerated. The program's own sketches, not to "
+                      "scale."},
+        "variable": {
+            "flat": "flat", "sin": "sin",
+            "c0": "VC-7: variable depth", "n0": "built-up beam of three plates",
+            "c1": "VC-8: haunched", "n1": "W beam with a haunch under it",
+            "c2": "Break of the compressed flange", "n2": "pulls the flange off the web",
+            "legend": "With stiffeners at the breaks. The program's own sketches, not to "
                       "scale."},
     },
 }

@@ -49,6 +49,7 @@ from openconex.core.loads import Method
 from openconex.units import Kind
 
 from openfemconex import cb_fem
+from openfemconex.bc_varying import Varying, varying_of
 from openfemconex.cb_fem import (
     CURVE,
     EPS,
@@ -89,6 +90,7 @@ class InvertedSupport(ColumnOnBeam):
     """Section across the axis of a leaning column; ``column`` is its cut by the plate."""
     weld_size: float = 0.0
     weld_dihedral: float = 90.0
+    varying: Varying | None = None
 
     def __post_init__(self) -> None:
         """The data were checked by :class:`BeamOnColumn`."""
@@ -115,13 +117,18 @@ def inverted(conn: BeamOnColumn) -> InvertedSupport:
     beam, bolts, col = conn.beam, conn.bolts, conn.footprint
     half = max(conn.plate.length if conn.plate is not None else 0.0, col.length) / 2
     reach = max(cb_fem.BEAM_REACH * beam.shape.d, half + beam.shape.d)
-    right = reach if beam.end_distance is None else min(reach, beam.end_distance)
+    varying = varying_of(conn)
+    left = right = reach
+    if varying is not None:
+        left, right = varying.reach(0, reach), varying.reach(1, reach)
+    if beam.end_distance is not None:
+        right = min(right, beam.end_distance)
     grid = None if bolts is None else BoltGrid(
         bolts.bolt, 2, 2, bolts.spacing, bolts.gage, bolts.slip_critical, bolts.pretension)
     return InvertedSupport(
         col, BeamSide(beam.shape, beam.end_distance), conn.weld, conn.plate, grid,
         conn.stiffeners, eccentricity=-conn.eccentricity, milled=conn.milled,
-        beam_reach=(reach, right), plate_weld=conn.plate_weld, tilt_x=-conn.slope,
+        beam_reach=(left, right), varying=varying, plate_weld=conn.plate_weld, tilt_x=-conn.slope,
         true_column=conn.column if conn.slope else None,
         weld_size=conn.weld.size if conn.slope else 0.0,
         weld_dihedral=90.0 - abs(conn.slope))
@@ -130,14 +137,14 @@ def inverted(conn: BeamOnColumn) -> InvertedSupport:
 def _edge_weld(conn: InvertedSupport, m: CBFemModel) -> Weld:
     """VC-3: fillets of the plate along the two edges of the beam flange (or of the plate
     when it is the narrower): one station per pair of coincident nodes."""
-    plate, s = conn.plate, conn.beam.shape
-    assert plate is not None
-    y = min(s.bf, plate.width) / 2
     flange = {tuple(np.round(m.nodes[i - 1], 3)): int(i) for i in np.unique(m.beam)
               if abs(m.nodes[i - 1, 2]) < EPS}
     on = [int(i) for i in np.unique(m.plates) if abs(m.nodes[i - 1, 2]) < EPS
-          and abs(abs(m.nodes[i - 1, 1]) - y) < EPS
           and tuple(np.round(m.nodes[i - 1], 3)) in flange]
+    # the outer line of common nodes on each side: the mesh may have merged the edges of the
+    # flange, the plate and the column when they nearly meet
+    y = m.nodes[np.array(on) - 1, 1]
+    on = [i for i, v in zip(on, y) if min(v - y.min(), y.max() - v) < EPS]
     on.sort(key=lambda i: (m.nodes[i - 1, 1] > 0, m.nodes[i - 1, 0]))
     pairs, lengths, near, faces, position = [], [], [], [], []
     for side in (False, True):
@@ -162,6 +169,11 @@ def build_model(conn: BeamOnColumn, size: float | None = None,
     the end of the beam is a free edge."""
     turned = inverted(conn)
     m = cb_fem.build_model(turned, size, fast)
+    if turned.varying is not None and turned.varying.base:
+        # one steel for the beam and its haunch: the weaker
+        m.beam_steel = min((cb_fem._steel(x.material) for x in
+                            (conn.beam.shape, conn.beam.profile.haunch.beam)),
+                           key=lambda x: x.Fy)
     if turned.plate is not None and turned.bolts is None:
         m.welds.append(_edge_weld(turned, m))
     if conn.stiffeners is not None and conn.plate is None:
@@ -203,7 +215,11 @@ def _top_nodes(conn: BeamOnColumn, m: CBFemModel) -> np.ndarray:
     s = conn.beam.shape
     ids = np.unique(m.beam)
     c = m.nodes[ids - 1]
-    return ids[(np.abs(c[:, 2] + s.d) < EPS) & (np.abs(c[:, 1]) <= s.tw / 2 + EPS)
+    varying = varying_of(conn)
+    top, tw = np.full(len(c), -s.d), s.tw
+    if varying is not None:
+        top, tw = varying.rises(c[:, 0])[1] - s.d, varying.upper[2]
+    return ids[(np.abs(c[:, 2] - top) < 1e-3) & (np.abs(c[:, 1]) <= tw / 2 + 0.5)
                & (np.abs(c[:, 0]) <= conn.footprint.length / 2 + EPS)]
 
 

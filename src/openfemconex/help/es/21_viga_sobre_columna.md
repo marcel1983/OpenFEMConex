@@ -114,6 +114,46 @@ vertical, se corta en bisel. Es positiva si la viga sube hacia el lado 2.
 
 La vista 3D, el modelo CalculiX y sus resultados muestran la viga con su pendiente.
 
+## Viga variable o acartelada
+
+![Viga variable y viga acartelada](img/es/vc_variable.png)
+
+La viga puede ser más alta sobre la columna, en cualquiera de las cuatro configuraciones. Se elige en la
+página *Altura de la viga*:
+
+- **De altura variable (VC-7).** Viga armada de tres placas. Los datos son la altura sobre la columna, el
+  ancho y espesor de las alas, el espesor del alma y el ángulo de cada ala a cada lado. El ala inferior
+  sube al alejarse de la columna; la superior puede bajar, o seguir recta con pendiente (ángulos opuestos
+  en los dos lados). La viga del catálogo no se usa.
+- **Acartelada (VC-8).** La viga W de *Perfiles* con una cartela debajo, de ala y alma de placa. Los datos
+  son su altura bajo la viga, sus placas y la distancia del eje de la columna a su extremo en cada lado.
+
+En las dos, el ala inferior es plana y paralela a la placa superior en un largo centrado en la columna,
+que debe cubrir la placa. Los ángulos se limitan a 30°.
+
+La sección sobre la columna, la más alta, reemplaza a la de la viga en todas las verificaciones del
+apoyo. Además se verifica:
+
+- **Sección armada.** Flexión por teoría elástica, con pandeo local del ala y del alma esbeltas (§F4,
+  §F5), y corte de cada panel del alma (§G2.1).
+- **Corte con alas inclinadas.** El ala inclinada lleva parte del corte. El alma recibe
+  V<sub>w</sub> = V + M (tan α<sub>b</sub> + tan α<sub>t</sub>) / h<sub>o</sub>: menos con el momento negativo
+  de un apoyo interior, más si el momento se invierte.
+- **Quiebres del ala.** Donde el ala cambia de dirección, su fuerza |M| / h<sub>o</sub> deja una parte a lo
+  alto del alma, |M| sen α / h<sub>o</sub>. Con el ala comprimida tira de ella hacia afuera; con el ala en
+  tracción empuja el alma. La toman el ala y el alma (§J10.1 a §J10.3) o un par de atiezadores en cada
+  quiebre. Lo mismo se verifica en el extremo de la cartela y donde el ala superior quiebra sobre la
+  columna.
+- **Soldadura del alma a las alas.** Flujo de corte con las fuerzas concentradas, y tamaño mínimo (Tabla
+  J2.4).
+
+La fuerza de los quiebres usa el momento en la columna y no descuenta lo que lleva el alma, así que es un
+límite superior. El pandeo lateral de la viga variable y sus secciones lejos de la columna se diseñan
+con el miembro (Guía de Diseño 25 de AISC); este programa no lo hace.
+
+El modelo CalculiX sigue las alas con su inclinación y los atiezadores de los quiebres. Termina antes del
+extremo de la cartela y usa el acero más débil entre la viga y sus placas.
+
 ## Estados límite
 
 | Elemento | Verificaciones |
@@ -126,6 +166,7 @@ La vista 3D, el modelo CalculiX y sus resultados muestran la viga con su pendien
 | Soldaduras | Columna a la placa o a la viga; placa al ala (VC-3); tamaño mínimo (Tabla J2.4) |
 | Atiezadores | Compresión como columna, compresión con flexión a lo ancho, contacto, soldadura al alma y al ala inferior, ancho y espesor mínimos (§J10.8) |
 | Viga | Flexión y corte de la sección sobre la columna; rotura del ala inferior en los agujeros (§F13.1) |
+| Viga variable o acartelada | Quiebres de las alas y extremo de la cartela (§J10.1 a §J10.3), atiezadores de los quiebres, soldadura del alma a las alas |
 | Disposición | Separación y distancias al borde de los pernos en la placa y en el ala, agujeros fuera del filete del alma, atiezadores dentro del ala |
 
 La disposición va en un bloque propio que no depende de las cargas. El veredicto de cada
@@ -142,6 +183,12 @@ Columna (W, HSS o PIPE del catálogo AISC), su orientación (*alma a lo largo de
 cargas son verticales (ver *Viga con pendiente*). Excentricidad del eje de la
 columna al alma de la viga y si el extremo de la columna está cepillado: con el extremo
 cepillado la compresión pasa por contacto; si no, pasa por la soldadura.
+
+### Altura de la viga
+
+Constante, variable o acartelada, con sus placas, su acero, el largo plano del ala inferior, los ángulos
+o el largo de la cartela, el filete del alma a las alas y los atiezadores de los quiebres (ver *Viga
+variable o acartelada*).
 
 ### Placa y pernos
 
@@ -224,4 +271,5 @@ la guía), compresión en la cara 60.2 kip (60.2), fluencia y aplastamiento del 
 (116 y 113) y de la pared de la columna 78.6 y 79.7 kip (78.6 y 79.5). Es la unión VSC-1 de
 `examples/viga_sobre_columna.ocnx`. La sujeción lateral, los atiezadores y las otras configuraciones se comprobaron a mano
 en OpenConex (`tests/beam_on_column/test_support.py`), sin un ejemplo publicado. La viga con pendiente, también: la
-reacción vertical baja por el eje de la columna y la pendiente casi cero da la viga horizontal.
+reacción vertical baja por el eje de la columna y la pendiente casi cero da la viga horizontal. La viga variable y la acartelada se comprobaron a
+mano (`tests/beam_on_column/test_variable_depth.py`), también sin un ejemplo publicado.

@@ -3317,6 +3317,84 @@ EN.update({  # butt plate between W columns (splice_column_butt)
     "perpendiculares a ella y a lo largo":
         "V1, V2 and P vertical and Hx horizontal. Otherwise they are in the axes of the beam: "
         "perpendicular to it and along it",
+    "Altura de la viga": "Beam depth",
+    "De altura constante": "Constant depth",
+    "De altura variable, de tres placas (VC-7)": "Variable depth, built up of three plates (VC-7)",
+    "Acartelada (VC-8)": "Haunched (VC-8)",
+    "La acartelada es la viga W de Perfiles con una cartela debajo; la variable, una viga "
+    "armada con las placas de esta página":
+        "The haunched beam is the W beam of Shapes with a haunch under it; the one of "
+        "variable depth, a built-up beam with the plates of this page",
+    "Altura de la viga variable sobre la columna": "Depth of the variable beam over the column",
+    "Altura total, donde es mayor": "Total depth, where it is largest",
+    "Altura de la cartela bajo la viga": "Depth of the haunch under the beam",
+    "Sobre la columna, con el espesor de su ala":
+        "Over the column, with the thickness of its flange",
+    "Ancho del ala de placa": "Width of the flange plate",
+    "Las dos alas de la viga variable, o el ala de la cartela":
+        "Both flanges of the variable beam, or the flange of the haunch",
+    "Espesor del ala de placa": "Thickness of the flange plate",
+    "Espesor del alma de placa": "Thickness of the web plate",
+    "Acero de las placas de la viga": "Steel of the beam plates",
+    "Largo del ala inferior plana sobre la columna":
+        "Length of the flat bottom flange over the column",
+    "Paralela a la placa superior y centrada en la columna; debe cubrir la placa":
+        "Parallel to the cap plate and centered on the column; it must cover the plate",
+    "Ángulo del ala inferior, lado 1 (°)": "Angle of the bottom flange, side 1 (°)",
+    "Ángulo del ala inferior, lado 2 (°)": "Angle of the bottom flange, side 2 (°)",
+    "Lo que sube al alejarse de la columna, hasta 30°":
+        "How much it rises away from the column, up to 30°",
+    "Ángulo del ala superior, lado 1 (°)": "Angle of the top flange, side 1 (°)",
+    "Ángulo del ala superior, lado 2 (°)": "Angle of the top flange, side 2 (°)",
+    "Positivo si baja al alejarse de la columna. Un ala recta con pendiente lleva ángulos "
+    "opuestos en los dos lados":
+        "Positive when it falls away from the column. A straight sloped flange has opposite "
+        "angles on both sides",
+    "Positivo si baja al alejarse de la columna": "Positive when it falls away from the column",
+    "Del eje de la columna al final de la cartela, lado 1":
+        "From the column axis to the end of the haunch, side 1",
+    "Del eje de la columna al final de la cartela, lado 2":
+        "From the column axis to the end of the haunch, side 2",
+    "0 solo si la viga termina sobre el ala inferior plana":
+        "0 only when the beam ends over the flat bottom flange",
+    "Filete del alma a las alas (en las dos caras)":
+        "Fillet of the web to the flanges (both faces)",
+    "También el de la cartela a la viga W": "Also that of the haunch to the W beam",
+    "Con atiezadores en los quiebres del ala inferior":
+        "With stiffeners at the breaks of the bottom flange",
+    "Toman la fuerza que la compresión o la tracción del ala deja a lo alto del alma donde "
+    "cambia de dirección":
+        "They take the force that the compression or tension of the flange leaves along the "
+        "depth of the web where it changes direction",
+    "Ancho de cada atiezador del quiebre": "Width of each stiffener at the break",
+    "Espesor de los atiezadores del quiebre": "Thickness of the stiffeners at the break",
+    "Recorte de la esquina de los atiezadores del quiebre":
+        "Corner clip of the stiffeners at the break",
+    "Filete de los atiezadores del quiebre al alma":
+        "Fillet of the stiffeners at the break to the web",
+    "La viga es más alta sobre la columna y su ala inferior sube a cada lado desde el final "
+    "de la parte plana. El pandeo lateral de la viga variable como miembro va en el análisis "
+    "global.":
+        "The beam is deeper over the column and its bottom flange rises on each side from the"
+        " end of the flat part. Lateral-torsional buckling of the variable beam as a member "
+        "belongs to the global analysis.",
+    "el ángulo de las alas de la viga está limitado a 30°: alargue la cartela o reduzca el "
+    "ángulo":
+        "the angle of the beam flanges is limited to 30°: lengthen the haunch or reduce the "
+        "angle",
+    "la viga debe tener su mayor altura sobre la columna: el ángulo del ala inferior es "
+    "positivo o cero":
+        "the beam must be deepest over the column: the angle of the bottom flange is positive"
+        " or zero",
+    "la cartela debe terminar más allá del ala inferior plana":
+        "the haunch must end beyond the flat bottom flange",
+    "el lado sin cartela debe terminar sobre el ala inferior plana":
+        "the side without a haunch must end over the flat bottom flange",
+    "la cartela debe ser más alta que el espesor de su ala":
+        "the haunch must be deeper than the thickness of its flange",
+    "las placas de la viga no forman una sección I: revise su altura, ancho y espesores":
+        "the plates of the beam do not make an I section: check its depth, width and "
+        "thicknesses",
     "la pendiente de la viga está limitada a 15°": "the slope of the beam is limited to 15°",
     "Inclinación de la columna en y-z (°)": "Column inclination in y-z (°)",
     "Ángulo con la vertical visto en la elevación a lo largo de la viga; positivo hacia "

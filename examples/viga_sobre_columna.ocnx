@@ -534,6 +534,234 @@
         "lateral_curve": false,
         "slope": 8.0,
         "vertical_loads": true
+      },
+      {
+        "type": "beam_on_column",
+        "name": "VSC-7",
+        "configuration": "stiffened",
+        "column": "HSS8X8X3/8",
+        "column_grade": "",
+        "orientation": "along",
+        "column_length": "4 m",
+        "beam": "W18X50",
+        "beam_grade": "",
+        "profile": {
+          "kind": "tapered",
+          "flat": "16 in",
+          "depth": "26 in",
+          "flange_width": "8 in",
+          "flange_thickness": "1/2 in",
+          "web_thickness": "5/16 in",
+          "grade": "ASTM A572 Gr. 50",
+          "bottom_left": 4.0,
+          "bottom_right": 4.0,
+          "top_left": 0.0,
+          "top_right": 0.0,
+          "haunch_depth": "8 in",
+          "haunch_left": "36 in",
+          "haunch_right": "36 in",
+          "web_weld": "1/4 in",
+          "stiffeners": true,
+          "stiffener_thickness": "3/8 in",
+          "stiffener_width": "3 in",
+          "stiffener_clip": "3/4 in",
+          "stiffener_weld": "3/16 in"
+        },
+        "beam_side": {
+          "flange_brace_spacing": "3 m",
+          "top_flange_braced": true,
+          "end_distance": "",
+          "Cd": 1.0
+        },
+        "slope": 0.0,
+        "vertical_loads": true,
+        "eccentricity": "0 in",
+        "milled": true,
+        "plate_grade": "ASTM A572 Gr. 50",
+        "cap_plate": true,
+        "plate": {
+          "length": "14 in",
+          "width": "9 in",
+          "thickness": "3/4 in",
+          "weld_size": "1/4 in"
+        },
+        "bolts": {
+          "bolt_diameter": "3/4 in",
+          "bolt_grade": "ASTM F3125 Gr. A325",
+          "bolt_threads": "N",
+          "hole": "STD",
+          "slip_critical": false,
+          "spacing": "11 in",
+          "gage": "4 in"
+        },
+        "weld": {
+          "kind": "fillet",
+          "size": "5/16 in",
+          "electrode": "E70XX"
+        },
+        "stiffeners": {
+          "use": true,
+          "thickness": "1/2 in",
+          "width": "3 1/4 in",
+          "pairs": 2,
+          "clip": "3/4 in",
+          "weld_size": "3/16 in",
+          "flange_weld": "1/4 in",
+          "full_depth": true
+        },
+        "brace": {
+          "use": false,
+          "strength": "15 kN",
+          "stiffness": "5 kN/mm"
+        },
+        "curve": false,
+        "lateral_curve": false,
+        "cases": [
+          {
+            "name": "D",
+            "type": "D",
+            "V1": "70 kN",
+            "V2": "75 kN",
+            "M1": "-130 kN·m",
+            "M2": "-140 kN·m"
+          },
+          {
+            "name": "Lr",
+            "type": "Lr",
+            "V1": "95 kN",
+            "V2": "105 kN",
+            "M1": "-180 kN·m",
+            "M2": "-200 kN·m"
+          },
+          {
+            "name": "W",
+            "type": "W",
+            "V1": "-90 kN",
+            "V2": "-90 kN",
+            "M1": "170 kN·m",
+            "M2": "170 kN·m",
+            "Hx": "6 kN"
+          }
+        ],
+        "combinations": {
+          "methods": [
+            "LRFD"
+          ]
+        }
+      },
+      {
+        "type": "beam_on_column",
+        "name": "VSC-8",
+        "configuration": "stiffened",
+        "column": "HSS8X8X3/8",
+        "column_grade": "",
+        "orientation": "along",
+        "column_length": "4 m",
+        "beam": "W18X50",
+        "beam_grade": "",
+        "profile": {
+          "kind": "haunched",
+          "flat": "16 in",
+          "depth": "24 in",
+          "flange_width": "8 in",
+          "flange_thickness": "1/2 in",
+          "web_thickness": "5/16 in",
+          "grade": "ASTM A572 Gr. 50",
+          "bottom_left": 5.0,
+          "bottom_right": 5.0,
+          "top_left": 0.0,
+          "top_right": 0.0,
+          "haunch_depth": "8 in",
+          "haunch_left": "60 in",
+          "haunch_right": "60 in",
+          "web_weld": "1/4 in",
+          "stiffeners": true,
+          "stiffener_thickness": "3/8 in",
+          "stiffener_width": "3 in",
+          "stiffener_clip": "3/4 in",
+          "stiffener_weld": "3/16 in"
+        },
+        "beam_side": {
+          "flange_brace_spacing": "3 m",
+          "top_flange_braced": true,
+          "end_distance": "",
+          "Cd": 1.0
+        },
+        "slope": 0.0,
+        "vertical_loads": true,
+        "eccentricity": "0 in",
+        "milled": true,
+        "plate_grade": "ASTM A572 Gr. 50",
+        "cap_plate": true,
+        "plate": {
+          "length": "14 in",
+          "width": "9 in",
+          "thickness": "3/4 in",
+          "weld_size": "1/4 in"
+        },
+        "bolts": {
+          "bolt_diameter": "3/4 in",
+          "bolt_grade": "ASTM F3125 Gr. A325",
+          "bolt_threads": "N",
+          "hole": "STD",
+          "slip_critical": false,
+          "spacing": "11 in",
+          "gage": "4 in"
+        },
+        "weld": {
+          "kind": "fillet",
+          "size": "5/16 in",
+          "electrode": "E70XX"
+        },
+        "stiffeners": {
+          "use": true,
+          "thickness": "1/2 in",
+          "width": "3 1/4 in",
+          "pairs": 2,
+          "clip": "3/4 in",
+          "weld_size": "3/16 in",
+          "flange_weld": "1/4 in",
+          "full_depth": true
+        },
+        "brace": {
+          "use": false,
+          "strength": "15 kN",
+          "stiffness": "5 kN/mm"
+        },
+        "curve": false,
+        "lateral_curve": false,
+        "cases": [
+          {
+            "name": "D",
+            "type": "D",
+            "V1": "80 kN",
+            "V2": "85 kN",
+            "M1": "-150 kN·m",
+            "M2": "-160 kN·m"
+          },
+          {
+            "name": "Lr",
+            "type": "Lr",
+            "V1": "105 kN",
+            "V2": "115 kN",
+            "M1": "-200 kN·m",
+            "M2": "-220 kN·m"
+          },
+          {
+            "name": "W",
+            "type": "W",
+            "V1": "-90 kN",
+            "V2": "-90 kN",
+            "M1": "180 kN·m",
+            "M2": "180 kN·m",
+            "Hx": "6 kN"
+          }
+        ],
+        "combinations": {
+          "methods": [
+            "LRFD"
+          ]
+        }
       }
     ]
   }

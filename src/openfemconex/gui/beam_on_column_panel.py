@@ -14,6 +14,7 @@ import copy
 from typing import Any
 
 from openconex.connections.beam_on_column.support import MAX_SLOPE
+from openconex.connections.beam_on_column.variable_depth import MAX_ANGLE
 from openconex.units import Kind
 from PySide6.QtCore import Signal
 
@@ -49,7 +50,10 @@ __all__ = ["PAGES", "BCFemWorker", "BeamOnColumnEditor", "enabled", "pages_used"
 class BCField(CBField):
     def quantity_kind(self) -> Kind:
         return {"strength": Kind.FORCE, "stiffness": Kind.FORCE_PER_LENGTH,
-                "flange_weld": Kind.THICKNESS}.get(self.key) or super().quantity_kind()
+                "flange_weld": Kind.THICKNESS, "flange_thickness": Kind.THICKNESS,
+                "web_thickness": Kind.THICKNESS, "stiffener_thickness": Kind.THICKNESS,
+                "web_weld": Kind.THICKNESS, "stiffener_weld": Kind.THICKNESS,
+                }.get(self.key) or super().quantity_kind()
 
 
 F = BCField
@@ -57,13 +61,15 @@ H_UI, H_CONFIG, H_SHAPES = "Cargas y reporte", "Configuraciones", "Perfiles"
 H_BRACE, H_PLATE, H_WELD = "Sujeción lateral", "Placa y pernos", "Soldadura"
 H_STIFF, H_CURVES = "Atiezadores", "Curvas del apoyo"
 H_SLOPE = "Viga con pendiente"
+H_PROFILE = "Viga variable o acartelada"
 """Sections of help topic 21 (Spanish headings) that F1 opens for the fields."""
 CONFIG = tuple((key, f"{short}: {title}") for key, (short, title)
                in bp.CONFIGURATIONS.items())
 PAIRS = (("2", "Dos pares, sobre las caras de la columna"),
          ("1", "Un par, sobre el eje de la columna"))
 BS, PL, BO, WE = ("beam_side",), ("plate",), ("bolts",), ("weld",)
-ST, BR = ("stiffeners",), ("brace",)
+ST, BR, PR = ("stiffeners",), ("brace",), ("profile",)
+PROFILES = tuple((key, title[:1].upper() + title[1:]) for key, title in bp.PROFILES.items())
 
 PAGES: dict[str, list[TBField]] = {
     "Identificación": [
@@ -99,6 +105,47 @@ PAGES: dict[str, list[TBField]] = {
           tip="A lo ancho de la viga (y); 0 con la columna centrada bajo el alma"),
         F(("milled",), "Extremo de la columna cepillado (compresión por contacto)", "bool",
           help=H_SHAPES, tip="§J1.4 y §M2.6: la soldadura solo toma tracción y corte"),
+    ],
+    "Altura de la viga": [
+        F(PR + ("kind",), "Viga", "choice", PROFILES, help=H_PROFILE,
+          tip="La acartelada es la viga W de Perfiles con una cartela debajo; la variable, "
+              "una viga armada con las placas de esta página"),
+        F(PR + ("depth",), "Altura de la viga variable sobre la columna", help=H_PROFILE,
+          tip="Altura total, donde es mayor"),
+        F(PR + ("haunch_depth",), "Altura de la cartela bajo la viga", help=H_PROFILE,
+          tip="Sobre la columna, con el espesor de su ala"),
+        F(PR + ("flange_width",), "Ancho del ala de placa", help=H_PROFILE,
+          tip="Las dos alas de la viga variable, o el ala de la cartela"),
+        F(PR + ("flange_thickness",), "Espesor del ala de placa", help=H_PROFILE),
+        F(PR + ("web_thickness",), "Espesor del alma de placa", help=H_PROFILE),
+        F(PR + ("grade",), "Acero de las placas de la viga", "steel", help=H_PROFILE),
+        F(PR + ("flat",), "Largo del ala inferior plana sobre la columna", help=H_PROFILE,
+          tip="Paralela a la placa superior y centrada en la columna; debe cubrir la placa"),
+        F(PR + ("bottom_left",), "Ángulo del ala inferior, lado 1 (°)", "tilt",
+          help=H_PROFILE, tip="Lo que sube al alejarse de la columna, hasta 30°"),
+        F(PR + ("bottom_right",), "Ángulo del ala inferior, lado 2 (°)", "tilt",
+          help=H_PROFILE, tip="Lo que sube al alejarse de la columna, hasta 30°"),
+        F(PR + ("top_left",), "Ángulo del ala superior, lado 1 (°)", "tilt",
+          help=H_PROFILE, tip="Positivo si baja al alejarse de la columna. Un ala recta con "
+                              "pendiente lleva ángulos opuestos en los dos lados"),
+        F(PR + ("top_right",), "Ángulo del ala superior, lado 2 (°)", "tilt",
+          help=H_PROFILE, tip="Positivo si baja al alejarse de la columna"),
+        F(PR + ("haunch_left",), "Del eje de la columna al final de la cartela, lado 1",
+          help=H_PROFILE),
+        F(PR + ("haunch_right",), "Del eje de la columna al final de la cartela, lado 2",
+          help=H_PROFILE, tip="0 solo si la viga termina sobre el ala inferior plana"),
+        F(PR + ("web_weld",), "Filete del alma a las alas (en las dos caras)",
+          help=H_PROFILE, tip="También el de la cartela a la viga W"),
+        F(PR + ("stiffeners",), "Con atiezadores en los quiebres del ala inferior", "bool",
+          help=H_PROFILE, tip="Toman la fuerza que la compresión o la tracción del ala deja "
+                              "a lo alto del alma donde cambia de dirección"),
+        F(PR + ("stiffener_width",), "Ancho de cada atiezador del quiebre", help=H_PROFILE),
+        F(PR + ("stiffener_thickness",), "Espesor de los atiezadores del quiebre",
+          help=H_PROFILE),
+        F(PR + ("stiffener_clip",), "Recorte de la esquina de los atiezadores del quiebre",
+          help=H_PROFILE),
+        F(PR + ("stiffener_weld",), "Filete de los atiezadores del quiebre al alma",
+          help=H_PROFILE),
     ],
     "Sujeción lateral": [
         F(BS + ("top_flange_braced",), "Ala superior sujeta en la columna", "bool",
@@ -164,6 +211,9 @@ PAGES: dict[str, list[TBField]] = {
     ],
 }
 NOTES = {
+    "Altura de la viga": "La viga es más alta sobre la columna y su ala inferior sube a cada "
+                         "lado desde el final de la parte plana. El pandeo lateral de la viga "
+                         "variable como miembro va en el análisis global.",
     "Perfiles": "Ejes: x a lo largo de la viga (lado 1 en −x, lado 2 en +x), y a lo ancho, z "
                 "hacia arriba; origen en la cara inferior de la viga, bajo el alma.",
     "Sujeción lateral": "La cabeza de la columna y el ala inferior comprimida necesitan una "
@@ -181,13 +231,16 @@ NOTES = {
 class BCForm(CBForm):
     NOTES = NOTES
     HELP_TOPIC = "21"
-    SECTIONS = {"Identificación": H_UI, "Perfiles": H_SHAPES, "Sujeción lateral": H_BRACE,
+    SECTIONS = {"Identificación": H_UI, "Perfiles": H_SHAPES,
+                "Altura de la viga": H_PROFILE, "Sujeción lateral": H_BRACE,
                 "Placa y pernos": H_PLATE, "Soldadura": H_WELD, "Atiezadores": H_STIFF}
 
     def _make(self, f: TBField):
         widget = super()._make(f)
         if f.path == ("slope",):
             widget.setRange(-MAX_SLOPE, MAX_SLOPE)
+        elif f.path[0] == "profile" and f.kind == "tilt":
+            widget.setRange(0.0 if f.key.startswith("bottom") else -MAX_ANGLE, MAX_ANGLE)
         return widget
 
     def _enable(self, data: dict[str, Any]) -> None:
@@ -211,6 +264,17 @@ def enabled(data: dict[str, Any]) -> dict[tuple[str, ...], bool]:
         ST + ("use",): config in ("welded", "end"),
         BR + ("strength",): bp.braced(data), BR + ("stiffness",): bp.braced(data),
     }
+    kind = bp.profile_kind(data)
+    out["beam",] = out["beam_grade",] = kind != "tapered"
+    for f in PAGES["Altura de la viga"][1:]:
+        if f.key == "depth" or f.key.startswith(("bottom_", "top_")):
+            out[f.path] = kind == "tapered"
+        elif f.key.startswith("haunch_"):
+            out[f.path] = kind == "haunched"
+        elif f.key.startswith("stiffener_"):
+            out[f.path] = kind != "constant" and bool(_get(data, PR + ("stiffeners",)))
+        else:
+            out[f.path] = kind != "constant"
     for f in PAGES["Placa y pernos"]:
         if f.path[0] == "bolts":
             out[f.path] = bolted
@@ -224,7 +288,7 @@ def enabled(data: dict[str, Any]) -> dict[tuple[str, ...], bool]:
 
 def pages_used(data: dict[str, Any]) -> list[str]:
     """Geometry pages that apply to the configuration of ``data``, in ribbon order."""
-    out = ["Perfiles", "Sujeción lateral", "Placa y pernos", "Soldadura"]
+    out = ["Perfiles", "Altura de la viga", "Sujeción lateral", "Placa y pernos", "Soldadura"]
     if str(data.get("configuration") or "") != "bolted":
         out.append("Atiezadores")
     return out

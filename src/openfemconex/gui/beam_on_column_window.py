@@ -45,9 +45,9 @@ from openfemconex.runner import CcxError, find_ccx
 MODE = bp.TYPE
 """``MainWindow.mode`` while a beam on a column is edited."""
 
-GEOMETRY_PAGES = (("Perfiles", "column"), ("Sujeción lateral", "column"),
-                  ("Placa y pernos", "anchor"), ("Soldadura", "plate"),
-                  ("Atiezadores", "plate"))
+GEOMETRY_PAGES = (("Perfiles", "column"), ("Altura de la viga", "column"),
+                  ("Sujeción lateral", "column"), ("Placa y pernos", "anchor"),
+                  ("Soldadura", "plate"), ("Atiezadores", "plate"))
 HELP_TOPIC = "21"
 BC_FIELDS = ("von Mises", "Deformación plástica", "Desplazamiento", "Modelo")
 """Results of the CalculiX model shown in the 3D view."""

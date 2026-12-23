@@ -102,6 +102,27 @@ def test_fields_follow_the_configuration(window):
     assert enabled(window.bc.data)[("stiffeners", "flange_weld")]
 
 
+def test_the_beam_depth_page_follows_the_kind_of_beam(window):
+    add(window)
+    assert "Altura de la viga" in pages_used(window.bc.data)
+    on = enabled(window.bc.data)
+    assert on["beam",] and not on["profile", "flat"]
+    window.bc.update(("profile", "kind"), "tapered")
+    on = enabled(window.bc.data)
+    assert on["profile", "depth"] and on["profile", "bottom_left"] and not on["beam",]
+    assert not on["profile", "haunch_depth"]
+    window.bc.update(("profile", "kind"), "haunched")
+    on = enabled(window.bc.data)
+    assert on["profile", "haunch_left"] and on["beam",] and not on["profile", "top_left"]
+    window.bc.update(("profile", "stiffeners"), False)
+    assert not enabled(window.bc.data)["profile", "stiffener_width"]
+    assert window.bc.error == "" and window.bc.connection().beam.profile.haunch is not None
+    edit = window.bc.forms["Altura de la viga"].widgets["profile", "flange_thickness"]
+    edit.setText("16")
+    edit.editingFinished.emit()
+    assert window.bc.data["profile"]["flange_thickness"] == "16 mm"
+
+
 def test_numbers_get_their_unit(window):
     add(window)
     form = window.bc.forms["Sujeción lateral"]
@@ -219,7 +240,7 @@ def test_help_figures_exist():
     for lang in ("es", "en"):
         text = next(t for name, t in _files(lang) if name.startswith("21"))
         figures = re.findall(r"\]\((img/[^)]+)\)", text)
-        assert len(figures) == 4
+        assert len(figures) == 5
         assert all((root / f).exists() for f in figures)
 
 

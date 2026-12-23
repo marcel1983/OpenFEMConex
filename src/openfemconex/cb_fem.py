@@ -427,6 +427,13 @@ def build_model(conn: ColumnOnBeam, size: float | None = None,
         ys2 += [tw / 2 + st.width, -tw / 2 - st.width]
     xkeys += _snap(xs2, xkeys, 0.1 * h)
     ykeys += _snap(ys2, ykeys, 0.1 * h)
+    # a beam of variable depth (bc_fem.Varying): its lines, its section and its shape
+    varying = getattr(conn, "varying", None)
+    zkeys: list[float] = []
+    if varying is not None:
+        kx, ky, zkeys = varying.keys()
+        xkeys += _snap([v for v in kx if abs(v) < core], xkeys, 0.1 * h)
+        ykeys += _snap(ky, ykeys, 0.1 * h)
     X = _lines(xkeys, -core, core, h)
     out = _graded(0.0, reach - core, h, largest=max(d / 3, 2 * h))
     X = sorted(set(X) | {core + v for v in out} | {-core - v for v in out})
@@ -437,7 +444,10 @@ def build_model(conn: ColumnOnBeam, size: float | None = None,
     ylo, yhi = min(ykeys), max(ykeys)
     Y = _lines(ykeys, ylo, yhi, h)
     z_stiff = -d + tf if (st is None or st.full_depth or conn.through) else -d / 2
-    Zb = _lines([-d, -d + tf, -tf, 0.0, z_stiff], -d, 0.0, h)
+    if varying is not None and z_stiff < -d / 2:
+        z_stiff = -d + varying.upper[1]
+    Zb = _lines([-d, -d + tf, -tf, 0.0, z_stiff, *zkeys] if varying is None
+                else [-d, -tf, 0.0, z_stiff, *zkeys], -d, 0.0, h)
     nodes: list = []
 
     def grid() -> _Grid:
@@ -452,6 +462,8 @@ def build_model(conn: ColumnOnBeam, size: float | None = None,
     gb = grid()
 
     def in_beam(cx, cy, cz) -> bool:
+        if varying is not None:
+            return varying.inside(cy, cz)
         if abs(cy) > bf / 2:
             return False
         if tube:
@@ -460,9 +472,14 @@ def build_model(conn: ColumnOnBeam, size: float | None = None,
 
     gb.fill(Xb, Y, Zb, in_beam)
     n_beam = len(gb.cells)
-    if st is not None:
+    if st is not None or varying is not None:
         def in_stiff(cx, cy, cz) -> bool:
-            return (any(abs(cx - x) < st.thickness / 2 for x in sx)
+            if varying is not None:
+                if varying.inside(cy, cz):
+                    return False
+                if varying.stiffener(cx, cy, cz):
+                    return True
+            return (st is not None and any(abs(cx - x) < st.thickness / 2 for x in sx)
                     and tw / 2 < abs(cy) < tw / 2 + st.width and z_stiff < cz < -tf)
 
         gb.fill(Xb, Y, Zb, in_stiff)
@@ -500,6 +517,9 @@ def build_model(conn: ColumnOnBeam, size: float | None = None,
             x0 < cx < x1 and y0 < cy < y1 for x0, x1, y0, y1 in rects))
         col_grids.append((side, col, sgn, gc, z0, z0 + sgn * H))
     coords = np.array(nodes, dtype=float)
+    if varying is not None:
+        ids = _ids(gb) - 1
+        coords[ids, 2] += varying.shift(coords[ids, 0], coords[ids, 2])
     # an inclined upper column: its vertical prism (the footprint stretched by the cut)
     # sheared along its axis, so its section across the axis is the true one
     lean = (math.tan(math.radians(getattr(conn, "tilt_x", 0.0))),

@@ -6994,6 +6994,69 @@ _BEAM_ON_COLUMN: dict[str, str] = {
     "antes de cargar la viga.":
         "Top flange of the beam held laterally at the column (deck, purlin or strut) before "
         "the beam is loaded.",
+    "Viga variable de {depth}": "Beam of variable depth, {depth}",
+    "{beam} acartelada": "{beam} with a haunch",
+    "Viga de altura variable (VC-7)": "Beam of variable depth (VC-7)",
+    "{depth} de altura sobre la columna, alas de {bf} × {tf} y alma de {tw}, {grade}. El ala "
+    "inferior sube {left}° hacia el lado 1 y {right}° hacia el lado 2":
+        "{depth} deep over the column, flanges of {bf} × {tf} and web of {tw}, {grade}. The "
+        "bottom flange rises {left}° toward side 1 and {right}° toward side 2",
+    "; la superior baja {left}° y {right}°": "; the top one falls {left}° and {right}°",
+    "Cartela de la viga (VC-8)": "Haunch of the beam (VC-8)",
+    "{depth} de altura bajo la viga, ala de {bf} × {tf} y alma de {tw}, {grade}. Termina a "
+    "{left} del eje de la columna en el lado 1 y a {right} en el lado 2":
+        "{depth} deep under the beam, flange of {bf} × {tf} and web of {tw}, {grade}. It ends"
+        " {left} from the column axis on side 1 and {right} on side 2",
+    "; el ala sube {left}° y {right}°": "; the flange rises {left}° and {right}°",
+    "Ala inferior plana en {flat}, centrada en la columna":
+        "Bottom flange flat along {flat}, centered on the column",
+    "; filete de {size} del alma a las alas en las dos caras":
+        "; {size} fillet of the web to the flanges on both faces",
+    "; un par de atiezadores de {width} × {t} en cada quiebre":
+        "; a pair of {width} × {t} stiffeners at each break",
+    "Aumente el filete de los atiezadores del quiebre al alma.":
+        "Increase the fillet of the stiffeners at the break to the web.",
+    "Aumente el espesor o el ancho de los atiezadores del quiebre, o reduzca el ángulo del "
+    "ala.":
+        "Increase the thickness or the width of the stiffeners at the break, or reduce the "
+        "angle of the flange.",
+    "El alma o el ala no toman la fuerza del quiebre del ala inferior: ponga atiezadores en "
+    "los quiebres, alargue la cartela o reduzca el ángulo.":
+        "The web or the flange cannot take the force at the break of the bottom flange: put "
+        "stiffeners at the breaks, lengthen the haunch or reduce the angle.",
+    "Reduzca el ángulo del ala superior, ponga atiezadores de altura completa en el eje de la"
+    " columna o use un alma más gruesa.":
+        "Reduce the angle of the top flange, put full-depth stiffeners on the column axis or "
+        "use a thicker web.",
+    "Alargue la cartela (menos ángulo y menos momento en su extremo) o use una viga de alma "
+    "más gruesa.":
+        "Lengthen the haunch (smaller angle and less moment at its end) or use a beam with a "
+        "thicker web.",
+    "Aumente el filete del alma a las alas de la viga armada (o de la cartela).":
+        "Increase the fillet of the web to the flanges of the built-up beam (or of the "
+        "haunch).",
+    "Aumente el filete del alma al mínimo de la Tabla J2.4.":
+        "Increase the web fillet to the minimum of Table J2.4.",
+    "Alargue la parte plana del ala inferior: debe cubrir la placa superior.":
+        "Lengthen the flat part of the bottom flange: it must cover the cap plate.",
+    "Ala inferior de la viga plana y paralela a la placa superior en todo su largo; ala "
+    "doblada o empalmada con penetración completa en cada quiebre, y alma cortada siguiendo "
+    "el ala.":
+        "Bottom flange of the beam flat and parallel to the cap plate along its whole length;"
+        " flange bent or spliced with complete penetration at each break, and web cut to "
+        "follow the flange.",
+    "Viga de altura variable o acartelada: se verifica la sección sobre la columna por teoría"
+    " elástica (§F4, §F5), los quiebres de las alas y la soldadura del alma. La fuerza de "
+    "cada quiebre sale del momento en la columna, dividido entre la altura: es un límite "
+    "superior. El pandeo lateral de la viga variable y sus secciones lejos de la columna van "
+    "en el diseño del miembro (Guía de Diseño 25). El modelo CalculiX termina antes del "
+    "extremo de la cartela.":
+        "Beam of variable depth or with a haunch: the section over the column is checked by "
+        "elastic theory (§F4, §F5), with the breaks of the flanges and the weld of the web. "
+        "The force at each break comes from the moment at the column divided by the depth: it"
+        " is an upper bound. Lateral-torsional buckling of the variable beam and its sections"
+        " away from the column belong to the design of the member (Design Guide 25). The "
+        "CalculiX model stops before the end of the haunch.",
     ", pendiente {angle}°": ", slope {angle}°",
     "Pendiente de la viga (VC-5)": "Slope of the beam (VC-5)",
     "{angle}° (sube hacia el lado {side}). La placa superior sigue a la viga y la columna "
