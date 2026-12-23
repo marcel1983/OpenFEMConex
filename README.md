@@ -38,7 +38,7 @@ con los tipos agrupados por familia y la vista isométrica de cada uno.
 | Apoyo de armadura en columna | Columna HSS (placa pernada con atiezadores) o W (al ala) | AISC 360-22 Cap. J y K, Manual Partes 7, 9 y 13 | Sí | M-θ opcional |
 | Columna sobre viga | Placa base apernada al ala, con atiezadores, soldada, columna arriba y abajo; columna W o HSS, vertical o inclinada | AISC 360-22 §J10, Guías de Diseño 9 y 13 | Sí | M-θ opcional |
 | Arriostres en la unión viga-columna | Uno o dos arriostres (HSS soldado o empernado, L, 2L o perfil W) con cartela soldada o empernada a la viga; placas simples, ángulos dobles o cartela soldada con viga CJP; al ala o al alma de la columna; sismo OCBF y SCBF | AISC 360-22, AISC 341-22, Manual Partes 9, 10 y 13, Guía de Diseño 29 | Sí, salvo perfil W | Fuerza-desplazamiento del arriostre y momento-giro |
-| Arriostres en chevrón (V, V invertida y X de dos pisos) | Dos arriostres por cartela (HSS soldado o empernado, L o 2L); cartela soldada o empernada a la viga; esfuerzo uniforme o concentrado, con atiezadores opcionales; viga como miembro | AISC 360-22, Manual Partes 9, 10 y 13, Guía de Diseño 29 | Todavía no | No |
+| Arriostres en chevrón (V, V invertida y X de dos pisos) | Dos arriostres por cartela (HSS soldado o empernado, L o 2L); cartela soldada o empernada a la viga; esfuerzo uniforme o concentrado, con atiezadores opcionales; viga como miembro | AISC 360-22, Manual Partes 9, 10 y 13, Guía de Diseño 29 | Con la cartela soldada y sin atiezadores | Fuerza-desplazamiento de los dos arriostres |
 
 ## Galería
 
@@ -319,7 +319,9 @@ esfuerzo uniforme del Manual o el de esfuerzo concentrado, atiezadores en los ex
 cartela y viga como miembro con la fuerza vertical desequilibrada. Arriostres HSS o PIPE
 soldados o empernados con una placa, y ángulos sencillos o dobles. Cálculo analítico con el motor
 de OpenConex (AISC 360-22, Manual Parte 13 y Guía de Diseño 29), disposición de pernos y
-soldaduras, vista 3D, reporte y ayuda; el modelo CalculiX y el diseño sísmico todavía no están.
+soldaduras, vista 3D, reporte y ayuda. Con la cartela soldada a la viga, modelo CalculiX y curva
+fuerza-desplazamiento con un arriostre tirado y el otro empujado; la cartela empernada, los
+atiezadores en el modelo y el diseño sísmico todavía no están.
 Ejemplo `examples/arriostres_chevron.ocnx`.
 
 </details>

@@ -144,8 +144,10 @@ class Weld:
     """Weld of its group (the four of a slotted tube)."""
 
 
-@dataclass
-class ARModel:
+@dataclass(kw_only=True)
+class JointModel:
+    """What the models of the joints of braces have in common (also :mod:`.ch_mesh`)."""
+
     nodes: np.ndarray
     """Mesh nodes with the initial bow, then the auxiliary nodes (``mesh_nodes`` on)."""
     mesh_nodes: int
@@ -157,9 +159,6 @@ class ARModel:
     contacts: list[tuple[int, int, int, int, float, float]]
     """(node, auxiliary node of the face, axis, sign of the outward normal of the face,
     stiffness [N/mm], area [mm²])."""
-    column_ends: tuple[np.ndarray, np.ndarray]
-    beam_end: np.ndarray
-    beam_x: float
     brace_ends: dict[str, np.ndarray]
     brace_points: dict[str, Point]
     """Centroid of the end section of each brace, where its force is applied."""
@@ -167,20 +166,27 @@ class ARModel:
     """(x, z) of the unit vector along each brace, away from the joint."""
     brace_lengths: dict[str, float]
     """From the start of the brace joint to the end of its segment [mm]."""
-    column_line: tuple[np.ndarray, np.ndarray]
-    """Nodes of the back flange of the column at the level of the top and bottom of the
-    beam: the rotation of the column."""
-    column_axis: np.ndarray
-    """Nodes of the column web at the level of the beam axis."""
     size: float
-    web_fixed: np.ndarray = field(default_factory=lambda: np.zeros(0, dtype=int))
-    """Nodes of the middle of the column web that do not move along x: a matching
-    connection on the other side balances the force."""
     bow: dict[str, float] = field(default_factory=dict)
     """Initial out-of-plane bow at the end of each brace [mm]."""
 
     def part(self, name: str) -> Part:
         return next(p for p in self.parts if p.name == name)
+
+
+@dataclass(kw_only=True)
+class ARModel(JointModel):
+    column_ends: tuple[np.ndarray, np.ndarray]
+    beam_end: np.ndarray
+    beam_x: float
+    column_line: tuple[np.ndarray, np.ndarray]
+    """Nodes of the back flange of the column at the level of the top and bottom of the
+    beam: the rotation of the column."""
+    column_axis: np.ndarray
+    """Nodes of the column web at the level of the beam axis."""
+    web_fixed: np.ndarray = field(default_factory=lambda: np.zeros(0, dtype=int))
+    """Nodes of the middle of the column web that do not move along x: a matching
+    connection on the other side balances the force."""
 
 
 # ------------------------------------------------------------------------- shape functions
@@ -707,6 +713,13 @@ class _Placed:
     sign: float
     eb: float
     """Edge of the gusset next to the beam, from the axis of the beam."""
+    shared: str = ""
+    """Name of the gusset when two braces share it (:mod:`.ch_mesh`)."""
+
+    @property
+    def gusset(self) -> str:
+        """Name of the part of the gusset."""
+        return self.shared or f"{self.role}.gusset"
 
     @property
     def off(self) -> float:
@@ -836,7 +849,7 @@ def _build_tube(b: _Builder, conn: BeamColumnBrace, p: _Placed, end: float, FEXX
     st = np.asarray([p.axis(x, z) for x, _, z in xyz])
     slack = 0.6 * sec.t if sec.round else 1e-3
     line = 0
-    inner_part = f"{p.role}.{'gusset' if brace.lap is None else 'lap'}"
+    inner_part = p.gusset if brace.lap is None else f"{p.role}.lap"
     for side in (1.0, -1.0):
         for face in (1.0, -1.0):
             y = face * (xyz[:, 1] - off)
@@ -877,9 +890,9 @@ def _build_lap(b: _Builder, conn: BeamColumnBrace, p: _Placed, inside) -> None:
     r_ult = min(bolt.Fnv * bolt.area, _bearing(bolt, lap.thickness, steel.Fu),
                 _bearing(bolt, tg, gus.Fu))
     for i, (s, v) in enumerate((s, v) for s in rows for v in lines):
-        b.bolt(f"{p.role}.brace", i, 1, p.along(s, v, -tg / 2), bolt, name, f"{p.role}.gusset",
+        b.bolt(f"{p.role}.brace", i, 1, p.along(s, v, -tg / 2), bolt, name, p.gusset,
                r_ult, K_CLAMP)
-    b.contact(name, lambda x, y, z: abs(y + tg / 2) < 1e-3, 1, -1, f"{p.role}.gusset", inside,
+    b.contact(name, lambda x, y, z: abs(y + tg / 2) < 1e-3, 1, -1, p.gusset, inside,
               E_STEEL / lap.thickness)
 
 
@@ -986,9 +999,9 @@ def _build_angles(b: _Builder, conn: BeamColumnBrace, p: _Placed, end: float, po
               lambda x, y, z: p.axis(x, z)[0] > near, p.role)
         for i, (s, v) in enumerate((s, v) for s in rows for v in lines):
             b.bolt(f"{p.role}.brace", i, 1, p.along(s, v, side * c), bolts, name,
-                   f"{p.role}.gusset", r_ult, K_CLAMP)
+                   p.gusset, r_ult, K_CLAMP)
         b.contact(name, lambda x, y, z, y0=side * c: abs(y - y0) < 1e-3, 1, int(side),
-                  f"{p.role}.gusset", lambda x, y, z: _inside(poly, p.local(x, z)), E_STEEL / t)
+                  p.gusset, lambda x, y, z: _inside(poly, p.local(x, z)), E_STEEL / t)
 
 
 def _centroid(p: _Placed) -> tuple[float, float]:
@@ -1003,6 +1016,49 @@ def _centroid(p: _Placed) -> tuple[float, float]:
         return t, 0.0
     c = brace.gusset.thickness / 2
     return t, -(c + (a1 * sec.t / 2 + a2 * (sec.t + sec.width) / 2) / (a1 + a2))
+
+
+def _build_brace(b: _Builder, conn, p: _Placed, poly: list, inside, FEXX: float
+                 ) -> tuple[np.ndarray, Point, float]:
+    """End of a brace: (nodes of its cut section, centroid of that section, length from the
+    start of its joint). Of ``conn`` only its ``library`` of steels is used."""
+    brace, g = p.brace, p.brace.gusset
+    sec, j = brace.section, joint_of(brace)
+    across = max(sec.height, sec.width, sec.leg)
+    far = j.s_start + g.edge if brace.lap is None else brace.reduced_section
+    end = far + SLOT_CLEARANCE + 2.0 * across
+    if brace.reinforcement is not None:
+        end = max(end, plate_span(brace)[1] + 1.5 * across)
+    if sec.kind is BraceKind.HSS:
+        if brace.lap is not None:
+            _build_lap(b, conn, p, inside)
+        _build_tube(b, conn, p, end, FEXX)
+    else:
+        _build_angles(b, conn, p, end, poly)
+    ids = np.concatenate([b.select(q.name, lambda x, y, z: abs(p.axis(x, z)[0] - end) < 1e-3)
+                          for q in b.parts if q.kind == "brace" and q.role == p.role])
+    ct, cy = _centroid(p)
+    return ids, p.along(end, ct, cy), end - (j.s_start if brace.lap is None
+                                             else brace.section_end)
+
+
+def _numbered(b: _Builder, moved: np.ndarray) -> tuple[np.ndarray, list, list]:
+    """(nodes with the auxiliary ones, equations, contacts) once the mesh, with its bow, is
+    complete: the auxiliary nodes of the bolts and welds take their final number."""
+    n = len(moved)
+
+    def final(i: int) -> int:
+        return n - i if i < 0 else i
+
+    equations = [(n + 1 + k, terms) for k, terms in enumerate(b.pending)]
+    aux = [np.einsum("i,ij->j", np.array([w for _, w in terms]),
+                     moved[np.array([i for i, _ in terms]) - 1]) for _, terms in equations]
+    for bolt in b.bolts:
+        bolt.a, bolt.b = final(bolt.a), final(bolt.b)
+    for weld in b.welds:
+        weld.pairs = [(i, final(a)) for i, a in weld.pairs]
+    contacts = [(i, final(a), *rest) for i, a, *rest in b.contacts]
+    return np.vstack([moved, np.asarray(aux)]), equations, contacts
 
 
 # ------------------------------------------------------------------------- the bow
@@ -1102,27 +1158,10 @@ def build_model(conn: BeamColumnBrace, size: float | None = None, fast: bool = F
                    lambda x, y, z: (x, y, z), lambda x, y, z, t=t: y / t + 0.5,
                    side.column.size, fexx)
             held = 0.0
-        sec, j = brace.section, joint_of(brace)
-        across = max(sec.height, sec.width, sec.leg)
-        far = j.s_start + g.edge if brace.lap is None else brace.reduced_section
-        end = far + SLOT_CLEARANCE + 2.0 * across
-        if brace.reinforcement is not None:
-            end = max(end, plate_span(brace)[1] + 1.5 * across)
-        if sec.kind is BraceKind.HSS:
-            if brace.lap is not None:
-                _build_lap(b, conn, p, inside)
-            _build_tube(b, conn, p, end, fexx)
-        else:
-            _build_angles(b, conn, p, end, poly)
-        ends[role] = np.concatenate(
-            [b.select(q.name, lambda x, y, z, p=p, end=end: abs(p.axis(x, z)[0] - end) < 1e-3)
-             for q in b.parts if q.kind == "brace" and q.role == role])
-        ct, cy = _centroid(p)
-        points[role] = p.along(end, ct, cy)
+        ends[role], points[role], lengths[role] = _build_brace(b, conn, p, poly, inside, fexx)
         axes[role] = (p.frame.e[0], p.sign * p.frame.e[1])
-        lengths[role] = end - (j.s_start if brace.lap is None else brace.section_end)
         bow[role] = imperfection(conn, role)
-        shift.append((role, p, held, low, j.half_width + g.side))
+        shift.append((role, p, held, low, joint_of(brace).half_width + g.side))
     # ---- the initial bow of each gusset and its brace
     xyz = np.asarray(b.nodes, dtype=float)
     moved = xyz.copy()
@@ -1134,20 +1173,8 @@ def build_model(conn: BeamColumnBrace, size: float | None = None, fast: bool = F
         moved[ids - 1, 1] += bow[role]
         x, y, z = points[role]
         points[role] = (x, y + bow[role], z)
-    # ---- numbering of the auxiliary nodes
     n = len(xyz)
-
-    def final(i: int) -> int:
-        return n - i if i < 0 else i
-
-    equations = [(n + 1 + k, terms) for k, terms in enumerate(b.pending)]
-    aux = [np.einsum("i,ij->j", np.array([w for _, w in terms]),
-                     moved[np.array([i for i, _ in terms]) - 1]) for _, terms in equations]
-    for bolt in b.bolts:
-        bolt.a, bolt.b = final(bolt.a), final(bolt.b)
-    for weld in b.welds:
-        weld.pairs = [(i, final(a)) for i, a in weld.pairs]
-    contacts = [(i, final(a), *rest) for i, a, *rest in b.contacts]
+    nodes, equations, contacts = _numbered(b, moved)
     col = b.bodies["column"]
     lo, hi = col.xyz[:, 2].min(), col.xyz[:, 2].max()
 
@@ -1170,9 +1197,11 @@ def build_model(conn: BeamColumnBrace, size: float | None = None, fast: bool = F
                      and abs(y) < conn.column.d / 2 - conn.column.tf - 1e-3) \
         if conn.web_backed else np.zeros(0, dtype=int)
     return ARModel(
-        np.vstack([moved, np.asarray(aux)]), n, b.parts, equations, b.bolts, b.welds, contacts,
-        (b.select("column", lambda x, y, z: abs(z - lo) < 1e-3),
-         b.select("column", lambda x, y, z: abs(z - hi) < 1e-3)),
-        b.select("beam", lambda x, y, z: abs(x - beam_x) < 1e-3), beam_x, ends, points, axes,
-        lengths, (level(eb, back), level(-eb, back)),
-        level(0.0, middle), b.size, fixed, bow)
+        nodes=nodes, mesh_nodes=n, parts=b.parts, equations=equations, bolts=b.bolts,
+        welds=b.welds, contacts=contacts,
+        column_ends=(b.select("column", lambda x, y, z: abs(z - lo) < 1e-3),
+                     b.select("column", lambda x, y, z: abs(z - hi) < 1e-3)),
+        beam_end=b.select("beam", lambda x, y, z: abs(x - beam_x) < 1e-3), beam_x=beam_x,
+        brace_ends=ends, brace_points=points, brace_axes=axes, brace_lengths=lengths,
+        column_line=(level(eb, back), level(-eb, back)), column_axis=level(0.0, middle),
+        size=b.size, web_fixed=fixed, bow=bow)
