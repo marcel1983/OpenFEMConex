@@ -113,6 +113,35 @@ def test_fields_pages_and_loads_follow_the_configuration(window):
     assert window.ch.error == ""
 
 
+def test_w_brace_pages(window):
+    add(window)
+    page, left = "Piezas del W inferior derecho", "Piezas del W inferior izquierdo"
+    assert page not in pages_used(window.ch.data)
+    window.ch.update(("lower_gusset", "right_edge"), "26 in")
+    window.ch.update(("lower_right", "tip"), "30 in")
+    window.ch.set_brace_kind("lower_right", "w_flanges")
+    assert window.ch.error == ""
+    data = window.ch.data
+    assert data["lower_right"]["section"] == "W10X33"
+    assert page in pages_used(data) and left not in pages_used(data)
+    on = enabled(data)
+    assert on[("lower_right", "w_section")] and not on[("lower_right", "w_part")]
+    assert not on[("lower_left", "w_section")] and not on[("lower_right", "weld")]
+    window.show_ch_page(page)
+    assert window.ch.forms[page].widgets[("lower_right", "w_section")].currentText() == "L4X4X1/2"
+    # a brace that repeats the other one shows its parts, and copies them when released
+    form = window.ch.forms[left]
+    assert form.widgets[("lower_left", "w_section")].currentText() == "L4X4X1/2"
+    window.ch.forms["Arriostre inferior izquierdo"].widgets[("lower_left", "same")] \
+        .setChecked(False)
+    assert left in pages_used(window.ch.data)
+    window.ch.set_brace_kind("lower_left", "w_web")
+    window.ch.set_w_part("lower_left", "angles")
+    assert window.ch.data["lower_left"]["w_section"].startswith("L3X3")
+    assert window.ch.data["lower_right"]["w_section"] == "L4X4X1/2"
+    assert window.ch.error == ""
+
+
 def test_left_brace_repeats_the_right_one_until_released(window):
     add(window)
     window.ch.update(("lower_right", "tip"), "22 in")
@@ -189,7 +218,7 @@ def test_help_figures_exist():
     for lang in ("es", "en"):
         text = next(t for name, t in _files(lang) if name.startswith("17"))
         figures = re.findall(r"\]\((img/[^)]+)\)", text)
-        assert len(figures) == 4
+        assert len(figures) == 5
         assert all((root / f).exists() for f in figures)
 
 

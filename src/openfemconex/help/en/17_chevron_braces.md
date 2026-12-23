@@ -117,6 +117,8 @@ be changed.
 - **HSS or PIPE bolted with a plate in its slot** (see the next section).
 - **Single or double angle**: bolted to the gusset through its longer leg, with one or two lines of
   bolts.
+- **W shape joined at the web or at the flanges**: the brace ends before the gusset and other parts
+  carry the force (see *W-shape brace*).
 
 The **angle** is measured from the horizontal (15° to 75°) and the **tip**, on the axis of the brace
 from the work point. When the tips are too close, the braces hit the beam or each other and the
@@ -135,11 +137,31 @@ fields and the *tip of the brace* is the end of the plate. The method is explain
 *Braces at a beam-column joint*. It usually governs: a thick plate and a thick gusset, of similar
 thickness, help.
 
+## W-shape brace
+
+![W-shape brace](img/en/ar_perfil_w.png)
+
+The **web** of the brace is in the plane of the gusset and of the web of the beam. The parts that join
+it to the gusset are given on the *W parts* page of each brace, which shows up when this type is
+chosen:
+
+- **Joined at the web**: a **tee** or **two angles** on each side. It is the simplest joint, for
+  moderate forces.
+- **Joined at the flanges**: four **angles** on the outer faces of the flanges and, when asked,
+  **plates on the web**, with which the whole section works. It suits large forces.
+
+The parts are bolted or welded to the brace, and always bolted to the gusset. The *tip of the brace* is
+here the end of the parts, the one nearest the work point: the clearance zone, the buckling length of
+the gusset and whether the parts of the two braces touch depend on it. Since the W and its parts are
+wider than a tube of the same area, the gusset is usually longer. What is checked in each part is in
+the topic *Braces at a beam-column joint*, section *W-shape brace*.
+
 ## Net section reinforcement
 
 Where the slot or the bolts reduce the area of the brace, **reinforcing plates** can be welded. With
 an empty thickness there are no plates. A rectangular HSS has one on each face parallel to the
-gusset; a round one, a bar on each side, at 90° from the slot; angles, one on each outstanding leg.
+gusset; a round one, a bar on each side, at 90° from the slot; angles, one on each outstanding leg;
+a W joined at the flanges with bolted angles and plates on the web, one on the outer face of each flange.
 The lengths are measured from the reduced section, towards the gusset and towards the brace. The
 program checks their weld, their length, that they fit and that their steel is not weaker than that
 of the brace.
@@ -201,7 +223,7 @@ with the same fillet as to the web, and their tension and that weld are checked.
 
 | Part | Checks | Reference |
 |---|---|---|
-| Braces | Yielding and rupture of the effective net section; weld and shear of the HSS walls; bolts and block shear of the angles | §D2, §D3, §J2.4, §J3, §J4 |
+| Braces | Yielding and rupture of the effective net section; weld and shear of the HSS walls; bolts and block shear of the angles and of the W shape, with its tees, angles and plates | §D2, §D3, §J2.4, §J3, §J4 |
 | Gusset | Whitmore: yielding, rupture and buckling; block shear; shear along the weld; edge at the beam; vertical section and free edge | §J4; Manual Parts 9 and 13; Guide 29 |
 | Joint to the beam | Fillets with N, V and M; or angles and bolts with prying action | §J2, §J3, §J4; Manual Parts 9, 10 and 13 |
 | Beam web | Yielding, crippling and, between two gussets that push, buckling | §J10.2, §J10.3, §J10.5 |
@@ -252,7 +274,7 @@ the beam and the joint keep the full tension, and that part of the beam becomes 
 
 | Requirement | OCBF | SCBF |
 |---|---|---|
-| Width-to-thickness of the brace (Table D1.1a) | λ<sub>md</sub> | λ<sub>hd</sub> |
+| Width-to-thickness of the brace; in a W, of the flanges and the web (Table D1.1a) | λ<sub>md</sub> | λ<sub>hd</sub> |
 | Slenderness L<sub>c</sub>/r | up to 4 √(E/F<sub>y</sub>) | up to 200 |
 | Effective net area not smaller than the gross one, or reinforcement plates | | Yes |
 | Clearance zone of the gusset | | Yes |
@@ -265,6 +287,12 @@ the beam and the joint keep the full tension, and that part of the beam becomes 
 a line parallel to the beam. *Horizontal, 6t* asks for six gusset thicknesses between the beam (or the
 angles) and the nearest corner of the brace; *Linear, 2t* asks for two thicknesses between the bend line
 and the end of the brace. There is no elliptical zone: the gusset is held along a single edge.
+
+**W-shape braces**. In an OCBF both joints work. In an SCBF the effective net area is reached only with
+the flanges and the web connected: with parts **welded** to the brace and their transverse fillet, or
+with **bolted** parts and a reinforcing plate on each flange. The parts of the web and of the flanges are
+all bolted or all welded to the brace (§D2.2(b)). The brace buckles about its weak axis, out of plane,
+and for the clearance zone it ends where its parts end.
 
 **Lateral bracing of the beam**. The beam must be held sideways at the work point, at both flanges. The
 report gives the force and the stiffness that are needed (AISC 360-22, Appendix 6); when the available
@@ -282,8 +310,8 @@ buckling brings to the beam and the distribution of the braces in the building. 
 
 The model has a segment of the beam with its stiffeners, the gussets, the angles that join them to
 the beam, when they are bolted, and the real end of each brace: the tube with its
-slot and its fillets (and its plate with its bolts, when it is bolted), or the angles with their
-bolts or fillets. The steel is elastic-plastic; the beam and the braces stay elastic away from the
+slot and its fillets (and its plate with its bolts, when it is bolted), the angles with their
+bolts, or the W shape with its tees, angles and plates, their bolts and their fillets. The steel is elastic-plastic; the beam and the braces stay elastic away from the
 joint. The bolts, the fillets, the contact and the initial bow of the gusset are modelled as in the
 *Braces at a beam-column joint*, the topic that explains them.
 
@@ -360,6 +388,10 @@ are 4 % in web crippling and 8 % in the weld. The details are in the technical d
 OpenConex (*Validation*). In the seismic design, the forces of analyses (a) and (b) agree with those of the
 *Seismic Design Manual* within 1 %, and the lateral bracing of the beam within 0.5 %. No published example
 of an OCBF chevron or of Exception (d) was found: they were checked with hand calculations.
+
+The end of the W brace of Example 5.5 of Design Guide 29, placed in a chevron, gives the same strengths as
+the Guide within 0.7 %, with the holes of the 2010 standard. No published example of a chevron with W
+braces was found.
 
 In the CalculiX model, the forces on the edge of the gusset are checked to balance those of the
 braces and the beam. Example 1 of McManus and Puckett (2025), a W18X40 with two HSS8X8 at 45°, ±283

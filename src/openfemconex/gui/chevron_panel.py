@@ -18,6 +18,7 @@ from PySide6.QtCore import Signal
 
 from openfemconex import chevron_project as cp
 from openfemconex import chevron_seismic as cs
+from openfemconex.bracing_project import W_KINDS
 from openfemconex.detailing import DETAIL_COMBO
 from openfemconex.gui.bracing_panel import (
     ELECTRODES,
@@ -30,6 +31,8 @@ from openfemconex.gui.bracing_panel import (
     BracingEditor,
     brace_fields,
     brace_rules,
+    w_fields,
+    w_rules,
 )
 from openfemconex.gui.loads import CaseColumn
 from openfemconex.gui.through_bolt_panel import (
@@ -49,6 +52,7 @@ H_UI, H_CONFIG, H_MEMBER = "Cargas y reporte", "Configuraciones", "Viga como mie
 H_BRACE, H_GUSSET, H_METHOD = "Arriostres", "Cartela", "Métodos de reparto"
 H_LAP, H_ANGLES, H_STIFF = "HSS empernado con una placa", "Cartela empernada a la viga", \
     "Atiezadores"
+H_W = "Arriostre de perfil W"
 H_CURVES = "Curvas fuerza-desplazamiento"
 H_PLATES, H_FORCES = "Refuerzo de la sección neta", "Cómo viaja la fuerza"
 """Sections of help topic 17 (Spanish headings) that F1 opens for the fields."""
@@ -104,6 +108,9 @@ def _gusset_page(role: str) -> list[TBField]:
 
 
 BRACE_PAGES = {key: cp.BRACE_TITLES[key] for key in cp.BRACES}
+W_PAGES = {key: title.replace("Arriostre", "Piezas del W")
+           for key, title in cp.BRACE_TITLES.items()}
+"""Pages of the parts of the W-shape braces."""
 GUSSET_PAGES = dict(cp.GUSSET_TITLES)
 SHAPES, MEMBER, ANGLES, STIFFENERS = "Perfiles", "Viga como miembro", "Cartela a la viga", \
     "Atiezadores"
@@ -139,10 +146,14 @@ PAGES: dict[str, list[TBField]] = {
           tip="Vacío: igual a L_y"),
     ],
     BRACE_PAGES["lower_right"]: _brace_page("lower_right"),
+    W_PAGES["lower_right"]: w_fields("lower_right"),
     BRACE_PAGES["lower_left"]: _brace_page("lower_left"),
+    W_PAGES["lower_left"]: w_fields("lower_left"),
     GUSSET_PAGES["lower"]: _gusset_page("lower"),
     BRACE_PAGES["upper_right"]: _brace_page("upper_right"),
+    W_PAGES["upper_right"]: w_fields("upper_right"),
     BRACE_PAGES["upper_left"]: _brace_page("upper_left"),
+    W_PAGES["upper_left"]: w_fields("upper_left"),
     GUSSET_PAGES["upper"]: _gusset_page("upper"),
     ANGLES: [
         F(BO + ("bolt_diameter",), "Diámetro de los pernos", help=H_ANGLES),
@@ -194,6 +205,9 @@ NOTES = {
                                 "eje de la viga si no se da otro.",
     BRACE_PAGES["upper_right"]: "El ángulo y la punta se miden desde el punto de trabajo, en el "
                                 "eje de la viga si no se da otro.",
+    **dict.fromkeys(W_PAGES.values(),
+                    "El arriostre termina antes de la cartela y estas piezas pasan su fuerza. La "
+                    "punta del arriostre es aquí el extremo de las piezas."),
     GUSSET_PAGES["lower"]: "Un largo mayor sobre la viga reduce el efecto chevrón.",
     GUSSET_PAGES["upper"]: "Un largo mayor sobre la viga reduce el efecto chevrón.",
     ANGLES: "Ángulos dobles sobre el ala de la viga, iguales en las dos cartelas; la cantidad de "
@@ -211,6 +225,7 @@ class CHForm(ARForm):
     SECTIONS = {"Identificación": H_UI, SHAPES: H_CONFIG, MEMBER: H_MEMBER, ANGLES: H_ANGLES,
                 STIFFENERS: H_STIFF, SEISMIC: H_SEISMIC,
                 **dict.fromkeys(BRACE_PAGES.values(), H_BRACE),
+                **dict.fromkeys(W_PAGES.values(), H_W),
                 **dict.fromkeys(GUSSET_PAGES.values(), H_GUSSET)}
 
     def _commit(self, f: TBField, value: Any) -> None:
@@ -226,7 +241,7 @@ class CHForm(ARForm):
     def refresh(self, data: dict[str, Any]) -> None:
         """A left brace that repeats the right one shows its data."""
         key = self.fields[0].path[0]
-        if self.fields[0].key == "same" and _get(data, (key, "same")):
+        if key in cp.BRACES and _get(data, (key, "same")):
             data = {**data, key: {**cp.brace_block(data, key), "same": True}}
         super().refresh(data)
 
@@ -247,6 +262,7 @@ def enabled(data: dict[str, Any]) -> dict[tuple[str, ...], bool]:
         own = not (key.endswith("_left") and _get(data, (key, "same")))
         on = role in cp.roles(data)
         out.update(brace_rules(data, key, on and own, bool(seismic)))
+        out.update(w_rules(data, key, on and own))
         if key.endswith("_left"):
             out[(key, "same")] = on
     for role in cp.ROLES:
@@ -264,13 +280,20 @@ def enabled(data: dict[str, Any]) -> dict[tuple[str, ...], bool]:
     return out
 
 
+def is_w(data: dict[str, Any], key: str) -> bool:
+    """Whether the brace ``key`` is a W shape with its own data."""
+    own = not (key.endswith("_left") and _get(data, (key, "same")))
+    return own and _get(data, (key, "kind")) in W_KINDS
+
+
 def pages_used(data: dict[str, Any]) -> list[str]:
     """Geometry pages that apply to ``data``, in ribbon order."""
     out = [SHAPES, MEMBER]
     for role in cp.ROLES:
         if role in cp.roles(data):
-            out += [BRACE_PAGES[f"{role}_right"], BRACE_PAGES[f"{role}_left"],
-                    GUSSET_PAGES[role]]
+            for key in (f"{role}_right", f"{role}_left"):
+                out += [BRACE_PAGES[key], *([W_PAGES[key]] if is_w(data, key) else [])]
+            out.append(GUSSET_PAGES[role])
     return [*out, *([ANGLES] if cp.bolted(data) else []),
             *([STIFFENERS] if cp.concentrated(data) else []), SEISMIC]
 
@@ -340,6 +363,7 @@ class ChevronEditor(ThroughBoltEditor):
         return data
 
     set_brace_kind = BracingEditor.set_brace_kind
+    set_w_part = BracingEditor.set_w_part
 
     def connection(self):
         return cp.build(self.data, self.state.units)

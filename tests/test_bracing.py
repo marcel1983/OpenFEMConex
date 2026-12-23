@@ -23,7 +23,6 @@ from openfemconex import ar_scene, i18n
 from openfemconex import bracing_advice as ba
 from openfemconex import bracing_project as bp
 from openfemconex import bracing_w as bw
-from openfemconex import chevron_project as cp
 from openfemconex.detailing import DETAIL_COMBO
 from openfemconex.report import check_title
 
@@ -616,13 +615,6 @@ def test_scbf_with_w_brace_asks_for_the_rotation_curves():
     assert any("Clase A" in n for n in ba.installation_notes(data, conn))
     names = [p.name for p in ar_scene.parts(conn)]
     assert names.count("placas de refuerzo") == 2
-
-
-def test_chevron_does_not_take_w_braces():
-    data = cp.new_connection("CV-1", "chevron_inverted")
-    data["lower_right"].update(copy.deepcopy(bw.DEFAULTS["w_web"]), kind="w_web")
-    with pytest.raises(ValueError, match="todavía no admite arriostres de perfil W"):
-        cp.build(data, UNITS)
 
 
 @pytest.mark.parametrize(("kind", "changes", "message"), [

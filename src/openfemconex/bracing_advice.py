@@ -360,6 +360,18 @@ def reinforcement_notes(braces: Sequence[Brace]) -> list[str]:
     return notes
 
 
+W_SEISMIC_BOLTS = (
+    "Pernos de los arriostres W pretensados, en agujeros estándar o de ranura "
+    "corta perpendicular a la fuerza, con superficies de contacto Clase A o "
+    "mejor (AISC 341-22 §D2.2).")
+W_SCOPE = (
+    "Arriostre de perfil W: las fórmulas reparten la fuerza entre las alas y el alma "
+    "según sus áreas, solo por las que tienen piezas; el modelo CalculiX, según la "
+    "rigidez de las piezas. El modelo no tiene los agujeros ni el filete transversal: la "
+    "sección neta y el bloque de corte se verifican solo con las fórmulas.")
+"""Notes also used by the chevron braces."""
+
+
 def installation_notes(data: Mapping[str, Any], conn: BeamColumnBrace) -> list[str]:
     """What the construction must ensure for the analysis to be valid."""
     braces = [side.brace for _, side in conn.sides()]
@@ -390,9 +402,7 @@ def installation_notes(data: Mapping[str, Any], conn: BeamColumnBrace) -> list[s
         notes.append("Soldaduras del sistema sísmico con metal de aporte de tenacidad garantizada "
                      "(AISC 341-22 §A3.4a, AWS D1.8).")
         if any(b.section.kind is BraceKind.W for b in braces):
-            notes.append("Pernos de los arriostres W pretensados, en agujeros estándar o de ranura "
-                         "corta perpendicular a la fuerza, con superficies de contacto Clase A o "
-                         "mejor (AISC 341-22 §D2.2).")
+            notes.append(W_SEISMIC_BOLTS)
     if system == "SCBF":
         if isinstance(conn.beam_column, MomentConnection):
             notes.append("Soldaduras de penetración completa de las alas de la viga: de demanda "
@@ -426,11 +436,7 @@ def limitations(data: Mapping[str, Any], conn: BeamColumnBrace) -> list[str]:
         FEM_SCOPE,
     ]
     if any(side.brace.section.kind is BraceKind.W for _, side in conn.sides()):
-        out.append(
-            "Arriostre de perfil W: las fórmulas reparten la fuerza entre las alas y el alma "
-            "según sus áreas, solo por las que tienen piezas; el modelo CalculiX, según la "
-            "rigidez de las piezas. El modelo no tiene los agujeros ni el filete transversal: la "
-            "sección neta y el bloque de corte se verifican solo con las fórmulas.")
+        out.append(W_SCOPE)
     system = data.get("seismic", {}).get("system")
     if system:
         out.append(

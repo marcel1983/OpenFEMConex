@@ -48,9 +48,13 @@ MODE = cp.TYPE
 
 GEOMETRY_PAGES = (("Perfiles", "column"), ("Viga como miembro", "column"),
                   ("Arriostre inferior derecho", "brace"),
-                  ("Arriostre inferior izquierdo", "brace"), ("Cartela inferior", "plate"),
+                  ("Piezas del W inferior derecho", "plate"),
+                  ("Arriostre inferior izquierdo", "brace"),
+                  ("Piezas del W inferior izquierdo", "plate"), ("Cartela inferior", "plate"),
                   ("Arriostre superior derecho", "brace"),
-                  ("Arriostre superior izquierdo", "brace"), ("Cartela superior", "plate"),
+                  ("Piezas del W superior derecho", "plate"),
+                  ("Arriostre superior izquierdo", "brace"),
+                  ("Piezas del W superior izquierdo", "plate"), ("Cartela superior", "plate"),
                   ("Cartela a la viga", "anchor"), ("Atiezadores", "plate"),
                   ("Sismo", "brace"))
 HELP_TOPIC = "17"

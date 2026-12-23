@@ -4860,6 +4860,14 @@ _BRACING_W: dict[str, str] = {
         "Upper W parts",
     "Piezas del W inferior":
         "Lower W parts",
+    "Piezas del W inferior derecho":
+        "Lower right W parts",
+    "Piezas del W inferior izquierdo":
+        "Lower left W parts",
+    "Piezas del W superior derecho":
+        "Upper right W parts",
+    "Piezas del W superior izquierdo":
+        "Upper left W parts",
     "Del perfil (A500 Gr. C en HSS, A572 Gr. 50 en ángulos, A992 en W)":
         "Of the shape (A500 Gr. C for HSS, A572 Gr. 50 for angles, A992 for W)",
     "HSS rectangular, cuadrado o redondo, o PIPE; un ángulo L del catálogo AISC (se conecta "
@@ -4935,8 +4943,6 @@ _BRACING_W: dict[str, str] = {
     "arriostre es aquí el extremo de las piezas.":
         "The brace ends before the gusset and these parts carry its force. The tip of the "
         "brace is here the end of the parts.",
-    "esta conexión todavía no admite arriostres de perfil W":
-        "this connection does not take W-shape braces yet",
     "las placas del alma no pueden entrar en la cartela más que los ángulos de las alas: "
     "reduzca sus pernos por línea":
         "the web plates cannot reach farther into the gusset than the flange angles: reduce "
@@ -5289,11 +5295,13 @@ _CHEVRON: dict[str, str] = {
         "Axes of the beam and of the braces in the same plane, crossing at the work point of the "
         "data: an unforeseen eccentricity changes the moment of the gusset and of the beam.",
     "Dos arriostres (HSS o PIPE ranurado y soldado, o empernado con una placa; ángulo sencillo "
-    "o doble empernado) en una sola cartela, en el plano del alma de la viga. La resistencia "
-    "de los arriostres a compresión como miembros va en el análisis global.":
+    "o doble empernado; perfil W con el alma en el plano de la cartela) en una sola cartela, "
+    "en el plano del alma de la viga. La resistencia de los arriostres a compresión como "
+    "miembros va en el análisis global.":
         "Two braces (HSS or PIPE slotted and welded, or bolted with a plate; single or double "
-        "angle, bolted) on a single gusset, in the plane of the web of the beam. The compressive "
-        "strength of the braces as members belongs to the global analysis.",
+        "angle, bolted; W shape with its web in the plane of the gusset) on a single gusset, in "
+        "the plane of the web of the beam. The compressive strength of the braces as members "
+        "belongs to the global analysis.",
     "El momento de los arriostres entra en la viga a lo largo de la cartela, con el método de "
     "reparto elegido en los datos: esfuerzo uniforme en cada mitad o esfuerzo concentrado en "
     "los extremos. Los dos son repartos admisibles en equilibrio, no el elástico.":

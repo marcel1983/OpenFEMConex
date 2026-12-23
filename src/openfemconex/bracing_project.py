@@ -342,7 +342,7 @@ def _brace(data: Mapping[str, Any], role: str, r: _Reader) -> Brace:
         k=_number(g, "k", 0.65, "el factor K de la cartela"))
     if min(gusset.length, gusset.height) <= gusset.clip:
         raise ValueError(f"la cartela del {who} es más corta que su recorte de esquina")
-    return read_brace(data, data.get(role) or {}, gusset, role, who, r, w_shapes=True)
+    return read_brace(data, data.get(role) or {}, gusset, role, who, r)
 
 
 def plate_grade(data: Mapping[str, Any]) -> str:
@@ -353,14 +353,11 @@ def plate_grade(data: Mapping[str, Any]) -> str:
 
 
 def read_brace(data: Mapping[str, Any], b: Mapping[str, Any], gusset: Gusset, face: str,
-               who: str, r: _Reader, w_shapes: bool = False) -> Brace:
-    """The brace of the block ``b`` of an entry, called ``who`` in the messages.
-    ``w_shapes``: whether the connection takes W-shape braces."""
+               who: str, r: _Reader) -> Brace:
+    """The brace of the block ``b`` of an entry, called ``who`` in the messages."""
     T = Kind.THICKNESS
     kind = str(b.get("kind") or "hss")
     w = kind in W_KINDS
-    if w and not w_shapes:
-        raise ValueError("esta conexión todavía no admite arriostres de perfil W")
     if not w and kind not in SECTION_KINDS:
         raise ValueError(f"tipo de arriostre desconocido: {kind}")
     try:
