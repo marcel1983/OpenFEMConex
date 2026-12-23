@@ -206,7 +206,8 @@ class Study:
         for b in self.extras.braces:
             L = self.length_text
             g = b.gusset
-            joint = (tr("ranurado, 4 filetes de {w} × {l}", w=L(b.weld), l=L(b.weld_length))
+            joint = (self._w_text(b) if b.w_end is not None else
+                     tr("ranurado, 4 filetes de {w} × {l}", w=L(b.weld), l=L(b.weld_length))
                      if b.bolts is None else
                      tr("{n} pernos de {d} ({grade})", n=b.bolts.rows * b.bolts.lines,
                         d=L(b.bolts.bolt.diameter), grade=b.bolts.bolt.grade))
@@ -229,6 +230,14 @@ class Study:
                                          nodes=len(mesh.nodes), elements=mesh.element_count)
                          + (" " + tr("(malla rápida)") if mesh.settings.fast else "")))
         return rows
+
+    def _w_text(self, brace) -> str:
+        """The parts of a W-shape brace."""
+        from openfemconex.bracing_w import texts_of
+
+        L = self.length_text
+        bolt = (brace.w_end.flanges or brace.w_end.web).gusset.bolt
+        return texts_of(brace, L, tr("{d} ({grade})", d=L(bolt.diameter), grade=bolt.grade))
 
     def _reinforcement_text(self, brace) -> str:
         from openfemconex.brace import reinforcement_layout

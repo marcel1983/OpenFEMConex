@@ -20,12 +20,15 @@ forces of the analysis:
   checked (F2.6c.1, exception to Specification J4.1), the effective net area must not
   be less than the gross area (F2.5b(c)) and its other limit states use the expected
   properties ``RyFy`` and ``RtFu`` (A3.2). Detailing: ``KL/r ≤ 200`` (F2.5b(a)), the
-  linear ``2t`` clearance of the gusset (F2.6c.3(b)) and the welds of the gusset
-  for ``0.6RyFy tp/αs`` (F2.6c.4).
+  linear ``2t`` clearance of the gusset (F2.6c.3(b)), from the end of the parts that join
+  it in a W shape, and the welds of the gusset for ``0.6RyFy tp/αs`` (F2.6c.4).
 * OCBF (F1.6a). The connections are designed for the overstrength seismic load,
   not more than ``RyFyAg/αs`` in tension and ``min(RyFyAg, FneAg)/αs`` in
   compression: the brace force of the overstrength combinations is capped at those
   values. The project needs those combinations (Ω0).
+* Both: width-to-thickness ratios of the brace, Table D1.1a (moderately ductile in an
+  OCBF, F1.5a; highly ductile in an SCBF, F2.5a), with those of the engine
+  (:func:`openconex.connections.bracing.seismic.brace_ductility`).
 
 Units: N, mm, MPa.
 """
@@ -36,6 +39,11 @@ import math
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 
+from openconex.connections.bracing.seismic import (
+    BracedFrame,
+    brace_ductility,
+    web_ductility,
+)
 from openconex.connections.moment.seismic import PLATES, SHAPES
 from openconex.core.checks import CheckResult
 from openconex.core.loads import LoadCombination, Method
@@ -294,12 +302,17 @@ def _restrained_s(brace: br.Brace, ec: float, welded: bool) -> float:
 
 def seismic_checks(brace: br.Brace, cap: Capacity, column, combo: LoadCombination,
                    library) -> list[CheckResult]:
-    """Detailing of AISC 341-22 for the brace and its gusset (SCBF)."""
-    if cap.system != "SCBF":
-        return []
+    """Detailing of AISC 341-22 for the brace (width-to-thickness ratios) and, in an SCBF,
+    for the brace and its gusset."""
     pre = f"brace.{brace.face}."
     g = brace.gusset
-    out: list[CheckResult] = []
+    system = BracedFrame(cap.system)
+    out = [brace_ductility(brace, system, pre, library)]
+    if brace.section.kind is br.BraceKind.W:
+        out.append(web_ductility(brace, system, pre, library))
+    out = [r.model_copy(update={"combo": combo.name}) for r in out]
+    if cap.system != "SCBF":
+        return out
     # F2.5b(a): slenderness
     if cap.KL:
         clause = f"{SPEC} F2.5b(a)"
@@ -318,7 +331,9 @@ def seismic_checks(brace: br.Brace, cap: Capacity, column, combo: LoadCombinatio
         ae = c.step("A_e", r"U A_n\ \text{(AISC 360-22 D3)}", ae, Kind.AREA, clause)
     else:
         c.step("A_n", r"\text{AISC 360-22 B4.3b}", an - lay.area, Kind.AREA, clause)
-        c.step("A_r", r"n_r t_r b_r\ \text{(placas de refuerzo)}", lay.area, Kind.AREA, clause)
+        c.step("A_r", r"n_r t_r b_r\ \text{(placas de refuerzo)}" if brace.w_end is None
+               else r"2 (b_r - 2 (d_h + 1/16)) t_r\ \text{(placas de refuerzo)}", lay.area,
+               Kind.AREA, clause)
         ae = c.step("A_e", r"U_r (A_n + A_r)\ \text{(AISC 360-22 D3, } \bar{x}\text{ con "
                     r"las placas)}", ae, Kind.AREA, clause)
     out.append(c.result(pre + "net_area", clause, cap.Ag, ae, Kind.AREA))

@@ -34,8 +34,10 @@ load case.
 
 Checks, AISC 360-22 and Manual 16th ed.:
 
-* brace end: tension yielding (D2), rupture of the net section with the shear lag
-  factor of Table D3.1 (slotted HSS, Case 5; angles, Cases 2 and 8), the
+* brace end (a W shape: :mod:`openconex.connections.bracing.wbrace`, its web in the plane
+  of the gusset and joined by tees, angles or plates): tension yielding (D2), rupture of
+  the net section with the shear lag factor of Table D3.1 (slotted HSS, Case 5; angles,
+  Cases 2 and 8), the
   brace-to-gusset welds (J2) or bolts (J3.7, J3.11) and block shear of the angles
   (J4.3);
 * gusset: Whitmore section in tension and compression (Part 9; J4.1, J4.4 with
@@ -47,7 +49,8 @@ Checks, AISC 360-22 and Manual 16th ed.:
 * column web: local yielding and crippling under the normal force of the
   gusset-to-column interface (J10.2, J10.3; at the column end);
 * detailing: fillet sizes (J2.2b), bolt spacing and edge distances (J3.3, J3.4),
-  the joint inside the gusset, and the brace clear of the plate and the column.
+  the joint inside the gusset, the brace clear of the plate and the column and, in a W
+  shape, clear of the anchor rods under it.
 
 Units: N, mm, MPa.
 """
@@ -77,6 +80,7 @@ from openconex.connections.bracing.brace import (
     welded_edges,
     whitmore,
 )
+from openconex.connections.bracing.wbrace import part_half_width, side_width
 from openconex.core.checks import CheckResult
 from openconex.core.loads import Forces, LoadCombination, Method
 from openconex.core.materials import ELECTRODES, STEELS, SteelGrade
@@ -91,13 +95,17 @@ from openfemconex.model import GussetPlate
 __all__ = [
     "ADVICE", "FACES", "Brace", "BraceBolts", "BraceKind", "BraceSection", "Gusset",
     "GussetForces", "Reinforcement", "ReinforcementLayout", "anchor_clearance", "brace_advice",
-    "brace_axial", "brace_forces", "braces_of_model", "check_brace", "check_braces",
+    "brace_anchor_clearance", "brace_axial", "brace_forces", "braces_of_model", "check_brace",
+    "check_braces",
     "gusset_plate", "gusset_plate_of", "gusset_polygon", "interface_forces", "net_area",
     "plate_edges", "reinforcement_checks", "reinforcement_layout", "section_of", "welded_edges",
     "whitmore",
 ]
 
 FACES = ("+x", "-x", "+y", "-y")
+ROD_PROJECTION = 3.0
+"""Height of an anchor rod with its plate washer and nut over the base plate, in rod
+diameters (program criterion)."""
 
 
 @dataclass(frozen=True)
@@ -139,7 +147,8 @@ def gusset_plate_of(brace: Brace, ec: float, steel=None, welded: bool = True) ->
     sec = brace.section
     j = joint_of(brace)
     kind = ("pipe" if sec.round else "hss") if sec.kind is BraceKind.HSS else sec.kind.value
-    depth = sec.height if sec.kind is BraceKind.HSS else sec.leg
+    w = sec.kind is BraceKind.W
+    depth = sec.height if sec.kind is BraceKind.HSS or w else sec.leg
     return GussetPlate(
         face=brace.face, outline=tuple(gusset_polygon(brace, ec)),
         thickness=brace.gusset.thickness, ec=ec, wp=f.wp, direction=f.e, start=brace.tip,
@@ -147,7 +156,7 @@ def gusset_plate_of(brace: Brace, ec: float, steel=None, welded: bool = True) ->
         width=sec.width, wall=sec.t, steel=steel, joint=(j.s_end, j.s_start, j.half_width),
         clip=brace.gusset.clip, welded_column=welded, weld_plate=brace.gusset.weld_plate,
         weld_column=brace.gusset.weld_column, electrode=brace.electrode,
-        reinforcement=_drawn_reinforcement(brace))
+        reinforcement=None if w else _drawn_reinforcement(brace), brace=brace if w else None)
 
 
 def _drawn_reinforcement(brace: Brace) -> tuple[float, float, float, float] | None:
@@ -371,6 +380,46 @@ def anchor_clearance(brace: Brace, ec: float, anchors, washer: float,
     return c.result(f"brace.{brace.face}.anchor_clearance", clause, need, have, Kind.LENGTH)
 
 
+def brace_anchor_clearance(brace: Brace, anchors, washer: float, diameter: float,
+                           axis: tuple[float, float] = (0.0, 0.0)) -> CheckResult | None:
+    """A W-shape brace and its parts over the anchor rods, washers and nuts under them.
+
+    ``anchors``, ``washer`` and ``axis`` as in :func:`anchor_clearance`; ``diameter`` of the
+    rods, taken :data:`ROD_PROJECTION` diameters high. The brace and its parts are one block
+    from the end of the parts on, as deep and wide as the larger of them. None when no rod is
+    under it.
+    """
+    if brace.w_end is None:
+        return None
+    half = max(brace.section.height / 2, part_half_width(brace))
+    wide = side_width(brace) / 2
+    s, c0 = math.sin(brace.theta), math.cos(brace.theta)
+    sign = 1.0 if brace.face[0] == "+" else -1.0
+    # lower corner of the end of the block, from the column axis and the top of the plate
+    x0, z0 = brace.tip * s + half * c0, brace.tip * c0 - half * s - brace.eb
+    x1 = brace.tip * s - half * c0
+    room = []
+    for x, y in anchors:
+        a, b = (x - axis[0], y - axis[1]) if brace.face[1] == "x" else (y - axis[1], x - axis[0])
+        near, r = sign * a - washer / 2, sign * a + washer / 2
+        if abs(b) - washer / 2 >= wide or r <= x1:
+            continue
+        if near >= x0:
+            room.append(z0 + (near - x0) * c0 / s)  # under the lower side
+        else:  # under the end of the block, or beside its lower corner
+            room.append(z0 if r >= x0 else z0 + (x0 - r) * s / c0)
+    if not room:
+        return None
+    clause = "Geometría"
+    c = Calc(Method.LRFD)
+    need = c.step("h_{req}", rf"{ROD_PROJECTION:g} d_a + 10\ \text{{mm}}",
+                  ROD_PROJECTION * diameter + engine.CLEARANCE, Kind.LENGTH, clause,
+                  d_a=(diameter, Kind.LENGTH))
+    have = c.step("h", r"\text{del arriostre a la placa base, sobre el anclaje}", min(room),
+                  Kind.LENGTH, clause)
+    return c.result(f"{brace.prefix}.brace_anchor_clearance", clause, need, have, Kind.LENGTH)
+
+
 def plate_edges(N: float, B: float, ex: float = 0.0, ey: float = 0.0) -> dict[str, float]:
     """Distance from the column axis to each edge of the base plate, by brace face
     (``ex``, ``ey``: the column axis from the plate centre)."""
@@ -380,9 +429,11 @@ def plate_edges(N: float, B: float, ex: float = 0.0, ey: float = 0.0) -> dict[st
 def check_braces(braces, combo: LoadCombination, column,
                  library: Mapping[str, SteelGrade] | None = None,
                  edges: Mapping[str, float] | None = None, anchors=(), washer: float = 0.0,
-                 axis: tuple[float, float] = (0.0, 0.0), seismic=None) -> list[CheckResult]:
+                 axis: tuple[float, float] = (0.0, 0.0), seismic=None,
+                 rod: float = 0.0) -> list[CheckResult]:
     """Checks of every brace for ``combo``; ``edges`` from :func:`plate_edges`,
-    ``anchors``, ``washer`` and ``axis`` for :func:`anchor_clearance` and ``seismic``
+    ``anchors``, ``washer``, ``axis`` and the diameter ``rod`` for :func:`anchor_clearance`
+    and :func:`brace_anchor_clearance`, and ``seismic``
     (:class:`openfemconex.brace_seismic.BraceSeismic`) for AISC 341-22."""
     out: list[CheckResult] = []
     for b in braces:
@@ -393,9 +444,9 @@ def check_braces(braces, combo: LoadCombination, column,
                                    library, (edges or {}).get(b.face)))
         if anchors:
             ec = column_edge(column, b.face, b.gusset)[0]
-            r = anchor_clearance(b, ec, anchors, washer, axis)
-            if r is not None:
-                out.append(r)
+            out += [r for r in (anchor_clearance(b, ec, anchors, washer, axis),
+                                brace_anchor_clearance(b, anchors, washer, rod, axis))
+                    if r is not None]
     return out
 
 
@@ -407,7 +458,7 @@ def braces_of_model(braces, combo: LoadCombination, column, model,
     return check_braces(braces, combo, column, library,
                         plate_edges(model.N, model.B, model.ex, model.ey),
                         [(a.x, a.y) for a in model.anchors], model.anchor.washer,
-                        (model.ex, model.ey), seismic)
+                        (model.ex, model.ey), seismic, model.anchor.diameter)
 
 
 ADVICE: dict[str, str] = {
@@ -442,6 +493,8 @@ ADVICE: dict[str, str] = {
     "on_plate": "Agrande la placa base en la dirección del arriostre o acorte la cartela.",
     "anchor_clearance": "Mueva los anclajes fuera del plano de la cartela (más separación "
                         "entre anclajes) o reduzca la arandela.",
+    "brace_anchor_clearance": "Aleje la punta del arriostre o mueva los anclajes: la tuerca "
+                              "queda sin espacio bajo el arriostre o sus piezas.",
     "slenderness": "Use un arriostre de mayor radio de giro o reduzca su longitud no "
                    "arriostrada.",
     "net_area": "Refuerce la sección neta del arriostre con placas soldadas (AISC 341-22 "
@@ -473,6 +526,18 @@ ADVICE: dict[str, str] = {
 """Recommendation for a brace check that does not pass, by the key of its id."""
 
 
+def _shared_advice(key: str) -> str:
+    """Recommendation for the checks of a W-shape brace and of the width-to-thickness
+    ratios, the same as at a beam-column joint."""
+    from openfemconex.bracing_advice import ADVICE as SHARED
+
+    own = ("web_", "claw_", "gusset_claw_", "flange_", "brace_", "bolts_brace_", "bolts_web_",
+           "bolts_claw", "bolts_gusset_", "ductility")
+    if not key.startswith(own):
+        return ""
+    return next((text for prefix, text in SHARED if key.startswith(prefix)), "")
+
+
 def brace_advice(checks) -> dict[str, list[str]]:
     """Recommendations for the brace checks that do not pass, by check id."""
     out: dict[str, list[str]] = {}
@@ -480,10 +545,12 @@ def brace_advice(checks) -> dict[str, list[str]]:
         if r.status.value != "ng":
             continue
         key = r.id.split(".", 2)[-1]
-        text = ADVICE.get(key) or ("Revise la separación y las distancias a los bordes de los "
-                                   "pernos (AISC 360-22 J3.3 a J3.5)." if "bolt" in key
-                                   else ("Aumente el tamaño o el largo del filete (J2.2b)."
-                                         if "weld" in key else ""))
+        text = ADVICE.get(key) or _shared_advice(key)
+        if not text and "bolt" in key:
+            text = ("Revise la separación y las distancias a los bordes de los pernos "
+                    "(AISC 360-22 J3.3 a J3.5).")
+        elif not text and "weld" in key:
+            text = "Aumente el tamaño o el largo del filete (J2.2b)."
         if text:
             out[r.id] = [text]
     return out

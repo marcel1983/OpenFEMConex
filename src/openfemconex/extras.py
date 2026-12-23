@@ -330,6 +330,7 @@ def parse_braces(project: Project, items) -> tuple:
     """Braces of the ``braces`` list (values with units, see ``docs/arriostres.md``)."""
     from openconex.core.model import BoltSpec, Threads
 
+    from openfemconex import bracing_w
     from openfemconex.brace import (
         FACES,
         Brace,
@@ -339,6 +340,7 @@ def parse_braces(project: Project, items) -> tuple:
         Reinforcement,
         section_of,
     )
+    from openfemconex.end_plate_project import _Reader
 
     def q(value: Any, kind: Kind = Kind.LENGTH) -> float:
         return project.quantity(value, kind)
@@ -356,7 +358,11 @@ def parse_braces(project: Project, items) -> tuple:
         if not 15.0 <= angle <= 75.0:
             raise ValueError("el ángulo del arriostre con la horizontal debe estar entre "
                              "15° y 75°")
-        kind = BraceKind(item.get("kind", "hss"))
+        shape = str(item.get("kind", "hss"))
+        w = shape in bracing_w.KINDS
+        if w:
+            item = {**bracing_w.DEFAULTS[shape], **item}
+        kind = BraceKind.W if w else BraceKind(shape)
         try:
             section = section_of(str(item["section"]), kind)
         except (KeyError, ValueError) as exc:
@@ -366,7 +372,7 @@ def parse_braces(project: Project, items) -> tuple:
             grade = item.get("grade") or ("ASTM A500 Gr. C (round)" if section.round
                                           else "ASTM A500 Gr. C (rectangular)")
         else:
-            grade = item.get("grade") or "ASTM A36"
+            grade = item.get("grade") or (bracing_w.TEE_GRADE if w else "ASTM A36")
         g = item.get("gusset") or {}
         gusset = Gusset(
             thickness=q(g.get("thickness", "16 mm"), Kind.THICKNESS),
@@ -377,12 +383,16 @@ def parse_braces(project: Project, items) -> tuple:
             weld_plate=q(g.get("weld_plate", "8 mm"), Kind.THICKNESS),
             weld_column=q(g.get("weld_column", "8 mm"), Kind.THICKNESS),
             k=float(g.get("k", 0.65)))
-        bolts = None
+        bolts = w_end = None
+        b = item.get("bolts") or {}
         if kind is not BraceKind.HSS:
-            b = item.get("bolts") or {}
             bolt = BoltSpec(diameter=q(b.get("diameter", "3/4 in")),
                             grade=b.get("grade", "ASTM F3125 Gr. A325"),
                             threads=Threads(b.get("threads", "N")), bolts=project.bolt_library())
+        if w:
+            w_end = bracing_w.read_end(item, bolt, gusset.grade, f"arriostre {face}",
+                                       _Reader(project.info.unit_system()))
+        elif kind is not BraceKind.HSS:
             bolts = BraceBolts(bolt=bolt, rows=int(b.get("rows", 3)), lines=int(b.get("lines", 1)),
                                pitch=q(b.get("pitch", "3 in")), gage=q(b.get("gage", "0 mm")),
                                gage_heel=q(b.get("gage_heel", "0 mm")),
@@ -392,6 +402,8 @@ def parse_braces(project: Project, items) -> tuple:
                                  "y 1 o 2 líneas de gramil")
         reinforcement = None
         rb = item.get("reinforcement") or {}
+        if w and not bracing_w.reinforced(item):
+            rb = {}  # the plates go under angles bolted to the flanges
         if rb.get("thickness") not in (None, ""):
             reinforcement = Reinforcement(
                 thickness=q(rb["thickness"], Kind.THICKNESS),
@@ -414,7 +426,7 @@ def parse_braces(project: Project, items) -> tuple:
             slot_gap=q(item.get("slot_gap", "3 mm")), bolts=bolts, eb=q(item.get("eb", "0 mm")),
             electrode=item.get("electrode", "E70XX"), forces=forces,
             name=str(item.get("name", "")).strip(), length=q(item.get("length") or 0.0),
-            k=float(item.get("k", 1.0)), reinforcement=reinforcement))
+            k=float(item.get("k", 1.0)), reinforcement=reinforcement, w_end=w_end))
     return tuple(out)
 
 

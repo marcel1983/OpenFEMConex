@@ -40,7 +40,7 @@
     {
       "name": "D",
       "type": "D",
-      "P": "450 kN"
+      "P": "600 kN"
     },
     {
       "name": "L",
@@ -70,7 +70,7 @@
         "face": "+x",
         "angle": 45,
         "kind": "hss",
-        "section": "HSS5X5X5/16",
+        "section": "HSS4X4X3/8",
         "tip": "460 mm",
         "weld": "10 mm",
         "weld_length": "300 mm",
@@ -91,7 +91,7 @@
         "length": "4000 mm",
         "reinforcement": {
           "thickness": "12 mm",
-          "width": "75 mm",
+          "width": "55 mm",
           "before": "200 mm",
           "beyond": "200 mm",
           "grade": "ASTM A572 Gr. 50",
@@ -103,13 +103,13 @@
         "face": "-x",
         "angle": 45,
         "kind": "double_angle",
-        "section": "L3X3X3/8",
+        "section": "L3X3X7/16",
         "grade": "ASTM A36",
         "tip": "460 mm",
         "bolts": {
           "diameter": "7/8 in",
           "grade": "ASTM F3125 Gr. A325",
-          "threads": "N",
+          "threads": "X",
           "rows": 5,
           "lines": 1,
           "pitch": "3 in",
@@ -130,7 +130,7 @@
         },
         "length": "4000 mm",
         "reinforcement": {
-          "thickness": "10 mm",
+          "thickness": "12 mm",
           "width": "50 mm",
           "before": "150 mm",
           "beyond": "150 mm",

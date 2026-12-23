@@ -24,7 +24,7 @@ brace (``bolt_diameter``...) and ``tip`` is the end of the parts. The engine is
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from typing import Any
 
 from openconex.connections.bracing.brace import Brace, BraceBolts
@@ -45,7 +45,7 @@ from openfemconex.end_plate_project import _Reader, _text
 from openfemconex.i18n import tr
 
 __all__ = ["DEFAULTS", "JOINTS", "KINDS", "PARTS", "TEE_GRADE", "end_text", "read_end",
-           "reinforced"]
+           "reinforced", "texts_of"]
 
 KINDS = {"w_web": "Perfil W unido por el alma", "w_flanges": "Perfil W unido por las alas"}
 """Values of ``kind`` of these braces and their Spanish titles."""
@@ -206,3 +206,25 @@ def end_text(b: Mapping[str, Any], brace: Brace, bolt: str) -> str:
                                         else "w_weld_length")))
     return "; ".join([*out, tr("pernos de {bolt}; el arriostre termina a {free} de los pernos de "
                                "la cartela", bolt=bolt, free=b.get("w_free"))])
+
+
+def texts_of(brace: Brace, length: Callable[[float], str], bolt: str) -> str:
+    """:func:`end_text` of a brace without the texts of its data; ``length`` writes one."""
+    end = brace.w_end
+    if end is None:
+        return ""
+    main = end.flanges or end.web
+    assert main is not None
+    b: dict[str, Any] = {"w_pitch": length(main.gusset.pitch), "w_free": length(end.free)}
+    for part, key in ((end.web, "w_plate_weld_length" if end.flanges else "w_weld_length"),
+                      (end.flanges, "w_weld_length")):
+        if part is None:
+            continue
+        if isinstance(part.brace, PartWeld):
+            b.update({"w_weld": length(part.brace.size), key: length(part.brace.length)})
+        else:
+            b["w_brace_pitch"] = length(part.brace.pitch)
+    if end.web is not None:
+        b.update(w_plate_thickness=length(end.web.section.t),
+                 w_plate_width=length(end.web.section.width))
+    return end_text(b, brace, bolt)

@@ -17,6 +17,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, field, replace
 from enum import StrEnum
+from typing import Any
 
 E_STEEL = 200_000.0
 MAX_TILT = 30.0
@@ -264,7 +265,7 @@ class GussetPlate:
     length: float
     """Length of brace drawn from its end."""
     kind: str
-    """``hss``, ``pipe``, ``angle`` or ``double_angle``."""
+    """``hss``, ``pipe``, ``angle``, ``double_angle`` or ``w``."""
     depth: float
     """HSS: outside size in the gusset plane (diameter if round); angles: long leg."""
     width: float
@@ -284,6 +285,9 @@ class GussetPlate:
     reinforcement: tuple[float, float, float, float] | None = None
     """Reinforcing plates of the net section: (s from, s to) along the axis from the
     work point, width and thickness (AISC 341-22 F2.5b(c)); drawn only."""
+    brace: Any = None
+    """W shape: its :class:`openfemconex.brace.Brace`, drawn with the parts that join it to
+    the gusset (:func:`openfemconex.ar_scene.brace_end`)."""
 
     def axis_vector(self) -> tuple[float, float, float]:
         """Unit vector of the brace axis in model axes, away from the work point."""

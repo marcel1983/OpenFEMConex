@@ -104,8 +104,8 @@ EN: dict[str, str] = {
         "Brace bolts: minimum spacing",
     "Pernos del arriostre: separación máxima":
         "Brace bolts: maximum spacing",
-    "Pernos del arriostre: distancia mínima al extremo del ángulo":
-        "Brace bolts: minimum distance to the end of the angle",
+    "Pernos del arriostre: distancia mínima al extremo de la pieza":
+        "Brace bolts: minimum distance to the end of the connected part",
     "Pernos del arriostre: distancia máxima al borde":
         "Brace bolts: maximum edge distance",
     "Pernos del arriostre: distancia mínima a los bordes de la cartela":
@@ -228,10 +228,12 @@ EN: dict[str, str] = {
     "Filete de las placas": "Fillet of the plates",
     "HSS rectangular: una placa en cada pared paralela a la cartela; HSS redondo: una barra a "
     "cada lado, a 90° de la ranura; ángulos: una placa en la "
-    "cara exterior del ala saliente de cada ángulo (AISC 341-22 F2.5b(c))":
+    "cara exterior del ala saliente de cada ángulo; W con ángulos empernados a las alas y "
+    "placas en el alma: una placa en cada ala (AISC 341-22 F2.5b(c))":
         "Rectangular HSS: one plate on each wall parallel to the gusset; round HSS: one bar on "
         "each side, 90° from the slot; angles: one plate on the outer face of the outstanding "
-        "leg of each angle (AISC 341-22 F2.5b(c))",
+        "leg of each angle; W shape with angles bolted to the flanges and plates on the web: "
+        "one plate on each flange (AISC 341-22 F2.5b(c))",
     "Desde la sección reducida (fin de la ranura o perno más lejano) hacia el extremo del "
     "arriostre":
         "From the reduced section (end of the slot or farthest bolt) towards the end of the "
@@ -350,13 +352,27 @@ EN: dict[str, str] = {
     "Ángulo doble apernado": "Bolted double angle",
     "Ángulo con la horizontal (°)": "Angle from the horizontal (°)",
     "Entre 15° y 75°": "Between 15° and 75°",
-    "HSS o PIPE del catálogo AISC; para ángulos, el perfil de UN ángulo":
-        "HSS or pipe of the AISC catalog; for angles, the shape of ONE angle",
-    "Vacío: A500 Gr. C para HSS y A36 para ángulos":
-        "Empty: A500 Gr. C for HSS and A36 for angles",
+    "HSS, PIPE o W del catálogo AISC; para ángulos, el perfil de UN ángulo":
+        "HSS, pipe or W of the AISC catalog; for angles, the shape of ONE angle",
+    "Vacío: A500 Gr. C para HSS, A36 para ángulos y A992 para W":
+        "Empty: A500 Gr. C for HSS, A36 for angles and A992 for W",
+    "A992 en las T; en los ángulos, el de la cartela":
+        "A992 in tees; in angles, that of the gusset",
+    "Espacio entre el arriostre y la tuerca de los anclajes":
+        "Room between the brace and the nut of the anchors",
+    "Aleje la punta del arriostre o mueva los anclajes: la tuerca queda sin espacio bajo el "
+    "arriostre o sus piezas.":
+        "Move the tip of the brace farther or move the anchors: the nut has no room under the "
+        "brace or its parts.",
+    "Arriostre sísmico: relación ancho a espesor (tabla D1.1a)":
+        "Seismic brace: width-to-thickness ratio (Table D1.1a)",
+    "Arriostre W sísmico: relación altura a espesor del alma (tabla D1.1a)":
+        "Seismic W-shape brace: depth-to-thickness ratio of the web (Table D1.1a)",
     "Punta (desde el punto de trabajo)": "Tip (from the work point)",
-    "Distancia del punto de trabajo al extremo del arriostre, a lo largo de su eje":
-        "Distance from the work point to the end of the brace, along its axis",
+    "Distancia del punto de trabajo al extremo del arriostre, a lo largo de su eje; en un W, al "
+    "extremo de sus piezas":
+        "Distance from the work point to the end of the brace, along its axis; in a W shape, to "
+        "the end of its parts",
     "e_b del punto de trabajo": "e_b of the work point",
     "Profundidad del punto de trabajo bajo la cara superior de la placa base":
         "Depth of the work point below the top face of the base plate",

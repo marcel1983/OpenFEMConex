@@ -12,6 +12,7 @@ import pytest
 from openconex.connections.bracing.brace import axis_length, whitmore
 from openconex.core.loads import LoadCombination, Method
 from openconex.core.materials import STEELS
+from openconex.core.model import BoltSpec
 from openconex.core.shapes import aisc_shapes
 
 from openfemconex.brace import (
@@ -32,6 +33,7 @@ from openfemconex.brace_seismic import (
     capacity,
     capacity_combinations,
     expected_ratios,
+    seismic_checks,
 )
 from openfemconex.checks import _seismic_concrete, anchor_pullout
 from openfemconex.extras import load_extended
@@ -215,10 +217,66 @@ def test_scbf_example(tmp_path):
     checks = braces_of_model(extras.braces, a, project.base_plate_model().column, model,
                              project.material_library(), s)
     bad = {r.id.split(".", 2)[-1] for r in checks if r.status.value == "ng"}
-    assert not bad  # the net sections are reinforced
+    assert not bad  # the net sections are reinforced and the shapes compact
     ids = {r.id.split(".", 2)[-1] for r in checks}
     assert {"reinforcement_grade", "reinforcement_weld_near", "reinforcement_weld_far",
-            "reinforcement_base_metal_near", "reinforcement_base_metal_far"} <= ids
+            "reinforcement_base_metal_near", "reinforcement_base_metal_far", "ductility"} <= ids
+
+
+@pytest.mark.parametrize(("section", "kind", "scbf"), [
+    ("HSS5X5X5/16", "hss", False), ("HSS4X4X3/8", "hss", True),
+    ("L3X3X3/8", "double_angle", False), ("L3X3X7/16", "double_angle", True)])
+def test_width_to_thickness_of_every_brace(section, kind, scbf):
+    """AISC 341-22 Table D1.1a: moderately ductile in an OCBF, highly ductile in an SCBF."""
+    steel = STEELS["ASTM A36"] if kind == "double_angle" else HSS_C
+    b = Brace("+x", 45.0, section_of(section, kind),
+              Gusset(thickness=19.0, length=320.0, height=350.0), 460.0, grade=steel.name,
+              bolts=BraceBolts(BoltSpec(diameter=22.225), rows=5) if kind != "hss" else None,
+              weld_length=300.0, length=4000.0, forces={"E": 400e3})
+    c = combo({"E": 1.0}, overstrength=True)
+    for system, passes in (("OCBF", True), ("SCBF", scbf)):
+        checks = seismic_checks(b, capacity(b, system, steel), COLUMN, c, dict(STEELS))
+        r = next(r for r in checks if r.id == "brace.+x.ductility")
+        assert (r.status.value == "ok") is passes, system
+        assert r.combo == "C"
+
+
+@pytest.mark.parametrize(("name", "system"), [("placa_base_arriostres_w", "OCBF"),
+                                              ("placa_base_arriostre_w_scbf", "SCBF")])
+def test_w_shape_examples(name, system):
+    from openfemconex.brace import braces_of_model
+
+    project, extras = load_extended(ROOT / f"{name}.ocnx")
+    s = extras.brace_seismic
+    assert s.system == system
+    model = model_of(project, extras=extras)
+    column, library = project.base_plate_model().column, project.material_library()
+    ids = set()
+    for c, _ in project_loads(project, extras):
+        checks = braces_of_model(extras.braces, c, column, model, library, s)
+        assert not [r.id for r in checks if r.status.value == "ng"], c.name
+        ids |= {r.id.split(".", 2)[-1] for r in checks}
+        for r in checks:
+            assert check_title(r).startswith("Arriostre ") and " — " in check_title(r)
+    assert {"ductility", "web_ductility", "web_part_rupture", "clearance"} <= ids
+    assert ("net_area" in ids) is (system == "SCBF") is ("claw_rupture" in ids)
+
+
+def test_scbf_needs_the_whole_w_shape_connected(tmp_path):
+    """Flange angles alone leave the web out: the effective net area is below the gross."""
+    from openfemconex.brace import braces_of_model
+
+    example = ROOT / "placa_base_arriostre_w_scbf.ocnx"
+    data = json.loads(example.read_text(encoding="utf-8"))
+    data["openfemconex"]["braces"][0]["w_plates"] = False
+    path = tmp_path / "x.ocnx"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    project, extras = load_extended(path)
+    a = next(c for c, _ in project_loads(project, extras) if c.name.endswith("SCBF-a"))
+    checks = braces_of_model(extras.braces, a, project.base_plate_model().column,
+                             model_of(project, extras=extras), project.material_library(),
+                             extras.brace_seismic)
+    assert "brace.+x.net_area" in {r.id for r in checks if r.status.value == "ng"}
 
 
 def test_ocbf_needs_overstrength_combinations(tmp_path):
@@ -265,8 +323,6 @@ def test_reinforced_hss_net_area_by_hand():
 
 
 def test_reinforced_double_angle_net_area():
-    from openconex.core.model import BoltSpec
-
     bolts = BraceBolts(BoltSpec(diameter=22.225), rows=5, pitch=76.2)
     b = Brace("-x", 45.0, section_of("L3X3X3/8", "double_angle"),
               Gusset(thickness=16.0, length=320.0, height=420.0, edge=40.0, side=40.0), 460.0,
