@@ -14,7 +14,10 @@ of half its diameter), so one procedure covers all of them:
   the branches. The plane mesh is folded back on the chord with ``LAYERS`` elements through
   its wall;
 * the wall of the branch rises from its ring, so it **shares its nodes** with the chord. The
-  fillet is a ring of wedges between the chord and the branch.
+  fillet is a ring of wedges between the chord and the branch;
+* a branch that **overlaps** another one has its own mesh: each line of its wall ends on the
+  first surface it meets, the other branch, its fillet or the chord, and its node there is
+  **tied** to the three nodes around it (:attr:`HJModel.ties`).
 
 Two elements through the wall of the chord give its exact plastic moment, which governs the
 plastification of its face (a single one of eight points overestimates it by 15 %). Axes of
@@ -159,6 +162,9 @@ class BranchMesh:
     """(x, z) of the unit vector along the branch, away from the chord."""
     centre: tuple[float, float, float]
     """Centre of the far section."""
+    on_chord: np.ndarray
+    """Nodes of the outside of the foot that are on the chord: all of them, except in a branch
+    that overlaps another one."""
 
 
 @dataclass
@@ -181,6 +187,12 @@ class HJModel:
     near: np.ndarray = field(default_factory=lambda: np.zeros(0, bool))
     """Chord hexahedra near the branches, with plastic steel (filled by :mod:`.hj_fem`)."""
     near_wedges: np.ndarray = field(default_factory=lambda: np.zeros(0, bool))
+    ties: list[tuple[int, tuple[int, int, int], tuple[float, float, float]]] = field(
+        default_factory=list)
+    """Nodes of the foot of the overlapping branch, each with the three nodes of the surface
+    that hold it and their weights."""
+    overlapping: int | None = None
+    """Index of the overlapping branch."""
 
 
 def _foot(chord: Tube, leg: Leg, section: np.ndarray, normal: np.ndarray, inset: float
@@ -204,11 +216,13 @@ def _foot(chord: Tube, leg: Leg, section: np.ndarray, normal: np.ndarray, inset:
 @_gmsh_locked
 def _plane(x0: float, x1: float, perimeter: float, rings: list[np.ndarray],
            holes: list[np.ndarray], size: float, far: float, reach: float,
-           folds: list[float]) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+           folds: list[float], fine: tuple[float, float, float, float] | None = None
+           ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Mesh of the developed chord outside ``rings`` (outlines of the footprints) and inside
     ``holes`` (their inner outlines): points, quadrilaterals and triangles. The edges of the
     elements follow the ``folds`` (s of the ends of the rounded corners), except where a
-    branch lies on them."""
+    branch lies on them. ``fine``: (x0, x1, s0, s1) of another area with elements of ``size``,
+    under the branch that overlaps."""
     import gmsh
 
     gmsh.initialize(interruptible=False)
@@ -255,6 +269,15 @@ def _plane(x0: float, x1: float, perimeter: float, rings: list[np.ndarray],
         for key, value in (("InField", distance), ("SizeMin", size), ("SizeMax", far),
                            ("DistMin", reach), ("DistMax", 4 * reach)):
             fields.setNumber(grow, key, value)
+        if fine is not None:
+            box = fields.add("Box")
+            for key, value in (("XMin", fine[0]), ("XMax", fine[1]), ("YMin", fine[2]),
+                               ("YMax", fine[3]), ("ZMin", -1), ("ZMax", 1), ("VIn", size),
+                               ("VOut", far), ("Thickness", 3 * reach)):
+                fields.setNumber(box, key, value)
+            both = fields.add("Min")
+            fields.setNumbers(both, "FieldsList", [grow, box])
+            grow = both
         fields.setAsBackgroundMesh(grow)
         for key, value in (("Mesh.MeshSizeExtendFromBoundary", 0), ("Mesh.Algorithm", 8),
                            ("Mesh.MeshSizeFromPoints", 0), ("Mesh.RecombinationAlgorithm", 1)):
@@ -303,14 +326,23 @@ class _Nodes:
         return out
 
 
-def _levels(first: float, length: float, size: float) -> np.ndarray:
-    """Distances from the chord of the rings of nodes of a branch: fine near it."""
+def _levels(first: float, length: float, size: float, fine: float = 0.0) -> np.ndarray:
+    """Distances from the chord of the rings of nodes of a branch: fine near it and up to
+    ``fine``, where another branch overlaps it."""
     out, step = [0.0, first], max(first, 0.6 * size)
     while out[-1] < length - 1e-9:
-        step = min(step * 1.3, 4 * size)
+        step = min(step * 1.3, size if out[-1] < fine else 4 * size)
         left = length - out[-1]
         out.append(length if left < 1.5 * step else out[-1] + step)
     return np.array(out)
+
+
+def _reach_on(chord: Tube, over: Leg, under: Leg) -> float:
+    """Distance from the chord, along the axis of ``under``, up to which ``over`` covers it."""
+    a, b = math.radians(over.angle), math.radians(under.angle)
+    lap = (over.tube.depth / 2 + over.fillet) / math.sin(a) + \
+        under.tube.depth / 2 / math.sin(b) - abs(over.x - under.x)
+    return max(lap, 0.0) * math.sin(a) / math.sin(a + b)
 
 
 def _oriented(nodes: np.ndarray, cells: np.ndarray) -> np.ndarray:
@@ -327,11 +359,137 @@ def _oriented(nodes: np.ndarray, cells: np.ndarray) -> np.ndarray:
     return cells
 
 
+def _first_hit(rays: np.ndarray, d: np.ndarray, nodes: np.ndarray, faces: np.ndarray
+               ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Where lines of direction ``d`` that pass by ``rays`` and come from its far side first
+    meet the triangles ``faces`` (0-based nodes): the points, the triangle of each and the
+    weights of its nodes."""
+    u = np.array([0.0, 1.0, 0.0])
+    v = np.cross(d, u)
+    plane = np.column_stack([u, v])
+    tri, p = nodes[faces] @ plane, rays @ plane
+    a, e1, e2 = tri[:, 0], tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]
+    area = e1[:, 0] * e2[:, 1] - e1[:, 1] * e2[:, 0]
+    seen = np.abs(area) > 1e-9
+    faces_seen, a, e1, e2, area = (np.flatnonzero(seen), a[seen], e1[seen], e2[seen],
+                                   area[seen])
+    height = (nodes[faces[faces_seen]] @ d)
+    points, found, weights = [], [], []
+    for ray, q in zip(rays, p, strict=True):
+        w = q - a
+        w1 = (w[:, 0] * e2[:, 1] - w[:, 1] * e2[:, 0]) / area
+        w2 = (e1[:, 0] * w[:, 1] - e1[:, 1] * w[:, 0]) / area
+        inside = np.flatnonzero((w1 > -1e-6) & (w2 > -1e-6) & (w1 + w2 < 1 + 1e-6))
+        if not len(inside):
+            raise RuntimeError("a line of the overlapping branch does not meet the joint")
+        share = np.column_stack([1 - w1[inside] - w2[inside], w1[inside], w2[inside]])
+        at = (share * height[inside]).sum(axis=1)
+        k = int(np.argmax(at))
+        points.append(ray + (at[k] - ray @ d) * d)
+        found.append(faces_seen[inside[k]])
+        weights.append(share[k])
+    return np.array(points), np.array(found), np.array(weights)
+
+
+def _overlapping_branch(chord: Tube, leg: Leg, under: Leg, below: BranchMesh, xyz: np.ndarray,
+                        surface: np.ndarray, size: float
+                        ) -> tuple[BranchMesh, np.ndarray, list]:
+    """The branch that overlaps ``under``, whose mesh is ``below``: its mesh, its new nodes
+    and its ties. ``surface``: triangles of the outer surface of the chord (0-based)."""
+    theta = math.radians(leg.angle)
+    d = np.array([leg.lean * math.cos(theta), 0.0, leg.face * math.sin(theta)])
+    across = np.array([-d[2], 0.0, d[0]])
+    middle = np.array([leg.x, 0.0, leg.face * chord.depth / 2])
+    length = leg.length or 2.5 * max(leg.tube.depth, leg.tube.width)
+    n = max(8 * round(leg.tube.perimeter / size / 8), 16)
+    nxt = np.roll(np.arange(n), -1)
+    section, normal = leg.tube.section(n)
+
+    def halves(quads: np.ndarray) -> np.ndarray:
+        return np.vstack([quads[:, [0, 1, 2]], quads[:, [0, 2, 3]]]) - 1
+
+    grid, step = below.outer, np.roll(np.arange(below.outer.shape[1]), -1)
+    wall = [np.column_stack([a, a[step], b[step], b])
+            for a, b in zip(grid, grid[1:], strict=False)]
+    if len(below.welds):
+        wall.append(np.column_stack([below.toe, below.toe[step], grid[1][step], grid[1]]))
+    faces = np.vstack([surface, halves(np.vstack(wall))])
+    # lines along the side of the other branch, or of the chord, would only touch it
+    limits = [(under.tube.width / 2, np.abs(xyz[grid.ravel() - 1, 1]).max()),
+              (chord.width / 2, np.abs(xyz[np.unique(surface), 1]).max())]
+
+    def foot(inset: float) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        a, y = (section - inset * normal).T
+        for half, top in limits:
+            on = np.abs(np.abs(y) - half) < half - top + 0.01 * half
+            y = np.where(on, np.sign(y) * np.minimum(np.abs(y), top * (1 - 1e-4)), y)
+        rays = middle + a[:, None] * across + y[:, None] * np.array([0.0, 1.0, 0.0])
+        return _first_hit(rays, d, xyz, faces)
+
+    first = leg.fillet or 0.6 * size
+    levels = _levels(first, length, size)
+    total, nodes, ties, sides, feet = len(xyz), [], [], [], []
+    for inset in (0.0, leg.tube.t):
+        at, face, weight = foot(inset)
+        feet.append((at, face))
+        ids = np.arange(total, total + n) + 1
+        ties += [(int(i), tuple(int(v) + 1 for v in faces[f]), tuple(map(float, w)))
+                 for i, f, w in zip(ids, face, weight, strict=True)]
+        nodes.append(at)
+        rows, total = [ids], total + n
+        to_end = (middle + d * length - at) @ d
+        for level in levels[1:]:
+            along = first + (to_end - first) * (level - first) / (length - first)
+            nodes.append(at + along[:, None] * d)
+            rows.append(np.arange(total, total + n) + 1)
+            total += n
+        sides.append(np.array(rows))
+    outer, inner = sides
+    cells = np.stack([np.column_stack([outer[j], outer[j][nxt], inner[j][nxt], inner[j],
+                                       outer[j + 1], outer[j + 1][nxt], inner[j + 1][nxt],
+                                       inner[j + 1]]) for j in range(len(levels) - 1)])
+    at, face = feet[0]
+    toe, welds = outer[0].copy(), np.zeros((0, 6), int)
+    if leg.fillet:
+        # none where the toe falls off the other branch, as on the sides of two equal ones
+        spot, under_toe, weight = foot(-leg.fillet)
+        rise = np.abs((spot - at) @ d)
+        steep = 1.2 / min(math.tan(theta), math.tan(math.radians(under.angle)), 1.0)
+        good = (rise < steep * leg.fillet) & \
+            (np.linalg.norm(np.cross(spot - at, d), axis=1) > 0.5 * leg.fillet)
+        good &= good[nxt] | np.roll(good, 1)
+        for i in np.flatnonzero(good):
+            total += 1
+            toe[i] = total
+            nodes.append(spot[i:i + 1])
+            ties.append((total, tuple(int(v) + 1 for v in faces[under_toe[i]]),
+                         tuple(map(float, weight[i]))))
+        on = good & good[nxt]
+        welds = np.column_stack([outer[0], toe, outer[1], outer[0][nxt], toe[nxt],
+                                 outer[1][nxt]])[on]
+    mesh = BranchMesh(cells, welds, outer, inner, np.concatenate([outer[-1], inner[-1]]), toe,
+                      (float(d[0]), float(d[2])), tuple(middle + d * length),
+                      outer[0][face < len(surface)])
+    return mesh, np.vstack(nodes), ties
+
+
 def build_mesh(chord: Tube, legs: list[Leg], ends: tuple[float, float], size: float,
-               layers: int = LAYERS, bow: float = 0.0) -> HJModel:
+               layers: int = LAYERS, bow: float = 0.0, overlapping: int | None = None
+               ) -> HJModel:
     """Mesh of a chord between ``ends`` (x of both) with its branches; ``size`` is that of
     the elements next to them. ``bow``: initial outward bow of the side walls of a
-    rectangular chord over the height of their flat part."""
+    rectangular chord over the height of their flat part. ``overlapping``: index of the branch
+    that is welded on the other one."""
+    every, over = legs, None
+    fine, high = None, 0.0
+    if overlapping is not None:
+        over = legs[overlapping]
+        legs = [leg for i, leg in enumerate(legs) if i != overlapping]
+        n = max(8 * round(over.tube.perimeter / size / 8), 16)
+        spot = _foot(chord, over, *over.tube.section(n), -over.fillet)[1]
+        fine = (*np.sort([spot[:, 0].min(), spot[:, 0].max()]), spot[:, 1].min(),
+                spot[:, 1].max())
+        high = _reach_on(chord, over, legs[0])
     merge = _Nodes(chord.perimeter)
     feet, rings, holes = [], [], []
     for leg in legs:
@@ -346,7 +504,7 @@ def build_mesh(chord: Tube, legs: list[Leg], ends: tuple[float, float], size: fl
     reach = 0.35 * chord.width
     far = max(2.5 * size, min(chord.perimeter / 24, 5 * size))
     points, quads, triangles = _plane(x0, x1, chord.perimeter, rings, holes, size, far, reach,
-                                      chord.folds)
+                                      chord.folds, fine)
     ids = [merge(o[1]) for f in feet for o in f[3]]  # rings first, at their exact place
     plane = merge(points)
     quads, triangles = [plane[quads]], plane[triangles]
@@ -379,7 +537,7 @@ def build_mesh(chord: Tube, legs: list[Leg], ends: tuple[float, float], size: fl
         length = leg.length or 2.5 * max(leg.tube.depth, leg.tube.width)
         middle = np.array([leg.x, 0.0, leg.face * chord.depth / 2])
         first = leg.fillet or 0.6 * size
-        levels = _levels(first, length, size)
+        levels = _levels(first, length, size, high)
         sides = []
         here = ids[k:k + len(outlines)]
         k += len(outlines)
@@ -405,8 +563,16 @@ def build_mesh(chord: Tube, legs: list[Leg], ends: tuple[float, float], size: fl
                                      outer[0][nxt], toe[nxt], outer[1][nxt]])
         branches.append(BranchMesh(cells, welds, outer, inner,
                                    np.concatenate([outer[-1], inner[-1]]), toe,
-                                   (float(d[0]), float(d[2])), tuple(middle + d * length)))
+                                   (float(d[0]), float(d[2])), tuple(middle + d * length),
+                                   outer[0]))
     xyz = np.vstack(nodes)
+    ties: list = []
+    if over is not None:
+        surface = np.vstack([quads[:, [0, 1, 2]], quads[:, [0, 2, 3]], triangles])
+        mesh, more, ties = _overlapping_branch(chord, over, legs[0], branches[0], xyz, surface,
+                                               size)
+        xyz = np.vstack([xyz, more])
+        branches.insert(overlapping, mesh)
     hexes, wedges = _oriented(xyz, hexes), _oriented(xyz, wedges)
     for b in branches:
         shape = b.cells.shape
@@ -416,4 +582,4 @@ def build_mesh(chord: Tube, legs: list[Leg], ends: tuple[float, float], size: fl
     x = xyz[chord_nodes, 0]
     return HJModel(xyz, hexes, wedges, branches, chord_nodes[np.abs(x - x0) < 1e-3] + 1,
                    chord_nodes[np.abs(x - x1) < 1e-3] + 1, np.arange(count) + 1, ends, chord,
-                   legs, size)
+                   every, size, ties=ties, overlapping=overlapping)

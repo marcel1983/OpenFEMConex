@@ -487,7 +487,8 @@ def test_hss_joint_report_in_english(english, index, overloaded):
     assert spanish_texts(page) == []
 
 
-@pytest.mark.parametrize("kind", ["tube_joint_ty", "tube_joint_x", "tube_joint_k_gap"])
+@pytest.mark.parametrize("kind", ["tube_joint_ty", "tube_joint_x", "tube_joint_k_gap",
+                                  "tube_joint_k_overlap"])
 def test_hss_joint_report_with_calculix_in_english(english, kind):
     from openconex.core.loads import Method
     from openconex.units import UnitSystem
@@ -519,4 +520,50 @@ def test_hss_joint_advice_and_fields_in_english(english):
     texts += [*hj.CONFIGURATIONS.values(), *hj.WELDS.values(), *hj.CASE_LABELS.values()]
     for fields in PAGES.values():
         texts += [t for f in fields for t in (f.label, f.tip) if t]
+    assert [t for t in texts if tr(t) == t and SPANISH.search(t)] == []
+
+
+def gusset_joints() -> list[dict]:
+    import json
+
+    path = EXAMPLES / "nudos_armadura_cartela.ocnx"
+    return json.loads(path.read_text(encoding="utf-8"))["openfemconex"]["connections"]
+
+
+@pytest.mark.parametrize("index", range(7))
+@pytest.mark.parametrize("overloaded", [False, True])
+def test_gusset_joint_report_in_english(english, index, overloaded):
+    from openconex.units import UnitSystem
+
+    from openfemconex import gusset_joint_project as gj
+
+    data = gusset_joints()[index]
+    data["name"] = "NC-1"  # the user's own words
+    if overloaded:  # the report also gives its recommendations and the changes that pass
+        for case in data["cases"]:
+            for key in ("PL", "PM", "PR"):
+                if case.get(key):
+                    case[key] = f"{3 * float(case[key].split()[0])} kN"
+        data["gusset"]["left_edge"] = data["gusset"]["right_edge"] = "4 in"
+    results = gj.run(data, UnitSystem())
+    page = gj.report_html(data, results, UnitSystem(), {"name": "P"}, figures="img")
+    assert "Design check report" in page
+    assert bool(re.search(r"<h\d[^>]*>Recommendations", page)) == overloaded
+    assert spanish_texts(page) == []
+
+
+def test_gusset_joint_advice_and_fields_in_english(english):
+    from openfemconex import gusset_joint_advice as ga
+    from openfemconex import gusset_joint_project as gj
+    from openfemconex.gui.gusset_joint_panel import NOTES, PAGES
+
+    texts = [t for _, t in ga.ADVICE] + [*NOTES.values(), *PAGES, *(t for _, t in gj._SPANISH)]
+    texts += [*gj.CONFIGURATIONS.values(), *gj.CHORDS.values(), *gj.MEMBERS.values(),
+              *gj.CASE_LABELS.values(), *gj.NAMES.values(), *gj.MEMBER_TITLES.values()]
+    for data in gusset_joints():
+        joint = gj.build(data, gj.UnitSystem())
+        texts += ga.installation_notes(data, joint) + ga.limitations(joint)
+    for fields in PAGES.values():
+        texts += [t for f in fields for t in (f.label, f.tip) if t]
+        texts += [t for f in fields for _, t in f.options]
     assert [t for t in texts if tr(t) == t and SPANISH.search(t)] == []

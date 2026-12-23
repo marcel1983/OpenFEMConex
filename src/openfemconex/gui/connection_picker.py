@@ -273,6 +273,19 @@ TYPES = (
                    "Dos diagonales HSS en la misma cara del cordón, una soldada en parte sobre la "
                    "otra. Traslape de 25 a 100 % o excentricidad. Cálculo analítico AISC 360-22 "
                    "Capítulo K y Guía de Diseño 24."),
+    ConnectionType("plate_joint_angles", "Nudo con cartela y cordón 2L",
+                   "Una a tres barras (L, 2L o HSS, soldadas o empernadas) unidas con una cartela "
+                   "a un cordón continuo de dos ángulos. Nudos K, N, KT y T. La cartela se "
+                   "dimensiona sola o a mano. Cálculo analítico AISC 360-22, Manual 16.ª ed. y "
+                   "Guía de Diseño 29."),
+    ConnectionType("plate_joint_tee", "Nudo con cartela y cordón T",
+                   "Una a tres barras (L, 2L o HSS, soldadas o empernadas) unidas con una cartela "
+                   "soldada a tope con el alma de un cordón WT continuo. Nudos K, N, KT y T. "
+                   "Cálculo analítico AISC 360-22, Manual 16.ª ed. y Guía de Diseño 29."),
+    ConnectionType("plate_joint_hss", "Nudo con cartela y cordón HSS",
+                   "Una a tres barras (L, 2L o HSS, soldadas o empernadas) unidas con una cartela "
+                   "soldada a la cara de un cordón HSS rectangular, o que lo atraviesa. Nudos K, "
+                   "N, KT y T. Cálculo analítico AISC 360-22 y Guías de Diseño 24 y 29."),
 )
 """Connection types, in the order of the dialog."""
 
@@ -305,6 +318,7 @@ FAMILIES = (
     ("chevron_", "Arriostres"),
     ("embedded_", "Placa embebida en concreto"),
     ("tube_joint_", "Nudos de armadura"),
+    ("plate_joint_", "Nudos de armadura"),
 )
 """Families of the dialog, in order: key prefix and Spanish name. A new type goes to
 the first family whose prefix starts its key, or to "Otras"."""
