@@ -3,6 +3,7 @@
 """Beam continuous over a column: project data, OpenConex engine, scene and report."""
 
 import json
+import math
 from pathlib import Path
 
 import pytest
@@ -178,6 +179,34 @@ def test_scene_parts():
     # the stiffeners stand over the two walls of the tube
     assert bc_scene.stiffener_xs(conn)[1] == pytest.approx(
         (conn.column.length - conn.column.face_thickness) / 2)
+
+
+def test_sloped_beam():
+    data = bp.new_connection("j", "stiffened")
+    data["slope"] = "10°"
+    conn = bp.build(data, SI)
+    assert conn.slope == 10.0 and "10°" in bp.summary(data)
+    vertical = bp.combinations(data, SI)[0]
+    data["vertical_loads"] = False
+    along = bp.combinations(data, SI)[0]
+    assert along.forces().Hx == along.values["Hx"]
+    v = vertical.values
+    assert vertical.forces().Hx == pytest.approx(
+        v["Hx"] * math.cos(math.radians(10))
+        - (v["V1"] + v["V2"] + v["P"]) * math.sin(math.radians(10)))
+    assert bp.column_forces(conn, vertical.forces()).V == pytest.approx(v["Hx"], abs=1e-6)
+    # the meshes: beam up toward +x, column vertical under the origin
+    from openfemconex import bc_scene
+
+    column = [p.mesh.bounds for p in bc_scene.parts(conn) if p.name == "columna"]
+    assert max(b[1] for b in column) - min(b[0] for b in column) == pytest.approx(
+        conn.column.length, rel=1e-6)
+    data["slope"] = 16
+    with pytest.raises(ValueError, match="15°"):
+        bp.build(data, SI)
+    data["slope"] = "x"
+    with pytest.raises(ValueError, match="pendiente"):
+        bp.build(data, SI)
 
 
 def test_example_project_passes_and_reports(tmp_path):

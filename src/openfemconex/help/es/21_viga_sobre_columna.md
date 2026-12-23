@@ -10,8 +10,7 @@ Las verificaciones son las del motor de OpenConex (módulo
 `openconex.connections.beam_on_column.support`), que OpenFEMConex llama con los datos del
 proyecto (módulo `openfemconex.beam_on_column_project`). Normas: AISC 360-22 (Capítulo J y
 Apéndice 6); Manual AISC 16.ª ed., Partes 7 a 9; Guías de Diseño 13 (atiezadores) y 24
-(uniones de HSS, §6.1) de AISC. Los esquemas de este tema son dibujos propios. Por ahora el
-cálculo es analítico: el modelo CalculiX de esta conexión todavía no está en el programa.
+(uniones de HSS, §6.1) de AISC. Los esquemas de este tema son dibujos propios.
 
 ## Configuraciones
 
@@ -90,6 +89,31 @@ inferior de la viga, bajo el alma. El lado 1 es −x y el lado 2, +x.
 - **Momento a lo ancho.** H<sub>y</sub>, la excentricidad y la sujeción lateral flexionan los
   atiezadores (o el alma sola, si no los hay) y suman tracción en dos de los pernos.
 
+## Viga con pendiente
+
+![Viga con pendiente](img/es/vc_pendiente.png)
+
+La viga puede subir o bajar a lo largo de su eje hasta 15° (27 %), en cualquiera de las cuatro
+configuraciones; los documentos la llaman VC-5. La placa superior sigue a la viga y la columna,
+vertical, se corta en bisel. Es positiva si la viga sube hacia el lado 2.
+
+- **Cargas.** Con *Cargas verticales y horizontales*, V1, V2 y P son verticales, H<sub>x</sub> es
+  horizontal y el programa las pasa a los ejes de la viga. Sin esa casilla, V1, V2 y P son
+  perpendiculares a la viga y H<sub>x</sub> va a lo largo de ella, como las fuerzas en los extremos de
+  barra de un programa de análisis. M1 y M2 no cambian. Las fuerzas son las del punto donde se
+  cruzan los ejes de la viga y de la columna.
+- **Fuerza a lo largo de la placa.** Una reacción vertical R comprime la placa con R cos θ y deja
+  R sen θ a lo largo de ella. Esa parte la toman los pernos en corte y las soldaduras, aunque no
+  haya carga horizontal: con 10° es el 17 % de R.
+- **Columna.** Recibe R por su eje, sin corte ni momento si la carga es vertical. Su huella en la
+  placa crece 1/cos θ; los pernos deben quedar fuera de ella.
+- **Soldadura de la columna.** En las caras de adelante y de atrás la placa y la pared forman
+  ángulos de 90° − θ y 90° + θ. La garganta del filete es la de esa unión en T oblicua: la del lado
+  abierto en una HSS y el promedio de los dos lados en una W.
+- **Atiezadores.** Se suponen perpendiculares a las alas.
+
+La vista 3D, el modelo CalculiX y sus resultados muestran la viga con su pendiente.
+
 ## Estados límite
 
 | Elemento | Verificaciones |
@@ -114,7 +138,8 @@ combinación es el peor de todas sus verificaciones: si una no cumple, la conexi
 Configuración; viga W y su acero; distancia del eje de la columna al extremo de la viga
 (vacía si la viga sigue a los dos lados; obligatoria en VC-4, con el extremo en el lado 2).
 Columna (W, HSS o PIPE del catálogo AISC), su orientación (*alma a lo largo de la viga* o
-*girada 90°*) y su acero (vacío: A992 en W, A500 Gr. C en HSS). Excentricidad del eje de la
+*girada 90°*) y su acero (vacío: A992 en W, A500 Gr. C en HSS). Pendiente de la viga y si sus
+cargas son verticales (ver *Viga con pendiente*). Excentricidad del eje de la
 columna al alma de la viga y si el extremo de la columna está cepillado: con el extremo
 cepillado la compresión pasa por contacto; si no, pasa por la soldadura.
 
@@ -152,10 +177,44 @@ Casos de carga de servicio, tomados del análisis de la viga en la columna:
 - **Hy:** fuerza a lo ancho, en el ala superior.
 
 Las combinaciones ASCE 7 en LRFD o ASD se generan de los tipos y se pueden editar.
-**Análisis › Resolver** calcula todas las combinaciones y la disposición. El reporte (HTML, PDF
+**Análisis › Resolver** calcula todas las combinaciones y la disposición, y resuelve con
+CalculiX las combinaciones marcadas y las curvas pedidas. El reporte (HTML, PDF
 o Word) tiene la ficha, los datos, la vista 3D, los esquemas, la disposición, las cargas con las
 fuerzas en la cabeza de la columna, las verificaciones de cada combinación con su traza, el
 resumen, las recomendaciones, los requisitos de instalación y el alcance.
+
+## Modelo CalculiX
+
+El modelo tiene la junta y un tramo corto de cada miembro, con hexaedros: la viga, la placa en
+contacto con el ala, los pernos y la soldadura de la columna como resortes, los atiezadores y la
+columna. El extremo del tramo de columna está fijo y las fuerzas entran por la viga: V y M en los
+dos cortes, P sobre el ala superior y H<sub>x</sub> a media altura, de modo que en el eje de la columna
+son las de los datos.
+
+A lo ancho de la viga hay dos casos, los mismos del cálculo analítico:
+
+- **Sujetan los atiezadores.** El ala superior queda libre y lleva H<sub>y</sub> más la fuerza del
+  arriostramiento P<sub>br</sub> del Apéndice 6: el alma con sus atiezadores, los pernos o la soldadura
+  y la columna toman esa fuerza y su momento.
+- **Sujeta la riostra.** El ala superior lleva solo H<sub>y</sub> y después queda sujeta donde está,
+  antes de aplicar las otras cargas.
+
+De cada combinación marcada en Cargas salen la tracción de los pernos con palanca, su corte, la
+fuerza de las soldaduras y la deformación plástica de cada parte (límite de 5 %). Gobierna el peor
+entre el modelo y el cálculo analítico.
+
+## Curvas del apoyo
+
+Se piden en Identificación y cada una es un modelo CalculiX más.
+
+- **Momento-giro.** Gira la cabeza de la columna en el plano de la viga, con la viga fija en sus
+  cortes. Da la rigidez K<sub>i</sub> del apoyo para el modelo de la estructura y el momento con que se
+  rompe el primer perno.
+- **Fuerza-desplazamiento lateral.** Empuja el ala superior a lo ancho, con la columna fija. La
+  rigidez inicial, combinada con la flexión de la columna articulada en la base, se compara con la
+  que pide el Apéndice 6 cuando sujetan los atiezadores. Suele ser bastante menor que la del cálculo
+  analítico, que solo cuenta los atiezadores y la columna: el modelo agrega la flexión de la placa,
+  del ala y de la pared de la columna. Si no alcanza, la conexión no cumple.
 
 ## Validación
 
@@ -164,4 +223,5 @@ HSS8X8X1/4, en LRFD y ASD), con diferencias de hasta 1 %: tracción del perno 7.
 la guía), compresión en la cara 60.2 kip (60.2), fluencia y aplastamiento del alma 116 y 112 kip
 (116 y 113) y de la pared de la columna 78.6 y 79.7 kip (78.6 y 79.5). Es la unión VSC-1 de
 `examples/viga_sobre_columna.ocnx`. La sujeción lateral, los atiezadores y las otras configuraciones se comprobaron a mano
-en OpenConex (`tests/beam_on_column/test_support.py`), sin un ejemplo publicado.
+en OpenConex (`tests/beam_on_column/test_support.py`), sin un ejemplo publicado. La viga con pendiente, también: la
+reacción vertical baja por el eje de la columna y la pendiente casi cero da la viga horizontal.

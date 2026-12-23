@@ -13,7 +13,9 @@ from __future__ import annotations
 import copy
 from typing import Any
 
+from openconex.connections.beam_on_column.support import MAX_SLOPE
 from openconex.units import Kind
+from PySide6.QtCore import Signal
 
 from openfemconex import beam_on_column_project as bp
 from openfemconex.detailing import DETAIL_COMBO
@@ -30,6 +32,7 @@ from openfemconex.gui.column_on_beam_panel import (
 )
 from openfemconex.gui.loads import CaseColumn
 from openfemconex.gui.through_bolt_panel import (
+    FemWorker,
     TBField,
     TBForm,
     TBLoadsPanel,
@@ -40,7 +43,7 @@ from openfemconex.gui.through_bolt_panel import (
 from openfemconex.i18n import tr
 from openfemconex.report import check_title, combo_text
 
-__all__ = ["PAGES", "BeamOnColumnEditor", "enabled", "pages_used"]
+__all__ = ["PAGES", "BCFemWorker", "BeamOnColumnEditor", "enabled", "pages_used"]
 
 
 class BCField(CBField):
@@ -52,7 +55,8 @@ class BCField(CBField):
 F = BCField
 H_UI, H_CONFIG, H_SHAPES = "Cargas y reporte", "Configuraciones", "Perfiles"
 H_BRACE, H_PLATE, H_WELD = "Sujeción lateral", "Placa y pernos", "Soldadura"
-H_STIFF = "Atiezadores"
+H_STIFF, H_CURVES = "Atiezadores", "Curvas del apoyo"
+H_SLOPE = "Viga con pendiente"
 """Sections of help topic 21 (Spanish headings) that F1 opens for the fields."""
 CONFIG = tuple((key, f"{short}: {title}") for key, (short, title)
                in bp.CONFIGURATIONS.items())
@@ -65,6 +69,13 @@ PAGES: dict[str, list[TBField]] = {
     "Identificación": [
         F(("name",), "Nombre de la conexión", "name", help=H_UI,
           tip="Por ejemplo: VSC-1, viga V-3 sobre columna eje B-2"),
+        F(("curve",), "Curva momento-giro (un modelo CalculiX más)", "bool", help=H_CURVES,
+          tip="Giro de la cabeza de la columna en el plano de la viga: el resorte del apoyo "
+              "para el modelo de la estructura"),
+        F(("lateral_curve",), "Curva fuerza-desplazamiento lateral (un modelo CalculiX más)",
+          "bool", help=H_CURVES,
+          tip="Rigidez de la junta a lo ancho de la viga; con ella se verifica la que pide "
+              "el Apéndice 6 cuando sujetan los atiezadores"),
     ],
     "Perfiles": [
         F(("configuration",), "Configuración", "choice", CONFIG, help=H_CONFIG),
@@ -73,6 +84,13 @@ PAGES: dict[str, list[TBField]] = {
         F(BS + ("end_distance",), "Distancia del eje de la columna al extremo de la viga",
           help=H_SHAPES, tip="Vacío: la viga sigue a los dos lados. En VC-4 es obligatoria; "
                              "el extremo queda del lado 2 (+x)"),
+        F(("slope",), "Pendiente de la viga (°)", "tilt", help=H_SLOPE,
+          tip="Hasta 15°; positiva si la viga sube hacia el lado 2 (+x). La placa sigue a "
+              "la viga y la columna, vertical, se corta en bisel"),
+        F(("vertical_loads",), "Cargas verticales y horizontales (viga con pendiente)",
+          "bool", help=H_SLOPE,
+          tip="V1, V2 y P verticales y Hx horizontal. Si no, van en los ejes de la viga: "
+              "perpendiculares a ella y a lo largo"),
         F(("column",), "Columna", "column", help=H_SHAPES,
           tip="W, HSS rectangular, cuadrado o redondo, o PIPE, del catálogo AISC"),
         F(("orientation",), "Orientación de la columna", "choice", ORIENT, help=H_SHAPES),
@@ -166,6 +184,12 @@ class BCForm(CBForm):
     SECTIONS = {"Identificación": H_UI, "Perfiles": H_SHAPES, "Sujeción lateral": H_BRACE,
                 "Placa y pernos": H_PLATE, "Soldadura": H_WELD, "Atiezadores": H_STIFF}
 
+    def _make(self, f: TBField):
+        widget = super()._make(f)
+        if f.path == ("slope",):
+            widget.setRange(-MAX_SLOPE, MAX_SLOPE)
+        return widget
+
     def _enable(self, data: dict[str, Any]) -> None:
         for path, on in enabled(data).items():
             if path in self.widgets:
@@ -180,6 +204,7 @@ def enabled(data: dict[str, Any]) -> dict[tuple[str, ...], bool]:
     stiff = bp.stiffened(data)
     out: dict[tuple[str, ...], bool] = {
         ("orientation",): not bp.is_round(data),
+        ("vertical_loads",): bool(data.get("slope")),
         ("cap_plate",): not bolted,
         PL + ("weld_size",): plate and not bolted,
         WE + ("size",): str(_get(data, WE + ("kind",)) or "fillet") == "fillet",
@@ -248,6 +273,8 @@ class BeamOnColumnEditor(ThroughBoltEditor):
     def __init__(self, state) -> None:
         super().__init__(state)
         self.detailing: list = []
+        self.curves: dict[str, Any] = {}
+        """Curves of the last solution (``BeamOnColumnResults.curves``)."""
 
     @staticmethod
     def load(data: dict[str, Any]) -> dict[str, Any]:
@@ -259,7 +286,26 @@ class BeamOnColumnEditor(ThroughBoltEditor):
     def combination_list(self) -> list:
         return bp.combinations(self.data, self.state.units)
 
+    def curve_runs(self) -> tuple[str, ...]:
+        """Keys of the curves that "Resolver" adds."""
+        from openfemconex.bc_fem import wanted_curves
+
+        return wanted_curves(self.data)
+
+    def add_curve(self, key: str, curve) -> None:
+        """Keep a curve and put its check (the lateral stiffness) in the table."""
+        from openfemconex.bc_fem import LATERAL_CURVE
+
+        self.curves[key] = curve
+        self.results = [r for r in self.results if r.combo.name != LATERAL_CURVE]
+        checks = self.bc_results().curve_checks()
+        if checks:
+            self.results.append(bp.ComboResult(bp.Combination(LATERAL_CURVE), checks))
+        self._fill_checks()
+        self.results_changed.emit()
+
     def run(self) -> list:
+        self.curves = {}
         res = bp.run(self.data, self.state.units)
         self.detailing = res.detailing
         out = list(res.combos)
@@ -267,8 +313,11 @@ class BeamOnColumnEditor(ThroughBoltEditor):
         return out
 
     def bc_results(self) -> bp.BeamOnColumnResults:
-        combos = [r for r in self.results if r.combo.name != DETAIL_COMBO]
-        return bp.BeamOnColumnResults(combos, self.detailing)
+        from openfemconex.bc_fem import LATERAL_CURVE
+
+        combos = [r for r in self.results
+                  if r.combo.name not in (DETAIL_COMBO, LATERAL_CURVE)]
+        return bp.BeamOnColumnResults(combos, self.detailing, dict(self.curves))
 
     def status(self) -> tuple[str, str]:
         text, color = super().status()
@@ -287,15 +336,17 @@ class BeamOnColumnEditor(ThroughBoltEditor):
                 self.state.data.get("info", {}))
 
     def report_html(self, figure_base: str = "", help_figures: bool | str = True,
-                    picture: bool = True) -> str:
+                    fem_figures: dict | None = None, picture: bool = True) -> str:
         folder = help_figures if isinstance(help_figures, str) else (
             self.help_dir() if help_figures else "")
         return bp.report_html(*self._report_args(), figures=folder, figure_base=figure_base,
-                              picture=picture)
+                              picture=picture, fem_figures=fem_figures)
 
-    def report_docx(self, path, figure_dir, picture: bool = True):
+    def report_docx(self, path, figure_dir, fem_figures: dict | None = None,
+                    picture: bool = True):
         return bp.report_docx(path, figure_dir, *self._report_args(),
-                              figures=self.help_dir(), picture=picture)
+                              figures=self.help_dir(), picture=picture,
+                              fem_figures=fem_figures)
 
     def summary(self) -> str:
         return bp.summary(self.data)
@@ -303,3 +354,43 @@ class BeamOnColumnEditor(ThroughBoltEditor):
     @staticmethod
     def new(name: str) -> dict[str, Any]:
         return copy.deepcopy(bp.new_connection(name))
+
+
+class BCFemWorker(FemWorker):
+    """The CalculiX runs of a beam on a column: the ticked combinations and, alongside
+    them, the curves asked for."""
+
+    curve_done = Signal(str, object)
+    curve_failed = Signal(str, str)
+
+    def __init__(self, conn, combos: list, out, edition, *, curves: tuple[str, ...] = (),
+                 **kwargs) -> None:
+        from openfemconex import bc_fem
+
+        super().__init__(conn, combos, out, edition, solver=bc_fem.solve_combination,
+                         extra_runs=len(curves), **kwargs)
+        self.curves = curves
+        """Keys of the curves to solve (``bc_fem.wanted_curves``)."""
+
+    def extra_tasks(self) -> list:
+        return [lambda k=key: self._curve(k) for key in self.curves]
+
+    def _curve(self, key: str) -> None:
+        from openfemconex import bc_fem
+        from openfemconex.runner import CcxCancelled
+
+        solve, title = ((bc_fem.lateral_curve, bc_fem.LATERAL_CURVE) if key == "lateral"
+                        else (bc_fem.moment_rotation, bc_fem.CURVE))
+        try:
+            curve = solve(
+                self.conn, self.out, ccx=self.ccx, threads=self.threads,
+                cancel=self.cancel, fast=self.fast, settings=self.settings,
+                started=lambda name, sta: self.started_combo.emit(name, str(sta)),
+                progress=lambda text: self.stage.emit(f"{tr(title)}: {text}"))
+        except CcxCancelled:
+            self._stopped.set()
+            return
+        except Exception as exc:
+            self.curve_failed.emit(key, f"{type(exc).__name__}: {exc}")
+            return
+        self.curve_done.emit(key, curve)

@@ -274,6 +274,19 @@ class Viewer(QWidget):
             self.plotter.camera_position = camera
         self.plotter.render()
 
+    def show_beam_on_column_results(self, vtu: str | Path, field: str, label: str,
+                                    reset: bool = True) -> None:
+        """One field of a solved beam on a column on its deformed shape."""
+        from openfemconex import bc_scene
+
+        if not self._begin(tr("Resultados {combo}: {field}", combo=label, field=tr(field))):
+            return
+        camera = None if reset else self.plotter.camera_position
+        bc_scene.draw_results(self.plotter, vtu, field, reset=camera is None)
+        if camera is not None:
+            self.plotter.camera_position = camera
+        self.plotter.render()
+
     def show_bracing_results(self, vtu: str | Path, field: str, label: str,
                              reset: bool = True) -> None:
         """One field of a solved bracing connection on its deformed shape."""

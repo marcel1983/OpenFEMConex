@@ -226,10 +226,6 @@ class GussetJointWindow:
         from openfemconex.model import MeshSettings
 
         conn = self.gj.connection()
-        if not gj.has_fem(conn):
-            self.log.appendPlainText(tr("Con cordón HSS el cálculo es solo analítico: ese nudo "
-                                        "todavía no tiene modelo CalculiX."))
-            return
         chosen = set(self.gj.combinations.selected())
         combos = [c for c in self.gj.combination_list() if c.name in chosen and c.any_load()]
         curves = self.gj.curve_runs()

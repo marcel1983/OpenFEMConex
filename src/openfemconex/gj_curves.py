@@ -12,16 +12,24 @@ and pushed in the other. When the right diagonal repeats the left one, one run i
 The displacement is that of the joint: the motion of the axis of the chord at the node and
 the elastic stretch of the segment of the member are taken out. As in :mod:`.ar_curves`, the
 curves describe the behaviour, with nominal strengths: they are not a design strength.
+
+With an HSS chord the curve also ends where its face has moved 3 % of its width, the limit of
+the IIW and CIDECT that the checks use.
 """
 
 from __future__ import annotations
 
 import json
 import math
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from openconex.connections.bracing.brace import steel_grade
-from openconex.connections.truss.gusset_joint import GussetJoint, GussetJointForces
+from openconex.connections.truss.gusset_joint import (
+    GussetJoint,
+    GussetJointForces,
+    HSSChord,
+)
 from openconex.units import Kind
 
 from openfemconex.ar_curves import (
@@ -40,15 +48,39 @@ from openfemconex.gj_fem import (
     axis_motion,
     build_model,
     chord_weld_line,
+    indentation,
     numbering,
     write_inp,
 )
 from openfemconex.gj_mesh import CHORD_WELD, GJModel
 from openfemconex.gusset_joint_project import MEMBER_TITLES
+from openfemconex.hj_fem import INDENTATION
 from openfemconex.model import E_STEEL
 
-__all__ = ["curve_blocks", "curve_figures", "curve_title", "run_keys", "run_title", "runs",
-           "solve_run"]
+__all__ = ["GJCurve", "curve_blocks", "curve_figures", "curve_title", "run_keys", "run_title",
+           "runs", "solve_run"]
+
+
+FACE_LIMIT = "indentación de 3 % del ancho del cordón"
+
+
+@dataclass
+class GJCurve(ARCurve):
+    face: list[float] = field(default_factory=list)
+    """Movement of the face of an HSS chord over its limit, by point."""
+
+    @property
+    def face_mark(self) -> float | None:
+        return self._crossing(self.face)
+
+    @property
+    def end(self) -> float:
+        mark = self.face_mark
+        return super().end if mark is None else min(super().end, mark)
+
+    @property
+    def limit(self) -> str:
+        return FACE_LIMIT if self.face_mark == self.end else super().limit
 
 
 def runs(joint: GussetJoint) -> dict[str, dict[str, float]]:
@@ -118,6 +150,8 @@ def read_run(dat: Path, m: GJModel, joint: GussetJoint, key: str) -> dict[str, d
     ends = read_dat_history(dat, "displacements/ENDS")
     forces = read_dat_history(dat, "forces/ENDS")
     axis = [axis_motion(u, m) for _, u in read_dat_history(dat, "displacements/CHORDAXIS")]
+    face = [indentation(u, m) for _, u in read_dat_history(dat, "displacements/FACE")] \
+        if len(m.face) else []
     out = {}
     for side, sign in runs(joint)[key].items():
         member = joint.members[side]
@@ -137,13 +171,17 @@ def read_run(dat: Path, m: GJModel, joint: GussetJoint, key: str) -> dict[str, d
     n = min(len(v["points"]) for v in out.values())
     bolt = [0.0, *(_bolt_ratio(u, m) for _, u in joints)][:n]  # type: ignore[arg-type]
     weld = [0.0, *(weld_ratio(u, m, joint) for _, u in joints)][:n]
-    return {k: {**v, "bolt": bolt, "weld": weld} for k, v in out.items()}
+    more = {"bolt": bolt, "weld": weld}
+    if isinstance(joint.chord, HSSChord):
+        limit = INDENTATION * joint.chord.shape.width
+        more["face"] = [0.0, *(v / limit for v in face)][:n]
+    return {k: {**v, **more} for k, v in out.items()}
 
 
 def solve_run(joint: GussetJoint, key: str, workdir: str | Path, *, ccx: str | None = None,
               threads: int | None = None, reuse: bool = True, cancel=None, progress=None,
               fast: bool = False, size: float | None = None, settings=None,
-              started=None) -> list[ARCurve]:
+              started=None) -> list[GJCurve]:
     """Solve one run (see :func:`runs`): the curves of its members."""
     from openfemconex.i18n import tr
     from openfemconex.solve import file_stem
@@ -172,11 +210,11 @@ def solve_run(joint: GussetJoint, key: str, workdir: str | Path, *, ccx: str | N
     data = read_run(inp.with_suffix(".dat"), m, joint, key)
     inp.with_suffix(".json").write_text(json.dumps(data, indent=1))
     vtu = write_vtu(workdir / f"{stem}.vtu", m, inp.with_suffix(".frd"))
-    return [ARCurve(k, converged=run.converged, vtu=vtu, **v) for k, v in data.items()]
+    return [GJCurve(k, converged=run.converged, vtu=vtu, **v) for k, v in data.items()]
 
 
 # ------------------------------------------------------------------------- the report
-def curve_figures(curves: list[ARCurve], folder: str | Path, units=None,
+def curve_figures(curves: list[GJCurve], folder: str | Path, units=None,
                   size: tuple[float, float] = (6.4, 4.2)) -> dict[str, str]:
     """PNG files of the curves, one per member with its tension and its compression."""
     import matplotlib
@@ -211,6 +249,7 @@ def curve_figures(curves: list[ARCurve], folder: str | Path, units=None,
                 ax.plot([s * x for x, _ in c.points], [s * k * y for _, y in c.points],
                         color="#1f5fa8", lw=2, marker="o", ms=2.5, label=label("CalculiX"))
                 for mark, colour, text in (
+                        (c.face_mark, "#7a4fb0", FACE_LIMIT),
                         (c.bolt_mark, "#d03040", "primer perno en su deformación última"),
                         (c.weld_mark, "#c9883a", "primer filete en su resistencia nominal")):
                     if mark is not None:
@@ -234,7 +273,7 @@ def curve_figures(curves: list[ARCurve], folder: str | Path, units=None,
     return out
 
 
-def curve_blocks(curves: list[ARCurve], units, figures: dict[str, str] | None = None) -> list:
+def curve_blocks(curves: list[GJCurve], units, figures: dict[str, str] | None = None) -> list:
     """Report blocks of the curves; ``figures``: those of :func:`curve_figures`."""
     from openconex.report.builder import fmt
 

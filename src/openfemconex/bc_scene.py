@@ -5,15 +5,18 @@
 Axes of :mod:`openconex.connections.beam_on_column.support`: x along the beam, y across
 it, z up; the origin on the bottom face of the beam, on the web plane. The column axis is
 at y = eccentricity and side 2 of the beam (its end in VC-4) at +x. The brace of the
-bottom flange is drawn as a symbolic bar. Fillets and corner radii are not drawn.
+bottom flange is drawn as a symbolic bar. A sloped beam is built in its own axes, with the
+column leaning, and everything is then turned by the slope. Fillets and corner radii are not drawn.
 Units: mm.
 """
 
 from __future__ import annotations
 
+import math
+
 from openconex.connections.beam_on_column.support import BeamOnColumn
 
-from openfemconex.cb_scene import BEAM, STIFFENER, _column
+from openfemconex.cb_scene import BEAM, STIFFENER, _column, _lean
 from openfemconex.tb_scene import BOLT, PLATE, Part, _box
 
 __all__ = ["BEAM_LENGTH", "COLUMN_LENGTH", "bolt_points", "draw", "isometric", "parts",
@@ -41,7 +44,7 @@ def stiffener_xs(conn: BeamOnColumn) -> list[float]:
         return []
     if st.pairs == 1:
         return [0.0]
-    arm = (conn.column.length - conn.column.face_thickness) / 2
+    arm = (conn.footprint.length - conn.column.face_thickness) / 2
     return [-arm, arm]
 
 
@@ -63,7 +66,10 @@ def parts(conn: BeamOnColumn) -> list[Part]:
     out = [Part(_box(x0, x1, -s.bf / 2, s.bf / 2, 0.0, s.tf), BEAM, 1.0, "viga"),
            Part(_box(x0, x1, -s.bf / 2, s.bf / 2, s.d - s.tf, s.d), BEAM, 1.0, "viga"),
            Part(_box(x0, x1, -s.tw / 2, s.tw / 2, s.tf, s.d - s.tf), BEAM, 1.0, "viga")]
-    out += _column(conn.column, conn.eccentricity, -tp - COLUMN_LENGTH * s.d, -tp, "columna")
+    # the column of a sloped beam: its cut by the plate, sheared along the vertical
+    out += _lean(_column(conn.footprint, conn.eccentricity, -tp - COLUMN_LENGTH * s.d, -tp,
+                         "columna"),
+                 -tp, (math.tan(math.radians(conn.slope)), 0.0))
     p = conn.plate
     if p is not None:
         out.append(Part(_box(-p.length / 2, p.length / 2, -p.width / 2, p.width / 2, -tp,
@@ -89,6 +95,9 @@ def parts(conn: BeamOnColumn) -> list[Part]:
         y0, y1 = -s.bf / 2, -s.bf / 2 - 0.9 * s.d
         out.append(Part(pv.Line((0.0, y0, s.tf / 2), (0.0, y1, s.d)).tube(
             radius=0.03 * s.d, n_sides=12), BRACE, 1.0, "riostra del ala inferior"))
+    if conn.slope:
+        for part in out:
+            part.mesh.rotate_y(-conn.slope, point=(0.0, 0.0, 0.0), inplace=True)
     return out
 
 
@@ -103,3 +112,20 @@ def isometric(plotter) -> None:
     plotter.view_vector((1.0, -1.3, 0.5), viewup=(0.0, 0.0, 1.0))
     plotter.reset_camera()
     plotter.camera.zoom(1.1)
+
+
+def draw_results(plotter, vtu, field: str = "von Mises", scale: float | None = None,
+                 reset: bool = True, edges: bool = False) -> None:
+    """One field of a solved beam on a column (``bc_fem``) on its deformed shape."""
+    from openfemconex import cb_scene
+
+    cb_scene.draw_results(plotter, vtu, field,
+                          cb_scene.RESULT_SCALE if scale is None else scale, reset, edges,
+                          view=isometric)
+
+
+def render_figures(out, sides: list, *, errors: list[str] | None = None) -> dict:
+    """Report figures of the CalculiX models (as in :mod:`cb_scene`)."""
+    from openfemconex import cb_scene
+
+    return cb_scene.render_figures(out, sides, errors=errors, draw=draw_results)

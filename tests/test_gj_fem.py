@@ -10,26 +10,31 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from openconex.connections.bracing.brace import BraceKind, Gusset, section_of
 from openconex.connections.truss.gusset_joint import (
     ChordForces,
+    GussetJoint,
     GussetJointForces,
+    HSSChord,
+    JointMember,
     check_gusset_joint,
     chord_right,
     edge_forces,
     node_moment,
 )
 from openconex.core.loads import Method
+from openconex.core.materials import SteelGrade
+from openconex.core.model import HSSShape
 from openconex.units import UnitSystem
 
-from openfemconex import ar_curves, ar_fem, gj_curves, gj_fem, gj_mesh
+from openfemconex import ar_fem, gj_curves, gj_fem, gj_mesh
 from openfemconex import gusset_joint_project as gj
 from openfemconex.ar_fem import CJP
-from openfemconex.mesh import MeshError
+from openfemconex.hj_fem import tube_of
 
 UNITS = UnitSystem()
 EXAMPLE = Path(__file__).parents[1] / "examples" / "nudos_armadura_cartela.ocnx"
-JOINTS = ("NC-1", "NC-2", "NC-3", "NC-4")
-"""Those of the example with a chord of angles or of a WT."""
+JOINTS = ("NC-1", "NC-2", "NC-3", "NC-4", "NC-5", "NC-6", "NC-7")
 needs_ccx = pytest.mark.skipif(shutil.which("ccx") is None, reason="CalculiX no está instalado")
 FORCES = GussetJointForces(300e3, 0.0, -250e3, ChordForces(400e3, 5e6, 20e3), load_normal=-30e3,
                            load_axial=10e3)
@@ -74,9 +79,14 @@ def test_mesh(name):
     # the length of the segment is that of the parts of the chord, with its area
     chord = sum(volume(m, p) for p in m.parts if p.kind == "beam")
     lo, hi = m.beam_x
-    assert chord == pytest.approx(j.chord.area * (hi - lo), rel=0.05)
+    if isinstance(j.chord, HSSChord):
+        tube = tube_of(j.chord.shape)
+        area = tube.t * (tube.perimeter - math.pi * tube.t)
+    else:
+        area = j.chord.area
+    assert chord == pytest.approx(area * (hi - lo), rel=0.05)
     groups = {w.group for w in m.welds} | {b.group for b in m.bolts}
-    assert {"NC-1": "chord.weld", "NC-2": "chord.bolts"}.get(name, CJP) in groups
+    assert {"NC-2": "chord.bolts", "NC-3": CJP, "NC-4": CJP}.get(name, "chord.weld") in groups
     assert {f"{side}.brace" for side in j.members} <= groups
 
 
@@ -110,13 +120,57 @@ def test_fillets_of_the_angles_and_of_the_chord():
     assert {round(p) for w in chord for p in w.position} >= {round(j.middle_edge)}
 
 
-def test_chord_of_a_tube_has_no_model():
-    j = joint("plate_joint_hss")
-    assert not gj.has_fem(j)
-    with pytest.raises(MeshError):
-        gj_mesh.build_model(j)
-    assert gj_fem.solve_combination(j, gj.combinations(data("plate_joint_hss"), UNITS)[0], "") == []
-    assert gj.curve_runs(data("plate_joint_hss"), j) == []
+@pytest.mark.parametrize("through", [False, True])
+def test_chord_of_a_tube(through):
+    j = joint("plate_joint_hss", chord={"through": through})
+    m = gj_mesh.build_model(j, fast=True)
+    chord, half = j.chord, j.thickness / 2
+    tube = next(p for p in m.parts if p.kind == "beam")
+    x = m.nodes[np.unique(tube.cells) - 1]
+    assert np.abs(x[:, 1]).max() == pytest.approx(chord.shape.width / 2)
+    assert np.abs(x[:, 2]).max() == pytest.approx(chord.e)
+    # one fillet on each side of the gusset, on one face or on both, in all of its length
+    lines = [w for w in m.welds if w.group == "chord.weld"]
+    assert len(lines) == (4 if through else 2)
+    for w in lines:
+        assert w.lengths.sum() == pytest.approx(j.length)
+        at = m.nodes[[a - 1 for a, _ in w.pairs]]
+        assert np.abs(at[:, 1]) == pytest.approx(half)
+        assert np.abs(at[:, 2]) == pytest.approx(chord.e)
+    plate = m.nodes[np.unique(m.parts[0].cells) - 1]
+    assert plate[:, 2].min() == pytest.approx(chord.e - gj.inside_depth(j))
+    # the rows of the face: middle of the face and of the two sides
+    rows = m.nodes[m.face - 1]
+    assert np.abs(rows[:, 0, 2]) == pytest.approx(chord.e)
+    assert rows[:, 0, 1] == pytest.approx(0.0, abs=1e-6)
+    assert rows[:, 1, 1] == pytest.approx(-rows[:, 2, 1]) and rows[:, 1:, 2] == pytest.approx(
+        0.0, abs=1e-3)
+    u = {int(i): (0.0, 0.0, -1.0) for i in m.face.ravel()}
+    assert gj_fem.indentation(u, m) == 0.0
+    assert gj_fem.indentation({**u, int(m.face[0, 0]): (0.0, 0.0, -3.0)}, m) == 2.0
+
+
+def test_a_tube_that_ends_next_to_the_gusset(tmp_path):
+    j = joint("plate_joint_hss", chord={"end_distance": "4 in"})
+    assert j.chord.end == pytest.approx(101.6)
+    f = GussetJointForces(left=300e3, right=-250e3)
+    assert gj_fem.open_end(j, replace(f, chord=ChordForces(400e3, 0.0, 0.0))) == 0
+    side = gj_fem.open_end(j, f)  # the chord has no forces at its left
+    assert side == -1
+    m = gj_mesh.build_model(j, fast=True, open_end=side)
+    assert m.beam_x[0] == pytest.approx(-j.left_edge - 101.6)
+    text = gj_fem.write_inp(tmp_path / "m.inp", m, j, f).read_text()
+    held = gj_fem.numbering(m).right
+    assert "CHORDLEFT" not in text and f"{held[0]}, 1, 3\n{held[1]}, 1, 3\n" in text
+
+
+def test_the_pair_of_forces_across_the_gusset_does_not_load_its_fillets():
+    m = gj_mesh.build_model(joint("plate_joint_hss"), fast=True)
+    a, b = (w for w in m.welds if w.group == "chord.weld")
+    u = {i: (0.0, 1e-3, 0.0) for i, _ in a.pairs} | {i: (0.0, -1e-3, 0.0) for i, _ in b.pairs}
+    assert gj_fem.chord_weld_line(u, m, a) == pytest.approx((0.0, 0.0), abs=1e-6)
+    u |= {i: (0.0, 1e-3, 0.0) for i, _ in b.pairs}
+    assert gj_fem.chord_weld_line(u, m, a)[0] > 0.0
 
 
 def test_a_single_angle_bows_to_its_side():
@@ -195,9 +249,17 @@ def test_runs_of_the_curves():
 
 def curves():
     points = [(0.0, 0.0), (0.5, 700e3), (1.0, 1200e3), (1.5, 1400e3)]
-    base = ar_curves.ARCurve("left.tension", points, [0.0] * 4, [0, .5, .9, 1.1], 1400e3, True,
+    base = gj_curves.GJCurve("left.tension", points, [0.0] * 4, [0, .5, .9, 1.1], 1400e3, True,
                              sideways=[0.0, 0.1, 0.2, 0.3])
     return [base, replace(base, key="right.compression", converged=False)]
+
+
+def test_a_curve_ends_where_the_face_of_the_tube_has_moved_too_much():
+    c = replace(curves()[0], face=[0.0, 0.4, 0.8, 1.2])
+    assert c.y_u == pytest.approx(1300e3)  # the fillet comes before
+    c = replace(c, face=[0.0, 0.9, 1.1, 1.5])
+    assert c.limit == "indentación de 3 % del ancho del cordón"
+    assert c.y_u == pytest.approx(950e3) and c.x_u == pytest.approx(0.75)
 
 
 def test_curve_figures(tmp_path):
@@ -211,7 +273,8 @@ def fake_side(j, combo, tmp_path):
     """A combination that did not carry its load, without CalculiX."""
     m = gj_mesh.build_model(j, fast=True)
     e = edge_forces(j, FORCES)
-    res = ar_fem.ARFemResult(
+    res = gj_fem.GJFemResult(
+        indentation=10.0,
         converged=False, fraction=0.8,
         bolts={b.group: [(1e4, 9.0, 0.0)] for b in m.bolts},
         interfaces={"chord": {"N": e.N, "V": e.V, "M": e.M}},
@@ -228,11 +291,12 @@ def test_checks_have_a_title_and_an_advice(tmp_path):
 
     seen = {}
     for j in (gj.build(example("NC-2"), UNITS), joint(),
-              joint("plate_joint_tee", chord={"throat": "1/4 in"})):
+              joint("plate_joint_tee", chord={"throat": "1/4 in"}), joint("plate_joint_hss")):
         seen |= {c.id: c for c in fake_side(j, "LRFD-2", tmp_path).checks}
     assert {"gusset_joint.fem_chord_weld", "gusset_joint.fem_chord_bolt",
             "gusset_joint.left.fem_brace_weld", "gusset_joint.right.fem_brace_bolt",
             "gusset_joint.fem_gusset_strain", "gusset_joint.fem_chord_strain",
+            "gusset_joint.fem_chord_indentation",
             "gusset_joint.left.fem_brace_strain", "gusset_joint.fem_converged"} == {
                 i for i in seen if ".right." not in i or "bolt" in i} - {
                     "gusset_joint.left.fem_brace_bolt"}
@@ -285,6 +349,7 @@ def test_the_chord_takes_what_statics_gives(tmp_path, name):
         assert fem == pytest.approx(statics, abs=0.01 * size * (j.length if key == "M" else 1.0))
     assert all(c.ratio <= 1.0 for c in side.checks if c.applicable)
     assert side.vtu.exists()
+    assert (res.indentation > 0.0) == isinstance(j.chord, HSSChord)
 
 
 @pytest.mark.ccx
@@ -302,3 +367,62 @@ def test_a_thin_gusset_buckles_near_the_whitmore_strength(tmp_path):
     nominal = check.capacity / 0.9
     assert 0.8 * nominal < curve.y_u < 1.25 * nominal
     assert abs(curve.sideways[-1]) > 10.0
+
+
+@pytest.mark.ccx
+@needs_ccx
+def test_the_face_of_a_tube_follows_its_yield_lines(tmp_path):
+    """Gusset pulled away from the face of a thin HSS: the load at 3 % of its width against the
+    plastification of Design Guide 24, with no safety factor."""
+    j = joint("plate_joint_hss", "t", chord={"section": "HSS8X8X1/4", "weld": "5/16 in"},
+              middle={"kind": "double_angle_welded", "section": "L4X3X3/8", "weld": "5/16 in",
+                      "weld_heel": "8 in", "weld_toe": "6 in"})
+    curve = gj_curves.solve_run(j, "middle.tension", tmp_path, size=20.0)[0]
+    assert curve.limit == "indentación de 3 % del ancho del cordón"
+    check = next(c for c in check_gusset_joint(j, GussetJointForces(middle=1e3))
+                 if c.id == "gusset_joint.chord_plastification")
+    assert curve.y_u == pytest.approx(check.capacity, rel=0.15)
+
+
+# Compression tests of bridge gussets of Oregon State University (OTREC-RR-12-03, Table 5):
+# thickness, Fy and Fu of the coupons [in, ksi], initial bow [in] and load at failure of the
+# diagonal between two gussets [kips].
+OTREC = {1: (0.250, 47.02, 72.74, 0.12, 291.0), 3: (0.375, 45.93, 67.76, 0.38, 545.0)}
+
+
+def otrec_joint(number):
+    """One of the two gussets of a test. The members were tubes between the gussets, bolted
+    through their walls; here they are slotted and welded, with the width and the length of the
+    bolted zone, and the box chord is a tube that the gusset passes through."""
+    inch, ksi = 25.4, 6.894757
+    t, Fy, Fu, _, _ = OTREC[number]
+    plate = Gusset(t * inch, 0.0, 0.0, grade="tested", edge=1.5 * inch, side=0.5 * inch)
+
+    def member(face, label, angle, tip, length):
+        return JointMember(face, angle, section_of(label, BraceKind.HSS), plate, tip * inch,
+                           weld=12.0, weld_length=length * inch)
+
+    chord = HSSShape(name="chord", d=16 * inch, width=16 * inch, t=0.581 * inch)
+    outline = ((40.0, 0.0), (40.0, 32.065), (27.251, 41.5), (-37.932, 41.5), (-46.5, 33.328),
+               (-46.5, 0.0))
+    return GussetJoint(
+        HSSChord(chord, 8.0, through=True), right_edge=40 * inch, left_edge=46.5 * inch,
+        left=member("left", "HSS14X14X5/8", 46.36, 27.0, 33.0),
+        middle=member("middle", "HSS8X8X1/2", 90.0, 15.0, 32.0),
+        right=member("right", "HSS14X14X5/8", 53.50, 36.5, 18.0),
+        outline=tuple((u * inch, w * inch) for u, w in outline),
+        library={"tested": SteelGrade(name="tested", Fy=Fy * ksi, Fu=Fu * ksi)})
+
+
+@pytest.mark.ccx
+@needs_ccx
+@pytest.mark.parametrize("number", OTREC)
+def test_tested_gussets_buckle_at_their_load(tmp_path, monkeypatch, number):
+    monkeypatch.setattr(gj_mesh, "imperfection", lambda joint: OTREC[number][3] * 25.4)
+    monkeypatch.setattr(gj_curves, "WELDED", 4.0)  # [mm]; they buckle at about 2 mm
+    monkeypatch.setattr(gj_curves, "runs",
+                        lambda joint: {"right.compression": {"right": -1.0, "left": 0.75}})
+    curves = gj_curves.solve_run(otrec_joint(number), "right.compression", tmp_path, size=60.0)
+    curve = next(c for c in curves if c.key == "right.compression")
+    assert curve.limit == "pandeo de la cartela"
+    assert 2 * curve.y_u / 4448.22 == pytest.approx(OTREC[number][4], rel=0.15)
