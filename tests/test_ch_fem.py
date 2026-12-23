@@ -58,7 +58,8 @@ def stiffened(kind="chevron_x", **stiffeners):
     return data
 
 
-@pytest.mark.parametrize("name", ["CH-1", "CH-2", "CH-3", "CH-4", "CH-5", "CH-6", "CH-7"])
+@pytest.mark.parametrize("name", ["CH-1", "CH-2", "CH-3", "CH-4", "CH-5", "CH-6", "CH-7", "CH-8",
+                                  "CH-9"])
 def test_mesh(name):
     j = cp.build(example(name), UNITS)
     m = ch_mesh.build_model(j, fast=True)
@@ -77,6 +78,21 @@ def test_mesh(name):
         role, side = who.split(".")
         assert (ex > 0) == (side == "right") and (ez > 0) == (role == "upper")
         assert math.hypot(ex, ez) == pytest.approx(1.0)
+
+
+def test_parts_of_the_w_shape_braces():
+    m = ch_mesh.build_model(cp.build(example("CH-8"), UNITS), fast=True)
+    joints = {b.group for b in m.bolts}
+    for side in ("right", "left"):
+        kinds = {role: {p.kind for p in m.parts if p.role == f"{role}.{side}"}
+                 for role in ("lower", "upper")}
+        assert {"brace", "claw", "web_part"} <= kinds["lower"]
+        assert "web_part" in kinds["upper"] and "claw" not in kinds["upper"]
+        assert {f"lower.{side}.claw_gusset", f"lower.{side}.claw_brace",
+                f"upper.{side}.part_gusset"} <= joints
+    # the two sides mirror each other
+    right, left = (m.brace_points[f"lower.{side}"] for side in ("right", "left"))
+    assert (right[0], right[2]) == pytest.approx((-left[0], left[2]))
 
 
 def test_angles_on_the_flange():
@@ -240,7 +256,7 @@ def test_report_with_results_and_curves(tmp_path):
 # ------------------------------------------------------------------------- with CalculiX
 @pytest.mark.ccx
 @needs_ccx
-@pytest.mark.parametrize("name, k", [("CH-1", 2), ("CH-3", 2), ("CH-5", 2)])
+@pytest.mark.parametrize("name, k", [("CH-1", 2), ("CH-3", 2), ("CH-5", 2), ("CH-8", 2)])
 def test_edges_follow_statics(tmp_path, name, k):
     data = example(name)
     j = cp.build(data, UNITS)

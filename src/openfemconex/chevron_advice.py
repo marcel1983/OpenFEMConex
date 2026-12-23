@@ -124,6 +124,8 @@ def installation_notes(data: Mapping[str, Any], joint: ChevronJoint) -> list[str
                      "allí (AISC 341-22 §F1.4a y §F2.4b).")
         notes.append("Soldaduras del sistema sísmico con metal de aporte de tenacidad garantizada "
                      "(AISC 341-22 §A3.4a, AWS D1.8).")
+        if any(b.section.kind is BraceKind.W for b in braces):
+            notes.append(bracing_advice.W_SEISMIC_BOLTS)
     if system == "SCBF":
         notes.append("Zonas protegidas sin soldaduras, taladros ni fijaciones ajenas (AISC 341-22 "
                      "§F2.5c): el cuarto central del arriostre, un tramo junto a cada unión igual "
@@ -142,8 +144,9 @@ def limitations(data: Mapping[str, Any], joint: ChevronJoint) -> list[str]:
     braces = [b for _, g in joint.gussets() for b in (g.right, g.left)]
     out = [
         "Dos arriostres (HSS o PIPE ranurado y soldado, o empernado con una placa; ángulo sencillo "
-        "o doble empernado) en una sola cartela, en el plano del alma de la viga. La resistencia "
-        "de los arriostres a compresión como miembros va en el análisis global.",
+        "o doble empernado; perfil W con el alma en el plano de la cartela) en una sola cartela, "
+        "en el plano del alma de la viga. La resistencia de los arriostres a compresión como "
+        "miembros va en el análisis global.",
         "El momento de los arriostres entra en la viga a lo largo de la cartela, con el método de "
         "reparto elegido en los datos: esfuerzo uniforme en cada mitad o esfuerzo concentrado en "
         "los extremos. Los dos son repartos admisibles en equilibrio, no el elástico.",
@@ -182,6 +185,8 @@ def limitations(data: Mapping[str, Any], joint: ChevronJoint) -> list[str]:
         out.append(
             "Cartela empernada a la viga: los agujeros del ala reducen la resistencia a flexión de "
             "la viga (§F13.1), que debe revisarse en su diseño.")
+    if any(b.section.kind is BraceKind.W for b in braces):
+        out.append(bracing_advice.W_SCOPE)
     if any(b.section.kind is BraceKind.ANGLE for b in braces):
         out.append(
             "Ángulo sencillo: la excentricidad fuera del plano de la cartela no se verifica.")

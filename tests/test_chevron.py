@@ -12,6 +12,7 @@ import pytest
 from openconex.connections.bracing.chevron import ChevronForces, edge_forces
 from openconex.units import UnitSystem
 
+from openfemconex import bracing_w as bw
 from openfemconex import chevron_advice as ca
 from openfemconex import chevron_project as cp
 from openfemconex import chevron_seismic as cs
@@ -207,6 +208,51 @@ def gusset(**change) -> dict:
 def test_bad_data(change, message):
     with pytest.raises(ValueError, match=message):
         cp.run({**cp.new_connection(), **change}, UNITS)
+
+
+def w_brace(kind: str, conf: str = "chevron_inverted", **change) -> dict:
+    """A chevron with W-shape braces: the usual data of ``kind``."""
+    data = cp.new_connection("CH-1", conf)
+    for role in cp.ROLES:
+        data[f"{role}_right"] = {**cp.BRACE, **bw.DEFAULTS[kind], "kind": kind, "grade": "",
+                                 "tip": "30 in", **change}
+        data[f"{role}_gusset"]["right_edge"] = "26 in"
+    return data
+
+
+@pytest.mark.parametrize("conf", cp.KINDS)
+@pytest.mark.parametrize(("kind", "part"), [("w_web", "web_part_"), ("w_flanges", "claw_")])
+def test_w_shape_braces(conf, kind, part):
+    data = w_brace(kind, conf)
+    joint, results = cp.build(data, UNITS), cp.run(data, UNITS)
+    assert results.ok
+    for role, g in joint.gussets():
+        assert g.left.w_end == g.right.w_end  # the left one repeats the right one
+        for side in cp.SIDES:
+            assert any(i.startswith(f"bracing.{role}.{side}.{part}") for i in ids(results))
+    assert "W10X33" in cp.summary(data)
+    html = cp.report_html(data, results, UNITS, {})
+    assert "según la rigidez de las piezas" in html and "rellenos del espesor" in html
+
+
+def test_bad_w_brace_names_the_brace():
+    with pytest.raises(ValueError, match="arriostre inferior derecho"):
+        cp.run(w_brace("w_web", w_section="WT99X1"), UNITS)
+
+
+def test_scbf_with_w_shape_braces():
+    data = next(c for c in examples() if c["name"] == "CH-9")
+    results = cp.run(data, UNITS)
+    assert {f"bracing.lower.{side}.{k}" for side in cp.SIDES
+            for k in ("ductility", "web_ductility", "net_area", "hinge_clearance")} \
+        <= {c.id for c in results.seismic}
+    # A992, R_y 1.1, and W6X25 of 7.34 in²
+    a = next(r.combo for r in results.combos if r.combo.name.endswith("SCBF-a"))
+    assert max(a.values["Plr"], a.values["Pll"]) / 4448.2216 == pytest.approx(55 * 7.34, rel=2e-3)
+    assert "§D2.2" in cp.report_html(data, results, UNITS, {})
+    data["lower_right"]["w_weld_end"] = False  # longitudinal fillets alone lag
+    failed = failing(cp.run(data, UNITS))
+    assert "bracing.lower.right.net_area" in failed
 
 
 def test_report_and_word(tmp_path):

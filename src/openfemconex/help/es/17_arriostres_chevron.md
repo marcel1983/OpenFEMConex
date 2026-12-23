@@ -119,6 +119,8 @@ marca se copian sus datos y ya se pueden cambiar.
 - **HSS o PIPE empernado con una placa en su ranura** (ver la sección siguiente).
 - **Ángulo sencillo o doble**: empernado a la cartela por su ala mayor, con una o dos líneas
   de pernos.
+- **Perfil W unido por el alma o por las alas**: el arriostre termina antes de la cartela y otras
+  piezas pasan la fuerza (ver *Arriostre de perfil W*).
 
 El **ángulo** se mide desde la horizontal (de 15° a 75°) y la **punta**, sobre el eje del
 arriostre desde el punto de trabajo. Si las puntas están muy cerca, los arriostres chocan con la
@@ -138,12 +140,32 @@ y la *punta del arriostre* es el extremo de la placa. El método se explica en e
 *Arriostres en la unión viga-columna*. Suele gobernar: ayudan una placa y una cartela gruesas,
 de espesor parecido.
 
+## Arriostre de perfil W
+
+![Arriostre de perfil W](img/es/ar_perfil_w.png)
+
+El **alma** del arriostre va en el plano de la cartela y del alma de la viga. Las piezas que lo unen a
+la cartela se dan en la página *Piezas del W* de cada arriostre, que aparece al elegir este tipo:
+
+- **Unido por el alma**: una **T** o **dos ángulos** a cada lado. Es la unión más simple, para
+  fuerzas moderadas.
+- **Unido por las alas**: cuatro **ángulos** por la cara exterior de las alas y, si se pide, **placas
+  en el alma**, con las que trabaja toda la sección. Conviene con fuerzas grandes.
+
+Las piezas van empernadas o soldadas al arriostre y siempre empernadas a la cartela. La *punta del
+arriostre* es aquí el extremo de las piezas, el más cercano al punto de trabajo: de ella dependen la
+zona libre, la longitud de pandeo de la cartela y que las piezas de los dos arriostres no se toquen.
+Como el W y sus piezas son más anchos que un tubo de la misma área, la cartela suele ser más larga.
+Lo que se verifica en cada pieza está en el tema *Arriostres en la unión viga-columna*, sección
+*Arriostre de perfil W*.
+
 ## Refuerzo de la sección neta
 
 Donde la ranura o los pernos reducen el área del arriostre se pueden soldar **placas de
 refuerzo**. Con el espesor vacío no hay placas. En un HSS rectangular va una en cada cara
 paralela a la cartela; en uno redondo, una barra a cada lado, a 90° de la ranura; en los ángulos,
-una sobre cada ala saliente. Los largos se miden desde la sección reducida, hacia la cartela y
+una sobre cada ala saliente; en un W unido por las alas con ángulos empernados y placas en el alma,
+una en la cara exterior de cada ala. Los largos se miden desde la sección reducida, hacia la cartela y
 hacia el arriostre. El programa verifica su soldadura, su largo, que quepan y que su acero no sea
 menos resistente que el del arriostre.
 
@@ -204,7 +226,7 @@ cartela (§J10.8), con el mismo filete que al alma, y se verifican su tracción 
 
 | Pieza | Verificaciones | Referencia |
 |---|---|---|
-| Arriostres | Fluencia y rotura en la sección neta efectiva; soldadura y corte de las paredes del HSS; pernos y bloque de corte de los ángulos | §D2, §D3, §J2.4, §J3, §J4 |
+| Arriostres | Fluencia y rotura en la sección neta efectiva; soldadura y corte de las paredes del HSS; pernos y bloque de corte de los ángulos y del perfil W, con sus T, ángulos y placas | §D2, §D3, §J2.4, §J3, §J4 |
 | Cartela | Whitmore: fluencia, rotura y pandeo; bloque de corte; corte junto a la soldadura; borde en la viga; sección vertical y borde libre | §J4; Manual Partes 9 y 13; Guía 29 |
 | Unión a la viga | Filetes con N, V y M; o ángulos y pernos con efecto palanca | §J2, §J3, §J4; Manual Partes 9, 10 y 13 |
 | Alma de la viga | Fluencia, aplastamiento y, entre dos cartelas que empujan, pandeo | §J10.2, §J10.3, §J10.5 |
@@ -256,7 +278,7 @@ viga y la unión conservan la tracción completa, y ese tramo de la viga pasa a 
 
 | Requisito | OCBF | SCBF |
 |---|---|---|
-| Ancho a espesor del arriostre (Tabla D1.1a) | λ<sub>md</sub> | λ<sub>hd</sub> |
+| Ancho a espesor del arriostre; en un W, de las alas y del alma (Tabla D1.1a) | λ<sub>md</sub> | λ<sub>hd</sub> |
 | Esbeltez L<sub>c</sub>/r | hasta 4 √(E/F<sub>y</sub>) | hasta 200 |
 | Área neta efectiva no menor que la bruta, o placas de refuerzo | | Sí |
 | Zona libre de la cartela | | Sí |
@@ -269,6 +291,12 @@ viga y la unión conservan la tracción completa, y ese tramo de la viga pasa a 
 en una línea paralela a la viga. *Horizontal, 6t* pide seis espesores de cartela entre la viga (o
 los ángulos) y la esquina más cercana del arriostre; *Lineal, 2t* pide dos espesores entre la línea de
 doblez y el extremo del arriostre. No hay zona elíptica: la cartela tiene un solo borde sujeto.
+
+**Arriostres de perfil W**. En OCBF sirven las dos uniones. En SCBF el área neta efectiva se alcanza
+solo con las alas y el alma unidas: con piezas **soldadas** al arriostre y su filete transversal, o con
+piezas **empernadas** y una placa de refuerzo en cada ala. Las del alma y las de las alas van todas
+empernadas o todas soldadas al arriostre (§D2.2(b)). El arriostre pandea sobre su eje débil, fuera
+del plano, y para la zona libre termina donde terminan sus piezas.
 
 **Arriostramiento lateral de la viga**. La viga debe quedar sujeta a los lados en el punto de
 trabajo, en las dos alas. El reporte da la fuerza y la rigidez que hacen falta (AISC 360-22,
@@ -286,8 +314,8 @@ filetes más pequeños no se usa.
 
 El modelo incluye un tramo de la viga con sus atiezadores, las cartelas, los ángulos que las unen a
 la viga, si son empernadas, y el extremo real de cada arriostre: el tubo
-con su ranura y sus filetes (y su placa con sus pernos, si es empernado), o los ángulos con sus
-pernos o filetes. El acero es elastoplástico; la viga y los arriostres quedan elásticos lejos de
+con su ranura y sus filetes (y su placa con sus pernos, si es empernado), los ángulos con sus
+pernos, o el perfil W con sus T, ángulos y placas, sus pernos y sus filetes. El acero es elastoplástico; la viga y los arriostres quedan elásticos lejos de
 la unión. Los pernos, los filetes, el contacto y la curvatura inicial de la cartela se modelan
 como en los *Arriostres en la unión viga-columna*, tema que los explica.
 
@@ -365,6 +393,10 @@ documentación técnica de OpenConex (*Validación*). En el diseño sísmico, la
 (a) y (b) coinciden con las del *Seismic Design Manual* dentro de 1 %, y el arriostramiento lateral de
 la viga dentro de 0.5 %. No se encontró un ejemplo publicado de chevrón OCBF ni de la Excepción (d):
 se comprobaron con cálculos a mano.
+
+El extremo del arriostre W del ejemplo 5.5 de la Guía 29, puesto en un chevrón, da las mismas
+resistencias que en la Guía dentro de 0.7 %, con los agujeros de la norma de 2010. No se halló un
+ejemplo publicado de un chevrón con arriostres W.
 
 En el modelo CalculiX se comprueba que las fuerzas en el borde de la cartela equilibren las de los
 arriostres y la viga. El Ejemplo 1 de McManus y Puckett (2025), una W18X40 con dos HSS8X8 a 45°,

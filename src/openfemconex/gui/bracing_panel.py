@@ -64,8 +64,7 @@ CONFIG = tuple((key, f"{short}: {title}") for key, (short, title)
                in bp.CONFIGURATIONS.items())
 JOINTS = tuple(bp.BEAM_JOINTS.items())
 SUPPORT = (("flange", "Ala de la columna"), ("web", "Alma de la columna"))
-KIND = tuple(bp.SECTION_KINDS.items())
-W_KIND = (*KIND, *bp.W_KINDS.items())
+KIND = (*bp.SECTION_KINDS.items(), *bp.W_KINDS.items())
 W_PARTS, W_JOINTS = tuple(bw.PARTS.items()), tuple(bw.JOINTS.items())
 TO_BEAM = tuple(bp.TO_BEAM.items())
 GRADES = (("", "Del perfil (A500 Gr. C en HSS, A572 Gr. 50 en ángulos, A992 en W)"),
@@ -87,23 +86,18 @@ REINFORCEMENT = ("plate_thickness", "plate_width", "plate_before", "plate_beyond
 def _brace_fields(role: str) -> list[TBField]:
     where = "superior, sobre la viga" if role == "upper" else "inferior, bajo la viga"
     return [F((role, "use"), f"Hay arriostre {where}", "bool", help=H_BRACE),
-            *brace_fields(role, w_shapes=True)]
+            *brace_fields(role)]
 
 
-def brace_fields(block: str, w_shapes: bool = False) -> list[TBField]:
-    """Fields of the brace of ``block``, also used by the chevron braces, which take no
-    W shapes (``w_shapes``)."""
+def brace_fields(block: str) -> list[TBField]:
+    """Fields of the brace of ``block``, also used by the chevron braces."""
     b = (block,)
     return [
         F(b + ("name",), "Nombre", "name", help=H_BRACE, tip="Por ejemplo: D-3, eje B"),
-        F(b + ("kind",), "Tipo", "choice", W_KIND if w_shapes else KIND,
-          help=H_BRACE),
-        F(b + ("section",), "Perfil", "section_w" if w_shapes else "section", help=H_BRACE,
+        F(b + ("kind",), "Tipo", "choice", KIND, help=H_BRACE),
+        F(b + ("section",), "Perfil", "section", help=H_BRACE,
           tip="HSS rectangular, cuadrado o redondo, o PIPE; un ángulo L del catálogo AISC "
-              "(se conecta por su ala mayor); o un W, con el alma en el plano de la cartela"
-          if w_shapes else
-          "HSS rectangular, cuadrado o redondo, o PIPE; o un ángulo L del catálogo AISC "
-          "(se conecta por su ala mayor)"),
+              "(se conecta por su ala mayor); o un W, con el alma en el plano de la cartela"),
         F(b + ("grade",), "Acero", "choice", GRADES, help=H_BRACE),
         F(b + ("angle",), "Ángulo con la horizontal", "degrees", help=H_BRACE,
           tip="Entre 15° y 75°"),
@@ -133,10 +127,7 @@ def brace_fields(block: str, w_shapes: bool = False) -> list[TBField]:
           tip="Vacío: sin placas. En HSS rectangulares, una en cada cara paralela a la "
               "cartela; en HSS redondos, una barra a cada lado, a 90° de la ranura; en ángulos, "
               "una sobre cada ala saliente; en un W unido por las alas con ángulos empernados y "
-              "placas en el alma, una en la cara exterior de cada ala" if w_shapes else
-              "Vacío: sin placas. En HSS rectangulares, una en cada cara paralela a la "
-              "cartela; en HSS redondos, una barra a cada lado, a 90° de la ranura; en ángulos, "
-              "una sobre cada ala saliente"),
+              "placas en el alma, una en la cara exterior de cada ala"),
         F(b + ("plate_width",), "Refuerzo: ancho de cada placa", help=H_SEISMIC),
         F(b + ("plate_before",), "Refuerzo: largo hacia la cartela", help=H_SEISMIC,
           tip="Desde la sección reducida (fin de la soldadura o último perno)"),
@@ -150,7 +141,7 @@ def brace_fields(block: str, w_shapes: bool = False) -> list[TBField]:
     ]
 
 
-def _w_fields(role: str) -> list[TBField]:
+def w_fields(role: str) -> list[TBField]:
     """The parts that join a W-shape brace to its gusset."""
     b = (role,)
     return [
@@ -284,10 +275,10 @@ PAGES: dict[str, list[TBField]] = {
           tip="SCBF con alas CJP al ala de la columna: corte de las rótulas de la viga"),
     ],
     UPPER: _brace_fields("upper"),
-    UPPER_W: _w_fields("upper"),
+    UPPER_W: w_fields("upper"),
     UPPER_G: _gusset_fields("upper"),
     LOWER: _brace_fields("lower"),
-    LOWER_W: _w_fields("lower"),
+    LOWER_W: w_fields("lower"),
     LOWER_G: _gusset_fields("lower"),
     LINK: [
         F(BO + ("bolt_diameter",), "Diámetro de los pernos", help=H_LINK,
@@ -338,17 +329,12 @@ NOTES = {
 
 @cache
 def _section_labels() -> tuple[str, ...]:
-    """HSS, PIPE and L shapes of the AISC catalogue."""
+    """HSS, PIPE, L and W shapes of the AISC catalogue."""
     db = aisc_shapes()
     out: list[str] = []
-    for t in ("HSS", "PIPE", "L"):
+    for t in ("HSS", "PIPE", "L", "W"):
         out += db.labels(t)
     return tuple(out)
-
-
-@cache
-def _w_labels() -> tuple[str, ...]:
-    return (*_section_labels(), *aisc_shapes().labels("W"))
 
 
 @cache
@@ -358,7 +344,7 @@ def _part_labels() -> tuple[str, ...]:
     return tuple(label for t in ("WT", "L", "MT", "ST") for label in db.labels(t))
 
 
-SECTION_LABELS = {"section": _section_labels, "section_w": _w_labels, "part": _part_labels}
+SECTION_LABELS = {"section": _section_labels, "part": _part_labels}
 """Shapes offered by each kind of field."""
 
 
@@ -466,10 +452,10 @@ def brace_rules(data: dict[str, Any], block: str, on: bool,
     return out
 
 
-def w_rules(data: dict[str, Any], role: str) -> dict[tuple[str, ...], bool]:
-    """Which fields of :func:`_w_fields` apply."""
+def w_rules(data: dict[str, Any], role: str, on: bool) -> dict[tuple[str, ...], bool]:
+    """Which fields of :func:`w_fields` apply, for a brace that is ``on``."""
     b = data.get(role) or {}
-    on = is_w(data, role)
+    on = on and b.get("kind") in bp.W_KINDS
     web, weld = b.get("kind") == "w_web", b.get("w_joint") == "weld"
     plates = not web and bool(b.get("w_plates"))
     rules = {"w_part": web, "w_gage": web, "w_long": not web or b.get("w_part") == "angles",
@@ -478,7 +464,7 @@ def w_rules(data: dict[str, Any], role: str) -> dict[tuple[str, ...], bool]:
              "w_weld": weld, "w_weld_length": weld, "w_weld_end": weld, "w_plates": not web,
              "w_plate_weld_length": plates and weld}
     return {f.path: on and rules.get(f.key, plates if f.key.startswith("w_plate_") else True)
-            for f in _w_fields(role)}
+            for f in w_fields(role)}
 
 
 def is_w(data: dict[str, Any], role: str) -> bool:
@@ -500,7 +486,7 @@ def enabled(data: dict[str, Any]) -> dict[tuple[str, ...], bool]:
     for role in bp.ROLES:
         on = bp.used(data, role)
         out.update(brace_rules(data, role, on, bool(system)))
-        out.update(w_rules(data, role))
+        out.update(w_rules(data, role, bp.used(data, role)))
         gusset = (f"{role}_gusset",)
         angles = str(_get(data, gusset + ("to_beam",)) or "weld") == "angles"
         flange = flange or (on and angles)
