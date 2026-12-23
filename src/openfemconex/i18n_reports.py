@@ -4799,6 +4799,55 @@ _BRACING_FEM: dict[str, str] = {
 # -- braces in V, inverted V and two-storey X (openfemconex.chevron_project) ---------------------
 _BRACING_W: dict[str, str] = {
     # W-shape braces
+    "Soldadas: filete transversal en el extremo":
+        "Welded: transverse fillet at the end",
+    "Evita que los filetes solo a lo largo reduzcan el área efectiva del arriostre; "
+    "su resistencia no se cuenta":
+        "It keeps longitudinal fillets alone from reducing the effective area of the "
+        "brace; its strength is not counted",
+    "al arriostre, filetes de {w} × {l} y uno transversal en su extremo":
+        "to the brace, {w} × {l} fillets and a transverse one at its end",
+    "; placas de refuerzo de {t} × {w} en la cara exterior de cada ala, desde el "
+    "extremo del arriostre hasta {l} después de su último perno, con filetes de {f}":
+        "; {t} × {w} reinforcing plates on the outer face of each flange, from the "
+        "end of the brace to {l} past its last bolt, with {f} fillets",
+    "Agregue placas de refuerzo en la sección reducida del arriostre, o aumente su "
+    "espesor o su ancho. En un perfil W, una las alas y el alma con piezas soldadas "
+    "que lleven también el filete transversal, o con piezas empernadas y placas de "
+    "refuerzo en las alas.":
+        "Add reinforcing plates at the reduced section of the brace, or make them "
+        "thicker or wider. In a W shape, join the flanges and the web with welded "
+        "parts that have the transverse fillet too, or with bolted parts and "
+        "reinforcing plates on the flanges.",
+    "Use un arriostre W de alma más gruesa (menor relación altura a espesor).":
+        "Use a W-shape brace with a thicker web (smaller height-to-thickness ratio).",
+    "Placas de refuerzo del arriostre W en la cara exterior de sus alas, perforadas "
+    "junto con ellas y soldadas en taller con filete en sus dos bordes largos; los "
+    "ángulos van empernados encima.":
+        "Reinforcing plates of the W-shape brace on the outer face of its flanges, "
+        "drilled together with them and shop welded with fillets along both long "
+        "edges; the angles are bolted over them.",
+    "Pernos de los arriostres W pretensados, en agujeros estándar o de ranura corta "
+    "perpendicular a la fuerza, con superficies de contacto Clase A o mejor (AISC "
+    "341-22 §D2.2).":
+        "Bolts of the W-shape braces pretensioned, in standard holes or short slots "
+        "perpendicular to the force, with Class A or better faying surfaces (AISC "
+        "341-22 §D2.2).",
+    "El giro de 0.025 rad de la unión (§F2.6b(a)) queda sin comprobar: con "
+    "arriostres de perfil W todavía no hay modelo CalculiX. Compruébelo aparte o use "
+    "la viga con alas CJP.":
+        "The 0.025 rad rotation of the joint (§F2.6b(a)) is not checked: with "
+        "W-shape braces there is no CalculiX model yet. Check it separately or use a "
+        "beam with CJP flanges.",
+    "Vacío: sin placas. En HSS rectangulares, una en cada cara paralela a la "
+    "cartela; en HSS redondos, una barra a cada lado, a 90° de la ranura; en "
+    "ángulos, una sobre cada ala saliente; en un W unido por las alas con ángulos "
+    "empernados y placas en el alma, una en la cara exterior de cada ala":
+        "Empty: no plates. In rectangular HSS, one on each face parallel to the "
+        "gusset; in round HSS, one bar on each side, at 90° from the slot; in "
+        "angles, one on each outstanding leg; in a W joined at its flanges with "
+        "bolted angles and with plates on the web, one on the outer face of each "
+        "flange",
     "Perfil W unido por el alma":
         "W shape joined at its web",
     "Perfil W unido por las alas":
@@ -4898,10 +4947,6 @@ _BRACING_W: dict[str, str] = {
         "calculation.",
     "esta conexión todavía no admite arriostres de perfil W":
         "this connection does not take W-shape braces yet",
-    "el diseño sísmico todavía no admite arriostres de perfil W: quite el sistema en la "
-    "página Sismo":
-        "the seismic design does not take W-shape braces yet: remove the system on the "
-        "Seismic page",
     "las placas del alma no pueden entrar en la cartela más que los ángulos de las alas: "
     "reduzca sus pernos por línea":
         "the web plates cannot reach farther into the gusset than the flange angles: reduce "
@@ -4999,10 +5044,10 @@ _BRACING_W: dict[str, str] = {
     "Piezas soldadas al arriostre en taller; en obra solo se emperna a la cartela.":
         "Parts welded to the brace in the shop; on site it is only bolted to the gusset.",
     "Cálculo solo analítico: con arriostres de perfil W la conexión todavía no tiene modelo "
-    "CalculiX ni diseño sísmico. La fuerza se reparte entre las alas y el alma del arriostre "
+    "CalculiX. La fuerza se reparte entre las alas y el alma del arriostre "
     "según sus áreas, solo por las que tienen piezas.":
         "Analytic calculation only: with W-shape braces the connection has no CalculiX model "
-        "or seismic design yet. The force is shared between the flanges and the web of the "
+        "yet. The force is shared between the flanges and the web of the "
         "brace by their areas, only through those that have parts.",
     "Uno o dos arriostres (HSS o PIPE ranurado y soldado, o empernado con una placa; ángulo "
     "sencillo o doble empernado; perfil W con el alma en el plano de la cartela) en un lado "

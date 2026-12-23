@@ -178,7 +178,7 @@ def test_bad_layout_and_bad_data(window):
 
 def test_example_opens_and_reports(window, tmp_path):
     window.state.open(EXAMPLE)
-    assert [c["type"] for c in window.state.connections()] == [bp.TYPE] * 12
+    assert [c["type"] for c in window.state.connections()] == [bp.TYPE] * 13
     window.set_mode(bp.TYPE, 1)
     window.state.path = tmp_path / "p.ocnx"
     path = window.generate_ar_report()
@@ -326,3 +326,19 @@ def test_w_brace_is_not_solved_with_calculix(qtbot, monkeypatch):
     w.ar.set_brace_kind("upper", "w_web")
     w._solve_ar_fem()
     assert "perfil W" in w.log.toPlainText()
+
+
+def test_w_brace_reinforcement_and_seismic_fields(window):
+    add(window)
+    window.ar.set_brace_kind("upper", "w_flanges")
+    window.ar.update(("seismic", "system"), "SCBF")
+    on = enabled(window.ar.data)
+    assert on[("upper", "length")] and not on[("upper", "plate_thickness")]
+    window.ar.update(("upper", "w_plates"), True)
+    window.ar.update(("upper", "plate_thickness"), "1/2 in")
+    on = enabled(window.ar.data)
+    assert on[("upper", "plate_beyond")] and not on[("upper", "plate_before")]
+    assert not on[("upper", "w_weld_end")]
+    window.ar.update(("upper", "w_joint"), "weld")
+    on = enabled(window.ar.data)
+    assert on[("upper", "w_weld_end")] and not on[("upper", "plate_thickness")]

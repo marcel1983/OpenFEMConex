@@ -233,6 +233,8 @@ class BracingWindow:
         if not bp.has_fem(self.ar.data):
             self.log.appendPlainText(tr("Con arriostres de perfil W la conexión todavía no tiene "
                                         "modelo CalculiX: solo el cálculo analítico."))
+            if bp.must_rotate(self.ar.data):
+                self.log.appendPlainText(tr(bp.ROTATION_W))
             return
         conn = self.ar.connection()
         chosen = set(self.ar.combinations.selected())
