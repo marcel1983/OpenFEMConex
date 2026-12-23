@@ -1264,9 +1264,30 @@ explica al usuario.
 | Un par de atiezadores en el eje de un HSS | Sujeta la junta, pero no descarga el alma sobre las caras de la columna |
 | Combinaciones | LRFD o ASD. Las dimensiones que no dependen de la carga van una vez en el bloque «Disposición de pernos» y cuentan en el veredicto |
 | Identificadores | `beam_on_column.*` |
-| Sin cubrir | Modelo CalculiX (todavía no), viga inclinada, vigas de altura variable o acarteladas, sismo (AISC 341), y la viga y la columna como miembros |
+| Sin cubrir | Viga inclinada, vigas de altura variable o acarteladas, sismo (AISC 341), y la viga y la columna como miembros |
 
-Pruebas: `tests/test_beam_on_column.py` y `tests/test_beam_on_column_gui.py`.
+### Modelo CalculiX (`bc_fem.py`)
+
+Usa la malla y la lectura de resultados de `cb_fem` con la junta girada media vuelta alrededor del
+eje de la viga (x, −y, −z); el `.vtu` vuelve a la posición real.
+
+| Tema | Cómo se hace |
+|---|---|
+| Apoyo y cargas | El extremo del tramo de columna está fijo. En los cortes de la viga van V y M, con el momento trasladado para que en el eje de la columna sea el de los datos; P, sobre el ala superior en el largo de la columna; Hx, a media altura. En VC-4 el extremo de la viga es un borde libre |
+| Con atiezadores (`Lateral(held=False)`) | El ala superior queda libre y lleva \|Hy\| + P_br, la fuerza que usó el cálculo analítico (`lateral` la toma de su traza) |
+| Con riostra (`held=True`) | Un primer paso con Hy, si la hay; después el ala superior queda fija donde está y entran las otras cargas. También es el caso de un apoyo sin sujeción, que ya no cumple en el analítico |
+| VC-3 con placa | La placa se une a los dos bordes del ala con resortes; en el resto hay contacto |
+| Verificaciones | `beam_on_column.fem_*`: pernos (con palanca), soldaduras y deformación plástica hasta 5 %, como en la columna sobre viga |
+| Curva momento-giro (`curve`) | La de `cb_fem`, alrededor de y |
+| Curva lateral (`lateral_curve`) | Desplaza el ala superior hasta 3 % del peralte. Con la flexión de la columna articulada en la base, 1/K = 1/K_FEM + d² L_c/(3 E I_c), da la capacidad de `fem_joint_stiffness` frente a β_br de la combinación que más pide. El tramo de columna del modelo se cuenta dos veces (del lado seguro) |
+
+En las uniones del ejemplo las reacciones del modelo son las del equilibrio. En VSC-1 y VSC-2 la malla
+normal y la rápida difieren hasta 6 % en la tracción del perno más cargado y 4 % en la rigidez
+lateral. La rigidez lateral de VSC-2 es cerca de la mitad de la analítica, que no cuenta la flexión de la
+placa, el ala y la pared de la columna. No hay un ensayo publicado con el que comparar el modelo.
+
+Pruebas: `tests/test_beam_on_column.py`, `tests/test_beam_on_column_fem.py` y
+`tests/test_beam_on_column_gui.py`.
 
 ## Disposición de pernos y anclajes
 

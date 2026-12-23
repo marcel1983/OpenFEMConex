@@ -10,8 +10,7 @@ Las verificaciones son las del motor de OpenConex (módulo
 `openconex.connections.beam_on_column.support`), que OpenFEMConex llama con los datos del
 proyecto (módulo `openfemconex.beam_on_column_project`). Normas: AISC 360-22 (Capítulo J y
 Apéndice 6); Manual AISC 16.ª ed., Partes 7 a 9; Guías de Diseño 13 (atiezadores) y 24
-(uniones de HSS, §6.1) de AISC. Los esquemas de este tema son dibujos propios. Por ahora el
-cálculo es analítico: el modelo CalculiX de esta conexión todavía no está en el programa.
+(uniones de HSS, §6.1) de AISC. Los esquemas de este tema son dibujos propios.
 
 ## Configuraciones
 
@@ -152,10 +151,44 @@ Casos de carga de servicio, tomados del análisis de la viga en la columna:
 - **Hy:** fuerza a lo ancho, en el ala superior.
 
 Las combinaciones ASCE 7 en LRFD o ASD se generan de los tipos y se pueden editar.
-**Análisis › Resolver** calcula todas las combinaciones y la disposición. El reporte (HTML, PDF
+**Análisis › Resolver** calcula todas las combinaciones y la disposición, y resuelve con
+CalculiX las combinaciones marcadas y las curvas pedidas. El reporte (HTML, PDF
 o Word) tiene la ficha, los datos, la vista 3D, los esquemas, la disposición, las cargas con las
 fuerzas en la cabeza de la columna, las verificaciones de cada combinación con su traza, el
 resumen, las recomendaciones, los requisitos de instalación y el alcance.
+
+## Modelo CalculiX
+
+El modelo tiene la junta y un tramo corto de cada miembro, con hexaedros: la viga, la placa en
+contacto con el ala, los pernos y la soldadura de la columna como resortes, los atiezadores y la
+columna. El extremo del tramo de columna está fijo y las fuerzas entran por la viga: V y M en los
+dos cortes, P sobre el ala superior y H<sub>x</sub> a media altura, de modo que en el eje de la columna
+son las de los datos.
+
+A lo ancho de la viga hay dos casos, los mismos del cálculo analítico:
+
+- **Sujetan los atiezadores.** El ala superior queda libre y lleva H<sub>y</sub> más la fuerza del
+  arriostramiento P<sub>br</sub> del Apéndice 6: el alma con sus atiezadores, los pernos o la soldadura
+  y la columna toman esa fuerza y su momento.
+- **Sujeta la riostra.** El ala superior lleva solo H<sub>y</sub> y después queda sujeta donde está,
+  antes de aplicar las otras cargas.
+
+De cada combinación marcada en Cargas salen la tracción de los pernos con palanca, su corte, la
+fuerza de las soldaduras y la deformación plástica de cada parte (límite de 5 %). Gobierna el peor
+entre el modelo y el cálculo analítico.
+
+## Curvas del apoyo
+
+Se piden en Identificación y cada una es un modelo CalculiX más.
+
+- **Momento-giro.** Gira la cabeza de la columna en el plano de la viga, con la viga fija en sus
+  cortes. Da la rigidez K<sub>i</sub> del apoyo para el modelo de la estructura y el momento con que se
+  rompe el primer perno.
+- **Fuerza-desplazamiento lateral.** Empuja el ala superior a lo ancho, con la columna fija. La
+  rigidez inicial, combinada con la flexión de la columna articulada en la base, se compara con la
+  que pide el Apéndice 6 cuando sujetan los atiezadores. Suele ser bastante menor que la del cálculo
+  analítico, que solo cuenta los atiezadores y la columna: el modelo agrega la flexión de la placa,
+  del ala y de la pared de la columna. Si no alcanza, la conexión no cumple.
 
 ## Validación
 

@@ -20,6 +20,25 @@ __all__ = ["ADVICE", "installation_notes", "limitations", "recommendations"]
 P = "beam_on_column."
 # check id prefix -> what to change (first match wins)
 ADVICE: list[tuple[str, str]] = [
+    (P + "fem_bolt_tension", "El modelo CalculiX da más tracción en el perno que el diseño "
+                             "analítico (palanca elástica): aumente el espesor de la placa, "
+                             "use pernos de mayor diámetro o agregue atiezadores."),
+    (P + "fem_bolt_shear", "Use pernos de mayor diámetro o con la rosca excluida."),
+    (P + "fem_column_weld", "Aumente el filete de la columna o cepille el extremo para que "
+                            "la compresión vaya por contacto."),
+    (P + "fem_plate_weld", "Aumente el filete o el largo de la placa superior."),
+    (P + "fem_beam_strain", "La viga fluye en la junta: agregue atiezadores sobre las caras "
+                            "de la columna o use una viga de alma más gruesa."),
+    (P + "fem_column_strain", "La columna fluye junto a la placa: use una columna de pared "
+                              "más gruesa o una placa superior más gruesa."),
+    (P + "fem_plate_strain", "Aumente el espesor de la placa superior."),
+    (P + "fem_stiffener_strain", "Aumente el espesor o el ancho de los atiezadores."),
+    (P + "fem_joint_stiffness", "La junta del modelo es poco rígida a lo ancho de la viga: "
+                                "use una placa o un ala más gruesa, atiezadores más anchos, "
+                                "dos pares o una columna mayor, o ponga una riostra al ala "
+                                "inferior."),
+    (P + "fem_converged", "El modelo no llegó a toda la carga: la junta no la resiste; "
+                          "refuerce la parte que fluye (vea la deformación plástica)."),
     (P + "support_restraint", "El apoyo no tiene sujeción lateral: sujete el ala superior en "
                               "la columna y agregue una riostra al ala inferior o "
                               "atiezadores de altura completa en la viga."),
@@ -159,8 +178,9 @@ def limitations(data: dict[str, Any], conn: BeamOnColumn) -> list[str]:
         "viga, o el ancho de los atiezadores que quedan sobre ella.",
         "Un par de atiezadores en el eje de una columna HSS sujeta la junta, pero no descarga "
         "el alma sobre las caras de la columna: para eso hacen falta dos pares.",
-        "Cálculo analítico: el modelo CalculiX de esta conexión todavía no está en el "
-        "programa.",
+        "Modelo CalculiX: un tramo corto de la viga y de la columna, con el extremo de la "
+        "columna fijo. La soldadura de los atiezadores no se modela (comparten nodos con la "
+        "viga) y se verifica con el cálculo analítico.",
         "Sin requisitos sísmicos (AISC 341): el nudo no se diseña como conexión a momento de "
         "un pórtico sísmico.",
     ]

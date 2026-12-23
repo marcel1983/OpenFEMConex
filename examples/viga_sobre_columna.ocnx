@@ -86,7 +86,9 @@
           "methods": [
             "LRFD"
           ]
-        }
+        },
+        "curve": false,
+        "lateral_curve": false
       },
       {
         "type": "beam_on_column",
@@ -175,7 +177,9 @@
           "methods": [
             "LRFD"
           ]
-        }
+        },
+        "curve": true,
+        "lateral_curve": true
       },
       {
         "type": "beam_on_column",
@@ -263,7 +267,9 @@
           "methods": [
             "LRFD"
           ]
-        }
+        },
+        "curve": false,
+        "lateral_curve": false
       },
       {
         "type": "beam_on_column",
@@ -342,7 +348,9 @@
           "methods": [
             "LRFD"
           ]
-        }
+        },
+        "curve": false,
+        "lateral_curve": false
       },
       {
         "type": "beam_on_column",
@@ -430,7 +438,9 @@
           "methods": [
             "LRFD"
           ]
-        }
+        },
+        "curve": false,
+        "lateral_curve": false
       }
     ]
   }
