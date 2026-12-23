@@ -137,6 +137,59 @@ def test_a_vertical_reaction_goes_down_the_column_of_a_sloped_beam(config, slope
     assert (top.N, top.V) == (pytest.approx(vertical), pytest.approx(6e3))
 
 
+VARIABLE = {
+    "tapered": {"kind": "tapered", "bottom_right": 9.0, "top_left": -3.0, "top_right": 3.0},
+    "haunched": {"kind": "haunched", "haunch_left": "50 in"},
+}
+
+
+@pytest.mark.parametrize("config", ["bolted", "stiffened", "welded", "end"])
+@pytest.mark.parametrize("kind", list(VARIABLE))
+def test_mesh_of_a_variable_beam(kind, config):
+    conn = conn_of(config, profile=VARIABLE[kind])
+    m = F.build_model(conn, fast=True)
+    for cells in (m.beam, m.stiffeners, m.plates):
+        c = m.nodes[cells - 1]
+        assert (np.einsum("ij,ij->i", c[:, 1] - c[:, 0],
+                          np.cross(c[:, 3] - c[:, 0], c[:, 4] - c[:, 0])) > 0).all()
+    s, p = conn.beam.shape, conn.beam.profile
+    real = m.nodes[np.unique(m.beam) - 1] * F.TURN
+    # the bottom flange is flat on the plate and then rises; the top one follows its angle
+    angles = p.bottom(s)
+    for x, angle, top in ((m.beam_x[0], angles[0], p.top_left),
+                          (m.beam_x[1], angles[1], p.top_right)):
+        z = real[np.abs(real[:, 0] - x) < 1e-6, 2]
+        out = max(abs(x) - p.flat / 2, 0.0)
+        assert z.min() == pytest.approx(out * np.tan(np.radians(angle)), abs=1e-6)
+        assert z.max() == pytest.approx(s.d - abs(x) * np.tan(np.radians(top)))
+    if p.haunch is not None:
+        assert m.beam_x[0] > -p.haunch.left
+        # the flange of the rolled beam stays level
+        assert np.isclose(real[:, 2], s.d - p.haunch.beam.d).any()
+    # stiffeners at the breaks, besides those over the column
+    at = m.nodes[np.unique(m.stiffeners) - 1, 0]
+    assert np.isclose(at, -p.flat / 2 - p.stiffeners.thickness / 2).any()
+
+
+@pytest.mark.parametrize("kind", list(VARIABLE))
+def test_loads_of_a_variable_beam_reach_the_column(kind, tmp_path):
+    conn = conn_of("stiffened", profile=VARIABLE[kind])
+    c = combo(V1=80e3, V2=95e3, M1=-70e6, M2=-95e6, P=30e3, Hx=6e3)
+    hold = F.lateral(check_beam_on_column(conn, c.forces(), c.method, c.name))
+    m = F.build_model(conn, fast=True)
+    force, moment = total(F.write_inp(tmp_path / "c.inp", m, conn, c, hold), m)
+    top = bp.column_forces(conn, c.forces())
+    assert [force[0], force[2]] == pytest.approx([6e3, -top.P], rel=1e-5)
+    assert moment[1] == pytest.approx(top.My, rel=1e-5)
+
+
+def test_both_welds_of_a_plate_about_as_wide_as_the_flange():
+    conn = conn_of("welded", profile={"kind": "tapered", "flange_width": "200 mm"},
+                   plate={"width": "8 in"})
+    weld = F.build_model(conn, fast=True).welds[1]
+    assert sum(weld.lengths) == pytest.approx(2 * conn.plate.length, rel=1e-6)
+
+
 def test_the_column_of_a_sloped_beam_stays_vertical():
     conn = conn_of("stiffened", slope=12.0, plate={"length": "15 in"},
                    bolts={"spacing": "11.5 in"})
@@ -228,6 +281,18 @@ def test_sloped_beam_balances(tmp_path):
     assert real[2] == pytest.approx(200e3, rel=1e-3)
     assert abs(real[0]) < 200
     assert abs(rf[1][1]) == pytest.approx(30e6, rel=0.005)
+
+
+@pytest.mark.ccx
+@pytest.mark.skipif(shutil.which("ccx") is None, reason="no ccx")
+def test_haunched_beam_balances(tmp_path):
+    conn = conn_of("stiffened", profile=VARIABLE["haunched"])
+    (side,) = F.solve_combination(conn, combo(V1=100e3, V2=100e3, M2=-30e6), tmp_path,
+                                  fast=True)
+    assert side.results.converged and all(x.status.value == "ok" for x in side.checks)
+    force, moment = read_dat(tmp_path / "C.dat")["forces/COLREF"].values()
+    assert force[2] * F.TURN[2] == pytest.approx(200e3, rel=1e-3)
+    assert abs(moment[1]) == pytest.approx(30e6, rel=0.02)
 
 
 @pytest.mark.ccx

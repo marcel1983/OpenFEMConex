@@ -114,6 +114,47 @@ bevel. The slope is positive when the beam rises toward side 2.
 
 The 3D view, the CalculiX model and its results show the beam with its slope.
 
+## Variable-depth or haunched beam
+
+![Beam of variable depth and beam with a haunch](img/en/vc_variable.png)
+
+The beam may be deeper over the column, in any of the four configurations. Choose it on the *Beam depth*
+page:
+
+- **Variable depth (VC-7).** Built-up beam of three plates. The data are the depth over the column, the
+  width and thickness of the flanges, the thickness of the web and the angle of each flange on each side.
+  The bottom flange rises away from the column; the top one may fall, or go on straight with a slope
+  (opposite angles on both sides). The beam of the catalogue is not used.
+- **Haunched (VC-8).** The W beam of *Shapes* with a haunch under it, made of a flange plate and a web
+  plate. The data are its depth under the beam, its plates and the distance from the column axis to its
+  end on each side.
+
+In both, the bottom flange is flat and parallel to the cap plate along a length centered on the column,
+which must cover the plate. The angles are limited to 30°.
+
+The section over the column, the deepest one, replaces that of the beam in every check of the support.
+It is also checked for:
+
+- **Built-up section.** Bending by elastic theory, with local buckling of slender flanges and webs (§F4,
+  §F5), and shear of each web panel (§G2.1).
+- **Shear with inclined flanges.** An inclined flange carries part of the shear. The web takes
+  V<sub>w</sub> = V + M (tan α<sub>b</sub> + tan α<sub>t</sub>) / h<sub>o</sub>: less under the negative
+  moment of an interior support, more when the moment reverses.
+- **Breaks of the flange.** Where the flange changes direction, its force |M| / h<sub>o</sub> leaves a part
+  along the depth of the web, |M| sin α / h<sub>o</sub>. A compressed flange pulls away from the web; a flange
+  in tension pushes on it. The flange and the web take it (§J10.1 to §J10.3), or a pair of stiffeners at
+  each break. The same is checked at the end of the haunch and where the top flange breaks over the
+  column.
+- **Weld of the web to the flanges.** Shear flow with the concentrated forces, and minimum size (Table
+  J2.4).
+
+The force at the breaks uses the moment at the column and does not subtract what the web carries, so it is
+an upper bound. Lateral-torsional buckling of the variable beam and its sections away from the column are
+designed with the member (AISC Design Guide 25); this program does not do it.
+
+The CalculiX model follows the inclined flanges and has the stiffeners at the breaks. It stops before the
+end of the haunch and uses the weaker steel of the beam and its plates.
+
 ## Limit states
 
 | Element | Checks |
@@ -126,6 +167,7 @@ The 3D view, the CalculiX model and its results show the beam with its slope.
 | Welds | Column to the plate or the beam; plate to the flange (VC-3); minimum size (Table J2.4) |
 | Stiffeners | Compression as a column, compression with bending across the beam, bearing, weld to the web and to the bottom flange, minimum width and thickness (§J10.8) |
 | Beam | Flexure and shear of the section over the column; rupture of the bottom flange at the holes (§F13.1) |
+| Variable-depth or haunched beam | Breaks of the flanges and end of the haunch (§J10.1 to §J10.3), stiffeners at the breaks, weld of the web to the flanges |
 | Layout | Bolt spacing and edge distances on the plate and the flange, holes clear of the web fillet, stiffeners inside the flange |
 
 The layout has its own block, which does not depend on the loads. The verdict of each combination
@@ -142,6 +184,12 @@ PIPE of the AISC catalogue), its orientation (*web along the beam* or *turned 90
 (see *Sloped beam*). Offset of the column axis from the beam web and whether
 the column end is milled: with a milled end the compression goes by contact; otherwise it goes
 through the weld.
+
+### Beam depth
+
+Constant, variable or haunched, with its plates, their steel, the flat length of the bottom flange, the
+angles or the length of the haunch, the fillet of the web to the flanges and the stiffeners at the breaks
+(see *Variable-depth or haunched beam*).
 
 ### Plate and bolts
 
@@ -223,4 +271,7 @@ and ASD), with differences of up to 1 %: bolt tension 7.58 kip (7.60 in the guid
 the face 60.2 kip (60.2), web yielding and crippling 116 and 112 kip (116 and 113) and column wall
 78.6 and 79.7 kip (78.6 and 79.5). It is joint VSC-1 of `examples/viga_sobre_columna.ocnx`. The lateral restraint, the stiffeners and
 the other configurations were checked by hand in OpenConex
-(`tests/beam_on_column/test_support.py`), without a published example.
+(`tests/beam_on_column/test_support.py`), without a published example. So was the sloped beam: the
+vertical reaction goes down the axis of the column and a slope close to zero gives the level beam. The
+variable and haunched beams were also checked by hand (`tests/beam_on_column/test_variable_depth.py`),
+without a published example either.

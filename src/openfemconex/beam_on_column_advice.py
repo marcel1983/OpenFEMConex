@@ -101,6 +101,20 @@ ADVICE: list[tuple[str, str]] = [
                              "entre el ala y el alma."),
     (P + "beam_flange_rupture", "Los agujeros debilitan el ala inferior en tracción: use "
                                 "pernos de menor diámetro o una viga de ala más gruesa."),
+    (P + "kink_stiffener_weld", "Aumente el filete de los atiezadores del quiebre al alma."),
+    (P + "kink_stiffener", "Aumente el espesor o el ancho de los atiezadores del quiebre, o "
+                           "reduzca el ángulo del ala."),
+    (P + "kink_", "El alma o el ala no toman la fuerza del quiebre del ala inferior: ponga "
+                  "atiezadores en los quiebres, alargue la cartela o reduzca el ángulo."),
+    (P + "ridge_", "Reduzca el ángulo del ala superior, ponga atiezadores de altura completa "
+                   "en el eje de la columna o use un alma más gruesa."),
+    (P + "haunch_end_", "Alargue la cartela (menos ángulo y menos momento en su extremo) o "
+                        "use una viga de alma más gruesa."),
+    (P + "web_flange_weld", "Aumente el filete del alma a las alas de la viga armada (o de "
+                            "la cartela)."),
+    (P + "web_weld_min_size", "Aumente el filete del alma al mínimo de la Tabla J2.4."),
+    (P + "flat_length", "Alargue la parte plana del ala inferior: debe cubrir la placa "
+                        "superior."),
     (P + "beam_", "La sección de la viga sobre la columna no resiste: use una viga mayor o "
                   "revise los momentos del análisis."),
     (P + "plate_min_", "Agrande la placa o separe los pernos (Tablas J3.3 y J3.4)."),
@@ -162,6 +176,10 @@ def installation_notes(data: dict[str, Any], conn: BeamOnColumn) -> list[str]:
                      "de contacto limpias, clase A." if conn.bolts.slip_critical else
                      "Pernos al menos ajustados (snug-tight); pretensados si hay tracción "
                      "que se invierte, vibración o fatiga.")
+    if conn.beam.profile is not None:
+        notes.append("Ala inferior de la viga plana y paralela a la placa superior en todo su "
+                     "largo; ala doblada o empalmada con penetración completa en cada "
+                     "quiebre, y alma cortada siguiendo el ala.")
     notes.append("Soldaduras de la columna del tamaño de los datos alrededor de todo el "
                  "contorno, con inspección visual según AWS D1.1.")
     if conn.slope:
@@ -173,7 +191,14 @@ def installation_notes(data: dict[str, Any], conn: BeamOnColumn) -> list[str]:
 
 def limitations(data: dict[str, Any], conn: BeamOnColumn) -> list[str]:
     """Scope of the calculation."""
-    return [
+    varying = [] if conn.beam.profile is None else [
+        "Viga de altura variable o acartelada: se verifica la sección sobre la columna por "
+        "teoría elástica (§F4, §F5), los quiebres de las alas y la soldadura del alma. La "
+        "fuerza de cada quiebre sale del momento en la columna, dividido entre la altura: es "
+        "un límite superior. El pandeo lateral de la viga variable y sus secciones lejos de "
+        "la columna van en el diseño del miembro (Guía de Diseño 25). El modelo CalculiX "
+        "termina antes del extremo de la cartela."]
+    return varying + [
         "Viga W recta, horizontal o con pendiente de hasta 15°, continua sobre una columna "
         "vertical W o HSS o que termina cerca de ella. La viga y la columna como miembros "
         "(pandeo lateral de la viga entre arriostres, pandeo de la columna) van en el "

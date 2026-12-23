@@ -27,6 +27,17 @@ is milled to bear (``milled``) and one block per part:
   rises toward +x (VC-5 of the documents: the plate follows the beam and the vertical column
   is cut on a bevel), and ``vertical_loads``: whether the shears and ``P`` of a sloped beam
   are vertical and ``Hx`` horizontal (True) or in beam axes.
+* ``profile``: how the depth of the beam varies next to the column. ``kind`` is
+  ``constant``, ``tapered`` (VC-7: beam of three plates, deepest over the column, with its
+  ``depth`` there; ``beam`` is not used) or ``haunched`` (VC-8: ``beam`` with a haunch of
+  ``haunch_depth`` under it that ends at ``haunch_left`` and ``haunch_right`` from the
+  column axis). ``flange_width``, ``flange_thickness`` and ``web_thickness`` are the plates
+  of the tapered beam or of the haunch, of ``grade``; ``flat`` is the length of the bottom
+  flange parallel to the cap plate, centred on the column; ``bottom_left``,
+  ``bottom_right``, ``top_left`` and ``top_right``, the angles of the flanges of a tapered
+  beam in degrees; ``web_weld``, the fillet of the web to the flanges; and ``stiffeners``,
+  whether there is a pair at each break of the bottom flange (``stiffener_thickness``,
+  ``stiffener_width``, ``stiffener_clip``, ``stiffener_weld``).
 * ``curve`` and ``lateral_curve``: whether "Resolver" adds the moment-rotation and the
   lateral force-displacement curves with CalculiX.
 * ``brace``: lateral brace of the bottom flange at the column (``use``), with its available
@@ -59,6 +70,7 @@ from openconex.connections.beam_on_column.support import (
     detailing_checks,
     from_vertical,
 )
+from openconex.connections.beam_on_column.variable_depth import Haunch, VariableDepth
 from openconex.connections.column_on_beam.support import (
     BasePlate,
     BearingStiffeners,
@@ -66,6 +78,7 @@ from openconex.connections.column_on_beam.support import (
 )
 from openconex.core.checks import CheckResult
 from openconex.core.loads import Method
+from openconex.core.model import IShape
 from openconex.core.shapes import aisc_shapes
 from openconex.units import Kind, UnitSystem
 
@@ -103,6 +116,10 @@ CONFIGURATIONS: dict[str, tuple[str, str]] = {
 KINDS: dict[str, str] = {f"beam_on_column_{c}": c for c in CONFIGURATIONS}
 """Keys of the Agregar conexión dialog (and of their icons) and their configuration."""
 ORIENTATIONS = {"along": "alma (d) a lo largo de la viga", "across": "girada 90°"}
+PROFILES = {"constant": "de altura constante",
+            "tapered": "de altura variable, de tres placas (VC-7)",
+            "haunched": "acartelada (VC-8)"}
+"""How the depth of the beam varies next to the column."""
 CASE_KEYS = ("V1", "V2", "M1", "M2", "P", "Hx", "Hy")
 """Shear and moment of each side of the beam, load over the column, horizontal forces."""
 METHODS = ("LRFD", "ASD")
@@ -117,13 +134,20 @@ _WELD = {"kind": "fillet", "size": "1/4 in", "electrode": "E70XX"}
 _STIFF = {"use": False, "thickness": "1/2 in", "width": "3 1/4 in", "pairs": 2,
           "clip": "3/4 in", "weld_size": "3/16 in", "flange_weld": "1/4 in",
           "full_depth": True}
+_PROFILE = {"kind": "constant", "flat": "16 in", "depth": "24 in", "flange_width": "8 in",
+            "flange_thickness": "1/2 in", "web_thickness": "5/16 in",
+            "grade": "ASTM A572 Gr. 50", "bottom_left": 5.0, "bottom_right": 5.0,
+            "top_left": 0.0, "top_right": 0.0, "haunch_depth": "8 in",
+            "haunch_left": "36 in", "haunch_right": "36 in", "web_weld": "1/4 in",
+            "stiffeners": True, "stiffener_thickness": "3/8 in", "stiffener_width": "3 in",
+            "stiffener_clip": "3/4 in", "stiffener_weld": "3/16 in"}
 _BRACE = {"use": True, "strength": "15 kN", "stiffness": "5 kN/mm"}
 
 BASE: dict[str, Any] = {
     "type": TYPE, "name": "Viga sobre columna", "configuration": "bolted",
     "column": "HSS8X8X3/8", "column_grade": "", "orientation": "along",
     "column_length": "4 m", "beam": "W18X50", "beam_grade": "",
-    "beam_side": dict(_BEAM_SIDE), "slope": 0.0, "vertical_loads": True,
+    "profile": dict(_PROFILE), "beam_side": dict(_BEAM_SIDE), "slope": 0.0, "vertical_loads": True,
     "eccentricity": "0 in", "milled": True,
     "plate_grade": "ASTM A572 Gr. 50", "cap_plate": True, "plate": dict(_PLATE),
     "bolts": dict(_BOLTS), "weld": dict(_WELD), "stiffeners": dict(_STIFF),
@@ -196,6 +220,14 @@ def braced(data: dict[str, Any]) -> bool:
     return bool((data.get("brace") or {}).get("use"))
 
 
+def profile_kind(data: dict[str, Any]) -> str:
+    """``constant``, ``tapered`` or ``haunched`` (an entry without the block: constant)."""
+    kind = str((data.get("profile") or {}).get("kind") or "constant")
+    if kind not in PROFILES:
+        raise ValueError(f"tipo de viga desconocido: {kind}")
+    return kind
+
+
 # -- model ------------------------------------------------------------------------------
 def _k1(name: str) -> float | None:
     """k_1 of the AISC catalogue, when it gives one."""
@@ -225,6 +257,59 @@ def slope(data: dict[str, Any]) -> float:
         raise ValueError(f"pendiente de la viga no válida: {data.get('slope')}") from exc
 
 
+def _angle(block: dict[str, Any], key: str) -> float:
+    text = str(block.get(key) or 0.0).replace("°", "").strip()
+    try:
+        return float(text or 0.0)
+    except ValueError as exc:
+        raise ValueError(f"ángulo del ala no válido: {block.get(key)}") from exc
+
+
+def _profile(data: dict[str, Any], r: _Reader
+             ) -> tuple[IShape, float | None, VariableDepth | None]:
+    """The section of the beam over the column, its k_1 and how its depth varies."""
+    kind = profile_kind(data)
+    grade = _text(data.get("beam_grade"))
+    if kind == "constant":
+        return _beam(data.get("beam") or "", grade), _k1(data["beam"]), None
+    p, T = data.get("profile") or {}, Kind.THICKNESS
+    steel = p.get("grade") or "ASTM A572 Gr. 50"
+    Fy = _steel(steel, "las placas de la viga").Fy
+    bf = r.need(p, "flange_width", "el ancho del ala de placa de la viga")
+    tf = r.need(p, "flange_thickness", "el espesor del ala de placa de la viga", T)
+    tw = r.need(p, "web_thickness", "el espesor del alma de placa de la viga", T)
+    weld = r.need(p, "web_weld", "el filete del alma a las alas", T)
+    fexx = _fexx(data.get("weld") or {})
+    stiff = None
+    if p.get("stiffeners"):
+        stiff = BearingStiffeners(
+            r.need(p, "stiffener_thickness", "el espesor de los atiezadores del quiebre", T),
+            r.need(p, "stiffener_width", "el ancho de los atiezadores del quiebre"), Fy,
+            pairs=1, clip=r.q(p.get("stiffener_clip"), Kind.LENGTH, 0.0),
+            weld_size=r.q(p.get("stiffener_weld"), T, 0.0), FEXX=fexx)
+    flat = r.need(p, "flat", "el largo del ala inferior plana sobre la columna")
+    haunch = None
+    angles: dict[str, float] = {}
+    if kind == "tapered":
+        depth = r.need(p, "depth", "la altura de la viga sobre la columna")
+        name = f"I {depth:.0f}×{bf:.0f}×{tw:.3g}×{tf:.3g}"
+        angles = {"left": _angle(p, "bottom_left"), "right": _angle(p, "bottom_right"),
+                  "top_left": _angle(p, "top_left"), "top_right": _angle(p, "top_right")}
+    else:
+        rolled = _beam(data.get("beam") or "", grade)
+        under = r.need(p, "haunch_depth", "la altura de la cartela")
+        depth = rolled.d + under
+        name = f"{rolled.name} + {under:.0f} mm"
+        haunch = Haunch(rolled, r.q(p.get("haunch_left"), Kind.LENGTH, 0.0),
+                        r.q(p.get("haunch_right"), Kind.LENGTH, 0.0))
+    if depth <= 2 * tf or bf <= tw:
+        raise ValueError("las placas de la viga no forman una sección I: revise su altura, "
+                         "ancho y espesores")
+    shape = IShape(name=name, d=depth, bf=bf, tf=tf, tw=tw, k_des=tf + weld, grade=steel)
+    return shape, None, VariableDepth(flat, web_weld=weld, FEXX=fexx, stiffeners=stiff,
+                                      haunch=haunch, **angles)
+
+
 def build(data: dict[str, Any], units: UnitSystem) -> BeamOnColumn:
     """The OpenConex model of a project entry."""
     r = _Reader(units)
@@ -242,12 +327,16 @@ def build(data: dict[str, Any], units: UnitSystem) -> BeamOnColumn:
     if end is not None and end < column.length / 2:
         raise ValueError("el extremo de la viga queda sobre la columna: aumente la distancia "
                          "al extremo")
+    try:
+        shape, k1, profile = _profile(data, r)
+    except ValueError as exc:
+        raise ValueError(_SPANISH.get(str(exc), str(exc))) from exc
     beam = BeamAtColumn(
-        _beam(data.get("beam") or "", _text(data.get("beam_grade"))),
+        shape,
         flange_brace_spacing=r.need(s, "flange_brace_spacing",
                                     "la distancia al próximo arriostre del ala inferior"),
         top_flange_braced=bool(s.get("top_flange_braced", True)), end_distance=end,
-        k1=_k1(data["beam"]), Cd=_number(s.get("Cd"), "C_d", 1.0))
+        k1=k1, profile=profile, Cd=_number(s.get("Cd"), "C_d", 1.0))
     steel = _steel(data.get("plate_grade") or "ASTM A572 Gr. 50", "las placas")
     e = r.q(data.get("eccentricity"), Kind.LENGTH, 0.0)
     plate = bolts = None
@@ -309,6 +398,20 @@ _SPANISH = {
         "separación",
     "the unbraced lengths must be positive":
         "los largos no arriostrados deben ser mayores que cero",
+    "the angle of the flanges is limited to 30 degrees":
+        "el ángulo de las alas de la viga está limitado a 30°: alargue la cartela o reduzca "
+        "el ángulo",
+    "the beam must be deepest over the column":
+        "la viga debe tener su mayor altura sobre la columna: el ángulo del ala inferior es "
+        "positivo o cero",
+    "give the length of the flat bottom flange over the column":
+        "falta el largo del ala inferior plana sobre la columna",
+    "the haunch must go beyond the flat bottom flange":
+        "la cartela debe terminar más allá del ala inferior plana",
+    "a side without a haunch must end over the flat bottom flange":
+        "el lado sin cartela debe terminar sobre el ala inferior plana",
+    "the section over the column must be deeper than the beam with its haunch flange":
+        "la cartela debe ser más alta que el espesor de su ala",
 }
 
 
@@ -425,12 +528,24 @@ def run(data: dict[str, Any], units: UnitSystem) -> BeamOnColumnResults:
     return BeamOnColumnResults(out, layout)
 
 
+def _beam_name(data: dict[str, Any]) -> str:
+    try:
+        kind = profile_kind(data)
+    except ValueError:
+        return "?"
+    name = _text(data.get("beam")) or "?"
+    if kind == "tapered":
+        return tr("Viga variable de {depth}",
+                  depth=_text((data.get("profile") or {}).get("depth")) or "?")
+    return tr("{beam} acartelada", beam=name) if kind == "haunched" else name
+
+
 def summary(data: dict[str, Any]) -> str:
     """One line for the project tree."""
     short, title = CONFIGURATIONS.get(_config(data), ("?", "?"))
     title = tr(title)
     text = tr("{beam} sobre {col}, {short} {title}", col=_text(data.get("column")) or "?",
-              beam=_text(data.get("beam")) or "?", short=short,
+              beam=_beam_name(data), short=short,
               title=title[:1].lower() + title[1:])
     if is_bolted(data):
         b = data.get("bolts") or {}
@@ -463,6 +578,8 @@ def _data_rows(data: dict[str, Any], conn: BeamOnColumn) -> list[list[str]]:
          + "; " + tr("largo no arriostrado a lo ancho de la viga {length}",
                      length=_text(data.get("column_length")))],
     ]
+    if b.profile is not None:
+        rows += _profile_rows(data, conn)
     if conn.slope:
         rows.append(["Pendiente de la viga (VC-5)",
                      tr("{angle}° (sube hacia el lado {side}). La placa superior sigue a la "
@@ -525,6 +642,41 @@ def _data_rows(data: dict[str, Any], conn: BeamOnColumn) -> list[list[str]]:
                         if conn.stiffener_flange_weld else "")
                      + f", {data.get('plate_grade')}"])
     return rows
+
+
+def _profile_rows(data: dict[str, Any], conn: BeamOnColumn) -> list[list[str]]:
+    """The beam of variable depth: plates, angles or haunch, weld and stiffeners."""
+    p, profile = data.get("profile") or {}, conn.beam.profile
+    assert profile is not None
+    s = conn.beam.shape
+    left, right = (f"{a:.3g}" for a in profile.bottom(s))
+    plates = dict(bf=p.get("flange_width"), tf=p.get("flange_thickness"),
+                  tw=p.get("web_thickness"), grade=s.grade)
+    if profile.haunch is None:
+        head = "Viga de altura variable (VC-7)"
+        text = tr("{depth} de altura sobre la columna, alas de {bf} × {tf} y alma de {tw}, "
+                  "{grade}. El ala inferior sube {left}° hacia el lado 1 y {right}° hacia el "
+                  "lado 2", depth=p.get("depth"), left=left, right=right, **plates)
+        if profile.top_left or profile.top_right:
+            text += tr("; la superior baja {left}° y {right}°", left=f"{profile.top_left:g}",
+                       right=f"{profile.top_right:g}")
+    else:
+        head = "Cartela de la viga (VC-8)"
+        text = tr("{depth} de altura bajo la viga, ala de {bf} × {tf} y alma de {tw}, "
+                  "{grade}. Termina a {left} del eje de la columna en el lado 1 y a {right} "
+                  "en el lado 2", depth=p.get("haunch_depth"),
+                  left=_text(p.get("haunch_left")) or "0",
+                  right=_text(p.get("haunch_right")) or "0", **plates)
+        text += tr("; el ala sube {left}° y {right}°", left=left, right=right)
+    text += ". " + tr("Ala inferior plana en {flat}, centrada en la columna",
+                      flat=_text(p.get("flat")))
+    if profile.web_weld:
+        text += tr("; filete de {size} del alma a las alas en las dos caras",
+                   size=_text(p.get("web_weld")))
+    if profile.stiffeners is not None:
+        text += tr("; un par de atiezadores de {width} × {t} en cada quiebre",
+                   width=p.get("stiffener_width"), t=p.get("stiffener_thickness"))
+    return [[head, text + "."]]
 
 
 def _loads_blocks(data: dict[str, Any], conn: BeamOnColumn, results: BeamOnColumnResults,

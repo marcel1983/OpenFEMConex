@@ -1268,7 +1268,8 @@ explica al usuario.
 | Combinaciones | LRFD o ASD. Las dimensiones que no dependen de la carga van una vez en el bloque «Disposición de pernos» y cuentan en el veredicto |
 | Viga con pendiente (VC-5, `slope`) | Hasta 15°. `Combination.forces` pasa las cargas verticales y horizontales a los ejes de la viga (`from_vertical`); la placa, los pernos, el alma y las soldaduras se verifican en esos ejes y la columna en los suyos. Filete con la garganta de la unión en T oblicua |
 | Identificadores | `beam_on_column.*` |
-| Sin cubrir | Pendiente mayor de 15°, vigas de altura variable o acarteladas, sismo (AISC 341), y la viga y la columna como miembros |
+| Viga de altura variable (VC-7) y acartelada (VC-8) (`profile`) | La sección sobre la columna, la más alta, va en todas las verificaciones del apoyo. Además: flexión elástica con pandeo local (§F4, §F5) y corte por panel; fuerza de los quiebres de las alas y del extremo de la cartela en el ala y el alma (§J10.1 a §J10.3) o en atiezadores; soldadura del alma a las alas; largo plano sobre la placa (`variable_depth.py` de OpenConex). Ángulos de hasta 30° |
+| Sin cubrir | Pendiente mayor de 15°, pandeo lateral de la viga variable y sus secciones lejos de la columna, sismo (AISC 341), y la viga y la columna como miembros |
 
 ### Modelo CalculiX (`bc_fem.py`)
 
@@ -1279,6 +1280,7 @@ eje de la viga (x, −y, −z); el `.vtu` vuelve a la posición real.
 |---|---|
 | Apoyo y cargas | El extremo del tramo de columna está fijo. En los cortes de la viga van V y M, con el momento trasladado para que en el eje de la columna sea el de los datos; P, sobre el ala superior en el largo de la columna; Hx, a media altura. En VC-4 el extremo de la viga es un borde libre |
 | Viga con pendiente | El modelo va en los ejes de la viga, con la columna inclinada (la malla de la columna inclinada de `cb_fem`) y las cargas en esos ejes; el `.vtu` se gira a la posición real |
+| Viga variable o acartelada | La malla se arma con la altura de la columna y sus nodos se mueven: las alas conservan su espesor y el alma se acorta (`bc_varying.py`). Lleva los atiezadores de los quiebres; la cartela comparte nodos con la viga (su soldadura se verifica con el cálculo analítico) y el modelo termina antes de su extremo, con el acero más débil de los dos |
 | Con atiezadores (`Lateral(held=False)`) | El ala superior queda libre y lleva \|Hy\| + P_br, la fuerza que usó el cálculo analítico (`lateral` la toma de su traza) |
 | Con riostra (`held=True`) | Un primer paso con Hy, si la hay; después el ala superior queda fija donde está y entran las otras cargas. También es el caso de un apoyo sin sujeción, que ya no cumple en el analítico |
 | VC-3 con placa | La placa se une a los dos bordes del ala con resortes; en el resto hay contacto |
