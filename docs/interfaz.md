@@ -182,6 +182,16 @@ ventana. El ejemplo
 `examples/nudos_armadura_cartela.ocnx` tiene siete nudos: K con cordón 2L soldado y empernado, N y KT
 con cordón WT, K con cordón HSS, K con cartela pasante y PIPE empernado, y T con carga en el nudo (ASD).
 
+La viga continua sobre columna sigue el mismo esquema (editor `BeamOnColumnEditor`, ventana
+`BeamOnColumnWindow`, modo `beam_on_column`); las páginas de placa, pernos y atiezadores solo
+aparecen en las configuraciones que los tienen. Resolver corre el cálculo analítico y la
+disposición de pernos y después (`BCFemWorker`) CalculiX en las combinaciones marcadas y las curvas
+marcadas en Identificación. La rigidez de la curva lateral entra en la tabla de verificaciones. El
+ejemplo `examples/viga_sobre_columna.ocnx` tiene seis uniones: placa apernada sobre HSS con
+riostra (los datos del ejemplo 6.1 de la Guía de Diseño 24, con sujeción agregada), atiezadores
+sobre un tubo redondo, viga soldada sobre una W, columna extrema, columna W
+girada y viga con pendiente de 8°.
+
 ![Conexión de momento con placa de extremo](img/placa_extremo_interfaz.png)
 
 Los empalmes de viga y de columna tienen en Geometría las páginas Miembros,

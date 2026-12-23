@@ -84,6 +84,47 @@ def test_column_on_beam_report_in_english(window, tmp_path, monkeypatch, index):
     assert spanish_texts(page) == []
 
 
+@pytest.mark.parametrize("index", range(6))
+@pytest.mark.parametrize("comply", (True, False))
+def test_beam_on_column_report_in_english(english, index, comply):
+    import json
+
+    from openconex.units import UnitSystem
+
+    from openfemconex import bc_fem
+    from openfemconex import beam_on_column_project as bp
+
+    project = json.loads((EXAMPLES / "viga_sobre_columna.ocnx").read_text(encoding="utf-8"))
+    data = project["openfemconex"]["connections"][index]
+    if not comply:  # with every recommendation of the loads
+        for case in data["cases"]:
+            for key in ("V1", "V2", "M1", "M2"):
+                if case.get(key):
+                    value, unit = case[key].split(maxsplit=1)
+                    case[key] = f"{20 * float(value):g} {unit}"
+    results = bp.run(data, UnitSystem())
+    assert results.ok == comply
+    conn = bp.build(data, UnitSystem())
+    model = bc_fem.build_model(conn, fast=True)
+    load = 100.0 if comply else 1e4
+    res = bc_fem.FemResult(comply, 1.0 if comply else 0.4, [load * 100] * 4, [load] * 4,
+                           {"top": (load, load), "plate": (load, load)},
+                           dict.fromkeys(("beam", "column", "plate", "stiffeners"),
+                                         0.0 if comply else 0.2))
+    for r in results.combos[:2]:
+        r.fem = [bc_fem.FemSide("viga", r.combo.name, res, model,
+                                bc_fem.fem_checks(conn, res, model, combo=r.combo.name))]
+    results.curves = {
+        "rotation": bc_fem.CBCurve("y", [(0.0, 0.0), (0.01, 6e7), (0.03, 1e8)],
+                                   [0.0, 1e5, 2e5], 1.8e5, 3e8, 2.3e13, 380.0, comply),
+        "lateral": bc_fem.LateralCurve([(0.0, 0.0), (1.0, load)], [0.0, 1.0], 0.5, 1e-6,
+                                       comply)}
+    page = bp.report_html(data, results, UnitSystem(), {"name": "P"}, figures="f",
+                          fem_figures={"curva_rotation": "a.png", "curva_lateral": "b.png"})
+    assert "Design check report" in page
+    assert spanish_texts(page) == []
+
+
 def _shear_configurations():
     from openfemconex.shear_tab_project import CONFIGURATIONS
 

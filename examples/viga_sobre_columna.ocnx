@@ -1,0 +1,540 @@
+{
+  "format_version": 14,
+  "info": {
+    "name": "Ejemplo: vigas continuas sobre columnas",
+    "number": "OFC-0031",
+    "client": "OpenFEMConex",
+    "engineer": "",
+    "revision": "0",
+    "language": "es",
+    "units": "SI_kN_m"
+  },
+  "openfemconex": {
+    "connections": [
+      {
+        "type": "beam_on_column",
+        "name": "VSC-1",
+        "configuration": "bolted",
+        "column": "HSS8X8X1/4",
+        "column_grade": "",
+        "orientation": "along",
+        "column_length": "13 ft",
+        "beam": "W18X40",
+        "beam_grade": "",
+        "beam_side": {
+          "flange_brace_spacing": "10 ft",
+          "top_flange_braced": true,
+          "end_distance": "",
+          "Cd": 1.0
+        },
+        "eccentricity": "0 in",
+        "milled": true,
+        "plate_grade": "ASTM A572 Gr. 50",
+        "cap_plate": true,
+        "plate": {
+          "length": "14 in",
+          "width": "9 in",
+          "thickness": "1/2 in",
+          "weld_size": "1/4 in"
+        },
+        "bolts": {
+          "bolt_diameter": "3/4 in",
+          "bolt_grade": "ASTM F3125 Gr. A490",
+          "bolt_threads": "N",
+          "hole": "STD",
+          "slip_critical": false,
+          "spacing": "11 in",
+          "gage": "3 1/2 in"
+        },
+        "weld": {
+          "kind": "fillet",
+          "size": "1/8 in",
+          "electrode": "E70XX"
+        },
+        "stiffeners": {
+          "use": false,
+          "thickness": "1/2 in",
+          "width": "3 1/4 in",
+          "pairs": 2,
+          "clip": "3/4 in",
+          "weld_size": "3/16 in",
+          "flange_weld": "1/4 in",
+          "full_depth": true
+        },
+        "brace": {
+          "use": true,
+          "strength": "4 kip",
+          "stiffness": "40 kip/in"
+        },
+        "cases": [
+          {
+            "name": "D",
+            "type": "D",
+            "V1": "3.75 kip",
+            "V2": "3.75 kip",
+            "M2": "-4.5 kip*ft"
+          },
+          {
+            "name": "L",
+            "type": "L",
+            "V1": "11.25 kip",
+            "V2": "11.25 kip",
+            "M2": "-13.5 kip*ft"
+          }
+        ],
+        "combinations": {
+          "methods": [
+            "LRFD"
+          ]
+        },
+        "curve": false,
+        "lateral_curve": false
+      },
+      {
+        "type": "beam_on_column",
+        "name": "VSC-2",
+        "configuration": "stiffened",
+        "column": "HSS8.625X0.322",
+        "column_grade": "",
+        "orientation": "along",
+        "column_length": "4 m",
+        "beam": "W18X50",
+        "beam_grade": "",
+        "beam_side": {
+          "flange_brace_spacing": "3 m",
+          "top_flange_braced": true,
+          "end_distance": "",
+          "Cd": 1.0
+        },
+        "eccentricity": "0 in",
+        "milled": true,
+        "plate_grade": "ASTM A572 Gr. 50",
+        "cap_plate": true,
+        "plate": {
+          "length": "14 in",
+          "width": "9 in",
+          "thickness": "3/4 in",
+          "weld_size": "1/4 in"
+        },
+        "bolts": {
+          "bolt_diameter": "3/4 in",
+          "bolt_grade": "ASTM F3125 Gr. A325",
+          "bolt_threads": "N",
+          "hole": "STD",
+          "slip_critical": false,
+          "spacing": "11 in",
+          "gage": "4 in"
+        },
+        "weld": {
+          "kind": "fillet",
+          "size": "1/4 in",
+          "electrode": "E70XX"
+        },
+        "stiffeners": {
+          "use": true,
+          "thickness": "1/2 in",
+          "width": "3 1/4 in",
+          "pairs": 2,
+          "clip": "3/4 in",
+          "weld_size": "3/16 in",
+          "flange_weld": "1/4 in",
+          "full_depth": true
+        },
+        "brace": {
+          "use": false,
+          "strength": "15 kN",
+          "stiffness": "5 kN/mm"
+        },
+        "cases": [
+          {
+            "name": "D",
+            "type": "D",
+            "V1": "50 kN",
+            "V2": "55 kN",
+            "M1": "-70 kN·m",
+            "M2": "-78 kN·m"
+          },
+          {
+            "name": "Lr",
+            "type": "Lr",
+            "V1": "60 kN",
+            "V2": "70 kN",
+            "M1": "-85 kN·m",
+            "M2": "-100 kN·m"
+          },
+          {
+            "name": "W",
+            "type": "W",
+            "V1": "-60 kN",
+            "V2": "-60 kN",
+            "M1": "85 kN·m",
+            "M2": "85 kN·m",
+            "Hx": "6 kN",
+            "Hy": "2 kN"
+          }
+        ],
+        "combinations": {
+          "methods": [
+            "LRFD"
+          ]
+        },
+        "curve": true,
+        "lateral_curve": true
+      },
+      {
+        "type": "beam_on_column",
+        "name": "VSC-3",
+        "configuration": "welded",
+        "column": "W10X49",
+        "column_grade": "",
+        "orientation": "along",
+        "column_length": "4.5 m",
+        "beam": "W18X50",
+        "beam_grade": "",
+        "beam_side": {
+          "flange_brace_spacing": "3 m",
+          "top_flange_braced": true,
+          "end_distance": "",
+          "Cd": 1.0
+        },
+        "eccentricity": "0 in",
+        "milled": true,
+        "plate_grade": "ASTM A572 Gr. 50",
+        "cap_plate": true,
+        "plate": {
+          "length": "11 in",
+          "width": "11 in",
+          "thickness": "3/4 in",
+          "weld_size": "5/16 in"
+        },
+        "bolts": {
+          "bolt_diameter": "3/4 in",
+          "bolt_grade": "ASTM F3125 Gr. A325",
+          "bolt_threads": "N",
+          "hole": "STD",
+          "slip_critical": false,
+          "spacing": "11 in",
+          "gage": "4 in"
+        },
+        "weld": {
+          "kind": "fillet",
+          "size": "1/4 in",
+          "electrode": "E70XX"
+        },
+        "stiffeners": {
+          "use": true,
+          "thickness": "1/2 in",
+          "width": "3 1/4 in",
+          "pairs": 2,
+          "clip": "3/4 in",
+          "weld_size": "3/16 in",
+          "flange_weld": "1/4 in",
+          "full_depth": true
+        },
+        "brace": {
+          "use": false,
+          "strength": "15 kN",
+          "stiffness": "5 kN/mm"
+        },
+        "cases": [
+          {
+            "name": "D",
+            "type": "D",
+            "V1": "40 kN",
+            "V2": "45 kN",
+            "M1": "-60 kN·m",
+            "M2": "-66 kN·m"
+          },
+          {
+            "name": "L",
+            "type": "L",
+            "V1": "50 kN",
+            "V2": "60 kN",
+            "M1": "-75 kN·m",
+            "M2": "-90 kN·m"
+          },
+          {
+            "name": "W",
+            "type": "W",
+            "V1": "-30 kN",
+            "V2": "-30 kN",
+            "M1": "45 kN·m",
+            "M2": "45 kN·m",
+            "Hx": "5 kN"
+          }
+        ],
+        "combinations": {
+          "methods": [
+            "LRFD"
+          ]
+        },
+        "curve": false,
+        "lateral_curve": false
+      },
+      {
+        "type": "beam_on_column",
+        "name": "VSC-4",
+        "configuration": "end",
+        "column": "HSS8X8X3/8",
+        "column_grade": "",
+        "orientation": "along",
+        "column_length": "4 m",
+        "beam": "W18X50",
+        "beam_grade": "",
+        "beam_side": {
+          "flange_brace_spacing": "3 m",
+          "top_flange_braced": true,
+          "end_distance": "10 in",
+          "Cd": 1.0
+        },
+        "eccentricity": "0 in",
+        "milled": true,
+        "plate_grade": "ASTM A572 Gr. 50",
+        "cap_plate": true,
+        "plate": {
+          "length": "14 in",
+          "width": "8 in",
+          "thickness": "3/4 in",
+          "weld_size": "1/4 in"
+        },
+        "bolts": {
+          "bolt_diameter": "3/4 in",
+          "bolt_grade": "ASTM F3125 Gr. A325",
+          "bolt_threads": "N",
+          "hole": "STD",
+          "slip_critical": false,
+          "spacing": "11 in",
+          "gage": "4 in"
+        },
+        "weld": {
+          "kind": "fillet",
+          "size": "1/4 in",
+          "electrode": "E70XX"
+        },
+        "stiffeners": {
+          "use": true,
+          "thickness": "1/2 in",
+          "width": "3 1/4 in",
+          "pairs": 2,
+          "clip": "3/4 in",
+          "weld_size": "3/16 in",
+          "flange_weld": "1/4 in",
+          "full_depth": true
+        },
+        "brace": {
+          "use": false,
+          "strength": "15 kN",
+          "stiffness": "5 kN/mm"
+        },
+        "cases": [
+          {
+            "name": "D",
+            "type": "D",
+            "V1": "60 kN"
+          },
+          {
+            "name": "L",
+            "type": "L",
+            "V1": "80 kN"
+          },
+          {
+            "name": "W",
+            "type": "W",
+            "V1": "-40 kN",
+            "Hx": "5 kN"
+          }
+        ],
+        "combinations": {
+          "methods": [
+            "LRFD"
+          ]
+        },
+        "curve": false,
+        "lateral_curve": false
+      },
+      {
+        "type": "beam_on_column",
+        "name": "VSC-5",
+        "configuration": "stiffened",
+        "column": "W10X49",
+        "column_grade": "",
+        "orientation": "across",
+        "column_length": "4 m",
+        "beam": "W18X50",
+        "beam_grade": "",
+        "beam_side": {
+          "flange_brace_spacing": "3 m",
+          "top_flange_braced": true,
+          "end_distance": "",
+          "Cd": 1.0
+        },
+        "eccentricity": "0 in",
+        "milled": true,
+        "plate_grade": "ASTM A572 Gr. 50",
+        "cap_plate": true,
+        "plate": {
+          "length": "16 in",
+          "width": "11 in",
+          "thickness": "3/4 in",
+          "weld_size": "1/4 in"
+        },
+        "bolts": {
+          "bolt_diameter": "3/4 in",
+          "bolt_grade": "ASTM F3125 Gr. A325",
+          "bolt_threads": "N",
+          "hole": "STD",
+          "slip_critical": false,
+          "spacing": "13 in",
+          "gage": "4 in"
+        },
+        "weld": {
+          "kind": "fillet",
+          "size": "1/4 in",
+          "electrode": "E70XX"
+        },
+        "stiffeners": {
+          "use": true,
+          "thickness": "1/2 in",
+          "width": "3 1/4 in",
+          "pairs": 1,
+          "clip": "3/4 in",
+          "weld_size": "3/16 in",
+          "flange_weld": "1/4 in",
+          "full_depth": true
+        },
+        "brace": {
+          "use": false,
+          "strength": "15 kN",
+          "stiffness": "5 kN/mm"
+        },
+        "cases": [
+          {
+            "name": "D",
+            "type": "D",
+            "V1": "40 kN",
+            "V2": "45 kN",
+            "M1": "-60 kN·m",
+            "M2": "-66 kN·m"
+          },
+          {
+            "name": "L",
+            "type": "L",
+            "V1": "50 kN",
+            "V2": "60 kN",
+            "M1": "-75 kN·m",
+            "M2": "-90 kN·m"
+          },
+          {
+            "name": "W",
+            "type": "W",
+            "V1": "-30 kN",
+            "V2": "-30 kN",
+            "M1": "45 kN·m",
+            "M2": "45 kN·m",
+            "Hx": "5 kN"
+          }
+        ],
+        "combinations": {
+          "methods": [
+            "LRFD"
+          ]
+        },
+        "curve": false,
+        "lateral_curve": false
+      },
+      {
+        "type": "beam_on_column",
+        "name": "VSC-6",
+        "configuration": "stiffened",
+        "column": "HSS8X8X3/8",
+        "column_grade": "",
+        "orientation": "along",
+        "column_length": "4 m",
+        "beam": "W18X50",
+        "beam_grade": "",
+        "beam_side": {
+          "flange_brace_spacing": "3 m",
+          "top_flange_braced": true,
+          "end_distance": "",
+          "Cd": 1.0
+        },
+        "eccentricity": "0 in",
+        "milled": true,
+        "plate_grade": "ASTM A572 Gr. 50",
+        "cap_plate": true,
+        "plate": {
+          "length": "14 in",
+          "width": "9 in",
+          "thickness": "3/4 in",
+          "weld_size": "1/4 in"
+        },
+        "bolts": {
+          "bolt_diameter": "3/4 in",
+          "bolt_grade": "ASTM F3125 Gr. A325",
+          "bolt_threads": "N",
+          "hole": "STD",
+          "slip_critical": false,
+          "spacing": "11 in",
+          "gage": "4 in"
+        },
+        "weld": {
+          "kind": "fillet",
+          "size": "1/4 in",
+          "electrode": "E70XX"
+        },
+        "stiffeners": {
+          "use": true,
+          "thickness": "1/2 in",
+          "width": "3 1/4 in",
+          "pairs": 2,
+          "clip": "3/4 in",
+          "weld_size": "3/16 in",
+          "flange_weld": "1/4 in",
+          "full_depth": true
+        },
+        "brace": {
+          "use": false,
+          "strength": "15 kN",
+          "stiffness": "5 kN/mm"
+        },
+        "cases": [
+          {
+            "name": "D",
+            "type": "D",
+            "V1": "50 kN",
+            "V2": "55 kN",
+            "M1": "-70 kN·m",
+            "M2": "-78 kN·m"
+          },
+          {
+            "name": "Lr",
+            "type": "Lr",
+            "V1": "60 kN",
+            "V2": "70 kN",
+            "M1": "-85 kN·m",
+            "M2": "-100 kN·m"
+          },
+          {
+            "name": "W",
+            "type": "W",
+            "V1": "-60 kN",
+            "V2": "-60 kN",
+            "M1": "85 kN·m",
+            "M2": "85 kN·m",
+            "Hx": "6 kN",
+            "Hy": "2 kN"
+          }
+        ],
+        "combinations": {
+          "methods": [
+            "LRFD"
+          ]
+        },
+        "curve": false,
+        "lateral_curve": false,
+        "slope": 8.0,
+        "vertical_loads": true
+      }
+    ]
+  }
+}

@@ -850,9 +850,11 @@ def _loads_blocks(data: dict[str, Any], results: ColumnOnBeamResults,
 
 
 def _fem_blocks(side, units: UnitSystem, figures: dict | None, figure_base: str,
-                analytic: list[CheckResult]) -> list:
+                analytic: list[CheckResult], prefix: str = P,
+                plate_weld: str = "Soldadura de la placa al tubo: fuerza normal (tracción) y "
+                                  "cortante por unidad de largo") -> list:
     """Results, figures and checks of the CalculiX model of one combination, next to the
-    analytic design of the same combination (``analytic``)."""
+    analytic design of the same combination (``analytic``, with ids of ``prefix``)."""
     from openconex.report.builder import fmt
 
     from openfemconex.report import _checks_block
@@ -868,7 +870,7 @@ def _fem_blocks(side, units: UnitSystem, figures: dict | None, figure_base: str,
     rows = []
     sides = sorted({b.side for b in side.model.bolts}, key=lambda v: v != "top")
     for where in sides:
-        pre = f"{P}." if where == "top" else f"{P}.lower."
+        pre = f"{prefix}." if where == "top" else f"{prefix}.lower."
         label = "" if where == "top" else " " + tr("(columna inferior)")
         ks = [k for k, b in enumerate(side.model.bolts) if b.side == where]
         rows += [[tr("Tracción del perno más cargado, con palanca") + label,
@@ -885,7 +887,7 @@ def _fem_blocks(side, units: UnitSystem, figures: dict | None, figure_base: str,
         if where in r.weld:
             n, v = r.weld[where]
             pn, pv = r.weld_peak.get(where, (n, v))
-            pre = f"{P}." if where == "top" else f"{P}.lower."
+            pre = f"{prefix}." if where == "top" else f"{prefix}.lower."
             rows.append([tr("Soldadura de la columna: fuerza normal y cortante por unidad "
                             "de largo (recta de ajuste por elemento; pico en una estación)"
                             if where == "top" else
@@ -897,10 +899,9 @@ def _fem_blocks(side, units: UnitSystem, figures: dict | None, figure_base: str,
                          ratio(pre + "column_weld")])
     if "plate" in r.weld:
         n, v = r.weld["plate"]
-        rows.append([tr("Soldadura de la placa al tubo: fuerza normal (tracción) y cortante "
-                        "por unidad de largo"),
+        rows.append([tr(plate_weld),
                      tr("{n}, {v}", n=fmt(max(n, 0.0), Q, units), v=fmt(v, Q, units)),
-                     ratio(f"{P}.plate_weld")])
+                     ratio(f"{prefix}.plate_weld")])
     names = {"beam": "Deformación plástica máxima de la viga (zona de la junta)",
              "column": "Deformación plástica máxima de la columna",
              "plate": "Deformación plástica máxima de las placas",

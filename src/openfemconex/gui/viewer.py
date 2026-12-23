@@ -274,6 +274,19 @@ class Viewer(QWidget):
             self.plotter.camera_position = camera
         self.plotter.render()
 
+    def show_beam_on_column_results(self, vtu: str | Path, field: str, label: str,
+                                    reset: bool = True) -> None:
+        """One field of a solved beam on a column on its deformed shape."""
+        from openfemconex import bc_scene
+
+        if not self._begin(tr("Resultados {combo}: {field}", combo=label, field=tr(field))):
+            return
+        camera = None if reset else self.plotter.camera_position
+        bc_scene.draw_results(self.plotter, vtu, field, reset=camera is None)
+        if camera is not None:
+            self.plotter.camera_position = camera
+        self.plotter.render()
+
     def show_bracing_results(self, vtu: str | Path, field: str, label: str,
                              reset: bool = True) -> None:
         """One field of a solved bracing connection on its deformed shape."""
@@ -405,6 +418,23 @@ class Viewer(QWidget):
         gusset_joint_scene.draw(self.plotter, joint)
         if camera is None:
             gusset_joint_scene.isometric(self.plotter)
+        else:
+            self.plotter.camera_position = camera
+        self.plotter.render()
+
+    def show_beam_on_column(self, conn, reset: bool = True) -> None:
+        """Beam continuous over a column: beam, column, cap plate, bolts, stiffeners."""
+        from openfemconex import bc_scene
+
+        n = len(bc_scene.bolt_points(conn))
+        text = (tr("Viga sobre columna: {n} pernos", n=n) if n else
+                tr("Viga sobre columna"))
+        if not self._begin(text):
+            return
+        camera = None if reset else self.plotter.camera_position
+        bc_scene.draw(self.plotter, conn)
+        if camera is None:
+            bc_scene.isometric(self.plotter)
         else:
             self.plotter.camera_position = camera
         self.plotter.render()
