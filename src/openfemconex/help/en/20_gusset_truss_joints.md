@@ -9,9 +9,11 @@ In the Add connection dialog the three types (chord of two angles, of a tee and 
 are in the *Truss joints* family. Tubes welded without a gusset are another topic (*HSS truss
 joints*), and so is the support of the truss (*Truss-to-column support*).
 
-The calculation is analytic, with the OpenConex engine
+The analytic design is that of the OpenConex engine
 (`openconex.connections.truss.gusset_joint`), which OpenFEMConex calls with the data of the project
-(module `openfemconex.gusset_joint_project`). This type has no CalculiX model yet.
+(module `openfemconex.gusset_joint_project`). With a chord of two angles or of a tee, a **CalculiX
+model** (modules `gj_mesh` and `gj_fem`) also solves the whole joint, and the larger of the two
+governs the verdict. With an HSS chord the calculation is analytic only.
 Codes: AISC 360-22, AISC Manual 16th ed. and AISC Design Guides 24 (2nd ed.) and 29. The sketches
 in this topic are the program's own.
 
@@ -165,6 +167,56 @@ longer one, more weld or bolts at the chord, or a chord of more thickness. If no
 own, it searches for several together. If nothing turns up, another member or another chord is
 needed.
 
+## CalculiX model
+
+The model has a segment of the chord, the gusset and the real end of each member: the angles with
+their fillets or their bolts, or the tube with its slot (and its plate, when it is bolted). The steel
+is elastic-plastic, with its nominal F<sub>y</sub>. Away from the joint the chord and the members
+stay elastic. The bolts, the fillets and the contact are modelled as in the *Braces at a beam-column
+joint*, the topic that explains them.
+
+- **Loads**: the force of each member goes on its end, along its axis. The load at the node (F0 and
+  H0) goes on the axis of the chord. The two cuts of the chord take the axial force and the moments
+  that equilibrium gives; the moment of the members about the axis goes by halves to each side, as in
+  the analytic design.
+- **Supports**: the chord is supported at its two cuts and is free to lengthen. There it does not
+  move sideways or twist. The end of each member **does move** out of the plane of the truss, and
+  that is how the gusset buckles.
+- **Initial bow**: the gusset has one of 1/200 of its unsupported length, at least 2 mm. With it the
+  model finds the buckling without other help.
+- **Joint to the chord**: the fillets or the bolts of the 2L, and the throat of the tee, are elements
+  of their own. A CJP weld joins the two parts and is not checked.
+
+The report compares the normal force, the shear and the moment on the edge of the gusset with those
+of statics. They come from equilibrium and **must agree**, within about 1 % in the moment.
+
+The checks of the FEM are:
+
+- **Bolts**: their deformation against the ultimate one (0.34 in, Manual Part 7).
+- **Fillets and throat**: the force on the line against its strength. At the chord the force along
+  the line is taken as its mean, and the one across it as the straight line that best follows it.
+  This leaves out the elastic peaks at the ends, which a fillet spreads as it deforms.
+- **Plastic strain** of the gusset, the chord, the members and the plate of the tube: up to 5 %.
+- **Load reached**: when the gusset buckles or a section yields completely, the model takes no more
+  load. The report gives the part that was reached and the joint fails.
+
+Buckling of the members and of the chord between joints is not in the model, because it belongs to
+the design of the truss.
+
+## Force-displacement curves
+
+With *Curves of the joint with CalculiX* ticked in *Joint and chord*, Solve adds a model in which one
+diagonal **pulls** while the other **pushes**, as they work in the truss. It gives one curve per
+member. When the two diagonals differ, the opposite case is solved as well. In a KT joint the post is
+free; in a T joint the post works alone, in tension and in compression.
+
+The displacement is that of the end of the member relative to the axis of the chord, without the
+elastic stretch of its segment. K<sub>i</sub>, the secant stiffness at a third of the maximum, serves
+as an axial spring in the model of the truss. The curves use nominal strengths, without factors, and
+end where a bolt reaches its ultimate deformation, a fillet its nominal strength or the force stops
+growing. They do not enter the verdict. Each model may take several minutes; they can be left
+unticked while the design is being refined.
+
 ## Loads and report
 
 ![Signs of the forces](img/en/gj_signos.png)
@@ -180,9 +232,10 @@ Each load case carries, from the analysis of the truss:
   it.
 
 The ASCE 7 combinations are generated from the types of load, in LRFD or ASD, and others can be
-added. The report (HTML, PDF and Word) gives the data with the geometry that comes out, the loads,
-the layout of bolts and welds and, for each combination, the forces of the joint and the checks
-with their trace; at the end, the summary, the recommendations and the requirements for
+added. Those solved with CalculiX are ticked in the same table. The report (HTML, PDF and Word) gives
+the data with the geometry that comes out, the loads, the layout of bolts and welds and, for each
+combination, the results of the CalculiX model, the forces of the joint and the checks with their
+trace; at the end, the summary, the recommendations and the requirements for
 fabrication and erection.
 
 Buckling of the members, fatigue and the seismic requirements of AISC 341 are not checked. A chord
@@ -198,3 +251,26 @@ of an HSS) and with hand calculations for the rest. The difference with the exam
 
 There is no published value to compare the moment on the face of the HSS chord, its sum with the
 force or the partial shear plane with the AISC factors.
+
+The CalculiX model was checked as follows:
+
+- **Equilibrium**: in the four 2L and tee joints of the example, the forces on the edge of the gusset
+  agree with statics (the shear is the same and the moment differs by less than 1 %).
+- **Mesh**: going from elements of 20 mm to 12 mm, the utilisation of the welds of two of those
+  joints changes by less than 2 %.
+- **Buckling of the gusset**: four K joints with a WT9X48.5 chord, 2L5X3X1/2 diagonals and an A36
+  gusset, taken to their maximum load and compared with the **nominal** strength of the Whitmore
+  strip (§J4.4 with K = 0.65):
+
+| Gusset | From the node to the tip of the member | CalculiX (kN) | Formula (kN) | CalculiX / formula |
+|---|---|---|---|---|
+| 1/8 in | 20 in | 78 | 63 | 1.24 |
+| 1/4 in | 20 in | 303 | 364 | 0.83 |
+| 1/4 in | that of the program | 419 | 404 | 1.04 |
+| 3/8 in | 20 in | 647 | 650 | 1.00 |
+
+With the 1/4 in gusset and the member far from the chord the model gives **less** than the formula.
+The larger of the two utilisations governs, so in a case like that the model does.
+
+This comparison is with a formula and not with tests. **The model of these joints has not been
+compared with gusset tests yet.**

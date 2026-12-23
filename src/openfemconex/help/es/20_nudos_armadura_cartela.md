@@ -9,9 +9,11 @@ En el diálogo Agregar conexión los tres tipos (cordón de dos ángulos, de per
 están en la familia *Nudos de armadura*. Los tubos soldados sin cartela son otro tema (*Nudos de
 armadura HSS*), igual que el apoyo de la armadura (*Apoyo de armadura en columna*).
 
-El cálculo es analítico, con el motor de OpenConex
+El cálculo analítico es del motor de OpenConex
 (`openconex.connections.truss.gusset_joint`), que OpenFEMConex llama con los datos del proyecto
-(módulo `openfemconex.gusset_joint_project`). Este tipo todavía no tiene modelo de CalculiX.
+(módulo `openfemconex.gusset_joint_project`). Con cordón de dos ángulos o de perfil T, un **modelo
+CalculiX** (módulos `gj_mesh` y `gj_fem`) resuelve además el nudo completo, y en el veredicto rige
+el mayor de los dos. Con cordón HSS el cálculo es solo analítico.
 Normas: AISC 360-22, Manual de AISC 16.ª ed. y Guías de Diseño 24 (2.ª ed.) y 29 de AISC. Los
 esquemas de este tema son dibujos propios.
 
@@ -162,6 +164,57 @@ más larga, más soldadura o pernos en el cordón, o un cordón de más espesor.
 sí solo, busca una combinación de ellos. Si no aparece ninguna, hace falta otra barra u otro
 cordón.
 
+## Modelo CalculiX
+
+El modelo tiene un tramo del cordón, la cartela y el extremo real de cada barra: los ángulos con sus
+filetes o sus pernos, o el tubo con su ranura (y su placa, si va empernado). El acero es
+elastoplástico, con su F<sub>y</sub> nominal. Lejos del nudo el cordón y las barras se mantienen
+elásticos. Los pernos, los filetes y el contacto se modelan como en los *Arriostres en unión
+viga-columna*, el tema que los explica.
+
+- **Cargas**: la fuerza de cada barra va en su extremo, sobre su eje. La carga del nudo (F0 y H0)
+  va en el eje del cordón. Los dos cortes del cordón toman la fuerza axial y los momentos que da el
+  equilibrio; el momento de las barras respecto al eje va por mitades a cada lado, igual que en el
+  cálculo analítico.
+- **Apoyos**: el cordón se apoya en sus dos cortes y se puede alargar. En ellos no se mueve hacia los
+  lados ni gira. El extremo de cada barra **sí se mueve** fuera del plano de la armadura, y es así
+  como pandea la cartela.
+- **Curvatura inicial**: la cartela tiene una de 1/200 de su longitud sin apoyo, de 2 mm como
+  mínimo. Con ella el modelo encuentra el pandeo sin otra ayuda.
+- **Unión al cordón**: los filetes o los pernos del 2L, y la garganta de la T, son elementos propios.
+  Una soldadura CJP une las dos piezas y no se verifica.
+
+El reporte compara la fuerza perpendicular, el cortante y el momento en el borde de la cartela con
+los de la estática. Salen del equilibrio y **deben coincidir**, con una diferencia de 1 %
+aproximadamente en el momento.
+
+Las verificaciones del FEM son:
+
+- **Pernos**: su deformación frente a la última (0.34 in, Manual Parte 7).
+- **Filetes y garganta**: la fuerza en la línea frente a su resistencia. En el cordón la fuerza a lo
+  largo de la línea se toma como su promedio, y la perpendicular, como la recta que mejor la sigue.
+  Así no cuentan los picos elásticos de los extremos, que un filete reparte al deformarse.
+- **Deformación plástica** de la cartela, el cordón, las barras y la placa del tubo: hasta 5 %.
+- **Carga alcanzada**: si la cartela pandea o una sección fluye por completo, el modelo no toma más
+  carga. El reporte da la parte que alcanzó y el nudo no cumple.
+
+El pandeo de las barras y el del cordón entre nudos no están en el modelo, porque son del diseño de
+la armadura.
+
+## Curvas fuerza-desplazamiento
+
+Con *Curvas de la unión con CalculiX* marcado en *Nudo y cordón*, Resolver agrega un modelo en el que
+una diagonal **tira** mientras la otra **empuja**, como trabajan en la armadura. Da una curva por
+barra. Si las dos diagonales son distintas se resuelve también el caso contrario. En un nudo KT el
+montante queda libre; en un nudo T, el montante trabaja solo, en tracción y en compresión.
+
+El desplazamiento es el del extremo de la barra respecto al eje del cordón, sin el alargamiento
+elástico de su tramo. K<sub>i</sub>, la rigidez secante a un tercio del máximo, sirve como resorte
+axial en el modelo de la armadura. Las curvas usan resistencias nominales, sin factores, y terminan
+donde un perno llega a su deformación última, un filete a su resistencia nominal o la fuerza deja de
+crecer. No entran en el veredicto. Cada modelo puede tardar varios minutos; se pueden dejar sin
+marcar mientras se ajusta el diseño.
+
 ## Cargas y reporte
 
 ![Signos de las fuerzas](img/es/gj_signos.png)
@@ -176,9 +229,10 @@ Cada caso de carga lleva, del análisis de la armadura:
   lo largo de él.
 
 Las combinaciones de ASCE 7 se generan de los tipos de carga, en LRFD o ASD, y se pueden agregar
-otras. El reporte (HTML, PDF y Word) da los datos con la geometría que resulta, las cargas, la
-disposición de pernos y soldaduras y, en cada combinación, las fuerzas del nudo y las
-verificaciones con su traza; al final, el resumen, las recomendaciones y los requisitos de
+otras. Las que se resuelven con CalculiX se marcan en la misma tabla. El reporte (HTML, PDF y Word)
+da los datos con la geometría que resulta, las cargas, la disposición de pernos y soldaduras y, en
+cada combinación, los resultados del modelo CalculiX, las fuerzas del nudo y las verificaciones con
+su traza; al final, el resumen, las recomendaciones y los requisitos de
 fabricación y montaje.
 
 No se verifican el pandeo de las barras, la fatiga ni los requisitos sísmicos de AISC 341. Tampoco
@@ -195,3 +249,26 @@ OpenConex (*Validación*).
 
 No hay valor publicado con el que comparar el momento sobre la cara del cordón HSS, su suma con la
 fuerza ni el plano parcial de corte con los factores de AISC.
+
+En el modelo CalculiX se comprobó lo siguiente:
+
+- **Equilibrio**: en los cuatro nudos 2L y T del ejemplo, las fuerzas en el borde de la cartela
+  coinciden con la estática (el cortante es igual y el momento difiere menos de 1 %).
+- **Malla**: al pasar de elementos de 20 mm a 12 mm, las utilizaciones de las soldaduras de dos de
+  esos nudos cambian menos de 2 %.
+- **Pandeo de la cartela**: cuatro nudos K con cordón WT9X48.5, diagonales 2L5X3X1/2 y cartela A36,
+  llevados hasta su carga máxima y comparados con la resistencia **nominal** de la franja de Whitmore
+  (§J4.4 con K = 0.65):
+
+| Cartela | Del nudo a la punta de la barra | CalculiX (kN) | Fórmula (kN) | CalculiX / fórmula |
+|---|---|---|---|---|
+| 1/8 in | 20 in | 78 | 63 | 1.24 |
+| 1/4 in | 20 in | 303 | 364 | 0.83 |
+| 1/4 in | la del programa | 419 | 404 | 1.04 |
+| 3/8 in | 20 in | 647 | 650 | 1.00 |
+
+En la cartela de 1/4 in con la barra lejos del cordón el modelo da **menos** que la fórmula. Rige el
+mayor de los dos usos, así que en un caso como ese gobierna el modelo.
+
+Esta comparación es con una fórmula y no con ensayos. **El modelo de estos nudos todavía no se ha
+comparado con ensayos de cartelas.**
