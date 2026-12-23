@@ -1054,7 +1054,7 @@ la ayuda integrada (tema *Arriostres en la unión viga-columna*) los explica al 
 | Fuerzas en los bordes | Método de fuerzas uniformes con los centroides reales (`ufm.py`) y los casos especiales 1 (`work_x`, `work_y`, `eta`), 2 (`transfer`) y 3 (`to_column` en falso); el reporte da una tabla en cada combinación |
 | Combinaciones | `check` toma los resultados con combinación; los que no dependen de la carga (filetes mínimos, separaciones, bordes, holguras) van una vez en el bloque «Disposición de pernos» (`layout`) y cuentan en el veredicto |
 | Cartela empernada a la viga (`to_beam`: `angles`) | `GussetAngles`: ángulos dobles sobre el ala de la viga (`beam_angles`, con `beam_rows`, `beam_start` y `beam_gap` en cada cartela) y los pernos de `bolts`. H_b es el cortante; V_b y M_b dan una fuerza normal equivalente N ± n·|M|·y_máx/Σy². Efecto palanca en los ángulos y en el ala de la viga; resultados `bracing.<rol>.beam.double_angle.*`, `gusset_beam_*` y `beam_flange_*` |
-| Arriostre de perfil W (`kind`: `w_web`, `w_flanges`) | `bracing_w.read_end` arma el `WEnd` de OpenConex (`wbrace.py`) con las claves `w_*` del arriostre: T o dos ángulos por lado del alma (`w_part`), o cuatro ángulos en las alas con placas opcionales en el alma (`w_plates`); `w_joint` los emperna o suelda al arriostre. Las verificaciones son `bracing.<upper, lower>.web_part_*` y `claw_*`. `has_fem` es falso: sin CalculiX, curvas ni AISC 341, y `seismic_frame` lo rechaza |
+| Arriostre de perfil W (`kind`: `w_web`, `w_flanges`) | `bracing_w.read_end` arma el `WEnd` de OpenConex (`wbrace.py`) con las claves `w_*` del arriostre: T o dos ángulos por lado del alma (`w_part`), o cuatro ángulos en las alas con placas opcionales en el alma (`w_plates`); `w_joint` los emperna o suelda al arriostre. Las verificaciones son `bracing.<upper, lower>.web_part_*` y `claw_*`. `w_weld_end` agrega el filete transversal (`PartWeld.end`), y las claves `plate_*` son las placas en las alas cuando `bracing_w.reinforced`. AISC 341-22: OCBF y SCBF, comprobado a mano en OpenConex. `has_fem` es falso: sin CalculiX ni curvas; en SCBF con unión simple de la viga, el giro de 0.025 rad queda sin comprobar y el reporte lo dice (`ROTATION_W`) |
 | HSS empernado (`kind`: `hss_bolted`) | `LapPlate`: placa soldada en la ranura (`lap_thickness`, `lap_width`, `lap_free`) y empernada a un lado de la cartela. A compresión, excentricidad (t_p + t_g)/2 repartida entre la placa y la cartela por b·t³, K = 1.2 y §H1.1 (`lap_eccentric`, `gusset_eccentric`), según la nota técnica TN003 del Australian Steel Institute |
 | Placa simple | Convencional con `a` ≤ 3 1/2 in y una línea de pernos; si no, extendida (`_link`) |
 | Alma de la columna | e_c = 0; líneas de fluencia del alma salvo con `web_backed`; con `cjp`, placas de conexión entre las alas |
@@ -1093,10 +1093,82 @@ en chevrón*) los explica al usuario.
 | Combinaciones | `check` toma los resultados con combinación; los que no dependen de la carga van una vez en el bloque «Disposición de pernos» (`layout`) y cuentan en el veredicto |
 | Cartela empernada a la viga | Los mismos `GussetAngles` de los arriostres en la unión viga-columna; el largo del efecto chevrón es el de los ángulos. Solo con esfuerzo uniforme |
 | Identificadores | `bracing.<upper, lower>.<right, left>.*` (arriostre y su extremo), `bracing.<upper, lower>.*` (cartela y su unión) y `bracing.beam_*` (viga) |
-| Sin cubrir | Modelo CalculiX, requisitos de AISC 341 (viga con los arriostres pandeados, zona libre de la cartela), arriostramiento lateral de la viga y acción compuesta |
+| Modelo CalculiX | `ch_mesh.build_model` reutiliza los arriostres, filetes, pernos, contactos y curvatura de `ar_mesh`; `ch_fem` carga los arriostres en su extremo y pone en los cortes de la viga los momentos de la estática (`end_moments`). Verificaciones `bracing.*.fem_*` de `ar_fem.fem_checks`. El filete a la viga se verifica con el ajuste lineal de la fuerza en el borde. Los ángulos a la viga son los de la unión viga-columna (`_build_beam_angles`). Los atiezadores (`stiffener_pairs`, `_build_stiffeners`) van unidos con filetes al alma y al ala de su cartela, que toman toda la fuerza (conservador en compresión). Con arriostres de ángulo, M difiere del analítico por la excentricidad entre la línea de pernos y el centroide |
+| Curvas | `ch_curves`: por cartela, un arriostre tirado y el otro empujado con desplazamiento impuesto; dos corridas si los arriostres son distintos (`run_keys`). Resistencias nominales; no entran en el veredicto |
+| Contraste del modelo | McManus y Puckett (2025), Ejemplo 1: V 400.2 kips y M 3582 kip-in en el borde (400 y 3580 publicados), alma sin fluir; el FEM publicado solo se da en figuras |
+| Sin cubrir | Requisitos de AISC 341 (viga con los arriostres pandeados, zona libre de la cartela), arriostramiento lateral de la viga y acción compuesta |
 
 Pruebas: `tests/test_chevron.py` (plantillas, ejemplo, fuerzas a mano, combinaciones, datos no
-válidos, disposición, reporte) y `tests/test_chevron_gui.py`.
+válidos, disposición, reporte), `tests/test_ch_fem.py` (malla, estática, archivo de CalculiX,
+curvas y soluciones con equilibrio) y `tests/test_chevron_gui.py`.
+
+## Placa embebida en concreto
+
+Módulo `openfemconex.embedded_plate_project` sobre
+`openconex.connections.embedded_plate` (`check_embedded_plate` y `embedded_detailing`). El
+catálogo de estados límite, las fórmulas y la validación están en la documentación técnica de
+OpenConex; la ayuda integrada (tema *Placa embebida en concreto*) los explica al usuario.
+
+| Tema | Cómo se hace |
+|---|---|
+| Fuerzas | V y P actúan en los pernos de la placa simple; M = V·a en la cara del concreto. `stud_forces` da la tracción y el corte de cada perno de cabeza con la placa en su lugar |
+| Placa simple | Los mismos datos y verificaciones del corte simple (`shear_tab_project`), con la placa embebida como apoyo |
+| Tolerancia (`tolerance_x`, `tolerance_y`) | Cada verificación se repite en las cuatro esquinas y queda la de mayor ratio; vacío: 1 in |
+| Franja de apoyo (`projection`) | Vacío: dos espesores de la placa embebida alrededor de la placa simple (interpretación del programa) |
+| Refuerzo de anclaje | `tension_bars` reemplaza el cono a tracción; `hairpins`, la rotura hacia el borde superior o inferior |
+| Flexión del muro o la columna | Solo con `bars.use`; es una revisión local |
+| Combinaciones | Solo LRFD. Las dimensiones que no dependen de la carga van una vez en el bloque «Disposición de pernos» (`layout`) y cuentan en el veredicto; `governing` nombra la resistencia que rige, salvo que una dimensión no cumpla |
+| Identificadores | `single_plate.*` o `extended_plate.*`, `anchor.*` y `embedded_plate.*`; con las fuerzas del modelo, `embedded_plate.fem.*` y los `shear_tab.fem_*` de la placa simple |
+| Sin cubrir | Reacción hacia arriba en el modelo, fricción y anclajes en zonas de articulación plástica |
+
+### Diseño sísmico (`embedded_plate_seismic.py`, ACI 318-19 §17.10)
+
+El bloque `seismic` activa los requisitos de las categorías C a F. Cada combinación con sismo
+lleva un `SeismicDemand` de OpenConex con las fuerzas a nivel de resistencia y la parte del sismo
+(E con ρ, más 0.2 S_DS D). El motor decide por separado, en tracción y en corte, si el sismo pasa
+del 20 %.
+
+| Opción (`option`) | Fuerzas de los pernos |
+|---|---|
+| `overstrength` | Las de las combinaciones con Ω0 |
+| `ductile` | Tracción a nivel de resistencia, con `anchor.ductile_steel` y `embedded_plate.stretch_length`; corte con Ω0 |
+| `yield` | Una combinación más por cada una con sismo, con el sufijo «fluencia»: la carga crece hasta que fluye la placa simple con 1.1 R_y F_y (`tab_mechanism`) |
+| `maximum` | Una combinación más, con el sufijo «capacidad»: `Vmax` y `Pmax` |
+
+Con `yield` y `maximum` las combinaciones con Ω0 no se usan. En el modelo CalculiX,
+`anchor_demands` lleva la tracción y el corte de cada perno a las fuerzas de diseño en proporción
+al cálculo elástico. Las combinaciones «fluencia» no se resuelven, porque el modelo tendría que
+pasar de la fluencia de la placa simple: se aplican a los pernos de su combinación de origen.
+
+### Modelo CalculiX (`embedded_plate_fem.py`)
+
+Extiende el modelo del corte simple (`shear_tab_fem`): la placa embebida, los pernos y el
+concreto toman el lugar del apoyo real (`shear_support_fem.build_support` entrega el caso a
+`build_anchorage` cuando `ShearTab.anchorage` no está vacío).
+
+| Tema | Cómo se hace |
+|---|---|
+| Posición | Un solo modelo por conexión, con la placa en la esquina de la tolerancia de mayor ratio analítico (`embedded_plate_project.fem_model`) |
+| Concreto | Bloque elástico con E_c de ACI 318-19 §19.2.2.1 y la caja de la placa vacía. No se fisura. Se fijan las caras alejadas; un borde libre a menor distancia queda libre |
+| Contacto | Resortes `GAP` sin fricción entre la espalda de la placa y el concreto, en serie con el área de cada nodo. El canto de la placa no transmite corte |
+| Pernos de cabeza | Sin adherencia. Tracción entre la placa y el concreto sobre la cabeza, elástica hasta Fy y con endurecimiento hasta Fu (`stud_axial_law`); corte en la raíz con la curva de Ollgaard, Slutter y Fisher (`stud_shear_law`). Dos bloques de material por perno llevan esas leyes |
+| Verificaciones | `anchor_checks` pasa la tracción y el corte de cada perno a `openconex…embedded_plate.check_stud_forces`: acero, conos, extracción, palanca trasera e interacción de ACI 318-19 con las fuerzas del modelo. Además, aplastamiento del concreto en el área de contacto y deformación plástica de la placa embebida |
+| Curva momento-giro | Termina también cuando los pernos o el concreto llegan a su resistencia nominal (φ = 1, `nominal_ratio`), en `ShearTabCurve.theta_anchor`. No incluye el giro por fisuras del concreto |
+
+El modelo da más tracción que el cálculo analítico porque cuenta el espesor de la placa embebida
+en el brazo del corte y la flexibilidad de la placa. En la plantilla de muro, con la placa
+en la misma esquina de la tolerancia, 29.2 kN en el perno más traccionado contra 20.9 kN, e
+interacción 0.76 contra 0.61. La reacción es igual a la carga y
+la compresión en el concreto, igual a la tracción de los pernos.
+
+Comparación con ensayos: Smithaniuk (2022), placa de 250 × 250 × 16 mm con cuatro pernos de
+16 mm cerca del borde inferior y la carga a 65 mm. La resistencia nominal con las fuerzas del
+modelo es 138 kN; los ensayos que no fallaron por la soldadura dieron de 254 a 287 kN, de 1.8 a
+2.1 veces. La verificación es conservadora, como la analítica (1.5 a 1.7).
+
+Pruebas: `tests/test_embedded_plate.py`, `tests/test_embedded_plate_gui.py` y
+`tests/test_embedded_plate_fem.py` (leyes de los pernos, malla, bordes libres, esquina de la
+tolerancia, archivo de entrada, verificaciones y, con CalculiX, equilibrio de la plantilla).
 
 ## Nudos de armadura HSS
 

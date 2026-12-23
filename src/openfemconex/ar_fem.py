@@ -49,7 +49,7 @@ from openconex.core.checks import CheckResult
 from openconex.core.loads import Method
 from openconex.units import Kind
 
-from openfemconex.ar_mesh import ARModel, Bolt, Weld, build_model
+from openfemconex.ar_mesh import ARModel, Bolt, JointModel, Weld, build_model
 from openfemconex.cb_fem import _fit_ends
 from openfemconex.checks import CURRENT, Edition, _calc, fillet_weld_line, rod_combined
 from openfemconex.model import E_STEEL
@@ -79,12 +79,13 @@ SMOOTH = 2e-5
 """Smoothing of the contact gaps [mm], as in :mod:`.shear_face_fem`."""
 CJP = "beam.cjp"
 """CJP welds of the beam flanges: as strong as the flange, they are not checked."""
-PART_CODES = {"beam": 1, "column": 2, "gusset": 3, "link": 4, "lap": 4, "brace": 5}
+PART_CODES = {"beam": 1, "column": 2, "gusset": 3, "link": 4, "lap": 4, "stiffener": 4,
+              "brace": 5}
 """Part numbers (cell data ``part`` of the .vtu)."""
 PART_NAMES = {1: "viga", 2: "columna", 3: "cartela", 4: "placas o ángulos", 5: "arriostre"}
 
 
-def tie_stiffness(m: ARModel) -> float:
+def tie_stiffness(m: JointModel) -> float:
     return TIE_STIFFNESS * E_STEEL * m.size
 
 
@@ -128,56 +129,69 @@ def write_inp(path: str | Path, m: ARModel, forces: BracingForces, ec: float, *,
               curve: Curve | None = None) -> Path:
     """The CalculiX deck of one combination, or of a ``curve`` (bolts with their nominal
     strength, no loads, every increment printed)."""
-    from openfemconex.inp import _material
-
     path = Path(path)
     num = numbering(m)
     zs = [float(m.nodes[ids - 1, 2].mean()) for ids in m.column_ends]
-    k_tie = tie_stiffness(m)
+    points = {**{i: (0.0, 0.0, z) for i, z in zip(num.column, (zs[0], zs[0], zs[1], zs[1]),
+                                                  strict=True)},
+              **{i: (m.beam_x, 0.0, 0.0) for i in num.beam}}
+    ends = [("COLLOW", m.column_ends[0], num.column[0:2]),
+            ("COLTOP", m.column_ends[1], num.column[2:4]), ("BEAMEND", m.beam_end, num.beam)]
     with path.open("w") as f:
-        f.write("** OpenFEMConex: braces at a beam-column joint\n*NODE, NSET=NALL\n")
-        for i, (x, y, z) in enumerate(m.nodes, start=1):
-            f.write(f"{i}, {x:.5f}, {y:.5f}, {z:.5f}\n")
-        for i, z in zip(num.column, (zs[0], zs[0], zs[1], zs[1]), strict=True):
-            f.write(f"{i}, 0.0, 0.0, {z:.5f}\n")
-        for i in num.beam:
-            f.write(f"{i}, {m.beam_x:.5f}, 0.0, 0.0\n")
-        for role, ids in num.braces.items():
-            x, y, z = m.brace_points[role]
-            for i in ids:
-                f.write(f"{i}, {x:.5f}, {y:.5f}, {z:.5f}\n")
-        for k, b in enumerate(m.bolts):
-            for j, corner in enumerate(_CUBE):
-                p = _block_point(b.axis, corner)
-                f.write(f"{num.blocks + 8 * k + j}, {p[0]:.3f}, {p[1]:.3f}, {p[2]:.3f}\n")
-        eid = _elements(f, m, num)
-        eid = _springs(f, m, eid)
-        _constraints(f, m, num)
-        for k, p in enumerate(m.parts):
-            _material(f, f"STEEL{k + 1}", p.steel.E, p.steel.nu, p.steel.plastic_curve())
-        _material(f, "ELASTIC", E_STEEL, 0.3)
-        for k, p in enumerate(m.parts):
-            if not p.elastic.all():
-                f.write(f"*SOLID SECTION, ELSET=P{k + 1}, MATERIAL=STEEL{k + 1}\n\n")
-            if p.elastic.any():
-                f.write(f"*SOLID SECTION, ELSET=F{k + 1}, MATERIAL=ELASTIC\n\n")
-        for k, (r, _) in enumerate(_laws(m)):
-            strength = r if curve is not None else design_strength(r, method)
-            E, law = bolt_material(strength, BLOCK)
-            _material(f, f"BOLTLAW{k + 1}", E, 0.0, law)
-            f.write(f"*SOLID SECTION, ELSET=BLOCKS{k + 1}, MATERIAL=BOLTLAW{k + 1}\n\n")
-        for k, ((axis, ka), _) in enumerate(_axial(m)):
-            f.write(f"*SPRING, ELSET=AXIAL{k + 1}\n{axis + 1}, {axis + 1}\n{ka:.6e}\n")
-        if m.welds:
-            for dof in (1, 2, 3):
-                f.write(f"*SPRING, ELSET=TIE{dof}\n{dof}, {dof}\n{k_tie:.6e}\n")
-        for k, ((axis, sign, kc), _) in enumerate(_gaps(m)):
-            n = ["0", "0", "0"]
-            n[axis] = str(-sign)
-            f.write(f"*GAP, ELSET=GAP{k + 1}\n0.0, {', '.join(n)}, , {kc:.6e}, "
-                    f"{kc * SMOOTH:.6e}\n")
+        write_joint(f, m, num, points, ends, "braces at a beam-column joint",
+                    None if curve is not None else method)
         _step(f, m, num, forces, ec, increments, initial, max_increment, min_increment, curve)
     return path
+
+
+def write_joint(f, m: JointModel, num, points: dict[int, tuple[float, float, float]],
+                ends: list, title: str, method: Method | None) -> None:
+    """The deck up to its step: mesh, ties, bolts and materials. ``num`` gives the extra
+    nodes of the ``braces`` and the first one of the ``blocks``; ``points`` are the other
+    extra nodes and ``ends`` the sections they hold, as (set, nodes, (reference,
+    rotation)). ``method`` None: bolts with their nominal strength."""
+    from openfemconex.inp import _material
+
+    k_tie = tie_stiffness(m)
+    f.write(f"** OpenFEMConex: {title}\n*NODE, NSET=NALL\n")
+    for i, (x, y, z) in enumerate(m.nodes, start=1):
+        f.write(f"{i}, {x:.5f}, {y:.5f}, {z:.5f}\n")
+    for i, (x, y, z) in points.items():
+        f.write(f"{i}, {x:.5f}, {y:.5f}, {z:.5f}\n")
+    for role, ids in num.braces.items():
+        x, y, z = m.brace_points[role]
+        for i in ids:
+            f.write(f"{i}, {x:.5f}, {y:.5f}, {z:.5f}\n")
+    for k, b in enumerate(m.bolts):
+        for j, corner in enumerate(_CUBE):
+            p = _block_point(b.axis, corner)
+            f.write(f"{num.blocks + 8 * k + j}, {p[0]:.3f}, {p[1]:.3f}, {p[2]:.3f}\n")
+    eid = _elements(f, m, num)
+    _springs(f, m, eid)
+    _constraints(f, m, num, ends)
+    for k, p in enumerate(m.parts):
+        _material(f, f"STEEL{k + 1}", p.steel.E, p.steel.nu, p.steel.plastic_curve())
+    _material(f, "ELASTIC", E_STEEL, 0.3)
+    for k, p in enumerate(m.parts):
+        if not p.elastic.all():
+            f.write(f"*SOLID SECTION, ELSET=P{k + 1}, MATERIAL=STEEL{k + 1}\n\n")
+        if p.elastic.any():
+            f.write(f"*SOLID SECTION, ELSET=F{k + 1}, MATERIAL=ELASTIC\n\n")
+    for k, (r, _) in enumerate(_laws(m)):
+        strength = r if method is None else design_strength(r, method)
+        E, law = bolt_material(strength, BLOCK)
+        _material(f, f"BOLTLAW{k + 1}", E, 0.0, law)
+        f.write(f"*SOLID SECTION, ELSET=BLOCKS{k + 1}, MATERIAL=BOLTLAW{k + 1}\n\n")
+    for k, ((axis, ka), _) in enumerate(_axial(m)):
+        f.write(f"*SPRING, ELSET=AXIAL{k + 1}\n{axis + 1}, {axis + 1}\n{ka:.6e}\n")
+    if m.welds:
+        for dof in (1, 2, 3):
+            f.write(f"*SPRING, ELSET=TIE{dof}\n{dof}, {dof}\n{k_tie:.6e}\n")
+    for k, ((axis, sign, kc), _) in enumerate(_gaps(m)):
+        n = ["0", "0", "0"]
+        n[axis] = str(-sign)
+        f.write(f"*GAP, ELSET=GAP{k + 1}\n0.0, {', '.join(n)}, , {kc:.6e}, "
+                f"{kc * SMOOTH:.6e}\n")
 
 
 def _block_point(axis: int, corner) -> tuple[float, float, float]:
@@ -187,7 +201,7 @@ def _block_point(axis: int, corner) -> tuple[float, float, float]:
     return ((a, v, u), (u, a, v), (v, u, a))[axis]
 
 
-def _laws(m: ARModel) -> list[tuple[float, list[int]]]:
+def _laws(m: JointModel) -> list[tuple[float, list[int]]]:
     """Shear planes by nominal strength."""
     out: dict[float, list[int]] = {}
     for k, b in enumerate(m.bolts):
@@ -195,14 +209,14 @@ def _laws(m: ARModel) -> list[tuple[float, list[int]]]:
     return sorted(out.items())
 
 
-def _axial(m: ARModel) -> list[tuple[tuple[int, float], list[int]]]:
+def _axial(m: JointModel) -> list[tuple[tuple[int, float], list[int]]]:
     out: dict[tuple[int, float], list[int]] = {}
     for k, b in enumerate(m.bolts):
         out.setdefault((b.axis, round(b.k_axial, 3)), []).append(k)
     return sorted(out.items())
 
 
-def _gaps(m: ARModel) -> list[tuple[tuple[int, int, float], list[tuple[int, int]]]]:
+def _gaps(m: JointModel) -> list[tuple[tuple[int, int, float], list[tuple[int, int]]]]:
     """Contact pairs by direction and stiffness (three figures are enough for it)."""
     out: dict[tuple[int, int, float], list[tuple[int, int]]] = {}
     for a, g, axis, sign, k, _ in m.contacts:
@@ -210,7 +224,7 @@ def _gaps(m: ARModel) -> list[tuple[tuple[int, int, float], list[tuple[int, int]
     return sorted(out.items())
 
 
-def _elements(f, m: ARModel, num: Numbering) -> int:
+def _elements(f, m: JointModel, num) -> int:
     eid = 0
     for k, p in enumerate(m.parts):
         for name, cells in ((f"P{k + 1}", p.cells[~p.elastic]), (f"F{k + 1}", p.cells[p.elastic])):
@@ -229,7 +243,7 @@ def _elements(f, m: ARModel, num: Numbering) -> int:
     return eid
 
 
-def _springs(f, m: ARModel, eid: int) -> int:
+def _springs(f, m: JointModel, eid: int) -> int:
     for k, (_, planes) in enumerate(_axial(m)):
         f.write(f"*ELEMENT, TYPE=SPRING2, ELSET=AXIAL{k + 1}\n")
         for i in planes:
@@ -255,7 +269,7 @@ def _equation(f, terms: list[tuple[int, int, float]]) -> None:
         f.write(", ".join(f"{i}, {dof}, {c:.10f}" for i, dof, c in terms[k:k + 4]) + "\n")
 
 
-def _constraints(f, m: ARModel, num: Numbering) -> None:
+def _constraints(f, m: JointModel, num, sections: list) -> None:
     f.write("*EQUATION\n")
     for node, terms in m.equations:
         for dof in (1, 2, 3):
@@ -269,11 +283,8 @@ def _constraints(f, m: ARModel, num: Numbering) -> None:
     for role, (ref, _, control) in num.braces.items():
         ex, ez = m.brace_axes[role]
         _equation(f, [(ref, 1, ex), (ref, 3, ez), (control, 1, -1.0)])
-    ends = [("COLLOW", m.column_ends[0], num.column[0:2]), ("COLTOP", m.column_ends[1],
-                                                           num.column[2:4]),
-            ("BEAMEND", m.beam_end, num.beam)]
-    ends += [(f"BRACE{role.upper()}", ids, num.braces[role][:2])
-             for role, ids in m.brace_ends.items()]
+    ends = sections + [(f"BRACE{role.upper().replace('.', '')}", ids, num.braces[role][:2])
+                       for role, ids in m.brace_ends.items()]
     for name, ids, (ref, rot) in ends:
         _set(f, name, ids)
         f.write(f"*RIGID BODY, NSET={name}, REF NODE={ref}, ROT NODE={rot}\n")
@@ -360,7 +371,7 @@ class ARFemResult:
         return dict(self.__dict__)
 
 
-def plane_forces(u: dict, m: ARModel, method: Method | None) -> list[tuple[np.ndarray, float,
+def plane_forces(u: dict, m: JointModel, method: Method | None) -> list[tuple[np.ndarray, float,
                                                                           float]]:
     """(force of the plate or brace on the other part [N], slip [mm], tension [N]) of each
     shear plane; ``method`` None: the nominal strength of the curves."""
@@ -379,11 +390,11 @@ def plane_forces(u: dict, m: ARModel, method: Method | None) -> list[tuple[np.nd
     return out
 
 
-def _groups(m: ARModel) -> list[str]:
+def _groups(m: JointModel) -> list[str]:
     return list(dict.fromkeys(b.group for b in m.bolts))
 
 
-def bolt_results(u: dict, m: ARModel, method: Method | None
+def bolt_results(u: dict, m: JointModel, method: Method | None
                  ) -> dict[str, list[tuple[float, float, float]]]:
     planes = plane_forces(u, m, method)
     out = {}
@@ -400,14 +411,14 @@ def bolt_results(u: dict, m: ARModel, method: Method | None
     return out
 
 
-def weld_pair_forces(u: dict, m: ARModel, w: Weld) -> np.ndarray:
+def weld_pair_forces(u: dict, m: JointModel, w: Weld) -> np.ndarray:
     """Force of the welded edge on the other part at each pair (n, 3) [N]."""
     k, zero = tie_stiffness(m), np.zeros(3)
     return k * np.array([np.asarray(u.get(a, zero))[:3] - np.asarray(u.get(b, zero))[:3]
                          for a, b in w.pairs])
 
 
-def weld_line(u: dict, m: ARModel, w: Weld) -> tuple[float, float]:
+def weld_line(u: dict, m: JointModel, w: Weld) -> tuple[float, float]:
     """(normal, shear) force per length of the most loaded fillet of ``w`` [N/mm]: its
     mean along the slot of a tube; along the other edges, the worst end of the line fitted
     to the force of the stations (the elastic method, without the local peaks that a
@@ -501,19 +512,19 @@ def interface_results(u: dict, m: ARModel, conn: BeamColumnBrace, method: Method
     return out
 
 
-def _peeq_by_part(peeq: np.ndarray, m: ARModel) -> dict[str, float]:
+def _peeq_by_part(peeq: np.ndarray, m: JointModel) -> dict[str, float]:
     out: dict[str, float] = {}
     for p in m.parts:
         cells = p.cells[~p.elastic]
         if not len(cells):
             continue
-        key = p.kind if p.kind in ("link", "lap", "brace", "gusset") else ""
+        key = p.kind if p.kind in ("link", "lap", "brace", "gusset", "stiffener") else ""
         key = f"{p.role}.{key}" if key else p.kind
         out[key] = max(out.get(key, 0.0), float(peeq[cells - 1].mean(axis=1).max()))
     return out
 
 
-def contact_pressures(u: dict, m: ARModel) -> np.ndarray:
+def contact_pressures(u: dict, m: JointModel) -> np.ndarray:
     """Pressure of each contact pair [MPa]."""
     zero = np.zeros(3)
     out = np.zeros(len(m.contacts))
@@ -525,12 +536,17 @@ def contact_pressures(u: dict, m: ARModel) -> np.ndarray:
 
 def read_result(base: Path, m: ARModel, conn: BeamColumnBrace, run,
                 method: Method = Method.LRFD) -> ARFemResult:
+    return read_joint(base, m, numbering(m), run, method,
+                      lambda u: interface_results(u, m, conn, method))
+
+
+def read_joint(base: Path, m: JointModel, num, run, method: Method, interfaces) -> ARFemResult:
+    """``interfaces``: function of the displacements that gives the forces on the edges."""
     from openfemconex.results import read_dat, read_frd
 
     dat = read_dat(base.with_suffix(".dat"))
     u = dat.get("displacements/JOINTS", {})
     ends = dat.get("displacements/ENDS", {})
-    num = numbering(m)
     frd = read_frd(base.with_suffix(".frd"))
     peeq = np.zeros(m.mesh_nodes)
     if "PE" in frd:
@@ -548,13 +564,13 @@ def read_result(base: Path, m: ARModel, conn: BeamColumnBrace, run,
     zero = (0.0, 0.0, 0.0)
     return ARFemResult(
         run.converged, run.step_time if run.step else 0.0, bolt_results(u, m, method), welds,
-        interface_results(u, m, conn, method), _peeq_by_part(peeq, m),
+        interfaces(u), _peeq_by_part(peeq, m),
         {r: float(ends.get(i[0], zero)[1]) for r, i in num.braces.items()},
         {r: float(ends.get(i[2], zero)[0]) for r, i in num.braces.items()},
         float(pressures.max(initial=0.0)), run.seconds, run.increments)
 
 
-def write_vtu(path: Path, m: ARModel, frd: Path | None) -> Path:
+def write_vtu(path: Path, m: JointModel, frd: Path | None) -> Path:
     from openfemconex.results import read_dat, read_frd, von_mises
     from openfemconex.vtk import _array
 
@@ -603,14 +619,16 @@ def write_vtu(path: Path, m: ARModel, frd: Path | None) -> Path:
 
 # ------------------------------------------------------------------------- checks
 WELD_IDS = {"beam": "beam_weld", "link": "link_weld", "brace": "brace_weld",
-            "column": "column_weld", "plate": "plate_weld"}
+            "column": "column_weld", "plate": "plate_weld", "stiffener": "stiffener_weld",
+            "stiffener_flange": "stiffener_flange_weld"}
 BOLT_IDS = {"link": "link_bolt", "brace": "brace_bolt", "support": "support_bolt",
             "beam_link": "beam_link_bolt", "beam_support": "beam_support_bolt"}
 
 
 def _id(group: str, key: str) -> tuple[str, str]:
-    """(check id, title id) of ``<role>.<what>`` or ``beam.<what>``."""
-    who = group.split(".")[0]
+    """(check id, title id) of ``<role>.<what>`` or ``beam.<what>``; the role of a chevron
+    brace has two parts, as ``lower.right``."""
+    who = group.rsplit(".", 1)[0]
     return f"{P}.{'beam_column' if who == 'beam' else who}.fem_{key}", f"check.{P}.fem_{key}"
 
 
@@ -631,7 +649,7 @@ def _bolt_check(group: str, rows: list[tuple[float, float, float]], bolt: Bolt, 
            "AISC Manual Parte 7")
     delta = c.step(r"\Delta", r"\text{FEM}", slip, Kind.LENGTH, "FEM")
     cap = c.step(r"\Delta_{max}", "0.34 in", DELTA_MAX, Kind.LENGTH, "AISC Manual Parte 7")
-    ids = _id(group, BOLT_IDS[group.split(".")[1]])
+    ids = _id(group, BOLT_IDS[group.split(".")[-1]])
     return _named(c.result(ids[0], clause, delta, cap, Kind.LENGTH), ids)
 
 
@@ -641,10 +659,10 @@ def _tension_check(group: str, rows: list[tuple[float, float, float]], bolt: Bol
     force, _, tension = max(rows, key=lambda q: (q[2], q[0]))
     r = rod_combined(tension, force, bolt.d, bolt.Fnt, bolt.Fnv, 0.0, ed, method, combo)
     r = r.model_copy(update={"clause": r.clause.split(";")[0] + "; FEM"})
-    return _named(r, _id(group, f"{BOLT_IDS[group.split('.')[1]]}_tension"))
+    return _named(r, _id(group, f"{BOLT_IDS[group.split('.')[-1]]}_tension"))
 
 
-def fem_checks(conn: BeamColumnBrace, res: ARFemResult, m: ARModel, ed: Edition = CURRENT,
+def fem_checks(conn, res: ARFemResult, m: JointModel, ed: Edition = CURRENT,
                combo: str = "", method: Method = Method.LRFD,
                strain_limit: float = STRAIN_LIMIT) -> list[CheckResult]:
     """Bolts, fillets and plastic strain of every part, and the load that was reached."""
@@ -659,9 +677,9 @@ def fem_checks(conn: BeamColumnBrace, res: ARFemResult, m: ARModel, ed: Edition 
     for group, (normal, shear) in res.welds.items():
         w = next(w for w in m.welds if w.group == group)
         r = fillet_weld_line(normal, shear, w.size, w.FEXX, 1, ed, method, label)
-        out.append(_named(r, _id(group, WELD_IDS[group.split(".")[1]])))
+        out.append(_named(r, _id(group, WELD_IDS[group.split(".")[-1]])))
     for key, strain in res.peeq.items():
-        ids = (_id(key, f"{key.split('.')[1]}_strain") if "." in key
+        ids = (_id(key, f"{key.split('.')[-1]}_strain") if "." in key
                else (f"{P}.fem_{key}_strain", f"check.{P}.fem_{key}_strain"))
         out.append(_named(_strain(ids[0], strain, strain_limit, label), ids))
     if not res.converged:
@@ -729,12 +747,33 @@ def solve_deck(inp: Path, write, *, ccx: str | None = None, threads: int | None 
 
 
 def solve_combination(conn: BeamColumnBrace, combo, workdir: str | Path, *,
-                      ed: Edition = CURRENT, ccx: str | None = None,
-                      threads: int | None = None, reuse: bool = True, cancel=None,
-                      progress=None, fast: bool = False, size: float | None = None,
-                      strain_limit: float = STRAIN_LIMIT, started=None,
-                      settings=None) -> list[ARFemSide]:
-    """Solve one combination (``bracing_project.Combination``) with CalculiX."""
+                      ed: Edition = CURRENT, fast: bool = False, size: float | None = None,
+                      settings=None, **options) -> list[ARFemSide]:
+    """Solve one combination (``bracing_project.Combination``) with CalculiX. For the
+    ``options`` see :func:`solve_model`."""
+    if not combo.any_load():
+        return []
+    joint = expected_joint(conn) if combo.capacity else conn
+    return solve_model(
+        lambda: build_model(joint, _size(size, settings), fast), combo, workdir,
+        lambda path, m: write_inp(path, m, combo.forces(), joint.ec, method=combo.method),
+        lambda base, m, run: read_result(base, m, joint, run, combo.method),
+        lambda res, m, limit: fem_checks(joint, res, m, ed, combo.name, combo.method, limit),
+        **options)
+
+
+def _size(size: float | None, settings) -> float | None:
+    """Element size: the one given, or that of the Análisis tab."""
+    return size if size is not None else getattr(settings, "size_fine", None) or None
+
+
+def solve_model(build, combo, workdir: str | Path, write, read, check, *,
+                ccx: str | None = None, threads: int | None = None, reuse: bool = True,
+                cancel=None, progress=None, strain_limit: float = STRAIN_LIMIT,
+                started=None) -> list[ARFemSide]:
+    """Mesh (``build()``), solve and check one combination: ``write(path, model)`` gives
+    its deck, ``read(base, model, run)`` its result and ``check(result, model, strain
+    limit)`` its checks."""
     from openfemconex.i18n import tr
     from openfemconex.solve import file_stem
 
@@ -742,32 +781,23 @@ def solve_combination(conn: BeamColumnBrace, combo, workdir: str | Path, *,
         if progress is not None:
             progress(tr(text))
 
-    if not combo.any_load():
-        return []
-    if size is None and settings is not None and getattr(settings, "size_fine", None):
-        size = settings.size_fine
     workdir = Path(workdir)
     workdir.mkdir(parents=True, exist_ok=True)
     stage("Generando la malla")
-    if combo.capacity:
-        conn = expected_joint(conn)
-    m = build_model(conn, size, fast)
+    m = build()
     stem = file_stem(combo.name)
     inp = workdir / f"{stem}.inp"
     if started is not None:
         started(combo.name, workdir / f"{stem}.sta")
-    run = solve_deck(inp, lambda path: write_inp(path, m, combo.forces(), conn.ec,
-                                                 method=combo.method),
-                     ccx=ccx, threads=threads, reuse=reuse, cancel=cancel, stage=stage)
+    run = solve_deck(inp, lambda path: write(path, m), ccx=ccx, threads=threads, reuse=reuse,
+                     cancel=cancel, stage=stage)
     if run.step == 0:
         raise RuntimeError(f"ccx did not converge on the first increment; see {run.log}")
     stage("Leyendo los resultados")
-    res = read_result(run.base, m, conn, run, combo.method)
+    res = read(run.base, m, run)
     inp.with_suffix(".json").write_text(json.dumps(res.to_dict(), indent=1))
     vtu = write_vtu(workdir / f"{stem}.vtu", m, inp.with_suffix(".frd"))
-    return [ARFemSide("unión", combo.name, res, m,
-                      fem_checks(conn, res, m, ed, combo.name, combo.method, strain_limit),
-                      vtu)]
+    return [ARFemSide("unión", combo.name, res, m, check(res, m, strain_limit), vtu)]
 
 
 def interface_comparison(conn: BeamColumnBrace, forces: BracingForces, res: ARFemResult

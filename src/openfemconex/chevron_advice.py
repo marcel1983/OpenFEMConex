@@ -22,6 +22,13 @@ __all__ = ["ADVICE", "advice_for", "installation_notes", "limitations", "recomme
 
 # last part of the check id -> what to change (first match wins)
 ADVICE: list[tuple[str, str]] = [
+    ("fem_converged", "El modelo no llegó a toda la carga: revise la verificación del FEM con "
+                      "mayor razón. Si es la viga, alargue la cartela o use un alma más gruesa; "
+                      "con un desplazamiento lateral grande es el pandeo de la cartela: aumente "
+                      "su espesor o acerque la punta de los arriostres a la viga."),
+    ("fem_beam_strain", "Alargue la cartela sobre la viga o use una viga de alma más gruesa: el "
+                        "alma fluye con el cortante del efecto chevrón o bajo los extremos de la "
+                        "cartela."),
     ("beam_shear", "Alargue la cartela sobre la viga: el cortante del efecto chevrón baja en "
                    "proporción a su largo. También sirve el método de esfuerzo concentrado, que "
                    "acerca las fuerzas a los extremos de la cartela, o una viga de alma más "
@@ -55,6 +62,8 @@ ADVICE: list[tuple[str, str]] = [
     ("stiffener_width", "Use atiezadores más angostos: no deben pasar del ala de la viga."),
     ("stiffener_thickness", "Aumente el espesor de los atiezadores o reduzca su ancho."),
     ("stiffener_weld_min_length", "Use atiezadores de todo el peralte de la viga."),
+    ("stiffener_flange_weld", "Aumente el filete o el ancho de los atiezadores: en el extremo de "
+                              "la cartela que tira cuelgan del ala."),
     ("stiffener_weld", "Aumente el filete de los atiezadores al alma o úselos de todo el "
                        "peralte."),
     ("stiffener_web_shear", "Use atiezadores de todo el peralte o una viga de alma más gruesa."),
@@ -94,8 +103,8 @@ def installation_notes(data: Mapping[str, Any], joint: ChevronJoint) -> list[str
                      "mayor que 1/16 in se suma al tamaño del filete.")
     if any(g.stiffeners is not None for g in gussets):
         notes.append("Atiezadores a los dos lados del alma, ajustados al ala que recibe la "
-                     "cartela para que apoyen en ella, y soldados al alma con filetes en sus dos "
-                     "caras antes de montar los arriostres.")
+                     "cartela para que apoyen en ella, y soldados a esa ala y al alma con filetes "
+                     "en sus dos caras antes de montar los arriostres.")
     if joint.span is not None:
         notes.append("Arriostramiento lateral de la viga colocado, según las longitudes sin "
                      "arriostrar de los datos, antes de cargar los arriostres.")
@@ -113,7 +122,10 @@ def limitations(data: Mapping[str, Any], joint: ChevronJoint) -> list[str]:
         "El momento de los arriostres entra en la viga a lo largo de la cartela, con el método de "
         "reparto elegido en los datos: esfuerzo uniforme en cada mitad o esfuerzo concentrado en "
         "los extremos. Los dos son repartos admisibles en equilibrio, no el elástico.",
-        "Cálculo solo analítico: esta conexión todavía no tiene modelo CalculiX.",
+        "Modelo CalculiX: un tramo de la viga con sus atiezadores, las cartelas con sus ángulos o "
+        "filetes y el extremo real de cada arriostre; la viga recibe en sus cortes los momentos "
+        "del vano simplemente apoyado y se sostiene a un lado en el punto de trabajo. No incluye "
+        "la losa.",
         "Sin requisitos sísmicos (AISC 341): para pórticos OCBF o SCBF faltan las fuerzas de "
         "capacidad, la viga con los arriostres pandeados y la zona libre de la cartela.",
     ]

@@ -233,6 +233,15 @@ TYPES = (
                    "Cuatro arriostres en la misma viga, dos por encima y dos por debajo, con una "
                    "cartela en cada ala. Cálculo analítico AISC 360-22, Manual 16.ª ed. Parte 13 "
                    "y Guía de Diseño 29."),
+    ConnectionType("embedded_wall", "Placa embebida en muro",
+                   "Viga con placa simple, convencional o extendida, soldada a una placa embebida "
+                   "con pernos de cabeza en un muro de concreto. Bordes, tolerancia de colocación "
+                   "y refuerzo de anclaje. Cálculo analítico ACI 318-19 Capítulo 17 y AISC "
+                   "360-22."),
+    ConnectionType("embedded_column", "Placa embebida en columna",
+                   "Viga con placa simple, convencional o extendida, soldada a una placa embebida "
+                   "con pernos de cabeza en una columna rectangular de concreto. Cálculo analítico "
+                   "ACI 318-19 Capítulo 17 y AISC 360-22."),
     ConnectionType("tube_joint_ty", "Nudo T o Y",
                    "Una diagonal o montante HSS soldado directamente a un cordón HSS continuo. "
                    "Tubos rectangulares o redondos, fuerza axial y momentos. Cálculo analítico "
@@ -279,6 +288,7 @@ FAMILIES = (
     ("column_on_beam_", "Columna sobre viga"),
     ("bracing_", "Arriostres"),
     ("chevron_", "Arriostres"),
+    ("embedded_", "Placa embebida en concreto"),
     ("tube_joint_", "Nudos de armadura"),
 )
 """Families of the dialog, in order: key prefix and Spanish name. A new type goes to

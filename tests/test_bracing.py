@@ -510,7 +510,7 @@ def test_round_hss_with_reinforcing_bars():
 def test_example_project_passes():
     conns = json.loads(EXAMPLE.read_text(encoding="utf-8"))["openfemconex"]["connections"]
     assert [bp.kind_of(c) for c in conns[:4]] == list(bp.KINDS)
-    assert len(conns) == 12
+    assert len(conns) == 13
     assert bp.system(conns[6]) == "SCBF"
     for c in conns:
         assert bp.run(c, UNITS).ok, c["name"]
@@ -554,13 +554,65 @@ def test_w_braces_in_the_other_joints(template):
     assert bp.run(w_data(kind, template), UNITS).ok
 
 
-def test_w_brace_has_no_calculix_model_nor_seismic_design():
+def test_w_brace_has_no_calculix_model():
     data = w_data("w_web")
     assert not bp.has_fem(data) and bp.curve_keys(data, bp.build(data, UNITS)) == []
     assert bp.has_fem(bp.new_connection())
-    data["seismic"] = {"system": "OCBF"}
-    with pytest.raises(ValueError, match="todavía no admite arriostres de perfil W"):
-        bp.run(data, UNITS)
+
+
+def seismic_w(system: str, **changes) -> dict:
+    data = w_data("w_flanges", w_plates=True, section="W10X45", tip="34 in", length="4.5 m",
+                  **changes)
+    data["seismic"] = {"system": system, "clearance": "linear", "clear_length": ""}
+    data["cases"].append({"name": "E", "type": "E", "P1": "300 kN"})
+    data["combinations"] = {"methods": ["LRFD"], "omega0": 2.0, "SDS": 1.0, "rho": 1.0}
+    return data
+
+
+PLATES = {"plate_thickness": "1/2 in", "plate_width": "7 in", "plate_beyond": "12 in",
+          "plate_before": "", "plate_weld": "5/16 in"}
+
+
+@pytest.mark.parametrize("system", ["OCBF", "SCBF"])
+def test_w_brace_seismic_requirements(system):
+    results = bp.run(seismic_w(system), UNITS)
+    found = {c.id.removeprefix("bracing.upper."): c for c in results.seismic}
+    assert max(found["ductility"].ratio, found["web_ductility"].ratio) <= 1
+    assert ("net_area" in found) is (system == "SCBF")
+    for c in results.all_checks():
+        assert "check." not in check_title(c), c.id
+        if c.applicable:  # the trace of the force is not a check
+            assert ba.advice_for(c.id) != ba.advice_for("unknown"), c.id
+    if system == "SCBF":  # expected yielding: 1.1 x 345 MPa on 13.3 in²
+        force = max(r.combo.values["P1"] for r in results.combos)
+        assert force == pytest.approx(1.1 * 50 * 13.3 * 4448.2, rel=0.005)
+
+
+def test_w_brace_net_area_with_plates_or_welds():
+    def area(**changes):
+        return next(c for c in bp.run(seismic_w("SCBF", **changes), UNITS).seismic
+                    if c.id.endswith("net_area")).ratio <= 1
+
+    assert not area()
+    assert area(**PLATES)
+    assert area(w_joint="weld")
+    assert not area(w_joint="weld", w_weld_end=False)
+    # the plates only apply under bolted angles, with plates on the web
+    for changes in ({"w_joint": "weld"}, {"w_plates": False}):
+        data = w_data("w_flanges", **{"w_plates": True, **PLATES, **changes})
+        assert bp.build(data, UNITS).upper.brace.reinforcement is None
+
+
+def test_scbf_with_w_brace_says_that_the_rotation_is_not_checked():
+    data = seismic_w("SCBF", **PLATES)
+    results = bp.run(data, UNITS)
+    page = bp.report_html(data, results, UNITS, {"name": "P"}, figures="img")
+    assert "queda sin comprobar" in page and "resuelva las curvas" not in page
+    assert "en la cara exterior de cada ala" in page
+    conn = bp.build(data, UNITS)
+    assert any("Clase A" in n for n in ba.installation_notes(data, conn))
+    names = [p.name for p in ar_scene.parts(conn)]
+    assert names.count("placas de refuerzo") == 2
 
 
 def test_chevron_does_not_take_w_braces():

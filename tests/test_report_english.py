@@ -270,6 +270,25 @@ def test_w_brace_report_in_english(english, kind, changes):
     assert spanish_texts(page) == []
 
 
+@pytest.mark.parametrize("changes", [{"plate_thickness": "1/2 in"}, {"w_joint": "weld"}])
+def test_seismic_w_brace_report_in_english(english, changes):
+    from openconex.units import UnitSystem
+
+    from openfemconex import bracing_project as bp
+    from openfemconex import bracing_w as bw
+
+    data = bp.new_connection("AR-1")
+    data["upper"].update(bw.DEFAULTS["w_flanges"], kind="w_flanges", w_plates=True, **changes)
+    data["seismic"] = {"system": "SCBF", "clearance": "linear", "clear_length": ""}
+    data["cases"].append({"name": "E", "type": "E", "P1": "300 kN"})
+    data["combinations"] = {"methods": ["LRFD"], "omega0": 2.0, "SDS": 1.0, "rho": 1.0}
+    results = bp.run(data, UnitSystem())
+    page = bp.report_html(data, results, UnitSystem(), {"name": "P"}, figures="img")
+    assert "Recommendations" in page and "is not checked" in page
+    assert spanish_texts(page) == []
+
+
+
 def test_bracing_advice_and_fields_in_english(english):
     from openfemconex import bracing_advice as ba
     from openfemconex.gui.bracing_panel import NOTES, PAGES
@@ -317,12 +336,81 @@ def test_chevron_report_in_english(english, option):
     assert spanish_texts(page) == []
 
 
+@pytest.mark.parametrize("option", ["chevron_x", "angles", "stiffeners"])
+def test_chevron_report_with_calculix_in_english(english, tmp_path, option):
+    from openconex.units import UnitSystem
+
+    from openfemconex import ch_curves
+    from openfemconex import chevron_project as cp
+    from test_ch_fem import curves, fake_side
+
+    data = chevron(option)
+    results = cp.run(data, UnitSystem())
+    results.combos[2].fem = [fake_side(cp.build(data, UnitSystem()), tmp_path)]
+    results.curves = curves()
+    page = cp.report_html(data, results, UnitSystem(), {"name": "P"}, figures="img",
+                          fem_figures={"curves": {"lower": "c.png"}})
+    assert "CalculiX model" in page and spanish_texts(page) == []
+    for side in ("right", "left"):
+        for role in ("lower", "upper"):
+            title = ch_curves.run_title(f"{role}.{side}")
+            assert tr(title) != title
+
+
 def test_chevron_advice_and_fields_in_english(english):
     from openfemconex import chevron_advice as ca
     from openfemconex import chevron_project as cp
     from openfemconex.gui.chevron_panel import NOTES, PAGES
 
     texts = [t for _, t in ca.ADVICE] + [*NOTES.values(), *PAGES, *(t for _, t in cp._SPANISH)]
+    for fields in PAGES.values():
+        texts += [t for f in fields for t in (f.label, f.tip) if t]
+    assert [t for t in texts if tr(t) == t and SPANISH.search(t)] == []
+
+
+def embedded_plate(option):
+    from openfemconex import embedded_plate_project as ep
+
+    data = ep.new_connection("PE-1", option if option in ep.KINDS else "embedded_wall")
+    if option == "extended":
+        data["configuration"] = "extended"
+        data["plate"].update(a="9 in", lines=2, gage="3 in", length="12 in")
+        data["embedded"].update(height="20 in", width="14 in")
+    if option == "reinforced":
+        data["member"].update(bottom="14 in", right="10 in", edge_reinforcement="stirrups",
+                              supplementary=True)
+        for block in ("bars", "tension_bars", "hairpins"):
+            data[block]["use"] = True
+    if option in ("overstrength", "ductile", "yield", "maximum"):
+        data["seismic"].update(use=True, option=option, Vmax="60 kip", Pmax="30 kip")
+        data["cases"].append({"name": "E", "type": "E", "V": "2 kip", "P": "4 kip"})
+        data["combinations"].update(SDS=1.0, rho=1.0, omega0=2.5)
+    for case in data["cases"]:  # overloaded: the report also gives its recommendations
+        case["V"] = f"{8 * float(case['V'].split()[0])} kip"
+    return data
+
+
+@pytest.mark.parametrize("option", ["embedded_wall", "embedded_column", "extended",
+                                    "reinforced", "overstrength", "ductile", "yield",
+                                    "maximum"])
+def test_embedded_plate_report_in_english(english, option):
+    from openconex.units import UnitSystem
+
+    from openfemconex import embedded_plate_project as ep
+
+    data = embedded_plate(option)
+    results = ep.run(data, UnitSystem())
+    page = ep.report_html(data, results, UnitSystem(), {"name": "P"}, figures="img")
+    assert "Design check report" in page and "Recommendations" in page
+    assert spanish_texts(page) == []
+
+
+def test_embedded_plate_advice_and_fields_in_english(english):
+    from openfemconex import embedded_plate_advice as ea
+    from openfemconex import embedded_plate_project as ep
+    from openfemconex.gui.embedded_plate_panel import NOTES, PAGES
+
+    texts = [t for _, t in ea.ADVICE] + [*NOTES.values(), *PAGES, *(t for _, t in ep._SPANISH)]
     for fields in PAGES.values():
         texts += [t for f in fields for t in (f.label, f.tip) if t]
     assert [t for t in texts if tr(t) == t and SPANISH.search(t)] == []

@@ -213,6 +213,14 @@ class ProjectState(QObject):
             while f"CH-{n}" in names:
                 n += 1
             return ch_project.new_connection(f"CH-{n}", kind)
+        from openfemconex import embedded_plate_project as pe_project
+
+        if kind in (*pe_project.KINDS, pe_project.TYPE):
+            names = {c.get("name") for c in existing}
+            n = sum(1 for c in existing if c.get("type") == pe_project.TYPE) + 1
+            while f"PE-{n}" in names:
+                n += 1
+            return pe_project.new_connection(f"PE-{n}", kind)
         from openfemconex import hss_joint_project as hj_project
 
         if kind in (*hj_project.KINDS, hj_project.TYPE):

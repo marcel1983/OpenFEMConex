@@ -16,10 +16,19 @@ from openconex.connections.bracing.chevron import (
     plate_outline,
 )
 
-from openfemconex.ar_scene import GUSSET, _prism, beam_angles, beam_parts, brace_end, draw_parts
+from openfemconex.ar_scene import (
+    GUSSET,
+    PART_COLORS,
+    RESULT_SCALE,
+    _prism,
+    beam_angles,
+    beam_parts,
+    brace_end,
+    draw_parts,
+)
 from openfemconex.tb_scene import PLATE, Part, _box
 
-__all__ = ["draw", "isometric", "parts"]
+__all__ = ["draw", "draw_results", "isometric", "parts", "render_figures"]
 
 
 def _gusset_parts(joint: ChevronJoint, role: str, g: ChevronGusset) -> list[Part]:
@@ -77,3 +86,52 @@ def isometric(plotter, below: bool = False) -> None:
     plotter.view_vector((0.55, -1.3, -0.3 if below else 0.45), viewup=(0.0, 0.0, 1.0))
     plotter.reset_camera()
     plotter.camera.zoom(1.1)
+
+
+# ------------------------------------------------------------------------- CalculiX results
+GUSSET_CODE = 3
+
+
+def draw_results(plotter, vtu, field: str = "von Mises", scale: float = RESULT_SCALE,
+                 reset: bool = True, edges: bool = False, whole: bool = False) -> None:
+    """One field of a solved chevron connection (``ch_fem``) on its deformed shape."""
+    from openfemconex import ar_scene, cb_scene
+
+    if field == "Presión de contacto":
+        ar_scene.draw_results(plotter, vtu, field, scale, reset, edges, whole)
+        return
+    cb_scene.draw_results(plotter, vtu, field, scale, reset, edges, whole, colors=PART_COLORS,
+                          view=lambda p: isometric(p, _hangs(vtu)))
+
+
+def _hangs(vtu) -> bool:
+    """Whether every gusset of a .vtu is below the beam."""
+    import numpy as np
+    import pyvista as pv
+
+    grid = pv.read(str(vtu))
+    cells = grid.extract_cells(np.nonzero(grid.cell_data["part"] == GUSSET_CODE)[0])
+    return bool(cells.points[:, 2].max() < 0.0)
+
+
+def _plastic(r) -> str:
+    """Caption of the plastic strain."""
+    from openfemconex.i18n import tr
+
+    def worst(*ends: str) -> str:
+        return f"{100 * max((v for k, v in r.peeq.items() if k.endswith(ends)), default=0.0):.2f}"
+
+    return tr("Deformación plástica equivalente: máx. {v} % en la viga, {g} % en las cartelas, "
+              "{p} % en ángulos y atiezadores, {b} % en los arriostres", v=worst("beam"),
+              g=worst("gusset"), p=worst("link", "stiffener"), b=worst("brace", "lap"))
+
+
+def render_figures(out, sides: list, *, scale: float = RESULT_SCALE,
+                   size: tuple[int, int] = (1100, 800),
+                   errors: list[str] | None = None) -> dict[str, list[tuple[str, str]]]:
+    """Report figures of the CalculiX models (``ar_fem.ARFemSide``)."""
+    from openfemconex import cb_scene
+
+    contact = any(s.model.contacts for s in sides)
+    return cb_scene.render_figures(out, sides, scale=scale, size=size, errors=errors,
+                                   draw=draw_results, plastic=_plastic, contact=contact)

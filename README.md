@@ -38,7 +38,8 @@ con los tipos agrupados por familia y la vista isométrica de cada uno.
 | Apoyo de armadura en columna | Columna HSS (placa pernada con atiezadores) o W (al ala) | AISC 360-22 Cap. J y K, Manual Partes 7, 9 y 13 | Sí | M-θ opcional |
 | Columna sobre viga | Placa base apernada al ala, con atiezadores, soldada, columna arriba y abajo; columna W o HSS, vertical o inclinada | AISC 360-22 §J10, Guías de Diseño 9 y 13 | Sí | M-θ opcional |
 | Arriostres en la unión viga-columna | Uno o dos arriostres (HSS soldado o empernado, L, 2L o perfil W) con cartela soldada o empernada a la viga; placas simples, ángulos dobles o cartela soldada con viga CJP; al ala o al alma de la columna; sismo OCBF y SCBF | AISC 360-22, AISC 341-22, Manual Partes 9, 10 y 13, Guía de Diseño 29 | Sí, salvo perfil W | Fuerza-desplazamiento del arriostre y momento-giro |
-| Arriostres en chevrón (V, V invertida y X de dos pisos) | Dos arriostres por cartela (HSS soldado o empernado, L o 2L); cartela soldada o empernada a la viga; esfuerzo uniforme o concentrado, con atiezadores opcionales; viga como miembro | AISC 360-22, Manual Partes 9, 10 y 13, Guía de Diseño 29 | Todavía no | No |
+| Arriostres en chevrón (V, V invertida y X de dos pisos) | Dos arriostres por cartela (HSS soldado o empernado, L o 2L); cartela soldada o empernada a la viga; esfuerzo uniforme o concentrado, con atiezadores opcionales; viga como miembro | AISC 360-22, Manual Partes 9, 10 y 13, Guía de Diseño 29 | Sí | Fuerza-desplazamiento de los dos arriostres |
+| Placa embebida en concreto | Placa simple (convencional o extendida) soldada a una placa embebida con pernos de cabeza, en muro o columna rectangular; bordes, tolerancia de colocación y refuerzo de anclaje | ACI 318-19 Cap. 17 (sísmico §17.10), AISC 360-22, Manual Parte 10, AWS D1.1 | Sí, con pernos de cabeza y concreto elástico | M-θ |
 | Nudos de armadura HSS (T, Y, X, K y N) | Tubos soldados directamente a un cordón continuo: cordón rectangular o redondo, diagonales separadas o traslapadas; reparto entre K, Y y X, momentos en T, Y y X, límites de aplicación y soldadura | AISC 360-22 Capítulos H, J y K, Guía de Diseño 24 | Todavía no | No |
 
 ## Galería
@@ -320,8 +321,24 @@ esfuerzo uniforme del Manual o el de esfuerzo concentrado, atiezadores en los ex
 cartela y viga como miembro con la fuerza vertical desequilibrada. Arriostres HSS o PIPE
 soldados o empernados con una placa, y ángulos sencillos o dobles. Cálculo analítico con el motor
 de OpenConex (AISC 360-22, Manual Parte 13 y Guía de Diseño 29), disposición de pernos y
-soldaduras, vista 3D, reporte y ayuda; el modelo CalculiX y el diseño sísmico todavía no están.
+soldaduras, vista 3D, reporte y ayuda. Modelo CalculiX y curva fuerza-desplazamiento con un
+arriostre tirado y el otro empujado; el diseño sísmico todavía no está.
 Ejemplo `examples/arriostres_chevron.ocnx`.
+
+</details>
+
+<details><summary><b>Placa embebida en concreto</b></summary>
+
+Viga de acero a un muro o a una columna rectangular de concreto, con una placa simple
+convencional o extendida soldada en el sitio a una placa embebida con pernos de cabeza. Corte,
+carga axial y el momento que deja la distancia a los pernos de la placa simple; roturas del
+concreto a tracción y a corte con sus bordes, palanca trasera, interacción, flexión de la placa
+embebida y peor posición dentro de la tolerancia de colocación. Refuerzo de anclaje a tracción y
+horquillas a corte opcionales, y flexión local del muro o la columna. Cálculo analítico con el
+motor de OpenConex (ACI 318-19 Capítulo 17 y AISC 360-22), vista 3D, reporte y ayuda. El modelo
+CalculiX da la tracción y el corte de cada perno de cabeza, la presión en el concreto y la curva
+momento-giro; las roturas del concreto se verifican con ACI 318-19 y esas fuerzas. Para las
+categorías de diseño sísmico C a F aplica §17.10. Ejemplo `examples/placa_embebida.ocnx`.
 
 </details>
 

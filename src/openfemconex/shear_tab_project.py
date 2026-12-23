@@ -41,6 +41,7 @@ from __future__ import annotations
 import copy
 import datetime as dt
 import math
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -538,6 +539,12 @@ class ShearTab:
     hss_face: str = "B"
     """Seat on an HSS column: the face that carries it (``B`` or ``H``, data key
     ``hss_face``)."""
+    anchorage: Any = None
+    """Embedded plate in concrete that takes the place of the support
+    (:mod:`openfemconex.embedded_plate_fem`)."""
+    anchor_demands: Mapping[str, Any] = field(default_factory=dict)
+    """Seismic design of its anchors, by combination
+    (:class:`openfemconex.embedded_plate_seismic.AnchorDemand`)."""
 
     @property
     def hss(self) -> bool:
@@ -1843,6 +1850,10 @@ def _rotation_blocks(rot: Rotation | None, curve, units: UnitSystem,
         ["Giro al tocar el ala inferior el apoyo",
          f"{curve.theta_contact:.4f} rad" if curve.theta_contact is not None else never],
     ]
+    if curve.anchor_ratios is not None:
+        rows.append(["Giro al llegar los pernos de cabeza o el concreto a su resistencia nominal",
+                     f"{curve.theta_anchor:.4f} rad" if curve.theta_anchor is not None
+                     else never])
     if curve.bolt_tensions is not None:
         rows.append(["Giro al romper un perno por tracción (T = F_nt A_b)",
                      f"{curve.theta_tension:.4f} rad" if curve.theta_tension is not None

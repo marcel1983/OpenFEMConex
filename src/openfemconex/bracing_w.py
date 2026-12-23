@@ -16,9 +16,9 @@ Common data: ``w_long`` (angles: the long leg on the gusset), ``w_rows`` and ``w
 the bolts on the gusset, ``w_end`` (edge distance at the ends of the parts), ``w_free``
 (from the last bolts of the gusset to the end of the brace) and ``w_joint``, the joint to
 the brace: ``bolts`` (``w_brace_rows``, ``w_brace_pitch`` and ``w_edge``, the edge distance
-of the brace) or ``weld`` (``w_weld``, ``w_weld_length`` and, with plates,
-``w_plate_weld_length``). The bolts are those of the brace (``bolt_diameter``...) and
-``tip`` is the end of the parts. The engine is
+of the brace) or ``weld`` (``w_weld``, ``w_weld_length``, ``w_weld_end`` for a
+transverse fillet too and, with plates, ``w_plate_weld_length``). The bolts are those of the
+brace (``bolt_diameter``...) and ``tip`` is the end of the parts. The engine is
 :mod:`openconex.connections.bracing.wbrace`.
 """
 
@@ -44,7 +44,8 @@ from openconex.units import Kind
 from openfemconex.end_plate_project import _Reader, _text
 from openfemconex.i18n import tr
 
-__all__ = ["DEFAULTS", "JOINTS", "KINDS", "PARTS", "TEE_GRADE", "end_text", "read_end"]
+__all__ = ["DEFAULTS", "JOINTS", "KINDS", "PARTS", "TEE_GRADE", "end_text", "read_end",
+           "reinforced"]
 
 KINDS = {"w_web": "Perfil W unido por el alma", "w_flanges": "Perfil W unido por las alas"}
 """Values of ``kind`` of these braces and their Spanish titles."""
@@ -54,7 +55,7 @@ TEE_GRADE = "ASTM A992"
 _COMMON = {"w_joint": "bolts", "w_long": True, "w_grade": "", "w_rows": 4, "w_pitch": "3 in",
            "w_end": "1 1/2 in", "w_free": "2 1/2 in", "w_brace_rows": 4,
            "w_brace_pitch": "3 in", "w_edge": "1 1/2 in", "w_weld": "5/16 in",
-           "w_weld_length": "12 in"}
+           "w_weld_length": "12 in", "w_weld_end": True}
 DEFAULTS: dict[str, dict[str, Any]] = {
     "w_web": {**_COMMON, "section": "W10X33", "w_part": "tee", "w_section": "WT5X15",
               "w_gage": "3 1/2 in"},
@@ -64,6 +65,13 @@ DEFAULTS: dict[str, dict[str, Any]] = {
                   "w_plate_lines": 2, "w_plate_gage": "3 in", "w_plate_weld_length": "6 in"},
 }
 """Data that a brace gets when it is changed to one of these kinds."""
+
+
+def reinforced(b: Mapping[str, Any]) -> bool:
+    """Whether the data of the plates on the flanges apply (``plate_*``): angles bolted to
+    them and plates on the web too."""
+    return b.get("kind") == "w_flanges" and bool(b.get("w_plates")) \
+        and str(b.get("w_joint") or "bolts") == "bolts"
 
 
 def _int(b: Mapping[str, Any], key: str, label: str, low: int = 2) -> int:
@@ -101,7 +109,8 @@ def _joint(d: _Data, bolt: BoltSpec, rows: str, lines: int, gage: float, heel: f
     b = d.b
     if str(b.get("w_joint") or "bolts") == "weld":
         return PartWeld(d.need("w_weld", "el filete de las piezas", Kind.THICKNESS),
-                        d.need(length, "el largo de los filetes de las piezas"))
+                        d.need(length, "el largo de los filetes de las piezas"),
+                        end=bool(b.get("w_weld_end")))
     return BraceBolts(bolt, _int(b, rows, "los pernos por línea al arriostre"), lines,
                       d.need("w_brace_pitch", "el paso de los pernos en el arriostre"), gage,
                       heel, d.need("w_edge", "la distancia de los pernos al extremo"))
@@ -164,7 +173,9 @@ def read_end(b: Mapping[str, Any], bolt: BoltSpec, plates: str, who: str, r: _Re
 # ------------------------------------------------------------------------------- report
 def _joint_text(b: Mapping[str, Any], joint: BraceBolts | PartWeld, length: str) -> str:
     if isinstance(joint, PartWeld):
-        return tr("al arriostre, filetes de {w} × {l}", w=b.get("w_weld"), l=b.get(length))
+        return tr("al arriostre, filetes de {w} × {l} y uno transversal en su extremo"
+                  if joint.end else "al arriostre, filetes de {w} × {l}",
+                  w=b.get("w_weld"), l=b.get(length))
     return tr("al arriostre, {lines} × {rows} pernos a {pitch}", lines=joint.lines,
               rows=joint.rows, pitch=b.get("w_brace_pitch"))
 

@@ -4,6 +4,7 @@
 
 import os
 import re
+import shutil
 from pathlib import Path
 
 import pytest
@@ -31,6 +32,8 @@ def window(qtbot, monkeypatch):
     w = MainWindow()
     qtbot.addWidget(w)
     monkeypatch.setattr(w, "_confirm_discard", lambda: True)
+    w.fem_solves = []
+    monkeypatch.setattr(w, "_solve_ch_fem", lambda: w.fem_solves.append(1))
     return w
 
 
@@ -196,3 +199,52 @@ def test_tree_clicks(window):
     assert window.properties.currentWidget() is window.ch.pages["Cartela inferior"]
     window._ch_tree_clicked("ch_loads", 0)
     assert window.central.currentWidget() is window.ch.combinations
+
+
+def test_solve_runs_calculix_and_the_curves(window):
+    add(window)
+    assert window.ch.curve_runs() == ["lower.right"]
+    window.solve_ch()
+    assert window.fem_solves == [1]
+    window.ch.data["curves"] = False
+    assert window.ch.curve_runs() == []
+
+
+def test_results_of_the_curves_reach_the_window(window, tmp_path, monkeypatch):
+    from openfemconex.ar_curves import ARCurve
+
+    add(window)
+    monkeypatch.setattr(window.ch, "fem_dir", lambda: tmp_path)
+    window.solve_ch()
+    points = [(0.0, 0.0), (0.5, 700e3), (1.0, 1200e3), (1.5, 1400e3)]
+    window._ch_curves_done("lower.right", [
+        ARCurve(key, points, [0.0] * 4, [0, .5, .9, 1.1], 1400e3, True, sideways=[0.1])
+        for key in ("lower.left.compression", "lower.right.tension")])
+    assert sorted(c.key for c in window.ch.curves) == ["lower.left.compression",
+                                                       "lower.right.tension"]
+    assert "puntos; máximo" in window.log.toPlainText()
+    window.show_ch_curves()
+    assert (tmp_path / "curva_lower.png").exists()
+    page = window.ch.report_html(fem_figures=window._ch_fem_figures(tmp_path))
+    assert "curva_lower.png" in page
+    window.solve_ch()
+    assert window.ch.curves == []
+
+
+@pytest.mark.ccx
+@pytest.mark.skipif(shutil.which("ccx") is None, reason="CalculiX no está instalado")
+def test_solve_one_combination(qtbot, monkeypatch, tmp_path):
+    w = MainWindow()
+    qtbot.addWidget(w)
+    monkeypatch.setattr(w, "_confirm_discard", lambda: True)
+    add(w)
+    w.ch.data["curves"] = False
+    w.state.settings.fast = True
+    monkeypatch.setattr(w.ch, "fem_dir", lambda: tmp_path)
+    first = w.ch.combinations.selected()[0]
+    monkeypatch.setattr(w.ch.combinations, "selected", lambda: [first])
+    w.solve_ch()
+    qtbot.waitUntil(lambda: w.ch_worker is None or w.ch_worker.isFinished(), timeout=600_000)
+    qtbot.waitUntil(lambda: any(c.fem for c in w.ch.results), timeout=10_000)
+    path = w.generate_ch_report()
+    assert "Verificaciones con demandas del FEM" in Path(path).read_text(encoding="utf-8")

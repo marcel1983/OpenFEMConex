@@ -120,11 +120,11 @@ columna, Cartela a la viga, Viga a la columna y Sismo; los campos que no aplican
 desactivados, y las columnas de cargas que no aplican se ocultan. Resolver corre el cálculo
 analítico de todas las combinaciones y la disposición y el modelo CalculiX de las combinaciones marcadas y las curvas (casilla *Curvas de la
 unión* en Identificación); la pestaña de resultados muestra el campo elegido en 3D. El
-ejemplo `examples/arriostres_viga_columna.ocnx` tiene doce uniones: los cuatro tipos, una con
+ejemplo `examples/arriostres_viga_columna.ocnx` tiene trece uniones: los cuatro tipos, una con
 ángulos dobles como arriostres, una con el punto de trabajo en la esquina, una SCBF, una con la
 cartela empernada a la viga, una con el HSS empernado a la cartela, otra SCBF con HSS redondos y
-barras de refuerzo, y dos con arriostres de perfil W (por el alma con T y por las alas con placas
-en el alma). Con arriostres de perfil W, Resolver hace solo el cálculo analítico. Con un
+barras de refuerzo, y tres con arriostres de perfil W (por el alma con T, por las alas con placas
+en el alma y una SCBF con las piezas soldadas). Con arriostres de perfil W, Resolver hace solo el cálculo analítico. Con un
 sistema en la página Sismo, los resultados tienen el bloque «AISC 341-22» con los requisitos que
 no dependen de la carga, y Resolver agrega en SCBF las curvas momento-giro en los dos sentidos.
 
@@ -134,10 +134,23 @@ miembro, un arriostre derecho, uno izquierdo y una cartela por cada ala, Cartela
 Atiezadores. El arriostre izquierdo repite el derecho mientras está marcada *Igual al arriostre
 derecho*; al desmarcarla se copian sus datos. En Cargas solo se ven las columnas de los arriostres
 que existen, y M y N cuando se da la luz de la viga. Resolver corre el cálculo analítico y la
-disposición de pernos; las opciones de CalculiX están desactivadas porque la conexión todavía no
-tiene modelo. El ejemplo `examples/arriostres_chevron.ocnx` tiene seis uniones: V invertida, V con
+disposición de pernos, y después CalculiX en las combinaciones marcadas y las curvas
+fuerza-desplazamiento (*Curvas de la unión con CalculiX*, en Identificación). El ejemplo
+`examples/arriostres_chevron.ocnx` tiene seis uniones: V invertida, V con
 ángulos dobles y cartela empernada, X de dos pisos, esfuerzo concentrado con atiezadores, HSS
 empernados con una placa y arriostres desiguales.
+
+La placa embebida en concreto sigue el mismo esquema (editor `EmbeddedPlateEditor`, ventana
+`EmbeddedPlateWindow`, modo `embedded_plate`), con las páginas Viga y configuración, Placa
+simple, Pernos de la viga, Placa embebida, Pernos de cabeza, Concreto, Barras del muro o columna,
+Refuerzo de anclaje, Giro y Sismo. En Cargas solo hay V y P, con combinaciones LRFD. Resolver corre el
+cálculo analítico y la disposición de pernos y después, con el trabajador del corte simple
+(`ShearTabFemWorker`), CalculiX en las combinaciones marcadas y la curva momento-giro. Las
+combinaciones con la reacción hacia arriba quedan solo analíticas y el registro las nombra. En la
+vista 3D del modelo el concreto se dibuja cortado por la mitad para ver los pernos. La barra de estado nombra la verificación de resistencia que
+gobierna; una dimensión solo aparece ahí cuando no cumple. El ejemplo
+`examples/placa_embebida.ocnx` tiene siete uniones: muro, columna, placa extendida, borde inferior
+con horquillas, refuerzo de anclaje a tracción, viga con tracción y sismo con Ω0.
 
 Los nudos de armadura HSS (T o Y, X, K con separación y K con traslape) siguen el mismo esquema
 (editor `HSSJointEditor`, ventana `HSSJointWindow`, modo `hss_joint`), con las páginas Nudo y

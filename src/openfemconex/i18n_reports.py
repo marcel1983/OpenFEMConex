@@ -4799,6 +4799,55 @@ _BRACING_FEM: dict[str, str] = {
 # -- braces in V, inverted V and two-storey X (openfemconex.chevron_project) ---------------------
 _BRACING_W: dict[str, str] = {
     # W-shape braces
+    "Soldadas: filete transversal en el extremo":
+        "Welded: transverse fillet at the end",
+    "Evita que los filetes solo a lo largo reduzcan el área efectiva del arriostre; "
+    "su resistencia no se cuenta":
+        "It keeps longitudinal fillets alone from reducing the effective area of the "
+        "brace; its strength is not counted",
+    "al arriostre, filetes de {w} × {l} y uno transversal en su extremo":
+        "to the brace, {w} × {l} fillets and a transverse one at its end",
+    "; placas de refuerzo de {t} × {w} en la cara exterior de cada ala, desde el "
+    "extremo del arriostre hasta {l} después de su último perno, con filetes de {f}":
+        "; {t} × {w} reinforcing plates on the outer face of each flange, from the "
+        "end of the brace to {l} past its last bolt, with {f} fillets",
+    "Agregue placas de refuerzo en la sección reducida del arriostre, o aumente su "
+    "espesor o su ancho. En un perfil W, una las alas y el alma con piezas soldadas "
+    "que lleven también el filete transversal, o con piezas empernadas y placas de "
+    "refuerzo en las alas.":
+        "Add reinforcing plates at the reduced section of the brace, or make them "
+        "thicker or wider. In a W shape, join the flanges and the web with welded "
+        "parts that have the transverse fillet too, or with bolted parts and "
+        "reinforcing plates on the flanges.",
+    "Use un arriostre W de alma más gruesa (menor relación altura a espesor).":
+        "Use a W-shape brace with a thicker web (smaller height-to-thickness ratio).",
+    "Placas de refuerzo del arriostre W en la cara exterior de sus alas, perforadas "
+    "junto con ellas y soldadas en taller con filete en sus dos bordes largos; los "
+    "ángulos van empernados encima.":
+        "Reinforcing plates of the W-shape brace on the outer face of its flanges, "
+        "drilled together with them and shop welded with fillets along both long "
+        "edges; the angles are bolted over them.",
+    "Pernos de los arriostres W pretensados, en agujeros estándar o de ranura corta "
+    "perpendicular a la fuerza, con superficies de contacto Clase A o mejor (AISC "
+    "341-22 §D2.2).":
+        "Bolts of the W-shape braces pretensioned, in standard holes or short slots "
+        "perpendicular to the force, with Class A or better faying surfaces (AISC "
+        "341-22 §D2.2).",
+    "El giro de 0.025 rad de la unión (§F2.6b(a)) queda sin comprobar: con "
+    "arriostres de perfil W todavía no hay modelo CalculiX. Compruébelo aparte o use "
+    "la viga con alas CJP.":
+        "The 0.025 rad rotation of the joint (§F2.6b(a)) is not checked: with "
+        "W-shape braces there is no CalculiX model yet. Check it separately or use a "
+        "beam with CJP flanges.",
+    "Vacío: sin placas. En HSS rectangulares, una en cada cara paralela a la "
+    "cartela; en HSS redondos, una barra a cada lado, a 90° de la ranura; en "
+    "ángulos, una sobre cada ala saliente; en un W unido por las alas con ángulos "
+    "empernados y placas en el alma, una en la cara exterior de cada ala":
+        "Empty: no plates. In rectangular HSS, one on each face parallel to the "
+        "gusset; in round HSS, one bar on each side, at 90° from the slot; in "
+        "angles, one on each outstanding leg; in a W joined at its flanges with "
+        "bolted angles and with plates on the web, one on the outer face of each "
+        "flange",
     "Perfil W unido por el alma":
         "W shape joined at its web",
     "Perfil W unido por las alas":
@@ -4898,10 +4947,6 @@ _BRACING_W: dict[str, str] = {
         "calculation.",
     "esta conexión todavía no admite arriostres de perfil W":
         "this connection does not take W-shape braces yet",
-    "el diseño sísmico todavía no admite arriostres de perfil W: quite el sistema en la "
-    "página Sismo":
-        "the seismic design does not take W-shape braces yet: remove the system on the "
-        "Seismic page",
     "las placas del alma no pueden entrar en la cartela más que los ángulos de las alas: "
     "reduzca sus pernos por línea":
         "the web plates cannot reach farther into the gusset than the flange angles: reduce "
@@ -4999,10 +5044,10 @@ _BRACING_W: dict[str, str] = {
     "Piezas soldadas al arriostre en taller; en obra solo se emperna a la cartela.":
         "Parts welded to the brace in the shop; on site it is only bolted to the gusset.",
     "Cálculo solo analítico: con arriostres de perfil W la conexión todavía no tiene modelo "
-    "CalculiX ni diseño sísmico. La fuerza se reparte entre las alas y el alma del arriostre "
+    "CalculiX. La fuerza se reparte entre las alas y el alma del arriostre "
     "según sus áreas, solo por las que tienen piezas.":
         "Analytic calculation only: with W-shape braces the connection has no CalculiX model "
-        "or seismic design yet. The force is shared between the flanges and the web of the "
+        "yet. The force is shared between the flanges and the web of the "
         "brace by their areas, only through those that have parts.",
     "Uno o dos arriostres (HSS o PIPE ranurado y soldado, o empernado con una placa; ángulo "
     "sencillo o doble empernado; perfil W con el alma en el plano de la cartela) en un lado "
@@ -5242,12 +5287,6 @@ _CHEVRON: dict[str, str] = {
         "Gusset fitted to the flange of the beam before welding, with fillets on both faces over "
         "its whole length and visual inspection per AWS D1.1; a gap larger than 1/16 in is added "
         "to the size of the fillet.",
-    "Atiezadores a los dos lados del alma, ajustados al ala que recibe la cartela para que "
-    "apoyen en ella, y soldados al alma con filetes en sus dos caras antes de montar los "
-    "arriostres.":
-        "Stiffeners on both sides of the web, fitted to the flange that receives the gusset so "
-        "that they bear on it, and welded to the web with fillets on both faces before the "
-        "braces are erected.",
     "Arriostramiento lateral de la viga colocado, según las longitudes sin arriostrar de los "
     "datos, antes de cargar los arriostres.":
         "Lateral bracing of the beam in place, according to the unbraced lengths of the data, "
@@ -5306,7 +5345,6 @@ _CHEVRON: dict[str, str] = {
     "Atiezadores en los extremos de la cartela": "Stiffeners at the ends of the gusset",
     "Ancho desde el alma": "Width from the web",
     "Del extremo de la cartela al atiezador": "From the end of the gusset to the stiffener",
-    "Filete al alma (dos caras)": "Fillet to the web (both faces)",
     "De todo el peralte de la viga": "Over the full depth of the beam",
     "Igual al arriostre derecho": "Same as the right brace",
     "Desde el punto de trabajo. El contorno se cierra solo alrededor de los arriostres":
@@ -5377,6 +5415,110 @@ _CHEVRON: dict[str, str] = {
     "cada ala. Cálculo analítico AISC 360-22, Manual 16.ª ed. Parte 13 y Guía de Diseño 29.":
         "Four braces on the same beam, two above and two below, with a gusset on each flange. "
         "Analytic design per AISC 360-22, Manual 16th ed. Part 13 and Design Guide 29.",
+    # CalculiX model and curves
+    "Modelo CalculiX: un tramo de la viga con sus atiezadores, las cartelas con sus ángulos "
+    "o filetes y el extremo real de cada arriostre; la viga recibe en sus cortes los "
+    "momentos del vano simplemente apoyado y se sostiene a un lado en el punto de trabajo. "
+    "No incluye la losa.":
+        "CalculiX model: a segment of the beam with its stiffeners, the gussets with their "
+        "angles or fillets and the real end of each brace; the beam takes at its cuts the "
+        "moments of the simply supported span and is held sideways at the work point. It "
+        "does not include the slab.",
+    "Atiezadores a los dos lados del alma, ajustados al ala que recibe la cartela para que "
+    "apoyen en ella, y soldados a esa ala y al alma con filetes en sus dos caras antes de "
+    "montar los arriostres.":
+        "Stiffeners on both sides of the web, fitted to the flange that receives the gusset "
+        "so that they bear on it, and welded to that flange and to the web with fillets on "
+        "both faces before the braces are erected.",
+    "Aumente el filete o el ancho de los atiezadores: en el extremo de la cartela que tira "
+    "cuelgan del ala.":
+        "Increase the fillet or the width of the stiffeners: at the end of the gusset that "
+        "pulls they hang from the flange.",
+    "Deformación plástica equivalente: máx. {v} % en la viga, {g} % en las cartelas, {p} % "
+    "en ángulos y atiezadores, {b} % en los arriostres":
+        "Equivalent plastic strain: max. {v} % in the beam, {g} % in the gussets, {p} % in "
+        "angles and stiffeners, {b} % in the braces",
+    "En los arriostres de ángulo, M incluye en el FEM la distancia entre la línea de pernos "
+    "y el eje del ángulo, que el cálculo analítico no cuenta (§J1.7).":
+        "In the angle braces, M includes in the FEM the distance between the bolt line and "
+        "the axis of the angle, which the analytic design does not count (§J1.7).",
+    "Filete al alma y al ala (dos caras)": "Fillet to the web and the flange (both faces)",
+    "FEM: filetes del atiezador al alma de la viga":
+        "FEM: fillets of the stiffener to the beam web",
+    "FEM: filetes del atiezador al ala de la viga":
+        "FEM: fillets of the stiffener to the beam flange",
+    "Arriostre inferior derecho en tracción": "Lower right brace in tension",
+    "Arriostre inferior derecho en compresión": "Lower right brace in compression",
+    "Arriostre inferior izquierdo en tracción": "Lower left brace in tension",
+    "Arriostre inferior izquierdo en compresión": "Lower left brace in compression",
+    "Arriostre superior derecho en tracción": "Upper right brace in tension",
+    "Arriostre superior derecho en compresión": "Upper right brace in compression",
+    "Arriostre superior izquierdo en tracción": "Upper left brace in tension",
+    "Arriostre superior izquierdo en compresión": "Upper left brace in compression",
+    "Curva de la cartela inferior, arriostre derecho en tracción":
+        "Curve of the lower gusset, right brace in tension",
+    "Curva de la cartela inferior, arriostre izquierdo en tracción":
+        "Curve of the lower gusset, left brace in tension",
+    "Cartela inferior: V": "Lower gusset: V",
+    "Cartela inferior: N": "Lower gusset: N",
+    "Cartela inferior: M": "Lower gusset: M",
+    "Cartela inferior: fuerza normal en la mitad izquierda":
+        "Lower gusset: normal force on the left half",
+    "Cartela inferior: fuerza normal en la mitad derecha":
+        "Lower gusset: normal force on the right half",
+    "Curva de la cartela superior, arriostre derecho en tracción":
+        "Curve of the upper gusset, right brace in tension",
+    "Curva de la cartela superior, arriostre izquierdo en tracción":
+        "Curve of the upper gusset, left brace in tension",
+    "Cartela superior: V": "Upper gusset: V",
+    "Cartela superior: N": "Upper gusset: N",
+    "Cartela superior: M": "Upper gusset: M",
+    "Cartela superior: fuerza normal en la mitad izquierda":
+        "Upper gusset: normal force on the left half",
+    "Cartela superior: fuerza normal en la mitad derecha":
+        "Upper gusset: normal force on the right half",
+    "Los dos arriostres de cada cartela a la vez, uno tirado y el otro empujado la misma "
+    "distancia, hasta pasar la resistencia de la unión y sin factores: describe el "
+    "comportamiento, no la resistencia de diseño. El desplazamiento es el de la unión: "
+    "descuenta el alargamiento elástico del tramo de arriostre y el movimiento del eje de la "
+    "viga. K_i (la secante a un tercio de P_u) da el resorte axial de la unión para el "
+    "modelo de la estructura.":
+        "The two braces of each gusset at once, one pulled and the other pushed the same "
+        "distance, until the strength of the joint is passed and without factors: it "
+        "describes the behaviour, not the design strength. The displacement is that of the "
+        "joint: it leaves out the elastic stretch of the brace segment and the motion of the "
+        "beam axis. K_i (the secant at a third of P_u) gives the axial spring of the joint "
+        "for the model of the structure.",
+    "V, N y M salen del equilibrio y deben coincidir. La fuerza normal de cada mitad depende "
+    "del reparto: el analítico la supone según el método elegido y el FEM la encuentra con "
+    "la rigidez de la cartela y del alma de la viga. Su diferencia entre las dos mitades es "
+    "la que produce el efecto chevrón.":
+        "V, N and M come from equilibrium and must agree. The normal force of each half "
+        "depends on the distribution: the analytic design assumes it with the chosen method "
+        "and the FEM finds it from the stiffness of the gusset and the beam web. Its "
+        "difference between the two halves is what produces the chevron effect.",
+    "{brace}: desplazamiento en su eje": "{brace}: displacement along its axis",
+    "{brace}: desplazamiento fuera del plano": "{brace}: out-of-plane displacement",
+    "El modelo no llegó a toda la carga: revise la verificación del FEM con mayor razón. Si "
+    "es la viga, alargue la cartela o use un alma más gruesa; con un desplazamiento lateral "
+    "grande es el pandeo de la cartela: aumente su espesor o acerque la punta de los "
+    "arriostres a la viga.":
+        "The model did not reach the full load: see the FEM check with the largest ratio. If "
+        "it is the beam, lengthen the gusset or use a thicker web; with a large lateral "
+        "displacement it is the buckling of the gusset: increase its thickness or bring the "
+        "ends of the braces closer to the beam.",
+    "Alargue la cartela sobre la viga o use una viga de alma más gruesa: el alma fluye con "
+    "el cortante del efecto chevrón o bajo los extremos de la cartela.":
+        "Lengthen the gusset along the beam or use a beam with a thicker web: the web yields "
+        "under the shear of the chevron effect or at the ends of the gusset.",
+    "Curvas fuerza-desplazamiento": "Force-displacement curves",
+    "Fuerza-desplazamiento de los dos arriostres de cada cartela, uno tirado y el otro "
+    "empujado: un modelo más por cartela, o dos si los arriostres son distintos":
+        "Force-displacement of the two braces of each gusset, one pulled and the other "
+        "pushed: one more model per gusset, or two when the braces differ",
+    "Curvas fuerza-desplazamiento de los arriostres de cada cartela":
+        "Force-displacement curves of the braces of each gusset",
+    "{title}: no se pudo resolver: {error}": "{title}: could not be solved: {error}",
 }
 
 # -- welded HSS truss joints (openfemconex.hss_joint_project) ------------------------------------
@@ -5733,8 +5875,682 @@ _HSS_JOINT: dict[str, str] = {
     " como {mode}": " as {mode}",
 }
 
-for _texts in (_HSS_JOINT, _BRACING_W, _CHEVRON, _BRACING, _BRACING_BOLTED, _BRACING_FEM,
-               _BRACING_SEISMIC, _WELDED_MOMENT, _COMMON, _END_PLATE_CURVE, _COLUMN_ON_BEAM,
+# Embedded plate in concrete: project data, checks, advice, fields and report.
+_EMBEDDED_PLATE = {
+    "Agregue pernos de cabeza, use un diámetro mayor o separe más las filas para bajar la"
+    " tracción que deja el momento.":
+        "Add headed studs, use a larger diameter or spread the rows more to lower the tension"
+        " that the moment leaves.",
+    "Agregue pernos de cabeza o use un diámetro mayor.":
+        "Add headed studs or use a larger diameter.",
+    "Use pernos de cabeza más largos, separe más las filas, acerque los pernos de la "
+    "placa simple al concreto (a menor) o agregue refuerzo de anclaje a tracción.":
+        "Use longer headed studs, spread the rows more, bring the bolts of the shear tab "
+        "closer to the concrete (smaller a) or add anchor reinforcement in tension.",
+    "Agregue pernos de cabeza o use un diámetro mayor: su cabeza apoya en más área de "
+    "concreto.":
+        "Add headed studs or use a larger diameter: their head bears on more concrete.",
+    "Aleje los pernos de cabeza del borde o sepárelos más.":
+        "Move the headed studs away from the edge or spread them more.",
+    "Use pernos de cabeza más largos o sepárelos más.":
+        "Use longer headed studs or spread them more.",
+    "Los pernos trabajan a tracción y corte a la vez: mejore primero la verificación de "
+    "tracción o de corte de mayor ratio.":
+        "The studs work in tension and shear at the same time: first improve the tension or "
+        "shear check with the larger ratio.",
+    "Alargue las barras del refuerzo de anclaje más allá de la superficie de rotura, use "
+    "barras más delgadas o acérquelas al perno.":
+        "Extend the bars of the anchor reinforcement farther beyond the breakout surface, use"
+        " thinner bars or bring them closer to the stud.",
+    "Agregue ramas de refuerzo de anclaje o use barras de mayor diámetro.":
+        "Add legs of anchor reinforcement or use bars of larger diameter.",
+    "Alargue las horquillas más allá de la superficie de rotura o use barras más "
+    "delgadas.":
+        "Extend the hairpins farther beyond the breakout surface or use thinner bars.",
+    "Agregue ramas de horquilla o use barras de mayor diámetro.":
+        "Add hairpin legs or use bars of larger diameter.",
+    "Agregue pernos de cabeza, use un diámetro mayor o pernos más largos.":
+        "Add headed studs, use a larger diameter or longer studs.",
+    "Aleje la placa del borde hacia el que empuja el corte, agregue refuerzo de borde "
+    "(ψ_c,V de 1.2 o 1.4) o use horquillas de refuerzo de anclaje a corte.":
+        "Move the plate away from the edge that the shear pushes, add edge reinforcement "
+        "(ψ_c,V of 1.2 or 1.4) or use hairpins as anchor reinforcement in shear.",
+    "Use una columna más ancha, centre la placa, acerque las columnas de pernos o agregue"
+    " refuerzo de borde (ψ_c,V de 1.2 o 1.4).":
+        "Use a wider column, centre the plate, bring the stud columns closer or add edge "
+        "reinforcement (ψ_c,V of 1.2 or 1.4).",
+    "Centre la placa simple en el grupo de pernos o separe más las filas: baja la "
+    "torsión.":
+        "Centre the shear tab on the stud group or spread the rows more: it lowers the "
+        "torsion.",
+    "Use una placa embebida más gruesa: reparte la compresión en más área de concreto.":
+        "Use a thicker embedded plate: it spreads the compression over more concrete.",
+    "Aumente el espesor de la placa embebida o acerque los pernos de cabeza a la placa "
+    "simple.":
+        "Increase the thickness of the embedded plate or bring the headed studs closer to the"
+        " shear tab.",
+    "Aumente el espesor de la placa embebida.":
+        "Increase the thickness of the embedded plate.",
+    "Agregue barras verticales, use un muro o una columna de mayor espesor o reduzca la "
+    "distancia a.":
+        "Add vertical bars, use a thicker wall or column or reduce the distance a.",
+    "Separe los pernos de cabeza al menos 4 veces su diámetro.":
+        "Space the headed studs at least 4 times their diameter.",
+    "Use una placa embebida más gruesa o pernos de menor diámetro.":
+        "Use a thicker embedded plate or studs of smaller diameter.",
+    "Use pernos de cabeza más cortos o un elemento de concreto más grueso: falta "
+    "recubrimiento detrás de la cabeza.":
+        "Use shorter headed studs or a thicker concrete member: there is not enough cover "
+        "behind the head.",
+    "Aleje los pernos de cabeza del borde del concreto: falta recubrimiento aun con la "
+    "tolerancia de colocación.":
+        "Move the headed studs away from the edge of the concrete: there is not enough cover "
+        "even with the placement tolerance.",
+    "Use una placa embebida más alta o una placa simple más corta: la soldadura debe "
+    "caber aun con la tolerancia de colocación.":
+        "Use a taller embedded plate or a shorter shear tab: the weld must fit even with the "
+        "placement tolerance.",
+    "Acerque el refuerzo de anclaje a los pernos: a no más de 0.5 h_ef.":
+        "Bring the anchor reinforcement closer to the studs: at no more than 0.5 h_ef.",
+    "Use una placa embebida más gruesa.":
+        "Use a thicker embedded plate.",
+    "Reduzca la distancia a o aumente el espesor de la placa simple.":
+        "Reduce the distance a or increase the thickness of the shear tab.",
+    "La reacción de la viga actúa en estos pernos: una distancia a menor baja la tracción"
+    " de los pernos de cabeza.":
+        "The reaction of the beam acts at these bolts: a smaller distance a lowers the "
+        "tension of the headed studs.",
+    "Vista desde la viga. Las verificaciones usan la peor posición de la placa dentro de "
+    "la tolerancia de colocación.":
+        "Seen from the beam. The checks use the worst position of the plate within the "
+        "placement tolerance.",
+    "Pernos con cabeza de AWS D1.1, tipo B, soldados a la cara posterior de la placa.":
+        "AWS D1.1 type B headed studs, welded to the back of the plate.",
+    "Un borde que no se da se toma lejos: no limita la resistencia.":
+        "An edge that is not given is taken as far away: it does not limit the strength.",
+    "El momento de la conexión se reparte arriba y abajo de la placa; f'c y el espesor "
+    "son los de la página Concreto.":
+        "The moment of the connection is shared above and below the plate; f'c and the "
+        "thickness are those of the Concrete page.",
+    "Barras que cosen el cono de rotura y se anclan a los dos lados.":
+        "Bars that sew the breakout cone and are anchored on both sides.",
+    "Viga y configuración":
+        "Beam and configuration",
+    "Pernos de la viga":
+        "Beam bolts",
+    "Placa embebida":
+        "Embedded plate",
+    "Pernos de cabeza":
+        "Headed studs",
+    "Barras del muro o columna":
+        "Bars of the wall or column",
+    "Refuerzo de anclaje":
+        "Anchor reinforcement",
+    "la placa embebida necesita al menos dos pernos de cabeza":
+        "the embedded plate needs at least two headed studs",
+    "hay pernos de cabeza o parte de la placa simple fuera de la placa embebida":
+        "there are headed studs or part of the shear tab outside the embedded plate",
+    "no hay un perno de cabeza estándar de ese diámetro":
+        "there is no standard headed stud of that diameter",
+    "hay pernos de cabeza fuera del concreto: aleje la placa del borde (cuenta la "
+    "tolerancia de colocación)":
+        "there are headed studs outside the concrete: move the plate away from the edge (the "
+        "placement tolerance counts)",
+    "la tolerancia de colocación no puede ser negativa":
+        "the placement tolerance cannot be negative",
+    "los pernos de cabeza y el concreto no pueden equilibrar las fuerzas de la placa":
+        "the headed studs and the concrete cannot balance the forces of the plate",
+    "Por ejemplo: PE-1, muro eje 3":
+        "For example: PE-1, wall at grid 3",
+    "Convencional: una línea de pernos con a ≤ 3½ in. Extendida: una o dos líneas más "
+    "lejos del concreto":
+        "Conventional: one bolt line with a ≤ 3½ in. Extended: one or two lines farther from "
+        "the concrete",
+    "Separación de la viga al concreto":
+        "Gap from the beam to the concrete",
+    "Vacío: viga sin destaje":
+        "Empty: uncoped beam",
+    "a (cara del concreto a la primera línea de pernos)":
+        "a (face of the concrete to the first bolt line)",
+    "Es la palanca del momento V·a que llega a los pernos de cabeza":
+        "It is the lever of the moment V·a that reaches the headed studs",
+    "Placa extendida con dos líneas":
+        "Extended tab with two lines",
+    "Placa simple: a la derecha del centro":
+        "Shear tab: to the right of the centre",
+    "Posición de diseño, vista desde la viga; negativo: a la izquierda":
+        "Design position, seen from the beam; negative: to the left",
+    "Placa simple: arriba del centro":
+        "Shear tab: above the centre",
+    "Del centro de la placa embebida al centro de la placa simple":
+        "From the centre of the embedded plate to the centre of the shear tab",
+    "Tolerancia de colocación horizontal ±":
+        "Horizontal placement tolerance ±",
+    "Vacío: 1 in":
+        "Empty: 1 in",
+    "Tolerancia de colocación vertical ±":
+        "Vertical placement tolerance ±",
+    "Franja que apoya en el concreto":
+        "Strip that bears on the concrete",
+    "Alrededor de la placa simple. Vacío: dos veces el espesor de la placa embebida":
+        "Around the shear tab. Empty: twice the thickness of the embedded plate",
+    "Estándar: 3/8, 1/2, 5/8, 3/4, 7/8 o 1 in":
+        "Standard: 3/8, 1/2, 5/8, 3/4, 7/8 or 1 in",
+    "Largo nominal, antes de soldar":
+        "Nominal length, before welding",
+    "El programa descuenta lo que se funde al soldar":
+        "The program takes off what melts when welding",
+    "Columnas de pernos":
+        "Stud columns",
+    "Separación horizontal":
+        "Horizontal spacing",
+    "Al menos 4 diámetros":
+        "At least 4 diameters",
+    "Solo en el contorno":
+        "Only on the outline",
+    "Sin los pernos interiores":
+        "Without the inner studs",
+    "F_u de los pernos":
+        "F_u of the studs",
+    "F_y de los pernos":
+        "F_y of the studs",
+    "Columna rectangular":
+        "Rectangular column",
+    "Espesor en la dirección de los pernos":
+        "Thickness in the direction of the studs",
+    "De la cara con la placa":
+        "Of the face with the plate",
+    "Placa: a la derecha del eje de la columna":
+        "Plate: to the right of the column axis",
+    "Centro de la placa embebida, visto desde la viga; negativo: a la izquierda":
+        "Centre of the embedded plate, seen from the beam; negative: to the left",
+    "Borde izquierdo desde el centro de la placa":
+        "Left edge from the centre of the plate",
+    "Vacío: el muro sigue lejos":
+        "Empty: the wall continues far away",
+    "Borde derecho desde el centro de la placa":
+        "Right edge from the centre of the plate",
+    "Borde superior desde el centro de la placa":
+        "Top edge from the centre of the plate",
+    "Borde inferior desde el centro de la placa":
+        "Bottom edge from the centre of the plate",
+    "Vacío: el elemento continúa. El corte de la viga empuja hacia este borde":
+        "Empty: the member continues. The shear of the beam pushes toward this edge",
+    "Sin marcar solo si el análisis muestra que no se fisura en servicio":
+        "Untick only if the analysis shows that it does not crack in service",
+    "Tipo de concreto":
+        "Type of concrete",
+    "Liviano con arena (λ = 0.85)":
+        "Sand-lightweight (λ = 0.85)",
+    "Amarra el posible cono de rotura: φ = 0.75 en vez de 0.70":
+        "It ties the possible breakout cone: φ = 0.75 instead of 0.70",
+    "Refuerzo de borde":
+        "Edge reinforcement",
+    "Entre los pernos y el borde, en concreto fisurado":
+        "Between the studs and the edge, in cracked concrete",
+    "Sin refuerzo de borde":
+        "No edge reinforcement",
+    "Barra No. 4 o mayor en el borde (ψ_c,V = 1.2)":
+        "No. 4 bar or larger at the edge (ψ_c,V = 1.2)",
+    "Barra No. 4 o mayor con estribos a 4 in (ψ_c,V = 1.4)":
+        "No. 4 bar or larger with stirrups at 4 in (ψ_c,V = 1.4)",
+    "Refuerzo en las esquinas":
+        "Reinforcement at the corners",
+    "Deja usar el coeficiente de pernos soldados cerca de una esquina":
+        "It allows the coefficient of welded studs near a corner",
+    "Verificar la flexión del elemento":
+        "Check the bending of the member",
+    "Iguales en las dos caras":
+        "The same on both faces",
+    "De la cara al eje de las barras":
+        "From the face to the axis of the bars",
+    "Carga axial mayorada (compresión +)":
+        "Factored axial force (compression +)",
+    "En un muro, la de la franja que trabaja con la conexión":
+        "In a wall, that of the strip that works with the connection",
+    "α: parte del momento a un lado":
+        "α: part of the moment on one side",
+    "0.5 con igual rigidez arriba y abajo; 1.0 es lo más desfavorable":
+        "0.5 with equal stiffness above and below; 1.0 is the least favourable",
+    "Tracción: barras junto a los pernos":
+        "Tension: bars next to the studs",
+    "Reemplazan la rotura del concreto a tracción":
+        "They replace the concrete breakout in tension",
+    "Tracción: diámetro":
+        "Tension: diameter",
+    "Tracción: ramas por perno":
+        "Tension: legs per stud",
+    "Tracción: del perno a la rama":
+        "Tension: from the stud to the leg",
+    "No más de 0.5 h_ef":
+        "No more than 0.5 h_ef",
+    "Tracción: recubrimiento en la cara de la placa":
+        "Tension: cover at the face of the plate",
+    "Tracción: largo recto más allá de la rotura":
+        "Tension: straight length beyond the breakout",
+    "Tracción: separación entre barras":
+        "Tension: spacing between bars",
+    "Tracción: recubrimiento lateral":
+        "Tension: side cover",
+    "Tracción: gancho dentro de estribos":
+        "Tension: hook inside stirrups",
+    "Tracción: dentro del núcleo de la columna":
+        "Tension: inside the core of the column",
+    "Tracción: f_y":
+        "Tension: f_y",
+    "Corte: horquillas hacia el borde":
+        "Shear: hairpins toward the edge",
+    "Reemplazan la rotura del concreto hacia el borde superior o inferior":
+        "They replace the concrete breakout toward the top or bottom edge",
+    "Corte: diámetro":
+        "Shear: diameter",
+    "Corte: largo recto más allá de la rotura":
+        "Shear: straight length beyond the breakout",
+    "Corte: recubrimiento al eje o media separación":
+        "Shear: cover to the axis or half the spacing",
+    "El menor de los dos":
+        "The smaller of the two",
+    "Placa embebida en muro":
+        "Embedded plate in a wall",
+    "Viga con placa simple, convencional o extendida, soldada a una placa embebida con "
+    "pernos de cabeza en un muro de concreto. Bordes, tolerancia de colocación y refuerzo"
+    " de anclaje. Cálculo analítico ACI 318-19 Capítulo 17 y AISC 360-22.":
+        "Beam with a shear tab, conventional or extended, welded to an embedded plate with "
+        "headed studs in a concrete wall. Edges, placement tolerance and anchor "
+        "reinforcement. Analytic design per ACI 318-19 Chapter 17 and AISC 360-22.",
+    "Placa embebida en columna":
+        "Embedded plate in a column",
+    "Viga con placa simple, convencional o extendida, soldada a una placa embebida con "
+    "pernos de cabeza en una columna rectangular de concreto. Cálculo analítico ACI "
+    "318-19 Capítulo 17 y AISC 360-22.":
+        "Beam with a shear tab, conventional or extended, welded to an embedded plate with "
+        "headed studs in a rectangular concrete column. Analytic design per ACI 318-19 "
+        "Chapter 17 and AISC 360-22.",
+    "Apoyos de armadura":
+        "Truss supports",
+    "Placa embebida en concreto":
+        "Embedded plate in concrete",
+    "el número de columnas de pernos de cabeza":
+        "the number of columns of headed studs",
+    "el número de filas de pernos de cabeza":
+        "the number of rows of headed studs",
+    "el diámetro de los pernos de cabeza":
+        "the diameter of the headed studs",
+    "el espesor del concreto":
+        "the thickness of the concrete",
+    "del refuerzo de anclaje a tracción":
+        "of the anchor reinforcement in tension",
+    "de las horquillas":
+        "of the hairpins",
+    "{beam} a columna: placa {w} × {h} con {n} pernos de {d}":
+        "{beam} to column: plate {w} × {h} with {n} studs of {d}",
+    "{beam} a muro: placa {w} × {h} con {n} pernos de {d}":
+        "{beam} to wall: plate {w} × {h} with {n} studs of {d}",
+    "el largo de los pernos de cabeza":
+        "the length of the headed studs",
+    "los pernos de cabeza son demasiado cortos":
+        "the headed studs are too short",
+    "la distancia de la placa a un borde":
+        "the distance from the plate to an edge",
+    "el eje de las barras verticales debe quedar entre la cara y el centro del concreto":
+        "the axis of the vertical bars must be between the face and the centre of the "
+        "concrete",
+    "la placa simple se sale de la placa embebida":
+        "the shear tab goes outside the embedded plate",
+    "la placa embebida se sale del concreto":
+        "the embedded plate goes outside the concrete",
+    "los pernos de cabeza atraviesan el concreto":
+        "the headed studs go through the concrete",
+    "columna de {b} × {h}":
+        "{b} × {h} column",
+    "muro de {h}":
+        "{h} wall",
+    "Bordes del concreto":
+        "Edges of the concrete",
+    "Fuerzas de la viga en los pernos de la placa simple: V reacción vertical (positiva "
+    "hacia abajo) y P axial (positiva en compresión). ACI 318 se usa con combinaciones "
+    "LRFD.":
+        "Forces of the beam at the bolts of the shear tab: V vertical reaction (positive "
+        "downward) and P axial force (positive in compression). ACI 318 is used with LRFD "
+        "combinations.",
+    "columna de concreto":
+        "concrete column",
+    "muro de concreto":
+        "concrete wall",
+    "Límites de la placa simple (Manual, tabla 10-9), separación y distancias a los "
+    "bordes de sus pernos (§J3.3 y §J3.4), y separación, diámetro y recubrimiento de los "
+    "pernos de cabeza (ACI 318-19 Tabla 17.9.2(a)). No dependen de las cargas: un valor "
+    "fuera de estos límites es un error de la disposición.":
+        "Limits of the shear tab (Manual, Table 10-9), spacing and edge distances of its "
+        "bolts (§J3.3 and §J3.4), and spacing, diameter and cover of the headed studs (ACI "
+        "318-19 Table 17.9.2(a)). They do not depend on the loads: a value outside these "
+        "limits is a layout error.",
+    "la separación horizontal de los pernos de cabeza":
+        "the horizontal spacing of the headed studs",
+    "la separación vertical de los pernos de cabeza":
+        "the vertical spacing of the headed studs",
+    "el ancho de la columna":
+        "the width of the column",
+    "el centro de la placa embebida queda fuera de la columna":
+        "the centre of the embedded plate is outside the column",
+    "Refuerzo de anclaje a tracción":
+        "Anchor reinforcement in tension",
+    "Horquillas a corte":
+        "Hairpins in shear",
+    "{t} × {w} × {h}, {grade}; placa simple a {x} a la derecha y {y} arriba de su centro;"
+    " tolerancia de colocación ±{tx} y ±{ty}":
+        "{t} × {w} × {h}, {grade}; shear tab {x} to the right and {y} above its centre; "
+        "placement tolerance ±{tx} and ±{ty}",
+    "{n} de {d} × {l} (AWS D1.1, tipo B), F_u = {Fu}, F_y = {Fy}; {cols} columnas a {g} y"
+    " {rows} filas a {s}; h_ef = {hef}":
+        "{n} of {d} × {l} (AWS D1.1, type B), F_u = {Fu}, F_y = {Fy}; {cols} columns at {g} "
+        "and {rows} rows at {s}; h_ef = {hef}",
+    "Momento en la cara del concreto: M = V·a = {M}, con a = {a}. Placa en su lugar; las "
+    "verificaciones usan la peor posición dentro de la tolerancia. Compresión en el "
+    "concreto: {C}.":
+        "Moment at the face of the concrete: M = V·a = {M}, with a = {a}. Plate in its place;"
+        " the checks use the worst position within the tolerance. Compression in the "
+        "concrete: {C}.",
+    "Perno de cabeza":
+        "Headed stud",
+    "Fuerzas en los pernos de cabeza":
+        "Forces in the headed studs",
+    "el alto":
+        "the height",
+    "la parte del momento α":
+        "the part of the moment α",
+    "el diámetro":
+        "the diameter",
+    "la distancia al perno":
+        "the distance to the stud",
+    "el recubrimiento":
+        "the cover",
+    "el largo recto":
+        "the straight length",
+    "la distancia al eje":
+        "the distance to the axis",
+    "la franja que apoya en el concreto":
+        "the strip that bears on the concrete",
+    "{n} ramas de {d} por perno, a {g} del perno, f_y = {fy}; largo recto de {l} más allá"
+    " de la superficie de rotura":
+        "{n} legs of {d} per stud, at {g} from the stud, f_y = {fy}; straight length of {l} "
+        "beyond the breakout surface",
+    "{n} ramas de {d}, f_y = {fy}; largo recto de {l} más allá de la superficie de rotura":
+        "{n} legs of {d}, f_y = {fy}; straight length of {l} beyond the breakout surface",
+    "{d} cada {s} en cada cara, eje a {a} de la cara, f_y = {fy}; P_u = {p}, α = {share}":
+        "{d} at {s} on each face, axis at {a} from the face, f_y = {fy}; P_u = {p}, α = "
+        "{share}",
+    "ACI 318-19 (Capítulo 17), AISC 360-22, Manual AISC 16.ª ed. (Parte 10) y AWS D1.1 "
+    "(pernos de cabeza).":
+        "ACI 318-19 (Chapter 17), AISC 360-22, AISC Manual 16th ed. (Part 10) and AWS D1.1 "
+        "(headed studs).",
+    "{name}: viga de acero a {member} con placa embebida":
+        "{name}: steel beam to {member} with an embedded plate",
+    "Roturas del concreto a tracción":
+        "Concrete failures in tension",
+    "Roturas del concreto a corte":
+        "Concrete failures in shear",
+    "Geometría de pernos":
+        "Bolt geometry",
+    "desde el centro de la placa: {sides}":
+        "from the centre of the plate: {sides}",
+    "el diámetro de las barras verticales":
+        "the diameter of the vertical bars",
+    "la separación de las barras verticales":
+        "the spacing of the vertical bars",
+    "la distancia de la cara al eje de las barras":
+        "the distance from the face to the axis of the bars",
+    "f_y de las barras verticales":
+        "f_y of the vertical bars",
+    "Pernos de cabeza AWS D1.1 tipo B, soldados a la placa por arco con férula en todo su"
+    " contorno, con las pruebas de doblado y la inspección visual de AWS D1.1.":
+        "AWS D1.1 type B headed studs, arc welded to the plate with a ferrule around their "
+        "whole perimeter, with the bend tests and the visual inspection of AWS D1.1.",
+    "Placa embebida a ras de la cara del concreto, fija a la formaleta antes del colado y"
+    " sin burbujas detrás: el concreto debe vibrarse alrededor de los pernos.":
+        "Embedded plate flush with the face of the concrete, fixed to the formwork before the"
+        " pour and without voids behind it: the concrete must be vibrated around the studs.",
+    "Placa simple soldada en el sitio en la línea de la viga, no en el centro de la placa"
+    " embebida, con filetes a ambos lados del tamaño de los datos y sin sobrecalentar el "
+    "concreto.":
+        "Shear tab welded on site on the line of the beam, not at the centre of the embedded "
+        "plate, with fillets on both sides of the size in the data and without overheating "
+        "the concrete.",
+    "Refuerzo del muro o la columna colocado sin cortar barras para dar paso a los "
+    "pernos.":
+        "Reinforcement of the wall or column placed without cutting bars to make way for the "
+        "studs.",
+    "Viga de acero con placa simple, convencional o extendida, soldada a una placa "
+    "embebida con pernos de cabeza en un muro o una columna rectangular. La reacción "
+    "actúa en los pernos de la placa simple: los pernos de cabeza toman el corte V y el "
+    "momento V·a.":
+        "Steel beam with a shear tab, conventional or extended, welded to an embedded plate "
+        "with headed studs in a wall or a rectangular column. The reaction acts at the bolts "
+        "of the shear tab: the headed studs take the shear V and the moment V·a.",
+    "Pernos de cabeza y concreto por ACI 318-19 Capítulo 17, con combinaciones LRFD.":
+        "Headed studs and concrete per ACI 318-19 Chapter 17, with LRFD combinations.",
+    "La tracción de los pernos sale de una placa rígida en la que el concreto solo "
+    "trabaja a compresión, en el contorno de la placa simple más una franja a su "
+    "alrededor (interpretación del programa). La palanca por flexión de la placa no se "
+    "incluye.":
+        "The tension of the studs comes from a rigid plate in which the concrete works only "
+        "in compression, over the outline of the shear tab plus a strip around it "
+        "(interpretation of the program). Prying from the bending of the plate is not "
+        "included.",
+    "Cada verificación usa la peor posición de la placa dentro de la tolerancia de "
+    "colocación.":
+        "Each check uses the worst position of the plate within the placement tolerance.",
+    "No se cuenta la fricción entre la placa y el concreto.":
+        "Friction between the plate and the concrete is not counted.",
+    "Sin requisitos sísmicos de anclaje (ACI 318-19 §17.10): no use este resultado para "
+    "categorías de diseño sísmico C a F.":
+        "No seismic anchorage requirements (ACI 318-19 §17.10): do not use this result for "
+        "seismic design categories C to F.",
+    "Desviación máxima de la placa en el sitio: {x} a cada lado y {y} arriba o abajo. Si "
+    "es mayor, repita el cálculo con la posición medida antes de soldar la viga.":
+        "Largest deviation of the plate on site: {x} to each side and {y} up or down. If it "
+        "is larger, repeat the calculation with the measured position before welding the "
+        "beam.",
+    "Refuerzo de anclaje a tracción a los lados de cada perno, a no más de la distancia "
+    "de los datos y anclado a los dos lados de la superficie de rotura.":
+        "Anchor reinforcement in tension beside each stud, at no more than the distance in "
+        "the data and anchored on both sides of the breakout surface.",
+    "Horquillas a corte en contacto con los pernos más alejados del borde y lo más cerca "
+    "posible de la cara del concreto.":
+        "Hairpins in shear in contact with the studs farthest from the edge and as close as "
+        "possible to the face of the concrete.",
+    "Barra de borde No. 4 o mayor entre los pernos y el borde, con los estribos que "
+    "indiquen los datos.":
+        "Edge bar No. 4 or larger between the studs and the edge, with the stirrups that the "
+        "data give.",
+    "La flexión del muro o la columna por el momento de la conexión no se verifica: "
+    "faltan sus barras verticales. Revísela en el diseño del concreto.":
+        "The bending of the wall or column from the moment of the connection is not checked: "
+        "its vertical bars are missing. Review it in the design of the concrete.",
+    "Las horquillas no reemplazan la rotura del concreto paralela a los bordes laterales "
+    "de la columna, que se verifica siempre.":
+        "The hairpins do not replace the concrete breakout parallel to the side edges of the "
+        "column, which is always checked.",
+    "Pernos de cabeza, roturas del concreto, tolerancia y refuerzo de la placa embebida "
+    "(F1 en un campo abre su sección)":
+        "Headed studs, concrete failures, tolerance and reinforcement of the embedded plate "
+        "(F1 in a field opens its section)",
+    "Calcula las verificaciones de ACI 318-19 (Capítulo 17) y de AISC 360-22 para todas "
+    "las combinaciones, y la disposición de los pernos":
+        "Calculates the checks of ACI 318-19 (Chapter 17) and AISC 360-22 for every "
+        "combination, and the bolt layout",
+    "Placa embebida: {n} combinaciones calculadas.":
+        "Embedded plate: {n} combinations calculated.",
+    "Tolerancia de colocación":
+        "Placement tolerance",
+    "Flexión del muro o la columna":
+        "Bending of the wall or column",
+    "Casos de carga de servicio de la viga en los pernos de la placa simple: V es la "
+    "reacción vertical, positiva hacia abajo, y P la carga axial, positiva en compresión "
+    "(negativa: la viga tira de la placa). El momento V·a lo agrega el programa. Las "
+    "combinaciones ASCE 7 se generan de los tipos y son LRFD, porque ACI 318 es un código"
+    " de resistencia. Un número sin unidad se toma en las unidades del proyecto.":
+        "Service load cases of the beam at the bolts of the shear tab: V is the vertical "
+        "reaction, positive downward, and P the axial force, positive in compression "
+        "(negative: the beam pulls the plate). The program adds the moment V·a. The ASCE 7 "
+        "combinations are generated from the types and are LRFD, because ACI 318 is a "
+        "strength design code. A number without a unit is taken in the units of the project.",
+    "Pernos de cabeza en el modelo CalculiX":
+        "Headed studs in the CalculiX model",
+    "Placa en la esquina más exigente de la tolerancia: placa simple a {x} a la derecha y"
+    " {y} arriba de su centro. Compresión en el concreto: {C}. El modelo cuenta el "
+    "espesor de la placa en el momento de los pernos.":
+        "Plate at the most demanding corner of the tolerance: shear tab {x} to the right and "
+        "{y} above its centre. Compression in the concrete: {C}. The model counts the "
+        "thickness of the plate in the moment of the studs.",
+    "Modelo CalculiX: concreto elástico que no se fisura, en contacto sin fricción con la"
+    " espalda de la placa, y pernos de cabeza sin adherencia. Las roturas del concreto no"
+    " salen del modelo: se verifican con ACI 318-19 y las fuerzas que el modelo da a cada"
+    " perno.":
+        "CalculiX model: elastic concrete that does not crack, in contact without friction "
+        "with the back of the plate, and headed studs without bond. The concrete failures do "
+        "not come from the model: they are checked with ACI 318-19 and the forces that the "
+        "model gives to each stud.",
+    "La curva momento-giro no incluye el giro por fisuras del concreto: es más rígida que"
+    " un ensayo cerca de la rotura.":
+        "The moment-rotation curve does not include the rotation from cracks of the concrete:"
+        " it is stiffer than a test near failure.",
+    "El modelo CalculiX no cubre las reacciones hacia arriba: esas combinaciones son solo"
+    " analíticas.":
+        "The CalculiX model does not cover upward reactions: those combinations are only "
+        "analytic.",
+    "Curva momento-giro de la conexión: giro disponible contra el requerido y rigidez "
+    "(simple, PR o FR)":
+        "Moment-rotation curve of the connection: available against required rotation, and "
+        "stiffness (simple, PR or FR)",
+    "Malla, hilos y solver de CalculiX, y corridas en paralelo":
+        "Mesh, threads and solver of CalculiX, and parallel runs",
+    "Calcula las verificaciones de ACI 318-19 (Capítulo 17) y de AISC 360-22 para todas "
+    "las combinaciones y la disposición de los pernos, y resuelve con CalculiX las "
+    "combinaciones marcadas en Cargas y la curva momento-giro":
+        "Calculates the checks of ACI 318-19 (Chapter 17) and AISC 360-22 for every "
+        "combination and the bolt layout, and solves with CalculiX the combinations ticked in"
+        " Loads and the moment-rotation curve",
+    "El modelo CalculiX no cubre reacciones hacia arriba: {names} solo tiene "
+    "verificaciones analíticas.":
+        "The CalculiX model does not cover upward reactions: {names} only has analytic "
+        "checks.",
+    "FEM: deformación plástica de la placa embebida":
+        "FEM: plastic strain of the embedded plate",
+    "FEM: aplastamiento del concreto bajo la placa embebida":
+        "FEM: bearing of the concrete under the embedded plate",
+    "Giro al llegar los pernos de cabeza o el concreto a su resistencia nominal":
+        "Rotation when the headed studs or the concrete reach their nominal strength",
+    "rotura de los pernos de cabeza o del concreto":
+        "failure of the headed studs or of the concrete",
+    "rotura del anclaje {t} rad":
+        "failure of the anchorage {t} rad",
+    "resistencia nominal de los pernos de cabeza":
+        "nominal strength of the headed studs",
+    "El concreto rompe antes de que fluyan los pernos: use pernos más largos o de menor "
+    "diámetro, sepárelos más, agregue refuerzo de anclaje o elija otra opción sísmica.":
+        "The concrete fails before the studs yield: use longer studs or a smaller diameter, "
+        "spread them more, add anchor reinforcement or choose another seismic option.",
+    "Use pernos de cabeza más largos: a tracción sísmica deben poder estirarse en 8 "
+    "diámetros.":
+        "Use longer headed studs: under seismic tension they must be able to stretch along 8 "
+        "diameters.",
+    "Las combinaciones con Ω0 se agregan en Cargas. El programa revisa en cada "
+    "combinación si el sismo da más del 20 % de la tracción o del corte.":
+        "The combinations with Ω0 are added in Loads. In each combination the program checks "
+        "whether the earthquake gives more than 20 % of the tension or of the shear.",
+    "Categoría de diseño sísmico C a F":
+        "Seismic design category C to F",
+    "Aplica ACI 318-19 §17.10. Necesita un caso de carga de tipo E":
+        "Applies ACI 318-19 §17.10. It needs a load case of type E",
+    "Cómo se protegen los anclajes":
+        "How the anchors are protected",
+    "Fuerzas con sobrerresistencia Ω0 (§17.10.5.3(d), §17.10.6.3(c))":
+        "Forces with overstrength Ω0 (§17.10.5.3(d), §17.10.6.3(c))",
+    "Pernos dúctiles a tracción y Ω0 a corte (§17.10.5.3(a))":
+        "Ductile studs in tension and Ω0 in shear (§17.10.5.3(a))",
+    "Fluencia de la placa simple (§17.10.5.3(b), §17.10.6.3(a))":
+        "Yielding of the shear tab (§17.10.5.3(b), §17.10.6.3(a))",
+    "Máximo que entrega la viga (§17.10.5.3(c), §17.10.6.3(b))":
+        "Largest force that the beam delivers (§17.10.5.3(c), §17.10.6.3(b))",
+    "R_y de la placa simple":
+        "R_y of the shear tab",
+    "AISC 341, Tabla A3.2. ASTM A572 Gr. 50: 1.1; ASTM A36: 1.3":
+        "AISC 341, Table A3.2. ASTM A572 Gr. 50: 1.1; ASTM A36: 1.3",
+    "Reacción máxima que entrega la viga":
+        "Largest reaction that the beam delivers",
+    "Mayorada, en los pernos de la placa simple":
+        "Factored, at the bolts of the shear tab",
+    "Axial máxima que entrega la viga":
+        "Largest axial force that the beam delivers",
+    "Vacío: la de cada combinación":
+        "Empty: that of each combination",
+    "el diseño sísmico necesita combinaciones con sismo: agregue un caso de tipo E y, con"
+    " Ω0, las combinaciones con sobrerresistencia en Cargas":
+        "the seismic design needs combinations with earthquake: add a case of type E and, "
+        "with Ω0, the overstrength combinations in Loads",
+    "la reacción máxima que entrega la viga":
+        "the largest reaction that the beam delivers",
+    "Los pernos y el concreto se diseñan para las combinaciones con Ω0.":
+        "The studs and the concrete are designed for the combinations with Ω0.",
+    "Los pernos deben fluir a tracción antes de que rompa el concreto: su tracción es la "
+    "del sismo a nivel de resistencia, y su corte, el de las combinaciones con Ω0.":
+        "The studs must yield in tension before the concrete fails: their tension is that of "
+        "the earthquake at strength level, and their shear, that of the combinations with Ω0.",
+    "Los pernos y el concreto se diseñan para las fuerzas con que fluye la placa simple, "
+    "con 1.1 R_y F_y. La placa simple se verifica con el sismo a nivel de resistencia.":
+        "The studs and the concrete are designed for the forces with which the shear tab "
+        "yields, with 1.1 R_y F_y. The shear tab is checked with the earthquake at strength "
+        "level.",
+    "Los pernos y el concreto se diseñan para la reacción máxima que entrega la viga, "
+    "dada por el ingeniero.":
+        "The studs and the concrete are designed for the largest reaction that the beam "
+        "delivers, given by the engineer.",
+    "Diseño sísmico de los anclajes":
+        "Seismic design of the anchors",
+    "Donde el sismo da más del 20 % de la tracción, la resistencia del concreto a "
+    "tracción se multiplica por 0.75 (§17.10.5.4). Donde no pasa del 20 %, valen las "
+    "fuerzas con el sismo a nivel de resistencia y no hay reducción.":
+        "Where the earthquake gives more than 20 % of the tension, the strength of the "
+        "concrete in tension is multiplied by 0.75 (§17.10.5.4). Up to 20 %, the forces with "
+        "the earthquake at strength level hold and there is no reduction.",
+    "ACI 318-19 §17.10, categorías de diseño sísmico C a F. Opción: {option}.":
+        "ACI 318-19 §17.10, seismic design categories C to F. Option: {option}.",
+    "Sismo en la tracción":
+        "Earthquake in the tension",
+    "Más del 20 %":
+        "More than 20 %",
+    "Sismo en el corte":
+        "Earthquake in the shear",
+    "V para la tracción":
+        "V for the tension",
+    "V para el corte":
+        "V for the shear",
+    "El Capítulo 17 de ACI 318-19 no cubre anclajes en zonas de articulación plástica "
+    "(§17.10.2): revise que la placa quede fuera de ellas.":
+        "Chapter 17 of ACI 318-19 does not cover anchors in plastic hinge zones (§17.10.2): "
+        "check that the plate is outside them.",
+    "Sin requisitos sísmicos de anclaje (ACI 318-19 §17.10): no use este resultado para "
+    "categorías de diseño sísmico C a F sin activar la página Sismo.":
+        "Without the seismic requirements for anchors (ACI 318-19 §17.10): do not use this "
+        "result for seismic design categories C to F without turning on the Seismic page.",
+    "Pernos dúctiles: el vástago debe poder estirarse 8 diámetros sin adherencia. El "
+    "programa revisa el largo, no la forma de lograrlo.":
+        "Ductile studs: the shank must be able to stretch along 8 diameters without bond. The"
+        " program checks the length, not how it is achieved.",
+    "Fluencia de la placa simple: el modelo CalculiX no se carga hasta esa fuerza; las "
+    "fuerzas de los pernos se amplían en proporción.":
+        "Yielding of the shear tab: the CalculiX model is not loaded up to that force; the "
+        "forces of the studs are amplified in proportion.",
+    "Fluencia del anclaje antes de la rotura del concreto (sismo)":
+        "Yielding of the anchor before the concrete fails (earthquake)",
+    "Longitud de estirado de los pernos de cabeza":
+        "Stretch length of the headed studs",
+}
+
+for _texts in (_HSS_JOINT, _EMBEDDED_PLATE, _BRACING_W, _CHEVRON, _BRACING, _BRACING_BOLTED,
+               _BRACING_FEM, _BRACING_SEISMIC, _WELDED_MOMENT,
+               _COMMON, _END_PLATE_CURVE, _COLUMN_ON_BEAM,
                _COLUMN_ON_HSS, _END_PLATE, _SHEAR_TAB,
                _SPLICE, _HSS_SPLICE, _ANGLE_SPLICE,
                _THROUGH_BOLT, _TRUSS, _EXPRESSIONS):

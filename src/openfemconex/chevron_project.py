@@ -125,6 +125,7 @@ BASE: dict[str, Any] = {
                    "weld": "5/16 in", "clip": "3/4 in", "full_depth": True},
     "cases": [],
     "combinations": {"methods": ["LRFD"]},
+    "curves": True,
 }
 _LOWER = {"D": ("-40 kN", "-40 kN"), "L": ("-30 kN", "-30 kN"), "W": ("300 kN", "-300 kN")}
 _UPPER = {"D": ("30 kN", "30 kN"), "L": ("20 kN", "20 kN"), "W": ("-250 kN", "250 kN")}
@@ -187,6 +188,13 @@ def bolted(data: Mapping[str, Any]) -> bool:
 
 def has_span(data: Mapping[str, Any]) -> bool:
     return bool(_text((data.get("member") or {}).get("span")))
+
+
+def curve_runs(data: Mapping[str, Any], joint: ChevronJoint) -> list[str]:
+    """Runs of the curves that "Resolver" adds (:func:`openfemconex.ch_curves.run_keys`)."""
+    from openfemconex.ch_curves import run_keys
+
+    return run_keys(joint) if data.get("curves", True) else []
 
 
 def used_keys(data: Mapping[str, Any]) -> tuple[str, ...]:
@@ -341,6 +349,9 @@ class Combination:
                              beam_shear=v["V"], beam_moment=v["M"],
                              beam_axial=v["N"] if self.axial else None)
 
+    def any_load(self) -> bool:
+        return any(self.values.values())
+
 
 @dataclass
 class ComboResult(CheckSet):
@@ -349,7 +360,7 @@ class ComboResult(CheckSet):
     combo: Combination
     checks: list[CheckResult] = field(default_factory=list)
     fem: list = field(default_factory=list)
-    """CalculiX results: none, this connection has no CalculiX model yet."""
+    """CalculiX results of this combination (``ar_fem.ARFemSide``), when solved."""
 
 
 @dataclass
@@ -357,6 +368,8 @@ class ChevronResults:
     combos: list[ComboResult]
     detailing: list[CheckResult] = field(default_factory=list)
     """Bolt spacing and edges, fillet sizes, stiffeners and clearances."""
+    curves: list = field(default_factory=list)
+    """Curves of the braces (``ar_curves.ARCurve``), once solved."""
 
     @property
     def ok(self) -> bool:
@@ -566,17 +579,79 @@ def force_tables(joint: ChevronJoint, c: Combination, units: UnitSystem) -> list
         ("table", ["Fuerzas en la viga", "Máximo"], beam_rows, {1})]
 
 
+EDGE_TITLES = {("lower", "V"): "Cartela inferior: V", ("lower", "N"): "Cartela inferior: N",
+               ("lower", "M"): "Cartela inferior: M",
+               ("lower", "left"): "Cartela inferior: fuerza normal en la mitad izquierda",
+               ("lower", "right"): "Cartela inferior: fuerza normal en la mitad derecha",
+               ("upper", "V"): "Cartela superior: V", ("upper", "N"): "Cartela superior: N",
+               ("upper", "M"): "Cartela superior: M",
+               ("upper", "left"): "Cartela superior: fuerza normal en la mitad izquierda",
+               ("upper", "right"): "Cartela superior: fuerza normal en la mitad derecha"}
+
+
+def _fem_blocks(joint: ChevronJoint, combo: Combination, side, units: UnitSystem,
+                figures: Mapping[str, Any], figure_base: str) -> list:
+    """Results, figures and checks of the CalculiX model of one combination."""
+    from openconex.report.builder import fmt
+
+    from openfemconex.ch_fem import interface_comparison
+    from openfemconex.report import _checks_block
+
+    r = side.results
+    out: list = [("h3", "Modelo CalculiX")]
+    if not r.converged:
+        out.append(("p", tr("El análisis no convergió: llegó al {pct} % de la carga. Los "
+                            "resultados son los del último incremento resuelto.",
+                            pct=f"{100 * r.fraction:.0f}"), "ng"))
+    rows = [[EDGE_TITLES[role, key], *(fmt(v, _kind(key), units) for v in values)]
+            for role, key, *values in interface_comparison(joint, combo.forces(), r,
+                                                           combo.method)]
+    out += [("table", ["Borde en la viga", "Analítico", "FEM"], rows, {1, 2}),
+            ("p", "V, N y M salen del equilibrio y deben coincidir. La fuerza normal de cada mitad "
+                  "depende del reparto: el analítico la supone según el método elegido y el FEM "
+                  "la encuentra con la rigidez de la cartela y del alma de la viga. Su diferencia "
+                  "entre las dos mitades es la que produce el efecto chevrón.", "note")]
+    if any("angle" in b.section.kind.value for _, g in joint.gussets()
+           for b in (g.right, g.left)):
+        out.append(("p", "En los arriostres de ángulo, M incluye en el FEM la distancia entre la "
+                         "línea de pernos y el eje del ángulo, que el cálculo analítico no "
+                         "cuenta (§J1.7).", "note"))
+    rows = []
+    for who in r.sideways:
+        title = tr(BRACE_TITLES[who.replace(".", "_")])
+        rows += [[tr("{brace}: desplazamiento en su eje", brace=title),
+                  fmt(r.axial[who], Kind.LENGTH, units)],
+                 [tr("{brace}: desplazamiento fuera del plano", brace=title),
+                  fmt(abs(r.sideways[who]), Kind.LENGTH, units)]]
+    rows += [["Deformación plástica máxima", f"{100 * max(r.peeq.values(), default=0.0):.2f} %"],
+             ["Incrementos y tiempo de CalculiX", f"{r.increments}, {r.seconds:.0f} s"]]
+    if side.model.contacts:
+        rows.insert(-1, ["Presión de contacto máxima", fmt(r.pressure, Kind.STRESS, units)])
+    out.append(("table", ["Resultado", "FEM"], rows, {1}))
+    vtu = side.vtu
+    figs = [(c, f"{figure_base}{f}") for c, f in figures.get(
+        vtu.name if vtu is not None else "", []) if f]
+    if figs:
+        out.append(("figs", "Resultados del modelo", figs, False))
+    return [*out, ("h3", "Verificaciones con demandas del FEM"), _checks_block(side.checks, units)]
+
+
 def report_blocks(data: Mapping[str, Any], results: ChevronResults, units: UnitSystem,
                   info: Mapping[str, Any], figures: str = "", figure_base: str = "",
-                  picture: bool = False) -> list:
+                  picture: bool = False, fem_figures: Mapping[str, Any] | None = None) -> list:
     """Calculation report of one chevron connection, as the blocks of
-    ``openfemconex.report``: data, layout, loads, then for each combination the forces on
-    the gussets and the beam and the checks with their traces, and the common closing."""
+    ``openfemconex.report``: data, layout, loads, then for each combination the CalculiX
+    results, the forces on the gussets and the beam and the checks with their traces, the
+    curves of the braces and the common closing. ``fem_figures``: those of
+    ``chevron_scene.render_figures`` and, under ``curves``, those of
+    ``ar_curves.curve_figures``."""
     from openfemconex.chevron_advice import installation_notes, limitations, recommendations
     from openfemconex.report import _checks_block, _traces_block, check_title, closing_blocks
 
     joint = build(data, units)
     name = data.get("name") or "Arriostres en chevrón"
+    fem_figures = fem_figures or {}
+    solved = any(r.fem for r in results.combos) or bool(results.curves)
     live = [x for x in results.all_checks() if x.applicable]
     worst = max(live, key=lambda x: x.ratio, default=None)
     title = tr(CONFIGURATIONS[str(data.get("configuration") or "inverted_v")])
@@ -592,7 +667,8 @@ def report_blocks(data: Mapping[str, Any], results: ChevronResults, units: UnitS
                    ("Normas", "AISC 360-22 (Capítulos D a H y J), Manual AISC 16.ª ed. (Partes "
                               "7, 9, 10 y 13) y Guía de Diseño 29 de AISC."),
                    ("Fecha", str(info.get("date") or dt.date.today().isoformat()))]),
-        ("p", "Cálculo analítico.", "note"),
+        ("p", "Modelo de elementos finitos con CalculiX y verificaciones analíticas."
+         if solved else "Cálculo analítico.", "note"),
         ("verdict", results.ok, tr(". Rige: {check} ({combo}), ratio {ratio}.",
                                    check=check_title(worst), combo=tr(worst.combo),
                                    ratio=f"{worst.ratio:.2f}") if worst else "."),
@@ -607,6 +683,9 @@ def report_blocks(data: Mapping[str, Any], results: ChevronResults, units: UnitS
                        [("Configuraciones", f"{figures}/ch_configuraciones.png"),
                         ("Fuerzas de la cartela", f"{figures}/ch_fuerzas.png"),
                         ("Efecto chevrón", f"{figures}/ch_efecto.png")], False))
+    if fem_figures.get(""):
+        blocks.append(("figs", "Modelo de elementos finitos",
+                       [(c, f"{figure_base}{f}") for c, f in fem_figures[""] if f], False))
     blocks += [("h2", DETAIL_COMBO),
                ("p", "Tamaño y largo de los filetes (§J2.2b), separación y distancias a los "
                      "bordes de los pernos (§J3.3 a §J3.5), proporciones de los atiezadores y "
@@ -622,11 +701,22 @@ def report_blocks(data: Mapping[str, Any], results: ChevronResults, units: UnitS
             blocks.append(("verdict", r.ok, tr(" · rige: {check} (ratio {ratio})",
                                                check=check_title(r.worst),
                                                ratio=f"{r.worst.ratio:.2f}")))
+        for side in r.fem:
+            blocks += _fem_blocks(joint, c, side, units, fem_figures, figure_base)
+        if solved and not r.fem:
+            blocks.append(("p", "Esta combinación no se resolvió con CalculiX: solo tiene "
+                                "las verificaciones analíticas.", "note"))
         blocks += [("h3", "Fuerzas en la cartela y en la viga"), *force_tables(joint, c, units),
                    ("h3", "Verificaciones analíticas"), _checks_block(r.checks, units),
                    ("h3", "Traza de cálculo"), _traces_block(r.all_checks, units)]
     rows = [summary_row(DETAIL_COMBO, False, [], results.detailing),
-            *(summary_row(r.combo.name, False, [], r.checks) for r in results.combos)]
+            *(summary_row(r.combo.name, bool(r.fem), r.fem_checks, r.checks)
+              for r in results.combos)]
+    if results.curves:
+        from openfemconex.ch_curves import curve_blocks
+
+        pngs = {k: f"{figure_base}{f}" for k, f in (fem_figures.get("curves") or {}).items()}
+        blocks += curve_blocks(results.curves, units, pngs)
     return blocks + closing_blocks(
         results.ok, rows, recommendations(results.all_checks()),
         installation_notes(data, joint), "Requisitos de instalación", limitations(data, joint))
@@ -634,19 +724,19 @@ def report_blocks(data: Mapping[str, Any], results: ChevronResults, units: UnitS
 
 def report_html(data: Mapping[str, Any], results: ChevronResults, units: UnitSystem,
                 info: Mapping[str, Any], figures: str = "", figure_base: str = "",
-                picture: bool = False) -> str:
+                picture: bool = False, fem_figures: Mapping[str, Any] | None = None) -> str:
     """Calculation report as HTML (see ``report_blocks``)."""
     from openfemconex.report import blocks_to_html
 
     return blocks_to_html(report_blocks(data, results, units, info, figures, figure_base,
-                                        picture))
+                                        picture, fem_figures))
 
 
 def report_docx(path, figure_dir, data: Mapping[str, Any], results: ChevronResults,
                 units: UnitSystem, info: Mapping[str, Any], figures: str = "",
-                picture: bool = False):
+                picture: bool = False, fem_figures: Mapping[str, Any] | None = None):
     """Editable Word report with the same content."""
     from openfemconex.report_docx import write_docx
 
-    return write_docx(report_blocks(data, results, units, info, figures, "", picture), path,
-                      figure_dir)
+    return write_docx(report_blocks(data, results, units, info, figures, "", picture, fem_figures),
+                      path, figure_dir)

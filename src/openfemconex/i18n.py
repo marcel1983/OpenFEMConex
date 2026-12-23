@@ -1403,6 +1403,7 @@ _CONNECTIONS: dict[str, str] = {
     "Placa corrida en la cara opuesta; no se usa cuando hay viga opuesta.":
         "Continuous plate on the far face; not used with an opposite beam.",
     "valor con unidad, p. ej. 1 in o 25 mm": "value with unit, e.g. 1 in or 25 mm",
+    "valor con unidad, p. ej. 20 kip o 90 kN": "value with unit, e.g. 20 kip or 90 kN",
     "M (+ tracción arriba)": "M (+ tension at top)", "P (compresión +)": "P (compression +)",
     "Combinaciones mayoradas (LRFD) en la cara del muro o columna. V positivo hacia abajo, M "
     "positivo con tracción arriba, P positiva en compresión. V2, M2 y P2 son de la viga "

@@ -287,6 +287,19 @@ class Viewer(QWidget):
             self.plotter.camera_position = camera
         self.plotter.render()
 
+    def show_chevron_results(self, vtu: str | Path, field: str, label: str,
+                             reset: bool = True) -> None:
+        """One field of a solved chevron connection on its deformed shape."""
+        from openfemconex import chevron_scene
+
+        if not self._begin(tr("Resultados {combo}: {field}", combo=label, field=tr(field))):
+            return
+        camera = None if reset else self.plotter.camera_position
+        chevron_scene.draw_results(self.plotter, vtu, field, reset=camera is None)
+        if camera is not None:
+            self.plotter.camera_position = camera
+        self.plotter.render()
+
     def show_welded_moment_results(self, vtu: str | Path, field: str, label: str,
                                    reset: bool = True) -> None:
         """One field of a solved welded moment connection on its deformed shape."""
@@ -324,6 +337,20 @@ class Viewer(QWidget):
         chevron_scene.draw(self.plotter, joint)
         if camera is None:
             chevron_scene.isometric(self.plotter, below=joint.upper is None)
+        else:
+            self.plotter.camera_position = camera
+        self.plotter.render()
+
+    def show_embedded_plate(self, model, reset: bool = True) -> None:
+        """Embedded plate: concrete, plate with its studs, shear tab, bolts and beam."""
+        from openfemconex import embedded_plate_scene
+
+        if not self._begin(tr("Placa embebida")):
+            return
+        camera = None if reset else self.plotter.camera_position
+        embedded_plate_scene.draw(self.plotter, model)
+        if camera is None:
+            embedded_plate_scene.isometric(self.plotter)
         else:
             self.plotter.camera_position = camera
         self.plotter.render()

@@ -9,9 +9,10 @@ In the Add connection dialog the three types are in the *Braces* family. The bra
 corner between the beam and the column are another topic (*Braces at a beam-column joint*); the end
 of each brace is checked with the same engine.
 
-The design is **analytic**, with the OpenConex engine (`openconex.connections.bracing.chevron`),
-which OpenFEMConex calls with the data of the project (module `openfemconex.chevron_project`). This
-connection does not have a CalculiX model or the seismic requirements of AISC 341 yet. Codes: AISC
+The **analytic** design is that of the OpenConex engine (`openconex.connections.bracing.chevron`),
+which OpenFEMConex calls with the data of the project (module `openfemconex.chevron_project`). A
+**CalculiX model** (modules `ch_mesh` and `ch_fem`) solves the whole joint; the larger of the two governs the verdict. The seismic requirements of AISC 341 are not there
+yet. Codes: AISC
 360-22 (Chapters D to H and J), AISC Manual 16th ed. (Parts 7, 9, 10 and 13) and Design Guide 29.
 The sketches of this topic are the program's own.
 
@@ -192,6 +193,10 @@ The column formed by the stiffeners and a strip of the web (§J10.8), the bearin
 fillets, the shear of the web next to them and their proportions are checked. **Full-depth** ones
 also prevent the buckling of the web when two gussets push at the same time.
 
+The chevron effect pushes the flange at one end of the gusset and pulls it at the other, and when the
+load reverses both ends pull. So the stiffeners are **welded to the flange** of the gusset (§J10.8),
+with the same fillet as to the web, and their tension and that weld are checked.
+
 ## Limit states
 
 | Part | Checks | Reference |
@@ -200,7 +205,7 @@ also prevent the buckling of the web when two gussets push at the same time.
 | Gusset | Whitmore: yielding, rupture and buckling; block shear; shear along the weld; edge at the beam; vertical section and free edge | §J4; Manual Parts 9 and 13; Guide 29 |
 | Joint to the beam | Fillets with N, V and M; or angles and bolts with prying action | §J2, §J3, §J4; Manual Parts 9, 10 and 13 |
 | Beam web | Yielding, crippling and, between two gussets that push, buckling | §J10.2, §J10.3, §J10.5 |
-| Stiffeners | Compression, bearing on the flange, weld, shear of the web and proportions | §J10.8, §J4.4, §J7 |
+| Stiffeners | Compression, bearing on the flange, tension, welds to the flange and the web, shear of the web and proportions | §J10.8, §J4.1, §J4.4, §J7, §J2.4 |
 | Beam | Shear with the chevron effect, flexure, compression and interaction | §G2, §F2, §F3, §E3, §E4, §H1 |
 | Layout | Minimum fillets, spacing, edge distances and clearance between the parts | §J2.2b, §J3.3 to §J3.5 |
 
@@ -209,6 +214,61 @@ outside the limits makes the connection fail.
 
 Not checked: the braces as compression members, the seismic requirements of AISC 341 and the lateral
 bracing of the beam.
+
+The CalculiX model adds its own checks (see *CalculiX model*).
+
+## CalculiX model
+
+The model has a segment of the beam with its stiffeners, the gussets, the angles that join them to
+the beam, when they are bolted, and the real end of each brace: the tube with its
+slot and its fillets (and its plate with its bolts, when it is bolted), or the angles with their
+bolts or fillets. The steel is elastic-plastic; the beam and the braces stay elastic away from the
+joint. The bolts, the fillets, the contact and the initial bow of the gusset are modelled as in the
+*Braces at a beam-column joint*, the topic that explains them.
+
+- **Supports**: the beam is supported at the two cuts of the segment and is free to lengthen. The
+  flanges are held sideways at the work point, where the design assumes a lateral brace.
+- **Loads**: the force of each brace goes on its end, along its axis. The cuts of the beam take the
+  moments that the beam would have there by equilibrium: those of the braces in a simply supported
+  beam (when the span is given) and those of the loads of the beam. The reactions are the shears.
+  Without N in the cases, each side of the beam takes half of the horizontal force.
+- **Bolted gusset**: the bolts of the flange work in tension and shear, with the prying that comes
+  from the contact of the angles with the flange. Those of the gusset work in shear.
+- **Stiffeners**: they are joined with their fillets to the web and to the flange of their gusset. In
+  the model all the force goes through those fillets, also when the stiffener pushes and would bear on
+  the flange on site; it is conservative. The other flange is left free. In the X, the full-depth
+  stiffeners that coincide above and below are a single one.
+- **Chevron effect**: the model does not assume how the moment of the gusset enters the beam; it
+  finds it from the stiffness of the gusset, the flange and the web. The beam web can yield under the
+  shear that this moment produces.
+
+The report compares V, N and M on the edge of each gusset with those of the analytic design: they
+come from equilibrium and **must agree**, within about 1 % in the bolted gusset, because of the curve of
+the bolts. With angle braces M differs more: the bolt line is not on the axis of the angle and the
+model has that eccentricity, which the analytic design leaves out (§J1.7). It also compares the normal force of each half of the edge,
+which does depend on the distribution. The force normally concentrates towards the ends of the
+gusset, between the uniform and the concentrated distributions.
+
+The checks of the FEM are: the fillets (on the edge at the beam, with the straight line that best
+follows the force, without the local peaks), the deformation of the bolts against the ultimate one
+(0.34 in, Manual Part 7), the plastic strain of each part (up to 5 %) and the load that was reached.
+When the gusset buckles or the web yields completely, the model takes no more load: the report gives
+the part that was reached and the connection fails. The interaction of the beam as a member (§H1)
+is only in the analytic design.
+
+## Force-displacement curves
+
+With *Curves of the joint with CalculiX* ticked in *Identification*, Solve adds one model per gusset
+in which one brace is **pulled** and the other **pushed** at the same time, as the chevron works
+under lateral load. It gives two curves: that of the pulled brace and that of the pushed one. When
+the two braces differ, the opposite case is solved as well.
+
+The displacement is that of the end of the brace along its axis, without the elastic stretch of its
+segment. K<sub>i</sub>, the secant stiffness at a third of the maximum, serves as an axial spring in
+the model of the structure. The curves use nominal strengths, without factors, and end where a bolt
+reaches its ultimate deformation, a fillet its nominal strength or the force stops growing. They do
+not enter the verdict. Each model may take several minutes; they can be left unticked while the
+design is being refined.
 
 ## Loads and report
 
@@ -223,9 +283,10 @@ beam at the work point:
   takes half of the horizontal force of the braces to each side.
 
 M and N are asked for only when the span is given. The ASCE 7 combinations are generated from the
-load types, with wind and earthquake in both senses, and others can be added. The report (HTML, PDF
-and Word) gives the data, the layout, the loads and, for each combination, the forces on the edge of
-each gusset, on its vertical section and in the beam, the checks with their trace, a summary,
+load types, with wind and earthquake in both senses, and others can be added. Those solved with
+CalculiX are ticked in Loads. The report (HTML, PDF and Word) gives the data, the layout, the loads
+and, for each combination, the results of the CalculiX model, the forces on the edge of each gusset,
+on its vertical section and in the beam, the checks with their trace, the curves, a summary,
 recommendations for what fails and the installation requirements.
 
 ## Validation
@@ -236,3 +297,10 @@ example of Sabelli and Saxey (2021) for the concentrated stress and that of McMa
 (2025). The forces and strengths differ by 0.2 to 2 % in almost all cases; the largest differences
 are 4 % in web crippling and 8 % in the weld. The details are in the technical documentation of
 OpenConex (*Validation*).
+
+In the CalculiX model, the forces on the edge of the gusset are checked to balance those of the
+braces and the beam. Example 1 of McManus and Puckett (2025), a W18X40 with two HSS8X8 at 45°, ±283
+kips and a gusset 50 in long, was also solved with this model: V = 400 kips and M = 3582 kip-in on the
+edge, against 400 and 3580 published, and no yielding of the beam web. The paper describes the same
+of its own finite element model, with minimal inelastic strain in the web; it gives it only in
+figures, so the comparison is qualitative.
