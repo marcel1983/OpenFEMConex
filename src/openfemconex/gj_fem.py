@@ -59,7 +59,6 @@ from openfemconex.cb_fem import _fit_ends
 from openfemconex.ch_fem import Push, numbering
 from openfemconex.checks import CURRENT, Edition, _calc, fillet_weld_line
 from openfemconex.gj_mesh import CHORD_BOLTS, CHORD_WELD, GJModel, build_model
-from openfemconex.gusset_joint_project import has_fem
 from openfemconex.hj_fem import INDENTATION
 from openfemconex.shear_tab_fem import STRAIN_LIMIT, _strain
 from openfemconex.splice_fem import _set
@@ -329,7 +328,7 @@ def solve_combination(joint: GussetJoint, combo, workdir: str | Path, *, ed: Edi
                       **options) -> list[ARFemSide]:
     """Solve one combination (``gusset_joint_project.Combination``) with CalculiX. For the
     ``options`` see :func:`.ar_fem.solve_model`."""
-    if not combo.any_load() or not has_fem(joint):
+    if not combo.any_load():
         return []
     forces = combo.forces(joint)
     return solve_model(

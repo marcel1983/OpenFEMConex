@@ -333,6 +333,7 @@ TITLES = {
     "gusset_joint.fem_lap_strain": "FEM: deformación plástica de la placa del HSS",
     "gusset_joint.fem_chord_bolt": "FEM: perno más exigido del cordón",
     "gusset_joint.fem_chord_weld": "FEM: soldadura de la cartela al cordón",
+    "gusset_joint.fem_chord_indentation": "FEM: indentación de la cara del cordón",
     "gusset_joint.fem_chord_strain": "FEM: deformación plástica del cordón",
     "gusset_joint.fem_gusset_strain": "FEM: deformación plástica de la cartela",
     "gusset_joint.fem_converged": "FEM: carga alcanzada (pandeo de la cartela o agotamiento)",

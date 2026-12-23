@@ -61,7 +61,7 @@ from openfemconex.ar_mesh import (
     _refined,
     _span,
 )
-from openfemconex.gusset_joint_project import has_fem, inside_depth, plate_outline
+from openfemconex.gusset_joint_project import inside_depth, plate_outline
 from openfemconex.hj_fem import tube_of
 from openfemconex.hj_mesh import LAYERS
 from openfemconex.mesh import MeshError, _polygon_quads
@@ -365,8 +365,6 @@ def build_model(joint: GussetJoint, size: float | None = None, fast: bool = Fals
     """Chord, gusset, ends of the members and the welds and bolts that join them. ``open_end``:
     the side where the chord ends (:attr:`GJModel.open_end`), with ``HSSChord.end``."""
     chord = joint.chord
-    if not has_fem(joint):
-        raise MeshError("this joint with a gusset has no model")
     b = _Builder(size or (FAST_SIZE if fast else SIZE))
     h, t = b.size, joint.thickness
     hollow = isinstance(chord, HSSChord)

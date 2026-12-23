@@ -100,7 +100,7 @@ from openfemconex.verdict import CheckSet, passes, summary_row
 
 __all__ = ["CASE_KEYS", "CHORDS", "CONFIGURATIONS", "KINDS", "MEMBERS", "METHODS", "SIDES",
            "TYPE", "Combination", "ComboResult", "JointResults", "alternatives", "build",
-           "case_values", "combinations", "curve_runs", "geometry", "governing", "has_fem",
+           "case_values", "combinations", "curve_runs", "geometry", "governing",
            "kind_of", "member_block", "new_connection", "plate_outline", "report_blocks",
            "report_docx", "report_html", "run", "sides", "summary", "used_keys", "warnings"]
 
@@ -482,16 +482,11 @@ def build(data: Mapping[str, Any], units: UnitSystem) -> GussetJoint:
     return joint
 
 
-def has_fem(joint: GussetJoint) -> bool:
-    """The CalculiX model covers every chord."""
-    return isinstance(joint.chord, AngleChord | TeeChord | HSSChord)
-
-
 def curve_runs(data: Mapping[str, Any], joint: GussetJoint) -> list[str]:
     """Runs of the curves that "Resolver" adds (:func:`openfemconex.gj_curves.runs`)."""
     from openfemconex.gj_curves import run_keys
 
-    return run_keys(joint) if has_fem(joint) and data.get("curves", True) else []
+    return run_keys(joint) if data.get("curves", True) else []
 
 
 # -- combinations and checks -------------------------------------------------------------
@@ -1061,6 +1056,9 @@ def _fem_blocks(joint: GussetJoint, combo: Combination, side, units: UnitSystem,
              ["Incrementos y tiempo de CalculiX", f"{r.increments}, {r.seconds:.0f} s"]]
     if side.model.contacts:
         rows.insert(-1, ["Presión de contacto máxima", fmt(r.pressure, Kind.STRESS, units)])
+    if isinstance(joint.chord, HSSChord):
+        rows.insert(-1, ["Indentación de la cara del cordón",
+                         fmt(r.indentation, Kind.LENGTH, units)])
     out.append(("table", ["Resultado", "FEM"], rows, {1}))
     vtu = side.vtu
     figs = [(c, f"{figure_base}{f}") for c, f in figures.get(
