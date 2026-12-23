@@ -11,7 +11,7 @@ The design is analytic, with the OpenConex engine
 (`openconex.connections.truss.hss_joint`), which OpenFEMConex calls with the data of the project
 (module `openfemconex.hss_joint_project`), and there is also a **CalculiX model**
 (module `openfemconex.hj_fem`). The larger of the two governs and the joint passes only if both
-pass. Overlapped K- and N-joints are still only analytic. Codes: AISC 360-22 (Chapters H, J and K) and AISC Design Guide 24, 2nd ed. The sketches of this topic are the
+pass. Codes: AISC 360-22 (Chapters H, J and K) and AISC Design Guide 24, 2nd ed. The sketches of this topic are the
 program's own.
 
 ## Configurations
@@ -165,7 +165,7 @@ that results. The minimum size of Table J2.4 is also checked.
 
 ## CalculiX model
 
-*Solve* also runs every joint, except K- and N-joints with overlap, with solid elements, in the
+*Solve* also runs every joint with solid elements, in the
 combinations ticked in *Loads*. The model has a piece of the chord, the end of each branch with its fillet, the rounded
 corners of the tubes, steel that yields and large displacements. The side walls of a rectangular
 chord start with a small bow, as those of real tubes do.
@@ -191,6 +191,14 @@ In a **K- or N-joint with gap** the two branches push and pull the same face. Th
 eccentricity of the joint, so its moment is in the model: if M0 does not include it, each side of the
 chord takes half. When the two fillets do not fit in the gap, the model makes them smaller; the check
 of the weld uses the real throat.
+
+In an **overlapped K- or N-joint** the overlapping branch ends on the other one and on the chord, and
+is joined to both all around. The one below is welded to the chord also where it is hidden: that weld
+must be made before the second branch is fitted. If both have the same width there is no room for
+the fillet on the sides of the overlap, and there the model joins them only by the wall. The
+indentation is measured at the foot that bears on the chord; if less than a quarter of the foot of
+the overlapping branch reaches it, only the other one counts. Often the limit is not the face of the
+chord but the plastic strain of the branches.
 
 In an ASD combination the model carries the loads times 1.5, because its response is not linear
 and the limits are strength limits.
@@ -310,5 +318,27 @@ At 3 % the model gives 0.88 times the largest load of the test on average, betwe
 1.14, and its largest load, 0.99 times. The low values are narrow branches (less than half of
 the chord), which in the tests keep gaining load after the face has sunk more than 3 %. For some of
 them the model gives less than the strength of the code, and then the model governs.
+
+**Overlapped K-joints** were compared with the 4 tests of the same series of round stainless steel
+tubes [6] that have all their sizes. The overlapping branch is in tension. No tests with complete data
+were found of rectangular overlapped joints or of carbon steel ones.
+
+| Overlapped K-joint, round (mm) | Angle | Overlap | Largest load of the test (kN) | Model up to 3 % (kN) | Model / test | AISC design (kN) |
+|---|---|---|---|---|---|---|
+| Chord 100.8x2.8, branches 72.8x3.0 [6] | 45° | 19 % | 176 | 196 | 1.11 | 132 |
+| Chord 101.3x2.9, branches 72.5x3.1 [6] | 60° | 33 % | 175 | 222 | 1.27 | 103 |
+| Chord 102x2.9, branches 101.8x2.8 [6] | 45° | 29 % | 235 | 256 | 1.09 | 176 |
+| Chord 101.8x2.9, branches 101.8x2.8 [6] | 60° | 49 % | 237 | 288 | 1.22 | 143 |
+
+The model gives 1.17 times the largest load of the test on average, between 1.09 and 1.27, so on its own
+it is **on the unsafe side**. The design strength of the code is below the four tests and it is the
+one that governs in them. All of them are outside some limit of applicability (stainless steel,
+overlap of less than 25 % or slender branches).
+
+Two carbon steel joints under **cyclic** load [7] are left out of the table. They have round branches
+at 45° and an overlap of about 30 %: 232 kN with a round 159x6 chord and 235 kN with a square 200x8
+one. That is much less than the design strength of the code (378 and 317 kN) and about half of what the
+model gives (466 and 488 kN). The source does not give the direction of the eccentricity or say which
+force that load is, so the cause could not be found. [7] *Applied Sciences* 9(7), 1456 (2019).
 
 The model in tension or with moment, and the force of the welds, were not compared with tests.
