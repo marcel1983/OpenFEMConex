@@ -40,6 +40,7 @@ with the types grouped by family and an isometric view of each one.
 | Braces at a beam-column joint | One or two braces (welded or bolted HSS, L, 2L or W shape) with gussets welded or bolted to the beam; single plates, double angles or welded gusset with a CJP beam; at the column flange or web; seismic OCBF and SCBF | AISC 360-22, AISC 341-22, Manual Parts 9, 10 and 13, Design Guide 29 | Yes, except W shapes | Force-displacement of the brace and moment-rotation |
 | Chevron braces (V, inverted V and two-storey X) | Two braces per gusset (welded or bolted HSS, L or 2L); gusset welded or bolted to the beam; uniform or concentrated stress, with optional stiffeners; beam as a member | AISC 360-22, Manual Parts 9, 10 and 13, Design Guide 29 | With the welded gusset and no stiffeners | Force-displacement of both braces |
 | Embedded plate in concrete | Shear tab (conventional or extended) welded to an embedded plate with headed studs, in a wall or a rectangular column; edges, placement tolerance and anchor reinforcement | ACI 318-19 Ch. 17, AISC 360-22, Manual Part 10, AWS D1.1 | Not yet | No |
+| Embedded plate in concrete | Shear tab (conventional or extended) welded to an embedded plate with headed studs, in a wall or a rectangular column; edges, placement tolerance and anchor reinforcement | ACI 318-19 Ch. 17, AISC 360-22, Manual Part 10, AWS D1.1 | Yes, with headed studs and elastic concrete | M-θ |
 
 ## Gallery
 
@@ -323,8 +324,10 @@ distance to the bolts of the tab; concrete failures in tension and in shear with
 pryout, interaction, bending of the embedded plate and worst position within the placement
 tolerance. Optional anchor reinforcement in tension and hairpins in shear, and local bending of
 the wall or column. Analytic design with the OpenConex engine (ACI 318-19 Chapter 17 and AISC
-360-22), 3D view, report and help; the CalculiX model and the seismic requirements of §17.10 are
-not there yet. Example `examples/placa_embebida.ocnx`.
+360-22), 3D view, report and help. The CalculiX model gives the tension and shear of each headed
+stud, the pressure on the concrete and the moment-rotation curve; the concrete failures are
+checked with ACI 318-19 and those forces. The seismic requirements of §17.10 are not there yet.
+Example `examples/placa_embebida.ocnx`.
 
 </details>
 

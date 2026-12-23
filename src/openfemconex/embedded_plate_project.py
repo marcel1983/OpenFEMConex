@@ -76,7 +76,8 @@ from openfemconex.verdict import CheckSet, passes, summary_row
 
 __all__ = ["CASE_KEYS", "CONFIGURATIONS", "KINDS", "METHODS", "TYPE", "Combination",
            "ComboResult", "Embedded", "EmbeddedResults", "build", "case_values",
-           "combinations", "governing", "kind_of", "new_connection", "report_blocks", "report_docx",
+           "combinations", "fem_combinations",
+           "fem_model", "governing", "kind_of", "new_connection", "report_blocks", "report_docx",
            "report_html", "run", "summary"]
 
 TYPE = "embedded_plate"
@@ -124,6 +125,7 @@ BASE: dict[str, Any] = {
                      "side_cover": "2 in", "tied": False, "in_core": False, "fy": "60 ksi"},
     "hairpins": {"use": False, "diameter": "0.5 in", "legs": 4, "straight": "14 in",
                  "axis": "2 in", "fy": "60 ksi"},
+    "rotation": {"span": "30 ft", "target": "0.03", "drift_check": False, "drift": ""},
     "cases": [{"name": "D", "type": "D", "V": "6 kip"},
               {"name": "L", "type": "L", "V": "9 kip"}],
     "combinations": {"methods": ["LRFD"]},
@@ -206,7 +208,7 @@ def _tab(data: Mapping[str, Any], units: UnitSystem, plate: EmbeddedPlate) -> st
     if configuration not in CONFIGURATIONS:
         raise ValueError(f"configuración desconocida: {configuration}")
     keys = ("beam", "beam_grade", "electrode", "deformation_considered", "plate", "bolts",
-            "beam_end")
+            "beam_end", "rotation")
     st = stp.build({**{k: data[k] for k in keys if k in data}, "configuration": configuration,
                     "support": "W14X90", "support_grade": "ASTM A992",
                     "support_kind": "column_flange"}, units)
@@ -397,7 +399,7 @@ class ComboResult(CheckSet):
     combo: Combination
     checks: list[CheckResult] = field(default_factory=list)
     fem: list = field(default_factory=list)
-    """CalculiX results: none, this connection has no CalculiX model yet."""
+    """CalculiX results (:class:`.shear_tab_fem.FemSide`), once solved."""
 
 
 @dataclass
@@ -407,13 +409,26 @@ class EmbeddedResults:
     """Limits of the shear tab, bolt layout, and spacing and cover of the studs."""
     blocked: str = ""
     """OpenConex refused the bolt layout (the strength checks did not run): its message."""
+    rotation: stp.Rotation | None = None
+    curve: Any = None
+    """The moment-rotation curve (:class:`.shear_tab_fem.ShearTabCurve`) once solved."""
 
     @property
     def ok(self) -> bool:
-        return not self.blocked and all(r.ok for r in self.combos) and passes(self.detailing)
+        return (not self.blocked and all(r.ok for r in self.combos)
+                and passes(self.detailing + self.curve_checks()))
+
+    def curve_checks(self) -> list[CheckResult]:
+        """Rotation capacity and stiffness, from the moment-rotation curve."""
+        if self.curve is None:
+            return []
+        from openfemconex.shear_tab_fem import curve_checks
+
+        return curve_checks(self.curve)
 
     def all_checks(self) -> list[CheckResult]:
-        return [c for r in self.combos for c in r.all_checks] + self.detailing
+        return ([c for r in self.combos for c in r.all_checks] + self.detailing
+                + self.curve_checks())
 
 
 def governing(checks: list[CheckResult]) -> CheckResult | None:
@@ -478,7 +493,32 @@ def run(data: Mapping[str, Any], units: UnitSystem) -> EmbeddedResults:
                     raise
                 blocked = str(exc)
         out.append(ComboResult(c, checks))
-    return EmbeddedResults(out, layout(model), blocked)
+    V = max((abs(r.combo.V) for r in out), default=0.0)
+    return EmbeddedResults(out, layout(model), blocked, stp.rotation_demand(model.tab, V))
+
+
+# -- CalculiX -----------------------------------------------------------------------------
+def fem_combinations(combos: list[Combination]) -> list[Combination]:
+    """Combinations that the CalculiX model solves: an upward reaction stays analytic."""
+    return [c for c in combos if c.V > 0 or (c.V == 0 and c.P)]
+
+
+def fem_model(model: Embedded, combos: list[Combination]) -> stp.ShearTab:
+    """The shear tab on its embedded plate for :mod:`.shear_tab_fem`, with the plate at the
+    corner of its tolerance that demands the most from the studs and the concrete."""
+    from openfemconex.embedded_plate_fem import moved
+
+    conn = model.conn
+
+    def demand(corner: EmbeddedConnection) -> float:
+        return max((r.ratio for c in combos
+                    for r in check_embedded_plate(corner, Forces(V2=c.V, P=c.P), c.method, c.name)
+                    if r.applicable and r.kind not in (Kind.LENGTH, Kind.THICKNESS)
+                    and r.id.startswith(("anchor.", "embedded_plate."))), default=0.0)
+
+    corners = [moved(conn, sx * conn.tolerance_x, sy * conn.tolerance_y)
+               for sx, sy in ((1, 1), (1, -1), (-1, 1), (-1, -1))]
+    return dataclasses.replace(model.tab, anchorage=max(corners, key=demand))
 
 
 def stud_forces(model: Embedded, c: Combination) -> tuple[list[tuple[float, float]], float]:
@@ -610,9 +650,30 @@ def force_blocks(model: Embedded, c: Combination, units: UnitSystem) -> list:
             ("table", ["Perno de cabeza", "x", "y", "Tracción", "Corte"], rows, {1, 2, 3, 4})]
 
 
+def anchor_blocks(side, units: UnitSystem) -> list:
+    """Forces of the studs and of the concrete in the CalculiX model."""
+    from openconex.report.builder import fmt
+
+    a, mesh = side.results.anchorage, side.model.anchorage
+    if a is None or mesh is None:
+        return []
+    F, L = Kind.FORCE, Kind.LENGTH
+    rows = [[str(k), fmt(x, L, units), fmt(y, L, units), fmt(max(t, 0.0), F, units),
+             fmt(math.hypot(*v), F, units)]
+            for k, ((x, y), t, v) in enumerate(zip(mesh.conn.plate.studs, a.tension, a.shear,
+                                                   strict=True), start=1)]
+    return [("h3", "Pernos de cabeza en el modelo CalculiX"),
+            ("table", ["Perno", "x", "y", "Tracción", "Corte"], rows, {1, 2, 3, 4}),
+            ("p", tr("Placa en la esquina más exigente de la tolerancia: placa simple a {x} a la "
+                     "derecha y {y} arriba de su centro. Compresión en el concreto: {C}. El "
+                     "modelo cuenta el espesor de la placa en el momento de los pernos.",
+                     x=fmt(mesh.conn.tab_x, L, units), y=fmt(mesh.conn.tab_y, L, units),
+                     C=fmt(a.compression, F, units)), "")]
+
+
 def report_blocks(data: Mapping[str, Any], results: EmbeddedResults, units: UnitSystem,
                   info: Mapping[str, Any], figures: str = "", figure_base: str = "",
-                  picture: bool = False) -> list:
+                  picture: bool = False, fem_figures: Mapping[str, Any] | None = None) -> list:
     """Calculation report of one connection, as the blocks of ``openfemconex.report``."""
     from openfemconex.embedded_plate_advice import (
         installation_notes,
@@ -624,6 +685,8 @@ def report_blocks(data: Mapping[str, Any], results: EmbeddedResults, units: Unit
     model = build(data, units)
     name = data.get("name") or tr("Placa embebida")
     worst = governing(results.all_checks())
+    solved = any(r.fem for r in results.combos)
+    fem_figures = dict(fem_figures or {})
     member = tr("columna de concreto" if is_column(data) else "muro de concreto")
     blocks: list = [
         ("h1", tr("Reporte de verificación · {name}", name=name)),
@@ -637,7 +700,9 @@ def report_blocks(data: Mapping[str, Any], results: EmbeddedResults, units: Unit
                    ("Normas", "ACI 318-19 (Capítulo 17), AISC 360-22, Manual AISC 16.ª ed. "
                               "(Parte 10) y AWS D1.1 (pernos de cabeza)."),
                    ("Fecha", str(info.get("date") or dt.date.today().isoformat()))]),
-        ("p", "Cálculo analítico.", "note"),
+        ("p", "Modelo de elementos finitos con CalculiX y verificaciones analíticas." if solved
+         else "Cálculo analítico (sin modelo de elementos finitos: resuelva con CalculiX para "
+              "agregarlo).", "note"),
         ("verdict", results.ok, tr(". Rige: {check} ({combo}), ratio {ratio}.",
                                    check=check_title(worst), combo=tr(worst.combo),
                                    ratio=f"{worst.ratio:.2f}") if worst else "."),
@@ -647,11 +712,18 @@ def report_blocks(data: Mapping[str, Any], results: EmbeddedResults, units: Unit
     if picture:
         blocks.append(("figs", "Conexión", [("Vista 3D", f"{figure_base}conexion.png")],
                        False))
+    if fem_figures.get(""):
+        blocks.append(("figs", "Modelo de elementos finitos",
+                       [(c, f"{figure_base}{f}") for c, f in fem_figures[""] if f], False))
     if figures:
         blocks.append(("figs", "Esquemas",
                        [("Cómo viaja la fuerza", f"{figures}/pe_fuerzas.png"),
                         ("Roturas del concreto a tracción", f"{figures}/pe_traccion.png"),
-                        ("Roturas del concreto a corte", f"{figures}/pe_corte.png")], False))
+                        ("Roturas del concreto a corte", f"{figures}/pe_corte.png")]
+                       + [("Modelo CalculiX", f"{figures}/pe_modelo.png")] * solved, False))
+    blocks += stp._rotation_blocks(results.rotation, results.curve, units,
+                                   f"{figure_base}{fem_figures['curva']}"
+                                   if fem_figures.get("curva") else "")
     blocks += [("h2", DETAIL_COMBO),
                ("p", "Límites de la placa simple (Manual, tabla 10-9), separación y distancias a "
                      "los bordes de sus pernos (§J3.3 y §J3.4), y separación, diámetro y "
@@ -673,11 +745,23 @@ def report_blocks(data: Mapping[str, Any], results: EmbeddedResults, units: Unit
             blocks.append(("verdict", r.ok, tr(" · rige: {check} (ratio {ratio})",
                                                check=check_title(worst),
                                                ratio=f"{worst.ratio:.2f}")))
+        for side in r.fem:
+            blocks += [*stp._fem_blocks(side, units, fem_figures, figure_base,
+                                        stp._design_eccentricity(model.tab, r.checks)),
+                       *anchor_blocks(side, units)]
+        if solved and not r.fem:
+            blocks.append(("p", "Esta combinación no se resolvió con CalculiX: solo tiene "
+                                "las verificaciones analíticas.", "note"))
         blocks += [("h3", "Fuerzas en los pernos de cabeza"), *force_blocks(model, c, units),
                    ("h3", "Verificaciones analíticas"), _checks_block(r.checks, units),
                    ("h3", "Traza de cálculo"), _traces_block(r.all_checks, units)]
     rows = [summary_row(DETAIL_COMBO, False, [], results.detailing),
-            *(summary_row(r.combo.name, False, [], r.checks) for r in results.combos)]
+            *(summary_row(r.combo.name, bool(r.fem), r.fem_checks, r.checks)
+              for r in results.combos)]
+    if results.curve is not None:
+        from openfemconex.shear_tab_fem import CURVE
+
+        rows.insert(0, summary_row(CURVE, True, results.curve_checks(), []))
     return blocks + closing_blocks(
         results.ok, rows, recommendations(results.all_checks()),
         installation_notes(data, model), "Requisitos de instalación", limitations(data, model))
@@ -685,19 +769,19 @@ def report_blocks(data: Mapping[str, Any], results: EmbeddedResults, units: Unit
 
 def report_html(data: Mapping[str, Any], results: EmbeddedResults, units: UnitSystem,
                 info: Mapping[str, Any], figures: str = "", figure_base: str = "",
-                picture: bool = False) -> str:
+                picture: bool = False, fem_figures: Mapping[str, Any] | None = None) -> str:
     """Calculation report as HTML (see ``report_blocks``)."""
     from openfemconex.report import blocks_to_html
 
     return blocks_to_html(report_blocks(data, results, units, info, figures, figure_base,
-                                        picture))
+                                        picture, fem_figures))
 
 
 def report_docx(path, figure_dir, data: Mapping[str, Any], results: EmbeddedResults,
                 units: UnitSystem, info: Mapping[str, Any], figures: str = "",
-                picture: bool = False):
+                picture: bool = False, fem_figures: Mapping[str, Any] | None = None):
     """Editable Word report with the same content."""
     from openfemconex.report_docx import write_docx
 
-    return write_docx(report_blocks(data, results, units, info, figures, "", picture), path,
-                      figure_dir)
+    return write_docx(report_blocks(data, results, units, info, figures, "", picture,
+                                    fem_figures), path, figure_dir)

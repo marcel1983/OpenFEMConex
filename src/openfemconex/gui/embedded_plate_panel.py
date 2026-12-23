@@ -28,6 +28,7 @@ from openfemconex.gui.through_bolt_panel import (
 )
 from openfemconex.i18n import tr
 from openfemconex.report import check_title, combo_text
+from openfemconex.shear_tab_fem import CURVE
 
 __all__ = ["NOTES", "PAGES", "EmbeddedPlateEditor", "PEForm", "enabled", "pages_used"]
 
@@ -52,10 +53,11 @@ H_PLATE, H_STUDS, H_MEMBER = "Placa embebida", "Pernos de cabeza", "Muro o colum
 H_TENSION, H_SHEAR = "Roturas del concreto a tracción", "Roturas del concreto a corte"
 H_TOLERANCE, H_BARS, H_FLEXURE = "Tolerancia de colocación", "Refuerzo de anclaje", \
     "Flexión del muro o la columna"
+H_ROTATION = "Giro y curva momento-giro"
 """Sections of help topic 18 (Spanish headings) that F1 opens for the fields."""
 PL, BO, BE, CO = ("plate",), ("bolts",), ("beam_end",), ("beam_end", "cope")
 EM, ST, MB = ("embedded",), ("studs",), ("member",)
-VB, TB, HP = ("bars",), ("tension_bars",), ("hairpins",)
+VB, TB, HP, RO = ("bars",), ("tension_bars",), ("hairpins",), ("rotation",)
 
 SHAPES, TAB, BOLTS, PLATE = "Viga y configuración", "Placa simple", "Pernos de la viga", \
     "Placa embebida"
@@ -201,6 +203,15 @@ PAGES: dict[str, list[TBField]] = {
           tip="El menor de los dos"),
         F(HP + ("fy",), "Corte: f_y", help=H_BARS),
     ],
+    "Giro": [
+        F(RO + ("span",), "Luz de la viga L", help=H_ROTATION,
+          tip="Para el giro de su extremo con la reacción mayor"),
+        F(RO + ("target",), "Giro objetivo", "name", help=H_ROTATION,
+          tip="En rad (0.03) o en porcentaje (3 %)"),
+        F(RO + ("drift_check",), "Revisar deriva de piso", "bool", help=H_ROTATION),
+        F(RO + ("drift",), "Deriva de diseño Δ/h", "name", help=H_ROTATION,
+          tip="En rad (0.02) o en porcentaje (2 %)"),
+    ],
 }
 NOTES = {
     TAB: "La reacción de la viga actúa en estos pernos: una distancia a menor baja la tracción de "
@@ -250,6 +261,7 @@ def enabled(data: dict[str, Any]) -> dict[tuple[str, ...], bool]:
         MB + ("width",): column, MB + ("offset",): column,
         MB + ("left",): not column, MB + ("right",): not column,
     }
+    out[RO + ("drift",)] = bool(_get(data, RO + ("drift_check",)))
     for page in (BARS, ANCHOR):
         out.update({f.path: epp.used(data, f.path[0]) for f in PAGES[page] if f.key != "use"})
     return out
@@ -306,6 +318,9 @@ class EmbeddedPlateEditor(ThroughBoltEditor):
         super().__init__(state)
         self.detailing: list = []
         self.blocked = ""
+        self.rotation = None
+        self.curve = None
+        """The moment-rotation curve (``shear_tab_fem.ShearTabCurve``) once solved."""
 
     @staticmethod
     def load(data: dict[str, Any]) -> dict[str, Any]:
@@ -318,13 +333,26 @@ class EmbeddedPlateEditor(ThroughBoltEditor):
         return epp.combinations(self.data, self.state.units)
 
     def run(self) -> list:
+        self.curve = None
         res = epp.run(self.data, self.state.units)
-        self.detailing, self.blocked = res.detailing, res.blocked
+        self.detailing, self.blocked, self.rotation = res.detailing, res.blocked, res.rotation
         return [epp.ComboResult(epp.Combination(DETAIL_COMBO), res.detailing), *res.combos]
 
     def embedded_results(self) -> epp.EmbeddedResults:
-        return epp.EmbeddedResults([r for r in self.results if r.combo.name != DETAIL_COMBO],
-                                   self.detailing, self.blocked)
+        return epp.EmbeddedResults(
+            [r for r in self.results if r.combo.name not in (DETAIL_COMBO, CURVE)],
+            self.detailing, self.blocked, self.rotation, self.curve)
+
+    def set_curve(self, curve) -> None:
+        """Keep the curve and put its checks (rotation capacity, stiffness) in the table."""
+        from openfemconex.shear_tab_fem import curve_checks
+
+        self.curve = curve
+        self.results = [r for r in self.results if r.combo.name != CURVE]
+        if curve is not None:
+            self.results.append(epp.ComboResult(epp.Combination(CURVE), curve_checks(curve)))
+        self._fill_checks()
+        self.results_changed.emit()
 
     def status(self) -> tuple[str, str]:
         text, color = super().status()
@@ -349,12 +377,12 @@ class EmbeddedPlateEditor(ThroughBoltEditor):
         folder = help_figures if isinstance(help_figures, str) else (
             self.help_dir() if help_figures else "")
         return epp.report_html(*self._report_args(), figures=folder, figure_base=figure_base,
-                               picture=picture)
+                               picture=picture, fem_figures=fem_figures)
 
     def report_docx(self, path, figure_dir, fem_figures: dict | None = None,
                     picture: bool = True):
         return epp.report_docx(path, figure_dir, *self._report_args(), figures=self.help_dir(),
-                               picture=picture)
+                               picture=picture, fem_figures=fem_figures)
 
     def summary(self) -> str:
         return epp.summary(self.data)

@@ -59,6 +59,11 @@ def _dot(x: float, y: float, r: float = 4.5) -> str:
     return f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{r}" {STUD}/>'
 
 
+def _ring(x: float, y: float) -> str:
+    return (f'<circle cx="{x:.1f}" cy="{y:.1f}" r="9" '
+            'style="fill:#fff;stroke:#404040;stroke-width:1.2"/>')
+
+
 def _svg(w: int, h: int, body: str) -> str:
     return (f'<svg width="{w}" height="{h}" viewBox="0 0 {w} {h}">{DEFS}{body}'
             + _text(14, h - 12, "$legend", "m") + "</svg>")
@@ -201,8 +206,40 @@ def _tolerance() -> str:
     return _svg(800, 300, out)
 
 
+def _model() -> str:
+    face, t = 250.0, 18.0
+    out = _rect(40, 26, face - 40, 280, CONCRETE)
+    for x in (40, 92, 144, 196):  # the mesh of the concrete
+        out += _line(x, 26, x, 306, 'class="dash"')
+    for y in (26, 66, 106, 146, 186, 226, 266, 306):
+        out += _line(40, y, face, y, 'class="dash"')
+    out += _line(40, 18, face, 18, 'stroke="#404040" stroke-width="3"')
+    out += _line(40, 314, face, 314, 'stroke="#404040" stroke-width="3"')
+    for y in (110.0, 222.0):
+        out += _stud(face - t, y, 110)
+        out += _ring(face - t - 16, y)
+        out += _text(face - t - 16, y + 4, "2", "m", "middle")
+        out += _ring(face - t - 106, y)
+        out += _text(face - t - 106, y + 4, "1", "m", "middle")
+    out += _rect(face - t, 80, t, 172, STEEL)
+    for y in (240, 247):
+        out += _arrow(face - t - 26, y, face - t, y, "c")
+    out += _ring(face - t - 38, 244)
+    out += _text(face - t - 38, 248, "3", "m", "middle")
+    out += _rect(face + 12, 80, 150, 8, 'class="flg"') + _rect(face + 12, 246, 150, 8,
+                                                             'class="flg"')
+    out += _rect(face + 12, 88, 150, 158, 'class="web"') + _rect(face, 116, 72, 100,
+                                                                'class="plate"')
+    out += "".join(f'<circle class="hole" cx="{face + 48}" cy="{y}" r="5"/>'
+                   for y in (138, 166, 194))
+    for i in range(7):
+        out += _text(446, 70 + 32 * i, f"$n{i}", "b" if i == 0 else "m")
+    return _svg(850, 356, out)
+
+
 FIGURES = {"fuerzas": Template(_forces()), "traccion": Template(_tension()),
-           "corte": Template(_shear()), "tolerancia": Template(_tolerance())}
+           "corte": Template(_shear()), "tolerancia": Template(_tolerance()),
+           "modelo": Template(_model())}
 
 TEXTS = {
     "es": {
@@ -233,6 +270,15 @@ TEXTS = {
             "n4": "así que queda fuera del centro de los pernos, y",
             "n5": "los pernos pueden quedar más cerca de un borde.",
             "legend": "Vista desde la viga. Esquema propio, sin escala."},
+        "modelo": {
+            "n0": "Qué une la placa con el concreto",
+            "n1": "1. La cabeza jala del concreto; el fuste no se adhiere.",
+            "n2": "2. El corte pasa con la ley carga-deslizamiento.",
+            "n3": "3. Contacto: la placa solo comprime el concreto.",
+            "n4": "La placa embebida, la placa simple y la viga son",
+            "n5": "acero elastoplástico; el concreto es elástico.",
+            "n6": "Líneas gruesas: donde sigue el muro (fijas).",
+            "legend": "Corte vertical del modelo. Esquema propio, sin escala."},
     },
     "en": {
         "fuerzas": {
@@ -263,6 +309,15 @@ TEXTS = {
             "n4": "so it is off the centre of the studs, and the",
             "n5": "studs may be closer to an edge.",
             "legend": "Seen from the beam. The program's own sketch, not to scale."},
+        "modelo": {
+            "n0": "What joins the plate to the concrete",
+            "n1": "1. The head pulls on the concrete; the shank does not bond.",
+            "n2": "2. The shear passes with the load-slip law.",
+            "n3": "3. Contact: the plate only presses on the concrete.",
+            "n4": "The embedded plate, the shear tab and the beam are",
+            "n5": "elastic-plastic steel; the concrete is elastic.",
+            "n6": "Thick lines: where the wall goes on (fixed).",
+            "legend": "Vertical section of the model. The program's own sketch, not to scale."},
     },
 }
 

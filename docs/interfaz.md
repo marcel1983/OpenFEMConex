@@ -142,10 +142,12 @@ empernados con una placa y arriostres desiguales.
 
 La placa embebida en concreto sigue el mismo esquema (editor `EmbeddedPlateEditor`, ventana
 `EmbeddedPlateWindow`, modo `embedded_plate`), con las páginas Viga y configuración, Placa
-simple, Pernos de la viga, Placa embebida, Pernos de cabeza, Concreto, Barras del muro o columna
-y Refuerzo de anclaje. En Cargas solo hay V y P, con combinaciones LRFD. Resolver corre el cálculo
-analítico y la disposición de pernos; las opciones de CalculiX están desactivadas porque la
-conexión todavía no tiene modelo. La barra de estado nombra la verificación de resistencia que
+simple, Pernos de la viga, Placa embebida, Pernos de cabeza, Concreto, Barras del muro o columna,
+Refuerzo de anclaje y Giro. En Cargas solo hay V y P, con combinaciones LRFD. Resolver corre el
+cálculo analítico y la disposición de pernos y después, con el trabajador del corte simple
+(`ShearTabFemWorker`), CalculiX en las combinaciones marcadas y la curva momento-giro. Las
+combinaciones con la reacción hacia arriba quedan solo analíticas y el registro las nombra. En la
+vista 3D del modelo el concreto se dibuja cortado por la mitad para ver los pernos. La barra de estado nombra la verificación de resistencia que
 gobierna; una dimensión solo aparece ahí cuando no cumple. El ejemplo
 `examples/placa_embebida.ocnx` tiene seis uniones: muro, columna, placa extendida, borde inferior
 con horquillas, refuerzo de anclaje a tracción y viga con tracción.

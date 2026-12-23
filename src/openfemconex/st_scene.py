@@ -291,15 +291,23 @@ def draw_results(plotter, vtu, st: ShearTab, field: str = "von Mises",
 
     grid = pv.read(str(vtu))
     if not whole:
+        # the concrete of an embedded plate hides the studs: half of it is drawn
         reach = plate_width(st) + 1.5 * st.beam.d
         grid = grid.extract_cells(np.nonzero(grid.cell_centers().points[:, 0] < reach)[0])
+        if "part" in grid.cell_data and (grid.cell_data["part"] == 4).any():
+            side = grid.cell_centers().points[:, 1] > -st.beam.tw / 2
+            near = np.abs(grid.cell_centers().points[:, 2] + st.beam.d / 2) < 1.2 * st.beam.d
+            grid = grid.extract_cells(np.nonzero((grid.cell_data["part"] != 4)
+                                                 | (side & near))[0])
     real = "part" in grid.cell_data and bool((grid.cell_data["part"] == 3).any())
     if not real:  # a rigid support: drawn as it is, it does not move
         for p in _support(st, 1.6 * st.beam.d):
             plotter.add_mesh(p.mesh, color=p.color, opacity=0.35, show_edges=False)
     if field == "Modelo":
-        colours = {1: PLATE, 2: STEEL, 3: SUPPORT}
+        colours = {1: PLATE, 2: STEEL, 3: SUPPORT, 4: "#b5b5ad"}
         for part, colour in colours.items():
+            if not (grid.cell_data["part"] == part).any():
+                continue
             piece = grid.threshold((part - 0.5, part + 0.5), scalars="part")
             plotter.add_mesh(piece, color=colour, show_edges=edges, edge_color="#404040",
                              line_width=0.5)
