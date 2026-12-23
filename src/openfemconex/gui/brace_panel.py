@@ -306,6 +306,14 @@ class BraceEditor(QWidget):
                 self.system.activated.connect(self._system_changed)
                 self._help(self.system, heading)
                 form.insertRow(0, QLabel(tr("Sistema (todos los arriostres)")), self.system)
+            if heading == H_W:
+                self.curves = QCheckBox(tr("Curvas fuerza-desplazamiento (todos los "
+                                           "arriostres W)"))
+                self.curves.setToolTip(tr("\"Resolver\" agrega la curva de cada arriostre W en "
+                                          "tracción y en compresión con CalculiX"))
+                self.curves.toggled.connect(self._curves_changed)
+                self._help(self.curves, heading)
+                form.addRow(self.curves)
             self._help(box, heading)
             self.groups[heading] = box
             layout.addWidget(box)
@@ -423,12 +431,17 @@ class BraceEditor(QWidget):
         if not self._loading:
             self.state.set_ext("brace_system", self.system.currentData() or None)
 
+    def _curves_changed(self, on: bool) -> None:
+        if not self._loading:
+            self.state.set_ext("brace_curves", None if on else False)
+
     def refresh(self) -> None:
         """Data of the project just opened."""
         self._loading = True
         try:
             system = str(self.state.ext("brace_system") or "").upper()
             self.system.setCurrentIndex(max(0, self.system.findData(system)))
+            self.curves.setChecked(bool(self.state.ext("brace_curves") is not False))
         finally:
             self._loading = False
         self.items = {b.get("face", "+x"): copy.deepcopy(b) for b in self._stored()}

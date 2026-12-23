@@ -13,7 +13,8 @@ brace. The checks (module `openfemconex.brace`) are analytic; they appear in the
 checks table and in their own part of the report, and they decide whether the
 connection passes just like the FEM checks. The CalculiX model includes each gusset,
 joined to the plate and the column along its welded edges, with the brace force
-applied at the joint (section **CalculiX model**). With a seismic system (SCBF or OCBF
+applied at the joint (section **CalculiX model**); W shapes also have a model of their own
+parts. With a seismic system (SCBF or OCBF
 of AISC 341-22) the connections are designed for the capacity forces of the braces
 (section **Seismic design**).
 
@@ -196,8 +197,9 @@ plates on the web**, because the effective net area cannot be less than the gros
 bolts leave holes in the flanges of the brace, it is reinforced with a plate on each flange (see
 **Net section reinforcement**); welded parts do not need it.
 
-The CalculiX model of the base plate does not include the W shape or its parts: the force enters
-the gusset over the region of its bolts. The parts are checked with the formulas only.
+When solving, each W-shape brace also has its own CalculiX model, with the gusset, the bolts, the
+parts and the end of the shape (see **End of the W-shape braces**). The larger of the formulas and
+that model governs the verdict.
 
 ## Limit states and how they are calculated
 
@@ -475,6 +477,38 @@ Besides what the base plate already checks, the model gives:
 The analytic checks of the gusset (uniform force method, Whitmore, buckling, block
 shear) remain: the model does not represent the holes or the fillets of the brace.
 
+### End of the W-shape braces
+
+The base plate model receives the force on the gusset and does not see the W shape. Each
+W-shape brace is therefore also solved apart, in every combination where it carries force:
+
+- **What it includes**: the gusset, the end of the W shape, the tees, angles or plates, their
+  bolts, their fillets and the reinforcing plates of the flanges, with contact between the parts.
+- **Support**: the welded edges of the gusset are fixed, because the base plate and the column
+  are much stiffer than the gusset out of its plane. Their welds are checked in the base plate
+  model.
+- **Load**: the force of the combination enters at the end of the brace segment, along its axis.
+  That end moves freely sideways, but does not turn out of plane.
+- **Imperfection**: the gusset has an initial bow of 1/200 of its unsupported length (at least
+  2 mm), so that buckling shows in compression.
+- **Seismic**: in the capacity combinations of AISC 341-22 the brace has its expected strength
+  (R_y F_y and R_t F_u).
+
+The bolts (by their deformation, with the curve of the Manual, Part 7), the fillets (J2.4) and
+the plastic strain of the gusset, the parts and the brace are checked. The fillers are taken as
+rigid and the model has no holes, so the net section and block shear come only from the
+formulas. Combinations with the same force share the solution. If the model does not reach the
+whole load, the connection does not pass.
+
+**Force-displacement curve**: the **Solve** button adds two curves per W-shape brace, in tension
+and in compression, until past the strength of the joint. They use nominal strengths, without
+factors, and do not enter the verdict. They give the initial stiffness K_i, the largest force and
+what limits it (a bolt, a fillet or buckling of the gusset). The **Force-displacement curves** box
+of **Geometry › Braces** turns them off.
+
+To see these results in 3D, choose the brace in **Part**, in the results group of the
+**Analysis** tab. The files are in the `arriostres` folder, inside that of the results.
+
 ## Project format
 
 The braces go in the `braces` list of the `openfemconex` block of the `.ocnx` file.
@@ -551,6 +585,9 @@ plates on its two braces. The capacity forces raise the shear to 1200 kN, so the
 (70 mm), the lug (500 × 75 mm, 22 mm fillets), the anchor rods (1¾ in, h_ef = 635 mm)
 and the column weld (14 mm) are larger than in `placa_base_arriostres.ocnx`.
 
+`"brace_curves": false` in the `openfemconex` block turns off the force-displacement curves of
+the W-shape braces.
+
 ## Limitations
 
 - AISC 360-22 only, LRFD or ASD as the combination says.
@@ -562,7 +599,9 @@ and the column weld (14 mm) are larger than in `placa_base_arriostres.ocnx`.
 - The free edge of the gusset is not checked for buckling.
 - The analytic path of Design Guide 1 uses the total forces; the local bending of the
   plate under the gusset is checked by the CalculiX model.
-- The CalculiX model does not include the W shape or its parts (see **W-shape brace**).
+- The model of the end of a W-shape brace is apart from that of the base plate: the welded
+  edges of the gusset are fixed and it does not share the force between the plate and the
+  column. It has no holes or transverse fillets.
 - The CalculiX model leaves the gussets out when there is an opposite column
   (through-bolts).
 - The U of the net section reinforcement is an

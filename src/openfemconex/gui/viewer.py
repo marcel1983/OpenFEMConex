@@ -300,6 +300,16 @@ class Viewer(QWidget):
             self.plotter.camera_position = camera
         self.plotter.render()
 
+    def show_brace_results(self, vtu: str | Path, field: str, label: str, scale: float,
+                           reset: bool = True) -> None:
+        """One field of the solved end of a W-shape brace at the base plate."""
+        from openfemconex import brace_w_fem
+
+        if not self._begin(tr("Resultados {combo}: {field}", combo=label, field=tr(field))):
+            return
+        brace_w_fem.draw_results(self.plotter, vtu, field, scale, reset)
+        self.plotter.render()
+
     def show_chevron_results(self, vtu: str | Path, field: str, label: str,
                              reset: bool = True) -> None:
         """One field of a solved chevron connection on its deformed shape."""

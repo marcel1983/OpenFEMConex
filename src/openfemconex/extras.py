@@ -219,6 +219,9 @@ class Extras:
     """Seismic design of the braces, AISC 341-22
     (:class:`openfemconex.brace_seismic.BraceSeismic`); None = not seismic."""
 
+    brace_curves: bool = True
+    """Solve the force-displacement curves of the W-shape braces (:mod:`.brace_w_fem`)."""
+
     def law(self, grade: str) -> MaterialLaw:
         return (self.laws or {}).get(grade) or MaterialLaw()
 
@@ -302,7 +305,8 @@ def parse_extras(project: Project, ext: dict[str, Any]) -> Extras:
                   connection=str(ext.get("connection", "")).strip(),
                   rows_weak=bool(ext.get("rows_weak_axis", False)), tilt=tilt,
                   braces=(braces := parse_braces(project, ext.get("braces") or ())),
-                  brace_seismic=parse_brace_system(project, ext.get("brace_system"), braces))
+                  brace_seismic=parse_brace_system(project, ext.get("brace_system"), braces),
+                  brace_curves=bool(ext.get("brace_curves", True)))
 
 
 def parse_brace_system(project: Project, system: Any, braces: tuple):

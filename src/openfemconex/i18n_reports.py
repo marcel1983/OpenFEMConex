@@ -5106,6 +5106,43 @@ _BRACING_W: dict[str, str] = {
 }
 
 
+# -- CalculiX model of the W-shape braces at the base plate -------------------------------
+_BRACE_W_FEM = {
+    "Pieza": "Part",
+    "El modelo de la placa base o el del extremo de un arriostre W":
+        "The model of the base plate or that of the end of a W-shape brace",
+    "Curvas fuerza-desplazamiento (todos los arriostres W)":
+        "Force-displacement curves (all the W-shape braces)",
+    "\"Resolver\" agrega la curva de cada arriostre W en tracción y en compresión con CalculiX":
+        "\"Solve\" adds the curve of each W-shape brace in tension and in compression with "
+        "CalculiX",
+    "{curve}: P_u = {P} ({limit}).": "{curve}: P_u = {P} ({limit}).",
+    "Modelo CalculiX del extremo de los arriostres W":
+        "CalculiX model of the end of the W-shape braces",
+    "Cartela, pernos, piezas y extremo del arriostre con la fuerza de la combinación, en un "
+    "modelo aparte del de la placa base. Los bordes soldados de la cartela están fijos.":
+        "Gusset, bolts, parts and end of the brace with the force of the combination, in a model "
+        "apart from that of the base plate. The welded edges of the gusset are fixed.",
+    "no se pudo resolver. {error}": "could not be solved. {error}",
+    "Fuerza axial (tracción +)": "Axial force (tension +)",
+    "Desplazamiento en su eje": "Displacement along its axis",
+    "Desplazamiento fuera del plano": "Out-of-plane displacement",
+    "Cada arriostre W, solo, tirado y empujado hasta pasar la resistencia de su unión a la "
+    "cartela, sin factores: describe el comportamiento, no la resistencia de diseño, y no entra "
+    "al veredicto. El desplazamiento descuenta el alargamiento elástico del tramo de arriostre. "
+    "K_i (la secante a un tercio de P_u) da el resorte axial de la unión para el modelo de la "
+    "estructura.":
+        "Each W-shape brace, alone, pulled and pushed until past the strength of its joint to "
+        "the gusset, without factors: it describes the behavior, not the design strength, and "
+        "does not enter the verdict. The displacement leaves out the elastic stretch of the "
+        "brace segment. K_i (the secant at a third of P_u) gives the axial spring of the joint "
+        "for the model of the structure.",
+    **{f"Curva del arriostre {f} {es}": f"Curve of brace {f} {en}"
+       for f in ("+x", "-x", "+y", "-y")
+       for es, en in (("en tracción", "in tension"), ("en compresión", "in compression"))},
+}
+_BRACING_W.update(_BRACE_W_FEM)
+
 _CHEVRON: dict[str, str] = {
     "V invertida: arriostres bajo la viga": "Inverted V: braces below the beam",
     "V: arriostres sobre la viga": "V: braces above the beam",

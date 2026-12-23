@@ -27,6 +27,8 @@ class SolveWorker(QThread):
     combo_failed = Signal(str, str)
     combo_warning = Signal(str, str)
     """Combination name and a note of the pre-analysis diagnostics."""
+    curve_done = Signal(str, object)
+    """Title and force-displacement curve (``ar_curves.ARCurve``) of a W-shape brace."""
     cancelled = Signal()
     stage = Signal(str, str)
     """Combination name and the stage of its analysis."""
@@ -38,7 +40,8 @@ class SolveWorker(QThread):
         self.model, self.mesh, self.reuse = model, mesh, reuse
         self.cancel = threading.Event()
         st = study.settings
-        self.plan = plan(len(combos), st.threads, st.parallel)
+        self.curves = study.curve_tasks(out)
+        self.plan = plan(len(combos) + len(self.curves), st.threads, st.parallel)
         """ccx runs at the same time and threads of each."""
 
     def run(self) -> None:
@@ -68,7 +71,24 @@ class SolveWorker(QThread):
                 return
             self.combo_done.emit(combo.name, report)
 
-        run_all([lambda c=c, ld=ld: one(c, ld) for c, ld in self.combos], self.plan.runs,
+        def curve(title, solve_it) -> None:
+            if self.cancel.is_set():
+                return
+            title = tr(title)
+            self.started_combo.emit(title)
+            try:
+                done = solve_it(reuse=self.reuse, cancel=self.cancel, threads=self.plan.threads,
+                                progress=lambda text: self.stage.emit(title, text))
+            except CcxCancelled:
+                stopped.set()
+                return
+            except Exception as exc:
+                self.combo_failed.emit(title, f"{type(exc).__name__}: {exc}")
+                return
+            self.curve_done.emit(title, done)
+
+        run_all([lambda c=c, ld=ld: one(c, ld) for c, ld in self.combos]
+                + [lambda t=t, f=f: curve(t, f) for t, f in self.curves], self.plan.runs,
                 self.cancel)
         if stopped.is_set() or self.cancel.is_set():
             self.cancelled.emit()

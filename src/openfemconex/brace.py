@@ -532,7 +532,7 @@ def _shared_advice(key: str) -> str:
     from openfemconex.bracing_advice import ADVICE as SHARED
 
     own = ("web_", "claw_", "gusset_claw_", "flange_", "brace_", "bolts_brace_", "bolts_web_",
-           "bolts_claw", "bolts_gusset_", "ductility")
+           "bolts_claw", "bolts_gusset_", "ductility", "fem_")
     if not key.startswith(own):
         return ""
     return next((text for prefix, text in SHARED if key.startswith(prefix)), "")
