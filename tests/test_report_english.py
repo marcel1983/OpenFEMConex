@@ -446,7 +446,8 @@ def test_hss_joint_report_in_english(english, index, overloaded):
     assert spanish_texts(page) == []
 
 
-@pytest.mark.parametrize("kind", ["tube_joint_ty", "tube_joint_x", "tube_joint_k_gap"])
+@pytest.mark.parametrize("kind", ["tube_joint_ty", "tube_joint_x", "tube_joint_k_gap",
+                                  "tube_joint_k_overlap"])
 def test_hss_joint_report_with_calculix_in_english(english, kind):
     from openconex.core.loads import Method
     from openconex.units import UnitSystem
