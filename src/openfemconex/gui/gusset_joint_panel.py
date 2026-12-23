@@ -17,7 +17,7 @@ from typing import Any
 from openconex.core.materials import STEELS
 from openconex.core.shapes import aisc_shapes
 from openconex.units import Kind
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QComboBox, QCompleter, QDoubleSpinBox, QLabel, QWidget
 
 from openfemconex import gusset_joint_project as gj
@@ -25,6 +25,7 @@ from openfemconex.detailing import DETAIL_COMBO
 from openfemconex.gui.bracing_panel import ELECTRODES, HOLES, THREADS, ARField, ARForm
 from openfemconex.gui.loads import CaseColumn
 from openfemconex.gui.through_bolt_panel import (
+    FemWorker,
     TBField,
     TBForm,
     TBLoadsPanel,
@@ -35,7 +36,7 @@ from openfemconex.gui.through_bolt_panel import (
 from openfemconex.i18n import tr
 from openfemconex.report import check_title, combo_text
 
-__all__ = ["NOTES", "PAGES", "GJForm", "GussetJointEditor", "enabled", "pages_used"]
+__all__ = ["NOTES", "PAGES", "GJFemWorker", "GJForm", "GussetJointEditor", "enabled", "pages_used"]
 
 
 class GJField(ARField):
@@ -48,7 +49,7 @@ F = GJField
 H_UI, H_CONFIG, H_CHORD = "Cargas y reporte", "Configuraciones", "Cordón"
 H_JOINT, H_MEMBER, H_GUSSET = "Unión de la cartela al cordón", "Barras", \
     "Tamaño y posición de la cartela"
-H_FORCES = "Cómo viaja la fuerza"
+H_FORCES, H_CURVES = "Cómo viaja la fuerza", "Curvas fuerza-desplazamiento"
 """Sections of help topic 20 (Spanish headings) that F1 opens for the fields."""
 CONFIG, CHORD_JOINT, GUSSET = "Nudo y cordón", "Cartela al cordón", "Cartela"
 MEMBER_PAGES = dict(gj.MEMBER_TITLES)
@@ -116,6 +117,9 @@ def _member_fields(side: str) -> list[TBField]:
 PAGES: dict[str, list[TBField]] = {
     "Identificación": [
         F(("name",), "Nombre de la conexión", "name", help=H_UI, tip="Por ejemplo: NC-1, nudo 4"),
+        F(("curves",), "Curvas de la unión con CalculiX", "bool", help=H_CURVES,
+          tip="Fuerza-desplazamiento de las barras, una tirada y la otra empujada: un modelo más, "
+              "o dos si las barras son distintas. Solo con cordón 2L o T"),
     ],
     CONFIG: [
         F(("configuration",), "Tipo de nudo", "choice", tuple(gj.CONFIGURATIONS.items()),
@@ -389,6 +393,8 @@ class GussetJointEditor(ThroughBoltEditor):
     def __init__(self, state) -> None:
         super().__init__(state)
         self.detailing: list = []
+        self.curves: list = []
+        """Curves (``ar_curves.ARCurve``) of the last solution."""
 
     @staticmethod
     def load(data: dict[str, Any]) -> dict[str, Any]:
@@ -430,14 +436,26 @@ class GussetJointEditor(ThroughBoltEditor):
     def combination_list(self) -> list:
         return gj.combinations(self.data, self.state.units)
 
+    def curve_runs(self) -> list[str]:
+        """Runs of the curves that "Resolver" adds."""
+        return gj.curve_runs(self.data, self.connection())
+
+    def add_curves(self, curves: list) -> None:
+        new = {c.key for c in curves}
+        self.curves = sorted([c for c in self.curves if c.key not in new] + curves,
+                             key=lambda c: (gj.SIDES.index(c.key.split(".")[0]),
+                                            c.key.endswith("compression")))
+        self.results_changed.emit()
+
     def run(self) -> list:
+        self.curves = []
         res = gj.run(self.data, self.state.units)
         self.detailing = res.detailing
         return [gj.ComboResult(gj.Combination(DETAIL_COMBO), res.detailing), *res.combos]
 
     def joint_results(self) -> gj.JointResults:
         return gj.JointResults([r for r in self.results if r.combo.name != DETAIL_COMBO],
-                               self.detailing)
+                               self.detailing, list(self.curves))
 
     def status(self) -> tuple[str, str]:
         text, color = super().status()
@@ -469,3 +487,43 @@ class GussetJointEditor(ThroughBoltEditor):
 
     def summary(self) -> str:
         return gj.summary(self.data)
+
+
+class GJFemWorker(FemWorker):
+    """The CalculiX runs of a truss joint with a gusset: the ticked combinations and the curves
+    alongside them."""
+
+    curves_done = Signal(str, list)
+    """Key of a run and its curves."""
+    curves_failed = Signal(str, str)
+
+    def __init__(self, joint, combos: list, out, edition, *, curves: list[str] | tuple = (),
+                 **kwargs) -> None:
+        from openfemconex import gj_fem
+
+        super().__init__(joint, combos, out, edition, solver=gj_fem.solve_combination,
+                         extra_runs=len(curves), **kwargs)
+        self.curves = list(curves)
+        """Keys of the runs to solve (``gj_curves.runs``)."""
+
+    def extra_tasks(self) -> list:
+        return [lambda k=key: self._curves(k) for key in self.curves]
+
+    def _curves(self, key: str) -> None:
+        from openfemconex import gj_curves
+        from openfemconex.runner import CcxCancelled
+
+        title = tr(gj_curves.run_title(key))
+        try:
+            curves = gj_curves.solve_run(
+                self.conn, key, self.out, ccx=self.ccx, threads=self.threads,
+                cancel=self.cancel, fast=self.fast, settings=self.settings,
+                started=lambda name, sta: self.started_combo.emit(tr(name), str(sta)),
+                progress=lambda text: self.stage.emit(f"{title}: {text}"))
+        except CcxCancelled:
+            self._stopped.set()
+            return
+        except Exception as exc:
+            self.curves_failed.emit(key, f"{type(exc).__name__}: {exc}")
+            return
+        self.curves_done.emit(key, curves)

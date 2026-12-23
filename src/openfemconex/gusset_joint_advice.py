@@ -15,11 +15,26 @@ from openconex.connections.truss.gusset_joint import AngleChord, GussetJoint, HS
 from openconex.core.checks import CheckResult
 
 from openfemconex import bracing_advice
+from openfemconex.gusset_joint_project import has_fem
 
 __all__ = ["ADVICE", "advice_for", "installation_notes", "limitations", "recommendations"]
 
 # start of the last part of the check id -> what to change (first match wins)
 ADVICE: list[tuple[str, str]] = [
+    ("fem_brace_bolt", "Agregue pernos a la barra, use un diámetro mayor o aumente el espesor de "
+                       "la cartela."),
+    ("fem_brace_weld", "Alargue los filetes de la barra o aumente su tamaño."),
+    ("fem_chord_bolt", "Agregue pernos en el cordón, aumente su diámetro o use un cordón o una "
+                       "cartela más gruesos."),
+    ("fem_chord_weld", "Alargue la cartela en el cordón o aumente su soldadura."),
+    ("fem_gusset_strain", "Aumente el espesor de la cartela o agrándela."),
+    ("fem_lap_strain", "Aumente el espesor o el ancho de la placa del HSS: la excentricidad la "
+                       "dobla."),
+    ("fem_brace_strain", "Use una barra de más espesor o alargue su unión a la cartela."),
+    ("fem_chord_strain", "Use un cordón de más área o de alma más gruesa, o alargue la cartela."),
+    ("fem_converged", "El modelo no llegó a toda la carga: revise la verificación del FEM con el "
+                      "ratio más alto. Si la barra comprimida se fue de lado, la cartela pandea: "
+                      "aumente su espesor o acerque la barra al cordón."),
     ("member_yield", "Use una barra de más área o de un acero más resistente."),
     ("member_rupture", "Alargue la unión de la barra (baja el rezago de corte), use más pernos por "
                        "línea o una barra de más área."),
@@ -186,9 +201,19 @@ def limitations(joint: GussetJoint) -> list[str]:
         "El plano parcial de corte junto a la diagonal comprimida no está en AISC 360-22 con ese "
         "nombre: viene de ensayos de cartelas de puentes (proyecto NCHRP 12-84). Cuenta en el "
         "veredicto.",
-        "Cálculo solo analítico: este tipo de nudo todavía no tiene modelo CalculiX.",
         "Sin fatiga ni requisitos sísmicos de AISC 341.",
     ]
+    if has_fem(joint):
+        out.append("El modelo CalculiX toma el tramo del cordón junto al nudo, sin arriostre "
+                   "lateral en el nudo, y las puntas de las barras libres de moverse fuera del "
+                   "plano pero no de girar. Los pernos no tienen holgura y la rotura de pernos y "
+                   "soldaduras no se modela: se verifica con la fuerza de cada uno.")
+        out.append("Si gobierna el pandeo de la cartela en el modelo CalculiX, use la malla "
+                   "normal: con la malla rápida la carga de pandeo de una cartela delgada "
+                   "sale entre 10 y 16 % mayor.")
+    else:
+        out.append("Con cordón HSS el cálculo es solo analítico: ese nudo todavía no tiene modelo "
+                   "CalculiX.")
     if isinstance(joint.chord, HSSChord):
         out.append("Cara del cordón HSS con líneas de fluencia de la Guía de Diseño 24 y suma "
                    "lineal de la fuerza y el momento. Con cartela pasante solo se duplica la "
