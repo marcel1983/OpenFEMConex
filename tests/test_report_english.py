@@ -257,3 +257,51 @@ def test_bracing_advice_and_fields_in_english(english):
     for fields in PAGES.values():
         texts += [t for f in fields for t in (f.label, f.tip) if t]
     assert [t for t in texts if tr(t) == t and SPANISH.search(t)] == []
+
+
+def chevron(option):
+    from openfemconex import chevron_project as cp
+
+    data = cp.new_connection("CH-1", option if option in cp.KINDS else "chevron_inverted")
+    if option == "angles":
+        data["lower_gusset"]["to_beam"] = "angles"
+        data["lower_right"].update(kind="hss_bolted", rows=3, lines=2, gage="3 in", tip="26 in",
+                                   lap_thickness="1 in")
+    if option == "stiffeners":
+        data["method"] = "concentrated"
+        data["stiffeners"]["use"] = True
+        data["member"]["span"] = ""
+        data["lower_right"].update(kind="angle", section="L4X4X1/2")
+    if option == "zones":
+        data["method"] = "concentrated"
+        data["lower_gusset"]["work_point"] = "1 in"
+    for case in data["cases"]:  # overloaded: the report also gives its recommendations
+        for key in ("Plr", "Pll", "Pur", "Pul"):
+            if key in case:
+                case[key] = f"{8 * float(case[key].split()[0])} kN"
+    return data
+
+
+@pytest.mark.parametrize("option", ["chevron_inverted", "chevron_v", "chevron_x", "angles",
+                                    "stiffeners", "zones"])
+def test_chevron_report_in_english(english, option):
+    from openconex.units import UnitSystem
+
+    from openfemconex import chevron_project as cp
+
+    data = chevron(option)
+    results = cp.run(data, UnitSystem())
+    page = cp.report_html(data, results, UnitSystem(), {"name": "P"}, figures="img")
+    assert "Design check report" in page and "Recommendations" in page
+    assert spanish_texts(page) == []
+
+
+def test_chevron_advice_and_fields_in_english(english):
+    from openfemconex import chevron_advice as ca
+    from openfemconex import chevron_project as cp
+    from openfemconex.gui.chevron_panel import NOTES, PAGES
+
+    texts = [t for _, t in ca.ADVICE] + [*NOTES.values(), *PAGES, *(t for _, t in cp._SPANISH)]
+    for fields in PAGES.values():
+        texts += [t for f in fields for t in (f.label, f.tip) if t]
+    assert [t for t in texts if tr(t) == t and SPANISH.search(t)] == []

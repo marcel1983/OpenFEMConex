@@ -79,10 +79,15 @@ REINFORCEMENT = ("plate_thickness", "plate_width", "plate_before", "plate_beyond
 
 
 def _brace_fields(role: str) -> list[TBField]:
-    b = (role,)
     where = "superior, sobre la viga" if role == "upper" else "inferior, bajo la viga"
+    return [F((role, "use"), f"Hay arriostre {where}", "bool", help=H_BRACE),
+            *brace_fields(role)]
+
+
+def brace_fields(block: str) -> list[TBField]:
+    """Fields of the brace of ``block``, also used by the chevron braces."""
+    b = (block,)
     return [
-        F(b + ("use",), f"Hay arriostre {where}", "bool", help=H_BRACE),
         F(b + ("name",), "Nombre", "name", help=H_BRACE, tip="Por ejemplo: D-3, eje B"),
         F(b + ("kind",), "Tipo", "choice", KIND, help=H_BRACE),
         F(b + ("section",), "Perfil", "section", help=H_BRACE,
@@ -342,6 +347,34 @@ class ARForm(TBForm):
                 self.widgets[path].setEnabled(on)
 
 
+def brace_rules(data: dict[str, Any], block: str, on: bool,
+                seismic: bool = False) -> dict[tuple[str, ...], bool]:
+    """Which fields of :func:`brace_fields` apply, for a brace that is ``on``."""
+    kind = str(_get(data, (block, "kind")) or "hss")
+    hss, bolts = kind in bp.HSS_KINDS, kind != "hss"
+    two = int(_get(data, (block, "lines")) or 1) > 1
+    out: dict[tuple[str, ...], bool] = {}
+    for f in brace_fields(block):
+        key, ok = f.key, on
+        if key in ("weld", "weld_length", "slot_gap"):
+            ok = on and hss
+        elif key in ("bolt_diameter", "bolt_grade", "bolt_threads", "rows", "lines", "pitch",
+                     "end"):
+            ok = on and bolts
+        elif key == "gage_heel":
+            ok = on and not hss
+        elif key == "gage":
+            ok = on and bolts and two
+        elif key in ("lap_thickness", "lap_width", "lap_free"):
+            ok = on and hss and bolts
+        elif key in ("length", "k_brace"):
+            ok = on and seismic
+        elif key in REINFORCEMENT[1:]:
+            ok = on and bool(str(_get(data, (block, "plate_thickness")) or "").strip())
+        out[f.path] = ok
+    return out
+
+
 def enabled(data: dict[str, Any]) -> dict[tuple[str, ...], bool]:
     """Which fields apply to ``data``."""
     config = str(data.get("configuration") or "")
@@ -355,30 +388,7 @@ def enabled(data: dict[str, Any]) -> dict[tuple[str, ...], bool]:
     linked = eccentric = flange = False
     for role in bp.ROLES:
         on = bp.used(data, role)
-        kind = str(_get(data, (role, "kind")) or "hss")
-        hss, bolts = kind in bp.HSS_KINDS, kind != "hss"
-        two = int(_get(data, (role, "lines")) or 1) > 1
-        for f in _brace_fields(role):
-            key = f.key
-            if key == "use":
-                continue
-            ok = on
-            if key in ("weld", "weld_length", "slot_gap"):
-                ok = on and hss
-            elif key in ("bolt_diameter", "bolt_grade", "bolt_threads", "rows", "lines",
-                         "pitch", "end"):
-                ok = on and bolts
-            elif key == "gage_heel":
-                ok = on and not hss
-            elif key == "gage":
-                ok = on and bolts and two
-            elif key in ("lap_thickness", "lap_width", "lap_free"):
-                ok = on and hss and bolts
-            elif key in ("length", "k_brace"):
-                ok = on and bool(system)
-            elif key in REINFORCEMENT[1:]:
-                ok = on and bool(str(_get(data, (role, "plate_thickness")) or "").strip())
-            out[f.path] = ok
+        out.update(brace_rules(data, role, on, bool(system)))
         gusset = (f"{role}_gusset",)
         angles = str(_get(data, gusset + ("to_beam",)) or "weld") == "angles"
         flange = flange or (on and angles)
@@ -480,6 +490,8 @@ class BracingEditor(ThroughBoltEditor):
     PAGES = PAGES
     FORM = ARForm
     LOADS = ARLoadsPanel
+    BRACE = bp.BASE["upper"]
+    """Data of a new brace."""
 
     def __init__(self, state) -> None:
         super().__init__(state)
@@ -500,11 +512,11 @@ class BracingEditor(ThroughBoltEditor):
         angle = section.startswith("L")
         hss = kind in bp.HSS_KINDS
         if hss == angle:
-            block = {**bp.BASE["upper"], **(self.data.get(role) or {})}
+            block = {**self.BRACE, **(self.data.get(role) or {})}
             block.update(kind=kind, grade="", section="HSS5X5X3/8" if hss else "L6X4X1/2")
             self.update((role,), block)
         else:  # a project of an earlier version may lack the data of the new kind
-            self.update((role,), {**bp.BASE["upper"], **(self.data.get(role) or {}),
+            self.update((role,), {**self.BRACE, **(self.data.get(role) or {}),
                                   "kind": kind})
 
     def connection(self):

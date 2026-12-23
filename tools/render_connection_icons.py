@@ -293,6 +293,14 @@ def _bracing(p, kind):
         p.add_mesh(part.mesh, color=part.color, opacity=part.opacity)
 
 
+def _chevron(p, kind):
+    from openfemconex import chevron_scene
+    from openfemconex.chevron_project import build, new_connection
+
+    for part in chevron_scene.parts(build(new_connection("", kind), display_units("SI"))):
+        p.add_mesh(part.mesh, color=part.color, opacity=part.opacity)
+
+
 def _welded_moment(p, kind):
     from openconex.units import UnitSystem
 
@@ -307,6 +315,7 @@ def _welded_moment(p, kind):
 WELDED_MOMENT = ("moment_welded_flange", "moment_wuf_w", "moment_rbs",
                  "moment_welded_flange_plate", "moment_bfp")
 BRACING = ("bracing_plates", "bracing_angles", "bracing_welded", "bracing_web")
+CHEVRON = ("chevron_inverted", "chevron_v", "chevron_x")
 COLUMNS_ON_BEAM = ("column_on_beam_bolted", "column_on_beam_stiffened",
                    "column_on_beam_welded", "column_on_beam_through", "column_on_beam_hss")
 HSS_SPLICES = ("splice_hss_round_flange", "splice_hss_flange_two_sides",
@@ -341,6 +350,7 @@ TYPES = {
     **{k: (lambda p, k=k: _column_on_beam(p, k)) for k in COLUMNS_ON_BEAM},
     **{k: (lambda p, k=k: _welded_moment(p, k)) for k in WELDED_MOMENT},
     **{k: (lambda p, k=k: _bracing(p, k)) for k in BRACING},
+    **{k: (lambda p, k=k: _chevron(p, k)) for k in CHEVRON},
     "truss_support_hss": truss_support_hss,
     "truss_support_w": truss_support_w,
 }
@@ -352,7 +362,8 @@ ZOOM = {"through_bolt": 1.0, "splice_beam": 1.3, "splice_column": 1.2, "splice_b
         "shear_bent_plate": 0.9, "truss_support_hss": 0.95,
         "truss_support_w": 0.95, "splice_angle": 1.1, "splice_double_angle": 1.05,
         **dict.fromkeys(HSS_SPLICES, 0.95), **dict.fromkeys(COLUMNS_ON_BEAM, 1.0),
-        **dict.fromkeys(WELDED_MOMENT, 1.15), **dict.fromkeys(BRACING, 1.25)}
+        **dict.fromkeys(WELDED_MOMENT, 1.15), **dict.fromkeys(BRACING, 1.25),
+        **dict.fromkeys(CHEVRON, 1.3)}
 BELOW = ("shear_seat", "shear_stiffened_seat", "shear_stiffened_seat_bolted",
          "shear_seat_hss", "shear_stiffened_seat_hss")
 
@@ -378,6 +389,10 @@ def main(names: list[str] | None = None) -> None:
             from openfemconex import ar_scene
 
             ar_scene.isometric(p, web=name == "bracing_web")
+        elif name in CHEVRON:
+            from openfemconex import chevron_scene
+
+            chevron_scene.isometric(p, below=name == "chevron_inverted")
         elif name in HSS_SPLICES:
             from openfemconex import hss_scene
 

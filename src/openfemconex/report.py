@@ -374,7 +374,11 @@ _BRACING_PARTS = {"bracing.upper": "Arriostre superior", "bracing.lower": "Arrio
                   "bracing.lower.column": "Cartela inferior a la columna",
                   "bracing.upper.beam": "Cartela superior a la viga",
                   "bracing.lower.beam": "Cartela inferior a la viga",
-                  "bracing.beam_column": "Viga a la columna"}
+                  "bracing.beam_column": "Viga a la columna",
+                  "bracing.upper.right": "Arriostre superior derecho",
+                  "bracing.upper.left": "Arriostre superior izquierdo",
+                  "bracing.lower.right": "Arriostre inferior derecho",
+                  "bracing.lower.left": "Arriostre inferior izquierdo"}
 
 
 def check_title(result: CheckResult) -> str:
