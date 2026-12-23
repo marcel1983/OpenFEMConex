@@ -14,6 +14,7 @@ from dataclasses import replace
 from typing import Any
 
 from openconex.units import Kind
+from PySide6.QtCore import Signal
 
 from openfemconex import chevron_project as cp
 from openfemconex.detailing import DETAIL_COMBO
@@ -30,20 +31,23 @@ from openfemconex.gui.bracing_panel import (
 )
 from openfemconex.gui.loads import CaseColumn
 from openfemconex.gui.through_bolt_panel import (
+    FemWorker,
     TBField,
     TBLoadsPanel,
     ThroughBoltEditor,
     ThroughBoltLoads,
     _get,
 )
+from openfemconex.i18n import tr
 
-__all__ = ["NOTES", "PAGES", "CHForm", "ChevronEditor", "enabled", "pages_used"]
+__all__ = ["NOTES", "PAGES", "CHFemWorker", "CHForm", "ChevronEditor", "enabled", "pages_used"]
 
 F = ARField
 H_UI, H_CONFIG, H_MEMBER = "Cargas y reporte", "Configuraciones", "Viga como miembro"
 H_BRACE, H_GUSSET, H_METHOD = "Arriostres", "Cartela", "Métodos de reparto"
 H_LAP, H_ANGLES, H_STIFF = "HSS empernado con una placa", "Cartela empernada a la viga", \
     "Atiezadores"
+H_CURVES = "Curvas fuerza-desplazamiento"
 H_PLATES, H_FORCES = "Refuerzo de la sección neta", "Cómo viaja la fuerza"
 """Sections of help topic 17 (Spanish headings) that F1 opens for the fields."""
 CONFIG = tuple(cp.CONFIGURATIONS.items())
@@ -101,6 +105,10 @@ PAGES: dict[str, list[TBField]] = {
     "Identificación": [
         F(("name",), "Nombre de la conexión", "name", help=H_UI,
           tip="Por ejemplo: CH-1, eje B, nivel 2"),
+        F(("curves",), "Curvas de la unión con CalculiX", "bool", help=H_CURVES,
+          tip="Fuerza-desplazamiento de los dos arriostres de cada cartela, uno tirado y el "
+              "otro empujado: un modelo más por cartela, o dos si los arriostres son "
+              "distintos"),
     ],
     SHAPES: [
         F(("configuration",), "Configuración", "choice", CONFIG, help=H_CONFIG),
@@ -292,6 +300,8 @@ class ChevronEditor(ThroughBoltEditor):
     def __init__(self, state) -> None:
         super().__init__(state)
         self.detailing: list = []
+        self.curves: list = []
+        """Curves (``ar_curves.ARCurve``) of the last solution."""
 
     @staticmethod
     def load(data: dict[str, Any]) -> dict[str, Any]:
@@ -305,14 +315,25 @@ class ChevronEditor(ThroughBoltEditor):
     def combination_list(self) -> list:
         return cp.combinations(self.data, self.state.units)
 
+    def curve_runs(self) -> list[str]:
+        """Runs of the curves that "Resolver" adds."""
+        return cp.curve_runs(self.data, self.connection())
+
+    def add_curves(self, curves: list) -> None:
+        new = {c.key for c in curves}
+        self.curves = sorted([c for c in self.curves if c.key not in new] + curves,
+                             key=lambda c: c.key.split(".")[:2] + [c.key.endswith("compression")])
+        self.results_changed.emit()
+
     def run(self) -> list:
+        self.curves = []
         res = cp.run(self.data, self.state.units)
         self.detailing = res.detailing
         return [cp.ComboResult(cp.Combination(DETAIL_COMBO), res.detailing), *res.combos]
 
     def chevron_results(self) -> cp.ChevronResults:
         return cp.ChevronResults([r for r in self.results if r.combo.name != DETAIL_COMBO],
-                                 self.detailing)
+                                 self.detailing, list(self.curves))
 
     def _report_args(self) -> tuple:
         return (self.data, self.chevron_results(), self.state.units,
@@ -323,12 +344,52 @@ class ChevronEditor(ThroughBoltEditor):
         folder = help_figures if isinstance(help_figures, str) else (
             self.help_dir() if help_figures else "")
         return cp.report_html(*self._report_args(), figures=folder, figure_base=figure_base,
-                              picture=picture)
+                              picture=picture, fem_figures=fem_figures)
 
     def report_docx(self, path, figure_dir, fem_figures: dict | None = None,
                     picture: bool = True):
         return cp.report_docx(path, figure_dir, *self._report_args(), figures=self.help_dir(),
-                              picture=picture)
+                              picture=picture, fem_figures=fem_figures)
 
     def summary(self) -> str:
         return cp.summary(self.data)
+
+
+class CHFemWorker(FemWorker):
+    """The CalculiX runs of a chevron connection: the ticked combinations and the curves
+    alongside them."""
+
+    curves_done = Signal(str, list)
+    """Key of a run and its curves."""
+    curves_failed = Signal(str, str)
+
+    def __init__(self, joint, combos: list, out, edition, *, curves: list[str] | tuple = (),
+                 **kwargs) -> None:
+        from openfemconex import ch_fem
+
+        super().__init__(joint, combos, out, edition, solver=ch_fem.solve_combination,
+                         extra_runs=len(curves), **kwargs)
+        self.curves = list(curves)
+        """Keys of the runs to solve (``ch_curves.run_keys``)."""
+
+    def extra_tasks(self) -> list:
+        return [lambda k=key: self._curves(k) for key in self.curves]
+
+    def _curves(self, key: str) -> None:
+        from openfemconex import ch_curves
+        from openfemconex.runner import CcxCancelled
+
+        title = tr(ch_curves.run_title(key))
+        try:
+            curves = ch_curves.solve_run(
+                self.conn, key, self.out, ccx=self.ccx, threads=self.threads,
+                cancel=self.cancel, fast=self.fast, settings=self.settings,
+                started=lambda name, sta: self.started_combo.emit(tr(name), str(sta)),
+                progress=lambda text: self.stage.emit(f"{title}: {text}"))
+        except CcxCancelled:
+            self._stopped.set()
+            return
+        except Exception as exc:
+            self.curves_failed.emit(key, f"{type(exc).__name__}: {exc}")
+            return
+        self.curves_done.emit(key, curves)
