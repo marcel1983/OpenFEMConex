@@ -479,3 +479,26 @@ def test_hss_joint_advice_and_fields_in_english(english):
     for fields in PAGES.values():
         texts += [t for f in fields for t in (f.label, f.tip) if t]
     assert [t for t in texts if tr(t) == t and SPANISH.search(t)] == []
+
+
+@pytest.mark.parametrize("name", ["placa_base_arriostres_scbf", "placa_base_arriostres_w",
+                                  "placa_base_arriostre_w_scbf"])
+def test_base_plate_braces_in_english(english, name):
+    """Titles, traces, input table and fields of the braces at the base plate."""
+    from openfemconex.extras import load_extended
+    from openfemconex.gui.brace_panel import BRACE_FIELDS
+    from openfemconex.report import _checks_block, _traces_block, blocks_to_html
+    from openfemconex.study import Study
+
+    project, extras = load_extended(EXAMPLES / f"{name}.ocnx")
+    study = Study(project, extras=extras)
+    texts = [v for _, v in study.inputs(study.model())]
+    checks = [r for c, _ in study.combinations() for r in study.brace_checks(c)]
+    units = project.info.unit_system()
+    page = blocks_to_html(translate_blocks([_checks_block(checks, units),
+                                            _traces_block(checks, units)]))
+    assert spanish_texts(page) == []
+    assert [t for t in texts if SPANISH.search(t)] == []
+    texts = [t for group, fields in BRACE_FIELDS.items() for f in fields
+             for t in (group, f.label, f.tip) if t]
+    assert [t for t in texts if tr(t) == t and SPANISH.search(t)] == []

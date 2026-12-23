@@ -46,6 +46,8 @@ Perfiles del arriostre:
 - **Ángulo simple** apernado por su ala larga a un lado de la cartela, o **ángulo
   doble** espalda con espalda con la cartela entre los dos (pernos a cortante
   doble). La línea de gramil de los pernos sigue el eje del arriostre.
+- **Perfil W** unido por el alma o por las alas con piezas empernadas a la cartela (ver
+  **Arriostre de perfil W**).
 
 ## Cómo viaja la fuerza
 
@@ -109,17 +111,20 @@ las fuerzas de la columna.
 En **Geometría › Arriostres**, los botones +x, −x, +y y −y eligen la cara (un punto
 marca las caras con arriostre) y la casilla **Arriostre en la cara** lo agrega o lo
 quita. Al quitarlo, sus datos se conservan mientras el proyecto siga abierto. Los
-campos de pernos aparecen solo con ángulos, y los de la ranura solo con HSS.
+campos de pernos aparecen con ángulos y perfiles W, los de la ranura solo con HSS y los de
+las piezas solo con perfiles W.
 
 ### Arriostre
 
 - **Cara**: +x, −x, +y o −y.
 - **Ángulo**: del eje del arriostre con la horizontal, entre 15° y 75°.
 - **Tipo y perfil**: HSS (o tubo) por su designación del catálogo AISC; ángulo simple
-  o doble por la designación de **un** ángulo (por ejemplo L4X4X1/2).
-- **Acero**: A500 Gr. C para HSS y A36 para ángulos si no se indica otro.
+  o doble por la designación de **un** ángulo (por ejemplo L4X4X1/2); perfil W por su
+  designación (por ejemplo W8X35).
+- **Acero**: A500 Gr. C para HSS, A36 para ángulos y A992 para perfiles W si no se indica
+  otro.
 - **Punta**: distancia del WP al extremo del arriostre, medida sobre su eje. Fija la
-  posición de la unión dentro de la cartela.
+  posición de la unión dentro de la cartela. En un perfil W es el extremo de sus piezas.
 - **e_b**: profundidad del WP bajo la cara superior de la placa base.
 
 HSS: tamaño de los filetes, largo de cada filete sobre la ranura (l) y holgura de la
@@ -144,12 +149,63 @@ ranura (ancho de la ranura menos el espesor de la cartela).
 Diámetro, grado, roscas incluidas o excluidas, pernos por línea (al menos 2),
 líneas de gramil (1 o 2), paso, separación entre líneas, gramil desde el talón del
 ángulo (la mitad del ala si se deja en 0) y distancia del perno más cercano al WP al
-extremo del ángulo.
+extremo del ángulo. Con un perfil W solo se piden aquí el diámetro, el grado y las roscas; el
+resto está en **Arriostre de perfil W**.
 
 ### Cargas del arriostre
 
 La fuerza axial del arriostre en cada caso de carga (tracción positiva). Las
 combinaciones son las del proyecto.
+
+## Arriostre de perfil W
+
+![Arriostre de perfil W](img/es/ar_perfil_w.png)
+
+El **alma** del arriostre va en el plano de la cartela, en cualquiera de las cuatro caras. El
+perfil termina antes de la cartela y la fuerza pasa por piezas empernadas a ella. Son las
+mismas uniones, con el mismo cálculo, que en el nudo viga-columna:
+
+- **Unido por el alma**: a cada lado, una **T** (con su ala contra el alma del arriostre y la
+  cartela) o **dos ángulos** espalda con espalda. Es la unión más simple, para fuerzas
+  moderadas. Como las alas quedan sin unir, el factor U reduce la sección neta.
+- **Unido por las alas**: cuatro **ángulos** por la cara exterior de las alas, uno a cada lado de
+  la cartela en cada ala. Con **placas en el alma** se unen las alas y el alma, U = 1, y la
+  fuerza se reparte según las áreas. Sin placas, toda la fuerza pasa por los ángulos.
+
+Las piezas van **empernadas o soldadas** al arriostre; a la cartela, siempre empernadas, con los
+pernos de **Pernos del arriostre**. La **punta** es aquí el extremo de las piezas, el más
+cercano al punto de trabajo. La distancia de los pernos de la cartela al arriostre fija dónde
+termina el perfil W, que no debe tocar la cartela (al menos 10 mm entre los dos). Los campos que
+no aplican a la unión elegida se ocultan.
+
+Qué se verifica, además de la cartela, sus soldaduras y la columna:
+
+- **Arriostre**: fluencia; rotura con U de la tabla D3.1; bloque de cortante del alma y de las
+  alas; pernos en su espesor.
+- **Piezas**: fluencia, rotura, bloque de cortante, pernos o filetes, y compresión en el tramo
+  entre la cartela y el arriostre (K = 1.2, con el menor radio de giro).
+- **Cartela**: pernos y bloque de cortante de cada grupo, la franja que recibe la fuerza de cada
+  ala, y la sección de Whitmore, que suma las franjas de los grupos sin contar dos veces donde
+  se cruzan.
+- **Rellenos**: con más de 1/4 in en total bajan la resistencia a cortante de los pernos (J5.2) y,
+  en piezas soldadas, su espesor se descuenta del filete. Una cartela mucho más gruesa que el
+  alma puede gastar casi todo el filete de las placas del alma.
+- **Excentricidad de los ángulos de las alas**: no se cuenta si la distancia entre los centros de
+  sus dos uniones es al menos 4 veces el gramil (Thornton). Si no, el programa lo marca como
+  error.
+- **Espacio**: las piezas caben en el alma y en las alas, el arriostre libra la placa base y la
+  columna, y queda sitio para la tuerca de los anclajes (ver **Detalles**).
+
+Con piezas soldadas, el **filete transversal** en el extremo de cada pieza evita que los filetes
+solo a lo largo bajen el factor U; su resistencia no se cuenta.
+
+Con un sistema sísmico, un OCBF admite las dos uniones. Un SCBF pide la unión por las alas **con
+placas en el alma**, porque el área neta efectiva no puede ser menor que la bruta. Si los pernos
+agujerean las alas del arriostre, se refuerza con una placa en cada ala (ver **Refuerzo de la
+sección neta**); con las piezas soldadas no hace falta.
+
+El modelo CalculiX de la placa base no incluye el perfil W ni sus piezas: la fuerza entra a la
+cartela en la zona de sus pernos. Las piezas se revisan solo con las fórmulas.
 
 ## Estados límite y cómo se calculan
 
@@ -231,6 +287,11 @@ la columna. La flexión local del ala no aplica porque la carga va sobre el alma
   lo largo de la cartela, la distancia del eje del anclaje al plano de la cartela es
   al menos la mitad de la arandela más la mitad del espesor de la cartela más el
   filete. Si no, la arandela choca con la cartela o con su soldadura.
+- **Espacio para la tuerca bajo un arriostre W**: un perfil W y sus piezas son anchos y pueden
+  quedar encima de los anclajes. Del arriostre a la placa base, sobre la arandela de cada
+  anclaje que queda debajo, debe haber al menos 3 diámetros del anclaje (arandela, tuerca y
+  rosca que sobresale) más 10 mm. El arriostre y sus piezas se toman como un bloque desde la
+  punta. Es un criterio del programa y no incluye el espacio de la llave.
 
 ## Diseño sísmico
 
@@ -299,6 +360,12 @@ En las combinaciones de capacidad:
   que quedan junto a los bordes, bajarían el promedio. Es la longitud de los ejemplos
   5.3.9 y 5.3.10 del Seismic Design Manual y 6.1a de la Guía de Diseño 29.
 
+En los dos sistemas se revisa además la **relación ancho a espesor** del arriostre con los
+límites de la tabla D1.1a: ductilidad moderada en OCBF (F1.5a) y alta en SCBF (F2.5a). Vale
+para las paredes del HSS (o D/t si es redondo), las alas de los ángulos y las alas y el alma del
+perfil W (el alma según su fuerza axial). Un perfil que no cumple se pandea localmente después de
+pocos ciclos; hay que elegir uno más compacto.
+
 Y además, en SCBF:
 
 - **Esbeltez**: K L/r ≤ 200 (F2.5b(a)), si se dio la longitud.
@@ -308,7 +375,8 @@ Y además, en SCBF:
 - **Zona libre lineal 2t** (F2.6c.3(b)): la línea de restricción es perpendicular al
   eje del arriostre y pasa por el extremo de los bordes soldados de la cartela que
   queda más lejos del punto de trabajo. Del extremo del arriostre a esa línea,
-  medido sobre el eje, debe haber al menos 2 t_g. Así la cartela puede rotar cuando
+  medido sobre el eje, debe haber al menos 2 t_g (en un perfil W, desde el extremo de sus
+  piezas). Así la cartela puede rotar cuando
   el arriostre pandea fuera del plano. La alternativa de la zona elíptica 8t no
   se revisa.
 - **Soldaduras de la cartela** a la placa y a la columna (F2.6c.4): resistencia
@@ -335,6 +403,9 @@ del punto de trabajo en los ángulos (por ahí pasa toda la fuerza del arriostre
   90° de la ranura. Solo toca el tubo en el medio: entre sus bordes y la pared queda una
   separación g = D/2 − √((D/2)² − (b_r/2)²), que no debe pasar de 3/16 in (AWS D1.1). Por
   eso convienen barras angostas y gruesas, por ejemplo cuadradas.
+- **Perfil W unido por las alas con placas en el alma**: una placa en cada ala, bajo los ángulos,
+  cuando estos van empernados al arriostre. Empieza en el extremo del arriostre, así que no se
+  pide `l_antes`.
 - La ranura sigue más allá de los filetes del HSS, hasta librar la cartela. La placa cruza
   también ese tramo: su largo total es `l_antes` + el borde de la cartela más allá de la
   unión + `l_después`.
@@ -452,8 +523,34 @@ quepan las cartelas, con los anclajes fuera del plano de las cartelas.
 }
 ```
 
-`kind` es `hss`, `angle` o `double_angle`. Con `"to_column": false` la cartela va
+`kind` es `hss`, `angle`, `double_angle`, `w_web` (perfil W unido por el alma) o
+`w_flanges` (por las alas). Con `"to_column": false` la cartela va
 soldada solo a la placa base, separada de la columna por `gap`.
+
+Los datos de las piezas de un perfil W empiezan por `w_` y son los mismos del nudo viga-columna:
+
+```json
+{"face": "+x", "angle": 45, "kind": "w_web", "section": "W8X35", "tip": "480 mm",
+ "w_part": "tee", "w_section": "WT5X15", "w_gage": "3 1/2 in",
+ "w_rows": 4, "w_pitch": "3 in", "w_end": "1 1/2 in", "w_free": "2 1/2 in",
+ "w_joint": "bolts", "w_brace_rows": 4, "w_brace_pitch": "3 in", "w_edge": "1 1/2 in",
+ "bolts": {"diameter": "7/8 in", "grade": "ASTM F3125 Gr. A325", "threads": "X"},
+ "gusset": {"thickness": "16 mm", "length": "320 mm", "height": "350 mm"},
+ "forces": {"D": "-20 kN", "E": "300 kN"}}
+```
+
+- `w_part`: `tee` o `angles` (`w_web`). `w_section`, `w_grade`: perfil y acero de las piezas;
+  `w_long`: el ala larga del ángulo contra la cartela o el alma. `w_gage`: gramil.
+- `w_rows`, `w_pitch`, `w_end`: pernos a la cartela. `w_free`: del último de ellos al arriostre.
+- `w_joint`: `bolts` (`w_brace_rows`, `w_brace_pitch`, `w_edge`) o `weld` (`w_weld`,
+  `w_weld_length`, `w_weld_end` para el filete transversal).
+- `w_flanges`: `w_gusset_gage` y `w_flange_gage` (gramiles en la cartela y en las alas) y, con
+  `"w_plates": true`, las placas del alma: `w_plate_thickness`, `w_plate_width`,
+  `w_plate_rows`, `w_plate_lines`, `w_plate_gage` y `w_plate_weld_length`.
+
+Ejemplos: `examples/placa_base_arriostres_w.ocnx` (OCBF, dos W8X35 unidos por el alma con T
+empernadas) y `examples/placa_base_arriostre_w_scbf.ocnx` (SCBF, un W6X25 con ángulos en las
+alas y placas en el alma, soldados al arriostre).
 
 Refuerzo de la sección neta: en cada arriostre, un bloque `reinforcement` con
 `thickness`, `width`, `before` (del lado de la cartela), `beyond` (más allá de la
@@ -468,7 +565,7 @@ Diseño sísmico: `"brace_system": "SCBF"` (u `"OCBF"`) en el bloque `openfemcon
 cada arriostre `"length"` (entre puntos de trabajo, con unidades) y `"k"` (1.0 si se
 omite). El ejemplo `examples/placa_base_arriostres_scbf.ocnx` es el mismo pórtico como
 SCBF, con las combinaciones de ASCE 7-22 y Ω0 = 2, y placas de refuerzo de la sección
-neta en sus dos arriostres. Las fuerzas de capacidad llevan el cortante a 1355 kN, así
+neta en sus dos arriostres. Las fuerzas de capacidad llevan el cortante a 1200 kN, así
 que la placa (70 mm), la llave (500 × 75 mm, filetes de 22 mm), los anclajes (1¾ in,
 h_ef = 635 mm) y la soldadura de la columna (14 mm) son mayores que en
 `placa_base_arriostres.ocnx`.
@@ -485,6 +582,7 @@ h_ef = 635 mm) y la soldadura de la columna (14 mm) son mayores que en
 - No revisa el pandeo del borde libre de la cartela.
 - El camino analítico de la Guía de Diseño 1 usa las fuerzas totales; la flexión
   local de la placa bajo la cartela la revisa el modelo CalculiX.
+- El modelo CalculiX no incluye el perfil W ni sus piezas (ver **Arriostre de perfil W**).
 - El modelo CalculiX no incluye las cartelas cuando hay una columna opuesta (pernos
   pasantes).
 - El U del refuerzo de la sección neta es una

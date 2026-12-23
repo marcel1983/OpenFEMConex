@@ -55,7 +55,7 @@ TITLES = {
     "brace.bolt_max_spacing":
         "Pernos del arriostre: separación máxima",
     "brace.bolt_min_edge":
-        "Pernos del arriostre: distancia mínima al extremo del ángulo",
+        "Pernos del arriostre: distancia mínima al extremo de la pieza",
     "brace.bolt_max_edge":
         "Pernos del arriostre: distancia máxima al borde",
     "brace.gusset_bolt_min_edge":
@@ -101,6 +101,12 @@ TITLES = {
         "Cartela: holgura a las arandelas de los anclajes",
     "brace.seismic_force":
         "Arriostre: fuerza de diseño por capacidad (AISC 341-22)",
+    "brace.brace_anchor_clearance":
+        "Espacio entre el arriostre y la tuerca de los anclajes",
+    "brace.ductility":
+        "Arriostre sísmico: relación ancho a espesor (tabla D1.1a)",
+    "brace.web_ductility":
+        "Arriostre W sísmico: relación altura a espesor del alma (tabla D1.1a)",
     "brace.slenderness":
         "Arriostre SCBF: esbeltez KL/r ≤ 200",
     "brace.net_area":
@@ -431,6 +437,12 @@ def check_title(result: CheckResult) -> str:
             if title.startswith(prefix):
                 title = title[len(prefix)].upper() + title[len(prefix) + 1:]
         return _("Arriostre {face}", face=parts[1]) + " — " + title
+    if parts[0] == "brace" and len(parts) == 3:
+        # the rest are those of the engine, as at a beam-column joint
+        text_id = f"check.bracing.{parts[2]}"
+        title = tr(text_id, language())
+        if title != text_id:
+            return _("Arriostre {face}", face=parts[1]) + " — " + title
     own = TITLES.get(result.text_id.removeprefix("check."))
     title = _(own) if own else tr(result.text_id, language())
     if title == result.text_id:

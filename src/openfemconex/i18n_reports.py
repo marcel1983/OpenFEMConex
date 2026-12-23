@@ -3190,6 +3190,14 @@ _EXPRESSIONS: dict[str, str] = {
         'acute dihedral angle',
     ' combinación, limitada a ':
         ' combination, limited to ',
+    "Arriostres y cartelas (AISC 360-22, Manual 16.ª ed. Parte 13)":
+        "Braces and gussets (AISC 360-22, Manual 16th ed. Part 13)",
+    "Fuerzas de las cartelas por el método de fuerzas uniformes; la fuerza de cada arriostre "
+    "también está sumada a las cargas de la placa base de esta combinación.":
+        "Gusset forces by the uniform force method; the force of each brace is also added to the "
+        "loads of the base plate in this combination.",
+    'del arriostre a la placa base, sobre el anclaje':
+        'from the brace to the base plate, over the anchor',
     '(placas de refuerzo)':
         '(reinforcing plates)',
     'AISC 360-22 E3 con ':

@@ -43,6 +43,8 @@ Brace sections:
 - **Single angle** bolted by its long leg to one side of the gusset, or **double
   angle** back to back with the gusset between them (bolts in double shear). The bolt
   gage line follows the brace axis.
+- **W shape** joined at the web or at the flanges with parts bolted to the gusset (see **W-shape
+  brace**).
 
 ## How the force travels
 
@@ -101,18 +103,20 @@ force of each load case is combined with the same factors as the column forces.
 
 In **Geometry › Braces**, the buttons +x, −x, +y and −y pick the face (a dot marks the
 faces with a brace) and the box **Brace on face** adds or removes it. A removed brace
-keeps its data while the project stays open. The bolt fields show only with angles,
-and the slot fields only with HSS.
+keeps its data while the project stays open. The bolt fields show with angles and W
+shapes, the slot fields only with HSS and the fields of the parts only with W shapes.
 
 ### Brace
 
 - **Face**: +x, −x, +y or −y.
 - **Angle**: of the brace axis from the horizontal, between 15° and 75°.
 - **Type and section**: HSS (or pipe) by its AISC catalog designation; single or
-  double angle by the designation of **one** angle (for example L4X4X1/2).
-- **Steel**: A500 Gr. C for HSS and A36 for angles unless another is given.
+  double angle by the designation of **one** angle (for example L4X4X1/2); W shape by its
+  designation (for example W8X35).
+- **Steel**: A500 Gr. C for HSS, A36 for angles and A992 for W shapes unless another is
+  given.
 - **Tip**: distance from the WP to the end of the brace, along its axis. It sets
-  where the joint sits in the gusset.
+  where the joint sits in the gusset. In a W shape it is the end of its parts.
 - **e_b**: depth of the WP below the top face of the base plate.
 
 HSS: fillet size, length of each fillet along the slot (l) and slot clearance (slot
@@ -137,12 +141,63 @@ width minus the gusset thickness).
 Diameter, grade, threads included or excluded, bolts per line (at least 2), gage
 lines (1 or 2), pitch, distance between lines, gage from the heel of the angle (half
 the leg if left at 0) and distance from the bolt nearest the WP to the end of the
-angle.
+angle. A W shape takes only the diameter, the grade and the threads here; the rest is in
+**W-shape brace**.
 
 ### Brace loads
 
 The axial force of the brace in each load case (tension positive). The combinations
 are those of the project.
+
+## W-shape brace
+
+![W-shape brace](img/en/ar_perfil_w.png)
+
+The **web** of the brace is in the plane of the gusset, on any of the four faces. The shape ends
+before the gusset and the force goes through parts bolted to it. They are the same joints, with
+the same calculation, as at the beam-column joint:
+
+- **Joined at the web**: on each side, a **tee** (its flange against the web of the brace and the
+  gusset) or **two angles** back to back. It is the simplest joint, for moderate forces. The
+  flanges are not connected, so the factor U reduces the net section.
+- **Joined at the flanges**: four **angles** on the outer faces of the flanges, one on each side of
+  the gusset at each flange. With **plates on the web** both the flanges and the web are
+  connected, U = 1, and the force is shared by areas. Without plates, the whole force goes
+  through the angles.
+
+The parts are **bolted or welded** to the brace, and always bolted to the gusset, with the bolts
+of **Brace bolts**. The **tip** is here the end of the parts, the one nearest the work point. The
+distance from the bolts of the gusset to the brace sets where the W shape ends: it must not touch
+the gusset (at least 10 mm between them). The fields that do not apply to the chosen joint are
+hidden.
+
+What is checked, besides the gusset, its welds and the column:
+
+- **Brace**: yielding; rupture with U of Table D3.1; block shear of the web and the flanges; bolts
+  in its thickness.
+- **Parts**: yielding, rupture, block shear, bolts or fillets, and compression in the length
+  between the gusset and the brace (K = 1.2, with the least radius of gyration).
+- **Gusset**: bolts and block shear of each group, the strip that takes the force of each flange,
+  and the Whitmore section, which adds the strips of the groups without counting twice where they
+  cross.
+- **Fillers**: over 1/4 in in total, they lower the shear strength of the bolts (J5.2); for welded
+  parts, their thickness is taken off the fillet. A gusset much thicker than the web can use up
+  almost the whole fillet of the web plates.
+- **Eccentricity of the flange angles**: it is left out when the distance between the centers of
+  their two joints is at least 4 times the gage (Thornton). Otherwise the program flags an error.
+- **Room**: the parts fit on the web and the flanges, the brace clears the base plate and the
+  column, and there is room for the nut of the anchors (see **Details**).
+
+With welded parts, the **transverse fillet** at the end of each part keeps longitudinal fillets
+alone from lowering the factor U; its strength is not counted.
+
+With a seismic system, an OCBF takes both joints. An SCBF needs the joint at the flanges **with
+plates on the web**, because the effective net area cannot be less than the gross area. When the
+bolts leave holes in the flanges of the brace, it is reinforced with a plate on each flange (see
+**Net section reinforcement**); welded parts do not need it.
+
+The CalculiX model of the base plate does not include the W shape or its parts: the force enters
+the gusset over the region of its bolts. The parts are checked with the formulas only.
 
 ## Limit states and how they are calculated
 
@@ -222,6 +277,11 @@ bending does not apply because the load is over the web.
   the gusset, the distance from the anchor axis to the gusset plane is at least half
   the washer plus half the gusset thickness plus the fillet. Otherwise the washer hits
   the gusset or its weld.
+- **Room for the nut under a W-shape brace**: a W shape and its parts are wide and may be over
+  the anchors. From the brace to the base plate, over the washer of each anchor below it, there
+  must be at least 3 anchor diameters (washer, nut and projecting thread) plus 10 mm. The brace
+  and its parts are taken as one block from the tip on. It is a criterion of the program and
+  leaves out the room for the wrench.
 
 ## Seismic design
 
@@ -287,6 +347,12 @@ In the capacity combinations:
   next to the edges, would lower the average. It is the length of Examples 5.3.9 and
   5.3.10 of the Seismic Design Manual and 6.1a of Design Guide 29.
 
+Both systems also check the **width-to-thickness ratio** of the brace against the limits of
+Table D1.1a: moderately ductile in OCBF (F1.5a) and highly ductile in SCBF (F2.5a). It covers the
+walls of the HSS (or D/t if round), the legs of the angles and the flanges and the web of the W
+shape (the web according to its axial force). A section that fails buckles locally after a few
+cycles; choose a more compact one.
+
 And also, in SCBF:
 
 - **Slenderness**: K L/r ≤ 200 (F2.5b(a)), when the length is given.
@@ -296,7 +362,7 @@ And also, in SCBF:
 - **2t linear clearance** (F2.6c.3(b)): the restraint line is perpendicular to the
   brace axis and passes through the end of the welded edges of the gusset that lies
   farthest from the work point. From the end of the brace to that line, measured
-  along the axis, there must be at least 2 t_g, so that the gusset can rotate when
+  along the axis, there must be at least 2 t_g (in a W shape, from the end of its parts), so that the gusset can rotate when
   the brace buckles out of plane. The 8t elliptical alternative is not checked.
 - **Gusset welds** to the plate and to the column (F2.6c.4): available strength of
   the two fillets, per unit length, at least 0.6 R_y F_y t_g/α_s, with R_y of the
@@ -322,6 +388,9 @@ from the work point in angles (the whole brace force passes there).
   and 90° from the slot. It touches the tube only at its middle: between its edges and the
   wall there is a gap g = D/2 − √((D/2)² − (b_r/2)²), which must not be more than 3/16 in
   (AWS D1.1). Narrow and thick bars, square ones for instance, work best.
+- **W shape joined at the flanges with plates on the web**: one plate on each flange, under the
+  angles, when these are bolted to the brace. It starts at the end of the brace, so `l_before` is
+  not asked for.
 - The slot runs past the fillets of the HSS until it clears the gusset. The plate crosses
   that stretch too: its whole length is `l_before` + the edge of the gusset beyond the
   joint + `l_beyond`.
@@ -436,8 +505,34 @@ the anchors off the gusset planes.
 }
 ```
 
-`kind` is `hss`, `angle` or `double_angle`. With `"to_column": false` the gusset is
+`kind` is `hss`, `angle`, `double_angle`, `w_web` (W shape joined at the web) or `w_flanges` (at
+the flanges). With `"to_column": false` the gusset is
 welded to the base plate only, at `gap` from the column.
+
+The data of the parts of a W shape start with `w_` and are those of the beam-column joint:
+
+```json
+{"face": "+x", "angle": 45, "kind": "w_web", "section": "W8X35", "tip": "480 mm",
+ "w_part": "tee", "w_section": "WT5X15", "w_gage": "3 1/2 in",
+ "w_rows": 4, "w_pitch": "3 in", "w_end": "1 1/2 in", "w_free": "2 1/2 in",
+ "w_joint": "bolts", "w_brace_rows": 4, "w_brace_pitch": "3 in", "w_edge": "1 1/2 in",
+ "bolts": {"diameter": "7/8 in", "grade": "ASTM F3125 Gr. A325", "threads": "X"},
+ "gusset": {"thickness": "16 mm", "length": "320 mm", "height": "350 mm"},
+ "forces": {"D": "-20 kN", "E": "300 kN"}}
+```
+
+- `w_part`: `tee` or `angles` (`w_web`). `w_section`, `w_grade`: shape and steel of the parts;
+  `w_long`: the long leg of the angle against the gusset or the web. `w_gage`: gage.
+- `w_rows`, `w_pitch`, `w_end`: bolts to the gusset. `w_free`: from the last of them to the brace.
+- `w_joint`: `bolts` (`w_brace_rows`, `w_brace_pitch`, `w_edge`) or `weld` (`w_weld`,
+  `w_weld_length`, `w_weld_end` for the transverse fillet).
+- `w_flanges`: `w_gusset_gage` and `w_flange_gage` (gages on the gusset and on the flanges) and,
+  with `"w_plates": true`, the plates on the web: `w_plate_thickness`, `w_plate_width`,
+  `w_plate_rows`, `w_plate_lines`, `w_plate_gage` and `w_plate_weld_length`.
+
+Examples: `examples/placa_base_arriostres_w.ocnx` (OCBF, two W8X35 joined at the web with bolted
+tees) and `examples/placa_base_arriostre_w_scbf.ocnx` (SCBF, a W6X25 with angles on the flanges
+and plates on the web, welded to the brace).
 
 Net section reinforcement: in each brace, a `reinforcement` block with `thickness`,
 `width`, `before` (gusset side), `beyond` (past the reduced section), `grade` and
@@ -452,7 +547,7 @@ Seismic design: `"brace_system": "SCBF"` (or `"OCBF"`) in the `openfemconex` blo
 in each brace `"length"` (between work points, with units) and `"k"` (1.0 when
 omitted). The example `examples/placa_base_arriostres_scbf.ocnx` is the same frame as
 an SCBF, with the ASCE 7-22 combinations and Ω0 = 2, and net section reinforcing
-plates on its two braces. The capacity forces raise the shear to 1355 kN, so the plate
+plates on its two braces. The capacity forces raise the shear to 1200 kN, so the plate
 (70 mm), the lug (500 × 75 mm, 22 mm fillets), the anchor rods (1¾ in, h_ef = 635 mm)
 and the column weld (14 mm) are larger than in `placa_base_arriostres.ocnx`.
 
@@ -467,6 +562,7 @@ and the column weld (14 mm) are larger than in `placa_base_arriostres.ocnx`.
 - The free edge of the gusset is not checked for buckling.
 - The analytic path of Design Guide 1 uses the total forces; the local bending of the
   plate under the gusset is checked by the CalculiX model.
+- The CalculiX model does not include the W shape or its parts (see **W-shape brace**).
 - The CalculiX model leaves the gussets out when there is an opposite column
   (through-bolts).
 - The U of the net section reinforcement is an

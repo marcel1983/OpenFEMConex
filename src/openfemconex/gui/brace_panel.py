@@ -4,7 +4,8 @@
 
 One brace per face of the column (+x, −x, +y, −y). The page edits the ``braces`` list
 of the OpenFEMConex additions (:func:`openfemconex.extras.parse_braces`): a switch per
-face, the brace, its gusset, the bolts of an angle brace and the axial force of the
+face, the brace, its gusset, the bolts of an angle brace, the parts of a W-shape brace
+(the fields of :func:`openfemconex.gui.bracing_panel.w_fields`) and the axial force of the
 brace in each load case. Every field opens its section of help topic 09 with F1.
 """
 
@@ -37,6 +38,9 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from openfemconex import bracing_w as bw
+from openfemconex.gui.bracing_panel import H_W, PART_GRADES, w_fields, w_rules
+from openfemconex.gui.bracing_panel import SECTION_LABELS as PART_LABELS
 from openfemconex.gui.state import ProjectState
 from openfemconex.i18n import tr
 from openfemconex.units import convert_text, with_unit
@@ -54,7 +58,9 @@ SYSTEMS = (("", "Ninguno (fuerzas del análisis)"),
            ("SCBF", "SCBF: pórtico arriostrado especial (AISC 341-22 F2)"))
 FACES = ("+x", "-x", "+y", "-y")
 KINDS = (("hss", "Tubo HSS o PIPE ranurado y soldado"), ("angle", "Ángulo simple apernado"),
-         ("double_angle", "Ángulo doble apernado"))
+         ("double_angle", "Ángulo doble apernado"), *bw.KINDS.items())
+TYPICAL = {"hss": "HSS6X6X3/8", "L": "L4X4X1/2", "W": "W10X33"}
+"""Section that a brace gets when it changes to another family of shapes."""
 
 
 @dataclass(frozen=True)
@@ -68,7 +74,10 @@ class BraceField:
     options: tuple[Any, ...] = ()
     tip: str = ""
     only: str = ""
-    """``hss`` or ``bolted``: field shown for that kind of brace only."""
+    """``hss``, ``angle``, ``bolted`` (angles and W shapes) or ``w``: field shown for those
+    kinds of brace only."""
+    names: tuple[tuple[str, str], ...] = ()
+    """``choice``: titles of the options."""
 
     @property
     def key(self) -> str:
@@ -86,11 +95,12 @@ BRACE_FIELDS: dict[str, list[BraceField]] = {
            tip="Entre 15° y 75°"),
         _f("kind", "Tipo", "hss", "choice", tuple(k for k, _ in KINDS)),
         _f("section", "Perfil", "HSS6X6X3/8", "section",
-           tip="HSS o PIPE del catálogo AISC; para ángulos, el perfil de UN ángulo"),
+           tip="HSS, PIPE o W del catálogo AISC; para ángulos, el perfil de UN ángulo"),
         _f("grade", "Acero", "", "steel",
-           tip="Vacío: A500 Gr. C para HSS y A36 para ángulos"),
+           tip="Vacío: A500 Gr. C para HSS, A36 para ángulos y A992 para W"),
         _f("tip", "Punta (desde el punto de trabajo)", "400 mm",
-           tip="Distancia del punto de trabajo al extremo del arriostre, a lo largo de su eje"),
+           tip="Distancia del punto de trabajo al extremo del arriostre, a lo largo de su eje; "
+               "en un W, al extremo de sus piezas"),
         _f("eb", "e_b del punto de trabajo", "0 mm",
            tip="Profundidad del punto de trabajo bajo la cara superior de la placa base"),
         _f("weld", "Filete del HSS a la cartela", "8 mm", "thickness", only="hss"),
@@ -120,21 +130,23 @@ BRACE_FIELDS: dict[str, list[BraceField]] = {
            tuple(b for b in BOLTS if "F1554" not in b), only="bolted"),
         _f("bolts/threads", "Hilos", "N", "choice", ("N", "X"), only="bolted",
            tip="N: hilos incluidos en el plano de corte; X: excluidos"),
-        _f("bolts/rows", "Pernos por línea", 3, "int", (2, 12), only="bolted"),
-        _f("bolts/lines", "Líneas de gramil", 1, "int", (1, 2), only="bolted"),
-        _f("bolts/pitch", "Paso", "3 in", only="bolted"),
-        _f("bolts/gage", "Distancia entre líneas", "0 mm", only="bolted"),
-        _f("bolts/gage_heel", "Gramil desde el talón", "0 mm", only="bolted",
+        _f("bolts/rows", "Pernos por línea", 3, "int", (2, 12), only="angle"),
+        _f("bolts/lines", "Líneas de gramil", 1, "int", (1, 2), only="angle"),
+        _f("bolts/pitch", "Paso", "3 in", only="angle"),
+        _f("bolts/gage", "Distancia entre líneas", "0 mm", only="angle"),
+        _f("bolts/gage_heel", "Gramil desde el talón", "0 mm", only="angle",
            tip="0: la mitad del ala"),
-        _f("bolts/end", "Distancia al extremo del ángulo", "1.5 in", only="bolted",
+        _f("bolts/end", "Distancia al extremo del ángulo", "1.5 in", only="angle",
            tip="Del perno más cercano al punto de trabajo al extremo del ángulo"),
     ],
+    H_W: [],
     H_REINFORCEMENT: [
         _f("reinforcement/thickness", "Espesor de cada placa (vacío: sin refuerzo)", "",
            "thickness",
            tip="HSS rectangular: una placa en cada pared paralela a la cartela; HSS redondo: "
                "una barra a cada lado, a 90° de la ranura; ángulos: una "
-               "placa en la cara exterior del ala saliente de cada ángulo (AISC 341-22 "
+               "placa en la cara exterior del ala saliente de cada ángulo; W con ángulos "
+               "empernados a las alas y placas en el alma: una placa en cada ala (AISC 341-22 "
                "F2.5b(c))"),
         _f("reinforcement/width", "Ancho de cada placa", ""),
         _f("reinforcement/before", "Largo del lado de la cartela", "",
@@ -154,7 +166,36 @@ BRACE_FIELDS: dict[str, list[BraceField]] = {
     ],
 }
 
+W_DEFAULTS = {**bw.DEFAULTS["w_web"], **bw.DEFAULTS["w_flanges"]}
+
+
+def _w_field(f) -> BraceField:
+    """A field of the parts of a W shape at a beam-column joint, for this page."""
+    kind = {"text": "length"}.get(f.kind, f.kind)
+    if f.key in ("w_weld", "w_plate_thickness"):
+        kind = "thickness"
+    options: tuple[Any, ...] = ()
+    if kind == "choice":
+        options = tuple(v for v, _ in f.options)
+    elif kind == "int":
+        options = (f.minimum, f.maximum)
+    names = f.options if kind == "choice" and f.options is not PART_GRADES else ()
+    if f.options is PART_GRADES:
+        names = (("", "A992 en las T; en los ángulos, el de la cartela"),)
+    return BraceField((f.key,), f.label, W_DEFAULTS.get(f.key, ""), kind, options, f.tip,
+                      "w", names)
+
+
+BRACE_FIELDS[H_W] = [_w_field(f) for f in w_fields("brace")]
+
 _KIND_OF = {"length": Kind.LENGTH, "thickness": Kind.THICKNESS}
+
+
+def _applies(f: BraceField, kind: str) -> bool:
+    """Whether the field ``f`` is one of a brace of ``kind``."""
+    family = _family(kind)
+    return {"": True, "hss": family == "hss", "angle": family == "L", "w": family == "W",
+            "bolted": family != "hss"}[f.only]
 
 
 def default_brace(face: str) -> dict[str, Any]:
@@ -162,7 +203,7 @@ def default_brace(face: str) -> dict[str, Any]:
     out: dict[str, Any] = {"face": face}
     for fields in BRACE_FIELDS.values():
         for f in fields:
-            if f.only == "bolted" or f.default in ("", None):
+            if f.only not in ("", "hss") or f.default in ("", None):
                 continue
             _put(out, f.path, f.default)
     if face in ("+y", "-y"):
@@ -188,7 +229,17 @@ def _put(data: dict[str, Any], path: tuple[str, ...], value: Any) -> None:
 
 def _sections() -> list[str]:
     db = aisc_shapes()
-    return db.labels("HSS") + db.labels("PIPE") + db.labels("L")
+    return [*db.labels("HSS"), *db.labels("PIPE"), *db.labels("L"), *db.labels("W")]
+
+
+def _family(kind: str) -> str:
+    """``hss``, ``L`` or ``W``: the shapes that a kind of brace takes."""
+    return "W" if kind in bw.KINDS else "hss" if kind == "hss" else "L"
+
+
+def _shape_family(section: str) -> str:
+    """The same for a section: the first letter tells it."""
+    return {"L": "L", "W": "W"}.get(section.strip().upper()[:1], "hss")
 
 
 class BraceEditor(QWidget):
@@ -290,7 +341,7 @@ class BraceEditor(QWidget):
     def _widget(self, f: BraceField) -> QWidget:
         if f.kind == "choice":
             w = QComboBox()
-            names = dict(KINDS)
+            names = dict(KINDS) | dict(f.names)
             for option in f.options:
                 w.addItem(tr(names.get(option, option)), option)
             w.activated.connect(self._commit)
@@ -303,10 +354,10 @@ class BraceEditor(QWidget):
                 w.addItem(name, name)
             w.activated.connect(self._commit)
             return w
-        if f.kind == "section":
+        if f.kind in ("section", "part"):
             w = QComboBox()
             w.setEditable(True)
-            w.addItems(_sections())
+            w.addItems(_sections() if f.kind == "section" else list(PART_LABELS["part"]()))
             w.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
             w.completer().setCompletionMode(QCompleter.CompletionMode.PopupCompletion)
             w.completer().setFilterMode(Qt.MatchFlag.MatchContains)
@@ -329,7 +380,7 @@ class BraceEditor(QWidget):
     def _value(self, f: BraceField) -> Any:
         w = self.widgets[f.key]
         if isinstance(w, QComboBox):
-            return w.currentText().strip() if f.kind == "section" else w.currentData()
+            return w.currentText().strip() if f.kind in ("section", "part") else w.currentData()
         if isinstance(w, QSpinBox):
             return w.value()
         if isinstance(w, QCheckBox):
@@ -351,7 +402,7 @@ class BraceEditor(QWidget):
         if f.default not in ("", None) and value in ("", None):
             value = f.default
         if isinstance(w, QComboBox):
-            if f.kind == "section":
+            if f.kind in ("section", "part"):
                 w.setEditText(str(value or ""))
             else:
                 w.setCurrentIndex(max(0, w.findData(value if value is not None else "")))
@@ -436,19 +487,33 @@ class BraceEditor(QWidget):
     def _enable(self) -> None:
         on = self.enabled.isChecked()
         kind = self.widgets["kind"].currentData()
-        bolted = kind != "hss"
+        family = _family(kind)
+        w_shown = self._w_shown()
         for fields in BRACE_FIELDS.values():
             for f in fields:
                 label, w = self.rows[f.key]
-                shown = not f.only or (f.only == "hss") != bolted
+                shown = _applies(f, kind) and (f.only != "w" or w_shown[f.key])
                 label.setVisible(shown)
                 w.setVisible(shown)
                 w.setEnabled(on)
-        self.groups[H_BOLTS].setVisible(bolted)
+        self.groups[H_BOLTS].setVisible(family != "hss")
+        self.groups[H_W].setVisible(family == "W")
+        self.groups[H_REINFORCEMENT].setVisible(
+            family != "W" or bw.reinforced({"kind": kind, **self._w_values()}))
+        self.rows["reinforcement/before"][0].setVisible(family != "W")  # starts at its end
+        self.widgets["reinforcement/before"].setVisible(family != "W")
         self.forces.setEnabled(on)
         to_column = self.widgets["gusset/to_column"].isChecked()
         self.widgets["gusset/gap"].setEnabled(on and not to_column)
         self.widgets["gusset/weld_column"].setEnabled(on and to_column)
+
+    def _w_values(self) -> dict[str, Any]:
+        return {f.key: self._value(f) for f in BRACE_FIELDS[H_W]}
+
+    def _w_shown(self) -> dict[str, bool]:
+        """Which fields of the parts of a W shape apply."""
+        data = {"brace": {"kind": self.widgets["kind"].currentData(), **self._w_values()}}
+        return {path[-1]: on for path, on in w_rules(data, "brace", True).items()}
 
     def _toggled(self, on: bool) -> None:
         if not self._loading:
@@ -469,13 +534,11 @@ class BraceEditor(QWidget):
         item = copy.deepcopy(self.items.get(self.face) or default_brace(self.face))
         item["face"] = self.face
         kind = self.widgets["kind"].currentData()
+        w_shown = self._w_shown()
         for fields in BRACE_FIELDS.values():
             for f in fields:
-                if f.only == "bolted" and kind == "hss":
-                    item.pop("bolts", None)
-                    continue
-                if f.only == "hss" and kind != "hss":
-                    item.pop(f.path[0], None)
+                if not _applies(f, kind) or f.only == "w" and not w_shown[f.key]:
+                    _put(item, f.path, None)
                     continue
                 _put(item, f.path, self._value(f))
         forces = {}
@@ -484,6 +547,8 @@ class BraceEditor(QWidget):
             text = value.text().strip() if value else ""
             if name and text:
                 forces[name.text()] = with_unit(text, Kind.FORCE, self.state.units)
+        if kind == "hss":
+            item.pop("bolts", None)
         if not item.get("reinforcement", {}).get("thickness"):
             item.pop("reinforcement", None)  # no plates: nothing else to keep
         if forces:
@@ -492,15 +557,29 @@ class BraceEditor(QWidget):
             item.pop("forces", None)
         return item
 
+    def _fit_parts(self, kind: str) -> None:
+        """A usual shape for the parts of a W when theirs is of the other kind."""
+        part = self.widgets["w_section"]
+        tee = kind == "w_web" and self.widgets["w_part"].currentData() == "tee"
+        if part.currentText().strip().upper().startswith("L") == tee:
+            part.setEditText(bw.DEFAULTS["w_web"]["w_section"] if tee
+                             else "L3X3X1/2" if kind == "w_web"
+                             else bw.DEFAULTS["w_flanges"]["w_section"])
+            self.widgets["w_grade"].setCurrentIndex(0)
+
     def _commit(self, *_: object) -> None:
-        self._enable()
         if self._loading:
+            self._enable()
             return
-        section = self.widgets["section"]
-        hss = self.widgets["kind"].currentData() == "hss"
-        if section.currentText().upper().startswith("L") == hss:
+        section, kind = self.widgets["section"], self.widgets["kind"].currentData()
+        family = _family(kind)
+        if _shape_family(section.currentText()) != family:
             # the section no longer fits the kind of brace: start from a typical one
-            section.setEditText("HSS6X6X3/8" if hss else "L4X4X1/2")
+            section.setEditText(TYPICAL[family])
+            self.widgets["grade"].setCurrentIndex(0)
+        if family == "W":
+            self._fit_parts(kind)
+        self._enable()
         self.items[self.face] = self.current()
         faces = {b.get("face") for b in self._stored()}
         if self.enabled.isChecked():

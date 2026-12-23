@@ -345,3 +345,39 @@ def test_fem_model_applies_brace_forces_on_the_gussets(tmp_path):
     write_inp(tmp_path / "m.inp", model, mesh, loads)
     text = (tmp_path / "m.inp").read_text()
     assert text.count("*TIE") == 4 and "GUSSETSTEEL2" in text
+
+
+def test_nut_under_a_w_shape_brace_needs_room():
+    from openfemconex.brace import brace_anchor_clearance
+
+    _, extras = load_extended(EXAMPLE.with_name("placa_base_arriostres_w.ocnx"))
+    b = extras.braces[0]
+    assert b.w_end is not None and b.face == "+x"
+    x0 = b.tip * math.sin(b.theta) + b.section.height / 2 * math.cos(b.theta)
+    z0 = b.tip * math.cos(b.theta) - b.section.height / 2 * math.sin(b.theta) - b.eb
+    # straight below the lower corner: 45 degrees, half a washer more of height past it
+    r = brace_anchor_clearance(b, [(x0 + 100.0, 0.0)], 80.0, 40.0)
+    assert r.id == "brace.+x.brace_anchor_clearance"
+    assert r.demand == pytest.approx(3 * 40.0 + 10.0)
+    assert r.capacity == pytest.approx(z0 + 60.0)
+    # farther from the column there is more room; a rod off the side of the brace has it all
+    far = brace_anchor_clearance(b, [(x0 + 200.0, 0.0)], 80.0, 40.0)
+    assert far.capacity == pytest.approx(z0 + 160.0)
+    assert brace_anchor_clearance(b, [(x0, 400.0)], 80.0, 40.0) is None
+    assert brace_anchor_clearance(b, [(-x0, 0.0)], 80.0, 40.0) is None
+    tall = brace_anchor_clearance(b, [(x0 + 100.0, 0.0)], 80.0, z0)
+    assert tall.status.value == "ng"
+    assert brace_anchor_clearance(hss_brace(), [(x0, 0.0)], 80.0, 40.0) is None
+
+
+def test_w_shape_brace_data_and_texts():
+    project, extras = load_extended(EXAMPLE.with_name("placa_base_arriostre_w_scbf.ocnx"))
+    (b,) = extras.braces
+    assert b.section.kind.value == "w" and b.grade == "ASTM A992"
+    assert b.w_end.flanges is not None and b.w_end.web is not None
+    assert b.reinforcement is None  # welded parts leave no holes in the flanges
+    study = Study(project, extras=extras)
+    model = study.model()
+    assert model.gussets[0].brace is b  # drawn with its parts
+    text = next(v for _, v in study.inputs(model) if "W6X25" in v)
+    assert "4 ángulos L3X2X1/2" in text and "304.8 mm" in text

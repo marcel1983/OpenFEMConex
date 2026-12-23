@@ -126,3 +126,42 @@ def test_net_section_reinforcement_fields(window):
     ed.widgets["reinforcement/thickness"].editingFinished.emit()
     assert "reinforcement" not in window.state.ext("braces")[0]
     assert window.state.valid, window.state.error
+
+
+def test_w_shape_brace_shows_the_fields_of_its_parts(window):
+    window.state.open(EXAMPLE)
+    ed = window.brace_editor
+
+    def pick(key, value):
+        box = ed.widgets[key]
+        box.setCurrentIndex(box.findData(value))
+        box.activated.emit(box.currentIndex())
+        return window.state.ext("braces")[0]
+
+    brace = pick("kind", "w_web")
+    assert brace["section"].startswith("W") and brace["w_section"].startswith("WT")
+    assert "weld_length" not in brace and "w_plates" not in brace
+    assert set(brace["bolts"]) == {"diameter", "grade", "threads"}
+    assert window.state.valid, window.state.error
+    parts = ed.groups["Arriostre de perfil W"]
+    assert parts.isVisibleTo(ed) and not ed.groups["Refuerzo de la sección neta"].isVisibleTo(ed)
+    assert not ed.widgets["bolts/rows"].isVisibleTo(ed)
+    assert not ed.widgets["w_plate_width"].isVisibleTo(ed)
+
+    brace = pick("kind", "w_flanges")
+    assert brace["w_section"].startswith("L") and "w_part" not in brace
+    ed.widgets["w_plates"].setChecked(True)
+    assert ed.widgets["w_plate_width"].isVisibleTo(ed)
+    # bolted angles leave holes in the flanges: they may be reinforced
+    assert ed.groups["Refuerzo de la sección neta"].isVisibleTo(ed)
+    assert pick("w_joint", "weld")["w_weld_length"]
+    assert not ed.groups["Refuerzo de la sección neta"].isVisibleTo(ed)
+    assert window.state.valid, window.state.error
+    for lang, title in (("es", "Arriostre de perfil W"), ("en", "W-shape brace")):
+        section = str(ed.widgets["w_joint"].property("help_section"))
+        assert find_section("09", section, lang)[1] == title
+
+    brace = pick("kind", "hss")
+    assert brace["section"].startswith("HSS") and "bolts" not in brace
+    assert not [k for k in brace if k.startswith("w_")]
+    assert window.state.valid, window.state.error
