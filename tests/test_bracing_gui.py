@@ -178,7 +178,7 @@ def test_bad_layout_and_bad_data(window):
 
 def test_example_opens_and_reports(window, tmp_path):
     window.state.open(EXAMPLE)
-    assert [c["type"] for c in window.state.connections()] == [bp.TYPE] * 10
+    assert [c["type"] for c in window.state.connections()] == [bp.TYPE] * 12
     window.set_mode(bp.TYPE, 1)
     window.state.path = tmp_path / "p.ocnx"
     path = window.generate_ar_report()
@@ -247,7 +247,7 @@ def test_help_figures_exist():
     for lang in ("es", "en"):
         text = next(t for name, t in _files(lang) if name.startswith("16"))
         figures = re.findall(r"\]\((img/[^)]+)\)", text)
-        assert len(figures) == 5
+        assert len(figures) == 6
         assert all((root / f).exists() for f in figures)
 
 
@@ -287,3 +287,42 @@ def test_solve_one_combination(qtbot, monkeypatch, tmp_path):
     qtbot.waitUntil(lambda: any(c.fem for c in w.ar.results), timeout=10_000)
     path = w.generate_ar_report()
     assert "Verificaciones con demandas del FEM" in Path(path).read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("kind", ["w_web", "w_flanges"])
+def test_w_brace_has_its_page_and_only_the_analytic_design(window, kind):
+    add(window)
+    del window.fem_solves[:]
+    page = "Piezas del W superior"
+    assert page not in pages_used(window.ar.data)
+    window.ar.set_brace_kind("upper", kind)
+    assert window.ar.error == ""
+    assert window.ar.data["upper"]["section"].startswith("W")
+    used = pages_used(window.ar.data)
+    assert page in used and "Piezas del W inferior" not in used
+    window.show_ar_page(page)
+    on = enabled(window.ar.data)
+    assert on[("upper", "bolt_diameter")] and not on[("upper", "weld")]
+    assert on[("upper", "w_part")] is (kind == "w_web")
+    assert on[("upper", "w_brace_rows")] and not on[("upper", "w_weld")]
+    window.ar.update(("upper", "w_joint"), "weld")
+    on = enabled(window.ar.data)
+    assert not on[("upper", "w_brace_rows")] and on[("upper", "w_weld")]
+    if kind == "w_flanges":
+        assert not on[("upper", "w_plate_thickness")]
+        window.ar.update(("upper", "w_plates"), True)
+        assert enabled(window.ar.data)[("upper", "w_plate_thickness")]
+    assert not bp.has_fem(window.ar.data)
+    window.ar.set_brace_kind("upper", "hss")
+    assert window.ar.error == "" and page not in pages_used(window.ar.data)
+    assert window.ar.data["upper"]["section"].startswith("HSS")
+
+
+def test_w_brace_is_not_solved_with_calculix(qtbot, monkeypatch):
+    w = MainWindow()
+    qtbot.addWidget(w)
+    monkeypatch.setattr(w, "_confirm_discard", lambda: True)
+    add(w)
+    w.ar.set_brace_kind("upper", "w_web")
+    w._solve_ar_fem()
+    assert "perfil W" in w.log.toPlainText()

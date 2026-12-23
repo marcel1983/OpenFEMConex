@@ -21,6 +21,7 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QComboBox, QCompleter, QDoubleSpinBox, QSpinBox, QWidget
 
 from openfemconex import bracing_project as bp
+from openfemconex import bracing_w as bw
 from openfemconex.detailing import DETAIL_COMBO
 from openfemconex.gui.loads import CaseColumn
 from openfemconex.gui.through_bolt_panel import (
@@ -37,7 +38,7 @@ from openfemconex.i18n import tr
 __all__ = ["PAGES", "ARFemWorker", "ARField", "BracingEditor", "enabled", "pages_used"]
 
 THICKNESS = {"thickness", "lap_thickness", "weld", "beam_weld", "column_weld",
-             "plate_thickness", "plate_weld"}
+             "plate_thickness", "plate_weld", "w_weld", "w_plate_thickness"}
 
 
 @dataclass(frozen=True)
@@ -56,6 +57,7 @@ H_BRACE, H_GUSSET, H_FORCES = "Arriostre", "Cartela", "Reparto de fuerzas en la 
 H_LINK, H_BEAM, H_WEB = "Unión de la cartela a la columna", "Unión de la viga a la columna", \
     "Unión al alma de la columna"
 H_LAP, H_FLANGE = "HSS empernado con una placa", "Cartela empernada a la viga"
+H_W = "Arriostre de perfil W"
 H_CURVES, H_SEISMIC = "Curvas de la unión", "Diseño sísmico"
 """Sections of help topic 16 (Spanish headings) that F1 opens for the fields."""
 CONFIG = tuple((key, f"{short}: {title}") for key, (short, title)
@@ -63,9 +65,13 @@ CONFIG = tuple((key, f"{short}: {title}") for key, (short, title)
 JOINTS = tuple(bp.BEAM_JOINTS.items())
 SUPPORT = (("flange", "Ala de la columna"), ("web", "Alma de la columna"))
 KIND = tuple(bp.SECTION_KINDS.items())
+W_KIND = (*KIND, *bp.W_KINDS.items())
+W_PARTS, W_JOINTS = tuple(bw.PARTS.items()), tuple(bw.JOINTS.items())
 TO_BEAM = tuple(bp.TO_BEAM.items())
-GRADES = (("", "Del perfil (A500 Gr. C en HSS, A572 Gr. 50 en ángulos)"),
+GRADES = (("", "Del perfil (A500 Gr. C en HSS, A572 Gr. 50 en ángulos, A992 en W)"),
           *((g, g) for g in STEELS))
+PART_GRADES = (("", "A992 en las T; en los ángulos, el de las placas"),
+               *((g, g) for g in STEELS))
 ELECTRODES = (("E70XX", "E70XX"), ("E80XX", "E80XX"))
 SYSTEMS = (("", "Sin diseño sísmico"), ("OCBF", "Ordinario, OCBF (AISC 341-22 §F1)"),
            ("SCBF", "Especial, SCBF (AISC 341-22 §F2)"))
@@ -81,18 +87,23 @@ REINFORCEMENT = ("plate_thickness", "plate_width", "plate_before", "plate_beyond
 def _brace_fields(role: str) -> list[TBField]:
     where = "superior, sobre la viga" if role == "upper" else "inferior, bajo la viga"
     return [F((role, "use"), f"Hay arriostre {where}", "bool", help=H_BRACE),
-            *brace_fields(role)]
+            *brace_fields(role, w_shapes=True)]
 
 
-def brace_fields(block: str) -> list[TBField]:
-    """Fields of the brace of ``block``, also used by the chevron braces."""
+def brace_fields(block: str, w_shapes: bool = False) -> list[TBField]:
+    """Fields of the brace of ``block``, also used by the chevron braces, which take no
+    W shapes (``w_shapes``)."""
     b = (block,)
     return [
         F(b + ("name",), "Nombre", "name", help=H_BRACE, tip="Por ejemplo: D-3, eje B"),
-        F(b + ("kind",), "Tipo", "choice", KIND, help=H_BRACE),
-        F(b + ("section",), "Perfil", "section", help=H_BRACE,
-          tip="HSS rectangular, cuadrado o redondo, o PIPE; o un ángulo L del catálogo AISC "
-              "(se conecta por su ala mayor)"),
+        F(b + ("kind",), "Tipo", "choice", W_KIND if w_shapes else KIND,
+          help=H_BRACE),
+        F(b + ("section",), "Perfil", "section_w" if w_shapes else "section", help=H_BRACE,
+          tip="HSS rectangular, cuadrado o redondo, o PIPE; un ángulo L del catálogo AISC "
+              "(se conecta por su ala mayor); o un W, con el alma en el plano de la cartela"
+          if w_shapes else
+          "HSS rectangular, cuadrado o redondo, o PIPE; o un ángulo L del catálogo AISC "
+          "(se conecta por su ala mayor)"),
         F(b + ("grade",), "Acero", "choice", GRADES, help=H_BRACE),
         F(b + ("angle",), "Ángulo con la horizontal", "degrees", help=H_BRACE,
           tip="Entre 15° y 75°"),
@@ -132,6 +143,47 @@ def brace_fields(block: str) -> list[TBField]:
           tip="De extremo a extremo. Vacío: la compresión esperada se toma igual a la "
               "fluencia"),
         F(b + ("k_brace",), "Sismo: K del arriostre", "float", help=H_SEISMIC),
+    ]
+
+
+def _w_fields(role: str) -> list[TBField]:
+    """The parts that join a W-shape brace to its gusset."""
+    b = (role,)
+    return [
+        F(b + ("w_part",), "Alma: piezas", "choice", W_PARTS, help=H_W),
+        F(b + ("w_section",), "Perfil de las piezas", "part", help=H_W,
+          tip="Una T (WT, MT o ST) o un ángulo L; en las alas, siempre ángulos"),
+        F(b + ("w_grade",), "Acero de las piezas", "choice", PART_GRADES, help=H_W),
+        F(b + ("w_long",), "Ángulos: ala larga en la cartela", "bool", help=H_W,
+          tip="Con ángulos de alas desiguales; en las piezas del alma, la que toca el alma"),
+        F(b + ("w_gage",), "Alma: entre las dos líneas de pernos", help=H_W),
+        F(b + ("w_gusset_gage",), "Alas: del talón a los pernos en la cartela", help=H_W),
+        F(b + ("w_flange_gage",), "Alas: del talón a los pernos en el ala", help=H_W),
+        F(b + ("w_rows",), "En la cartela: pernos por línea", "int", minimum=2, help=H_W,
+          tip="Los pernos son los del arriostre: diámetro, grado y rosca"),
+        F(b + ("w_pitch",), "En la cartela: paso", help=H_W),
+        F(b + ("w_end",), "Del último perno al extremo de las piezas", help=H_W),
+        F(b + ("w_free",), "De los pernos de la cartela al arriostre", help=H_W,
+          tip="Hasta el extremo del perfil W, que no debe tocar la cartela"),
+        F(b + ("w_joint",), "Unión de las piezas al arriostre", "choice", W_JOINTS, help=H_W),
+        F(b + ("w_brace_rows",), "En el arriostre: pernos por línea", "int", minimum=2, help=H_W),
+        F(b + ("w_brace_pitch",), "En el arriostre: paso", help=H_W),
+        F(b + ("w_edge",), "En el arriostre: del primer perno a su extremo", help=H_W),
+        F(b + ("w_weld",), "Soldadas: filete", help=H_W,
+          tip="El espesor del relleno entre la pieza y el alma se descuenta del filete"),
+        F(b + ("w_weld_length",), "Soldadas: largo de cada filete", help=H_W),
+        F(b + ("w_plates",), "Agregar placas en el alma", "bool", help=H_W,
+          tip="Con ángulos en las alas: una placa a cada lado del alma toma su parte de la "
+              "fuerza"),
+        F(b + ("w_plate_thickness",), "Placas del alma: espesor", help=H_W),
+        F(b + ("w_plate_width",), "Placas del alma: ancho", help=H_W),
+        F(b + ("w_plate_rows",), "Placas del alma: pernos por línea", "int", minimum=2, help=H_W,
+          tip="Los mismos en la cartela y en el arriostre"),
+        F(b + ("w_plate_lines",), "Placas del alma: líneas", "int", minimum=2, maximum=4,
+          help=H_W),
+        F(b + ("w_plate_gage",), "Placas del alma: entre líneas", help=H_W),
+        F(b + ("w_plate_weld_length",), "Placas del alma soldadas: largo de cada filete",
+          help=H_W),
     ]
 
 
@@ -187,6 +239,7 @@ def _link_fields(block: tuple[str, ...], h: str) -> list[TBField]:
 
 UPPER, LOWER = "Arriostre superior", "Arriostre inferior"
 UPPER_G, LOWER_G = "Cartela superior", "Cartela inferior"
+UPPER_W, LOWER_W = "Piezas del W superior", "Piezas del W inferior"
 LINK, BEAM, SEISMIC = "Cartela a la columna", "Viga a la columna", "Sismo"
 FLANGE = "Cartela a la viga"
 PAGES: dict[str, list[TBField]] = {
@@ -224,8 +277,10 @@ PAGES: dict[str, list[TBField]] = {
           tip="SCBF con alas CJP al ala de la columna: corte de las rótulas de la viga"),
     ],
     UPPER: _brace_fields("upper"),
+    UPPER_W: _w_fields("upper"),
     UPPER_G: _gusset_fields("upper"),
     LOWER: _brace_fields("lower"),
+    LOWER_W: _w_fields("lower"),
     LOWER_G: _gusset_fields("lower"),
     LINK: [
         F(BO + ("bolt_diameter",), "Diámetro de los pernos", help=H_LINK,
@@ -263,6 +318,8 @@ NOTES = {
            "de la viga y la columna.",
     UPPER_G: "El largo y el alto son mínimos: la cartela crece para envolver la unión del "
              "arriostre.",
+    UPPER_W: "El arriostre termina antes de la cartela y estas piezas pasan su fuerza. La punta "
+             "del arriostre es aquí el extremo de las piezas.",
     LINK: "Pernos comunes a las cartelas y a la viga; placas o ángulos de las cartelas.",
     FLANGE: "Ángulos dobles sobre el ala de la viga. Usa los pernos de «Cartela a la columna»; "
             "la cantidad y el inicio se dan en cada cartela.",
@@ -282,11 +339,28 @@ def _section_labels() -> tuple[str, ...]:
     return tuple(out)
 
 
+@cache
+def _w_labels() -> tuple[str, ...]:
+    return (*_section_labels(), *aisc_shapes().labels("W"))
+
+
+@cache
+def _part_labels() -> tuple[str, ...]:
+    """Tees and angles of the AISC catalogue."""
+    db = aisc_shapes()
+    return tuple(label for t in ("WT", "L", "MT", "ST") for label in db.labels(t))
+
+
+SECTION_LABELS = {"section": _section_labels, "section_w": _w_labels, "part": _part_labels}
+"""Shapes offered by each kind of field."""
+
+
 class ARForm(TBForm):
     TOGGLES: dict = {}
     NOTES = NOTES
     HELP_TOPIC = "16"
     SECTIONS = {"Identificación": H_UI, "Perfiles": H_SHAPES, UPPER: H_BRACE, LOWER: H_BRACE,
+                UPPER_W: H_W, LOWER_W: H_W,
                 UPPER_G: H_GUSSET, LOWER_G: H_GUSSET, LINK: H_LINK, BEAM: H_BEAM,
                 FLANGE: H_FLANGE,
                 SEISMIC: H_SEISMIC}
@@ -305,10 +379,10 @@ class ARForm(TBForm):
             spin.setRange(getattr(f, "minimum", 1), getattr(f, "maximum", 12))
             spin.valueChanged.connect(lambda v, f=f: self._commit(f, int(v)))
             return spin
-        if f.kind == "section":
+        if f.kind in SECTION_LABELS:
             box = QComboBox()
             box.setEditable(True)
-            box.addItems(list(_section_labels()))
+            box.addItems(list(SECTION_LABELS[f.kind]()))
             box.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
             completer = box.completer()
             completer.setFilterMode(Qt.MatchFlag.MatchContains)
@@ -324,6 +398,9 @@ class ARForm(TBForm):
             return
         if f.key == "kind" and not self._loading:
             self.editor.set_brace_kind(f.path[0], value)
+            return
+        if f.key == "w_part" and not self._loading:
+            self.editor.set_w_part(f.path[0], value)
             return
         if f.key == "to_beam" and value == "angles" and not self.editor.data.get("beam_angles"):
             self.editor.update(("beam_angles",), copy.deepcopy(bp.BASE["beam_angles"]))
@@ -351,28 +428,52 @@ def brace_rules(data: dict[str, Any], block: str, on: bool,
                 seismic: bool = False) -> dict[tuple[str, ...], bool]:
     """Which fields of :func:`brace_fields` apply, for a brace that is ``on``."""
     kind = str(_get(data, (block, "kind")) or "hss")
-    hss, bolts = kind in bp.HSS_KINDS, kind != "hss"
+    w = kind in bp.W_KINDS
+    hss, bolts = kind in bp.HSS_KINDS, kind != "hss" and not w
     two = int(_get(data, (block, "lines")) or 1) > 1
     out: dict[tuple[str, ...], bool] = {}
     for f in brace_fields(block):
         key, ok = f.key, on
         if key in ("weld", "weld_length", "slot_gap"):
             ok = on and hss
-        elif key in ("bolt_diameter", "bolt_grade", "bolt_threads", "rows", "lines", "pitch",
-                     "end"):
+        elif key in ("bolt_diameter", "bolt_grade", "bolt_threads"):
+            ok = on and (bolts or w)
+        elif key in ("rows", "lines", "pitch", "end"):
             ok = on and bolts
         elif key == "gage_heel":
-            ok = on and not hss
+            ok = on and bolts and not hss
         elif key == "gage":
             ok = on and bolts and two
         elif key in ("lap_thickness", "lap_width", "lap_free"):
             ok = on and hss and bolts
         elif key in ("length", "k_brace"):
-            ok = on and seismic
+            ok = on and seismic and not w
+        elif key == REINFORCEMENT[0]:
+            ok = on and not w
         elif key in REINFORCEMENT[1:]:
-            ok = on and bool(str(_get(data, (block, "plate_thickness")) or "").strip())
+            ok = on and not w and bool(str(_get(data, (block, "plate_thickness")) or "").strip())
         out[f.path] = ok
     return out
+
+
+def w_rules(data: dict[str, Any], role: str) -> dict[tuple[str, ...], bool]:
+    """Which fields of :func:`_w_fields` apply."""
+    b = data.get(role) or {}
+    on = is_w(data, role)
+    web, weld = b.get("kind") == "w_web", b.get("w_joint") == "weld"
+    plates = not web and bool(b.get("w_plates"))
+    rules = {"w_part": web, "w_gage": web, "w_long": not web or b.get("w_part") == "angles",
+             "w_gusset_gage": not web, "w_flange_gage": not web and not weld,
+             "w_brace_rows": not weld, "w_brace_pitch": not weld, "w_edge": not weld,
+             "w_weld": weld, "w_weld_length": weld, "w_plates": not web,
+             "w_plate_weld_length": plates and weld}
+    return {f.path: on and rules.get(f.key, plates if f.key.startswith("w_plate_") else True)
+            for f in _w_fields(role)}
+
+
+def is_w(data: dict[str, Any], role: str) -> bool:
+    """Whether the entry has a W-shape brace at ``role``."""
+    return bp.used(data, role) and _get(data, (role, "kind")) in bp.W_KINDS
 
 
 def enabled(data: dict[str, Any]) -> dict[tuple[str, ...], bool]:
@@ -389,6 +490,7 @@ def enabled(data: dict[str, Any]) -> dict[tuple[str, ...], bool]:
     for role in bp.ROLES:
         on = bp.used(data, role)
         out.update(brace_rules(data, role, on, bool(system)))
+        out.update(w_rules(data, role))
         gusset = (f"{role}_gusset",)
         angles = str(_get(data, gusset + ("to_beam",)) or "weld") == "angles"
         flange = flange or (on and angles)
@@ -434,8 +536,11 @@ def enabled(data: dict[str, Any]) -> dict[tuple[str, ...], bool]:
 
 def pages_used(data: dict[str, Any]) -> list[str]:
     """Geometry pages that apply to ``data``, in ribbon order."""
-    out = ["Perfiles", UPPER] + ([UPPER_G] if bp.used(data, "upper") else []) + \
-        [LOWER] + ([LOWER_G] if bp.used(data, "lower") else [])
+    out = ["Perfiles"]
+    for role, brace, parts, gusset in (("upper", UPPER, UPPER_W, UPPER_G),
+                                       ("lower", LOWER, LOWER_W, LOWER_G)):
+        out += [brace, *([parts] if is_w(data, role) else []),
+                *([gusset] if bp.used(data, role) else [])]
     angles = any(bp.used(data, role) and _get(data, (f"{role}_gusset", "to_beam")) == "angles"
                  for role in bp.ROLES)
     return [*out, LINK, *([FLANGE] if angles else []), BEAM, SEISMIC]
@@ -509,15 +614,33 @@ class BracingEditor(ThroughBoltEditor):
         """Change the kind of a brace; a section of the other family is replaced by the
         usual one, so the data stay valid."""
         section = str(_get(self.data, (role, "section"))).upper()
-        angle = section.startswith("L")
-        hss = kind in bp.HSS_KINDS
-        if hss == angle:
+        old = "w" if section.startswith("W") else "angle" if section.startswith("L") else "hss"
+        new = "w" if kind in bp.W_KINDS else "hss" if kind in bp.HSS_KINDS else "angle"
+        if new == "w":  # the parts of the web and of the flanges are not the same shapes
             block = {**self.BRACE, **(self.data.get(role) or {})}
-            block.update(kind=kind, grade="", section="HSS5X5X3/8" if hss else "L6X4X1/2")
+            block = {**bw.DEFAULTS[kind], **block, "kind": kind,
+                     "w_section": bw.DEFAULTS[kind]["w_section"], "w_grade": ""}
+            if kind == "w_web":
+                block["w_part"] = "tee"
+            if old != "w":
+                block.update(section=bw.DEFAULTS[kind]["section"], grade="")
+            self.update((role,), block)
+        elif old != new:
+            block = {**self.BRACE, **(self.data.get(role) or {})}
+            block.update(kind=kind, grade="",
+                         section="HSS5X5X3/8" if new == "hss" else "L6X4X1/2")
             self.update((role,), block)
         else:  # a project of an earlier version may lack the data of the new kind
             self.update((role,), {**self.BRACE, **(self.data.get(role) or {}),
                                   "kind": kind})
+
+    def set_w_part(self, role: str, part: str) -> None:
+        """Tees or angles on the web of a W-shape brace, with their usual shape."""
+        block = dict(self.data.get(role) or {})
+        block.update(w_part=part, w_grade="",
+                     w_section=bw.DEFAULTS["w_web"]["w_section"] if part == "tee"
+                     else "L3X3X1/2")
+        self.update((role,), block)
 
     def connection(self):
         return bp.build(self.data, self.state.units)

@@ -37,7 +37,7 @@ with the types grouped by family and an isometric view of each one.
 | HSS splices | Round flange, flanges on two or four sides, CJP/PJP, butt plate, through plate, side plates (through or blind bolts); stiffeners | AISC 360-22, Design Guide 24, AISC 341-22 | Flanges, butt plate and side plates | M-θ |
 | Truss support on a column | HSS column (bolted plate with stiffeners) or W column (to the flange) | AISC 360-22 Ch. J and K, Manual Parts 7, 9 and 13 | Yes | Optional M-θ |
 | Column on a beam | Base plate bolted to the flange, with stiffeners, welded, column above and below; W or HSS column, vertical or inclined | AISC 360-22 §J10, Design Guides 9 and 13 | Yes | Optional M-θ |
-| Braces at a beam-column joint | One or two braces (welded or bolted HSS, L or 2L) with gussets welded or bolted to the beam; single plates, double angles or welded gusset with a CJP beam; at the column flange or web; seismic OCBF and SCBF | AISC 360-22, AISC 341-22, Manual Parts 9, 10 and 13, Design Guide 29 | Yes | Force-displacement of the brace and moment-rotation |
+| Braces at a beam-column joint | One or two braces (welded or bolted HSS, L, 2L or W shape) with gussets welded or bolted to the beam; single plates, double angles or welded gusset with a CJP beam; at the column flange or web; seismic OCBF and SCBF | AISC 360-22, AISC 341-22, Manual Parts 9, 10 and 13, Design Guide 29 | Yes, except W shapes | Force-displacement of the brace and moment-rotation |
 | Chevron braces (V, inverted V and two-storey X) | Two braces per gusset (welded or bolted HSS, L or 2L); gusset welded or bolted to the beam; uniform or concentrated stress, with optional stiffeners; beam as a member | AISC 360-22, Manual Parts 9, 10 and 13, Design Guide 29 | Not yet | No |
 | Embedded plate in concrete | Shear tab (conventional or extended) welded to an embedded plate with headed studs, in a wall or a rectangular column; edges, placement tolerance and anchor reinforcement | ACI 318-19 Ch. 17, AISC 360-22, Manual Part 10, AWS D1.1 | Not yet | No |
 
@@ -288,7 +288,8 @@ report (FEM first) and help. Example
 One or two braces (above and below the beam) with a gusset welded to the beam, or bolted to
 it with double angles, and connected to the column flange or web with single plates, double angles or fillets; beam with a single
 plate, double angles or CJP flanges. HSS or PIPE braces slotted and welded, or bolted to the
-gusset with a plate in their slot, and bolted single or double angles. Uniform force method with Special Cases 1 to 3, Whitmore section, gusset
+gusset with a plate in their slot, bolted single or double angles, and W shapes joined at their
+web or flanges (these with the analytic calculation only). Uniform force method with Special Cases 1 to 3, Whitmore section, gusset
 buckling, welds, beam and column webs. OpenConex engine (AISC 360-22, Manual Part 13 and
 Design Guide 29), bolt and weld layout, 3D view, report and help. CalculiX model of
 every configuration, with the real end of the brace, contact and gusset

@@ -4797,6 +4797,225 @@ _BRACING_FEM: dict[str, str] = {
 }
 
 # -- braces in V, inverted V and two-storey X (openfemconex.chevron_project) ---------------------
+_BRACING_W: dict[str, str] = {
+    # W-shape braces
+    "Perfil W unido por el alma":
+        "W shape joined at its web",
+    "Perfil W unido por las alas":
+        "W shape joined at its flanges",
+    "Una T a cada lado":
+        "One tee on each side",
+    "Dos ángulos a cada lado":
+        "Two angles on each side",
+    "Empernada":
+        "Bolted",
+    "Soldada":
+        "Welded",
+    "Arriostre de perfil W":
+        "W-shape brace",
+    "Piezas del W superior":
+        "Upper W parts",
+    "Piezas del W inferior":
+        "Lower W parts",
+    "Del perfil (A500 Gr. C en HSS, A572 Gr. 50 en ángulos, A992 en W)":
+        "Of the shape (A500 Gr. C for HSS, A572 Gr. 50 for angles, A992 for W)",
+    "HSS rectangular, cuadrado o redondo, o PIPE; un ángulo L del catálogo AISC (se conecta "
+    "por su ala mayor); o un W, con el alma en el plano de la cartela":
+        "Rectangular, square or round HSS, or PIPE; an L angle of the AISC catalogue "
+        "(connected by its longer leg); or a W, with its web in the plane of the gusset",
+    "Alma: piezas":
+        "Web: parts",
+    "Perfil de las piezas":
+        "Shape of the parts",
+    "Una T (WT, MT o ST) o un ángulo L; en las alas, siempre ángulos":
+        "A tee (WT, MT or ST) or an L angle; always angles on the flanges",
+    "Acero de las piezas":
+        "Steel of the parts",
+    "A992 en las T; en los ángulos, el de las placas":
+        "A992 for tees; that of the plates for angles",
+    "Ángulos: ala larga en la cartela":
+        "Angles: long leg on the gusset",
+    "Con ángulos de alas desiguales; en las piezas del alma, la que toca el alma":
+        "With unequal-leg angles; for the web parts, the leg on the web",
+    "Alma: entre las dos líneas de pernos":
+        "Web: between the two bolt lines",
+    "Alas: del talón a los pernos en la cartela":
+        "Flanges: from the heel to the bolts in the gusset",
+    "Alas: del talón a los pernos en el ala":
+        "Flanges: from the heel to the bolts in the flange",
+    "En la cartela: pernos por línea":
+        "In the gusset: bolts per line",
+    "Los pernos son los del arriostre: diámetro, grado y rosca":
+        "The bolts are those of the brace: diameter, grade and threads",
+    "En la cartela: paso":
+        "In the gusset: pitch",
+    "Del último perno al extremo de las piezas":
+        "From the last bolt to the end of the parts",
+    "De los pernos de la cartela al arriostre":
+        "From the bolts of the gusset to the brace",
+    "Hasta el extremo del perfil W, que no debe tocar la cartela":
+        "To the end of the W shape, which must not touch the gusset",
+    "Unión de las piezas al arriostre":
+        "Joint of the parts to the brace",
+    "En el arriostre: pernos por línea":
+        "In the brace: bolts per line",
+    "En el arriostre: paso":
+        "In the brace: pitch",
+    "En el arriostre: del primer perno a su extremo":
+        "In the brace: from the first bolt to its end",
+    "Soldadas: filete":
+        "Welded: fillet",
+    "El espesor del relleno entre la pieza y el alma se descuenta del filete":
+        "The thickness of the filler between the part and the web is taken off the fillet",
+    "Soldadas: largo de cada filete":
+        "Welded: length of each fillet",
+    "Agregar placas en el alma":
+        "Add plates on the web",
+    "Con ángulos en las alas: una placa a cada lado del alma toma su parte de la fuerza":
+        "With angles on the flanges: a plate on each side of the web takes its share of the "
+        "force",
+    "Placas del alma: espesor":
+        "Web plates: thickness",
+    "Placas del alma: ancho":
+        "Web plates: width",
+    "Placas del alma: pernos por línea":
+        "Web plates: bolts per line",
+    "Los mismos en la cartela y en el arriostre":
+        "The same in the gusset and in the brace",
+    "Placas del alma: líneas":
+        "Web plates: lines",
+    "Placas del alma: entre líneas":
+        "Web plates: between lines",
+    "Placas del alma soldadas: largo de cada filete":
+        "Welded web plates: length of each fillet",
+    "El arriostre termina antes de la cartela y estas piezas pasan su fuerza. La punta del "
+    "arriostre es aquí el extremo de las piezas.":
+        "The brace ends before the gusset and these parts carry its force. The tip of the "
+        "brace is here the end of the parts.",
+    "Con arriostres de perfil W la conexión todavía no tiene modelo CalculiX: solo el cálculo "
+    "analítico.":
+        "With W-shape braces the connection has no CalculiX model yet: only the analytic "
+        "calculation.",
+    "esta conexión todavía no admite arriostres de perfil W":
+        "this connection does not take W-shape braces yet",
+    "el diseño sísmico todavía no admite arriostres de perfil W: quite el sistema en la "
+    "página Sismo":
+        "the seismic design does not take W-shape braces yet: remove the system on the "
+        "Seismic page",
+    "las placas del alma no pueden entrar en la cartela más que los ángulos de las alas: "
+    "reduzca sus pernos por línea":
+        "the web plates cannot reach farther into the gusset than the flange angles: reduce "
+        "their bolts per line",
+    "al arriostre, filetes de {w} × {l}":
+        "to the brace, {w} × {l} fillets",
+    "al arriostre, {lines} × {rows} pernos a {pitch}":
+        "to the brace, {lines} × {rows} bolts at {pitch}",
+    "4 ángulos {section} ({grade}) en las alas: a la cartela, {rows} pernos a {pitch} en cada "
+    "uno; {joint}":
+        "4 {section} angles ({grade}) on the flanges: to the gusset, {rows} bolts at {pitch} "
+        "in each; {joint}",
+    "placa de {t} × {b}":
+        "{t} × {b} plate",
+    "{part} ({grade}) a cada lado del alma: a la cartela, {lines} × {rows} pernos a {pitch}; "
+    "{joint}":
+        "{part} ({grade}) on each side of the web: to the gusset, {lines} × {rows} bolts at "
+        "{pitch}; {joint}",
+    "pernos de {bolt}; el arriostre termina a {free} de los pernos de la cartela":
+        "{bolt} bolts; the brace ends at {free} from the bolts of the gusset",
+    "Agregue pernos entre las piezas y el alma del arriostre, aumente su paso o use un "
+    "arriostre de alma más gruesa.":
+        "Add bolts between the parts and the web of the brace, increase their pitch or use a "
+        "brace with a thicker web.",
+    "Agregue pernos a las piezas del alma, use un diámetro mayor o piezas más gruesas.":
+        "Add bolts to the web parts, use a larger diameter or thicker parts.",
+    "Aumente el paso o la cantidad de los pernos en el alma del arriostre, o use un perfil de "
+    "alma más gruesa.":
+        "Increase the pitch or the number of bolts in the web of the brace, or use a shape "
+        "with a thicker web.",
+    "Use piezas del alma más angostas: deben caber entre los filetes de laminación del "
+    "arriostre.":
+        "Use narrower web parts: they must fit between the fillets of the rolled brace.",
+    "Use una T o ángulos más rígidos en el alma, o acerque el arriostre a la cartela.":
+        "Use a stiffer tee or angles on the web, or bring the brace closer to the gusset.",
+    "Reduzca el filete de las piezas o úselas más gruesas (§J2.2b).":
+        "Reduce the fillet of the parts or use thicker ones (§J2.2b).",
+    "Reduzca el filete de los ángulos o úselos más gruesos (§J2.2b).":
+        "Reduce the fillet of the angles or use thicker ones (§J2.2b).",
+    "Alargue o aumente el filete de las piezas del alma; la diferencia de espesor entre la "
+    "cartela y el alma se descuenta del filete.":
+        "Lengthen or increase the fillet of the web parts; the difference in thickness "
+        "between the gusset and the web is taken off the fillet.",
+    "Alargue los filetes de las piezas del alma: rige el alma del arriostre o la pieza.":
+        "Lengthen the fillets of the web parts: the web of the brace or the part governs.",
+    "Agregue pernos por línea en las piezas del alma, o úselas más gruesas o más anchas.":
+        "Add bolts per line in the web parts, or use thicker or wider ones.",
+    "Use piezas del alma de mayor área o agregue pernos por línea, que mejoran el factor U.":
+        "Use web parts with a larger area or add bolts per line, which improve the U factor.",
+    "Agregue pernos por línea en los ángulos de las alas, use un diámetro mayor o aumente el "
+    "espesor de la cartela.":
+        "Add bolts per line in the flange angles, use a larger diameter or increase the "
+        "thickness of the gusset.",
+    "Aumente el espesor de la cartela o agregue pernos por línea en los ángulos de las alas.":
+        "Increase the thickness of the gusset or add bolts per line in the flange angles.",
+    "Aumente el espesor de la cartela, agregue pernos por línea en los ángulos de las alas o "
+    "agrande la cartela a los lados.":
+        "Increase the thickness of the gusset, add bolts per line in the flange angles or "
+        "make the gusset wider at the sides.",
+    "Agregue pernos entre los ángulos y las alas del arriostre o use un diámetro mayor.":
+        "Add bolts between the angles and the flanges of the brace or use a larger diameter.",
+    "Agregue pernos por línea en los ángulos de las alas o úselos más gruesos.":
+        "Add bolts per line in the flange angles or use thicker ones.",
+    "Agregue pernos por línea en las alas del arriostre o aumente su distancia al extremo.":
+        "Add bolts per line in the flanges of the brace or increase their distance to the end.",
+    "Aleje entre sí los pernos de los ángulos en la cartela y en el ala, con más pernos por "
+    "línea o más tramo libre, o reduzca el gramil: así la excentricidad de los ángulos no "
+    "cuenta.":
+        "Move the bolts of the angles in the gusset and in the flange farther apart, with "
+        "more bolts per line or a longer free length, or reduce the gage: then the "
+        "eccentricity of the angles does not count.",
+    "Use ángulos de ala más corta sobre el arriostre: no caben en su ala con la soldadura.":
+        "Use angles with a shorter leg on the brace: they do not fit on its flange with the "
+        "weld.",
+    "Alargue o aumente el filete de los ángulos a las alas del arriostre.":
+        "Lengthen or increase the fillet of the angles to the flanges of the brace.",
+    "Alargue los filetes de los ángulos a las alas del arriostre.":
+        "Lengthen the fillets of the angles to the flanges of the brace.",
+    "Use ángulos de mayor área en las alas del arriostre.":
+        "Use angles with a larger area on the flanges of the brace.",
+    "Aumente el gramil de los ángulos en el ala del arriostre: la tuerca no cabe junto al "
+    "alma.":
+        "Increase the gage of the angles on the flange of the brace: the nut does not fit "
+        "next to the web.",
+    "Aleje el arriostre de la cartela: aumente la distancia de los pernos de la cartela al "
+    "arriostre o reduzca lo que la cartela sobresale de ellos.":
+        "Move the brace away from the gusset: increase the distance from the bolts of the "
+        "gusset to the brace or reduce how far the gusset extends past them.",
+    "Arriostre W con el alma en el plano de la cartela; rellenos del espesor exacto entre las "
+    "piezas y el alma o la cartela, y pernos al menos ajustados (pretensados si la fuerza se "
+    "invierte con frecuencia).":
+        "W brace with its web in the plane of the gusset; fillers of the exact thickness "
+        "between the parts and the web or the gusset, and bolts at least snug-tight "
+        "(pretensioned if the force reverses often).",
+    "Piezas soldadas al arriostre en taller; en obra solo se emperna a la cartela.":
+        "Parts welded to the brace in the shop; on site it is only bolted to the gusset.",
+    "Cálculo solo analítico: con arriostres de perfil W la conexión todavía no tiene modelo "
+    "CalculiX ni diseño sísmico. La fuerza se reparte entre las alas y el alma del arriostre "
+    "según sus áreas, solo por las que tienen piezas.":
+        "Analytic calculation only: with W-shape braces the connection has no CalculiX model "
+        "or seismic design yet. The force is shared between the flanges and the web of the "
+        "brace by their areas, only through those that have parts.",
+    "Uno o dos arriostres (HSS o PIPE ranurado y soldado, o empernado con una placa; ángulo "
+    "sencillo o doble empernado; perfil W con el alma en el plano de la cartela) en un lado "
+    "de la columna, en el plano de la viga y la columna. La resistencia de los arriostres a "
+    "compresión, y la de la viga y la columna como miembros, van en el análisis global.":
+        "One or two braces (HSS or PIPE slotted and welded, or bolted with a plate; bolted "
+        "single or double angle; W shape with its web in the plane of the gusset) on one side "
+        "of the column, in the plane of the beam and the column. The strength of the braces "
+        "in compression, and that of the beam and the column as members, belong to the global "
+        "analysis.",
+}
+
+
 _CHEVRON: dict[str, str] = {
     "V invertida: arriostres bajo la viga": "Inverted V: braces below the beam",
     "V: arriostres sobre la viga": "V: braces above the beam",
@@ -5682,7 +5901,7 @@ _EMBEDDED_PLATE = {
         "strength design code. A number without a unit is taken in the units of the project.",
 }
 
-for _texts in (_EMBEDDED_PLATE, _CHEVRON, _BRACING, _BRACING_BOLTED, _BRACING_FEM,
+for _texts in (_EMBEDDED_PLATE, _BRACING_W, _CHEVRON, _BRACING, _BRACING_BOLTED, _BRACING_FEM,
                _BRACING_SEISMIC, _WELDED_MOMENT,
                _COMMON, _END_PLATE_CURVE, _COLUMN_ON_BEAM,
                _COLUMN_ON_HSS, _END_PLATE, _SHEAR_TAB,

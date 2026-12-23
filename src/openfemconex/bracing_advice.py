@@ -15,6 +15,7 @@ from typing import Any
 
 from openconex.connections.bracing.brace import Brace, BraceKind
 from openconex.connections.bracing.corner import BeamColumnBrace, GussetWeld
+from openconex.connections.bracing.wbrace import PartWeld
 from openconex.connections.moment.fr_moment import MomentConnection
 from openconex.core.checks import CheckResult
 
@@ -105,6 +106,51 @@ ADVICE: list[tuple[str, str]] = [
                       "mayor razón. Con el arriostre a compresión y un desplazamiento lateral "
                       "grande es el pandeo de la cartela: aumente su espesor o acerque la punta "
                       "del arriostre a la esquina."),
+    ("bolts_brace_web", "Agregue pernos entre las piezas y el alma del arriostre, aumente su "
+                        "paso o use un arriostre de alma más gruesa."),
+    ("bolts_web_part", "Agregue pernos a las piezas del alma, use un diámetro mayor o piezas más "
+                       "gruesas."),
+    ("web_block_shear", "Aumente el paso o la cantidad de los pernos en el alma del arriostre, o "
+                        "use un perfil de alma más gruesa."),
+    ("web_part_fit", "Use piezas del alma más angostas: deben caber entre los filetes de "
+                     "laminación del arriostre."),
+    ("web_part_compression", "Use una T o ángulos más rígidos en el alma, o acerque el arriostre "
+                             "a la cartela."),
+    ("web_part_weld_max", "Reduzca el filete de las piezas o úselas más gruesas (§J2.2b)."),
+    ("claw_weld_max", "Reduzca el filete de los ángulos o úselos más gruesos (§J2.2b)."),
+    ("web_part_weld", "Alargue o aumente el filete de las piezas del alma; la diferencia de "
+                      "espesor entre la cartela y el alma se descuenta del filete."),
+    ("web_part_base_metal", "Alargue los filetes de las piezas del alma: rige el alma del "
+                            "arriostre o la pieza."),
+    ("web_part_block_shear", "Agregue pernos por línea en las piezas del alma, o úselas más "
+                             "gruesas o más anchas."),
+    ("web_part_", "Use piezas del alma de mayor área o agregue pernos por línea, que mejoran el "
+                  "factor U."),
+    ("bolts_gusset_claw", "Agregue pernos por línea en los ángulos de las alas, use un diámetro "
+                          "mayor o aumente el espesor de la cartela."),
+    ("gusset_claw_strip", "Aumente el espesor de la cartela o agregue pernos por línea en los "
+                          "ángulos de las alas."),
+    ("gusset_claw_", "Aumente el espesor de la cartela, agregue pernos por línea en los ángulos "
+                     "de las alas o agrande la cartela a los lados."),
+    ("bolts_brace_flange", "Agregue pernos entre los ángulos y las alas del arriostre o use un "
+                           "diámetro mayor."),
+    ("bolts_claw", "Agregue pernos por línea en los ángulos de las alas o úselos más gruesos."),
+    ("flange_block_shear", "Agregue pernos por línea en las alas del arriostre o aumente su "
+                           "distancia al extremo."),
+    ("claw_eccentricity", "Aleje entre sí los pernos de los ángulos en la cartela y en el ala, "
+                          "con más pernos por línea o más tramo libre, o reduzca el gramil: así "
+                          "la excentricidad de los ángulos no cuenta."),
+    ("claw_fit", "Use ángulos de ala más corta sobre el arriostre: no caben en su ala con la "
+                 "soldadura."),
+    ("claw_weld", "Alargue o aumente el filete de los ángulos a las alas del arriostre."),
+    ("claw_base_metal", "Alargue los filetes de los ángulos a las alas del arriostre."),
+    ("claw_block_shear", "Agregue pernos por línea en los ángulos de las alas o úselos más "
+                         "gruesos."),
+    ("claw_", "Use ángulos de mayor área en las alas del arriostre."),
+    ("brace_flange_gage", "Aumente el gramil de los ángulos en el ala del arriostre: la tuerca no "
+                          "cabe junto al alma."),
+    ("brace_gap", "Aleje el arriostre de la cartela: aumente la distancia de los pernos de la "
+                  "cartela al arriostre o reduzca lo que la cartela sobresale de ellos."),
     ("member_yield", "Use un perfil de arriostre de mayor área."),
     ("member_rupture", "Use un perfil de mayor área o alargue la unión (filetes más largos o "
                        "más pernos por línea) para mejorar el factor U."),
@@ -264,7 +310,15 @@ def brace_notes(braces: Sequence[Brace]) -> list[str]:
         notes.append("Placa del HSS centrada en su ranura y soldada en taller con cuatro "
                      "filetes del largo completo; en obra va empernada al lado de la cartela que "
                      "indica el modelo, con los pernos al menos ajustados y las caras en contacto.")
-    if any(b.section.kind is not BraceKind.HSS for b in braces):
+    if any(b.section.kind is BraceKind.W for b in braces):
+        notes.append("Arriostre W con el alma en el plano de la cartela; rellenos del espesor "
+                     "exacto entre las piezas y el alma o la cartela, y pernos al menos ajustados "
+                     "(pretensados si la fuerza se invierte con frecuencia).")
+        if any(b.w_end is not None and isinstance(p.brace, PartWeld) for b in braces
+               for p in (b.w_end.web, b.w_end.flanges) if b.w_end is not None and p is not None):
+            notes.append("Piezas soldadas al arriostre en taller; en obra solo se emperna a la "
+                         "cartela.")
+    if any(b.section.kind in (BraceKind.ANGLE, BraceKind.DOUBLE_ANGLE) for b in braces):
         notes.append("Pernos de los arriostres de ángulos al menos ajustados (snug-tight); "
                      "pretensados si la fuerza se invierte con frecuencia o hay sismo o fatiga.")
     return notes
@@ -334,7 +388,8 @@ def limitations(data: Mapping[str, Any], conn: BeamColumnBrace) -> list[str]:
     """Scope of the calculation."""
     out = [
         "Uno o dos arriostres (HSS o PIPE ranurado y soldado, o empernado con una placa; "
-        "ángulo sencillo o doble empernado) en un lado de la columna, en el plano de la viga y "
+        "ángulo sencillo o doble empernado; perfil W con el alma en el plano de la cartela) en un "
+        "lado de la columna, en el plano de la viga y "
         "la columna. La resistencia de los arriostres a compresión, y la de la viga y la columna "
         "como miembros, van en el análisis global.",
         "Fuerzas en los bordes de las cartelas por el método de fuerzas uniformes (Manual "
@@ -345,6 +400,10 @@ def limitations(data: Mapping[str, Any], conn: BeamColumnBrace) -> list[str]:
         "efecto.",
         FEM_SCOPE,
     ]
+    if any(side.brace.section.kind is BraceKind.W for _, side in conn.sides()):
+        out[-1] = ("Cálculo solo analítico: con arriostres de perfil W la conexión todavía no "
+                   "tiene modelo CalculiX ni diseño sísmico. La fuerza se reparte entre las alas "
+                   "y el alma del arriostre según sus áreas, solo por las que tienen piezas.")
     system = data.get("seismic", {}).get("system")
     if system:
         out.append(
