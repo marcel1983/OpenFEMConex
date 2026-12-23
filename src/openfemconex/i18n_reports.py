@@ -4833,12 +4833,6 @@ _BRACING_W: dict[str, str] = {
         "Bolts of the W-shape braces pretensioned, in standard holes or short slots "
         "perpendicular to the force, with Class A or better faying surfaces (AISC "
         "341-22 §D2.2).",
-    "El giro de 0.025 rad de la unión (§F2.6b(a)) queda sin comprobar: con "
-    "arriostres de perfil W todavía no hay modelo CalculiX. Compruébelo aparte o use "
-    "la viga con alas CJP.":
-        "The 0.025 rad rotation of the joint (§F2.6b(a)) is not checked: with "
-        "W-shape braces there is no CalculiX model yet. Check it separately or use a "
-        "beam with CJP flanges.",
     "Vacío: sin placas. En HSS rectangulares, una en cada cara paralela a la "
     "cartela; en HSS redondos, una barra a cada lado, a 90° de la ranura; en "
     "ángulos, una sobre cada ala saliente; en un W unido por las alas con ángulos "
@@ -4941,10 +4935,6 @@ _BRACING_W: dict[str, str] = {
     "arriostre es aquí el extremo de las piezas.":
         "The brace ends before the gusset and these parts carry its force. The tip of the "
         "brace is here the end of the parts.",
-    "Con arriostres de perfil W la conexión todavía no tiene modelo CalculiX: solo el cálculo "
-    "analítico.":
-        "With W-shape braces the connection has no CalculiX model yet: only the analytic "
-        "calculation.",
     "esta conexión todavía no admite arriostres de perfil W":
         "this connection does not take W-shape braces yet",
     "las placas del alma no pueden entrar en la cartela más que los ángulos de las alas: "
@@ -5043,12 +5033,53 @@ _BRACING_W: dict[str, str] = {
         "(pretensioned if the force reverses often).",
     "Piezas soldadas al arriostre en taller; en obra solo se emperna a la cartela.":
         "Parts welded to the brace in the shop; on site it is only bolted to the gusset.",
-    "Cálculo solo analítico: con arriostres de perfil W la conexión todavía no tiene modelo "
-    "CalculiX. La fuerza se reparte entre las alas y el alma del arriostre "
-    "según sus áreas, solo por las que tienen piezas.":
-        "Analytic calculation only: with W-shape braces the connection has no CalculiX model "
-        "yet. The force is shared between the flanges and the web of the "
-        "brace by their areas, only through those that have parts.",
+    "Arriostre de perfil W: las fórmulas reparten la fuerza entre las alas y el alma según sus "
+    "áreas, solo por las que tienen piezas; el modelo CalculiX, según la rigidez de las piezas. "
+    "El modelo no tiene los agujeros ni el filete transversal: la sección neta y el bloque de "
+    "corte se verifican solo con las fórmulas.":
+        "W-shape brace: the formulas share the force between the flanges and the web by their "
+        "areas, only through those that have parts; the CalculiX model, by the stiffness of the "
+        "parts. The model has neither the holes nor the transverse fillet: the net section and "
+        "block shear are checked only with the formulas.",
+    "los ángulos sobresalen del ala del arriostre: no hay dónde soldar su punta; use un ala "
+    "de ángulo más corta":
+        "the angles stick out of the flange of the brace: their toe cannot be welded; use a "
+        "shorter angle leg",
+    "FEM: perno más exigido de la cartela a las piezas del alma":
+        "FEM: most loaded bolt from the gusset to the web parts",
+    "FEM: perno más exigido del alma del arriostre": "FEM: most loaded bolt of the brace web",
+    "FEM: perno más exigido de la cartela a los ángulos de las alas":
+        "FEM: most loaded bolt from the gusset to the angles of the flanges",
+    "FEM: perno más exigido de las alas del arriostre":
+        "FEM: most loaded bolt of the brace flanges",
+    "FEM: filetes de las piezas del alma al arriostre":
+        "FEM: fillets of the web parts to the brace",
+    "FEM: filetes de los ángulos a las alas del arriostre":
+        "FEM: fillets of the angles to the brace flanges",
+    "FEM: deformación plástica de las piezas del alma": "FEM: plastic strain of the web parts",
+    "FEM: deformación plástica de los ángulos de las alas":
+        "FEM: plastic strain of the angles of the flanges",
+    "Agregue filas de pernos de las piezas del alma a la cartela, o use un diámetro o grado "
+    "mayor.":
+        "Add rows of bolts from the web parts to the gusset, or use a larger diameter or grade.",
+    "Agregue filas de pernos de las piezas al alma del arriostre, o use un diámetro mayor: el "
+    "alma es delgada.":
+        "Add rows of bolts from the parts to the brace web, or use a larger diameter: the web is "
+        "thin.",
+    "Agregue filas de pernos de los ángulos a la cartela, o use un diámetro o grado mayor.":
+        "Add rows of bolts from the angles to the gusset, or use a larger diameter or grade.",
+    "Agregue filas de pernos de los ángulos a las alas del arriostre, o use un diámetro o grado "
+    "mayor.":
+        "Add rows of bolts from the angles to the brace flanges, or use a larger diameter or "
+        "grade.",
+    "Alargue los filetes de las piezas al alma del arriostre.":
+        "Lengthen the fillets of the parts to the brace web.",
+    "Alargue los filetes de los ángulos a las alas o aumente su tamaño.":
+        "Lengthen the fillets of the angles to the flanges or make them larger.",
+    "Use piezas del alma de más espesor o acerque el arriostre a la cartela.":
+        "Use thicker web parts or move the brace closer to the gusset.",
+    "Use ángulos de más espesor en las alas o acerque el arriostre a la cartela.":
+        "Use thicker angles on the flanges or move the brace closer to the gusset.",
     "Uno o dos arriostres (HSS o PIPE ranurado y soldado, o empernado con una placa; ángulo "
     "sencillo o doble empernado; perfil W con el alma en el plano de la cartela) en un lado "
     "de la columna, en el plano de la viga y la columna. La resistencia de los arriostres a "

@@ -312,20 +312,9 @@ def test_w_brace_has_its_page_and_only_the_analytic_design(window, kind):
         assert not on[("upper", "w_plate_thickness")]
         window.ar.update(("upper", "w_plates"), True)
         assert enabled(window.ar.data)[("upper", "w_plate_thickness")]
-    assert not bp.has_fem(window.ar.data)
     window.ar.set_brace_kind("upper", "hss")
     assert window.ar.error == "" and page not in pages_used(window.ar.data)
     assert window.ar.data["upper"]["section"].startswith("HSS")
-
-
-def test_w_brace_is_not_solved_with_calculix(qtbot, monkeypatch):
-    w = MainWindow()
-    qtbot.addWidget(w)
-    monkeypatch.setattr(w, "_confirm_discard", lambda: True)
-    add(w)
-    w.ar.set_brace_kind("upper", "w_web")
-    w._solve_ar_fem()
-    assert "perfil W" in w.log.toPlainText()
 
 
 def test_w_brace_reinforcement_and_seismic_fields(window):

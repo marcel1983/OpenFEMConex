@@ -8,8 +8,7 @@ calculation behind "Resolver", the report and its branch of the project tree. Th
 keeps one :class:`BracingEditor` in ``self.ar`` and edits it while ``self.mode`` is
 ``bracing``. "Resolver" runs the analytic checks of every combination and the layout,
 then CalculiX (:mod:`openfemconex.ar_fem`) for the combinations ticked in Cargas and the
-curves of the joint (:mod:`openfemconex.ar_curves`). The joints without a CalculiX model yet
-stop after the analytic checks.
+curves of the joint (:mod:`openfemconex.ar_curves`).
 """
 
 from __future__ import annotations
@@ -230,12 +229,6 @@ class BracingWindow:
         from openfemconex.gui.bracing_panel import ARFemWorker
         from openfemconex.model import MeshSettings
 
-        if not bp.has_fem(self.ar.data):
-            self.log.appendPlainText(tr("Con arriostres de perfil W la conexión todavía no tiene "
-                                        "modelo CalculiX: solo el cálculo analítico."))
-            if bp.must_rotate(self.ar.data):
-                self.log.appendPlainText(tr(bp.ROTATION_W))
-            return
         conn = self.ar.connection()
         chosen = set(self.ar.combinations.selected())
         combos = [c for c in self.ar.combination_list() if c.name in chosen and c.any_load()]

@@ -36,6 +36,7 @@ import json
 import math
 from dataclasses import dataclass, field, replace
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 from openconex.connections.bracing.corner import (
@@ -80,7 +81,7 @@ SMOOTH = 2e-5
 CJP = "beam.cjp"
 """CJP welds of the beam flanges: as strong as the flange, they are not checked."""
 PART_CODES = {"beam": 1, "column": 2, "gusset": 3, "link": 4, "lap": 4, "stiffener": 4,
-              "brace": 5}
+              "web_part": 4, "claw": 4, "brace": 5}
 """Part numbers (cell data ``part`` of the .vtu)."""
 PART_NAMES = {1: "viga", 2: "columna", 3: "cartela", 4: "placas o ángulos", 5: "arriostre"}
 
@@ -166,8 +167,12 @@ def write_joint(f, m: JointModel, num, points: dict[int, tuple[float, float, flo
         for j, corner in enumerate(_CUBE):
             p = _block_point(b.axis, corner)
             f.write(f"{num.blocks + 8 * k + j}, {p[0]:.3f}, {p[1]:.3f}, {p[2]:.3f}\n")
+    for k, b in enumerate(m.bolts):
+        if b.frame is not None:
+            for i in _axial_nodes(m, num, k):
+                f.write(f"{i}, " + ", ".join(f"{v:.5f}" for v in b.point) + "\n")
     eid = _elements(f, m, num)
-    _springs(f, m, eid)
+    _springs(f, m, num, eid)
     _constraints(f, m, num, ends)
     for k, p in enumerate(m.parts):
         _material(f, f"STEEL{k + 1}", p.steel.E, p.steel.nu, p.steel.plastic_curve())
@@ -189,7 +194,10 @@ def write_joint(f, m: JointModel, num, points: dict[int, tuple[float, float, flo
             f.write(f"*SPRING, ELSET=TIE{dof}\n{dof}, {dof}\n{k_tie:.6e}\n")
     for k, ((axis, sign, kc), _) in enumerate(_gaps(m)):
         n = ["0", "0", "0"]
-        n[axis] = str(-sign)
+        if isinstance(axis, tuple):
+            n = [f"{-sign * v:.8f}" for v in axis]
+        else:
+            n[axis] = str(-sign)
         f.write(f"*GAP, ELSET=GAP{k + 1}\n0.0, {', '.join(n)}, , {kc:.6e}, "
                 f"{kc * SMOOTH:.6e}\n")
 
@@ -216,12 +224,21 @@ def _axial(m: JointModel) -> list[tuple[tuple[int, float], list[int]]]:
     return sorted(out.items())
 
 
-def _gaps(m: JointModel) -> list[tuple[tuple[int, int, float], list[tuple[int, int]]]]:
+def _gaps(m: JointModel) -> list[tuple[tuple[Any, int, float], list[tuple[int, int]]]]:
     """Contact pairs by direction and stiffness (three figures are enough for it)."""
-    out: dict[tuple[int, int, float], list[tuple[int, int]]] = {}
+    out: dict[tuple[Any, int, float], list[tuple[int, int]]] = {}
     for a, g, axis, sign, k, _ in m.contacts:
         out.setdefault((axis, sign, float(f"{k:.2e}")), []).append((a, g))
-    return sorted(out.items())
+    return sorted(out.items(), key=lambda q: (isinstance(q[0][0], tuple), q[0]))
+
+
+def _axial_nodes(m: JointModel, num, i: int) -> tuple[int, int]:
+    """Ends of the spring along bolt ``i``: its two nodes or, in an inclined bolt, two extra
+    nodes after the blocks whose displacement is the one along the bolt."""
+    if m.bolts[i].frame is None:
+        return m.bolts[i].a, m.bolts[i].b
+    first = num.blocks + 8 * len(m.bolts) + 2 * sum(b.frame is not None for b in m.bolts[:i])
+    return first, first + 1
 
 
 def _elements(f, m: JointModel, num) -> int:
@@ -243,12 +260,13 @@ def _elements(f, m: JointModel, num) -> int:
     return eid
 
 
-def _springs(f, m: JointModel, eid: int) -> int:
+def _springs(f, m: JointModel, num, eid: int) -> int:
     for k, (_, planes) in enumerate(_axial(m)):
         f.write(f"*ELEMENT, TYPE=SPRING2, ELSET=AXIAL{k + 1}\n")
         for i in planes:
             eid += 1
-            f.write(f"{eid}, {m.bolts[i].a}, {m.bolts[i].b}\n")
+            a, b = _axial_nodes(m, num, i)
+            f.write(f"{eid}, {a}, {b}\n")
     pairs = [q for w in m.welds for q in w.pairs]
     for dof in (1, 2, 3) if pairs else ():
         f.write(f"*ELEMENT, TYPE=SPRING2, ELSET=TIE{dof}\n")
@@ -269,6 +287,12 @@ def _equation(f, terms: list[tuple[int, int, float]]) -> None:
         f.write(", ".join(f"{i}, {dof}, {c:.10f}" for i, dof, c in terms[k:k + 4]) + "\n")
 
 
+def _along(node: int, b: Bolt, axis: int) -> list[tuple[int, int, float]]:
+    """Terms of minus the displacement of ``node`` along a direction of the bolt: the block
+    of an inclined bolt works in its own axes."""
+    return [(node, k + 1, -float(c)) for k, c in enumerate(b.directions[axis]) if abs(c) > 1e-9]
+
+
 def _constraints(f, m: JointModel, num, sections: list) -> None:
     f.write("*EQUATION\n")
     for node, terms in m.equations:
@@ -279,7 +303,10 @@ def _constraints(f, m: JointModel, num, sections: list) -> None:
             for axis in range(3):
                 if axis != b.axis:
                     _equation(f, [(num.blocks + 8 * k + j, axis + 1, 1.0),
-                                  (b.a if j < 4 else b.b, axis + 1, -1.0)])
+                                  *_along(b.a if j < 4 else b.b, b, axis)])
+        if b.frame is not None:
+            for i, node in zip(_axial_nodes(m, num, k), (b.a, b.b), strict=True):
+                _equation(f, [(i, b.axis + 1, 1.0), *_along(node, b, b.axis)])
     for role, (ref, _, control) in num.braces.items():
         ex, ez = m.brace_axes[role]
         _equation(f, [(ref, 1, ex), (ref, 3, ez), (control, 1, -1.0)])
@@ -294,6 +321,9 @@ def _constraints(f, m: JointModel, num, sections: list) -> None:
         first = num.blocks + 8 * k
         for i in range(first, first + 8):
             f.write(f"{i}, {b.axis + 1}, {b.axis + 1}\n")
+        if b.frame is not None:
+            for i in _axial_nodes(m, num, k):
+                f.writelines(f"{i}, {n}, {n}\n" for n in (1, 2, 3) if n != b.axis + 1)
 
 
 def _step(f, m: ARModel, num: Numbering, forces: BracingForces, ec: float, increments: int,
@@ -379,13 +409,13 @@ def plane_forces(u: dict, m: JointModel, method: Method | None) -> list[tuple[np
     out = []
     for b in m.bolts:
         du = np.asarray(u.get(b.a, zero))[:3] - np.asarray(u.get(b.b, zero))[:3]
-        axial = b.k_axial * float(du[b.axis])
-        slip = du.copy()
-        slip[b.axis] = 0.0
+        n = b.directions[b.axis]
+        axial = b.k_axial * float(du @ n)
+        slip = du - (du @ n) * n
         d = float(np.linalg.norm(slip))
         r = b.r_ult if method is None else design_strength(b.r_ult, method)
         force = slip / d * bolt_force(r, d) if d > 1e-12 else zero.copy()
-        force[b.axis] = axial
+        force = force + axial * n
         out.append((force, d, b.sense * axial))
     return out
 
@@ -404,8 +434,11 @@ def bolt_results(u: dict, m: JointModel, method: Method | None
         for n in numbers:
             q = [(f, d, a, b) for (f, d, a), b in zip(planes, m.bolts, strict=True)
                  if b.group == g and b.number == n]
-            shear = [math.hypot(*np.delete(f, b.axis)) for f, _, _, b in q]
-            tension = max((max(a, 0.0) for _, _, a, b in q if b.axis != 1), default=0.0)
+            shear = [math.hypot(*np.delete(b.directions @ f, b.axis)) for f, _, _, b in q]
+            # the bolts through a gusset or a brace work in shear: only those of the flange of
+            # the column or the beam are checked in tension
+            tension = max((max(a, 0.0) for _, _, a, b in q if b.axis != 1 and b.frame is None),
+                          default=0.0)
             rows.append((float(sum(shear)), max(d for _, d, _, _ in q), float(tension)))
         out[g] = rows
     return out
@@ -518,7 +551,8 @@ def _peeq_by_part(peeq: np.ndarray, m: JointModel) -> dict[str, float]:
         cells = p.cells[~p.elastic]
         if not len(cells):
             continue
-        key = p.kind if p.kind in ("link", "lap", "brace", "gusset", "stiffener") else ""
+        key = p.kind if p.kind in ("link", "lap", "web_part", "claw", "brace", "gusset",
+                                   "stiffener") else ""
         key = f"{p.role}.{key}" if key else p.kind
         out[key] = max(out.get(key, 0.0), float(peeq[cells - 1].mean(axis=1).max()))
     return out
@@ -529,7 +563,8 @@ def contact_pressures(u: dict, m: JointModel) -> np.ndarray:
     zero = np.zeros(3)
     out = np.zeros(len(m.contacts))
     for i, (a, g, axis, sign, k, area) in enumerate(m.contacts):
-        d = float(np.asarray(u.get(a, zero))[axis] - np.asarray(u.get(g, zero))[axis])
+        du = np.asarray(u.get(a, zero))[:3] - np.asarray(u.get(g, zero))[:3]
+        d = float(du @ np.array(axis)) if isinstance(axis, tuple) else float(du[axis])
         out[i] = k * max(-sign * d, 0.0) / area
     return out
 
@@ -618,10 +653,13 @@ def write_vtu(path: Path, m: JointModel, frd: Path | None) -> Path:
 
 
 # ------------------------------------------------------------------------- checks
-WELD_IDS = {"beam": "beam_weld", "link": "link_weld", "brace": "brace_weld",
-            "column": "column_weld", "plate": "plate_weld", "stiffener": "stiffener_weld",
+WELD_IDS = {"part_weld": "web_part_weld", "claw_weld": "claw_weld", "beam": "beam_weld",
+            "link": "link_weld", "brace": "brace_weld", "column": "column_weld",
+            "plate": "plate_weld", "stiffener": "stiffener_weld",
             "stiffener_flange": "stiffener_flange_weld"}
-BOLT_IDS = {"link": "link_bolt", "brace": "brace_bolt", "support": "support_bolt",
+BOLT_IDS = {"part_gusset": "web_part_gusset_bolt", "part_brace": "web_part_brace_bolt",
+            "claw_gusset": "claw_gusset_bolt", "claw_brace": "claw_brace_bolt",
+            "link": "link_bolt", "brace": "brace_bolt", "support": "support_bolt",
             "beam_link": "beam_link_bolt", "beam_support": "beam_support_bolt"}
 
 

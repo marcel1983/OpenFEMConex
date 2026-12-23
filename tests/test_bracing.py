@@ -554,10 +554,13 @@ def test_w_braces_in_the_other_joints(template):
     assert bp.run(w_data(kind, template), UNITS).ok
 
 
-def test_w_brace_has_no_calculix_model():
+def test_w_brace_has_the_curves_of_the_other_braces():
     data = w_data("w_web")
-    assert not bp.has_fem(data) and bp.curve_keys(data, bp.build(data, UNITS)) == []
-    assert bp.has_fem(bp.new_connection())
+    data["curves"] = True
+    assert "upper.tension" in bp.curve_keys(data, bp.build(data, UNITS))
+    data["curves"] = False
+    data["seismic"] = {"system": "SCBF"}  # the 0.025 rad are always solved
+    assert bp.curve_keys(data, bp.build(data, UNITS)) == ["moment", "moment.negative"]
 
 
 def seismic_w(system: str, **changes) -> dict:
@@ -603,11 +606,11 @@ def test_w_brace_net_area_with_plates_or_welds():
         assert bp.build(data, UNITS).upper.brace.reinforcement is None
 
 
-def test_scbf_with_w_brace_says_that_the_rotation_is_not_checked():
+def test_scbf_with_w_brace_asks_for_the_rotation_curves():
     data = seismic_w("SCBF", **PLATES)
     results = bp.run(data, UNITS)
     page = bp.report_html(data, results, UNITS, {"name": "P"}, figures="img")
-    assert "queda sin comprobar" in page and "resuelva las curvas" not in page
+    assert "resuelva las curvas momento-giro con CalculiX" in page
     assert "en la cara exterior de cada ala" in page
     conn = bp.build(data, UNITS)
     assert any("Clase A" in n for n in ba.installation_notes(data, conn))

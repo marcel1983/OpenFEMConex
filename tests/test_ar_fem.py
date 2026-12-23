@@ -389,7 +389,7 @@ def test_slender_gusset_buckles(tmp_path):
 
 @pytest.mark.ccx
 @needs_ccx
-@pytest.mark.parametrize("name", ["AR-7", "AR-10"])
+@pytest.mark.parametrize("name", ["AR-7", "AR-10", "AR-13"])
 def test_yielding_brace_with_plates_takes_its_capacity(tmp_path, name):
     """SCBF: the expected yield force of the brace goes through the joint."""
     example = Path(__file__).parents[1] / "examples" / "arriostres_viga_columna.ocnx"
