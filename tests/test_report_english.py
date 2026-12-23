@@ -336,6 +336,26 @@ def test_chevron_report_in_english(english, option):
     assert spanish_texts(page) == []
 
 
+def test_chevron_report_with_calculix_in_english(english, tmp_path):
+    from openconex.units import UnitSystem
+
+    from openfemconex import ch_curves
+    from openfemconex import chevron_project as cp
+    from test_ch_fem import curves, fake_side
+
+    data = cp.new_connection("CH-1", "chevron_x")
+    results = cp.run(data, UnitSystem())
+    results.combos[2].fem = [fake_side(cp.build(data, UnitSystem()), tmp_path)]
+    results.curves = curves()
+    page = cp.report_html(data, results, UnitSystem(), {"name": "P"}, figures="img",
+                          fem_figures={"curves": {"lower": "c.png"}})
+    assert "CalculiX model" in page and spanish_texts(page) == []
+    for side in ("right", "left"):
+        for role in ("lower", "upper"):
+            title = ch_curves.run_title(f"{role}.{side}")
+            assert tr(title) != title
+
+
 def test_chevron_advice_and_fields_in_english(english):
     from openfemconex import chevron_advice as ca
     from openfemconex import chevron_project as cp
