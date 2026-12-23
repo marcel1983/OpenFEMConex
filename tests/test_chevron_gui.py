@@ -201,17 +201,13 @@ def test_tree_clicks(window):
     assert window.central.currentWidget() is window.ch.combinations
 
 
-def test_solve_runs_calculix_only_where_there_is_a_model(window):
+def test_solve_runs_calculix_and_the_curves(window):
     add(window)
     assert window.ch.curve_runs() == ["lower.right"]
     window.solve_ch()
     assert window.fem_solves == [1]
     window.ch.data["curves"] = False
     assert window.ch.curve_runs() == []
-    window.ch.data["lower_gusset"]["to_beam"] = "angles"
-    type(window)._solve_ch_fem(window)
-    assert getattr(window, "ch_worker", None) is None
-    assert "Solo cálculo analítico" in window.log.toPlainText()
 
 
 def test_results_of_the_curves_reach_the_window(window, tmp_path, monkeypatch):

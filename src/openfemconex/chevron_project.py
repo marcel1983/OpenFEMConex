@@ -190,17 +190,11 @@ def has_span(data: Mapping[str, Any]) -> bool:
     return bool(_text((data.get("member") or {}).get("span")))
 
 
-def has_fem(data: Mapping[str, Any]) -> bool:
-    """Whether the entry has a CalculiX model (:func:`openfemconex.ch_fem.has_model`): not
-    yet with a gusset bolted to the beam or with stiffeners."""
-    return not bolted(data) and not stiffened(data)
-
-
 def curve_runs(data: Mapping[str, Any], joint: ChevronJoint) -> list[str]:
     """Runs of the curves that "Resolver" adds (:func:`openfemconex.ch_curves.run_keys`)."""
     from openfemconex.ch_curves import run_keys
 
-    return run_keys(joint) if data.get("curves", True) and has_fem(data) else []
+    return run_keys(joint) if data.get("curves", True) else []
 
 
 def used_keys(data: Mapping[str, Any]) -> tuple[str, ...]:
@@ -617,6 +611,11 @@ def _fem_blocks(joint: ChevronJoint, combo: Combination, side, units: UnitSystem
                   "depende del reparto: el analítico la supone según el método elegido y el FEM "
                   "la encuentra con la rigidez de la cartela y del alma de la viga. Su diferencia "
                   "entre las dos mitades es la que produce el efecto chevrón.", "note")]
+    if any("angle" in b.section.kind.value for _, g in joint.gussets()
+           for b in (g.right, g.left)):
+        out.append(("p", "En los arriostres de ángulo, M incluye en el FEM la distancia entre la "
+                         "línea de pernos y el eje del ángulo, que el cálculo analítico no "
+                         "cuenta (§J1.7).", "note"))
     rows = []
     for who in r.sideways:
         title = tr(BRACE_TITLES[who.replace(".", "_")])

@@ -336,14 +336,15 @@ def test_chevron_report_in_english(english, option):
     assert spanish_texts(page) == []
 
 
-def test_chevron_report_with_calculix_in_english(english, tmp_path):
+@pytest.mark.parametrize("option", ["chevron_x", "angles", "stiffeners"])
+def test_chevron_report_with_calculix_in_english(english, tmp_path, option):
     from openconex.units import UnitSystem
 
     from openfemconex import ch_curves
     from openfemconex import chevron_project as cp
     from test_ch_fem import curves, fake_side
 
-    data = cp.new_connection("CH-1", "chevron_x")
+    data = chevron(option)
     results = cp.run(data, UnitSystem())
     results.combos[2].fem = [fake_side(cp.build(data, UnitSystem()), tmp_path)]
     results.curves = curves()
@@ -380,13 +381,18 @@ def embedded_plate(option):
                               supplementary=True)
         for block in ("bars", "tension_bars", "hairpins"):
             data[block]["use"] = True
+    if option in ("overstrength", "ductile", "yield", "maximum"):
+        data["seismic"].update(use=True, option=option, Vmax="60 kip", Pmax="30 kip")
+        data["cases"].append({"name": "E", "type": "E", "V": "2 kip", "P": "4 kip"})
+        data["combinations"].update(SDS=1.0, rho=1.0, omega0=2.5)
     for case in data["cases"]:  # overloaded: the report also gives its recommendations
         case["V"] = f"{8 * float(case['V'].split()[0])} kip"
     return data
 
 
 @pytest.mark.parametrize("option", ["embedded_wall", "embedded_column", "extended",
-                                    "reinforced"])
+                                    "reinforced", "overstrength", "ductile", "yield",
+                                    "maximum"])
 def test_embedded_plate_report_in_english(english, option):
     from openconex.units import UnitSystem
 

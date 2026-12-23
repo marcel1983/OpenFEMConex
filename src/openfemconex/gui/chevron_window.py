@@ -8,8 +8,7 @@ calculation behind "Resolver", the report and its branch of the project tree. Th
 keeps one :class:`ChevronEditor` in ``self.ch`` and edits it while ``self.mode`` is
 ``chevron``. "Resolver" runs the analytic checks of every combination and the layout, then
 CalculiX (:mod:`openfemconex.ch_fem`) for the combinations ticked in Cargas and the curves
-of the braces (:mod:`openfemconex.ch_curves`). A gusset bolted to the beam, or with
-stiffeners, has no CalculiX model yet: it stops after the analytic checks.
+of the braces (:mod:`openfemconex.ch_curves`).
 """
 
 from __future__ import annotations
@@ -228,11 +227,6 @@ class ChevronWindow:
         from openfemconex.gui.chevron_panel import CHFemWorker
         from openfemconex.model import MeshSettings
 
-        if not cp.has_fem(self.ch.data):
-            self.log.appendPlainText(tr(
-                "Solo cálculo analítico: la cartela empernada a la viga y los atiezadores todavía "
-                "no tienen modelo CalculiX."))
-            return
         conn = self.ch.connection()
         chosen = set(self.ch.combinations.selected())
         combos = [c for c in self.ch.combination_list() if c.name in chosen and c.any_load()]

@@ -5318,12 +5318,6 @@ _CHEVRON: dict[str, str] = {
         "Gusset fitted to the flange of the beam before welding, with fillets on both faces over "
         "its whole length and visual inspection per AWS D1.1; a gap larger than 1/16 in is added "
         "to the size of the fillet.",
-    "Atiezadores a los dos lados del alma, ajustados al ala que recibe la cartela para que "
-    "apoyen en ella, y soldados al alma con filetes en sus dos caras antes de montar los "
-    "arriostres.":
-        "Stiffeners on both sides of the web, fitted to the flange that receives the gusset so "
-        "that they bear on it, and welded to the web with fillets on both faces before the "
-        "braces are erected.",
     "Arriostramiento lateral de la viga colocado, según las longitudes sin arriostrar de los "
     "datos, antes de cargar los arriostres.":
         "Lateral bracing of the beam in place, according to the unbraced lengths of the data, "
@@ -5382,7 +5376,6 @@ _CHEVRON: dict[str, str] = {
     "Atiezadores en los extremos de la cartela": "Stiffeners at the ends of the gusset",
     "Ancho desde el alma": "Width from the web",
     "Del extremo de la cartela al atiezador": "From the end of the gusset to the stiffener",
-    "Filete al alma (dos caras)": "Fillet to the web (both faces)",
     "De todo el peralte de la viga": "Over the full depth of the beam",
     "Igual al arriostre derecho": "Same as the right brace",
     "Desde el punto de trabajo. El contorno se cierra solo alrededor de los arriostres":
@@ -5454,10 +5447,37 @@ _CHEVRON: dict[str, str] = {
         "Four braces on the same beam, two above and two below, with a gusset on each flange. "
         "Analytic design per AISC 360-22, Manual 16th ed. Part 13 and Design Guide 29.",
     # CalculiX model and curves
-    "Deformación plástica equivalente: máx. {v} % en la viga, {g} % en las cartelas, "
-    "{b} % en los arriostres":
-        "Equivalent plastic strain: max. {v} % in the beam, {g} % in the gussets, "
-        "{b} % in the braces",
+    "Modelo CalculiX: un tramo de la viga con sus atiezadores, las cartelas con sus ángulos "
+    "o filetes y el extremo real de cada arriostre; la viga recibe en sus cortes los "
+    "momentos del vano simplemente apoyado y se sostiene a un lado en el punto de trabajo. "
+    "No incluye la losa.":
+        "CalculiX model: a segment of the beam with its stiffeners, the gussets with their "
+        "angles or fillets and the real end of each brace; the beam takes at its cuts the "
+        "moments of the simply supported span and is held sideways at the work point. It "
+        "does not include the slab.",
+    "Atiezadores a los dos lados del alma, ajustados al ala que recibe la cartela para que "
+    "apoyen en ella, y soldados a esa ala y al alma con filetes en sus dos caras antes de "
+    "montar los arriostres.":
+        "Stiffeners on both sides of the web, fitted to the flange that receives the gusset "
+        "so that they bear on it, and welded to that flange and to the web with fillets on "
+        "both faces before the braces are erected.",
+    "Aumente el filete o el ancho de los atiezadores: en el extremo de la cartela que tira "
+    "cuelgan del ala.":
+        "Increase the fillet or the width of the stiffeners: at the end of the gusset that "
+        "pulls they hang from the flange.",
+    "Deformación plástica equivalente: máx. {v} % en la viga, {g} % en las cartelas, {p} % "
+    "en ángulos y atiezadores, {b} % en los arriostres":
+        "Equivalent plastic strain: max. {v} % in the beam, {g} % in the gussets, {p} % in "
+        "angles and stiffeners, {b} % in the braces",
+    "En los arriostres de ángulo, M incluye en el FEM la distancia entre la línea de pernos "
+    "y el eje del ángulo, que el cálculo analítico no cuenta (§J1.7).":
+        "In the angle braces, M includes in the FEM the distance between the bolt line and "
+        "the axis of the angle, which the analytic design does not count (§J1.7).",
+    "Filete al alma y al ala (dos caras)": "Fillet to the web and the flange (both faces)",
+    "FEM: filetes del atiezador al alma de la viga":
+        "FEM: fillets of the stiffener to the beam web",
+    "FEM: filetes del atiezador al ala de la viga":
+        "FEM: fillets of the stiffener to the beam flange",
     "Arriostre inferior derecho en tracción": "Lower right brace in tension",
     "Arriostre inferior derecho en compresión": "Lower right brace in compression",
     "Arriostre inferior izquierdo en tracción": "Lower left brace in tension",
@@ -5522,20 +5542,6 @@ _CHEVRON: dict[str, str] = {
     "el cortante del efecto chevrón o bajo los extremos de la cartela.":
         "Lengthen the gusset along the beam or use a beam with a thicker web: the web yields "
         "under the shear of the chevron effect or at the ends of the gusset.",
-    "Modelo CalculiX: un tramo de la viga con las cartelas, el extremo real de cada "
-    "arriostre, los filetes y los pernos; la viga recibe en sus cortes los momentos del vano "
-    "simplemente apoyado y se sostiene a un lado en el punto de trabajo. No incluye la losa.":
-        "CalculiX model: a segment of the beam with the gussets, the real end of each brace, "
-        "the fillets and the bolts; the beam takes at its cuts the moments of the simply "
-        "supported span and is held sideways at the work point. It does not include the slab.",
-    "Cálculo solo analítico: la cartela empernada a la viga y los atiezadores todavía no "
-    "tienen modelo CalculiX.":
-        "Analytic design only: the gusset bolted to the beam and the stiffeners do not have "
-        "a CalculiX model yet.",
-    "Solo cálculo analítico: la cartela empernada a la viga y los atiezadores todavía no "
-    "tienen modelo CalculiX.":
-        "Analytic design only: the gusset bolted to the beam and the stiffeners do not have "
-        "a CalculiX model yet.",
     "Curvas fuerza-desplazamiento": "Force-displacement curves",
     "Fuerza-desplazamiento de los dos arriostres de cada cartela, uno tirado y el otro "
     "empujado: un modelo más por cartela, o dos si los arriostres son distintos":
@@ -6066,6 +6072,157 @@ _EMBEDDED_PLATE = {
         "(negative: the beam pulls the plate). The program adds the moment V·a. The ASCE 7 "
         "combinations are generated from the types and are LRFD, because ACI 318 is a "
         "strength design code. A number without a unit is taken in the units of the project.",
+    "Pernos de cabeza en el modelo CalculiX":
+        "Headed studs in the CalculiX model",
+    "Placa en la esquina más exigente de la tolerancia: placa simple a {x} a la derecha y"
+    " {y} arriba de su centro. Compresión en el concreto: {C}. El modelo cuenta el "
+    "espesor de la placa en el momento de los pernos.":
+        "Plate at the most demanding corner of the tolerance: shear tab {x} to the right and "
+        "{y} above its centre. Compression in the concrete: {C}. The model counts the "
+        "thickness of the plate in the moment of the studs.",
+    "Modelo CalculiX: concreto elástico que no se fisura, en contacto sin fricción con la"
+    " espalda de la placa, y pernos de cabeza sin adherencia. Las roturas del concreto no"
+    " salen del modelo: se verifican con ACI 318-19 y las fuerzas que el modelo da a cada"
+    " perno.":
+        "CalculiX model: elastic concrete that does not crack, in contact without friction "
+        "with the back of the plate, and headed studs without bond. The concrete failures do "
+        "not come from the model: they are checked with ACI 318-19 and the forces that the "
+        "model gives to each stud.",
+    "La curva momento-giro no incluye el giro por fisuras del concreto: es más rígida que"
+    " un ensayo cerca de la rotura.":
+        "The moment-rotation curve does not include the rotation from cracks of the concrete:"
+        " it is stiffer than a test near failure.",
+    "El modelo CalculiX no cubre las reacciones hacia arriba: esas combinaciones son solo"
+    " analíticas.":
+        "The CalculiX model does not cover upward reactions: those combinations are only "
+        "analytic.",
+    "Curva momento-giro de la conexión: giro disponible contra el requerido y rigidez "
+    "(simple, PR o FR)":
+        "Moment-rotation curve of the connection: available against required rotation, and "
+        "stiffness (simple, PR or FR)",
+    "Malla, hilos y solver de CalculiX, y corridas en paralelo":
+        "Mesh, threads and solver of CalculiX, and parallel runs",
+    "Calcula las verificaciones de ACI 318-19 (Capítulo 17) y de AISC 360-22 para todas "
+    "las combinaciones y la disposición de los pernos, y resuelve con CalculiX las "
+    "combinaciones marcadas en Cargas y la curva momento-giro":
+        "Calculates the checks of ACI 318-19 (Chapter 17) and AISC 360-22 for every "
+        "combination and the bolt layout, and solves with CalculiX the combinations ticked in"
+        " Loads and the moment-rotation curve",
+    "El modelo CalculiX no cubre reacciones hacia arriba: {names} solo tiene "
+    "verificaciones analíticas.":
+        "The CalculiX model does not cover upward reactions: {names} only has analytic "
+        "checks.",
+    "FEM: deformación plástica de la placa embebida":
+        "FEM: plastic strain of the embedded plate",
+    "FEM: aplastamiento del concreto bajo la placa embebida":
+        "FEM: bearing of the concrete under the embedded plate",
+    "Giro al llegar los pernos de cabeza o el concreto a su resistencia nominal":
+        "Rotation when the headed studs or the concrete reach their nominal strength",
+    "rotura de los pernos de cabeza o del concreto":
+        "failure of the headed studs or of the concrete",
+    "rotura del anclaje {t} rad":
+        "failure of the anchorage {t} rad",
+    "resistencia nominal de los pernos de cabeza":
+        "nominal strength of the headed studs",
+    "El concreto rompe antes de que fluyan los pernos: use pernos más largos o de menor "
+    "diámetro, sepárelos más, agregue refuerzo de anclaje o elija otra opción sísmica.":
+        "The concrete fails before the studs yield: use longer studs or a smaller diameter, "
+        "spread them more, add anchor reinforcement or choose another seismic option.",
+    "Use pernos de cabeza más largos: a tracción sísmica deben poder estirarse en 8 "
+    "diámetros.":
+        "Use longer headed studs: under seismic tension they must be able to stretch along 8 "
+        "diameters.",
+    "Las combinaciones con Ω0 se agregan en Cargas. El programa revisa en cada "
+    "combinación si el sismo da más del 20 % de la tracción o del corte.":
+        "The combinations with Ω0 are added in Loads. In each combination the program checks "
+        "whether the earthquake gives more than 20 % of the tension or of the shear.",
+    "Categoría de diseño sísmico C a F":
+        "Seismic design category C to F",
+    "Aplica ACI 318-19 §17.10. Necesita un caso de carga de tipo E":
+        "Applies ACI 318-19 §17.10. It needs a load case of type E",
+    "Cómo se protegen los anclajes":
+        "How the anchors are protected",
+    "Fuerzas con sobrerresistencia Ω0 (§17.10.5.3(d), §17.10.6.3(c))":
+        "Forces with overstrength Ω0 (§17.10.5.3(d), §17.10.6.3(c))",
+    "Pernos dúctiles a tracción y Ω0 a corte (§17.10.5.3(a))":
+        "Ductile studs in tension and Ω0 in shear (§17.10.5.3(a))",
+    "Fluencia de la placa simple (§17.10.5.3(b), §17.10.6.3(a))":
+        "Yielding of the shear tab (§17.10.5.3(b), §17.10.6.3(a))",
+    "Máximo que entrega la viga (§17.10.5.3(c), §17.10.6.3(b))":
+        "Largest force that the beam delivers (§17.10.5.3(c), §17.10.6.3(b))",
+    "R_y de la placa simple":
+        "R_y of the shear tab",
+    "AISC 341, Tabla A3.2. ASTM A572 Gr. 50: 1.1; ASTM A36: 1.3":
+        "AISC 341, Table A3.2. ASTM A572 Gr. 50: 1.1; ASTM A36: 1.3",
+    "Reacción máxima que entrega la viga":
+        "Largest reaction that the beam delivers",
+    "Mayorada, en los pernos de la placa simple":
+        "Factored, at the bolts of the shear tab",
+    "Axial máxima que entrega la viga":
+        "Largest axial force that the beam delivers",
+    "Vacío: la de cada combinación":
+        "Empty: that of each combination",
+    "el diseño sísmico necesita combinaciones con sismo: agregue un caso de tipo E y, con"
+    " Ω0, las combinaciones con sobrerresistencia en Cargas":
+        "the seismic design needs combinations with earthquake: add a case of type E and, "
+        "with Ω0, the overstrength combinations in Loads",
+    "la reacción máxima que entrega la viga":
+        "the largest reaction that the beam delivers",
+    "Los pernos y el concreto se diseñan para las combinaciones con Ω0.":
+        "The studs and the concrete are designed for the combinations with Ω0.",
+    "Los pernos deben fluir a tracción antes de que rompa el concreto: su tracción es la "
+    "del sismo a nivel de resistencia, y su corte, el de las combinaciones con Ω0.":
+        "The studs must yield in tension before the concrete fails: their tension is that of "
+        "the earthquake at strength level, and their shear, that of the combinations with Ω0.",
+    "Los pernos y el concreto se diseñan para las fuerzas con que fluye la placa simple, "
+    "con 1.1 R_y F_y. La placa simple se verifica con el sismo a nivel de resistencia.":
+        "The studs and the concrete are designed for the forces with which the shear tab "
+        "yields, with 1.1 R_y F_y. The shear tab is checked with the earthquake at strength "
+        "level.",
+    "Los pernos y el concreto se diseñan para la reacción máxima que entrega la viga, "
+    "dada por el ingeniero.":
+        "The studs and the concrete are designed for the largest reaction that the beam "
+        "delivers, given by the engineer.",
+    "Diseño sísmico de los anclajes":
+        "Seismic design of the anchors",
+    "Donde el sismo da más del 20 % de la tracción, la resistencia del concreto a "
+    "tracción se multiplica por 0.75 (§17.10.5.4). Donde no pasa del 20 %, valen las "
+    "fuerzas con el sismo a nivel de resistencia y no hay reducción.":
+        "Where the earthquake gives more than 20 % of the tension, the strength of the "
+        "concrete in tension is multiplied by 0.75 (§17.10.5.4). Up to 20 %, the forces with "
+        "the earthquake at strength level hold and there is no reduction.",
+    "ACI 318-19 §17.10, categorías de diseño sísmico C a F. Opción: {option}.":
+        "ACI 318-19 §17.10, seismic design categories C to F. Option: {option}.",
+    "Sismo en la tracción":
+        "Earthquake in the tension",
+    "Más del 20 %":
+        "More than 20 %",
+    "Sismo en el corte":
+        "Earthquake in the shear",
+    "V para la tracción":
+        "V for the tension",
+    "V para el corte":
+        "V for the shear",
+    "El Capítulo 17 de ACI 318-19 no cubre anclajes en zonas de articulación plástica "
+    "(§17.10.2): revise que la placa quede fuera de ellas.":
+        "Chapter 17 of ACI 318-19 does not cover anchors in plastic hinge zones (§17.10.2): "
+        "check that the plate is outside them.",
+    "Sin requisitos sísmicos de anclaje (ACI 318-19 §17.10): no use este resultado para "
+    "categorías de diseño sísmico C a F sin activar la página Sismo.":
+        "Without the seismic requirements for anchors (ACI 318-19 §17.10): do not use this "
+        "result for seismic design categories C to F without turning on the Seismic page.",
+    "Pernos dúctiles: el vástago debe poder estirarse 8 diámetros sin adherencia. El "
+    "programa revisa el largo, no la forma de lograrlo.":
+        "Ductile studs: the shank must be able to stretch along 8 diameters without bond. The"
+        " program checks the length, not how it is achieved.",
+    "Fluencia de la placa simple: el modelo CalculiX no se carga hasta esa fuerza; las "
+    "fuerzas de los pernos se amplían en proporción.":
+        "Yielding of the shear tab: the CalculiX model is not loaded up to that force; the "
+        "forces of the studs are amplified in proportion.",
+    "Fluencia del anclaje antes de la rotura del concreto (sismo)":
+        "Yielding of the anchor before the concrete fails (earthquake)",
+    "Longitud de estirado de los pernos de cabeza":
+        "Stretch length of the headed studs",
 }
 
 for _texts in (_EMBEDDED_PLATE, _BRACING_W, _CHEVRON, _BRACING, _BRACING_BOLTED, _BRACING_FEM,

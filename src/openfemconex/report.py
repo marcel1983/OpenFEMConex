@@ -230,6 +230,8 @@ TITLES = {
     "shear_tab.fem_plate_strain": "FEM: deformación plástica de la placa",
     "shear_tab.fem_beam_strain": "FEM: deformación plástica del alma de la viga",
     "shear_tab.fem_support_strain": "FEM: deformación plástica del apoyo",
+    "embedded_plate.fem_plate_strain": "FEM: deformación plástica de la placa embebida",
+    "embedded_plate.fem.bearing": "FEM: aplastamiento del concreto bajo la placa embebida",
     "shear_tab.fem_seat_strain": "FEM: deformación plástica del asiento",
     "shear_tab.fem_top_angle_strain": "FEM: deformación plástica del ángulo superior",
     "shear_tab.fem_top_angle_bolt": "FEM: deformación del perno del ángulo superior más exigido",
@@ -310,6 +312,9 @@ TITLES = {
     "bracing.fem_lap_strain": "FEM: deformación plástica de la placa del HSS",
     "bracing.fem_gusset_strain": "FEM: deformación plástica de la cartela",
     "bracing.fem_link_strain": "FEM: deformación plástica de la placa o los ángulos",
+    "bracing.fem_stiffener_weld": "FEM: filetes del atiezador al alma de la viga",
+    "bracing.fem_stiffener_flange_weld": "FEM: filetes del atiezador al ala de la viga",
+    "bracing.fem_stiffener_strain": "FEM: deformación plástica de los atiezadores",
     "bracing.fem_brace_strain": "FEM: deformación plástica del arriostre",
     "bracing.fem_beam_strain": "FEM: deformación plástica de la viga",
     "bracing.fem_column_strain": "FEM: deformación plástica de la columna",
@@ -391,7 +396,8 @@ _BRACING_PARTS = {"bracing.upper": "Arriostre superior", "bracing.lower": "Arrio
                   "bracing.lower.left": "Arriostre inferior izquierdo"}
 _GUSSETS = {"upper": "Cartela superior", "lower": "Cartela inferior"}
 _ON_GUSSET = ("beam_", "gusset_beam_", "gusset_middle", "gusset_free_edge", "stiffener_",
-              "angles_on_gusset", "clearance_braces", "fem_beam_", "fem_gusset_")
+              "angles_on_gusset", "clearance_braces", "fem_beam_", "fem_gusset_",
+              "fem_stiffener_")
 """Checks of ``bracing.<upper, lower>`` on the gusset and its joint to the beam, not on a brace."""
 
 
@@ -415,6 +421,8 @@ def check_title(result: CheckResult) -> str:
         title = tr(result.text_id, "es")
     if title == result.text_id:
         return result.id
+    if result.id.startswith("embedded_plate.fem."):
+        return "FEM: " + title[0].lower() + title[1:]
     names = result.id.split(".")
     part = _BRACING_PARTS.get(".".join(names[:3])) or _BRACING_PARTS.get(".".join(names[:2]))
     if part and len(names) == 3 and names[1] in _GUSSETS and names[2].startswith(_ON_GUSSET):

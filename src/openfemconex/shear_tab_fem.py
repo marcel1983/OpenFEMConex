@@ -291,6 +291,12 @@ class FemModel:
     def real_support(self) -> bool:
         return self.support is not None
 
+    @property
+    def anchorage(self) -> Any:
+        """The support when it is a plate embedded in concrete
+        (:class:`.embedded_plate_fem.AnchorMesh`), else None."""
+        return self.support_mesh if hasattr(self.support_mesh, "concrete") else None
+
 
 def _bolt_r_ult(st: ShearTab) -> float:
     p = st.plate
@@ -575,6 +581,9 @@ def write_inp(path: str | Path, m: FemModel, loads: FemLoads, *, increments: int
         xm = float(m.nodes[m.mid_nodes[0] - 1, 0])
         for nid in (mid_ref, mid_rot):
             f.write(f"{nid}, {xm:.5f}, 0.0, {float(m.nodes[m.mid_nodes - 1, 2].mean()):.5f}\n")
+        anchorage = m.anchorage
+        if anchorage is not None:
+            extra = anchorage.write_nodes(f, extra)
         eid = 0
         # the curve keeps the beam elastic past the connection: its own plastic hinge
         # is not part of the connection (and would stop the rotation)
@@ -599,6 +608,8 @@ def write_inp(path: str | Path, m: FemModel, loads: FemLoads, *, increments: int
                 for a, b in pairs:
                     eid += 1
                     f.write(f"{eid}, {a}, {b}\n")
+        if anchorage is not None:
+            eid = anchorage.write_elements(f, eid)
         gap = m.gap > 0
         f.write("*ELEMENT, TYPE=C3D8, ELSET=BOLTS\n")
         for ids in refs:
@@ -658,6 +669,8 @@ def write_inp(path: str | Path, m: FemModel, loads: FemLoads, *, increments: int
             f.write("*SOLID SECTION, ELSET=SUPPORT, MATERIAL=SUPPORTSTEEL\n\n")
             for k, axis in enumerate("XYZ", start=1):
                 f.write(f"*SPRING, ELSET=WELD{axis}\n{k}, {k}\n{m.weld_k:.6e}\n")
+        if anchorage is not None:
+            anchorage.write_sections(f)
         if far.any():
             _material(f, "BEAMELASTIC", m.beam_steel.E, m.beam_steel.nu)
             f.write("*SOLID SECTION, ELSET=BEAMFAR, MATERIAL=BEAMELASTIC\n\n")
@@ -678,6 +691,8 @@ def write_inp(path: str | Path, m: FemModel, loads: FemLoads, *, increments: int
                   "*NODE PRINT, NSET=WELD\nRF\n*NODE PRINT, NSET=MIDREF\nU\n")
         if real:
             prints += "*NODE PRINT, NSET=WLINE\nU\n"
+        if anchorage is not None:
+            prints += anchorage.PRINTS
         f.write(prints + flange_prints)
         f.write("*NODE FILE\nU\n*EL FILE\nS, PEEQ\n*END STEP\n")
     return path
@@ -760,9 +775,15 @@ class FemResult:
     increments: int = 0
     support_peeq: float = 0.0
     """Largest plastic strain of the real support (0 with a rigid support)."""
+    anchorage: Any = None
+    """Plate embedded in concrete: forces of the studs and of the contact
+    (:class:`.embedded_plate_fem.AnchorResult`)."""
 
     def to_dict(self) -> dict:
-        return dict(self.__dict__)
+        out = dict(self.__dict__)
+        if self.anchorage is not None:
+            out["anchorage"] = self.anchorage.to_dict()
+        return out
 
 
 def bolt_shears(u: dict, m: FemModel) -> list[float]:
@@ -823,9 +844,15 @@ def read_result(base: Path, m: FemModel, run, method: Method = Method.LRFD) -> F
     beam_peeq = float(peeq[m.beam - 1].mean(axis=1).max()) if len(m.beam) else 0.0
     support_peeq = (float(peeq[m.support - 1].mean(axis=1).max())
                     if m.real_support and len(m.support) else 0.0)
+    anchorage = None
+    if m.anchorage is not None:
+        from openfemconex.embedded_plate_fem import anchor_result
+
+        anchorage = anchor_result(m.anchorage, m.nodes, dat.get("displacements/STUDREF", {}),
+                                  dat.get("displacements/PRESSED", {}))
     return FemResult(run.converged, run.step_time if run.step else 0.0, forces, defs,
                      abs(V), N, M, fn, fv, rotation, plate_peeq, beam_peeq, run.seconds,
-                     run.increments, support_peeq)
+                     run.increments, support_peeq, anchorage)
 
 
 def _weld_forces(rf: dict, m: FemModel) -> tuple[float, float, float]:
@@ -869,6 +896,10 @@ def write_vtu(path: Path, m: FemModel, frd: Path | None) -> Path:
         blocks_.append((top, PLATE))
     if m.real_support:
         blocks_.append((m.support, SUPPORT))
+    if m.anchorage is not None:
+        from openfemconex.embedded_plate_fem import CONCRETE
+
+        blocks_.append((m.anchorage.concrete, CONCRETE))
     conn = np.vstack([c for c, _ in blocks_]) - 1
     part = np.concatenate([np.full(len(c), k) for c, k in blocks_])
     fields: dict[str, np.ndarray] = {}
@@ -959,8 +990,13 @@ def fem_checks(st: ShearTab, res: FemResult, m: FemModel, ed: Edition = CURRENT,
            _strain("shear_tab.fem_plate_strain", res.plate_peeq, strain_limit, label),
            _strain("shear_tab.fem_beam_strain", res.beam_peeq, strain_limit, label)]
     if m.real_support:
-        out.append(_strain("shear_tab.fem_support_strain", res.support_peeq, strain_limit,
-                           label))
+        out.append(_strain("embedded_plate.fem_plate_strain" if m.anchorage is not None
+                           else "shear_tab.fem_support_strain", res.support_peeq,
+                           strain_limit, label))
+    if m.anchorage is not None and res.anchorage is not None:
+        from openfemconex.embedded_plate_fem import anchor_checks
+
+        out += anchor_checks(m.anchorage, res.anchorage, label, method)
     if not res.converged:
         out.append(unconverged("shear_tab.fem_converged", res.fraction, label, method))
     return out
@@ -1076,6 +1112,9 @@ class ShearTabCurve:
     """End plate: largest bolt tension at each point [N]."""
     tension_limit: float = 0.0
     """End plate: tensile rupture of one bolt, F_nt A_b [N]."""
+    anchor_ratios: list[float] | None = None
+    """Plate embedded in concrete: demand of its studs over their nominal strength in ACI
+    318-19 Chapter 17 at each point (:func:`.embedded_plate_fem.nominal_ratio`)."""
 
     @staticmethod
     def _cross(values: list[float], limit: float, thetas: list[float]) -> float | None:
@@ -1101,6 +1140,14 @@ class ShearTabCurve:
         return self._cross(self.bolt_tensions, self.tension_limit, self.thetas)
 
     @property
+    def theta_anchor(self) -> float | None:
+        """Plate embedded in concrete: rotation at which its studs reach their nominal
+        strength (the steel or the concrete breaks)."""
+        if not self.anchor_ratios:
+            return None
+        return self._cross(self.anchor_ratios, 1.0, self.thetas)
+
+    @property
     def theta_contact(self) -> float | None:
         """Rotation at which the bottom flange touches the support, None if never."""
         return self._cross(self.flange_closing, self.flange_gap, self.thetas)
@@ -1113,7 +1160,8 @@ class ShearTabCurve:
     def theta_available(self) -> float:
         """Rotation the connection reaches: the first of the bolt rupture and the
         flange contact, or the end of the curve."""
-        events = [t for t in (self.theta_bolt, self.theta_contact, self.theta_tension)
+        events = [t for t in (self.theta_bolt, self.theta_contact, self.theta_tension,
+                              self.theta_anchor)
                   if t is not None]
         return min(events) if events else self.theta_max
 
@@ -1123,6 +1171,7 @@ class ShearTabCurve:
         events = [(t, text) for t, text in (
             (self.theta_bolt, "rotura del primer perno"),
             (self.theta_tension, "rotura por tracción del primer perno"),
+            (self.theta_anchor, "rotura de los pernos de cabeza o del concreto"),
             (self.theta_contact, "el ala inferior toca el apoyo")) if t is not None]
         if events:
             return min(events, key=lambda e: e[0])[1]
@@ -1182,6 +1231,9 @@ def curve_checks(curve: ShearTabCurve, method: Method = Method.LRFD) -> list[Che
     if curve.theta_tension is not None:
         c.step(r"\theta_{T}", r"T = F_{nt}A_b", curve.theta_tension, Kind.DIMENSIONLESS,
                "AISC 360-22 J3.6; FEM")
+    if curve.theta_anchor is not None:
+        c.step(r"\theta_{anc}", "resistencia nominal de los pernos de cabeza",
+               curve.theta_anchor, Kind.DIMENSIONLESS, "ACI 318-19 Cap. 17; FEM")
     if curve.theta_contact is not None:
         c.step(r"\theta_{ala}", "contacto del ala", curve.theta_contact, Kind.DIMENSIONLESS,
                "FEM")
@@ -1261,6 +1313,10 @@ def moment_rotation(st: ShearTab, combos, workdir: str | Path, *, required: floa
     tens = read_dat_history(dat, "displacements/TENS") if face is not None else []
     lines = (read_dat_history(dat, "displacements/WLINE")
              if face is None and m.real_support else [])
+    anchorage = m.anchorage
+    studs = read_dat_history(dat, "displacements/STUDREF") if anchorage is not None else []
+    pressed = read_dat_history(dat, "displacements/PRESSED") if anchorage is not None else []
+    ratios = [0.0]
     top, bot = m.rotation_nodes
     points, shears, defs, closing = [(0.0, 0.0)], [0.0], [0.0], [0.0]
     tensions = [0.0]
@@ -1288,6 +1344,11 @@ def moment_rotation(st: ShearTab, combos, workdir: str | Path, *, required: floa
         if face is not None:
             tensions.append(max(face.bolt_tensions(tens[k][1], m), default=0.0)
                             if k < len(tens) else 0.0)
+        if anchorage is not None and k < min(len(studs), len(pressed)):
+            from openfemconex.embedded_plate_fem import anchor_result, nominal_ratio
+
+            found = anchor_result(anchorage, m.nodes, studs[k][1], pressed[k][1])
+            ratios.append(nominal_ratio(anchorage, found) if found else 0.0)
         shears.append(abs(float(Vk)))
         defs.append(worst)
         closing.append(close)
@@ -1297,7 +1358,8 @@ def moment_rotation(st: ShearTab, combos, workdir: str | Path, *, required: floa
                          st.span if st.span > 0 else 24 * st.beam.d, EI, required,
                          run.converged, vtu,
                          tensions if face is not None else None,
-                         face.tension_rupture(m) if face is not None else 0.0)
+                         face.tension_rupture(m) if face is not None else 0.0,
+                         ratios if anchorage is not None else None)
 
 
 def curve_figure(curve: ShearTabCurve, path: str | Path, units=None,
@@ -1339,6 +1401,9 @@ def curve_figure(curve: ShearTabCurve, path: str | Path, units=None,
             ax.axvline(1000 * curve.theta_tension, color="#8030c0", lw=1,
                        label=tr("rotura por tracción del primer perno {t} rad",
                                 t=f"{curve.theta_tension:.3f}"))
+        if curve.theta_anchor is not None:
+            ax.axvline(1000 * curve.theta_anchor, color="#8030c0", lw=1,
+                       label=tr("rotura del anclaje {t} rad", t=f"{curve.theta_anchor:.3f}"))
         if curve.theta_contact is not None:
             ax.axvline(1000 * curve.theta_contact, color="#555555", lw=1, ls=":",
                        label=tr("el ala toca el apoyo {t} rad", t=f"{curve.theta_contact:.3f}"))

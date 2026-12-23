@@ -62,7 +62,7 @@ def uses_real_support(st) -> bool:
     """Whether the model of ``st`` includes the support (not when the user asked for a
     rigid support, data key ``rigid_support``). An HSS column is always modelled: its
     wall is what the model checks."""
-    if getattr(st, "support_kind", "") == "hss_column":
+    if getattr(st, "support_kind", "") == "hss_column" or getattr(st, "anchorage", None):
         return True
     return not getattr(st, "rigid_support", False)
 
@@ -216,6 +216,10 @@ def build_support(st, nodes: list, face_ys, face_zs, h: float) -> SupportMesh:
     has the grid lines ``face_ys`` and ``face_zs`` of the connection face."""
     from openfemconex.shear_tab_fem import _Grid
 
+    if getattr(st, "anchorage", None) is not None:
+        from openfemconex.embedded_plate_fem import build_anchorage
+
+        return build_anchorage(st, nodes, face_ys, face_zs, h)
     s = st.support
     d, bf, tf, tw = s.d, s.bf, s.tf, s.tw
     y0, y1 = min(face_ys), max(face_ys)

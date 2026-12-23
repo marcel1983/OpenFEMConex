@@ -13,7 +13,10 @@ pytest.importorskip("pytestqt")
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ["OPENFEMCONEX_NO_3D"] = "1"
 
+from openfemconex import embedded_plate_fem as ef  # noqa: E402
 from openfemconex import embedded_plate_project as ep  # noqa: E402
+from openfemconex import shear_tab_fem as sf  # noqa: E402
+from openfemconex.gui import embedded_plate_window as pew  # noqa: E402
 from openfemconex.gui.connection_picker import (  # noqa: E402
     ConnectionPicker,
     families,
@@ -31,6 +34,8 @@ def window(qtbot, monkeypatch):
     w = MainWindow()
     qtbot.addWidget(w)
     monkeypatch.setattr(w, "_confirm_discard", lambda: True)
+    # CalculiX is tested on its own (test_fem_run_through_the_worker uses a fake solver)
+    monkeypatch.setattr(w, "_solve_pe_fem", lambda: None)
     return w
 
 
@@ -98,6 +103,26 @@ def test_fields_follow_the_configuration(window):
     assert on[("member", "width")] and not on[("member", "left")]
 
 
+def test_seismic_page(window):
+    add(window)
+    assert not enabled(window.pe.data)[("seismic", "option")]
+    window.pe.data.pop("seismic")  # a project saved before the page existed
+    window.pe.update(("seismic", "use"), True)
+    on = enabled(window.pe.data)
+    assert on[("seismic", "option")]
+    assert not on[("seismic", "Ry")] and not on[("seismic", "Vmax")]
+    assert "sismo" in window.pe.status()[0]  # it still needs a case of type E
+    window.pe.update(("seismic", "option"), "yield")
+    assert enabled(window.pe.data)[("seismic", "Ry")]
+    window.pe.data["cases"].append({"name": "E", "type": "E", "V": "2 kip", "P": "4 kip"})
+    window.pe.data["combinations"]["SDS"] = 1.0
+    window.solve_pe()
+    names = [r.combo.name for r in window.pe.results]
+    assert any(n.endswith("fluencia") for n in names)
+    window.show_pe_page("Sismo")
+    assert window.properties.currentWidget() is window.pe.pages["Sismo"]
+
+
 def test_bad_layout_and_bad_data(window):
     add(window)
     window.pe.update(("studs", "pitch"), "2 in")
@@ -120,6 +145,60 @@ def test_example_opens_and_reports(window, tmp_path):
     assert window.export_pe_docx(str(tmp_path / "r.docx")).exists()
     pdf = window.export_pe_pdf(str(tmp_path / "r.pdf"))
     assert pdf.exists() and pdf.stat().st_size > 10000
+
+
+# -- CalculiX ------------------------------------------------------------------------
+def fake_side(st, name="LRFD-2"):
+    m = sf.build_model(st, fast=True)
+    res = sf.FemResult(True, 1.0, [30e3] * len(m.bolt_xz), [1.0] * len(m.bolt_xz), 90e3, 0.0,
+                       7e6, 900.0, 500.0, 0.012, 0.003, 0.001, 78.0, 12)
+    n = len(m.anchorage.stud_yz)
+    res.anchorage = ef.AnchorResult([10e3] * n, [(0.0, -90e3 / n)] * n, 10e3 * n, 15e3,
+                                    (0.0, -90.0))
+    return sf.FemSide("viga", name, res, m, sf.fem_checks(st, res, m, combo=name))
+
+
+def synthetic_curve():
+    return sf.ShearTabCurve(
+        points=[(0.0, 0.0), (0.01, 5e6), (0.02, 7e6), (0.04, 8e6), (0.06, 12e6)],
+        shears=[0, 60e3, 90e3, 96e3, 96e3], bolt_deformations=[0, 0.2, 0.4, 0.5, 0.8],
+        flange_closing=[0, 2, 4, 8, 12.0], flange_gap=12.7, V=96e3, Vs=60e3,
+        span=9144.0, EI=200e3 * 2.743e8, required=0.03, converged=True,
+        anchor_ratios=[0, 0.3, 0.6, 0.9, 1.1])
+
+
+def test_fem_run_through_the_worker(window, tmp_path, monkeypatch, qtbot):
+    add(window)
+    window.state.path = tmp_path / "p.ocnx"
+    calls = []
+
+    def solver(st, combo, out, **kwargs):
+        calls.append(combo.name)
+        return [fake_side(st, combo.name)]
+
+    monkeypatch.setattr(sf, "solve_combination", solver)
+    monkeypatch.setattr(sf, "moment_rotation", lambda *a, **k: synthetic_curve())
+    monkeypatch.setattr(pew, "find_ccx", lambda path=None: "ccx")
+    monkeypatch.setattr(window, "_solve_pe_fem",
+                        lambda: pew.EmbeddedPlateWindow._solve_pe_fem(window))
+    window.solve_pe()
+    qtbot.waitUntil(lambda: getattr(window, "pe_worker", None) is None, timeout=300_000)
+    assert calls and set(calls) <= {c.name for c in window.pe.combination_list()}
+    assert window.pe_fem_box.count() == len(calls)
+    assert window.pe_solve_button.isEnabled()
+    curve = window.pe.curve
+    assert curve is not None
+    # between 0.9 at 0.04 rad and 1.1 at 0.06 rad: it ends the curve before the flange
+    assert curve.theta_anchor == pytest.approx(0.05)
+    assert curve.theta_available == pytest.approx(0.05)
+    html = window.generate_pe_report().read_text(encoding="utf-8")
+    combo = html.split(f"Combinación {calls[0]}")[1]
+    assert combo.index("Modelo CalculiX") < combo.index("Verificaciones analíticas")
+    assert "Pernos de cabeza en el modelo CalculiX" in combo
+    assert "FEM: aplastamiento del concreto bajo la placa embebida" in combo
+    assert "rotura de los pernos de cabeza o del concreto" in html
+    window.pe.calculate()  # new analytic results drop the curve
+    assert window.pe.curve is None
 
 
 def test_every_field_names_a_section_of_topic_18():
@@ -157,7 +236,7 @@ def test_help_figures_exist():
     for lang in ("es", "en"):
         text = next(t for name, t in _files(lang) if name.startswith("18"))
         figures = re.findall(r"\]\((img/[^)]+)\)", text)
-        assert len(figures) == 4
+        assert len(figures) == 5
         assert all((root / f).exists() for f in figures)
 
 

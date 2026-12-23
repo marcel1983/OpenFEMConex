@@ -122,8 +122,8 @@ def _plastic(r) -> str:
         return f"{100 * max((v for k, v in r.peeq.items() if k.endswith(ends)), default=0.0):.2f}"
 
     return tr("Deformación plástica equivalente: máx. {v} % en la viga, {g} % en las cartelas, "
-              "{b} % en los arriostres", v=worst("beam"), g=worst("gusset"),
-              b=worst("brace", "lap"))
+              "{p} % en ángulos y atiezadores, {b} % en los arriostres", v=worst("beam"),
+              g=worst("gusset"), p=worst("link", "stiffener"), b=worst("brace", "lap"))
 
 
 def render_figures(out, sides: list, *, scale: float = RESULT_SCALE,
