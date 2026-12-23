@@ -146,6 +146,11 @@ def main(argv: list[str] | None = None) -> int:
     edition = EDITIONS[args.edition]
     cases = project.case_forces()
     units = display_units(project.info)
+    from openfemconex.study import Settings, Study
+
+    study = Study(project, Settings(edition=args.edition, size=args.size, fast=args.fast,
+                                    strain_limit=args.strain_limit, threads=args.threads,
+                                    ccx=args.ccx), extras)
     reports = []
     for combo, loads in combos:
         for note in diagnose(model, loads):
@@ -202,13 +207,25 @@ def main(argv: list[str] | None = None) -> int:
                 mark = {"ok": "OK ", "ng": "NO "}.get(r.status.value, "-- ")
                 print(f"    {mark} {r.ratio:5.2f}  {check_title(r)}  [{r.clause}]")
         advice = advise(bp, res, checks + analytical, units, edition, extras)
+        runs = []
+        if study.w_braces():
+            from openfemconex.brace import brace_advice
+
+            print("  Modelo CalculiX del extremo de los arriostres W:")
+            runs = study.brace_runs(combo, out, reuse=args.reuse, threads=args.threads)
+            for run in runs:
+                checks += run.checks
+                advice |= brace_advice(run.checks)
+                for r in run.checks:
+                    mark = {"ok": "OK ", "ng": "NO "}.get(r.status.value, "-- ")
+                    print(f"    {mark} {r.ratio:5.2f}  {check_title(r)}  [{r.clause}]")
         for cid, items in advice.items():
             title = next((check_title(r) for r in checks + analytical if r.id == cid), cid)
             print(f"  {tr('Recomendaciones')} — {title}:")
             for item in items:
                 print(f"    - {item}")
         report = ComboReport(res, combo.method.value, checks, analytical, reference, advice,
-                             braces)
+                             braces, runs)
         reports.append(report)
         status |= 0 if res.converged and report.ok else 1
     if reports:
@@ -224,14 +241,21 @@ def main(argv: list[str] | None = None) -> int:
             ("Malla", f"{len(mesh.nodes)} nodos, {mesh.element_count} hexaedros C3D8I"
                       + (" (malla rápida)" if mesh.settings.fast else "")),
         ]
+        curves = []
+        for title, solve_it in study.curve_tasks(out):
+            print(f"{tr(title)}:")
+            try:
+                c = solve_it(reuse=args.reuse, threads=args.threads)
+            except Exception as exc:  # the curves do not decide the verdict
+                print(f"  ({exc})")
+                continue
+            curves.append(c)
+            print(f"  P_u = {c.y_u * f:.1f} {fu} ({tr(c.limit)})")
         figures = {}
         if not args.no_figures:
-            from openfemconex.study import Settings, Study
-
-            study = Study(project, Settings(edition=args.edition), extras)
-            figures = study.figures(out, reports, model, mesh)
+            figures = study.figures(out, reports, model, mesh, curves)
         path = write_report(out / "reporte.html", project.info.name, edition, units, reports,
-                            inputs, figures=figures)
+                            inputs, figures=figures, curves=curves)
         print(f"Reporte: {path}")
         print(f"Archivos por combinación (.inp, .json, .vtu, .frd, .dat) en {out}")
     return status

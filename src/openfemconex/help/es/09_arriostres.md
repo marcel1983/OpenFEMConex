@@ -15,7 +15,7 @@ cartela y el extremo de su arriostre. Las verificaciones (módulo
 reporte, en su propio apartado, y deciden si la conexión cumple igual que las del
 modelo FEM. El modelo CalculiX incluye cada cartela, unida a la placa y a la columna
 por sus bordes soldados, con la fuerza del arriostre aplicada en la unión (sección
-**Modelo CalculiX**). Con un sistema sísmico (SCBF u OCBF de AISC 341-22) las
+**Modelo CalculiX**); los perfiles W tienen además un modelo propio de sus piezas. Con un sistema sísmico (SCBF u OCBF de AISC 341-22) las
 uniones se diseñan con las fuerzas de capacidad de los arriostres (sección **Diseño
 sísmico**).
 
@@ -204,8 +204,9 @@ placas en el alma**, porque el área neta efectiva no puede ser menor que la bru
 agujerean las alas del arriostre, se refuerza con una placa en cada ala (ver **Refuerzo de la
 sección neta**); con las piezas soldadas no hace falta.
 
-El modelo CalculiX de la placa base no incluye el perfil W ni sus piezas: la fuerza entra a la
-cartela en la zona de sus pernos. Las piezas se revisan solo con las fórmulas.
+Al resolver, cada arriostre W tiene además un modelo CalculiX propio, con la cartela, los pernos,
+las piezas y el extremo del perfil (ver **Extremo de los arriostres W**). En el veredicto rige lo
+mayor entre las fórmulas y ese modelo.
 
 ## Estados límite y cómo se calculan
 
@@ -493,6 +494,39 @@ Las revisiones analíticas de la cartela (método de fuerzas uniformes, Whitmore
 pandeo, bloque de cortante) se mantienen: el modelo no representa los agujeros ni
 los filetes del arriostre.
 
+### Extremo de los arriostres W
+
+El modelo de la placa base recibe la fuerza en la cartela y no ve el perfil W. Por eso
+cada arriostre W se resuelve también aparte, en cada combinación en que tiene fuerza:
+
+- **Qué incluye**: la cartela, el extremo del perfil W, las T, ángulos o placas, sus
+  pernos, sus filetes y las placas de refuerzo de las alas, con contacto entre las piezas.
+- **Apoyo**: los bordes soldados de la cartela están fijos, porque la placa base y la
+  columna son mucho más rígidas que la cartela fuera de su plano. Sus soldaduras se revisan en
+  el modelo de la placa base.
+- **Carga**: la fuerza de la combinación entra por el extremo del tramo de arriostre, en su
+  eje. Ese extremo se mueve libremente hacia los lados, pero no gira fuera del plano.
+- **Imperfección**: la cartela tiene una curvatura inicial de 1/200 de su largo sin apoyo
+  (al menos 2 mm), para que el pandeo aparezca en compresión.
+- **Sismo**: en las combinaciones de capacidad de AISC 341-22 el arriostre tiene su
+  resistencia esperada (R_y F_y y R_t F_u).
+
+Se revisan los pernos (por su deformación, con la curva del Manual, Parte 7), los filetes
+(J2.4) y la deformación plástica de la cartela, de las piezas y del arriostre. Los rellenos se
+suponen rígidos y el modelo no tiene agujeros, así que la sección neta y el bloque de cortante
+son solo de las fórmulas. Las combinaciones con la misma fuerza comparten el cálculo. Si el
+modelo no llega a toda la carga, la conexión no cumple.
+
+**Curva fuerza-desplazamiento**: el botón **Resolver** agrega dos curvas por arriostre W, en
+tracción y en compresión, hasta pasar la resistencia de la unión. Usan las resistencias
+nominales, sin factores, y no entran al veredicto. Dan la rigidez inicial K_i, la fuerza máxima
+y lo que la limita (un perno, un filete o el pandeo de la cartela). Se apagan con la casilla
+**Curvas fuerza-desplazamiento** de **Geometría › Arriostres**.
+
+Para ver estos resultados en 3D, elija el arriostre en **Pieza**, en el grupo de resultados de
+la pestaña **Análisis**. Los archivos quedan en la carpeta `arriostres`, dentro de la de
+resultados.
+
 ## Formato del proyecto
 
 Los arriostres van en la lista `braces` del bloque `openfemconex` del archivo
@@ -570,6 +604,9 @@ que la placa (70 mm), la llave (500 × 75 mm, filetes de 22 mm), los anclajes (1
 h_ef = 635 mm) y la soldadura de la columna (14 mm) son mayores que en
 `placa_base_arriostres.ocnx`.
 
+`"brace_curves": false` en el bloque `openfemconex` apaga las curvas fuerza-desplazamiento de
+los arriostres W.
+
 ## Limitaciones
 
 - Solo AISC 360-22, LRFD o ASD según la combinación.
@@ -582,7 +619,9 @@ h_ef = 635 mm) y la soldadura de la columna (14 mm) son mayores que en
 - No revisa el pandeo del borde libre de la cartela.
 - El camino analítico de la Guía de Diseño 1 usa las fuerzas totales; la flexión
   local de la placa bajo la cartela la revisa el modelo CalculiX.
-- El modelo CalculiX no incluye el perfil W ni sus piezas (ver **Arriostre de perfil W**).
+- El modelo del extremo de un arriostre W es aparte del de la placa base: tiene fijos los
+  bordes soldados de la cartela y no reparte la fuerza entre la placa y la columna. No
+  incluye agujeros ni filetes transversales.
 - El modelo CalculiX no incluye las cartelas cuando hay una columna opuesta (pernos
   pasantes).
 - El U del refuerzo de la sección neta es una

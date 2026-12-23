@@ -89,7 +89,7 @@
         "w_plate_rows": 2,
         "w_plate_lines": 2,
         "w_plate_gage": "2 in",
-        "w_plate_weld_length": "9 in",
+        "w_plate_weld_length": "12 in",
         "bolts": {
           "diameter": "3/4 in",
           "grade": "ASTM F3125 Gr. A490",

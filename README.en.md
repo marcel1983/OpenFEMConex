@@ -27,7 +27,7 @@ with the types grouped by family and an isometric view of each one.
 
 | Family | Configurations | Codes and guides | CalculiX | Curve |
 |---|---|---|---|---|
-| Base plate | W, HSS, Pipe, cruciform and built-up columns, also inclined; anchors, welded washers, stiffeners, shear lug, reinforced pedestal; up to four braces with gusset plates | AISC 360, Design Guide 1, ACI 318 Ch. 17, AISC 341 (SCBF/OCBF) | Yes | — |
+| Base plate | W, HSS, Pipe, cruciform and built-up columns, also inclined; anchors, welded washers, stiffeners, shear lug, reinforced pedestal; up to four braces with gusset plates | AISC 360, Design Guide 1, ACI 318 Ch. 17, AISC 341 (SCBF/OCBF) | Yes | Force-displacement of the W-shape braces |
 | Through-bolts in concrete | Beam end plate to a wall or column; one beam or two opposite beams | AISC 360, Design Guides 4 and 16, ACI 318 | Yes | — |
 | Simple shear | Conventional or extended single plate, shear end plate, double angle, unstiffened, welded stiffened and bolted stiffened seats, skewed bent plates | AISC 360-22, Manual Parts 9, 10 and 12 | Single plate, end plate, double angle and seats, with the real support (column flange or web, girder web) | M-θ |
 | Moment end plate | 4E, 4ES, 8ES and multi-row; column at the joint; prequalified seismic | AISC 360-22, Design Guides 4, 16 and 39, AISC 358-22 | Yes | M-θ with FR/PR classification |

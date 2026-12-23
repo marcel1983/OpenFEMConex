@@ -165,3 +165,39 @@ def test_w_shape_brace_shows_the_fields_of_its_parts(window):
     assert brace["section"].startswith("HSS") and "bolts" not in brace
     assert not [k for k in brace if k.startswith("w_")]
     assert window.state.valid, window.state.error
+
+
+def test_models_of_the_w_shape_braces_in_the_results(window, monkeypatch, tmp_path):
+    from types import SimpleNamespace
+
+    from openfemconex.ar_curves import ARCurve
+
+    window.state.open(EXAMPLE.with_name("placa_base_arriostre_w_scbf.ocnx"))
+    st, ed = window.state, window.brace_editor
+    assert ed.curves.isChecked() and ed.curves.isVisibleTo(ed)
+    assert [t for t, _ in st.study().curve_tasks(tmp_path)] == [
+        "Curva del arriostre +x en tracción", "Curva del arriostre +x en compresión"]
+    ed.curves.setChecked(False)
+    assert st.ext("brace_curves") is False and st.study().curve_tasks(tmp_path) == []
+    ed.curves.setChecked(True)
+    assert st.ext("brace_curves") is None
+
+    vtu = tmp_path / "w.vtu"
+    vtu.write_text("")
+    report = SimpleNamespace(brace_runs=[SimpleNamespace(face="+x", vtu=vtu)], decisive=[],
+                             fem_checks=[], analytic=[])
+    st.reports["LRFD-1"] = report
+    window._fill_parts()
+    assert [window.part_box.itemData(i) for i in range(window.part_box.count())] == ["", "+x"]
+    window.combo_box.addItem("LRFD-1")
+    window.part_box.setCurrentIndex(1)
+    shown = []
+    monkeypatch.setattr(window.viewer, "show_brace_results", lambda *a: shown.append(a[0]))
+    window.show_results("LRFD-1")
+    assert shown == [vtu]
+    st.reports.clear()
+
+    st.set_brace_curve(ARCurve("+x.tension", [(0, 0), (1, 1)], [0, 0], [0, 0], 1.0, True))
+    assert len(st.curve_list()) == 1
+    st.clear_results()
+    assert st.curve_list() == [] and window.part_box.count() == 1

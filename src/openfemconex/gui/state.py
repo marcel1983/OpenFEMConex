@@ -82,6 +82,8 @@ class ProjectState(QObject):
         self.error = ""
         self.mesh: Mesh | None = None
         self.reports: dict[str, ComboReport] = {}
+        self.brace_curves: dict[str, Any] = {}
+        """Force-displacement curves of the W-shape braces by key (``+x.tension``...)."""
         self.stale = False
         """True when the results no longer match the project data."""
         self._tmp: tempfile.TemporaryDirectory | None = None
@@ -122,6 +124,7 @@ class ProjectState(QObject):
     def _replace(self, data: dict[str, Any], path: Path | None) -> None:
         self.data, self.path, self.dirty = data, path, False
         self.mesh, self.reports, self.stale = None, {}, False
+        self.brace_curves = {}
         self._validate()
         self.loaded.emit()
         self.changed.emit()
@@ -536,7 +539,15 @@ class ProjectState(QObject):
         self.stale = False
         self.results_changed.emit()
 
+    def set_brace_curve(self, curve: Any) -> None:
+        self.brace_curves[curve.key] = curve
+        self.results_changed.emit()
+
+    def curve_list(self) -> list:
+        return [self.brace_curves[k] for k in sorted(self.brace_curves)]
+
     def clear_results(self) -> None:
+        self.brace_curves = {}
         self.reports, self.stale = {}, False
         self.results_changed.emit()
 

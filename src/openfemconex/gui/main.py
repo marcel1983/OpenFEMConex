@@ -543,6 +543,12 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
             self.field_box.addItem(tr(name), name)
         self.field_box.activated.connect(lambda _: self.show_results())
         g.add_widget("Resultado", self.field_box)
+        self.part_box = QComboBox()
+        self.part_box.setToolTip(tr("El modelo de la placa base o el del extremo de un "
+                                    "arriostre W"))
+        self.part_box.addItem(tr("Placa base"), "")
+        self.part_box.activated.connect(lambda _: self.show_results())
+        g.add_widget("Pieza", self.part_box)
         self.scale_box = QDoubleSpinBox()
         self.scale_box.setRange(0.0, 500.0)
         self.scale_box.setValue(20.0)
@@ -1323,6 +1329,7 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
         self.combo_box.addItems(names)
         if current in names:
             self.combo_box.setCurrentText(current)
+        self._fill_parts()
         self._fill_checks()
         self._fill_anchor_forces()
         self._fill_tree()
@@ -1735,6 +1742,18 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
                                length=st.study().length_text,
                                numbers=bool(st.extras.anchors))
 
+    def _fill_parts(self) -> None:
+        """The models of the results: the base plate and each W-shape brace."""
+        faces = list(dict.fromkeys(run.face for rep in self.state.reports.values()
+                                   for run in rep.brace_runs))
+        current = self.part_box.currentData()
+        self.part_box.clear()
+        self.part_box.addItem(tr("Placa base"), "")
+        for face in faces:
+            self.part_box.addItem(f"{tr('Arriostre')} {face}", face)
+        self.part_box.setCurrentIndex(max(0, self.part_box.findData(current)))
+        self.part_box.setEnabled(bool(faces))
+
     def show_results(self, combo: str | None = None) -> None:
         st = self.state
         name = combo or self.combo_box.currentText() or self._current_combo
@@ -1747,6 +1766,13 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
         self._view, self._current_combo = "results", name
         self.combo_box.setCurrentText(name)
         self.central.setCurrentWidget(self.viewer)
+        run = next((r for r in st.reports[name].brace_runs
+                    if r.face == self.part_box.currentData()), None)
+        if run is not None and run.vtu is not None and run.vtu.exists():
+            self.viewer.show_brace_results(run.vtu, str(self.field_box.currentData()),
+                                           f"{name}, {tr('Arriostre')} {run.face}",
+                                           self.scale_box.value())
+            return
         units = display_units(st.project.info)
         sample = fmt(1000.0, Kind.FORCE, units, 6).split()
         self.viewer.show_results(vtu, st.model, st.reports[name].results,
@@ -1780,6 +1806,7 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
         self.worker = SolveWorker(st.study(), combos, out, st.model, st.mesh)
         self.worker.started_combo.connect(self._combo_started)
         self.worker.combo_done.connect(self._combo_done)
+        self.worker.curve_done.connect(self._brace_curve_done)
         self.worker.combo_failed.connect(
             lambda n, msg: self.log.appendPlainText(tr("{name}: falló. {msg}", name=n, msg=msg)))
         self.worker.combo_warning.connect(
@@ -1791,8 +1818,8 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
                 tr("{name}: falló. {msg}", name=n, msg=msg), n))
         self.worker.finished.connect(self._solve_finished)
         self._cancelled_run = False
-        self._done, self._total = 0, len(combos)
-        self.solve_progress.start(len(combos), st.mesh.element_count, len(st.mesh.nodes),
+        self._done, self._total = 0, len(combos) + len(self.worker.curves)
+        self.solve_progress.start(self._total, st.mesh.element_count, len(st.mesh.nodes),
                                   self.worker.plan.threads, runs=self.worker.plan.runs)
         self.progress.setValue(0)
         self.progress.show()
@@ -1859,6 +1886,15 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
         self.state.set_report(name, report)
         self.show_results(name)
 
+    def _brace_curve_done(self, title: str, curve) -> None:
+        self._done += 1
+        text = tr("{curve}: P_u = {P} ({limit}).", curve=title,
+                  P=fmt(curve.y_u, Kind.FORCE, display_units(self.state.project.info)),
+                  limit=tr(curve.limit))
+        self.log.appendPlainText(text)
+        self.solve_progress.combo_finished(text, title)
+        self.state.set_brace_curve(curve)
+
     def _solve_finished(self) -> None:
         self.solve_progress.finished(self._cancelled_run)
         self._progress_timer.stop()
@@ -1919,7 +1955,8 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
         reports = list(st.reports.values())
         figures = self._report_figures(reports)
         return st.study().report_html(reports, st.model, st.mesh, traces=traces,
-                                      figures=figures, figure_base=figure_base)
+                                      figures=figures, figure_base=figure_base,
+                                      curves=st.curve_list())
 
     def _report_figures(self, reports: list) -> dict:
         """Figures of the report; why they are missing goes to the solver log."""
@@ -1933,7 +1970,7 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
         self.status_label.setText(tr("Generando los gráficos del reporte…"))
         QApplication.processEvents()
         study = st.study()
-        figures = study.figures(st.output_dir(), reports, st.model, st.mesh)
+        figures = study.figures(st.output_dir(), reports, st.model, st.mesh, st.curve_list())
         for error in study.figure_errors:
             self.log.appendPlainText(tr("No se pudieron generar los gráficos del reporte: "
                                         "{error}", error=error))
@@ -1968,7 +2005,7 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
         reports = list(st.reports.values())
         figures = self._report_figures(reports)
         out = st.study().report_docx(Path(path), reports, st.model, st.mesh, figures,
-                                     st.output_dir())
+                                     st.output_dir(), curves=st.curve_list())
         self.log.appendPlainText(tr("Word escrito en {path}", path=out))
         self.status_label.setText(tr("Word escrito en {path}", path=out))
         return out
