@@ -128,15 +128,15 @@ def limitations(joint: HSSJoint) -> list[str]:
         out.append("En los nudos K las diagonales solo llevan fuerza axial: el Capítulo K no da "
                    "resistencias con momento.")
     if joint.overlapped:
-        out.append("Los nudos K y N con traslape todavía no tienen modelo CalculiX: su cálculo es "
-                   "solo analítico.")
-    else:
-        out.append("El modelo CalculiX no incluye tensiones residuales, defectos ni la rotura del "
-                   "acero o de la soldadura; su límite de indentación es del IIW y de CIDECT, no "
-                   "de AISC.")
-        if any(1.0 - b.B / joint.B < 0.1 for b in joint.branches):
-            out.append("Una diagonal casi tan ancha como el cordón se une en el modelo por su "
-                       "pared, sin el cordón de soldadura de los lados.")
+        out.append("El modelo une la diagonal de encima a la otra y al cordón en todo su contorno, "
+                   "y la de abajo al cordón en todo el suyo, también en la parte que queda tapada: "
+                   "esa soldadura debe hacerse antes de montar la segunda.")
+    out.append("El modelo CalculiX no incluye tensiones residuales, defectos ni la rotura del "
+               "acero o de la soldadura; su límite de indentación es del IIW y de CIDECT, no "
+               "de AISC.")
+    if any(1.0 - b.B / joint.B < 0.1 for b in joint.branches):
+        out.append("Una diagonal casi tan ancha como el cordón se une en el modelo por su "
+                   "pared, sin el cordón de soldadura de los lados.")
     if any(b.is_round for b in joint.branches) and not joint.is_round:
         out.append("Una diagonal redonda en un cordón rectangular se calcula como una cuadrada de "
                    "lado igual a su diámetro, con π/4 de su resistencia.")

@@ -5766,12 +5766,12 @@ _HSS_JOINT: dict[str, str] = {
     "más cuenta) o use diagonales más anchas.":
         "The face of the chord sinks or rises too much: increase the thickness of the chord (it "
         "counts the most) or use wider branches.",
-    "Los nudos K y N con traslape todavía no tienen modelo CalculiX: su cálculo es solo "
-    "analítico.":
-        "Overlapped K- and N-joints have no CalculiX model yet: their design is only analytic.",
-    "Los nudos K y N con traslape todavía no tienen modelo CalculiX: el cálculo es "
-    "analítico.":
-        "Overlapped K- and N-joints have no CalculiX model yet: the design is analytic.",
+    "El modelo une la diagonal de encima a la otra y al cordón en todo su contorno, y la de abajo "
+    "al cordón en todo el suyo, también en la parte que queda tapada: esa soldadura debe hacerse "
+    "antes de montar la segunda.":
+        "The model joins the overlapping branch to the other one and to the chord all around, and "
+        "the one below to the chord all around too, also where it is hidden: that weld must be "
+        "made before the second branch is fitted.",
     "Una diagonal casi tan ancha como el cordón se une en el modelo por su pared, sin el cordón "
     "de soldadura de los lados.":
         "A branch almost as wide as the chord is joined in the model by its wall, without the "
@@ -5783,16 +5783,16 @@ _HSS_JOINT: dict[str, str] = {
     "FEM: fracción de la carga alcanzada": "FEM: fraction of the load reached",
     "FEM: indentación de la cara del cordón": "FEM: indentation of the chord face",
     "FEM: soldadura al cordón": "FEM: weld to the chord",
-    "Todos los nudos menos los traslapados: fuerza-indentación y, si la norma da resistencia a "
-    "momento, momento-giro en el plano y fuera de él. Un modelo más por cada curva":
-        "Every joint except the overlapped ones: force-indentation and, if the code gives a "
-        "moment strength, moment-rotation in and out of plane. One more model for each curve",
+    "Fuerza-indentación y, si la norma da resistencia a momento, momento-giro en el plano y fuera "
+    "de él. Un modelo más por cada curva":
+        "Force-indentation and, if the code gives a moment strength, "
+        "moment-rotation in and out of plane. One more model for each curve",
     "Calcula las verificaciones de AISC 360-22 (Capítulo K) y de la Guía de Diseño 24, y los "
     "límites de aplicación, para todas las combinaciones, y resuelve con CalculiX las "
-    "combinaciones marcadas en Cargas y las curvas (todos los nudos menos los traslapados)":
+    "combinaciones marcadas en Cargas y las curvas":
         "Runs the checks of AISC 360-22 (Chapter K) and of Design Guide 24, and the limits of "
         "applicability, for every combination, and solves with CalculiX the combinations ticked "
-        "in Loads and the curves (every joint except the overlapped ones)",
+        "in Loads and the curves",
     "Curvas fuerza-indentación y momento-giro del nudo":
         "Force-indentation and moment-rotation curves of the joint",
     "T o Y: una diagonal": "T or Y: one branch",

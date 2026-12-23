@@ -7,7 +7,7 @@ ribbon (the same stages), the pages of data in the Properties dock, the 3D view,
 calculation behind "Resolver", the report and its branch of the project tree. The window
 keeps one :class:`HSSJointEditor` in ``self.hj`` and edits it while ``self.mode`` is
 ``hss_joint``. "Resolver" runs the analytic checks of every combination, then CalculiX for the
-ones ticked in Cargas and the curves (the K joints with overlap are only analytic).
+ones ticked in Cargas and the curves.
 """
 
 from __future__ import annotations
@@ -91,8 +91,7 @@ class HSSJointWindow:
             ficha=lambda: self.show_hj_page("Identificación"),
             solve_tip="Calcula las verificaciones de AISC 360-22 (Capítulo K) y de la Guía de "
                       "Diseño 24, y los límites de aplicación, para todas las combinaciones, y "
-                      "resuelve con CalculiX las combinaciones marcadas en Cargas y las curvas "
-                      "(todos los nudos menos los traslapados)",
+                      "resuelve con CalculiX las combinaciones marcadas en Cargas y las curvas",
             ficha_tip="Nombre de la conexión; el proyecto, cliente e ingeniero son los del "
                       "proyecto")
         add_loads_tab(self.hj_ribbon, actions)
@@ -212,11 +211,7 @@ class HSSJointWindow:
             self.log.appendPlainText(tr("El nudo está fuera de los límites de aplicación del "
                                         "Capítulo K: sus resistencias no valen y no cumple."))
         self.show_hj_checks()
-        if hj.has_fem(self.hj.data):
-            self._solve_hj_fem()
-        else:
-            self.log.appendPlainText(tr("Los nudos K y N con traslape todavía no tienen modelo "
-                                        "CalculiX: el cálculo es analítico."))
+        self._solve_hj_fem()
 
     def _solve_hj_fem(self) -> None:
         """CalculiX for the combinations ticked in Cargas and the curves."""

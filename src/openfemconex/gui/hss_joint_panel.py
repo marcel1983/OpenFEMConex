@@ -78,8 +78,7 @@ PAGES: dict[str, list[TBField]] = {
     "Identificación": [
         F(("name",), "Nombre de la conexión", "name", help=H_UI, tip="Por ejemplo: NA-1, nudo 4"),
         F(("curves",), "Curvas del nudo con CalculiX", "bool", help=H_CURVES,
-          tip="Todos los nudos menos los traslapados: fuerza-indentación y, si la norma "
-              "da resistencia a momento, "
+          tip="Fuerza-indentación y, si la norma da resistencia a momento, "
               "momento-giro en el plano y fuera de él. Un modelo más por cada curva"),
     ],
     CHORD: [
@@ -210,7 +209,7 @@ def enabled(data: dict[str, Any]) -> dict[tuple[str, ...], bool]:
     k, used = hj.is_k(data), hj.branches(data)
     lap = hj.configuration(data) == "k_overlap"
     by_e = _get(data, ND + ("by",)) == "eccentricity"
-    out = {("curves",): hj.has_fem(data), ("lean",): not k,
+    out = {("lean",): not k,
            CH + ("turned",): _rectangular(data.get("chord")),
            ND + ("by",): k, ND + ("included",): k, ND + ("eccentricity",): k and by_e,
            ND + ("gap",): k and not lap and not by_e, ND + ("overlap",): lap and not by_e,
