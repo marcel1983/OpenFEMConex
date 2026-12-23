@@ -27,7 +27,7 @@ from openconex.connections.bracing.corner import (
     GussetShear,
     placed_brace,
 )
-from openconex.connections.bracing.wbrace import PartKind, PartWeld, claw_angle
+from openconex.connections.bracing.wbrace import PartKind, PartWeld, claw_angle, flange_face
 from openconex.connections.moment.fr_moment import MomentConnection
 from openconex.connections.shear.check import ShearConnection, ShearType
 from openconex.core.model import IShape
@@ -110,6 +110,10 @@ def _plates(brace: Brace) -> list[list[tuple[float, float]]]:
     """Reinforcing plates of the brace in the coordinates of ``_profile``."""
     sec, r = brace.section, brace.plates
     half = r.width / 2
+    if sec.kind is BraceKind.W:
+        a, b = sec.height / 2, flange_face(brace)
+        return [[(k * a, -half), (k * b, -half), (k * b, half), (k * a, half)]
+                for k in (1.0, -1.0)]
     if sec.kind is BraceKind.HSS:
         w = sec.width / 2
         return [[(-half, b), (half, b), (half, b + r.thickness), (-half, b + r.thickness)]
@@ -135,6 +139,8 @@ def brace_end(brace: Brace, ec: float, at: Callable[..., Any], label: str) -> li
     out: list[Part] = []
     end = max(j.s_start, start) + 2.2 * max(sec.height, sec.leg, 120.0)
     span = plate_span(brace)
+    if span and brace.w_end is not None:  # its plates start at its end
+        span = start, brace.reduced_section + brace.plates.beyond
     if span:
         end = max(end, span[1] + max(sec.height, sec.leg))
     along = at(f.at(end)) - at(f.at(start))
@@ -224,7 +230,8 @@ def w_parts(brace: Brace, point: Callable[[float, float, float], Any]) -> list[P
                 bolt(s, (a, -grip), (a, grip), d)
     if end.flanges is not None:
         c, angle = end.flanges, claw_angle(end.flanges)
-        h, d, t = sec.height / 2, c.gusset.bolt.diameter, angle.t
+        h, d, t = flange_face(brace), c.gusset.bolt.diameter, angle.t
+        inner = sec.height / 2 - sec.t - 0.7 * d
         s1, on_brace = reach(c.brace, c.gusset.end)
         grip = tg / 2 + t + 0.7 * d
         for k in (1.0, -1.0):
@@ -235,7 +242,7 @@ def w_parts(brace: Brace, point: Callable[[float, float, float], Any]) -> list[P
                       (m * (tg / 2 + t), m * (tg / 2 + angle.leg_flange)), "ángulos de las alas")
                 b = m * (tg / 2 + getattr(c.brace, "gage_heel", 0.0))
                 for s in on_brace:
-                    bolt(s, (k * (h - sec.t - 0.7 * d), b), (k * (h + t + 0.7 * d), b), d)
+                    bolt(s, (k * inner, b), (k * (h + t + 0.7 * d), b), d)
             a = k * (h + c.gusset.gage_heel)
             for i in range(c.gusset.rows):
                 bolt(far - i * c.gusset.pitch, (a, -grip), (a, grip), d)

@@ -175,8 +175,11 @@ What is checked:
 - **Room**: the web parts fit between the fillets of the rolled shape, the angles fit on the flange
   and the nut fits next to the web.
 
-With W-shape braces the calculation is only analytic: there is no CalculiX model, curves or
-seismic design yet.
+With welded parts, the **transverse fillet** at the end of each part keeps longitudinal fillets alone
+from lowering the factor U (Table D3.1); its strength is not counted.
+
+For earthquakes, see *Seismic design*. With W-shape braces the calculation is only analytic: there is
+no CalculiX model or curves yet.
 
 ## Gusset
 
@@ -340,6 +343,18 @@ gusset, or the last bolt) are given; the fillet on each side must develop the ex
 the plate. In a slotted HSS the plate is longer than the sum of the two lengths: it also
 crosses the stretch of slot between the end of the weld and the edge of the gusset.
 
+**W-shape braces**. The width-to-thickness ratios of the flanges, b<sub>f</sub>/2t<sub>f</sub>, and of
+the web are checked. Both joints work in an OCBF. In an SCBF the effective net area is reached only
+with the flanges and the web connected, in one of these ways:
+
+- parts **welded** to the brace, with the transverse fillet: there are no holes and U = 1;
+- **bolted** parts, with a reinforcing plate on the outer face of each flange, under the angles. It
+  starts at the end of the brace, so only its length towards the brace is given, from the last bolt.
+
+For the free zone, the brace ends where its parts end. With a simple beam connection, the 0.025 rad
+rotation **is not checked**, because there is no CalculiX model yet: check it separately or use a
+beam with CJP flanges.
+
 ![Reinforcing plates and bars of the net section](img/en/arriostres_refuerzo.png)
 
 The effective net area is U (A<sub>n</sub> + A<sub>r</sub>), with U = 1 − x̄/l and the x̄ of the
@@ -486,7 +501,8 @@ the beam were checked only by hand: no published example with the AISC rules was
 The W brace joined at its web with two tees was compared with Example 5.5 of Design Guide 29: it
 agrees within 0.7 % with the holes of the 2010 specification that the Guide uses, and with those of
 360-22 it gives up to 4 % less. For block shear of the tees the Guide counts the tension area twice
-and the program once. The joint at the flanges was checked by hand.
+and the program once. The joint at the flanges and the seismic requirements of W shapes were checked by
+hand: no published example was found.
 
 The AISC 341 part was compared with Examples 5.2.4 (OCBF), 5.3.9 and 5.3.10 (SCBF, 2t and 8t
 clearance) of the Seismic Design Manual, 3rd edition, and 6.1a (SCBF) of Design Guide 29. The

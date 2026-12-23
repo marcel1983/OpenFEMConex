@@ -177,8 +177,11 @@ Qué se verifica:
 - **Espacio**: las piezas del alma caben entre los filetes de laminación, los ángulos caben en el
   ala y la tuerca cabe junto al alma.
 
-Con arriostres de perfil W el cálculo es solo analítico: todavía no hay modelo CalculiX, curvas ni
-diseño sísmico.
+Con piezas soldadas, el **filete transversal** en el extremo de cada pieza evita que los filetes solo
+a lo largo bajen el factor U (Tabla D3.1); su resistencia no se cuenta.
+
+Para el sismo, ver *Diseño sísmico*. Con arriostres de perfil W el cálculo es solo analítico: todavía
+no hay modelo CalculiX ni curvas.
 
 ## Cartela
 
@@ -341,6 +344,19 @@ esperada de la placa. En un HSS ranurado la placa es más larga que la suma
 de los dos largos: cruza también el tramo de ranura entre el fin de la soldadura y el borde de la
 cartela.
 
+**Arriostres de perfil W**. Se verifica el ancho a espesor de las alas, b<sub>f</sub>/2t<sub>f</sub>, y
+del alma. En OCBF sirven las dos uniones. En SCBF el área neta efectiva se alcanza solo con las alas
+y el alma unidas, de una de estas formas:
+
+- piezas **soldadas** al arriostre, con el filete transversal: no hay agujeros y U = 1;
+- piezas **empernadas**, con una placa de refuerzo en la cara exterior de cada ala, bajo los
+  ángulos. Empieza en el extremo del arriostre, así que solo se da su largo hacia el arriostre,
+  desde el último perno.
+
+El arriostre termina, para la zona libre, donde terminan sus piezas. Con la viga en unión simple, el
+giro de 0.025 rad **queda sin comprobar**, porque todavía no hay modelo CalculiX: compruébelo aparte o
+use la viga con alas CJP.
+
 ![Placas y barras de refuerzo de la sección neta](img/es/arriostres_refuerzo.png)
 
 El área neta efectiva es U (A<sub>n</sub> + A<sub>r</sub>), con U = 1 − x̄/l y el x̄ del arriostre y
@@ -485,7 +501,8 @@ mano: no se halló un ejemplo publicado con las reglas de AISC.
 El arriostre W unido por el alma con dos T se comparó con el ejemplo 5.5 de la Guía 29: coincide
 dentro de 0.7 % con los agujeros de la norma de 2010 que usa la Guía, y con los de la 360-22 da
 hasta 4 % menos. En el bloque de corte de las T la Guía cuenta dos veces el área a tracción y el
-programa una. La unión por las alas se comprobó con cálculos a mano.
+programa una. La unión por las alas y los requisitos sísmicos de los perfiles W se comprobaron con
+cálculos a mano: no se halló un ejemplo publicado.
 
 La parte de AISC 341 se comparó con los ejemplos 5.2.4 (OCBF), 5.3.9 y 5.3.10 (SCBF, zona libre
 2t y 8t) del Seismic Design Manual, 3.ª edición, y 6.1a (SCBF) de la Guía 29. Coinciden dentro

@@ -132,6 +132,10 @@ def brace_fields(block: str, w_shapes: bool = False) -> list[TBField]:
         F(b + ("plate_thickness",), "Refuerzo: espesor de cada placa", help=H_SEISMIC,
           tip="Vacío: sin placas. En HSS rectangulares, una en cada cara paralela a la "
               "cartela; en HSS redondos, una barra a cada lado, a 90° de la ranura; en ángulos, "
+              "una sobre cada ala saliente; en un W unido por las alas con ángulos empernados y "
+              "placas en el alma, una en la cara exterior de cada ala" if w_shapes else
+              "Vacío: sin placas. En HSS rectangulares, una en cada cara paralela a la "
+              "cartela; en HSS redondos, una barra a cada lado, a 90° de la ranura; en ángulos, "
               "una sobre cada ala saliente"),
         F(b + ("plate_width",), "Refuerzo: ancho de cada placa", help=H_SEISMIC),
         F(b + ("plate_before",), "Refuerzo: largo hacia la cartela", help=H_SEISMIC,
@@ -172,6 +176,9 @@ def _w_fields(role: str) -> list[TBField]:
         F(b + ("w_weld",), "Soldadas: filete", help=H_W,
           tip="El espesor del relleno entre la pieza y el alma se descuenta del filete"),
         F(b + ("w_weld_length",), "Soldadas: largo de cada filete", help=H_W),
+        F(b + ("w_weld_end",), "Soldadas: filete transversal en el extremo", "bool", help=H_W,
+          tip="Evita que los filetes solo a lo largo reduzcan el área efectiva del arriostre; "
+              "su resistencia no se cuenta"),
         F(b + ("w_plates",), "Agregar placas en el alma", "bool", help=H_W,
           tip="Con ángulos en las alas: una placa a cada lado del alma toma su parte de la "
               "fuerza"),
@@ -431,6 +438,7 @@ def brace_rules(data: dict[str, Any], block: str, on: bool,
     w = kind in bp.W_KINDS
     hss, bolts = kind in bp.HSS_KINDS, kind != "hss" and not w
     two = int(_get(data, (block, "lines")) or 1) > 1
+    plates = not w or bw.reinforced(data.get(block) or {})
     out: dict[tuple[str, ...], bool] = {}
     for f in brace_fields(block):
         key, ok = f.key, on
@@ -447,11 +455,13 @@ def brace_rules(data: dict[str, Any], block: str, on: bool,
         elif key in ("lap_thickness", "lap_width", "lap_free"):
             ok = on and hss and bolts
         elif key in ("length", "k_brace"):
-            ok = on and seismic and not w
+            ok = on and seismic
         elif key == REINFORCEMENT[0]:
-            ok = on and not w
+            ok = on and plates
         elif key in REINFORCEMENT[1:]:
-            ok = on and not w and bool(str(_get(data, (block, "plate_thickness")) or "").strip())
+            ok = on and plates and bool(str(_get(data, (block, "plate_thickness")) or "").strip())
+            if key == "plate_before":  # those of a W start at its end
+                ok = ok and not w
         out[f.path] = ok
     return out
 
@@ -465,7 +475,7 @@ def w_rules(data: dict[str, Any], role: str) -> dict[tuple[str, ...], bool]:
     rules = {"w_part": web, "w_gage": web, "w_long": not web or b.get("w_part") == "angles",
              "w_gusset_gage": not web, "w_flange_gage": not web and not weld,
              "w_brace_rows": not weld, "w_brace_pitch": not weld, "w_edge": not weld,
-             "w_weld": weld, "w_weld_length": weld, "w_plates": not web,
+             "w_weld": weld, "w_weld_length": weld, "w_weld_end": weld, "w_plates": not web,
              "w_plate_weld_length": plates and weld}
     return {f.path: on and rules.get(f.key, plates if f.key.startswith("w_plate_") else True)
             for f in _w_fields(role)}
