@@ -5158,6 +5158,97 @@ _CHEVRON: dict[str, str] = {
     "cada ala. Cálculo analítico AISC 360-22, Manual 16.ª ed. Parte 13 y Guía de Diseño 29.":
         "Four braces on the same beam, two above and two below, with a gusset on each flange. "
         "Analytic design per AISC 360-22, Manual 16th ed. Part 13 and Design Guide 29.",
+    # CalculiX model and curves
+    "Deformación plástica equivalente: máx. {v} % en la viga, {g} % en las cartelas, "
+    "{b} % en los arriostres":
+        "Equivalent plastic strain: max. {v} % in the beam, {g} % in the gussets, "
+        "{b} % in the braces",
+    "Arriostre inferior derecho en tracción": "Lower right brace in tension",
+    "Arriostre inferior derecho en compresión": "Lower right brace in compression",
+    "Arriostre inferior izquierdo en tracción": "Lower left brace in tension",
+    "Arriostre inferior izquierdo en compresión": "Lower left brace in compression",
+    "Arriostre superior derecho en tracción": "Upper right brace in tension",
+    "Arriostre superior derecho en compresión": "Upper right brace in compression",
+    "Arriostre superior izquierdo en tracción": "Upper left brace in tension",
+    "Arriostre superior izquierdo en compresión": "Upper left brace in compression",
+    "Curva de la cartela inferior, arriostre derecho en tracción":
+        "Curve of the lower gusset, right brace in tension",
+    "Curva de la cartela inferior, arriostre izquierdo en tracción":
+        "Curve of the lower gusset, left brace in tension",
+    "Cartela inferior: V": "Lower gusset: V",
+    "Cartela inferior: N": "Lower gusset: N",
+    "Cartela inferior: M": "Lower gusset: M",
+    "Cartela inferior: fuerza normal en la mitad izquierda":
+        "Lower gusset: normal force on the left half",
+    "Cartela inferior: fuerza normal en la mitad derecha":
+        "Lower gusset: normal force on the right half",
+    "Curva de la cartela superior, arriostre derecho en tracción":
+        "Curve of the upper gusset, right brace in tension",
+    "Curva de la cartela superior, arriostre izquierdo en tracción":
+        "Curve of the upper gusset, left brace in tension",
+    "Cartela superior: V": "Upper gusset: V",
+    "Cartela superior: N": "Upper gusset: N",
+    "Cartela superior: M": "Upper gusset: M",
+    "Cartela superior: fuerza normal en la mitad izquierda":
+        "Upper gusset: normal force on the left half",
+    "Cartela superior: fuerza normal en la mitad derecha":
+        "Upper gusset: normal force on the right half",
+    "Los dos arriostres de cada cartela a la vez, uno tirado y el otro empujado la misma "
+    "distancia, hasta pasar la resistencia de la unión y sin factores: describe el "
+    "comportamiento, no la resistencia de diseño. El desplazamiento es el de la unión: "
+    "descuenta el alargamiento elástico del tramo de arriostre y el movimiento del eje de la "
+    "viga. K_i (la secante a un tercio de P_u) da el resorte axial de la unión para el "
+    "modelo de la estructura.":
+        "The two braces of each gusset at once, one pulled and the other pushed the same "
+        "distance, until the strength of the joint is passed and without factors: it "
+        "describes the behaviour, not the design strength. The displacement is that of the "
+        "joint: it leaves out the elastic stretch of the brace segment and the motion of the "
+        "beam axis. K_i (the secant at a third of P_u) gives the axial spring of the joint "
+        "for the model of the structure.",
+    "V, N y M salen del equilibrio y deben coincidir. La fuerza normal de cada mitad depende "
+    "del reparto: el analítico la supone según el método elegido y el FEM la encuentra con "
+    "la rigidez de la cartela y del alma de la viga. Su diferencia entre las dos mitades es "
+    "la que produce el efecto chevrón.":
+        "V, N and M come from equilibrium and must agree. The normal force of each half "
+        "depends on the distribution: the analytic design assumes it with the chosen method "
+        "and the FEM finds it from the stiffness of the gusset and the beam web. Its "
+        "difference between the two halves is what produces the chevron effect.",
+    "{brace}: desplazamiento en su eje": "{brace}: displacement along its axis",
+    "{brace}: desplazamiento fuera del plano": "{brace}: out-of-plane displacement",
+    "El modelo no llegó a toda la carga: revise la verificación del FEM con mayor razón. Si "
+    "es la viga, alargue la cartela o use un alma más gruesa; con un desplazamiento lateral "
+    "grande es el pandeo de la cartela: aumente su espesor o acerque la punta de los "
+    "arriostres a la viga.":
+        "The model did not reach the full load: see the FEM check with the largest ratio. If "
+        "it is the beam, lengthen the gusset or use a thicker web; with a large lateral "
+        "displacement it is the buckling of the gusset: increase its thickness or bring the "
+        "ends of the braces closer to the beam.",
+    "Alargue la cartela sobre la viga o use una viga de alma más gruesa: el alma fluye con "
+    "el cortante del efecto chevrón o bajo los extremos de la cartela.":
+        "Lengthen the gusset along the beam or use a beam with a thicker web: the web yields "
+        "under the shear of the chevron effect or at the ends of the gusset.",
+    "Modelo CalculiX: un tramo de la viga con las cartelas, el extremo real de cada "
+    "arriostre, los filetes y los pernos; la viga recibe en sus cortes los momentos del vano "
+    "simplemente apoyado y se sostiene a un lado en el punto de trabajo. No incluye la losa.":
+        "CalculiX model: a segment of the beam with the gussets, the real end of each brace, "
+        "the fillets and the bolts; the beam takes at its cuts the moments of the simply "
+        "supported span and is held sideways at the work point. It does not include the slab.",
+    "Cálculo solo analítico: la cartela empernada a la viga y los atiezadores todavía no "
+    "tienen modelo CalculiX.":
+        "Analytic design only: the gusset bolted to the beam and the stiffeners do not have "
+        "a CalculiX model yet.",
+    "Solo cálculo analítico: la cartela empernada a la viga y los atiezadores todavía no "
+    "tienen modelo CalculiX.":
+        "Analytic design only: the gusset bolted to the beam and the stiffeners do not have "
+        "a CalculiX model yet.",
+    "Curvas fuerza-desplazamiento": "Force-displacement curves",
+    "Fuerza-desplazamiento de los dos arriostres de cada cartela, uno tirado y el otro "
+    "empujado: un modelo más por cartela, o dos si los arriostres son distintos":
+        "Force-displacement of the two braces of each gusset, one pulled and the other "
+        "pushed: one more model per gusset, or two when the braces differ",
+    "Curvas fuerza-desplazamiento de los arriostres de cada cartela":
+        "Force-displacement curves of the braces of each gusset",
+    "{title}: no se pudo resolver: {error}": "{title}: could not be solved: {error}",
 }
 
 for _texts in (_CHEVRON, _BRACING, _BRACING_BOLTED, _BRACING_FEM, _BRACING_SEISMIC, _WELDED_MOMENT,

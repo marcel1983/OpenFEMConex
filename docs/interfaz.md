@@ -132,8 +132,9 @@ miembro, un arriostre derecho, uno izquierdo y una cartela por cada ala, Cartela
 Atiezadores. El arriostre izquierdo repite el derecho mientras está marcada *Igual al arriostre
 derecho*; al desmarcarla se copian sus datos. En Cargas solo se ven las columnas de los arriostres
 que existen, y M y N cuando se da la luz de la viga. Resolver corre el cálculo analítico y la
-disposición de pernos; las opciones de CalculiX están desactivadas porque la conexión todavía no
-tiene modelo. El ejemplo `examples/arriostres_chevron.ocnx` tiene seis uniones: V invertida, V con
+disposición de pernos, y después CalculiX en las combinaciones marcadas y las curvas
+fuerza-desplazamiento (*Curvas de la unión con CalculiX*, en Identificación). Con la cartela
+empernada a la viga o con atiezadores se queda en el cálculo analítico y lo avisa en el registro. El ejemplo `examples/arriostres_chevron.ocnx` tiene seis uniones: V invertida, V con
 ángulos dobles y cartela empernada, X de dos pisos, esfuerzo concentrado con atiezadores, HSS
 empernados con una placa y arriostres desiguales.
 

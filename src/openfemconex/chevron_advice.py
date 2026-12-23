@@ -17,11 +17,19 @@ from openconex.connections.bracing.chevron import ChevronJoint
 from openconex.core.checks import CheckResult
 
 from openfemconex import bracing_advice
+from openfemconex.ch_fem import has_model
 
 __all__ = ["ADVICE", "advice_for", "installation_notes", "limitations", "recommendations"]
 
 # last part of the check id -> what to change (first match wins)
 ADVICE: list[tuple[str, str]] = [
+    ("fem_converged", "El modelo no llegó a toda la carga: revise la verificación del FEM con "
+                      "mayor razón. Si es la viga, alargue la cartela o use un alma más gruesa; "
+                      "con un desplazamiento lateral grande es el pandeo de la cartela: aumente "
+                      "su espesor o acerque la punta de los arriostres a la viga."),
+    ("fem_beam_strain", "Alargue la cartela sobre la viga o use una viga de alma más gruesa: el "
+                        "alma fluye con el cortante del efecto chevrón o bajo los extremos de la "
+                        "cartela."),
     ("beam_shear", "Alargue la cartela sobre la viga: el cortante del efecto chevrón baja en "
                    "proporción a su largo. También sirve el método de esfuerzo concentrado, que "
                    "acerca las fuerzas a los extremos de la cartela, o una viga de alma más "
@@ -113,7 +121,12 @@ def limitations(data: Mapping[str, Any], joint: ChevronJoint) -> list[str]:
         "El momento de los arriostres entra en la viga a lo largo de la cartela, con el método de "
         "reparto elegido en los datos: esfuerzo uniforme en cada mitad o esfuerzo concentrado en "
         "los extremos. Los dos son repartos admisibles en equilibrio, no el elástico.",
-        "Cálculo solo analítico: esta conexión todavía no tiene modelo CalculiX.",
+        "Modelo CalculiX: un tramo de la viga con las cartelas, el extremo real de cada arriostre, "
+        "los filetes y los pernos; la viga recibe en sus cortes los momentos del vano simplemente "
+        "apoyado y se sostiene a un lado en el punto de trabajo. No incluye la losa."
+        if has_model(joint) else
+        "Cálculo solo analítico: la cartela empernada a la viga y los atiezadores todavía no "
+        "tienen modelo CalculiX.",
         "Sin requisitos sísmicos (AISC 341): para pórticos OCBF o SCBF faltan las fuerzas de "
         "capacidad, la viga con los arriostres pandeados y la zona libre de la cartela.",
     ]

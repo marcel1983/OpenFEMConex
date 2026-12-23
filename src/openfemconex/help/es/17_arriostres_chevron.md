@@ -10,10 +10,11 @@ En el diálogo Agregar conexión los tres tipos están en la familia *Arriostres
 que llegan a la esquina entre la viga y la columna son otro tema (*Arriostres en la unión
 viga-columna*); el extremo de cada arriostre se verifica con el mismo motor.
 
-El cálculo es **analítico**, con el motor de OpenConex
+El cálculo **analítico** es el del motor de OpenConex
 (`openconex.connections.bracing.chevron`), que OpenFEMConex llama con los datos del proyecto
-(módulo `openfemconex.chevron_project`). Esta conexión todavía no tiene modelo CalculiX ni
-requisitos sísmicos de AISC 341. Normas: AISC 360-22 (Capítulos D a H y J), Manual AISC 16.ª ed.
+(módulo `openfemconex.chevron_project`). Un **modelo CalculiX** (módulos `ch_mesh` y `ch_fem`)
+resuelve las uniones con las cartelas soldadas a la viga; en el veredicto gobierna el mayor de
+los dos. Todavía no están los requisitos sísmicos de AISC 341. Normas: AISC 360-22 (Capítulos D a H y J), Manual AISC 16.ª ed.
 (Partes 7, 9, 10 y 13) y Guía de Diseño 29. Los esquemas de este tema son dibujos propios.
 
 ## Configuraciones
@@ -213,6 +214,56 @@ cumpla.
 No se verifican: los arriostres como miembros a compresión, los requisitos sísmicos de AISC 341
 ni el arriostramiento lateral de la viga.
 
+El modelo CalculiX agrega sus propias verificaciones (ver *Modelo CalculiX*).
+
+## Modelo CalculiX
+
+Lo tienen las uniones con las cartelas **soldadas** a la viga y sin atiezadores. Con la cartela
+empernada con ángulos o con atiezadores, Resolver hace solo el cálculo analítico y el reporte lo
+dice.
+
+El modelo incluye un tramo de la viga, las cartelas y el extremo real de cada arriostre: el tubo
+con su ranura y sus filetes (y su placa con sus pernos, si es empernado), o los ángulos con sus
+pernos o filetes. El acero es elastoplástico; la viga y los arriostres quedan elásticos lejos de
+la unión. Los pernos, los filetes, el contacto y la curvatura inicial de la cartela se modelan
+como en los *Arriostres en la unión viga-columna*, tema que los explica.
+
+- **Apoyos**: la viga se apoya en los dos cortes del tramo y queda libre de alargarse. Las alas
+  se sostienen a un lado en el punto de trabajo, donde el diseño supone un arriostre lateral.
+- **Cargas**: la fuerza de cada arriostre va en su extremo, sobre su eje. En los cortes de la viga
+  se aplican los momentos que tendría allí por equilibrio: los de los arriostres en una viga
+  simplemente apoyada (si se da la luz) y los de las cargas de la viga. Las reacciones son los
+  cortantes. Sin N en los casos, cada lado de la viga toma la mitad de la fuerza horizontal.
+- **Efecto chevrón**: el modelo no supone cómo entra el momento de la cartela en la viga; lo
+  encuentra con la rigidez de la cartela, del ala y del alma. El alma de la viga puede fluir con
+  el cortante que ese momento produce.
+
+El reporte compara, en el borde de cada cartela, V, N y M con los del cálculo analítico: salen del
+equilibrio y **deben coincidir**. Compara también la fuerza normal de cada mitad del borde, que sí
+depende del reparto. Es normal que la fuerza se concentre hacia los extremos de la cartela, entre
+el reparto uniforme y el concentrado.
+
+Las verificaciones del FEM son: los filetes (en el borde de la viga, con la recta que mejor sigue
+la fuerza, sin los picos locales), la deformación de los pernos contra la última (0.34 in, Manual
+Parte 7), la deformación plástica de cada pieza (hasta 5 %) y la carga alcanzada. Si la cartela
+pandea o el alma fluye del todo, el modelo deja de tomar carga: el reporte da la parte alcanzada y
+la conexión no cumple. La interacción de la viga como miembro (§H1) solo está en el cálculo
+analítico.
+
+## Curvas fuerza-desplazamiento
+
+Con *Curvas de la unión con CalculiX* marcado en *Identificación*, Resolver agrega un modelo por
+cartela en el que un arriostre se **tira** y el otro se **empuja** a la vez, como trabaja el
+chevrón con la carga lateral. Da dos curvas: la del arriostre tirado y la del empujado. Si los dos
+arriostres son distintos, se resuelve también el caso contrario.
+
+El desplazamiento es el del extremo del arriostre sobre su eje, sin el alargamiento elástico de su
+tramo. K<sub>i</sub>, la rigidez secante a un tercio del máximo, sirve como resorte axial en el
+modelo de la estructura. Las curvas usan resistencias nominales, sin factores, y terminan donde un
+perno llega a su deformación última, un filete a su resistencia nominal o la fuerza deja de
+crecer. No entran en el veredicto. Cada modelo puede tardar varios minutos; se pueden desmarcar
+mientras se afina el diseño.
+
 ## Cargas y reporte
 
 En la pestaña Cargas, cada caso lleva las fuerzas de los arriostres, con **tracción positiva**, y
@@ -226,10 +277,11 @@ las de la viga en el punto de trabajo:
   la viga reparte por mitades, a cada lado, la fuerza horizontal de los arriostres.
 
 M y N se piden solo si se da la luz. Las combinaciones de ASCE 7 se generan de los tipos de
-carga, con el viento y el sismo en los dos sentidos, y se pueden agregar otras. El reporte
-(HTML, PDF y Word) da los datos, la disposición, las cargas y, en cada combinación, las fuerzas
+carga, con el viento y el sismo en los dos sentidos, y se pueden agregar otras. Las que se
+resuelven con CalculiX se marcan en Cargas. El reporte (HTML, PDF y Word) da los datos, la
+disposición, las cargas y, en cada combinación, los resultados del modelo CalculiX, las fuerzas
 en el borde de cada cartela, en su sección vertical y en la viga, las verificaciones con su
-traza, un resumen, recomendaciones para lo que no cumple y los requisitos de instalación.
+traza, las curvas, un resumen, recomendaciones para lo que no cumple y los requisitos de instalación.
 
 ## Validación
 
@@ -239,3 +291,10 @@ ejemplo de Sabelli y Saxey (2021) para el esfuerzo concentrado y el de McManus y
 Las fuerzas y las resistencias difieren entre 0.2 y 2 % en casi todos los casos; las mayores
 diferencias son de 4 % en el aplastamiento del alma y 8 % en la soldadura. El detalle está en la
 documentación técnica de OpenConex (*Validación*).
+
+En el modelo CalculiX se comprueba que las fuerzas en el borde de la cartela equilibren las de los
+arriostres y la viga. El Ejemplo 1 de McManus y Puckett (2025), una W18X40 con dos HSS8X8 a 45°,
+±283 kips y una cartela de 50 in de largo, se resolvió también con este modelo: V = 400 kips y
+M = 3582 kip-in en el borde, contra 400 y 3580 publicados, y el alma de la viga sin fluir. El
+artículo describe lo mismo de su propio modelo de elementos finitos, con una deformación
+inelástica mínima en el alma; solo lo da en figuras, así que la comparación es cualitativa.
