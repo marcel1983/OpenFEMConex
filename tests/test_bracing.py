@@ -581,7 +581,8 @@ def test_w_brace_seismic_requirements(system):
     assert ("net_area" in found) is (system == "SCBF")
     for c in results.all_checks():
         assert "check." not in check_title(c), c.id
-        assert ba.advice_for(c.id) != ba.advice_for("unknown"), c.id
+        if c.applicable:  # the trace of the force is not a check
+            assert ba.advice_for(c.id) != ba.advice_for("unknown"), c.id
     if system == "SCBF":  # expected yielding: 1.1 x 345 MPa on 13.3 in²
         force = max(r.combo.values["P1"] for r in results.combos)
         assert force == pytest.approx(1.1 * 50 * 13.3 * 4448.2, rel=0.005)
