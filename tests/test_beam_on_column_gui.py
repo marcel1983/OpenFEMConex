@@ -219,7 +219,7 @@ def test_help_figures_exist():
     for lang in ("es", "en"):
         text = next(t for name, t in _files(lang) if name.startswith("21"))
         figures = re.findall(r"\]\((img/[^)]+)\)", text)
-        assert len(figures) == 3
+        assert len(figures) == 4
         assert all((root / f).exists() for f in figures)
 
 
