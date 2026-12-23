@@ -8,10 +8,11 @@ floor beams and a concrete core.
 In the Add connection dialog the two types are in the family *Embedded plate in concrete*. A beam
 joined with bolts that go through the wall is another topic (*Through-bolts in concrete*).
 
-The calculation is **analytic**, with the OpenConex engine
+The calculation has two parts: the **analytic** checks of the OpenConex engine
 (`openconex.connections.embedded_plate`), which OpenFEMConex calls with the data of the project
-(module `openfemconex.embedded_plate_project`). This connection does not have a CalculiX model yet,
-nor the seismic requirements of ACI 318-19 §17.10: **do not use this result for seismic design
+(module `openfemconex.embedded_plate_project`), and a **CalculiX model** (module
+`openfemconex.embedded_plate_fem`). The larger ratio governs each check. It does not include the
+seismic requirements of ACI 318-19 §17.10 yet: **do not use this result for seismic design
 categories C to F**. Codes: ACI 318-19 Chapter 17, AISC 360-22, AISC Manual 16th ed. (Part 10) and
 AWS D1.1 for the headed studs. The sketches of this topic are the program's own drawings.
 
@@ -162,6 +163,48 @@ one thickness on each side works.
 It is a **local** review: the moment of the connection is only added to the given axial force, not
 to the moments of the global analysis.
 
+## CalculiX model
+
+![CalculiX model](img/en/pe_modelo.png)
+
+*Solve* runs a model for each combination ticked in Loads and one more for the moment-rotation
+curve. The beam, its bolts and the shear tab are those of the simple shear connection (topic
+*Single-plate shear connection*). The support is the embedded plate on its concrete:
+
+- **Embedded plate**: elastic-plastic steel; it takes its bending and the prying of the studs.
+- **Concrete**: elastic, without cracks. The wall or column goes on past the block that is
+  modelled; a face at an edge is free.
+- **Contact** without friction between the back of the plate and the concrete. The sides of the
+  plate do not push the concrete.
+- **Headed studs**: along them, the stiffness E·A/L of the shank with its yielding and strength;
+  across them, the load-slip law of Ollgaard, Slutter and Fisher (1971).
+
+An elastic model cannot break the concrete. The failures are therefore checked with **ACI 318-19
+and the forces that the model gives to each stud**; they are the checks "with FEM demands" of the
+report. The plastic strains of the steel, the bearing under the plate, the weld and the bolts of
+the shear tab are checked too.
+
+The plate is modelled at the corner of the tolerance that demands the most from the headed studs.
+The FEM usually gives more tension than the analytic design for two reasons: the shear passes to the
+studs at the **back** of the plate, which adds V·t to the moment, and a thin plate concentrates the
+force in the studs near the shear tab.
+
+The combinations with an **upward** reaction only have analytic checks.
+
+## Rotation and moment-rotation curve
+
+The connection must let the end of the beam rotate. The **required rotation** is the larger of the
+target (0.03 rad if no other is given) and the elastic rotation of the simply supported beam with
+the largest reaction, plus the story drift if ticked.
+
+For the **curve**, the beam is loaded up to its largest reaction and then its end is turned with that
+load. The available rotation is the first of these: the rupture of a bolt of the shear tab, the
+moment when the headed studs or the concrete reach their **nominal strength** in ACI 318 (φ = 1), and
+the contact of the bottom flange with the concrete.
+
+The elastic concrete does not rotate from cracks. Near failure the curve is stiffer than a test, so
+the available rotation is on the safe side.
+
 ## Loads and report
 
 In the Loads tab, **V** is the vertical reaction of the beam, positive downward, and **P** its axial
@@ -178,4 +221,8 @@ The engine was compared with four examples of ACI 349.2R-07, with Example 10 of 
 plate with eight studs and eccentric shear: interaction of 1.16 against 1.12) and with six tests of
 the University of Alberta (Smithaniuk, 2022) on embedded plates with a shear tab or angles near an
 edge: they carried between 1.5 and 1.7 times the calculated nominal strength, with the expected
-failure. The details are in the technical documentation of OpenConex (*Validation*).
+failure.
+
+The CalculiX model of the test with a shear tab gives a nominal strength of 138 kN; the tests reached
+between 254 and 287 kN (1.8 to 2.1 times). Its plate rotation at 150 kN is 0.0014 rad, on the stiff
+side of the measured ones, which include cracks and the rotation of the block. The details are in the technical documentation of OpenConex (*Validation*).

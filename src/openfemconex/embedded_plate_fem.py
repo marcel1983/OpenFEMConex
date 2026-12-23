@@ -48,7 +48,7 @@ from openfemconex.model import E_STEEL, Steel
 from openfemconex.shear_support_fem import SupportMesh, _axis
 
 __all__ = ["CONCRETE", "AnchorMesh", "AnchorResult", "anchor_checks", "build_anchorage",
-           "moved", "stud_axial_law", "stud_shear_law"]
+           "moved", "nominal_ratio", "stud_axial_law", "stud_shear_law"]
 
 CONCRETE = 4
 """Part number of the concrete (cell data ``part`` of the .vtu)."""
@@ -452,3 +452,32 @@ def anchor_checks(mesh: AnchorMesh, res: AnchorResult, combo: str,
         out.append(c.result("embedded_plate.fem.bearing", clause, res.compression, cap,
                             Kind.FORCE))
     return out
+
+
+def _phi(r: CheckResult) -> float:
+    """Strength reduction factor of a check, from its trace (``φ R_n = 0.70 R_n``)."""
+    for step in reversed(r.steps):
+        if step.symbol.startswith("\\phi "):
+            return float(step.expression.split("\\,")[0])
+    return 1.0
+
+
+def nominal_ratio(mesh: AnchorMesh, res: AnchorResult) -> float:
+    """Demand of the studs over their nominal strength (φ = 1) in ACI 318-19 Chapter 17, with
+    the interaction of §17.8: 1 when the anchorage breaks. For the moment-rotation curve,
+    which follows the behaviour and not the design strength."""
+    conn = mesh.conn
+    assert conn is not None
+    tension = shear = 0.0
+    for r in check_stud_forces(conn.plate, conn.member, res.tension, res.shear,
+                               tension_bars=conn.tension_bars, hairpins=conn.hairpins):
+        if not r.applicable or r.kind is not Kind.FORCE:
+            continue
+        q = r.ratio * _phi(r)
+        if any(k in r.id for k in ("shear", "pryout")):
+            shear = max(shear, q)
+        else:
+            tension = max(tension, q)
+    if tension <= 0.2 or shear <= 0.2:
+        return max(tension, shear)
+    return max(tension, shear, (tension + shear) / 1.2)

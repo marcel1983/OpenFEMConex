@@ -57,6 +57,7 @@ ADVICE: list[tuple[str, str]] = [
     ("embedded_plate.plate_bearing_bending", "Aumente el espesor de la placa embebida."),
     ("embedded_plate.member_flexure", "Agregue barras verticales, use un muro o una columna de "
                                       "mayor espesor o reduzca la distancia a."),
+    ("embedded_plate.fem_plate_strain", "Aumente el espesor de la placa embebida."),
     ("embedded_plate.stud_spacing", "Separe los pernos de cabeza al menos 4 veces su diámetro."),
     ("embedded_plate.stud_diameter", "Use una placa embebida más gruesa o pernos de menor "
                                      "diámetro."),
@@ -75,6 +76,10 @@ ADVICE: list[tuple[str, str]] = [
 
 def advice_for(check_id: str) -> str:
     """What to change when the check ``check_id`` does not pass."""
+    if check_id.startswith("embedded_plate.fem."):  # the same limit state, with FEM forces
+        key = check_id.removeprefix("embedded_plate.fem.")
+        check_id = ("embedded_plate." if key == "bearing" or key.startswith("breakout_")
+                    else "anchor.") + key
     return next((text for part, text in [*ADVICE, *shear_tab_advice.ADVICE] if part in check_id),
                 "Revise los datos que intervienen en esta verificación.")
 
@@ -128,7 +133,13 @@ def limitations(data: Mapping[str, Any], model) -> list[str]:
         "Cada verificación usa la peor posición de la placa dentro de la tolerancia de "
         "colocación.",
         "No se cuenta la fricción entre la placa y el concreto.",
-        "Cálculo solo analítico: esta conexión todavía no tiene modelo CalculiX.",
+        "Modelo CalculiX: concreto elástico que no se fisura, en contacto sin fricción con la "
+        "espalda de la placa, y pernos de cabeza sin adherencia. Las roturas del concreto no salen "
+        "del modelo: se verifican con ACI 318-19 y las fuerzas que el modelo da a cada perno.",
+        "La curva momento-giro no incluye el giro por fisuras del concreto: es más rígida que un "
+        "ensayo cerca de la rotura.",
+        "El modelo CalculiX no cubre las reacciones hacia arriba: esas combinaciones son solo "
+        "analíticas.",
         "Sin requisitos sísmicos de anclaje (ACI 318-19 §17.10): no use este resultado para "
         "categorías de diseño sísmico C a F.",
     ]

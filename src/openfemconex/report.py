@@ -230,6 +230,8 @@ TITLES = {
     "shear_tab.fem_plate_strain": "FEM: deformación plástica de la placa",
     "shear_tab.fem_beam_strain": "FEM: deformación plástica del alma de la viga",
     "shear_tab.fem_support_strain": "FEM: deformación plástica del apoyo",
+    "embedded_plate.fem_plate_strain": "FEM: deformación plástica de la placa embebida",
+    "embedded_plate.fem.bearing": "FEM: aplastamiento del concreto bajo la placa embebida",
     "shear_tab.fem_seat_strain": "FEM: deformación plástica del asiento",
     "shear_tab.fem_top_angle_strain": "FEM: deformación plástica del ángulo superior",
     "shear_tab.fem_top_angle_bolt": "FEM: deformación del perno del ángulo superior más exigido",
@@ -405,6 +407,8 @@ def check_title(result: CheckResult) -> str:
         title = tr(result.text_id, "es")
     if title == result.text_id:
         return result.id
+    if result.id.startswith("embedded_plate.fem."):
+        return "FEM: " + title[0].lower() + title[1:]
     names = result.id.split(".")
     part = _BRACING_PARTS.get(".".join(names[:3])) or _BRACING_PARTS.get(".".join(names[:2]))
     if part and len(names) == 3 and names[1] in _GUSSETS and names[2].startswith(_ON_GUSSET):

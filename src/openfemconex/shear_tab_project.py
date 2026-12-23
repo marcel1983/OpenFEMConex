@@ -1846,6 +1846,10 @@ def _rotation_blocks(rot: Rotation | None, curve, units: UnitSystem,
         ["Giro al tocar el ala inferior el apoyo",
          f"{curve.theta_contact:.4f} rad" if curve.theta_contact is not None else never],
     ]
+    if curve.anchor_ratios is not None:
+        rows.append(["Giro al llegar los pernos de cabeza o el concreto a su resistencia nominal",
+                     f"{curve.theta_anchor:.4f} rad" if curve.theta_anchor is not None
+                     else never])
     if curve.bolt_tensions is not None:
         rows.append(["Giro al romper un perno por tracción (T = F_nt A_b)",
                      f"{curve.theta_tension:.4f} rad" if curve.theta_tension is not None

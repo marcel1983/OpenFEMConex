@@ -5680,6 +5680,58 @@ _EMBEDDED_PLATE = {
         "(negative: the beam pulls the plate). The program adds the moment V·a. The ASCE 7 "
         "combinations are generated from the types and are LRFD, because ACI 318 is a "
         "strength design code. A number without a unit is taken in the units of the project.",
+    "Pernos de cabeza en el modelo CalculiX":
+        "Headed studs in the CalculiX model",
+    "Placa en la esquina más exigente de la tolerancia: placa simple a {x} a la derecha y"
+    " {y} arriba de su centro. Compresión en el concreto: {C}. El modelo cuenta el "
+    "espesor de la placa en el momento de los pernos.":
+        "Plate at the most demanding corner of the tolerance: shear tab {x} to the right and "
+        "{y} above its centre. Compression in the concrete: {C}. The model counts the "
+        "thickness of the plate in the moment of the studs.",
+    "Modelo CalculiX: concreto elástico que no se fisura, en contacto sin fricción con la"
+    " espalda de la placa, y pernos de cabeza sin adherencia. Las roturas del concreto no"
+    " salen del modelo: se verifican con ACI 318-19 y las fuerzas que el modelo da a cada"
+    " perno.":
+        "CalculiX model: elastic concrete that does not crack, in contact without friction "
+        "with the back of the plate, and headed studs without bond. The concrete failures do "
+        "not come from the model: they are checked with ACI 318-19 and the forces that the "
+        "model gives to each stud.",
+    "La curva momento-giro no incluye el giro por fisuras del concreto: es más rígida que"
+    " un ensayo cerca de la rotura.":
+        "The moment-rotation curve does not include the rotation from cracks of the concrete:"
+        " it is stiffer than a test near failure.",
+    "El modelo CalculiX no cubre las reacciones hacia arriba: esas combinaciones son solo"
+    " analíticas.":
+        "The CalculiX model does not cover upward reactions: those combinations are only "
+        "analytic.",
+    "Curva momento-giro de la conexión: giro disponible contra el requerido y rigidez "
+    "(simple, PR o FR)":
+        "Moment-rotation curve of the connection: available against required rotation, and "
+        "stiffness (simple, PR or FR)",
+    "Malla, hilos y solver de CalculiX, y corridas en paralelo":
+        "Mesh, threads and solver of CalculiX, and parallel runs",
+    "Calcula las verificaciones de ACI 318-19 (Capítulo 17) y de AISC 360-22 para todas "
+    "las combinaciones y la disposición de los pernos, y resuelve con CalculiX las "
+    "combinaciones marcadas en Cargas y la curva momento-giro":
+        "Calculates the checks of ACI 318-19 (Chapter 17) and AISC 360-22 for every "
+        "combination and the bolt layout, and solves with CalculiX the combinations ticked in"
+        " Loads and the moment-rotation curve",
+    "El modelo CalculiX no cubre reacciones hacia arriba: {names} solo tiene "
+    "verificaciones analíticas.":
+        "The CalculiX model does not cover upward reactions: {names} only has analytic "
+        "checks.",
+    "FEM: deformación plástica de la placa embebida":
+        "FEM: plastic strain of the embedded plate",
+    "FEM: aplastamiento del concreto bajo la placa embebida":
+        "FEM: bearing of the concrete under the embedded plate",
+    "Giro al llegar los pernos de cabeza o el concreto a su resistencia nominal":
+        "Rotation when the headed studs or the concrete reach their nominal strength",
+    "rotura de los pernos de cabeza o del concreto":
+        "failure of the headed studs or of the concrete",
+    "rotura del anclaje {t} rad":
+        "failure of the anchorage {t} rad",
+    "resistencia nominal de los pernos de cabeza":
+        "nominal strength of the headed studs",
 }
 
 for _texts in (_EMBEDDED_PLATE, _CHEVRON, _BRACING, _BRACING_BOLTED, _BRACING_FEM,

@@ -8,10 +8,11 @@ de las vigas de piso con un núcleo de concreto.
 En el diálogo Agregar conexión los dos tipos están en la familia *Placa embebida en concreto*. La
 viga unida con pernos que atraviesan el muro es otro tema (*Pernos pasantes en concreto*).
 
-El cálculo es **analítico**, con el motor de OpenConex
+El cálculo tiene dos partes: las verificaciones **analíticas** del motor de OpenConex
 (`openconex.connections.embedded_plate`), que OpenFEMConex llama con los datos del proyecto
-(módulo `openfemconex.embedded_plate_project`). Esta conexión todavía no tiene modelo CalculiX ni
-los requisitos sísmicos de ACI 318-19 §17.10: **no use este resultado para categorías de diseño
+(módulo `openfemconex.embedded_plate_project`), y un **modelo CalculiX** (módulo
+`openfemconex.embedded_plate_fem`). En cada verificación gobierna el ratio mayor. Todavía no
+incluye los requisitos sísmicos de ACI 318-19 §17.10: **no use este resultado para categorías de diseño
 sísmico C a F**. Normas: ACI 318-19 Capítulo 17, AISC 360-22, Manual AISC 16.ª ed. (Parte 10) y
 AWS D1.1 para los pernos de cabeza. Los esquemas de este tema son dibujos propios.
 
@@ -162,6 +163,48 @@ una franja del ancho de la placa más un espesor a cada lado.
 Es una revisión **local**: el momento de la conexión solo se suma a la carga axial dada, no a los
 momentos del análisis global.
 
+## Modelo CalculiX
+
+![Modelo CalculiX](img/es/pe_modelo.png)
+
+*Resolver* corre un modelo por cada combinación marcada en Cargas y uno más para la curva
+momento-giro. La viga, sus pernos y la placa simple son los del corte simple (tema *Corte simple
+con placa*). El apoyo es la placa embebida sobre su concreto:
+
+- **Placa embebida**: acero elastoplástico; toma su flexión y la palanca de los pernos.
+- **Concreto**: elástico, sin fisuras. El muro o la columna sigue más allá del bloque modelado;
+  una cara en un borde queda libre.
+- **Contacto** sin fricción entre la espalda de la placa y el concreto. Los cantos de la placa no
+  empujan el concreto.
+- **Pernos de cabeza**: a lo largo, la rigidez E·A/L del fuste con su fluencia y su resistencia; a
+  través, la ley carga-deslizamiento de Ollgaard, Slutter y Fisher (1971).
+
+Un modelo elástico no puede romper el concreto. Por eso las roturas se verifican con **ACI
+318-19 y las fuerzas que el modelo da a cada perno**; son las verificaciones «con demandas del
+FEM» del reporte. También se verifican las deformaciones plásticas del acero, el aplastamiento
+bajo la placa, la soldadura y los pernos de la placa simple.
+
+La placa se modela en la esquina de la tolerancia que más exige a los pernos de cabeza. El FEM
+suele dar más tracción que el cálculo analítico por dos razones: el corte pasa a los pernos en la
+**espalda** de la placa, lo que agrega V·t al momento, y una placa delgada concentra la fuerza en
+los pernos cercanos a la placa simple.
+
+Las combinaciones con reacción **hacia arriba** solo tienen verificación analítica.
+
+## Giro y curva momento-giro
+
+La conexión debe dejar girar el extremo de la viga. El **giro requerido** es el mayor entre el
+objetivo (0.03 rad si no se da otro) y el giro elástico de la viga simplemente apoyada con la
+reacción mayor, más la deriva de piso si se marca.
+
+Para la **curva**, la viga se carga hasta su reacción mayor y luego se hace girar su extremo con
+esa carga. El giro disponible es el primero de estos: la rotura de un perno de la placa simple, el
+momento en que los pernos de cabeza o el concreto llegan a su **resistencia nominal** de ACI 318
+(φ = 1), y el contacto del ala inferior con el concreto.
+
+El concreto elástico no gira por fisuras. Cerca de la rotura la curva es más rígida que un ensayo,
+así que el giro disponible queda del lado seguro.
+
 ## Cargas y reporte
 
 En la pestaña Cargas, **V** es la reacción vertical de la viga, positiva hacia abajo, y **P** su
@@ -178,4 +221,8 @@ El motor se comparó con cuatro ejemplos de ACI 349.2R-07, con el ejemplo 10 de 
 (placa con ocho pernos y corte excéntrico: interacción de 1.16 contra 1.12) y con seis ensayos de
 la Universidad de Alberta (Smithaniuk, 2022) de placas embebidas con placa simple o ángulos cerca
 de un borde: resistieron entre 1.5 y 1.7 veces la resistencia nominal calculada, con la rotura
-prevista. El detalle está en la documentación técnica de OpenConex (*Validación*).
+prevista.
+
+El modelo CalculiX del ensayo con placa simple da una resistencia nominal de 138 kN; los ensayos
+llegaron a entre 254 y 287 kN (1.8 a 2.1 veces). Su giro de placa a 150 kN es de 0.0014 rad,
+en el lado rígido de los medidos, que incluyen fisuras y el giro del bloque. El detalle está en la documentación técnica de OpenConex (*Validación*).

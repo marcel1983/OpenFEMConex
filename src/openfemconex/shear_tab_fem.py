@@ -990,8 +990,9 @@ def fem_checks(st: ShearTab, res: FemResult, m: FemModel, ed: Edition = CURRENT,
            _strain("shear_tab.fem_plate_strain", res.plate_peeq, strain_limit, label),
            _strain("shear_tab.fem_beam_strain", res.beam_peeq, strain_limit, label)]
     if m.real_support:
-        out.append(_strain("shear_tab.fem_support_strain", res.support_peeq, strain_limit,
-                           label))
+        out.append(_strain("embedded_plate.fem_plate_strain" if m.anchorage is not None
+                           else "shear_tab.fem_support_strain", res.support_peeq,
+                           strain_limit, label))
     if m.anchorage is not None and res.anchorage is not None:
         from openfemconex.embedded_plate_fem import anchor_checks
 
@@ -1111,6 +1112,9 @@ class ShearTabCurve:
     """End plate: largest bolt tension at each point [N]."""
     tension_limit: float = 0.0
     """End plate: tensile rupture of one bolt, F_nt A_b [N]."""
+    anchor_ratios: list[float] | None = None
+    """Plate embedded in concrete: demand of its studs over their nominal strength in ACI
+    318-19 Chapter 17 at each point (:func:`.embedded_plate_fem.nominal_ratio`)."""
 
     @staticmethod
     def _cross(values: list[float], limit: float, thetas: list[float]) -> float | None:
@@ -1136,6 +1140,14 @@ class ShearTabCurve:
         return self._cross(self.bolt_tensions, self.tension_limit, self.thetas)
 
     @property
+    def theta_anchor(self) -> float | None:
+        """Plate embedded in concrete: rotation at which its studs reach their nominal
+        strength (the steel or the concrete breaks)."""
+        if not self.anchor_ratios:
+            return None
+        return self._cross(self.anchor_ratios, 1.0, self.thetas)
+
+    @property
     def theta_contact(self) -> float | None:
         """Rotation at which the bottom flange touches the support, None if never."""
         return self._cross(self.flange_closing, self.flange_gap, self.thetas)
@@ -1148,7 +1160,8 @@ class ShearTabCurve:
     def theta_available(self) -> float:
         """Rotation the connection reaches: the first of the bolt rupture and the
         flange contact, or the end of the curve."""
-        events = [t for t in (self.theta_bolt, self.theta_contact, self.theta_tension)
+        events = [t for t in (self.theta_bolt, self.theta_contact, self.theta_tension,
+                              self.theta_anchor)
                   if t is not None]
         return min(events) if events else self.theta_max
 
@@ -1158,6 +1171,7 @@ class ShearTabCurve:
         events = [(t, text) for t, text in (
             (self.theta_bolt, "rotura del primer perno"),
             (self.theta_tension, "rotura por tracción del primer perno"),
+            (self.theta_anchor, "rotura de los pernos de cabeza o del concreto"),
             (self.theta_contact, "el ala inferior toca el apoyo")) if t is not None]
         if events:
             return min(events, key=lambda e: e[0])[1]
@@ -1217,6 +1231,9 @@ def curve_checks(curve: ShearTabCurve, method: Method = Method.LRFD) -> list[Che
     if curve.theta_tension is not None:
         c.step(r"\theta_{T}", r"T = F_{nt}A_b", curve.theta_tension, Kind.DIMENSIONLESS,
                "AISC 360-22 J3.6; FEM")
+    if curve.theta_anchor is not None:
+        c.step(r"\theta_{anc}", "resistencia nominal de los pernos de cabeza",
+               curve.theta_anchor, Kind.DIMENSIONLESS, "ACI 318-19 Cap. 17; FEM")
     if curve.theta_contact is not None:
         c.step(r"\theta_{ala}", "contacto del ala", curve.theta_contact, Kind.DIMENSIONLESS,
                "FEM")
@@ -1296,6 +1313,10 @@ def moment_rotation(st: ShearTab, combos, workdir: str | Path, *, required: floa
     tens = read_dat_history(dat, "displacements/TENS") if face is not None else []
     lines = (read_dat_history(dat, "displacements/WLINE")
              if face is None and m.real_support else [])
+    anchorage = m.anchorage
+    studs = read_dat_history(dat, "displacements/STUDREF") if anchorage is not None else []
+    pressed = read_dat_history(dat, "displacements/PRESSED") if anchorage is not None else []
+    ratios = [0.0]
     top, bot = m.rotation_nodes
     points, shears, defs, closing = [(0.0, 0.0)], [0.0], [0.0], [0.0]
     tensions = [0.0]
@@ -1323,6 +1344,11 @@ def moment_rotation(st: ShearTab, combos, workdir: str | Path, *, required: floa
         if face is not None:
             tensions.append(max(face.bolt_tensions(tens[k][1], m), default=0.0)
                             if k < len(tens) else 0.0)
+        if anchorage is not None and k < min(len(studs), len(pressed)):
+            from openfemconex.embedded_plate_fem import anchor_result, nominal_ratio
+
+            found = anchor_result(anchorage, m.nodes, studs[k][1], pressed[k][1])
+            ratios.append(nominal_ratio(anchorage, found) if found else 0.0)
         shears.append(abs(float(Vk)))
         defs.append(worst)
         closing.append(close)
@@ -1332,7 +1358,8 @@ def moment_rotation(st: ShearTab, combos, workdir: str | Path, *, required: floa
                          st.span if st.span > 0 else 24 * st.beam.d, EI, required,
                          run.converged, vtu,
                          tensions if face is not None else None,
-                         face.tension_rupture(m) if face is not None else 0.0)
+                         face.tension_rupture(m) if face is not None else 0.0,
+                         ratios if anchorage is not None else None)
 
 
 def curve_figure(curve: ShearTabCurve, path: str | Path, units=None,
@@ -1374,6 +1401,9 @@ def curve_figure(curve: ShearTabCurve, path: str | Path, units=None,
             ax.axvline(1000 * curve.theta_tension, color="#8030c0", lw=1,
                        label=tr("rotura por tracción del primer perno {t} rad",
                                 t=f"{curve.theta_tension:.3f}"))
+        if curve.theta_anchor is not None:
+            ax.axvline(1000 * curve.theta_anchor, color="#8030c0", lw=1,
+                       label=tr("rotura del anclaje {t} rad", t=f"{curve.theta_anchor:.3f}"))
         if curve.theta_contact is not None:
             ax.axvline(1000 * curve.theta_contact, color="#555555", lw=1, ls=":",
                        label=tr("el ala toca el apoyo {t} rad", t=f"{curve.theta_contact:.3f}"))
