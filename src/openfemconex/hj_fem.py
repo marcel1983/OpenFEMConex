@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 The OpenFEMConex contributors
-"""CalculiX model of a welded HSS truss joint in T, Y or cross (X).
+"""CalculiX model of a welded HSS truss joint in T, Y, cross (X) or gapped K.
 
 The mesh is that of :mod:`.hj_mesh`: a piece of the chord, the end of each branch, which
 shares its nodes with the chord, and its fillet. This module writes the deck, reads the
@@ -15,7 +15,11 @@ results and checks them.
   moment that gives the one of the load cases at the joint; and the force on the face
   without branches, spread over the length of the footprint of the first branch. The right end
   of the chord is held, so it takes the forces that equilibrium gives there. The left end does not
-  move sideways nor twist. With the chord open on one side, that end is free.
+  move sideways nor twist. With the chord open on one side, that end is free. The axes of a K
+  joint cross at its eccentricity, so its moment is in the model; when the forces of the
+  chord do not include it, each side of the chord takes half. The two branches turn the face
+  between them, and their feet with it: the rest of each branch, up to the next joint, holds
+  them back. It is a spring at the end of its segment (``REST``), without shear.
 * **Indentation**: displacement of the foot of the branch, normal to the chord, relative to
   the middle of the side walls of the chord, which follow its bending. Its limit is 3 % of
   the width of the chord, the ultimate deformation limit of the IIW and CIDECT rules: AISC
@@ -72,13 +76,16 @@ NEAR = 1.25
 """Part of it, and of the branches, that may yield."""
 WELD_PART = 0.25
 """Part of the foot of a branch over which the force of its weld is averaged."""
+REST = 20.0
+"""Length of a branch of a K joint beyond its segment, over its depth. The result hardly depends
+on it: a branch is much stiffer than the face of the chord."""
 STATIONS = 56
 """Elements around a branch with the default size."""
 
 
 def has_fem(joint: HSSJoint) -> bool:
-    """The K joints have no CalculiX model yet."""
-    return joint.kind in ("TY", "X")
+    """The K joints with overlap have no CalculiX model yet."""
+    return not joint.overlapped
 
 
 # ------------------------------------------------------------------------- the mesh
@@ -90,17 +97,26 @@ def tube_of(shape: HSSShape) -> Tube:
 
 def _fillet(joint: HSSJoint, b: HSSBranch) -> float:
     """Leg of the fillet in the mesh. A branch as wide as the chord has no room for it on
-    its sides, where the weld is a flare groove: its wall is joined without one."""
+    its sides, where the weld is a flare groove: its wall is joined without one. In the gap
+    of a K joint the two fillets share it, so they may be smaller than the real ones."""
     if b.weld.method == "cjp":
         return 0.0
     leg = b.weld.effective_throat * math.sqrt(2)
     room = joint.B / 2 - (0.02 * joint.B if joint.is_round else 0.0) - b.B / 2
-    return leg if room > 1.05 * leg else 0.0
+    if room <= 1.05 * leg:
+        return 0.0
+    if joint.kind == "K":  # half of the gap for each one, with a strip of the face between them
+        short = min(leg, (joint.gap / 2 - joint.t / 4) * b.sin)
+        return short if short > leg / 3 else 0.0
+    return leg
 
 
 def legs_of(joint: HSSJoint) -> list[Leg]:
+    """The branches, with x = 0 where their axes cross: on the axis of the chord, or at the
+    eccentricity of a K joint from it."""
+    depth = joint.H / 2 + joint.eccentricity
     return [Leg(tube_of(b.shape), b.angle, joint.face(i), joint.leans[i],
-                joint.leans[i] * joint.H / 2 / math.tan(b.theta), _fillet(joint, b))
+                joint.leans[i] * depth / math.tan(b.theta), _fillet(joint, b))
             for i, b in enumerate(joint.branches)]
 
 
@@ -128,9 +144,9 @@ def build_model(joint: HSSJoint, size: float | None = None, fast: bool = False,
     legs = legs_of(joint)
     size = size or default_size(joint) * (1.5 if fast else 1.0)
     # the footprints, with their fillets
-    lo = min(leg.x - b.footprint / 2 - leg.fillet for leg, b in zip(legs, joint.branches,
+    lo = min(leg.x - b.footprint / 2 - leg.fillet / b.sin for leg, b in zip(legs, joint.branches,
                                                                    strict=True))
-    hi = max(leg.x + b.footprint / 2 + leg.fillet for leg, b in zip(legs, joint.branches,
+    hi = max(leg.x + b.footprint / 2 + leg.fillet / b.sin for leg, b in zip(legs, joint.branches,
                                                                    strict=True))
     free = FREE * max(joint.B, joint.H)
     ends = [lo - free, hi + free]
@@ -159,7 +175,12 @@ def steels(joint: HSSJoint) -> list[Steel]:
 @dataclass
 class Push:
     """A run with imposed displacements instead of the loads: that of the end of each branch
-    along its axis [mm], tension positive, or its rotations [rad], in and out of the plane."""
+    along its axis [mm], tension positive, or its rotations [rad], in and out of the plane.
+
+    The chord is held at both ends. In a K joint one end is free and the other can move across
+    the chord, so it takes the axial force and no shear. The ends of the branches are held only
+    along their axes, as under the loads of a combination: their forces have no shear and
+    balance on the face."""
 
     axial: tuple[float, ...] = ()
     ip: tuple[float, ...] = ()
@@ -173,6 +194,26 @@ class Numbering:
     left: tuple[int, int]
     right: tuple[int, int]
     branches: list[tuple[int, int]]
+
+
+def k_joint(m: HJModel) -> bool:
+    return len(m.legs) == 2 and m.legs[0].face == m.legs[1].face
+
+
+def noding(m: HJModel) -> float:
+    """Eccentricity of a K joint: its axes cross at x = 0, this far below that of the chord."""
+    leg = m.legs[0]
+    return abs(leg.x) * math.tan(math.radians(leg.angle)) - m.tube.depth / 2
+
+
+def rest_stiffness(tube: Tube) -> float:
+    """Rotational stiffness [N·mm/rad] of the rest of a branch, pinned at the next joint."""
+    def inertia(h: float, b: float) -> float:
+        return math.pi / 64 * h ** 4 if tube.is_round else b * h ** 3 / 12
+
+    value = inertia(tube.depth, tube.width) - inertia(tube.depth - 2 * tube.t,
+                                                      tube.width - 2 * tube.t)
+    return 3 * E_STEEL * value / (REST * tube.depth)
 
 
 def numbering(m: HJModel) -> Numbering:
@@ -197,7 +238,10 @@ def _loads(m: HJModel, num: Numbering, forces: JointForces, end: int, factor: fl
     out = []
     if end == 0:  # with an open end the other one is held and takes what equilibrium gives
         (ref, rot), x, side = num.left, m.ends[0], forces.left
-        out += [(ref, 1, -side.N), (ref, 3, side.V), (rot, 2, side.M + x * side.V)]
+        M = side.M
+        if k_joint(m) and not forces.eccentricity_moment_included:
+            M -= noding(m) * (forces.right.N - side.N) / 2
+        out += [(ref, 1, -side.N), (ref, 3, side.V), (rot, 2, M + x * side.V)]
     for b, (r, rot), f in zip(m.branches, num.branches, forces.branches, strict=True):
         dx, dz = b.axis
         out += [(r, 1, f.N * dx), (r, 3, f.N * dz), (rot, 2, -f.Mip), (rot, 1, f.Mop)]
@@ -264,16 +308,30 @@ def write_deck(path: str | Path, m: HJModel, steel: list[Steel], *,
                     f.write(f"*SOLID SECTION, ELSET={name}, MATERIAL=STEEL{k}\n\n")
         _material(f, "ELASTIC", E_STEEL, 0.3)
         f.write("*SOLID SECTION, ELSET=FAR, MATERIAL=ELASTIC\n\n")
+        if k_joint(m):
+            for k, ((_, rot), leg) in enumerate(zip(num.branches, m.legs, strict=True), 1):
+                eid += 1
+                f.write(f"*ELEMENT, TYPE=SPRING1, ELSET=REST{k}\n{eid}, {rot}\n"
+                        f"*SPRING, ELSET=REST{k}\n2\n{rest_stiffness(leg.tube):.6e}\n\n")
         _set(f, "AXIS", _axis_nodes(m))
         _set(f, "FEET", np.unique(np.concatenate([b.outer[0] for b in m.branches])))
         _set(f, "ENDS", [v for q in (num.left, num.right, *num.branches) for v in q])
+        if push is not None and k_joint(m):
+            for k, (b, (ref, _)) in enumerate(zip(m.branches, num.branches, strict=True), 1):
+                f.write(f"*NSET, NSET=AXIAL{k}\n{ref}\n*TRANSFORM, NSET=AXIAL{k}, TYPE=R\n"
+                        f"{b.axis[0]:.8f}, 0.0, {b.axis[1]:.8f}, 0.0, 1.0, 0.0\n")
         f.write("*BOUNDARY\n")
         free = {-1: num.left, 1: num.right}.get(end)
         if free is not None:  # nodes of an end that is not there
             f.writelines(f"{n}, 1, 3\n" for n in free)
         fixed = num.left if end > 0 else num.right
-        f.writelines(f"{n}, 1, 3\n" for n in fixed)
-        if end == 0:
+        if push is not None and k_joint(m):
+            f.write(f"{fixed[0]}, 1, 2\n{fixed[1]}, 1, 3\n")
+        else:
+            f.writelines(f"{n}, 1, 3\n" for n in fixed)
+        if push is not None and k_joint(m):
+            pass  # the left end is free: see Push
+        elif end == 0:
             ref, rot = num.left
             f.write(f"{ref}, 1, 3\n{rot}, 1, 3\n" if push is not None
                     else f"{ref}, 2, 2\n{rot}, 1, 1\n{rot}, 3, 3\n")
@@ -287,7 +345,10 @@ def write_deck(path: str | Path, m: HJModel, steel: list[Steel], *,
         else:
             f.write("*BOUNDARY\n")
             for i, (b, (ref, rot)) in enumerate(zip(m.branches, num.branches, strict=True)):
-                if push.axial:
+                if k_joint(m):  # in local axes: see *TRANSFORM
+                    f.write(f"{ref}, 1, 1, {push.axial[i]:.6e}\n{ref}, 2, 2\n"
+                            f"{rot}, 1, 1\n{rot}, 3, 3\n")
+                elif push.axial:
                     u = push.axial[i]
                     f.write(f"{ref}, 1, 1, {u * b.axis[0]:.6e}\n{ref}, 2, 2\n"
                             f"{ref}, 3, 3, {u * b.axis[1]:.6e}\n{rot}, 1, 3\n")

@@ -162,10 +162,10 @@ cordón, Diagonal 1, Diagonal 2 y Separación o traslape. La diagonal 2 repite l
 ángulo, mientras está marcada *Igual a la diagonal 1*. Las páginas de datos muestran la geometría
 que resulta (separación o traslape, excentricidad, β y γ) y los avisos del nudo mientras se
 escribe. En Cargas solo se ven las columnas que aplican: los momentos, en nudos T, Y y X; F0, si
-hay una cara sin diagonales. Resolver corre el cálculo analítico y los límites de aplicación y, en los nudos T, Y y X, el
+hay una cara sin diagonales. Resolver corre el cálculo analítico y los límites de aplicación y, en todos los nudos menos los K y N con traslape, el
 modelo CalculiX (`HJFemWorker`) de las combinaciones marcadas y las curvas del nudo, si están
 marcadas en Identificación; Análisis muestra los resultados en la vista 3D y las curvas en una
-ventana. Los nudos K y N son solo analíticos y el registro lo dice. El ejemplo
+ventana. Los traslapados son solo analíticos y el registro lo dice. El ejemplo
 `examples/nudos_armadura_hss.ocnx` tiene seis nudos: K con separación, N con traslape, T con
 momentos, X, K de tubos redondos y K con una correa en la cara opuesta.
 

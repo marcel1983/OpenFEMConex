@@ -233,10 +233,11 @@ def _plane(x0: float, x1: float, perimeter: float, rings: list[np.ndarray],
         lines = []
         for s, a, b in zip(folds, left[1:-1], right[1:-1], strict=True):
             on = [r[:, 0] for r in rings if r[:, 1].min() - size / 2 < s < r[:, 1].max() + size / 2]
+            x = x0
             for lo, hi in sorted((x.min() - size, x.max() + size) for x in on):
-                if hi > lo > x0 + size:
+                if hi > lo > max(x + size, x0 + size):  # else the gap is left without a line
                     lines.append(geo.addLine(a, geo.addPoint(lo, s, 0.0)))
-                a = geo.addPoint(hi, s, 0.0)
+                a, x = geo.addPoint(hi, s, 0.0), hi
             lines.append(geo.addLine(a, b))
         outlines = [loop(r) for r in rings]
         surfaces = [geo.addPlaneSurface([frame, *[t for t, _ in outlines]])]
@@ -265,7 +266,11 @@ def _plane(x0: float, x1: float, perimeter: float, rings: list[np.ndarray],
         index = {int(t): i for i, t in enumerate(tags)}
         quads, triangles = [], []
         for s in surfaces:
-            for kind, _, conn in zip(*gmsh.model.mesh.getElements(2, s), strict=True):
+            kinds, found, nodes = gmsh.model.mesh.getElements(2, s)
+            if not len(kinds):
+                raise RuntimeError("the chord could not be meshed: the welds of the branches "
+                                   "may touch")
+            for kind, _, conn in zip(kinds, found, nodes, strict=True):
                 cells = np.array([index[int(v)] for v in conn])
                 (triangles if kind == 2 else quads).append(cells.reshape(-1, 3 if kind == 2
                                                                          else 4))

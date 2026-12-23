@@ -200,11 +200,14 @@ def test_solve_runs_calculix_only_where_it_has_a_model(window):
     window.solve_hj()
     assert window.fem_solves == [1]
     add(window, "tube_joint_k_gap")
+    assert window.hj.curve_runs() == ["axial.compression"]
+    add(window, "tube_joint_k_overlap")
     assert window.hj.curve_runs() == []
     assert not window.hj.forms["Identificación"].widgets[("curves",)].isEnabled()
     window.solve_hj()
     assert window.fem_solves == [1]
-    assert "Los nudos K y N todavía no tienen modelo CalculiX" in window.log.toPlainText()
+    text = window.log.toPlainText()
+    assert "Los nudos K y N con traslape todavía no tienen modelo CalculiX" in text
 
 
 def test_results_of_the_model_reach_the_window(window, tmp_path, monkeypatch):

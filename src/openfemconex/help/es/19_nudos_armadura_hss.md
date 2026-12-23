@@ -9,9 +9,9 @@ apoyo de una armadura en una columna es otro tema (*Apoyo de armadura en columna
 
 El cálculo es analítico, con el motor de OpenConex
 (`openconex.connections.truss.hss_joint`), que OpenFEMConex llama con los datos del proyecto
-(módulo `openfemconex.hss_joint_project`), y en los nudos T, Y y X también con un **modelo de
+(módulo `openfemconex.hss_joint_project`), y también con un **modelo de
 CalculiX** (módulo `openfemconex.hj_fem`). Rige el mayor de los dos y el nudo cumple solo si
-cumplen ambos. Los nudos K y N todavía son solo analíticos.
+cumplen ambos. Los nudos K y N con traslape todavía son solo analíticos.
 Normas: AISC 360-22 (Capítulos H, J y K) y Guía de Diseño 24 de AISC, 2.ª ed. Los esquemas de
 este tema son dibujos propios.
 
@@ -168,8 +168,8 @@ resulta. También se verifica el tamaño mínimo de la Tabla J2.4.
 
 ## Modelo de CalculiX
 
-Al pulsar *Resolver*, los nudos T, Y y X se resuelven también con elementos sólidos, en las
-combinaciones marcadas en *Cargas*. El modelo tiene un tramo del cordón, el extremo de cada
+Al pulsar *Resolver*, todos los nudos, menos los K y N con traslape, se resuelven también con
+elementos sólidos, en las combinaciones marcadas en *Cargas*. El modelo tiene un tramo del cordón, el extremo de cada
 diagonal con su filete, las esquinas redondeadas de los tubos, acero que fluye y grandes
 desplazamientos. Las paredes laterales de un cordón rectangular parten con una pequeña
 combadura, como las de los tubos reales.
@@ -192,6 +192,11 @@ El modelo se verifica con cuatro criterios:
 La cara de un cordón delgado se deforma mucho antes de romperse. Por eso el nudo puede no
 cumplir por indentación aunque el acero esté lejos de su límite.
 
+En un nudo **K o N con separación** las dos diagonales tiran y empujan de la misma cara. Los ejes
+se cruzan en la excentricidad del nudo, así que su momento está en el modelo: si M0 no lo incluye,
+cada lado del cordón toma la mitad. Cuando los dos filetes no caben en la separación, el modelo los
+hace más chicos; la verificación de la soldadura usa la garganta real.
+
 En una combinación ASD el modelo lleva las cargas por 1.5, porque su respuesta no es lineal y los
 límites son de resistencia.
 
@@ -202,14 +207,16 @@ soldadura.
 ## Curvas del nudo
 
 Con *Curvas del nudo con CalculiX* marcado en Identificación, *Resolver* agrega estas curvas de
-los nudos T, Y y X, cada una con un modelo más:
+los mismos nudos, cada una con un modelo más:
 
 - **Fuerza-indentación**, en compresión, en tracción o las dos, según el signo de N1 en las
   combinaciones.
 - **Momento-giro**, en el plano y fuera de él, en los nudos en que la norma da resistencia a
   momento.
 
-La diagonal trabaja sola, con el cordón sujeto en sus dos extremos. Se marcan la indentación de
+La diagonal trabaja sola, con el cordón sujeto en sus dos extremos. En un nudo K se empuja o se
+tira de la diagonal 1 con el extremo de la 2 sujeto: las dos fuerzas se equilibran en la cara del
+cordón, un extremo del cordón queda libre y cuenta la mayor indentación de las dos. Se marcan la indentación de
 1 % (servicio), la de 3 % (límite) y la deformación plástica de 5 %, y se compara con la
 resistencia de diseño analítica. Las curvas no llevan factores de resistencia: describen el
 comportamiento, no la resistencia de diseño.
@@ -279,7 +286,34 @@ El modelo da en promedio 1.08 veces el ensayo, con valores entre 0.76 y 1.35:
   modelo queda del lado seguro.
 - Con diagonales casi tan anchas como el cordón y **paredes laterales esbeltas** (los tres nudos X
   de cordón más alto que ancho) el modelo resiste de 22 a 35 % más que el ensayo, probablemente porque
-  no tiene las tensiones residuales del tubo formado en frío. Ahí gobiernan las verificaciones de la norma, que
+  no tiene las tensiones residuales del tubo formado en frío. La combadura también cuenta: con la que se
+  midió en el nudo de 250x150x5 y β = 1, de 2 a 3 mm, el modelo baja de 557 a 502 kN. Ahí gobiernan las verificaciones de la norma, que
   quedan por debajo de los tres ensayos. Por eso el nudo debe cumplir las dos cosas: el modelo y la norma.
+
+Los **nudos K con separación** se compararon con 10 ensayos más. Las fuentes dan la carga máxima de
+cada uno, que puede llegar con más de 3 % de indentación, así que la tabla da del modelo la carga
+con 3 %, que es la que usa el programa, y la mayor que alcanzó.
+
+| Nudo K (mm) | Ángulo | Separación (mm) | Máximo del ensayo (kN) | Modelo con 3 % (kN) | Modelo / ensayo | Máximo del modelo (kN) | Diseño AISC (kN) |
+|---|---|---|---|---|---|---|---|
+| Cordón 100x3.8, diagonales 40x4.0 [4] | 45° | 43 | 102 | 57 | 0.56 | 78 | 68 |
+| Cordón 100x4.1, diagonales 60x4.2 [4] | 45° | 15 | 215 | 222 | 1.03 | 246 | 203 |
+| Cordón 99.8x4.3, diagonales 59.7x4.4 [4] | 45° | 15 | 172 | 182 | 1.06 | 197 | 157 |
+| Cordón 102x3.9, diagonales 64x3.3 [4] | 45° | 10 | 198 | 174 | 0.88 | 193 | 156 |
+| Cordón 102x4.2, diagonales 64x4.0 [4] | 45° | 10 | 193 | 182 | 0.94 | 199 | 154 |
+| Cordón 80.7x3.1, diagonales 38.1x3.1 [5] | 30° | 58 | 156 | 113 | 0.72 | 157 | 117 |
+| Cordón 80.4x3.1, diagonales 38.1x3.1 [5] | 45° | 22 | 157 | 90 | 0.57 | 113 | 93 |
+| Cordón 80.3x3.1, diagonales 51x3.0 [5] | 45° | 15 | 187 | 153 | 0.82 | 167 | 124 |
+| Redondo, cordón 101.5x2.8, diagonales 48x2.9 [6] | 30° | 87 | 110 | 121 | 1.10 | 122 | 74 |
+| Redondo, cordón 101x2.8, diagonales 72.3x2.9 [6] | 30° | 24 | 172 | 196 | 1.14 | 197 | 105 |
+
+[4] Ensayos de la Universidad de Delft para el CIDECT, publicados en *Applied Sciences* 9(8), 1553
+(2019). [5] Young y Rasmussen, y [6] Hasham y Rasmussen, Universidad de Sídney: tubos de acero
+inoxidable, con su curva de material; la columna de diseño usa la fluencia convencional de 0.2 %.
+
+Con 3 % el modelo da en promedio 0.88 veces el máximo del ensayo, entre 0.56 y 1.14, y
+su mayor carga, 0.99 veces. Los valores bajos son de diagonales angostas (menos de la mitad del
+cordón), que en los ensayos siguen ganando carga cuando la cara ya se hundió más de 3 %. En algunas
+de ellas el modelo da menos que la resistencia de la norma, y entonces gobierna el modelo.
 
 No se comparó con ensayos el modelo en tracción ni con momento, ni la fuerza de las soldaduras.

@@ -9,9 +9,9 @@ truss on a column is another topic (*Truss support on a column*).
 
 The design is analytic, with the OpenConex engine
 (`openconex.connections.truss.hss_joint`), which OpenFEMConex calls with the data of the project
-(module `openfemconex.hss_joint_project`), and T-, Y- and X-joints also have a **CalculiX model**
+(module `openfemconex.hss_joint_project`), and there is also a **CalculiX model**
 (module `openfemconex.hj_fem`). The larger of the two governs and the joint passes only if both
-pass. K- and N-joints are still only analytic. Codes: AISC 360-22 (Chapters H, J and K) and AISC Design Guide 24, 2nd ed. The sketches of this topic are the
+pass. Overlapped K- and N-joints are still only analytic. Codes: AISC 360-22 (Chapters H, J and K) and AISC Design Guide 24, 2nd ed. The sketches of this topic are the
 program's own.
 
 ## Configurations
@@ -165,8 +165,8 @@ that results. The minimum size of Table J2.4 is also checked.
 
 ## CalculiX model
 
-*Solve* also runs the T-, Y- and X-joints with solid elements, in the combinations ticked in
-*Loads*. The model has a piece of the chord, the end of each branch with its fillet, the rounded
+*Solve* also runs every joint, except K- and N-joints with overlap, with solid elements, in the
+combinations ticked in *Loads*. The model has a piece of the chord, the end of each branch with its fillet, the rounded
 corners of the tubes, steel that yields and large displacements. The side walls of a rectangular
 chord start with a small bow, as those of real tubes do.
 
@@ -187,6 +187,11 @@ The model is checked with four criteria:
 The face of a thin chord deforms a lot before it breaks. That is why a joint may fail by
 indentation with its steel far from its limit.
 
+In a **K- or N-joint with gap** the two branches push and pull the same face. Their axes cross at the
+eccentricity of the joint, so its moment is in the model: if M0 does not include it, each side of the
+chord takes half. When the two fillets do not fit in the gap, the model makes them smaller; the check
+of the weld uses the real throat.
+
 In an ASD combination the model carries the loads times 1.5, because its response is not linear
 and the limits are strength limits.
 
@@ -196,15 +201,17 @@ of the weld.
 
 ## Joint curves
 
-With *Joint curves with CalculiX* ticked in Identification, *Solve* adds these curves of the T-,
-Y- and X-joints, each one with one more model:
+With *Joint curves with CalculiX* ticked in Identification, *Solve* adds these curves of the
+same joints, each one with one more model:
 
 - **Force-indentation**, in compression, in tension or both, by the sign of N1 in the
   combinations.
 - **Moment-rotation**, in and out of plane, in the joints for which the code gives a moment
   strength.
 
-The branch works alone, with the chord held at both ends. The indentation of 1 % (service), that
+The branch works alone, with the chord held at both ends. In a K-joint branch 1 is pushed or pulled
+with the end of branch 2 held: the two forces balance on the face of the chord, one end of the chord
+is free and the larger indentation of the two counts. The indentation of 1 % (service), that
 of 3 % (limit) and the plastic strain of 5 % are marked, and the curve is compared with the
 analytic design strength. The curves have no resistance factors: they describe the behaviour, not
 the design strength.
@@ -274,7 +281,34 @@ The model gives 1.08 times the test on average, with values between 0.76 and 1.3
   is on the safe side.
 - With branches almost as wide as the chord and **slender side walls** (the three X joints whose chord
   is deeper than wide) the model carries 22 to 35 % more than the test, probably because it lacks
-  the residual stresses of the cold-formed tube. There the checks of the code govern, and they are below the
+  the residual stresses of the cold-formed tube. The bow counts too: with the one measured in the
+  250x150x5 joint with β = 1, 2 to 3 mm, the model goes down from 557 to 502 kN. There the checks of the code govern, and they are below the
   three tests. That is why the joint must satisfy both: the model and the code.
+
+**Gapped K-joints** were compared with 10 more tests. The sources give the largest load of each one,
+which may come with more than 3 % of indentation, so the table gives the load of the model at 3 %,
+the one that the program uses, and the largest that it reached.
+
+| K-joint (mm) | Angle | Gap (mm) | Largest load of the test (kN) | Model at 3 % (kN) | Model / test | Largest load of the model (kN) | AISC design (kN) |
+|---|---|---|---|---|---|---|---|
+| Chord 100x3.8, branches 40x4.0 [4] | 45° | 43 | 102 | 57 | 0.56 | 78 | 68 |
+| Chord 100x4.1, branches 60x4.2 [4] | 45° | 15 | 215 | 222 | 1.03 | 246 | 203 |
+| Chord 99.8x4.3, branches 59.7x4.4 [4] | 45° | 15 | 172 | 182 | 1.06 | 197 | 157 |
+| Chord 102x3.9, branches 64x3.3 [4] | 45° | 10 | 198 | 174 | 0.88 | 193 | 156 |
+| Chord 102x4.2, branches 64x4.0 [4] | 45° | 10 | 193 | 182 | 0.94 | 199 | 154 |
+| Chord 80.7x3.1, branches 38.1x3.1 [5] | 30° | 58 | 156 | 113 | 0.72 | 157 | 117 |
+| Chord 80.4x3.1, branches 38.1x3.1 [5] | 45° | 22 | 157 | 90 | 0.57 | 113 | 93 |
+| Chord 80.3x3.1, branches 51x3.0 [5] | 45° | 15 | 187 | 153 | 0.82 | 167 | 124 |
+| Round, chord 101.5x2.8, branches 48x2.9 [6] | 30° | 87 | 110 | 121 | 1.10 | 122 | 74 |
+| Round, chord 101x2.8, branches 72.3x2.9 [6] | 30° | 24 | 172 | 196 | 1.14 | 197 | 105 |
+
+[4] Tests of Delft University for CIDECT, published in *Applied Sciences* 9(8), 1553 (2019).
+[5] Young and Rasmussen, and [6] Hasham and Rasmussen, University of Sydney: stainless steel tubes,
+with their material curve; the design column uses the 0.2 % proof stress.
+
+At 3 % the model gives 0.88 times the largest load of the test on average, between 0.56 and
+1.14, and its largest load, 0.99 times. The low values are narrow branches (less than half of
+the chord), which in the tests keep gaining load after the face has sunk more than 3 %. For some of
+them the model gives less than the strength of the code, and then the model governs.
 
 The model in tension or with moment, and the force of the welds, were not compared with tests.

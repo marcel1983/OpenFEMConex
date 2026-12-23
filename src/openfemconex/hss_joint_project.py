@@ -169,8 +169,8 @@ def moments_allowed(data: Mapping[str, Any]) -> bool:
 
 
 def has_fem(data: Mapping[str, Any]) -> bool:
-    """Whether the entry has a CalculiX model: the K joints do not yet."""
-    return not is_k(data)
+    """Whether the entry has a CalculiX model: the K joints with overlap do not yet."""
+    return configuration(data) != "k_overlap"
 
 
 def curve_runs(data: Mapping[str, Any], units: UnitSystem) -> list[str]:

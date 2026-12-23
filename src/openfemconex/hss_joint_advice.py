@@ -125,10 +125,11 @@ def limitations(joint: HSSJoint) -> list[str]:
         "Sin fatiga ni requisitos sísmicos de AISC 341.",
     ]
     if joint.kind == "K":
-        out.append("Los nudos K y N todavía no tienen modelo CalculiX: su cálculo es solo "
-                   "analítico.")
         out.append("En los nudos K las diagonales solo llevan fuerza axial: el Capítulo K no da "
                    "resistencias con momento.")
+    if joint.overlapped:
+        out.append("Los nudos K y N con traslape todavía no tienen modelo CalculiX: su cálculo es "
+                   "solo analítico.")
     else:
         out.append("El modelo CalculiX no incluye tensiones residuales, defectos ni la rotura del "
                    "acero o de la soldadura; su límite de indentación es del IIW y de CIDECT, no "

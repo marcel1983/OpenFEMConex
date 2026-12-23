@@ -343,10 +343,9 @@ Y and X according to how it is balanced, and checks the face and the walls of th
 branch, the weld (effective length of §K5 or development of the wall), the section of the chord on
 each side and the limits of applicability: outside them the joint does not pass. If it does not
 pass, it proposes the sections with which it would. Analytic design with the OpenConex engine
-(AISC 360-22 and Design Guide 24), 3D view, report and help. T-, Y- and X-joints also have a
-CalculiX model, compared with published tests: indentation of the chord face (3 % of its width, IIW
-and CIDECT), plastic strain, weld, and force-indentation and moment-rotation curves. K- and
-N-joints do not have it yet. Example `examples/nudos_armadura_hss.ocnx`.
+(AISC 360-22 and Design Guide 24), 3D view, report and help. All but the overlapped K- and
+N-joints also have a CalculiX model, compared with published tests: indentation of the chord face (3 % of its width, IIW
+and CIDECT), plastic strain, weld, and force-indentation and moment-rotation curves. Example `examples/nudos_armadura_hss.ocnx`.
 
 </details>
 

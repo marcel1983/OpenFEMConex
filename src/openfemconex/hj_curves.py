@@ -4,6 +4,8 @@
 
 * **Force-indentation**: the end of the branch is moved along its axis with the chord held
   at both ends and without other load; in a cross both branches move the same amount.
+  In a K joint the first branch is moved with the end of the other one held: the forces of
+  both balance on the face of the chord, which gives axial force only on one side.
 * **Moment-rotation**, in and out of the plane: the end of the branch turns under pure
   moment. The rotation is that of its foot relative to the chord, so the bending of the
   branch and of the chord does not count.
@@ -181,6 +183,9 @@ def _forces(joint: HSSJoint, key: str, value: float) -> JointForces:
     pair = [one] * len(joint.branches)
     if key == IN_PLANE and len(pair) == 2:
         pair[1] = BranchForces(0.0, -value)
+    if joint.kind == "K":  # the branches balance across the chord
+        a, b = joint.branches
+        pair[1] = BranchForces(-one.N * a.sin / b.sin)
     left = ChordForces()
     return JointForces(tuple(pair), left, chord_side_forces(joint, tuple(pair), left))
 
@@ -222,14 +227,25 @@ def _push(joint: HSSJoint, m: HJModel, key: str) -> Push:
             turn = REACH * joint.B / (side / 2) + 2 * eps * length / side
             # in a cross, both moments with the two faces in balance
             out.append(-turn if key == IN_PLANE and i else turn)
+    if joint.kind == "K":  # the first one also takes up the displacements of the other
+        out = [out[0] + out[1] * joint.branches[1].sin / joint.branches[0].sin, 0.0]
     values = tuple(out)
     if not is_moment(key):
         return Push(axial=values)
     return Push(ip=values) if key == IN_PLANE else Push(op=values)
 
 
+def pair_force(joint: HSSJoint, reaction: float) -> float:
+    """Axial force of the first branch of a K joint from the ``reaction`` of the chord, which
+    takes both branches: across the chord they balance. CalculiX does not print the whole
+    reaction of a node that is held in inclined axes."""
+    a, b = joint.branches
+    return abs(reaction) * b.sin / math.sin(a.theta + b.theta)
+
+
 def read_run(base: Path, m: HJModel, joint: HSSJoint, key: str) -> dict:
-    """Points, indentation and strain of a run: those of the branch that sinks the most."""
+    """Points, indentation and strain of a run: those of the branch that sinks the most; in a
+    K joint the force of the first one and the largest indentation of both."""
     from openfemconex.results import read_dat_history, read_frd_history
 
     dat, num = base.with_suffix(".dat"), numbering(m)
@@ -239,7 +255,8 @@ def read_run(base: Path, m: HJModel, joint: HSSJoint, key: str) -> dict:
             zip(feet, axis, forces, strict=False)]
     if not rows:
         raise RuntimeError("the run gave no results")
-    i = int(np.argmax(rows[-1][0][1]))
+    pair = joint.kind == "K"
+    i = 0 if pair else int(np.argmax(rows[-1][0][1]))
     ref, rot = num.branches[i]
     points, sunk = [(0.0, 0.0)], [0.0]
     for (motion, deepest), rf in rows:
@@ -247,11 +264,13 @@ def read_run(base: Path, m: HJModel, joint: HSSJoint, key: str) -> dict:
         if is_moment(key):
             x = abs(ip) if key == IN_PLANE else abs(op)
             y = abs(float(rf[rot][1 if key == IN_PLANE else 0]))
+        elif pair:
+            x, y = abs(mean), pair_force(joint, float(rf[num.right[0]][0]))
         else:
             dx, dz = m.branches[i].axis
             x, y = abs(mean), abs(float(rf[ref][0]) * dx + float(rf[ref][2]) * dz)
         points.append((x, y))
-        sunk.append(deepest[i] / joint.B)
+        sunk.append((max(deepest) if pair else deepest[i]) / joint.B)
     strain = [0.0]
     frd = base.with_suffix(".frd")
     for ids, values in read_frd_history(frd, "PE") if frd.exists() else []:
@@ -378,7 +397,9 @@ def curve_blocks(curves: list[HJCurve], units, figures: dict[str, str] | None = 
         ("p", "La diagonal sola, empujada, tirada o girada hasta pasar la resistencia del nudo, "
               "con el cordón sujeto en sus dos extremos y sin factores: describe el "
               "comportamiento, no la resistencia de diseño. La indentación y el giro son los "
-              "del pie de la diagonal respecto al cordón. Las marcas de 1 % y 3 % del ancho del "
+              "del pie de la diagonal respecto al cordón. En un nudo K se mueve la diagonal 1 "
+              "con el extremo de la 2 sujeto: las dos fuerzas se equilibran en la cara del "
+              "cordón y cuenta la mayor indentación. Las marcas de 1 % y 3 % del ancho del "
               "cordón son los límites de servicio y último del IIW y de CIDECT; AISC 360-22 no "
               "da ninguno en números. K_i es la secante a un tercio del último valor útil.",
          "note"),
