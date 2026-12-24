@@ -788,4 +788,57 @@ TRUSS_ENDS: dict[str, str] = {
         "strength. The displacement is the elongation between the ends of the gusset or of the "
         "plate. K_i (the secant at a third of P_u) gives the axial spring of the joint for the "
         "model of the truss, instead of that length of chord.",
+    "FEM: perno más exigido del asiento a corte": "FEM: most loaded bolt of the seat in shear",
+    "FEM: tracción y corte de los pernos del asiento":
+        "FEM: tension and shear of the bolts of the seat",
+    "FEM: anclajes a tracción": "FEM: anchors in tension",
+    "FEM: anclajes a corte": "FEM: anchors in shear",
+    "FEM: anclajes a tracción y corte": "FEM: anchors in tension and shear",
+    "FEM: aplastamiento del concreto": "FEM: bearing on the concrete",
+    "FEM: filetes de la placa de apoyo": "FEM: fillets of the bearing plate",
+    "FEM: filetes de los rigidizadores del asiento": "FEM: fillets of the stiffeners of the seat",
+    "FEM: filete de la columna a su placa superior": "FEM: fillet of the column to its cap plate",
+    "FEM: deformación plástica de la placa de apoyo": "FEM: plastic strain of the bearing plate",
+    "FEM: deformación plástica de los rigidizadores": "FEM: plastic strain of the stiffeners",
+    "FEM: deformación plástica de la placa superior de la columna":
+        "FEM: plastic strain of the cap plate of the column",
+    "FEM: deformación plástica de la columna o viga de apoyo":
+        "FEM: plastic strain of the supporting column or beam",
+    ", {p} % en el asiento y su apoyo": ", {p} % in the seat and its support",
+    "Aumente el diámetro o la cantidad de pernos del asiento, o una placa más gruesa si el "
+    "levantamiento la dobla.":
+        "Increase the diameter or the number of bolts of the seat, or use a thicker plate if the "
+        "uplift bends it.",
+    "Aumente el diámetro, la profundidad o la distancia al borde de los anclajes, o reduzca el "
+    "levantamiento o la fuerza horizontal.":
+        "Increase the diameter, the depth or the edge distance of the anchors, or reduce the "
+        "uplift or the horizontal force.",
+    "Use una columna o una viga de alma más gruesa, o póngale rigidizadores bajo el asiento.":
+        "Use a column or a beam with a thicker web, or give it stiffeners under the seat.",
+    "En el modelo CalculiX el asiento se apoya en contacto sin fricción. No se encontraron ensayos "
+    "de esta unión con los que compararlo.":
+        "In the CalculiX model the seat bears by contact without friction. No tests of this joint "
+        "were found to compare it with.",
+    "El concreto del modelo es elástico: su aplastamiento y los anclajes se verifican con AISC "
+    "360-22 §J8 y ACI 318-19 con las fuerzas del modelo.":
+        "The concrete of the model is elastic: its bearing and the anchors are checked with AISC "
+        "360-22 §J8 and ACI 318-19 with the forces of the model.",
+    "Fuerzas en el apoyo y de la cartela al cordón":
+        "Forces at the support and from the gusset to the chord",
+    "Fuerza horizontal en los pernos del asiento": "Horizontal force on the bolts of the seat",
+    "Centro de la presión, desde el centro del asiento":
+        "Centre of the pressure, from the middle of the seat",
+    "Tracción del perno más cargado del asiento": "Tension of the most loaded bolt of the seat",
+    "Estas fuerzas salen del equilibrio y deben coincidir. Comprueban que el modelo lleva las "
+    "cargas de la combinación.":
+        "These forces come from equilibrium and must agree. They show that the model carries the "
+        "loads of the combination.",
+    "Con rigidizadores, N y M del borde de la cartela son distintos: una parte de la reacción "
+    "entra a la cartela por los rigidizadores.":
+        "With stiffeners, N and M on the edge of the gusset are different: a part of the reaction"
+        " enters the gusset through the stiffeners.",
+    "los rigidizadores son más altos que la cartela sobre el asiento ({room} mm): acórtelos o "
+    "agrande la cartela":
+        "the stiffeners are taller than the gusset over the seat ({room} mm): shorten them or "
+        "make the gusset larger",
 }

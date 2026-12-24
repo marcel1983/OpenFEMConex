@@ -88,6 +88,20 @@ ADVICE: dict[str, list[tuple[str, str]]] = {
                           "cartela a ras o hundida."),
     ],
     "truss_seat": [
+        ("fem_bolt", "Aumente el diámetro o la cantidad de pernos del asiento, o una placa más "
+                     "gruesa si el levantamiento la dobla."),
+        ("fem_anchor", "Aumente el diámetro, la profundidad o la distancia al borde de los "
+                       "anclajes, o reduzca el levantamiento o la fuerza horizontal."),
+        ("fem_concrete_bearing", "Alargue o ensanche el asiento, o use un concreto más "
+                                 "resistente."),
+        ("fem_plate_weld", "Aumente el filete de la placa de apoyo o alargue el asiento."),
+        ("fem_stiffener_weld", "Alargue los rigidizadores o aumente su filete."),
+        ("fem_column_weld", "Aumente el filete de la columna a su placa superior."),
+        ("fem_plate_strain", "Aumente el espesor de la placa de apoyo."),
+        ("fem_stiffener_strain", "Aumente el espesor o el ancho de los rigidizadores."),
+        ("fem_cap_strain", "Aumente el espesor de la placa superior de la columna."),
+        ("fem_support_strain", "Use una columna o una viga de alma más gruesa, o póngale "
+                               "rigidizadores bajo el asiento."),
         ("web_buckling", "Alargue el asiento, use un tubo de pared más gruesa o ciérrelo con una "
                          "placa de tapa."),
         ("web_", "Alargue el asiento, agregue rigidizadores sobre él o use un cordón más grueso."),

@@ -509,14 +509,15 @@ def build(data: Mapping[str, Any], units: UnitSystem) -> te.AnyJoint:
 
 def has_model(joint: te.AnyJoint) -> bool:
     """There is a CalculiX model of the joint."""
-    return isinstance(joint, GussetJoint | te.SplicedChordJoint)
+    return isinstance(joint, GussetJoint | te.SplicedChordJoint | te.TrussSeat)
 
 
 def solve_combination(joint: te.AnyJoint, combo: Combination, workdir, **options) -> list:
     """Solve one combination with the CalculiX model of the joint."""
-    from openfemconex import gj_fem, gj_splice_fem
+    from openfemconex import gj_fem, gj_seat_fem, gj_splice_fem
 
-    module = gj_splice_fem if isinstance(joint, te.SplicedChordJoint) else gj_fem
+    module = gj_splice_fem if isinstance(joint, te.SplicedChordJoint) else \
+        gj_seat_fem if isinstance(joint, te.TrussSeat) else gj_fem
     return module.solve_combination(joint, combo, workdir, **options)
 
 
@@ -1141,6 +1142,23 @@ def _statics_blocks(joint: te.AnyJoint, combo: Combination, r, units: UnitSystem
                              "recibe menos si sus pernos ceden más que la soldadura de la "
                              "cartela, y la cartela toma la diferencia.", "note"))
         return out
+    if isinstance(joint, te.TrussSeat):
+        from openfemconex import gj_seat_fem
+
+        rows = [[SEAT_TITLES.get(key) or EDGE_TITLES[key],
+                 *(fmt(v, Kind.MOMENT if key == "M" else Kind.FORCE, units) for v in values)]
+                for key, *values in gj_seat_fem.comparison(joint, combo.forces(joint), r)]
+        rows.append(["Centro de la presión, desde el centro del asiento", "0",
+                     fmt(r.centre[0], Kind.LENGTH, units) if r.pressed > 1.0 else "—"])
+        out = [("table", ["Fuerzas en el apoyo y de la cartela al cordón", "Equilibrio", "FEM"],
+                rows, {1, 2}),
+               ("p", "Estas fuerzas salen del equilibrio y deben coincidir. Comprueban que el "
+                     "modelo lleva las cargas de la combinación.", "note")]
+        if joint.stiffeners is not None:
+            out.append(("p", "Con rigidizadores, N y M del borde de la cartela son distintos: una "
+                             "parte de la reacción entra a la cartela por los rigidizadores.",
+                        "note"))
+        return out
     from openfemconex.gj_fem import interface_comparison
 
     rows = [[EDGE_TITLES[key], *(fmt(v, Kind.MOMENT if key == "M" else Kind.FORCE, units)
@@ -1152,6 +1170,8 @@ def _statics_blocks(joint: te.AnyJoint, combo: Combination, r, units: UnitSystem
              "note")]
 
 
+SEAT_TITLES = {"R": "Reacción del asiento (compresión positiva)",
+               "H": "Fuerza horizontal en los pernos del asiento"}
 PIECE_TITLES = {
     ("left", "N"): "Tramo izquierdo, a lo largo de su eje (tracción +)",
     ("left", "V"): "Tramo izquierdo, perpendicular a su eje",
@@ -1185,7 +1205,11 @@ def _fem_blocks(joint: te.AnyJoint, combo: Combination, side, units: UnitSystem,
              ["Incrementos y tiempo de CalculiX", f"{r.increments}, {r.seconds:.0f} s"]]
     if side.model.contacts:
         rows.insert(-1, ["Presión de contacto máxima", fmt(r.pressure, Kind.STRESS, units)])
-    if isinstance(joint, GussetJoint) and isinstance(joint.chord, HSSChord):
+    if pulls := getattr(r, "seat_bolts", None):
+        rows.insert(-1, ["Tracción del perno más cargado del asiento",
+                         fmt(max(q[0] for q in pulls), Kind.FORCE, units)])
+    if not isinstance(joint, te.SplicedChordJoint) and isinstance(te.base_of(joint).chord,
+                                                                  HSSChord):
         rows.insert(-1, ["Indentación de la cara del cordón",
                          fmt(r.indentation, Kind.LENGTH, units)])
     out.append(("table", ["Resultado", "FEM"], rows, {1}))

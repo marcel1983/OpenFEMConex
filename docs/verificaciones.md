@@ -1253,7 +1253,8 @@ criterios, curvas, equilibrio y pandeo) y `tests/test_gusset_joint_gui.py`.
 ### Cordón empalmado y apoyos de la armadura
 
 Módulo `openfemconex.truss_end_project` sobre `openconex.connections.truss`: `chord_splice`, `seat` y
-`column_gusset`. El cordón empalmado tiene modelo CalculiX; los apoyos, por ahora, solo cálculo analítico
+`column_gusset`. El cordón empalmado y el asiento tienen modelo CalculiX; el apoyo contra una columna, por ahora, solo
+cálculo analítico
 (`gusset_joint_project.has_model`).
 El catálogo de estados límite está en la documentación técnica de OpenConex.
 
@@ -1267,17 +1268,21 @@ El catálogo de estados límite está en la documentación técnica de OpenConex
 | Verificaciones del modelo | `chord_splice.<chord_left, chord_right>.fem_<web_weld, web_bolts, plate_weld, plate_bolts, plate_bolts_tension>`, `chord_splice.fem_<chord_strain, gusset_strain, plate_strain>` y `chord_splice.fem_converged`; las de las barras son `gusset_joint.<barra>.fem_*`. El relleno sin desarrollar reduce el corte de los pernos (§J5.2) |
 | Fuerza de la placa en el modelo | `comparison`: junto a la del método NCHRP 12-84. Con pernos es menor, porque ceden más que la soldadura de la cartela |
 | Curvas del empalme | `chord.tension` y `chord.compression`: un tramo se aleja o se acerca 10 mm respecto al otro, sin otra carga y con resistencias nominales. Se descuenta el alargamiento elástico de los tramos fuera de la cartela y de la placa |
+| Modelo CalculiX del asiento | `gj_seat_mesh.build_model`: cordón cortado en su extremo, placa, rigidizadores, pernos y lo que hay debajo (`SeatColumn`, `SeatBeam`, `SeatConcrete`), con contacto sin fricción. La armadura colgada se modela al revés y `JointModel.turn` la endereza en las figuras. `gj_seat_fem.cut_actions` pone en el corte del cordón la fuerza, el cortante y el momento que dejan la reacción en el centro del asiento; la parte `share` va al corte de la diagonal. Con levantamiento el corte se sujeta en vertical, porque una fila de pernos es una articulación. Un asiento sin pernos no tiene modelo con levantamiento: ya no cumple en el analítico |
+| Verificaciones del asiento con el modelo | `truss_seat.fem_<bolt, bolt_tension, plate_weld, stiffener_weld, column_weld>`, `truss_seat.fem_<anchor_tension, anchor_shear, anchor_interaction, concrete_bearing>` y `truss_seat.fem_<plate, stiffener, cap, support>_strain`; las del cordón, la cartela y las barras son `gusset_joint.*.fem_*`. Los anclajes usan las fórmulas del motor con todos como el más cargado (criterio del programa) |
+| Rigidizadores más altos que la cartela | Es un error de datos (`_gusset_height`): el motor supone que toda su altura se suelda a ella |
 | Reacción del asiento | Por equilibrio. El momento R·e lo toma el cordón, salvo la parte `share` de la diagonal |
 | Asiento deslizante | H solo pasa por fricción. Si H es menor que 1 % de la mayor fuerza se toma como redondeo y se anula (decisión del programa) |
 | Anclajes con ASD | ACI 318-19 no da resistencias ASD. Si hay combinaciones LRFD, ellas los verifican; si no hay, los anclajes cargados no cumplen (`count_unchecked`) |
 | Unión a la columna | Centrada en el borde de la cartela. Con el nudo en la cara, el momento va a la columna y el reporte lo da en cada combinación |
 | Identificadores | `chord_splice.<estado>`, `chord_splice.<chord_left, chord_right>.<estado>`, `truss_seat.<estado>`, `truss_column.<estado>` y `truss_column.connection.<estado>`. Contra una columna las barras son `gusset_joint.<lower, chord, upper>.<estado>` |
 | Validación del modelo del empalme | Equilibrio de cada tramo, malla normal frente a rápida (menos de 2 puntos en las soldaduras) y la cartela sola frente a su fuerza plástica a mano: 689 contra 637 kN (queda como prueba con `ccx`). Fuerza de la placa soldada: 0.99 de la de NCHRP 12-84; de la empernada, 0.36 |
+| Validación del modelo del asiento | Reacción, H y borde de la cartela frente a la estática, y la fluencia del alma de una T frente a la Ec. J10-2: 564 contra 592 kN (queda como prueba con `ccx`). El motor usa la J10-3, 358 kN. Con alma de 0.23 in y cartela de 1/4 in el modelo pandea a 228 kN de reacción (malla normal) y la franja de la cartela da 386 |
 | Validación | No se encontró un ejemplo publicado completo ni ensayos hasta la rotura. La sección en el corte se comprobó con la fórmula cerrada del informe NCHRP 12-84 y a mano; las reacciones, por estática; el alma, los anclajes, la columna y la viga usan funciones ya validadas |
 | Sin cubrir | Cordón HSS empalmado en el nudo, columna HSS con cartela, columna, viga y pedestal como elementos, fatiga y AISC 341 |
 
 Pruebas: `tests/test_truss_end.py` (plantillas, ejemplo, estática a mano, datos no válidos, reporte y
-vista 3D), `tests/test_gj_splice_fem.py` (malla, cargas, criterios, equilibrio y curvas) y
+vista 3D), `tests/test_gj_splice_fem.py` y `tests/test_gj_seat_fem.py` (malla, cargas, criterios, equilibrio y curvas) y
 `tests/test_truss_end_gui.py`.
 
 ## Viga continua sobre columna

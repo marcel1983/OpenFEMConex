@@ -181,6 +181,8 @@ class JointModel:
     size: float
     bow: dict[str, float] = field(default_factory=dict)
     """Initial out-of-plane bow at the end of each brace [mm]."""
+    turn: tuple[float, float, float] = (1.0, 1.0, 1.0)
+    """Signs that take the axes of the model to those of the pictures of its results."""
 
     def part(self, name: str) -> Part:
         return next(p for p in self.parts if p.name == name)

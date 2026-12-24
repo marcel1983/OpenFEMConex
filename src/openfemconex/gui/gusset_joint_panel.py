@@ -343,7 +343,7 @@ def enabled(data: dict[str, Any]) -> dict[tuple[str, ...], bool]:
     c = data.get("chord") or {}
     angles = kind == "angles"
     out: dict[tuple[str, ...], bool] = {
-        **ends.enabled(data), ("curves",): not te.is_end(data) or te.spliced(data),
+        **ends.enabled(data), ("curves",): te.role(data) != "column",
         GU + ("work_point",): te.role(data) != "column",
         ("lean",): te.role(data) == "joint" and gj.configuration(data) == "n",
         CH + ("short_leg",): angles, CH + ("joint",): angles, CH + ("recess",): angles,
