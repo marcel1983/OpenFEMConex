@@ -600,6 +600,14 @@ def _column_gusset(data: Mapping[str, Any], units: UnitSystem, r: _Reader,
 
 
 # -- forces and checks -------------------------------------------------------------------
+def shared_shear(joint: SplicedChordJoint, f: GussetJointForces) -> GussetJointForces:
+    """The same forces with equal and opposite shears in both pieces of the chord: they take by
+    halves what the members, the load and the bend of the chord leave across it."""
+    right = chord_beyond(joint, replace(f, chord=replace(f.chord, V=0.0))).V
+    turn = math.radians(joint.chord_left.slope + joint.chord_right.slope)
+    return replace(f, chord=replace(f.chord, V=-right / (1.0 + math.cos(turn))))
+
+
 def forces(joint: AnyJoint, v: Mapping[str, float]) -> GussetJointForces | SeatForces:
     """Forces of a support of the truss, from the load columns."""
     if isinstance(joint, TrussSeat):

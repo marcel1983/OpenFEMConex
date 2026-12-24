@@ -269,3 +269,16 @@ def test_scene(index):
         assert min(p.mesh.bounds[4] for p in level) < 0  # what holds it is below the node
     else:
         assert "columna" in names
+
+
+def test_a_bend_leaves_its_pull_to_both_pieces():
+    from openconex.connections.truss.chord_splice import chord_beyond
+
+    data = spliced("plate_joint_tee", "k", slope_left="-6", slope_right="-6")
+    joint, f, values = forces_of(data)
+    right = chord_beyond(joint, f)
+    # the members are balanced across the chord: only the bend is left
+    pull = math.sin(math.radians(6.0)) * (f.chord.N + right.N)
+    assert f.chord.V == pytest.approx(-right.V) and abs(right.V) > 1e3
+    assert 2 * abs(right.V) * math.cos(math.radians(6.0)) == pytest.approx(
+        abs(pull), rel=0.02), values

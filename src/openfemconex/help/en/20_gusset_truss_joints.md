@@ -356,7 +356,8 @@ Each load case carries, from the analysis of the truss:
 - **N0**, **M0** and **V0**: axial force, moment and shear of the chord **to the left** of the
   joint. M0 is positive if it compresses the side of the gusset, and V0 if it points to it. The
   right side comes from equilibrium. Without V0 in any case, half of the normal force goes to each
-  side.
+  side. In a
+  spliced chord with a kink, that force includes the one left by the change of direction of the chord.
 - **F0** and **H0**: load applied at the node (a purlin, a hanger), normal to the chord and along
   it.
 

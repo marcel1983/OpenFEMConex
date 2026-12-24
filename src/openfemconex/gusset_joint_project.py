@@ -542,13 +542,15 @@ class Combination:
 
     def forces(self, joint: te.AnyJoint) -> Any:
         """Forces of the engine. Without the shear of the chord, half of the force normal to
-        it goes to each side."""
+        it, with the pull of the bend of a spliced chord, goes to each side."""
         v = {k: self.values.get(k, 0.0) for k in CASE_KEYS}
         if not isinstance(joint, GussetJoint | te.SplicedChordJoint):
             return te.forces(joint, v)
         f = GussetJointForces(v["PL"], v["PM"], v["PR"], ChordForces(v["N0"], v["M0"], v["V0"]),
                               load_normal=v["F0"], load_axial=v["H0"])
-        if not self.shear:
+        if not self.shear and isinstance(joint, te.SplicedChordJoint):
+            f = te.shared_shear(joint, f)
+        elif not self.shear:
             half = (edge_forces(te.base_of(joint), f).N + v["F0"]) / 2
             f = replace(f, chord=ChordForces(v["N0"], v["M0"], -half))
         return f

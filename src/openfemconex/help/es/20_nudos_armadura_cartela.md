@@ -352,7 +352,8 @@ Cada caso de carga lleva, del análisis de la armadura:
 - **P izquierda**, **P montante** y **P derecha**: fuerza de cada barra, tracción positiva.
 - **N0**, **M0** y **V0**: fuerza axial, momento y cortante del cordón **a la izquierda** del nudo.
   M0 es positivo si comprime el lado de la cartela, y V0, si va hacia ella. El lado derecho sale
-  del equilibrio. Sin V0 en ningún caso, la fuerza perpendicular se reparte por mitades.
+  del equilibrio. Sin V0 en ningún caso, la fuerza perpendicular se reparte por mitades. En un cordón
+  empalmado con quiebre, esa fuerza incluye la que deja el cambio de dirección del cordón.
 - **F0** y **H0**: carga aplicada en el nudo (una correa, un colgante), perpendicular al cordón y a
   lo largo de él.
 
