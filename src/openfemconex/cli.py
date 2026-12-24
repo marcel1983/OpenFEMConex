@@ -64,6 +64,8 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument("project", type=Path, help="proyecto de OpenConex (.ocnx)")
     run.add_argument("-c", "--combo", action="append",
                      help="combinación a resolver (por defecto todas)")
+    run.add_argument("--connection", metavar="NOMBRE",
+                     help="placa base del proyecto, por su nombre (por defecto la primera)")
     run.add_argument("-o", "--out", type=Path, help="carpeta de salida")
     run.add_argument("--size", type=float, help="tamaño fino de malla [mm]")
     run.add_argument("--layers", type=int, default=4, help="capas en el espesor de la placa")
@@ -114,7 +116,12 @@ def main(argv: list[str] | None = None) -> int:
     from openfemconex.report import ComboReport, check_title, write_report
     from openfemconex.solve import ColumnOverloaded, solve
 
-    project, extras = load_extended(args.project)
+    try:
+        project, extras = load_extended(args.project, args.connection)
+    except ValueError as exc:
+        if not args.connection:
+            raise
+        parser.error(str(exc))
     from openfemconex.i18n import set_language
 
     set_language(project.info.language)

@@ -229,8 +229,13 @@ activa AISC 341-22: sus combinaciones de capacidad se suman a las del proyecto e
 tabla y en el árbol, con el bloque AISC 341-22 de requisitos. Las columnas se ven
 verticales.
 
-La placa base sigue en el bloque `base_plate` de OpenConex (una por proyecto
-en esta versión); las demás conexiones van en `"openfemconex": {"connections":
+La primera placa base sigue en los bloques `base_plate`, `cases` y `combinations` de
+OpenConex, así que los archivos anteriores no cambian. Las siguientes son una entrada
+más de la lista, con `"type": "base_plate"`, esos mismos bloques y lo que agrega
+OpenFEMConex en `additions` (`openfemconex/base_plates.py`). Materiales, pernos,
+secciones y leyes son de todo el proyecto. En la línea de comandos,
+`openfemconex run archivo.ocnx --connection PB-2` elige una placa base por su nombre.
+Las demás conexiones van en `"openfemconex": {"connections":
 [...]}`, cada una con su `type`, su `name`, sus datos con unidades y sus
 combinaciones mayoradas. Los iconos se generan con
 `tools/render_connection_icons.py`.

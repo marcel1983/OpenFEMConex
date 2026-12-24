@@ -53,7 +53,7 @@ from PySide6.QtWidgets import (
 )
 from shiboken6 import isValid
 
-from openfemconex import __version__, templates, verdict
+from openfemconex import __version__, base_plates, templates, verdict
 from openfemconex.checks import EDITIONS
 from openfemconex.detailing import DETAIL_COMBO
 from openfemconex.gui.angle_splice_panel import AngleSpliceEditor
@@ -253,7 +253,6 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
         """An undo or a redo is putting the data back."""
         self.undo_buttons: list[QToolButton] = []
         self.redo_buttons: list[QToolButton] = []
-        self.duplicate_buttons: list[QToolButton] = []
         """The same button in the ribbon of each connection type."""
         self._view = "model"
         self._edges = False
@@ -666,10 +665,8 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
                      "Agrega al proyecto una conexión de otro tipo, elegido con su imagen")
         g.add_button("Quitar conexión", icon("stop"), self.remove_connection,
                      "Quita del proyecto la conexión seleccionada")
-        self.duplicate_buttons.append(g.add_button(
-            "Duplicar conexión", icon("duplicate"), self.duplicate_connection,
-            "Copia la conexión seleccionada con sus datos y cargas (la placa base no: hay "
-            "una por proyecto en esta versión)"))
+        g.add_button("Duplicar conexión", icon("duplicate"), self.duplicate_connection,
+                     "Copia la conexión seleccionada con sus datos y cargas")
         g.add_button("Guardar como plantilla", icon("template"), self.save_template,
                      "Guarda la conexión seleccionada, con sus cargas, para agregarla en este "
                      "u otros proyectos desde Mis plantillas")
@@ -775,8 +772,24 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
             self.analysis_panel.set_running(stop.isEnabled(), solve.isEnabled())
 
     # ------------------------------------------------------------------ connections
-    def set_mode(self, mode: str, index: int = -1) -> None:
-        """Edit the base plate (``base_plate``) or connection ``index`` of the list."""
+    def set_mode(self, mode: str, index: int | None = None) -> None:
+        """Edit connection ``index`` of the list (-1: the first base plate). A base plate
+        without an index is the one edited last."""
+        if mode == "base_plate":
+            if index is not None and index != self.state.active:
+                if self.worker is not None:  # its results are of the current one
+                    self.statusBar().showMessage(tr(
+                        "Espere a que termine el cálculo o deténgalo para pasar a otra placa "
+                        "base"), 6000)
+                    return
+                self._current_combo = None
+                self._restoring = True  # the log and the page stay
+                try:
+                    self.state.select_base(index)
+                finally:
+                    self._restoring = False
+        elif index is None:
+            index = -1
         self.mode = mode
         through = mode == "through_bolt"
         end_plate = mode == EP_MODE
@@ -910,26 +923,30 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
         else:
             self._view = "model"
             self._ribbon_tab(self.ribbon.current())
+            self._refresh_timer.start()
         self._update_status()
         self._update_history()
         self._sync_panel()
         QTimer.singleShot(0, self._fill_tree)  # not inside the click on the tree
 
     def add_connection(self) -> None:
-        disabled = {"base_plate": "El proyecto ya tiene una placa base (una por proyecto en "
-                                  "esta versión)"} if self.state.has_base_plate else {}
-        picker = ConnectionPicker(self, disabled=disabled)
+        picker = ConnectionPicker(self)
         if not picker.exec() or not picker.selected:
             return
         if picker.template is not None:
             index = self.state.add_template(picker.template)
+            if self.state.conflicts:
+                QMessageBox.information(self, tr("Agregar conexión"), tr(
+                    "El proyecto define de otra forma estos materiales o secciones de la "
+                    "plantilla, y se usan los del proyecto: {names}. Revise la conexión antes "
+                    "de calcularla.", names=", ".join(self.state.conflicts)))
         else:
             index = self.state.add_connection(picker.selected)
         self._edit_connection(index)
 
     def _edit_connection(self, index: int) -> None:
         """Show the geometry of a connection just added."""
-        self.set_mode(self._mode_of(index) if index >= 0 else "base_plate", index)
+        self.set_mode(self._mode_of(index), index)
         self._current_ribbon().select("Geometría")
 
     def editors(self) -> dict[str, ThroughBoltEditor]:
@@ -949,9 +966,9 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
                 BC_MODE: self.bc_ribbon}.get(self.mode, self.ribbon)
 
     def _current_index(self) -> int:
-        """Index of the connection being edited (-1: the base plate)."""
+        """Index of the connection being edited (-1: the first base plate)."""
         editor = self.editors().get(self.mode)
-        return editor.index if editor is not None else -1
+        return editor.index if editor is not None else self.state.active
 
     # ------------------------------------------------------------------ undo and redo
     def _solving(self) -> bool:
@@ -988,8 +1005,7 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
         if change is None or change.index is None or change.index == self._current_index():
             return
         # show what changed when it is in another connection
-        self.set_mode(self._mode_of(change.index) if change.index >= 0 else "base_plate",
-                      change.index)
+        self.set_mode(self._mode_of(change.index), change.index)
 
     def _sync_editors(self, structural: bool) -> None:
         for editor in self.editors().values():
@@ -1000,21 +1016,20 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
             button.setEnabled(self.state.can_undo)
         for button in self.redo_buttons:
             button.setEnabled(self.state.can_redo)
-        base = self.mode == "base_plate"
-        for button in self.duplicate_buttons:
-            button.setEnabled(not base)
 
     # ------------------------------------------------------------------ copies
     def duplicate_connection(self) -> None:
-        index = self._current_index()
-        if index >= 0:
-            self._edit_connection(self.state.duplicate_connection(index))
+        self._edit_connection(self.state.duplicate_connection(self._current_index()))
+
+    def _connection_name(self, index: int) -> str:
+        if self.mode == "base_plate":
+            return self.state.base_name(index) or tr("Placa base")
+        return str(self.state.connections()[index].get("name") or "")
 
     def save_template(self) -> None:
         """Save the current connection, with its loads, as a template of the user."""
         index = self._current_index()
-        name = (str(self.state.connections()[index].get("name") or "") if index >= 0
-                else tr("Placa base"))
+        name = self._connection_name(index)
         title = tr("Guardar como plantilla")
         name, ok = QInputDialog.getText(
             self, title, tr("Nombre de la plantilla (guarda los datos y las cargas de la "
@@ -1041,12 +1056,12 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
 
     def remove_connection(self) -> None:
         editor = self.editors().get(self.mode)
-        index = editor.index if editor is not None else -1
+        index = self._current_index()
         if self._solving():  # its results would go to another connection
             QMessageBox.information(self, tr("Quitar conexión"), tr(
                 "Espere a que termine el cálculo o deténgalo para quitar una conexión"))
             return
-        name = (editor.data.get("name", "") if index >= 0 else tr("Placa base"))
+        name = self._connection_name(index)
         answer = QMessageBox.question(self, tr("Quitar conexión"),
                                       tr("¿Quitar la conexión {name} del proyecto?", name=name))
         if answer != QMessageBox.StandardButton.Yes:
@@ -1062,13 +1077,15 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
         self._select_first()
 
     def _select_first(self) -> None:
-        if self.state.has_base_plate:
-            self.set_mode("base_plate")
+        if -1 in self.state.base_indexes():
+            self.set_mode("base_plate", -1)
         elif self.state.connections():
             self.set_mode(self._mode_of(0), 0)
 
     def _mode_of(self, index: int) -> str:
-        """Editing mode of connection ``index`` of the list."""
+        """Editing mode of connection ``index`` of the list (-1: the first base plate)."""
+        if index in self.state.base_indexes():
+            return "base_plate"
         conns = self.state.connections()
         kind = conns[index].get("type") if 0 <= index < len(conns) else ""
         return kind if kind in (EP_MODE, ST_MODE, SP_MODE, TR_MODE, ANG_MODE,
@@ -1594,16 +1611,12 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
         top = QTreeWidgetItem([f"{tr('Proyecto')}: {st.get('info', 'name', '')}"])
         top.setData(0, Qt.ItemDataRole.UserRole, ("info", ""))
         self.tree.addTopLevelItem(top)
-        if st.has_base_plate:
-            root = QTreeWidgetItem(top, [tr("Placa base")])
-            root.setIcon(0, type_icon("base_plate"))
-            root.setData(0, Qt.ItemDataRole.UserRole, ("connection", -1))
-            self._fill_base_plate(root)
-            root.setExpanded(self.mode == "base_plate")
-            if self.mode == "base_plate":
-                self._bold(root)
+        if -1 in st.base_indexes():
+            self._fill_base_plate(top, -1)
         for i, conn in enumerate(st.connections()):
-            if conn.get("type") == EP_MODE:
+            if conn.get("type") == base_plates.TYPE:
+                self._fill_base_plate(top, i)
+            elif conn.get("type") == EP_MODE:
                 self._fill_ep(top, i, conn)
             elif conn.get("type") == ST_MODE:
                 self._fill_st(top, i, conn)
@@ -1676,46 +1689,57 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
             child.setData(0, Qt.ItemDataRole.UserRole, ("tb_checks", index))
         item.setExpanded(current)
 
-    def _fill_base_plate(self, root: QTreeWidgetItem) -> None:
+    def _fill_base_plate(self, top: QTreeWidgetItem, index: int) -> None:
         st = self.state
+        blocks = base_plates.holder(st.data, index)
+        ext = base_plates.additions(st.data, index)
+        name = st.base_name(index)
+        root = QTreeWidgetItem(top, [f"{name} · {tr('Placa base')}" if name
+                                     else tr("Placa base")])
+        root.setIcon(0, type_icon("base_plate"))
+        root.setData(0, Qt.ItemDataRole.UserRole, ("connection", index))
+        current = self.mode == "base_plate" and index == st.active
         geometry = QTreeWidgetItem(root, [tr("Geometría")])
-        bp = st.data.get("base_plate", {})
+        bp = blocks.get("base_plate", {})
+        column = st.section_label(bp.get("column", ""))
         summary = {
-            "Columna": (tr("cruciforme {main} + {cross}", main=st.column_label(),
-                           cross=st.ext("column").get("cross", "?"))
-                        if (st.ext("column") or {}).get("type") == "cruciform"
-                        else st.column_label()),
+            "Columna": (tr("cruciforme {main} + {cross}", main=column,
+                           cross=ext.get("column").get("cross", "?"))
+                        if (ext.get("column") or {}).get("type") == "cruciform"
+                        else column),
             "Placa": " × ".join(str(bp.get(k, "?")) for k in ("N", "B", "tp")),
-            "Anclajes": (f"{len(st.ext('anchors'))} {tr('por coordenadas')}" if st.ext("anchors")
+            "Anclajes": (f"{len(ext.get('anchors'))} {tr('por coordenadas')}" if ext.get("anchors")
                          else tr("{n} de {d}", n=2 * int(bp.get("rods_per_side", 2)),
                                  d=bp.get("rod_diameter", "?"))),
             "Concreto": f"f'c = {bp.get('fc', '?')}",
-            "Soldadura": ("CJP" if st.ext("column_weld") == "cjp"
+            "Soldadura": ("CJP" if ext.get("column_weld") == "cjp"
                           else str(bp.get("flange_weld", tr("filete mínimo")))),
             "Refuerzo del pedestal": ", ".join(filter(None, [
-                tr("{n} barras de {d}", n=st.ext("pedestal").get("bars", "?"),
-                   d=st.ext("pedestal").get("bar_diameter", "?"))
-                if st.ext("pedestal") else "",
-                tr("horquillas en U") if st.ext("hairpins") else ""])) or tr("ninguno"),
-            "Rigidizadores": (tr(str(st.ext("stiffeners").get("layout")))
-                              if st.ext("stiffeners") else tr("ninguno")),
+                tr("{n} barras de {d}", n=ext.get("pedestal").get("bars", "?"),
+                   d=ext.get("pedestal").get("bar_diameter", "?"))
+                if ext.get("pedestal") else "",
+                tr("horquillas en U") if ext.get("hairpins") else ""])) or tr("ninguno"),
+            "Rigidizadores": (tr(str(ext.get("stiffeners").get("layout")))
+                              if ext.get("stiffeners") else tr("ninguno")),
             "Llave de cortante": (tr(str(bp["shear_lug"].get("direction", "strong")))
                                   if bp.get("shear_lug") else tr("ninguno")),
             "Arriostres": (", ".join(f"{b.get('face')} {b.get('section', '')}"
-                                     for b in st.ext("braces"))
-                           + (f" ({st.ext('brace_system')})" if st.ext("brace_system") else "")
-                           if st.ext("braces") else tr("ninguno")),
+                                     for b in ext.get("braces"))
+                           + (f" ({ext.get('brace_system')})" if ext.get("brace_system") else "")
+                           if ext.get("braces") else tr("ninguno")),
         }
         for name, text in summary.items():
             item = QTreeWidgetItem(geometry, [f"{tr(name)}: {text}"])
             item.setData(0, Qt.ItemDataRole.UserRole, ("section", name))
         loads = QTreeWidgetItem(root, [tr("Cargas")])
         loads.setData(0, Qt.ItemDataRole.UserRole, ("loads", ""))
-        for case in st.data.get("cases", []):
+        for case in blocks.get("cases", []):
             item = QTreeWidgetItem(loads, [f"{case.get('name')} ({case.get('type')})"])
             item.setData(0, Qt.ItemDataRole.UserRole, ("loads", ""))
         analysis = QTreeWidgetItem(root, [tr("Combinaciones")])
-        if st.valid:
+        if index != st.active:  # they are listed when it is opened
+            analysis.setHidden(True)
+        if st.valid and index == st.active:
             for combo, _ in st.study().combinations():
                 rep = st.reports.get(combo.name)
                 if rep is None:
@@ -1734,6 +1758,9 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
                 item.setData(0, Qt.ItemDataRole.UserRole, ("combo", combo.name))
         for i in range(root.childCount()):
             root.child(i).setExpanded(True)
+        root.setExpanded(current)
+        if current:
+            self._bold(root)
 
     def _fill_checks(self) -> None:
         self.checks.setRowCount(0)
@@ -1804,11 +1831,11 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
             return
         kind, name = data
         if kind == "connection":
-            if name < 0:
-                if self.mode != "base_plate":
-                    self.set_mode("base_plate")
+            mode = self._mode_of(name)
+            if mode == "base_plate":
+                if self.mode != mode or name != self.state.active:
+                    self.set_mode(mode, name)
             else:
-                mode = self._mode_of(name)
                 editor = {EP_MODE: self.ep, ST_MODE: self.st,
                           SP_MODE: self.sp, TR_MODE: self.tr,
                           ANG_MODE: self.ang, HSS_MODE: self.hss,
@@ -1900,8 +1927,14 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
             else:
                 self.show_section("Ficha")
             return
-        if self.mode != "base_plate":
-            self.set_mode("base_plate")
+        owner = item
+        while (owner.data(0, Qt.ItemDataRole.UserRole) or ("",))[0] != "connection":
+            owner = owner.parent()
+        index = owner.data(0, Qt.ItemDataRole.UserRole)[1]
+        if self.mode != "base_plate" or index != self.state.active:
+            self.set_mode("base_plate", index)
+        if index != self.state.active:  # a base plate is being solved
+            return
         if kind == "section":
             self.ribbon.select("Geometría")
             self.show_section(name)
@@ -1988,7 +2021,7 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
         name = combo or self.combo_box.currentText() or self._current_combo
         if not name or name not in st.reports:
             return
-        vtu = st.output_dir() / f"{re.sub(r'[^A-Za-z0-9_-]+', '_', name)}.vtu"
+        vtu = st.base_dir() / f"{re.sub(r'[^A-Za-z0-9_-]+', '_', name)}.vtu"
         if not vtu.exists() or st.model is None:
             return
         first = self._view != "results"
@@ -2025,7 +2058,7 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
             QMessageBox.information(self, tr("Resolver"),
                                     tr("Marque al menos una combinación en la pestaña Cargas."))
             return
-        out = st.output_dir()
+        out = st.base_dir()
         out.mkdir(parents=True, exist_ok=True)
         st.clear_results()
         self.bottom.setCurrentWidget(self.log)
@@ -2078,7 +2111,7 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
     def _combo_started(self, name: str) -> None:
         self._running = name
         self.log.appendPlainText(tr("{name}: resolviendo con CalculiX…", name=name))
-        sta = self.state.output_dir() / f"{re.sub(r'[^A-Za-z0-9_-]+', '_', name)}.sta"
+        sta = self.state.base_dir() / f"{re.sub(r'[^A-Za-z0-9_-]+', '_', name)}.sta"
         self.solve_progress.combo_started(name, sta)
 
     def _poll_progress(self) -> None:
@@ -2181,6 +2214,7 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
         if not st.reports or not st.valid:
             QMessageBox.information(self, tr("Reporte"), tr("Primero resuelva el modelo."))
             return None
+        st.base_dir().mkdir(parents=True, exist_ok=True)
         reports = list(st.reports.values())
         figures = self._report_figures(reports)
         return st.study().report_html(reports, st.model, st.mesh, traces=traces,
@@ -2199,7 +2233,7 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
         self.status_label.setText(tr("Generando los gráficos del reporte…"))
         QApplication.processEvents()
         study = st.study()
-        figures = study.figures(st.output_dir(), reports, st.model, st.mesh, st.curve_list())
+        figures = study.figures(st.base_dir(), reports, st.model, st.mesh, st.curve_list())
         for error in study.figure_errors:
             self.log.appendPlainText(tr("No se pudieron generar los gráficos del reporte: "
                                         "{error}", error=error))
@@ -2209,7 +2243,7 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
         html = self._report_html()
         if html is None:
             return None
-        path = self.state.output_dir() / "reporte.html"
+        path = self.state.base_dir() / "reporte.html"
         path.write_text(html, encoding="utf-8")
         self.log.appendPlainText(tr("Reporte escrito en {path}", path=path))
         self.status_label.setText(tr("Reporte escrito en {path}", path=path))
@@ -2226,7 +2260,7 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
             QMessageBox.information(self, tr("Reporte"), tr("Primero resuelva el modelo."))
             return None
         if not path:
-            default = str(st.output_dir() / "reporte.docx")
+            default = str(st.base_dir() / "reporte.docx")
             path, _ = QFileDialog.getSaveFileName(self, tr("Exportar Word"), default,
                                                   "Word (*.docx)")
         if not path:
@@ -2234,19 +2268,19 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
         reports = list(st.reports.values())
         figures = self._report_figures(reports)
         out = st.study().report_docx(Path(path), reports, st.model, st.mesh, figures,
-                                     st.output_dir(), curves=st.curve_list())
+                                     st.base_dir(), curves=st.curve_list())
         self.log.appendPlainText(tr("Word escrito en {path}", path=out))
         self.status_label.setText(tr("Word escrito en {path}", path=out))
         return out
 
     def export_pdf(self, path: str | None = None) -> Path | None:
         # a file URL: a Windows path (C:\\...) is not a valid image source for QTextDocument
-        base = QUrl.fromLocalFile(str(self.state.output_dir())).toString() + "/"
+        base = QUrl.fromLocalFile(str(self.state.base_dir())).toString() + "/"
         html = self._report_html(traces=False, figure_base=base)
         if html is None:
             return None
         if not path:
-            default = str(self.state.output_dir() / "reporte.pdf")
+            default = str(self.state.base_dir() / "reporte.pdf")
             path, _ = QFileDialog.getSaveFileName(self, tr("Exportar PDF"), default, "PDF (*.pdf)")
         if not path:
             return None

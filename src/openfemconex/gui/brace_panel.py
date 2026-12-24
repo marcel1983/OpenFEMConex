@@ -484,7 +484,7 @@ class BraceEditor(QWidget):
         loading, self._loading = self._loading, True
         try:
             forces = item.get("forces") or {}
-            names = [str(c.get("name", "")) for c in self.state.data.get("cases", [])]
+            names = [str(c.get("name", "")) for c in self.state.block("cases") or []]
             names += [n for n in forces if n not in names]
             self.forces.setRowCount(len(names))
             for r, name in enumerate(names):
