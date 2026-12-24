@@ -170,6 +170,14 @@ def _plastic(r) -> str:
     def worst(*ends: str) -> str:
         return f"{100 * max((v for k, v in r.peeq.items() if k.endswith(ends)), default=0.0):.2f}"
 
+    if "beam" not in r.peeq:  # against a column
+        text = tr("Deformación plástica equivalente: máx. {c} % en la columna, {g} % en la "
+                  "cartela, {b} % en las barras", c=worst("column"), g=worst("gusset"),
+                  b=worst("brace", "lap"))
+        if "column.link" in r.peeq:
+            text += tr(", {p} % en la placa o los ángulos que la unen a la columna",
+                       p=worst("column.link"))
+        return text
     text = tr("Deformación plástica equivalente: máx. {c} % en el cordón, {g} % en la cartela, "
               "{b} % en las barras", c=worst("beam"), g=worst("gusset"), b=worst("brace", "lap"))
     if "chord_plate.link" in r.peeq:

@@ -12,9 +12,8 @@ joints*), and so is the support with a bolted plate (*Truss-to-column support*).
 The analytic design is that of the OpenConex engine
 (`openconex.connections.truss`: `gusset_joint`, `chord_splice`, `seat` and `column_gusset`), which OpenFEMConex calls with the data of the project
 (modules `gusset_joint_project` and `truss_end_project`). A **CalculiX model** (modules `gj_mesh` and `gj_fem`)
-also solves the whole joint, the spliced chord (`gj_splice_fem`) and the support on a seat
-(`gj_seat_fem`), and the larger of the two governs the verdict. The support against a column only has the
-analytic design for now.
+also solves the whole joint, the spliced chord (`gj_splice_fem`) and the supports on a seat
+(`gj_seat_fem`) and against a column (`gj_column_fem`), and the larger of the two governs the verdict.
 Codes: AISC 360-22, AISC Manual 16th ed. and AISC Design Guides 24 (2nd ed.) and 29. The sketches
 in this topic are the program's own.
 
@@ -285,10 +284,7 @@ with stiffeners bolted to the column, without a gusset.
 
 ## CalculiX model
 
-For joints whose chord is continuous or spliced at the gusset and for the support on a seat. In the
-support against a column, for now, Solve runs the analytic checks and says so in the log.
-
-The model has a segment of the chord, the gusset and the real end of each member: the angles with
+The model covers every joint of this topic. It has a segment of the chord, the gusset and the real end of each member: the angles with
 their fillets or their bolts, or the tube with its slot (and its plate, when it is bolted). The steel
 is elastic-plastic, with its nominal F<sub>y</sub>. Away from the joint the chord and the members
 stay elastic. The bolts, the fillets and the contact are modelled as in the *Braces at a beam-column
@@ -324,6 +320,13 @@ joint*, the topic that explains them.
   held along its axis and the seat is pushed by the friction. The cut of the chord carries the force, the
   shear and the moment that put the reaction at the middle of the seat, as in the calculation. In uplift
   that cut does not move vertically.
+- **Support against a column**: the model has a segment of the column, which goes on past the gusset and is
+  **pinned** at both ends, without the axial load of the column itself. The members are loaded at their
+  ends, the chord too. The gusset reaches the column with its fillets, or with the plate, the angles or the
+  end plate of the design, their bolts and the contact between the parts. The bolts have no slack or
+  pretension. When the column **ends** at the joint, its segment stops 25 mm above it and is held there at
+  the back flange alone (at both flanges, in a joint to the web). With **another truss on the other side**
+  of the web, the middle of the web does not move.
 
 The report compares the normal force, the shear and the moment on the edge of the gusset with those
 of statics. They come from equilibrium and **must agree**, within about 1 % in the moment.
@@ -339,6 +342,9 @@ point where the pressure acts. The moment on the edge of the gusset may vary a l
 gives. With stiffeners, N and M on that edge are different, because a part of the reaction enters the gusset
 through them.
 
+In a support against a column it compares N, V and M on the **edge of the gusset at the column**. N is normal
+to it and V goes along it.
+
 The checks of the FEM are:
 
 - **Bolts**: their deformation against the ultimate one (0.34 in, Manual Part 7).
@@ -350,12 +356,16 @@ The checks of the FEM are:
 - **Bolts of the flange plate and of the seat**: also their tension together with the shear (§J3.8). In the
   model the tension includes the **prying** of the plate or of the flanges of the chord.
 - **Fillets of the seat**: those of the bearing plate, the stiffeners and the column to its cap plate.
+- **Joint to the column**: the bolts of the gusset, those of the column (in shear, and in tension together
+  with the shear, with the prying of the plate, the angles or the flange) and the fillets of the gusset or
+  of the plate. A plate or a web that bends makes the two fillets of the gusset push against each other, as
+  on an HSS; that pair is not counted either.
 - **Concrete and anchors**: with the forces of the model and the same formulas of the calculation (§J8 and
   ACI 318-19 Chapter 17). All the anchors are taken as the most loaded one. Only with LRFD combinations.
 - **Face of the HSS chord**: how far the middle of the face moves in or out with respect to the sides
   of the tube, up to 3 % of the width of the chord. It is the limit of the IIW and CIDECT, not of AISC.
 - **Plastic strain** of the gusset, the chord, the members, the plates of the tube and of the flanges, the
-  seat and the supporting column or beam: up to 5 %.
+  seat, the supporting column or beam and the plate or angles that join the gusset to the column: up to 5 %.
 - **Load reached**: when the gusset buckles or a section yields completely, the model takes no more
   load. The report gives the part that was reached and the joint fails.
 
@@ -377,6 +387,10 @@ without it.
 In a **support on a seat** the curves are those of the members, with the truss on its support and the chord
 held at its cut. The member pushes on the seat and, in another run, lifts it. Without bolts in the seat there
 is no uplift curve.
+
+In a **support against a column** the chord counts as one more member: one run pulls the diagonal while it
+pushes the chord, and another does the opposite. With two diagonals they do the work and the chord is free.
+The displacement is measured from the axis of the column, so it includes the bending of its flange or web.
 
 In the curves of the members the displacement is that of the end of the member relative to the axis of the chord, without the
 elastic stretch of its segment. K<sub>i</sub>, the secant stiffness at a third of the maximum, serves
@@ -476,6 +490,22 @@ the lower the thinner the face. The face is more flexible at the ends of the gus
 In these models the chord goes on 60 to 80 mm past the seat, and that steel helps too. In the last case the
 strip of the gusset gives 386 kN with the formula, which does not count the thin stem below it. With a thin
 gusset and a thin stem the model may give less than the calculation, and then the model governs.
+
+- **Support against a column**: in 14 configurations (flange and web, the four types of joint, a column that
+  ends, another truss behind, one and two diagonals) N, V and M on the edge of the gusset agree with statics.
+  With a single plate the shear differs by 1 %. In the two supports of the example the utilisations of
+  the fast mesh and the normal one differ by 0.01 at most. There are no tests to compare with here either. Three
+  joints to a W10X49 column were taken past their yielding, pulling the chord alone (kN, normal mesh, nominal strengths):
+
+| Joint | Model | Governing formula | Model / formula |
+|---|---|---|---|
+| Welded to the web | 133 | 114, yield lines of the web (Design Guide 29) | 1.17 |
+| 3/8 in end plate at the web | 184 | 198, bending of the plate (Manual Part 9) | 0.93 |
+| 3/8 in end plate at the flange | 257 | 198, bending of the plate (Manual Part 9) | 1.30 |
+
+It is the load where the first straight line of the curve meets the one after yielding. Past it the plate and
+the web work as a membrane and the force goes on rising. In the second case the plate and the web give at the
+same time (the web alone gives 230 kN), so the model falls a little below: each formula looks at one part.
 
 - **Buckling of the gusset**: four K joints with a WT9X48.5 chord, 2L5X3X1/2 diagonals and an A36
   gusset, taken to their maximum load and compared with the **nominal** strength of the Whitmore

@@ -29,8 +29,8 @@ these data:
 
 The checks are those of OpenConex (:mod:`openconex.connections.truss.chord_splice`,
 :mod:`~openconex.connections.truss.seat` and :mod:`~openconex.connections.truss.column_gusset`).
-The spliced chord and the seat have a CalculiX model (:mod:`openfemconex.gj_splice_fem` and
-:mod:`openfemconex.gj_seat_fem`); the support against a column is analytic only yet.
+Each one has a CalculiX model (:mod:`openfemconex.gj_splice_fem`,
+:mod:`openfemconex.gj_seat_fem` and :mod:`openfemconex.gj_column_fem`).
 """
 
 from __future__ import annotations
@@ -971,7 +971,9 @@ def scope(joint: AnyJoint) -> list[str]:
                 "encontraron ensayos de esta unión con los que compararlo.", *concrete, seismic]
     return ["La unión queda centrada en el borde de la cartela. No se verifica la columna como "
             "elemento.",
-            "Solo cálculo analítico: el modelo CalculiX de esta unión todavía no está.", seismic]
+            "En el modelo CalculiX la columna es un tramo articulado en sus extremos, sin su "
+            "propia carga axial, y los pernos no tienen holgura ni apriete. No se encontraron "
+            "ensayos de esta unión con los que compararlo.", seismic]
 
 
 # -- changes that would pass ----------------------------------------------------------------

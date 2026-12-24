@@ -223,10 +223,30 @@ def chord_weld_line(u: dict, m, w: Weld) -> tuple[float, float]:
     if len(getattr(m, "face", ())):
         other = next(v for v in m.welds if v.group == w.group and v.line == w.line ^ 1)
         q[:, 1] = (q[:, 1] + stations(other)[:, 1]) / 2
+    return _along_and_across(w, q)
+
+
+def _along_and_across(w: Weld, q: np.ndarray) -> tuple[float, float]:
     shear = float((q @ w.along).sum() / w.lengths.sum())
     rest = q - np.outer(q @ w.along, w.along)
     ends = np.array([_fit_ends(w.position, rest[:, k] / w.lengths, w.lengths) for k in range(3)])
     return float(max(np.linalg.norm(ends, axis=0))), abs(shear)
+
+
+def edge_weld_line(u: dict, m, w: Weld) -> tuple[float, float]:
+    """Like :func:`chord_weld_line`, for a line that stands for the fillets of both faces of the
+    gusset (its edge at a column or at an end plate): the most loaded of the two. The plate that
+    bends between its supports makes them push against each other as the face of an HSS does, so
+    each takes half of the net transverse force."""
+    F, lines = weld_pair_forces(u, m, w), []
+    for share in (w.face, 1.0 - w.face):
+        q = np.zeros((len(w.position), 3))
+        np.add.at(q, w.station, F * np.reshape(share, (-1, 1)))
+        lines.append(q)
+    across = (lines[0][:, 1] + lines[1][:, 1]) / 2
+    for q in lines:
+        q[:, 1] = across
+    return max((_along_and_across(w, q) for q in lines), key=lambda r: math.hypot(*r))
 
 
 def read_result(base: Path, m: GJModel, joint: GussetJoint, run,

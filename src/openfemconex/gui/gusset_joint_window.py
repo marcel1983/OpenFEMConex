@@ -8,8 +8,7 @@ calculation behind "Resolver", the report and its branch of the project tree. Th
 keeps one :class:`GussetJointEditor` in ``self.gj`` and edits it while ``self.mode`` is
 ``gusset_joint``. "Resolver" runs the analytic checks of every combination and of the layout,
 then CalculiX (:mod:`openfemconex.gj_fem`) for the combinations ticked in Cargas and the curves
-of the members, or of a spliced chord (:mod:`openfemconex.gj_curves`); a truss against a column
-has only the analytic checks.
+of the members, or of a spliced chord (:mod:`openfemconex.gj_curves`).
 """
 
 from __future__ import annotations
@@ -240,10 +239,6 @@ class GussetJointWindow:
         from openfemconex.model import MeshSettings
 
         conn = self.gj.connection()
-        if not gj.has_model(conn):
-            self.log.appendPlainText(tr("Esta unión solo tiene verificaciones analíticas: su "
-                                        "modelo CalculiX todavía no está."))
-            return
         chosen = set(self.gj.combinations.selected())
         combos = [c for c in self.gj.combination_list() if c.name in chosen and c.any_load()]
         curves = self.gj.curve_runs()

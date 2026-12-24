@@ -43,11 +43,13 @@ from openfemconex.ar_curves import (
 )
 from openfemconex.ar_fem import CJP, _size, solve_deck, weld_line, write_vtu
 from openfemconex.ch_curves import WELDED
+from openfemconex.gj_column_mesh import COLUMN_WELD, PLATE_WELD
 from openfemconex.gj_fem import (
     Push,
     axis_motion,
     build_model,
     chord_weld_line,
+    edge_weld_line,
     indentation,
     numbering,
     write_inp,
@@ -97,6 +99,13 @@ def seated(joint) -> bool:
     return isinstance(joint, TrussSeat)
 
 
+def against_column(joint) -> bool:
+    """The gusset is joined to a column: its curves are those of :mod:`.gj_column_fem`."""
+    from openconex.connections.truss.column_gusset import TrussColumnGusset
+
+    return isinstance(joint, TrussColumnGusset)
+
+
 def runs(joint: GussetJoint) -> dict[str, dict[str, float]]:
     """Runs of a joint: the sense, 1 (tension) or -1, in which each one moves its members.
     The key is ``<member>.<tension, compression>`` of the first of them."""
@@ -121,10 +130,16 @@ def run_keys(joint) -> list[str]:
         from openfemconex import gj_seat_fem
 
         return list(gj_seat_fem.runs(joint))
+    if against_column(joint):
+        from openfemconex import gj_column_fem
+
+        return list(gj_column_fem.runs(joint))
     return list(runs(joint))
 
 
-TITLES = {**MEMBER_TITLES, "chord": "Cordón"}
+TITLES = {**MEMBER_TITLES, "chord": "Cordón", "lower": "Diagonal inferior", "tie": "Cordón",
+          "upper": "Diagonal superior"}
+"""By member; ``chord`` is the spliced one and ``tie`` the one that ends at a column."""
 
 
 def _way(way: str) -> str:
@@ -142,7 +157,9 @@ def run_title(key: str) -> str:
     return {f"{side}.{way}": f"Curva con {name} {_way(way)}"
             for side, name in (("left", "la diagonal izquierda"), ("middle", "el montante"),
                                ("right", "la diagonal derecha"),
-                               ("chord", "el cordón"))
+                               ("chord", "el cordón"), ("tie", "el cordón"),
+                               ("lower", "la diagonal inferior"),
+                               ("upper", "la diagonal superior"))
             for way in (TENSION, COMPRESSION)}[key]
 
 
@@ -154,7 +171,9 @@ def weld_ratio(u: dict, m: GJModel, joint: GussetJoint) -> float:
         if w.group == CJP:
             continue
         chord = w.group == CHORD_WELD
-        normal, shear = (chord_weld_line if chord else weld_line)(u, m, w)
+        line = chord_weld_line if chord else \
+            edge_weld_line if w.group in (COLUMN_WELD, PLATE_WELD) else weld_line
+        normal, shear = line(u, m, w)
         if (r := math.hypot(normal, shear)) <= 0:
             continue
         if chord and getattr(joint.chord, "throat", 0.0) > 0:
@@ -196,7 +215,7 @@ def read_run(dat: Path, m: GJModel, joint: GussetJoint, key: str) -> dict[str, d
     bolt = [0.0, *(_bolt_ratio(u, m) for _, u in joints)][:n]  # type: ignore[arg-type]
     weld = [0.0, *(weld_ratio(u, m, joint) for _, u in joints)][:n]
     more = {"bolt": bolt, "weld": weld}
-    if isinstance(joint.chord, HSSChord):
+    if isinstance(joint.chord, HSSChord) and face:
         limit = INDENTATION * joint.chord.shape.width
         more["face"] = [0.0, *(v / limit for v in face)][:n]
     return {k: {**v, **more} for k, v in out.items()}
@@ -210,10 +229,11 @@ def solve_run(joint: GussetJoint, key: str, workdir: str | Path, *, ccx: str | N
     from openfemconex.i18n import tr
     from openfemconex.solve import file_stem
 
-    if spliced(joint) or seated(joint):
-        from openfemconex import gj_seat_fem, gj_splice_fem
+    if spliced(joint) or seated(joint) or against_column(joint):
+        from openfemconex import gj_column_fem, gj_seat_fem, gj_splice_fem
 
-        return (gj_splice_fem if spliced(joint) else gj_seat_fem).solve_run(
+        return (gj_splice_fem if spliced(joint) else
+                gj_seat_fem if seated(joint) else gj_column_fem).solve_run(
             joint, key, workdir, ccx=ccx, threads=threads, reuse=reuse, cancel=cancel,
             progress=progress, fast=fast, size=size, settings=settings, started=started)
 

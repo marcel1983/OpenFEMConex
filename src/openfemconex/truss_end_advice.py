@@ -160,6 +160,19 @@ ADVICE: dict[str, list[tuple[str, str]]] = {
     "truss_column": [
         *_sizes("column_weld_"),
         *_layout("gusset_column_bolt_", "plate_bolt_", "column_bolt_"),
+        ("fem_link_bolt", "Agregue filas de pernos o aumente su diámetro entre la cartela y la "
+                          "placa o los ángulos."),
+        ("fem_support_bolt", "Agregue filas de pernos a la columna o aumente su diámetro; si la "
+                             "tracción viene del apalancamiento, use una placa, ángulos o un ala "
+                             "más gruesos."),
+        ("fem_column_weld", "Aumente el filete de la cartela o alargue su borde en la columna."),
+        ("fem_plate_weld", "Aumente el filete de la cartela a la placa de extremo o alargue su "
+                           "borde en la columna."),
+        ("fem_link_weld", "Aumente el filete de la placa a la columna o alargue la placa."),
+        ("fem_link_strain", "Aumente el espesor de la placa o de los ángulos que unen la cartela "
+                            "a la columna."),
+        ("fem_column_strain", "Alargue la unión o use una columna de ala o de alma más gruesa."),
+        ("fem_gusset_strain", "Aumente el espesor de la cartela."),
         ("column_weld", "Aumente el filete de la cartela o alargue su borde en la columna."),
         ("gusset_column_edge", "Alargue el borde de la cartela en la columna o aumente su "
                                "espesor."),
