@@ -1262,7 +1262,7 @@ explica al usuario.
 |---|---|
 | Fuerzas | V1, V2, M1, M2, P, Hx y Hy por caso; `combinations` da las combinaciones ASCE 7 y `column_forces` la compresión y los momentos en la cabeza de la columna, por equilibrio de la junta |
 | Sujeción lateral (`support_restraint`) | Cuenta las sujeciones que faltan: ala superior, y riostra al ala inferior o atiezadores de altura completa. Con una que falte, la conexión no cumple |
-| Riostra (`brace_strength`, `brace_stiffness`) o atiezadores (`joint_stiffness`, `stiffener_flexure`) | Fuerza y rigidez del Apéndice 6 para la columna más las del ala inferior comprimida de la viga; sumarlas es un criterio del programa |
+| Riostra (`brace_strength`, `brace_stiffness`) o atiezadores (`joint_stiffness`, `stiffener_flexure`) | Fuerza y rigidez del Apéndice 6 para la columna más las del ala inferior comprimida de la viga, sumadas como en una viga-columna (§6.4(b)) |
 | Pernos | Giran sobre la cara comprimida de la columna (Guía 24); efecto palanca en la placa y en el ala |
 | Un par de atiezadores en el eje de un HSS | Sujeta la junta, pero no descarga el alma sobre las caras de la columna |
 | Combinaciones | LRFD o ASD. Las dimensiones que no dependen de la carga van una vez en el bloque «Disposición de pernos» y cuentan en el veredicto |
