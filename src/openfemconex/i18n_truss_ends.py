@@ -331,8 +331,6 @@ TRUSS_ENDS: dict[str, str] = {
         "Add bolts to the flange plate or increase their diameter.",
     "Agregue pernos por línea, aumente el paso o el espesor de la placa.":
         "Add bolts per line, increase the pitch or the thickness of the plate.",
-    "Aumente el ancho o el espesor de la placa de las alas.":
-        "Increase the width or the thickness of the flange plate.",
     "Aumente el espesor de la placa de las alas o acerque los primeros pernos al quiebre.":
         "Increase the thickness of the flange plate or move the first bolts closer to the kink.",
     "Use un cordón de más altura o de alma más gruesa.":
@@ -726,4 +724,63 @@ TRUSS_ENDS: dict[str, str] = {
     "entre la diagonal inferior y el cordón": "between the lower diagonal and the chord",
     "entre el cordón y la diagonal superior": "between the chord and the upper diagonal",
     "entre la diagonal inferior y la superior": "between the lower and the upper diagonals",
+    "FEM: perno más exigido del tramo a la cartela":
+        "FEM: most loaded bolt of the piece to the gusset",
+    "FEM: soldadura del tramo a la cartela": "FEM: weld of the piece to the gusset",
+    "FEM: perno más exigido de la placa de las alas": "FEM: most loaded bolt of the flange plate",
+    "FEM: tracción y corte de los pernos de la placa": "FEM: tension and shear of the plate bolts",
+    "FEM: filetes de la placa de las alas": "FEM: fillets of the flange plate",
+    "FEM: deformación plástica de la placa de las alas": "FEM: plastic strain of the flange plate",
+    ", {p} % en la placa de las alas": ", {p} % in the flange plate",
+    "Ponga una placa en las alas del cordón o hágala más gruesa; una cartela más gruesa ayuda "
+    "menos.":
+        "Add a plate on the flanges of the chord or make it thicker; a thicker gusset helps less.",
+    "Aumente el ancho o el espesor de la placa de las alas.":
+        "Increase the width or the thickness of the flange plate.",
+    "El modelo no llegó a toda la carga: revise la verificación del FEM con el mayor ratio y la "
+    "placa de las alas.":
+        "The model did not reach the whole load: review the FEM check with the largest ratio and "
+        "the flange plate.",
+    "En el modelo CalculiX los pernos no tienen holgura ni apriete: con agujeros estándar la "
+    "placa puede tomar carga después de un pequeño deslizamiento.":
+        "In the CalculiX model the bolts have neither clearance nor pretension: with standard "
+        "holes the plate may take load after a small slip.",
+    "Del cordón a la cartela y a la placa": "From the chord to the gusset and the plate",
+    "Cálculo": "Calculation",
+    "Tramo izquierdo, a lo largo de su eje (tracción +)":
+        "Left piece, along its axis (tension +)",
+    "Tramo izquierdo, perpendicular a su eje": "Left piece, normal to its axis",
+    "Tramo derecho, a lo largo de su eje (tracción +)":
+        "Right piece, along its axis (tension +)",
+    "Tramo derecho, perpendicular a su eje": "Right piece, normal to its axis",
+    "Placa de las alas en el corte (tracción +)": "Flange plate at the cut (tension +)",
+    "Las fuerzas de los tramos salen del equilibrio y deben coincidir. Comprueban que el modelo "
+    "lleva las cargas de la combinación.":
+        "The forces of the pieces come from equilibrium and must agree. They show that the model "
+        "carries the loads of the combination.",
+    "La fuerza de la placa puede ser distinta. El cálculo toma la cartela y la placa como una "
+    "sola sección; en el modelo la placa recibe menos si sus pernos ceden más que la soldadura "
+    "de la cartela, y la cartela toma la diferencia.":
+        "The force of the plate may differ. The calculation takes the gusset and the plate as one "
+        "section; in the model the plate gets less if its bolts give more than the weld of the "
+        "gusset, and the gusset takes the difference.",
+    "Curva con el cordón en tracción": "Curve with the chord in tension",
+    "Curva con el cordón en compresión": "Curve with the chord in compression",
+    "Cordón en tracción": "Chord in tension",
+    "Cordón en compresión": "Chord in compression",
+    "Alargamiento del cordón en la unión [mm]": "Elongation of the chord at the joint [mm]",
+    "Fuerza del cordón, tracción + [{unit}]": "Force of the chord, tension + [{unit}]",
+    "fluencia del tramo menor del cordón F_y A_g": "yielding of the smaller piece F_y A_g",
+    "Curvas fuerza-desplazamiento del cordón": "Force-displacement curves of the chord",
+    "Curvas del cordón": "Curves of the chord",
+    "Los dos tramos del cordón, tirados o empujados sobre su eje sin otra carga, hasta pasar la "
+    "resistencia de la unión y sin factores. Describe el comportamiento, no la resistencia de "
+    "diseño. El desplazamiento es el alargamiento entre los extremos de la cartela o de la "
+    "placa. K_i (la secante a un tercio de P_u) da el resorte axial de la unión para el modelo "
+    "de la armadura, en lugar de ese largo de cordón.":
+        "Both pieces of the chord, pulled or pushed along their axis with no other load, past the "
+        "strength of the joint and without factors. It describes the behaviour, not the design "
+        "strength. The displacement is the elongation between the ends of the gusset or of the "
+        "plate. K_i (the secant at a third of P_u) gives the axial spring of the joint for the "
+        "model of the truss, instead of that length of chord.",
 }

@@ -33,7 +33,7 @@ from openconex.connections.truss.seat import SeatBeam, SeatColumn, TrussSeat
 from openfemconex.ar_scene import GUSSET, _cylinder, _prism, beam_parts, brace_end
 from openfemconex.gusset_joint_project import plate_outline
 from openfemconex.tb_scene import BOLT, CONCRETE, PLATE, STEEL, Part, _box
-from openfemconex.truss_end_project import plate_run
+from openfemconex.truss_end_project import plate_run, spliced_plate_outline
 
 __all__ = ["parts"]
 
@@ -116,8 +116,7 @@ def _spliced(joint: SplicedChordJoint) -> list[Part]:
     base = joint.base
     node = joint.chord_left.chord.e
     place = _frame(node)
-    points = gusset_outline(base)
-    whole = _spliced_plate(joint, points)
+    whole = spliced_plate_outline(joint)
     far = max(p.reach for p in joint.pieces.values()) * 1.45
     out = [_gusset(whole, base.thickness, place)]
     for side in joint.pieces:
@@ -134,20 +133,6 @@ def _spliced(joint: SplicedChordJoint) -> list[Part]:
             mesh = mesh.translate((ax.o[0], 0.0, node + ax.o[1]), inplace=False)
             out.append(Part(mesh, q.color, q.opacity, q.name))
     return out + _members(base, place)
-
-
-def _spliced_plate(joint: SplicedChordJoint, points) -> list[tuple[float, float]]:
-    """Outline of the gusset with its part between the angles of both pieces."""
-    if not isinstance(joint.chord_left.chord, AngleChord):
-        return points
-    left, right = (_axes(joint, s) for s in ("left", "right"))
-    a, b = joint.chord_left, joint.chord_right
-    top = [q for q in points if left.of(q)[1] > a.depth + 1.0 or q[0] >= joint.cut]
-    top = [q for q in top if right.of(q)[1] > b.depth + 1.0 or q[0] < joint.cut]
-    top.sort(key=lambda q: -math.atan2(q[1] - left.o[1], q[0] - joint.cut))
-    return [left.at(a.reach, a.low), left.at(a.reach, a.depth), *top,
-            right.at(b.reach, b.depth), right.at(b.reach, b.low), right.at(0.0, b.low),
-            left.at(0.0, a.low)]
 
 
 # -- seat

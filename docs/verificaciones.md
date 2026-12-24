@@ -1253,7 +1253,8 @@ criterios, curvas, equilibrio y pandeo) y `tests/test_gusset_joint_gui.py`.
 ### Cordón empalmado y apoyos de la armadura
 
 Módulo `openfemconex.truss_end_project` sobre `openconex.connections.truss`: `chord_splice`, `seat` y
-`column_gusset`. Solo cálculo analítico: todavía no hay modelo CalculiX (`gusset_joint_project.has_model`).
+`column_gusset`. El cordón empalmado tiene modelo CalculiX; los apoyos, por ahora, solo cálculo analítico
+(`gusset_joint_project.has_model`).
 El catálogo de estados límite está en la documentación técnica de OpenConex.
 
 | Tema | Cómo se hace |
@@ -1261,16 +1262,23 @@ El catálogo de estados límite está en la documentación técnica de OpenConex
 | Sección en el corte | La cartela y la placa como una sola sección elástica, con la fuerza y el momento de un lado del corte. Método de NCHRP 12-84 con las resistencias de AISC 360-22; no está en AISC, y el reporte lo dice |
 | Placa de las alas (`plate`) | Opcional. Sin ella, la cartela sola pasa la fuerza y el programa avisa. Ancho vacío: el del cordón si va empernada; si va soldada, con un escalón de un filete a cada lado |
 | Bordes de la cartela sin dato | Con el cordón empalmado, al menos lo que necesita la unión de cada tramo (200 mm en una T). En un asiento, hasta cubrirlo. Contra una columna, hasta cubrir las barras y la unión |
+| Cortante del cordón sin dato | `shared_shear`: los dos tramos toman por mitades lo que dejan las barras, la carga y el quiebre del cordón |
+| Modelo CalculiX del empalme | `gj_splice_mesh.build_model`: cada tramo se malla en sus propios ejes; la placa cruza el corte, doblada si hay quiebre, y el relleno es parte de ella; los extremos de los tramos no se tocan. `gj_splice_fem` pone en el corte exterior de cada tramo la fuerza, el cortante y el momento de la estática (`end_actions`). Barras, pernos, filetes, contacto y curvatura inicial son los de `gj_mesh` |
+| Verificaciones del modelo | `chord_splice.<chord_left, chord_right>.fem_<web_weld, web_bolts, plate_weld, plate_bolts, plate_bolts_tension>`, `chord_splice.fem_<chord_strain, gusset_strain, plate_strain>` y `chord_splice.fem_converged`; las de las barras son `gusset_joint.<barra>.fem_*`. El relleno sin desarrollar reduce el corte de los pernos (§J5.2) |
+| Fuerza de la placa en el modelo | `comparison`: junto a la del método NCHRP 12-84. Con pernos es menor, porque ceden más que la soldadura de la cartela |
+| Curvas del empalme | `chord.tension` y `chord.compression`: un tramo se aleja o se acerca 10 mm respecto al otro, sin otra carga y con resistencias nominales. Se descuenta el alargamiento elástico de los tramos fuera de la cartela y de la placa |
 | Reacción del asiento | Por equilibrio. El momento R·e lo toma el cordón, salvo la parte `share` de la diagonal |
 | Asiento deslizante | H solo pasa por fricción. Si H es menor que 1 % de la mayor fuerza se toma como redondeo y se anula (decisión del programa) |
 | Anclajes con ASD | ACI 318-19 no da resistencias ASD. Si hay combinaciones LRFD, ellas los verifican; si no hay, los anclajes cargados no cumplen (`count_unchecked`) |
 | Unión a la columna | Centrada en el borde de la cartela. Con el nudo en la cara, el momento va a la columna y el reporte lo da en cada combinación |
 | Identificadores | `chord_splice.<estado>`, `chord_splice.<chord_left, chord_right>.<estado>`, `truss_seat.<estado>`, `truss_column.<estado>` y `truss_column.connection.<estado>`. Contra una columna las barras son `gusset_joint.<lower, chord, upper>.<estado>` |
+| Validación del modelo del empalme | Equilibrio de cada tramo, malla normal frente a rápida (menos de 2 puntos en las soldaduras) y la cartela sola frente a su fuerza plástica a mano: 689 contra 637 kN (queda como prueba con `ccx`). Fuerza de la placa soldada: 0.99 de la de NCHRP 12-84; de la empernada, 0.36 |
 | Validación | No se encontró un ejemplo publicado completo ni ensayos hasta la rotura. La sección en el corte se comprobó con la fórmula cerrada del informe NCHRP 12-84 y a mano; las reacciones, por estática; el alma, los anclajes, la columna y la viga usan funciones ya validadas |
 | Sin cubrir | Cordón HSS empalmado en el nudo, columna HSS con cartela, columna, viga y pedestal como elementos, fatiga y AISC 341 |
 
 Pruebas: `tests/test_truss_end.py` (plantillas, ejemplo, estática a mano, datos no válidos, reporte y
-vista 3D) y `tests/test_truss_end_gui.py`.
+vista 3D), `tests/test_gj_splice_fem.py` (malla, cargas, criterios, equilibrio y curvas) y
+`tests/test_truss_end_gui.py`.
 
 ## Viga continua sobre columna
 

@@ -280,8 +280,8 @@ con atiezadores empernada a la columna, sin cartela.
 
 ## Modelo CalculiX
 
-Por ahora solo para nudos con el cordón continuo. En los demás, Resolver hace las verificaciones
-analíticas y lo dice en el registro.
+Para nudos con el cordón continuo o empalmado en la cartela. En los apoyos, por ahora, Resolver hace
+las verificaciones analíticas y lo dice en el registro.
 
 El modelo tiene un tramo del cordón, la cartela y el extremo real de cada barra: los ángulos con sus
 filetes o sus pernos, o el tubo con su ranura (y su placa, si va empernado). El acero es
@@ -307,9 +307,21 @@ viga-columna*, el tema que los explica.
 - **HSS que termina cerca del nudo**: con *distancia al extremo* y sin fuerzas del cordón en ese lado,
   el tubo del modelo termina ahí, abierto, y se apoya solo en el otro lado.
 
+- **Cordón empalmado**: los dos tramos terminan en el corte, cada uno con su pendiente, y **no se
+  tocan**: toda la fuerza pasa por la cartela y la placa de las alas. La placa se une a las alas con sus
+  pernos o sus filetes y se apoya en ellas por contacto; si el cordón tiene quiebre, va doblada. El
+  relleno es parte de la placa. Cada tramo lleva en su extremo la fuerza axial, el cortante y el momento
+  de la estática.
+
 El reporte compara la fuerza perpendicular, el cortante y el momento en el borde de la cartela con
 los de la estática. Salen del equilibrio y **deben coincidir**, con una diferencia de 1 %
 aproximadamente en el momento.
+
+En un cordón empalmado compara la fuerza de cada tramo, que también debe coincidir, y la de la **placa en
+el corte**, que puede ser distinta. El cálculo toma la cartela y la placa como una sola sección. En el
+modelo, los pernos de la placa ceden un poco y la cartela toma lo que la placa deja. En el ejemplo, la
+placa soldada recibe 267 kN, casi los 270 del cálculo; la empernada, 99 de 278. Por eso rige siempre el
+mayor de los dos resultados.
 
 Las verificaciones del FEM son:
 
@@ -319,9 +331,11 @@ Las verificaciones del FEM son:
   Así no cuentan los picos elásticos de los extremos, que un filete reparte al deformarse. En un HSS
   los dos filetes también se empujan entre sí a través de la cartela; esa pareja no transmite carga
   del nudo y no se cuenta.
+- **Pernos de la placa de las alas**: además, su tracción junto con el corte (§J3.8).
 - **Cara del cordón HSS**: cuánto se hunde o se levanta el centro de la cara respecto a los lados del
   tubo, hasta 3 % del ancho del cordón. Es el límite del IIW y del CIDECT, no de AISC.
-- **Deformación plástica** de la cartela, el cordón, las barras y la placa del tubo: hasta 5 %.
+- **Deformación plástica** de la cartela, el cordón, las barras y las placas del tubo y de las alas:
+  hasta 5 %.
 - **Carga alcanzada**: si la cartela pandea o una sección fluye por completo, el modelo no toma más
   carga. El reporte da la parte que alcanzó y el nudo no cumple.
 
@@ -335,7 +349,12 @@ una diagonal **tira** mientras la otra **empuja**, como trabajan en la armadura.
 barra. Si las dos diagonales son distintas se resuelve también el caso contrario. En un nudo KT el
 montante queda libre; en un nudo T, el montante trabaja solo, en tracción y en compresión.
 
-El desplazamiento es el del extremo de la barra respecto al eje del cordón, sin el alargamiento
+En un **cordón empalmado** las curvas son otras: el modelo tira de los dos tramos del cordón y, en otra
+corrida, los empuja, sin fuerza en las barras. El desplazamiento es el alargamiento entre los extremos de
+la cartela o de la placa. En el ejemplo con cordón 2L, la tracción llega a 1336 kN con la placa y a 951 kN
+sin ella.
+
+En las curvas de las barras el desplazamiento es el del extremo de la barra respecto al eje del cordón, sin el alargamiento
 elástico de su tramo. K<sub>i</sub>, la rigidez secante a un tercio del máximo, sirve como resorte
 axial en el modelo de la armadura. Las curvas usan resistencias nominales, sin factores. La
 resistencia P<sub>u</sub> se marca donde un perno llega a su deformación última, un filete a su
@@ -410,6 +429,13 @@ En el nudo T la fuerza es perpendicular a la cara y el modelo sigue la fórmula.
 entrega un momento y el modelo llega al 3 % con un 13 a 31 % **menos** de carga que la fórmula, tanto
 menos cuanto más delgada es la cara. La cara es más flexible en los extremos de la cartela. En esos casos gobierna el modelo.
 
+- **Cordón empalmado**: en los dos ejemplos, la fuerza de cada tramo coincide con la estática (menos de
+  1 kN de diferencia) y, de la malla rápida a la normal, las soldaduras cambian menos de 2 puntos. No hay
+  ensayos con los que comparar, así que la **cartela sola** se comparó con su fuerza plástica a mano (una
+  sección rectangular con la fuerza en el eje del cordón). Con 3/8 in y 4 in entre los tramos, el modelo
+  llega a 689 kN y la fórmula da 637. Con 1/2 in entre los tramos el modelo da más, 1022 kN contra 850
+  con cartela de 1/2 in, porque una franja tan corta no puede angostarse y el acero se endurece. El
+  método del corte es elástico y más bajo: 521 kN en ese caso. Por eso, sin placa suele regir él.
 - **Pandeo de la cartela**: cuatro nudos K con cordón WT9X48.5, diagonales 2L5X3X1/2 y cartela A36,
   llevados hasta su carga máxima y comparados con la resistencia **nominal** de la franja de Whitmore
   (§J4.4 con K = 0.65):

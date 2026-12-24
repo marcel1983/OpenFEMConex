@@ -83,6 +83,13 @@ class GJCurve(ARCurve):
         return FACE_LIMIT if self.face_mark == self.end else super().limit
 
 
+def spliced(joint) -> bool:
+    """The chord is in two pieces: its curves are those of :mod:`.gj_splice_fem`."""
+    from openconex.connections.truss.chord_splice import SplicedChordJoint
+
+    return isinstance(joint, SplicedChordJoint)
+
+
 def runs(joint: GussetJoint) -> dict[str, dict[str, float]]:
     """Runs of a joint: the sense, 1 (tension) or -1, in which each one moves its members.
     The key is ``<member>.<tension, compression>`` of the first of them."""
@@ -100,8 +107,13 @@ def runs(joint: GussetJoint) -> dict[str, dict[str, float]]:
     return out
 
 
-def run_keys(joint: GussetJoint) -> list[str]:
+def run_keys(joint) -> list[str]:
+    if spliced(joint):
+        return [f"chord.{TENSION}", f"chord.{COMPRESSION}"]
     return list(runs(joint))
+
+
+TITLES = {**MEMBER_TITLES, "chord": "Cordón"}
 
 
 def _way(way: str) -> str:
@@ -111,14 +123,15 @@ def _way(way: str) -> str:
 def curve_title(key: str) -> str:
     """Spanish name of the curve of a member, ``<member>.<tension, compression>``."""
     side, way = key.split(".")
-    return f"{MEMBER_TITLES[side]} {_way(way)}"
+    return f"{TITLES[side]} {_way(way)}"
 
 
 def run_title(key: str) -> str:
     """Spanish name of a run."""
     return {f"{side}.{way}": f"Curva con {name} {_way(way)}"
             for side, name in (("left", "la diagonal izquierda"), ("middle", "el montante"),
-                               ("right", "la diagonal derecha"))
+                               ("right", "la diagonal derecha"),
+                               ("chord", "el cordón"))
             for way in (TENSION, COMPRESSION)}[key]
 
 
@@ -186,6 +199,13 @@ def solve_run(joint: GussetJoint, key: str, workdir: str | Path, *, ccx: str | N
     from openfemconex.i18n import tr
     from openfemconex.solve import file_stem
 
+    if spliced(joint):
+        from openfemconex import gj_splice_fem
+
+        return gj_splice_fem.solve_run(
+            joint, key, workdir, ccx=ccx, threads=threads, reuse=reuse, cancel=cancel,
+            progress=progress, fast=fast, size=size, settings=settings, started=started)
+
     def stage(text: str) -> None:
         if progress is not None:
             progress(tr(text))
@@ -233,6 +253,7 @@ def curve_figures(curves: list[GJCurve], folder: str | Path, units=None,
     k = float(value) / 1e6
     out = {}
     for side in dict.fromkeys(c.key.split(".")[0] for c in curves):
+        chord = side == "chord"
         fig, ax = plt.subplots(figsize=size, dpi=150)
         try:
             seen: set[str] = set()
@@ -258,9 +279,12 @@ def curve_figures(curves: list[GJCurve], folder: str | Path, units=None,
                                 label=label(tr(text)))
                 if c.reference <= 2.5 * max(y for _, y in c.points):
                     ax.axhline(s * k * c.reference, color="#2e9e4f", lw=1.2, ls="--",
-                               label=label(tr("fluencia de la barra F_y A_g")))
-            ax.set_xlabel(tr("Desplazamiento de la unión en el eje de la barra [mm]"))
-            ax.set_ylabel(tr("Fuerza de la barra, tracción + [{unit}]", unit=unit))
+                               label=label(tr("fluencia del tramo menor del cordón F_y A_g"
+                                          if chord else "fluencia de la barra F_y A_g")))
+            ax.set_xlabel(tr("Alargamiento del cordón en la unión [mm]" if chord else
+                             "Desplazamiento de la unión en el eje de la barra [mm]"))
+            ax.set_ylabel(tr("Fuerza del cordón, tracción + [{unit}]" if chord else
+                             "Fuerza de la barra, tracción + [{unit}]", unit=unit))
             ax.axhline(0, color="#777777", lw=0.8)
             ax.axvline(0, color="#777777", lw=0.8)
             ax.grid(True, color="#dddddd", lw=0.6)
@@ -271,6 +295,16 @@ def curve_figures(curves: list[GJCurve], folder: str | Path, units=None,
         finally:
             plt.close(fig)
     return out
+
+
+BARS = (
+    "Dos barras a la vez, una tirada y la otra empujada la misma distancia, hasta pasar "
+    "la resistencia de la unión y sin factores (en un nudo KT las dos diagonales, con el "
+    "montante libre; en uno T, el montante solo). Describe el comportamiento, no la "
+    "resistencia de diseño. El desplazamiento es el de la unión: descuenta el "
+    "alargamiento elástico del tramo de barra y el movimiento del eje del cordón. K_i "
+    "(la secante a un tercio de P_u) da el resorte axial de la unión para el modelo de "
+    "la armadura.")
 
 
 def curve_blocks(curves: list[GJCurve], units, figures: dict[str, str] | None = None) -> list:
@@ -285,20 +319,23 @@ def curve_blocks(curves: list[GJCurve], units, figures: dict[str, str] | None = 
              fmt(c.x_u, Kind.LENGTH, units),
              f"{c.y_u / c.reference:.2f}" if c.reference > 0 else "—", _stiffness(c, units),
              fmt(abs(c.sideways[-1]), Kind.LENGTH, units)] for c in curves]
+    if curves[0].key.startswith("chord."):
+        title, about = "Curvas fuerza-desplazamiento del cordón", (
+            "Los dos tramos del cordón, tirados o empujados sobre su eje sin otra carga, hasta "
+            "pasar la resistencia de la unión y sin factores. Describe el comportamiento, no la "
+            "resistencia de diseño. El desplazamiento es el alargamiento entre los extremos de la "
+            "cartela o de la placa. K_i (la secante a un tercio de P_u) da el resorte axial de la "
+            "unión para el modelo de la armadura, en lugar de ese largo de cordón.")
+    else:
+        title, about = "Curvas fuerza-desplazamiento de las barras", BARS
     out: list = [
-        ("h2", "Curvas fuerza-desplazamiento de las barras"),
-        ("p", "Dos barras a la vez, una tirada y la otra empujada la misma distancia, hasta pasar "
-              "la resistencia de la unión y sin factores (en un nudo KT las dos diagonales, con el "
-              "montante libre; en uno T, el montante solo). Describe el comportamiento, no la "
-              "resistencia de diseño. El desplazamiento es el de la unión: descuenta el "
-              "alargamiento elástico del tramo de barra y el movimiento del eje del cordón. K_i "
-              "(la secante a un tercio de P_u) da el resorte axial de la unión para el modelo de "
-              "la armadura.", "note"),
+        ("h2", title),
+        ("p", about, "note"),
         ("table", ["Curva", "P_u", "Límite", "Desplazamiento en P_u", "P_u / F_y A_g",
                    "Rigidez K_i", "Desplazamiento lateral final"], rows, set())]
-    figs = [(tr(MEMBER_TITLES[side]), name) for side, name in (figures or {}).items()]
+    figs = [(tr(TITLES[side]), name) for side, name in (figures or {}).items()]
     if figs:
-        out.append(("figs", "Curvas de las barras", figs, False))
+        out.append(("figs", title.replace("fuerza-desplazamiento ", ""), figs, False))
     if len({c.key.split(".")[0] for c in curves}) == 2 and len(curves) == 2:
         out.append(("p", "Las dos diagonales son iguales: la curva en tracción de una y la de "
                          "compresión de la otra valen para las dos.", ""))

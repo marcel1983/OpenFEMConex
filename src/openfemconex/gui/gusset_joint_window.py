@@ -8,7 +8,8 @@ calculation behind "Resolver", the report and its branch of the project tree. Th
 keeps one :class:`GussetJointEditor` in ``self.gj`` and edits it while ``self.mode`` is
 ``gusset_joint``. "Resolver" runs the analytic checks of every combination and of the layout,
 then CalculiX (:mod:`openfemconex.gj_fem`) for the combinations ticked in Cargas and the curves
-of the members (:mod:`openfemconex.gj_curves`); a chord of HSS has only the analytic checks.
+of the members, or of a spliced chord (:mod:`openfemconex.gj_curves`); the supports of a truss
+have only the analytic checks.
 """
 
 from __future__ import annotations

@@ -189,7 +189,8 @@ tiene dos tipos más en *Nudos de armadura*: Apoyo de armadura sobre un asiento 
 Asiento y Estructura de apoyo) y Apoyo de armadura contra una columna (Columna, Unión a la columna,
 Diagonal inferior, Cordón, Diagonal superior y Cartela contra la columna). La cinta y el árbol solo
 muestran las páginas del nudo actual, y las columnas de cargas cambian de nombre con él. Cambiar lo que
-hay bajo el asiento pone los datos usuales de ese apoyo. Estas uniones no tienen modelo CalculiX:
+hay bajo el asiento pone los datos usuales de ese apoyo. El cordón empalmado se resuelve también con
+CalculiX, con sus dos curvas (tracción y compresión del cordón); los apoyos no tienen modelo todavía:
 Resolver hace las verificaciones analíticas y lo dice en el registro. El ejemplo
 `examples/apoyo_empalme_armadura.ocnx` tiene ocho: dos cordones empalmados (el primero, con la placa
 empernada), cuatro asientos y dos uniones a una columna.

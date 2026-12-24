@@ -51,7 +51,9 @@ def test_picker(qtbot):
         assert type_family(kind) == "Nudos de armadura"
 
 
-def test_splice_is_an_option_and_so_is_its_plate(window):
+def test_splice_is_an_option_and_so_is_its_plate(window, monkeypatch):
+    solved = []
+    monkeypatch.setattr(window, "_solve_gj_fem", lambda: solved.append(1))
     add(window, "plate_joint_angles")
     form = window.gj.forms["Empalme del cordón"]
     assert not enabled(window.gj.data)[("splice", "plate")]
@@ -59,10 +61,10 @@ def test_splice_is_an_option_and_so_is_its_plate(window):
     assert te.spliced(window.gj.data) and window.gj.error == ""
     assert window.gj.connection().plate is not None  # on by default
     assert enabled(window.gj.data)[("splice", "rows")]
-    assert not enabled(window.gj.data)[("curves",)]
+    assert enabled(window.gj.data)[("curves",)]
     window.solve_gj()
     assert window.status_label.text().startswith("Cumple")
-    assert "solo tiene verificaciones analíticas" in window.log.toPlainText()
+    assert solved and window.gj.curve_runs() == ["chord.tension", "chord.compression"]
     window.gj.update(("cases",), [{**c, "N0": "170 kN"} for c in window.gj.data["cases"]])
     form.widgets[("splice", "plate")].setChecked(False)
     assert window.gj.connection().plate is None and window.gj.error == ""
@@ -80,6 +82,7 @@ def test_supports_solve_with_their_own_pages(window, kind):
     add(window, kind)
     assert shown(window) and set(shown(window)) == set(pages_used(window.gj.data))
     window.solve_gj()
+    assert "solo tiene verificaciones analíticas" in window.log.toPlainText()
     assert window.gj.checks.rowCount() > 20
     assert window.status_label.text().startswith("Cumple")
     assert gj.kind_of(window.gj.data) == kind

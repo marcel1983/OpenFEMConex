@@ -343,7 +343,7 @@ def enabled(data: dict[str, Any]) -> dict[tuple[str, ...], bool]:
     c = data.get("chord") or {}
     angles = kind == "angles"
     out: dict[tuple[str, ...], bool] = {
-        **ends.enabled(data), ("curves",): not te.is_end(data),
+        **ends.enabled(data), ("curves",): not te.is_end(data) or te.spliced(data),
         GU + ("work_point",): te.role(data) != "column",
         ("lean",): te.role(data) == "joint" and gj.configuration(data) == "n",
         CH + ("short_leg",): angles, CH + ("joint",): angles, CH + ("recess",): angles,
@@ -582,9 +582,7 @@ class GJFemWorker(FemWorker):
 
     def __init__(self, joint, combos: list, out, edition, *, curves: list[str] | tuple = (),
                  **kwargs) -> None:
-        from openfemconex import gj_fem
-
-        super().__init__(joint, combos, out, edition, solver=gj_fem.solve_combination,
+        super().__init__(joint, combos, out, edition, solver=gj.solve_combination,
                          extra_runs=len(curves), **kwargs)
         self.curves = list(curves)
         """Keys of the runs to solve (``gj_curves.runs``)."""
