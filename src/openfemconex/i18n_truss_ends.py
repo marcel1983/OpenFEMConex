@@ -10,6 +10,9 @@ from __future__ import annotations
 __all__ = ["TRUSS_ENDS"]
 
 TRUSS_ENDS: dict[str, str] = {
+    "diagonal izquierda": "left diagonal",
+    "montante": "post",
+    "diagonal derecha": "right diagonal",
     "Diagonal inferior": "Lower diagonal",
     "Diagonal superior": "Upper diagonal",
     "Placa superior de una columna": "Cap plate of a column",
