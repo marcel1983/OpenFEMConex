@@ -182,6 +182,18 @@ ventana. El ejemplo
 `examples/nudos_armadura_cartela.ocnx` tiene siete nudos: K con cordón 2L soldado y empernado, N y KT
 con cordón WT, K con cordón HSS, K con cartela pasante y PIPE empernado, y T con carga en el nudo (ASD).
 
+El cordón empalmado y los apoyos usan la misma ventana y el mismo editor; sus campos están en
+`gui/truss_end_panel.py`. Con cordón 2L o T aparece la página Empalme del cordón, con la casilla que lo
+corta en el nudo y la de la placa bajo las alas (opcional, marcada al activar el empalme). El diálogo
+tiene dos tipos más en *Nudos de armadura*: Apoyo de armadura sobre un asiento (páginas Apoyo y cordón,
+Asiento y Estructura de apoyo) y Apoyo de armadura contra una columna (Columna, Unión a la columna,
+Diagonal inferior, Cordón, Diagonal superior y Cartela contra la columna). La cinta y el árbol solo
+muestran las páginas del nudo actual, y las columnas de cargas cambian de nombre con él. Cambiar lo que
+hay bajo el asiento pone los datos usuales de ese apoyo. Estas uniones no tienen modelo CalculiX:
+Resolver hace las verificaciones analíticas y lo dice en el registro. El ejemplo
+`examples/apoyo_empalme_armadura.ocnx` tiene ocho: dos cordones empalmados (el primero, con la placa
+empernada), cuatro asientos y dos uniones a una columna.
+
 La viga continua sobre columna sigue el mismo esquema (editor `BeamOnColumnEditor`, ventana
 `BeamOnColumnWindow`, modo `beam_on_column`); las páginas de placa, pernos y atiezadores solo
 aparecen en las configuraciones que los tienen. Resolver corre el cálculo analítico y la

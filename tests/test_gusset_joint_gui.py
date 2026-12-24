@@ -127,7 +127,8 @@ def test_n_joint_frees_the_right_member(window):
     block = window.gj.data["right"]
     assert block["section"] == "L3X3X1/4" and not block["same"]
     assert enabled(window.gj.data)[("lean",)]
-    assert pages_used(window.gj.data) == ["Nudo y cordón", "Cartela al cordón", "Montante",
+    assert pages_used(window.gj.data) == ["Nudo y cordón", "Cartela al cordón",
+                                          "Empalme del cordón", "Montante",
                                           "Diagonal derecha", "Cartela"]
     assert window.gj.combinations.source.hidden() == {"PL"}
     window.gj.set_configuration("lean", "left")
@@ -205,7 +206,7 @@ def test_help_figures_exist():
     for lang in ("es", "en"):
         text = next(t for name, t in _files(lang) if name.startswith("20"))
         figures = re.findall(r"\]\((img/[^)]+)\)", text)
-        assert len(figures) == 6
+        assert len(figures) == 9
         assert all((root / f).exists() for f in figures)
 
 

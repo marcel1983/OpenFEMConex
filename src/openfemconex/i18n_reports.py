@@ -11,6 +11,7 @@ keep their named fields. Imported at the end of :mod:`openfemconex.i18n`.
 from __future__ import annotations
 
 from openfemconex.i18n import EN
+from openfemconex.i18n_truss_ends import TRUSS_ENDS
 
 # -- texts shared by the reports (clauses of the layout checks) -------------------------
 _COMMON: dict[str, str] = {
@@ -8073,7 +8074,7 @@ _BEAM_ON_COLUMN: dict[str, str] = {
         "The curves are calculated with CalculiX when solving, if ticked in Identification.",
 }
 
-for _texts in (_BEAM_ON_COLUMN, _GUSSET_JOINT,
+for _texts in (TRUSS_ENDS, _BEAM_ON_COLUMN, _GUSSET_JOINT,
                _HSS_JOINT, _EMBEDDED_PLATE, _BRACING_W, _CHEVRON, _BRACING,
                _BRACING_BOLTED,
                _BRACING_FEM, _BRACING_SEISMIC, _WELDED_MOMENT,

@@ -25,7 +25,9 @@ from PySide6.QtPrintSupport import QPrinter
 from PySide6.QtWidgets import QComboBox, QFileDialog, QMessageBox, QTreeWidgetItem
 
 from openfemconex import gusset_joint_project as gj
+from openfemconex import truss_end_project as te
 from openfemconex.checks import EDITIONS
+from openfemconex.gui import truss_end_panel as ends
 from openfemconex.gui.connection_picker import type_icon, type_title
 from openfemconex.gui.gusset_joint_panel import pages_used
 from openfemconex.gui.help import about, find_section
@@ -45,9 +47,14 @@ from openfemconex.verdict import passes
 MODE = gj.TYPE
 """``MainWindow.mode`` while a truss joint with a gusset is edited."""
 
-GEOMETRY_PAGES = (("Nudo y cordón", "column"), ("Cartela al cordón", "weld"),
+GEOMETRY_PAGES = (("Nudo y cordón", "column"), (ends.SEAT_CONFIG, "column"), (ends.SEAT, "plate"),
+                  (ends.SUPPORT, "column"), (ends.COLUMN, "column"), (ends.COLUMN_LINK, "weld"),
+                  ("Cartela al cordón", "weld"), (ends.SPLICE, "plate"),
                   ("Diagonal izquierda", "brace"), ("Montante", "brace"),
-                  ("Diagonal derecha", "brace"), ("Cartela", "plate"))
+                  ("Diagonal derecha", "brace"), ("Cartela", "plate"),
+                  *((name, "brace") for name in te.MEMBER_TITLES.values()),
+                  (ends.END_GUSSET, "plate"))
+"""Buttons of the Geometría tab; only those of the current joint show, in this order."""
 HELP_TOPIC = "20"
 GJ_FIELDS = ("von Mises", "Deformación plástica", "Desplazamiento", "Presión de contacto",
              "Modelo")
@@ -78,8 +85,10 @@ class GussetJointWindow:
 
         tab = self.gj_ribbon.add_tab("Geometría")
         g = tab("Componentes")
+        self.gj_page_buttons = {}
         for name, pic in GEOMETRY_PAGES:
-            g.add_button(name, icon(pic), lambda n=name: self.show_gj_page(n))
+            self.gj_page_buttons[name] = g.add_button(
+                name, icon(pic), lambda n=name: self.show_gj_page(n))
         g = tab("Vista")
         g.add_button("Modelo", icon("view"), lambda: self._show_gj_view(reset=True))
 
@@ -96,8 +105,8 @@ class GussetJointWindow:
             ficha=lambda: self.show_gj_page("Identificación"),
             solve_tip="Calcula las verificaciones de AISC 360-22, del Manual y de las Guías de "
                       "Diseño 24 y 29 para todas las combinaciones, y la disposición de pernos, "
-                      "soldaduras y barras. Con cordón 2L o T resuelve además con CalculiX "
-                      "las combinaciones marcadas en Cargas y las curvas",
+                      "soldaduras y barras. Con el cordón continuo resuelve además con "
+                      "CalculiX las combinaciones marcadas en Cargas y las curvas",
             ficha_tip="Nombre de la conexión; el proyecto, cliente e ingeniero son los del "
                       "proyecto")
         add_loads_tab(self.gj_ribbon, actions)
@@ -148,8 +157,9 @@ class GussetJointWindow:
         self.central.setCurrentWidget(self.gj.combinations if name == "Cargas"
                                       else self.viewer)
         if name in ("Geometría", "Proyecto"):
-            if self.properties.currentWidget() not in self.gj.pages.values():
-                self.properties.setCurrentWidget(self.gj.pages["Nudo y cordón"])
+            if self.properties.currentWidget() not in [
+                    self.gj.pages[n] for n in ("Identificación", *pages_used(self.gj.data))]:
+                self.properties.setCurrentWidget(self.gj.pages[pages_used(self.gj.data)[0]])
         elif name == "Análisis":
             self.properties.setCurrentWidget(self.analysis_panel)
             self.bottom.setCurrentWidget(self.log)
@@ -160,6 +170,9 @@ class GussetJointWindow:
         if self.mode != MODE or self.gj.index < 0:
             return
         self._view = "gj"
+        used = pages_used(self.gj.data)
+        for name, button in self.gj_page_buttons.items():
+            button.setVisible(name in used)
         self._update_status()
         try:
             conn = self.gj.connection()
@@ -226,6 +239,10 @@ class GussetJointWindow:
         from openfemconex.model import MeshSettings
 
         conn = self.gj.connection()
+        if not gj.has_model(conn):
+            self.log.appendPlainText(tr("Esta unión solo tiene verificaciones analíticas: su "
+                                        "modelo CalculiX todavía no está."))
+            return
         chosen = set(self.gj.combinations.selected())
         combos = [c for c in self.gj.combination_list() if c.name in chosen and c.any_load()]
         curves = self.gj.curve_runs()

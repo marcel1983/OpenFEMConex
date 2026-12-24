@@ -14,7 +14,8 @@ from openconex.connections.bracing.brace import BraceKind
 from openconex.connections.truss.gusset_joint import AngleChord, GussetJoint, HSSChord, TeeChord
 from openconex.core.checks import CheckResult
 
-from openfemconex import bracing_advice
+from openfemconex import bracing_advice, truss_end_advice
+from openfemconex import truss_end_project as te
 
 __all__ = ["ADVICE", "advice_for", "installation_notes", "limitations", "recommendations"]
 
@@ -141,6 +142,8 @@ ADVICE: list[tuple[str, str]] = [
 
 def advice_for(check_id: str) -> str:
     """What to change when the check ``check_id`` does not pass."""
+    if own := truss_end_advice.advice_for(check_id):
+        return own
     key = check_id.rsplit(".", 1)[-1]
     return next((text for part, text in ADVICE if key.startswith(part)),
                 "Revise los datos que intervienen en esta verificación.")
@@ -151,10 +154,15 @@ def recommendations(checks: list[CheckResult]) -> list[tuple[str, list[str]]]:
     return bracing_advice.recommendations(checks, advice_for)
 
 
-def installation_notes(data: Mapping[str, Any], joint: GussetJoint) -> list[str]:
+def installation_notes(data: Mapping[str, Any], joint: te.AnyJoint) -> list[str]:
     """What the fabrication and the erection must ensure for the analysis to be valid."""
-    chord, members = joint.chord, list(joint.members.values())
-    notes = ["Cordón continuo en el nudo, y ejes de las barras y del cordón en un mismo plano, con "
+    whole, joint = joint, te.base_of(joint)
+    column = isinstance(whole, te.TrussColumnGusset)
+    chord, members = None if column else joint.chord, list(joint.members.values())
+    notes = ["Ejes de las barras en un mismo plano, con la posición de los datos: otra "
+             "excentricidad agrega momento a la cartela y a su unión.",
+             *te.notes(whole)] if te.is_end(data) else [
+             "Cordón continuo en el nudo, y ejes de las barras y del cordón en un mismo plano, con "
              "la posición de los datos: otra excentricidad agrega momento a la cartela y al "
              "cordón."]
     if isinstance(chord, AngleChord):
@@ -189,8 +197,10 @@ def installation_notes(data: Mapping[str, Any], joint: GussetJoint) -> list[str]
     return notes
 
 
-def limitations(joint: GussetJoint) -> list[str]:
+def limitations(joint: te.AnyJoint) -> list[str]:
     """Scope of the calculation."""
+    if not isinstance(joint, GussetJoint):
+        return te.scope(joint)
     out = [
         "Nudos planos de una a tres barras (ángulos sencillos o dobles y HSS) con una sola "
         "cartela y cordón continuo. No cubre el empalme del cordón en el nudo ni el nudo de "

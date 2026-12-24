@@ -613,3 +613,46 @@ def test_gusset_joint_advice_and_fields_in_english(english):
         texts += [t for f in fields for t in (f.label, f.tip) if t]
         texts += [t for f in fields for _, t in f.options]
     assert [t for t in texts if tr(t) == t and SPANISH.search(t)] == []
+
+
+@pytest.mark.parametrize("index", range(8))
+@pytest.mark.parametrize("overloaded", [False, True])
+def test_truss_end_report_in_english(english, index, overloaded):
+    import json
+
+    from openconex.units import UnitSystem
+
+    from openfemconex import gusset_joint_project as gj
+    from openfemconex import truss_end_project as te
+
+    path = EXAMPLES / "apoyo_empalme_armadura.ocnx"
+    data = json.loads(path.read_text(encoding="utf-8"))["openfemconex"]["connections"][index]
+    data["name"] = "NC-1"  # the user's own words
+    if overloaded:
+        for case in data["cases"]:
+            for key in ("PL", "PM", "PR", "N0"):
+                if case.get(key):
+                    case[key] = f"{5 * float(case[key].split()[0])} kN"
+        if te.spliced(data):
+            data["splice"]["plate"] = False
+    results = gj.run(data, UnitSystem())
+    page = gj.report_html(data, results, UnitSystem(), {"name": "P"}, figures="img")
+    assert "Design check report" in page
+    assert bool(re.search(r"<h\d[^>]*>Recommendations", page)) == overloaded
+    assert spanish_texts(page) == []
+
+
+def test_truss_end_fields_and_advice_in_english(english):
+    from openfemconex import truss_end_advice as ta
+    from openfemconex import truss_end_project as te
+    from openfemconex.gui.gusset_joint_panel import INTRO_END, INTROS, NOTES, PAGES
+
+    texts = [t for rows in ta.ADVICE.values() for _, t in rows]
+    texts += [*NOTES.values(), *PAGES, *(t for _, t in te._SPANISH), *INTROS.values(), INTRO_END,
+              *te.SUPPORTS.values(), *te.CONNECTIONS.values(), *te.MEMBER_TITLES.values(),
+              *te.NORMS.values()]
+    texts += [t for c in te.CONFIGURATIONS.values() for t in c.values()]
+    texts += [t for rows in te.FIGURES.values() for t, _ in rows]
+    for fields in PAGES.values():
+        texts += [t for f in fields for t in (f.label, f.tip, *(o for _, o in f.options)) if t]
+    assert [t for t in texts if tr(t) == t and SPANISH.search(t)] == []

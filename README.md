@@ -43,6 +43,7 @@ con los tipos agrupados por familia y la vista isométrica de cada uno.
 | Placa embebida en concreto | Placa simple (convencional o extendida) soldada a una placa embebida con pernos de cabeza, en muro o columna rectangular; bordes, tolerancia de colocación y refuerzo de anclaje | ACI 318-19 Cap. 17 (sísmico §17.10), AISC 360-22, Manual Parte 10, AWS D1.1 | Sí, con pernos de cabeza y concreto elástico | M-θ |
 | Nudos de armadura HSS (T, Y, X, K y N) | Tubos soldados directamente a un cordón continuo: cordón rectangular o redondo, diagonales separadas o traslapadas; reparto entre K, Y y X, momentos en T, Y y X, límites de aplicación y soldadura | AISC 360-22 Capítulos H, J y K, Guía de Diseño 24 | Sí | Fuerza-indentación y momento-giro (T, Y y X) |
 | Nudos de armadura con cartela (K, N, KT y T) | De una a tres barras (L, 2L o HSS, soldadas o empernadas) con una cartela a un cordón continuo de dos ángulos, perfil T o HSS rectangular; la cartela se dimensiona sola o a mano | AISC 360-22 Capítulos D a H, J y K, Manual Partes 7 a 9 y 13, Guías de Diseño 24 y 29 | Sí | Fuerza-desplazamiento de cada barra |
+| Cordón empalmado y apoyos de armadura con cartela | Cordón 2L o T cortado en el nudo, con placa opcional bajo las alas y quiebres; apoyo sobre un asiento fijo o deslizante (columna, viga o concreto) y apoyo contra el ala o el alma de una columna W | AISC 360-22 Capítulos D a H, J y K, Manual Partes 7, 9, 13 y 14, Guía de Diseño 29, ACI 318-19 Cap. 17, NCHRP 12-84 | No | No |
 
 ## Galería
 
@@ -374,6 +375,11 @@ error los pernos demasiado juntos o cerca del borde y las barras que chocan. Si 
 propone los cambios con que cumpliría. Cálculo analítico con el motor de OpenConex y modelo CalculiX
 del nudo completo con curvas fuerza-desplazamiento; vista 3D, reporte y ayuda. El plano parcial de corte viene de ensayos de cartelas de
 puentes (NCHRP 12-84), no de AISC 360-22. Ejemplo `examples/nudos_armadura_cartela.ocnx`.
+
+El cordón 2L o T también puede ir **empalmado en el nudo**, con una placa opcional bajo sus alas; y la
+armadura puede **apoyarse** con su cartela sobre un asiento, fijo o deslizante, o contra una columna W.
+Estas uniones tienen por ahora solo el cálculo analítico. Ejemplo
+`examples/apoyo_empalme_armadura.ocnx`.
 
 </details>
 

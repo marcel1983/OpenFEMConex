@@ -103,9 +103,9 @@ class LoadsEditor(QWidget):
         self._loading = False
         layout = QVBoxLayout(self)
         if intro:
-            text = QLabel(tr(intro))
-            text.setWordWrap(True)
-            layout.addWidget(text)
+            self.intro = QLabel(tr(intro))
+            self.intro.setWordWrap(True)
+            layout.addWidget(self.intro)
         layout.addWidget(QLabel(tr("<b>Casos de carga</b> (valores con unidad, p. ej. 100 kip)")))
         self.columns = (("name", "Caso"), ("type", "Tipo"),
                         *[(c.key, c.label) for c in source.columns])

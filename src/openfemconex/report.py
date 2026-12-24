@@ -437,6 +437,10 @@ _GUSSET_JOINT_PARTS = {
     "left_right": "entre las dos diagonales",
     "left_middle": "entre la diagonal izquierda y el montante",
     "middle_right": "entre el montante y la diagonal derecha",
+    "lower": "diagonal inferior", "chord": "cordón", "upper": "diagonal superior",
+    "lower_chord": "entre la diagonal inferior y el cordón",
+    "chord_upper": "entre el cordón y la diagonal superior",
+    "lower_upper": "entre la diagonal inferior y la superior",
     "chord_left": "a la izquierda", "chord_right": "a la derecha"}
 """Member, pair of members or side of the chord in the id of a check of ``gusset_joint``."""
 
@@ -490,7 +494,7 @@ def check_title(result: CheckResult) -> str:
         return _(part) + " — " + title
     if names[0] == "hss_joint" and len(names) == 3:
         return title + " · " + _hss_joint_part(names[2])
-    if names[0] == "gusset_joint" and len(names) == 3:
+    if names[0] in ("gusset_joint", "chord_splice") and len(names) == 3:
         return title + " · " + _(_GUSSET_JOINT_PARTS.get(names[1], names[1]))
     if result.id.startswith("column_on_beam.lower."):
         # A-4: the same check on the column below the beam

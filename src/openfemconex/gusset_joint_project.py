@@ -36,6 +36,9 @@ the load applied at the node, normal to the chord and along it (``F0``, ``H0``).
 side of the chord comes from equilibrium. The checks are those of OpenConex
 (:mod:`openconex.connections.truss.gusset_joint`); with a chord of angles or of a WT there is
 also a CalculiX model (:mod:`openfemconex.gj_fem`).
+
+``role`` turns the entry into a support of the truss and ``splice`` splices its chord at the
+gusset: their data and models are in :mod:`openfemconex.truss_end_project`.
 """
 
 from __future__ import annotations
@@ -80,6 +83,7 @@ from openconex.core.model import HSSKind
 from openconex.core.shapes import aisc_shapes
 from openconex.units import Kind, UnitSystem, from_internal, to_internal
 
+from openfemconex import truss_end_project as te
 from openfemconex.bracing_project import (
     HSS_KINDS,
     METHODS,
@@ -98,8 +102,8 @@ from openfemconex.hss_splice_project import _tube
 from openfemconex.i18n import tr
 from openfemconex.verdict import CheckSet, passes, summary_row
 
-__all__ = ["CASE_KEYS", "CHORDS", "CONFIGURATIONS", "KINDS", "MEMBERS", "METHODS", "SIDES",
-           "TYPE", "Combination", "ComboResult", "JointResults", "alternatives", "build",
+__all__ = ["ALL_KINDS", "CASE_KEYS", "CHORDS", "CONFIGURATIONS", "KINDS", "MEMBERS", "METHODS",
+           "SIDES", "TYPE", "Combination", "ComboResult", "JointResults", "alternatives", "build",
            "case_values", "combinations", "curve_runs", "geometry", "governing",
            "kind_of", "member_block", "new_connection", "plate_outline", "report_blocks",
            "report_docx", "report_html", "run", "sides", "summary", "used_keys", "warnings"]
@@ -113,6 +117,8 @@ CHORDS = {"angles": "Dos ángulos espalda con espalda (2L)", "tee": "Perfil T (W
           "hss": "Tubo HSS cuadrado o rectangular"}
 KINDS = {"plate_joint_angles": "angles", "plate_joint_tee": "tee", "plate_joint_hss": "hss"}
 """Keys of the Agregar conexión dialog (and of their icons) and kind of chord."""
+ALL_KINDS = (*KINDS, *te.KINDS)
+"""The former and the supports of the truss."""
 MEMBERS = {"double_angle_welded": "Ángulo doble soldado",
            "double_angle": "Ángulo doble empernado",
            "angle_welded": "Ángulo sencillo soldado", "angle": "Ángulo sencillo empernado",
@@ -166,6 +172,8 @@ _CASES: dict[str, dict[str, dict[str, str]]] = {
 
 def new_connection(name: str = "", kind: str = "plate_joint_angles",
                    configuration: str = "k") -> dict[str, Any]:
+    if kind in te.KINDS:
+        return te.new_connection(name, kind)
     data = copy.deepcopy(BASE)
     chord = KINDS.get(kind, "angles")
     data["chord"].update(kind=chord, section=CHORD_SECTIONS[chord])
@@ -192,11 +200,15 @@ def chord_kind(data: Mapping[str, Any]) -> str:
 
 def kind_of(data: Mapping[str, Any]) -> str:
     """Key of the Agregar conexión dialog (and of its icon) of an entry."""
+    if te.role(data) != "joint":
+        return next(k for k, r in te.KINDS.items() if r == te.role(data))
     return next((k for k, c in KINDS.items() if c == chord_kind(data)), "plate_joint_angles")
 
 
 def sides(data: Mapping[str, Any]) -> tuple[str, ...]:
     """Blocks of the members of the entry."""
+    if te.role(data) != "joint":
+        return te.sides(data)
     config = configuration(data)
     if config == "n":
         return ("left", "middle") if data.get("lean") == "left" else ("middle", "right")
@@ -218,6 +230,8 @@ def bolted_chord(data: Mapping[str, Any]) -> bool:
 def used_keys(data: Mapping[str, Any]) -> tuple[str, ...]:
     """The load columns that apply to the entry."""
     used = sides(data)
+    if te.role(data) != "joint":
+        return (*(k for k, side in FORCE_KEYS.items() if side in used), *te.case_keys(data))
     return (*(k for k, side in FORCE_KEYS.items() if side in used), "N0", "M0", "V0", "F0", "H0")
 
 
@@ -433,18 +447,17 @@ _SPANISH = (
 
 
 def _spanish(exc: Exception) -> ValueError:
-    message = str(exc)
+    message = te.spanish(str(exc))
     return ValueError(next((tr(text) for key, text in _SPANISH if key in message), message))
 
 
-def build(data: Mapping[str, Any], units: UnitSystem) -> GussetJoint:
+def build(data: Mapping[str, Any], units: UnitSystem) -> te.AnyJoint:
     """The OpenConex model of a project entry, with the ends of the members and the edges of
     the gusset that the data leave to the program."""
     r = _Reader(units)
-    if configuration(data) not in CONFIGURATIONS:
+    if te.role(data) == "joint" and configuration(data) not in CONFIGURATIONS:
         raise ValueError(tr("configuración desconocida: {config}", config=configuration(data)))
     _fexx(data)
-    chord = _chord(data, r)
     g, L = data.get("gusset") or {}, Kind.LENGTH
     grade = _text(g.get("grade")) or "ASTM A572 Gr. 50"
     _steel(grade, tr("la cartela"))
@@ -461,6 +474,18 @@ def build(data: Mapping[str, Any], units: UnitSystem) -> GussetJoint:
         else:
             free.add(side)
         members[side] = _member(data, side, plate, tip or 100.0, r)
+    if te.role(data) == "column":  # the angles are from the chord, those of the engine are not
+        members = {side: m if side == "middle" else replace(m, angle=90.0 - m.angle)
+                   for side, m in members.items()}
+    if te.is_end(data):
+        try:
+            return te.build(data, units, r, members, free,
+                            max(r.q(g.get("clearance"), L, 25.0), 10.0))
+        except ZeroDivisionError as exc:
+            raise ValueError("la geometría de la cartela no es válida") from exc
+        except ValueError as exc:
+            raise _spanish(exc) from exc
+    chord = _chord(data, r)
     work = r.need(g, "work_point", "la distancia del borde al nudo") \
         if _text(g.get("work_point")) else None  # type: ignore[arg-type]
     given = {key: r.need(g, key, "") for key in ("left_edge", "right_edge")  # type: ignore[arg-type]
@@ -482,10 +507,17 @@ def build(data: Mapping[str, Any], units: UnitSystem) -> GussetJoint:
     return joint
 
 
+def has_model(joint: te.AnyJoint) -> bool:
+    """There is a CalculiX model of the joint."""
+    return isinstance(joint, GussetJoint)
+
+
 def curve_runs(data: Mapping[str, Any], joint: GussetJoint) -> list[str]:
     """Runs of the curves that "Resolver" adds (:func:`openfemconex.gj_curves.runs`)."""
     from openfemconex.gj_curves import run_keys
 
+    if not has_model(joint):
+        return []
     return run_keys(joint) if data.get("curves", True) else []
 
 
@@ -508,14 +540,18 @@ class Combination:
     def any_load(self) -> bool:
         return any(abs(v) > 1e-6 for v in self.values.values())
 
-    def forces(self, joint: GussetJoint) -> GussetJointForces:
+    def forces(self, joint: te.AnyJoint) -> Any:
         """Forces of the engine. Without the shear of the chord, half of the force normal to
-        it goes to each side."""
+        it, with the pull of the bend of a spliced chord, goes to each side."""
         v = {k: self.values.get(k, 0.0) for k in CASE_KEYS}
+        if not isinstance(joint, GussetJoint | te.SplicedChordJoint):
+            return te.forces(joint, v)
         f = GussetJointForces(v["PL"], v["PM"], v["PR"], ChordForces(v["N0"], v["M0"], v["V0"]),
                               load_normal=v["F0"], load_axial=v["H0"])
-        if not self.shear:
-            half = (edge_forces(joint, f).N + v["F0"]) / 2
+        if not self.shear and isinstance(joint, te.SplicedChordJoint):
+            f = te.shared_shear(joint, f)
+        elif not self.shear:
+            half = (edge_forces(te.base_of(joint), f).N + v["F0"]) / 2
             f = replace(f, chord=ChordForces(v["N0"], v["M0"], -half))
         return f
 
@@ -570,6 +606,14 @@ def case_values(data: Mapping[str, Any], units: UnitSystem) -> dict[str, dict[st
             for c in data.get("cases") or []}
 
 
+def case_label(data: Mapping[str, Any], key: str) -> str:
+    """Head of a load column: against a column the members have other names."""
+    if te.role(data) == "column":
+        return {"PL": "P diagonal inferior", "PM": "P cordón",
+                "PR": "P diagonal superior"}.get(key, CASE_LABELS[key])
+    return CASE_LABELS[key]
+
+
 def shear_given(data: Mapping[str, Any]) -> bool:
     return any(_text(c.get("V0")) for c in data.get("cases") or [])
 
@@ -590,15 +634,19 @@ def combinations(data: Mapping[str, Any], units: UnitSystem) -> list[Combination
 def check(joint: GussetJoint, c: Combination) -> list[CheckResult]:
     """Limit states of one combination, without the checks of :func:`layout`."""
     try:
-        found = check_gusset_joint(joint, c.forces(joint), c.method, c.name)
+        found = check_gusset_joint(joint, c.forces(joint), c.method, c.name) \
+            if isinstance(joint, GussetJoint) else te.check(joint, c.forces(joint), c.method,
+                                                            c.name)
     except ValueError as exc:
         raise _spanish(exc) from exc
-    return [r for r in found if r.combo]
+    return [r for r in found if r.combo and not te.without_loads(r)]
 
 
 def layout(joint: GussetJoint) -> list[CheckResult]:
     """Checks that do not depend on the loads: those of the joint and the ones of each
     member end, which come without a combination."""
+    if not isinstance(joint, GussetJoint):
+        return [x.model_copy(update={"combo": DETAIL_COMBO}) for x in te.layout(joint)]
     fixed = [r for r in check_gusset_joint(joint, GussetJointForces(), combo=DETAIL_COMBO)
              if not r.combo]
     return [x.model_copy(update={"combo": DETAIL_COMBO})
@@ -608,8 +656,10 @@ def layout(joint: GussetJoint) -> list[CheckResult]:
 def run(data: Mapping[str, Any], units: UnitSystem) -> JointResults:
     """Analytic checks of every combination and the layout once."""
     joint = build(data, units)
-    return JointResults([ComboResult(c, check(joint, c)) for c in combinations(data, units)],
-                        layout(joint))
+    combos = [ComboResult(c, check(joint, c)) for c in combinations(data, units)]
+    if not any(c.combo.method is Method.LRFD for c in combos):
+        combos = [replace(c, checks=te.count_unchecked(c.checks)) for c in combos]
+    return JointResults(combos, layout(joint))
 
 
 # -- geometry and warnings -----------------------------------------------------------------
@@ -620,23 +670,30 @@ def geometry(joint: GussetJoint, units: UnitSystem) -> list[tuple[str, str]]:
     """(quantity, value) of the geometry that comes out of the data."""
     from openconex.report.builder import fmt
 
-    L = Kind.LENGTH
-    out = [(f"{tr('Punta de la barra')} · {tr(MEMBER_TITLES[side]).lower()}", fmt(m.tip, L, units))
+    L, whole = Kind.LENGTH, joint
+    joint, column = te.base_of(joint), isinstance(joint, te.TrussColumnGusset)
+    names = te.MEMBER_TITLES if column else MEMBER_TITLES
+    out = [(f"{tr('Punta de la barra')} · {tr(names[side]).lower()}", fmt(m.tip, L, units))
            for side, m in joint.members.items()]
     points = gusset_outline(joint)
+    if column:
+        return [*out, (tr("Borde en la columna, bajo el nudo"), fmt(joint.left_edge, L, units)),
+                (tr("Borde en la columna, sobre el nudo"), fmt(joint.right_edge, L, units)),
+                (tr("Ancho de la cartela"), fmt(max(w for _, w in points), L, units)),
+                *te.geometry(whole, units)]
     out += [(tr("Borde en el cordón, a la izquierda del nudo"), fmt(joint.left_edge, L, units)),
             (tr("Borde en el cordón, a la derecha del nudo"), fmt(joint.right_edge, L, units)),
             (tr("Altura de la cartela"), fmt(max(w for _, w in points), L, units))]
     if abs(joint.eccentricity) > 0.05:
         out.append((tr("Excentricidad del nudo con el eje del cordón"),
                     fmt(joint.eccentricity, L, units)))
-    return out
+    return out + te.geometry(whole, units)
 
 
 def ignored_loads(data: Mapping[str, Any]) -> list[str]:
     """Labels of the load columns with a value that the joint does not take."""
     keys = used_keys(data)
-    return [CASE_LABELS[k] for k in CASE_KEYS if k not in keys
+    return [case_label(data, k) for k in CASE_KEYS if k not in keys
             and any(_text(c.get(k)) and not _zero(c.get(k)) for c in data.get("cases") or [])]
 
 
@@ -649,17 +706,20 @@ def _zero(value: Any) -> bool:
 
 def warnings(joint: GussetJoint, data: Mapping[str, Any] | None = None) -> list[str]:
     """What the checks cannot decide and the user must confirm."""
-    out = []
-    if ignored := ignored_loads(data or {}):
+    data, whole, joint = data or {}, joint, te.base_of(joint)
+    out = te.warnings(whole, data)
+    titles = {side: te.member_title(data, side) for side in SIDES}
+    column = isinstance(whole, te.TrussColumnGusset)
+    if ignored := ignored_loads(data):
         out.append(tr("Los casos de carga tienen valores que este nudo no toma y el cálculo no los "
                       "cuenta: {names}.", names=", ".join(tr(name) for name in ignored)))
     out += [tr("{member}: ángulo sencillo. La excentricidad fuera del plano de la cartela no "
-               "entra en las verificaciones.", member=tr(MEMBER_TITLES[side]))
+               "entra en las verificaciones.", member=tr(titles[side]))
             for side, m in joint.members.items() if m.section.kind is BraceKind.ANGLE]
     out += [tr("{member} a {angle}° del cordón: con menos de 30° la cartela resulta larga y su "
-               "soldadura, difícil de alcanzar.", member=tr(MEMBER_TITLES[side]),
+               "soldadura, difícil de alcanzar.", member=tr(titles[side]),
                angle=f"{m.angle:g}")
-            for side, m in joint.members.items() if m.angle < 30]
+            for side, m in joint.members.items() if m.angle < 30 and not column]
     return out
 
 
@@ -825,6 +885,8 @@ def _changes(data: Mapping[str, Any], old: GussetJoint, new: Mapping[str, Any],
 def alternatives(data: Mapping[str, Any], units: UnitSystem) -> list[str]:
     """For a joint that fails: each single change (gusset, chord, edge or weld) with which
     every combination passes or, when none is enough, several together."""
+    if te.is_end(data):
+        return te.alternatives(data, units)
     old = build(data, units)
 
     def attempt(change: Callable[[GussetJoint, dict[str, Any], CheckResult], bool],
@@ -885,12 +947,22 @@ def _chord_label(data: Mapping[str, Any]) -> str:
 def summary(data: Mapping[str, Any]) -> str:
     """One line for the project tree."""
     names = list(dict.fromkeys(_label(member_block(data, s)) for s in sides(data)))
+    if te.role(data) == "column":
+        return tr("{members} con cartela contra {column}", members=" + ".join(names),
+                  column=te.block(data, "column")["section"])
+    if te.role(data) == "seat":
+        return tr("{members} con cartela sobre {chord}, en un asiento",
+                  members=" + ".join(names), chord=_chord_label(data))
+    if te.spliced(data):
+        return tr("{members} en {config} con cartela sobre {chord} empalmado",
+                  members=" + ".join(names), config=configuration(data).upper(),
+                  chord=_chord_label(data))
     return tr("{members} en {config} con cartela sobre {chord}", members=" + ".join(names),
               config=configuration(data).upper(), chord=_chord_label(data))
 
 
 # -- report ----------------------------------------------------------------------------
-def _chord_text(data: Mapping[str, Any], joint: GussetJoint) -> str:
+def _chord_text(data: Mapping[str, Any], joint: GussetJoint, ends: bool = False) -> str:
     c, chord = data["chord"], joint.chord
     grade = chord.shape.grade if isinstance(chord, HSSChord) else chord.grade
     text = f"{_chord_label(data)}, {grade}; "
@@ -898,6 +970,8 @@ def _chord_text(data: Mapping[str, Any], joint: GussetJoint) -> str:
         text += tr("la cartela atraviesa el tubo y se suelda a sus dos caras con filetes de {w}"
                    if chord.through else "cartela soldada a la cara con dos filetes de {w}",
                    w=c.get("weld"))
+        if ends:
+            return text
         return text + (tr("; continuo") if chord.end is None else
                        tr("; extremo abierto a {d} de la cartela", d=c.get("end_distance")))
     if isinstance(chord, TeeChord):
@@ -915,10 +989,12 @@ def _chord_text(data: Mapping[str, Any], joint: GussetJoint) -> str:
     return text
 
 
-def _member_text(b: Mapping[str, Any], m: JointMember, units: UnitSystem) -> str:
+def _member_text(b: Mapping[str, Any], m: JointMember, units: UnitSystem,
+                 chord: bool = False) -> str:
     from openconex.report.builder import fmt
 
-    text = tr("{section}, {grade}, a {angle}° del cordón; punta a {tip} del nudo",
+    text = tr("{section}, {grade}; punta a {tip} del nudo" if chord else
+              "{section}, {grade}, a {angle}° del cordón; punta a {tip} del nudo",
               section=_label(b), grade=m.grade, angle=f"{m.angle:g}",
               tip=fmt(m.tip, Kind.LENGTH, units))
     if m.offset:
@@ -943,17 +1019,26 @@ def _member_text(b: Mapping[str, Any], m: JointMember, units: UnitSystem) -> str
     return text
 
 
-def _data_rows(data: Mapping[str, Any], joint: GussetJoint, units: UnitSystem) -> list:
-    g = data["gusset"]
-    rows = [["Configuración", tr(CONFIGURATIONS[configuration(data)])],
-            ["Cordón", _chord_text(data, joint)]]
+def _data_rows(data: Mapping[str, Any], joint: te.AnyJoint, units: UnitSystem) -> list:
+    g, whole, joint = data["gusset"], joint, te.base_of(joint)
+    config = tr(CONFIGURATIONS[configuration(data)]) if te.role(data) == "joint" else \
+        tr(te.CONFIGURATIONS[te.role(data)][te.configuration(data)])
+    rows = [["Configuración", config]]
+    if te.role(data) != "column":
+        rows.append(["Cordón", _chord_text(data, joint, te.role(data) == "seat")])
     for side, m in joint.members.items():
-        rows.append([MEMBER_TITLES[side], _member_text(member_block(data, side), m, units)])
+        if te.role(data) == "column" and side != "middle":
+            m = replace(m, angle=90.0 - m.angle)
+        rows.append([te.member_title(data, side),
+                     _member_text(member_block(data, side), m, units,
+                                  te.role(data) == "column" and side == "middle")])
+    if te.is_end(data):
+        rows += te.data_rows(data, whole)
     rows.append(["Cartela", tr("{t}, {grade}; {edge} más allá de cada unión y {side} a sus lados",
                                t=g.get("thickness"), grade=joint.grade, edge=g.get("edge"),
                                side=g.get("side"))])
     rows.append(["Geometría que resulta", "; ".join(
-        f"{name} = {value}" for name, value in geometry(joint, units))])
+        f"{name} = {value}" for name, value in geometry(whole, units))])
     return rows
 
 
@@ -963,7 +1048,7 @@ def _loads_blocks(data: Mapping[str, Any], results: JointResults, units: UnitSys
     from openfemconex.load_cases import combination_text
 
     keys = [k for k in used_keys(data) if k != "V0" or shear_given(data)]
-    heads = [CASE_LABELS[k] for k in keys]
+    heads = [case_label(data, k) for k in keys]
     values = case_values(data, units)
     rows = [[name, str(c.get("type", "")), *[fmt(values[name][k], key_kind(k), units)
                                              for k in keys]]
@@ -972,14 +1057,19 @@ def _loads_blocks(data: Mapping[str, Any], results: JointResults, units: UnitSys
                combination_text(r.combo.factors) if r.combo.factors else "—",
                *[fmt(r.combo.values.get(k, 0.0), key_kind(k), units) for k in keys]]
               for r in results.combos]
-    out: list = [
+    end = {"seat": "P es la fuerza de cada barra y N0 la del cordón, positivas en tracción; V0, el "
+                   "cortante del cordón, positivo hacia la cartela. La reacción y la fuerza "
+                   "horizontal del asiento salen del equilibrio.",
+           "column": "P es la fuerza de cada barra, positiva en tracción. Las fuerzas en la "
+                     "columna salen del equilibrio."}.get(te.role(data))
+    out: list = [("h2", "Cargas"), ("p", end, "")] if end else [
         ("h2", "Cargas"),
         ("p", "P es la fuerza de cada barra y N0 la del cordón a la izquierda del nudo, positivas "
               "en tracción. M0 es el momento del cordón a la izquierda, positivo si comprime el "
               "lado de la cartela. F0 y H0 son la carga aplicada en el nudo: perpendicular al "
               "cordón, positiva hacia la cartela, y a lo largo de él, positiva a la derecha. El "
               "lado derecho del cordón sale del equilibrio.", "")]
-    if not shear_given(data):
+    if not end and not shear_given(data):
         out.append(("p", "Sin V0 en los casos de carga, la fuerza perpendicular al cordón se "
                          "reparte por mitades a cada lado del nudo.", "note"))
     return [*out, ("table", ["Caso", "Tipo", *heads], rows, set()),
@@ -1088,10 +1178,14 @@ def report_blocks(data: Mapping[str, Any], results: JointResults, units: UnitSys
     solved = any(r.fem for r in results.combos) or bool(results.curves)
     name = data.get("name") or tr("Nudo con cartela")
     worst = governing(results.all_checks())
-    title = tr(CONFIGURATIONS[configuration(data)])
+    title = tr("nudo de armadura con cartela, {title}",
+               title=tr(CONFIGURATIONS[configuration(data)])) if not te.is_end(data) \
+        else te.title(data)
     norms = "AISC 360-22 (Capítulos D, E, F, G, H y J), Manual de AISC 16.ª ed. y Guía de " \
             "Diseño 29 de AISC"
-    if isinstance(joint.chord, HSSChord):
+    if te.is_end(data):
+        norms = te.norms(joint)
+    elif isinstance(joint.chord, HSSChord):
         norms = "AISC 360-22 (Capítulos D, E, F, G, H, J y K), Manual de AISC 16.ª ed. y Guías " \
                 "de Diseño 24 (2.ª ed.) y 29 de AISC"
     blocks: list = [
@@ -1099,8 +1193,7 @@ def report_blocks(data: Mapping[str, Any], results: JointResults, units: UnitSys
         ("ficha", [("Proyecto", str(info.get("name", ""))),
                    ("Número", str(info.get("number", ""))),
                    ("Cliente", str(info.get("client", ""))),
-                   ("Conexión", tr("{name}: nudo de armadura con cartela, {title}", name=name,
-                                   title=title)),
+                   ("Conexión", f"{name}: {title}"),
                    ("Ingeniero", str(info.get("engineer", ""))),
                    ("Revisión", str(info.get("revision", ""))),
                    ("Normas", norms),
@@ -1118,6 +1211,8 @@ def report_blocks(data: Mapping[str, Any], results: JointResults, units: UnitSys
         blocks.append(("figs", "Conexión", [("Vista 3D", f"{figure_base}conexion.png")], False))
     if figures:
         blocks.append(("figs", "Esquemas",
+                       [(t, f"{figures}/{png}") for t, png in te.figures(data)]
+                       if te.is_end(data) else
                        [("Geometría del nudo", f"{figures}/gj_geometria.png"),
                         ("Signos de las fuerzas", f"{figures}/gj_signos.png"),
                         ("Secciones de la cartela que se verifican",
@@ -1145,7 +1240,9 @@ def report_blocks(data: Mapping[str, Any], results: JointResults, units: UnitSys
         if solved and not r.fem:
             blocks.append(("p", "Esta combinación no se resolvió con CalculiX: solo tiene "
                                 "las verificaciones analíticas.", "note"))
-        blocks += [("h3", "Fuerzas en el nudo"), *force_blocks(joint, c.forces(joint), units),
+        blocks += [("h3", "Fuerzas en el nudo"),
+                   *(te.force_blocks(data, joint, c.forces(joint), units) if te.is_end(data) else
+                     force_blocks(joint, c.forces(joint), units)),
                    ("h3", "Verificaciones analíticas"), _checks_block(r.checks, units)]
         if any(x.id.endswith(".partial_shear") for x in r.checks):
             blocks.append(("p", PARTIAL, "note"))
