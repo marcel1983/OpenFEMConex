@@ -46,8 +46,11 @@ AISC 360-22:
 - β<sub>br</sub> = (1/φ) [8 P<sub>r</sub> / L<sub>br,c</sub> + 10 M<sub>r</sub>
   C<sub>d</sub> / (L<sub>br,b</sub> h<sub>o</sub>)], with φ = 0.75 (Ω = 2.00 in ASD).
 
-M<sub>r</sub> is the moment that compresses the bottom flange. Adding the column part and the
-beam part is a criterion of the program: both push the same point.
+M<sub>r</sub> is the moment that compresses the bottom flange. The column part and the beam
+part are added because both push the same point, as §6.4(b) does for a beam-column.
+L<sub>br,c</sub> and L<sub>br,b</sub> are the actual unbraced lengths. C<sub>d</sub> is 1.0;
+use 2.0 if the beam is in double curvature and this restraint is the closest one to the
+inflection point (§6.3.1a).
 
 With a **brace**, P<sub>br</sub> and β<sub>br</sub> are compared with its available strength and
 its stiffness, which are data. The strength follows the method of the combinations:

@@ -7782,12 +7782,12 @@ _BEAM_ON_COLUMN: dict[str, str] = {
         "analysis.",
     "Un apoyo sin sujeción lateral declarada no cumple. La fuerza y la rigidez de la "
     "sujeción son las del Apéndice 6 de AISC 360-22 para la columna más las del ala inferior "
-    "comprimida de la viga; sumar las dos es un criterio del programa. La riostra y lo que "
+    "comprimida de la viga, sumadas como en una viga-columna (§6.4(b)). La riostra y lo que "
     "sujeta el ala superior no se diseñan aquí.":
         "A support without a declared lateral restraint does not comply. The force and the "
         "stiffness of the restraint are those of AISC 360-22 Appendix 6 for the column plus "
-        "those of the compressed bottom flange of the beam; adding both is a criterion of "
-        "the program. The brace and what holds the top flange are not designed here.",
+        "those of the compressed bottom flange of the beam, added as for a "
+        "beam-column (§6.4(b)). The brace and what holds the top flange are not designed here.",
     "Los pernos giran sobre la cara comprimida de la columna (Guía de Diseño 24, ejemplo "
     "6.1). En la pared de la columna solo trabaja la franja bajo el alma de la viga, o el "
     "ancho de los atiezadores que quedan sobre ella.":

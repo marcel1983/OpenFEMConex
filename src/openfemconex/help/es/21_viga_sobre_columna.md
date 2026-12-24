@@ -45,8 +45,11 @@ La fuerza que debe resistir la sujeción y su rigidez salen del Apéndice 6 de A
 - β<sub>br</sub> = (1/φ) [8 P<sub>r</sub> / L<sub>br,c</sub> + 10 M<sub>r</sub>
   C<sub>d</sub> / (L<sub>br,b</sub> h<sub>o</sub>)], con φ = 0.75 (Ω = 2.00 en ASD).
 
-M<sub>r</sub> es el momento que comprime el ala inferior. Sumar la parte de la columna y la
-de la viga es un criterio del programa: las dos empujan el mismo punto.
+M<sub>r</sub> es el momento que comprime el ala inferior. La parte de la columna y la de la
+viga se suman porque las dos empujan el mismo punto, como hace el §6.4(b) con una
+viga-columna. L<sub>br,c</sub> y L<sub>br,b</sub> son las longitudes reales sin arriostrar.
+C<sub>d</sub> es 1.0; use 2.0 si la viga trabaja en doble curvatura y esta sujeción es la más
+cercana al punto de inflexión (§6.3.1a).
 
 Con **riostra**, se comparan P<sub>br</sub> y β<sub>br</sub> con su resistencia disponible y
 su rigidez, que son datos. La resistencia va con el método de las combinaciones: φR<sub>n</sub>
