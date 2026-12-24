@@ -507,17 +507,13 @@ def build(data: Mapping[str, Any], units: UnitSystem) -> te.AnyJoint:
     return joint
 
 
-def has_model(joint: te.AnyJoint) -> bool:
-    """There is a CalculiX model of the joint."""
-    return isinstance(joint, GussetJoint | te.SplicedChordJoint | te.TrussSeat)
-
-
 def solve_combination(joint: te.AnyJoint, combo: Combination, workdir, **options) -> list:
     """Solve one combination with the CalculiX model of the joint."""
-    from openfemconex import gj_fem, gj_seat_fem, gj_splice_fem
+    from openfemconex import gj_column_fem, gj_fem, gj_seat_fem, gj_splice_fem
 
     module = gj_splice_fem if isinstance(joint, te.SplicedChordJoint) else \
-        gj_seat_fem if isinstance(joint, te.TrussSeat) else gj_fem
+        gj_seat_fem if isinstance(joint, te.TrussSeat) else \
+        gj_column_fem if isinstance(joint, te.TrussColumnGusset) else gj_fem
     return module.solve_combination(joint, combo, workdir, **options)
 
 
@@ -525,8 +521,6 @@ def curve_runs(data: Mapping[str, Any], joint: te.AnyJoint) -> list[str]:
     """Runs of the curves that "Resolver" adds (:func:`openfemconex.gj_curves.runs`)."""
     from openfemconex.gj_curves import run_keys
 
-    if not has_model(joint):
-        return []
     return run_keys(joint) if data.get("curves", True) else []
 
 
@@ -1121,6 +1115,8 @@ PARTIAL = (
 
 EDGE_TITLES = {"N": "N, perpendicular al cordón", "V": "V, a lo largo del cordón",
                "M": "M, respecto al centro del borde"}
+COLUMN_TITLES = {**EDGE_TITLES, "N": "N, perpendicular a la columna",
+                 "V": "V, a lo largo de la columna"}
 
 
 def _statics_blocks(joint: te.AnyJoint, combo: Combination, r, units: UnitSystem) -> list:
@@ -1159,12 +1155,18 @@ def _statics_blocks(joint: te.AnyJoint, combo: Combination, r, units: UnitSystem
                              "parte de la reacción entra a la cartela por los rigidizadores.",
                         "note"))
         return out
-    from openfemconex.gj_fem import interface_comparison
+    column = isinstance(joint, te.TrussColumnGusset)
+    if column:
+        from openfemconex.gj_column_fem import comparison as interface_comparison
+    else:
+        from openfemconex.gj_fem import interface_comparison
 
-    rows = [[EDGE_TITLES[key], *(fmt(v, Kind.MOMENT if key == "M" else Kind.FORCE, units)
-                                 for v in values)]
+    titles = COLUMN_TITLES if column else EDGE_TITLES
+    rows = [[titles[key], *(fmt(v, Kind.MOMENT if key == "M" else Kind.FORCE, units)
+                            for v in values)]
             for key, *values in interface_comparison(joint, combo.forces(joint), r)]
-    return [("table", ["De la cartela al cordón", "Equilibrio", "FEM"], rows, {1, 2}),
+    return [("table", ["De la cartela a la columna" if column else "De la cartela al cordón",
+                       "Equilibrio", "FEM"], rows, {1, 2}),
             ("p", "El nudo tiene una sola cartela: estas fuerzas salen del equilibrio y deben "
                   "coincidir. Comprueban que el modelo lleva las cargas de la combinación.",
              "note")]
@@ -1194,9 +1196,9 @@ def _fem_blocks(joint: te.AnyJoint, combo: Combination, side, units: UnitSystem,
                             "resultados son los del último incremento resuelto.",
                             pct=f"{100 * r.fraction:.0f}"), "ng"))
     out += _statics_blocks(joint, combo, r, units)
-    rows = []
+    rows, column = [], isinstance(joint, te.TrussColumnGusset)
     for who in r.sideways:
-        title = tr(MEMBER_TITLES[who])
+        title = tr((te.MEMBER_TITLES if column else MEMBER_TITLES)[who])
         rows += [[tr("{member}: desplazamiento en su eje", member=title),
                   fmt(r.axial[who], Kind.LENGTH, units)],
                  [tr("{member}: desplazamiento fuera del plano", member=title),
@@ -1208,8 +1210,8 @@ def _fem_blocks(joint: te.AnyJoint, combo: Combination, side, units: UnitSystem,
     if pulls := getattr(r, "seat_bolts", None):
         rows.insert(-1, ["Tracción del perno más cargado del asiento",
                          fmt(max(q[0] for q in pulls), Kind.FORCE, units)])
-    if not isinstance(joint, te.SplicedChordJoint) and isinstance(te.base_of(joint).chord,
-                                                                  HSSChord):
+    if not (column or isinstance(joint, te.SplicedChordJoint)) and isinstance(
+            te.base_of(joint).chord, HSSChord):
         rows.insert(-1, ["Indentación de la cara del cordón",
                          fmt(r.indentation, Kind.LENGTH, units)])
     out.append(("table", ["Resultado", "FEM"], rows, {1}))

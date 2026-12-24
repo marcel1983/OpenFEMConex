@@ -65,8 +65,6 @@ TRUSS_ENDS: dict[str, str] = {
     "la distancia del talón a los pernos de la placa de las alas":
         "the distance from the heel to the bolts of the flange plate",
     "el largo del asiento": "the length of the seat",
-    "Solo cálculo analítico: el modelo CalculiX de esta unión todavía no está.":
-        "Analytic design only: the CalculiX model of this joint is not available yet.",
     "La unión queda centrada en el borde de la cartela. No se verifica la columna como "
     "elemento.":
         "The joint is centred on the edge of the gusset. The column is not checked as a member.",
@@ -673,8 +671,6 @@ TRUSS_ENDS: dict[str, str] = {
         "Calculates the checks of AISC 360-22, the Manual and Design Guides 24 and 29 for all "
         "the combinations, and the layout of bolts, welds and members. With a continuous chord "
         "it also solves with CalculiX the combinations ticked in Loads and the curves",
-    "Esta unión solo tiene verificaciones analíticas: su modelo CalculiX todavía no está.":
-        "This joint only has analytic checks: its CalculiX model is not available yet.",
     "{members} con cartela contra {column}": "{members} with a gusset against {column}",
     "{members} con cartela sobre {chord}, en un asiento":
         "{members} with a gusset on {chord}, on a seat",
@@ -804,6 +800,50 @@ TRUSS_ENDS: dict[str, str] = {
         "FEM: plastic strain of the cap plate of the column",
     "FEM: deformación plástica de la columna o viga de apoyo":
         "FEM: plastic strain of the supporting column or beam",
+    "FEM: perno más exigido de la cartela a la columna":
+        "FEM: most loaded bolt from the gusset to the column",
+    "FEM: perno más exigido en la columna a corte": "FEM: most loaded bolt at the column in shear",
+    "FEM: tracción y corte de los pernos en la columna":
+        "FEM: tension and shear of the bolts at the column",
+    "FEM: filetes de la cartela a la placa de extremo":
+        "FEM: fillets of the gusset to the end plate",
+    "FEM: deformación plástica de la placa o los ángulos de la columna":
+        "FEM: plastic strain of the plate or angles at the column",
+    "Agregue filas de pernos o aumente su diámetro entre la cartela y la placa o los ángulos.":
+        "Add rows of bolts or increase their diameter between the gusset and the plate or angles.",
+    "Agregue filas de pernos a la columna o aumente su diámetro; si la tracción viene del "
+    "apalancamiento, use una placa, ángulos o un ala más gruesos.":
+        "Add rows of bolts at the column or increase their diameter; if the tension comes from"
+        " prying, use a thicker plate, angles or flange.",
+    "Aumente el filete de la cartela a la placa de extremo o alargue su borde en la columna.":
+        "Increase the fillet of the gusset to the end plate or lengthen its edge at the column.",
+    "Aumente el filete de la placa a la columna o alargue la placa.":
+        "Increase the fillet of the plate to the column or lengthen the plate.",
+    "Aumente el espesor de la placa o de los ángulos que unen la cartela a la columna.":
+        "Increase the thickness of the plate or angles that join the gusset to the column.",
+    "Alargue la unión o use una columna de ala o de alma más gruesa.":
+        "Lengthen the joint or use a column with a thicker flange or web.",
+    "En el modelo CalculiX la columna es un tramo articulado en sus extremos, sin su propia "
+    "carga axial, y los pernos no tienen holgura ni apriete. No se encontraron ensayos de esta"
+    " unión con los que compararlo.":
+        "In the CalculiX model the column is a segment pinned at its ends, without its own "
+        "axial load, and the bolts have no slack or pretension. No tests of this joint were "
+        "found to compare it with.",
+    "De la cartela a la columna": "From the gusset to the column",
+    "Deformación plástica equivalente: máx. {c} % en la columna, {g} % en la cartela, {b} % en"
+    " las barras":
+        "Equivalent plastic strain: max. {c} % in the column, {g} % in the gusset, {b} % in "
+        "the members",
+    ", {p} % en la placa o los ángulos que la unen a la columna":
+        ", {p} % in the plate or angles that join it to the column",
+    "Curva con la diagonal inferior en tracción": "Curve with the lower diagonal in tension",
+    "Curva con la diagonal inferior en compresión": "Curve with the lower diagonal in compression",
+    "Curva con la diagonal superior en tracción": "Curve with the upper diagonal in tension",
+    "Curva con la diagonal superior en compresión": "Curve with the upper diagonal in compression",
+    "Diagonal inferior en tracción": "Lower diagonal in tension",
+    "Diagonal inferior en compresión": "Lower diagonal in compression",
+    "Diagonal superior en tracción": "Upper diagonal in tension",
+    "Diagonal superior en compresión": "Upper diagonal in compression",
     ", {p} % en el asiento y su apoyo": ", {p} % in the seat and its support",
     "Aumente el diámetro o la cantidad de pernos del asiento, o una placa más gruesa si el "
     "levantamiento la dobla.":

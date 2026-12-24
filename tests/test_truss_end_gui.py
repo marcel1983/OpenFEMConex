@@ -61,7 +61,7 @@ def test_splice_is_an_option_and_so_is_its_plate(window, monkeypatch):
     assert te.spliced(window.gj.data) and window.gj.error == ""
     assert window.gj.connection().plate is not None  # on by default
     assert enabled(window.gj.data)[("splice", "rows")]
-    assert enabled(window.gj.data)[("curves",)]
+    assert enabled(window.gj.data).get(("curves",), True)
     window.solve_gj()
     assert window.status_label.text().startswith("Cumple")
     assert solved and window.gj.curve_runs() == ["chord.tension", "chord.compression"]
@@ -79,16 +79,15 @@ def test_splice_is_an_option_and_so_is_its_plate(window, monkeypatch):
 
 @pytest.mark.parametrize("kind", te.KINDS)
 def test_supports_solve_with_their_own_pages(window, kind, monkeypatch):
-    solved, seat = [], kind == "plate_joint_seat"
-    if seat:
-        monkeypatch.setattr(window, "_solve_gj_fem", lambda: solved.append(1))
+    solved = []
+    monkeypatch.setattr(window, "_solve_gj_fem", lambda: solved.append(1))
     add(window, kind)
-    assert enabled(window.gj.data)[("curves",)] == seat
-    assert window.gj.curve_runs() == (["right.tension", "right.compression"] if seat else [])
+    assert window.gj.curve_runs() == (["right.tension", "right.compression"]
+                                      if kind == "plate_joint_seat" else
+                                      ["lower.tension", "tie.tension"])
     assert shown(window) and set(shown(window)) == set(pages_used(window.gj.data))
     window.solve_gj()
-    assert ("solo tiene verificaciones analíticas" in window.log.toPlainText()) == (not seat)
-    assert bool(solved) == seat
+    assert solved
     assert window.gj.checks.rowCount() > 20
     assert window.status_label.text().startswith("Cumple")
     assert gj.kind_of(window.gj.data) == kind

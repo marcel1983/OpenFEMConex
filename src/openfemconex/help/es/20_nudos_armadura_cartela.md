@@ -13,9 +13,8 @@ armadura HSS*), igual que el apoyo con una placa empernada (*Apoyo de armadura e
 El cálculo analítico es del motor de OpenConex
 (`openconex.connections.truss`: `gusset_joint`, `chord_splice`, `seat` y `column_gusset`), que OpenFEMConex llama con los datos del proyecto
 (módulos `gusset_joint_project` y `truss_end_project`). Un **modelo CalculiX** (módulos `gj_mesh` y `gj_fem`)
-resuelve además el nudo completo, el cordón empalmado (`gj_splice_fem`) y el apoyo sobre un asiento
-(`gj_seat_fem`), y en el veredicto rige el mayor de los dos. El apoyo contra una columna tiene por ahora
-solo el cálculo analítico.
+resuelve además el nudo completo, el cordón empalmado (`gj_splice_fem`) y los apoyos sobre un asiento
+(`gj_seat_fem`) y contra una columna (`gj_column_fem`), y en el veredicto rige el mayor de los dos.
 Normas: AISC 360-22, Manual de AISC 16.ª ed. y Guías de Diseño 24 (2.ª ed.) y 29 de AISC. Los
 esquemas de este tema son dibujos propios.
 
@@ -281,10 +280,7 @@ con atiezadores empernada a la columna, sin cartela.
 
 ## Modelo CalculiX
 
-Para nudos con el cordón continuo o empalmado en la cartela y para el apoyo sobre un asiento. En el apoyo
-contra una columna, por ahora, Resolver hace las verificaciones analíticas y lo dice en el registro.
-
-El modelo tiene un tramo del cordón, la cartela y el extremo real de cada barra: los ángulos con sus
+El modelo vale para todos los nudos de este tema. Tiene un tramo del cordón, la cartela y el extremo real de cada barra: los ángulos con sus
 filetes o sus pernos, o el tubo con su ranura (y su placa, si va empernado). El acero es
 elastoplástico, con su F<sub>y</sub> nominal. Lejos del nudo el cordón y las barras se mantienen
 elásticos. Los pernos, los filetes y el contacto se modelan como en los *Arriostres en unión
@@ -321,6 +317,13 @@ viga-columna*, el tema que los explica.
   no toman corte; el cordón se sujeta a lo largo de su eje y el asiento recibe el empuje de la fricción.
   El corte del cordón lleva la fuerza, el cortante y el momento con los que la reacción cae en el centro
   del asiento, igual que en el cálculo. Con levantamiento, ese corte no se mueve en vertical.
+- **Apoyo contra una columna**: el modelo lleva un tramo de la columna, que sigue más allá de la cartela
+  y está **articulado** en sus dos extremos, sin la carga axial propia de la columna. Las barras se cargan
+  en su extremo, también el cordón. La cartela llega a la columna con sus filetes, o con la placa, los
+  ángulos o la placa de extremo del diseño, sus pernos y el contacto entre las piezas. Los pernos no tienen
+  holgura ni apriete. Si la columna **termina** en el nudo, su tramo acaba 25 mm sobre la unión y se sujeta
+  arriba solo en el ala de atrás (en las dos alas, si la unión va al alma). Con **otra armadura al otro
+  lado** del alma, el centro del alma no se mueve.
 
 El reporte compara la fuerza perpendicular, el cortante y el momento en el borde de la cartela con
 los de la estática. Salen del equilibrio y **deben coincidir**, con una diferencia de 1 %
@@ -336,6 +339,9 @@ En un apoyo sobre un asiento compara además la **reacción** y la fuerza **H** 
 donde cae la presión. El momento en el borde de la cartela puede variar un poco porque el apoyo cede. Con
 rigidizadores, N y M de ese borde son distintos, porque parte de la reacción entra a la cartela por ellos.
 
+En un apoyo contra una columna compara N, V y M en el **borde de la cartela en la columna**. N es
+perpendicular a ella y V va a lo largo.
+
 Las verificaciones del FEM son:
 
 - **Pernos**: su deformación frente a la última (0.34 in, Manual Parte 7).
@@ -347,12 +353,16 @@ Las verificaciones del FEM son:
 - **Pernos de la placa de las alas y del asiento**: además, su tracción junto con el corte (§J3.8). En el
   modelo la tracción incluye el **apalancamiento** de la placa o de las alas del cordón.
 - **Filetes del asiento**: los de la placa de apoyo, los rigidizadores y la columna a su placa superior.
+- **Unión a la columna**: los pernos de la cartela, los de la columna (a corte, y a tracción junto con el
+  corte, con el apalancamiento de la placa, los ángulos o el ala) y los filetes de la cartela o de la placa.
+  La placa o el alma que se dobla hace que los dos filetes de la cartela se empujen entre sí, como en un
+  HSS; esa pareja tampoco se cuenta.
 - **Concreto y anclajes**: con las fuerzas del modelo y las mismas fórmulas del cálculo (§J8 y ACI 318-19
   Capítulo 17). Todos los anclajes se toman como el más cargado. Solo con combinaciones LRFD.
 - **Cara del cordón HSS**: cuánto se hunde o se levanta el centro de la cara respecto a los lados del
   tubo, hasta 3 % del ancho del cordón. Es el límite del IIW y del CIDECT, no de AISC.
 - **Deformación plástica** de la cartela, el cordón, las barras, las placas del tubo y de las alas, el
-  asiento y la columna o viga de apoyo: hasta 5 %.
+  asiento, la columna o viga de apoyo y la placa o los ángulos que unen la cartela a la columna: hasta 5 %.
 - **Carga alcanzada**: si la cartela pandea o una sección fluye por completo, el modelo no toma más
   carga. El reporte da la parte que alcanzó y el nudo no cumple.
 
@@ -374,6 +384,11 @@ sin ella.
 En un **apoyo sobre un asiento** las curvas son las de las barras, con la armadura sobre su apoyo y el
 cordón sujeto en su corte. La barra empuja hacia el asiento y, en otra corrida, lo levanta. Sin pernos en
 el asiento no hay curva de levantamiento.
+
+En un **apoyo contra una columna** el cordón cuenta como una barra más: una corrida tira de la diagonal
+mientras empuja el cordón, y otra hace lo contrario. Con dos diagonales trabajan ellas y el cordón queda
+libre. El desplazamiento se mide desde el eje de la columna, así que incluye lo que se doblan su ala o su
+alma.
 
 En las curvas de las barras el desplazamiento es el del extremo de la barra respecto al eje del cordón, sin el alargamiento
 elástico de su tramo. K<sub>i</sub>, la rigidez secante a un tercio del máximo, sirve como resorte
@@ -472,6 +487,23 @@ menos cuanto más delgada es la cara. La cara es más flexible en los extremos d
 En estos modelos el cordón sigue de 60 a 80 mm después del asiento, y ese acero también ayuda. En el último
 caso la franja de la cartela da 386 kN con la fórmula, que no cuenta el alma delgada que está debajo. Con
 cartela y alma delgadas el modelo puede dar menos que el cálculo, y entonces gobierna el modelo.
+
+- **Apoyo contra una columna**: en 14 configuraciones (ala y alma, los cuatro tipos de unión, columna que
+  termina, otra armadura detrás, una y dos diagonales) N, V y M en el borde de la cartela coinciden con la
+  estática. Con placa simple el cortante difiere en 1 %. En los dos apoyos del ejemplo, los usos con la malla
+  rápida y con la normal difieren en 0.01 como máximo. Tampoco hay ensayos con los que comparar. Tres uniones
+  a una columna W10X49 se llevaron más allá de su fluencia, tirando solo del cordón (kN, malla normal, resistencias nominales):
+
+| Unión | Modelo | Fórmula que rige | Modelo / fórmula |
+|---|---|---|---|
+| Soldada al alma | 133 | 114, líneas de fluencia del alma (Guía de Diseño 29) | 1.17 |
+| Placa de extremo de 3/8 in en el alma | 184 | 198, flexión de la placa (Manual Parte 9) | 0.93 |
+| Placa de extremo de 3/8 in en el ala | 257 | 198, flexión de la placa (Manual Parte 9) | 1.30 |
+
+Es la carga donde se cruzan la recta inicial de la curva y la recta de después de la fluencia. Más allá, la
+placa y el alma trabajan como membrana y la fuerza sigue subiendo. En el segundo caso ceden la placa y el alma
+a la vez (el alma sola da 230 kN), y por eso el modelo queda un poco por debajo: cada fórmula mira una sola
+pieza.
 
 - **Pandeo de la cartela**: cuatro nudos K con cordón WT9X48.5, diagonales 2L5X3X1/2 y cartela A36,
   llevados hasta su carga máxima y comparados con la resistencia **nominal** de la franja de Whitmore

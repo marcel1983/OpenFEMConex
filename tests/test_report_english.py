@@ -642,6 +642,37 @@ def test_truss_end_report_in_english(english, index, overloaded):
     assert spanish_texts(page) == []
 
 
+@pytest.mark.parametrize("case", ["placa de extremo", "placa simple", "soldada"])
+def test_truss_against_a_column_with_calculix_in_english(english, case):
+    from openconex.units import UnitSystem
+
+    from openfemconex import ar_fem, gj_column_fem, gj_curves
+    from openfemconex import gusset_joint_project as gj
+    from openfemconex import truss_end_project as te
+    from openfemconex.gusset_joint_scene import _plastic
+    from openfemconex.truss_end_advice import ADVICE
+    from test_gj_column_fem import CASES, model, result
+
+    data = {**CASES[case], "name": "NC-1"}
+    j, m = model(case)
+    results = gj.run(data, UnitSystem())
+    combo, res = results.combos[-1], result(m, converged=False, fraction=0.8)
+    checks = te._named(j, gj_column_fem.fem_checks(j, res, m, combo=combo.combo.name))
+    combo.fem = [ar_fem.ARFemSide("unión", combo.combo.name, res, m, checks, None)]
+    results.curves = [gj_curves.GJCurve(
+        f"{side}.{way}", points=[(0.0, 0.0), (1.0, 1e5), (2.0, 1.2e5)], bolt=[0.0] * 3,
+        weld=[0.0] * 3, sideways=[0.0] * 3, reference=1e6, converged=True, vtu=None)
+        for side in ("lower", "tie", "upper") for way in ("tension", "compression")]
+    page = gj.report_html(data, results, UnitSystem(), {"name": "P"}, figures="img",
+                          fem_figures={"curves": {"tie": "c.png"}})
+    assert "CalculiX model" in page and spanish_texts(page) == []
+    assert "in the column" in _plastic(res) and not SPANISH.search(_plastic(res))
+    for curve in results.curves:
+        for title in (gj_curves.run_title, gj_curves.curve_title):
+            assert tr(title(curve.key)) != title(curve.key)
+    assert [t for _, t in ADVICE["truss_column"] if tr(t) == t] == []
+
+
 def test_parts_of_a_truss_joint_in_english(english):
     from openfemconex.report import _GUSSET_JOINT_PARTS
 
