@@ -29,8 +29,8 @@ these data:
 
 The checks are those of OpenConex (:mod:`openconex.connections.truss.chord_splice`,
 :mod:`~openconex.connections.truss.seat` and :mod:`~openconex.connections.truss.column_gusset`).
-The spliced chord has a CalculiX model (:mod:`openfemconex.gj_splice_fem`); the supports are
-analytic only yet.
+The spliced chord and the seat have a CalculiX model (:mod:`openfemconex.gj_splice_fem` and
+:mod:`openfemconex.gj_seat_fem`); the support against a column is analytic only yet.
 """
 
 from __future__ import annotations
@@ -485,6 +485,11 @@ def _seat(data: Mapping[str, Any], units: UnitSystem, r: _Reader,
             _q(s, "stiffener_width", f"el ancho {what}", r),
             _q(s, "stiffener_length", f"el largo {what}", r),
             _q(s, "stiffener_weld", f"el filete {what}", r, T), grade)
+        room = min(_gusset_height(joint, offset + k * stiffeners.thickness / 2) for k in (-1, 1))
+        if stiffeners.length > room + 0.5:
+            raise ValueError(tr("los rigidizadores son más altos que la cartela sobre el asiento "
+                                "({room} mm): acórtelos o agrande la cartela",
+                                room=f"{room:.0f}"))
     share = _number(s, "share", 0.0, tr("la parte del momento que toma la diagonal")) / 100
     seat = TrussSeat(joint, length, _support(s, r), end, offset, plate, bolts, slide, stiffeners,
                      hung, _number(s, "k", 1.2, tr("el factor K de la franja de la cartela")),
@@ -493,6 +498,14 @@ def _seat(data: Mapping[str, Any], units: UnitSystem, r: _Reader,
         raise ValueError("los pernos del asiento quedan fuera de las alas del cordón: acérquelos o "
                          "ponga una placa de apoyo")
     return seat
+
+
+def _gusset_height(joint: GussetJoint, x: float) -> float:
+    """Height of the gusset over the chord at ``x`` from the node."""
+    points = gusset_outline(joint)
+    return max((w0 + (w1 - w0) * (x - u0) / (u1 - u0)
+                for (u0, w0), (u1, w1) in zip(points, points[1:] + points[:1], strict=True)
+                if u0 != u1 and min(u0, u1) <= x <= max(u0, u1)), default=0.0)
 
 
 def _support(s: Mapping[str, Any], r: _Reader) -> SeatColumn | SeatBeam | SeatConcrete:
@@ -937,8 +950,6 @@ def notes(joint: AnyJoint) -> list[str]:
 def scope(joint: AnyJoint) -> list[str]:
     """Scope of the calculation of these joints."""
     seismic = "Sin fatiga ni requisitos sísmicos de AISC 341."
-    common = ["Solo cálculo analítico: el modelo CalculiX de esta unión todavía no está.",
-              seismic]
     if isinstance(joint, SplicedChordJoint):
         return ["La sección en el corte usa el método del proyecto NCHRP 12-84, de cartelas de "
                 "puentes, con las resistencias de AISC 360-22: no está en AISC. No se encontró un "
@@ -948,13 +959,19 @@ def scope(joint: AnyJoint) -> list[str]:
                 "En el modelo CalculiX los pernos no tienen holgura ni apriete: con agujeros "
                 "estándar la placa puede tomar carga después de un pequeño deslizamiento.", seismic]
     if isinstance(joint, TrussSeat):
+        concrete = ["El concreto del modelo es elástico: su aplastamiento y los anclajes se "
+                    "verifican con AISC 360-22 §J8 y ACI 318-19 con las fuerzas del modelo."] \
+            if isinstance(joint.support, SeatConcrete) else []
         return ["El asiento es paralelo al cordón y no toma momento ni fuerzas perpendiculares a "
                 "la armadura.",
                 "Las alas verticales, el alma o las paredes del cordón sobre el asiento se "
                 "verifican por analogía con el alma de una viga (AISC 360-22 §J10).",
-                "No se verifican la columna, la viga ni el pedestal como elementos.", *common]
+                "No se verifican la columna, la viga ni el pedestal como elementos.",
+                "En el modelo CalculiX el asiento se apoya en contacto sin fricción. No se "
+                "encontraron ensayos de esta unión con los que compararlo.", *concrete, seismic]
     return ["La unión queda centrada en el borde de la cartela. No se verifica la columna como "
-            "elemento.", *common]
+            "elemento.",
+            "Solo cálculo analítico: el modelo CalculiX de esta unión todavía no está.", seismic]
 
 
 # -- changes that would pass ----------------------------------------------------------------

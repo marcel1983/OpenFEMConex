@@ -90,6 +90,13 @@ def spliced(joint) -> bool:
     return isinstance(joint, SplicedChordJoint)
 
 
+def seated(joint) -> bool:
+    """The truss ends on a seat: its curves are those of :mod:`.gj_seat_fem`."""
+    from openconex.connections.truss.seat import TrussSeat
+
+    return isinstance(joint, TrussSeat)
+
+
 def runs(joint: GussetJoint) -> dict[str, dict[str, float]]:
     """Runs of a joint: the sense, 1 (tension) or -1, in which each one moves its members.
     The key is ``<member>.<tension, compression>`` of the first of them."""
@@ -110,6 +117,10 @@ def runs(joint: GussetJoint) -> dict[str, dict[str, float]]:
 def run_keys(joint) -> list[str]:
     if spliced(joint):
         return [f"chord.{TENSION}", f"chord.{COMPRESSION}"]
+    if seated(joint):
+        from openfemconex import gj_seat_fem
+
+        return list(gj_seat_fem.runs(joint))
     return list(runs(joint))
 
 
@@ -199,10 +210,10 @@ def solve_run(joint: GussetJoint, key: str, workdir: str | Path, *, ccx: str | N
     from openfemconex.i18n import tr
     from openfemconex.solve import file_stem
 
-    if spliced(joint):
-        from openfemconex import gj_splice_fem
+    if spliced(joint) or seated(joint):
+        from openfemconex import gj_seat_fem, gj_splice_fem
 
-        return gj_splice_fem.solve_run(
+        return (gj_splice_fem if spliced(joint) else gj_seat_fem).solve_run(
             joint, key, workdir, ccx=ccx, threads=threads, reuse=reuse, cancel=cancel,
             progress=progress, fast=fast, size=size, settings=settings, started=started)
 

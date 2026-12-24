@@ -12,8 +12,9 @@ joints*), and so is the support with a bolted plate (*Truss-to-column support*).
 The analytic design is that of the OpenConex engine
 (`openconex.connections.truss`: `gusset_joint`, `chord_splice`, `seat` and `column_gusset`), which OpenFEMConex calls with the data of the project
 (modules `gusset_joint_project` and `truss_end_project`). A **CalculiX model** (modules `gj_mesh` and `gj_fem`)
-also solves the whole joint with a continuous chord, and the larger of the two governs the verdict.
-The spliced chord and the supports only have the analytic design for now.
+also solves the whole joint, the spliced chord (`gj_splice_fem`) and the support on a seat
+(`gj_seat_fem`), and the larger of the two governs the verdict. The support against a column only has the
+analytic design for now.
 Codes: AISC 360-22, AISC Manual 16th ed. and AISC Design Guides 24 (2nd ed.) and 29. The sketches
 in this topic are the program's own.
 
@@ -284,8 +285,8 @@ with stiffeners bolted to the column, without a gusset.
 
 ## CalculiX model
 
-For joints whose chord is continuous or spliced at the gusset. In the supports, for now, Solve runs the
-analytic checks and says so in the log.
+For joints whose chord is continuous or spliced at the gusset and for the support on a seat. In the
+support against a column, for now, Solve runs the analytic checks and says so in the log.
 
 The model has a segment of the chord, the gusset and the real end of each member: the angles with
 their fillets or their bolts, or the tube with its slot (and its plate, when it is bolted). The steel
@@ -315,6 +316,14 @@ joint*, the topic that explains them.
   goes through the gusset and the flange plate. The plate is joined to the flanges by its bolts or its
   fillets and bears on them by contact; when the chord has a kink, it is bent. The filler is part of the
   plate. Each piece carries at its end the axial force, the shear and the moment of statics.
+- **Support on a seat**: the model includes what is below. Of a **column**, its cap plate, its fillet and a
+  stub fixed at its lower end, 1.2 times the side of the section long. Of a **beam**, a segment fixed at
+  both cuts, or at one if it ends next to the seat. The **concrete** is an elastic block up to the given
+  edges, which does not crack. The chord or its plate only **bears**: there is contact, without friction,
+  and the bolts or anchors take H and the uplift. In a sliding seat the bolts take no shear; the chord is
+  held along its axis and the seat is pushed by the friction. The cut of the chord carries the force, the
+  shear and the moment that put the reaction at the middle of the seat, as in the calculation. In uplift
+  that cut does not move vertically.
 
 The report compares the normal force, the shear and the moment on the edge of the gusset with those
 of statics. They come from equilibrium and **must agree**, within about 1 % in the moment.
@@ -325,6 +334,11 @@ bolts of the plate give a little and the gusset takes what the plate leaves. In 
 gets 267 kN, almost the 270 of the calculation; the bolted one, 99 of 278. That is why the larger of the two
 results always governs.
 
+In a support on a seat it also compares the **reaction** and the force **H** of the bolts, and gives the
+point where the pressure acts. The moment on the edge of the gusset may vary a little because the support
+gives. With stiffeners, N and M on that edge are different, because a part of the reaction enters the gusset
+through them.
+
 The checks of the FEM are:
 
 - **Bolts**: their deformation against the ultimate one (0.34 in, Manual Part 7).
@@ -333,11 +347,15 @@ The checks of the FEM are:
   This leaves out the elastic peaks at the ends, which a fillet spreads as it deforms. On an HSS the
   two fillets also push against each other across the gusset; that pair carries no load of the joint
   and is not counted.
-- **Bolts of the flange plate**: also their tension together with the shear (§J3.8).
+- **Bolts of the flange plate and of the seat**: also their tension together with the shear (§J3.8). In the
+  model the tension includes the **prying** of the plate or of the flanges of the chord.
+- **Fillets of the seat**: those of the bearing plate, the stiffeners and the column to its cap plate.
+- **Concrete and anchors**: with the forces of the model and the same formulas of the calculation (§J8 and
+  ACI 318-19 Chapter 17). All the anchors are taken as the most loaded one. Only with LRFD combinations.
 - **Face of the HSS chord**: how far the middle of the face moves in or out with respect to the sides
   of the tube, up to 3 % of the width of the chord. It is the limit of the IIW and CIDECT, not of AISC.
-- **Plastic strain** of the gusset, the chord, the members and the plates of the tube and of the flanges:
-  up to 5 %.
+- **Plastic strain** of the gusset, the chord, the members, the plates of the tube and of the flanges, the
+  seat and the supporting column or beam: up to 5 %.
 - **Load reached**: when the gusset buckles or a section yields completely, the model takes no more
   load. The report gives the part that was reached and the joint fails.
 
@@ -355,6 +373,10 @@ In a **spliced chord** the curves are others: the model pulls both pieces of the
 pushes them, without force in the members. The displacement is the elongation between the ends of the gusset
 or of the plate. In the example with a 2L chord, the tension reaches 1336 kN with the plate and 951 kN
 without it.
+
+In a **support on a seat** the curves are those of the members, with the truss on its support and the chord
+held at its cut. The member pushes on the seat and, in another run, lifts it. Without bolts in the seat there
+is no uplift curve.
 
 In the curves of the members the displacement is that of the end of the member relative to the axis of the chord, without the
 elastic stretch of its segment. K<sub>i</sub>, the secant stiffness at a third of the maximum, serves
@@ -439,6 +461,22 @@ the lower the thinner the face. The face is more flexible at the ends of the gus
   formula gives 637. With 1/2 in between the pieces the model gives more, 1022 kN against 850 with a 1/2 in
   gusset, because such a short strip cannot narrow and the steel hardens. The method of the cut is elastic
   and lower: 521 kN in that case. That is why it usually governs without the plate.
+- **Support on a seat**: in 21 configurations (column, beam and concrete, fixed and sliding seat, with and
+  without a plate, uplift and horizontal force) the reaction and H agree with statics. There are no tests to
+  compare with, so three tee chords were taken to their maximum load with a very strong diagonal. The table
+  gives the **reaction** in kN and the nominal strengths. The calculation takes the yielding of the web
+  spread to one side only (Eq. J10-3), because the seat is near the end of the chord:
+
+| Chord | Seat | Gusset | Model | Yielding, one side | Yielding, both sides (J10-2) | How the model fails |
+|---|---|---|---|---|---|---|
+| WT6X25 | 1.5 in | 5/8 in | 564 | 358 | 592 | The stem yields |
+| WT6X13 | 2 in | 1/2 in | 291 | 189 | 276 | The stem bends to one side |
+| WT6X13 | 3 in | 1/4 in | 242 (228 with the normal mesh) | 240 | 326 | The stem and the gusset buckle |
+
+In these models the chord goes on 60 to 80 mm past the seat, and that steel helps too. In the last case the
+strip of the gusset gives 386 kN with the formula, which does not count the thin stem below it. With a thin
+gusset and a thin stem the model may give less than the calculation, and then the model governs.
+
 - **Buckling of the gusset**: four K joints with a WT9X48.5 chord, 2L5X3X1/2 diagonals and an A36
   gusset, taken to their maximum load and compared with the **nominal** strength of the Whitmore
   strip (§J4.4 with K = 0.65):

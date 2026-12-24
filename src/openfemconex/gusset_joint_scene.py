@@ -174,6 +174,8 @@ def _plastic(r) -> str:
               "{b} % en las barras", c=worst("beam"), g=worst("gusset"), b=worst("brace", "lap"))
     if "chord_plate.link" in r.peeq:
         text += tr(", {p} % en la placa de las alas", p=worst("chord_plate.link"))
+    if below := set(r.peeq) & {"seat.link", "seat.stiffener", "cap.link", "column"}:
+        text += tr(", {p} % en el asiento y su apoyo", p=worst(*below))
     return text
 
 

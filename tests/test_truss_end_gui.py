@@ -78,11 +78,17 @@ def test_splice_is_an_option_and_so_is_its_plate(window, monkeypatch):
 
 
 @pytest.mark.parametrize("kind", te.KINDS)
-def test_supports_solve_with_their_own_pages(window, kind):
+def test_supports_solve_with_their_own_pages(window, kind, monkeypatch):
+    solved, seat = [], kind == "plate_joint_seat"
+    if seat:
+        monkeypatch.setattr(window, "_solve_gj_fem", lambda: solved.append(1))
     add(window, kind)
+    assert enabled(window.gj.data)[("curves",)] == seat
+    assert window.gj.curve_runs() == (["right.tension", "right.compression"] if seat else [])
     assert shown(window) and set(shown(window)) == set(pages_used(window.gj.data))
     window.solve_gj()
-    assert "solo tiene verificaciones analíticas" in window.log.toPlainText()
+    assert ("solo tiene verificaciones analíticas" in window.log.toPlainText()) == (not seat)
+    assert bool(solved) == seat
     assert window.gj.checks.rowCount() > 20
     assert window.status_label.text().startswith("Cumple")
     assert gj.kind_of(window.gj.data) == kind

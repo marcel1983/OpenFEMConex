@@ -34,7 +34,7 @@ from openconex.core.model import IShape
 
 from openfemconex.ar_mesh import beam_start, bolt_lines, plate_span, web_plate_bolts
 from openfemconex.ar_w_mesh import tee_stem
-from openfemconex.tb_scene import BOLT, PLATE, STEEL, Part, _box
+from openfemconex.tb_scene import BOLT, CONCRETE, PLATE, STEEL, Part, _box
 
 __all__ = ["draw", "draw_results", "isometric", "parts", "render_figures", "scene_data"]
 
@@ -405,7 +405,7 @@ def scene_data(data: Mapping[str, Any], units) -> BeamColumnBrace:
 
 RESULT_SCALE = 20.0
 """Displacement magnification of the deformed shape."""
-PART_COLORS = {1: BEAM, 2: STEEL, 3: GUSSET, 4: PLATE, 5: BRACE}
+PART_COLORS = {1: BEAM, 2: STEEL, 3: GUSSET, 4: PLATE, 5: BRACE, 6: CONCRETE}
 """Colours of the parts of ``ar_fem`` (beam, column, gussets, plates or angles, braces)."""
 COLUMN_CODE, LINK_CODE, BRACE_CODE = 2, 4, 5
 

@@ -81,7 +81,7 @@ SMOOTH = 2e-5
 CJP = "beam.cjp"
 """CJP welds of the beam flanges: as strong as the flange, they are not checked."""
 PART_CODES = {"beam": 1, "column": 2, "gusset": 3, "link": 4, "lap": 4, "stiffener": 4,
-              "web_part": 4, "claw": 4, "brace": 5}
+              "web_part": 4, "claw": 4, "brace": 5, "concrete": 6}
 """Part numbers (cell data ``part`` of the .vtu)."""
 PART_NAMES = {1: "viga", 2: "columna", 3: "cartela", 4: "placas o ángulos", 5: "arriostre"}
 
@@ -627,7 +627,7 @@ def write_vtu(path: Path, m: JointModel, frd: Path | None) -> Path:
                 out[ids[keep] - 1] = values[keep][:, :width]
             return out
 
-        fields["U"] = nodal("DISP", 3)
+        fields["U"] = nodal("DISP", 3) * m.turn
         fields["von_Mises"] = von_mises(nodal("STRESS", 6))
         fields["PEEQ"] = nodal("PE", 1)[:, 0]
         u = read_dat(Path(frd).with_suffix(".dat")).get("displacements/CONTACTS", {})
@@ -639,7 +639,7 @@ def write_vtu(path: Path, m: JointModel, frd: Path | None) -> Path:
         f.write('<?xml version="1.0"?>\n<VTKFile type="UnstructuredGrid" version="0.1" '
                 'byte_order="LittleEndian">\n<UnstructuredGrid>\n')
         f.write(f'<Piece NumberOfPoints="{n}" NumberOfCells="{len(conn)}">\n<Points>\n')
-        _array(f, "Points", m.nodes[:n], "%.6f")
+        _array(f, "Points", m.nodes[:n] * m.turn, "%.6f")
         f.write("</Points>\n<Cells>\n")
         _array(f, "connectivity", conn, "%d", "Int64", components=1)
         _array(f, "offsets", 8 * np.arange(1, len(conn) + 1), "%d", "Int64")

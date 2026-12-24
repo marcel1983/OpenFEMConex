@@ -16,6 +16,7 @@ of the chord towards the members (as in :mod:`.gusset_joint_scene`). Units: N, m
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
@@ -68,7 +69,7 @@ from openfemconex.mesh import MeshError, _polygon_quads
 from openfemconex.model import E_STEEL, Steel
 from openfemconex.shear_tab_fem import K_CLAMP, _Grid, _lines
 
-__all__ = ["CHORD_WELD", "GJModel", "build_model", "imperfection", "place"]
+__all__ = ["CHORD_WELD", "ChordEnd", "GJModel", "build_model", "imperfection", "place"]
 
 CHORD_WELD = "chord.weld"
 """Fillets, or PJP grooves, of the gusset to the chord."""
@@ -96,6 +97,20 @@ class GJModel(JointModel):
     gusset: the face moves into the tube by the first one with respect to the other two."""
     open_end: int = 0
     """-1 or +1: the side of the chord that ends next to the gusset; 0 when it is continuous."""
+
+
+@dataclass
+class ChordEnd:
+    """A chord that ends on the left, over the support of a truss (:mod:`.gj_seat_mesh`)."""
+
+    x: float
+    """Of its end."""
+    keys: list[float]
+    """More mesh lines along the chord."""
+    across: list[float]
+    """And across its outstanding legs or flange, from the plane of the truss."""
+    join: Callable[[_Builder, list[str]], None]
+    """Adds the support, once the chord (its parts) and the gusset are there."""
 
 
 def place(joint: GussetJoint) -> dict[str, _Placed]:
@@ -135,10 +150,11 @@ def _chord_keys(joint: GussetJoint) -> list[float]:
     return keys
 
 
-def _build_tee(b: _Builder, joint: GussetJoint, chord: TeeChord, xs: list[float], far) -> None:
+def _build_tee(b: _Builder, joint: GussetJoint, chord: TeeChord, xs: list[float], far,
+               across: list[float]) -> None:
     h, z0, e = b.size, chord.e - chord.d, chord.e
     grid = _Grid(b.nodes, 0)
-    half = _lines([], chord.tw / 2, chord.bf / 2, 2.0 * h)
+    half = _lines(across, chord.tw / 2, chord.bf / 2, 2.0 * h)
     grid.fill(xs, [-v for v in half[::-1]] + [0.0] + half,
               _layers(z0, z0 + chord.tf, 2)[:-1] + _lines([], z0 + chord.tf, e, 1.3 * h),
               lambda x, y, z: z < z0 + chord.tf or abs(y) < chord.tw / 2)
@@ -147,7 +163,7 @@ def _build_tee(b: _Builder, joint: GussetJoint, chord: TeeChord, xs: list[float]
 
 
 def _build_angle_chord(b: _Builder, joint: GussetJoint, chord: AngleChord, xs: list[float], far,
-                       poly: list) -> None:
+                       poly: list, across: list[float]) -> None:
     """The two angles of the chord with their bolts and contacts with the gusset."""
     h, t, c = b.size, chord.t, joint.thickness / 2
     z0 = chord.e - chord.leg
@@ -160,7 +176,7 @@ def _build_angle_chord(b: _Builder, joint: GussetJoint, chord: AngleChord, xs: l
         d = chord.bolts.bolt.diameter
         keys = [chord.e + w + k * d / 2 for w in {w for _, w in points} for k in (-1, 1)]
     zs = _layers(z0, z0 + t, 2)[:-1] + _span([z0 + t, chord.e, *keys], 1.3 * h)
-    ys = _layers(c, c + t, 2)[:-1] + _lines([], c + t, c + other, 1.5 * h)
+    ys = _layers(c, c + t, 2)[:-1] + _lines(across, c + t, c + other, 1.5 * h)
     for k, side in enumerate((1.0, -1.0)):
         grid = _Grid(b.nodes, 0)
         grid.fill(xs, sorted(side * y for y in ys), zs,
@@ -329,10 +345,10 @@ def _build_member(b: _Builder, joint: GussetJoint, p: _Placed, poly: list, FEXX:
 
 
 # ------------------------------------------------------------------------- everything
-def _axis_weights(b: _Builder, names: list[str]) -> Terms:
-    """Weights of the nodes of the chord at x = 0 that reproduce any linear field on the
-    axis of the chord, of least norm."""
-    ids = np.concatenate([b.select(n, lambda x, y, z: abs(x) < 1e-3) for n in names])
+def _axis_weights(b: _Builder, names: list[str], at: float = 0.0) -> Terms:
+    """Weights of the nodes of the chord at the node (x = ``at``) that reproduce any linear
+    field on the axis of the chord, of least norm."""
+    ids = np.concatenate([b.select(n, lambda x, y, z: abs(x - at) < 1e-3) for n in names])
     if not len(ids):
         raise MeshError("no section of the chord at the node of the joint")
     xyz = np.asarray([b.nodes[i - 1] for i in ids])
@@ -361,9 +377,10 @@ def _plate_mesh(joint: GussetJoint, size: float) -> tuple[np.ndarray, np.ndarray
 
 
 def build_model(joint: GussetJoint, size: float | None = None, fast: bool = False,
-                open_end: int = 0) -> GJModel:
+                open_end: int = 0, end: ChordEnd | None = None) -> GJModel:
     """Chord, gusset, ends of the members and the welds and bolts that join them. ``open_end``:
-    the side where the chord ends (:attr:`GJModel.open_end`), with ``HSSChord.end``."""
+    the side where the chord ends (:attr:`GJModel.open_end`), with ``HSSChord.end``. ``end``:
+    of the chord of any kind that ends over its support."""
     chord = joint.chord
     b = _Builder(size or (FAST_SIZE if fast else SIZE))
     h, t = b.size, joint.thickness
@@ -388,23 +405,32 @@ def build_model(joint: GussetJoint, size: float | None = None, fast: bool = Fals
         stop = max(min(chord.end or 0.0, long * depth), h)
         ends_x[k] = keys[1 + k] + open_end * stop
         near[k] = max(near[0], ends_x[0]) if k == 0 else min(near[1], ends_x[1])
+    if end is not None:
+        keys += end.keys
+        near = [end.x, max(near[1], max(keys) + short * depth)]
+        ends_x = [end.x, max(ends_x[1], max(keys) + long * depth)]
     cuts = (ends_x[0], ends_x[1])
     xs = _refined(keys, *cuts, (near[0], near[1]), 1.3 * h)
-    xs[int(np.argmin(np.abs(xs)))] = 0.0
+    k = int(np.argmin(np.abs(xs)))
+    if cuts[0] < -1.0 or end is None:
+        xs[k] = 0.0
+    axis = xs[k]
 
     def far(x, y, z) -> bool:
         return not near[0] <= x <= near[1]
 
-    face = np.zeros((0, 3), int)
+    face, across = np.zeros((0, 3), int), end.across if end is not None else []
     if isinstance(chord, AngleChord):
-        _build_angle_chord(b, joint, chord, xs, far, poly)
+        _build_angle_chord(b, joint, chord, xs, far, poly, across)
     elif isinstance(chord, HSSChord):
         face = _build_tube(b, joint, chord, xs, far)
     else:
         assert isinstance(chord, TeeChord)
-        _build_tee(b, joint, chord, xs, far)
+        _build_tee(b, joint, chord, xs, far, across)
     _weld_chord(b, joint)
     names = [p.name for p in b.parts if p.kind == "beam"]
+    if end is not None:
+        end.join(b, names)
     placed, ends, points, axes, lengths = place(joint), {}, {}, {}, {}
     for side, p in placed.items():
         ends[side], points[side], lengths[side] = _build_member(
@@ -427,5 +453,5 @@ def build_model(joint: GussetJoint, size: float | None = None, fast: bool = Fals
         nodes=nodes, mesh_nodes=len(xyz), parts=b.parts, equations=equations, bolts=b.bolts,
         welds=b.welds, contacts=contacts, brace_ends=ends, brace_points=points,
         brace_axes=axes, brace_lengths=lengths, size=h, bow=dict.fromkeys(placed, bow),
-        beam_ends=(sections[0], sections[1]), beam_x=cuts, axis=_axis_weights(b, names),
-        face=face, open_end=open_end if hollow else 0)
+        beam_ends=(sections[0], sections[1]), beam_x=cuts, axis=_axis_weights(b, names, axis),
+        face=face, open_end=-1 if end is not None else open_end if hollow else 0)

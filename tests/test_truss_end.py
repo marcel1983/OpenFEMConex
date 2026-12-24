@@ -225,7 +225,8 @@ def test_every_check_has_a_title_and_advice():
             extra += [{**data, "column": {**data["column"], "connection": c}}
                       for c in te.CONNECTIONS]
         if te.role(data) == "seat" and data["seat"]["side"] == "away":
-            extra += [{**data, "seat": {**data["seat"], "stiffeners": True, "offset": "4 in"}}]
+            extra += [{**data, "seat": {**data["seat"], "stiffeners": True, "offset": "4 in",
+                                         "stiffener_length": "4 in"}}]
         for d in extra:
             for c in gj.run(d, UNITS).all_checks():
                 assert check_title(c) != c.id, c.id
