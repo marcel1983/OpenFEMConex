@@ -11,6 +11,8 @@ __all__ = ["TRUSS_ENDS"]
 
 TRUSS_ENDS: dict[str, str] = {
     "diagonal izquierda": "left diagonal",
+    "diagonal inferior": "lower diagonal",
+    "diagonal superior": "upper diagonal",
     "montante": "post",
     "diagonal derecha": "right diagonal",
     "Diagonal inferior": "Lower diagonal",
