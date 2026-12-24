@@ -487,8 +487,8 @@ TRUSS_ENDS: dict[str, str] = {
     "Del nudo al corte": "From the node to the cut",
     "Separación entre los tramos": "Gap between the pieces",
     "Desfase entre los talones": "Shift between the heels",
-    "Cordón empernado: del primer perno al extremo del tramo":
-        "Bolted chord: from the first bolt to the end of the piece",
+    "Cordón: del primer perno a su extremo":
+        "Chord: from the first bolt to its end",
     "Placa bajo las alas del cordón": "Plate under the outstanding legs of the chord",
     "Placa: espesor": "Plate: thickness",
     "Placa: ancho": "Plate: width",

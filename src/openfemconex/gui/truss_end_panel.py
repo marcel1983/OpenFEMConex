@@ -68,7 +68,7 @@ PAGES: dict[str, list[TBField]] = {
         F(SP + ("gap",), "Separación entre los tramos", help=H_SPLICE),
         F(SP + ("shift",), "Desfase entre los talones", help=H_SPLICE,
           tip="Del tramo derecho respecto al izquierdo, positivo hacia la cartela"),
-        F(SP + ("web_end",), "Cordón empernado: del primer perno al extremo del tramo",
+        F(SP + ("web_end",), "Cordón: del primer perno a su extremo",
           help=H_SPLICE),
         F(SP + ("plate",), "Placa bajo las alas del cordón", "bool", help=H_SPLICE,
           tip="Opcional. Une las alas salientes de los dos tramos y centra la sección del "
