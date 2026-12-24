@@ -1344,6 +1344,36 @@ _CONNECTIONS: dict[str, str] = {
     "Quita del proyecto la conexión seleccionada":
         "Removes the selected connection from the project",
     "¿Quitar la conexión {name} del proyecto?": "Remove connection {name} from the project?",
+    "Edición": "Edit", "Deshacer": "Undo", "Rehacer": "Redo",
+    "Deshace el último cambio del proyecto (Ctrl+Z)":
+        "Undoes the last change of the project (Ctrl+Z)",
+    "Rehace el último cambio deshecho (Ctrl+Y)": "Redoes the last undone change (Ctrl+Y)",
+    "Espere a que termine el cálculo o deténgalo para deshacer o rehacer":
+        "Wait for the analysis to finish, or stop it, to undo or redo",
+    "Espere a que termine el cálculo o deténgalo para quitar una conexión":
+        "Wait for the analysis to finish, or stop it, to remove a connection",
+    "Duplicar conexión": "Duplicate connection",
+    "Copia la conexión seleccionada con sus datos y cargas (la placa base no: hay una por "
+    "proyecto en esta versión)":
+        "Copies the selected connection with its data and loads (not the base plate: a "
+        "project holds one in this version)",
+    "Guardar como plantilla": "Save as template",
+    "Guarda la conexión seleccionada, con sus cargas, para agregarla en este u otros "
+    "proyectos desde Mis plantillas":
+        "Saves the selected connection, with its loads, to add it to this or other projects "
+        "from My templates",
+    "Nombre de la plantilla (guarda los datos y las cargas de la conexión):":
+        "Name of the template (it keeps the data and the loads of the connection):",
+    "Ya existe la plantilla {name}. ¿Reemplazarla?":
+        "The template {name} already exists. Replace it?",
+    "No se pudo guardar la plantilla: {error}": "The template could not be saved: {error}",
+    "Plantilla guardada en {path}": "Template saved in {path}",
+    "Mis plantillas": "My templates", "Eliminar plantilla": "Delete template",
+    "Carpeta de las plantillas: {path}": "Folder of the templates: {path}",
+    "¿Eliminar la plantilla {name}? Los proyectos que la usaron no cambian.":
+        "Delete the template {name}? The projects that used it do not change.",
+    "Plantilla suya: {kind}, con los datos y las cargas que guardó.":
+        "Your template: {kind}, with the data and loads you saved.",
     "Elija la familia a la izquierda y el tipo de conexión a la derecha. Un proyecto "
     "puede tener varias conexiones; cada una tiene sus datos, cargas y reporte.":
         "Pick the family on the left and the connection type on the right. A project can "

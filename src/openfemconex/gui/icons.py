@@ -290,6 +290,44 @@ def _info(p: QPainter) -> None:
     p.drawPoint(QPointF(32, 19))
 
 
+def _undo(p: QPainter) -> None:
+    p.setPen(_pen(STEEL, 6))
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    path = QPainterPath(QPointF(16, 24))
+    path.lineTo(36, 24)
+    path.cubicTo(58, 24, 58, 52, 36, 52)
+    path.lineTo(22, 52)
+    p.drawPath(path)
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(STEEL)
+    p.drawPolygon(_poly((4, 24), (22, 9), (22, 39)))
+
+
+def _redo(p: QPainter) -> None:
+    p.translate(SIZE, 0)
+    p.scale(-1, 1)
+    _undo(p)
+
+
+def _duplicate(p: QPainter) -> None:
+    p.setPen(_pen(STEEL, 3))
+    p.setBrush(QColor("#c9d6e8"))
+    p.drawRect(QRectF(8, 8, 32, 38))
+    p.setBrush(Qt.GlobalColor.white)
+    p.drawRect(QRectF(24, 20, 32, 38))
+    p.setPen(_pen(GREEN, 5))
+    p.drawLine(QPointF(40, 30), QPointF(40, 48))
+    p.drawLine(QPointF(31, 39), QPointF(49, 39))
+
+
+def _template(p: QPainter) -> None:
+    """A page with a bookmark."""
+    _page(p, fold=False)
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(ACCENT)
+    p.drawPolygon(_poly((24, 6), (42, 6), (42, 40), (33, 31), (24, 40)))
+
+
 _PAINTERS: dict[str, Callable[[QPainter], None]] = {
     "column": _column, "plate": _plate, "anchor": _anchor, "concrete": _concrete,
     "weld": _weld, "stiffener": _stiffener, "lug": _lug, "brace": _brace, "rebar": _rebar,
@@ -297,6 +335,7 @@ _PAINTERS: dict[str, Callable[[QPainter], None]] = {
     "stop": _stop, "results": _results, "check": _check, "table": _table, "report": _report,
     "help": _help, "info": _info, "new": _new, "open": _open, "save": _save,
     "browser": _browser, "sections": _sections, "materials": _materials, "pdf": _pdf, "view": _view,
+    "undo": _undo, "redo": _redo, "duplicate": _duplicate, "template": _template,
 }
 
 

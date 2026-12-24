@@ -53,6 +53,29 @@ qué. Cada conexión aparece en el árbol con su icono; al seleccionarla, el rib
 y los paneles cambian a ese tipo. **Proyecto › Nuevo** pregunta el tipo de la
 primera conexión.
 
+## Deshacer, duplicar y plantillas
+
+**Proyecto › Deshacer** (Ctrl+Z) y **Rehacer** (Ctrl+Y) recorren los cambios de
+todo el proyecto: datos, cargas, unidades, materiales y conexiones agregadas o
+quitadas. Si el cambio fue en otra conexión, la ventana pasa a ella. Dentro de un
+campo, Ctrl+Z deshace primero lo que está escribiendo. Se guardan los últimos 100
+cambios, hasta abrir otro proyecto. Al volver a los datos con que se calculó, los
+resultados vuelven a ser válidos. Los ajustes de malla y de CalculiX no se
+deshacen, y mientras se resuelve un modelo hay que esperar o detenerlo.
+
+**Proyecto › Duplicar conexión** copia la conexión seleccionada con sus datos y
+sus cargas, y le da el número siguiente. La placa base no se duplica, porque en
+esta versión hay una por proyecto.
+
+**Proyecto › Guardar como plantilla** guarda la conexión seleccionada, con sus
+cargas, para usarla en cualquier proyecto. Las plantillas aparecen en **Mis
+plantillas**, al final de la lista de familias de **Agregar conexión** y de
+**Nuevo**. Al agregar una, sus valores pasan a las unidades del proyecto. La
+conexión agregada es una copia: cambiarla no cambia la plantilla. La de una placa
+base lleva también sus materiales, secciones y barras propias. En esa misma página
+está la carpeta donde se guardan (archivos `.ocnt`, que se pueden copiar a otra
+computadora) y el botón **Eliminar plantilla**.
+
 ## Unidades
 
 Las unidades se eligen en **Proyecto › Unidades de presentación** y rigen en todo

@@ -48,6 +48,28 @@ follow). Each connection appears in the tree with its
 icon; selecting it switches the ribbon and the panels to its type. **Project ›
 New** asks for the type of the first connection.
 
+## Undo, duplicate and templates
+
+**Project › Undo** (Ctrl+Z) and **Redo** (Ctrl+Y) go through the changes of the
+whole project: data, loads, units, materials, and connections added or removed. If
+the change was in another connection, the window moves to it. Inside a field,
+Ctrl+Z first undoes what you are typing. The last 100 changes are kept, until
+another project is opened. When you return to the data used in a calculation, its
+results are valid again. The mesh and CalculiX settings are not undone, and while a
+model is being solved you have to wait or stop it.
+
+**Project › Duplicate connection** copies the selected connection with its data and
+loads, and gives it the next number. The base plate is not duplicated, because a
+project holds one in this version.
+
+**Project › Save as template** saves the selected connection, with its loads, to use
+it in any project. The templates appear in **My templates**, at the end of the list
+of families of **Add connection** and **New**. When you add one, its values take the
+units of the project. The added connection is a copy: changing it does not change
+the template. The template of a base plate also carries its own materials, sections
+and rods. The same page shows the folder where they are kept (`.ocnt` files, which
+can be copied to another computer) and the **Delete template** button.
+
 ## Units
 
 The units are chosen in **Project › Display units** and apply everywhere:

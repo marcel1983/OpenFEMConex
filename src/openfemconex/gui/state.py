@@ -7,6 +7,8 @@ from __future__ import annotations
 import copy
 import json
 import tempfile
+from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -15,7 +17,7 @@ from openconex.io.project import FORMAT_VERSION, Project, WSectionInput
 from openconex.units import UnitSystem
 from PySide6.QtCore import QObject, Signal
 
-from openfemconex import __version__
+from openfemconex import __version__, templates
 from openfemconex import through_bolt_project as tb_project
 from openfemconex.extras import KEY, Extras, parse_extras, split_data
 from openfemconex.i18n import tr
@@ -59,6 +61,21 @@ SPLICE_KINDS = ("splice_beam", "splice_beam_cjp", "splice_beam_welded",
 """Types of the Agregar conexión dialog that are a splice (``splice``): the member and
 the configuration are in ``splice_project.KINDS``."""
 
+HISTORY = 100
+"""Changes of the project that can be undone."""
+
+
+@dataclass(frozen=True)
+class Restored:
+    """What an undo or a redo changed."""
+
+    index: int | None
+    """Connection that changed (-1: the base plate); None when it was something of the
+    whole project, or a connection that is no longer there."""
+    structural: bool
+    """The list of connections changed: their indexes are not the ones before."""
+
+
 class ProjectState(QObject):
     """Project data as an editable JSON tree, validated through OpenConex on every change."""
 
@@ -86,6 +103,13 @@ class ProjectState(QObject):
         """Force-displacement curves of the W-shape braces by key (``+x.tension``...)."""
         self.stale = False
         """True when the results no longer match the project data."""
+        self._undo: list[dict[str, Any]] = []
+        self._redo: list[dict[str, Any]] = []
+        self._last: dict[str, Any] = {}
+        """The data after the last recorded change."""
+        self._saved: dict[str, Any] = {}
+        self._solved: tuple[Any, ...] | None = None
+        """Data and settings of the base plate when its results were computed."""
         self._tmp: tempfile.TemporaryDirectory | None = None
         self.new()
 
@@ -98,6 +122,14 @@ class ProjectState(QObject):
         data = {k: copy.deepcopy(TEMPLATE[k]) for k in ("format_version", "info")}
         data["info"]["name"] = tr("Proyecto")
         data[KEY] = {"connections": [self._new_connection(kind, [])]}
+        self._replace(data, None)
+
+    def new_from_template(self, template: templates.Template) -> None:
+        """A new project whose first connection comes from a template, in its units."""
+        data = {k: copy.deepcopy(TEMPLATE[k]) for k in ("format_version", "info")}
+        data["info"]["name"] = tr("Proyecto")
+        data["info"]["units"] = template.units or data["info"]["units"]
+        self._insert_template(data, template)
         self._replace(data, None)
 
     def open(self, path: str | Path) -> None:
@@ -118,6 +150,7 @@ class ProjectState(QObject):
         target.write_text(json.dumps(self.data, indent=2, ensure_ascii=False) + "\n",
                           encoding="utf-8")
         self.path, self.dirty = target, False
+        self._saved = copy.deepcopy(self.data)
         self.changed.emit()
         return target
 
@@ -125,10 +158,66 @@ class ProjectState(QObject):
         self.data, self.path, self.dirty = data, path, False
         self.mesh, self.reports, self.stale = None, {}, False
         self.brace_curves = {}
+        self._undo, self._redo, self._solved = [], [], None
+        self._last = copy.deepcopy(data)
+        self._saved = copy.deepcopy(data)
         self._validate()
         self.loaded.emit()
         self.changed.emit()
         self.results_changed.emit()
+
+    # ---------------------------------------------------------------- undo and redo
+    @property
+    def can_undo(self) -> bool:
+        return bool(self._undo)
+
+    @property
+    def can_redo(self) -> bool:
+        return bool(self._redo)
+
+    def _record(self) -> None:
+        """Keep the data before the change that was just made."""
+        if self.data != self._last:
+            self._undo.append(self._last)
+            del self._undo[:-HISTORY]
+            self._redo.clear()
+            self._last = copy.deepcopy(self.data)
+        self.dirty = self.data != self._saved
+
+    def undo(self, prepare: Callable[[Restored], None] | None = None) -> Restored | None:
+        """Go back one change. ``prepare`` runs before the interface hears about it."""
+        return self._restore(self._undo, self._redo, prepare)
+
+    def redo(self, prepare: Callable[[Restored], None] | None = None) -> Restored | None:
+        """Make again the last change undone."""
+        return self._restore(self._redo, self._undo, prepare)
+
+    def _restore(self, source: list[dict[str, Any]], target: list[dict[str, Any]],
+                 prepare: Callable[[Restored], None] | None) -> Restored | None:
+        if not source:
+            return None
+        before = self._last
+        target.append(before)
+        self._last = source.pop()
+        self.data = copy.deepcopy(self._last)
+        self.dirty = self.data != self._saved
+        change = _compare(before, self.data)
+        self._validate()
+        if _base_part(before) != _base_part(self.data):
+            self.mesh = None
+            if not self.has_base_plate:
+                self.reports, self.brace_curves = {}, {}
+        self.stale = bool(self.reports) and self._solved != self._base_key()
+        if prepare is not None:
+            prepare(change)
+        self.loaded.emit()
+        self.connections_changed.emit()
+        self.changed.emit()
+        self.results_changed.emit()
+        return change
+
+    def _base_key(self) -> tuple[Any, ...]:
+        return _base_part(self.data), copy.copy(self.settings)
 
     # ---------------------------------------------------------------- editing
     def get(self, section: str, key: str, default: Any = "") -> Any:
@@ -311,6 +400,53 @@ class ProjectState(QObject):
         self._set_connections(conns)
         return len(conns) - 1
 
+    def duplicate_connection(self, index: int) -> int:
+        """Copy a connection with its loads, at the end of the list; returns its index."""
+        conns = self.connections()
+        twin = copy.deepcopy(conns[index])
+        twin["name"] = templates.free_name(str(twin.get("name") or ""),
+                                           {str(c.get("name") or "") for c in conns})
+        conns.append(twin)
+        self._set_connections(conns)
+        return len(conns) - 1
+
+    def add_template(self, template: templates.Template) -> int:
+        """Add the connection of a template; returns its index (-1: the base plate)."""
+        if template.base_plate and self.has_base_plate:
+            raise ValueError(tr("el proyecto ya tiene una placa base"))
+        index = self._insert_template(self.data, template)
+        if template.base_plate:
+            self._touch()
+        else:
+            self._connections_edited()
+        return index
+
+    @staticmethod
+    def _insert_template(data: dict[str, Any], template: templates.Template) -> int:
+        """Put a template in a project tree, in the units of the project."""
+        blocks = copy.deepcopy(template.data)
+        units = data.get("info", {}).get("units", "SI_kN_m")
+        if template.units != units:
+            blocks = convert_data(blocks, display_units(units))
+        if not template.base_plate:
+            conns = data.setdefault(KEY, {}).setdefault("connections", [])
+            blocks["name"] = templates.free_name(
+                str(blocks.get("name") or template.name),
+                {str(c.get("name") or "") for c in conns})
+            conns.append(blocks)
+            return len(conns) - 1
+        own = blocks.pop(KEY, {})
+        # only the base plate uses these blocks: what a removed one left is replaced, so
+        # the template calculates the same as the connection it was saved from
+        conns = (data.get(KEY) or {}).get("connections")
+        if conns:
+            own["connections"] = conns
+        data.update(blocks)
+        data.pop(KEY, None)
+        if own:
+            data[KEY] = own
+        return -1
+
     def set_connection(self, index: int, data: dict[str, Any]) -> None:
         conns = self.connections()
         if conns[index] == data:
@@ -339,7 +475,10 @@ class ProjectState(QObject):
             ext.pop("connections", None)
         if not ext:
             del self.data[KEY]
-        self.dirty = True
+        self._connections_edited()
+
+    def _connections_edited(self) -> None:
+        self._record()
         self.connections_changed.emit()
         self.changed.emit()
 
@@ -502,7 +641,7 @@ class ProjectState(QObject):
             self.changed.emit()
 
     def _touch(self) -> None:
-        self.dirty = True
+        self._record()
         self._validate()
         self.mark_stale(mesh=True)
         self.changed.emit()
@@ -553,6 +692,7 @@ class ProjectState(QObject):
     def set_report(self, name: str, report: ComboReport) -> None:
         self.reports[name] = report
         self.stale = False
+        self._solved = self._base_key()
         self.results_changed.emit()
 
     def set_brace_curve(self, curve: Any) -> None:
@@ -570,3 +710,29 @@ class ProjectState(QObject):
     def title(self) -> str:
         name = self.path.name if self.path else tr("sin título")
         return f"{name}{' *' if self.dirty else ''} — OpenFEMConex {__version__}"
+
+
+def _base_part(data: dict[str, Any]) -> dict[str, Any]:
+    """The project tree without the other connections: what the base plate depends on."""
+    part = {k: v for k, v in data.items() if k != KEY}
+    part[KEY] = {k: v for k, v in (data.get(KEY) or {}).items() if k != "connections"}
+    return part
+
+
+def _compare(before: dict[str, Any], after: dict[str, Any]) -> Restored:
+    """Which connection differs between two project trees."""
+    old = (before.get(KEY) or {}).get("connections") or []
+    new = (after.get(KEY) or {}).get("connections") or []
+    had, has = "base_plate" in before, "base_plate" in after
+    structural = len(old) != len(new) or had != has
+    if had != has:
+        return Restored(-1 if has else None, structural)
+    if old != new:
+        first = next((i for i, (a, b) in enumerate(zip(old, new, strict=False)) if a != b),
+                     min(len(old), len(new)))
+        many = sum(a != b for a, b in zip(old, new, strict=False)) > 1 and not structural
+        gone = len(new) < len(old)
+        return Restored(None if gone or many else first, structural)
+    blocks = {k: v for k, v in _base_part(before).items() if k != "info"}
+    same = blocks == {k: v for k, v in _base_part(after).items() if k != "info"}
+    return Restored(None if same or not has else -1, structural)

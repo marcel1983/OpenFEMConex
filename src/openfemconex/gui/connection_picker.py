@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from html import escape
 from importlib import resources
 
 from PySide6.QtCore import QSize, Qt
@@ -18,6 +19,8 @@ from PySide6.QtWidgets import (
     QLabel,
     QListWidget,
     QListWidgetItem,
+    QMessageBox,
+    QPushButton,
     QScrollArea,
     QStackedWidget,
     QToolButton,
@@ -25,6 +28,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from openfemconex import templates
+from openfemconex.gui.theme import templates_dir
 from openfemconex.i18n import tr
 
 
@@ -335,6 +340,8 @@ FAMILIES = (
 the first family whose prefix starts its key, or to "Otras"."""
 
 OTHER_FAMILY = "Otras"
+MY_TEMPLATES = "Mis plantillas"
+"""Last page of the dialog: the connections that the user saved, when there are any."""
 COLUMNS = 3
 """Cards per row in a family page."""
 CARD = QSize(250, 232)
@@ -374,7 +381,9 @@ class ConnectionPicker(QDialog):
         super().__init__(parent)
         self.setWindowTitle(tr(title))
         self.selected = ""
-        disabled = disabled or {}
+        self.template: templates.Template | None = None
+        """The chosen template; None when a type was chosen."""
+        self._disabled = disabled = disabled or {}
         layout = QVBoxLayout(self)
         intro = QLabel(tr("Elija la familia a la izquierda y el tipo de conexión a la "
                           "derecha. Un proyecto puede tener varias conexiones; cada una "
@@ -410,6 +419,8 @@ class ConnectionPicker(QDialog):
             scroll.setFrameShape(QScrollArea.Shape.NoFrame)
             scroll.setWidget(page)
             self.pages.addWidget(scroll)
+        self.templates: dict[str, templates.Template] = {}
+        self._add_templates()
         self.family_list.setFixedWidth(self.family_list.sizeHintForColumn(0) + 24)
         self.family_list.currentRowChanged.connect(self.pages.setCurrentIndex)
         self.description = QLabel()
@@ -430,18 +441,85 @@ class ConnectionPicker(QDialog):
             self._pick(first)
         self._fit_to_screen()
 
-    def _card(self, t: ConnectionType, why: str) -> QToolButton:
+    def _add_templates(self) -> None:
+        """The page of the templates of the user, after the types of the program."""
+        found = templates.load_all(templates_dir())
+        types = {t.key: t for t in TYPES}
+        found = [t for t in found if t.kind in types]
+        if not found:
+            return
+        page = QWidget()
+        column = QVBoxLayout(page)
+        grid = QGridLayout()
+        grid.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
+        column.addLayout(grid, 1)
+        row = self.family_list.count()
+        for i, template in enumerate(found):
+            kind = types[template.kind]
+            key = f"template:{template.path.name}"
+            self.templates[key] = template
+            card = self._card(ConnectionType(key, "", ""), self._disabled.get(kind.key, ""),
+                              template, kind)
+            grid.addWidget(card, i // COLUMNS, i % COLUMNS)
+            self.family_of[key] = row
+        self.delete_button = QPushButton(tr("Eliminar plantilla"))
+        self.delete_button.setEnabled(False)
+        self.delete_button.clicked.connect(self._delete_template)
+        folder = QLabel(tr("Carpeta de las plantillas: {path}", path=templates_dir()))
+        folder.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        folder.setWordWrap(True)
+        foot = QHBoxLayout()
+        foot.addWidget(folder, 1)
+        foot.addWidget(self.delete_button)
+        column.addLayout(foot)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QScrollArea.Shape.NoFrame)
+        scroll.setWidget(page)
+        self.pages.addWidget(scroll)
+        item = QListWidgetItem(type_icon(found[0].kind), f"{tr(MY_TEMPLATES)} ({len(found)})")
+        item.setData(Qt.ItemDataRole.UserRole, MY_TEMPLATES)
+        self.family_list.addItem(item)
+
+    def _delete_template(self) -> None:
+        template = self.template
+        if template is None or template.path is None:
+            return
+        answer = QMessageBox.question(self, tr("Eliminar plantilla"), tr(
+            "¿Eliminar la plantilla {name}? Los proyectos que la usaron no cambian.",
+            name=template.name))
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            template.path.unlink(missing_ok=True)
+        except OSError as exc:
+            QMessageBox.warning(self, tr("Eliminar plantilla"), str(exc))
+            return
+        self.buttons.pop(self.selected).hide()
+        del self.templates[self.selected]
+        self.selected, self.template = "", None
+        self.ok.setEnabled(False)
+        self.delete_button.setEnabled(False)
+        self.description.clear()
+        last = self.family_list.count() - 1
+        self.family_list.item(last).setText(f"{tr(MY_TEMPLATES)} ({len(self.templates)})")
+
+    def _card(self, t: ConnectionType, why: str, template: templates.Template | None = None,
+              kind: ConnectionType | None = None) -> QToolButton:
+        """Card of a type, or of a template with the picture of its type."""
+        kind = kind or t
+        title = template.name if template else tr(t.title)
         b = QToolButton()
         b.setObjectName(f"type_{t.key}")
         b.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
-        b.setIcon(type_icon(t.key))
+        b.setIcon(type_icon(kind.key))
         b.setIconSize(QSize(216, 162))
-        b.setText(_wrap(tr(t.title), QFontMetrics(b.font()), CARD.width() - 24)
+        b.setText(_wrap(title, QFontMetrics(b.font()), CARD.width() - 24)
                   + ("" if t.available else "\n" + tr("(próximamente)")))
         b.setCheckable(True)
         b.setFixedSize(CARD)
         b.setEnabled(t.available and not why)
-        b.setToolTip(tr(why) if why else tr(t.description))
+        b.setToolTip(tr(why) if why else tr(kind.description))
         b.setStyleSheet("QToolButton { border: 1px solid palette(mid); border-radius: 6px;"
                         " padding: 6px; } QToolButton:checked { border: 2px solid "
                         "palette(highlight); background: palette(alternate-base); }")
@@ -471,6 +549,15 @@ class ConnectionPicker(QDialog):
 
     def _pick(self, key: str) -> None:
         self.selected = key
+        self.template = self.templates.get(key)
         self.ok.setEnabled(bool(key))
+        if self.templates:
+            self.delete_button.setEnabled(self.template is not None)
+        if self.template is not None:
+            self.description.setText(
+                f"<b>{escape(self.template.name)}</b>. "
+                + tr("Plantilla suya: {kind}, con los datos y las cargas que guardó.",
+                     kind=type_title(self.template.kind)))
+            return
         t = next(t for t in TYPES if t.key == key)
         self.description.setText(f"<b>{tr(t.title)}</b>. {tr(t.description)}")

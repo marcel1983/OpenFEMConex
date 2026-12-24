@@ -481,8 +481,31 @@ class ThroughBoltEditor(QObject):
         self.checks.itemSelectionChanged.connect(self._check_selected)
         self.trace = QTextBrowser()
         self._rows: list = []
+        self._solved: tuple | None = None
+        """Data and units when the results were computed."""
 
     # ------------------------------------------------------------------ data
+    def project_replaced(self, structural: bool) -> None:
+        """The project changed under the editor (undo, redo or a removal): follow the
+        connection, and keep its results only where they still apply. ``structural``:
+        connections were added or removed, so the indexes moved."""
+        if self.index < 0:
+            return
+        conns = [self.load(copy.deepcopy(c)) for c in self.state.connections()]
+        if structural and conns[self.index:self.index + 1] != [self.data]:
+            moved = next((i for i, c in enumerate(conns) if c == self.data), None)
+            if moved is None:
+                self.index, self.data, self.results, self.stale = -1, {}, [], False
+                self._fill_checks()
+                return
+            self.index = moved
+        self.set_index(self.index)
+        if self.results:
+            self.stale = self._solved != self._solved_key()
+
+    def _solved_key(self) -> tuple:
+        return copy.deepcopy(self.data), self.state.units
+
     def set_index(self, index: int) -> None:
         conns = self.state.connections()
         if not 0 <= index < len(conns):
@@ -561,6 +584,7 @@ class ThroughBoltEditor(QObject):
             self.results_changed.emit()
             return False
         self.error, self.stale = "", False
+        self._solved = self._solved_key()
         self._edition = self.state.settings.edition
         self._fill_checks()
         self.results_changed.emit()

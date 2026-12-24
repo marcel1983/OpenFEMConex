@@ -12,7 +12,7 @@ from pathlib import Path
 
 from openconex.report.builder import fmt
 from openconex.units import Kind
-from PySide6.QtCore import QProcess, Qt, QTimer, QUrl
+from PySide6.QtCore import QEvent, QObject, QProcess, Qt, QTimer, QUrl
 from PySide6.QtGui import (
     QColor,
     QDesktopServices,
@@ -24,6 +24,7 @@ from PySide6.QtGui import (
 )
 from PySide6.QtPrintSupport import QPrinter
 from PySide6.QtWidgets import (
+    QAbstractSpinBox,
     QApplication,
     QCheckBox,
     QComboBox,
@@ -31,7 +32,9 @@ from PySide6.QtWidgets import (
     QDoubleSpinBox,
     QFileDialog,
     QHeaderView,
+    QInputDialog,
     QLabel,
+    QLineEdit,
     QMainWindow,
     QMessageBox,
     QPlainTextEdit,
@@ -42,21 +45,17 @@ from PySide6.QtWidgets import (
     QTableWidgetItem,
     QTabWidget,
     QTextBrowser,
+    QToolButton,
     QTreeWidget,
     QTreeWidgetItem,
     QVBoxLayout,
     QWidget,
 )
+from shiboken6 import isValid
 
-from openfemconex import __version__, verdict
-from openfemconex.angle_splice_project import KINDS as ANG_KINDS
-from openfemconex.beam_on_column_project import KINDS as BC_KINDS
-from openfemconex.bracing_project import KINDS as AR_KINDS
+from openfemconex import __version__, templates, verdict
 from openfemconex.checks import EDITIONS
-from openfemconex.chevron_project import KINDS as CH_KINDS
-from openfemconex.column_on_beam_project import KINDS as CB_KINDS
 from openfemconex.detailing import DETAIL_COMBO
-from openfemconex.embedded_plate_project import KINDS as PE_KINDS
 from openfemconex.gui.angle_splice_panel import AngleSpliceEditor
 from openfemconex.gui.angle_splice_window import MODE as ANG_MODE
 from openfemconex.gui.angle_splice_window import AngleSpliceWindow
@@ -121,25 +120,20 @@ from openfemconex.gui.stages import (
     add_loads_tab,
     add_report_tab,
 )
-from openfemconex.gui.state import SHEAR_CONFIGURATIONS, SPLICE_KINDS, ProjectState
-from openfemconex.gui.theme import apply_theme, settings
+from openfemconex.gui.state import ProjectState
+from openfemconex.gui.theme import apply_theme, settings, templates_dir
 from openfemconex.gui.through_bolt_panel import ThroughBoltEditor
 from openfemconex.gui.truss_panel import TrussEditor
 from openfemconex.gui.truss_window import MODE as TR_MODE
 from openfemconex.gui.truss_window import TrussWindow
 from openfemconex.gui.viewer import FIELDS, Viewer
 from openfemconex.gui.worker import SolveWorker
-from openfemconex.gusset_joint_project import ALL_KINDS as GJ_KINDS
-from openfemconex.hss_joint_project import KINDS as HJ_KINDS
-from openfemconex.hss_splice_project import KINDS as HSS_KINDS
 from openfemconex.i18n import LANGUAGES, language, set_language, tr
 from openfemconex.report import check_title, clause_text, expression_text
 from openfemconex.runner import CcxError, find_ccx
 from openfemconex.through_bolt_project import combinations as tb_combinations
 from openfemconex.through_bolt_project import summary as tb_summary
-from openfemconex.truss_project import KINDS as TR_KINDS
 from openfemconex.units import display_units
-from openfemconex.welded_moment import KINDS as WM_KINDS
 
 EDITION_LABELS = {"current": "AISC 360-22 / ACI 318-19", "dg1-2ed": "DG1 2nd ed. (360-05 / 318-08)"}
 _LATEX = [(r"\\frac\{([^{}]*)\}\{([^{}]*)\}", r"(\1)/(\2)"), (r"\\sqrt\{([^{}]*)\}", r"√(\1)"),
@@ -166,11 +160,70 @@ BASE_PLATE_HELP = {k: v for k, v in FIELD_HELP.items() if "/" not in k}
 """Help topic (file prefix) and section of each page of the base plate (F1)."""
 
 
+class FieldUndo(QObject):
+    """Ctrl+Z inside a text field: first what is typed there, then the project.
+
+    A text field keeps the keys of undo and redo for itself even when it has nothing to
+    undo. This lets them through to the window in that case. A value already accepted
+    is a change of the project, so the field forgets it.
+    """
+
+    def __init__(self, parent: QObject) -> None:
+        super().__init__(parent)
+        QApplication.instance().focusChanged.connect(self._focus_changed)
+
+    def _focus_changed(self, old: QWidget | None, new: QWidget | None) -> None:
+        if old is not None:
+            old.removeEventFilter(self)
+            self._forget(old)
+        if new is not None:
+            new.installEventFilter(self)
+
+    @staticmethod
+    def _line_edit(widget: QObject) -> QLineEdit | None:
+        """The text field of a widget (a spin box and a combo box have one inside)."""
+        if isinstance(widget, QLineEdit):
+            return widget
+        if isinstance(widget, (QAbstractSpinBox, QComboBox)):
+            return widget.findChild(QLineEdit)
+        return None
+
+    def _forget(self, widget: QObject) -> None:
+        if not isValid(widget):  # the field of a table cell goes away when accepted
+            return
+        edit = self._line_edit(widget)
+        if edit is not None and edit.isUndoAvailable():
+            edit.setText(edit.text())
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:  # noqa: N802 (Qt API)
+        if event.type() == QEvent.Type.KeyPress and event.key() in (Qt.Key.Key_Return,
+                                                                    Qt.Key.Key_Enter):
+            QTimer.singleShot(0, lambda: self._forget(watched))  # once it is accepted
+            return False
+        if event.type() != QEvent.Type.ShortcutOverride:
+            return False
+        edit = self._line_edit(watched)
+        if edit is None:
+            return False
+        undo = event.matches(QKeySequence.StandardKey.Undo)
+        redo = event.matches(QKeySequence.StandardKey.Redo)
+        if (undo and not edit.isUndoAvailable()) or (redo and not edit.isRedoAvailable()):
+            event.ignore()
+            return True
+        return False
+
+
 class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
                  AngleSpliceWindow, HSSSpliceWindow, ColumnOnBeamWindow, BracingWindow,
                  ChevronWindow, EmbeddedPlateWindow, HSSJointWindow, GussetJointWindow,
                  BeamOnColumnWindow,
                  QMainWindow):
+    WORKERS = ("tb_worker", "ep_worker", "st_worker", "sp_worker", "tr_worker",
+               "ang_worker", "hss_worker", "cb_worker", "ar_worker", "ch_worker",
+               "pe_worker", "hj_worker", "gj_worker", "bc_worker")
+    """CalculiX runs of each connection type (None when idle); ``worker`` is the base
+    plate's."""
+
     def __init__(self) -> None:
         super().__init__()
         self.dark = settings().value("dark", False, type=bool)
@@ -196,6 +249,12 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
         ``chevron``, ``embedded_plate``, ``hss_joint``, ``gusset_joint`` or
         ``beam_on_column``."""
         self.worker: SolveWorker | None = None
+        self._restoring = False
+        """An undo or a redo is putting the data back."""
+        self.undo_buttons: list[QToolButton] = []
+        self.redo_buttons: list[QToolButton] = []
+        self.duplicate_buttons: list[QToolButton] = []
+        """The same button in the ribbon of each connection type."""
         self._view = "model"
         self._edges = False
         self._current_combo: str | None = None
@@ -307,6 +366,10 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
         f1 = QShortcut(QKeySequence(Qt.Key.Key_F1), self)
         f1.setContext(Qt.ShortcutContext.ApplicationShortcut)
         f1.activated.connect(self.context_help)
+        for keys, slot in (("Ctrl+Z", self.undo), ("Ctrl+Y", self.redo),
+                           ("Ctrl+Shift+Z", self.redo)):
+            QShortcut(QKeySequence(keys), self).activated.connect(slot)
+        self._field_undo = FieldUndo(self)
 
     # ------------------------------------------------------------------ construction
     def _build_docks(self) -> None:
@@ -603,6 +666,20 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
                      "Agrega al proyecto una conexión de otro tipo, elegido con su imagen")
         g.add_button("Quitar conexión", icon("stop"), self.remove_connection,
                      "Quita del proyecto la conexión seleccionada")
+        self.duplicate_buttons.append(g.add_button(
+            "Duplicar conexión", icon("duplicate"), self.duplicate_connection,
+            "Copia la conexión seleccionada con sus datos y cargas (la placa base no: hay "
+            "una por proyecto en esta versión)"))
+        g.add_button("Guardar como plantilla", icon("template"), self.save_template,
+                     "Guarda la conexión seleccionada, con sus cargas, para agregarla en este "
+                     "u otros proyectos desde Mis plantillas")
+        g = tab("Edición")
+        undo = g.add_button("Deshacer", icon("undo"), self.undo,
+                            "Deshace el último cambio del proyecto (Ctrl+Z)")
+        redo = g.add_button("Rehacer", icon("redo"), self.redo,
+                            "Rehace el último cambio deshecho (Ctrl+Y)")
+        self.undo_buttons.append(undo)
+        self.redo_buttons.append(redo)
 
     def _build_tb_ribbon(self) -> None:
         """Ribbon of a through-bolt connection: the same stages, its own panels."""
@@ -834,6 +911,7 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
             self._view = "model"
             self._ribbon_tab(self.ribbon.current())
         self._update_status()
+        self._update_history()
         self._sync_panel()
         QTimer.singleShot(0, self._fill_tree)  # not inside the click on the tree
 
@@ -843,59 +921,131 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
         picker = ConnectionPicker(self, disabled=disabled)
         if not picker.exec() or not picker.selected:
             return
-        index = self.state.add_connection(picker.selected)
-        if picker.selected == "base_plate":
-            self.set_mode("base_plate")
-        elif picker.selected == EP_MODE or picker.selected in WM_KINDS:
-            self.set_mode(EP_MODE, index)
-            self.ep_ribbon.select("Geometría")
-        elif picker.selected == ST_MODE or picker.selected in SHEAR_CONFIGURATIONS:
-            self.set_mode(ST_MODE, index)
-            self.st_ribbon.select("Geometría")
-        elif picker.selected in (*PE_KINDS, PE_MODE):
-            self.set_mode(PE_MODE, index)
-            self.pe_ribbon.select("Geometría")
-        elif picker.selected in (*BC_KINDS, BC_MODE):
-            self.set_mode(BC_MODE, index)
-            self.bc_ribbon.select("Geometría")
-        elif picker.selected in (*HJ_KINDS, HJ_MODE):
-            self.set_mode(HJ_MODE, index)
-            self.hj_ribbon.select("Geometría")
-        elif picker.selected in (*GJ_KINDS, GJ_MODE):
-            self.set_mode(GJ_MODE, index)
-            self.gj_ribbon.select("Geometría")
-        elif picker.selected in (*CH_KINDS, CH_MODE):
-            self.set_mode(CH_MODE, index)
-            self.ch_ribbon.select("Geometría")
-        elif picker.selected in (*AR_KINDS, AR_MODE):
-            self.set_mode(AR_MODE, index)
-            self.ar_ribbon.select("Geometría")
-        elif picker.selected in (*CB_KINDS, CB_MODE):
-            self.set_mode(CB_MODE, index)
-            self.cb_ribbon.select("Geometría")
-        elif picker.selected in (*HSS_KINDS, HSS_MODE):
-            self.set_mode(HSS_MODE, index)
-            self.hss_ribbon.select("Geometría")
-        elif picker.selected in (*ANG_KINDS, ANG_MODE):
-            self.set_mode(ANG_MODE, index)
-            self.ang_ribbon.select("Geometría")
-        elif picker.selected in (*TR_KINDS, TR_MODE):
-            self.set_mode(TR_MODE, index)
-            self.tr_ribbon.select("Geometría")
-        elif picker.selected in SPLICE_KINDS:
-            self.set_mode(SP_MODE, index)
-            self.sp_ribbon.select("Geometría")
+        if picker.template is not None:
+            index = self.state.add_template(picker.template)
         else:
-            self.set_mode("through_bolt", index)
-            self.tb_ribbon.select("Geometría")
+            index = self.state.add_connection(picker.selected)
+        self._edit_connection(index)
+
+    def _edit_connection(self, index: int) -> None:
+        """Show the geometry of a connection just added."""
+        self.set_mode(self._mode_of(index) if index >= 0 else "base_plate", index)
+        self._current_ribbon().select("Geometría")
+
+    def editors(self) -> dict[str, ThroughBoltEditor]:
+        """Editor of each connection type; the base plate is edited in the state."""
+        return {"through_bolt": self.tb, EP_MODE: self.ep, ST_MODE: self.st,
+                SP_MODE: self.sp, TR_MODE: self.tr, ANG_MODE: self.ang,
+                HSS_MODE: self.hss, CB_MODE: self.cb, AR_MODE: self.ar,
+                CH_MODE: self.ch, PE_MODE: self.pe, HJ_MODE: self.hj,
+                GJ_MODE: self.gj, BC_MODE: self.bc}
+
+    def _current_ribbon(self) -> Ribbon:
+        return {"through_bolt": self.tb_ribbon, EP_MODE: self.ep_ribbon,
+                ST_MODE: self.st_ribbon, SP_MODE: self.sp_ribbon, TR_MODE: self.tr_ribbon,
+                ANG_MODE: self.ang_ribbon, HSS_MODE: self.hss_ribbon,
+                CB_MODE: self.cb_ribbon, AR_MODE: self.ar_ribbon, CH_MODE: self.ch_ribbon,
+                PE_MODE: self.pe_ribbon, HJ_MODE: self.hj_ribbon, GJ_MODE: self.gj_ribbon,
+                BC_MODE: self.bc_ribbon}.get(self.mode, self.ribbon)
+
+    def _current_index(self) -> int:
+        """Index of the connection being edited (-1: the base plate)."""
+        editor = self.editors().get(self.mode)
+        return editor.index if editor is not None else -1
+
+    # ------------------------------------------------------------------ undo and redo
+    def _solving(self) -> bool:
+        return self.worker is not None or any(
+            getattr(self, name, None) is not None for name in self.WORKERS)
+
+    def undo(self) -> None:
+        """Undo the last change of the project, in whichever connection it was made."""
+        self._commit_field()
+        self._travel(self.state.undo)
+
+    def redo(self) -> None:
+        self._commit_field()
+        self._travel(self.state.redo)
+
+    @staticmethod
+    def _commit_field() -> None:
+        """A value typed and not yet accepted is a change too."""
+        w = QApplication.focusWidget()
+        edit = FieldUndo._line_edit(w) if w is not None else None
+        if edit is not None and edit.isModified():
+            w.clearFocus()
+
+    def _travel(self, step) -> None:
+        if self._solving():  # the results on their way belong to the current data
+            self.statusBar().showMessage(
+                tr("Espere a que termine el cálculo o deténgalo para deshacer o rehacer"), 6000)
+            return
+        self._restoring = True
+        try:
+            change = step(lambda c: self._sync_editors(c.structural))
+        finally:
+            self._restoring = False
+        if change is None or change.index is None or change.index == self._current_index():
+            return
+        # show what changed when it is in another connection
+        self.set_mode(self._mode_of(change.index) if change.index >= 0 else "base_plate",
+                      change.index)
+
+    def _sync_editors(self, structural: bool) -> None:
+        for editor in self.editors().values():
+            editor.project_replaced(structural)
+
+    def _update_history(self) -> None:
+        for button in self.undo_buttons:
+            button.setEnabled(self.state.can_undo)
+        for button in self.redo_buttons:
+            button.setEnabled(self.state.can_redo)
+        base = self.mode == "base_plate"
+        for button in self.duplicate_buttons:
+            button.setEnabled(not base)
+
+    # ------------------------------------------------------------------ copies
+    def duplicate_connection(self) -> None:
+        index = self._current_index()
+        if index >= 0:
+            self._edit_connection(self.state.duplicate_connection(index))
+
+    def save_template(self) -> None:
+        """Save the current connection, with its loads, as a template of the user."""
+        index = self._current_index()
+        name = (str(self.state.connections()[index].get("name") or "") if index >= 0
+                else tr("Placa base"))
+        title = tr("Guardar como plantilla")
+        name, ok = QInputDialog.getText(
+            self, title, tr("Nombre de la plantilla (guarda los datos y las cargas de la "
+                            "conexión):"), text=name)
+        name = name.strip()
+        if not ok or not name:
+            return
+        template = templates.from_project(self.state.data, index, name)
+        folder = templates_dir()
+        try:
+            try:
+                path = templates.save(template, folder)
+            except FileExistsError:
+                answer = QMessageBox.question(self, title, tr(
+                    "Ya existe la plantilla {name}. ¿Reemplazarla?", name=name))
+                if answer != QMessageBox.StandardButton.Yes:
+                    return
+                path = templates.save(template, folder, overwrite=True)
+        except (OSError, ValueError) as exc:
+            QMessageBox.warning(self, title, tr("No se pudo guardar la plantilla: {error}",
+                                                error=exc))
+            return
+        self.statusBar().showMessage(tr("Plantilla guardada en {path}", path=path), 8000)
 
     def remove_connection(self) -> None:
-        editor = {"through_bolt": self.tb, EP_MODE: self.ep, ST_MODE: self.st,
-                  SP_MODE: self.sp, TR_MODE: self.tr,
-                  ANG_MODE: self.ang, HSS_MODE: self.hss, CB_MODE: self.cb,
-                  AR_MODE: self.ar, CH_MODE: self.ch, PE_MODE: self.pe,
-                  HJ_MODE: self.hj, GJ_MODE: self.gj, BC_MODE: self.bc}.get(self.mode)
+        editor = self.editors().get(self.mode)
         index = editor.index if editor is not None else -1
+        if self._solving():  # its results would go to another connection
+            QMessageBox.information(self, tr("Quitar conexión"), tr(
+                "Espere a que termine el cálculo o deténgalo para quitar una conexión"))
+            return
         name = (editor.data.get("name", "") if index >= 0 else tr("Placa base"))
         answer = QMessageBox.question(self, tr("Quitar conexión"),
                                       tr("¿Quitar la conexión {name} del proyecto?", name=name))
@@ -906,6 +1056,9 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
         except ValueError as exc:
             QMessageBox.information(self, tr("Quitar conexión"), str(exc))
             return
+        if editor is not None:
+            editor.index, editor.results, editor.stale = -1, [], False
+        self._sync_editors(structural=True)
         self._select_first()
 
     def _select_first(self) -> None:
@@ -1359,23 +1512,25 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
         self.hj_units_box.setCurrentText(units)
         self.gj_units_box.setCurrentText(units)
         self.bc_units_box.setCurrentText(units)
-        self.log.clear()
-        self._current_combo = None
+        if not self._restoring:
+            self.log.clear()
+            self._current_combo = None
         self._view = "model"
-        editor = {"through_bolt": self.tb, EP_MODE: self.ep, ST_MODE: self.st,
-                  SP_MODE: self.sp, TR_MODE: self.tr,
-                  ANG_MODE: self.ang, HSS_MODE: self.hss, CB_MODE: self.cb,
-                  AR_MODE: self.ar, CH_MODE: self.ch, PE_MODE: self.pe,
-                  HJ_MODE: self.hj, GJ_MODE: self.gj, BC_MODE: self.bc}.get(self.mode)
+        editor = self.editors().get(self.mode)
         conns = self.state.connections()
         if editor is not None and 0 <= editor.index < len(conns) \
                 and self._mode_of(editor.index) == self.mode:
-            self.set_mode(self.mode, editor.index)  # same project, new units
+            if self._restoring:  # the same page and the same view of the model
+                editor.changed.emit()
+                editor.results_changed.emit()
+            else:
+                self.set_mode(self.mode, editor.index)  # same project, new units
         elif editor is not None or not self.state.has_base_plate:
             self._select_first()
 
     def _on_changed(self) -> None:
         self.setWindowTitle(self.state.title())
+        self._update_history()
         self._update_status()
         self._fill_tree()
         if self._view == "model":
@@ -2123,11 +2278,12 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
         picker = ConnectionPicker(self, title="Nuevo proyecto")
         if not picker.exec() or not picker.selected:
             return
-        self.tb.index = self.ep.index = self.st.index = self.sp.index = self.tr.index = \
-            self.ang.index = self.hss.index = self.cb.index = self.ar.index = \
-            self.ch.index = self.pe.index = self.hj.index = self.gj.index = \
-            self.bc.index = -1
-        self.state.new(picker.selected)
+        for editor in self.editors().values():
+            editor.index = -1
+        if picker.template is not None:
+            self.state.new_from_template(picker.template)
+        else:
+            self.state.new(picker.selected)
         self._select_first()
 
     def open_project(self, path: str | None = None) -> None:
@@ -2144,18 +2300,10 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
             QMessageBox.critical(self, tr("Abrir proyecto"),
                                  tr("No se pudo abrir {path}:\n{error}", path=path, error=exc))
             return
-        self.tb.index = self.ep.index = self.st.index = self.sp.index = self.tr.index = \
-            self.ang.index = self.hss.index = self.cb.index = self.ar.index = \
-            self.ch.index = self.pe.index = self.hj.index = self.gj.index = \
-            self.bc.index = -1
+        for editor in self.editors().values():
+            editor.index = -1
         self._select_first()
-        {"through_bolt": self.tb_ribbon, EP_MODE: self.ep_ribbon,
-         ST_MODE: self.st_ribbon, SP_MODE: self.sp_ribbon, TR_MODE: self.tr_ribbon,
-         ANG_MODE: self.ang_ribbon, HSS_MODE: self.hss_ribbon,
-         CB_MODE: self.cb_ribbon, AR_MODE: self.ar_ribbon, CH_MODE: self.ch_ribbon,
-         PE_MODE: self.pe_ribbon, HJ_MODE: self.hj_ribbon,
-         GJ_MODE: self.gj_ribbon, BC_MODE: self.bc_ribbon}.get(
-             self.mode, self.ribbon).select("Geometría")
+        self._current_ribbon().select("Geometría")
 
     def save_project(self) -> None:
         if self.state.path is None:
@@ -2173,9 +2321,7 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
         if self.worker is not None:
             self.worker.cancel.set()
             self.worker.wait(5000)
-        for name in ("tb_worker", "ep_worker", "st_worker", "sp_worker", "tr_worker",
-                     "ang_worker", "hss_worker", "cb_worker", "ar_worker", "ch_worker",
-                     "pe_worker", "hj_worker", "gj_worker", "bc_worker"):
+        for name in self.WORKERS:
             if getattr(self, name, None) is not None:
                 getattr(self, name).cancel.set()
                 getattr(self, name).wait(5000)
