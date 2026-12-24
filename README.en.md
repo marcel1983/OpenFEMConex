@@ -22,6 +22,8 @@ Free software under [AGPL-3.0-or-later](LICENSE).
 
 A project holds several connections. **Project › Add connection** opens a picker
 with the types grouped by family and an isometric view of each one.
+Changes can be undone and redone (Ctrl+Z, Ctrl+Y), a connection can be duplicated with
+its loads, and saved as your own template to use it in other projects.
 
 ![Connection picker by family](docs/img/en/selector_conexiones.png)
 

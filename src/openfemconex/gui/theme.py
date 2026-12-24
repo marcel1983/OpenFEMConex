@@ -4,16 +4,24 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QSettings
+from pathlib import Path
+
+from PySide6.QtCore import QSettings, QStandardPaths
 from PySide6.QtGui import QColor, QPalette
 from PySide6.QtWidgets import QApplication
 
-__all__ = ["apply_theme", "settings"]
+__all__ = ["apply_theme", "settings", "templates_dir"]
 
 
 def settings() -> QSettings:
     """Preferences of the user (language, theme), kept by Qt per platform."""
     return QSettings("OpenFEMConex", "OpenFEMConex")
+
+
+def templates_dir() -> Path:
+    """Folder of the connection templates of the user (see openfemconex.templates)."""
+    base = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.GenericDataLocation)
+    return Path(base) / "OpenFEMConex" / "plantillas"
 
 
 def _dark_palette() -> QPalette:

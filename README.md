@@ -22,6 +22,8 @@ Software libre bajo [AGPL-3.0-or-later](LICENSE).
 
 Un proyecto tiene varias conexiones. **Proyecto › Agregar conexión** abre un selector
 con los tipos agrupados por familia y la vista isométrica de cada uno.
+Los cambios se deshacen y rehacen (Ctrl+Z, Ctrl+Y), una conexión se duplica con sus
+cargas y se puede guardar como plantilla propia para usarla en otros proyectos.
 
 ![Selector de conexiones por familia](docs/img/selector_conexiones.png)
 

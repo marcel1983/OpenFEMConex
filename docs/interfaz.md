@@ -81,6 +81,14 @@ la vista 3D y la tabla de verificaciones pasan a ese tipo, con las mismas
 etapas (Geometría, Cargas, Análisis, Verificación, Reporte). **Quitar
 conexión** quita la seleccionada; el proyecto conserva al menos una.
 
+**Deshacer** y **Rehacer** (Ctrl+Z, Ctrl+Y) abarcan todo el proyecto:
+`ProjectState` guarda una copia de los datos por cada cambio, así que un tipo nuevo
+no tiene que hacer nada mientras edite con `set_connection`. **Duplicar conexión**
+copia la seleccionada con sus cargas. **Guardar como plantilla** escribe la entrada
+de la conexión en un archivo `.ocnt` de la carpeta del usuario
+(`openfemconex/templates.py`), que después aparece en **Mis plantillas** del
+selector.
+
 Las pestañas Cargas, Análisis y Reporte son las mismas para todos los tipos
 (`gui/stages.py`); cómo se agrega un tipo nuevo está en
 [conexiones.md](conexiones.md).
