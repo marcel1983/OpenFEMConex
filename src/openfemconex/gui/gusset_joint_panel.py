@@ -10,18 +10,21 @@ gusset, each member and the gusset), the load columns and the help sections of e
 from __future__ import annotations
 
 import copy
+from dataclasses import replace
 from functools import cache
 from html import escape
 from typing import Any
 
-from openconex.core.materials import STEELS
+from openconex.core.materials import BOLTS, STEELS
 from openconex.core.shapes import aisc_shapes
 from openconex.units import Kind
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QComboBox, QCompleter, QDoubleSpinBox, QLabel, QWidget
 
 from openfemconex import gusset_joint_project as gj
+from openfemconex import truss_end_project as te
 from openfemconex.detailing import DETAIL_COMBO
+from openfemconex.gui import truss_end_panel as ends
 from openfemconex.gui.bracing_panel import ELECTRODES, HOLES, THREADS, ARField, ARForm
 from openfemconex.gui.loads import CaseColumn
 from openfemconex.gui.through_bolt_panel import (
@@ -53,6 +56,8 @@ H_FORCES, H_CURVES = "Cómo viaja la fuerza", "Curvas fuerza-desplazamiento"
 """Sections of help topic 20 (Spanish headings) that F1 opens for the fields."""
 CONFIG, CHORD_JOINT, GUSSET = "Nudo y cordón", "Cartela al cordón", "Cartela"
 MEMBER_PAGES = dict(gj.MEMBER_TITLES)
+COLUMN_MEMBERS = dict(te.MEMBER_TITLES)
+"""Pages of the members, by side; against a column they have other names."""
 CH, GU = ("chord",), ("gusset",)
 MEMBER_GRADES = (("", "Del perfil (A500 Gr. C en HSS, A572 Gr. 50 en ángulos)"),
                  *((g, g) for g in STEELS))
@@ -74,9 +79,10 @@ def _bolt_fields(b: tuple[str, ...], h: str, most: int) -> list[TBField]:
     ]
 
 
-def _member_fields(side: str) -> list[TBField]:
+def _member_fields(side: str, column: bool = False) -> list[TBField]:
     b, h = (side,), H_MEMBER
-    same = [F(b + ("same",), "Igual a la diagonal izquierda, salvo el ángulo", "bool", help=h)] \
+    same = [F(b + ("same",), "Igual a la diagonal inferior, salvo el ángulo" if column else
+              "Igual a la diagonal izquierda, salvo el ángulo", "bool", help=h)] \
         if side == "right" else []
     angle = [] if side == "middle" else [
         F(b + ("angle",), "Ángulo con el cordón", "degrees", help=H_CONFIG,
@@ -173,6 +179,14 @@ PAGES: dict[str, list[TBField]] = {
           tip="Hacia dentro del cordón. Vacío: en su eje"),
     ],
 }
+_EDGES = {"left_edge": "Borde en la columna, bajo el nudo",
+          "right_edge": "Borde en la columna, sobre el nudo"}
+PAGES.update(
+    **ends.PAGES,
+    **{COLUMN_MEMBERS[side]: _member_fields(side, column=True) for side in gj.SIDES},
+    **{ends.END_GUSSET: [replace(f, label=_EDGES.get(f.key, f.label), tip=(
+        "Vacío: hasta donde cubre las barras y la unión" if f.key in _EDGES else f.tip))
+        for f in PAGES[GUSSET] if f.key != "work_point"]})
 NOTES = {
     CONFIG: "El cordón pasa continuo por el nudo. El nudo es el punto donde se cruzan los ejes.",
     CHORD_JOINT: "Los datos que no aplican al tipo de cordón quedan desactivados.",
@@ -181,6 +195,9 @@ NOTES = {
                     "la punta del ala del lado del cordón."),
     GUSSET: "El contorno se cierra solo alrededor de las barras. Con los bordes vacíos el programa "
             "da el tamaño; escríbalos para fijarlo.",
+    **ends.NOTES,
+    **dict.fromkeys(COLUMN_MEMBERS.values(),
+                    "La punta de la barra se mide desde el nudo, sobre su eje."),
 }
 
 
@@ -191,13 +208,34 @@ def _labels(*families: str) -> tuple[str, ...]:
 
 
 FAMILIES = {"angles": ("L",), "tee": ("WT", "MT", "ST"), "hss": ("HSS",)}
+OFFERED = ("member", "chord", "section_right", "support", "column", "fastener")
+"""Kinds of field whose list depends on other data."""
+SPINS = {"degrees": (15.0, 90.0, 1, " °"), "slope": (-30.0, 30.0, 1, " °"),
+         "percent": (0.0, 100.0, 0, " %"), "ratio": (1.0, 4.0, 2, "")}
+"""Range, decimals and suffix of the numbers without a unit."""
+
+
+def _offered(f: TBField, data: dict[str, Any]) -> tuple[str, ...]:
+    if f.kind in ("chord", "section_right"):
+        labels = _labels(*FAMILIES.get(gj.chord_kind(data), ("L",)))
+        return labels if f.kind == "chord" else ("", *labels)
+    if f.kind == "member":
+        kind = str(_get(data, (f.path[0], "kind")))
+        return _labels(*(("HSS", "PIPE") if kind.startswith("hss") else ("L",)))
+    support = te.block(data, "seat")["support"]
+    if f.kind == "fastener":
+        return tuple(n for n in BOLTS if ("F1554" if support == "concrete" else "F3125") in n)
+    return _labels(*(("HSS", "W") if f.kind == "support" and support == "column" else ("W",)))
 
 
 class GJForm(ARForm):
     NOTES = NOTES
     HELP_TOPIC = "20"
     SECTIONS = {"Identificación": H_UI, CONFIG: H_CONFIG, CHORD_JOINT: H_JOINT, GUSSET: H_GUSSET,
-                **dict.fromkeys(MEMBER_PAGES.values(), H_MEMBER)}
+                **dict.fromkeys((*MEMBER_PAGES.values(), *COLUMN_MEMBERS.values()), H_MEMBER),
+                ends.SPLICE: ends.H_SPLICE, ends.END_GUSSET: H_GUSSET,
+                **dict.fromkeys((ends.SEAT_CONFIG, ends.SEAT, ends.SUPPORT), ends.H_SEAT),
+                **dict.fromkeys((ends.COLUMN, ends.COLUMN_LINK), ends.H_COLUMN)}
 
     def __init__(self, editor: GussetJointEditor, title: str, fields: list[TBField]) -> None:
         super().__init__(editor, title, fields)
@@ -210,45 +248,47 @@ class GJForm(ARForm):
         layout.insertWidget(layout.count() - 1, self.info)  # type: ignore[attr-defined]
 
     def _make(self, f: TBField) -> QWidget:
-        if f.kind == "degrees":
+        if f.kind in SPINS:
             spin = QDoubleSpinBox()
-            spin.setRange(15.0, 90.0)
-            spin.setDecimals(1)
-            spin.setSuffix(" °")
+            low, high, decimals, suffix = SPINS[f.kind]
+            spin.setRange(low, high)
+            spin.setDecimals(decimals)
+            spin.setSuffix(suffix)
             spin.setKeyboardTracking(False)  # "4" on the way to "45" is not a value
             spin.valueChanged.connect(lambda v, f=f: self._commit(f, round(v, 2)))
             return spin
-        if f.kind in ("member", "chord"):
+        if f.kind in OFFERED:
             box = QComboBox()
-            box.setEditable(True)
+            box.setEditable(f.kind != "fastener")
             box.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
             box.textActivated.connect(lambda text, f=f: self._commit(f, text))
-            box.lineEdit().editingFinished.connect(
-                lambda f=f, b=box: self._commit(f, b.currentText().strip()))
+            if box.isEditable():
+                box.lineEdit().editingFinished.connect(
+                    lambda f=f, b=box: self._commit(f, b.currentText().strip()))
             return box
         return super()._make(f)
 
     def _offer(self, data: dict[str, Any]) -> None:
-        """The section lists follow the kind of chord and of member."""
+        """The section lists follow the kind of chord, of member and of support."""
         for f in self.fields:
-            if f.kind not in ("member", "chord"):
+            if f.kind not in OFFERED:
                 continue
-            kind = str(_get(data, (f.path[0], "kind")))
-            labels = _labels(*(FAMILIES.get(kind, ("L",)) if f.kind == "chord" else
-                               ("HSS", "PIPE") if kind.startswith("hss") else ("L",)))
+            labels = _offered(f, data)
             box = self.widgets[f.path]
-            if box.property("labels") == labels[:1]:  # type: ignore[comparison-overlap]
+            if box.property("labels") == labels[:2]:  # type: ignore[comparison-overlap]
                 continue
-            box.setProperty("labels", labels[:1])
+            box.setProperty("labels", labels[:2])
             box.clear()  # type: ignore[attr-defined]
             box.addItems(list(labels))  # type: ignore[attr-defined]
+            if f.kind == "fastener":
+                continue
             completer = box.completer()  # type: ignore[attr-defined]
             completer.setFilterMode(Qt.MatchFlag.MatchContains)
             completer.setCompletionMode(QCompleter.CompletionMode.PopupCompletion)
 
     def _commit(self, f: TBField, value: Any) -> None:
         data, editor = self.editor.data, self.editor
-        if self._loading or _get(data, f.path) == value:
+        if self._loading or _get(ends.full(data), f.path) == value:
             return
         if f.path == ("chord", "kind"):
             editor.set_chord_kind(value)
@@ -258,6 +298,10 @@ class GJForm(ARForm):
             editor.set_configuration(f.key, value)
         elif f.key == "same" and not value:
             editor.release_right()
+        elif f.path == ("seat", "support"):
+            editor.set_support(value)
+        elif f.path == ("seat", "side"):
+            editor.set_seat_side(value)
         else:
             TBForm._commit(self, f, value)
 
@@ -265,6 +309,7 @@ class GJForm(ARForm):
         """A right member that repeats the left one shows its data."""
         if self.fields[0].key == "same" and _get(data, ("right", "same")):
             data = {**data, "right": {**gj.member_block(data, "right"), "same": True}}
+        data = ends.full(data)
         self._loading = True
         self._offer(data)
         super().refresh(data)
@@ -298,7 +343,9 @@ def enabled(data: dict[str, Any]) -> dict[tuple[str, ...], bool]:
     c = data.get("chord") or {}
     angles = kind == "angles"
     out: dict[tuple[str, ...], bool] = {
-        ("lean",): gj.configuration(data) == "n",
+        **ends.enabled(data), ("curves",): not te.is_end(data),
+        GU + ("work_point",): te.role(data) != "column",
+        ("lean",): te.role(data) == "joint" and gj.configuration(data) == "n",
         CH + ("short_leg",): angles, CH + ("joint",): angles, CH + ("recess",): angles,
         CH + ("toe_length",): angles and not bolted, CH + ("heel_length",): angles and not bolted,
         CH + ("weld",): kind == "hss" or (angles and not bolted), CH + ("throat",): kind == "tee",
@@ -339,7 +386,14 @@ def _two_lines(block: Any) -> bool:
 
 def pages_used(data: dict[str, Any]) -> list[str]:
     """Geometry pages that apply to the data, in ribbon order."""
-    return [CONFIG, CHORD_JOINT, *(MEMBER_PAGES[s] for s in gj.sides(data)), GUSSET]
+    role, used = te.role(data), gj.sides(data)
+    if role == "column":
+        return [*ends.pages_of(role), *(COLUMN_MEMBERS[s] for s in used), ends.END_GUSSET]
+    members = [*(MEMBER_PAGES[s] for s in used), GUSSET]
+    if role == "seat":
+        return [*ends.pages_of(role), CHORD_JOINT, *members]
+    splice = [ends.SPLICE] if te.can_splice(data) else []
+    return [CONFIG, CHORD_JOINT, *splice, *members]
 
 
 class GussetJointLoads(ThroughBoltLoads):
@@ -362,25 +416,40 @@ class GussetJointLoads(ThroughBoltLoads):
         return set(gj.CASE_KEYS) - set(gj.used_keys(self.editor.data))
 
 
+INTRO_END = ("Las combinaciones ASCE 7 (LRFD o ASD) se generan de los tipos. Un número sin unidad "
+             "se toma en las unidades del proyecto.")
+INTROS = {
+    "joint": "Casos de carga de servicio, del análisis de la armadura. P: fuerza de cada barra "
+             "(tracción positiva, compresión negativa). Del cordón, a la izquierda del nudo: N0 "
+             "(tracción positiva), M0 (positivo si comprime el lado de la cartela) y V0 (positivo "
+             "hacia la cartela); el lado derecho sale del equilibrio. Sin V0, la fuerza "
+             "perpendicular se reparte por mitades. Carga aplicada en el nudo: F0 perpendicular "
+             "al cordón, positiva hacia la cartela, y H0 a lo largo de él, positiva a la derecha.",
+    "seat": "Casos de carga de servicio, del análisis de la armadura. P: fuerza de cada barra "
+            "(tracción positiva, compresión negativa). Del cordón, al lado del vano: N0 (tracción "
+            "positiva) y V0 (positivo hacia la cartela). La reacción y la fuerza horizontal del "
+            "asiento salen del equilibrio.",
+    "column": "Casos de carga de servicio, del análisis de la armadura. P: fuerza del cordón y de "
+              "cada diagonal (tracción positiva, compresión negativa). Las fuerzas en la columna "
+              "salen del equilibrio."}
+"""Text over the load cases, by role of the joint."""
+
+
 class GJLoadsPanel(TBLoadsPanel):
     """The Loads tab of a truss joint with a gusset."""
 
     def __init__(self, editor: GussetJointEditor) -> None:
-        super(TBLoadsPanel, self).__init__(GussetJointLoads(editor), intro=(
-            "Casos de carga de servicio, del análisis de la armadura. P: fuerza de cada barra "
-            "(tracción positiva, compresión negativa). Del cordón, a la izquierda del nudo: N0 "
-            "(tracción positiva), M0 (positivo si comprime el lado de la cartela) y V0 (positivo "
-            "hacia la cartela); el lado derecho sale del equilibrio. Sin V0, la fuerza "
-            "perpendicular se reparte por mitades. Carga aplicada en el nudo: F0 perpendicular al "
-            "cordón, positiva hacia la cartela, y H0 a lo largo de él, positiva a la derecha. Las "
-            "combinaciones ASCE 7 (LRFD o ASD) se generan de los tipos. Un número sin unidad se "
-            "toma en las unidades del proyecto."))
+        super(TBLoadsPanel, self).__init__(GussetJointLoads(editor), intro=INTROS["joint"])
         self.result_heads_hidden()
 
     def result_heads_hidden(self) -> None:
-        hidden = self.source.hidden()
+        """Columns of the members present, with the names they have in this joint."""
+        hidden, data = self.source.hidden(), self.source.editor.data
+        self.intro.setText(tr(INTROS[te.role(data)]) + " " + tr(INTRO_END))
         for i, key in enumerate(gj.CASE_KEYS):
             self.combos.setColumnHidden(3 + i, key in hidden)
+            for table, column in ((self.cases, 2 + i), (self.combos, 3 + i)):
+                table.horizontalHeaderItem(column).setText(tr(gj.case_label(data, key)))
 
 
 class GussetJointEditor(ThroughBoltEditor):
@@ -405,7 +474,21 @@ class GussetJointEditor(ThroughBoltEditor):
         """Another kind of chord takes its usual shape, so the data stay valid."""
         block = {**gj.CHORD, **(self.data.get("chord") or {})}
         block.update(kind=kind, section=gj.CHORD_SECTIONS[kind], grade="")
+        if te.role(self.data) == "seat" and kind == "hss":  # bolts only fit beside the tube
+            self.data["seat"] = {**te.block(self.data, "seat"), **te.TUBE_SEAT}
         self.update(("chord",), block)
+
+    def set_support(self, kind: str) -> None:
+        """Another support takes its usual shape and bolts, so the data stay valid."""
+        seat = {**te.block(self.data, "seat"), **te.support_data(kind)}
+        if gj.chord_kind(self.data) == "hss":
+            seat.update(te.TUBE_SEAT)
+        self.update(("seat",), seat)
+
+    def set_seat_side(self, side: str) -> None:
+        """A seat on the side of the gusset always has a plate."""
+        seat = {**te.block(self.data, "seat"), "side": side}
+        self.update(("seat",), {**seat, "plate": True} if side == "gusset" else seat)
 
     def set_member_kind(self, side: str, kind: str) -> None:
         """A section of the other family is replaced by the usual one."""

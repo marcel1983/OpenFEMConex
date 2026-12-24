@@ -242,7 +242,7 @@ class ProjectState(QObject):
             return hj_project.new_connection(f"NA-{n}", kind)
         from openfemconex import gusset_joint_project as gj_project
 
-        if kind in (*gj_project.KINDS, gj_project.TYPE):
+        if kind in (*gj_project.ALL_KINDS, gj_project.TYPE):
             names = {c.get("name") for c in existing}
             n = sum(1 for c in existing if c.get("type") == gj_project.TYPE) + 1
             while f"NC-{n}" in names:

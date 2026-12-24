@@ -1244,11 +1244,33 @@ OpenConex; la ayuda integrada (tema *Nudos de armadura con cartela*) los explica
 | Extremo abierto del cordón HSS | `gj_fem.open_end`: con `end_distance` y sin fuerzas del cordón en ese lado, el tubo del modelo termina ahí y se apoya solo en el otro corte |
 | Curvas | `gj_curves.runs`: dos barras opuestas a la vez, una en tracción y otra en compresión; el montante de una KT queda libre y el de una T trabaja solo. Resistencias nominales; no entran en el veredicto |
 | Validación del modelo | Equilibrio, sensibilidad a la malla y cuatro cartelas delgadas frente a la resistencia nominal de Whitmore (CalculiX / fórmula de 0.75 a 1.06 con la malla normal; la rápida da entre 10 y 16 % más; tabla en la ayuda). Cara del HSS frente a la plastificación de la Guía de Diseño 24: de 0.96 a 1.08 con fuerza perpendicular y de 0.69 a 0.87 con el momento de un nudo K. Seis ensayos de pandeo de cartelas (OTREC-RR-12-03): modelo / ensayo de 0.85 a 1.14, promedio 1.02 (tabla y diferencias en la ayuda; dos quedan como prueba con `ccx`) |
-| Sin cubrir | Cordón empalmado en el nudo, cordón redondo, nudos de cumbrera y de apoyo, dos cartelas, excentricidad fuera del plano de un ángulo sencillo, fatiga y requisitos de AISC 341 |
+| Sin cubrir | Cordón redondo, dos cartelas, excentricidad fuera del plano de un ángulo sencillo, fatiga y requisitos de AISC 341 |
 
 Pruebas: `tests/test_gusset_joint.py` (plantillas, ejemplo, tamaño de la cartela, fuerzas a mano,
 datos no válidos, cambios que cumplen, reporte, vista 3D), `tests/test_gj_fem.py` (malla, cargas,
 criterios, curvas, equilibrio y pandeo) y `tests/test_gusset_joint_gui.py`.
+
+### Cordón empalmado y apoyos de la armadura
+
+Módulo `openfemconex.truss_end_project` sobre `openconex.connections.truss`: `chord_splice`, `seat` y
+`column_gusset`. Solo cálculo analítico: todavía no hay modelo CalculiX (`gusset_joint_project.has_model`).
+El catálogo de estados límite está en la documentación técnica de OpenConex.
+
+| Tema | Cómo se hace |
+|---|---|
+| Sección en el corte | La cartela y la placa como una sola sección elástica, con la fuerza y el momento de un lado del corte. Método de NCHRP 12-84 con las resistencias de AISC 360-22; no está en AISC, y el reporte lo dice |
+| Placa de las alas (`plate`) | Opcional. Sin ella, la cartela sola pasa la fuerza y el programa avisa. Ancho vacío: el del cordón si va empernada; si va soldada, con un escalón de un filete a cada lado |
+| Bordes de la cartela sin dato | Con el cordón empalmado, al menos lo que necesita la unión de cada tramo (200 mm en una T). En un asiento, hasta cubrirlo. Contra una columna, hasta cubrir las barras y la unión |
+| Reacción del asiento | Por equilibrio. El momento R·e lo toma el cordón, salvo la parte `share` de la diagonal |
+| Asiento deslizante | H solo pasa por fricción. Si H es menor que 1 % de la mayor fuerza se toma como redondeo y se anula (decisión del programa) |
+| Anclajes con ASD | ACI 318-19 no da resistencias ASD. Si hay combinaciones LRFD, ellas los verifican; si no hay, los anclajes cargados no cumplen (`count_unchecked`) |
+| Unión a la columna | Centrada en el borde de la cartela. Con el nudo en la cara, el momento va a la columna y el reporte lo da en cada combinación |
+| Identificadores | `chord_splice.<estado>`, `chord_splice.<chord_left, chord_right>.<estado>`, `truss_seat.<estado>`, `truss_column.<estado>` y `truss_column.connection.<estado>`. Contra una columna las barras son `gusset_joint.<lower, chord, upper>.<estado>` |
+| Validación | No se encontró un ejemplo publicado completo ni ensayos hasta la rotura. La sección en el corte se comprobó con la fórmula cerrada del informe NCHRP 12-84 y a mano; las reacciones, por estática; el alma, los anclajes, la columna y la viga usan funciones ya validadas |
+| Sin cubrir | Cordón HSS empalmado en el nudo, columna HSS con cartela, columna, viga y pedestal como elementos, fatiga y AISC 341 |
+
+Pruebas: `tests/test_truss_end.py` (plantillas, ejemplo, estática a mano, datos no válidos, reporte y
+vista 3D) y `tests/test_truss_end_gui.py`.
 
 ## Viga continua sobre columna
 

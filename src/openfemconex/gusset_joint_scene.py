@@ -107,9 +107,15 @@ def _member_welds(m: JointMember, at) -> list[Part]:
             for p, q in lines for s in both]
 
 
-def parts(joint: GussetJoint) -> list[Part]:
-    """Chord, gusset, members, bolts and welds."""
+def parts(joint) -> list[Part]:
+    """Chord, gusset, members, bolts and welds, and the splice or the support of the truss
+    (:mod:`openfemconex.truss_end_scene`)."""
     import numpy as np
+
+    if not isinstance(joint, GussetJoint):
+        from openfemconex import truss_end_scene
+
+        return truss_end_scene.parts(joint)
 
     node, t = joint.chord.e, joint.thickness
     outline = plate_outline(joint)
@@ -129,7 +135,7 @@ def parts(joint: GussetJoint) -> list[Part]:
     return out + _chord_joint(joint)
 
 
-def draw(plotter, joint: GussetJoint) -> None:
+def draw(plotter, joint) -> None:
     items = parts(joint)
     draw_parts(plotter, [p for p in items if p.name != "soldaduras"])
     for p in items:

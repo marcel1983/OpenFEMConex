@@ -2,17 +2,18 @@
 
 In many trusses the diagonals and the posts are not welded straight to the chord: they meet at a
 **gusset**, a plate in the plane of the truss, and the gusset is joined to a **chord** that runs
-through the joint. The gusset gathers the forces of the members, balances them against each other
+through the joint or is spliced at it. The gusset gathers the forces of the members, balances them against each other
 and hands to the chord only what is left.
 
-In the Add connection dialog the three types (chord of two angles, of a tee and of an HSS tube)
-are in the *Truss joints* family. Tubes welded without a gusset are another topic (*HSS truss
-joints*), and so is the support of the truss (*Truss-to-column support*).
+In the Add connection dialog the three types (chord of two angles, of a tee and of an HSS tube) and
+the two truss supports with a gusset (on a seat and against a column) are in the *Truss joints* family. Tubes welded without a gusset are another topic (*HSS truss
+joints*), and so is the support with a bolted plate (*Truss-to-column support*).
 
 The analytic design is that of the OpenConex engine
-(`openconex.connections.truss.gusset_joint`), which OpenFEMConex calls with the data of the project
-(module `openfemconex.gusset_joint_project`). A **CalculiX model** (modules `gj_mesh` and `gj_fem`)
-also solves the whole joint, and the larger of the two governs the verdict.
+(`openconex.connections.truss`: `gusset_joint`, `chord_splice`, `seat` and `column_gusset`), which OpenFEMConex calls with the data of the project
+(modules `gusset_joint_project` and `truss_end_project`). A **CalculiX model** (modules `gj_mesh` and `gj_fem`)
+also solves the whole joint with a continuous chord, and the larger of the two governs the verdict.
+The spliced chord and the supports only have the analytic design for now.
 Codes: AISC 360-22, AISC Manual 16th ed. and AISC Design Guides 24 (2nd ed.) and 29. The sketches
 in this topic are the program's own.
 
@@ -166,7 +167,125 @@ longer one, more weld or bolts at the chord, or a chord of more thickness. If no
 own, it searches for several together. If nothing turns up, another member or another chord is
 needed.
 
+## Chord spliced at the joint
+
+![Spliced chord: section at the cut](img/en/gj_empalme.png)
+
+With *Chord spliced at the gusset* ticked, on the *Chord splice* page, the chord is cut at the joint
+and the gusset joins it. It is for 2L and tee chords; an HSS chord is spliced away from the joint, with
+the HSS splices. The two pieces may have different sections and a **slope**, as at a ridge or in a
+kinked chord.
+
+**The gusset alone works badly at the cut.** It takes the whole force that goes from one side to the
+other, but that force runs along the axis of the chord, near its edge. The gusset is in tension and
+bending at once, and the stress at the edge is several times the average. A thicker gusset helps little,
+because the eccentricity stays the same.
+
+The **plate under the outstanding legs** is optional. It joins the outstanding legs of both pieces,
+bolted or welded, and brings the centre of the section close to the force. In the figure, the largest
+stress of the gusset goes from 419 to 154 MPa. If you remove it, the program says so and checks the
+gusset alone.
+
+How the cut is designed:
+
+1. It cuts the joint and adds up everything on one side: the chord and the members. A member that
+   crosses the cut is counted on the worse side.
+2. It takes the gusset and the plate as **one elastic section**, with that force N and its moment M:
+   σ = N/A − M (w − w<sub>c</sub>)/I.
+3. It compares the stress at the edges with yielding or, in compression, with buckling between the
+   first fasteners; and the net section with rupture.
+4. The plate takes its share of the force through the outstanding legs. The rest, with the moment that
+   is left, enters the gusset through the vertical legs or the stem of each piece.
+
+**This method is not in AISC 360-22.** It is that of project NCHRP 12-84 for bridge gussets, with the
+AISC strengths, and the report says so. Contact between the two pieces is not counted, even if they are
+milled to bear.
+
+If the faces of the two pieces are at different heights (*Shift between the heels*), the program adds a
+**filler**. Above 1/4 in it reduces the strength of the bolts, unless the filler goes on beyond the
+plate (§J5.2). With different slopes the plate is bent at the cut, and the kink pulls on its bolts.
+
+| Check | What it covers | Reference |
+|---|---|---|
+| Cut of the chord | Stress and rupture of the gusset and of the plate, and shear of the gusset | NCHRP 12-84; §J4 |
+| Each piece to the gusset | Fillets, weld of the stem or bolts, block shear and base metal | §J2.4, §J3, §J4 |
+| Each piece to the plate | Bolts or fillets, block shear and the force that the legs can give | §J2.4, §J3, §J4, §J5.2 |
+| Each piece | Axial force with moment, shear and rupture with shear lag | §H1.1, §G3, §D2 |
+
+## Support on a seat
+
+![Support on a seat: reaction and eccentricity](img/en/gj_asiento.png)
+
+The type *Truss support on a seat* is the end of the truss: a diagonal, or a post and a diagonal, with
+its gusset, and the chord that bears. The chord **ends to the left** of the node.
+
+- **Bottom chord**: it bears on the face away from the gusset. The seat may go under the node.
+- **Top chord**, with the truss hanging: it bears on the face of the gusset, so the seat starts where
+  the gusset ends, and it always has a plate welded to the chord.
+
+The **reaction** R and the horizontal force H are not given: they come from the equilibrium of the
+members and the chord. The reaction acts at the middle of the seat. **If the seat is not under the
+node, the reaction bends the chord** with the moment R·e, plus that of H times its distance to the
+axis. The chord takes all of it, unless a share is given to the diagonal; the diagonal is then checked
+with it.
+
+The seat may be:
+
+- **Fixed**: H goes through the bolts or the anchors.
+- **Sliding**: with long slots, so that the truss can expand. Only friction goes through. If H is larger
+  than μR it fails; if μR is larger than H, the program uses μR. An H below 1 % of the largest force is
+  taken as rounding of the data. The bolts still take uplift.
+
+Over the seat, the vertical legs, the stem or the walls of the chord are checked as the web of a beam at
+its support. The strip of the gusset over the seat is checked for buckling with K = 1.2, because nothing
+holds it at the top. If they are not enough, add **stiffeners**: a pair, on both sides of the gusset.
+
+| It bears on | What is checked below |
+|---|---|
+| Cap plate of a W or HSS column | Wall of the column, its fillet, and the plate under uplift |
+| Flange of a W beam | Web under the reaction; web and flange under uplift |
+| Concrete | Bearing (§J8), bending of the plate or of the legs, and headed anchors (ACI 318-19 Chapter 17) |
+
+The anchors are only checked with **LRFD** combinations. With ASD the joint fails and the report says
+so. The column, the beam and the pedestal are not checked as members. On a beam that runs across the
+truss use two rows of bolts, one on each side of its web.
+
+An HSS chord needs a bearing plate wider than the tube, with the bolts outside it, and its open end far
+from the gusset (limit of Design Guide 24).
+
+## Support against a column
+
+![Support against a column: forces at the edge](img/en/gj_columna.png)
+
+In the type *Truss support against a column* the chord and one or two diagonals meet at a gusset joined
+to the **flange** or to the **web** of a W column, without a seat. The chord is one more member; the
+angles of the diagonals are measured from it.
+
+| Joint | How it is |
+|---|---|
+| Fillet welded | The gusset reaches the column, with a fillet on each side |
+| Bolted single plate | A plate welded to the column and bolted to the gusset |
+| Bolted double angles | Two angles, bolted to the gusset and to the column |
+| End plate | A plate welded to the edge of the gusset and bolted to the column |
+
+**Where the node is** decides what takes the moment of the eccentricity:
+
+- *At the face of the column*: the joint works as a hinge and the moment goes to the **column**. The
+  report gives it in each combination; add it to the design of the column.
+- *On the axis of the column*: the joint takes the shear times the distance from the face to the axis.
+
+The program checks the joint with N, V and M; the edge of the gusset; and the flange or the web of the
+column: yielding, crippling, bending of the flange in tension and, in the web, its yield lines. If there
+is **another equal truss on the other side of the web**, tick it: the force is balanced and the web does
+not bend.
+
+The type *Truss-to-column support*, of another family, is different: there the members meet at a plate
+with stiffeners bolted to the column, without a gusset.
+
 ## CalculiX model
+
+For now only for joints with a continuous chord. In the others, Solve runs the analytic checks and says
+so in the log.
 
 The model has a segment of the chord, the gusset and the real end of each member: the angles with
 their fillets or their bolts, or the tube with its slot (and its plate, when it is bolted). The steel
@@ -241,6 +360,10 @@ Each load case carries, from the analysis of the truss:
 - **F0** and **H0**: load applied at the node (a purlin, a hanger), normal to the chord and along
   it.
 
+In a **support on a seat** there are only the members, N0 and V0, which are those of the chord on the side
+of the span. In a **support against a column** there are only the members, with the chord among them (P
+chord).
+
 The ASCE 7 combinations are generated from the types of load, in LRFD or ASD, and others can be
 added. Those solved with CalculiX are ticked in the same table. The report (HTML, PDF and Word) gives
 the data with the geometry that comes out, the loads, the layout of bolts and welds and, for each
@@ -248,8 +371,8 @@ combination, the results of the CalculiX model, the forces of the joint and the 
 trace; at the end, the summary, the recommendations and the requirements for
 fabrication and erection.
 
-Buckling of the members, fatigue and the seismic requirements of AISC 341 are not checked. A chord
-spliced at the joint, ridge and support joints and two parallel gussets are not included either.
+Buckling of the members, fatigue and the seismic requirements of AISC 341 are not checked. Two
+parallel gussets are not included either.
 
 ## Validation
 
@@ -258,6 +381,11 @@ parts**: with Example 5.9 of Design Guide 29 (forces at the edge and between the
 edge), with Examples 7.2 and 8.1 of Design Guide 24 (slotted HSS and longitudinal plate on the face
 of an HSS) and with hand calculations for the rest. The difference with the examples is 1 % or less
 (1.5 % in one force). The details are in the technical documentation of OpenConex (*Validación*).
+
+For the **spliced chord** and the **supports** no complete published example and no tests to failure were
+found. The section at the cut was checked with the formula of the NCHRP 12-84 report and by hand; the
+reactions, by statics; and the web, the anchors, the column and the beam use functions already validated in
+the other connections.
 
 There is no published value to compare the moment on the face of the HSS chord, its sum with the
 force or the partial shear plane with the AISC factors.

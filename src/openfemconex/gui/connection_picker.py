@@ -288,6 +288,15 @@ TYPES = (
                    "soldada a la cara de un cordón HSS rectangular, o que lo atraviesa. Nudos K, "
                    "N, KT y T. Cálculo analítico AISC 360-22 y Guías de Diseño 24 y 29, y "
                    "modelo CalculiX."),
+    ConnectionType("plate_joint_seat", "Apoyo de armadura sobre un asiento",
+                   "Extremo de una armadura con cartela que se apoya sobre una columna, una viga "
+                   "o concreto, por el cordón inferior o por el superior. Asiento fijo o "
+                   "deslizante, con placa de apoyo y rigidizadores opcionales. Cálculo analítico "
+                   "AISC 360-22, Manual 16.ª ed. y ACI 318-19."),
+    ConnectionType("plate_joint_column", "Apoyo de armadura contra una columna",
+                   "Extremo de una armadura cuya cartela se une al ala o al alma de una columna "
+                   "W: soldada, con placa simple, con ángulos o con placa de extremo. Cálculo "
+                   "analítico AISC 360-22 y Manual 16.ª ed."),
 )
 """Connection types, in the order of the dialog."""
 

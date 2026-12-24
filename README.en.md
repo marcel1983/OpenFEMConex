@@ -43,6 +43,7 @@ with the types grouped by family and an isometric view of each one.
 | Embedded plate in concrete | Shear tab (conventional or extended) welded to an embedded plate with headed studs, in a wall or a rectangular column; edges, placement tolerance and anchor reinforcement | ACI 318-19 Ch. 17 (seismic §17.10), AISC 360-22, Manual Part 10, AWS D1.1 | Yes, with headed studs and elastic concrete | M-θ |
 | HSS truss joints (T, Y, X, K and N) | Tubes welded directly to a continuous chord: rectangular or round chord, gapped or overlapped branches; split between K, Y and X, moments in T, Y and X, limits of applicability and weld | AISC 360-22 Chapters H, J and K, Design Guide 24 | Yes | Force-indentation and moment-rotation (T, Y and X) |
 | Truss joints with a gusset plate (K, N, KT and T) | One to three members (L, 2L or HSS, welded or bolted) with a gusset to a continuous chord of two angles, a tee or a rectangular HSS; the gusset is sized by the program or by hand | AISC 360-22 Chapters D to H, J and K, Manual Parts 7 to 9 and 13, Design Guides 24 and 29 | Yes | Force-displacement of each member |
+| Spliced chord and truss supports with a gusset | 2L or tee chord cut at the joint, with an optional plate under the outstanding legs and kinks; support on a fixed or sliding seat (column, beam or concrete) and support against the flange or web of a W column | AISC 360-22 Chapters D to H, J and K, Manual Parts 7, 9, 13 and 14, Design Guide 29, ACI 318-19 Ch. 17, NCHRP 12-84 | No | No |
 
 ## Gallery
 
@@ -364,6 +365,10 @@ design with the OpenConex engine and CalculiX model of the whole joint with forc
 curves; 3D view, report and help. The partial shear
 plane comes from tests of bridge gussets (NCHRP 12-84), not from AISC 360-22. Example
 `examples/nudos_armadura_cartela.ocnx`.
+
+A 2L or tee chord may also be **spliced at the joint**, with an optional plate under its outstanding
+legs; and the truss may **bear** with its gusset on a fixed or sliding seat, or against a W column.
+These joints only have the analytic design for now. Example `examples/apoyo_empalme_armadura.ocnx`.
 
 </details>
 

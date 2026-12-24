@@ -2,17 +2,19 @@
 
 En muchas armaduras las diagonales y los montantes no se sueldan directamente al cordón: llegan a
 una **cartela**, una placa en el plano de la armadura, y la cartela se une a un **cordón** que pasa
-continuo. La cartela recoge las fuerzas de las barras, las equilibra entre sí y entrega al cordón
+continuo o se empalma en ella. La cartela recoge las fuerzas de las barras, las equilibra entre sí y entrega al cordón
 solo lo que sobra.
 
-En el diálogo Agregar conexión los tres tipos (cordón de dos ángulos, de perfil T y de tubo HSS)
-están en la familia *Nudos de armadura*. Los tubos soldados sin cartela son otro tema (*Nudos de
-armadura HSS*), igual que el apoyo de la armadura (*Apoyo de armadura en columna*).
+En el diálogo Agregar conexión los tres tipos (cordón de dos ángulos, de perfil T y de tubo HSS) y
+los dos apoyos de armadura con cartela (sobre un asiento y contra una columna) están en la familia
+*Nudos de armadura*. Los tubos soldados sin cartela son otro tema (*Nudos de
+armadura HSS*), igual que el apoyo con una placa empernada (*Apoyo de armadura en columna*).
 
 El cálculo analítico es del motor de OpenConex
-(`openconex.connections.truss.gusset_joint`), que OpenFEMConex llama con los datos del proyecto
-(módulo `openfemconex.gusset_joint_project`). Un **modelo CalculiX** (módulos `gj_mesh` y `gj_fem`)
-resuelve además el nudo completo, y en el veredicto rige el mayor de los dos.
+(`openconex.connections.truss`: `gusset_joint`, `chord_splice`, `seat` y `column_gusset`), que OpenFEMConex llama con los datos del proyecto
+(módulos `gusset_joint_project` y `truss_end_project`). Un **modelo CalculiX** (módulos `gj_mesh` y `gj_fem`)
+resuelve además el nudo de cordón continuo completo, y en el veredicto rige el mayor de los dos. El
+cordón empalmado y los apoyos tienen por ahora solo el cálculo analítico.
 Normas: AISC 360-22, Manual de AISC 16.ª ed. y Guías de Diseño 24 (2.ª ed.) y 29 de AISC. Los
 esquemas de este tema son dibujos propios.
 
@@ -163,7 +165,123 @@ más larga, más soldadura o pernos en el cordón, o un cordón de más espesor.
 sí solo, busca una combinación de ellos. Si no aparece ninguna, hace falta otra barra u otro
 cordón.
 
+## Cordón empalmado en el nudo
+
+![Cordón empalmado: sección en el corte](img/es/gj_empalme.png)
+
+Con *Cordón empalmado en la cartela* marcado, en la página *Empalme del cordón*, el cordón se corta en
+el nudo y la cartela lo une. Sirve para cordones 2L y T; un cordón HSS se empalma fuera del nudo, con
+los empalmes de HSS. Los dos tramos pueden ser de perfiles distintos y tener **pendiente**, como en
+una cumbrera o un cordón quebrado.
+
+**La cartela sola trabaja mal en el corte.** Toma toda la fuerza que pasa de un lado al otro, pero esa
+fuerza va por el eje del cordón, cerca de su borde. La cartela queda con tracción y flexión a la vez, y
+el esfuerzo en el borde es varias veces el promedio. Una cartela más gruesa ayuda poco, porque la
+excentricidad no cambia.
+
+La **placa bajo las alas** es opcional. Une las alas salientes de los dos tramos, empernada o soldada,
+y baja el centro de la sección hasta cerca de la fuerza. En la figura, el esfuerzo mayor de la cartela
+pasa de 419 a 154 MPa. Si la quita, el programa lo avisa y verifica la cartela sola.
+
+Cómo calcula el corte:
+
+1. Corta el nudo y suma todo lo que hay a un lado: el cordón y las barras. Una barra que cruza el corte
+   se cuenta en el lado más desfavorable.
+2. Toma la cartela y la placa como **una sola sección elástica**, con esa fuerza N y su momento M:
+   σ = N/A − M (w − w<sub>c</sub>)/I.
+3. Compara el esfuerzo en los bordes con la fluencia o, a compresión, con el pandeo entre los primeros
+   sujetadores; y la sección neta con la rotura.
+4. La placa se lleva su parte de la fuerza por las alas. Lo demás, con el momento que queda, entra a la
+   cartela por las alas verticales o el alma de cada tramo.
+
+**Este método no está en AISC 360-22.** Es el del proyecto NCHRP 12-84 para cartelas de puentes, con las
+resistencias de AISC, y el reporte lo dice. No se cuenta el contacto entre los dos tramos, aunque estén
+a tope.
+
+Si las caras de los dos tramos quedan a distinta altura (*Desfase entre los talones*), el programa pone
+un **relleno**. Con más de 1/4 in reduce la resistencia de los pernos, salvo que el relleno siga más
+allá de la placa (§J5.2). Con pendientes distintas la placa va doblada en el corte, y el quiebre tira
+de sus pernos.
+
+| Verificación | Qué revisa | Referencia |
+|---|---|---|
+| Corte del cordón | Esfuerzo y rotura de la cartela y de la placa, y corte de la cartela | NCHRP 12-84; §J4 |
+| Cada tramo a la cartela | Filetes, soldadura del alma o pernos, bloque de corte y metal base | §J2.4, §J3, §J4 |
+| Cada tramo a la placa | Pernos o filetes, bloque de corte y la fuerza que pueden dar las alas | §J2.4, §J3, §J4, §J5.2 |
+| Cada tramo | Fuerza axial con momento, corte y rotura con rezago de corte | §H1.1, §G3, §D2 |
+
+## Apoyo sobre un asiento
+
+![Apoyo sobre un asiento: reacción y excentricidad](img/es/gj_asiento.png)
+
+El tipo *Apoyo de armadura sobre un asiento* es el extremo de la armadura: una diagonal, o un montante y
+una diagonal, con su cartela, y el cordón que apoya. El cordón **termina a la izquierda** del nudo.
+
+- **Cordón inferior**: apoya por la cara opuesta a la cartela. El asiento puede ir bajo el nudo.
+- **Cordón superior**, con la armadura colgada: apoya por la cara de la cartela, así que el asiento
+  empieza donde la cartela termina, y siempre lleva una placa soldada al cordón.
+
+La **reacción** R y la fuerza horizontal H no se dan: salen del equilibrio de las barras y del cordón.
+La reacción va en el centro del asiento. **Si el asiento no queda bajo el nudo, la reacción dobla el
+cordón** con el momento R·e, al que se suma el de H por su distancia al eje. Lo toma todo el cordón,
+salvo que se dé una parte a la diagonal; entonces la diagonal se verifica con ella.
+
+El asiento puede ser:
+
+- **Fijo**: H pasa por los pernos o los anclajes.
+- **Deslizante**: con ranuras largas, para que la armadura se dilate. Solo pasa fricción. Si H es mayor
+  que μR no cumple; si μR es mayor que H, el programa usa μR. Una H de menos de 1 % de la mayor fuerza
+  se toma como redondeo de los datos. Los pernos siguen tomando el levantamiento.
+
+Sobre el asiento, las alas verticales, el alma o las paredes del cordón se verifican como el alma de una
+viga en su apoyo. La franja de la cartela sobre el asiento se verifica al pandeo con K = 1.2, porque
+nada la sujeta arriba. Si no alcanzan, agregue **rigidizadores**: un par, a los lados de la cartela.
+
+| Apoya sobre | Qué se verifica debajo |
+|---|---|
+| Placa superior de una columna W o HSS | Pared de la columna, su filete, y la placa con levantamiento |
+| Ala de una viga W | Alma bajo la reacción; alma y ala con levantamiento |
+| Concreto | Presión (§J8), flexión de la placa o de las alas, y anclajes con cabeza (ACI 318-19 Capítulo 17) |
+
+Los anclajes solo se verifican con combinaciones **LRFD**. Con ASD el nudo no cumple y el reporte lo
+dice. La columna, la viga y el pedestal no se verifican como elementos. En una viga transversal a la
+armadura use dos filas de pernos, una a cada lado de su alma.
+
+Un cordón HSS necesita la placa de apoyo más ancha que el tubo, con los pernos fuera de él, y el
+extremo abierto lejos de la cartela (límite de la Guía de Diseño 24).
+
+## Apoyo contra una columna
+
+![Apoyo contra una columna: fuerzas en el borde](img/es/gj_columna.png)
+
+En el tipo *Apoyo de armadura contra una columna* el cordón y una o dos diagonales llegan a una cartela
+unida al **ala** o al **alma** de una columna W, sin asiento. El cordón es una barra más; los ángulos de
+las diagonales se miden desde él.
+
+| Unión | Cómo es |
+|---|---|
+| Soldada con filetes | La cartela llega a la columna, con un filete por cada lado |
+| Placa simple empernada | Una placa soldada a la columna y empernada a la cartela |
+| Ángulos dobles empernados | Dos ángulos, empernados a la cartela y a la columna |
+| Placa de extremo | Una placa soldada al borde de la cartela y empernada a la columna |
+
+**Dónde está el nudo** decide quién toma el momento de la excentricidad:
+
+- *En la cara de la columna*: la unión trabaja como articulación y el momento va a la **columna**. El
+  reporte lo da en cada combinación; hay que sumarlo al diseño de la columna.
+- *En el eje de la columna*: la unión toma la fuerza cortante por la distancia de la cara al eje.
+
+El programa revisa la unión con N, V y M; el borde de la cartela; y el ala o el alma de la columna:
+fluencia, aplastamiento, flexión del ala por la tracción y, en el alma, sus líneas de fluencia. Si hay
+**otra armadura igual al otro lado del alma**, márquelo: la fuerza se equilibra y el alma no se dobla.
+
+El tipo *Apoyo de armadura en columna*, de otra familia, es distinto: ahí las barras llegan a una placa
+con atiezadores empernada a la columna, sin cartela.
+
 ## Modelo CalculiX
+
+Por ahora solo para nudos con el cordón continuo. En los demás, Resolver hace las verificaciones
+analíticas y lo dice en el registro.
 
 El modelo tiene un tramo del cordón, la cartela y el extremo real de cada barra: los ángulos con sus
 filetes o sus pernos, o el tubo con su ranura (y su placa, si va empernado). El acero es
@@ -238,6 +356,9 @@ Cada caso de carga lleva, del análisis de la armadura:
 - **F0** y **H0**: carga aplicada en el nudo (una correa, un colgante), perpendicular al cordón y a
   lo largo de él.
 
+En un **apoyo sobre un asiento** solo van las barras, N0 y V0, que son los del cordón del lado del vano.
+En un **apoyo contra una columna** solo van las barras, con el cordón entre ellas (P cordón).
+
 Las combinaciones de ASCE 7 se generan de los tipos de carga, en LRFD o ASD, y se pueden agregar
 otras. Las que se resuelven con CalculiX se marcan en la misma tabla. El reporte (HTML, PDF y Word)
 da los datos con la geometría que resulta, las cargas, la disposición de pernos y soldaduras y, en
@@ -246,7 +367,7 @@ su traza; al final, el resumen, las recomendaciones y los requisitos de
 fabricación y montaje.
 
 No se verifican el pandeo de las barras, la fatiga ni los requisitos sísmicos de AISC 341. Tampoco
-están el cordón empalmado en el nudo, los nudos de cumbrera y de apoyo ni dos cartelas en paralelo.
+están dos cartelas en paralelo.
 
 ## Validación
 
@@ -256,6 +377,11 @@ barras, y borde libre), con los ejemplos 7.2 y 8.1 de la Guía de Diseño 24 (HS
 longitudinal en la cara de un HSS) y con cálculos a mano para lo demás. La diferencia con los
 ejemplos es de 1 % o menos (1.5 % en una fuerza). El detalle está en la documentación técnica de
 OpenConex (*Validación*).
+
+Del **cordón empalmado** y de los **apoyos** no se encontró un ejemplo publicado completo ni ensayos hasta
+la rotura. La sección en el corte se comprobó con la fórmula del informe NCHRP 12-84 y a mano; las
+reacciones, por estática; y el alma, los anclajes, la columna y la viga usan funciones ya validadas en las
+otras conexiones.
 
 No hay valor publicado con el que comparar el momento sobre la cara del cordón HSS, su suma con la
 fuerza ni el plano parcial de corte con los factores de AISC.

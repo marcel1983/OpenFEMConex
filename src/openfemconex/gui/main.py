@@ -129,7 +129,7 @@ from openfemconex.gui.truss_window import MODE as TR_MODE
 from openfemconex.gui.truss_window import TrussWindow
 from openfemconex.gui.viewer import FIELDS, Viewer
 from openfemconex.gui.worker import SolveWorker
-from openfemconex.gusset_joint_project import KINDS as GJ_KINDS
+from openfemconex.gusset_joint_project import ALL_KINDS as GJ_KINDS
 from openfemconex.hss_joint_project import KINDS as HJ_KINDS
 from openfemconex.hss_splice_project import KINDS as HSS_KINDS
 from openfemconex.i18n import LANGUAGES, language, set_language, tr

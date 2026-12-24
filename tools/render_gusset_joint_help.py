@@ -333,9 +333,174 @@ def _sections() -> str:
     return _svg(900, 442, out + _text(18, 26, "$title", "b"))
 
 
+def _cut_stresses(plate: bool) -> tuple[float, float, float, float, float]:
+    """(lower edge, upper edge, stress at each, bottom of the plate) at the cut, in mm and
+    MPa, for the example of the topic."""
+    from openconex.connections.truss.chord_splice import cut_forces
+    from openconex.connections.truss.gusset_joint import ChordForces, GussetJointForces
+
+    joint = _spliced(plate)
+    f = GussetJointForces(267e3, 0.0, -267e3, ChordForces(445e3))
+    x = max(cut_forces(joint, f), key=lambda x: abs(x.stress(x.low)))
+    return x.low, x.top, x.stress(x.low), x.stress(x.top), 12.7 if plate else 0.0
+
+
+def _spliced(plate: bool = True):
+    data = new_connection("", "plate_joint_angles")
+    data["splice"] = {"on": True, "plate": plate}
+    return build(data, display_units("SI"))
+
+
+def _splice() -> str:
+    joint = _spliced()
+    v = View(joint.base, 214.0, 212.0, 0.36)
+    s = v.s
+    reach, gap = joint.chord_left.reach * s, joint.chord_left.setback * s
+    out = v.plate()
+    v.chord(0.8)
+    h, t = v.bottom - v.top, joint.chord_left.chord.t * s
+    out += _rect(v.x - reach, v.top, 2 * reach, h, PLATE)
+    for a, b in ((v.left, v.x - gap), (v.x + gap, v.right)):
+        out += _rect(a, v.top, b - a, h, CHORD) + _line(
+            a, v.bottom - t, b, v.bottom - t, 'style="stroke:#4f6f93;stroke-width:1"')
+    b = joint.plate.left.bolts
+    run = joint.chord_left.setback + b.end + (b.rows - 1) * b.pitch + joint.plate.left.edge
+    tp = joint.plate.thickness * s
+    out += _rect(v.x - run * s, v.bottom, 2 * run * s, tp, PLATE)
+    for i in range(b.rows):
+        x = (joint.chord_left.setback + b.end + i * b.pitch) * s
+        for k in (-1, 1):
+            out += _rect(v.x + k * x - 3, v.bottom - t - 5, 6, t + tp + 10,
+                         'style="fill:#5d6b78;stroke:none"')
+    out += "".join(v.member(side, 120.0) for side in v.members)
+    out += _line(v.x, v.top - 150, v.x, v.bottom + 34, RED.replace("2.6", "1.8"))
+    out += _text(v.x + 6, v.bottom + 34, "$cut", "t")
+    out += _arrow(v.left + 4, v.y, v.left - 44, v.y, "t") \
+        + _arrow(v.right - 4, v.y, v.right + 44, v.y, "t")
+    out += _text(v.x + run * s + 8, v.bottom + tp + 6, "$plate", "m")
+    out += _line(456, 24, 456, 300, 'style="stroke:#c9d1d9;stroke-width:1"')
+    for i, on in enumerate((False, True)):
+        low, top, s0, s1, tp = _cut_stresses(on)
+        x0, base, k = 540.0 + i * 190, 262.0, 0.42
+        ya, yb = base, base - k * (top - low)
+        out += _rect(x0 - 44, yb, 10, ya - yb, PLATE)
+        if on:
+            out += _rect(x0 - 75, ya, 72, tp * k, PLATE)
+        f = 0.12
+        out += _line(x0, ya + 6, x0, yb - 6, 'style="stroke:#1c2227;stroke-width:1.2"')
+        out += _poly([(x0, ya), (x0 + f * s0, ya), (x0 + f * s1, yb), (x0, yb)],
+                     'style="fill:#e8b4ad;fill-opacity:.7;stroke:#c0392b;stroke-width:1.6"')
+        out += _text(x0 - 70, 40, f"$c{i}", "b") + _text(x0 - 70, 60, f"$n{i}", "m")
+        out += _text(x0 + f * s0 + 6, ya + 2, f"{s0:.0f} MPa", "m")
+        out += _text(x0 + 10, yb - 10, f"{s1:.0f} MPa", "m")
+    return _svg(860, 340, out)
+
+
+def _seated() -> str:
+    from openfemconex import truss_end_project as te
+
+    out = ""
+    for i, side in enumerate(("away", "gusset")):
+        data = new_connection("", "plate_joint_seat")
+        data["seat"].update(te.support_data("column"), side=side, plate=side == "gusset",
+                            offset="3 in" if side == "away" else "")
+        seat = build(data, display_units("SI"))
+        s, flip = 0.36, -1 if i else 1
+        v = View(seat.joint, 0.0, 0.0, s)
+        v.chord(0.8)
+        x0, x1, x = -seat.end * s, v.right, seat.offset * s
+        body = v.plate() + _rect(x0, v.top, x1 - x0, v.bottom - v.top, CHORD)
+        body += v.member("right", 110.0)
+        face = v.bottom if i == 0 else v.top - seat.plate_t * s
+        up = 1 if i == 0 else -1
+        half = seat.length * s / 2
+        if seat.plate is not None:
+            body += _rect(x - half, face, 2 * half, seat.plate_t * s, PLATE)
+        cap, wide = seat.support.cap.thickness * s, seat.support.cap.length * s / 2
+        body += _rect(x - wide, min(face, face + up * cap), 2 * wide, cap, PLATE)
+        col = seat.support.column.shape.d * s / 2
+        body += _rect(x - col, min(face + up * cap, face + up * (cap + 62)), 2 * col, 62, CHORD)
+        body += _line(x0 - 10, 0, x1 + 10, 0, 'class="dash"')
+        body += '<circle cx="0" cy="0" r="4.5" style="fill:#1c2227"/>'
+        ox, oy = (150.0, 178.0) if i == 0 else (610.0, 118.0)
+        out += f'<g transform="translate({ox},{oy}) scale(1,{flip})">{body}</g>'
+
+        def at(px: float, py: float, ox: float = ox, oy: float = oy,
+               flip: int = flip) -> tuple[float, float]:
+            return ox + px, oy + flip * py
+
+        yf = at(0, face)[1]
+        out += _arrow(ox + x, yf + 104, ox + x, yf + 4, "s")
+        out += _text(ox + x + 8, yf + 100, "R", "b")
+        out += _text(ox + 8, oy + (16 if i else -8), "$node", "m")
+        out += _arrow(ox + x1 - 4, oy, ox + x1 + 44, oy, "t") + _text(ox + x1 + 8, oy - 8, "N0",
+                                                                     "m")
+        d = v.on("right", v.far("right", 118.0))
+        n = v.on("right", v.far("right", 162.0))
+        out += _arrow(*at(*n), *at(*d), "c") if i == 0 else _arrow(*at(*d), *at(*n), "t")
+        level = yf + 82
+        out += _line(ox, oy, ox, level + 6, 'class="dash"')
+        out += _line(ox, level, ox + x, level, RED.replace("2.6", "1.8"))
+        out += _text(min(ox, ox + x) + (4 if i else 2), level - 6, "e", "t")
+        out += _text(14 if i == 0 else 446, 28, f"$c{i}", "b")
+    return _svg(860, 372, out + _line(430, 20, 430, 330,
+                                      'style="stroke:#c9d1d9;stroke-width:1"'))
+
+
+class Turned(View):
+    """The same elevation against a column: its edge vertical, up along the column."""
+
+    def at(self, u: float, w: float) -> tuple[float, float]:
+        return self.x + self.s * w, self.y - self.s * u
+
+
+def _against() -> str:
+    data = new_connection("", "plate_joint_column")
+    data["configuration"] = "both"
+    joint = build(data, display_units("SI"))
+    v = Turned(joint.joint, 190.0, 178.0, 0.42)
+    v.edge = v.y
+    s = v.s
+    face, d, tf = v.x - joint.setback * s, joint.column.d * s, joint.column.tf * s
+    out = _rect(face - d, 22, d, 316, CHORD)
+    for x in (face - d + tf, face - tf):
+        out += _line(x, 22, x, 338, 'style="stroke:#4f6f93;stroke-width:1"')
+    out += v.plate()
+    for side in v.members:
+        out += v.member(side, 110.0)
+        a, b = v.on(side, v.far(side, 118.0)), v.on(side, v.far(side, 166.0))
+        out += _arrow(*(b if side == "right" else a), *(a if side == "right" else b),
+                      "c" if side == "right" else "t")
+    element = joint.connection.connection.element
+    z0 = v.y + s * (joint.bottom_edge - joint.connection.bottom)
+    out += _rect(face, z0 - s * element.length, s * (element.a + element.leh),
+                 s * element.length, 'style="fill:#d9a35f;stroke:#7d5522;stroke-width:1.4"')
+    for i in range(element.rows):
+        out += (f'<circle cx="{face + s * element.a:.1f}" '
+                f'cy="{z0 - s * (element.lev + i * element.spacing):.1f}" r="4" '
+                'style="fill:#1c2227"/>')
+    out += (f'<circle cx="{face:.1f}" cy="{v.y}" r="4.5" style="fill:#c0392b"/>'
+            + _text(face - 58, v.y - 10, "$node", "m"))
+    out += _text(*[c + 6 for c in v.on("right", v.far("right", 166.0))], "$upper", "m")
+    out += _text(v.on("middle", v.far("middle", 166.0))[0] + 8, v.y + 5, "$chord", "m")
+    out += _text(*[c + 8 for c in v.on("left", v.far("left", 166.0))], "$lower", "m")
+    x = 640.0
+    out += _line(540, 20, 540, 330, 'style="stroke:#c9d1d9;stroke-width:1"')
+    out += _text(560, 34, "$title", "b")
+    out += _rect(x - 60, 60, 60, 236, CHORD)
+    out += _line(x, 96, x, 262, WELD)
+    out += _arrow(x + 4, 178, x + 78, 178, "t") + _text(x + 84, 183, "N", "b")
+    out += _arrow(x + 22, 214, x + 22, 274, "s") + _text(x + 30, 262, "V", "b")
+    out += (f'<path d="M{x + 14} 132 a30 30 0 0 1 44 16" {VIOLET}/>'
+            f'<path d="M{x + 62} 156l-10 -8 10 -4z" style="fill:#8a5cc2"/>'
+            + _text(x + 68, 140, "M", "b"))
+    return _svg(860, 382, out)
+
+
 FIGURES = {name: Template(draw()) for name, draw in (
     ("configuraciones", _configurations), ("cordon", _chords), ("barras", _members),
-    ("geometria", _geometry), ("signos", _signs), ("cartela", _sections))}
+    ("geometria", _geometry), ("signos", _signs), ("cartela", _sections),
+    ("empalme", _splice), ("asiento", _seated), ("columna", _against))}
 
 TEXTS = {
     "es": {
@@ -372,6 +537,22 @@ TEXTS = {
             "c0": "Fuerzas positivas", "right": "N der.",
             "legend": "Rojo: tracción; verde: cortante; violeta: carga aplicada en el nudo. El "
                       "lado derecho del cordón sale del equilibrio. Esquema propio."},
+        "empalme": {
+            "cut": "corte", "plate": "placa (opcional)",
+            "c0": "Sin placa", "n0": "solo la cartela", "c1": "Con placa",
+            "n1": "cartela y placa",
+            "legend": "Esfuerzo de la cartela en el corte, con 634 kN en él (cartela de "
+                      "1/2 in y placa de 1/2 in). Dibujo propio del programa."},
+        "asiento": {
+            "node": "nudo", "c0": "Cordón inferior: apoya por la cara opuesta a la cartela",
+            "c1": "Cordón superior: apoya por la cara de la cartela",
+            "legend": "R: reacción; e: del nudo al centro del asiento. El momento R·e dobla el "
+                      "cordón. Dibujo propio del programa."},
+        "columna": {
+            "node": "nudo", "upper": "diagonal superior", "chord": "cordón",
+            "lower": "diagonal inferior", "title": "Fuerzas de la cartela a la columna",
+            "legend": "N, V y M en el borde de la cartela salen del equilibrio de las barras. "
+                      "Dibujo propio del programa."},
         "cartela": {
             "title": "Secciones de la cartela",
             "c0": "Whitmore", "n0": "fluencia, rotura y pandeo",
@@ -416,6 +597,22 @@ TEXTS = {
             "c0": "Positive forces", "right": "N right",
             "legend": "Red: tension; green: shear; violet: load applied at the node. The right "
                       "side of the chord comes from equilibrium. The program's own sketch."},
+        "empalme": {
+            "cut": "cut", "plate": "plate (optional)",
+            "c0": "No plate", "n0": "the gusset alone", "c1": "With the plate",
+            "n1": "gusset and plate",
+            "legend": "Stress of the gusset at the cut, with 634 kN across it (1/2 in gusset, "
+                      "1/2 in plate). The program's own sketch."},
+        "asiento": {
+            "node": "node", "c0": "Bottom chord: bears on the face away from the gusset",
+            "c1": "Top chord: bears on the face of the gusset",
+            "legend": "R: reaction; e: from the node to the middle of the seat. The moment R·e "
+                      "bends the chord. The program's own sketch."},
+        "columna": {
+            "node": "node", "upper": "upper diagonal", "chord": "chord",
+            "lower": "lower diagonal", "title": "Forces of the gusset on the column",
+            "legend": "N, V and M at the edge of the gusset come from the equilibrium of the "
+                      "members. The program's own sketch."},
         "cartela": {
             "title": "Sections of the gusset",
             "c0": "Whitmore", "n0": "yielding, rupture, buckling",

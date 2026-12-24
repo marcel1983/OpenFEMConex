@@ -335,6 +335,8 @@ def _gusset_joint(p, kind):
     if kind == "plate_joint_angles":  # bolts tell it from the tee
         data["chord"].update(joint="bolts", bolt_diameter="1 in")
         data["left"].update(kind="double_angle", bolt_diameter="1 in")
+    if kind == "plate_joint_column":
+        data["configuration"] = "both"
     for part in gusset_joint_scene.parts(build(data, display_units("SI"))):
         p.add_mesh(part.mesh, color=part.color, opacity=part.opacity)
 
@@ -356,7 +358,8 @@ BRACING = ("bracing_plates", "bracing_angles", "bracing_welded", "bracing_web")
 EMBEDDED = ("embedded_wall", "embedded_column")
 CHEVRON = ("chevron_inverted", "chevron_v", "chevron_x")
 HSS_JOINTS = ("tube_joint_ty", "tube_joint_x", "tube_joint_k_gap", "tube_joint_k_overlap")
-GUSSET_JOINTS = ("plate_joint_angles", "plate_joint_tee", "plate_joint_hss")
+GUSSET_JOINTS = ("plate_joint_angles", "plate_joint_tee", "plate_joint_hss",
+                 "plate_joint_seat", "plate_joint_column")
 COLUMNS_ON_BEAM = ("column_on_beam_bolted", "column_on_beam_stiffened",
                    "column_on_beam_welded", "column_on_beam_through", "column_on_beam_hss")
 BEAMS_ON_COLUMN = ("beam_on_column_bolted", "beam_on_column_stiffened",
