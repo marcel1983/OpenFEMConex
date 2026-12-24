@@ -509,10 +509,18 @@ def build(data: Mapping[str, Any], units: UnitSystem) -> te.AnyJoint:
 
 def has_model(joint: te.AnyJoint) -> bool:
     """There is a CalculiX model of the joint."""
-    return isinstance(joint, GussetJoint)
+    return isinstance(joint, GussetJoint | te.SplicedChordJoint)
 
 
-def curve_runs(data: Mapping[str, Any], joint: GussetJoint) -> list[str]:
+def solve_combination(joint: te.AnyJoint, combo: Combination, workdir, **options) -> list:
+    """Solve one combination with the CalculiX model of the joint."""
+    from openfemconex import gj_fem, gj_splice_fem
+
+    module = gj_splice_fem if isinstance(joint, te.SplicedChordJoint) else gj_fem
+    return module.solve_combination(joint, combo, workdir, **options)
+
+
+def curve_runs(data: Mapping[str, Any], joint: te.AnyJoint) -> list[str]:
     """Runs of the curves that "Resolver" adds (:func:`openfemconex.gj_curves.runs`)."""
     from openfemconex.gj_curves import run_keys
 
@@ -1114,12 +1122,49 @@ EDGE_TITLES = {"N": "N, perpendicular al cordón", "V": "V, a lo largo del cord�
                "M": "M, respecto al centro del borde"}
 
 
-def _fem_blocks(joint: GussetJoint, combo: Combination, side, units: UnitSystem,
+def _statics_blocks(joint: te.AnyJoint, combo: Combination, r, units: UnitSystem) -> list:
+    """Forces of the model next to those of the calculation."""
+    from openconex.report.builder import fmt
+
+    if isinstance(joint, te.SplicedChordJoint):
+        from openfemconex.gj_splice_fem import comparison
+
+        rows = [[PIECE_TITLES[part, key], fmt(a, Kind.FORCE, units), fmt(b, Kind.FORCE, units)]
+                for part, key, a, b in comparison(joint, combo.forces(joint), r)]
+        out: list = [
+            ("table", ["Del cordón a la cartela y a la placa", "Cálculo", "FEM"], rows, {1, 2}),
+            ("p", "Las fuerzas de los tramos salen del equilibrio y deben coincidir. Comprueban "
+                  "que el modelo lleva las cargas de la combinación.", "note")]
+        if joint.plate is not None:
+            out.append(("p", "La fuerza de la placa puede ser distinta. El cálculo toma la "
+                             "cartela y la placa como una sola sección; en el modelo la placa "
+                             "recibe menos si sus pernos ceden más que la soldadura de la "
+                             "cartela, y la cartela toma la diferencia.", "note"))
+        return out
+    from openfemconex.gj_fem import interface_comparison
+
+    rows = [[EDGE_TITLES[key], *(fmt(v, Kind.MOMENT if key == "M" else Kind.FORCE, units)
+                                 for v in values)]
+            for key, *values in interface_comparison(joint, combo.forces(joint), r)]
+    return [("table", ["De la cartela al cordón", "Equilibrio", "FEM"], rows, {1, 2}),
+            ("p", "El nudo tiene una sola cartela: estas fuerzas salen del equilibrio y deben "
+                  "coincidir. Comprueban que el modelo lleva las cargas de la combinación.",
+             "note")]
+
+
+PIECE_TITLES = {
+    ("left", "N"): "Tramo izquierdo, a lo largo de su eje (tracción +)",
+    ("left", "V"): "Tramo izquierdo, perpendicular a su eje",
+    ("right", "N"): "Tramo derecho, a lo largo de su eje (tracción +)",
+    ("right", "V"): "Tramo derecho, perpendicular a su eje",
+    ("plate", "F"): "Placa de las alas en el corte (tracción +)"}
+
+
+def _fem_blocks(joint: te.AnyJoint, combo: Combination, side, units: UnitSystem,
                 figures: Mapping[str, Any], figure_base: str) -> list:
     """Results, figures and checks of the CalculiX model of one combination."""
     from openconex.report.builder import fmt
 
-    from openfemconex.gj_fem import interface_comparison
     from openfemconex.report import _checks_block
 
     r = side.results
@@ -1128,13 +1173,7 @@ def _fem_blocks(joint: GussetJoint, combo: Combination, side, units: UnitSystem,
         out.append(("p", tr("El análisis no convergió: llegó al {pct} % de la carga. Los "
                             "resultados son los del último incremento resuelto.",
                             pct=f"{100 * r.fraction:.0f}"), "ng"))
-    rows = [[EDGE_TITLES[key], *(fmt(v, Kind.MOMENT if key == "M" else Kind.FORCE, units)
-                                 for v in values)]
-            for key, *values in interface_comparison(joint, combo.forces(joint), r)]
-    out += [("table", ["De la cartela al cordón", "Equilibrio", "FEM"], rows, {1, 2}),
-            ("p", "El nudo tiene una sola cartela: estas fuerzas salen del equilibrio y deben "
-                  "coincidir. Comprueban que el modelo lleva las cargas de la combinación.",
-             "note")]
+    out += _statics_blocks(joint, combo, r, units)
     rows = []
     for who in r.sideways:
         title = tr(MEMBER_TITLES[who])
@@ -1146,7 +1185,7 @@ def _fem_blocks(joint: GussetJoint, combo: Combination, side, units: UnitSystem,
              ["Incrementos y tiempo de CalculiX", f"{r.increments}, {r.seconds:.0f} s"]]
     if side.model.contacts:
         rows.insert(-1, ["Presión de contacto máxima", fmt(r.pressure, Kind.STRESS, units)])
-    if isinstance(joint.chord, HSSChord):
+    if isinstance(joint, GussetJoint) and isinstance(joint.chord, HSSChord):
         rows.insert(-1, ["Indentación de la cara del cordón",
                          fmt(r.indentation, Kind.LENGTH, units)])
     out.append(("table", ["Resultado", "FEM"], rows, {1}))

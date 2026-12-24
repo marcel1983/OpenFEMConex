@@ -62,7 +62,9 @@ def test_spliced_templates_pass(kind, config):
     joint = gj.build(data, UNITS)
     assert isinstance(joint, SplicedChordJoint) and joint.plate is not None
     assert results.ok, [(c.id, c.ratio) for c in results.all_checks() if c.ratio > 1]
-    assert not gj.has_model(joint) and gj.curve_runs(data, joint) == []
+    assert gj.has_model(joint)
+    assert gj.curve_runs(data, joint) == ["chord.tension", "chord.compression"]
+    assert gj.curve_runs({**data, "curves": False}, joint) == []
 
 
 @pytest.mark.parametrize("support", te.SUPPORTS)

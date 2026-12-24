@@ -284,8 +284,8 @@ with stiffeners bolted to the column, without a gusset.
 
 ## CalculiX model
 
-For now only for joints with a continuous chord. In the others, Solve runs the analytic checks and says
-so in the log.
+For joints whose chord is continuous or spliced at the gusset. In the supports, for now, Solve runs the
+analytic checks and says so in the log.
 
 The model has a segment of the chord, the gusset and the real end of each member: the angles with
 their fillets or their bolts, or the tube with its slot (and its plate, when it is bolted). The steel
@@ -311,8 +311,19 @@ joint*, the topic that explains them.
 - **HSS that ends near the joint**: with a *distance to the end* and no forces of the chord on that
   side, the tube of the model ends there, open, and is supported on the other side alone.
 
+- **Spliced chord**: both pieces end at the cut, each with its slope, and **do not touch**: the whole force
+  goes through the gusset and the flange plate. The plate is joined to the flanges by its bolts or its
+  fillets and bears on them by contact; when the chord has a kink, it is bent. The filler is part of the
+  plate. Each piece carries at its end the axial force, the shear and the moment of statics.
+
 The report compares the normal force, the shear and the moment on the edge of the gusset with those
 of statics. They come from equilibrium and **must agree**, within about 1 % in the moment.
+
+In a spliced chord it compares the force of each piece, which must also agree, and that of the **plate at the
+cut**, which may differ. The calculation takes the gusset and the plate as one section. In the model the
+bolts of the plate give a little and the gusset takes what the plate leaves. In the example, the welded plate
+gets 267 kN, almost the 270 of the calculation; the bolted one, 99 of 278. That is why the larger of the two
+results always governs.
 
 The checks of the FEM are:
 
@@ -322,9 +333,11 @@ The checks of the FEM are:
   This leaves out the elastic peaks at the ends, which a fillet spreads as it deforms. On an HSS the
   two fillets also push against each other across the gusset; that pair carries no load of the joint
   and is not counted.
+- **Bolts of the flange plate**: also their tension together with the shear (§J3.8).
 - **Face of the HSS chord**: how far the middle of the face moves in or out with respect to the sides
   of the tube, up to 3 % of the width of the chord. It is the limit of the IIW and CIDECT, not of AISC.
-- **Plastic strain** of the gusset, the chord, the members and the plate of the tube: up to 5 %.
+- **Plastic strain** of the gusset, the chord, the members and the plates of the tube and of the flanges:
+  up to 5 %.
 - **Load reached**: when the gusset buckles or a section yields completely, the model takes no more
   load. The report gives the part that was reached and the joint fails.
 
@@ -338,7 +351,12 @@ diagonal **pulls** while the other **pushes**, as they work in the truss. It giv
 member. When the two diagonals differ, the opposite case is solved as well. In a KT joint the post is
 free; in a T joint the post works alone, in tension and in compression.
 
-The displacement is that of the end of the member relative to the axis of the chord, without the
+In a **spliced chord** the curves are others: the model pulls both pieces of the chord and, in another run,
+pushes them, without force in the members. The displacement is the elongation between the ends of the gusset
+or of the plate. In the example with a 2L chord, the tension reaches 1336 kN with the plate and 951 kN
+without it.
+
+In the curves of the members the displacement is that of the end of the member relative to the axis of the chord, without the
 elastic stretch of its segment. K<sub>i</sub>, the secant stiffness at a third of the maximum, serves
 as an axial spring in the model of the truss. The curves use nominal strengths, without factors. The
 strength P<sub>u</sub> is marked where a bolt reaches its ultimate deformation, a fillet its nominal
@@ -414,6 +432,13 @@ In the T joint the force is normal to the face and the model follows the formula
 gusset hands over a moment and the model reaches 3 % at a load 13 to 31 % **lower** than the formula,
 the lower the thinner the face. The face is more flexible at the ends of the gusset. In those cases the model governs.
 
+- **Spliced chord**: in both examples the force of each piece agrees with statics (within 1 kN) and, from
+  the fast mesh to the normal one, the welds change by less than 2 points. There are no tests to compare
+  with, so the **gusset alone** was compared with its plastic force by hand (a rectangular section with the
+  force on the axis of the chord). With 3/8 in and 4 in between the pieces, the model reaches 689 kN and the
+  formula gives 637. With 1/2 in between the pieces the model gives more, 1022 kN against 850 with a 1/2 in
+  gusset, because such a short strip cannot narrow and the steel hardens. The method of the cut is elastic
+  and lower: 521 kN in that case. That is why it usually governs without the plate.
 - **Buckling of the gusset**: four K joints with a WT9X48.5 chord, 2L5X3X1/2 diagonals and an A36
   gusset, taken to their maximum load and compared with the **nominal** strength of the Whitmore
   strip (§J4.4 with K = 0.65):

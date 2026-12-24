@@ -29,7 +29,8 @@ these data:
 
 The checks are those of OpenConex (:mod:`openconex.connections.truss.chord_splice`,
 :mod:`~openconex.connections.truss.seat` and :mod:`~openconex.connections.truss.column_gusset`).
-There is no CalculiX model yet: they are analytic only.
+The spliced chord has a CalculiX model (:mod:`openfemconex.gj_splice_fem`); the supports are
+analytic only yet.
 """
 
 from __future__ import annotations
@@ -47,6 +48,7 @@ from openconex.connections.truss.chord_splice import (
     FlangePlate,
     PlateSide,
     SplicedChordJoint,
+    _axes,
     check_spliced_chord,
     chord_beyond,
     cut_forces,
@@ -67,6 +69,7 @@ from openconex.connections.truss.gusset_joint import (
     JointMember,
     TeeChord,
     edge_forces,
+    gusset_outline,
 )
 from openconex.connections.truss.seat import (
     SeatBeam,
@@ -709,6 +712,22 @@ def plate_run(joint: SplicedChordJoint, side: str) -> float:
     return piece.setback + p.bolts.end + (p.bolts.rows - 1) * p.bolts.pitch + p.edge
 
 
+def spliced_plate_outline(joint: SplicedChordJoint) -> list[tuple[float, float]]:
+    """Outline of the gusset in (u, w) with its part between the angles of both pieces."""
+    points = gusset_outline(joint.base)
+    if not isinstance(joint.chord_left.chord, AngleChord):
+        return points
+    left, right = (_axes(joint, s) for s in ("left", "right"))
+    a, b = joint.chord_left, joint.chord_right
+    top = [q for q in points if left.of(q)[1] > a.depth + 1.0 or q[0] >= joint.cut]
+    top = [q for q in top if right.of(q)[1] > b.depth + 1.0 or q[0] < joint.cut]
+    top.sort(key=lambda q: -math.atan2(q[1] - left.o[1], q[0] - joint.cut))
+    out = [left.at(a.reach, a.low), left.at(a.reach, a.depth), *top,
+           right.at(b.reach, b.depth), right.at(b.reach, b.low), right.at(0.0, b.low),
+           left.at(0.0, a.low)]
+    return [q for i, q in enumerate(out) if math.dist(q, out[i - 1]) > 1e-3]
+
+
 def warnings(joint: AnyJoint, data: Mapping[str, Any]) -> list[str]:
     """What the checks cannot decide and the user must confirm."""
     out = []
@@ -917,14 +936,17 @@ def notes(joint: AnyJoint) -> list[str]:
 
 def scope(joint: AnyJoint) -> list[str]:
     """Scope of the calculation of these joints."""
+    seismic = "Sin fatiga ni requisitos sísmicos de AISC 341."
     common = ["Solo cálculo analítico: el modelo CalculiX de esta unión todavía no está.",
-              "Sin fatiga ni requisitos sísmicos de AISC 341."]
+              seismic]
     if isinstance(joint, SplicedChordJoint):
         return ["La sección en el corte usa el método del proyecto NCHRP 12-84, de cartelas de "
                 "puentes, con las resistencias de AISC 360-22: no está en AISC. No se encontró un "
                 "ejemplo publicado ni ensayos hasta la rotura con los que compararlo.",
                 "Se verifica el nudo y la sección de cada tramo. El pandeo de las barras y del "
-                "cordón corresponde al diseño de la armadura.", *common]
+                "cordón corresponde al diseño de la armadura.",
+                "En el modelo CalculiX los pernos no tienen holgura ni apriete: con agujeros "
+                "estándar la placa puede tomar carga después de un pequeño deslizamiento.", seismic]
     if isinstance(joint, TrussSeat):
         return ["El asiento es paralelo al cordón y no toma momento ni fuerzas perpendiculares a "
                 "la armadura.",

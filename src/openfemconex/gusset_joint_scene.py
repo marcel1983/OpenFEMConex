@@ -170,8 +170,11 @@ def _plastic(r) -> str:
     def worst(*ends: str) -> str:
         return f"{100 * max((v for k, v in r.peeq.items() if k.endswith(ends)), default=0.0):.2f}"
 
-    return tr("Deformación plástica equivalente: máx. {c} % en el cordón, {g} % en la cartela, "
+    text = tr("Deformación plástica equivalente: máx. {c} % en el cordón, {g} % en la cartela, "
               "{b} % en las barras", c=worst("beam"), g=worst("gusset"), b=worst("brace", "lap"))
+    if "chord_plate.link" in r.peeq:
+        text += tr(", {p} % en la placa de las alas", p=worst("chord_plate.link"))
+    return text
 
 
 def render_figures(out, sides: list, *, scale: float = RESULT_SCALE,

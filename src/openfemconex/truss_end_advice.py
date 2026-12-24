@@ -34,6 +34,16 @@ def _layout(*prefixes: str) -> list[tuple[str, str]]:
 # start of the last part of the check id -> what to change (first match wins)
 ADVICE: dict[str, list[tuple[str, str]]] = {
     "chord_splice": [
+        ("fem_web_bolts", "Agregue pernos del cordón a la cartela o aumente su diámetro."),
+        ("fem_web_weld", "Aumente el filete del cordón a la cartela o alargue la cartela."),
+        ("fem_plate_bolts", "Agregue pernos a la placa de las alas o aumente su diámetro."),
+        ("fem_plate_weld", "Alargue o aumente los filetes de la placa de las alas."),
+        ("fem_plate_strain", "Aumente el ancho o el espesor de la placa de las alas."),
+        ("fem_gusset_strain", "Ponga una placa en las alas del cordón o hágala más gruesa; una "
+                              "cartela más gruesa ayuda menos."),
+        ("fem_chord_strain", _CHORD),
+        ("fem_converged", "El modelo no llegó a toda la carga: revise la verificación del FEM con "
+                          "el mayor ratio y la placa de las alas."),
         ("cut_gusset", "Ponga una placa en las alas del cordón o hágala más gruesa o más ancha: "
                        "baja el centro de la sección hasta la fuerza. Una cartela más gruesa ayuda "
                        "menos, porque la excentricidad queda igual."),

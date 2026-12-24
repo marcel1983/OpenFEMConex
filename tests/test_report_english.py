@@ -642,6 +642,12 @@ def test_truss_end_report_in_english(english, index, overloaded):
     assert spanish_texts(page) == []
 
 
+def test_parts_of_a_truss_joint_in_english(english):
+    from openfemconex.report import _GUSSET_JOINT_PARTS
+
+    assert [t for t in _GUSSET_JOINT_PARTS.values() if tr(t) == t] == []
+
+
 def test_truss_end_fields_and_advice_in_english(english):
     from openfemconex import truss_end_advice as ta
     from openfemconex import truss_end_project as te

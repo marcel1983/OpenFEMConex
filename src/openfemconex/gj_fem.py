@@ -54,7 +54,7 @@ from openfemconex.ar_fem import (
     weld_pair_forces,
     write_joint,
 )
-from openfemconex.ar_mesh import Weld
+from openfemconex.ar_mesh import JointModel, Weld
 from openfemconex.cb_fem import _fit_ends
 from openfemconex.ch_fem import Push, numbering
 from openfemconex.checks import CURRENT, Edition, _calc, fillet_weld_line
@@ -65,7 +65,8 @@ from openfemconex.splice_fem import _set
 from openfemconex.verdict import unconverged
 
 __all__ = ["ARFemSide", "GJFemResult", "Push", "build_model", "cut_forces", "fem_checks",
-           "indentation", "interface_comparison", "interface_results", "numbering", "open_end",
+           "indentation", "interface_comparison", "interface_results", "member_checks", "numbering",
+           "open_end",
            "read_result", "solve_combination", "write_inp"]
 
 P = "gusset_joint"
@@ -167,7 +168,7 @@ def write_inp(path: str | Path, m: GJModel, joint: GussetJoint, forces: GussetJo
 
 
 # ------------------------------------------------------------------------- results
-def axis_motion(u: dict, m: GJModel) -> np.ndarray:
+def axis_motion(u: dict, m) -> np.ndarray:
     """Displacement of the axis of the chord at the node."""
     return sum((w * np.asarray(u.get(i, (0.0, 0.0, 0.0)))[:3] for i, w in m.axis), np.zeros(3))
 
@@ -204,7 +205,7 @@ def interface_results(u: dict, m: GJModel, joint: GussetJoint, method: Method | 
                       "M": float(arm.sum())}}
 
 
-def chord_weld_line(u: dict, m: GJModel, w: Weld) -> tuple[float, float]:
+def chord_weld_line(u: dict, m, w: Weld) -> tuple[float, float]:
     """(normal, shear) force per length of a weld line of the gusset at the chord [N/mm]: the
     mean along the weld, and across it the worst end of the line fitted to its stations.
     That is what the elastic method gives to a line along the chord; the rest of the elastic
@@ -219,7 +220,7 @@ def chord_weld_line(u: dict, m: GJModel, w: Weld) -> tuple[float, float]:
         return out
 
     q = stations(w)
-    if len(m.face):
+    if len(getattr(m, "face", ())):
         other = next(v for v in m.welds if v.group == w.group and v.line == w.line ^ 1)
         q[:, 1] = (q[:, 1] + stations(other)[:, 1]) / 2
     shear = float((q @ w.along).sum() / w.lengths.sum())
@@ -285,30 +286,47 @@ def _ids(who: str, key: str) -> tuple[str, str]:
     return (f"{P}.{who}.fem_{key}" if who else f"{P}.fem_{key}"), f"check.{P}.fem_{key}"
 
 
+def _bolts(res: ARFemResult, m: JointModel, group: str, ed: Edition, label: str,
+           method: Method) -> CheckResult:
+    """The most deformed bolt of a group."""
+    same = [b for b in m.bolts if b.group == group]
+    planes = sum(b.number == same[0].number for b in same)
+    # the common check takes its name from a group of bolts of a brace
+    return _bolt_check("x.brace", res.bolts[group], same[0], planes, ed, label, method)
+
+
+def member_checks(res: ARFemResult, m: JointModel, ed: Edition, label: str, method: Method
+                  ) -> list[CheckResult]:
+    """Bolts and welds of the members."""
+    out = []
+    for group in res.bolts:
+        if group.endswith(".brace"):
+            out.append(_named(_bolts(res, m, group, ed, label, method),
+                              _ids(group.split(".")[0], "brace_bolt")))
+    for group, line in res.welds.items():
+        if group.endswith(".brace"):
+            w = next(w for w in m.welds if w.group == group)
+            r = fillet_weld_line(*line, w.size, w.FEXX, 1, ed, method, label)
+            out.append(_named(r, _ids(group.split(".")[0], "brace_weld")))
+    return out
+
+
 def fem_checks(joint: GussetJoint, res: ARFemResult, m: GJModel, ed: Edition = CURRENT,
                combo: str = "", method: Method = Method.LRFD,
                strain_limit: float = STRAIN_LIMIT) -> list[CheckResult]:
     """Bolts, welds and plastic strain of every part, and the load that was reached."""
     label = f"{combo} · FEM"
-    out = []
-    for group, rows in res.bolts.items():
-        same = [b for b in m.bolts if b.group == group]
-        planes = sum(b.number == same[0].number for b in same)
-        who = "" if group == CHORD_BOLTS else group.split(".")[0]
-        # the common check takes its name from a group of bolts of a brace
-        r = _bolt_check("x.brace", rows, same[0], planes, ed, label, method)
-        out.append(_named(r, _ids(who, "brace_bolt" if who else "chord_bolt")))
-    for group, line in res.welds.items():
-        w = next(w for w in m.welds if w.group == group)
-        if group == CHORD_WELD:
-            if getattr(joint.chord, "throat", 0.0) > 0:
-                r = _groove_check(joint, line, w.size, w.FEXX, ed, label, method)
-            else:
-                r = fillet_weld_line(*line, w.size, w.FEXX, 1, ed, method, label)
-            out.append(_named(r, _ids("", "chord_weld")))
+    out = member_checks(res, m, ed, label, method)
+    if CHORD_BOLTS in res.bolts:
+        out.append(_named(_bolts(res, m, CHORD_BOLTS, ed, label, method), _ids("", "chord_bolt")))
+    if CHORD_WELD in res.welds:
+        line = res.welds[CHORD_WELD]
+        w = next(w for w in m.welds if w.group == CHORD_WELD)
+        if getattr(joint.chord, "throat", 0.0) > 0:
+            r = _groove_check(joint, line, w.size, w.FEXX, ed, label, method)
         else:
             r = fillet_weld_line(*line, w.size, w.FEXX, 1, ed, method, label)
-            out.append(_named(r, _ids(group.split(".")[0], "brace_weld")))
+        out.append(_named(r, _ids("", "chord_weld")))
     if isinstance(joint.chord, HSSChord) and isinstance(res, GJFemResult):
         out.append(_named(_face_check(joint.chord, res.indentation, label, method),
                           _ids("", "chord_indentation")))
