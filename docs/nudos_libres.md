@@ -102,7 +102,7 @@ deformación, en los ensayos que llegaron a ella con unos 6 mm o menos:
 - Donde manda la placa (S355) el modelo queda por debajo, del lado seguro. Donde mandan los pernos
   (S690) queda hasta 8 % por encima: en el modelo los pernos ceden, pero **no se rompen**. Las
   comprobaciones deben limitar su fuerza y su deformación.
-- Con las filas del filete a 0.5 y 1.0 del cateto las cargas suben de 2 a 5 % (en los nueve casos
+- Con las filas del filete a 0.5 y 1.0 del cateto las cargas suben de 1 a 6 % (en los once casos
   calculados): no basta para llegar a los ensayos S355 y empeora los de S690. Se dejan a 0.25 y 0.75.
 - Ensayos iguales también difieren: WT1d y WT1e, 12 % entre sí con casi la misma deformación.
 
@@ -117,7 +117,9 @@ la cabeza del perno como sólidos, con los mismos datos de la placa y sin nada d
 | WT4A | 200 kN | 184 kN | 207 kN | 195 kN |
 | WT51 (S690) | 216 kN | 207 kN | 219 kN | 220 kN |
 
-El núcleo queda entre 8 % por debajo y 7 % por encima de los sólidos (elementos de 3 mm; con otros
+A 4 y 6 mm el núcleo queda entre 8 % por debajo y 7 % por encima de los sólidos. Con menos
+deformación (0.5 a 2 mm) queda hasta 12 % por debajo, en WT2B y WT4A: ahí es más flexible que los
+sólidos. Los sólidos tienen elementos de 3 mm (con otros
 tamaños los sólidos de WT1 dan de 134 a 142 kN a 6 mm). Los sólidos también quedan bajo los ensayos
 WT1, de 0.78 a 0.86, así que casi toda la diferencia viene de los datos y no de cómo el núcleo une
 las piezas. Dos datos que la publicación no permite fijar la cubren:
