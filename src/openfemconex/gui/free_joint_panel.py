@@ -11,13 +11,13 @@ from __future__ import annotations
 
 import copy
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from openconex.core.loads import Method
 from openconex.core.materials import BOLTS, STEELS
 from openconex.report.builder import fmt
-from openconex.units import Kind
+from openconex.units import Kind, parse
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
@@ -47,7 +47,17 @@ from openfemconex import free_joint_project as fj
 from openfemconex import free_joint_report
 from openfemconex.detailing import DETAIL_COMBO
 from openfemconex.free_joint import resolve
-from openfemconex.free_joint.shapes import FAMILIES, GRADES, family_of, labels
+from openfemconex.free_joint.shapes import (
+    FAMILIES,
+    GRADES,
+    OWN,
+    SIZES,
+    family_of,
+    labels,
+    own_label,
+    own_like,
+    own_sizes,
+)
 from openfemconex.free_joint_checks import layout
 from openfemconex.free_joint_curves import curve_keys, curve_title, solve_curve
 from openfemconex.gui.bracing_panel import ELECTRODES, THREADS, ARField, ARForm
@@ -76,9 +86,19 @@ H_END, H_BOLTS, H_WELD, H_LOADS = "Placa de extremo", "Pernos", "Soldadura", "Ca
 H_CONCRETE, H_ANCHORS, H_LUG = "Concreto", "Anclas en el concreto", "Llave de cortante"
 """Sections of help topic 22 (Spanish headings) that F1 opens for the fields."""
 BARS, OPERATIONS = "Barras", "Operaciones"
-SECTION_TIP = ("W, T (WT, MT, ST), canal (C, MC), ángulo (L), ángulo doble (2L), HSS, tubo (Pipe) "
-               "o una viga armada: PL600X200X20X12 es altura, ancho del ala, espesor del ala y "
-               "espesor del alma, en mm")
+SECTION_TIP = ("W, T (WT, MT, ST), canal (C, MC), ángulo (L), ángulo doble (2L), HSS o tubo "
+               "(Pipe). Para otras medidas, elija arriba una sección propia")
+OWN_NAMES = {"": "Del catálogo de AISC", "I": "I armada, alas iguales",
+             "I2": "I armada, alas distintas", "BOX": "Cajón de placas",
+             "RHS": "Tubo rectangular", "SHS": "Tubo cuadrado", "CHS": "Tubo redondo",
+             "U": "Canal", "L": "Ángulo", "2L": "Ángulo doble", "T": "T"}
+CATALOGUE = {"I": "W12X26", "B": "HSS8X8X3/8", "HSS": "HSS6X4X3/8", "O": "HSS6.625X0.280",
+             "C": "C8X11.5", "L": "L4X3X3/8", "2L": "2L4X3X3/8LLBB", "T": "WT6X20"}
+"""The shape of the catalogue that takes the place of a section by its own sizes."""
+OWN_TIPS = {"d": "Total, por fuera", "b": "Total, por fuera", "a": "Por fuera",
+            "t": "El de diseño: en un tubo A500 es 0.93 veces el nominal",
+            "lz": "Desde el talón, en el eje z de la barra",
+            "ly": "Desde el talón, en el eje y de la barra"}
 
 
 @dataclass(frozen=True)
@@ -88,7 +108,8 @@ class RowField:
     kind: str = "length"
     """``name``, ``length``, ``number``, ``text``, ``choice``, ``section``, ``steel``, ``bolt``,
     ``bool``, ``member``, ``piece``, ``body`` (a piece or a whole shape), ``concrete``,
-    ``pieces``, ``points``, ``stress``, ``area`` or ``forces``."""
+    ``pieces``, ``points``, ``stress``, ``area``, ``forces``, ``own`` (kind of section by its own
+    sizes) or ``size`` (one of them)."""
     options: tuple = ()
     tip: str = ""
     help: str = ""
@@ -122,14 +143,34 @@ def _kind(*kinds: str) -> Callable[[dict[str, Any]], bool]:
     return lambda d: family_of(str(d.get("section") or "")) in kinds
 
 
+def _own(d: dict[str, Any]) -> tuple[str, tuple[float, ...]]:
+    """Kind of the section by its own sizes of a row, and its sizes [mm]; empty: a catalogue one."""
+    return own_sizes(str(d.get("section") or ""), check=False) or ("", ())
+
+
+def _sized(key: str) -> Callable[[dict[str, Any]], bool]:
+    return lambda d: key in getattr(OWN.get(_own(d)[0]), "sizes", ())
+
+
+def _section(help_: str) -> tuple[RowField, ...]:
+    """The shape of a bar or of a fitting: one of the catalogue, or its own sizes. The row keeps
+    only its label."""
+    return (
+        F("own", "Sección", "own", tuple(OWN_NAMES.items()), help=help_,
+          tip="Al cambiar a una propia, empieza con las medidas del perfil elegido"),
+        F("section", "Perfil", "section", help=help_, tip=SECTION_TIP,
+          when=lambda d: not _own(d)[0]),
+        *(F(f"own_{k}", label, "size", help=help_, tip=OWN_TIPS.get(k, ""), when=_sized(k))
+          for k, label in SIZES.items()))
+
+
 GAP = F("gap", "Separación entre los ángulos", help=H_BARS, when=_kind("2L"),
         tip="Entre las espaldas del ángulo doble. Vacío: la de su designación")
 WAYS = tuple((k, k.replace("-", "−")) for k in fj.WAYS)
 
 MEMBER_FIELDS: tuple[RowField, ...] = (
     F("name", "Nombre", "name", help=H_BARS),
-    F("section", "Perfil", "section", help=H_BARS,
-      tip=SECTION_TIP),
+    *_section(H_BARS),
     GAP,
     F("grade", "Acero", "steel", help=H_BARS),
     F("azimuth", "Dirección en planta (°)", "number", help=H_BARS,
@@ -257,8 +298,7 @@ OPERATION_FIELDS: dict[str, tuple[RowField, ...]] = {
     ),
     "Shape": (
         F("name", "Nombre", "name", help=H_SHAPE),
-        F("section", "Perfil", "section", help=H_SHAPE,
-          tip=SECTION_TIP),
+        *_section(H_SHAPE),
         GAP,
         F("grade", "Acero", "steel", help=H_SHAPE), F("length", "Largo", help=H_SHAPE),
         F("member", "Medida en los ejes de", "member", (("", "Nudo"),), help=H_SHAPE,
@@ -557,10 +597,10 @@ class RowForm(QWidget):
         def commit(value: Any) -> None:
             self.page.commit(f, value)
 
-        if f.kind in ("choice", "member", "piece", "body", "concrete", "steel", "bolt", "rod",
-                      "section"):
+        if f.kind in ("choice", "own", "member", "piece", "body", "concrete", "steel", "bolt",
+                      "rod", "section"):
             box = QComboBox()
-            if f.kind == "choice":
+            if f.kind in ("choice", "own"):
                 for value, text in f.options:
                     box.addItem(tr(text), value)
             elif f.kind == "steel":
@@ -592,7 +632,7 @@ class RowForm(QWidget):
             w.edited.connect(commit)
             return w
         edit = QLineEdit()
-        if f.kind == "length":
+        if f.kind in ("length", "size"):
             edit.setPlaceholderText(tr("valor con unidad, p. ej. 1 in o 25 mm"))
         elif f.kind == "force":
             edit.setPlaceholderText(tr("valor con unidad, p. ej. 80 kN"))
@@ -606,8 +646,16 @@ class RowForm(QWidget):
     def refresh(self, row: dict[str, Any], data: dict[str, Any], upto: int | None) -> None:
         bars = [str(m.get("name")) for m in data.get("members") or ()]
         pieces = fj.piece_names(data, upto)
+        own, sizes = _own(row)
+        inches = str(row.get("section") or "").strip().lower().endswith("in")
         for f in self.fields:
             w, value = self.widgets[f.key], row.get(f.key)
+            if f.kind == "own":
+                value = own
+            elif f.kind == "size":
+                size = dict(zip(OWN[own].sizes if own else (), sizes, strict=True)).get(
+                    f.key.removeprefix("own_"), 0.0)
+                value = f"{round(size / 25.4, 4):g} in" if inches else f"{size:.6g} mm"
             self.form.setRowVisible(w, f.when is None or f.when(row))
             if f.kind in ("member", "piece", "body", "concrete"):
                 known = [(v, tr(t)) for v, t in f.options]
@@ -625,7 +673,7 @@ class RowForm(QWidget):
                 for v, text in known:
                     w.addItem(text, v)
                 w.setCurrentIndex(w.findData(value))
-            elif f.kind == "choice":
+            elif f.kind in ("choice", "own"):
                 w.setCurrentIndex(max(0, w.findData(value)))
             elif f.kind in ("steel", "bolt", "rod", "section"):
                 w.setCurrentText(str(value or ""))
@@ -755,6 +803,13 @@ class RowsPage(QWidget):
         if not 0 <= i < len(rows):
             return
         units = self.editor.state.units
+        if f.kind in ("own", "size"):
+            try:
+                label = self._own_section(rows[i], f, value, units)
+            except ValueError:
+                self.error.setText(tr("«{value}» no es una medida.", value=value))
+                return
+            f, value = replace(f, key="section", kind="section"), label
         if f.kind in UNITS:
             value = with_unit(value, UNITS[f.kind], units)
         elif f.kind == "points":
@@ -780,6 +835,21 @@ class RowsPage(QWidget):
         if f.kind == "section" and family_of(value) not in ("", family_of(str(old or ""))):
             data[self.key][i]["grade"] = GRADES[family_of(value)]
         self.editor.replace(data)
+
+    @staticmethod
+    def _own_section(row: dict[str, Any], f: RowField, value: Any, units) -> str:
+        """The label of a row when its kind of section, or one of its sizes, changes."""
+        section, (own, sizes) = str(row.get("section") or ""), _own(row)
+        inches = "in" in units.unit(Kind.LENGTH)
+        if f.kind == "own":
+            if value == own:
+                return section
+            return own_label(value, own_like(value, section), inches) if value else \
+                CATALOGUE[OWN[own].kind]
+        size = float(parse(with_unit(value, Kind.LENGTH, units), Kind.LENGTH, units))
+        new = [size if k == f.key.removeprefix("own_") else v
+               for k, v in zip(OWN[own].sizes, sizes, strict=True)]
+        return own_label(own, new, inches)
 
     # -- list
     def select_row(self, index: int) -> None:

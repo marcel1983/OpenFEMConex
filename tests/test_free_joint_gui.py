@@ -19,6 +19,7 @@ from PySide6.QtWidgets import QMessageBox  # noqa: E402
 
 from openfemconex import free_joint_project as fj  # noqa: E402
 from openfemconex import i18n  # noqa: E402
+from openfemconex.free_joint.shapes import GRADES, own_sizes, profile_of  # noqa: E402
 from openfemconex.gui.connection_picker import (  # noqa: E402
     FROM_CATALOGUE,
     ConnectionPicker,
@@ -265,6 +266,41 @@ def test_a_tube_and_its_operations(window):
     ops.add("Weld")
     pieces = ops.stack.currentWidget().widgets["piece"]
     assert pieces.findData("ángulo") >= 0 and pieces.findData("viga.face_yn") >= 0
+
+
+def test_a_section_by_its_own_sizes(window):
+    page, row = window.fl.bars, lambda: window.fl.data["members"][0]
+    page.select_row(0)
+    start = row()["section"]
+    form = page.stack.currentWidget()
+
+    def shown():
+        return {k for k in form.widgets if k.startswith(("own_", "section"))
+                and form.form.isRowVisible(form.widgets[k])}
+
+    def choose(kind):
+        box = form.widgets["own"]
+        box.activated.emit(box.findData(kind))
+
+    assert shown() == {"section"}
+    choose("I2")  # it starts from the shape that was there
+    before = own_sizes(row()["section"])
+    assert before[0] == "I2" and before[1][1] == before[1][3] == pytest.approx(
+        profile_of(start).width, abs=0.01)
+    assert shown() == {"own_d", "own_bt", "own_tt", "own_bb", "own_tb", "own_tw"}
+    type_in(page, "own_bb", "350")
+    assert own_sizes(row()["section"])[1][3] == 350
+    assert form.widgets["own_bb"].text() == "350 mm"
+    type_in(page, "own_bb", "10 in")
+    assert own_sizes(row()["section"])[1][3] == 254
+    type_in(page, "own_tw", "grueso")
+    assert "no es una medida" in page.error.text()
+    choose("CHS")
+    assert row()["section"] == "CHS168.3X8" and row()["grade"] == GRADES["O"]
+    type_in(page, "own_t", "100")  # refused by the joint, and the fields stay to correct it
+    assert "no forman una sección" in page.error.text() and shown() == {"own_D", "own_t"}
+    choose("")
+    assert row()["section"] == "HSS6.625X0.280" and shown() == {"section"}
 
 
 def test_fields_follow_the_choices(window):

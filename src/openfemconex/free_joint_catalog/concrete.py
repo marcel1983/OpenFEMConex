@@ -88,8 +88,8 @@ class _Steels:
 
 
 def _section(shape) -> str:
-    """The name of a rolled section, or the sizes of a built-up one."""
-    from openfemconex.free_joint.shapes import profile_of
+    """The name of a section of the catalogue, or a label with its own sizes."""
+    from openfemconex.free_joint.shapes import own_label, profile_of
 
     try:
         p = profile_of(shape.name)
@@ -99,7 +99,10 @@ def _section(shape) -> str:
     except ValueError:
         pass
     if isinstance(shape, HSSShape):
-        raise NotYet(tr("un tubo que no está en el catálogo de AISC todavía no se convierte"))
+        if shape.kind is HSSKind.ROUND:
+            return own_label("CHS", (shape.d, shape.t))
+        sides = shape.d, shape.width or shape.d
+        return own_label("RHS", (max(sides), min(sides), shape.t))
     return "PL" + "X".join(f"{v:g}" for v in (shape.d, shape.bf, shape.tf, shape.tw))
 
 

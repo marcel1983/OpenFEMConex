@@ -684,14 +684,16 @@ class _Resolver:
         shape = self.shapes[m.name]
         if shape.kind not in ("W", "I", "C"):
             raise JointError(f"{op.member}: el recorte es para perfiles con alma y dos alas")
-        depth = op.depth - (shape.wall("top").thickness if op.flange else 0.0)
-        if op.length <= 0 or depth <= 0:
+        sides = (op.side,) if op.side else (1, -1)
+        depths = [op.depth - (shape.wall("top" if k > 0 else "bottom").thickness if op.flange
+                              else 0.0) for k in sides]
+        if op.length <= 0 or min(depths) <= 0:
             raise JointError(f"{op.member}: el recorte necesita un largo y una profundidad que "
                              "lleguen al alma")
         if m.continuous:
             raise JointError(f"{op.member}: una barra continua no tiene extremo en el nudo")
         x = m.axes()[0]
-        for side in (op.side,) if op.side else (1, -1):
+        for side, depth in zip(sides, depths, strict=True):
             web = self.piece(f"{m.name}.web")
             corner, outline = _notched(web, m.axes(), side, op.length, depth, op.member)
             self.pieces[web.name] = replace(web, outline=outline)
@@ -704,8 +706,8 @@ class _Resolver:
         shape = self.shapes[m.name]
         if shape.kind not in ("W", "I") or m.continuous:
             raise JointError(f"{op.member}: la sección reducida es para el extremo de una viga W")
-        flange = shape.wall("top")
-        if min(op.start, op.length, op.depth) <= 0 or 2 * op.depth > 0.6 * flange.width:
+        width = min(shape.wall(k).width for k in ("top", "bottom"))
+        if min(op.start, op.length, op.depth) <= 0 or 2 * op.depth > 0.6 * width:
             raise JointError(f"{op.member}: la sección reducida necesita a, b y c positivos, y "
                              "que quede al menos el 40 % del ala")
         radius = (4 * op.depth ** 2 + op.length ** 2) / (8 * op.depth)
@@ -755,7 +757,8 @@ class _Resolver:
         sine, cosine = math.sin(math.radians(op.angle)), math.cos(math.radians(op.angle))
         t, height = flange.thickness, float((flange.origin - node) @ out)
         low = height - length * sine / cosine  # of the flange, past the slope
-        if low + shape.depth / 2 < 0.25 * shape.depth:
+        other = shape.wall("bottom" if op.flange == "top" else "top")
+        if low + abs(other.z) + other.thickness / 2 < 0.25 * shape.depth:
             raise JointError(f"{op.member}: el ala inclinada deja menos de un cuarto de la altura")
         across = flange.axes[:2] @ np.cross(out, x)
         v = np.array(flange.outline) @ across
@@ -796,7 +799,7 @@ class _Resolver:
 
     def Slot(self, op: Slot) -> None:
         m, plate = self.joint.member(op.member), self.piece(op.to)
-        if self.shapes[m.name].kind not in ("HSS", "O"):
+        if self.shapes[m.name].kind not in ("HSS", "B", "O"):
             raise JointError(f"{op.member}: la ranura es para tubos")
         if op.length <= 0 and not m.continuous:
             raise JointError(f"{op.member}: la ranura necesita un largo")
@@ -954,7 +957,7 @@ class _Resolver:
             joined |= {i for i in range(len(p.outline)) for q in self.group(p.body)
                        if q.name != p.name and flush(p, i, q)}
         # the corners of a tube can be welded to a plate that lies on its wall
-        corners = lap and p.body and self.shapes[p.body].kind == "HSS"
+        corners = lap and p.body and self.shapes[p.body].kind in ("HSS", "B")
         out = []
         for i in op.edges or p.sides:
             if i in joined and not corners:

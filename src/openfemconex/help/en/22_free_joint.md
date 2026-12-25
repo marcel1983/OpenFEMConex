@@ -61,9 +61,27 @@ channel takes the mean thickness of its flanges.
 A **round tube** is modelled with flat faces and the same area. Each face is named by its angle: 0° faces the y axis
 of the member and 90° the z axis. Its local stresses next to a corner are less exact than those of a flat wall.
 
-A **built-up beam** of three plates is written with its depth, the width of the flange and the thicknesses of the
-flange and of the web: `PL600X200X20X12` in millimetres or `PL24X8X3/4X1/2in` in inches. The model takes its welds
-between flange and web as continuous; check them separately.
+**Sections by their own sizes.** The field *Section* lets you choose one of the AISC catalogue or one of these, with a
+field for each size. It starts with the sizes of the shape that was chosen.
+
+![Sizes of the sections of your own](img/en/fl_propias.png)
+
+They can also be typed as a name in *Shape*, in millimetres or, when it ends in `in`, in inches:
+
+| Section | Name | Order of the sizes |
+|---|---|---|
+| Built-up I, equal flanges | `PL600X200X20X12` or `PL24X8X3/4X1/2in` | d, b_f, t_f, t_w |
+| Built-up I, different flanges | `PI600X200X16X300X25X12` | d, b_1, t_1, b_2, t_2, t_w |
+| Box of plates | `BOX400X300X20X16` | d, b, t_1, t_2 |
+| Rectangular, square and round tube | `RHS200X100X8`, `SHS150X8`, `CHS168.3X8` | d, b, t; b, t; D, t |
+| Channel | `U200X75X11X8` | d, b_f, t_f, t_w |
+| Angle and double angle | `L100X75X8mm`, `2L100X75X8mm` (always with their unit) | a, b, t |
+| Tee | `T200X200X16X10` | d, b_f, t_f, t_w |
+
+- In a tube, the thickness is the design one. AISC uses 0.93 times the nominal one in A500 tubes and the nominal one in A1085 tubes.
+- When the kind of section changes, the program sets a usual steel. Check it.
+- The model takes the welds between the plates of a built-up I, a box or a built-up tee as continuous. Check them apart.
+- In an I with different flanges, the axis of the member goes through its centroid, which is not at mid-depth.
 
 ## Members
 

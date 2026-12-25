@@ -12,10 +12,10 @@ from openconex.units import Kind, UnitSystem
 
 from openfemconex import free_joint_checks as checks
 from openfemconex import free_joint_project as fj
-from openfemconex.free_joint import FreeJoint, Resolved, Slot, resolve
+from openfemconex.free_joint import FreeJoint, Resolved, Shape, Slot, resolve
 from openfemconex.free_joint.buckling import STOCKY
 from openfemconex.free_joint.concrete import Block
-from openfemconex.free_joint.shapes import family_of
+from openfemconex.free_joint.shapes import family_of, own_sizes
 from openfemconex.i18n import tr
 from openfemconex.verdict import summary_row, worst
 
@@ -158,6 +158,11 @@ def installation_notes(source: Resolved) -> list[str]:
         notes.append("Pernos en la pared de un tubo: compruebe que se puede poner la tuerca por "
                      "dentro, por un extremo abierto o un registro. El programa no comprueba el "
                      "acceso ni modela pernos ciegos.")
+    if any(own_sizes(m.section) for m in (*source.joint.members, *(
+            op for op in source.joint.operations if isinstance(op, Shape)))):
+        notes.append("Secciones con medidas propias: compruebe el material y las dimensiones en "
+                     "obra. Las soldaduras entre las placas de una sección armada son continuas "
+                     "en el modelo y se diseñan aparte.")
     notes.append("Las direcciones en que una barra no trae fuerza quedan sujetas en el modelo: el "
                  "resto de la estructura debe sujetarlas también, durante el montaje incluido.")
     return notes
@@ -203,8 +208,8 @@ def limitations() -> list[str]:
         "El límite de deformación plástica de 5 % es el de EN 1993-1-5 §C.8: AISC 360-22 no da "
         "un valor. Se compara con el promedio en un círculo de 12.5 mm de radio, que cambia menos "
         "con el tamaño de la malla que el valor máximo.",
-        "Perfiles W, canales, ángulos, ángulos dobles, HSS rectangulares y placas planas, todos "
-        "con paredes de espesor constante y esquinas vivas: sin los filetes de laminación ni las "
+        "Perfiles del catálogo o con medidas propias y placas planas, todos con "
+        "paredes de espesor constante y esquinas vivas: sin los filetes de laminación ni las "
         "esquinas redondeadas de los tubos, y las alas inclinadas de un canal, con su espesor "
         "medio.",
         "El límite de hundimiento de la pared de un tubo, 3 % de su ancho, es el del IIW y de "
