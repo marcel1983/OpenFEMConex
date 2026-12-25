@@ -89,6 +89,13 @@ de la conexión en un archivo `.ocnt` de la carpeta del usuario
 (`openfemconex/templates.py`), que después aparece en **Mis plantillas** del
 selector.
 
+**Todas las conexiones** (`gui/batch_window.py`) resuelve el proyecto entero con el
+comando Resolver de cada tipo y lo resume en una tabla, un Excel y una página con todos
+los reportes. `openfemconex/batch.py` elige las combinaciones que van a CalculiX: las que
+dan la mayor razón de alguna verificación analítica, hasta el número elegido. Un tipo
+nuevo entra al agregar su prefijo en `PREFIX`; su editor conserva los resultados de cada
+conexión si guarda los que añade en `RESULT_FIELDS`, y dice qué gobierna en `verdict()`.
+
 Las pestañas Cargas, Análisis y Reporte son las mismas para todos los tipos
 (`gui/stages.py`); cómo se agrega un tipo nuevo está en
 [conexiones.md](conexiones.md).
@@ -221,7 +228,8 @@ los datos de la fila elegida, que la vista 3D marca en rojo. Cada cambio vuelve 
 hasta la primera operación que no se puede hacer, y el error dice cuál es. En Cargas se elige la
 barra y una tabla compara la suma de las cargas con las de la barra que sostiene el nudo. Resolver
 corre CalculiX en las combinaciones marcadas. No tiene pestañas Verificación ni Reporte: todavía no
-hay comprobaciones de la norma y la barra de estado lo dice. Ejemplo `examples/nudo_libre.ocnx`;
+hay comprobaciones de la norma y la barra de estado lo dice; en *Todas las conexiones* queda como
+*Incompleta*. Ejemplo `examples/nudo_libre.ocnx`;
 datos en [nudos_libres.md](nudos_libres.md).
 
 ![Conexión de momento con placa de extremo](img/placa_extremo_interfaz.png)

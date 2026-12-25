@@ -82,6 +82,44 @@ uno con el mismo nombre y otros valores, se usa el del proyecto y el programa av
 está la carpeta donde se guardan (archivos `.ocnt`, que se pueden copiar a otra
 computadora) y el botón **Eliminar plantilla**.
 
+## Resolver todas las conexiones
+
+**Proyecto › Todas las conexiones** (también **Todas**, junto a **Resolver** en
+Análisis) abre una tabla con una fila por conexión: tipo, estado, ratio, verificación
+que gobierna, combinación, método y cuántas combinaciones tienen modelo CalculiX. Un
+doble clic abre la conexión.
+
+**Resolver todas** las calcula una tras otra, igual que **Resolver** en cada una. Lo que
+cambia es qué va a CalculiX:
+
+- Las verificaciones analíticas se calculan en **todas** las combinaciones.
+- A CalculiX van solo las que **gobiernan**: las que dan la mayor razón de alguna
+  verificación analítica, empezando por la mayor, hasta el número indicado arriba de la
+  tabla (3 al abrirla). Las marcas de **Cargas** no cuentan en este cálculo.
+- Una combinación que no gobierna en lo analítico podría gobernar en el modelo FEM.
+  Suba ese número, o marque las combinaciones y use **Resolver**, si quiere más
+  seguridad en una conexión.
+- Una placa base con anclajes libres, columna cruciforme o filas a lo largo del eje
+  débil no tiene camino analítico para comparar: se resuelven las marcadas en **Cargas**.
+- Las curvas de cada tipo se calculan igual que con **Resolver** y pueden ser lo que más
+  tarda.
+
+**Detener** cancela la conexión en curso; las ya resueltas quedan. Al pulsar otra vez
+**Resolver todas** continúa con las que faltan. Si una conexión tiene un error, queda
+anotado en su fila y el cálculo sigue con las demás. Una conexión ya resuelta no se
+repite mientras no cambien sus datos; si cambió la malla, marque **Volver a resolver las
+que ya tienen resultados**. Mientras corre, la ventana no permite editar.
+
+Estados: **Cumple** y **No cumple** siguen la regla del veredicto; **Incompleta** quiere
+decir que lo calculado cumple pero falta algún modelo de CalculiX; **Error**, que no se
+pudo calcular; **Desactualizada**, que los datos cambiaron después.
+
+**Exportar a Excel** guarda esa tabla y otra hoja con todas las combinaciones. **Generar
+reportes** escribe el reporte de cada conexión resuelta y una página, `reportes.html`,
+con la tabla y un enlace a cada uno, en la carpeta de resultados del proyecto. Dos
+conexiones con el mismo nombre comparten carpeta: el programa pide cambiar uno. Los
+resultados no se guardan en el archivo del proyecto; duran mientras está abierto.
+
 ## Unidades
 
 Las unidades se eligen en **Proyecto › Unidades de presentación** y rigen en todo

@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor
-from PySide6.QtWidgets import QComboBox, QMessageBox, QTreeWidgetItem
+from PySide6.QtWidgets import QComboBox, QTreeWidgetItem
 
 from openfemconex import free_joint_project as fj
 from openfemconex import free_joint_scene
@@ -74,6 +74,7 @@ class FreeJointWindow:
             edit_combinations=lambda: self.fl.combinations.open_editor(),
             settings=self.show_analysis_settings,
             solve=self.solve_fl, stop=self.stop_fl, progress=self.show_progress,
+            solve_all=self.show_batch,
             generate=nothing, open_report=nothing, pdf=nothing, docx=nothing, ficha=nothing,
             settings_tip="Malla, hilos y solver de CalculiX, y corridas en paralelo",
             solve_tip="Resuelve con CalculiX las combinaciones marcadas en Cargas. Todavía no "
@@ -174,13 +175,12 @@ class FreeJointWindow:
         if getattr(self, "fl_worker", None) is not None:
             return
         if not self.fl.calculate(keep_fem=False):
-            QMessageBox.warning(self, tr("Resolver"), tr("No se pudo calcular: {error}",
-                                                          error=self.fl.error))
+            self._warn(tr("Resolver"), tr("No se pudo calcular: {error}", error=self.fl.error))
             return
         chosen = set(self.fl.combinations.selected())
         combos = [c for c in self.fl.combination_list() if c.name in chosen and c.any_load()]
         if not combos:
-            self.log.appendPlainText(tr("Ninguna combinación marcada tiene cargas."))
+            self._inform(tr("Resolver"), tr("Ninguna combinación marcada tiene cargas."))
             return
         bad = [n for n in self.fl.unbalanced() if n in chosen]
         if bad:
@@ -197,7 +197,7 @@ class FreeJointWindow:
         try:
             find_ccx(self.state.settings.ccx)
         except CcxError as exc:
-            QMessageBox.warning(self, "CalculiX", tr(
+            self._warn("CalculiX", tr(
                 "El modelo CalculiX no se resolvió: {error}", error=exc))
             return
         st = self.state.settings

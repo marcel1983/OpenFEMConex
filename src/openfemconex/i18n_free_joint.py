@@ -52,6 +52,10 @@ FREE_JOINT: dict[str, str] = {
         "Distance along the member to the section where its forces are given. Empty: at the "
         "node",
     "Dos o más, paralelas y en contacto": "Two or more, parallel and in contact",
+    "Resuelto con CalculiX, todavía sin verificaciones de la norma: el resultado no dice "
+    "si cumple.":
+        "Solved with CalculiX, without checks of the code yet: the result does not tell whether it "
+        "is adequate.",
     "Eje u": "Axis u",
     "Eje v": "Axis v",
     "El modelo CalculiX no se resolvió: {error}": "The CalculiX model was not solved: {error}",

@@ -91,6 +91,7 @@ class ShearTabWindow:
             edit_combinations=lambda: self.st.combinations.open_editor(),
             settings=self.show_analysis_settings,
             solve=self.solve_st, stop=self.stop_st, progress=self.show_progress,
+            solve_all=self.show_batch,
             generate=self.generate_st_report, open_report=self.open_st_report,
             pdf=self.export_st_pdf, docx=self.export_st_docx,
             ficha=lambda: self.show_st_page("Identificación"),
@@ -232,8 +233,8 @@ class ShearTabWindow:
         if getattr(self, "st_worker", None) is not None:
             return
         if not self.st.calculate():
-            QMessageBox.warning(self, tr("Resolver"), tr("No se pudo calcular: {error}",
-                                                          error=self.st.error))
+            self._warn(tr("Resolver"), tr("No se pudo calcular: {error}",
+                                           error=self.st.error))
             return
         n = len([r for r in self.st.results
                  if r.combo.name not in (stp.GEOMETRY_COMBO, DETAIL_COMBO)])
@@ -268,7 +269,7 @@ class ShearTabWindow:
         try:
             find_ccx(self.state.settings.ccx)
         except CcxError as exc:
-            QMessageBox.warning(self, "CalculiX", tr(
+            self._warn("CalculiX", tr(
                 "Verificaciones analíticas listas; el modelo CalculiX no se resolvió: "
                 "{error}", error=exc))
             return
@@ -345,7 +346,7 @@ class ShearTabWindow:
 
     def _st_curve_failed(self, msg: str) -> None:
         text = tr("Curva momento-giro: no se pudo resolver: {error}", error=msg)
-        self.log.appendPlainText(text)
+        self._log_failure(text)
         self.solve_progress.combo_finished(text, shear_tab_fem.CURVE)
 
     def show_st_curve(self) -> None:
@@ -410,8 +411,8 @@ class ShearTabWindow:
     def _st_report_ready(self) -> bool:
         if not self.st.results or self.st.stale:
             if not self.st.calculate():
-                QMessageBox.warning(self, tr("Reporte"), tr("No se pudo calcular: {error}",
-                                                             error=self.st.error))
+                self._warn(tr("Reporte"), tr("No se pudo calcular: {error}",
+                                              error=self.st.error))
                 return False
         return True
 

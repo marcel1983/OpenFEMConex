@@ -42,7 +42,6 @@ from openfemconex.gui.through_bolt_panel import (
     _get,
 )
 from openfemconex.i18n import tr
-from openfemconex.report import check_title, combo_text
 
 __all__ = ["PAGES", "BCFemWorker", "BeamOnColumnEditor", "enabled", "pages_used"]
 
@@ -383,17 +382,9 @@ class BeamOnColumnEditor(ThroughBoltEditor):
                   if r.combo.name not in (DETAIL_COMBO, LATERAL_CURVE)]
         return bp.BeamOnColumnResults(combos, self.detailing, dict(self.curves))
 
-    def status(self) -> tuple[str, str]:
-        text, color = super().status()
-        if not self.results or self.stale or self.error:
-            return text, color
+    def verdict(self):
         results = self.bc_results()
-        worst = bp.governing(results.all_checks())
-        if worst is not None and color in ("#2e9e4f", "#d03040"):
-            text = tr("Cumple" if results.ok else "No cumple") + ". " + tr(
-                "Gobierna: {check}, ratio {ratio} ({combo})", check=check_title(worst),
-                ratio=f"{worst.ratio:.2f}", combo=combo_text(worst.combo))
-        return text, color
+        return results.ok, bp.governing(results.all_checks())
 
     def _report_args(self) -> tuple:
         return (self.data, self.bc_results(), self.state.units,

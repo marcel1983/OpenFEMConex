@@ -90,6 +90,7 @@ class EmbeddedPlateWindow:
             edit_combinations=lambda: self.pe.combinations.open_editor(),
             settings=self.show_analysis_settings,
             solve=self.solve_pe, stop=self.stop_pe, progress=self.show_progress,
+            solve_all=self.show_batch,
             generate=self.generate_pe_report, open_report=self.open_pe_report,
             pdf=self.export_pe_pdf, docx=self.export_pe_docx,
             ficha=lambda: self.show_pe_page("Identificación"),
@@ -211,8 +212,8 @@ class EmbeddedPlateWindow:
         if getattr(self, "pe_worker", None) is not None:
             return
         if not self.pe.calculate():
-            QMessageBox.warning(self, tr("Resolver"), tr("No se pudo calcular: {error}",
-                                                          error=self.pe.error))
+            self._warn(tr("Resolver"), tr("No se pudo calcular: {error}",
+                                           error=self.pe.error))
             return
         n = len([r for r in self.pe.results if r.combo.name != DETAIL_COMBO])
         self.log.appendPlainText(tr("Placa embebida: {n} combinaciones calculadas.",
@@ -236,7 +237,7 @@ class EmbeddedPlateWindow:
         try:
             find_ccx(self.state.settings.ccx)
         except CcxError as exc:
-            QMessageBox.warning(self, "CalculiX", tr(
+            self._warn("CalculiX", tr(
                 "Verificaciones analíticas listas; el modelo CalculiX no se resolvió: "
                 "{error}", error=exc))
             return
@@ -320,7 +321,7 @@ class EmbeddedPlateWindow:
 
     def _pe_curve_failed(self, msg: str) -> None:
         text = tr("Curva momento-giro: no se pudo resolver: {error}", error=msg)
-        self.log.appendPlainText(text)
+        self._log_failure(text)
         self.solve_progress.combo_finished(text, shear_tab_fem.CURVE)
 
     def show_pe_curve(self) -> None:
@@ -370,8 +371,8 @@ class EmbeddedPlateWindow:
     def _pe_report_ready(self) -> bool:
         if not self.pe.results or self.pe.stale:
             if not self.pe.calculate():
-                QMessageBox.warning(self, tr("Reporte"), tr("No se pudo calcular: {error}",
-                                                             error=self.pe.error))
+                self._warn(tr("Reporte"), tr("No se pudo calcular: {error}",
+                                              error=self.pe.error))
                 return False
         return True
 

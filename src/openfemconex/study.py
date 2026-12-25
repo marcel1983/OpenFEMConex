@@ -120,9 +120,7 @@ class Study:
         # plate axes
         bp = tilted_base_plate(self.project.base_plate_model(), model)
         reference: dict[str, float] = {}
-        # free anchors or a cruciform column: the DG1 rigid-plate path does not apply
-        free = (bool(self.extras.anchors) or self.extras.cross is not None
-                or self.extras.rows_weak)
+        free = self.no_rigid_plate
         if not (free or loads.Mx or loads.Vx or loads.Vy):
             ref = dg1_bending(bp, loads, combo.method)
             if ref.case != "not_possible":
@@ -133,10 +131,7 @@ class Study:
         analytical = []
         if self.edition.key == "current" and not free:
             try:
-                forces = (plate_forces(loads) if model.tilted
-                          else column_forces(self.project, combo, self.extras))
-                analytical = analytic_scope(
-                    check_base_plate(bp, forces, combo.method, combo.name), self.extras)
+                analytical = self._dg1_checks(bp, combo, loads, model)
             except Exception:  # the analytical path must not hide the FEM result
                 analytical = []
         braces = self.brace_checks(combo)
@@ -152,6 +147,52 @@ class Study:
             advice |= brace_advice(r.checks)
         return ComboReport(res, combo.method.value, checks, analytical, reference, advice,
                            braces, runs)
+
+    @property
+    def no_rigid_plate(self) -> bool:
+        """Free anchors or a cruciform column: the DG1 rigid-plate path does not apply."""
+        return (bool(self.extras.anchors) or self.extras.cross is not None
+                or bool(self.extras.rows_weak))
+
+    def _dg1_checks(self, bp, combo: LoadCombination, loads: Loads,
+                    model: BasePlateModel) -> list:
+        forces = (plate_forces(loads) if model.tilted
+                  else column_forces(self.project, combo, self.extras))
+        return analytic_scope(check_base_plate(bp, forces, combo.method, combo.name),
+                              self.extras)
+
+    def preliminary_checks(self, combo: LoadCombination, loads: Loads,
+                           model: BasePlateModel | None = None) -> list | None:
+        """Analytic checks of ``combo`` before any CalculiX model, to find the combinations
+        that govern; None when the DG1 path does not apply and they cannot be compared.
+        With the 2nd edition of DG1 they only order the combinations: the report of that
+        edition has no analytic path."""
+        if self.no_rigid_plate:
+            return None
+        model = model or self.model()
+        bp = tilted_base_plate(self.project.base_plate_model(), model)
+        return self._dg1_checks(bp, combo, loads, model) + self.brace_checks(combo)
+
+    def unsolved(self, solved) -> list[tuple[str, list]]:
+        """Name and analytic checks of the combinations that are not among the ``solved``
+        (names); without checks when the edition or the geometry has no analytic path."""
+        solved = set(solved)
+        rest = [(c, ld) for c, ld in self.combinations() if c.name not in solved]
+        if not rest:
+            return []
+        model = self.model()
+
+        def checks(combo, loads) -> list:
+            if self.edition.key == "current":
+                try:
+                    own = self.preliminary_checks(combo, loads, model)
+                except Exception:  # as in run(): the rest of the report goes on
+                    own = None
+                if own is not None:
+                    return own
+            return self.brace_checks(combo)
+
+        return [(c.name, checks(c, ld)) for c, ld in rest]
 
     def w_braces(self) -> list[tuple[Any, float, bool]]:
         """(brace, e_c, welded to the column) of the W-shape braces."""
@@ -451,7 +492,10 @@ class Study:
                              display_units(self.project.info), reports,
                              self.inputs(model, mesh), traces=traces, figures=figures,
                              ficha=self.ficha(), installation=self.installation(model),
-                             curves=curves)
+                             curves=curves, unsolved=self._others(reports))
+
+    def _others(self, reports: list[ComboReport]) -> list[tuple[str, list]]:
+        return self.unsolved(r.results.load for r in reports)
 
     def report_html(self, reports: list[ComboReport], model: BasePlateModel,
                     mesh: Mesh | None = None, image: str | None = None,
@@ -461,7 +505,8 @@ class Study:
                              display_units(self.project.info), reports,
                              self.inputs(model, mesh), image=image, traces=traces,
                              figures=figures, figure_base=figure_base, ficha=self.ficha(),
-                             installation=self.installation(model), curves=curves)
+                             installation=self.installation(model), curves=curves,
+                             unsolved=self._others(reports))
 
     def report_docx(self, path: Path, reports: list[ComboReport], model: BasePlateModel,
                     mesh: Mesh | None = None, figures: dict | None = None,

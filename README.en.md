@@ -24,6 +24,8 @@ A project holds several connections. **Project › Add connection** opens a pick
 with the types grouped by family and an isometric view of each one.
 Changes can be undone and redone (Ctrl+Z, Ctrl+Y), a connection can be duplicated with
 its loads, and saved as your own template to use it in other projects.
+**All connections** solves them one after another, with a table of results, its Excel
+summary and the reports together.
 
 ![Connection picker by family](docs/img/en/selector_conexiones.png)
 

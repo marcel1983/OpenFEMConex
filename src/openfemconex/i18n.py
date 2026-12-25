@@ -1638,6 +1638,66 @@ _CONNECTIONS: dict[str, str] = {
 EN.update({k: v for k, v in _CONNECTIONS.items() if k not in EN})
 
 EN.update({
+    # every connection solved together (gui.batch_window)
+    "Todas las conexiones": "All connections",
+    "Todas": "All",
+    "Resolver todas": "Solve all",
+    "Resuelve todas las conexiones del proyecto, con una tabla de resultados, su resumen "
+    "en Excel y los reportes juntos":
+        "Solves every connection of the project, with a table of results, its Excel "
+        "summary and the reports together",
+    "Verificación que gobierna": "Governing check",
+    "Combinaciones con CalculiX": "Combinations with CalculiX",
+    "Nota": "Note",
+    "Sin resolver": "Not solved",
+    "Desactualizada": "Out of date",
+    "Resolviendo": "Solving",
+    "Incompleta": "Incomplete",
+    "CalculiX resolvió {n} de {total} combinaciones: {names}. Las demás están en el "
+    "resumen con sus verificaciones analíticas, cuando la edición de la guía las tiene.":
+        "CalculiX solved {n} of {total} combinations: {names}. The others are in the "
+        "summary with their analytic checks, when the edition of the guide has them.",
+    "Fecha: {date}. En cada verificación rige la mayor razón entre el cálculo analítico y "
+    "CalculiX.":
+        "Date: {date}. In each check the larger ratio of the analytic calculation and "
+        "CalculiX governs.",
+    "Reportes de las conexiones": "Connection reports",
+    "{n} de {total}": "{n} of {total}",
+    "Resumen de conexiones": "Summary of connections",
+    "{n} reportes, reunidos en {path}": "{n} reports, gathered in {path}",
+    "Las verificaciones analíticas se calculan en todas las combinaciones. A CalculiX van "
+    "las que dan la mayor razón de alguna verificación, hasta este número":
+        "The analytic checks are calculated for every combination. The ones that give the "
+        "largest ratio of some check go to CalculiX, up to this number",
+    "Volver a resolver las que ya tienen resultados": "Solve again the ones that have results",
+    "Doble clic: abre la conexión": "Double click: opens the connection",
+    "Exportar a Excel": "Export to Excel",
+    "Generar reportes": "Generate reports",
+    "Se resuelven todas las conexiones: {n}.": "Solving every connection: {n}.",
+    "Conexión {n} de {total}: {name}": "Connection {n} of {total}: {name}",
+    "Sin camino analítico para comparar las combinaciones: se resuelven las marcadas en Cargas.":
+        "No analytic path to compare the combinations: the ones ticked in Loads are solved.",
+    "Excel escrito en {path}": "Excel written to {path}",
+    "Combinaciones con CalculiX por conexión, hasta":
+        "Combinations with CalculiX per connection, up to",
+    "Espere a que termine el cálculo o deténgalo": "Wait for the calculation to end or stop it",
+    "Deteniendo…": "Stopping…",
+    "no se pudo calcular: {error}": "it could not be calculated: {error}",
+    "resumen_conexiones.xlsx": "connection_summary.xlsx",
+    "Sin reporte: {names}": "Without report: {names}",
+    "Solo verificaciones analíticas.": "Analytic checks only.",
+    "Cálculo detenido.": "Calculation stopped.",
+    "Sin modelo CalculiX para este caso: el resultado es analítico.":
+        "No CalculiX model for this case: the result is analytic.",
+    "la conexión {name} usa la misma carpeta de resultados: cambie el nombre de una de las dos":
+        "connection {name} uses the same results folder: change the name of one of the two",
+    "Detenido. Con Resolver todas continúa donde quedó.":
+        "Stopped. Solve all goes on where it was left.",
+    "No se pudo escribir {path}: {error}": "Could not write {path}: {error}",
+    "Reporte {n} de {total}: {name}": "Report {n} of {total}: {name}",
+})
+
+EN.update({
     # moment end-plate connection: pages, fields and tips
     "Diseño sísmico": "Seismic design", "Pernos": "Bolts", "Soldaduras": "Welds",
     "Rigidización de la columna": "Column stiffening", "Rosca": "Threads", "Sistema": "System",

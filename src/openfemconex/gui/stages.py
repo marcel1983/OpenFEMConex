@@ -42,6 +42,9 @@ QToolButton#solveButton:disabled, QPushButton#solveButton:disabled {
 SOLVE_TIP = ("Calcula las verificaciones analíticas y resuelve con CalculiX las "
              "combinaciones marcadas en Cargas")
 
+BATCH_TIP = ("Resuelve todas las conexiones del proyecto, con una tabla de resultados, su resumen "
+             "en Excel y los reportes juntos")
+
 
 def make_green(button: QToolButton | QPushButton) -> QToolButton | QPushButton:
     button.setObjectName("solveButton")
@@ -74,6 +77,8 @@ class StageActions:
     ficha: Callable[[], None]
     mesh: Callable[[], None] | None = None
     """"Generar malla", for types that can show the mesh before solving."""
+    solve_all: Callable[[], None] | None = None
+    """"Todas las conexiones": the table that solves every connection of the project."""
     solve_tip: str = SOLVE_TIP
     settings_tip: str = ("Tamaño de malla, malla rápida, capas, hilos de CalculiX y límite de "
                          "deformación plástica")
@@ -106,6 +111,8 @@ def add_analysis_tab(ribbon: Ribbon, a: StageActions) -> AnalysisButtons:
     solve = make_green(g.add_button("Resolver", icon("play"), a.solve, a.solve_tip))
     stop = g.add_button("Detener", icon("stop"), a.stop)
     stop.setEnabled(False)
+    if a.solve_all is not None:
+        g.add_button("Todas", icon("table"), a.solve_all, BATCH_TIP)
     g.add_button("Avance", icon("table"), a.progress, "Muestra el avance detallado de CalculiX")
     return AnalysisButtons(solve, stop, tab("Resultados"))
 

@@ -174,6 +174,8 @@ class SolveProgress(QDialog):
         self._done = self._total = 0
         self._t0 = self._tc = 0.0
         self._finished = False
+        self.quiet = False
+        """Do not open the window by itself (another one follows the calculation)."""
         self._steps = 2
         self._note.connect(self.add)
         self._listener = lambda inp, note: self._note.emit(f"{Path(inp).stem}: {tr(note)}")
@@ -207,8 +209,9 @@ class SolveProgress(QDialog):
                      tr("PaStiX no está instalado: se usa SPOOLES."))
         runner.add_note_listener(self._listener)
         self._timer.start()
-        self.show()
-        self.raise_()
+        if not self.quiet:
+            self.show()
+            self.raise_()
 
     def combo_started(self, name: str, sta: Path) -> None:
         self._runs[name] = _Run(Path(sta), time.monotonic())

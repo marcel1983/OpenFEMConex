@@ -92,6 +92,7 @@ class HSSSpliceWindow:
             edit_combinations=lambda: self.hss.combinations.open_editor(),
             settings=self.show_analysis_settings,
             solve=self.solve_hss, stop=self.stop_hss, progress=self.show_progress,
+            solve_all=self.show_batch,
             generate=self.generate_hss_report, open_report=self.open_hss_report,
             pdf=self.export_hss_pdf, docx=self.export_hss_docx,
             ficha=lambda: self.show_hss_page("Identificación"),
@@ -211,8 +212,8 @@ class HSSSpliceWindow:
         if getattr(self, "hss_worker", None) is not None:
             return
         if not self.hss.calculate():
-            QMessageBox.warning(self, tr("Resolver"), tr("No se pudo calcular: {error}",
-                                                          error=self.hss.error))
+            self._warn(tr("Resolver"), tr("No se pudo calcular: {error}",
+                                           error=self.hss.error))
             return
         n = len([r for r in self.hss.results
                  if r.combo.name not in (DETAIL_COMBO, hp.SEISMIC_COMBO)])
@@ -241,7 +242,7 @@ class HSSSpliceWindow:
         try:
             find_ccx(self.state.settings.ccx)
         except CcxError as exc:
-            QMessageBox.warning(self, "CalculiX", tr(
+            self._warn("CalculiX", tr(
                 "Verificaciones analíticas listas; el modelo CalculiX no se resolvió: "
                 "{error}", error=exc))
             return
@@ -320,7 +321,7 @@ class HSSSpliceWindow:
         from openfemconex.hss_fem import CURVE
 
         text = tr("Curva momento-giro: no se pudo resolver: {error}", error=msg)
-        self.log.appendPlainText(text)
+        self._log_failure(text)
         self.solve_progress.combo_finished(text, CURVE)
 
     def show_hss_curve(self) -> None:
@@ -371,8 +372,8 @@ class HSSSpliceWindow:
     def _hss_report_ready(self) -> bool:
         if not self.hss.results or self.hss.stale:
             if not self.hss.calculate():
-                QMessageBox.warning(self, tr("Reporte"), tr("No se pudo calcular: {error}",
-                                                             error=self.hss.error))
+                self._warn(tr("Reporte"), tr("No se pudo calcular: {error}",
+                                              error=self.hss.error))
                 return False
         return True
 

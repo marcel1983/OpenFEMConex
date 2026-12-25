@@ -90,6 +90,7 @@ class BeamOnColumnWindow:
             edit_combinations=lambda: self.bc.combinations.open_editor(),
             settings=self.show_analysis_settings,
             solve=self.solve_bc, stop=self.stop_bc, progress=self.show_progress,
+            solve_all=self.show_batch,
             generate=self.generate_bc_report, open_report=self.open_bc_report,
             pdf=self.export_bc_pdf, docx=self.export_bc_docx,
             ficha=lambda: self.show_bc_page("Identificación"),
@@ -210,8 +211,8 @@ class BeamOnColumnWindow:
         if getattr(self, "bc_worker", None) is not None:
             return
         if not self.bc.calculate():
-            QMessageBox.warning(self, tr("Resolver"), tr("No se pudo calcular: {error}",
-                                                          error=self.bc.error))
+            self._warn(tr("Resolver"), tr("No se pudo calcular: {error}",
+                                           error=self.bc.error))
             return
         n = len([r for r in self.bc.results if r.combo.name != DETAIL_COMBO])
         self.log.appendPlainText(tr("Viga sobre columna: {n} combinaciones calculadas.",
@@ -233,7 +234,7 @@ class BeamOnColumnWindow:
         try:
             find_ccx(self.state.settings.ccx)
         except CcxError as exc:
-            QMessageBox.warning(self, "CalculiX", tr(
+            self._warn("CalculiX", tr(
                 "Verificaciones analíticas listas; el modelo CalculiX no se resolvió: "
                 "{error}", error=exc))
             return
@@ -326,7 +327,7 @@ class BeamOnColumnWindow:
         lateral = key == "lateral"
         text = tr("{name}: no se pudo resolver: {error}",
                   name=tr(LATERAL_CURVE if lateral else CURVE), error=msg)
-        self.log.appendPlainText(text)
+        self._log_failure(text)
         self.solve_progress.combo_finished(text, LATERAL_CURVE if lateral else f"{CURVE} y")
 
     def _bc_curve_figures(self, folder: Path) -> dict[str, str]:
@@ -387,8 +388,8 @@ class BeamOnColumnWindow:
     def _bc_report_ready(self) -> bool:
         if not self.bc.results or self.bc.stale:
             if not self.bc.calculate():
-                QMessageBox.warning(self, tr("Reporte"), tr("No se pudo calcular: {error}",
-                                                             error=self.bc.error))
+                self._warn(tr("Reporte"), tr("No se pudo calcular: {error}",
+                                              error=self.bc.error))
                 return False
         return True
 

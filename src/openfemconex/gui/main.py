@@ -59,6 +59,7 @@ from openfemconex.detailing import DETAIL_COMBO
 from openfemconex.gui.angle_splice_panel import AngleSpliceEditor
 from openfemconex.gui.angle_splice_window import MODE as ANG_MODE
 from openfemconex.gui.angle_splice_window import AngleSpliceWindow
+from openfemconex.gui.batch_window import BatchWindow
 from openfemconex.gui.beam_on_column_panel import BeamOnColumnEditor
 from openfemconex.gui.beam_on_column_window import MODE as BC_MODE
 from openfemconex.gui.beam_on_column_window import BeamOnColumnWindow
@@ -118,6 +119,7 @@ from openfemconex.gui.splice_panel import SpliceEditor
 from openfemconex.gui.splice_window import MODE as SP_MODE
 from openfemconex.gui.splice_window import SpliceWindow
 from openfemconex.gui.stages import (
+    BATCH_TIP,
     StageActions,
     add_analysis_tab,
     add_loads_tab,
@@ -219,7 +221,7 @@ class FieldUndo(QObject):
 class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
                  AngleSpliceWindow, HSSSpliceWindow, ColumnOnBeamWindow, BracingWindow,
                  ChevronWindow, EmbeddedPlateWindow, HSSJointWindow, GussetJointWindow,
-                 BeamOnColumnWindow, FreeJointWindow,
+                 BeamOnColumnWindow, FreeJointWindow, BatchWindow,
                  QMainWindow):
     WORKERS = ("tb_worker", "ep_worker", "st_worker", "sp_worker", "tr_worker",
                "ang_worker", "hss_worker", "cb_worker", "ar_worker", "ch_worker",
@@ -379,6 +381,7 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
                            ("Ctrl+Shift+Z", self.redo)):
             QShortcut(QKeySequence(keys), self).activated.connect(slot)
         self._field_undo = FieldUndo(self)
+        self._init_batch()
 
     # ------------------------------------------------------------------ construction
     def _build_docks(self) -> None:
@@ -627,6 +630,7 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
             edit_combinations=self.loads.open_editor,
             settings=self.show_analysis_settings, mesh=lambda: self.show_model(True),
             solve=self.solve, stop=self.stop, progress=self.show_progress,
+            solve_all=self.show_batch,
             generate=self.generate_report, open_report=self.open_report,
             pdf=self.export_pdf, docx=self.export_docx,
             ficha=lambda: self.show_section("Ficha"),
@@ -683,6 +687,7 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
         g.add_button("Guardar como plantilla", icon("template"), self.save_template,
                      "Guarda la conexión seleccionada, con sus cargas, para agregarla en este "
                      "u otros proyectos desde Mis plantillas")
+        g.add_button("Todas las conexiones", icon("table"), self.show_batch, BATCH_TIP)
         g = tab("Edición")
         undo = g.add_button("Deshacer", icon("undo"), self.undo,
                             "Deshace el último cambio del proyecto (Ctrl+Z)")
@@ -731,6 +736,7 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
             edit_combinations=lambda: self.tb.combinations.open_editor(),
             settings=self.show_analysis_settings,
             solve=self.solve_tb, stop=self.stop_tb, progress=self.show_progress,
+            solve_all=self.show_batch,
             generate=self.generate_tb_report, open_report=self.open_tb_report,
             pdf=self.export_tb_pdf, docx=self.export_tb_docx,
             ficha=lambda: self.show_tb_page("Identificación"),
@@ -991,9 +997,29 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
         editor = self.editors().get(self.mode)
         return editor.index if editor is not None else self.state.active
 
+    def _warn(self, title: str, text: str) -> None:
+        """A problem of the calculation or the report: a dialog, or a note in the table when
+        several connections go one after another."""
+        if self.batch_running:
+            self._batch_note(text)
+        else:
+            QMessageBox.warning(self, title, text)
+
+    def _log_failure(self, text: str, combo: str = "") -> None:
+        """A CalculiX model (of a combination, or a curve) that could not be solved."""
+        self.log.appendPlainText(text)
+        if self.batch_running:
+            self._batch_note(text, combo)
+
+    def _inform(self, title: str, text: str) -> None:
+        if self.batch_running:
+            self._batch_note(text)
+        else:
+            QMessageBox.information(self, title, text)
+
     # ------------------------------------------------------------------ undo and redo
     def _solving(self) -> bool:
-        return self.worker is not None or any(
+        return self.batch_running or self.worker is not None or any(
             getattr(self, name, None) is not None for name in self.WORKERS)
 
     def undo(self) -> None:
@@ -1093,7 +1119,7 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
             QMessageBox.information(self, tr("Quitar conexión"), str(exc))
             return
         if editor is not None:
-            editor.index, editor.results, editor.stale = -1, [], False
+            editor.leave()
         self._sync_editors(structural=True)
         self._select_first()
 
@@ -1180,21 +1206,21 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
         if getattr(self, "tb_worker", None) is not None:
             return
         if not self.tb.calculate():
-            QMessageBox.warning(self, tr("Resolver"), tr("No se pudo calcular: {error}",
-                                                          error=self.tb.error))
+            self._warn(tr("Resolver"), tr("No se pudo calcular: {error}",
+                                           error=self.tb.error))
             return
         self.show_tb_checks()
         try:
             find_ccx(self.state.settings.ccx)
         except CcxError as exc:
-            QMessageBox.warning(self, "CalculiX", tr(
+            self._warn("CalculiX", tr(
                 "Verificaciones analíticas listas; el modelo CalculiX no se resolvió: "
                 "{error}", error=exc))
             return
         chosen = set(self.tb.combinations.selected())
         combos = [c for c in combinations(self.tb.data, self.state.units) if c.name in chosen]
         if not combos:
-            QMessageBox.information(self, tr("Resolver"), tr(
+            self._inform(tr("Resolver"), tr(
                 "Verificaciones analíticas listas. Marque en Cargas las combinaciones que "
                 "se resuelven con CalculiX."))
             return
@@ -1260,7 +1286,7 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
 
     def _tb_combo_failed(self, name: str, msg: str) -> None:
         text = tr("{name}: no se pudo resolver: {error}", name=name, error=msg)
-        self.log.appendPlainText(text)
+        self._log_failure(text, name)
         self.solve_progress.combo_finished(text, name)
 
     def stop_tb(self) -> None:
@@ -1309,8 +1335,8 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
     def _tb_report_ready(self) -> bool:
         if not self.tb.results or self.tb.stale:
             if not self.tb.calculate():
-                QMessageBox.warning(self, tr("Reporte"), tr("No se pudo calcular: {error}",
-                                                             error=self.tb.error))
+                self._warn(tr("Reporte"), tr("No se pudo calcular: {error}",
+                                              error=self.tb.error))
                 return False
         return True
 
@@ -1631,6 +1657,8 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
         self._sync_panel()
 
     def _fill_tree(self) -> None:
+        if self.batch_running:  # filled again when it ends
+            return
         st = self.state
         self.tree.clear()
         top = QTreeWidgetItem([f"{tr('Proyecto')}: {st.get('info', 'name', '')}"])
@@ -2082,13 +2110,13 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
         try:
             find_ccx(st.settings.ccx)
         except CcxError as exc:
-            QMessageBox.warning(self, "CalculiX", str(exc))
+            self._warn("CalculiX", str(exc))
             return
         selected = set(self.loads.selected())
         combos = [(c, ld) for c, ld in st.study().combinations() if c.name in selected]
         if not combos:
-            QMessageBox.information(self, tr("Resolver"),
-                                    tr("Marque al menos una combinación en la pestaña Cargas."))
+            self._inform(tr("Resolver"),
+                   tr("Marque al menos una combinación en la pestaña Cargas."))
             return
         out = st.base_dir()
         out.mkdir(parents=True, exist_ok=True)
@@ -2102,7 +2130,7 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
         self.worker.combo_done.connect(self._combo_done)
         self.worker.curve_done.connect(self._brace_curve_done)
         self.worker.combo_failed.connect(
-            lambda n, msg: self.log.appendPlainText(tr("{name}: falló. {msg}", name=n, msg=msg)))
+            lambda n, msg: self._log_failure(tr("{name}: falló. {msg}", name=n, msg=msg), n))
         self.worker.combo_warning.connect(
             lambda n, msg: self.log.appendPlainText(tr("Aviso: {msg}", msg=msg)))
         self.worker.cancelled.connect(self._cancelled)
@@ -2124,12 +2152,12 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
         self.worker.start()
 
     def stop(self) -> None:
-        if getattr(self, "tb_worker", None) is not None:
-            self.stop_tb()
-        if getattr(self, "ep_worker", None) is not None:
-            self.stop_ep()
-        if self.worker is not None:
-            self.worker.cancel.set()
+        """Stop the calculation going on, whatever the connection."""
+        running = [w for w in (getattr(self, n, None) for n in ("worker", *self.WORKERS))
+                   if w is not None]
+        for worker in running:
+            worker.cancel.set()
+        if running:
             self.log.appendPlainText(tr("Deteniendo CalculiX…"))
 
     def _cancelled(self) -> None:
@@ -2245,7 +2273,7 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
     def _report_html(self, traces: bool = True, figure_base: str = "") -> str | None:
         st = self.state
         if not st.reports or not st.valid:
-            QMessageBox.information(self, tr("Reporte"), tr("Primero resuelva el modelo."))
+            self._inform(tr("Reporte"), tr("Primero resuelva el modelo."))
             return None
         st.base_dir().mkdir(parents=True, exist_ok=True)
         reports = list(st.reports.values())
@@ -2290,7 +2318,7 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
     def export_docx(self, path: str | None = None) -> Path | None:
         st = self.state
         if not st.reports or not st.valid:
-            QMessageBox.information(self, tr("Reporte"), tr("Primero resuelva el modelo."))
+            self._inform(tr("Reporte"), tr("Primero resuelva el modelo."))
             return None
         if not path:
             default = str(st.base_dir() / "reporte.docx")
@@ -2340,13 +2368,16 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
         return answer == QMessageBox.StandardButton.Discard
 
     def new_project(self) -> None:
+        if self.batch_running:
+            return
         if not self._confirm_discard():
             return
         picker = ConnectionPicker(self, title="Nuevo proyecto")
         if not picker.exec() or not picker.selected:
             return
         for editor in self.editors().values():
-            editor.index = -1
+            editor.forget()
+        self._outcomes.clear()
         if picker.template is not None:
             self.state.new_from_template(picker.template)
         else:
@@ -2354,6 +2385,8 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
         self._select_first()
 
     def open_project(self, path: str | None = None) -> None:
+        if self.batch_running:
+            return
         if not path:
             if not self._confirm_discard():
                 return
@@ -2368,7 +2401,8 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
                                  tr("No se pudo abrir {path}:\n{error}", path=path, error=exc))
             return
         for editor in self.editors().values():
-            editor.index = -1
+            editor.forget()
+        self._outcomes.clear()
         self._select_first()
         self._current_ribbon().select("Geometría")
 
@@ -2385,6 +2419,7 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
             self.state.save(path if path.endswith(".ocnx") else path + ".ocnx")
 
     def closeEvent(self, event) -> None:  # noqa: N802 (Qt API)
+        self.stop_batch()
         if self.worker is not None:
             self.worker.cancel.set()
             self.worker.wait(5000)

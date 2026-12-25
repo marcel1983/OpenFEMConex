@@ -107,6 +107,9 @@ forces of that member (the sum of its two sides when it is continuous): the prog
 balance. The model does not use them. It does not include either the axial load that goes through a continuous
 column without entering at the node.
 
+In *All connections*, the free joint is solved in the combinations ticked in Loads and stays as
+*Incomplete*: there are no checks to tell whether it is adequate.
+
 ## What the program does not see
 
 The program does not detect pieces that go through each other, or pieces that touch without a weld or a bolt:

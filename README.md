@@ -24,6 +24,8 @@ Un proyecto tiene varias conexiones. **Proyecto › Agregar conexión** abre un 
 con los tipos agrupados por familia y la vista isométrica de cada uno.
 Los cambios se deshacen y rehacen (Ctrl+Z, Ctrl+Y), una conexión se duplica con sus
 cargas y se puede guardar como plantilla propia para usarla en otros proyectos.
+**Todas las conexiones** las resuelve una tras otra, con una tabla de resultados, su
+resumen en Excel y los reportes juntos.
 
 ![Selector de conexiones por familia](docs/img/selector_conexiones.png)
 

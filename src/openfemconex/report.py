@@ -749,13 +749,15 @@ def report_blocks(title: str, edition: Edition, units: UnitSystem, combos: list[
                   image: str | None = None, traces: bool = True,
                   figures: dict[str, list[tuple[str, str]]] | None = None,
                   ficha: list[tuple[str, str]] | None = None,
-                  installation: list[str] | None = None, curves: list | None = None
-                  ) -> list[Block]:
+                  installation: list[str] | None = None, curves: list | None = None,
+                  unsolved: list[tuple[str, list[CheckResult]]] | None = None) -> list[Block]:
     """The whole report as blocks: data, FEM results and checks of each combination,
     the analytical path, then :func:`closing_blocks` (summary, recommendations,
-    installation requirements, limitations)."""
+    installation requirements, limitations). ``unsolved``: the combinations without a
+    CalculiX model and their analytic checks."""
     today = today or dt.date.today()
-    every = [r for c in combos for r in c.decisive]
+    unsolved = unsolved or []
+    every = [r for c in combos for r in c.decisive] + [r for _n, own in unsolved for r in own]
     ok = passes(every)
     top = worst(every)
     codes = f"{edition.aisc}, {edition.aci}, {edition.guide}"
@@ -773,6 +775,12 @@ def report_blocks(title: str, edition: Edition, units: UnitSystem, combos: list[
         ("table", [_("Dato"), _("Valor")], [[k, v] for k, v in inputs], set()),
         ("figs", _("Geometría y malla"), [(c, f) for c, f in figures.get("", []) if f]),
     ]
+    if unsolved:
+        out.insert(-1, ("p", _(
+            "CalculiX resolvió {n} de {total} combinaciones: {names}. Las demás están en el "
+            "resumen con sus verificaciones analíticas, cuando la edición de la guía las "
+            "tiene.", n=len(combos), total=len(combos) + len(unsolved),
+            names=", ".join(c.results.load for c in combos)), "note"))
     drawings = [(c, f) for c, f in figures.get("planos", []) if f]
     if drawings:
         out.append(("figs", _("Planta y elevación acotadas"), drawings, True))
@@ -834,6 +842,9 @@ def report_blocks(title: str, edition: Edition, units: UnitSystem, combos: list[
     for row, c in zip(rows, combos, strict=True):
         if not c.results.converged:
             row[1] = _("Incompleto")
+    for name, own in unsolved:
+        row = summary_row(name, False, [], own)
+        rows.append(row if own else [*row[:5], ("na", "—")])
     if curves:
         from openfemconex.brace_w_fem import curve_blocks
 
@@ -1021,9 +1032,10 @@ def render_report(title: str, edition: Edition, units: UnitSystem, combos: list[
                   image: str | None = None, traces: bool = True,
                   figures: dict[str, list[tuple[str, str]]] | None = None,
                   figure_base: str = "", ficha: list[tuple[str, str]] | None = None,
-                  installation: list[str] | None = None, curves: list | None = None) -> str:
+                  installation: list[str] | None = None, curves: list | None = None,
+                  unsolved: list[tuple[str, list[CheckResult]]] | None = None) -> str:
     return blocks_to_html(report_blocks(title, edition, units, combos, inputs, today, image,
-                                        traces, figures, ficha, installation, curves),
+                                        traces, figures, ficha, installation, curves, unsolved),
                           figure_base)
 
 

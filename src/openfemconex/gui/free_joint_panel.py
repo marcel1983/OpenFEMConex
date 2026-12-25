@@ -837,6 +837,10 @@ class FreeJointEditor(ThroughBoltEditor):
                     for c, cell in enumerate((res.combo.name, piece, tr(what), text)):
                         table.setItem(row, c, QTableWidgetItem(cell))
 
+    def verdict(self):
+        """Never "Cumple": nothing is checked yet."""
+        return False, None
+
     def _check_selected(self) -> None:
         """The results have no trace."""
 

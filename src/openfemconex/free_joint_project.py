@@ -550,6 +550,9 @@ class FemSide:
 class ComboResult:
     combo: Combination
     fem: list[FemSide] = field(default_factory=list)
+    checks: list = field(default_factory=list)
+    """Empty, as ``fem_checks``: nothing is checked yet."""
+    fem_checks: list = field(default_factory=list)
 
 
 FAST = 1.6

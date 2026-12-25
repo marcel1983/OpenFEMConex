@@ -108,6 +108,9 @@ sostiene toma esa suma como reacción. Si quiere **comprobar el equilibrio** con
 fuerzas de esa barra (la suma de sus dos lados si es continua): el programa avisa si no cierran. El
 modelo no las usa. Tampoco incluye la carga axial que pasa por una columna continua sin entrar por el nudo.
 
+En *Todas las conexiones*, el nudo libre se resuelve en las combinaciones marcadas en Cargas y queda
+como *Incompleta*: no hay verificaciones que digan si cumple.
+
 ## Lo que el programa no ve
 
 El programa no detecta piezas que se atraviesan, ni piezas que se tocan sin soldadura ni pernos: en el
