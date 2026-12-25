@@ -480,27 +480,27 @@ class ShearTabEditor(ThroughBoltEditor):
         self._fill_checks()
         self.results_changed.emit()
 
-    def status(self) -> tuple[str, str]:
-        text, color = super().status()
+    def verdict(self):
+        ok, worst = super().verdict()
+        # the dimensional limits sit at their value by design: a strength governs
         strength = [c for r in self.results
                     if r.combo.name not in (stp.GEOMETRY_COMBO, DETAIL_COMBO)
                     for c in r.all_checks
                     if c.applicable and c.kind not in (Kind.LENGTH, Kind.THICKNESS)]
-        if color in ("#2e9e4f", "#d03040") and not self.error and strength:
-            # the dimensional limits sit at their value by design: a strength governs
-            worst = max(strength, key=lambda c: c.ratio)
-            ok = all(r.ok for r in self.results)
-            text = tr("Cumple" if ok else "No cumple") + ". " + tr(
-                "Gobierna: {check}, ratio {ratio} ({combo})", check=check_title(worst),
-                ratio=f"{worst.ratio:.2f}", combo=combo_text(worst.combo))
-            if not ok:
-                bad = next(c for r in self.results for c in r.all_checks
-                           if c.status.value == "ng")
-                text += ". " + tr("No cumple: {check} ({combo})", check=check_title(bad),
-                                  combo=combo_text(bad.combo))
-        if self.results and not self.stale and self.blocked:
-            text = tr("Disposición de pernos no construible: {error}", error=self.blocked)
-            color = "#d03040"
+        return ok and not self.blocked, max(strength, key=lambda c: c.ratio, default=worst)
+
+    def status(self) -> tuple[str, str]:
+        text, color = super().status()
+        if not self.results or self.stale or self.error:
+            return text, color
+        if self.blocked:
+            return tr("Disposición de pernos no construible: {error}",
+                      error=self.blocked), "#d03040"
+        bad = next((c for r in self.results for c in r.all_checks if c.status.value == "ng"),
+                   None)
+        if bad is not None and color == "#d03040":
+            text += ". " + tr("No cumple: {check} ({combo})", check=check_title(bad),
+                              combo=combo_text(bad.combo))
         return text, color
 
     def _report_args(self) -> tuple:

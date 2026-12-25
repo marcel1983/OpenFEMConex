@@ -270,6 +270,15 @@ class ProjectState(QObject):
         elif not same:
             self._solved, self.reports, self.brace_curves = None, {}, {}
 
+    def results_of(self, index: int) -> tuple[dict[str, ComboReport], bool]:
+        """Results of base plate ``index``, edited now or not, and whether they are those
+        of its current data and settings."""
+        key = (base_plates.tree(self.data, index), self.settings)
+        if index == self.active:
+            return self.reports, bool(self.reports) and self._solved == key
+        found = next((k for k in self._kept if k[0] == key), None)
+        return (found[1], True) if found is not None else ({}, False)
+
     def select_base(self, index: int) -> None:
         """Edit another base plate of the project."""
         if index == self.active or not base_plates.exists(self.data, index):
@@ -861,6 +870,14 @@ class ProjectState(QObject):
         if self.project is None:
             raise ValueError(self.error or tr("proyecto no válido"))
         return Study(self.project, self.settings, self.extras)
+
+    def study_of(self, index: int) -> Study:
+        """The study of any base plate; raises when its data are not valid."""
+        if index == self.active:
+            return self.study()
+        base, ext = split_data(base_plates.tree(self.data, index))
+        project = Project.model_validate(base)
+        return Study(project, self.settings, parse_extras(project, ext))
 
     @property
     def valid(self) -> bool:

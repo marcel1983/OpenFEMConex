@@ -88,6 +88,7 @@ class EndPlateWindow:
             edit_combinations=lambda: self.ep.combinations.open_editor(),
             settings=self.show_analysis_settings,
             solve=self.solve_ep, stop=self.stop_ep, progress=self.show_progress,
+            solve_all=self.show_batch,
             generate=self.generate_ep_report, open_report=self.open_ep_report,
             pdf=self.export_ep_pdf, docx=self.export_ep_docx,
             ficha=lambda: self.show_ep_page("Identificación"),
@@ -225,8 +226,8 @@ class EndPlateWindow:
         if getattr(self, "ep_worker", None) is not None:
             return
         if not self.ep.calculate():
-            QMessageBox.warning(self, tr("Resolver"), tr("No se pudo calcular: {error}",
-                                                          error=self.ep.error))
+            self._warn(tr("Resolver"), tr("No se pudo calcular: {error}",
+                                           error=self.ep.error))
             return
         n = len([r for r in self.ep.results
                  if r.combo.name not in (epp.SEISMIC_COMBO, epp.DETAIL_COMBO)])
@@ -243,7 +244,7 @@ class EndPlateWindow:
         try:
             find_ccx(self.state.settings.ccx)
         except CcxError as exc:
-            QMessageBox.warning(self, "CalculiX", tr(
+            self._warn("CalculiX", tr(
                 "Verificaciones analíticas listas; el modelo CalculiX no se resolvió: "
                 "{error}", error=exc))
             return
@@ -253,8 +254,8 @@ class EndPlateWindow:
         try:
             span = self.ep.span()
         except Exception as exc:
-            QMessageBox.warning(self, tr("Resolver"), tr("No se pudo calcular: {error}",
-                                                          error=exc))
+            self._warn(tr("Resolver"), tr("No se pudo calcular: {error}",
+                                           error=exc))
             return
         st = self.state.settings
         mesh = MeshSettings(size_fine=st.size, plate_layers=st.layers, fast=st.fast)
@@ -344,12 +345,12 @@ class EndPlateWindow:
 
     def _ep_seismic_failed(self, msg: str) -> None:
         text = tr("Ensayo de deriva (AISC 341): no se pudo resolver: {error}", error=msg)
-        self.log.appendPlainText(text)
+        self._log_failure(text)
         self.solve_progress.combo_finished(text, wm_fem.SEISMIC)
 
     def _ep_curve_failed(self, msg: str) -> None:
         text = tr("Curva momento-rotación: no se pudo resolver: {error}", error=msg)
-        self.log.appendPlainText(text)
+        self._log_failure(text)
         self.solve_progress.combo_finished(text, end_plate_fem.CURVE)
 
     def show_ep_curve(self) -> None:
@@ -398,8 +399,8 @@ class EndPlateWindow:
     def _ep_report_ready(self) -> bool:
         if not self.ep.results or self.ep.stale:
             if not self.ep.calculate():
-                QMessageBox.warning(self, tr("Reporte"), tr("No se pudo calcular: {error}",
-                                                             error=self.ep.error))
+                self._warn(tr("Reporte"), tr("No se pudo calcular: {error}",
+                                              error=self.ep.error))
                 return False
         return True
 

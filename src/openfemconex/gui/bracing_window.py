@@ -93,6 +93,7 @@ class BracingWindow:
             edit_combinations=lambda: self.ar.combinations.open_editor(),
             settings=self.show_analysis_settings,
             solve=self.solve_ar, stop=self.stop_ar, progress=self.show_progress,
+            solve_all=self.show_batch,
             generate=self.generate_ar_report, open_report=self.open_ar_report,
             pdf=self.export_ar_pdf, docx=self.export_ar_docx,
             ficha=lambda: self.show_ar_page("Identificación"),
@@ -209,8 +210,8 @@ class BracingWindow:
         if getattr(self, "ar_worker", None) is not None:
             return
         if not self.ar.calculate():
-            QMessageBox.warning(self, tr("Resolver"), tr("No se pudo calcular: {error}",
-                                                          error=self.ar.error))
+            self._warn(tr("Resolver"), tr("No se pudo calcular: {error}",
+                                           error=self.ar.error))
             return
         n = len([r for r in self.ar.results
                  if r.combo.name not in (DETAIL_COMBO, bp.SEISMIC_COMBO)])
@@ -238,7 +239,7 @@ class BracingWindow:
         try:
             find_ccx(self.state.settings.ccx)
         except CcxError as exc:
-            QMessageBox.warning(self, "CalculiX", tr(
+            self._warn("CalculiX", tr(
                 "Verificaciones analíticas listas; el modelo CalculiX no se resolvió: "
                 "{error}", error=exc))
             return
@@ -312,7 +313,7 @@ class BracingWindow:
 
         title = tr(curve_title(key))
         text = tr("{title}: no se pudo resolver: {error}", title=title, error=msg)
-        self.log.appendPlainText(text)
+        self._log_failure(text)
         self.solve_progress.combo_finished(text, title)
 
     def show_ar_curves(self) -> None:
@@ -365,8 +366,8 @@ class BracingWindow:
     def _ar_report_ready(self) -> bool:
         if not self.ar.results or self.ar.stale:
             if not self.ar.calculate():
-                QMessageBox.warning(self, tr("Reporte"), tr("No se pudo calcular: {error}",
-                                                             error=self.ar.error))
+                self._warn(tr("Reporte"), tr("No se pudo calcular: {error}",
+                                              error=self.ar.error))
                 return False
         return True
 

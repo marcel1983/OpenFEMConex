@@ -86,6 +86,7 @@ class HSSJointWindow:
             edit_combinations=lambda: self.hj.combinations.open_editor(),
             settings=self.show_analysis_settings,
             solve=self.solve_hj, stop=self.stop_hj, progress=self.show_progress,
+            solve_all=self.show_batch,
             generate=self.generate_hj_report, open_report=self.open_hj_report,
             pdf=self.export_hj_pdf, docx=self.export_hj_docx,
             ficha=lambda: self.show_hj_page("Identificación"),
@@ -200,8 +201,8 @@ class HSSJointWindow:
         if getattr(self, "hj_worker", None) is not None:
             return
         if not self.hj.calculate():
-            QMessageBox.warning(self, tr("Resolver"), tr("No se pudo calcular: {error}",
-                                                          error=self.hj.error))
+            self._warn(tr("Resolver"), tr("No se pudo calcular: {error}",
+                                           error=self.hj.error))
             return
         self.log.appendPlainText(tr("Nudo de armadura HSS: {n} combinaciones calculadas.",
                                     n=len(self.hj.results)))
@@ -227,7 +228,7 @@ class HSSJointWindow:
         try:
             find_ccx(self.state.settings.ccx)
         except CcxError as exc:
-            QMessageBox.warning(self, "CalculiX", tr(
+            self._warn("CalculiX", tr(
                 "Verificaciones analíticas listas; el modelo CalculiX no se resolvió: "
                 "{error}", error=exc))
             return
@@ -301,7 +302,7 @@ class HSSJointWindow:
 
         title = tr(curve_title(key))
         text = tr("{title}: no se pudo resolver: {error}", title=title, error=msg)
-        self.log.appendPlainText(text)
+        self._log_failure(text)
         self.solve_progress.combo_finished(text, title)
 
     def show_hj_curves(self) -> None:
@@ -352,8 +353,8 @@ class HSSJointWindow:
     def _hj_report_ready(self) -> bool:
         if not self.hj.results or self.hj.stale:
             if not self.hj.calculate():
-                QMessageBox.warning(self, tr("Reporte"), tr("No se pudo calcular: {error}",
-                                                             error=self.hj.error))
+                self._warn(tr("Reporte"), tr("No se pudo calcular: {error}",
+                                              error=self.hj.error))
                 return False
         return True
 

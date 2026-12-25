@@ -90,6 +90,7 @@ class ColumnOnBeamWindow:
             edit_combinations=lambda: self.cb.combinations.open_editor(),
             settings=self.show_analysis_settings,
             solve=self.solve_cb, stop=self.stop_cb, progress=self.show_progress,
+            solve_all=self.show_batch,
             generate=self.generate_cb_report, open_report=self.open_cb_report,
             pdf=self.export_cb_pdf, docx=self.export_cb_docx,
             ficha=lambda: self.show_cb_page("Identificación"),
@@ -209,8 +210,8 @@ class ColumnOnBeamWindow:
         if getattr(self, "cb_worker", None) is not None:
             return
         if not self.cb.calculate():
-            QMessageBox.warning(self, tr("Resolver"), tr("No se pudo calcular: {error}",
-                                                          error=self.cb.error))
+            self._warn(tr("Resolver"), tr("No se pudo calcular: {error}",
+                                           error=self.cb.error))
             return
         n = len([r for r in self.cb.results if r.combo.name != DETAIL_COMBO])
         self.log.appendPlainText(tr("Columna sobre viga: {n} combinaciones calculadas.",
@@ -232,7 +233,7 @@ class ColumnOnBeamWindow:
         try:
             find_ccx(self.state.settings.ccx)
         except CcxError as exc:
-            QMessageBox.warning(self, "CalculiX", tr(
+            self._warn("CalculiX", tr(
                 "Verificaciones analíticas listas; el modelo CalculiX no se resolvió: "
                 "{error}", error=exc))
             return
@@ -315,7 +316,7 @@ class ColumnOnBeamWindow:
 
         text = tr("Curva momento-giro {axis}: no se pudo resolver: {error}", axis=axis,
                   error=msg)
-        self.log.appendPlainText(text)
+        self._log_failure(text)
         self.solve_progress.combo_finished(text, f"{CURVE} {axis}")
 
     def show_cb_curve(self) -> None:
@@ -367,8 +368,8 @@ class ColumnOnBeamWindow:
     def _cb_report_ready(self) -> bool:
         if not self.cb.results or self.cb.stale:
             if not self.cb.calculate():
-                QMessageBox.warning(self, tr("Reporte"), tr("No se pudo calcular: {error}",
-                                                             error=self.cb.error))
+                self._warn(tr("Reporte"), tr("No se pudo calcular: {error}",
+                                              error=self.cb.error))
                 return False
         return True
 

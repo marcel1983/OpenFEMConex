@@ -12,8 +12,9 @@ import copy
 import threading
 from dataclasses import dataclass
 from html import escape
-from typing import Any
+from typing import Any, NamedTuple
 
+from openconex.core.checks import CheckResult
 from openconex.core.materials import BOLTS, STEELS
 from openconex.core.shapes import aisc_shapes
 from openconex.report.builder import fmt
@@ -438,6 +439,22 @@ class TBLoadsPanel(LoadsEditor):
         self.result_heads_hidden()
 
 
+VERDICT = "verdict"
+
+
+class Solved(NamedTuple):
+    """Results of a connection, edited now or not."""
+
+    results: list
+    """Its ``ComboResult``: the load combinations and the other groups of checks."""
+    names: list[str]
+    """Names of the load combinations."""
+    ok: bool
+    worst: CheckResult | None
+    fresh: bool
+    """They are those of its current data."""
+
+
 class ThroughBoltEditor(QObject):
     """The widgets of the through-bolt connection selected in the project tree."""
 
@@ -483,6 +500,63 @@ class ThroughBoltEditor(QObject):
         self._rows: list = []
         self._solved: tuple | None = None
         """Data and units when the results were computed."""
+        self._names: list[str] = []
+        """The load combinations of the results (they have other groups of checks too)."""
+        self._kept: list[dict[str, Any]] = []
+        """Results of the other connections of this type (see :meth:`_keep`)."""
+        self._blank: dict[str, Any] | None = None
+
+    # ------------------------------------------------------------------ results at hand
+    RESULT_FIELDS = ("results", "_solved", "_names", "_edition", "detailing", "seismic", "geometry",
+                     "requirements", "rotation", "blocked", "curve", "curves", "seismic_push")
+    """Everything that a calculation leaves in the editor, in any of the types."""
+
+    def _fields(self) -> dict[str, Any]:
+        return {name: getattr(self, name) for name in self.RESULT_FIELDS if name in vars(self)}
+
+    def _clear(self) -> None:
+        for name, value in (self._blank or {}).items():
+            setattr(self, name, copy.copy(value))
+        self.results, self.stale = [], False
+
+    def _keep(self) -> None:
+        """Put aside the results at hand: the editor is going to another connection."""
+        if self._blank is None:  # the first time there is nothing calculated
+            self._blank = {} if self.results else {k: copy.copy(v)
+                                                   for k, v in self._fields().items()}
+        if self.results and self._solved is not None:
+            self._kept = [k for k in self._kept if k["_solved"] != self._solved]
+            self._kept.append({**self._fields(), VERDICT: self.verdict()})
+        self._clear()
+
+    def leave(self) -> None:
+        """Stop editing the connection; its results are kept."""
+        self._keep()
+        self.index, self.data = -1, {}
+
+    def forget(self) -> None:
+        """Another project: nothing calculated before applies."""
+        self.leave()
+        self._kept = []
+
+    def key_of(self, index: int) -> tuple:
+        """Data and units of connection ``index``: what its results depend on."""
+        return self.load(copy.deepcopy(self.state.connections()[index])), self.state.units
+
+    def results_of(self, index: int) -> Solved | None:
+        """Results of connection ``index``, edited now or not; None when it has none."""
+        edition = self.state.settings.edition
+        if index == self.index:
+            if not self.results:
+                return None
+            return Solved(self.results, self._names, *self.verdict(),
+                          not self.stale and self._edition == edition)
+        key = self.key_of(index)
+        found = next((k for k in self._kept if k["_solved"] == key), None)
+        if found is None:
+            return None
+        return Solved(found["results"], found["_names"], *found[VERDICT],
+                      found["_edition"] == edition)
 
     # ------------------------------------------------------------------ data
     def project_replaced(self, structural: bool) -> None:
@@ -495,7 +569,7 @@ class ThroughBoltEditor(QObject):
         if structural and conns[self.index:self.index + 1] != [self.data]:
             moved = next((i for i, c in enumerate(conns) if c == self.data), None)
             if moved is None:
-                self.index, self.data, self.results, self.stale = -1, {}, [], False
+                self.leave()
                 self._fill_checks()
                 return
             self.index = moved
@@ -509,12 +583,19 @@ class ThroughBoltEditor(QObject):
     def set_index(self, index: int) -> None:
         conns = self.state.connections()
         if not 0 <= index < len(conns):
-            self.index, self.data = -1, {}
+            self.leave()
             return
-        if index != self.index:
-            self.results, self.stale = [], False
+        another = index != self.index
+        if another:
+            self._keep()
         self.index = index
         self.data = self.load(copy.deepcopy(conns[index]))
+        if another:
+            key = self._solved_key()
+            for name, value in next((k for k in self._kept if k["_solved"] == key),
+                                    {}).items():
+                if name != VERDICT:
+                    setattr(self, name, value)
         self.refresh()
 
     @staticmethod
@@ -585,6 +666,7 @@ class ThroughBoltEditor(QObject):
             return False
         self.error, self.stale = "", False
         self._solved = self._solved_key()
+        self._names = [c.name for c in self.combination_list()]
         self._edition = self.state.settings.edition
         self._fill_checks()
         self.results_changed.emit()
@@ -660,6 +742,12 @@ class ThroughBoltEditor(QObject):
         name = re.sub(r"[^A-Za-z0-9_-]+", "_", str(self.data.get("name", "conexion")))
         return self.state.output_dir() / name / "fem"
 
+    def verdict(self) -> tuple[bool, CheckResult | None]:
+        """Whether the connection passes, and the check that governs."""
+        return (all(r.ok for r in self.results),
+                max((r.worst for r in self.results if r.worst), key=lambda c: c.ratio,
+                    default=None))
+
     def status(self) -> tuple[str, str]:
         """Text and colour for the status bar."""
         if self.error:
@@ -667,9 +755,7 @@ class ThroughBoltEditor(QObject):
         if self.stale or (self.results and self._edition != self.state.settings.edition):
             return tr("Los resultados están desactualizados: vuelva a calcular."), "#d08020"
         if self.results:
-            ok = all(r.ok for r in self.results)
-            worst = max((r.worst for r in self.results if r.worst), key=lambda c: c.ratio,
-                        default=None)
+            ok, worst = self.verdict()
             text = tr("Cumple" if ok else "No cumple")
             if worst is not None:
                 text += ". " + tr("Gobierna: {check}, ratio {ratio} ({combo})",

@@ -88,6 +88,7 @@ class AngleSpliceWindow:
             edit_combinations=lambda: self.ang.combinations.open_editor(),
             settings=self.show_analysis_settings,
             solve=self.solve_ang, stop=self.stop_ang, progress=self.show_progress,
+            solve_all=self.show_batch,
             generate=self.generate_ang_report, open_report=self.open_ang_report,
             pdf=self.export_ang_pdf, docx=self.export_ang_docx,
             ficha=lambda: self.show_ang_page("Identificación"),
@@ -206,8 +207,8 @@ class AngleSpliceWindow:
         if getattr(self, "ang_worker", None) is not None:
             return
         if not self.ang.calculate():
-            QMessageBox.warning(self, tr("Resolver"), tr("No se pudo calcular: {error}",
-                                                          error=self.ang.error))
+            self._warn(tr("Resolver"), tr("No se pudo calcular: {error}",
+                                           error=self.ang.error))
             return
         n = len([r for r in self.ang.results if r.combo.name != DETAIL_COMBO])
         self.log.appendPlainText(tr("Empalme de angulares: {n} combinaciones calculadas.",
@@ -229,7 +230,7 @@ class AngleSpliceWindow:
         try:
             find_ccx(self.state.settings.ccx)
         except CcxError as exc:
-            QMessageBox.warning(self, "CalculiX", tr(
+            self._warn("CalculiX", tr(
                 "Verificaciones analíticas listas; el modelo CalculiX no se resolvió: "
                 "{error}", error=exc))
             return
@@ -309,7 +310,7 @@ class AngleSpliceWindow:
         from openfemconex.angle_fem import CURVE
 
         text = tr("Curva fuerza-alargamiento: no se pudo resolver: {error}", error=msg)
-        self.log.appendPlainText(text)
+        self._log_failure(text)
         self.solve_progress.combo_finished(text, CURVE)
 
     def show_ang_curve(self) -> None:
@@ -360,8 +361,8 @@ class AngleSpliceWindow:
     def _ang_report_ready(self) -> bool:
         if not self.ang.results or self.ang.stale:
             if not self.ang.calculate():
-                QMessageBox.warning(self, tr("Reporte"), tr("No se pudo calcular: {error}",
-                                                             error=self.ang.error))
+                self._warn(tr("Reporte"), tr("No se pudo calcular: {error}",
+                                              error=self.ang.error))
                 return False
         return True
 

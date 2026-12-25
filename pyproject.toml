@@ -13,6 +13,7 @@ dependencies = [
     "numpy>=1.26",
     "gmsh>=4.12,<5",
     "python-docx>=1.1",
+    "openpyxl>=3.1",
     "openconex @ git+https://github.com/marcel1983/openconex.git",
 ]
 
