@@ -232,6 +232,9 @@ def _one(check: CheckResult, bp: BasePlate, res: Results, ed: Edition, units: Un
     elif cid == "detail.anchor_plate_edge":
         out.append(tr("Agrande la placa o acerque los anclajes al centro para dejar la "
                       "distancia al borde de la Tabla J3.4 y media arandela."))
+    elif cid == "anchor.shear_lug_bearing":
+        out.append(tr("Ensanche o engruese la llave: apoya hasta dos espesores bajo la cara del "
+                      "concreto, y más profundidad no ayuda."))
     elif cid.startswith("base_plate.lug"):
         out.append(tr("Aumentar el espesor, el ancho o el empotramiento de la llave de "
                       "cortante, según el estado límite."))

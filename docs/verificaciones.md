@@ -42,7 +42,7 @@ los puntos de la tabla.
 | Anclaje con arandela soldada | Tracción y cortante de cada anclaje, flexión con brazo (tp + tw/2)/2 | F'nt reducido, AISC J3.7 (360-05) o J3.8 (360-22) |
 | Refuerzo de anclaje (pedestal) | Tracción del grupo y cortante de los anclajes | φ·As·fy con φ = 0.75; reemplaza al arrancamiento si cumple |
 | Pedestal | P y M de la combinación, más V·h | Flexocompresión biaxial por compatibilidad de deformaciones y cuantía mínima de 1 % |
-| Llave de cortante | Todo el cortante en su dirección | Verificaciones de OpenConex (ACI 318-19 §17.11, AISC J4 y J2.4) |
+| Llave de cortante | Todo el cortante en su dirección | Verificaciones de OpenConex (ACI 318-19 §17.11, con aplastamiento hasta dos espesores de profundidad; AISC J4 y J2.4) |
 | Rigidizadores | Deformación plástica media por elemento y fuerzas en sus soldaduras | Límite de PEEQ, filete con aumento direccional y b/t ≤ 0.56√(E/Fy) |
 | Soldadura columna-placa | Fuerza por unidad de longitud en la pared de la columna justo sobre la placa, en el punto más solicitado | Filete con aumento direccional (J2.4) |
 
