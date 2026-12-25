@@ -30,6 +30,8 @@ summary and the reports together.
 SAP2000, and connections of any type from an Excel template, with a preview.
 **DXF drawings** writes detail sheets in DXF and PDF (views with dimensions, welds, detail of
 each plate and bill of materials) of every type of connection.
+**Pieces in STEP** writes the shapes, the plates with their holes and the bolts as solids with a
+name, to open them in another CAD program.
 
 ![Connection picker by family](docs/img/en/selector_conexiones.png)
 

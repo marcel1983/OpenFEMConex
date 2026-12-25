@@ -250,6 +250,17 @@ def _drawing(p: QPainter) -> None:
         p.drawLine(QPointF(x, 41), QPointF(x, 47))
 
 
+def _solid(p: QPainter) -> None:
+    """A block in isometric view, with a hole."""
+    p.setPen(_pen(STEEL, 3))
+    p.setBrush(Qt.GlobalColor.white)
+    p.drawPolygon([QPointF(32, 8), QPointF(56, 20), QPointF(32, 32), QPointF(8, 20)])
+    p.drawPolygon([QPointF(8, 20), QPointF(32, 32), QPointF(32, 57), QPointF(8, 45)])
+    p.drawPolygon([QPointF(32, 32), QPointF(56, 20), QPointF(56, 45), QPointF(32, 57)])
+    p.setPen(_pen(ACCENT, 3))
+    p.drawEllipse(QPointF(32, 20), 8, 4)
+
+
 def _report(p: QPainter) -> None:
     _page(p)
     p.setPen(_pen(ACCENT, 3))
@@ -370,7 +381,7 @@ _PAINTERS: dict[str, Callable[[QPainter], None]] = {
     "help": _help, "info": _info, "new": _new, "open": _open, "save": _save,
     "browser": _browser, "sections": _sections, "materials": _materials, "pdf": _pdf, "view": _view,
     "undo": _undo, "redo": _redo, "duplicate": _duplicate, "template": _template,
-    "import": _import, "export": _export, "drawing": _drawing,
+    "import": _import, "export": _export, "drawing": _drawing, "solid": _solid,
 }
 
 
