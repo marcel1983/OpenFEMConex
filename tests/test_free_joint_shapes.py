@@ -53,7 +53,7 @@ def test_the_catalogue_by_families():
     assert not any(label.count("X") == 1 for label in labels("HSS"))  # the round ones
     assert profile_of("2L4X3X3/8X3/8LLBB").width == pytest.approx(6.375 * INCH)
     assert profile_of("2L4X3X3/8LLBB", 12.0).width == pytest.approx(6 * INCH + 12)
-    for label in ("HSS6.000X0.250", "WT6X25", "X1"):
+    for label in ("HSS6.000X0.2", "PL600X200X20", "X1"):
         with pytest.raises(JointError, match="perfil|HSS"):
             profile_of(label)
 

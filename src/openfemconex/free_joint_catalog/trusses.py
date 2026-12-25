@@ -21,15 +21,16 @@ from openconex.connections.truss.gusset_joint import (
 from openconex.units import UnitSystem
 
 from openfemconex.free_joint import Cut, FreeJoint, Member, Plate, Weld
+from openfemconex.free_joint.pieces import shape_of
 from openfemconex.free_joint_catalog.common import (
     Conversion,
     NotYet,
     bolts,
     double,
-    flat_tube,
     pieces_of,
     rect,
     ring,
+    square,
 )
 from openfemconex.free_joint_catalog.gussets import brace_end
 from openfemconex.i18n import tr
@@ -51,6 +52,8 @@ def _chord(section: str, grade: str, left: float, right: float, **more: Any) -> 
 
 def _facing(joint: FreeJoint, member: str, way) -> str:
     """The wall of a tube that looks to a side."""
+    if not square(shape_of(joint.member(member))):
+        return member  # a round tube is cut and welded all around
     walls = pieces_of(FreeJoint("", [replace(joint.member(member), supported=True)]))
     way = np.asarray(way, dtype=float)
     return max(walls, key=lambda k: float(abs(walls[k].normal @ way) + 1e-3 * np.sign(
@@ -66,7 +69,6 @@ def convert_hss_joint(data: Mapping[str, Any], units: UnitSystem) -> Conversion:
     from openfemconex import hss_joint_project as project
 
     j = project.build(dict(data), units)
-    flat_tube(j.chord, *(b.shape for b in j.branches))
     e, notes = j.eccentricity, []
     axes, reach = [], [0.0, 0.0]
     for i, b in enumerate(j.branches):
@@ -133,19 +135,19 @@ def convert_gusset_joint(data: Mapping[str, Any], units: UnitSystem) -> Conversi
         raise NotYet(tr("el apoyo y el empalme de una armadura con cartela todavía no se "
                         "convierten"))
     chord, t, node = j.chord, j.thickness, j.chord.e
-    if isinstance(chord, TeeChord):
-        raise NotYet(tr("un nudo libre todavía no puede tener perfiles T"))
     outline = project.plate_outline(j)
     us = [u for u, _ in outline]
-    depth = chord.leg if isinstance(chord, AngleChord) else chord.shape.d
+    depth = chord.leg if isinstance(chord, AngleChord) else \
+        chord.d if isinstance(chord, TeeChord) else chord.shape.d
     left, right = 2.0 * depth - min(us), max(us) + 2.0 * depth
     if isinstance(chord, HSSChord):
         s = chord.shape
-        flat_tube(s)
         if chord.through:
             raise NotYet(tr("una placa que atraviesa un tubo que sigue todavía no se puede "
                             "describir en un nudo libre"))
         bar = _chord(s.name, s.grade, left, right, roll=0.0 if s.d >= s.bf else 90.0)
+    elif isinstance(chord, TeeChord):
+        bar = _chord(chord.label, chord.grade, left, right)
     else:
         other = float(chord._shape["d"] + chord._shape["b"]) - chord.leg
         bar = _chord(double(chord.label, chord.leg, other), chord.grade, left, right, gap=t,
@@ -185,7 +187,9 @@ def _to_chord(j: GussetJoint, joint: FreeJoint) -> None:
         ops.append(Weld("filetes cordón", "cartela", _facing(joint, "cordón", (0.0, 0.0, 1.0)),
                         chord.weld, **kw))
         return
-    assert isinstance(chord, AngleChord)
+    if isinstance(chord, TeeChord):
+        ops.append(Weld("cartela a cordón", "cartela", "cordón.stem", throat=chord.throat, **kw))
+        return
     legs = ("cordón.leg_z1", "cordón.leg_z2")
     if (b := chord.bolts) is not None:
         ops.append(bolts("pernos cordón", ("cartela", *legs),

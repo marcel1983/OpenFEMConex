@@ -45,8 +45,10 @@ from openfemconex.free_joint import (
     JointError,
     Member,
     Plate,
+    Reduce,
     Shape,
     Slot,
+    Taper,
     Weld,
     resolve,
 )
@@ -68,20 +70,23 @@ KINDS = {TYPE: "Nudo libre"}
 METHODS = ("LRFD", "ASD")
 CASE_KEYS = COMPONENTS
 OPERATION_NAMES = {"Cut": "Corte", "Cope": "Recorte en el extremo",
+                   "Reduce": "Sección reducida (RBS)", "Taper": "Altura variable",
                    "Slot": "Ranura en un tubo", "Plate": "Placa",
                    "EndPlate": "Placa de extremo", "Shape": "Trozo de perfil",
                    "Bolts": "Pernos", "Weld": "Soldadura"}
-NAMELESS = ("Cut", "Cope", "Slot")
+NAMELESS = ("Cut", "Cope", "Reduce", "Taper", "Slot")
 """Operations known by the member that they change."""
 PLANES = {"xz": "Plano x-z", "xy": "Plano x-y", "yz": "Plano y-z", "free": "Otra dirección"}
 """Orientation of a plate or of a group of bolts, in the axes of the joint or of a member:
 directions of its ``u`` and ``v`` axes."""
-PARTS = {"top": "ala +z", "web": "alma", "bottom": "ala −z",
+PARTS = {"top": "ala +z", "web": "alma", "bottom": "ala −z", "flange": "ala", "stem": "alma",
          "face_zp": "cara +z", "face_zn": "cara −z", "face_yp": "cara +y", "face_yn": "cara −y",
          "leg_z": "ala en z", "leg_y": "ala en y",
          "leg_z1": "ala en z, lado +y", "leg_y1": "ala en y, lado +y",
          "leg_z2": "ala en z, lado −y", "leg_y2": "ala en y, lado −y"}
-"""Walls of the shapes: W and channels, HSS, angles and double angles."""
+"""Walls of the shapes: W and channels, tees, HSS, angles and double angles. Those of a round
+tube are ``face_`` and their angle, and the stretches of a flange that turns ``top_2``…"""
+NUMBERED = {"face": "cara a {n}°", "top": "ala +z, tramo {n}", "bottom": "ala −z, tramo {n}"}
 WAYS = {"+x": (1.0, 0.0, 0.0), "-x": (-1.0, 0.0, 0.0), "+y": (0.0, 1.0, 0.0),
         "-y": (0.0, -1.0, 0.0), "+z": (0.0, 0.0, 1.0), "-z": (0.0, 0.0, -1.0)}
 """Directions of the length and of the z axis of a fitting."""
@@ -116,6 +121,9 @@ OPERATION_DATA: dict[str, dict[str, Any]] = {
     "Cut": {"member": "", "mode": "piece", "to": "", "gap": "0 mm", "x": "0 mm", "y": "0 mm",
             "z": "0 mm", "normal": "1, 0, 0"},
     "Cope": {"member": "", "side": 1, "removes": "corner", "length": "75 mm", "depth": "40 mm"},
+    "Reduce": {"member": "", "start": "150 mm", "length": "350 mm", "depth": "35 mm"},
+    "Taper": {"member": "", "flange": "bottom", "side": "front", "start": "200 mm",
+              "angle": 10.0, "length": ""},
     "Slot": {"member": "", "to": "", "length": "150 mm"},
     "Shape": {"name": "", "section": "L4X3X3/8", "grade": GRADES["L"], "gap": "",
               "length": "220 mm", "member": "", "along": "+z", "up": "+x", "angle": 0.0,
@@ -128,12 +136,13 @@ OPERATION_DATA: dict[str, dict[str, Any]] = {
     "EndPlate": {"name": "", "member": "", "to": "", "thickness": "16 mm",
                  "grade": "ASTM A572 Gr. 50", "width": "200 mm", "top": "200 mm",
                  "bottom": "200 mm"},
-    "Bolts": {"name": "", "pieces": [], "diameter": "20 mm", "grade": "ASTM F3125 Gr. A325",
-              "threads": "N", "hole": "", "layout": "grid", "columns": 1, "rows": 3,
+    "Bolts": {"name": "", "pieces": [], "type": "through", "diameter": "20 mm",
+              "grade": "ASTM F3125 Gr. A325", "threads": "N", "shear": "", "tension": "",
+              "phi": 0.75, "hole": "", "layout": "grid", "columns": 1, "rows": 3,
               "gage": "75 mm", "pitch": "75 mm", "points": [["0 mm", "0 mm"]], **PLACED},
     "Weld": {"name": "", "piece": "", "to": "", "kind": "fillet", "size": "6 mm", "sides": 2,
              "edges": "", "electrode": "E70XX", "start": "", "length": "",
-             "bearing": False},
+             "bearing": False, "throat": ""},
 }
 
 
@@ -180,17 +189,18 @@ class _Reader:
     def __init__(self, row: Mapping[str, Any], units: UnitSystem) -> None:
         self.row, self.units = row, units
 
-    def length(self, key: str, label: str, default: float | None = None) -> float:
+    def length(self, key: str, label: str, default: float | None = None,
+               kind: Kind = Kind.LENGTH) -> float:
         text = str(self.row.get(key) if self.row.get(key) is not None else "").strip()
         if not text:
             if default is None:
                 raise JointError(f"falta {label}")
             return default
-        return self.quantity(text, label)
+        return self.quantity(text, label, kind)
 
-    def quantity(self, text: Any, label: str) -> float:
+    def quantity(self, text: Any, label: str, kind: Kind = Kind.LENGTH) -> float:
         try:
-            return float(parse(str(text), Kind.LENGTH, self.units))
+            return float(parse(str(text), kind, self.units))
         except Exception as error:
             raise JointError(f"{label}: valor no válido «{text}»") from error
 
@@ -291,6 +301,17 @@ def _cope(row, r: _Reader) -> Cope:
                 row.get("removes") != "web")
 
 
+def _reduce(row, r: _Reader) -> Reduce:
+    return Reduce(str(row.get("member") or ""), r.length("start", "la distancia a"),
+                  r.length("length", "el largo b"), r.length("depth", "la profundidad c"))
+
+
+def _taper(row, r: _Reader) -> Taper:
+    return Taper(str(row.get("member") or ""), str(row.get("flange") or "bottom"),
+                 r.length("start", "dónde empieza"), r.number("angle", "ángulo"),
+                 r.length("length", "el largo", 0.0), row.get("side") == "back")
+
+
 def _slot(row, r: _Reader) -> Slot:
     if not row.get("to"):
         raise JointError("elija la placa que entra en el tubo")
@@ -347,16 +368,31 @@ def _bolts(row, r: _Reader) -> Bolts:
     hole = r.length("hole", "el agujero", 0.0)
     if diameter <= 0 or 0 < hole < diameter:
         raise JointError("el agujero no puede ser menor que el perno")
+    maker: dict[str, float] = {}
+    if row.get("type") == "blind":
+        maker = {"shear": r.length("shear", "la resistencia a corte del perno ciego",
+                                   kind=Kind.FORCE),
+                 "tension": r.length("tension", "resistencia a tracción", 0.0, Kind.FORCE),
+                 "phi": r.number("phi", "φ") or 0.75}
+        if maker["shear"] <= 0 or maker["tension"] < 0 or not 0 < maker["phi"] <= 1:
+            raise JointError("la resistencia de un perno ciego debe ser positiva y su φ, de 0 a 1")
+        if hole <= 0:
+            raise JointError("falta el agujero del perno ciego, que da su fabricante")
     return Bolts(str(row["name"]), tuple(row.get("pieces") or ()), points, diameter, hole=hole,
-                 grade=str(row.get("grade")), threads=str(row.get("threads") or "N"), **r.place())
+                 grade=str(row.get("grade")), threads=str(row.get("threads") or "N"), **maker,
+                 **r.place())
 
 
 def _weld(row, r: _Reader) -> Weld:
     if not row.get("piece") or not row.get("to"):
         raise JointError("elija las dos piezas que une")
-    size = r.length("size", "el cateto") if row.get("kind") != "cjp" else 0.0
-    if size <= 0 and row.get("kind") != "cjp":
+    kind = row.get("kind")
+    size = r.length("size", "el cateto") if kind not in ("cjp", "pjp") else 0.0
+    if size <= 0 and kind not in ("cjp", "pjp"):
         raise JointError("el cateto debe ser positivo")
+    throat = r.length("throat", "la garganta efectiva") if kind == "pjp" else 0.0
+    if throat <= 0 and kind == "pjp":
+        raise JointError("la garganta efectiva debe ser positiva")
     text = str(row.get("edges") or "").replace(";", ",")
     try:
         edges = tuple(int(e) - 1 for e in text.split(",") if e.strip())
@@ -365,11 +401,13 @@ def _weld(row, r: _Reader) -> Weld:
     return Weld(str(row["name"]), str(row["piece"]), str(row["to"]), size,
                 int(row.get("sides") or 2), edges, str(row.get("electrode") or "E70XX"),
                 r.length("start", "sin soldar al principio", 0.0),
-                r.length("length", "largo soldado", 0.0), bool(row.get("bearing")))
+                r.length("length", "largo soldado", 0.0), bool(row.get("bearing")),
+                throat)
 
 
-_BUILDERS = {"Cut": _cut, "Cope": _cope, "Slot": _slot, "Plate": _plate, "EndPlate": _end_plate,
-             "Shape": _shape, "Bolts": _bolts, "Weld": _weld}
+_BUILDERS = {"Cut": _cut, "Cope": _cope, "Reduce": _reduce, "Taper": _taper, "Slot": _slot,
+             "Plate": _plate, "EndPlate": _end_plate, "Shape": _shape, "Bolts": _bolts,
+             "Weld": _weld}
 
 
 def label(row: Mapping[str, Any]) -> str:
@@ -440,12 +478,16 @@ def piece_label(name: str) -> str:
     from openfemconex.i18n import tr
 
     member, dot, part = name.rpartition(".")
+    kind, _, number = part.partition("_")
+    if dot and kind in NUMBERED and number.isdigit():
+        return f"{member}: {tr(NUMBERED[kind], n=number)}"
     return f"{member}: {tr(PARTS[part])}" if dot and part in PARTS else name
 
 
 def _readable(text: str) -> str:
     """An error of the core with its pieces as the user reads them."""
-    return re.sub(rf"[^«»\s,][^«»,]*?\.(?:{'|'.join(PARTS)})\b", lambda m: piece_label(m[0]), text)
+    return re.sub(rf"[^«»\s,][^«»,]*?\.(?:{'|'.join(PARTS)}"
+                  r"|(?:face|top|bottom)_\d+)(?!\w)", lambda m: piece_label(m[0]), text)
 
 
 def piece_names(data: Mapping[str, Any], upto: int | None = None) -> list[str]:
@@ -456,6 +498,10 @@ def piece_names(data: Mapping[str, Any], upto: int | None = None) -> list[str]:
             out += walls(o)
         elif o.get("op") in ("Plate", "EndPlate") and o.get("name"):
             out.append(str(o["name"]))
+        elif o.get("op") == "Taper" and o.get("member"):  # two stretches more
+            stem = f"{o['member']}.{o.get('flange') or 'bottom'}_"
+            n = sum(p.startswith(stem) for p in out)
+            out += [f"{stem}{n + 2}", f"{stem}{n + 3}"]
     return out
 
 
@@ -478,8 +524,8 @@ def walls(row: Mapping[str, Any]) -> list[str]:
     parts = ("web", "top", "bottom")
     if family_of(section):
         parts = tuple(w.part for w in profile_of(section).walls)
-    order = list(PARTS)
-    return [f"{row.get('name')}.{p}" for p in sorted(parts, key=order.index)]
+    order = {p: i for i, p in enumerate(PARTS)}
+    return [f"{row.get('name')}.{p}" for p in sorted(parts, key=lambda p: order.get(p, 0))]
 
 
 def names(data: Mapping[str, Any]) -> set[str]:
@@ -523,7 +569,7 @@ def stiffeners(data: Mapping[str, Any], member: str, units: UnitSystem) -> list[
     across its web, welded to the web and to both flanges."""
     m = next(_member(r, units) for r in data["members"] if r.get("name") == member)
     s = shape_of(m)
-    if s.kind != "W":
+    if s.kind not in ("W", "I"):
         raise JointError("los rigidizadores son para perfiles W")
     web, height = s.wall("web").thickness, s.wall("web").width
     width = (s.width - web) / 2
@@ -759,8 +805,10 @@ def result_rows(side: FemSide) -> list[tuple[str, str, float, Kind | None]]:
         for k, (V, T) in enumerate(bolts, start=1):
             out.append((f"{group} {k}", "Corte en el perno", V, Kind.FORCE))
             out.append((f"{group} {k}", "Tracción en el perno", T, Kind.FORCE))
+    from openfemconex.free_joint_checks import whole_welds
+
     welds: dict[str, float] = {}
-    for w in r.welds:
+    for w in whole_welds(side.model, r.welds):
         welds[w.group] = max(welds.get(w.group, 0.0), weld_peak(w))
     out += [(g, "Fuerza máxima en un filete", q, Kind.FORCE_PER_LENGTH) for g, q in welds.items()]
     out += [(piece_label(name), "Deformación plástica", e, None) for name, e in r.strain.items()]

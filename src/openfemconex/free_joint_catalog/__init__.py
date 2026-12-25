@@ -26,8 +26,10 @@ from openfemconex.free_joint import (
     JointError,
     Member,
     Plate,
+    Reduce,
     Shape,
     Slot,
+    Taper,
     Weld,
     resolve,
 )
@@ -190,6 +192,13 @@ def _operation(op: Any, units: UnitSystem) -> dict[str, Any]:
     if isinstance(op, Cope):
         return new_operation(kind, member=op.member, side=op.side, depth=text(op.depth),
                              removes="corner" if op.flange else "web", length=text(op.length))
+    if isinstance(op, Reduce):
+        return new_operation(kind, member=op.member, start=text(op.start), length=text(op.length),
+                             depth=text(op.depth))
+    if isinstance(op, Taper):
+        return new_operation(kind, member=op.member, flange=op.flange, start=text(op.start),
+                             angle=round(op.angle, 6), length=text(op.length) if op.length else "",
+                             side="back" if op.back else "front")
     if isinstance(op, Slot):
         return new_operation(kind, member=op.member, to=op.to, length=text(op.length))
     if isinstance(op, EndPlate):
@@ -216,13 +225,17 @@ def _operation(op: Any, units: UnitSystem) -> dict[str, Any]:
             data |= _place(op, units)
         return new_operation(kind, name, **data)
     if isinstance(op, Bolts):
+        blind = {"type": "blind", "phi": op.phi, "shear": _force(op.shear, "V", units),
+                 "tension": _force(op.tension, "N", units) if op.tension else ""} \
+            if op.shear else {}
         return new_operation(kind, name, pieces=list(op.pieces), diameter=text(op.diameter),
                              grade=op.grade, threads=op.threads,
-                             hole=text(op.hole) if op.hole else "",
+                             hole=text(op.hole) if op.hole else "", **blind,
                              **_grid(op, units))
     assert isinstance(op, Weld)
     return new_operation(kind, name, piece=op.piece, to=op.to, size=text(op.size),
-                         kind="fillet" if op.size else "cjp", sides=op.sides,
+                         kind="fillet" if op.size else "pjp" if op.throat else "cjp",
+                         throat=text(op.throat) if op.throat else "", sides=op.sides,
                          edges=", ".join(str(e + 1) for e in op.edges), electrode=op.electrode,
                          start=text(op.start) if op.start else "",
                          length=text(op.length) if op.length else "", bearing=op.bearing)

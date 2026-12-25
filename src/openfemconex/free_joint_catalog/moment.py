@@ -13,7 +13,7 @@ from openconex.connections.moment.end_plate import STIFFENED_EXTENSION, EndPlate
 from openconex.connections.moment.fr_moment import ColumnFace, FlangeDetail
 from openconex.units import UnitSystem
 
-from openfemconex.free_joint import Cope, Cut, EndPlate, FreeJoint, Member, Plate, Weld
+from openfemconex.free_joint import Cope, Cut, EndPlate, FreeJoint, Member, Plate, Reduce, Weld
 from openfemconex.free_joint_catalog.common import (
     INCH,
     Conversion,
@@ -40,9 +40,6 @@ def convert(data: Mapping[str, Any], units: UnitSystem) -> Conversion:
     if mc.support is ColumnFace.WEB:
         raise NotYet(tr("la conexión a momento contra el alma de la columna todavía no se "
                         "convierte"))
-    if s is not None and s.rbs_b > 0:
-        raise NotYet(tr("la viga de sección reducida (RBS) todavía no se puede describir en un "
-                        "nudo libre"))
     end_plate = mc.detail is FlangeDetail.END_PLATE
     f = c.d / 2
     half = max(1.5 * b.d, b.d / 2 + 1.5 * c.d)
@@ -53,6 +50,9 @@ def convert(data: Mapping[str, Any], units: UnitSystem) -> Conversion:
     make = _end_plate if end_plate else _flanges
     reach = make(mc, data, joint, f)
     joint.members[1].length = f + reach + 2.0 * b.d
+    if s is not None and s.rbs_b > 0:
+        at = next(i for i, op in enumerate(joint.operations) if not isinstance(op, Cut | Cope))
+        joint.operations.insert(at, Reduce("viga", s.rbs_a, s.rbs_b, s.rbs_c))
     joint.operations += _column_plates(mc, data)
     notes = []
     if mc.two_sided:

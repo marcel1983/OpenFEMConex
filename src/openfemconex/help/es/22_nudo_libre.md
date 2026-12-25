@@ -36,20 +36,29 @@ cada barra y se aplican en la misma sección que en la conexión original. Cada 
 con sus medidas, así que un cambio en una barra no mueve los pernos ni las placas.
 
 Todavía no se convierten la placa base, los pernos pasantes ni la placa embebida, porque llevan concreto. En
-acero faltan los tubos redondos, los perfiles T, las placas dobladas, las soldaduras a tope de borde con
-borde, la viga de sección reducida, las vigas acarteladas o de altura variable, los pernos que atraviesan
-un tubo, los ciegos y el apoyo y el empalme de armadura con cartela. El programa dice el motivo en cada caso.
+acero faltan las placas dobladas, la viga contra el alma de una columna, las placas que atraviesan un tubo que
+sigue o que son más anchas que él, la viga inclinada sobre una columna y el apoyo y el empalme de armadura con
+cartela. El programa dice el motivo en cada caso.
 
 ## Perfiles y sus piezas
 
 ![Piezas y ejes de cada perfil](img/es/fl_perfiles.png)
 
-Las barras y los trozos de perfil pueden ser W, canales (C y MC), ángulos (L), ángulos dobles (2L) y HSS
-rectangulares o cuadrados. Cada pared plana es una pieza, con el nombre de su lado en los ejes de la barra.
+Las barras y los trozos de perfil pueden ser W, T (WT, MT y ST), canales (C y MC), ángulos (L), ángulos
+dobles (2L), HSS rectangulares, cuadrados o redondos, tubos (Pipe) y vigas armadas. Cada pared plana es una pieza, con el nombre de su lado en los ejes de la barra.
 Un ángulo tiene el ala larga en z y la corta en y; en un ángulo doble SLBB, al revés.
 
 Todas las paredes tienen espesor constante y esquinas vivas. Un tubo queda así con cerca de 3.5 % más de
 área, y un canal lleva el espesor medio de sus alas.
+
+![Perfil T, tubo redondo, soldadura de ranura y pernos en un tubo](img/es/fl_piezas.png)
+
+Un **tubo redondo** se modela con caras planas y la misma área. Cada cara se nombra con su ángulo: 0° mira al eje y
+de la barra y 90° al eje z. Sus esfuerzos locales junto a una arista son menos exactos que los de una pared plana.
+
+Una **viga armada** de tres placas se escribe con su altura, el ancho del ala, el espesor del ala y el del alma:
+`PL600X200X20X12` en milímetros o `PL24X8X3/4X1/2in` en pulgadas. El modelo toma sus soldaduras de ala con
+alma como continuas; verifíquelas aparte.
 
 ## Barras
 
@@ -97,6 +106,27 @@ Quita una esquina de una barra en su extremo del nudo, después de cortarla. *Al
 una viga que llega a otra de la misma altura; su profundidad se mide desde la cara exterior del ala. *Solo
 alma* es el agujero de acceso para soldar el ala; su profundidad se mide desde la cara interior.
 
+### Sección reducida
+
+![Altura variable y sección reducida](img/es/fl_altura.png)
+
+Recorta en arco los dos bordes de las dos alas de una viga W cerca de su extremo (RBS). La distancia *a* se mide
+desde el extremo de las alas, así que la operación va después del corte de la viga. *c* es la profundidad a la
+mitad del largo *b*. Deben quedar al menos cuatro décimos del ancho del ala. Los límites de AISC 358 para a, b y c no
+se revisan aquí: están en la conexión a momento del catálogo.
+
+### Altura variable
+
+Inclina un ala de una barra W o armada hacia la otra, a partir de una distancia del nudo, y corta el alma con
+ella. El ala queda en tres tramos: el recto, que conserva su nombre, el inclinado y el que vuelve a ser
+paralelo. Los tramos nuevos se eligen por su número en las operaciones que siguen. Antes del quiebre tiene que haber
+un tramo recto. En una barra continua, repita la operación con *El que sigue detrás* para el otro lado.
+
+En cada quiebre el ala empuja o tira del alma. El modelo incluye esa fuerza; si la deformación o el pandeo no
+cumplen, agregue un par de rigidizadores ahí. La fuerza de la barra se sigue aplicando en el eje del perfil original.
+
+Una **acartela** debajo de una viga se arma con placas: el alma con su contorno y el ala en tramos.
+
 ### Ranura en un tubo
 
 Abre las paredes del extremo de un HSS que la placa atraviesa, con el espesor de la placa y sin holgura. La
@@ -113,11 +143,13 @@ si no, el lado donde está su centro.
 ### Trozo de perfil
 
 Un pedazo de perfil que se usa como accesorio: los ángulos de una unión a corte, un asiento, una tee
-hecha con otra pieza. Se coloca por el punto medio de su **talón** (la espalda de un canal o el centro
-de un W o un tubo) y dos direcciones: la de su **largo** y la de su **eje z**, que es hacia donde va el ala larga
+hecha con otra pieza. Se coloca por el punto medio de su **talón** (la espalda de un canal, la cara
+exterior del ala de una T o el centro de un W o un tubo) y dos direcciones: la de su **largo** y la de su **eje z**, que es hacia donde va el ala larga
 de un ángulo. El ala corta queda del lado de z × largo: invierta el sentido del largo para pasarla al otro lado.
 
 Si dos ángulos espalda con espalda abrazan un alma, son dos trozos, cada uno a un lado.
+
+Una T va de su ala al extremo de su alma en el sentido de su eje z.
 
 ### Posición y orientación
 
@@ -145,12 +177,23 @@ agujeros en todas las piezas.
 A corte, cada plano sigue la curva carga-deformación del Manual de AISC, Parte 7. A tracción, el perno se
 estira y cede al llegar a su resistencia, pero **el modelo no lo rompe**.
 
+Un perno puede **atravesar un tubo** de lado a lado: marque las dos paredes entre las piezas que une. Toma cortante
+en cada lado y no aprieta el tubo.
+
+Un **perno ciego** se aprieta desde un solo lado. AISC 360-22 no da su resistencia, así que el programa pide la
+nominal a corte y a tracción de su fabricante y el φ de su informe de ensayo; Ω = 1.5/φ. Sin la de tracción, esa
+verificación no se hace y el reporte lo dice.
+
 ### Soldadura
 
 Une los bordes de una pieza que tocan la cara de otra. Un filete se deforma según el Manual de AISC,
 Parte 8, así que los picos de los extremos se reparten. La penetración completa es una unión rígida. Sin
 dar los bordes, se sueldan todos los que tocan la otra pieza, y de cada uno solo el tramo que está sobre
 ella.
+
+También une dos piezas **de borde a borde**, como las alas de dos vigas a tope, con penetración completa o parcial. En
+la **penetración parcial** dé la garganta efectiva E, la suma de los dos lados. Se verifica con la Tabla J2.5 y su
+garganta mínima con la Tabla J2.3. Es una unión rígida en el modelo, sin la deformación de un filete.
 
 Las dos piezas pueden ser un **perfil entero**: así se suelda un tubo por sus cuatro paredes, o las dos alas de
 un trozo de ángulo. *Sin soldar al principio* y *Largo soldado* dan un filete parcial en cada borde, medido desde
@@ -193,8 +236,7 @@ En *Todas las conexiones*, el nudo libre se resuelve en las combinaciones marcad
 ## Lo que el programa no ve
 
 El programa no detecta piezas que se atraviesan: en el modelo, cada una va por su lado. Tampoco comprueba que
-se pueda llegar a un perno, como el que lleva la tuerca dentro de un tubo, ni modela pernos ciegos. Revise la vista
-3D antes de resolver.
+se pueda llegar a un perno, como el que lleva la tuerca dentro de un tubo. Revise la vista 3D antes de resolver.
 
 ## Verificaciones
 
@@ -215,6 +257,8 @@ cumple**, y un modelo que no alcanza toda la carga tampoco cumple.
 | Bloque de cortante y secciones netas | Fuerza del grupo en cada pieza | §J4.1 a §J4.3 |
 | Separación y borde de los pernos | — | §J3.4 y §J3.5 |
 | Cateto y largo de los filetes | — | §J2.2b |
+| Penetración parcial y su garganta | Fuerza media en el peor décimo de su largo | Tablas J2.5 y J2.3 |
+| Perno ciego a corte, a tracción y las dos | Perno más cargado | Dato del fabricante |
 
 ### Fluencia reducida
 
@@ -231,7 +275,8 @@ un 20 % entre mallas de 12 y 20 mm. Cerca del límite, repita con una malla más
 ### Hundimiento de la pared de un tubo
 
 Una pared esbelta puede hundirse mucho antes de que el modelo pierda resistencia, porque pasa a trabajar como
-membrana. AISC no da un límite; el programa usa el de 3 % del ancho, igual que en los nudos de armadura HSS.
+membrana. AISC no da un límite; el programa usa el de 3 % del ancho, igual que en los nudos de armadura HSS. En un
+tubo redondo es el 3 % del diámetro, y el hundimiento de una cara se mide respecto a las que están a 90° de ella.
 
 ### Fluencia de la pared de un tubo, por fórmula
 
@@ -242,6 +287,9 @@ AISC 360-22, porque pueden dar menos. El programa toma como huella lo que cada b
 y como carga la fuerza y los momentos de sus soldaduras en el modelo. Suma los cocientes de la fuerza y de los
 momentos, y reduce la resistencia con el esfuerzo axial y de flexión del tubo (Q<sub>f</sub>). En dos ramas
 de un nudo en K con separación, la parte de la fuerza que una equilibra con la otra usa la Ecuación K3-7.
+
+En un **tubo redondo** se usan las ecuaciones del Capítulo K para ramas redondas en T, Y, X y K, el punzonamiento
+de la pared y, para una placa, la Tabla K2.1.
 
 La fórmula se aplica cuando la huella cubre hasta 0.85 del ancho y sus soldaduras son filetes. En los demás
 casos (penetración completa, ramas más anchas, traslape o pernos en la pared), la pared depende del modelo y
@@ -291,6 +339,9 @@ Estos estados límite dependen solo del modelo, y el reporte los nombra:
 - La pared de un tubo en los casos sin fórmula de arriba.
 - El metal base junto a las soldaduras.
 - La penetración completa, que se toma tan resistente como la pieza.
+- El efecto de palanca de las bridas de un tubo. En una brida redonda de prueba, el modelo dio 29 % menos tracción en
+  los pernos que la conexión del catálogo y su fórmula: para una brida que esté en el catálogo, use su tipo.
+- El doblado de la pared de un tubo bajo un perno pasante o ciego.
 - El bloque de cortante y la sección neta de los grupos que no llenan una retícula.
 
 El modelo **no verifica** la fatiga, el deslizamiento crítico ni los requisitos sísmicos de AISC 341.

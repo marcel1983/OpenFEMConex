@@ -70,10 +70,14 @@ HELP_TOPIC = "22"
 H_IDEA, H_BARS, H_OPS = "Cómo se arma un nudo", "Barras", "Operaciones"
 H_CUT, H_PLATE, H_PLACE = "Corte", "Placa", "Posición y orientación"
 H_COPE, H_CURVES = "Recorte en el extremo", "Curvas"
+H_RBS, H_TAPER = "Sección reducida", "Altura variable"
 H_SLOT, H_SHAPE = "Ranura en un tubo", "Trozo de perfil"
 H_END, H_BOLTS, H_WELD, H_LOADS = "Placa de extremo", "Pernos", "Soldadura", "Cargas"
 """Sections of help topic 22 (Spanish headings) that F1 opens for the fields."""
 BARS, OPERATIONS = "Barras", "Operaciones"
+SECTION_TIP = ("W, T (WT, MT, ST), canal (C, MC), ángulo (L), ángulo doble (2L), HSS, tubo (Pipe) "
+               "o una viga armada: PL600X200X20X12 es altura, ancho del ala, espesor del ala y "
+               "espesor del alma, en mm")
 
 
 @dataclass(frozen=True)
@@ -124,7 +128,7 @@ WAYS = tuple((k, k.replace("-", "−")) for k in fj.WAYS)
 MEMBER_FIELDS: tuple[RowField, ...] = (
     F("name", "Nombre", "name", help=H_BARS),
     F("section", "Perfil", "section", help=H_BARS,
-      tip="W, canal (C, MC), ángulo (L), ángulo doble (2L) o HSS rectangular"),
+      tip=SECTION_TIP),
     GAP,
     F("grade", "Acero", "steel", help=H_BARS),
     F("azimuth", "Dirección en planta (°)", "number", help=H_BARS,
@@ -135,7 +139,7 @@ MEMBER_FIELDS: tuple[RowField, ...] = (
       tip="Con 0 el alma queda en un plano vertical"),
     F("reference", "Eje de los datos", "choice",
       (("centroid", "Centroide"), ("back", "Talón o espalda")), help=H_BARS,
-      when=_kind("L", "2L", "C"),
+      when=_kind("L", "2L", "C", "T"),
       tip="Punto de la sección que va al nudo y desde el que se miden las piezas. Las fuerzas "
           "actúan siempre en el centroide"),
     F("offset_y", "Excentricidad en y", help=H_BARS, tip="Del eje de la barra al nudo"),
@@ -160,6 +164,10 @@ MEMBER_FIELDS: tuple[RowField, ...] = (
 
 def _plane_cut(d: dict[str, Any]) -> bool:
     return d.get("mode") == "plane"
+
+
+def _blind(d: dict[str, Any]) -> bool:
+    return d.get("type") == "blind"
 
 
 def _grid(d: dict[str, Any]) -> bool:
@@ -195,6 +203,27 @@ OPERATION_FIELDS: dict[str, tuple[RowField, ...]] = {
         F("depth", "Profundidad", help=H_COPE,
           tip="Desde la cara exterior del ala o, si el ala queda, desde su cara interior"),
     ),
+    "Reduce": (
+        F("member", "Viga", "member", help=H_RBS),
+        F("start", "Distancia a", help=H_RBS, tip="Del extremo de las alas al principio del corte"),
+        F("length", "Largo b", help=H_RBS),
+        F("depth", "Profundidad c", help=H_RBS,
+          tip="La mayor, a la mitad del corte, en cada borde de las dos alas"),
+    ),
+    "Taper": (
+        F("member", "Barra", "member", help=H_TAPER),
+        F("flange", "Ala que se inclina", "choice", (("bottom", "Ala −z"), ("top", "Ala +z")),
+          help=H_TAPER),
+        F("side", "Lado del nudo", "choice", (("front", "El de la barra"),
+                                              ("back", "El que sigue detrás")), help=H_TAPER,
+          tip="Detrás del nudo solo hay barra si es continua"),
+        F("start", "Empieza a", help=H_TAPER, tip="Desde el nudo, a lo largo de la barra; antes "
+                                                  "queda un tramo recto"),
+        F("angle", "Ángulo (°)", "number", help=H_TAPER, tip="Con el eje de la barra, hacia la "
+                                                             "otra ala"),
+        F("length", "Largo del tramo inclinado", help=H_TAPER,
+          tip="A lo largo de la barra. Vacío: casi hasta su extremo"),
+    ),
     "Slot": (
         F("member", "Tubo", "member", help=H_SLOT),
         F("to", "Placa que entra", "piece", help=H_SLOT),
@@ -203,15 +232,15 @@ OPERATION_FIELDS: dict[str, tuple[RowField, ...]] = {
     "Shape": (
         F("name", "Nombre", "name", help=H_SHAPE),
         F("section", "Perfil", "section", help=H_SHAPE,
-          tip="W, canal (C, MC), ángulo (L), ángulo doble (2L) o HSS rectangular"),
+          tip=SECTION_TIP),
         GAP,
         F("grade", "Acero", "steel", help=H_SHAPE), F("length", "Largo", help=H_SHAPE),
         F("member", "Medida en los ejes de", "member", (("", "Nudo"),), help=H_SHAPE,
           tip="El nudo: x e y horizontales, z hacia arriba. Una barra: x a lo largo, alejándose "
               "del nudo; z en el plano de su alma"),
         F("x", "Talón o centro: x", help=H_SHAPE,
-          tip="A media longitud: el talón de un ángulo, la espalda de un canal o el centro de "
-              "un W o un tubo"),
+          tip="A media longitud: el talón de un ángulo, la espalda de un canal, la cara exterior "
+              "del ala de una T o el centro de un W o un tubo"),
         F("y", "Talón o centro: y", help=H_SHAPE), F("z", "Talón o centro: z", help=H_SHAPE),
         F("along", "Dirección de su largo", "choice", (*WAYS, ("free", "Otra dirección")),
           help=H_SHAPE,
@@ -251,10 +280,19 @@ OPERATION_FIELDS: dict[str, tuple[RowField, ...]] = {
     "Bolts": (
         F("name", "Nombre", "name", help=H_BOLTS),
         F("pieces", "Piezas que une", "pieces", help=H_BOLTS,
-          tip="Dos o más, paralelas y en contacto"),
-        F("diameter", "Diámetro", help=H_BOLTS), F("grade", "Grado", "bolt", help=H_BOLTS),
-        F("threads", "Rosca", "choice", THREADS, help=H_BOLTS),
-        F("hole", "Agujero", help=H_BOLTS, tip="Vacío: estándar (AISC 360-22, Tabla J3.3)"),
+          tip="Dos o más, paralelas y en contacto. Un perno puede atravesar un tubo de lado a "
+              "lado: marque sus dos paredes"),
+        F("type", "Tipo", "choice", (("through", "Con tuerca"), ("blind", "Ciego")), help=H_BOLTS),
+        F("diameter", "Diámetro", help=H_BOLTS),
+        F("grade", "Grado", "bolt", help=H_BOLTS, when=lambda d: not _blind(d)),
+        F("threads", "Rosca", "choice", THREADS, help=H_BOLTS, when=lambda d: not _blind(d)),
+        F("shear", "Resistencia nominal a corte", "force", help=H_BOLTS, when=_blind,
+          tip="Del fabricante, por perno"),
+        F("tension", "Resistencia nominal a tracción", "force", help=H_BOLTS, when=_blind,
+          tip="Del fabricante, por perno. Vacío: no se verifica"),
+        F("phi", "φ", "number", help=H_BOLTS, when=_blind, tip="Ω = 1.5/φ"),
+        F("hole", "Agujero", help=H_BOLTS,
+          tip="Vacío: estándar (AISC 360-22, Tabla J3.3). En un perno ciego, el de su fabricante"),
         F("layout", "Disposición", "choice", (("grid", "Retícula"),
                                               ("points", "Posición de cada perno")),
           help=H_BOLTS),
@@ -273,8 +311,11 @@ OPERATION_FIELDS: dict[str, tuple[RowField, ...]] = {
           tip="Una pieza, o un perfil entero: todas sus paredes que toquen la otra"),
         F("to", "A la cara de", "body", help=H_WELD),
         F("kind", "Tipo", "choice", (("fillet", "Filete"),
-                                     ("cjp", "Penetración completa")), help=H_WELD),
-        F("size", "Cateto", help=H_WELD, when=lambda d: d.get("kind") != "cjp"),
+                                     ("cjp", "Penetración completa"),
+                                     ("pjp", "Penetración parcial")), help=H_WELD),
+        F("size", "Cateto", help=H_WELD, when=lambda d: d.get("kind") not in ("cjp", "pjp")),
+        F("throat", "Garganta efectiva", help=H_WELD, when=lambda d: d.get("kind") == "pjp",
+          tip="La de los dos lados juntos"),
         F("sides", "Lados", "choice", ((2, "Los dos"), (1, "Uno"), (-1, "El otro")),
           help=H_WELD, when=lambda d: d.get("kind") != "cjp"),
         F("electrode", "Electrodo", "choice", ELECTRODES, help=H_WELD),
@@ -449,6 +490,8 @@ class RowForm(QWidget):
         edit = QLineEdit()
         if f.kind == "length":
             edit.setPlaceholderText(tr("valor con unidad, p. ej. 1 in o 25 mm"))
+        elif f.kind == "force":
+            edit.setPlaceholderText(tr("valor con unidad, p. ej. 80 kN"))
         edit.editingFinished.connect(lambda: commit(edit.text().strip()))
         return edit
 
@@ -601,8 +644,8 @@ class RowsPage(QWidget):
         if not 0 <= i < len(rows):
             return
         units = self.editor.state.units
-        if f.kind == "length":
-            value = with_unit(value, Kind.LENGTH, units)
+        if f.kind in ("length", "force"):
+            value = with_unit(value, Kind.LENGTH if f.kind == "length" else Kind.FORCE, units)
         elif f.kind == "points":
             value = [[with_unit(v or "0", Kind.LENGTH, units) for v in p] for p in value]
         elif f.kind == "number":
@@ -657,7 +700,7 @@ class RowsPage(QWidget):
         elif kind == "Cut":
             new = [fj.new_operation("Cut", member=other,
                                     to=facing)]
-        elif kind in ("Cope", "Slot"):
+        elif kind in ("Cope", "Reduce", "Taper", "Slot"):
             new = [fj.new_operation(kind, member=other)]
         else:
             base = {"Plate": "placa", "Shape": "ángulo", "EndPlate": "placa de extremo",

@@ -6,25 +6,29 @@ AISC 360-22 usan las fuerzas del modelo.
 
 ## Descripción
 
-Un nudo (`FreeJoint`) son barras (`Member`: perfiles W, canales, ángulos, ángulos dobles y HSS
-rectangulares, con su dirección, giro y excentricidad) y una lista ordenada de operaciones:
+Un nudo (`FreeJoint`) son barras (`Member`: perfiles W, T, canales, ángulos, ángulos dobles, HSS
+rectangulares y redondos, tubos y vigas armadas, con su dirección, giro y excentricidad) y una lista ordenada de operaciones:
 
 | Operación | Qué hace |
 |---|---|
 | `Cut` | Corta una barra con la cara de una pieza o con un plano |
 | `Cope` | Quita una esquina de una barra: despatinado (ala y alma) o agujero de acceso (solo alma) |
+| `Reduce` | Sección reducida (RBS): un arco en los dos bordes de las dos alas, de largo b y profundidad c, a una distancia a del extremo |
+| `Taper` | Altura variable: un ala de un W o de una viga armada se inclina hacia la otra desde una sección, y el alma la sigue. El ala queda en tramos (`bottom`, `bottom_2`, `bottom_3`) |
 | `Slot` | Ranura en el extremo de un HSS para la placa que entra en él, con su espesor y sin holgura |
 | `Shape` | Trozo de perfil como accesorio: ángulos de una unión, asientos. Se coloca por su talón a media longitud, con la dirección de su largo (`u`) y la de su eje z (`v`) |
 | `Plate` | Placa plana de contorno cualquiera, en los ejes del nudo o de una barra |
 | `EndPlate` | Placa contra la cara de una pieza, en el extremo de una barra que se corta a ella |
-| `Bolts` | Pernos a través de dos o más piezas paralelas en contacto |
-| `Weld` | Filetes, o penetración completa (`size=0`), en los bordes de una pieza que tocan a otra, solo en el tramo que está sobre ella. Las piezas pueden ser un perfil entero. `start` y `length` dan un filete parcial en cada borde |
+| `Bolts` | Pernos a través de dos o más piezas paralelas en contacto. Pueden atravesar un tubo de lado a lado; con `shear`, `tension` y `phi` son ciegos, con la resistencia de su fabricante |
+| `Weld` | Filetes, penetración completa (`size=0`) o parcial (`throat`), en los bordes de una pieza que tocan a otra, solo en el tramo que está sobre ella. También de borde con borde, sin filete. Las piezas pueden ser un perfil entero. `start` y `length` dan un filete parcial en cada borde |
 
 Cada pared de un perfil es una pieza (`shapes.py`), con su nombre en los ejes de la barra:
 
 | Perfil | Piezas |
 |---|---|
-| W, C, MC | `web`, `top`, `bottom` |
+| W, C, MC, viga armada (`PL600X200X20X12`) | `web`, `top`, `bottom` |
+| WT, MT, ST | `flange`, `stem` |
+| HSS redondo, Pipe | `face_0`, `face_45`… por su ángulo desde el eje y: un polígono de la misma área, con caras de 45 mm o menos y una hacia cada eje |
 | HSS rectangular | `face_zp`, `face_zn`, `face_yp`, `face_yn` |
 | L | `leg_z` (el ala larga), `leg_y` |
 | 2L | `leg_z1`, `leg_y1` (lado +y), `leg_z2`, `leg_y2` (lado −y) |
@@ -56,6 +60,8 @@ momento: ahí la sostiene el resto de la estructura. Una barra con `supported=Tr
 | Pernos a tracción | Cuatro resortes a 0.4 d del eje, con E·A sobre el agarre, que solo tiran y ceden al llegar a F_nt·A_b (con φ u Ω). Sin pretensión |
 | Filetes | Dos filas de bloques sobre el pie del filete (a 0.25 y 0.75 del cateto) con la curva carga-deformación del Manual Parte 8 para θ = 0. Cada tramo se compara con §J2.4 según el ángulo de su fuerza |
 | Penetración completa | Unión rígida |
+| Penetración parcial | Bloques en la garganta. Se compara con la Tabla J2.5, 0.60 F_EXX·E en cualquier dirección. De borde con borde, la compresión pasa también por contacto |
+| Pernos pasantes de un tubo | Un plano de corte en cada pared; la tracción une la primera pieza con la última y no aprieta el tubo |
 | Contacto | Sin fricción, entre todas las caras que se tocan (`Resolved.touching`) y en los bordes sin soldar que llegan a una cara (`Resolved.bearing`) |
 | Geometría | Grandes desplazamientos, sin imperfecciones iniciales |
 
@@ -88,6 +94,8 @@ un límite superior.
   10-2), con la huella de lo soldado, la fuerza y los momentos de sus filetes en el modelo y Q_f con el esfuerzo del
   tubo por estática. En dos ramas de un nudo en K con separación, la parte equilibrada usa la Ec. K3-7 de AISC
   360-22 con φ = 0.90. Se aplica con β ≤ 0.85 y filetes. El reporte nombra las paredes que quedan fuera.
+- En un tubo redondo, `free_joint.wall_yield` usa las Ec. K3-2 a K3-4, K4-1, K4-3 y K4-5 para ramas redondas y la Tabla
+  K2.1 para placas, y `free_joint.wall_punching`, la Ec. K3-1. Las fuerzas de las caras de una rama se suman.
 - `free_joint.prying.<grupos>`: tracción con palanca de los pernos de un par de ángulos a su apoyo (Manual, Parte
   9), con la fuerza que tira de la placa que va entre ellos repartida entre los pernos.
 
@@ -100,11 +108,11 @@ excepción `NotYet` dice por qué una conexión no se puede convertir y `Convers
 | Familia | Se convierte | Todavía no |
 |---|---|---|
 | Corte simple | Placa, ángulos dobles, placa de extremo y asientos, sobre W o HSS | Placa doblada |
-| Momento | Placa de extremo, CJP, WUF-W y placas de ala | RBS; alma de la columna |
-| Empalmes W, L y HSS | Con cubreplacas, placa de extremo, bridas y ángulos | Borde con borde a tope, tubos redondos, pernos pasantes y ciegos |
-| Columna sobre viga y viga sobre columna | Con placa, W o HSS rectangular | Altura variable, acarteladas, viga inclinada, tubos redondos |
-| Nudos y apoyos de armadura | Tubo con tubo, cartela sobre 2L o HSS, apoyo en una columna W | Cordón T, placa que atraviesa el tubo, apoyo y empalme con cartela, columna HSS más angosta que la placa |
-| Arriostres y chevrón | HSS, L, 2L y W, soldados o empernados | Tubos redondos, momento en el alma de la columna, pares de ángulos en el alma de un W |
+| Momento | Placa de extremo, CJP, WUF-W, RBS y placas de ala | Alma de la columna |
+| Empalmes W, L y HSS | Con cubreplacas, a tope, placa de extremo, bridas y ángulos; tubos redondos; pernos pasantes y ciegos | Dos placas pasantes en cruz |
+| Columna sobre viga y viga sobre columna | Con placa, W o HSS; viga de altura variable y acartelada | Viga inclinada, ala superior inclinada |
+| Nudos y apoyos de armadura | Tubo con tubo, cartela sobre 2L, T o HSS, apoyo en una columna W | Placa que atraviesa el tubo, apoyo y empalme con cartela, columna HSS más angosta que la placa |
+| Arriostres y chevrón | HSS rectangulares y redondos, L, 2L y W, soldados o empernados | Momento en el alma de la columna, pares de ángulos en el alma de un W |
 
 La placa base, los pernos pasantes y la placa embebida necesitan concreto y quedan para una fase posterior.
 
@@ -397,10 +405,44 @@ el extremo de una columna no podía apoyar por contacto además de su filete (`W
 comprimidas se desplazaban de lado sin carga en ese plano, y una placa simple convertida llevaba el cortante a
 media distancia entre la soldadura y los pernos.
 
+**Fase 6: tubos redondos, T, altura variable, ranuras a tope y pernos pasantes.** Con el mismo procedimiento y la
+combinación más exigente de cada ejemplo. La última columna son las relaciones demanda/resistencia: las fórmulas del
+catálogo y el nudo libre, con lo que lo gobierna.
+
+| Unión | Resultado | Modelo actual | Nudo libre | Fórmulas → nudo libre |
+|---|---|---|---|---|
+| Momento con RBS, MS-3 | Perno del alma más cargado | 30.8 kN | 31.0 kN | 1.00 (radio del agujero de acceso) → 0.29 (pernos) |
+| | Filete de la placa del alma | 365 N/mm | 384 N/mm | |
+| Viga de altura variable, VSC-7 | Cortante de los pernos | 16.6 a 21.3 kN | 18.7 a 21.0 kN | 0.86 → 1.00 (filete del rigidizador) |
+| | Tracción del perno más cargado | 24.2 kN; 2.6 kN sin la fuerza de arriostramiento | 4.2 kN | |
+| Viga acartelada, VSC-8 | Filete de los rigidizadores al ala | 0.90 por fórmula | 1.01 | 0.92 → 1.01 (filete del rigidizador) |
+| Nudo en K de HSS redondo, NA-5 | Filete, por cuartos | 834 y 754 N/mm | 977 y 862 N/mm (peor décimo) | 0.94 (filete) → 0.63 (pared) |
+| | Punzonamiento de la pared, por fórmula | 0.249 | 0.249 | |
+| | Fluencia de la pared, por fórmula | 0.59 | 0.61 a 0.63 | |
+| Cartela sobre cordón WT, NC-3 | Filete de la diagonal | 322 N/mm | 337 N/mm | 0.35 → 0.34 (filete) |
+| Columna W a tope con penetración parcial, EC-2 | Fuerza del ala en tracción | 211.4 kN | 212.6 kN | 1.00 (garganta mínima) → 1.00 (la misma) |
+| HSS a tope, ET-4 | Deformación plástica | Ninguna | Ninguna | 0.53 (sección del tubo) → 0.04 (pandeo) |
+| HSS con cubreplacas y pernos pasantes, ET-7 | Cortante del perno más cargado | 60.2 kN | 54.3 kN | 0.88 (cubreplaca) → 0.68 (pernos) |
+| HSS redondo con bridas, ET-1 | Tracción del perno más cargado | 165 kN | 117 kN | 0.94 (pernos) → 0.65 (pernos) |
+
+- **Bridas redondas de ET-1: −29 %, sin explicar del todo.** El catálogo quita el centro de la brida y une el tubo a
+  ella en la mitad de su pared. Con esas dos hipótesis el nudo libre da 133 kN, y el bloque rígido de cada agujero
+  añade cerca de 4 %. No lo explican la malla, el acero, las capas de la placa ni el contacto. Sin contacto, los dos
+  modelos dan la misma suma, 552 kN. Queda entre 15 y 20 % sin causa identificada. El nudo libre no tiene fórmula de palanca para bridas, así
+  que aquí **da menos que la norma**. Una brida del catálogo se debe calcular con su tipo.
+- **Cortante de ET-7: −10 %.** El catálogo usa resortes lineales, y aquí cada perno sigue su curva: los de las placas
+  más cargadas ceden y pasan fuerza a las otras dos.
+- **Tracción de los pernos de VSC-7.** El catálogo empuja el ala superior con la fuerza de arriostramiento del
+  Apéndice 6, que un nudo convertido no trae. El aviso de la conversión lo dice. Sin esa fuerza el catálogo da 2.6 kN.
+- **Filetes de NA-5.** El catálogo da la media del peor cuarto y el nudo libre, la del peor décimo.
+- **Lo que gobierna por fórmula en MS-3, EC-2 y ET-4** son límites de detalle o de la barra. De ellos, el nudo libre solo
+  comprueba la garganta mínima.
+
 Un empalme grande tarda: EV-1, con 52 000 nodos y 8000 contactos, pasa de una hora con un hilo.
 
 Pruebas: `tests/test_free_joint.py` y `tests/test_free_joint_shapes.py` (piezas, malla y leyes), `tests/test_free_joint_fem.py`
-(CalculiX), `tests/test_free_joint_buckling.py` (pandeo) y `tests/test_free_joint_catalog.py` (conversión, paredes y palanca).
+(CalculiX), `tests/test_free_joint_buckling.py` (pandeo), `tests/test_free_joint_steel.py` (tubos redondos, altura variable, ranuras y
+pernos de tubos) y `tests/test_free_joint_catalog.py` (conversión, paredes y palanca).
 
 ## Verificaciones
 
@@ -442,7 +484,7 @@ notas de montaje.
 
 En el archivo, una conexión tiene `members` (perfil, `azimuth`, `slope`, `roll`, `offset_y`,
 `offset_z`, `reference`, `gap`, `supported`, `continuous`, `ends`, `carries`, `load_at`), `operations` (cada una con
-`op`: `Cut`, `Cope`, `Slot`, `Plate`, `EndPlate`, `Shape`, `Bolts` o `Weld`) y `cases`, donde `loads` guarda las fuerzas de
+`op`: `Cut`, `Cope`, `Reduce`, `Taper`, `Slot`, `Plate`, `EndPlate`, `Shape`, `Bolts` o `Weld`) y `cases`, donde `loads` guarda las fuerzas de
 cada barra (`N`, `Vy`, `Vz`, `Mx`, `My`, `Mz`, en los ejes de la barra).
 
 - Las fuerzas de las barras que no sostienen el nudo cargan el modelo. Las que se escriben en la
@@ -450,8 +492,7 @@ cada barra (`N`, `Vy`, `Vz`, `Mx`, `My`, `Mz`, en los ejes de la barra).
   del 2 %. La excepción es la N de una barra que lo sostiene, sigue al otro lado y tiene extremos articulados
   (`Member.carried_through`): actúa en su extremo lejano, porque es la que pasa por la barra sin entrar por el nudo.
 - La fuerza de un filete se da como el promedio en el décimo más cargado de su largo.
-- No se detectan piezas que se atraviesan, ni se comprueba el acceso a los pernos de un tubo. No hay
-  pernos ciegos.
+- No se detectan piezas que se atraviesan, ni se comprueba el acceso a los pernos de un tubo.
 
 Ejemplo: `examples/nudo_libre.ocnx`, una columna con una viga de placa simple, una viga soldada al
 alma y una diagonal soldada al ala. Pruebas: `tests/test_free_joint_project.py`,

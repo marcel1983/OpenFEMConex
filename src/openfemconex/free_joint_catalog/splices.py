@@ -6,20 +6,22 @@ the splice; one member holds it and the other one brings the forces there."""
 from __future__ import annotations
 
 from collections.abc import Mapping
+from dataclasses import replace
 from typing import Any
 
+import numpy as np
 from openconex.connections.splice.splice import BeamSplice
 from openconex.connections.splice.welded import WeldedBeamSplice, WeldedColumnSplice, butt_ribs
 from openconex.units import UnitSystem
 
-from openfemconex.free_joint import Cut, FreeJoint, Member, Plate, Slot, Weld
+from openfemconex.free_joint import Cope, Cut, FreeJoint, Member, Plate, Slot, Weld
 from openfemconex.free_joint_catalog.common import (
     Conversion,
     NotYet,
     bolts,
+    disc,
     edge,
     fitting,
-    flat_tube,
     pieces_of,
     rect,
     rib,
@@ -30,7 +32,6 @@ __all__ = ["convert_angle_splice", "convert_hss_splice", "convert_splice"]
 
 ALL = ("N", "Vy", "Vz", "Mx", "My", "Mz")
 FLAT = {"u": (1.0, 0.0, 0.0), "v": (0.0, 1.0, 0.0)}
-EDGES = "la soldadura a tope de dos bordes todavía no se puede describir en un nudo libre"
 THIN = 0.5
 """A filler thinner than this is left out [mm]."""
 
@@ -125,13 +126,11 @@ def convert_splice(data: Mapping[str, Any], units: UnitSystem) -> Conversion:
     if getattr(splice, "end_plate", None) is not None:
         reach = _end_plates(out, data)
     elif isinstance(splice, WeldedBeamSplice):
-        if splice.joint == "cjp":
-            raise NotYet(tr(EDGES))
-        reach = _welded_plates(out)
+        reach = _groove(out) if splice.joint == "cjp" else _welded_plates(out)
     elif isinstance(splice, WeldedColumnSplice) and splice.joint == "butt_plate":
         reach = _butt(out, data)
     elif isinstance(splice, WeldedColumnSplice) and splice.joint != "shop_welded":
-        raise NotYet(tr(EDGES))
+        reach = max(_groove(out), out.web(splice.web, 0.0))
     else:
         reach = _flange_plates(out, notes)
         if out.column and splice.finished_ends:
@@ -146,6 +145,24 @@ def convert_splice(data: Mapping[str, Any], units: UnitSystem) -> Conversion:
     if out.column:
         loads |= {"Vw": ((name, "Vy", 1.0),), "Mw": ((name, "Mz", 1.0),)}
     return Conversion(out.joint, loads, {}, notes)
+
+
+def _groove(o: _Splice) -> float:
+    """The two members welded edge to edge, with complete or partial penetration."""
+    o.cut(0.0)
+    partial = o.splice.joint == "pjp"
+    a, b = o.names["a"], o.names["b"]
+    hole = getattr(o.splice, "access_hole", None)
+    if hole is not None:
+        o.joint.operations += [Cope(n, 0, hole.length, hole.height, False) for n in (a, b)]
+    parts = [("ala superior", "top"), ("ala inferior", "bottom"), ("alma", "web")]
+    throats = [o.splice.flange_throat] * 2 + [o.splice.web_throat] if partial else [0.0] * 3
+    for (text, part), throat in zip(parts, throats, strict=True):
+        if partial and not throat:
+            continue
+        o.weld(f"penetración {text}", f"{b}.{part}", f"{a}.{part}", 0.0, throat=throat,
+               bearing=partial and o.splice.finished_ends)
+    return 0.0
 
 
 def _flange_plates(o: _Splice, notes: list[str]) -> float:
@@ -406,13 +423,7 @@ def convert_hss_splice(data: Mapping[str, Any], units: UnitSystem) -> Conversion
     from openfemconex import hss_splice_project as project
 
     s = project.build(dict(data), units)
-    flat_tube(s.tube_a, s.tube_b)
     kind = s.kind.value
-    if kind == "groove":
-        raise NotYet(tr(EDGES))
-    if kind == "side_plates":
-        raise NotYet(tr("los pernos que atraviesan un tubo y los ciegos todavía no se pueden "
-                        "describir en un nudo libre"))
     electrode = str((data.get("weld") or {}).get("electrode") or "E70XX")
     grade = str(data.get("plate_grade") or "ASTM A572 Gr. 50")
     joint = FreeJoint(str(data.get("name") or ""))
@@ -425,6 +436,15 @@ def convert_hss_splice(data: Mapping[str, Any], units: UnitSystem) -> Conversion
 
     if kind == "through_plate":
         reach = _through(s, joint, grade, electrode)
+    elif kind == "side_plates":
+        reach = _side_plates(s, joint, grade)
+    elif kind == "groove":
+        reach = 0.0
+        joint.operations += [
+            Cut("tubo A", point=(0.0, 0.0, 0.0), normal=(-1.0, 0.0, 0.0)),
+            Cut("tubo B", point=(0.0, 0.0, 0.0), normal=(1.0, 0.0, 0.0)),
+            Weld("penetración", "tubo B", "tubo A", electrode=electrode, sides=1,
+                 throat=0.0 if s.groove.weld == "cjp" else s.groove.throat)]
     else:
         faces = _flange(s, joint, grade, electrode) if s.kind.flange else \
             _butt_tubes(s, joint, grade, electrode)
@@ -454,8 +474,9 @@ def convert_hss_splice(data: Mapping[str, Any], units: UnitSystem) -> Conversion
 
 
 def _across(name: str, t: float, width: float, depth: float, x: float, grade: str) -> Plate:
-    return Plate(name, t, rect(-width / 2, width / 2, -depth / 2, depth / 2), (x, 0.0, 0.0),
-                 (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), grade=grade)
+    """A plate across the tubes; without depth it is a disc."""
+    return Plate(name, t, rect(-width / 2, width / 2, -depth / 2, depth / 2) if depth
+                 else disc(width), (x, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), grade=grade)
 
 
 def _flange(s, joint: FreeJoint, grade: str, electrode: str) -> dict[str, tuple[float, str]]:
@@ -485,6 +506,54 @@ def _butt_tubes(s, joint: FreeJoint, grade: str, electrode: str) -> dict[str, tu
         Weld("soldadura A", "tubo A", "placa de tope", p.weld_a.size, electrode=electrode),
         Weld("soldadura B", "tubo B", "placa de tope", p.weld_b.size, electrode=electrode)]
     return {"a": (-h, "placa de tope"), "b": (h, "placa de tope")}
+
+
+def _side_plates(s, joint: FreeJoint, grade: str) -> float:
+    """Plates on opposite faces of the tubes, with bolts through them or blind ones."""
+    from openconex.connections.splice.hss import side_bolt_positions, side_filler
+
+    sp, reach = s.side, 0.0
+    g, ends = sp.gap / 2, {"a": -1.0, "b": 1.0}
+    for k, way in ends.items():
+        joint.operations.append(Cut(f"tubo {k.upper()}", point=(way * g, 0.0, 0.0),
+                                    normal=(way, 0.0, 0.0)))
+    walls = pieces_of(joint)
+    for pair, pl in (("z", sp.plates_z), ("y", sp.plates_y)):
+        if pl is None:
+            continue
+        out = np.array([0.0, 1.0, 0.0] if pair == "y" else [0.0, 0.0, 1.0])
+        plane = {"u": (1.0, 0.0, 0.0), "v": (0.0, 0.0, 1.0) if pair == "y" else (0.0, 1.0, 0.0)}
+        t, long = pl.plate.thickness, g + pl.length / 2
+        reach = max(reach, long)
+        face = max((x.d if pair == "z" else x.bf) for x in (s.tube_a, s.tube_b)) / 2
+        stacks: dict[str, list[tuple[str, ...]]] = {k: [] for k in ends}
+        for side, mark in ((1.0, "+"), (-1.0, "−")):
+            plate = f"cubreplaca {mark}{pair}"
+            joint.operations.append(Plate(
+                plate, t, rect(-long, long, -pl.width / 2, pl.width / 2),
+                tuple(side * (face + t / 2) * out), grade=grade, **plane))
+            for k, way in ends.items():
+                stack = [plate]
+                if (tf := side_filler(s, pair, k)) > THIN:
+                    stack.append(f"relleno {k.upper()} {mark}{pair}")
+                    joint.operations.append(Plate(
+                        stack[-1], tf, rect(way * g, way * long, -pl.width / 2, pl.width / 2),
+                        tuple(side * (face - tf / 2) * out), grade=grade, **plane))
+                stack.append(max((n for n in walls if n.startswith(f"tubo {k.upper()}.")),
+                                 key=lambda n: side * float(walls[n].origin @ out)))
+                stacks[k].append(tuple(stack))
+        for k, way in ends.items():
+            points = [(way * x, u) for x, u in side_bolt_positions(s, pair)]
+            name, (first, last) = f"pernos {k.upper()} {pair}", stacks[k]
+            if sp.blind is None:
+                joint.operations.append(bolts(name, (*first, *last[::-1]), points, sp.bolt,
+                                              **plane))
+                continue
+            maker = {"hole": sp.blind.hole, "shear": sp.blind.shear, "phi": sp.blind.phi}
+            joint.operations += [replace(bolts(f"{name}{mark}", stack, points, sp.bolt, **plane),
+                                         **maker)
+                                 for mark, stack in (("+", first), ("−", last))]
+    return reach
 
 
 def _through(s, joint: FreeJoint, grade: str, electrode: str) -> float:

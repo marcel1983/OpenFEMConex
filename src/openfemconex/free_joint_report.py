@@ -34,6 +34,7 @@ ADVICE = {
             "esquinas, o reparta la fuerza con una placa en la cara o una placa pasante.",
     "wall_yield": "Use un tubo de pared más gruesa o ensanche lo que llega a él: la resistencia "
                   "crece con el cuadrado del espesor y con el ancho de la pieza.",
+    "wall_punching": "Use un tubo de pared más gruesa o una rama de mayor diámetro.",
     "prying": "Use ángulos más gruesos, acerque los pernos a la otra ala o agregue pernos.",
     "bolt_shear": "Agregue pernos, aumente su diámetro o use un grado mayor o la rosca fuera del "
                   "plano de corte (X).",
@@ -52,8 +53,9 @@ ADVICE = {
     "weld_max_size": "Reduzca el cateto o aumente el espesor de la pieza que se suelda por su "
                      "borde.",
     "weld_min_length": "Alargue el filete hasta cuatro veces su cateto, o reduzca el cateto.",
-    "weld": "Aumente el cateto o el largo del filete, suelde por los dos lados o rigidice la pieza "
-            "que lo recibe.",
+    "weld_throat": "Use al menos la garganta efectiva mínima de la Tabla J2.3.",
+    "weld": "Aumente el cateto (o la garganta) o el largo de la soldadura, suelde por los dos "
+            "lados o rigidice la pieza que la recibe.",
     "block_shear": "Aumente las distancias al borde, la separación entre pernos, su número en la "
                    "dirección de la fuerza o el espesor de la pieza.",
     "net_tension": "Aumente el ancho o el espesor de la pieza, o ponga menos pernos en cada fila.",
@@ -94,7 +96,10 @@ def installation_notes(source: Resolved) -> list[str]:
                      "modelo no lleva holguras ni pretensión. Pretensados donde lo piden AISC "
                      "360-22 §J3.2 y la especificación del RCSC.")
         notes.append("Agujeros estándar de la Tabla J3.3, sin agrandarlos en obra.")
-    if any(e.size for e in source.edges):
+    if any(e.groove for e in source.edges):
+        notes.append("Soldaduras de penetración parcial con la garganta efectiva de los datos y un "
+                     "procedimiento que la asegure, según AWS D1.1.")
+    if any(e.size and not e.groove for e in source.edges):
         notes.append("Filetes del cateto y el largo de los datos en todos los bordes indicados, "
                      "según AWS D1.1, con inspección visual.")
     if any(not e.size and not e.group.endswith(".rolled") for e in source.edges):
@@ -197,6 +202,14 @@ def _operation_rows(source: Resolved, units: UnitSystem) -> list[list[str]]:
             text = tr("ala y alma" if op.flange else "solo el alma") + \
                 f", {L(op.length)} × {L(op.depth)}, " + tr(
                     {1: "en el ala +z", -1: "en el ala −z"}.get(op.side, "en las dos alas"))
+        elif kind == "Reduce":
+            name = op.member
+            text = f"a = {L(op.start)}, b = {L(op.length)}, c = {L(op.depth)}"
+        elif kind == "Taper":
+            name = op.member
+            text = tr("el {flange} se inclina {angle}° desde {start}", angle=f"{op.angle:g}",
+                      flange=tr(fj.PARTS[op.flange]), start=L(op.start)) + (
+                f", {L(op.length)}" if op.length else "")
         elif kind == "Slot":
             name = op.member
             text = tr("para {piece}, de {length}", piece=fj.piece_label(op.to),
@@ -213,11 +226,15 @@ def _operation_rows(source: Resolved, units: UnitSystem) -> list[list[str]]:
                 x, y = zip(*source.pieces[op.name].outline, strict=True)
                 text = f"{L(max(x) - min(x))} × {L(max(y) - min(y))} × " + text
         elif kind == "Bolts":
-            text = tr("{n} pernos de {d}, {grade}-{threads}, en {pieces}", n=len(op.points),
+            text = tr("{n} pernos ciegos de {d}, en {pieces}", n=len(op.points), d=L(op.diameter),
+                      pieces=", ".join(fj.piece_label(p) for p in op.pieces)) if op.shear else \
+                tr("{n} pernos de {d}, {grade}-{threads}, en {pieces}", n=len(op.points),
                       d=L(op.diameter), grade=op.grade, threads=op.threads,
                       pieces=", ".join(fj.piece_label(p) for p in op.pieces))
         else:
             what = tr("filete de {size}", size=L(op.size)) if op.size else \
+                tr("penetración parcial con garganta de {size}", size=L(op.throat)) \
+                if op.throat else \
                 tr("penetración completa")
             text = tr("{piece} a {to}: {what}, {electrode}", piece=fj.piece_label(op.piece),
                       to=fj.piece_label(op.to), what=what, electrode=op.electrode)

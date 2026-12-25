@@ -47,7 +47,7 @@ from openfemconex.free_joint.mesh import FreeMesh
 from openfemconex.free_joint.mesh import build as mesh
 from openfemconex.free_joint.model import COMPONENTS, Forces
 from openfemconex.free_joint.pieces import lengths, shape_of
-from openfemconex.free_joint_checks import weld_windows
+from openfemconex.free_joint_checks import weld_windows, whole_welds
 from openfemconex.model import E_STEEL
 from openfemconex.shear_tab_fem import DELTA_MAX
 
@@ -176,10 +176,11 @@ def read_curve(dat: Path, m: FreeMesh, key: str, points: list[tuple[float, float
         stresses = tables("stresses/WELDS")
         for k, u in enumerate(tables("displacements/WELDPOINTS")[:n]):
             worst = 0.0
-            for w in weld_lines(m, stresses[k], u, None):
+            for w in whole_welds(m, weld_lines(m, stresses[k], u, None)):
                 for q, angle, moved in weld_windows(w):
                     worst = max(worst, moved, float(np.linalg.norm(q))
-                                / weld_strength(w.size, w.FEXX, angle))
+                                / weld_strength(w.size, w.FEXX,
+                                                0.0 if w.groove else angle))
             weld.append(worst)
     curve = [(way * (x - F * elastic), way * F) for x, F in points]
     return {"points": curve, "bolt": bolt if m.planes else [0.0] * (n + 1),
