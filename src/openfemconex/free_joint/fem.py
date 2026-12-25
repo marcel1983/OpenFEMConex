@@ -498,6 +498,9 @@ class FreeResult:
     slips: list[np.ndarray] = field(default_factory=list)
     """Displacement of the first piece from the second one, across the bolt, at each shear plane
     [mm]."""
+    dents: dict[str, float] = field(default_factory=dict)
+    """Largest displacement of each wall of a tube across it, from the line between its two
+    corners [mm]."""
 
 
 def _blocks(m: FreeMesh) -> tuple[int, int, list[tuple[int, int]]]:
@@ -569,6 +572,22 @@ def mean_strain(p: PlateMesh, peeq: np.ndarray, radius: float = AVERAGE) -> floa
     return worst
 
 
+def wall_dent(p: PlateMesh, u: np.ndarray) -> float:
+    """Largest displacement of a wall across it, from the straight line between its edges at the
+    same section of the tube. ``u``: by node, from 1."""
+    across = np.mean([u[p.ids(np.arange(len(p.points)), k) - 1] @ p.piece.normal
+                      for k in range(p.layers + 1)], axis=0)
+    x, y = p.points.T
+    low, high = y.min(), y.max()
+    edges = []
+    for side in (low, high):
+        on = np.nonzero(np.abs(y - side) < 1e-6)[0]
+        on = on[np.argsort(x[on])]
+        edges.append(np.interp(x, x[on], across[on]))
+    part = (y - low) / (high - low)
+    return float(np.abs(across - (1 - part) * edges[0] - part * edges[1]).max())
+
+
 def weld_lines(m: FreeMesh, stress: dict, u: dict, method: Method | None) -> list[WeldLine]:
     _, first, welds = _blocks(m)
     order = _order([(m.fillets[k].edge.size, m.fillets[k].edge.FEXX) for k, _ in welds])
@@ -627,6 +646,12 @@ def read_result(base: Path, m: FreeMesh, run, method: Method | None = Method.LRF
         ids, values = frd["PE"]
         keep = ids <= m.solid
         peeq[ids[keep] - 1] = values[keep][:, 0]
+    moved = np.zeros((m.solid, 3))
+    if "DISP" in frd:
+        ids, values = frd["DISP"]
+        keep = ids <= m.solid
+        moved[ids[keep] - 1] = values[keep][:, :3]
+    dents = {name: wall_dent(p, moved) for name, p in m.plates.items() if p.piece.outside}
     strain = {name: mean_strain(p, peeq) for name, p in m.plates.items()}
     ends_u = dat.get("displacements/ENDS", {})
     ends = {name: tuple(np.asarray(ends_u.get(i, np.zeros(3)))[:3] for i in nodes)
@@ -646,7 +671,7 @@ def read_result(base: Path, m: FreeMesh, run, method: Method | None = Method.LRF
         weld_lines(m, dat.get("stresses/WELDS", {}), dat.get("displacements/WELDPOINTS", {}),
                    method),
         strain, ends, curve[-1] if curve else (0.0, 0.0), pressure, run.seconds, run.increments,
-        len(m.nodes), curve, bolt_slips(m, dat.get("displacements/BOLTPOINTS", {})))
+        len(m.nodes), curve, bolt_slips(m, dat.get("displacements/BOLTPOINTS", {})), dents)
 
 
 def solve(joint: FreeJoint, forces: Iterable[Forces], workdir: str | Path, *,

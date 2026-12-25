@@ -47,6 +47,7 @@ from openfemconex import free_joint_project as fj
 from openfemconex import free_joint_report
 from openfemconex.detailing import DETAIL_COMBO
 from openfemconex.free_joint import resolve
+from openfemconex.free_joint.shapes import FAMILIES, GRADES, family_of, labels
 from openfemconex.free_joint_checks import layout
 from openfemconex.free_joint_curves import curve_keys, curve_title, solve_curve
 from openfemconex.gui.bracing_panel import ELECTRODES, THREADS, ARField, ARForm
@@ -56,7 +57,6 @@ from openfemconex.gui.through_bolt_panel import (
     TBLoadsPanel,
     ThroughBoltEditor,
     ThroughBoltLoads,
-    _beam_labels,
 )
 from openfemconex.i18n import tr
 from openfemconex.report import check_title, combo_text
@@ -70,6 +70,7 @@ HELP_TOPIC = "22"
 H_IDEA, H_BARS, H_OPS = "Cómo se arma un nudo", "Barras", "Operaciones"
 H_CUT, H_PLATE, H_PLACE = "Corte", "Placa", "Posición y orientación"
 H_COPE, H_CURVES = "Recorte en el extremo", "Curvas"
+H_SLOT, H_SHAPE = "Ranura en un tubo", "Trozo de perfil"
 H_END, H_BOLTS, H_WELD, H_LOADS = "Placa de extremo", "Pernos", "Soldadura", "Cargas"
 """Sections of help topic 22 (Spanish headings) that F1 opens for the fields."""
 BARS, OPERATIONS = "Barras", "Operaciones"
@@ -81,7 +82,8 @@ class RowField:
     label: str
     kind: str = "length"
     """``name``, ``length``, ``number``, ``text``, ``choice``, ``section``, ``steel``, ``bolt``,
-    ``bool``, ``member``, ``piece``, ``pieces``, ``points`` or ``forces``."""
+    ``bool``, ``member``, ``piece``, ``body`` (a piece or a whole shape), ``pieces``, ``points``
+    or ``forces``."""
     options: tuple = ()
     tip: str = ""
     help: str = ""
@@ -110,9 +112,20 @@ def _place() -> tuple[RowField, ...]:
     )
 
 
+def _kind(*kinds: str) -> Callable[[dict[str, Any]], bool]:
+    """Shown for the shapes of some families."""
+    return lambda d: family_of(str(d.get("section") or "")) in kinds
+
+
+GAP = F("gap", "Separación entre los ángulos", help=H_BARS, when=_kind("2L"),
+        tip="Entre las espaldas del ángulo doble. Vacío: la de su designación")
+WAYS = tuple((k, k.replace("-", "−")) for k in fj.WAYS)
+
 MEMBER_FIELDS: tuple[RowField, ...] = (
     F("name", "Nombre", "name", help=H_BARS),
-    F("section", "Perfil W", "section", help=H_BARS),
+    F("section", "Perfil", "section", help=H_BARS,
+      tip="W, canal (C, MC), ángulo (L), ángulo doble (2L) o HSS rectangular"),
+    GAP,
     F("grade", "Acero", "steel", help=H_BARS),
     F("azimuth", "Dirección en planta (°)", "number", help=H_BARS,
       tip="Desde el eje x del nudo hacia el eje y"),
@@ -120,6 +133,11 @@ MEMBER_FIELDS: tuple[RowField, ...] = (
       tip="Sobre la horizontal; 90 es una columna hacia arriba"),
     F("roll", "Giro sobre su eje (°)", "number", help=H_BARS,
       tip="Con 0 el alma queda en un plano vertical"),
+    F("reference", "Eje de los datos", "choice",
+      (("centroid", "Centroide"), ("back", "Talón o espalda")), help=H_BARS,
+      when=_kind("L", "2L", "C"),
+      tip="Punto de la sección que va al nudo y desde el que se miden las piezas. Las fuerzas "
+          "actúan siempre en el centroide"),
     F("offset_y", "Excentricidad en y", help=H_BARS, tip="Del eje de la barra al nudo"),
     F("offset_z", "Excentricidad en z", help=H_BARS, tip="Del eje de la barra al nudo"),
     F("supported", "Sostiene el nudo", "bool", help=H_BARS,
@@ -177,6 +195,38 @@ OPERATION_FIELDS: dict[str, tuple[RowField, ...]] = {
         F("depth", "Profundidad", help=H_COPE,
           tip="Desde la cara exterior del ala o, si el ala queda, desde su cara interior"),
     ),
+    "Slot": (
+        F("member", "Tubo", "member", help=H_SLOT),
+        F("to", "Placa que entra", "piece", help=H_SLOT),
+        F("length", "Largo", help=H_SLOT, tip="Desde el extremo del tubo, a lo largo de él"),
+    ),
+    "Shape": (
+        F("name", "Nombre", "name", help=H_SHAPE),
+        F("section", "Perfil", "section", help=H_SHAPE,
+          tip="W, canal (C, MC), ángulo (L), ángulo doble (2L) o HSS rectangular"),
+        GAP,
+        F("grade", "Acero", "steel", help=H_SHAPE), F("length", "Largo", help=H_SHAPE),
+        F("member", "Medida en los ejes de", "member", (("", "Nudo"),), help=H_SHAPE,
+          tip="El nudo: x e y horizontales, z hacia arriba. Una barra: x a lo largo, alejándose "
+              "del nudo; z en el plano de su alma"),
+        F("x", "Talón o centro: x", help=H_SHAPE,
+          tip="A media longitud: el talón de un ángulo, la espalda de un canal o el centro de "
+              "un W o un tubo"),
+        F("y", "Talón o centro: y", help=H_SHAPE), F("z", "Talón o centro: z", help=H_SHAPE),
+        F("along", "Dirección de su largo", "choice", (*WAYS, ("free", "Otra dirección")),
+          help=H_SHAPE,
+          tip="El sentido decide a qué lado queda el ala en y: es el producto de z por el largo"),
+        F("up", "Dirección de su eje z", "choice", WAYS, help=H_SHAPE,
+          when=lambda d: d.get("along") != "free",
+          tip="El ala larga de un ángulo va del talón hacia aquí"),
+        F("u", "Largo", "text", help=H_SHAPE, when=lambda d: d.get("along") == "free",
+          tip="Tres números separados por comas"),
+        F("v", "Eje z", "text", help=H_SHAPE, when=lambda d: d.get("along") == "free",
+          tip="Tres números separados por comas"),
+        F("angle", "Giro sobre su largo (°)", "number", help=H_SHAPE),
+        F("cut_to", "Recortar con", "pieces", help=H_SHAPE,
+          tip="La cara de cada pieza marcada recorta el trozo"),
+    ),
     "Plate": (
         F("name", "Nombre", "name", help=H_PLATE), F("thickness", "Espesor", help=H_PLATE),
         F("grade", "Acero", "steel", help=H_PLATE),
@@ -219,8 +269,9 @@ OPERATION_FIELDS: dict[str, tuple[RowField, ...]] = {
     ),
     "Weld": (
         F("name", "Nombre", "name", help=H_WELD),
-        F("piece", "Pieza que se suelda por su borde", "piece", help=H_WELD),
-        F("to", "A la cara de", "piece", help=H_WELD),
+        F("piece", "Pieza que se suelda por su borde", "body", help=H_WELD,
+          tip="Una pieza, o un perfil entero: todas sus paredes que toquen la otra"),
+        F("to", "A la cara de", "body", help=H_WELD),
         F("kind", "Tipo", "choice", (("fillet", "Filete"),
                                      ("cjp", "Penetración completa")), help=H_WELD),
         F("size", "Cateto", help=H_WELD, when=lambda d: d.get("kind") != "cjp"),
@@ -230,6 +281,10 @@ OPERATION_FIELDS: dict[str, tuple[RowField, ...]] = {
         F("edges", "Bordes", "text", help=H_WELD,
           tip="Vacío: todos los que tocan la otra pieza. O sus números separados por comas, "
               "contados desde el primer vértice"),
+        F("start", "Sin soldar al principio", help=H_WELD,
+          tip="En cada borde, desde su extremo más cercano al nudo. Vacío: nada"),
+        F("length", "Largo soldado", help=H_WELD,
+          tip="En cada borde, desde ahí. Vacío: hasta su otro extremo"),
     ),
 }
 
@@ -357,7 +412,7 @@ class RowForm(QWidget):
         def commit(value: Any) -> None:
             self.page.commit(f, value)
 
-        if f.kind in ("choice", "member", "piece", "steel", "bolt", "section"):
+        if f.kind in ("choice", "member", "piece", "body", "steel", "bolt", "section"):
             box = QComboBox()
             if f.kind == "choice":
                 for value, text in f.options:
@@ -368,7 +423,7 @@ class RowForm(QWidget):
                 box.addItems([n for n in BOLTS if "F3125" in n])
             elif f.kind == "section":
                 box.setEditable(True)
-                box.addItems([n for n in _beam_labels() if n.startswith("W")])
+                box.addItems([n for k in FAMILIES for n in labels(k)])
                 box.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
                 box.completer().setFilterMode(Qt.MatchFlag.MatchContains)
                 box.completer().setCompletionMode(QCompleter.CompletionMode.PopupCompletion)
@@ -400,8 +455,11 @@ class RowForm(QWidget):
         for f in self.fields:
             w, value = self.widgets[f.key], row.get(f.key)
             self.form.setRowVisible(w, f.when is None or f.when(row))
-            if f.kind in ("member", "piece"):
+            if f.kind in ("member", "piece", "body"):
                 known = [(v, tr(t)) for v, t in f.options]
+                if f.kind == "body":
+                    known += [(n, tr("{name}: todo el perfil", name=n))
+                              for n in fj.body_names(data, upto)]
                 known += [(n, n) for n in bars] if f.kind == "member" else [
                     (n, fj.piece_label(n)) for n in pieces]
                 if value not in [v for v, _ in known]:  # missing: shown, so that it is noticed
@@ -562,6 +620,8 @@ class RowsPage(QWidget):
                 return
             fj.rename(data, str(old), value)
         data[self.key][i][f.key] = value
+        if f.kind == "section" and family_of(value) not in ("", family_of(str(old or ""))):
+            data[self.key][i]["grade"] = GRADES[family_of(value)]
         self.editor.replace(data)
 
     # -- list
@@ -580,6 +640,8 @@ class RowsPage(QWidget):
         members = data.get("members") or []
         holding = next((str(m["name"]) for m in members if m.get("supported")), "")
         other = next((str(m["name"]) for m in members if not m.get("supported")), "")
+        pieces = next((fj.walls(m) for m in members if m.get("supported")), [""])
+        facing = next((p for p in pieces if p.endswith((".top", ".face_zp"))), pieces[0])
         if kind == "member":
             new = [fj.new_member(fj.free(data, "barra"), supported=not members)]
         elif kind == "stiffeners":
@@ -591,13 +653,13 @@ class RowsPage(QWidget):
                 return
         elif kind == "Cut":
             new = [fj.new_operation("Cut", member=other,
-                                    to=f"{holding}.top" if holding else "")]
-        elif kind == "Cope":
-            new = [fj.new_operation("Cope", member=other)]
+                                    to=facing)]
+        elif kind in ("Cope", "Slot"):
+            new = [fj.new_operation(kind, member=other)]
         else:
-            base = {"Plate": "placa", "EndPlate": "placa de extremo", "Bolts": "pernos",
-                    "Weld": "soldadura"}[kind]
-            values = {"EndPlate": {"member": other, "to": f"{holding}.top" if holding else ""}}
+            base = {"Plate": "placa", "Shape": "ángulo", "EndPlate": "placa de extremo",
+                    "Bolts": "pernos", "Weld": "soldadura"}[kind]
+            values = {"EndPlate": {"member": other, "to": facing}}
             new = [fj.new_operation(kind, fj.free(data, base), **values.get(kind, {}))]
         self._store(rows[:at] + new + rows[at:], at)
 

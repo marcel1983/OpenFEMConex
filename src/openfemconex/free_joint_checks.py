@@ -47,6 +47,9 @@ __all__ = ["PREFIX", "Grid", "fem_checks", "grid_of", "group_checks", "layout",
 PREFIX = "free_joint"
 AISC = "AISC 360-22"
 STRAIN_CLAUSE = f"FEM; {AISC} Apéndice 1, §1.3.3a; EN 1993-1-5 §C.8"
+DENT = 0.03
+"""Largest dent of the wall of a tube over its width (IIW, CIDECT); AISC 360-22 gives none."""
+DENT_CLAUSE = "FEM; IIW, CIDECT (3 % b)"
 SMALL = 1e-3
 """Force of a group on a piece, over the strength of its bolts, that needs no formula."""
 Vector = np.ndarray
@@ -417,20 +420,16 @@ def fem_checks(m: FreeMesh, res: FreeResult, method: Method, combo: str,
         c.step(r"\varepsilon_p", "FEM", strain, Kind.DIMENSIONLESS, STRAIN_CLAUSE)
         out.append(_named(c.result("", STRAIN_CLAUSE, strain, strain_limit, Kind.DIMENSIONLESS),
                           "strain", name))
+    for name, dent in res.dents.items():
+        c = Calc(method, combo)
+        y = [v for _, v in m.source.pieces[name].outline]
+        value = c.step(r"\delta", "FEM", dent, Kind.LENGTH, DENT_CLAUSE)
+        limit = c.step(r"\delta_{max}", r"0.03\,b", DENT * (max(y) - min(y)), Kind.LENGTH,
+                       DENT_CLAUSE)
+        out.append(_named(c.result("", DENT_CLAUSE, value, limit, Kind.LENGTH), "dent", name))
     edges = Edges(m.source)
     return (out + _bolt_checks(m, res, edges, method, combo) + _weld_checks(res, method, combo)
             + group_checks(m, res.planes, edges, method, combo))
-
-
-SECTIONS = {f"{AISC} §J3.4, Tabla J3.4": f"{AISC} §J3.5, Tabla J3.4",
-            f"{AISC} §J3.3": f"{AISC} §J3.4"}
-"""Sections of the 2022 edition for those that :mod:`openfemconex.detailing` names."""
-
-
-def _cited(r: CheckResult) -> CheckResult:
-    steps = tuple(s.model_copy(update={"clause": SECTIONS.get(s.clause, s.clause)})
-                  for s in r.steps)
-    return r.model_copy(update={"clause": SECTIONS.get(r.clause, r.clause), "steps": steps})
 
 
 def _by_group(source: Resolved) -> dict[str, list[BoltLine]]:
@@ -458,9 +457,9 @@ def layout(source: Resolved, label: Callable[[str], str] = str) -> list[CheckRes
             distance = min(edges.nearest(piece, p) for p in own)
             if math.isfinite(distance):
                 r = detailing.bolt_layout((), d, [("", label(name), distance)])[0]
-                out.append(_named(_cited(r), "bolt_edge", group, name))
+                out.append(_named(r, "bolt_edge", group, name))
         if spacing:
-            out.append(_named(_cited(_worst(spacing)), "bolt_spacing", group))
+            out.append(_named(_worst(spacing), "bolt_spacing", group))
     welds: dict[tuple[str, str], list[CheckResult]] = {}
     for e in source.edges:
         if e.size <= 0:

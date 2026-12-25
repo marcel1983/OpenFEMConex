@@ -12,7 +12,8 @@ from openconex.units import Kind, UnitSystem
 
 from openfemconex import free_joint_checks as checks
 from openfemconex import free_joint_project as fj
-from openfemconex.free_joint import FreeJoint, Resolved, resolve
+from openfemconex.free_joint import FreeJoint, Resolved, Slot, resolve
+from openfemconex.free_joint.shapes import family_of
 from openfemconex.i18n import tr
 from openfemconex.verdict import summary_row, worst
 
@@ -26,6 +27,8 @@ ADVICE = {
     "strain": "Aumente el espesor de la pieza, agregue rigidizadores donde se concentra la "
               "deformación plástica o reparta la fuerza en más longitud de soldadura o más pernos. "
               "Si es de una barra, use un perfil de alma o alas más gruesas o placas de refuerzo.",
+    "dent": "Use un tubo de pared más gruesa, ensanche la pieza que llega hasta cerca de las "
+            "esquinas, o reparta la fuerza con una placa en la cara o una placa pasante.",
     "bolt_shear": "Agregue pernos, aumente su diámetro o use un grado mayor o la rosca fuera del "
                   "plano de corte (X).",
     "bolt_tension": "Aumente el diámetro o el grado, agregue pernos o acérquelos a la pieza que "
@@ -90,6 +93,14 @@ def installation_notes(source: Resolved) -> list[str]:
     if any(not e.size and not e.group.endswith(".rolled") for e in source.edges):
         notes.append("Soldaduras de penetración completa con procedimiento calificado, respaldo o "
                      "repelado de raíz, e inspección por ultrasonido.")
+    if any(isinstance(op, Slot) for op in source.joint.operations):
+        notes.append("Ranuras de los tubos: el modelo no lleva la holgura del montaje. Si queda "
+                     "una separación entre la placa y la pared, aumente el cateto en lo que mida "
+                     "(AWS D1.1).")
+    if any(p.outside and p.holes for p in source.pieces.values()):
+        notes.append("Pernos en la pared de un tubo: compruebe que se puede poner la tuerca por "
+                     "dentro, por un extremo abierto o un registro. El programa no comprueba el "
+                     "acceso ni modela pernos ciegos.")
     notes.append("Las direcciones en que una barra no trae fuerza quedan sujetas en el modelo: el "
                  "resto de la estructura debe sujetarlas también, durante el montaje incluido.")
     return notes
@@ -106,8 +117,14 @@ def limitations() -> list[str]:
         "El límite de deformación plástica de 5 % es el de EN 1993-1-5 §C.8: AISC 360-22 no da "
         "un valor. Se compara con el promedio en un círculo de 12.5 mm de radio, que cambia menos "
         "con el tamaño de la malla que el valor máximo.",
-        "Perfiles W y placas planas. Los filetes entre alma y alas de los perfiles laminados no "
-        "se modelan.",
+        "Perfiles W, canales, ángulos, ángulos dobles, HSS rectangulares y placas planas, todos "
+        "con paredes de espesor constante y esquinas vivas: sin los filetes de laminación ni las "
+        "esquinas redondeadas de los tubos, y las alas inclinadas de un canal, con su espesor "
+        "medio.",
+        "El límite de hundimiento de la pared de un tubo, 3 % de su ancho, es el del IIW y de "
+        "CIDECT: AISC 360-22 no da un valor.",
+        "Las piezas que se tocan se apoyan una en otra sin fricción. El programa no detecta las "
+        "que se atraviesan.",
         "Las cargas de la barra que sostiene el nudo no entran en el modelo: sus esfuerzos son "
         "los que le traen las otras barras. Si lleva una carga axial grande, revise su sección "
         "aparte.",
@@ -122,6 +139,14 @@ def without_formula(source: Resolved) -> list[str]:
 
 
 # ------------------------------------------------------------------------- the report
+def _section(m, units: UnitSystem) -> str:
+    """Shape of a member or of a fitting, with the space of a double angle."""
+    from openconex.report.builder import fmt
+
+    return m.section + (tr(", separación {gap}", gap=fmt(m.gap, Kind.LENGTH, units))
+                        if m.gap and family_of(m.section) == "2L" else "")
+
+
 def _member_rows(joint: FreeJoint, units: UnitSystem) -> list[list[str]]:
     from openconex.report.builder import fmt
 
@@ -137,7 +162,9 @@ def _member_rows(joint: FreeJoint, units: UnitSystem) -> list[list[str]]:
         role = tr("sostiene el nudo") if m.supported else tr("trae") + " " + ", ".join(m.carries)
         if m.continuous:
             role += ", " + tr("continua")
-        rows.append([m.name, m.section, m.grade, place, role])
+        if m.reference == "back":
+            place += ", " + tr("por su talón o espalda")
+        rows.append([m.name, _section(m, units), m.grade, place, role])
     return rows
 
 
@@ -160,6 +187,13 @@ def _operation_rows(source: Resolved, units: UnitSystem) -> list[list[str]]:
             text = tr("ala y alma" if op.flange else "solo el alma") + \
                 f", {L(op.length)} × {L(op.depth)}, " + tr(
                     {1: "en el ala +z", -1: "en el ala −z"}.get(op.side, "en las dos alas"))
+        elif kind == "Slot":
+            name = op.member
+            text = tr("para {piece}, de {length}", piece=fj.piece_label(op.to),
+                      length=L(op.length))
+        elif kind == "Shape":
+            text = tr("{section}, {length} de largo, {grade}", section=_section(op, units),
+                      length=L(op.length), grade=op.grade)
         elif kind in ("Plate", "EndPlate"):
             text = f"{L(op.thickness)}, {op.grade}"
             if kind == "EndPlate":
@@ -177,6 +211,10 @@ def _operation_rows(source: Resolved, units: UnitSystem) -> list[list[str]]:
                 tr("penetración completa")
             text = tr("{piece} a {to}: {what}, {electrode}", piece=fj.piece_label(op.piece),
                       to=fj.piece_label(op.to), what=what, electrode=op.electrode)
+            if op.length:
+                text += tr(", {length} por borde", length=L(op.length))
+            if op.start:
+                text += tr(", desde {start} del extremo", start=L(op.start))
         rows.append([tr(fj.OPERATION_NAMES[kind]), name, text])
     return rows
 

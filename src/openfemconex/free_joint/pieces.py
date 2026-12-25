@@ -1,18 +1,18 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 The OpenFEMConex contributors
 """From the description of a free joint to its pieces: flat plates placed in space, with their
-holes, and what joins them. A W shape is three pieces: ``<member>.web``, ``<member>.top`` and
-``<member>.bottom`` (its flanges at the positive and the negative side of its z axis)."""
+holes, and what joins them. A shape is one piece for each of its walls: ``<member>.web``,
+``<member>.top`` and ``<member>.bottom`` in a W (its flanges at the positive and the negative side
+of its z axis); see :mod:`openfemconex.free_joint.shapes` for the others."""
 
 from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field, replace
-from functools import cache
+from itertools import combinations
 
 import numpy as np
 from openconex.core.materials import BOLTS, ELECTRODES, STEELS
-from openconex.core.shapes import aisc_shapes
 
 from openfemconex.free_joint.model import (
     Bolts,
@@ -23,11 +23,14 @@ from openfemconex.free_joint.model import (
     JointError,
     Member,
     Plate,
+    Shape,
+    Slot,
     Weld,
 )
+from openfemconex.free_joint.shapes import Profile, profile_of
 
-__all__ = ["BoltLine", "Edge", "Joint3D", "Partial", "Piece", "Resolved", "partial", "resolve",
-           "shape_of"]
+__all__ = ["BoltLine", "Edge", "Joint3D", "Partial", "Piece", "Resolved", "centroid", "partial",
+           "resolve", "shape_of"]
 
 TOUCH = 1.0
 """Two pieces closer than this touch each other [mm]."""
@@ -53,6 +56,10 @@ class Piece:
     """Member it belongs to; empty for a plate."""
     holes: list[tuple[float, float, float]] = field(default_factory=list)
     """(first coordinate, second coordinate, diameter)."""
+    body: str = ""
+    """Member or fitting whose wall it is; empty for a plate."""
+    outside: int = 0
+    """In the wall of a tube, the sign of its normal that points out of it."""
 
     def world(self, p, w: float = 0.0) -> np.ndarray:
         return self.origin + p[0] * self.axes[0] + p[1] * self.axes[1] + w * self.axes[2]
@@ -71,6 +78,12 @@ class Piece:
 
     def edge(self, i: int) -> tuple[tuple[float, float], tuple[float, float]]:
         return self.outline[i], self.outline[(i + 1) % len(self.outline)]
+
+    def inward(self, i: int) -> np.ndarray:
+        """Direction from an edge to the inside of the piece, square to it."""
+        a, b = (np.array(q) for q in self.edge(i))
+        d = (b - a) / np.linalg.norm(b - a)
+        return d[0] * self.axes[1] - d[1] * self.axes[0]
 
     def holds(self, p, tolerance: float = TOUCH) -> bool:
         """Whether the projection of ``p`` falls on the plate (holes apart)."""
@@ -148,6 +161,39 @@ class Resolved:
     bolts: list[BoltLine]
     ends: list[Joint3D]
 
+    def touching(self) -> list[tuple[str, str]]:
+        """Pairs of pieces with a face against the other's, that press each other: those of the
+        bolts and any other two of different shapes."""
+        out = dict.fromkeys(pair for b in self.bolts
+                            for pair in zip(b.pieces, b.pieces[1:], strict=False))
+        for p, q in combinations(self.pieces.values(), 2):
+            if (p.body and p.body == q.body) or (p.name, q.name) in out \
+                    or (q.name, p.name) in out or abs(p.normal @ q.normal) < 1 - 1e-4:
+                continue
+            apart = abs(float((q.origin - p.origin) @ p.normal))
+            if abs(apart - (p.thickness + q.thickness) / 2) < TOUCH and _facing(p, q):
+                out[p.name, q.name] = None
+        return list(out)
+
+    def bearing(self) -> list[tuple[str, str, int]]:
+        """(piece, other one, edge) where an edge without weld stands on the face of another
+        piece."""
+        welded = {(e.piece, e.to, e.index) for e in self.edges}
+        out = []
+        for p in self.pieces.values():
+            for q in self.pieces.values():
+                if p.name == q.name or (p.body and p.body == q.body) \
+                        or abs(p.normal @ q.normal) > 0.9:
+                    continue
+                for i in range(len(p.outline)):
+                    a, b = (p.world(c) for c in p.edge(i))
+                    away = [float((c - q.origin) @ q.normal) for c in (a, b)]
+                    if (p.name, q.name, i) not in welded and away[0] * away[1] > 0 \
+                            and max(abs(abs(h) - q.thickness / 2) for h in away) < TOUCH \
+                            and np.linalg.norm(b - a) > SHORT and overlap(q, a, b):
+                        out.append((p.name, q.name, i))
+        return out
+
     def loose(self) -> list[str]:
         """Pieces that nothing joins to the member that holds the joint."""
         held = {p.name for p in self.pieces.values()
@@ -166,16 +212,23 @@ class Resolved:
 # ------------------------------------------------------------------------- plane geometry
 def inside(outline, p, tolerance: float = 0.0) -> bool:
     """Whether a point is in a polygon, or closer than ``tolerance`` to its edges."""
+    if _to_edge(outline, p) <= tolerance:
+        return True
     q = np.asarray(outline, dtype=float)
     r = np.roll(q, -1, axis=0)
     d = r - q
-    t = np.clip(((p - q) * d).sum(axis=1) / np.maximum((d * d).sum(axis=1), 1e-12), 0, 1)
-    if np.hypot(*(q + t[:, None] * d - p).T).min() <= tolerance:
-        return True
     crosses = (q[:, 1] > p[1]) != (r[:, 1] > p[1])
     with np.errstate(divide="ignore", invalid="ignore"):
         x = q[:, 0] + (p[1] - q[:, 1]) * d[:, 0] / d[:, 1]
     return bool(np.count_nonzero(crosses & (p[0] < x)) % 2)
+
+
+def _to_edge(outline, p) -> float:
+    """Distance from a point to the border of a polygon."""
+    q = np.asarray(outline, dtype=float)
+    d = np.roll(q, -1, axis=0) - q
+    t = np.clip(((p - q) * d).sum(axis=1) / np.maximum((d * d).sum(axis=1), 1e-12), 0, 1)
+    return float(np.hypot(*(q + t[:, None] * d - p).T).min())
 
 
 def overlap(piece: Piece, a: np.ndarray, b: np.ndarray) -> list[tuple[float, float]]:
@@ -202,6 +255,20 @@ def overlap(piece: Piece, a: np.ndarray, b: np.ndarray) -> list[tuple[float, flo
             s = out.pop()[0]
         out.append((s, t))
     return [(s, t) for s, t in out if (t - s) * long > SHORT]
+
+
+def _facing(p: Piece, q: Piece) -> bool:
+    """Whether two parallel pieces are one in front of the other in some area."""
+    a = np.array(p.outline)
+    b = np.array([p.local(q.world(c))[:2] for c in q.outline])
+    if (np.minimum(a.max(axis=0), b.max(axis=0)) - np.maximum(a.min(axis=0), b.min(axis=0))
+            < SHORT).any():
+        return False
+    low, high = (np.maximum(a.min(axis=0), b.min(axis=0)),
+                 np.minimum(a.max(axis=0), b.max(axis=0)))
+    grid = [low + (high - low) * np.array([(i + 0.5) / 12, (j + 0.5) / 12])
+            for i in range(12) for j in range(12)]
+    return any(inside(a, c) and inside(b, c) for c in grid)
 
 
 def clip(piece: Piece, point: np.ndarray, normal: np.ndarray) -> Piece:
@@ -246,6 +313,34 @@ def _notched(web: Piece, axes: np.ndarray, side: int, length: float, depth: floa
     return corner, [(float(a), float(b)) for a, b in outline]
 
 
+def _slotted(wall: Piece, plate: Piece, x: np.ndarray, length: float
+             ) -> list[tuple[float, float]] | None:
+    """Outline of a wall with a slot from its near end where a plate square to it goes; None when
+    the plate does not cross that end."""
+    along, across = wall.axes[:2] @ x, wall.axes[:2] @ plate.normal
+    middle = float((plate.origin - wall.origin) @ plate.normal)
+    points = np.array(wall.outline)
+    best = None
+    for i, a in enumerate(points):
+        b = points[(i + 1) % len(points)]
+        s, t = a @ across - middle, b @ across - middle
+        half = plate.thickness / 2
+        if min(s, t) < -half - SHORT and max(s, t) > half + SHORT:
+            where = float((a + (b - a) * s / (s - t)) @ along)
+            if best is None or where < best[0]:
+                best = (where, i, a, b, s, t)
+    if best is None:
+        return None
+    where, i, a, b, s, t = best
+    if where + length >= float((points @ along).max()) - SHORT:
+        raise JointError(f"«{wall.name}»: la ranura es más larga que la barra")
+    first = math.copysign(half, s)
+    mouth = [a + (b - a) * (s - h) / (s - t) for h in (first, -first)]
+    deep = [q + (where + length - q @ along) * along for q in mouth]
+    new = [*points[:i + 1], mouth[0], deep[0], deep[1], mouth[1], *points[i + 1:]]
+    return [(float(p), float(q)) for p, q in new]
+
+
 def _unit(v) -> np.ndarray:
     v = np.asarray(v, dtype=float)
     n = np.linalg.norm(v)
@@ -262,34 +357,37 @@ def _basis(u, v) -> np.ndarray:
 
 
 # ------------------------------------------------------------------------- the pieces
-@cache
-def shape_of(section: str):
-    try:
-        return aisc_shapes().get(section).to_ishape()
-    except Exception as error:
-        raise JointError(f"no se encontró el perfil W «{section}»") from error
+def shape_of(m: Member | Shape) -> Profile:
+    """The section of a member or of a fitting."""
+    return profile_of(m.section, m.gap)
 
 
 def lengths(m: Member) -> tuple[float, float]:
     """(start, end) of the member along its axis from the node."""
-    s = shape_of(m.section)
-    far = m.length or 3.0 * max(s.d, s.bf)
+    s = shape_of(m)
+    far = m.length or 3.0 * max(s.depth, s.width)
     return (-(m.back_length or far) if m.continuous else 0.0), far
 
 
-def _member_pieces(m: Member) -> list[Piece]:
-    s = shape_of(m.section)
-    axes = m.axes()
+def centroid(m: Member) -> tuple[float, float]:
+    """Of its section, from the node along its y and z axes: there its forces act."""
+    if m.reference != "back":
+        return m.offset
+    back = shape_of(m).back
+    return m.offset[0] - back[0], m.offset[1] - back[1]
+
+
+def _walls(name: str, s: Profile, axes: np.ndarray, middle: np.ndarray, a: float, b: float,
+           grade: str, member: str = "") -> list[Piece]:
+    """The walls of a shape from ``a`` to ``b`` along its axis; ``middle``: its centroid."""
     x, y, z = axes
-    o = m.offset[0] * y + m.offset[1] * z
-    a, b = lengths(m)
-    h = s.d / 2 - s.tf
-    box = [(a, -h), (b, -h), (b, h), (a, h)]
-    out = [Piece(f"{m.name}.web", o, np.array([x, z, np.cross(x, z)]), box, s.tw, m.grade, m.name)]
-    for name, sign in (("top", 1.0), ("bottom", -1.0)):
-        flange = [(a, -s.bf / 2), (b, -s.bf / 2), (b, s.bf / 2), (a, s.bf / 2)]
-        out.append(Piece(f"{m.name}.{name}", o + sign * (s.d - s.tf) / 2 * z,
-                         np.array([x, y, np.cross(x, y)]), flange, s.tf, m.grade, m.name))
+    out = []
+    for w in s.walls:
+        way, half = y if w.way == "y" else z, w.width / 2
+        box = [(a, -half), (b, -half), (b, half), (a, half)]
+        out.append(Piece(f"{name}.{w.part}", middle + w.y * y + w.z * z,
+                         np.array([x, way, np.cross(x, way)]), box, w.thickness, grade, member,
+                         body=name, outside=w.outward if w.way == "y" else -w.outward))
     return out
 
 
@@ -297,6 +395,8 @@ class _Resolver:
     def __init__(self, joint: FreeJoint) -> None:
         self.joint = joint
         self.pieces: dict[str, Piece] = {}
+        self.shapes: dict[str, Profile] = {}
+        """Of the members and the fittings."""
         self.edges: list[Edge] = []
         self.bolts: list[BoltLine] = []
         names = [m.name for m in joint.members]
@@ -305,7 +405,11 @@ class _Resolver:
         if not any(m.supported for m in joint.members):
             raise JointError("ninguna barra sostiene el nudo")
         for m in joint.members:
-            for p in _member_pieces(m):
+            axes, at = m.axes(), centroid(m)
+            s = shape_of(m)
+            self.shapes[m.name] = s
+            for p in _walls(m.name, s, axes, at[0] * axes[1] + at[1] * axes[2], *lengths(m),
+                            m.grade, m.name):
                 self.pieces[p.name] = p
 
     def piece(self, name: str) -> Piece:
@@ -326,7 +430,25 @@ class _Resolver:
             p.outline = p.outline[::-1]
         self.pieces[p.name] = p
 
-    def frame(self, op: Plate | Bolts) -> tuple[np.ndarray, np.ndarray]:
+    def group(self, name: str) -> list[Piece]:
+        """A piece, or all the walls of a member or a fitting."""
+        if name in self.shapes:
+            return [p for p in self.pieces.values() if p.body == name]
+        return [self.piece(name)]
+
+    def rolled(self, body: str) -> list[tuple[str, str, int]]:
+        """(wall, the other one, edge) of the junctions of a shape."""
+        out = []
+        for a, b in self.shapes[body].junctions:
+            wall, to = self.pieces[f"{body}.{a}"], self.pieces[f"{body}.{b}"]
+            for i in range(len(wall.outline)):
+                ends = [wall.world(q) for q in wall.edge(i)]
+                if all(abs(abs((q - to.origin) @ to.normal) - to.thickness / 2) < 1e-6
+                       for q in ends):
+                    out.append((wall.name, to.name, i))
+        return out
+
+    def frame(self, op: Plate | Bolts | Shape) -> tuple[np.ndarray, np.ndarray]:
         """(origin, rows of the basis) of an operation in the axes of the joint."""
         origin, basis = np.asarray(op.origin, dtype=float), _basis(op.u, op.v)
         if op.member:
@@ -363,8 +485,10 @@ class _Resolver:
 
     def Cope(self, op: Cope) -> None:
         m = self.joint.member(op.member)
-        shape = shape_of(m.section)
-        depth = op.depth - (shape.tf if op.flange else 0.0)
+        shape = self.shapes[m.name]
+        if shape.kind not in ("W", "C"):
+            raise JointError(f"{op.member}: el recorte es para perfiles con alma y dos alas")
+        depth = op.depth - (shape.wall("top").thickness if op.flange else 0.0)
         if op.length <= 0 or depth <= 0:
             raise JointError(f"{op.member}: el recorte necesita un largo y una profundidad que "
                              "lleguen al alma")
@@ -378,6 +502,45 @@ class _Resolver:
             if op.flange:
                 key = f"{m.name}.{'top' if side > 0 else 'bottom'}"
                 self.pieces[key] = clip(self.piece(key), web.world(corner) + op.length * x, x)
+
+    def Slot(self, op: Slot) -> None:
+        m, plate = self.joint.member(op.member), self.piece(op.to)
+        if self.shapes[m.name].kind != "HSS":
+            raise JointError(f"{op.member}: la ranura es para tubos")
+        if m.continuous:
+            raise JointError(f"{op.member}: una barra continua no tiene extremo en el nudo")
+        if op.length <= 0:
+            raise JointError(f"{op.member}: la ranura necesita un largo")
+        x = m.axes()[0]
+        if abs(plate.normal @ x) > 1e-4:
+            raise JointError(f"{op.member}: la placa «{op.to}» no es paralela a la barra")
+        found = False
+        for wall in self.group(m.name):
+            if abs(wall.normal @ plate.normal) > 1e-4:
+                continue
+            outline = _slotted(wall, plate, x, op.length)
+            if outline is not None:
+                self.pieces[wall.name] = replace(wall, outline=outline)
+                found = True
+        if not found:
+            raise JointError(f"{op.member}: la placa «{op.to}» no entra en el extremo del tubo")
+
+    def Shape(self, op: Shape) -> None:
+        if op.name in self.shapes or op.name in self.pieces:
+            raise JointError(f"ya hay una pieza llamada «{op.name}»")
+        if op.length <= 0:
+            raise JointError(f"{op.name}: el largo debe ser positivo")
+        origin, (u, v, n) = self.frame(op)
+        s = shape_of(op)
+        walls = _walls(op.name, s, np.array([u, -n, v]), origin + s.back[0] * n - s.back[1] * v,
+                       -op.length / 2, op.length / 2, op.grade)
+        for p in walls:
+            for name in op.cut_to:
+                p = clip(p, *self.face(self.piece(name), origin))
+                if len(p.outline) < 3:
+                    raise JointError(f"el corte elimina por completo la pieza «{p.name}»")
+            self.add(p)
+        self.shapes[op.name] = s
 
     def Plate(self, op: Plate) -> None:
         origin, basis = self.frame(op)
@@ -437,35 +600,83 @@ class _Resolver:
                 s, t, _ = p.local(q)
                 if not inside(p.outline, (s, t)):
                     raise JointError(f"{op.name}: el perno {number} cae fuera de «{p.name}»")
+                if _to_edge(p.outline, (s, t)) < hole / 2 + 1.0:
+                    raise JointError(f"{op.name}: el agujero {number} llega al borde de "
+                                     f"«{p.name}»")
+                if any(math.hypot(s - x, t - y) < (hole + d) / 2 + 1.0 for x, y, d in p.holes):
+                    raise JointError(f"{op.name}: el agujero {number} se cruza con otro de "
+                                     f"«{p.name}»")
                 p.holes.append((float(s), float(t), hole))
                 planes.append(q + (z + p.thickness / 2) * axis)
             self.bolts.append(BoltLine(op.name, number, names, q, axis, op.diameter, hole,
                                        op.grade, op.threads, planes[:-1]))
 
     def Weld(self, op: Weld) -> None:
-        p, to = self.piece(op.piece), self.piece(op.to)
         if op.electrode not in ELECTRODES:
             raise JointError(f"{op.name}: electrodo desconocido «{op.electrode}»")
+        ones, others = self.group(op.piece), self.group(op.to)
+        found = [e for p in ones for to in others if p.name != to.name
+                 for e in self.welded(op, p, to)]
+        if not found:
+            raise JointError(f"{op.name}: ningún borde de «{op.piece}» toca a «{op.to}»")
+        self.edges += found
+
+    def welded(self, op: Weld, p: Piece, to: Piece) -> list[Edge]:
+        """The welds of a piece, or of a wall, along its edges that touch ``to``."""
         lap = abs(p.normal @ to.normal) > 1 - 1e-4
-        found = []
+        reach = to.thickness / 2 + (p.thickness / 2 if lap else 0.0)
+        joined = {i for wall, _, i in self.rolled(p.body) if wall == p.name} if p.body else set()
+        out = []
         for i in op.edges or range(len(p.outline)):
+            if i in joined:
+                continue
             a, b = (p.world(q) for q in p.edge(i))
             if np.linalg.norm(b - a) < TOUCH:
                 continue
-            reach = to.thickness / 2 + (p.thickness / 2 if lap else 0.0)
-            away = [abs(abs(float((q - to.origin) @ to.normal)) - reach) for q in (a, b)]
-            if max(away) < TOUCH:
-                found += [(i, a + s * (b - a), a + t * (b - a)) for s, t in overlap(to, a, b)]
-        if not found:
-            raise JointError(f"{op.name}: ningún borde de «{op.piece}» toca a «{op.to}»")
-        faces: tuple[int, ...] = ()
-        if op.size > 0:
-            if lap:
-                faces = (1 if (to.origin - p.origin) @ p.normal > 0 else -1,)
-            else:
-                faces = (1, -1) if op.sides == 2 else (1 if op.sides > 0 else -1,)
-        self.edges += [Edge(op.name, p.name, to.name, i, a, b, faces, op.size,
-                            ELECTRODES[op.electrode].FEXX, lap) for i, a, b in found]
+            # both ends on the same face: the bottom of a slot goes from one to the other
+            away = [float((q - to.origin) @ to.normal) for q in (a, b)]
+            if away[0] * away[1] <= 0 or max(abs(abs(h) - reach) for h in away) >= TOUCH:
+                continue
+            faces: tuple[int, ...] = ()
+            if op.size > 0:
+                if lap:
+                    faces = (1 if (to.origin - p.origin) @ p.normal > 0 else -1,)
+                else:
+                    faces = (1, -1) if op.sides == 2 else (1 if op.sides > 0 else -1,)
+                    faces = tuple(f for f in faces if self.reached(p, i, f))
+                if not faces:
+                    continue
+            for s, t in overlap(to, a, b):
+                ends = _stretch(a + s * (b - a), a + t * (b - a), op.start, op.length)
+                if ends is not None:
+                    out.append(Edge(op.name, p.name, to.name, i, *ends, faces, op.size,
+                                    ELECTRODES[op.electrode].FEXX, lap))
+        return out
+
+    def reached(self, p: Piece, i: int, face: int) -> bool:
+        """Whether an edge can be welded at one face of the wall: not inside a tube, nor where
+        another wall of the shape is."""
+        if p.outside:
+            return face == p.outside
+        a, b = (np.array(q) for q in p.edge(i))
+        point = p.world((a + b) / 2, face * (p.thickness / 2 + TOUCH)) + TOUCH * p.inward(i)
+        return not p.body or not any(
+            abs((point - q.origin) @ q.normal) < q.thickness / 2 and q.holds(point)
+            for q in self.group(p.body) if q.name != p.name)
+
+
+def _stretch(a: np.ndarray, b: np.ndarray, start: float, length: float
+             ) -> tuple[np.ndarray, np.ndarray] | None:
+    """The part of an edge from ``start`` on, ``length`` long, counted from its end closest to
+    the node."""
+    long = float(np.linalg.norm(b - a))
+    end = min(start + length, long) if length > 0 else long
+    if end - start < SHORT:
+        return None
+    way = (b - a) / long
+    if np.linalg.norm(b) < np.linalg.norm(a) - TOUCH:
+        return b - end * way, b - start * way
+    return a + start * way, a + end * way
 
 
 def standard_hole(d: float) -> float:
@@ -507,18 +718,14 @@ def resolve(joint: FreeJoint) -> Resolved:
     r = _Resolver(joint)
     for op in joint.operations:
         getattr(r, type(op).__name__)(op)
-    for m in joint.members:  # the web and the flanges of a shape are one body
-        for flange in ("top", "bottom"):
-            web, to = r.pieces[f"{m.name}.web"], r.pieces[f"{m.name}.{flange}"]
-            for i in range(len(web.outline)):
-                a, b = (web.world(q) for q in web.edge(i))
-                reach = to.thickness / 2
-                if all(abs(abs((q - to.origin) @ to.normal) - reach) < 1e-6 for q in (a, b)):
-                    r.edges.append(Edge(f"{m.name}.rolled", web.name, to.name, i, a, b, ()))
+    for body in r.shapes:  # the walls of a shape are one body
+        for wall, to, i in r.rolled(body):
+            a, b = (r.pieces[wall].world(q) for q in r.pieces[wall].edge(i))
+            r.edges.append(Edge(f"{body}.rolled", wall, to, i, a, b, ()))
     ends = []
     for m in joint.members:
         x, y, z = m.axes()
-        o = m.offset[0] * y + m.offset[1] * z
+        o = centroid(m)[0] * y + centroid(m)[1] * z
         a, b = lengths(m)
         ends.append(Joint3D(m.name, 1, o + b * x))
         if m.continuous:

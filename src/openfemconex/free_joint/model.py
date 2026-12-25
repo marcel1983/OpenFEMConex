@@ -3,7 +3,8 @@
 """The data of a free joint: members that meet at a node and an ordered list of operations.
 
 Axes of the joint: x and y horizontal, z up, with the node at the origin. Axes of a member: x
-along the member away from the node, z in the plane of its web and y = z × x. A member with
+along the member away from the node, z in the plane of its web (the depth of an HSS, the long leg
+of an angle) and y = z × x. A member with
 slope 90° has its z axis along the x axis of the joint. Units: N, mm; angles in degrees.
 """
 
@@ -16,7 +17,7 @@ from dataclasses import asdict, dataclass, field, fields
 import numpy as np
 
 __all__ = ["OPERATIONS", "Bolts", "Cope", "Cut", "EndPlate", "Forces", "FreeJoint", "JointError",
-           "Member", "Plate", "Weld"]
+           "Member", "Plate", "Shape", "Slot", "Weld"]
 
 Vector = tuple[float, float, float]
 Point2 = tuple[float, float]
@@ -31,7 +32,7 @@ class JointError(ValueError):
 
 @dataclass
 class Member:
-    """A rolled W shape of the AISC catalogue."""
+    """A rolled shape of the AISC catalogue: W, channel, angle, double angle or rectangular HSS."""
 
     name: str
     section: str
@@ -42,7 +43,7 @@ class Member:
     roll: float = 0.0
     """Turn about its own axis."""
     offset: Point2 = (0.0, 0.0)
-    """Eccentricity of its axis at the node, along its y and z axes."""
+    """Eccentricity of its ``reference`` at the node, along its y and z axes."""
     length: float = 0.0
     """From the node to the end of the model; 0: chosen by the program."""
     continuous: bool = False
@@ -57,6 +58,11 @@ class Member:
     """Forces that the member brings. The end of the model does not move or turn in the
     directions of the others: there the rest of the member holds it."""
     grade: str = "ASTM A992"
+    reference: str = "centroid"
+    """Point of the section at the origin of its axes: ``centroid`` or ``back`` (heel of an angle,
+    back of a channel). The forces always act at the centroid."""
+    gap: float = 0.0
+    """Space between the backs of a double angle; 0: that of its label."""
 
     def axes(self) -> np.ndarray:
         """Rows: unit vectors x, y, z of the member in the axes of the joint."""
@@ -97,6 +103,43 @@ class Cope:
     """From the outer face of the flange, or from its inner face when it stays."""
     flange: bool = True
     """Whether the flange is removed too."""
+
+
+@dataclass
+class Slot:
+    """Slot at the end of a tube next to the node, for a plate that goes into it. The walls that
+    the plate crosses lose its thickness, with no clearance: their edges touch its faces and can
+    be welded to them."""
+
+    member: str
+    to: str
+    """The plate."""
+    length: float = 0.0
+    """From the end of the wall, along the member."""
+
+
+@dataclass
+class Shape:
+    """A length of a rolled shape as a fitting: the angles of a shear connection, a seat..."""
+
+    name: str
+    section: str
+    length: float
+    origin: Vector = (0.0, 0.0, 0.0)
+    """Middle of its length, at its back: heel of an angle, back of a channel; the centre of the
+    others. In the axes of the joint."""
+    u: Vector = (1.0, 0.0, 0.0)
+    """Direction of its length, its x axis."""
+    v: Vector = (0.0, 0.0, 1.0)
+    """Direction of its z axis: the long leg of an angle goes this way from the heel, and the
+    other one along v × u."""
+    member: str = ""
+    """When given, ``origin``, ``u`` and ``v`` are in the axes of that member."""
+    cut_to: tuple[str, ...] = ()
+    """Pieces whose faces cut it; what remains is the side of its origin."""
+    gap: float = 0.0
+    """Space between the backs of a double angle; 0: that of its label."""
+    grade: str = "ASTM A36"
 
 
 @dataclass
@@ -158,7 +201,8 @@ class Bolts:
 
 @dataclass
 class Weld:
-    """Welds along the edges of a piece that touch another one."""
+    """Welds along the edges of a piece that touch another one. Either can be a whole member or
+    fitting: then all its walls that touch."""
 
     name: str
     piece: str
@@ -171,10 +215,15 @@ class Weld:
     edges: tuple[int, ...] = ()
     """Edges of the outline to weld; empty: all those that touch the other piece."""
     electrode: str = "E70XX"
+    start: float = 0.0
+    """Length of each edge without weld, from its end closest to the node."""
+    length: float = 0.0
+    """Length of the weld in each edge from there; 0: up to its other end."""
 
 
-OPERATIONS = {c.__name__: c for c in (Cut, Cope, Plate, EndPlate, Bolts, Weld)}
-Operation = Cut | Cope | Plate | EndPlate | Bolts | Weld
+OPERATIONS = {c.__name__: c for c in (Cut, Cope, Slot, Plate, EndPlate, Shape, Bolts,
+                                       Weld)}
+Operation = Cut | Cope | Slot | Plate | EndPlate | Shape | Bolts | Weld
 
 
 @dataclass

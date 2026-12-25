@@ -50,7 +50,7 @@ SAP2000, and connections of any type from an Excel template, with a preview.
 | HSS truss joints (T, Y, X, K and N) | Tubes welded directly to a continuous chord: rectangular or round chord, gapped or overlapped branches; split between K, Y and X, moments in T, Y and X, limits of applicability and weld | AISC 360-22 Chapters H, J and K, Design Guide 24 | Yes | Force-indentation and moment-rotation (T, Y and X) |
 | Truss joints with a gusset plate (K, N, KT and T) | One to three members (L, 2L or HSS, welded or bolted) with a gusset to a continuous chord of two angles, a tee or a rectangular HSS; the gusset is sized by the program or by hand | AISC 360-22 Chapters D to H, J and K, Manual Parts 7 to 9 and 13, Design Guides 24 and 29 | Yes | Force-displacement of each member |
 | Spliced chord and truss supports with a gusset | 2L or tee chord cut at the joint, with an optional plate under the outstanding legs and kinks; support on a fixed or sliding seat (column, beam or concrete) and support against the flange or web of a W column | AISC 360-22 Chapters D to H, J and K, Manual Parts 7, 9, 13 and 14, Design Guide 29, ACI 318-19 Ch. 17, NCHRP 12-84 | Yes | Force-displacement of the chord or of the members |
-| Free joint | W members in any direction with cuts, plates, end plates, bolts and welds of your choice | With the forces of the model; no buckling | Yes | Yes |
+| Free joint | W, channel, angle, double angle and rectangular HSS members in any direction, with cuts, slots, plates, lengths of shapes, bolts and welds of your choice | With the forces of the model; no buckling | Yes | Yes |
 
 ## Gallery
 
@@ -398,11 +398,13 @@ variable depth or haunched. Example `examples/viga_sobre_columna.ocnx`.
 
 <details><summary><b>Free joint</b></summary>
 
-For the connections that are not in the catalogue: W members in any direction and an ordered list of
-cuts, plates, end plates, bolts and welds, with the 3D view up to date at every change. Loads per
-member with an equilibrium check, and a CalculiX model with the forces of each bolt and fillet, the
-stresses and the plastic strain. With those forces it checks bolts, fillets, block shear, net sections
-and layout to AISC 360-22, and the plastic strain of plates and members; it gives the
+For the connections that are not in the catalogue: members of W, channel, angle, double angle or
+rectangular HSS shape in any direction and an ordered list of cuts, slots, plates, end plates,
+lengths of shapes (connection angles, seats), bolts and welds. Pieces that touch bear on each other
+by themselves. The 3D view is up to date at every change. Loads per member with an equilibrium
+check, and a CalculiX model with the forces of each bolt and fillet, the stresses and the plastic
+strain. With those forces it checks bolts, fillets, block shear, net sections and layout to AISC
+360-22, the plastic strain of plates and members and the dent of the walls of a tube; it gives the
 moment-rotation or force-displacement curve of each member and the report. **It does not check
 buckling yet**. Example `examples/nudo_libre.ocnx`.
 

@@ -17,6 +17,8 @@ import sys
 from pathlib import Path
 from string import Template
 
+from openfemconex.free_joint.shapes import profile_of
+
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from render_chevron_help import DIM, _arrow, _line, _text  # noqa: E402
 from render_shear_tab_help import DEFS, STYLE  # noqa: E402
@@ -134,9 +136,54 @@ def block() -> str:
     return _svg(840, 290, "".join(out))
 
 
-FIGURES = {"verificaciones": Template(checks()), "bloque": Template(block())}
+def shapes() -> str:
+    """Walls, axes and back of each shape, from the profiles of the model."""
+    out, y = [], 150.0
+    names = {"W12X50": ("$w", {"top": ("$zp", 0, -10), "web": ("$web", 12, 34),
+                               "bottom": ("$zn", 0, 20)}),
+             "HSS7X5X1/2": ("$hss", {"face_zp": ("$zp", 0, -10), "face_zn": ("$zn", 0, 20),
+                                     "face_yp": ("$yp", 12, 34), "face_yn": ("$yn", -12, 34)}),
+             "C10X30": ("$c", {"top": ("$zp", 14, -10), "web": ("$web", -12, 34),
+                               "bottom": ("$zn", 14, 20)}),
+             "L6X4X1/2": ("$l", {"leg_z": ("$lz", 12, -30), "leg_y": ("$ly", 14, 20)}),
+             "2L6X4X1/2LLBB": ("$ll", {"leg_z1": ("$lz1", 12, -30), "leg_y1": ("$ly1", 22, 20),
+                                   "leg_z2": ("$lz2", -12, -30), "leg_y2": ("$ly2", -22, 20)})}
+    for (label, (title, parts)), x in zip(names.items(), (75, 235, 385, 530, 705), strict=True):
+        p = profile_of(label, 12.0 if title == "$ll" else 0.0)
+        s = 105 / p.depth if title in ("$w", "$c") else 0.62
+        if title != "$ll":
+            out.append(_text(x - 55, 30, title, "b"))
+        else:
+            out.append(_text(x - 75, 30, title, "b"))
+        for w in p.walls:
+            b, h = (w.thickness, w.width) if w.way == "z" else (w.width, w.thickness)
+            out.append(_rect(x + s * (w.y - b / 2), y - s * (w.z + h / 2), s * b, s * h, PLATE))
+        for part, (text, dx, dy) in parts.items():
+            w = p.wall(part)
+            side = 0.0 if w.way == "y" else (s * w.thickness / 2) * (1 if dx > 0 else -1)
+            anchor = "middle" if w.way == "y" else "start" if dx > 0 else "end"
+            at = 0.0 if w.way == "y" else dy
+            row = (y - s * w.z + (dy if w.way == "y" else 0)) + at
+            out.append(_text(x + s * w.y + side + (dx if w.way == "z" else dx), row, text)
+                       .replace("<text ", f'<text text-anchor="{anchor}" '))
+        out += [_circle(x, y, 3.5, 'fill="#1f6fb2"'),
+                _arrow(x, y, x + 34, y, "v"), _arrow(x, y, x, y - 34, "v")]
+        if title in ("$c", "$l", "$ll"):
+            out.append(_circle(x + s * p.back[0], y - s * p.back[1], 4.5, 'fill="#c0392b"'))
+    return _svg(840, 270, "".join(out))
+
+
+FIGURES = {"perfiles": Template(shapes()), "verificaciones": Template(checks()),
+           "bloque": Template(block())}
 TEXTS = {
     "es": {
+        "perfiles": {
+            "w": "W", "hss": "HSS rectangular", "c": "Canal", "l": "Ángulo",
+            "ll": "Ángulo doble", "zp": "+z", "zn": "−z", "yp": "+y", "yn": "−y", "web": "alma",
+            "lz": "ala en z", "ly": "ala en y", "lz1": "z, +y", "ly1": "y, +y", "lz2": "z, −y",
+            "ly2": "y, −y",
+            "legend": "Azul: centroide, con los ejes y (a la derecha) y z (hacia arriba); x sale "
+                      "hacia usted. Rojo: talón o espalda."},
         "verificaciones": {
             "bolt": "Perno a corte y su agujero", "force": "Fuerza", "slip": "Deformación",
             "bolt_note": "Cede y reparte;", "bolt_note2": "el límite es 0.34 in",
@@ -152,6 +199,13 @@ TEXTS = {
             "legend": "Rojo: tracción. Azul: cortante. Las líneas salen de la posición de los "
                       "pernos, de los bordes libres y de la dirección de la fuerza."}},
     "en": {
+        "perfiles": {
+            "w": "W", "hss": "Rectangular HSS", "c": "Channel", "l": "Angle",
+            "ll": "Double angle", "zp": "+z", "zn": "−z", "yp": "+y", "yn": "−y", "web": "web",
+            "lz": "z leg", "ly": "y leg", "lz1": "z, +y", "ly1": "y, +y", "lz2": "z, −y",
+            "ly2": "y, −y",
+            "legend": "Blue: centroid, with the axes y (to the right) and z (up); x comes towards "
+                      "you. Red: heel or back."},
         "verificaciones": {
             "bolt": "Bolt in shear and its hole", "force": "Force", "slip": "Deformation",
             "bolt_note": "Yields and shares;", "bolt_note2": "the limit is 0.34 in",

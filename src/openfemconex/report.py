@@ -28,6 +28,7 @@ __all__ = ["ComboReport", "TITLES", "blocks_to_html", "check_title", "closing_bl
 TITLES = {
     "free_joint.fem_converged": "FEM: carga alcanzada por el modelo",
     "free_joint.strain": "Deformación plástica de la pieza",
+    "free_joint.dent": "Hundimiento de la pared del tubo",
     "free_joint.bolt_shear": "Cortante en el perno",
     "free_joint.bolt_tension": "Tracción en el perno",
     "free_joint.bolt_combined": "Tracción y cortante en el perno",

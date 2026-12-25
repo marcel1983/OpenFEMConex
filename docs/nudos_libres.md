@@ -6,19 +6,31 @@ AISC 360-22 usan las fuerzas del modelo. **El pandeo todavía no se verifica.**
 
 ## Descripción
 
-Un nudo (`FreeJoint`) son barras (`Member`, perfiles W con su dirección, giro y excentricidad) y
-una lista ordenada de operaciones:
+Un nudo (`FreeJoint`) son barras (`Member`: perfiles W, canales, ángulos, ángulos dobles y HSS
+rectangulares, con su dirección, giro y excentricidad) y una lista ordenada de operaciones:
 
 | Operación | Qué hace |
 |---|---|
 | `Cut` | Corta una barra con la cara de una pieza o con un plano |
 | `Cope` | Quita una esquina de una barra: despatinado (ala y alma) o agujero de acceso (solo alma) |
+| `Slot` | Ranura en el extremo de un HSS para la placa que entra en él, con su espesor y sin holgura |
+| `Shape` | Trozo de perfil como accesorio: ángulos de una unión, asientos. Se coloca por su talón a media longitud, con la dirección de su largo (`u`) y la de su eje z (`v`) |
 | `Plate` | Placa plana de contorno cualquiera, en los ejes del nudo o de una barra |
 | `EndPlate` | Placa contra la cara de una pieza, en el extremo de una barra que se corta a ella |
 | `Bolts` | Pernos a través de dos o más piezas paralelas en contacto |
-| `Weld` | Filetes, o penetración completa (`size=0`), en los bordes de una pieza que tocan a otra, solo en el tramo que está sobre ella |
+| `Weld` | Filetes, o penetración completa (`size=0`), en los bordes de una pieza que tocan a otra, solo en el tramo que está sobre ella. Las piezas pueden ser un perfil entero. `start` y `length` dan un filete parcial en cada borde |
 
-Las piezas de una barra se llaman `barra.web`, `barra.top` y `barra.bottom`. `resolve(nudo)` da la
+Cada pared de un perfil es una pieza (`shapes.py`), con su nombre en los ejes de la barra:
+
+| Perfil | Piezas |
+|---|---|
+| W, C, MC | `web`, `top`, `bottom` |
+| HSS rectangular | `face_zp`, `face_zn`, `face_yp`, `face_yn` |
+| L | `leg_z` (el ala larga), `leg_y` |
+| 2L | `leg_z1`, `leg_y1` (lado +y), `leg_z2`, `leg_y2` (lado −y) |
+
+Con `reference="back"` la barra se coloca por el talón del ángulo o la espalda del canal, y las piezas medidas en
+sus ejes, también; las fuerzas actúan siempre en el centroide. `resolve(nudo)` da la
 lista de piezas con contorno, agujeros, espesor, ejes y material, y rechaza un perno que cae fuera
 de una pieza, una soldadura que no toca nada y las piezas sueltas. `to_dict` y `from_dict` guardan
 y leen el nudo.
@@ -37,13 +49,13 @@ sujeto. Una barra con `supported=True` sostiene el nudo. Las cargas se dan en la
 
 | Tema | Criterio |
 |---|---|
-| Piezas | Sólidos C3D8I con sus agujeros, sin los filetes de laminación de los perfiles |
+| Piezas | Sólidos C3D8I con sus agujeros, sin los filetes de laminación de los perfiles y con las esquinas vivas: un HSS queda con cerca de 3.5 % más de área |
 | Acero | Elastoplástico, con 0.9 F_y (LRFD) o F_y/1.67 (ASD) y 0.9 E; `method=None` usa los valores nominales y `yield_scale` fija otra fluencia sin reducir la rigidez. Las barras quedan elásticas a más de su peralte del nudo |
 | Pernos a corte | Un bloque por plano de corte con la ley del Manual Parte 7, la misma de la placa simple |
 | Pernos a tracción | Cuatro resortes a 0.4 d del eje, con E·A sobre el agarre, que solo tiran y ceden al llegar a F_nt·A_b (con φ u Ω). Sin pretensión |
 | Filetes | Dos filas de bloques sobre el pie del filete (a 0.25 y 0.75 del cateto) con la curva carga-deformación del Manual Parte 8 para θ = 0. Cada tramo se compara con §J2.4 según el ángulo de su fuerza |
 | Penetración completa | Unión rígida |
-| Contacto | Sin fricción entre las piezas apernadas |
+| Contacto | Sin fricción, entre todas las caras que se tocan (`Resolved.touching`) y en los bordes sin soldar que llegan a una cara (`Resolved.bearing`) |
 | Geometría | Grandes desplazamientos, sin imperfecciones iniciales |
 
 El apoyo de la cabeza y el pie del filete no son detalles menores: con el filete en la cara del
@@ -65,7 +77,8 @@ cargas y resistencias. "Actual" es el modelo de la conexión del catálogo.
 | | Fuerza y momento en el borde de la cartela | 943.6 kN; 254.1 kN·m | 943.3 kN; 254.9 kN·m | 0.3 % |
 | | Tracción de la soldadura, media en un décimo de su largo | 569 N/mm | 637 y 491 N/mm en sus dos extremos | +12 y −14 % |
 
-Las diferencias mayores tienen causa conocida y se comprobaron quitándola:
+Las diferencias mayores vienen de hipótesis distintas. Se comprobaron quitando la hipótesis o por equilibrio,
+salvo la tracción de los pernos del asiento, que se indica al final:
 
 - **Soldadura de la placa simple.** El modelo actual une el borde con resortes rígidos y el pico de
   la esquina no baja. Con filetes rígidos el nudo libre da 1693 N/mm (−1 %).
@@ -191,7 +204,73 @@ alas también llevan parte de él, porque depende de la rigidez de cada camino:
 
 La fuerza de estos pernos es de 10 a 40 % de su resistencia en los dos modelos.
 
-Pruebas: `tests/test_free_joint.py` (piezas, malla y leyes) y `tests/test_free_joint_fem.py`
+**Tubos y ángulos.** Las mismas cargas en los dos modelos, con F_y completo y la malla de 12 a 22 mm en el nudo
+libre. En los nudos con cordón, sin la fuerza axial del cordón. Cada filete se compara con la misma media
+que usa el modelo del catálogo.
+
+| Unión | Resultado | Modelo actual | Nudo libre | Diferencia |
+|---|---|---|---|---|
+| Empalme de ángulos dobles con cuatro placas (EA-1), 421 kN | Pernos de las alas verticales | 33.3 a 33.8 kN | 32.3 a 32.7 kN | −3 % |
+| | Pernos de las alas horizontales | 27.7 a 28.2 kN | 28.2 a 28.6 kN | 2 % |
+| | Alargamiento | 2.39 mm | 2.57 mm | 8 % |
+| Empalme de HSS6X6X3/8 con bridas (ET-3), N = 496 kN y M = 10 kN·m | Tracción de los pernos más cargados | 108.0 kN | 94.5 y 96.2 kN | −12 % |
+| | Los demás | 66.0 a 100.2 kN | 55.2 a 88.9 kN | −11 a −16 % |
+| Nudo en T de HSS (NA-3), N = 152 kN y M = 6.8 kN·m | Filete, media del peor cuarto del pie | 589 N/mm | 576 N/mm | −2 % |
+| | Hundimiento del pie | 0.32 mm | 0.48 mm | +51 % |
+| | Con el doble de carga: filete | 1202 N/mm | 1187 N/mm | −1 % |
+| | Carga máxima | 2.28 veces | 2.20 veces | −4 % |
+| Nudo en K de HSS (NA-1), ±320 kN | Filete, media del peor cuarto del pie | 846 y 857 N/mm | 701 y 683 N/mm | −17 y −20 % |
+| | Hundimiento del pie | 0.61 y 0.59 mm | 0.81 y 0.76 mm | +33 y +28 % |
+| Nudo de armadura soldado (NC-1), ±152 kN | Filetes de las diagonales | 319 y 310 N/mm | 341 y 339 N/mm | 7 y 9 % |
+| | Filetes del cordón | 283 N/mm | 285 N/mm | 1 % |
+| Nudo de armadura empernado (NC-2), ±152 kN | Pernos de las diagonales | 36.5 a 41.0 kN | 37.4 a 43.8 kN | 2 a 7 % |
+| | Pernos del cordón | 32.2 a 43.0 kN | 32.2 a 44.8 kN | 4 % |
+| Doble ángulo empernado (corte), 1004 kN | Pernos a la columna, cortante | 64.8 a 66.6 kN | 64.1 a 65.7 kN | −1 a −3 % |
+| | Pernos del alma de la viga, dos planos | 123.9 a 127.1 kN | 123.8 a 127.6 kN | 0 % |
+| | Tracción de los 16 pernos a la columna, suma | 730 kN | 529 kN | −28 % |
+| | Perno más traccionado | 79.6 kN | 73.3 kN | −8 % |
+| Asiento sin rigidizar (corte), 243.8 kN | Pernos del asiento a la columna, cortante | 57.0 y 57.5 kN | 55.1 a 56.6 kN | −2 a −4 % |
+| | Pernos del ángulo superior a la columna, tracción | 30.4 kN | 28.3 y 34.2 kN | −7 y +12 % (media +3 %) |
+| | Pernos del ángulo superior a la columna, cortante | 14.2 kN | 10.1 y 10.4 kN | −28 % |
+| | Pernos del asiento a la columna, tracción | 15.1 y 1.3 kN | 20.8 a 25.1 y 6.2 a 7.5 kN | ver abajo |
+| Arriostres de ángulos dobles en la unión viga-columna (AR-5), ±300 kN | Pernos de los arriostres | 76.2 a 81.3 kN | 74.8 a 80.8 kN | −2 a −1 % |
+| | Pernos del alma de la viga | 32.4 a 41.4 kN | 32.0 a 41.4 kN | −1 a +1 % |
+| | Pernos de los ángulos a la cartela | 37.4, 51.7 y 73.8 kN | 37.8, 52.2 y 74.4 kN | 1 % |
+| | Fuerza cartela superior-viga | 153.2 kN | 152.8 kN | 0 % |
+| | Tracción de los pernos a la columna | 45.6, 34.8 y 27.8 kN | 33.5, 27.1 y 21.1 kN | −22 a −27 % |
+| Arriostre HSS5X5 ranurado en la unión viga-columna (AR-1), 300 kN | Pernos de la viga | 33.9 a 36.6 kN | 32.1 a 36.2 kN | −5 a −1 % |
+| | Pernos de la cartela | 37.8, 42.4 y 47.2 kN | 37.3, 42.8 y 48.4 kN | −1 a +3 % |
+| | Fuerzas cartela-viga y cartela-columna | 188.9 y 127.0 kN | 186.1 y 128.0 kN | −1 y +1 % |
+
+Las diferencias mayores vienen de hipótesis distintas. Se comprobaron quitando la hipótesis o por equilibrio,
+salvo la tracción de los pernos del asiento, que se indica al final:
+
+- **Filetes de los nudos HSS.** En el catálogo la diagonal comparte sus nudos con el cordón y el filete es una
+  cuña maciza. Aquí la diagonal solo se une por su filete, que está fuera de la pared y cede: el pie se mueve
+  más y la fuerza de las esquinas se reparte. Con el pie unido al cordón, el nudo libre da 0.32 mm en NA-3
+  (+1 %) y 0.60 y 0.57 mm en NA-1 (−1 y −5 %). Con filetes rígidos, NA-1 da 834 y 914 N/mm (−1 y +7 %).
+- **Pernos de las bridas.** El catálogo pone un bloque rígido del ancho del agujero en cada perno, que aumenta el
+  efecto de palanca; aquí está el agujero. Si el bloque se reduce a una línea, el modelo del catálogo da 100
+  a 105 kN en los pernos más cargados. Con los resortes en su eje, el nudo libre da 97 y 99 kN.
+- **Cortante de los pernos del asiento y del doble ángulo.** El catálogo calcula la fuerza de cada perno con la
+  fórmula de la norma y no con la rigidez por tramos que usa su modelo. Por eso los pernos a la columna suman
+  257 kN en el asiento, con 243.8 kN aplicados, y 1048 kN en el doble ángulo, con 1004 kN. Por equilibrio, cada
+  perno del ángulo superior lleva unos 7 kN y no 14.2 kN.
+- **Momento en la cara de la columna.** Los modelos de corte del catálogo con pernos a la columna pasan el
+  cortante de la pieza al apoyo sin su brazo (el espesor de la pieza más 10 mm), así que el momento que dan es
+  menor que el del equilibrio: 7.1 kN·m en vez de 13.5 kN·m en el asiento, y 73.9 kN·m en vez de 92 kN·m
+  en el doble ángulo. El nudo libre se resolvió con el momento del equilibrio.
+- **Tracción de los pernos en el ala de un ángulo.** Aquí el perno tira en cuatro puntos bajo su cabeza; en
+  el catálogo, en su eje. Con los resortes en el eje, la tracción sube 25 % en un modelo pequeño de un
+  ángulo de AR-5 y 35 % en el ángulo superior del asiento, y la suma del doble ángulo pasa a 702 kN (−4 %).
+- **Tracción de los pernos del asiento, sin causa aislada.** Es de 6 a 25 kN y depende del momento de la cara, que
+  en el catálogo es la mitad. Con los resortes en el eje sube a 32 kN y la del ángulo superior a 45 kN,
+  más que en el catálogo, como corresponde a un momento mayor. No se separó el efecto de cada causa.
+- **La verificación de los filetes es más exigente en los tubos.** El nudo libre comprueba el peor décimo de cada
+  borde, y el catálogo la media de un cuarto del pie. En una esquina de un tubo el
+  décimo llega a dar más del doble.
+
+Pruebas: `tests/test_free_joint.py` y `tests/test_free_joint_shapes.py` (piezas, malla y leyes) y `tests/test_free_joint_fem.py`
 (CalculiX).
 
 ## Verificaciones
@@ -204,6 +283,7 @@ AISC 360-22 donde la hay. El identificador es `free_joint.<verificación>.<grupo
 |---|---|
 | Deformación plástica ≤ 5 % | Promedio de 12.5 mm de radio. AISC no da un límite; el 5 % es el de EN 1993-1-5 §C.8 |
 | Perno a corte, a tracción y combinados | Fuerza de cada perno en el modelo, por plano de corte, con el efecto palanca |
+| Hundimiento de la pared de un tubo ≤ 3 % de su ancho | Mayor desplazamiento de la pared respecto a la recta entre sus esquinas. El límite es el del IIW y de CIDECT |
 | Deformación de los pernos y de los filetes | Deslizamiento de cada plano de corte y de cada tramo, contra el de rotura de su ley |
 | Aplastamiento y desgarro | Fuerza de cada perno sobre cada pieza y distancia libre en su dirección |
 | Bloque de cortante, corte y tracción en la sección neta | Resultante del grupo sobre la pieza, si los pernos forman una cuadrícula completa |
@@ -231,15 +311,16 @@ notas de montaje.
 | `gui/free_joint_window.py` | Pestañas, árbol y análisis |
 
 En el archivo, una conexión tiene `members` (perfil, `azimuth`, `slope`, `roll`, `offset_y`,
-`offset_z`, `supported`, `continuous`, `ends`, `carries`, `load_at`), `operations` (cada una con
-`op`: `Cut`, `Cope`, `Plate`, `EndPlate`, `Bolts` o `Weld`) y `cases`, donde `loads` guarda las fuerzas de
+`offset_z`, `reference`, `gap`, `supported`, `continuous`, `ends`, `carries`, `load_at`), `operations` (cada una con
+`op`: `Cut`, `Cope`, `Slot`, `Plate`, `EndPlate`, `Shape`, `Bolts` o `Weld`) y `cases`, donde `loads` guarda las fuerzas de
 cada barra (`N`, `Vy`, `Vz`, `Mx`, `My`, `Mz`, en los ejes de la barra).
 
 - Las fuerzas de las barras que no sostienen el nudo cargan el modelo. Las que se escriben en la
   barra que lo sostiene no se aplican: sirven para comprobar el equilibrio, con aviso si falta más
   del 2 %. Por eso **la carga axial que baja por la columna no entra en el modelo**.
 - La fuerza de un filete se da como el promedio en el décimo más cargado de su largo.
-- No se detectan piezas que se atraviesan ni piezas que se tocan sin unión.
+- No se detectan piezas que se atraviesan, ni se comprueba el acceso a los pernos de un tubo. No hay
+  pernos ciegos.
 
 Ejemplo: `examples/nudo_libre.ocnx`, una columna con una viga de placa simple, una viga soldada al
 alma y una diagonal soldada al ala. Pruebas: `tests/test_free_joint_project.py`,

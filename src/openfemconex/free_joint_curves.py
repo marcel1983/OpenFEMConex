@@ -98,14 +98,13 @@ NAMES = {"N": "fuerza axial", "Vy": "cortante Vy", "Vz": "cortante Vz", "Mx": "t
 
 def strengths(joint: FreeJoint, member: str) -> dict[str, float]:
     """Yield strength of a member for each of its forces [N, N·mm], to scale them: F_y A,
-    0.6 F_y of the web or the flanges, F_y Z. For the torsion, F_y Z of the flanges."""
+    0.6 F_y of the walls along the force, F_y Z. For the torsion, F_y Z about z or, in a tube,
+    0.6 F_y of its walls."""
     m = joint.member(member)
-    s, Fy = shape_of(m.section), STEELS[m.grade].Fy
-    hw = s.d - 2 * s.tf
-    Zz = s.tf * s.bf ** 2 / 2 + hw * s.tw ** 2 / 4
-    return {"N": Fy * (2 * s.bf * s.tf + hw * s.tw), "Vy": 1.2 * Fy * s.bf * s.tf,
-            "Vz": 0.6 * Fy * s.d * s.tw, "Mx": Fy * Zz,
-            "My": Fy * (s.bf * s.tf * (s.d - s.tf) + s.tw * hw ** 2 / 4), "Mz": Fy * Zz}
+    s, Fy = shape_of(m), STEELS[m.grade].Fy
+    return {"N": Fy * s.area, "Vy": 0.6 * Fy * s.shear_area("y"),
+            "Vz": 0.6 * Fy * s.shear_area("z"), "Mx": Fy * s.torsion,
+            "My": Fy * s.plastic("y"), "Mz": Fy * s.plastic("z")}
 
 
 def curve_keys(joint: FreeJoint, combos: Iterable) -> list[str]:
@@ -139,16 +138,14 @@ def _elastic(m: FreeMesh, member: str, force: str) -> float:
     length outside the joint; 0 where it is not taken out."""
     joint = m.source.joint
     b = joint.member(member)
-    s, x = shape_of(b.section), b.axes()[0]
+    s, x = shape_of(b), b.axes()[0]
     start = max(0.0, min(float(p.world(q) @ x) for p in m.source.pieces.values()
                          if p.member == member for q in p.outline))
-    L, hw = lengths(b)[1] - start, s.d - 2 * s.tf
+    L = lengths(b)[1] - start
     if force == "N":
-        return L / (E_STEEL * (2 * s.bf * s.tf + hw * s.tw))
-    if force == "My":
-        return 12 * L / (E_STEEL * (s.bf * s.d ** 3 - (s.bf - s.tw) * hw ** 3))
-    if force == "Mz":
-        return 12 * L / (E_STEEL * (2 * s.tf * s.bf ** 3 + hw * s.tw ** 3))
+        return L / (E_STEEL * s.area)
+    if force in ("My", "Mz") and s.straight(force[1]):
+        return L / (E_STEEL * s.inertia(force[1]))
     return 0.0
 
 
