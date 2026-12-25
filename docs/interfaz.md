@@ -234,9 +234,9 @@ página por pieza: la página Barras y la página Operaciones son listas ordenad
 los datos de la fila elegida, que la vista 3D marca en rojo. Cada cambio vuelve a dibujar el nudo
 hasta la primera operación que no se puede hacer, y el error dice cuál es. En Cargas se elige la
 barra y una tabla compara la suma de las cargas con las de la barra que sostiene el nudo. Resolver
-corre CalculiX en las combinaciones marcadas. No tiene pestañas Verificación ni Reporte: todavía no
-hay comprobaciones de la norma y la barra de estado lo dice; en *Todas las conexiones* queda como
-*Incompleta*. Ejemplo `examples/nudo_libre.ocnx`;
+revisa la disposición, corre CalculiX en las combinaciones marcadas (`FLFemWorker`), verifica cada una
+con las fuerzas del modelo y calcula las curvas si están marcadas en Identificación. Mientras falte
+una combinación por resolver, la barra de estado y *Todas las conexiones* dicen *Incompleta*. Ejemplo `examples/nudo_libre.ocnx`;
 datos en [nudos_libres.md](nudos_libres.md).
 
 ![Conexión de momento con placa de extremo](img/placa_extremo_interfaz.png)

@@ -305,8 +305,8 @@ TYPES = (
     ConnectionType("free_joint", "Nudo libre",
                    "Nudo armado por piezas: barras W en cualquier dirección, y cortes, placas, "
                    "pernos y soldaduras en el orden que se elija. Modelo CalculiX del nudo "
-                   "completo. Todavía sin verificaciones de la norma ni reporte: para una "
-                   "conexión que esté en esta lista conviene usar su tipo."),
+                   "completo y verificaciones de AISC 360-22 con sus fuerzas. No revisa el "
+                   "pandeo: para una conexión que esté en esta lista conviene usar su tipo."),
 )
 """Connection types, in the order of the dialog."""
 

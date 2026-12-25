@@ -25,6 +25,7 @@ from openfemconex.gui.free_joint_panel import (  # noqa: E402
 )
 from openfemconex.gui.help import _files, find_section, headings, topics  # noqa: E402
 from openfemconex.gui.main import MainWindow  # noqa: E402
+from openfemconex.verdict import passes  # noqa: E402
 
 EXAMPLE = Path(__file__).parents[1] / "examples" / "nudo_libre.ocnx"
 
@@ -176,12 +177,16 @@ def test_solve_from_the_window(window, qtbot, tmp_path, monkeypatch):
     window.state.settings.fast = True
     combos = window.fl.combinations.combos
     combos.item(0, 0).setCheckState(Qt.CheckState.Unchecked)
+    window.fl.update(("curves",), False)
     window.solve_fl()
     qtbot.waitUntil(lambda: window.fl_worker is None, timeout=300_000)
     assert "LRFD-2: convergió" in window.log.toPlainText()
     assert window.fl_fem_box.count() == 1 and window.fl.checks.rowCount() > 10
-    # without checks of the code it never says that the joint is adequate
-    assert "sin verificaciones" in window.status_label.text()
+    # the other combination is still to be solved: nothing says that the joint is adequate
+    assert "falta resolver con CalculiX LRFD-1" in window.status_label.text()
+    assert passes(window.fl.joint_results().all_checks())
+    page = window.generate_fl_report().read_text(encoding="utf-8")
+    assert "Bloque de cortante" in page and "Sin verificar" in page
     window.fl.bars.select_row(1)
     type_in(window.fl.bars, "load_at", "200")
     assert "desactualizados" in window.status_label.text()

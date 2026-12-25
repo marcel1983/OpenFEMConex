@@ -1,9 +1,8 @@
 # Nudos libres: el núcleo
 
 El paquete `openfemconex.free_joint` calcula con CalculiX un nudo de forma cualquiera, descrito
-por piezas. Se usa desde la ventana (tipo *Nudo libre*, abajo) o desde Python. **Todavía no hay
-comprobaciones de la norma, reporte ni pandeo**: el programa da fuerzas, esfuerzos y deformaciones,
-y nunca dice que el nudo cumple.
+por piezas. Se usa desde la ventana (tipo *Nudo libre*, abajo) o desde Python. Las verificaciones de
+AISC 360-22 usan las fuerzas del modelo. **El pandeo todavía no se verifica.**
 
 ## Descripción
 
@@ -13,10 +12,11 @@ una lista ordenada de operaciones:
 | Operación | Qué hace |
 |---|---|
 | `Cut` | Corta una barra con la cara de una pieza o con un plano |
+| `Cope` | Quita una esquina de una barra: despatinado (ala y alma) o agujero de acceso (solo alma) |
 | `Plate` | Placa plana de contorno cualquiera, en los ejes del nudo o de una barra |
 | `EndPlate` | Placa contra la cara de una pieza, en el extremo de una barra que se corta a ella |
 | `Bolts` | Pernos a través de dos o más piezas paralelas en contacto |
-| `Weld` | Filetes, o penetración completa (`size=0`), en los bordes de una pieza que tocan a otra |
+| `Weld` | Filetes, o penetración completa (`size=0`), en los bordes de una pieza que tocan a otra, solo en el tramo que está sobre ella |
 
 Las piezas de una barra se llaman `barra.web`, `barra.top` y `barra.bottom`. `resolve(nudo)` da la
 lista de piezas con contorno, agujeros, espesor, ejes y material, y rechaza un perno que cae fuera
@@ -38,7 +38,7 @@ sujeto. Una barra con `supported=True` sostiene el nudo. Las cargas se dan en la
 | Tema | Criterio |
 |---|---|
 | Piezas | Sólidos C3D8I con sus agujeros, sin los filetes de laminación de los perfiles |
-| Acero | Elastoplástico, con 0.9 F_y (LRFD) o F_y/1.67 (ASD); `method=None` usa los valores nominales. Las barras quedan elásticas a más de su peralte del nudo |
+| Acero | Elastoplástico, con 0.9 F_y (LRFD) o F_y/1.67 (ASD) y 0.9 E; `method=None` usa los valores nominales y `yield_scale` fija otra fluencia sin reducir la rigidez. Las barras quedan elásticas a más de su peralte del nudo |
 | Pernos a corte | Un bloque por plano de corte con la ley del Manual Parte 7, la misma de la placa simple |
 | Pernos a tracción | Cuatro resortes a 0.4 d del eje, con E·A sobre el agarre, que solo tiran y ceden al llegar a F_nt·A_b (con φ u Ω). Sin pretensión |
 | Filetes | Dos filas de bloques sobre el pie del filete (a 0.25 y 0.75 del cateto) con la curva carga-deformación del Manual Parte 8 para θ = 0. Cada tramo se compara con §J2.4 según el ángulo de su fuerza |
@@ -144,12 +144,82 @@ Son hipótesis, no datos del ensayo; el núcleo no las usa y por eso queda del l
 | Placa de extremo | Pernos interior y exterior | 357 y 318 kN con 25 mm; 355 y 324 kN con 16 mm |
 | T ensayada WT1 (pernos elásticos) | Carga con 1.5 mm | 109 kN con 10 mm, 106 kN con 6 mm |
 
-Las fuerzas cambian menos de 3 % con la malla; la deformación plástica local sí depende de ella y
-habrá que fijar el tamaño de malla antes de compararla con el límite de 5 %. Un nudo de dos
+Las fuerzas cambian menos de 3 % con la malla. La deformación plástica de un elemento sí depende de
+ella, y por eso el límite de 5 % se compara con el promedio en un círculo de 12.5 mm de radio: con
+mallas de 12 a 25 mm ese promedio cambia ±20 % en la placa de extremo y ±10 % en el alma de una viga
+soldada. Un nudo de dos
 arriostres tarda unos cuatro minutos con dos hilos.
+
+**Uniones del catálogo rehechas como nudos libres.** Las mismas cargas en los dos modelos, con F_y
+completo y la malla de 20 a 28 mm en el nudo libre.
+
+| Unión | Resultado | Modelo actual | Nudo libre | Diferencia |
+|---|---|---|---|---|
+| Arriostre W10X88 en la unión viga-columna (AR-11), 400 kN | Pernos de los ángulos de la viga | 46.6 a 51.0 kN | 46.1 a 50.5 kN | −1 % |
+| | Pernos de los ángulos de la cartela | 53.4, 58.1 y 63.0 kN | 52.9, 58.3 y 63.4 kN | 1 % |
+| | Pernos de las tees | 47.4 a 54.7 kN | 47.4 a 56.0 kN | 4 % |
+| | Fuerzas cartela-viga y cartela-columna | 115.4 y 82.4 kN | 115.3 y 84.2 kN | 2 % |
+| Viga continua sobre columna (VSC-5) | Tracción de los cuatro pernos | 77.6 kN | 74.3 kN | −4 % |
+| | Cortante por perno | 11.4 a 18.2 kN | 12.1 a 19.9 kN | −5 a +9 % |
+| Empalme con placas soldadas (EV-3) | Fuerza de la placa de ala | 803 kN | 782 kN | −3 % |
+| | Pernos del alma, lado menos cargado | 50.5 a 52.7 kN | 50.8 a 53.0 kN | 1 % |
+| | Pernos del alma, lado más cargado | 55.2 a 65.9 kN | 61.4 a 83.6 kN | +11 a +27 % |
+| Empalme con placas empernadas (EV-1) | Pernos de las alas | 98.4 a 103.4 kN | 100.6 a 110.2 kN | +2 a +7 % |
+| | Pernos del alma, lado menos cargado | 45.9 a 51.1 kN | 40.2 a 52.8 kN | −12 a +3 % |
+| | Pernos del alma, lado más cargado | 55.8 a 85.8 kN | 50.4 a 85.8 kN | −10 a 0 % |
+| Momento con placas de ala empernadas (MS-5) | Fuerza de la placa de ala | 950 kN | 943 kN | −1 % |
+| | Pernos del ala | 62.7 a 79.7 kN | 65.0 a 73.1 kN | −9 a +5 % |
+| | Pernos del alma | 11.8 a 27.2 kN | 14.4 a 35.2 kN | +22 a +51 % |
+| Momento con placas de ala soldadas (MS-4) | Fuerza de la placa de ala | 690 y 684 kN | 681 y 679 kN | −1 % |
+| | Pernos del alma | 21.4 a 25.3 kN | 31.6 a 40.0 kN | +48 a +73 % |
+| Momento con alas soldadas a penetración completa (MS-1) | Pernos del alma | 36.5 a 37.0 kN | 29.1 a 29.4 kN | −20 % |
+
+Las fuerzas principales coinciden dentro de 10 %. Difiere el cortante que toma el alma cuando las
+alas también llevan parte de él, porque depende de la rigidez de cada camino:
+
+- **Los filetes ceden.** En el catálogo son resortes rígidos; aquí siguen su curva
+  carga-deformación. Si ceden los de las placas de ala, el alma toma más (MS-4, MS-5 y EV-3); si
+  cede el de la placa del alma, toma menos (MS-1).
+- **La malla.** La flexión local del ala junto a la columna pide elementos más finos. Con 10 mm y
+  los filetes rígidos, como en el catálogo, los pernos de MS-4 suman 61.6 kN en vez de 69.6 kN
+  (−11 %; −19 % con 20 mm) y los de MS-1, con un cuarto de la carga, 20.9 kN en vez de 23.2 kN
+  (−10 %; −13 % con 20 mm). Los 12 mm que propone el programa quedan cerca de los 10 mm.
+- **La curva de los pernos.** El catálogo usa solo su primera rigidez; aquí la curva completa. En
+  EV-1 eso descarga el perno del centro del alma, el menos exigido.
+- **Dos efectos que se restan.** En MS-1 el cortante solo carga los pernos y el momento solo los
+  descarga, así que una diferencia pequeña en cada uno crece en la suma.
+
+La fuerza de estos pernos es de 10 a 40 % de su resistencia en los dos modelos.
 
 Pruebas: `tests/test_free_joint.py` (piezas, malla y leyes) y `tests/test_free_joint_fem.py`
 (CalculiX).
+
+## Verificaciones
+
+`free_joint_checks.py` toma las fuerzas del modelo de cada combinación y aplica la fórmula de
+AISC 360-22 donde la hay. El identificador es `free_joint.<verificación>.<grupo>`, con
+`|<pieza>` al final cuando hay una por pieza.
+
+| Verificación | De dónde salen las fuerzas |
+|---|---|
+| Deformación plástica ≤ 5 % | Promedio de 12.5 mm de radio. AISC no da un límite; el 5 % es el de EN 1993-1-5 §C.8 |
+| Perno a corte, a tracción y combinados | Fuerza de cada perno en el modelo, por plano de corte, con el efecto palanca |
+| Deformación de los pernos y de los filetes | Deslizamiento de cada plano de corte y de cada tramo, contra el de rotura de su ley |
+| Aplastamiento y desgarro | Fuerza de cada perno sobre cada pieza y distancia libre en su dirección |
+| Bloque de cortante, corte y tracción en la sección neta | Resultante del grupo sobre la pieza, si los pernos forman una cuadrícula completa |
+| Filetes | Décimo más cargado del largo, con el ángulo de su fuerza |
+| Separaciones, distancias al borde y catetos | Geometría; por debajo del mínimo es un error |
+
+- Una combinación sin resolver no está verificada: sin su modelo no hay fuerzas, y la conexión queda
+  incompleta (`gui/batch_window.py`, `MODEL_ONLY`).
+- **El pandeo de las placas no se verifica todavía.** El reporte lo advierte siempre y lista los
+  estados límite que no tienen fórmula para una geometría libre.
+- La fluencia reducida es la del Apéndice 1 de AISC 360-22, que solo admite LRFD. Con ASD se usa
+  F_y/1.67, que es un criterio del programa y no de la norma; el reporte lo dice.
+
+`free_joint_curves.py` da la curva momento-rotación o fuerza-desplazamiento de una barra y
+`free_joint_report.py` el reporte: modelo, verificaciones con fórmula, resumen, recomendaciones y
+notas de montaje.
 
 ## En la ventana
 
@@ -162,7 +232,7 @@ Pruebas: `tests/test_free_joint.py` (piezas, malla y leyes) y `tests/test_free_j
 
 En el archivo, una conexión tiene `members` (perfil, `azimuth`, `slope`, `roll`, `offset_y`,
 `offset_z`, `supported`, `continuous`, `ends`, `carries`, `load_at`), `operations` (cada una con
-`op`: `Cut`, `Plate`, `EndPlate`, `Bolts` o `Weld`) y `cases`, donde `loads` guarda las fuerzas de
+`op`: `Cut`, `Cope`, `Plate`, `EndPlate`, `Bolts` o `Weld`) y `cases`, donde `loads` guarda las fuerzas de
 cada barra (`N`, `Vy`, `Vz`, `Mx`, `My`, `Mz`, en los ejes de la barra).
 
 - Las fuerzas de las barras que no sostienen el nudo cargan el modelo. Las que se escriben en la
@@ -172,5 +242,5 @@ cada barra (`N`, `Vy`, `Vz`, `Mx`, `My`, `Mz`, en los ejes de la barra).
 - No se detectan piezas que se atraviesan ni piezas que se tocan sin unión.
 
 Ejemplo: `examples/nudo_libre.ocnx`, una columna con una viga de placa simple, una viga soldada al
-alma y una diagonal soldada al ala. Pruebas: `tests/test_free_joint_project.py` y
-`tests/test_free_joint_gui.py`.
+alma y una diagonal soldada al ala. Pruebas: `tests/test_free_joint_project.py`,
+`tests/test_free_joint_checks.py` y `tests/test_free_joint_gui.py`.

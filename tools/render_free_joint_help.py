@@ -1,0 +1,194 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 The OpenFEMConex contributors
+"""Render the figures of the help topic of the free joint.
+
+    .venv/bin/pip install playwright
+    .venv/bin/python tools/render_free_joint_help.py [--chromium /path/to/chrome]
+
+Writes ``src/openfemconex/help/img/<lang>/fl_*.png`` in Spanish and English. The drawings are
+the program's own; the curves come from the laws that the model uses.
+"""
+
+from __future__ import annotations
+
+import argparse
+import math
+import sys
+from pathlib import Path
+from string import Template
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from render_chevron_help import DIM, _arrow, _line, _text  # noqa: E402
+from render_shear_tab_help import DEFS, STYLE  # noqa: E402
+
+OUT = Path(__file__).resolve().parents[1] / "src" / "openfemconex" / "help" / "img"
+PLATE = 'style="fill:#f0d9b8;stroke:#a8763a;stroke-width:1.4"'
+BLOCK = 'style="fill:#e58f82;fill-opacity:.55;stroke:none"'
+RED = 'style="fill:none;stroke:#c0392b;stroke-width:2.8"'
+BLUE = 'style="fill:none;stroke:#1f6fb2;stroke-width:2.8"'
+AXIS = 'style="fill:none;stroke:#444;stroke-width:1.2"'
+GUIDE = 'style="fill:none;stroke:#777;stroke-width:1.1;stroke-dasharray:5 4"'
+HOLE = 'style="fill:#fff;stroke:#555;stroke-width:1.2"'
+WELD = 'style="fill:none;stroke:#1c2227;stroke-width:5"'
+
+
+def _svg(width: int, height: int, body: str) -> str:
+    return (f'<svg width="{width}" height="{height}" viewBox="0 0 {width} {height}">{DEFS}{body}'
+            + _text(14, height - 12, "$legend", "m") + "</svg>")
+
+
+def _poly(points, style: str, close: bool = True) -> str:
+    d = "L".join(f"{x:.1f} {y:.1f}" for x, y in points)
+    return f'<path d="M{d}{"z" if close else ""}" {style}/>'
+
+
+def _rect(x: float, y: float, w: float, h: float, style: str) -> str:
+    return f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" {style}/>'
+
+
+def _circle(x: float, y: float, r: float, style: str) -> str:
+    return f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{r:.1f}" {style}/>'
+
+
+def _axes(x: float, y: float, w: float, h: float) -> str:
+    return _poly([(x, y - h), (x, y), (x + w, y)], AXIS, False)
+
+
+def checks() -> str:
+    """The laws of bolts and fillets with their limits, and the circle of the average strain."""
+    w, h, y = 200.0, 140.0, 225.0
+    out = []
+    x = 50.0  # bolt: R = R_ult (1 − e^(−10Δ))^0.55, Δ in inches
+    sx = w / 0.40
+    curve = [(x + sx * d, y - 0.85 * h * (1 - math.exp(-10 * d)) ** 0.55)
+             for d in (0.34 * (k / 60) ** 2 for k in range(61))]
+    end = curve[-1]
+    out += [_text(x - 30, 30, "$bolt", "b"), _axes(x, y, w, h), _poly(curve, BLUE, False),
+            _line(end[0], y, *end, GUIDE), _circle(*end, 4.5, 'fill="#c0392b"'),
+            _text(end[0] - 22, y + 18, "8.6 mm"), _text(x - 30, y - h - 8, "$force"),
+            _text(x + 4, y + 18, "$slip"),
+            _text(x + 30, y - 45, "$bolt_note"), _text(x + 30, y - 28, "$bolt_note2")]
+    x = 330.0  # fillets at 0° and 90°: R(p) = [p (1.9 − 0.9 p)]^0.3 (1 + 0.5 sin^1.5 θ)
+    leg = 0.25
+    sx = w / (0.20 * leg)
+    for theta, style, name in ((0.0, BLUE, "0°"), (90.0, RED, "90°")):
+        dm, du = 0.209 * (theta + 2) ** -0.32 * leg, min(1.087 * (theta + 6) ** -0.65, 0.17) * leg
+        top = 1 + 0.5 * math.sin(math.radians(theta)) ** 1.5
+        curve = []
+        for k in range(61):
+            d = du * (k / 60) ** 2
+            p = d / dm
+            curve.append((x + sx * d, y - 0.6 * h * top * max(p * (1.9 - 0.9 * p), 0.0) ** 0.3))
+        out += [_poly(curve, style, False), _circle(*curve[-1], 4.5, 'fill="#c0392b"'),
+                _text(curve[-1][0] + 8, curve[-1][1] + 4, name)]
+    out += [_text(x - 30, 30, "$weld", "b"), _axes(x, y, w, h), _text(x - 30, y - h - 8, "$force"),
+            _text(x + 4, y + 18, "$stretch"), _text(x + 62, y - 30, "$weld_note")]
+    x = 610.0  # strain averaged in a circle
+    out += [_text(x - 10, 30, "$strain", "b"), _rect(x, y - h + 6, 190, h - 6, PLATE)]
+    for k in range(1, 8):
+        out.append(_line(x + 190 * k / 8, y - h + 6, x + 190 * k / 8, y,
+                         'style="stroke:#d5b98f;stroke-width:1"'))
+    for k in range(1, 6):
+        out.append(_line(x, y - (h - 6) * k / 6, x + 190, y - (h - 6) * k / 6,
+                         'style="stroke:#d5b98f;stroke-width:1"'))
+    cx, cy = x + 95, y - (h - 6) / 2
+    out += [_rect(cx, cy - 22.3, 23.75, 22.3, 'style="fill:#c0392b;fill-opacity:.8"'),
+            _circle(cx + 12, cy - 11, 44, 'style="fill:#e58f82;fill-opacity:.45;stroke:#c0392b;'
+                                          'stroke-width:2"'),
+            _line(cx + 12, cy - 11, cx + 56, cy - 11, DIM), _text(cx + 14, cy - 15, "12.5 mm"),
+            _text(x, y + 18, "$strain_note")]
+    return _svg(840, 290, "".join(out))
+
+
+def block() -> str:
+    """Block shear, Whitmore section and net shear section of a grid of bolts."""
+    out = []
+    rows = [(i, j) for i in range(3) for j in range(2)]
+
+    def holes(x: float, y: float, dx: float, dy: float, cells) -> str:
+        return "".join(_circle(x + dx * i, y + dy * j, 7, HOLE) for i, j in cells)
+
+    x, y = 40.0, 70.0  # block shear: the force goes to the free edge on the right
+    out += [_text(x - 10, 30, "$block", "b"), _rect(x, y, 200, 130, PLATE),
+            _rect(x + 60, y + 35, 140, 60, BLOCK), holes(x + 60, y + 35, 45, 60, rows),
+            _poly([(x + 60, y + 35), (x + 200, y + 35)], BLUE, False),
+            _poly([(x + 60, y + 95), (x + 200, y + 95)], BLUE, False),
+            _poly([(x + 60, y + 35), (x + 60, y + 95)], RED, False),
+            _arrow(x + 200, y + 65, x + 234, y + 65, "v"),
+            _text(x + 95, y + 20, "$shear_line"), _text(x + 8, y + 70, "$tension_line")]
+    x = 330.0  # Whitmore: the plate continues to the right, the force pulls to the left
+    out += [_text(x - 10, 30, "$whitmore", "b"), _rect(x, y - 10, 190, 150, PLATE),
+            holes(x + 35, y + 35, 45, 60, rows)]
+    reach = 90 * math.tan(math.radians(30))
+    out += [_line(x + 35, y + 35, x + 125, y + 35 - reach, GUIDE.replace("#777", "#1f6fb2")),
+            _line(x + 35, y + 95, x + 125, y + 95 + reach, GUIDE.replace("#777", "#1f6fb2")),
+            _poly([(x + 125, y + 35 - min(reach, 45)), (x + 125, y + 95 + min(reach, 45))], RED,
+                  False), _arrow(x, y + 65, x - 30, y + 65, "v"), _text(x + 40, y + 10, "30°"),
+            _text(x + 134, y + 70, "$net")]
+    x = 610.0  # net shear: plate welded at its left edge, force downwards
+    column = [(0, j) for j in range(3)]
+    out += [_text(x - 10, 30, "$net_shear", "b"), _rect(x + 20, y - 10, 110, 150, PLATE),
+            _line(x + 20, y - 10, x + 20, y + 140, WELD), holes(x + 85, y + 20, 0, 45, column),
+            _poly([(x + 85, y - 10), (x + 85, y + 140)], BLUE, False),
+            _arrow(x + 160, y + 20, x + 160, y + 90, "v"), _text(x - 12, y + 160, "$welded")]
+    return _svg(840, 290, "".join(out))
+
+
+FIGURES = {"verificaciones": Template(checks()), "bloque": Template(block())}
+TEXTS = {
+    "es": {
+        "verificaciones": {
+            "bolt": "Perno a corte y su agujero", "force": "Fuerza", "slip": "Deformación",
+            "bolt_note": "Cede y reparte;", "bolt_note2": "el límite es 0.34 in",
+            "weld": "Filete, según la dirección", "stretch": "Deformación",
+            "weld_note": "Se rompe al llegar a Δu", "strain": "Deformación plástica",
+            "strain_note": "Promedio en el círculo, no el pico",
+            "legend": "Las fuerzas salen del modelo; cada una se compara con la resistencia de "
+                      "la norma y cada deformación, con su límite."},
+        "bloque": {
+            "block": "Bloque de cortante", "shear_line": "corte", "tension_line": "tracción",
+            "whitmore": "Sección neta en tracción", "net": "neta", "net_shear":
+            "Sección neta en cortante", "welded": "borde soldado",
+            "legend": "Rojo: tracción. Azul: cortante. Las líneas salen de la posición de los "
+                      "pernos, de los bordes libres y de la dirección de la fuerza."}},
+    "en": {
+        "verificaciones": {
+            "bolt": "Bolt in shear and its hole", "force": "Force", "slip": "Deformation",
+            "bolt_note": "Yields and shares;", "bolt_note2": "the limit is 0.34 in",
+            "weld": "Fillet, by its direction", "stretch": "Deformation",
+            "weld_note": "It breaks when it reaches Δu", "strain": "Plastic strain",
+            "strain_note": "Average in the circle, not the peak",
+            "legend": "The forces come from the model; each one is compared with the strength of "
+                      "the code and each deformation with its limit."},
+        "bloque": {
+            "block": "Block shear", "shear_line": "shear", "tension_line": "tension",
+            "whitmore": "Net section in tension", "net": "net", "net_shear":
+            "Net section in shear", "welded": "welded edge",
+            "legend": "Red: tension. Blue: shear. The lines come from the position of the "
+                      "bolts, the free edges and the direction of the force."}},
+}
+
+
+def main() -> None:
+    from playwright.sync_api import sync_playwright
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--chromium", help="Chrome or Chromium executable")
+    args = parser.parse_args()
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(executable_path=args.chromium)
+        page = browser.new_page(device_scale_factor=1)
+        for lang, figures in TEXTS.items():
+            (OUT / lang).mkdir(parents=True, exist_ok=True)
+            for name, texts in figures.items():
+                svg = FIGURES[name].substitute(texts)
+                page.set_content(f"<!doctype html><meta charset=utf-8>{STYLE}"
+                                 f"<div class=card>{svg}</div>")
+                path = OUT / lang / f"fl_{name}.png"
+                page.locator(".card").screenshot(path=str(path))
+                print(path)
+        browser.close()
+
+
+if __name__ == "__main__":
+    main()

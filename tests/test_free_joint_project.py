@@ -161,7 +161,7 @@ def test_weld_peak_is_a_mean_over_a_tenth():
     forces[:, 2] = 1000.0
     forces[0, 2] = 5000.0
     w = WeldLine("s", "a", "b", np.arange(n), np.full(n, 10.0), forces, np.zeros(n), np.zeros(n),
-                 np.zeros(n))
+                 np.zeros(n), np.array([1.0, 0, 0]), 6.0, 482.6)
     assert fj.weld_peak(w) == pytest.approx((5000 + 3 * 1000) / 40)
 
 
@@ -174,7 +174,10 @@ def test_solved_combination_and_its_picture(tmp_path):
     started = []
     (side,) = fj.solve_combination(joint, combo, tmp_path, fast=True, threads=2,
                                    started=lambda *a: started.append(a))
-    assert side.results.converged and started[0][0] == "LRFD-2" and side.checks == []
+    assert side.results.converged and started[0][0] == "LRFD-2"
+    ratios = {c.id.removeprefix("free_joint."): c.ratio for c in side.checks}
+    assert ratios["bolt_shear.pernos"] == pytest.approx(0.36, abs=0.03)
+    assert max(ratios.values()) < 1 and "block_shear.pernos|placa" in ratios
     rows = fj.result_rows(side)
     shear = [v for _, what, v, _ in rows if what == "Corte en el perno"]
     assert shear == pytest.approx([94e3 / 3] * 3, rel=0.03)

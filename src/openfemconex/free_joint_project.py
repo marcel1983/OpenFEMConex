@@ -13,7 +13,9 @@ the core. Each load case has the six forces of every member in ``loads[member]``
      "cases": [{"name": "D", "type": "D", "loads": {"viga": {"Vz": "-50 kN"}}}],
      "combinations": {"methods": ["LRFD"]}}
 
-There are no checks of the code yet: the results are forces and strains of CalculiX.
+The checks (:mod:`openfemconex.free_joint_checks`) use the forces of the CalculiX model, so a
+combination without a solved model has none, and the joint has no verdict until all the
+combinations with loads are solved.
 """
 
 from __future__ import annotations
@@ -27,12 +29,14 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+from openconex.core.checks import CheckResult
 from openconex.core.loads import Method
 from openconex.core.materials import STEELS
 from openconex.units import Kind, UnitSystem, parse
 
 from openfemconex.free_joint import (
     Bolts,
+    Cope,
     Cut,
     EndPlate,
     Forces,
@@ -44,10 +48,11 @@ from openfemconex.free_joint import (
     Weld,
     resolve,
 )
-from openfemconex.free_joint.mesh import FreeMesh
+from openfemconex.free_joint.mesh import SIZE, FreeMesh
 from openfemconex.free_joint.model import COMPONENTS
 from openfemconex.free_joint.pieces import Partial, partial, shape_of
 from openfemconex.load_cases import factored, load_combinations
+from openfemconex.verdict import CheckSet, passes
 
 __all__ = ["CASE_KEYS", "KINDS", "METHODS", "OPERATION_NAMES", "PLANES", "TYPE", "Balance",
            "Combination", "ComboResult", "FemSide", "OperationError", "balance", "build",
@@ -58,8 +63,10 @@ TYPE = "free_joint"
 KINDS = {TYPE: "Nudo libre"}
 METHODS = ("LRFD", "ASD")
 CASE_KEYS = COMPONENTS
-OPERATION_NAMES = {"Cut": "Corte", "Plate": "Placa", "EndPlate": "Placa de extremo",
-                   "Bolts": "Pernos", "Weld": "Soldadura"}
+OPERATION_NAMES = {"Cut": "Corte", "Cope": "Recorte en el extremo", "Plate": "Placa",
+                   "EndPlate": "Placa de extremo", "Bolts": "Pernos", "Weld": "Soldadura"}
+NAMELESS = ("Cut", "Cope")
+"""Operations known by the member that they change."""
 PLANES = {"xz": "Plano x-z", "xy": "Plano x-y", "yz": "Plano y-z", "free": "Otra dirección"}
 """Orientation of a plate or of a group of bolts, in the axes of the joint or of a member:
 directions of its ``u`` and ``v`` axes."""
@@ -94,6 +101,7 @@ PLACED = {"member": "", "plane": "xz", "angle": 0.0, "u": "1, 0, 0", "v": "0, 0,
 OPERATION_DATA: dict[str, dict[str, Any]] = {
     "Cut": {"member": "", "mode": "piece", "to": "", "gap": "0 mm", "x": "0 mm", "y": "0 mm",
             "z": "0 mm", "normal": "1, 0, 0"},
+    "Cope": {"member": "", "side": 1, "removes": "corner", "length": "75 mm", "depth": "40 mm"},
     "Plate": {"name": "", "thickness": "10 mm", "grade": "ASTM A572 Gr. 50",
               "shape": "rectangle", "width": "200 mm", "height": "200 mm",
               "points": [["0 mm", "0 mm"], ["200 mm", "0 mm"], ["0 mm", "200 mm"]],
@@ -251,6 +259,12 @@ def _cut(row, r: _Reader) -> Cut:
     return Cut(str(row.get("member") or ""), str(row["to"]), r.length("gap", "la holgura", 0.0))
 
 
+def _cope(row, r: _Reader) -> Cope:
+    return Cope(str(row.get("member") or ""), int(row.get("side") or 0),
+                r.length("length", "el largo"), r.length("depth", "la profundidad"),
+                row.get("removes") != "web")
+
+
 def _plate(row, r: _Reader) -> Plate:
     if row.get("shape") == "outline":
         outline = r.points("vértices")
@@ -306,14 +320,14 @@ def _weld(row, r: _Reader) -> Weld:
                 int(row.get("sides") or 2), edges, str(row.get("electrode") or "E70XX"))
 
 
-_BUILDERS = {"Cut": _cut, "Plate": _plate, "EndPlate": _end_plate, "Bolts": _bolts,
+_BUILDERS = {"Cut": _cut, "Cope": _cope, "Plate": _plate, "EndPlate": _end_plate, "Bolts": _bolts,
              "Weld": _weld}
 
 
 def label(row: Mapping[str, Any]) -> str:
     """Name of an operation for a message: "Placa «p1»"."""
     kind = OPERATION_NAMES.get(str(row.get("op")), str(row.get("op")))
-    name = row.get("name") or (row.get("member") if row.get("op") == "Cut" else "")
+    name = row.get("name") or (row.get("member") if row.get("op") in NAMELESS else "")
     return f"{kind} «{name}»" if name else kind
 
 
@@ -322,9 +336,9 @@ def _operation(index: int, row: Mapping[str, Any], units: UnitSystem):
     if maker is None:
         raise OperationError(index, f"operación desconocida: «{row.get('op')}»")
     try:
-        if row["op"] != "Cut" and not str(row.get("name") or "").strip():
+        if row["op"] not in NAMELESS and not str(row.get("name") or "").strip():
             raise JointError("falta el nombre")
-        if row["op"] in ("Cut", "EndPlate") and not row.get("member"):
+        if row["op"] in (*NAMELESS, "EndPlate") and not row.get("member"):
             raise JointError("elija la barra")
         return maker(row, _Reader(row, units))
     except JointError as error:
@@ -541,32 +555,61 @@ class FemSide:
     combo: str
     results: FreeResult
     model: FreeMesh
-    checks: list = field(default_factory=list)
-    """Empty: the checks of the code come in a later phase."""
+    checks: list[CheckResult] = field(default_factory=list)
     vtu: Path | None = None
 
 
 @dataclass
-class ComboResult:
+class ComboResult(CheckSet):
     combo: Combination
     fem: list[FemSide] = field(default_factory=list)
-    checks: list = field(default_factory=list)
-    """Empty, as ``fem_checks``: nothing is checked yet."""
-    fem_checks: list = field(default_factory=list)
+    checks: list[CheckResult] = field(default_factory=list)
+    """Empty: every check takes its forces from the model."""
+
+
+@dataclass
+class JointResults:
+    """Everything that decides a joint and its curves."""
+
+    combos: list[ComboResult]
+    detailing: list[CheckResult] = field(default_factory=list)
+    """Layout of bolts and welds; it does not depend on the loads."""
+    curves: list = field(default_factory=list)
+    """Of :mod:`openfemconex.free_joint_curves`."""
+
+    def all_checks(self) -> list[CheckResult]:
+        return self.detailing + [c for r in self.combos for c in r.all_checks]
+
+    @property
+    def missing(self) -> list[str]:
+        """Combinations with loads that CalculiX has not solved: nothing checks them."""
+        return [r.combo.name for r in self.combos if r.combo.any_load() and not r.fem]
+
+    @property
+    def ok(self) -> bool:
+        """No check fails and no combination is left without checks."""
+        return passes(self.all_checks()) and not self.missing \
+            and any(r.fem for r in self.combos)
 
 
 FAST = 1.6
 """Element size of the fast mesh over the normal one."""
 
 
+def mesh_size(settings, fast: bool) -> float:
+    """Element size: that of the analysis options or the one of the program [mm]."""
+    return getattr(settings, "size_fine", None) or (FAST * SIZE if fast else SIZE)
+
+
 def solve_combination(joint: FreeJoint, combo: Combination, workdir: str | Path, *, ed=None,
                       ccx: str | None = None, threads: int | None = None, reuse: bool = True,
                       cancel=None, fast: bool = False, settings=None, progress=None,
                       strain_limit: float = 0.05, started=None) -> list[FemSide]:
-    """Solve one combination with CalculiX. ``ed`` and ``strain_limit`` are for the checks."""
+    """Solve one combination with CalculiX and check it. ``ed`` is not used: the checks are
+    those of AISC 360-22."""
+    from openfemconex import free_joint_checks
     from openfemconex.ar_fem import solve_deck
     from openfemconex.free_joint.fem import read_result, write_inp, write_vtu
-    from openfemconex.free_joint.mesh import SIZE
     from openfemconex.free_joint.mesh import build as mesh
     from openfemconex.i18n import tr
     from openfemconex.solve import file_stem
@@ -581,8 +624,7 @@ def solve_combination(joint: FreeJoint, combo: Combination, workdir: str | Path,
     workdir = Path(workdir)
     workdir.mkdir(parents=True, exist_ok=True)
     stage("Generando la malla")
-    size = getattr(settings, "size_fine", None) or (FAST * SIZE if fast else SIZE)
-    m = mesh(resolve(joint), size)
+    m = mesh(resolve(joint), mesh_size(settings, fast))
     inp = workdir / f"{file_stem(combo.name)}.inp"
     if started is not None:
         started(combo.name, inp.with_suffix(".sta"))
@@ -594,22 +636,15 @@ def solve_combination(joint: FreeJoint, combo: Combination, workdir: str | Path,
     res = read_result(run.base, m, run, combo.method)
     inp.with_suffix(".json").write_text("{}")  # marks the deck as solved
     vtu = write_vtu(inp.with_suffix(".vtu"), m, inp.with_suffix(".frd"))
-    return [FemSide("nudo", combo.name, res, m, vtu=vtu)]
+    return [FemSide("nudo", combo.name, res, m, free_joint_checks.fem_checks(
+        m, res, combo.method, combo.name, strain_limit), vtu)]
 
 
 def weld_peak(w) -> float:
-    """Largest force per length [N/mm] of a weld, averaged over a tenth of it: one node alone is
-    noisy where the meshes do not match."""
-    total, F = float(w.lengths.sum()), np.linalg.norm(w.forces, axis=1)
-    ends = np.cumsum(w.lengths)
-    best = 0.0
-    for i in range(len(F)):
-        j = int(np.searchsorted(ends, ends[i] - w.lengths[i] + total / 10 - 1e-6))
-        j = min(j, len(F) - 1)
-        if ends[j] - ends[i] + w.lengths[i] < total / 10 - 1e-6:
-            break
-        best = max(best, float(F[i:j + 1].sum() / w.lengths[i:j + 1].sum()))
-    return best
+    """Largest force per length [N/mm] of a weld, averaged over a tenth of it."""
+    from openfemconex.free_joint_checks import weld_windows
+
+    return max((float(np.linalg.norm(q)) for q, _, _ in weld_windows(w)), default=0.0)
 
 
 def result_rows(side: FemSide) -> list[tuple[str, str, float, Kind | None]]:

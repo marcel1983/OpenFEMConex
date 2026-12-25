@@ -72,7 +72,7 @@ def test_tested_t_stub(tmp_path, monkeypatch):
     """Eight equal tests: initial stiffness of 96 to 147 kN/mm; at 1.5 mm they had passed their
     knee, at 115 to 155 kN. The model has the static yield stress and no strain rate."""
     steels = {"ASTM A36": Steel(340.1, 480.5), "ASTM A992": Steel(391.5, 493.8)}
-    monkeypatch.setattr(free_fem, "steel_of", lambda grade, factor=1.0: steels[grade])
+    monkeypatch.setattr(free_fem, "steel_of", lambda grade, *_: steels[grade])
     source = t_stubs()
     m, r = solve(source.joint, [], tmp_path, mesh=build(source, 10.0), method=None,
                  drive=Drive("arriba", "N", 1.5), initial=0.05, largest=0.2)

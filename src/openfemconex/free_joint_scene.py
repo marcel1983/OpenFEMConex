@@ -17,7 +17,8 @@ from openfemconex.free_joint.pieces import Partial, lengths
 from openfemconex.sp_scene import WELD
 from openfemconex.tb_scene import BOLT, PLATE, STEEL, Part
 
-__all__ = ["draw", "draw_results", "isometric", "parts", "selected_names"]
+__all__ = ["draw", "draw_results", "isometric", "parts", "render_figures",
+           "selected_names"]
 
 SELECTED = "#e0563b"
 SUPPORT = "#7489a3"
@@ -96,3 +97,23 @@ def draw_results(plotter, vtu, field: str = "von Mises", scale: float = 5.0, res
 
     cb_scene.draw_results(plotter, vtu, field, scale, reset, edges, whole,
                           colors={1: SUPPORT, 2: STEEL, 4: PLATE}, view=isometric)
+
+
+def _plastic(r) -> str:
+    """Caption of the plastic strain."""
+    from openfemconex.free_joint_project import piece_label
+    from openfemconex.i18n import tr
+
+    name, value = max(r.strain.items(), key=lambda v: v[1], default=("", 0.0))
+    return tr("Deformación plástica equivalente: máx. {e} % en {piece}", e=f"{100 * value:.2f}",
+              piece=piece_label(name))
+
+
+def render_figures(out, sides: list, *, scale: float = 5.0, size: tuple[int, int] = (1100, 800),
+                   errors: list[str] | None = None) -> dict[str, list[tuple[str, str]]]:
+    """Report figures of the CalculiX models (``free_joint_project.FemSide``)."""
+    from openfemconex import cb_scene
+
+    return cb_scene.render_figures(out, sides, scale=scale, size=size, errors=errors,
+                                   draw=draw_results, plastic=_plastic,
+                                   contact=any(s.model.contacts for s in sides))

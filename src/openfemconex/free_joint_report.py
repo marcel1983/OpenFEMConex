@@ -1,0 +1,358 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 The OpenFEMConex contributors
+"""Recommendations and calculation report of a free joint."""
+
+from __future__ import annotations
+
+import datetime as dt
+from collections.abc import Mapping
+from typing import Any
+
+from openconex.units import Kind, UnitSystem
+
+from openfemconex import free_joint_checks as checks
+from openfemconex import free_joint_project as fj
+from openfemconex.free_joint import FreeJoint, Resolved, resolve
+from openfemconex.i18n import tr
+from openfemconex.verdict import summary_row, worst
+
+__all__ = ["advice_for", "installation_notes", "limitations", "report_blocks", "report_docx",
+           "report_html", "without_formula"]
+
+ADVICE = {
+    "fem_converged": "El modelo no alcanzó toda la carga: la unión no la resiste o una pieza queda "
+                     "suelta. Mire la deformada, refuerce lo que más se deforma y revise que cada "
+                     "barra tenga sujetas las direcciones en que no trae fuerza.",
+    "strain": "Aumente el espesor de la pieza, agregue rigidizadores donde se concentra la "
+              "deformación plástica o reparta la fuerza en más longitud de soldadura o más pernos. "
+              "Si es de una barra, use un perfil de alma o alas más gruesas o placas de refuerzo.",
+    "bolt_shear": "Agregue pernos, aumente su diámetro o use un grado mayor o la rosca fuera del "
+                  "plano de corte (X).",
+    "bolt_tension": "Aumente el diámetro o el grado, agregue pernos o acérquelos a la pieza que "
+                    "tira. Una placa más gruesa reduce el efecto de palanca.",
+    "bolt_combined": "Agregue pernos o aumente su diámetro: llevan tracción y cortante a la vez. "
+                     "Los de la zona comprimida pueden tomar más cortante.",
+    "bolt_slip": "El grupo llegó a su resistencia: agregue pernos o aumente su diámetro, o el "
+                 "espesor de la pieza si limita el aplastamiento.",
+    "bearing": "Aumente el espesor de la pieza en el agujero, el diámetro o el número de pernos.",
+    "tearout": "Aumente la distancia del perno al borde o al agujero siguiente en la dirección de "
+               "la fuerza, o el espesor de la pieza.",
+    "weld_stretch": "El filete llegó a su resistencia en una parte de su largo: aumente su cateto "
+                    "o su largo, o rigidice la pieza que lo recibe para que la fuerza se reparta.",
+    "weld_min_size": "Use al menos el cateto mínimo de la Tabla J2.4.",
+    "weld_max_size": "Reduzca el cateto o aumente el espesor de la pieza que se suelda por su "
+                     "borde.",
+    "weld_min_length": "Alargue el filete hasta cuatro veces su cateto, o reduzca el cateto.",
+    "weld": "Aumente el cateto o el largo del filete, suelde por los dos lados o rigidice la pieza "
+            "que lo recibe.",
+    "block_shear": "Aumente las distancias al borde, la separación entre pernos, su número en la "
+                   "dirección de la fuerza o el espesor de la pieza.",
+    "net_tension": "Aumente el ancho o el espesor de la pieza, o ponga menos pernos en cada fila.",
+    "net_shear": "Aumente el alto o el espesor de la pieza, o use pernos de menor diámetro.",
+    "bolt_spacing": "Separe los pernos al menos 2⅔ d.",
+    "bolt_edge": "Aleje el perno del borde o agrande la pieza hasta la distancia de la Tabla J3.4.",
+}
+"""What to change, by the key of the check."""
+
+YIELDED = 1e-4
+"""Plastic strain of a piece under which the report only names it."""
+BUCKLING = ("El pandeo de las placas y de las almas todavía no se verifica en los nudos libres: "
+            "revise aparte las piezas delgadas comprimidas o en cortante. El modelo admite grandes "
+            "desplazamientos, pero no lleva imperfecciones, así que no asegura que no se pandeen.")
+MODEL_ONLY = (
+    "Fluencia y mecanismos de placas, alas y almas, incluida el alma de una columna entre las "
+    "alas de una viga: deformación plástica con la fluencia reducida.",
+    "Fluencia y rotura del metal base junto a las soldaduras. El modelo lo limita con la "
+    "fluencia: en los aceros del programa 0.90 F_y es menor que 0.75 F_u.",
+    "Soldaduras de penetración completa: se toman tan resistentes como la pieza que unen.",
+    "Efecto de palanca: está en la tracción de los pernos del modelo.",
+)
+"""Limit states of every free joint that have no formula here."""
+
+
+def advice_for(check_id: str) -> str:
+    return ADVICE.get(check_id.split(".")[1],
+                      "Revise los datos que intervienen en esta verificación.")
+
+
+def installation_notes(source: Resolved) -> list[str]:
+    """What the fabrication and the erection must ensure for the analysis to be valid."""
+    notes = ["Barras en la posición, la dirección y la excentricidad de los datos: otra "
+             "excentricidad cambia las fuerzas de la unión."]
+    if source.bolts:
+        notes.append("Pernos al menos ajustados (snug-tight), con las piezas en contacto: el "
+                     "modelo no lleva holguras ni pretensión. Pretensados donde lo piden AISC "
+                     "360-22 §J3.2 y la especificación del RCSC.")
+        notes.append("Agujeros estándar de la Tabla J3.3, sin agrandarlos en obra.")
+    if any(e.size for e in source.edges):
+        notes.append("Filetes del cateto y el largo de los datos en todos los bordes indicados, "
+                     "según AWS D1.1, con inspección visual.")
+    if any(not e.size and not e.group.endswith(".rolled") for e in source.edges):
+        notes.append("Soldaduras de penetración completa con procedimiento calificado, respaldo o "
+                     "repelado de raíz, e inspección por ultrasonido.")
+    notes.append("Las direcciones en que una barra no trae fuerza quedan sujetas en el modelo: el "
+                 "resto de la estructura debe sujetarlas también, durante el montaje incluido.")
+    return notes
+
+
+def limitations() -> list[str]:
+    """Scope of the calculation."""
+    return [
+        BUCKLING,
+        "Método LRFD: la fluencia y la rigidez del acero se multiplican por 0.90, como pide AISC "
+        "360-22 Apéndice 1, §1.3.3a, para un diseño por análisis inelástico. Método ASD: la "
+        "fluencia se divide entre 1.67 y la rigidez se multiplica por 0.90; es un criterio del "
+        "programa, porque ese apéndice solo admite LRFD.",
+        "El límite de deformación plástica de 5 % es el de EN 1993-1-5 §C.8: AISC 360-22 no da "
+        "un valor. Se compara con el promedio en un círculo de 12.5 mm de radio, que cambia menos "
+        "con el tamaño de la malla que el valor máximo.",
+        "Perfiles W y placas planas. Los filetes entre alma y alas de los perfiles laminados no "
+        "se modelan.",
+        "Las cargas de la barra que sostiene el nudo no entran en el modelo: sus esfuerzos son "
+        "los que le traen las otras barras. Si lleva una carga axial grande, revise su sección "
+        "aparte.",
+        "Se verifica el nudo, no las barras fuera de él.",
+        "Sin fatiga, sin deslizamiento crítico y sin requisitos sísmicos de AISC 341.",
+    ]
+
+
+def without_formula(source: Resolved) -> list[str]:
+    """Limit states that depend on the model alone, those of this joint first."""
+    return checks.unformulated(source, fj.piece_label) + list(MODEL_ONLY)
+
+
+# ------------------------------------------------------------------------- the report
+def _member_rows(joint: FreeJoint, units: UnitSystem) -> list[list[str]]:
+    from openconex.report.builder import fmt
+
+    rows = []
+    for m in joint.members:
+        place = tr("en planta {a}°, pendiente {s}°", a=f"{m.azimuth:g}", s=f"{m.slope:g}")
+        if m.roll:
+            place += tr(", giro {r}°", r=f"{m.roll:g}")
+        if any(m.offset):
+            place += tr(", excentricidad y = {y}, z = {z}",
+                        y=fmt(m.offset[0], Kind.LENGTH, units),
+                        z=fmt(m.offset[1], Kind.LENGTH, units))
+        role = tr("sostiene el nudo") if m.supported else tr("trae") + " " + ", ".join(m.carries)
+        if m.continuous:
+            role += ", " + tr("continua")
+        rows.append([m.name, m.section, m.grade, place, role])
+    return rows
+
+
+def _operation_rows(source: Resolved, units: UnitSystem) -> list[list[str]]:
+    """The operations in words."""
+    from openconex.report.builder import fmt
+
+    def L(value: float) -> str:
+        return fmt(value, Kind.LENGTH, units)
+
+    rows = []
+    for op in source.joint.operations:
+        kind, name = type(op).__name__, getattr(op, "name", "")
+        if kind == "Cut":
+            name = op.member
+            text = tr("con la cara de {piece}, holgura {gap}", piece=fj.piece_label(op.to),
+                      gap=L(op.gap)) if op.to else tr("con un plano")
+        elif kind == "Cope":
+            name = op.member
+            text = tr("ala y alma" if op.flange else "solo el alma") + \
+                f", {L(op.length)} × {L(op.depth)}, " + tr(
+                    {1: "en el ala +z", -1: "en el ala −z"}.get(op.side, "en las dos alas"))
+        elif kind in ("Plate", "EndPlate"):
+            text = f"{L(op.thickness)}, {op.grade}"
+            if kind == "EndPlate":
+                text = f"{L(op.width)} × {L(op.top - op.bottom)} × " + text + ". " + tr(
+                    "{member} contra {piece}", member=op.member, piece=fj.piece_label(op.to))
+            else:
+                x, y = zip(*source.pieces[op.name].outline, strict=True)
+                text = f"{L(max(x) - min(x))} × {L(max(y) - min(y))} × " + text
+        elif kind == "Bolts":
+            text = tr("{n} pernos de {d}, {grade}-{threads}, en {pieces}", n=len(op.points),
+                      d=L(op.diameter), grade=op.grade, threads=op.threads,
+                      pieces=", ".join(fj.piece_label(p) for p in op.pieces))
+        else:
+            what = tr("filete de {size}", size=L(op.size)) if op.size else \
+                tr("penetración completa")
+            text = tr("{piece} a {to}: {what}, {electrode}", piece=fj.piece_label(op.piece),
+                      to=fj.piece_label(op.to), what=what, electrode=op.electrode)
+        rows.append([tr(fj.OPERATION_NAMES[kind]), name, text])
+    return rows
+
+
+def _load_blocks(results: fj.JointResults, joint: FreeJoint, units: UnitSystem) -> list:
+    from openconex.report.builder import fmt
+
+    rows = []
+    for r in results.combos:
+        for name, f in r.combo.forces.items():
+            rows.append([r.combo.name, name, *[
+                fmt(getattr(f, k), Kind.MOMENT if k.startswith("M") else Kind.FORCE, units)
+                for k in fj.CASE_KEYS]])
+    out: list = [
+        ("h2", "Cargas"),
+        ("p", "Fuerzas de cada barra en sus ejes, con sus factores, en la sección que dan los "
+              "datos: N positiva en tracción.", ""),
+        ("table", ["Combinación", "Barra", *fj.CASE_KEYS], rows, set())]
+    off = [r.combo.name for r in results.combos if fj.balance(joint, r.combo).unbalanced]
+    if off:
+        out.append(("p", tr("Las cargas no están en equilibrio en {names}: revise Cargas.",
+                            names=", ".join(off)), "ng"))
+    return out
+
+
+def _fem_blocks(side: fj.FemSide, units: UnitSystem, figures: Mapping[str, Any],
+                figure_base: str) -> list:
+    """Results, figures and checks of the CalculiX model of one combination."""
+    from openconex.report.builder import fmt
+
+    from openfemconex.report import _checks_block, _traces_block
+
+    r = side.results
+    out: list = [("h3", "Modelo CalculiX")]
+    if not r.converged:
+        out.append(("p", tr("El análisis no convergió: llegó al {pct} % de la carga. Los "
+                            "resultados son los del último incremento resuelto.",
+                            pct=f"{100 * r.fraction:.0f}"), "ng"))
+    rows = [["Deformación plástica máxima", f"{100 * max(r.strain.values(), default=0.0):.2f} %"]]
+    if side.model.contacts:
+        rows.append(["Presión de contacto máxima", fmt(r.pressure, Kind.STRESS, units)])
+    rows.append(["Nudos de la malla", f"{r.nodes}"])
+    rows.append(["Incrementos y tiempo de CalculiX", f"{r.increments}, {r.seconds:.0f} s"])
+    out.append(("table", ["Resultado", "FEM"], rows, {1}))
+    figs = [(c, f"{figure_base}{f}") for c, f in figures.get(
+        side.vtu.name if side.vtu is not None else "", []) if f]
+    if figs:
+        out.append(("figs", "Resultados del modelo", figs, False))
+    forces = [[piece, tr(what), f"{100 * value:.2f} %" if kind is None else fmt(value, kind, units)]
+              for piece, what, value, kind in fj.result_rows(side) if kind is not None]
+    if forces:
+        out += [("h3", "Fuerzas en pernos y soldaduras"),
+                ("table", ["Pieza", "Resultado", "Valor"], forces, {2})]
+    quiet = [c for c in side.checks if c.id.startswith("free_joint.strain.") and c.demand < YIELDED]
+    shown = [c for c in side.checks if c not in quiet]
+    out += [("h3", "Verificaciones con demandas del FEM"), _checks_block(shown, units)]
+    if quiet:
+        out.append(("p", tr("Sin deformación plástica apreciable (menos de {e} %): {names}.",
+                            e=f"{100 * YIELDED:g}", names=", ".join(
+                                fj.piece_label(c.id.split(".", 2)[2]) for c in quiet)), "note"))
+    # the comparison of a strain or of a deformation with its limit has nothing to work out
+    worked = [c for c in shown if not c.id.startswith(("free_joint.strain.",
+                                                       "free_joint.weld_stretch."))]
+    return [*out, ("h3", "Traza de cálculo"), _traces_block(worked, units)]
+
+
+
+
+def report_blocks(data: Mapping[str, Any], results: fj.JointResults, units: UnitSystem,
+                  info: Mapping[str, Any], figures: str = "", figure_base: str = "",
+                  picture: bool = False, fem_figures: Mapping[str, Any] | None = None) -> list:
+    """Calculation report of a free joint, as the blocks of ``openfemconex.report``: data,
+    loads, layout, the CalculiX model and the checks of each combination, the curves, the limit
+    states without a formula and the common closing. ``fem_figures``: those of
+    ``free_joint_scene.render_figures`` and, under ``curves``, those of
+    ``free_joint_curves.curve_figures``."""
+    from openfemconex.bracing_advice import recommendations
+    from openfemconex.free_joint_curves import curve_blocks
+    from openfemconex.report import _checks_block, _traces_block, check_title, closing_blocks
+
+    joint = fj.build(data, units)
+    source = resolve(joint)
+    fem_figures = fem_figures or {}
+    name = data.get("name") or tr("Nudo libre")
+    top = worst(results.all_checks())
+    blocks: list = [
+        ("h1", tr("Reporte de verificación · {name}", name=name)),
+        ("ficha", [("Proyecto", str(info.get("name", ""))),
+                   ("Número", str(info.get("number", ""))),
+                   ("Cliente", str(info.get("client", ""))),
+                   ("Conexión", f"{name}: {tr('nudo libre')}, {fj.summary(data)}"),
+                   ("Ingeniero", str(info.get("engineer", ""))),
+                   ("Revisión", str(info.get("revision", ""))),
+                   ("Normas", "AISC 360-22 (Capítulo J y Apéndice 1), Manual de AISC 16.ª ed. "
+                              "(Partes 7 y 8) y EN 1993-1-5 (Anexo C)"),
+                   ("Fecha", str(info.get("date") or dt.date.today().isoformat()))]),
+        ("p", "Todas las fuerzas de pernos y soldaduras salen del modelo CalculiX: una "
+              "combinación sin resolver no está verificada.", "note"),
+        ("verdict", results.ok, tr(". Rige: {check} ({combo}), ratio {ratio}.",
+                                   check=check_title(top), combo=tr(top.combo),
+                                   ratio=f"{top.ratio:.2f}") if top else "."),
+    ]
+    if results.missing:
+        blocks.append(("p", tr("Faltan por resolver con CalculiX: {names}. El nudo no puede "
+                               "darse por bueno hasta resolverlas.",
+                               names=", ".join(results.missing)), "ng"))
+    blocks += [
+        ("p", BUCKLING, "ng"),
+        ("h2", "Datos"),
+        ("h3", "Barras"),
+        ("table", ["Barra", "Perfil", "Acero", "Posición", "Función"],
+         _member_rows(joint, units), set()),
+        ("h3", "Operaciones"),
+        ("table", ["Operación", "Nombre", "Datos"], _operation_rows(source, units), set())]
+    if picture:
+        blocks.append(("figs", "Conexión", [("Vista 3D", f"{figure_base}conexion.png")], False))
+    if fem_figures.get(""):
+        blocks.append(("figs", "Modelo de elementos finitos",
+                       [(c, f"{figure_base}{f}") for c, f in fem_figures[""] if f], False))
+    if figures:
+        blocks.append(("figs", "Esquemas", [
+            ("Ley de pernos y soldaduras, y de dónde sale cada verificación",
+             f"{figures}/fl_verificaciones.png"),
+            ("Bloque de cortante y secciones netas de un grupo regular",
+             f"{figures}/fl_bloque.png")], False))
+    blocks += _load_blocks(results, joint, units)
+    if results.detailing:
+        blocks += [
+            ("h2", "Disposición de pernos y soldaduras"),
+            ("p", "Separaciones y bordes de los pernos (§J3.4 y §J3.5) y tamaños y largos de los "
+                  "filetes (§J2.2b). No dependen de la carga; si una no cumple, el nudo no "
+                  "cumple. Los bordes soldados y los extremos del modelo no cuentan como "
+                  "bordes.", ""),
+            _checks_block(results.detailing, units), _traces_block(results.detailing, units)]
+    for r in results.combos:
+        if not r.fem:
+            continue
+        blocks += [("h2", tr("Combinación {name} ({method})", name=r.combo.name,
+                             method=r.combo.method.value)),
+                   ("verdict", r.ok, tr(" · rige: {check} (ratio {ratio})",
+                                        check=check_title(r.worst), ratio=f"{r.worst.ratio:.2f}")
+                    if r.worst else "")]
+        for side in r.fem:
+            blocks += _fem_blocks(side, units, fem_figures, figure_base)
+    pngs = {k: f"{figure_base}{f}" for k, f in (fem_figures.get("curves") or {}).items()}
+    blocks += curve_blocks(results.curves, units, pngs)
+    blocks.append(("notes", "Estados límite sin fórmula: dependen solo del modelo",
+                   without_formula(source)))
+    rows = [summary_row(r.combo.name, True, r.fem_checks, []) for r in results.combos if r.fem]
+    rows += [[n, tr("No"), "—", "—", "—", ("ng", tr("Sin verificar"))] for n in results.missing]
+    if results.detailing:
+        rows.append(summary_row(tr("Disposición de pernos y soldaduras"), False, [],
+                                results.detailing))
+    advice = recommendations(results.all_checks(), advice_for)
+    if results.missing:
+        advice.append((tr("Combinaciones sin resolver"),
+                       ["Márquelas en Cargas y use Análisis › Resolver."]))
+    return blocks + closing_blocks(results.ok, rows, advice, installation_notes(source),
+                                   "Requisitos de instalación", limitations())
+
+
+def report_html(data: Mapping[str, Any], results: fj.JointResults, units: UnitSystem,
+                info: Mapping[str, Any], figures: str = "", figure_base: str = "",
+                picture: bool = False, fem_figures: Mapping[str, Any] | None = None) -> str:
+    """Calculation report as HTML (see ``report_blocks``)."""
+    from openfemconex.report import blocks_to_html
+
+    return blocks_to_html(report_blocks(data, results, units, info, figures, figure_base,
+                                        picture, fem_figures))
+
+
+def report_docx(path, figure_dir, data: Mapping[str, Any], results: fj.JointResults,
+                units: UnitSystem, info: Mapping[str, Any], figures: str = "",
+                picture: bool = False, fem_figures: Mapping[str, Any] | None = None):
+    """Editable Word report with the same content."""
+    from openfemconex.report_docx import write_docx
+
+    return write_docx(report_blocks(data, results, units, info, figures, "", picture, fem_figures),
+                      path, figure_dir)

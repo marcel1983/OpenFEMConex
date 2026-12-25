@@ -8,57 +8,163 @@ __all__ = ["FREE_JOINT"]
 
 FREE_JOINT: dict[str, str] = {
     " en {s} s. Deformación plástica máxima {e} %.": " in {s} s. Largest plastic strain {e} %.",
+    ", excentricidad y = {y}, z = {z}": ", eccentricity y = {y}, z = {z}",
+    ", giro {r}°": ", turn {r}°",
     "<b>Barra</b>": "<b>Member</b>",
     "<b>Lo que llega al nudo</b> (ejes del nudo)":
         "<b>What reaches the node</b> (axes of the joint)",
     "A la cara de": "To the face of",
+    "AISC 360-22 (Capítulo J y Apéndice 1), Manual de AISC 16.ª ed. (Partes 7 y 8) y EN 1993-1-5 "
+    "(Anexo C)":
+        "AISC 360-22 (Chapter J and Appendix 1), AISC Manual 16th ed. (Parts 7 and 8) and EN "
+        "1993-1-5 (Annex C)",
+    "Agregue pernos o aumente su diámetro: llevan tracción y cortante a la vez. Los de la zona "
+    "comprimida pueden tomar más cortante.":
+        "Add bolts or increase their diameter: they take tension and shear together. Those of the "
+        "compression zone can take more shear.",
+    "Agregue pernos, aumente su diámetro o use un grado mayor o la rosca fuera del plano de corte "
+    "(X).":
+        "Add bolts, increase their diameter or use a higher grade or threads excluded from the "
+        "shear plane (X).",
+    "Agujeros estándar de la Tabla J3.3, sin agrandarlos en obra.":
+        "Standard holes of Table J3.3, not enlarged on site.",
+    "Ala +z": "+z flange",
+    "Ala y alma": "Flange and web",
+    "Ala −z": "−z flange",
+    "Alargue el filete hasta cuatro veces su cateto, o reduzca el cateto.":
+        "Lengthen the fillet to four times its leg, or reduce the leg.",
+    "Aleje el perno del borde o agrande la pieza hasta la distancia de la Tabla J3.4.":
+        "Move the bolt away from the edge or enlarge the piece to the distance of Table J3.4.",
     "Alto (en v)": "Height (along v)",
     "Ancho (en u)": "Width (along u)",
+    "Aplastamiento en el agujero": "Bearing at the hole",
     "Apoya en": "Bears on",
     "Articulados": "Pinned",
+    "Aumente el alto o el espesor de la pieza, o use pernos de menor diámetro.":
+        "Increase the depth or the thickness of the piece, or use bolts of smaller diameter.",
+    "Aumente el ancho o el espesor de la pieza, o ponga menos pernos en cada fila.":
+        "Increase the width or the thickness of the piece, or use fewer bolts in each row.",
+    "Aumente el cateto o el largo del filete, suelde por los dos lados o rigidice la pieza que lo "
+    "recibe.":
+        "Increase the leg or the length of the fillet, weld both sides or stiffen the piece that "
+        "receives it.",
+    "Aumente el diámetro o el grado, agregue pernos o acérquelos a la pieza que tira. Una placa "
+    "más gruesa reduce el efecto de palanca.":
+        "Increase the diameter or the grade, add bolts or bring them closer to the piece that "
+        "pulls. A thicker plate reduces prying.",
+    "Aumente el espesor de la pieza en el agujero, el diámetro o el número de pernos.":
+        "Increase the thickness of the piece at the hole, the diameter or the number of bolts.",
+    "Aumente el espesor de la pieza, agregue rigidizadores donde se concentra la deformación "
+    "plástica o reparta la fuerza en más longitud de soldadura o más pernos. Si es de una barra, "
+    "use un perfil de alma o alas más gruesas o placas de refuerzo.":
+        "Increase the thickness of the piece, add stiffeners where the plastic strain "
+        "concentrates or spread the force over more weld length or more bolts. If it belongs to a "
+        "member, use a shape with thicker web or flanges or reinforcing plates.",
+    "Aumente la distancia del perno al borde o al agujero siguiente en la dirección de la fuerza, "
+    "o el espesor de la pieza.":
+        "Increase the distance from the bolt to the edge or to the next hole in the direction of "
+        "the force, or the thickness of the piece.",
+    "Aumente las distancias al borde, la separación entre pernos, su número en la dirección de la "
+    "fuerza o el espesor de la pieza.":
+        "Increase the edge distances, the spacing of the bolts, their number in the direction of "
+        "the force or the thickness of the piece.",
     "Aviso: las cargas dadas para la barra que sostiene el nudo no cierran el equilibrio en "
     "{names}. El modelo usa las de las demás barras.":
-        "Warning: the loads given for the member that holds the joint do not balance the others in "
-        "{names}. The model uses those of the other members.",
+        "Warning: the loads given for the member that holds the joint do not balance the others "
+        "in {names}. The model uses those of the other members.",
     "Barra que se corta": "Member to cut",
+    "Barras en la posición, la dirección y la excentricidad de los datos: otra excentricidad "
+    "cambia las fuerzas de la unión.":
+        "Members at the position, direction and eccentricity of the data: another eccentricity "
+        "changes the forces of the joint.",
     "Barras que llegan al nudo. Al menos una lo sostiene.":
         "Members that meet at the node. At least one holds the joint.",
+    "Bloque de cortante": "Block shear",
+    "Bloque de cortante y secciones netas de un grupo regular":
+        "Block shear and net sections of a regular group",
     "Bordes": "Edges",
-    "CalculiX no alcanzó toda la carga en alguna combinación.":
-        "CalculiX did not reach the full load in some combination.",
     "Cateto": "Leg",
+    "Cateto máximo del filete": "Maximum leg of the fillet",
+    "Cateto mínimo del filete": "Minimum leg of the fillet",
     "Centro: x": "Centre: x",
     "Centro: y": "Centre: y",
     "Centro: z": "Centre: z",
     "Cierra": "Balanced",
     "Columnas (en u)": "Columns (along u)",
+    "Combinaciones sin resolver": "Unsolved combinations",
     "Con 0 el alma queda en un plano vertical": "With 0 the web is in a vertical plane",
     "Contorno por vértices": "Outline by its corners",
+    "Cortante en el perno": "Bolt shear",
     "Cortar con": "Cut with",
     "Corte": "Cut",
     "Corte en el perno": "Bolt shear",
     "Cortes, placas, pernos y soldaduras, en orden": "Cuts, plates, bolts and welds, in order",
+    "Curva fuerza-desplazamiento de {member}, {force}":
+        "Force-displacement curve of {member}, {force}",
+    "Curva momento-giro de {member}, {force}": "Moment-rotation curve of {member}, {force}",
+    "Curva momento-giro o fuerza-desplazamiento de cada barra":
+        "Moment-rotation or force-displacement curve of each member",
+    "Curvas de las barras con CalculiX": "Curves of the members with CalculiX",
     "Cómo se describe un nudo con barras y operaciones (F1 en un campo abre su sección)":
         "How to describe a joint with members and operations (F1 in a field opens its section)",
     "De u hacia v": "From u towards v",
+    "Deformación del filete": "Deformation of the fillet",
+    "Deformación del perno y su agujero": "Deformation of the bolt and its hole",
+    "Deformación plástica de la pieza": "Plastic strain of the piece",
+    "Deformación plástica equivalente: máx. {e} % en {piece}":
+        "Equivalent plastic strain: max. {e} % in {piece}",
     "Del eje de la barra al borde inferior": "From the axis of the member to the bottom edge",
     "Del eje de la barra al borde superior": "From the axis of the member to the top edge",
     "Del eje de la barra al nudo": "From the axis of the member to the node",
     "Desde el eje x del nudo hacia el eje y": "From the x axis of the joint towards the y axis",
+    "Desde el extremo del alma, a lo largo de la barra":
+        "From the end of the web, along the member",
+    "Desde la cara exterior del ala o, si el ala queda, desde su cara interior":
+        "From the outer face of the flange or, when the flange stays, from its inner face",
+    "Desgarre en el agujero": "Tearout at the hole",
+    "Desplazamiento del extremo de la barra [mm]": "Displacement of the end of the member [mm]",
     "Dirección de lo que queda": "Direction of what remains",
     "Dirección en planta (°)": "Direction in plan (°)",
-    "Distancia, a lo largo de la barra, de la sección donde se dan sus fuerzas. Vacío: en el "
-    "nudo":
-        "Distance along the member to the section where its forces are given. Empty: at the "
-        "node",
+    "Disposición de pernos y soldaduras": "Layout of bolts and welds",
+    "Distancia mínima del perno al borde": "Minimum edge distance of the bolt",
+    "Distancia, a lo largo de la barra, de la sección donde se dan sus fuerzas. Vacío: en el nudo":
+        "Distance along the member to the section where its forces are given. Empty: at the node",
     "Dos o más, paralelas y en contacto": "Two or more, parallel and in contact",
-    "Resuelto con CalculiX, todavía sin verificaciones de la norma: el resultado no dice "
-    "si cumple.":
-        "Solved with CalculiX, without checks of the code yet: the result does not tell whether it "
-        "is adequate.",
+    "Efecto de palanca: está en la tracción de los pernos del modelo.":
+        "Prying action: it is in the bolt tension of the model.",
     "Eje u": "Axis u",
     "Eje v": "Axis v",
+    "El extremo de una barra se mueve o gira en el sentido de su carga mayor, sin otras cargas y "
+    "sin factores, hasta pasar la resistencia de la unión. Describe el comportamiento, no la "
+    "resistencia de diseño. Del giro y del desplazamiento axial se descuenta lo elástico de la "
+    "barra; incluyen lo que se deforma la barra que sostiene el nudo. K_i es la secante a un "
+    "tercio del máximo.":
+        "The end of a member moves or turns in the sense of its largest load, without other loads "
+        "and without factors, until the strength of the joint is passed. It describes the "
+        "behaviour, not the design strength. The elastic part of the member is taken off the "
+        "rotation and the axial displacement; both include what the member that holds the joint "
+        "deforms. K_i is the secant at a third of the maximum.",
+    "El filete llegó a su resistencia en una parte de su largo: aumente su cateto o su largo, o "
+    "rigidice la pieza que lo recibe para que la fuerza se reparta.":
+        "The fillet reached its strength over part of its length: increase its leg or its length, "
+        "or stiffen the piece that receives it so that the force spreads.",
+    "El grupo llegó a su resistencia: agregue pernos o aumente su diámetro, o el espesor de la "
+    "pieza si limita el aplastamiento.":
+        "The group reached its strength: add bolts or increase their diameter, or the thickness "
+        "of the piece if bearing governs.",
+    "El límite de deformación plástica de 5 % es el de EN 1993-1-5 §C.8: AISC 360-22 no da un "
+    "valor. Se compara con el promedio en un círculo de 12.5 mm de radio, que cambia menos con el "
+    "tamaño de la malla que el valor máximo.":
+        "The 5 % limit of plastic strain is that of EN 1993-1-5 §C.8: AISC 360-22 gives no value. "
+        "It is compared with the average in a circle of 12.5 mm radius, which changes less with "
+        "the size of the mesh than the largest value.",
     "El modelo CalculiX no se resolvió: {error}": "The CalculiX model was not solved: {error}",
+    "El modelo no alcanzó toda la carga: la unión no la resiste o una pieza queda suelta. Mire la "
+    "deformada, refuerce lo que más se deforma y revise que cada barra tenga sujetas las "
+    "direcciones en que no trae fuerza.":
+        "The model did not reach the full load: the joint does not resist it or a piece is loose. "
+        "Look at the deformed shape, reinforce what deforms most and review that each member is "
+        "held in the directions in which it brings no force.",
     "El nombre no puede estar vacío, repetirse ni llevar puntos.":
         "The name cannot be empty, repeated or have full stops.",
     "El nudo: x e y horizontales, z hacia arriba. Una barra: x a lo largo, alejándose del nudo; z "
@@ -66,30 +172,70 @@ FREE_JOINT: dict[str, str] = {
         "The joint: x and y horizontal, z up. A member: x along it, away from the node; z in the "
         "plane of its web",
     "El otro": "The other one",
+    "El pandeo de las placas y de las almas todavía no se verifica en los nudos libres: revise "
+    "aparte las piezas delgadas comprimidas o en cortante. El modelo admite grandes "
+    "desplazamientos, pero no lleva imperfecciones, así que no asegura que no se pandeen.":
+        "Buckling of plates and webs is not checked yet in free joints: review apart the thin "
+        "pieces in compression or shear. The model admits large displacements, but it has no "
+        "imperfections, so it does not ensure that they do not buckle.",
     "Empotrados": "Fixed",
     "En las otras direcciones el extremo de la barra queda sujeto, como lo sujeta el resto de la "
     "estructura":
-        "In the other directions the end of the member is held, as the rest of the structure holds "
-        "it",
+        "In the other directions the end of the member is held, as the rest of the structure "
+        "holds it",
     "En orden, alrededor de la placa": "In order, around the plate",
+    "Esquina": "Corner",
+    "Estados límite sin fórmula: dependen solo del modelo":
+        "Limit states without a formula: they depend on the model alone",
     "Excentricidad en y": "Eccentricity along y",
     "Excentricidad en z": "Eccentricity along z",
+    "FEM: carga alcanzada por el modelo": "FEM: load reached by the model",
+    "Faltan combinaciones por resolver con CalculiX: sin su modelo no están verificadas.":
+        "There are combinations still to be solved with CalculiX: without their model they are "
+        "not checked.",
+    "Faltan por resolver con CalculiX: {names}. El nudo no puede darse por bueno hasta "
+    "resolverlas.":
+        "Still to be solved with CalculiX: {names}. The joint cannot be accepted until they are "
+        "solved.",
     "Filas (en v)": "Rows (along v)",
+    "Filetes del cateto y el largo de los datos en todos los bordes indicados, según AWS D1.1, "
+    "con inspección visual.":
+        "Fillets with the leg and the length of the data on all the edges indicated, to AWS D1.1, "
+        "with visual inspection.",
+    "Fluencia y mecanismos de placas, alas y almas, incluida el alma de una columna entre las "
+    "alas de una viga: deformación plástica con la fluencia reducida.":
+        "Yielding and mechanisms of plates, flanges and webs, including the web of a column "
+        "between the flanges of a beam: plastic strain with the reduced yield stress.",
+    "Fluencia y rotura del metal base junto a las soldaduras. El modelo lo limita con la "
+    "fluencia: en los aceros del programa 0.90 F_y es menor que 0.75 F_u.":
+        "Yielding and rupture of the base metal next to the welds. The model limits it with "
+        "yielding: in the steels of the program 0.90 F_y is less than 0.75 F_u.",
     "Forma": "Shape",
     "Fuerza en cada perno y soldadura, y deformación plástica de cada pieza":
         "Force on each bolt and weld, and plastic strain of each piece",
     "Fuerza máxima en un filete": "Largest force on a fillet",
+    "Fuerzas de cada barra en sus ejes, con sus factores, en la sección que dan los datos: N "
+    "positiva en tracción.":
+        "Forces of each member in its axes, with their factors, at the section given by the data: "
+        "N positive in tension.",
     "Fuerzas de servicio de cada barra, en sus propios ejes y en la sección que se da en sus "
-    "datos: N positiva en tracción, Vy y Vz a lo largo de sus ejes y y z, Mx, My y Mz alrededor de "
-    "ellos, tal como actúan sobre el extremo de la barra. Un número sin unidad se toma en las "
+    "datos: N positiva en tracción, Vy y Vz a lo largo de sus ejes y y z, Mx, My y Mz alrededor "
+    "de ellos, tal como actúan sobre el extremo de la barra. Un número sin unidad se toma en las "
     "unidades del proyecto.":
         "Service forces of each member, in its own axes and at the section given in its data: N "
         "positive in tension, Vy and Vz along its y and z axes, Mx, My and Mz about its axes, as "
         "they act on the end of the member. A number without a unit takes those of the project.",
+    "Fuerzas en pernos y soldaduras": "Forces on bolts and welds",
     "Fuerzas que trae": "Forces that it brings",
+    "Función": "Role",
+    "Giro de la unión [mrad]": "Rotation of the joint [mrad]",
     "Giro en su plano (°)": "Turn in its plane (°)",
     "Giro sobre su eje (°)": "Turn about its axis (°)",
+    "Hay errores en la disposición: separaciones, bordes o filetes. El nudo no cumple.":
+        "There are errors in the layout: spacing, edges or fillets. The joint is not adequate.",
     "Holgura": "Gap",
+    "Incompleto: falta resolver con CalculiX {names}.":
+        "Incomplete: still to be solved with CalculiX: {names}.",
     "La barra se corta contra la placa": "The member is cut to the plate",
     "La cara de cada pieza marcada recorta la placa":
         "The face of each ticked piece cuts the plate",
@@ -97,24 +243,53 @@ FREE_JOINT: dict[str, str] = {
     "Lados": "Sides",
     "Largo al otro lado": "Length on the other side",
     "Largo desde el nudo": "Length from the node",
+    "Largo mínimo del filete": "Minimum length of the fillet",
+    "Las cargas de la barra que sostiene el nudo no entran en el modelo: sus esfuerzos son los "
+    "que le traen las otras barras. Si lleva una carga axial grande, revise su sección aparte.":
+        "The loads of the member that holds the joint are not in the model: its stresses are "
+        "those that the other members bring. If it carries a large axial load, review its section "
+        "apart.",
     "Las cargas no están en equilibrio en {names}: revise Cargas.":
         "The loads are not in equilibrium in {names}: review Loads.",
+    "Las direcciones en que una barra no trae fuerza quedan sujetas en el modelo: el resto de la "
+    "estructura debe sujetarlas también, durante el montaje incluido.":
+        "The directions in which a member brings no force are held in the model: the rest of the "
+        "structure must hold them too, also during erection.",
+    "Las dos": "Both",
+    "Ley de pernos y soldaduras, y de dónde sale cada verificación":
+        "Law of bolts and welds, and where each check comes from",
     "Los rigidizadores van en la barra que sostiene el nudo: revise sus datos.":
         "The stiffeners go in the member that holds the joint: review its data.",
     "Medida en los ejes de": "Measured in the axes of",
+    "Momento-giro o fuerza-desplazamiento de cada barra con carga: un modelo más por barra":
+        "Moment-rotation or force-displacement of each loaded member: one more model per member",
+    "Márquelas en Cargas y use Análisis › Resolver.":
+        "Tick them in Loads and use Analysis › Solve.",
+    "Máximo / fluencia": "Maximum / yield",
+    "Método LRFD: la fluencia y la rigidez del acero se multiplican por 0.90, como pide AISC "
+    "360-22 Apéndice 1, §1.3.3a, para un diseño por análisis inelástico. Método ASD: la fluencia "
+    "se divide entre 1.67 y la rigidez se multiplica por 0.90; es un criterio del programa, "
+    "porque ese apéndice solo admite LRFD.":
+        "LRFD method: the yield stress and the stiffness of steel are multiplied by 0.90, as AISC "
+        "360-22 Appendix 1, §1.3.3a asks for a design by inelastic analysis. ASD method: the "
+        "yield stress is divided by 1.67 and the stiffness multiplied by 0.90; it is a criterion "
+        "of the program, because that appendix admits LRFD only.",
     "Ninguna combinación marcada tiene cargas.": "No ticked combination has loads.",
     "No cierra": "Not balanced",
     "Nudo": "Joint",
     "Nudo armado por piezas: barras W en cualquier dirección, y cortes, placas, pernos y "
-    "soldaduras en el orden que se elija. Modelo CalculiX del nudo completo. Todavía sin "
-    "verificaciones de la norma ni reporte: para una conexión que esté en esta lista conviene "
-    "usar su tipo.":
-        "Joint built from pieces: W members in any direction, and cuts, plates, bolts and welds in "
-        "the order you choose. CalculiX model of the whole joint. No checks of the code or report "
-        "yet: for a connection that is in this list, better use its type.",
+    "soldaduras en el orden que se elija. Modelo CalculiX del nudo completo y verificaciones de "
+    "AISC 360-22 con sus fuerzas. No revisa el pandeo: para una conexión que esté en esta lista "
+    "conviene usar su tipo.":
+        "Joint built from pieces: W members in any direction, and cuts, plates, bolts and welds "
+        "in the order you choose. CalculiX model of the whole joint and checks of AISC 360-22 "
+        "with its forces. It does not check buckling: for a connection that is in this list, "
+        "better use its type.",
     "Nudo libre": "Free joint",
     "Nudo libre: {n} piezas": "Free joint: {n} pieces",
+    "Nudos de la malla": "Nodes of the mesh",
     "Operaciones": "Operations",
+    "Operación": "Operation",
     "Orientación": "Orientation",
     "Otra dirección": "Another direction",
     "Par de rigidizadores": "Pair of stiffeners",
@@ -123,6 +298,16 @@ FREE_JOINT: dict[str, str] = {
     "Perfil W": "W shape",
     "Perfil, dirección, giro y excentricidad de cada barra":
         "Shape, direction, turn and eccentricity of each member",
+    "Perfiles W y placas planas. Los filetes entre alma y alas de los perfiles laminados no se "
+    "modelan.":
+        "W shapes and flat plates. The fillets between web and flanges of rolled shapes are not "
+        "modelled.",
+    "Pernos al menos ajustados (snug-tight), con las piezas en contacto: el modelo no lleva "
+    "holguras ni pretensión. Pretensados donde lo piden AISC 360-22 §J3.2 y la especificación del "
+    "RCSC.":
+        "Bolts at least snug-tight, with the pieces in contact: the model has neither clearances "
+        "nor pretension. Pretensioned where AISC 360-22 §J3.2 and the RCSC specification ask for "
+        "it.",
     "Perpendicular al plano: tres números separados por comas, en ejes del nudo":
         "Square to the plane: three numbers separated by commas, in the axes of the joint",
     "Pieza que se suelda por su borde": "Piece welded by its edge",
@@ -136,37 +321,67 @@ FREE_JOINT: dict[str, str] = {
     "Plano y-z": "y-z plane",
     "Por ejemplo: NL-1, nudo eje C-4": "For example: NL-1, joint at axis C-4",
     "Posiciones": "Positions",
+    "Posición": "Position",
     "Posición de cada perno": "Position of each bolt",
+    "Profundidad": "Depth",
     "Punto del plano: x": "Point of the plane: x",
     "Punto del plano: y": "Point of the plane: y",
     "Punto del plano: z": "Point of the plane: z",
     "Queda el lado del extremo lejano de la barra": "The side of the far end of the member remains",
     "Recortar con": "Cut with the face of",
+    "Recorte en el extremo": "End corner cut",
     "Rectángulo": "Rectangle",
-    "Resuelto con CalculiX. Todavía sin verificaciones de la norma: estos resultados no dicen si "
-    "el nudo cumple.":
-        "Solved with CalculiX. No checks of the code yet: these results do not tell whether the "
-        "joint is adequate.",
-    "Resuelve con CalculiX las combinaciones marcadas en Cargas. Todavía no hace verificaciones "
-    "de la norma":
-        "Solves with CalculiX the combinations ticked in Loads. It makes no checks of the code yet",
+    "Reduzca el cateto o aumente el espesor de la pieza que se suelda por su borde.":
+        "Reduce the leg or increase the thickness of the piece welded by its edge.",
+    "Resistencia del filete": "Strength of the fillet",
     "Retícula": "Grid",
+    "Rotura de la sección neta en cortante": "Shear rupture of the net section",
+    "Rotura de la sección neta en tracción": "Tensile rupture of the net section",
     "Se hacen en este orden: cada una puede usar las piezas de las anteriores.":
         "They are done in this order: each one can use the pieces of those before it.",
+    "Se quita": "What is removed",
+    "Se verifica el nudo, no las barras fuera de él.":
+        "The joint is checked, not the members away from it.",
     "Sección de las cargas, desde el nudo": "Section of the loads, from the node",
+    "Separaciones y bordes de los pernos (§J3.4 y §J3.5) y tamaños y largos de los filetes "
+    "(§J2.2b). No dependen de la carga; si una no cumple, el nudo no cumple. Los bordes soldados "
+    "y los extremos del modelo no cuentan como bordes.":
+        "Spacing and edges of the bolts (§J3.4 and §J3.5) and sizes and lengths of the fillets "
+        "(§J2.2b). They do not depend on the load; if one is not adequate, neither is the joint. "
+        "Welded edges and the ends of the model do not count as edges.",
     "Separación entre columnas": "Spacing of the columns",
     "Separación entre filas": "Spacing of the rows",
+    "Separe los pernos al menos 2⅔ d.": "Space the bolts at least 2⅔ d.",
     "Sigue al otro lado del nudo": "It goes past the node",
+    "Sin deformación plástica apreciable (menos de {e} %): {names}.":
+        "Without appreciable plastic strain (less than {e} %): {names}.",
+    "Sin fatiga, sin deslizamiento crítico y sin requisitos sísmicos de AISC 341.":
+        "No fatigue, no slip-critical bolts and no seismic requirements of AISC 341.",
+    "Sin verificar": "Not checked",
     "Sobre la horizontal; 90 es una columna hacia arriba":
         "Above the horizontal; 90 is a column going up",
+    "Soldaduras de penetración completa con procedimiento calificado, respaldo o repelado de "
+    "raíz, e inspección por ultrasonido.":
+        "Complete penetration welds with a qualified procedure, backing or back gouging, and "
+        "ultrasonic inspection.",
+    "Soldaduras de penetración completa: se toman tan resistentes como la pieza que unen.":
+        "Complete penetration welds: taken as strong as the piece that they join.",
+    "Solo alma (agujero de acceso)": "Web only (access hole)",
     "Sostiene el nudo": "Holds the joint",
     "Sus extremos son los apoyos del modelo; las demás barras traen las fuerzas":
         "Its ends are the supports of the model; the other members bring the forces",
     "Tabla": "Table",
+    "Todas las fuerzas de pernos y soldaduras salen del modelo CalculiX: una combinación sin "
+    "resolver no está verificada.":
+        "All the forces of bolts and welds come from the CalculiX model: a combination that is "
+        "not solved is not checked.",
     "Tracción en el perno": "Bolt tension",
+    "Tracción y cortante en el perno": "Bolt tension and shear",
     "Tres números separados por comas": "Three numbers separated by commas",
     "Un plano": "A plane",
     "Uno": "One",
+    "Use al menos el cateto mínimo de la Tabla J2.4.":
+        "Use at least the minimum leg of Table J2.4.",
     "Vacío: el mismo": "Empty: the same",
     "Vacío: estándar (AISC 360-22, Tabla J3.3)": "Empty: standard (AISC 360-22 Table J3.3)",
     "Vacío: todos los que tocan la otra pieza. O sus números separados por comas, contados desde "
@@ -175,11 +390,45 @@ FREE_JOINT: dict[str, str] = {
         "counted from the first corner",
     "Vacío: tres veces la mayor dimensión del perfil":
         "Empty: three times the largest size of the shape",
+    "Verifica la disposición de pernos y soldaduras y resuelve con CalculiX las combinaciones "
+    "marcadas en Cargas y las curvas: las verificaciones de AISC 360-22 usan las fuerzas del "
+    "modelo":
+        "Checks the layout of bolts and welds and solves with CalculiX the combinations ticked in "
+        "Loads and the curves: the checks of AISC 360-22 use the forces of the model",
     "Vértices": "Corners",
     "ala +z": "+z flange",
+    "ala y alma": "flange and web",
     "ala −z": "−z flange",
-    "resuelta, sin verificar": "solved, not checked",
+    "con la cara de {piece}, holgura {gap}": "with the face of {piece}, gap {gap}",
+    "con un plano": "with a plane",
+    "continua": "continuous",
+    "en el ala +z": "at the +z flange",
+    "en el ala −z": "at the −z flange",
+    "en las dos alas": "at both flanges",
+    "en planta {a}°, pendiente {s}°": "in plan {a}°, slope {s}°",
+    "filete de {size}": "fillet of {size}",
+    "fluencia de la barra": "yield of the member",
+    "nudo libre": "free joint",
+    "penetración completa": "complete penetration",
+    "primer filete en su resistencia o deformación última":
+        "first fillet at its strength or ultimate deformation",
+    "primer perno en su resistencia a tracción": "first bolt at its tensile strength",
+    "solo el alma": "web only",
     "sostiene el nudo": "holds the joint",
     "sostiene el nudo: solo para comprobar el equilibrio":
         "holds the joint: only to check the equilibrium",
+    "torsión Mx": "torsion Mx",
+    "trae": "brings",
+    "{group}: con agujeros mayores que los estándar la unión debe ser de deslizamiento crítico "
+    "(AISC 360-22 §J3.3 y §J3.9), que el programa no verifica en los nudos libres.":
+        "{group}: with holes larger than standard the joint must be slip-critical (AISC 360-22 "
+        "§J3.3 and §J3.9), which the program does not check in free joints.",
+    "{group}: los pernos no llenan una retícula; el bloque de cortante y la sección neta de "
+    "{pieces} dependen solo del modelo.":
+        "{group}: the bolts do not fill a grid; the block shear and the net section of {pieces} "
+        "depend on the model alone.",
+    "{member} contra {piece}": "{member} against {piece}",
+    "{n} pernos de {d}, {grade}-{threads}, en {pieces}":
+        "{n} bolts of {d}, {grade}-{threads}, in {pieces}",
+    "{piece} a {to}: {what}, {electrode}": "{piece} to {to}: {what}, {electrode}",
 }

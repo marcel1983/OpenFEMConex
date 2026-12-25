@@ -16,6 +16,7 @@ from openconex.core.shapes import aisc_shapes
 
 from openfemconex.free_joint.model import (
     Bolts,
+    Cope,
     Cut,
     EndPlate,
     FreeJoint,
@@ -30,6 +31,8 @@ __all__ = ["BoltLine", "Edge", "Joint3D", "Partial", "Piece", "Resolved", "parti
 
 TOUCH = 1.0
 """Two pieces closer than this touch each other [mm]."""
+SHORT = 5.0
+"""An edge that touches another piece along less than this is not welded to it [mm]."""
 INCH = 25.4
 
 
@@ -84,7 +87,8 @@ class Edge:
     index: int
     start: np.ndarray
     end: np.ndarray
-    """Ends of the edge on the middle plane of the piece."""
+    """Ends of the weld on the middle plane of the piece: only the part of the edge in front of
+    ``to``."""
     faces: tuple[int, ...]
     """Faces of the piece with a fillet, by the sign of its normal; empty: complete
     penetration (or the rolled junction of a shape)."""
@@ -174,6 +178,32 @@ def inside(outline, p, tolerance: float = 0.0) -> bool:
     return bool(np.count_nonzero(crosses & (p[0] < x)) % 2)
 
 
+def overlap(piece: Piece, a: np.ndarray, b: np.ndarray) -> list[tuple[float, float]]:
+    """The stretches of the line from ``a`` to ``b`` in front of a plate, as fractions of it;
+    those shorter than ``SHORT`` are left out, such as a corner that touches."""
+    p, q = piece.local(a)[:2], piece.local(b)[:2]
+    d, long = q - p, float(np.linalg.norm(b - a))
+    marks = {0.0, 1.0}
+    for i in range(len(piece.outline)):
+        c, e = (np.array(x) for x in piece.edge(i))
+        side = e - c
+        cross = d[0] * side[1] - d[1] * side[0]
+        if abs(cross) < 1e-9 * long * np.linalg.norm(side):
+            continue
+        s = ((c - p)[0] * side[1] - (c - p)[1] * side[0]) / cross
+        if TOUCH / long < s < 1 - TOUCH / long:
+            marks.add(float(s))
+    ordered = sorted(marks)
+    out: list[tuple[float, float]] = []
+    for s, t in zip(ordered, ordered[1:], strict=False):
+        if not inside(piece.outline, p + (s + t) / 2 * d, TOUCH):
+            continue
+        if out and out[-1][1] == s:
+            s = out.pop()[0]
+        out.append((s, t))
+    return [(s, t) for s, t in out if (t - s) * long > SHORT]
+
+
 def clip(piece: Piece, point: np.ndarray, normal: np.ndarray) -> Piece:
     """What remains of a piece at the side of a plane its normal points to. The cut is square
     to the plate, through the line where the plane meets its middle plane."""
@@ -192,6 +222,28 @@ def clip(piece: Piece, point: np.ndarray, normal: np.ndarray) -> Piece:
             q = a + fa / (fa - fb) * (b - a)
             out.append((float(q[0]), float(q[1])))
     return replace(piece, outline=out)
+
+
+def _notched(web: Piece, axes: np.ndarray, side: int, length: float, depth: float,
+             member: str) -> tuple[np.ndarray, list[tuple[float, float]]]:
+    """(corner, outline without it) of a web next to its near end at one of its flanges."""
+    x, z = web.axes[:2] @ axes[0], side * (web.axes[:2] @ axes[2])
+    points = np.array(web.outline)
+    top = float((points @ z).max())
+    near = [i for i, p in enumerate(points) if p @ z > top - 1e-6]
+    i = min(near, key=lambda k: float(points[k] @ x))
+    corner, before, after = points[i], points[i - 1], points[(i + 1) % len(points)]
+    back = after if before @ z > top - 1e-6 else before  # the end of the member goes this way
+    along = after if back is before else before
+    down = float((corner - back) @ z)
+    if len(near) < 2 or length >= (along - corner) @ x - 1.0 or depth >= down - 1.0:
+        raise JointError(f"{member}: el recorte no cabe en el alma")
+    first = corner + length * x
+    notch = [corner + depth / down * (back - corner), first - depth * z, first]
+    if back is after:
+        notch.reverse()
+    outline = [*points[:i], *notch, *points[i + 1:]]
+    return corner, [(float(a), float(b)) for a, b in outline]
 
 
 def _unit(v) -> np.ndarray:
@@ -309,6 +361,24 @@ class _Resolver:
             point, normal = np.asarray(op.point, dtype=float), _unit(op.normal)
         self.cut_member(m.name, point, normal)
 
+    def Cope(self, op: Cope) -> None:
+        m = self.joint.member(op.member)
+        shape = shape_of(m.section)
+        depth = op.depth - (shape.tf if op.flange else 0.0)
+        if op.length <= 0 or depth <= 0:
+            raise JointError(f"{op.member}: el recorte necesita un largo y una profundidad que "
+                             "lleguen al alma")
+        if m.continuous:
+            raise JointError(f"{op.member}: una barra continua no tiene extremo en el nudo")
+        x = m.axes()[0]
+        for side in (op.side,) if op.side else (1, -1):
+            web = self.piece(f"{m.name}.web")
+            corner, outline = _notched(web, m.axes(), side, op.length, depth, op.member)
+            self.pieces[web.name] = replace(web, outline=outline)
+            if op.flange:
+                key = f"{m.name}.{'top' if side > 0 else 'bottom'}"
+                self.pieces[key] = clip(self.piece(key), web.world(corner) + op.length * x, x)
+
     def Plate(self, op: Plate) -> None:
         origin, basis = self.frame(op)
         p = Piece(op.name, origin, basis, list(op.outline), op.thickness, op.grade)
@@ -384,8 +454,8 @@ class _Resolver:
                 continue
             reach = to.thickness / 2 + (p.thickness / 2 if lap else 0.0)
             away = [abs(abs(float((q - to.origin) @ to.normal)) - reach) for q in (a, b)]
-            if max(away) < TOUCH and to.holds((a + b) / 2):
-                found.append((i, a, b))
+            if max(away) < TOUCH:
+                found += [(i, a + s * (b - a), a + t * (b - a)) for s, t in overlap(to, a, b)]
         if not found:
             raise JointError(f"{op.name}: ningún borde de «{op.piece}» toca a «{op.to}»")
         faces: tuple[int, ...] = ()
