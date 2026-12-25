@@ -137,14 +137,24 @@ def convert_splice(data: Mapping[str, Any], units: UnitSystem) -> Conversion:
             notes.append(tr("el apoyo directo de una columna sobre la otra: aquí toda la "
                             "compresión pasa por las cubreplacas"))
     out.reach(reach)
-    if data.get("seismic"):
-        notes.append(tr("las verificaciones sísmicas"))
     name, sign = out.names["b"], 1.0 if out.column else -1.0
     # a positive moment of the catalogue bends a beam down: tension at the bottom
     loads = {"V": ((name, "Vz", sign),), "M": ((name, "My", sign),), "P": ((name, "N", -1.0),)}
     if out.column:
         loads |= {"Vw": ((name, "Vy", 1.0),), "Mw": ((name, "Mz", 1.0),)}
-    return Conversion(out.joint, loads, {}, notes)
+    found = project.seismic_data(dict(data), splice, units)
+    role = {} if found is None else {name: _role(found)} if out.column else {
+        name: {"seismic": "SMF_splice", "protected": float(found.protected),
+               "splice_distance": float(found.distance), "splice_expected": found.expected}} \
+        if found.system == "SMF" else {}
+    return Conversion(out.joint, loads, {}, notes, role)
+
+
+def _role(s) -> dict[str, Any]:
+    """The upper column of a splice in the seismic system."""
+    return {"seismic": "SMF_column" if s.system == "SMF" else "SFRS",
+            "splice_height": float(s.splice_height), "clear_height": float(s.clear_height),
+            "story_height": float(s.story_height)}
 
 
 def _groove(o: _Splice) -> float:
@@ -479,8 +489,9 @@ def convert_hss_splice(data: Mapping[str, Any], units: UnitSystem) -> Conversion
     if joint.members[1].roll:  # its axes are turned: y along z, z along −y
         loads |= {"Vy": (("tubo B", "Vz", -1.0),), "Vz": (("tubo B", "Vy", 1.0),),
                   "My": (("tubo B", "Mz", -1.0),), "Mz": (("tubo B", "My", -1.0),)}
-    notes = [tr("las verificaciones sísmicas")] if data.get("seismic") else []
-    return Conversion(joint, loads, {}, notes)
+    found = project.seismic_data(dict(data), s, units)
+    return Conversion(joint, loads, {}, [],
+                      {} if found is None else {"tubo B": _role(found)})
 
 
 def _across(name: str, t: float, width: float, depth: float, x: float, grade: str) -> Plate:

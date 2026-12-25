@@ -27,7 +27,6 @@ from dataclasses import dataclass, field, replace
 import numpy as np
 from openconex.core.checks import CheckResult
 from openconex.core.loads import Method
-from openconex.core.materials import STEELS
 from openconex.core.model import BoltSpec, Threads
 from openconex.kernel import bolts as kernel_bolts
 from openconex.kernel.design import Calc, Resistance
@@ -47,6 +46,8 @@ from openfemconex.free_joint.pieces import (
     is_facet,
     standard_hole,
 )
+from openfemconex.free_joint.steels import grade_of, is_expected
+from openfemconex.free_joint_seismic import Quake
 from openfemconex.shear_tab_fem import DELTA_MAX
 from openfemconex.verdict import unconverged, worst
 
@@ -220,7 +221,7 @@ def _bolt_checks(m: FreeMesh, res: FreeResult, edges: Edges, method: Method,
         out.append(_named(c.result("", clause, slip, limit, Kind.LENGTH), "bolt_slip", group))
     for (group, name), forces in piece_forces(m, res.planes).items():
         piece = m.source.pieces[name]
-        Fu, t = STEELS[piece.grade].Fu, piece.thickness
+        Fu, t = grade_of(piece.grade).Fu, piece.thickness
         bearing, tearout = [], []
         for b, F in forces:
             R = float(np.linalg.norm(F))
@@ -330,7 +331,7 @@ def _block(edges: Edges, piece: Piece, s: _Row, hole: float) -> tuple[float, flo
                           0.5 if m > 1 else 1.0))
     if not found:
         return None
-    steel = STEELS[piece.grade]
+    steel = grade_of(piece.grade)
 
     def strength(b) -> float:
         return min(0.6 * steel.Fu * b[1], 0.6 * steel.Fy * b[0]) + b[3] * steel.Fu * b[2]
@@ -360,7 +361,7 @@ def group_checks(m: FreeMesh, planes: list[Vector], edges: Edges, method: Method
     everything = piece_forces(m, planes)
     for (group, name), forces in everything.items():
         piece, bolt = m.source.pieces[name], forces[0][0]
-        steel, t = STEELS[piece.grade], piece.thickness
+        steel, t = grade_of(piece.grade), piece.thickness
         points = np.array([piece.local(b.point)[:2] for b, _ in forces])
         grid = grid_of(points)
         total = np.sum([F for _, F in forces], axis=0)
@@ -496,9 +497,11 @@ def _buckling(factor: float, piece: str, method: Method, combo: str) -> CheckRes
 
 # ------------------------------------------------------------------------- all together
 def fem_checks(m: FreeMesh, res: FreeResult, method: Method, combo: str,
-               strain_limit: float = 0.05, forces: Iterable[Forces] = ()) -> list[CheckResult]:
+               strain_limit: float = 0.05, forces: Iterable[Forces] = (),
+               quake: Quake | None = None, prequalified: bool = False) -> list[CheckResult]:
     """The checks of a solved combination. ``forces``: those of the members, for the stress of a
-    tube along its axis."""
+    tube along its axis. ``quake``: the earthquake in it. ``prequalified``: the strength of the
+    bolts with φ_n = 0.90 (AISC 358-22 §2.4.1)."""
     from openfemconex.free_joint_anchors import concrete_checks
     from openfemconex.free_joint_walls import prying_checks, wall_checks
 
@@ -506,6 +509,8 @@ def fem_checks(m: FreeMesh, res: FreeResult, method: Method, combo: str,
     if not res.converged:
         out.append(unconverged(f"{PREFIX}.fem_converged", res.fraction, combo, method))
     for name, strain in res.strain.items():
+        if is_expected(m.source.pieces[name].grade):
+            continue  # it yields by design (AISC 341-22)
         c = Calc(method, combo)
         c.step(r"\varepsilon_p", "FEM", strain, Kind.DIMENSIONLESS, STRAIN_CLAUSE)
         out.append(_named(c.result("", STRAIN_CLAUSE, strain, strain_limit, Kind.DIMENSIONLESS),
@@ -518,11 +523,31 @@ def fem_checks(m: FreeMesh, res: FreeResult, method: Method, combo: str,
     if res.buckling is not None and math.isfinite(res.buckling.factor):
         out.append(_buckling(res.buckling.factor, res.buckling.piece, method, combo))
     edges = Edges(m.source)
-    return (out + _bolt_checks(m, res, edges, method, combo) + _weld_checks(m, res, method, combo)
+    bolts = _bolt_checks(m, res, edges, method, combo)
+    if prequalified:
+        bolts = [_by_358(r) for r in bolts]
+    return (out + bolts + _weld_checks(m, res, method, combo)
             + group_checks(m, res.planes, edges, method, combo)
             + prying_checks(m, res.planes, method, combo)
             + wall_checks(m, res, forces, method, combo)
-            + concrete_checks(m, res, method, combo, forces))
+            + concrete_checks(m, res, method, combo, forces, quake))
+
+
+PHI_N = 0.90
+"""AISC 358-22 §2.4.1: resistance factor of what breaks without yielding."""
+
+
+def _by_358(r: CheckResult) -> CheckResult:
+    """The strength of a bolt with the factor of a prequalified connection. The interaction keeps
+    that of AISC 360: AISC 358 gives the shear to the bolts of the flange in compression."""
+    if r.id.split(".")[1] not in ("bolt_shear", "bolt_tension", "bearing", "tearout"):
+        return r
+    c = Calc(Method.LRFD, r.combo)
+    clause = "AISC 358-22 §2.4.1"
+    limit = c.step(r"\phi_n R_n", r"0.90/0.75\ \phi R_n", r.capacity * PHI_N / 0.75, r.kind, clause)
+    more = c.result("", clause, r.demand, limit, r.kind)
+    return r.model_copy(update={"capacity": limit, "steps": (*r.steps, *more.steps),
+                                "clause": f"{r.clause}; {clause}"})
 
 
 def _dents(m: FreeMesh, res: FreeResult) -> dict[str, tuple[float, float]]:

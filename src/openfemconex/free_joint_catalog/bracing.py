@@ -149,7 +149,7 @@ def convert_bracing(data: Mapping[str, Any], units: UnitSystem) -> Conversion:
     from openfemconex import bracing_project as project
     from openfemconex.ar_mesh import _clipped, beam_start, web_plate_bolts
 
-    c = project.build(dict(data), units)
+    c, frame = project.build(dict(data), units), project.seismic_frame(data, units)
     b, s, f, bc = c.beam, c.column, c.ec, c.beam_column
     electrode, grade = str(data.get("electrode") or "E70XX"), _grade(data)
     face = "columna.web" if c.on_web else "columna.top"
@@ -222,12 +222,22 @@ def convert_bracing(data: Mapping[str, Any], units: UnitSystem) -> Conversion:
             z0 = z if sign > 0 else -z - link.element.length
             _link(done, link, gusset, gusset, face, t, f, z0, grade, electrode)
         brace_end(done, name, brace, ec, at, gusset)
+        if frame is not None:
+            done.seismic[name] = brace_role(frame.system, brace, gusset, frame.clearance)
         done.loads[key] = ((name, "N", 1.0),)  # type: ignore[index]
-    if project.seismic_frame(data, units) is not None:
-        done.notes.append(tr("el diseño por capacidad y las verificaciones de AISC 341"))
+    if frame is not None:
+        done.seismic["viga"] = {"seismic": "collector"}
+        done.notes.append(tr("la rotación de la unión viga-columna de AISC 341 F2.6b"))
     if c.column_near_end:
         done.notes.append(tr("el final de la columna sobre la viga: aquí la columna sigue"))
     return done
+
+
+def brace_role(system, brace, gusset: str, clearance: str = "linear") -> dict[str, Any]:
+    """A brace in its concentrically braced frame."""
+    return {"seismic": str(getattr(system, "value", system)), "brace_length": float(brace.length),
+            "brace_k": float(brace.k), "gusset": gusset,
+            "clearance": "linear" if str(clearance) == "linear" else "curved"}
 
 
 def role_text(role: str) -> str:
@@ -242,8 +252,9 @@ KEYS = {("lower", "right"): "Plr", ("lower", "left"): "Pll", ("upper", "right"):
 def convert_chevron(data: Mapping[str, Any], units: UnitSystem) -> Conversion:
     from openfemconex import chevron_project as project
     from openfemconex.ch_mesh import stiffener_pairs
+    from openfemconex.chevron_seismic import frame_of
 
-    j = project.build(dict(data), units)
+    j, frame = project.build(dict(data), units), frame_of(data, units)
     b = j.beam
     electrode, grade = str(data.get("electrode") or "E70XX"), _grade(data)
     reach = max(abs(u) for role, _ in j.gussets() for u, _ in plate_outline(j, role)) + 1.5 * b.d
@@ -273,6 +284,8 @@ def convert_chevron(data: Mapping[str, Any], units: UnitSystem) -> Conversion:
             name = f"{text} {'derecho' if way > 0 else 'izquierdo'}"
             brace_end(done, name, brace, 0.0,
                       lambda u, w, way=way, at=at: at(way * u, w), gusset)
+            if frame is not None:
+                done.seismic[name] = brace_role(frame.system, brace, gusset, frame.clearance)
             parts = [(name, "N", 1.0)]
             if not given:  # half of what the braces push along the beam goes to each side
                 parts.append(("viga", "N", way * math.cos(math.radians(brace.angle)) / 2))
@@ -284,6 +297,10 @@ def convert_chevron(data: Mapping[str, Any], units: UnitSystem) -> Conversion:
             length=0.0 if st.full_depth else b.d / 2 - b.tf, weld=st.weld_size,
             web_weld=st.weld_size, way=1.0 if up else -1.0, grade=st.grade,
             electrode=st.electrode, name="atiezador")
+    if frame is not None:
+        done.seismic["viga"] = {"seismic": "collector"}
+        done.notes.append(tr("los requisitos de AISC 341 para la viga: su esbeltez y su "
+                             "arriostramiento lateral"))
     if project.concentrated(data):
         done.notes.append(tr("el método de los esfuerzos concentrados: el modelo reparte la "
                              "fuerza de la cartela por sí mismo"))

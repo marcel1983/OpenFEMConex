@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping
+from dataclasses import replace
 from typing import Any
 
 import numpy as np
@@ -271,12 +272,32 @@ def convert_base_plate(data: Mapping[str, Any], units: UnitSystem) -> Conversion
     notes.append(tr("el espesor del concreto, que la placa base no da: queda en {what} y puede "
                     "cambiarlo", what=text))
     for on, what in ((extras.pedestal, "el refuerzo del pedestal"),
-                     (extras.hairpins, "las horquillas de las anclas"),
-                     (extras.brace_seismic, "el diseño por capacidad y las verificaciones de "
-                                            "AISC 341")):
+                     (extras.hairpins, "las horquillas de las anclas")):
         if on:
             notes.append(tr(what))
+    if extras.brace_seismic is not None:
+        from openfemconex.free_joint_catalog.bracing import brace_role
+
+        for b in extras.braces:
+            done.seismic[f"arriostre {b.face}"] = brace_role(extras.brace_seismic.system, b,
+                                                            f"cartela {b.face}")
+    if _amplified(data):  # as the base plate, which lowers the concrete in every earthquake
+        i = next(i for i, o in enumerate(joint.operations) if isinstance(o, Concrete))
+        joint.operations[i] = replace(joint.operations[i], seismic="overstrength")
     return done
+
+
+def _amplified(data: Mapping[str, Any]) -> bool:
+    """Whether the loads have combinations with Ω0."""
+    from openfemconex.load_cases import load_combinations
+
+    source = data.get("project") or data
+    cases = source.get("load_cases") or source.get("cases") or []
+    try:
+        return any(c.seismic and c.overstrength
+                   for c in load_combinations(cases, source.get("combinations")))
+    except Exception:  # the conversion of the loads says what is wrong with them
+        return False
 
 
 def _brace(done: Conversion, b, bp, steels: _Steels) -> None:
@@ -419,16 +440,26 @@ def convert_embedded_plate(data: Mapping[str, Any], units: UnitSystem) -> Conver
         Concrete("concreto", "placa embebida", fc=w.fc, thickness=w.thickness, held="sides",
                  edges=tuple(v or 0.0 for v in (e.left, e.right, e.bottom, e.top)),
                  embedded=True, cracked=w.cracked, supplementary=w.supplementary,
-                 lightweight=w.lightweight),
+                 lightweight=w.lightweight, seismic=_embedded(data)),
         Anchors("pernos de cabeza", "concreto", p.studs, s.diameter, kind="stud", hef=deep,
                 Fy=s.Fy, Fu=s.Fu, shear=True, head=s.bearing_area)]
     notes = [tr("la tolerancia de colocación de la placa embebida: aquí está en su sitio"),
              tr("el giro del extremo de la viga, que en la conexión del catálogo se impone")]
     for block, what in (("bars", "la flexión del muro o de la columna de concreto"),
                         ("tension_bars", "el refuerzo de anclaje a tracción"),
-                        ("hairpins", "las horquillas del borde"),
-                        ("seismic", "el diseño sísmico de los anclajes")):
+                        ("hairpins", "las horquillas del borde")):
         if project.used(data, block):
             notes.append(tr(what))
+    if project.used(data, "seismic") and not _embedded(data):
+        notes.append(tr("el diseño sísmico de los anclajes por la fluencia de la placa simple o "
+                        "por lo que entrega la viga: aquí va con Ω0 o con anclas dúctiles"))
     return Conversion(joint, {"V": (("viga", "Vz", -1.0),), "P": (("viga", "N", -1.0),)},
                       {"viga": at}, notes)
+
+
+def _embedded(data: Mapping[str, Any]) -> str:
+    """The option of ACI 318-19 §17.10 that the free joint has too."""
+    from openfemconex.embedded_plate_seismic import option
+
+    key = option(data)
+    return key if key in ("overstrength", "ductile") else ""

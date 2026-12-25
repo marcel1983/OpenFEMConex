@@ -29,7 +29,6 @@ from dataclasses import dataclass
 import numpy as np
 from openconex.core.checks import CheckResult
 from openconex.core.loads import Method
-from openconex.core.materials import STEELS
 from openconex.core.model import BoltSpec, Threads
 from openconex.kernel import bolts as kernel_bolts
 from openconex.kernel import hss, hss_truss
@@ -41,6 +40,7 @@ from openfemconex.free_joint.fem import FreeResult
 from openfemconex.free_joint.mesh import FreeMesh
 from openfemconex.free_joint.model import Forces
 from openfemconex.free_joint.pieces import BoltLine, Edge, Piece, Resolved, centroid, shape_of
+from openfemconex.free_joint.steels import grade_of
 
 __all__ = ["notes", "prying_checks", "wall_checks"]
 
@@ -239,7 +239,7 @@ def wall_checks(m: FreeMesh, res: FreeResult, forces: Iterable[Forces], method: 
     for patch, pull in found:
         if pull is None or not patch.yields:
             continue
-        Fy = STEELS[patch.wall.grade].Fy
+        Fy = grade_of(patch.wall.grade).Fy
         U, compressed = _use(m.source, patch.wall.member, patch.wall.axes[2] * patch.wall.outside,
                              forces, method, Fy)
         same = [(q, v) for q, v in found if q.wall is patch.wall and q is not patch
@@ -436,7 +436,7 @@ def round_checks(m: FreeMesh, res: FreeResult, forces: list[Forces], method: Met
     for s in found:
         tube = shape_of(m.source.joint.member(s.tube))
         D, t = tube.depth, tube.walls[0].thickness
-        Fy = STEELS[m.source.joint.member(s.tube).grade].Fy
+        Fy = grade_of(m.source.joint.member(s.tube).grade).Fy
         if not s.kind or abs(s.P) < SMALL * Fy * t ** 2 and \
                 abs(s.inside) + abs(s.outside) < SMALL * Fy * t ** 2 * D:
             continue
@@ -650,7 +650,7 @@ def _prying(leg: tuple[Piece, Piece, list[BoltLine]], T: float, method: Method, 
     spec = BoltSpec(diameter=bolt.diameter, grade=bolt.grade, threads=Threads(bolt.threads))
     B = kernel_bolts.bolt_tension(spec, T, method, combo).capacity
     return prying_tension(B, back.thickness, b, a, p, bolt.diameter, bolt.hole,
-                          STEELS[back.grade].Fu, T, method, combo)
+                          grade_of(back.grade).Fu, T, method, combo)
 
 
 # ------------------------------------------------------------------------- what stays out

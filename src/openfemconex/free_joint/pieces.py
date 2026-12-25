@@ -12,7 +12,7 @@ from dataclasses import dataclass, field, replace
 from itertools import combinations, pairwise
 
 import numpy as np
-from openconex.core.materials import BOLTS, ELECTRODES, STEELS
+from openconex.core.materials import BOLTS, ELECTRODES
 
 from openfemconex.free_joint.concrete import Block, add_anchors, add_lug, place
 from openfemconex.free_joint.model import (
@@ -34,6 +34,7 @@ from openfemconex.free_joint.model import (
     Weld,
 )
 from openfemconex.free_joint.shapes import Profile, profile_of
+from openfemconex.free_joint.steels import known
 
 __all__ = ["BoltLine", "Edge", "Joint3D", "Partial", "Piece", "Resolved", "centroid", "partial",
            "resolve", "shape_of"]
@@ -600,7 +601,7 @@ class _Resolver:
     def add(self, p: Piece) -> None:
         if p.name in self.pieces:
             raise JointError(f"ya hay una pieza llamada «{p.name}»")
-        if p.grade not in STEELS:
+        if not known(p.grade):
             raise JointError(f"{p.name}: acero desconocido «{p.grade}»")
         if p.thickness <= 0:
             raise JointError(f"{p.name}: el espesor debe ser positivo")

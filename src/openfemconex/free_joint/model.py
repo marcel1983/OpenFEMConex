@@ -309,6 +309,10 @@ class Concrete:
     lightweight: float = 1.0
     area_ratio: float = 0.0
     """A2/A1 for its bearing strength; 0: that of the ``edges``."""
+    seismic: str = ""
+    """Design of its anchors for the earthquake (ACI 318-19 §17.10): ``overstrength``, for that
+    of the combinations with Ω0 or of the capacity design; ``ductile``, with the steel of the
+    anchors as what yields in tension; empty: none."""
 
 
 ANCHOR_KINDS = ("rod", "stud", "through")

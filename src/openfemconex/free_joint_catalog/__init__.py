@@ -36,6 +36,7 @@ from openfemconex.free_joint import (
     Weld,
     resolve,
 )
+from openfemconex.free_joint.model import COMPONENTS
 from openfemconex.free_joint_catalog.common import INCH, Conversion, NotYet
 from openfemconex.i18n import tr
 
@@ -114,6 +115,14 @@ def convert(data: Mapping[str, Any], units: UnitSystem, name: str = "NL-1"
     for row in entry["members"]:
         row["carries"] = _carried(row["carries"],
                                   {c for m, c in used if m == row["name"]} | based)
+        role = done.seismic.get(row["name"]) or {}
+        if role:
+            row["carries"] = [c for c in COMPONENTS if c in {*row["carries"], *CARRIED.get(
+                role["seismic"], ())}]
+        for key, value in role.items():
+            row[key] = value if not isinstance(value, float) else _number(value) \
+                if key in PLAIN else _force(value, "N", units) if key in FORCES \
+                else _length(value, units)
         if row["name"] in done.load_at:
             row["load_at"] = _length(done.load_at[row["name"]], units)
     entry["cases"] = cases
@@ -121,6 +130,10 @@ def convert(data: Mapping[str, Any], units: UnitSystem, name: str = "NL-1"
     return entry, notes
 
 
+CARRIED = {"SFRS": ("N", "Vy", "Vz", "My", "Mz"), "SMF_column": ("N", "Vy", "Vz", "My", "Mz")}
+"""What the capacity design brings to a member besides its load cases."""
+PLAIN, FORCES = ("brace_k", "cpr"), ("gravity_shear", "column_axial")
+"""Fields of a seismic role that are not lengths."""
 PLANES = (("Vy", "Mz"), ("Vz", "My"), ("Mx",))
 
 
@@ -241,6 +254,7 @@ def _operation(op: Any, units: UnitSystem) -> dict[str, Any]:
                              thickness=text(op.thickness), grout=text(op.grout) if op.grout else "",
                              friction=op.friction, embedded=op.embedded, cracked=op.cracked,
                              supplementary=op.supplementary, lightweight=op.lightweight,
+                             seismic=op.seismic,
                              area_ratio=op.area_ratio or "", **edges)
     if isinstance(op, Anchors):
         data = {"diameter": text(op.diameter), "grade": op.grade,

@@ -61,9 +61,28 @@ def convert(data: Mapping[str, Any], units: UnitSystem) -> Conversion:
     if project.column_top(mc) is not None:
         notes.append(tr("el final de la columna sobre la viga: aquí la columna sigue"))
     if s is not None:
-        notes.append(tr("las verificaciones sísmicas de AISC 341 y 358"))
-    return Conversion(joint, {"V": (("viga", "Vz", -1.0),), "M": (("viga", "My", 1.0),),
+        notes.append(tr("los límites de medidas y las verificaciones propias de la conexión "
+                        "precalificada de AISC 358"))
+    done = Conversion(joint, {"V": (("viga", "Vz", -1.0),), "M": (("viga", "My", 1.0),),
                               "P": (("viga", "N", -1.0),)}, {"viga": f}, notes)
+    if s is not None:
+        done.seismic["viga"] = _role(mc, f)
+    return done
+
+
+def _role(mc, f: float) -> dict[str, Any]:
+    """The beam in its moment frame, with the plastic hinge of its prequalified connection."""
+    from openconex.connections.moment.seismic import COMBO, Prequalified, _hinge
+    from openconex.core.loads import Method
+    from openconex.kernel.design import Calc
+
+    s = mc.seismic
+    h = _hinge(mc, s, Calc(Method.LRFD, COMBO))
+    span = float(s.span - 2 * h.sh)
+    return {"seismic": s.system.value.upper(), "hinge": float(f + h.sh), "hinge_span": span,
+            "gravity_shear": float(s.gravity_load * span / 2 + s.gravity_shear),
+            "cpr": 1.4 if s.connection is Prequalified.WUF_W else 0.0,
+            "column_axial": float(s.column_axial), "prequalified": True}
 
 
 def _column_plates(mc, data) -> list[Plate | Weld]:
