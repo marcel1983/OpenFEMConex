@@ -47,9 +47,8 @@ familias (placa base, pernos pasantes, corte simple, momento, empalmes...), con
 el número de tipos de cada una; a la derecha, la vista isométrica de cada tipo de
 la familia elegida. Al pasar el ratón por una tarjeta se ve su descripción, un
 clic la elige y un doble clic la agrega. Si la pantalla es pequeña, el selector
-se ajusta a ella y aparece una barra de desplazamiento. Un tipo que no se puede
-agregar (por ejemplo, una segunda placa base) se ve en gris y su nota dice por
-qué. Cada conexión aparece en el árbol con su icono; al seleccionarla, el ribbon
+se ajusta a ella y aparece una barra de desplazamiento.
+Cada conexión aparece en el árbol con su icono; al seleccionarla, el ribbon
 y los paneles cambian a ese tipo. **Proyecto › Nuevo** pregunta el tipo de la
 primera conexión.
 
@@ -64,15 +63,22 @@ resultados vuelven a ser válidos. Los ajustes de malla y de CalculiX no se
 deshacen, y mientras se resuelve un modelo hay que esperar o detenerlo.
 
 **Proyecto › Duplicar conexión** copia la conexión seleccionada con sus datos y
-sus cargas, y le da el número siguiente. La placa base no se duplica, porque en
-esta versión hay una por proyecto.
+sus cargas, y le da el número siguiente.
+
+Un proyecto puede tener **varias placas base**, cada una con su columna, cargas,
+combinaciones, anclajes, arriostres y reporte. Los materiales y secciones propios son
+de todo el proyecto. Al pasar de una a otra se conservan los resultados que siguen
+siendo válidos. El nombre se cambia en la **Ficha**. OpenConex lee solo la primera
+placa base del archivo, y las versiones anteriores de OpenFEMConex no reconocen las
+demás.
 
 **Proyecto › Guardar como plantilla** guarda la conexión seleccionada, con sus
 cargas, para usarla en cualquier proyecto. Las plantillas aparecen en **Mis
 plantillas**, al final de la lista de familias de **Agregar conexión** y de
 **Nuevo**. Al agregar una, sus valores pasan a las unidades del proyecto. La
 conexión agregada es una copia: cambiarla no cambia la plantilla. La de una placa
-base lleva también sus materiales, secciones y barras propias. En esa misma página
+base lleva también sus materiales, secciones y barras propias; si el proyecto ya define
+uno con el mismo nombre y otros valores, se usa el del proyecto y el programa avisa. En esa misma página
 está la carpeta donde se guardan (archivos `.ocnt`, que se pueden copiar a otra
 computadora) y el botón **Eliminar plantilla**.
 

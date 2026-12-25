@@ -59,15 +59,21 @@ results are valid again. The mesh and CalculiX settings are not undone, and whil
 model is being solved you have to wait or stop it.
 
 **Project › Duplicate connection** copies the selected connection with its data and
-loads, and gives it the next number. The base plate is not duplicated, because a
-project holds one in this version.
+loads, and gives it the next number.
+
+A project can hold **several base plates**, each with its own column, loads,
+combinations, anchors, braces and report. Custom materials and sections belong to the
+whole project. When you go from one to another, the results that are still valid are
+kept. The name is changed in the **Title block**. OpenConex reads only the first base
+plate of the file, and earlier versions of OpenFEMConex do not recognise the others.
 
 **Project › Save as template** saves the selected connection, with its loads, to use
 it in any project. The templates appear in **My templates**, at the end of the list
 of families of **Add connection** and **New**. When you add one, its values take the
 units of the project. The added connection is a copy: changing it does not change
 the template. The template of a base plate also carries its own materials, sections
-and rods. The same page shows the folder where they are kept (`.ocnt` files, which
+and rods; if the project already defines one with the same name and other values, the
+one of the project is used and the program says so. The same page shows the folder where they are kept (`.ocnt` files, which
 can be copied to another computer) and the **Delete template** button.
 
 ## Units

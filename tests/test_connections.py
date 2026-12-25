@@ -145,8 +145,7 @@ def test_project_with_several_connections_round_trips(qtbot, tmp_path):
     other.remove_connection(0)
     with pytest.raises(ValueError):
         other.remove_connection(0)  # the last connection stays
-    with pytest.raises(ValueError):
-        st.add_connection("base_plate")  # one base plate per project
+    assert st.add_connection("base_plate") == 2  # another base plate, in the list
 
 
 def test_new_project_of_another_type(qtbot, tmp_path):

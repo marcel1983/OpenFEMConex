@@ -19,6 +19,7 @@ from typing import Any
 
 from openconex.io.project import FORMAT_VERSION
 
+from openfemconex import base_plates
 from openfemconex.extras import KEY
 
 __all__ = ["EXTENSION", "Template", "TemplateError", "connection_kind", "free_name",
@@ -112,8 +113,10 @@ def free_name(name: str, taken: set[str]) -> str:
 
 def from_project(data: dict[str, Any], index: int, name: str) -> Template:
     """Template of connection ``index`` of a project tree (-1: the base plate)."""
-    ext = data.get(KEY) or {}
     units = str((data.get("info") or {}).get("units") or "")
+    if base_plates.exists(data, index):
+        data, index = base_plates.tree(data, index), -1
+    ext = data.get(KEY) or {}
     if index >= 0:
         return Template(name, copy.deepcopy(ext["connections"][index]), units=units)
     blocks = {k: copy.deepcopy(v) for k, v in data.items()

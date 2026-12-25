@@ -844,12 +844,7 @@ class MaterialsDialog(QDialog):
         self._fill_steels()
 
     def _used_steels(self) -> set[str]:
-        bp = self.state.data.get("base_plate", {})
-        used = {bp.get("column_grade"), bp.get("plate_grade"),
-                (bp.get("shear_lug") or {}).get("grade"),
-                ((self.state.data.get("openfemconex") or {}).get("stiffeners") or {}).get("grade")}
-        if isinstance(bp.get("column"), dict):
-            used.add(bp["column"].get("grade"))
+        used = self.state.used_grades()
         used |= {s.get("grade") for s in self.state.data.get("sections", [])}
         renamed = {self.renames.get(n, n) for n in used if n}
         return renamed
@@ -991,8 +986,7 @@ class MaterialsDialog(QDialog):
         name, builtin, _ = self._bolt()
         if builtin:
             return
-        if self.renames.get(self.state.get("base_plate", "rod_grade"),
-                            self.state.get("base_plate", "rod_grade")) == name:
+        if name in {self.renames.get(n, n) for n in self.state.used_grades()}:
             QMessageBox.warning(self, tr("Materiales"),
                                 tr("El grado {name} está en uso en el proyecto.", name=name))
             return

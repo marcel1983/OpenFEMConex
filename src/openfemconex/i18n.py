@@ -1353,10 +1353,15 @@ _CONNECTIONS: dict[str, str] = {
     "Espere a que termine el cálculo o deténgalo para quitar una conexión":
         "Wait for the analysis to finish, or stop it, to remove a connection",
     "Duplicar conexión": "Duplicate connection",
-    "Copia la conexión seleccionada con sus datos y cargas (la placa base no: hay una por "
-    "proyecto en esta versión)":
-        "Copies the selected connection with its data and loads (not the base plate: a "
-        "project holds one in this version)",
+    "Copia la conexión seleccionada con sus datos y cargas":
+        "Copies the selected connection with its data and loads",
+    "Espere a que termine el cálculo o deténgalo para pasar a otra placa base":
+        "Wait for the analysis to finish, or stop it, to go to another base plate",
+    "El proyecto define de otra forma estos materiales o secciones de la plantilla, y se "
+    "usan los del proyecto: {names}. Revise la conexión antes de calcularla.":
+        "The project defines these materials or sections of the template in another way, and "
+        "the ones of the project are used: {names}. Review the connection before you "
+        "analyse it.",
     "Guardar como plantilla": "Save as template",
     "Guarda la conexión seleccionada, con sus cargas, para agregarla en este u otros "
     "proyectos desde Mis plantillas":
@@ -1395,9 +1400,6 @@ _CONNECTIONS: dict[str, str] = {
     "Placa simple a la columna. Próximamente.": "Single plate to the column. Coming soon.",
     "Viga a columna de acero. Próximamente.": "Beam to steel column. Coming soon.",
     "Empalme con cubreplacas. Próximamente.": "Splice with cover plates. Coming soon.",
-    "El proyecto ya tiene una placa base (una por proyecto en esta versión)":
-        "The project already has a base plate (one per project in this version)",
-    "el proyecto ya tiene una placa base": "the project already has a base plate",
     "el proyecto necesita al menos una conexión": "the project needs at least one connection",
     "el proyecto no tiene placa base": "the project has no base plate",
     "Identificación": "Identification", "Nombre de la conexión": "Connection name",

@@ -207,8 +207,6 @@ def test_duplicate_copies_data_and_loads(window):
         {k: v for k, v in two.items() if k != "name"}
     window.st.update(("beam",), "W21X62")
     assert st.connections()[0]["beam"] == "W18X50"
-    window.set_mode("base_plate")
-    assert not window.duplicate_buttons[0].isEnabled()
 
 
 # ------------------------------------------------------------------ templates
@@ -262,8 +260,10 @@ def test_base_plate_template_is_the_same_model(qtbot, folder, file):
     assert own.keys() == {k for k in st.data.get(KEY, {}) if k != "connections"}
     assert other.study().combinations() == st.study().combinations()
     assert repr(replace(other.model, title="")) == repr(replace(st.model, title=""))
-    with pytest.raises(ValueError, match="placa base"):
-        other.add_template(template)
+    assert other.add_template(template) == 1  # one more, in the list
+    assert not other.conflicts
+    other.select_base(1)
+    assert repr(replace(other.model, title="")) == repr(replace(st.model, title=""))
 
 
 def test_template_takes_the_units_of_the_project(window, folder):

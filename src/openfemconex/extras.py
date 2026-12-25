@@ -462,10 +462,20 @@ def cross_shape(project: Project, label: str) -> CrossShape:
     return CrossShape(label, p["d"], p["bf"], p["tf"], p["tw"])
 
 
-def load_extended(path: str | Path) -> tuple[Project, Extras]:
+def load_extended(path: str | Path, connection: str | None = None) -> tuple[Project, Extras]:
+    """A base plate of the file: the one called ``connection``, or the first one."""
+    from openfemconex import base_plates
+
     data = json.loads(Path(path).read_text(encoding="utf-8"))
     if data.get("format_version", FORMAT_VERSION) > FORMAT_VERSION:
         raise ValueError("el proyecto es de una versión más nueva de OpenConex")
+    index = -1
+    if connection:
+        index = base_plates.find(data, connection)
+    elif base_plates.TYPE not in data and (found := base_plates.indexes(data)):
+        index = found[0]
+    if index >= 0:
+        data = base_plates.tree(data, index)
     base, ext = split_data(data)
     project = Project.model_validate(base)
     return project, parse_extras(project, ext)

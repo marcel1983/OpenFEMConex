@@ -297,10 +297,10 @@ class BasePlateLoads(LoadsSource):
         return self.state.units
 
     def cases(self) -> list[dict[str, Any]]:
-        return list(self.state.data.get("cases", []))
+        return list(self.state.block("cases") or [])
 
     def options(self) -> dict[str, Any]:
-        return dict(self.state.data.get("combinations", {}))
+        return dict(self.state.block("combinations") or {})
 
     def set_cases(self, cases: list[dict[str, Any]]) -> None:
         self.state.set_cases(cases)

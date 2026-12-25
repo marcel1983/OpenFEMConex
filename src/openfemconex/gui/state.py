@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import copy
 import json
+import re
 import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -17,7 +18,7 @@ from openconex.io.project import FORMAT_VERSION, Project, WSectionInput
 from openconex.units import UnitSystem
 from PySide6.QtCore import QObject, Signal
 
-from openfemconex import __version__, templates
+from openfemconex import __version__, base_plates, templates
 from openfemconex import through_bolt_project as tb_project
 from openfemconex.extras import KEY, Extras, parse_extras, split_data
 from openfemconex.i18n import tr
@@ -93,6 +94,11 @@ class ProjectState(QObject):
         self.path: Path | None = None
         self.dirty = False
         self.data: dict[str, Any] = {}
+        self.active = -1
+        """Base plate being edited: its index in :meth:`connections`, or -1 for the one
+        with the blocks of OpenConex (see openfemconex.base_plates)."""
+        self.conflicts: list[str] = []
+        """Library entries of the last template that the project defines in another way."""
         self.project: Project | None = None
         self.extras = Extras()
         self.model: BasePlateModel | None = None
@@ -110,6 +116,8 @@ class ProjectState(QObject):
         self._saved: dict[str, Any] = {}
         self._solved: tuple[Any, ...] | None = None
         """Data and settings of the base plate when its results were computed."""
+        self._kept: list[tuple[Any, dict[str, ComboReport], dict[str, Any]]] = []
+        """Results of the other base plates, each with its :attr:`_solved`."""
         self._tmp: tempfile.TemporaryDirectory | None = None
         self.new()
 
@@ -129,6 +137,7 @@ class ProjectState(QObject):
         data = {k: copy.deepcopy(TEMPLATE[k]) for k in ("format_version", "info")}
         data["info"]["name"] = tr("Proyecto")
         data["info"]["units"] = template.units or data["info"]["units"]
+        self._merge_template(data, template)
         self._insert_template(data, template)
         self._replace(data, None)
 
@@ -158,7 +167,8 @@ class ProjectState(QObject):
         self.data, self.path, self.dirty = data, path, False
         self.mesh, self.reports, self.stale = None, {}, False
         self.brace_curves = {}
-        self._undo, self._redo, self._solved = [], [], None
+        self._undo, self._redo, self._solved, self._kept = [], [], None, []
+        self.active = self._first_base()
         self._last = copy.deepcopy(data)
         self._saved = copy.deepcopy(data)
         self._validate()
@@ -201,12 +211,14 @@ class ProjectState(QObject):
         self._last = source.pop()
         self.data = copy.deepcopy(self._last)
         self.dirty = self.data != self._saved
-        change = _compare(before, self.data)
+        change = _compare(before, self.data, self.active)
+        old = base_plates.tree(before, self.active) if base_plates.exists(
+            before, self.active) else None
+        same = self._follow_base(old) if change.structural else True
         self._validate()
-        if _base_part(before) != _base_part(self.data):
+        if old != self._base_tree():
             self.mesh = None
-            if not self.has_base_plate:
-                self.reports, self.brace_curves = {}, {}
+            self._swap_results(same)
         self.stale = bool(self.reports) and self._solved != self._base_key()
         if prepare is not None:
             prepare(change)
@@ -216,52 +228,143 @@ class ProjectState(QObject):
         self.results_changed.emit()
         return change
 
+    # ---------------------------------------------------------------- base plates
+    def base_indexes(self) -> list[int]:
+        """Index of every base plate (-1: the one with the blocks of OpenConex)."""
+        return base_plates.indexes(self.data)
+
+    def base_name(self, index: int) -> str:
+        return base_plates.name_of(self.data, index)
+
+    def _first_base(self) -> int:
+        return next(iter(self.base_indexes()), -1)
+
+    def _base_tree(self) -> dict[str, Any] | None:
+        """Project with only the base plate being edited."""
+        return base_plates.tree(self.data, self.active) if self.has_base_plate else None
+
     def _base_key(self) -> tuple[Any, ...]:
-        return _base_part(self.data), copy.copy(self.settings)
+        return self._base_tree(), copy.copy(self.settings)
+
+    def _follow_base(self, old: dict[str, Any] | None) -> bool:
+        """Connections were added or removed: find again the base plate being edited.
+        False when it is no longer there and another one takes its place."""
+        found = self.base_indexes()
+        if self.active < 0 and -1 in found:
+            return True
+        same = [i for i in found if base_plates.tree(self.data, i) == old]
+        if self.active not in same:
+            self.active = same[0] if same else self._first_base()
+        return bool(same)
+
+    def _swap_results(self, same: bool = False) -> None:
+        """Keep the results at hand and take the ones computed with the current data. When
+        there are none, those of an earlier version of the ``same`` base plate stay."""
+        if self.reports and self._solved is not None:
+            self._kept = [k for k in self._kept if k[0] != self._solved]
+            self._kept.append((self._solved, self.reports, self.brace_curves))
+        key = self._base_key()
+        found = next((k for k in self._kept if k[0] == key), None)
+        if found is not None:
+            self._solved, self.reports, self.brace_curves = found
+        elif not same:
+            self._solved, self.reports, self.brace_curves = None, {}, {}
+
+    def select_base(self, index: int) -> None:
+        """Edit another base plate of the project."""
+        if index == self.active or not base_plates.exists(self.data, index):
+            return
+        self.active, self.mesh = index, None
+        self._swap_results()
+        self.stale = bool(self.reports) and self._solved != self._base_key()
+        self._validate()
+        self.loaded.emit()
+        self.changed.emit()
+        self.results_changed.emit()
+
+    def block(self, name: str, default: Any = None) -> Any:
+        """A block of the project; ``base_plate``, ``cases`` and ``combinations`` are those
+        of the base plate being edited."""
+        return self._holder(name).get(name, default)
+
+    def _holder(self, name: str) -> dict[str, Any]:
+        own = name in base_plates.BLOCKS and self.has_base_plate
+        return base_plates.holder(self.data, self.active) if own else self.data
+
+    def _additions(self) -> dict[str, Any]:
+        """Dictionary with the additions of the base plate being edited, to change it."""
+        if self.active < 0:
+            return self.data.setdefault(KEY, {})
+        return base_plates.holder(self.data, self.active).setdefault(base_plates.ADDITIONS, {})
+
+    def _tidy_additions(self) -> None:
+        holder, key = ((self.data, KEY) if self.active < 0 else
+                       (base_plates.holder(self.data, self.active), base_plates.ADDITIONS))
+        if holder.get(key) == {}:
+            del holder[key]
 
     # ---------------------------------------------------------------- editing
     def get(self, section: str, key: str, default: Any = "") -> Any:
-        return self.data.get(section, {}).get(key, default)
+        if section == KEY:
+            if key == "connection" and self.active >= 0:
+                return self.base_name(self.active) or default
+            return (self._own() or {}).get(key, default)
+        return (self.block(section) or {}).get(key, default)
 
     def set(self, section: str, key: str, value: Any) -> None:
         """Set one field; an empty text removes it so the OpenConex default applies."""
-        block = self.data.setdefault(section, {})
+        if section == KEY and key == "connection" and self.active >= 0:
+            if not value:  # the ones of the list are told apart by their name
+                self.loaded.emit()
+                return
+            block, key = base_plates.holder(self.data, self.active), "name"
+        elif section == KEY:
+            block = self._additions()
+        else:
+            block = self._holder(section).setdefault(section, {})
         if value == "" or value is None:
             if key not in block:
+                self._tidy_additions()
                 return
             del block[key]
         elif block.get(key) == value:
             return
         else:
             block[key] = value
+        self._tidy_additions()
         self._touch()
+
+    def _own(self) -> dict[str, Any]:
+        return base_plates.additions(self.data, self.active) if self.has_base_plate else {}
 
     def ext(self, block: str) -> Any:
         """One block of the OpenFEMConex additions (``anchors``, ``pedestal``, ``stiffeners``)."""
-        return self.data.get(KEY, {}).get(block)
+        return self._own().get(block)
 
     def set_ext(self, block: str, value: Any) -> None:
         """Replace a block of the additions; None removes it."""
-        ext = self.data.setdefault(KEY, {})
+        ext = self._additions()
         if value is None:
             if block not in ext:
+                self._tidy_additions()
                 return
             del ext[block]
         elif ext.get(block) == value:
             return
         else:
             ext[block] = copy.deepcopy(value)
-        if not ext:
-            del self.data[KEY]
+        self._tidy_additions()
         self._touch()
 
     # ---------------------------------------------------------------- connections
     @property
     def has_base_plate(self) -> bool:
-        return "base_plate" in self.data
+        """Whether the base plate being edited exists (False: the project has none)."""
+        return base_plates.exists(self.data, self.active)
 
     def connections(self) -> list[dict[str, Any]]:
-        """The connections of the project other than the base plate (``base_plate``)."""
+        """The list of connections: all of them but the base plate with the blocks of
+        OpenConex, whose index is -1."""
         return list((self.data.get(KEY) or {}).get("connections") or [])
 
     @staticmethod
@@ -389,19 +492,52 @@ class ProjectState(QObject):
     def add_connection(self, kind: str) -> int:
         """Add a connection; returns its index in :meth:`connections` (-1: the base plate)."""
         if kind == "base_plate":
-            if self.has_base_plate:
-                raise ValueError(tr("el proyecto ya tiene una placa base"))
-            for key in ("base_plate", "cases", "combinations"):
-                self.data[key] = copy.deepcopy(TEMPLATE[key])
-            self._touch()
-            return -1
+            return self._add_base({k: TEMPLATE[k] for k in base_plates.BLOCKS})
         conns = self.connections()
         conns.append(self._new_connection(kind, conns))
         self._set_connections(conns)
         return len(conns) - 1
 
+    def _add_base(self, project: dict[str, Any], name: str = "") -> int:
+        """Add the base plate of a tree in the format of OpenConex; returns its index."""
+        units = display_units(self.data.get("info", {}).get("units", "SI_kN_m"))
+        if project.get("base_plate") is TEMPLATE["base_plate"] and units != display_units(
+                "SI_kN_m"):
+            project = convert_data(project, units)
+        index = self._insert_base(self.data, project, name)
+        self._base_added(index)
+        return index
+
+    def _base_added(self, index: int) -> None:
+        if len(self.base_indexes()) == 1:
+            self.active = index
+            self._touch()
+        else:  # the results of the one being edited still apply
+            self._connections_edited()
+
+    @staticmethod
+    def _insert_base(data: dict[str, Any], project: dict[str, Any], name: str = "") -> int:
+        if not base_plates.indexes(data):
+            for key in base_plates.additions(data, -1):  # left by one removed before
+                del data[KEY][key]
+            data.update({k: copy.deepcopy(project[k]) for k in base_plates.BLOCKS
+                         if k in project})
+            own = {k: copy.deepcopy(v) for k, v in (project.get(KEY) or {}).items()
+                   if k not in base_plates.NOT_OWN}
+            if own:
+                data.setdefault(KEY, {}).update(own)
+            return -1
+        conns = data.setdefault(KEY, {}).setdefault("connections", [])
+        names = {str(c.get("name") or "") for c in conns}
+        if base_plates.TYPE in data:
+            names.add(base_plates.name_of(data, -1) or "PB-1")
+        conns.append(base_plates.entry(project, templates.free_name(name or "PB-1", names)))
+        return len(conns) - 1
+
     def duplicate_connection(self, index: int) -> int:
         """Copy a connection with its loads, at the end of the list; returns its index."""
+        if base_plates.exists(self.data, index):
+            return self._add_base(base_plates.tree(self.data, index), self.base_name(index))
         conns = self.connections()
         twin = copy.deepcopy(conns[index])
         twin["name"] = templates.free_name(str(twin.get("name") or ""),
@@ -411,23 +547,35 @@ class ProjectState(QObject):
         return len(conns) - 1
 
     def add_template(self, template: templates.Template) -> int:
-        """Add the connection of a template; returns its index (-1: the base plate)."""
-        if template.base_plate and self.has_base_plate:
-            raise ValueError(tr("el proyecto ya tiene una placa base"))
+        """Add the connection of a template; returns its index (-1: the base plate).
+
+        ``conflicts`` lists the materials and sections that the project defines in
+        another way: the ones of the project stay."""
+        self.conflicts = self._merge_template(self.data, template)
         index = self._insert_template(self.data, template)
         if template.base_plate:
-            self._touch()
+            self._base_added(index)
         else:
             self._connections_edited()
         return index
 
     @staticmethod
-    def _insert_template(data: dict[str, Any], template: templates.Template) -> int:
-        """Put a template in a project tree, in the units of the project."""
+    def _template_blocks(data: dict[str, Any], template: templates.Template) -> dict[str, Any]:
+        """Data of the template in the units of the project."""
         blocks = copy.deepcopy(template.data)
         units = data.get("info", {}).get("units", "SI_kN_m")
-        if template.units != units:
-            blocks = convert_data(blocks, display_units(units))
+        return blocks if template.units == units else convert_data(blocks, display_units(units))
+
+    @classmethod
+    def _merge_template(cls, data: dict[str, Any], template: templates.Template) -> list[str]:
+        if not template.base_plate:
+            return []
+        return base_plates.merge_library(data, cls._template_blocks(data, template))
+
+    @classmethod
+    def _insert_template(cls, data: dict[str, Any], template: templates.Template) -> int:
+        """Put the connection of a template in a project tree."""
+        blocks = cls._template_blocks(data, template)
         if not template.base_plate:
             conns = data.setdefault(KEY, {}).setdefault("connections", [])
             blocks["name"] = templates.free_name(
@@ -435,17 +583,8 @@ class ProjectState(QObject):
                 {str(c.get("name") or "") for c in conns})
             conns.append(blocks)
             return len(conns) - 1
-        own = blocks.pop(KEY, {})
-        # only the base plate uses these blocks: what a removed one left is replaced, so
-        # the template calculates the same as the connection it was saved from
-        conns = (data.get(KEY) or {}).get("connections")
-        if conns:
-            own["connections"] = conns
-        data.update(blocks)
-        data.pop(KEY, None)
-        if own:
-            data[KEY] = own
-        return -1
+        name = str((blocks.get(KEY) or {}).get("connection") or template.name)
+        return cls._insert_base(data, blocks, name)
 
     def set_connection(self, index: int, data: dict[str, Any]) -> None:
         conns = self.connections()
@@ -455,17 +594,50 @@ class ProjectState(QObject):
         self._set_connections(conns)
 
     def remove_connection(self, index: int) -> None:
-        """Remove a connection (-1: the base plate); the last one stays."""
+        """Remove a connection (-1: the first base plate); the last one stays."""
         conns = self.connections()
-        if len(conns) + int(self.has_base_plate) <= 1:
+        if len(conns) + int(base_plates.TYPE in self.data) <= 1:
             raise ValueError(tr("el proyecto necesita al menos una conexión"))
         if index < 0:
-            for key in ("base_plate", "cases", "combinations"):
+            for key in base_plates.BLOCKS:
                 self.data.pop(key, None)
-            self._touch()
+            for key in base_plates.additions(self.data, -1):
+                del self.data[KEY][key]
+            if self.data.get(KEY) == {}:
+                del self.data[KEY]
+            self._base_removed(index)
             return
+        base = conns[index].get("type") == base_plates.TYPE
         del conns[index]
-        self._set_connections(conns)
+        if not base:
+            if self.active > index:
+                self.active -= 1
+            self._set_connections(conns)
+            return
+        self.data[KEY]["connections"] = conns
+        if not conns:
+            del self.data[KEY]["connections"]
+        if not self.data[KEY]:
+            del self.data[KEY]
+        self._base_removed(index)
+
+    def _base_removed(self, index: int) -> None:
+        if self.active == index:
+            self.reports, self.brace_curves, self._solved = {}, {}, None
+            self.active = self._first_base()
+            self.mesh = None
+            self._validate()
+            self._swap_results()
+            self.stale = False
+            self._record()
+            self.loaded.emit()
+            self.connections_changed.emit()
+            self.changed.emit()
+            self.results_changed.emit()
+            return
+        if 0 <= index < self.active:
+            self.active -= 1
+        self._connections_edited()
 
     def _set_connections(self, conns: list[dict[str, Any]]) -> None:
         ext = self.data.setdefault(KEY, {})
@@ -504,7 +676,11 @@ class ProjectState(QObject):
         return out
 
     def column_label(self) -> str:
-        col = self.get("base_plate", "column", "")
+        return self.section_label(self.get("base_plate", "column", ""))
+
+    @staticmethod
+    def section_label(col: Any) -> str:
+        """Text of a column: a designation or a custom section."""
         if isinstance(col, dict):
             try:
                 return WSectionInput.model_validate(col).label()
@@ -522,7 +698,7 @@ class ProjectState(QObject):
         """Column by label: a custom section of the project or the AISC catalog."""
         grade = grade or self.column_grade()
         custom = self.custom_sections().get(label)
-        bp = self.data.setdefault("base_plate", {})
+        bp = self._holder("base_plate").setdefault("base_plate", {})
         if custom is not None:
             bp["column"] = {**copy.deepcopy(custom), "grade": grade}
         else:
@@ -551,14 +727,21 @@ class ProjectState(QObject):
             del self.data[KEY]
         self._touch()
 
+    def used_grades(self) -> set[str]:
+        """Steels and rod grades that the base plates of the project use."""
+        return {g for i in self.base_indexes() for g in base_plates.grades(
+            base_plates.holder(self.data, i), base_plates.additions(self.data, i))}
+
     def _rename_grades(self, renames: dict[str, str]) -> None:
         if not renames:
             return
-        bp = self.data.get("base_plate", {})
-        blocks = [bp, bp.get("shear_lug") or {}, self.data.get(KEY, {}).get("stiffeners") or {}]
-        if isinstance(bp.get("column"), dict):
-            blocks.append(bp["column"])
-        blocks += self.data.get("sections", [])
+        blocks = list(self.data.get("sections", []))
+        for index in self.base_indexes():
+            bp = base_plates.holder(self.data, index)["base_plate"]
+            own = base_plates.additions(self.data, index)
+            blocks += [bp, bp.get("shear_lug") or {}, own.get("stiffeners") or {}]
+            if isinstance(bp.get("column"), dict):
+                blocks.append(bp["column"])
         for block in blocks:
             for key in ("grade", "column_grade", "plate_grade", "rod_grade"):
                 if block.get(key) in renames:
@@ -566,21 +749,24 @@ class ProjectState(QObject):
 
     def set_sections(self, sections: list[dict[str, Any]], renames: dict[str, str],
                      use: str | None = None) -> None:
-        """Replace the custom sections; ``use`` makes one of them the column."""
+        """Replace the custom sections; ``use`` makes one of them the column of the base
+        plate being edited."""
         if sections:
             self.data["sections"] = copy.deepcopy(sections)
         else:
             self.data.pop("sections", None)
         labels = {WSectionInput.model_validate(s).label(): s for s in sections
                   if s.get("type") == "W"}
-        bp = self.data.setdefault("base_plate", {})
-        current = self.column_label()
-        target = use or renames.get(current, current)
-        if target in labels and (use or isinstance(bp.get("column"), dict)):
-            bp["column"] = copy.deepcopy(labels[target])
-        cross = (self.data.get(KEY) or {}).get("column")
-        if cross and cross.get("cross") in renames:
-            cross["cross"] = renames[cross["cross"]]
+        for index in self.base_indexes():
+            bp = base_plates.holder(self.data, index)["base_plate"]
+            chosen = use if index == self.active else None
+            current = self.section_label(bp.get("column", ""))
+            target = chosen or renames.get(current, current)
+            if target in labels and (chosen or isinstance(bp.get("column"), dict)):
+                bp["column"] = copy.deepcopy(labels[target])
+            cross = base_plates.additions(self.data, index).get("column")
+            if cross and cross.get("cross") in renames:
+                cross["cross"] = renames[cross["cross"]]
         self._touch()
 
     @property
@@ -599,13 +785,13 @@ class ProjectState(QObject):
         self.loaded.emit()  # the forms show the converted values
 
     def set_cases(self, cases: list[dict[str, Any]]) -> None:
-        if cases != self.data.get("cases"):
-            self.data["cases"] = cases
+        if cases != self.block("cases"):
+            self._holder("cases")["cases"] = cases
             self._touch()
 
     def set_combinations(self, include_code: bool, custom: list[dict[str, Any]]) -> None:
         """Generated ASCE 7 combinations on or off, and the user's own combinations."""
-        combos = self.data.setdefault("combinations", {})
+        combos = self._holder("combinations").setdefault("combinations", {})
         before = copy.deepcopy(combos)
         combos["include_code"] = include_code
         if include_code:
@@ -619,7 +805,7 @@ class ProjectState(QObject):
 
     def set_combination_option(self, key: str, value: Any) -> None:
         """``SDS``, ``rho``, ``omega0`` of the generated combinations; None removes it."""
-        combos = self.data.setdefault("combinations", {})
+        combos = self._holder("combinations").setdefault("combinations", {})
         if combos.get(key) == value:
             return
         if value is None:
@@ -629,7 +815,7 @@ class ProjectState(QObject):
         self._touch()
 
     def set_methods(self, methods: list[str]) -> None:
-        combos = self.data.setdefault("combinations", {})
+        combos = self._holder("combinations").setdefault("combinations", {})
         if combos.get("methods") != methods:
             combos["methods"] = methods
             self._touch()
@@ -659,7 +845,7 @@ class ProjectState(QObject):
             self.error = tr("el proyecto no tiene placa base")
             return
         try:
-            base, ext = split_data(self.data)
+            base, ext = split_data(self._base_tree())
             self.project = Project.model_validate(base)
             self.extras = parse_extras(self.project, ext)
             self.model = self.study().model()
@@ -689,6 +875,13 @@ class ProjectState(QObject):
             self._tmp = tempfile.TemporaryDirectory(prefix="openfemconex_")
         return Path(self._tmp.name)
 
+    def base_dir(self) -> Path:
+        """Folder of the files of the base plate being edited: the one of the project for
+        the first, and one with its name for the others, as every connection of the list."""
+        if self.active < 0:
+            return self.output_dir()
+        return self.output_dir() / re.sub(r"[^A-Za-z0-9_-]+", "_", self.base_name(self.active))
+
     def set_report(self, name: str, report: ComboReport) -> None:
         self.reports[name] = report
         self.stale = False
@@ -712,18 +905,12 @@ class ProjectState(QObject):
         return f"{name}{' *' if self.dirty else ''} — OpenFEMConex {__version__}"
 
 
-def _base_part(data: dict[str, Any]) -> dict[str, Any]:
-    """The project tree without the other connections: what the base plate depends on."""
-    part = {k: v for k, v in data.items() if k != KEY}
-    part[KEY] = {k: v for k, v in (data.get(KEY) or {}).items() if k != "connections"}
-    return part
-
-
-def _compare(before: dict[str, Any], after: dict[str, Any]) -> Restored:
-    """Which connection differs between two project trees."""
+def _compare(before: dict[str, Any], after: dict[str, Any], active: int) -> Restored:
+    """Which connection differs between two project trees; ``active`` is the base plate
+    being edited, where a change of the library is shown."""
     old = (before.get(KEY) or {}).get("connections") or []
     new = (after.get(KEY) or {}).get("connections") or []
-    had, has = "base_plate" in before, "base_plate" in after
+    had, has = base_plates.TYPE in before, base_plates.TYPE in after
     structural = len(old) != len(new) or had != has
     if had != has:
         return Restored(-1 if has else None, structural)
@@ -733,6 +920,17 @@ def _compare(before: dict[str, Any], after: dict[str, Any]) -> Restored:
         many = sum(a != b for a, b in zip(old, new, strict=False)) > 1 and not structural
         gone = len(new) < len(old)
         return Restored(None if gone or many else first, structural)
-    blocks = {k: v for k, v in _base_part(before).items() if k != "info"}
-    same = blocks == {k: v for k, v in _base_part(after).items() if k != "info"}
-    return Restored(None if same or not has else -1, structural)
+    if has and _first_part(before) != _first_part(after):
+        return Restored(-1, structural)
+    same = _library(before) == _library(after)
+    return Restored(None if same or not base_plates.exists(after, active) else active,
+                    structural)
+
+
+def _first_part(data: dict[str, Any]) -> tuple[Any, ...]:
+    return (*(data.get(k) for k in base_plates.BLOCKS), base_plates.additions(data, -1))
+
+
+def _library(data: dict[str, Any]) -> tuple[Any, ...]:
+    return (*(data.get(k) for k in base_plates.SHARED),
+            (data.get(KEY) or {}).get(base_plates.LAWS))
