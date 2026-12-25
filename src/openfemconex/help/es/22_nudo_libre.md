@@ -61,9 +61,27 @@ Todas las paredes tienen espesor constante y esquinas vivas. Un tubo queda así 
 Un **tubo redondo** se modela con caras planas y la misma área. Cada cara se nombra con su ángulo: 0° mira al eje y
 de la barra y 90° al eje z. Sus esfuerzos locales junto a una arista son menos exactos que los de una pared plana.
 
-Una **viga armada** de tres placas se escribe con su altura, el ancho del ala, el espesor del ala y el del alma:
-`PL600X200X20X12` en milímetros o `PL24X8X3/4X1/2in` en pulgadas. El modelo toma sus soldaduras de ala con
-alma como continuas; verifíquelas aparte.
+**Secciones con sus propias medidas.** El dato *Sección* deja elegir una del catálogo de AISC o una de estas, con un
+campo para cada medida. Empieza con las medidas del perfil que estaba elegido.
+
+![Medidas de las secciones propias](img/es/fl_propias.png)
+
+También se pueden escribir como un nombre en *Perfil*, en milímetros o, si termina en `in`, en pulgadas:
+
+| Sección | Nombre | Orden de las medidas |
+|---|---|---|
+| I armada de alas iguales | `PL600X200X20X12` o `PL24X8X3/4X1/2in` | d, b_f, t_f, t_w |
+| I armada de alas distintas | `PI600X200X16X300X25X12` | d, b_1, t_1, b_2, t_2, t_w |
+| Cajón de placas | `BOX400X300X20X16` | d, b, t_1, t_2 |
+| Tubo rectangular, cuadrado y redondo | `RHS200X100X8`, `SHS150X8`, `CHS168.3X8` | d, b, t; b, t; D, t |
+| Canal | `U200X75X11X8` | d, b_f, t_f, t_w |
+| Ángulo y ángulo doble | `L100X75X8mm`, `2L100X75X8mm` (siempre con su unidad) | a, b, t |
+| T | `T200X200X16X10` | d, b_f, t_f, t_w |
+
+- En un tubo, el espesor es el de diseño. AISC usa 0.93 veces el nominal en los tubos A500 y el nominal en los A1085.
+- Al cambiar de tipo de sección, el programa pone un acero usual. Revíselo.
+- El modelo toma las soldaduras entre las placas de una I armada, un cajón o una T armada como continuas. Verifíquelas aparte.
+- En una I de alas distintas, el eje de la barra pasa por su centroide, que no está a media altura.
 
 ## Barras
 

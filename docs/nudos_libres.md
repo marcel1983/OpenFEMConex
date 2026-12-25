@@ -29,12 +29,29 @@ Cada pared de un perfil es una pieza (`shapes.py`), con su nombre en los ejes de
 
 | Perfil | Piezas |
 |---|---|
-| W, C, MC, viga armada (`PL600X200X20X12`) | `web`, `top`, `bottom` |
+| W, C, MC, I armada | `web`, `top`, `bottom` |
 | WT, MT, ST | `flange`, `stem` |
 | HSS redondo, Pipe | `face_0`, `face_45`… por su ángulo desde el eje y: un polígono de la misma área, con caras de 45 mm o menos y una hacia cada eje |
-| HSS rectangular | `face_zp`, `face_zn`, `face_yp`, `face_yn` |
+| HSS rectangular, cajón | `face_zp`, `face_zn`, `face_yp`, `face_yn` |
 | L | `leg_z` (el ala larga), `leg_y` |
 | 2L | `leg_z1`, `leg_y1` (lado +y), `leg_z2`, `leg_y2` (lado −y) |
+
+Una sección con sus propias medidas se escribe como un nombre (`shapes.OWN`), en milímetros o, si termina en `in`, en
+pulgadas. El proyecto guarda solo ese nombre; el formulario lo lee y lo escribe a partir de un campo por medida.
+
+| Sección | Nombre |
+|---|---|
+| I armada: d, b_f, t_f, t_w | `PL600X200X20X12`, `PL24X8X3/4X1/2in` |
+| I armada de alas distintas: d, b_1, t_1, b_2, t_2, t_w (1: ala +z) | `PI600X200X16X300X25X12` |
+| Cajón de placas: d, b, t_1 (±z), t_2 (±y) | `BOX400X300X20X16` |
+| Tubo rectangular, cuadrado y redondo | `RHS200X100X8`, `SHS150X8`, `CHS168.3X8` |
+| Canal: d, b_f, t_f, t_w | `U200X75X11X8` |
+| Ángulo y ángulo doble: ala en z, ala en y, t; siempre con su unidad | `L100X75X8mm`, `2L100X75X8mm` |
+| T: d, b_f, t_f, t_w | `T200X200X16X10` |
+
+Una sección propia con las medidas de una del catálogo da las mismas paredes, y por eso el mismo modelo
+(`tests/test_free_joint_shapes.py`). El espesor de un tubo es el de diseño. Las soldaduras entre las placas de una sección armada no
+se modelan ni se verifican.
 
 Con `reference="back"` la barra se coloca por el talón del ángulo o la espalda del canal, y las piezas medidas en
 sus ejes, también; las fuerzas actúan siempre en el centroide. `resolve(nudo)` da la

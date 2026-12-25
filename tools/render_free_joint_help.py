@@ -173,6 +173,58 @@ def shapes() -> str:
     return _svg(840, 270, "".join(out))
 
 
+def own_shapes() -> str:
+    """The sizes of the sections that are not in the catalogue."""
+    out = []
+    marks = {
+        "PI200X110X14X160X20X10": ("$plates", "d", {"top": ("b_1", "t_1"), "bottom": ("b_2", "t_2"),
+                                                     "web": ("", "t_w")}),
+        "BOX190X140X16X11": ("$box", "d", {"face_zn": ("b", "t_1"), "face_yp": ("", "t_2")}),
+        "RHS190X110X9": ("$tube", "d", {"face_zn": ("b", ""), "face_yp": ("", "t")}),
+        "CHS150X10": ("$round", "", {}),
+        "U190X90X14X10": ("$channel", "d", {"bottom": ("b_f", "t_f"), "web": ("", "t_w")}),
+        "L160X110X12mm": ("$angle", "a", {"leg_y": ("b", ""), "leg_z": ("", "t")}),
+        "T170X150X14X11": ("$tee", "d", {"flange": ("b_f", "t_f"), "stem": ("", "t_w")})}
+    y, s = 150.0, 0.55
+    for k, (label, (title, high, parts)) in enumerate(marks.items()):
+        p, x = profile_of(label), 72.0 + 120 * k
+        out.append(_text(x, 30, title, "b").replace("<text ", '<text text-anchor="middle" '))
+        if p.kind == "O":
+            t = 10.0
+            out += [_circle(x, y, s * p.depth / 2, PLATE),
+                    _circle(x, y, s * (p.depth / 2 - t), HOLE),
+                    _line(x - s * 75, y + 62, x + s * 75, y + 62, DIM), _text(x - 4, y + 78, "D"),
+                    _text(x + 32, y - 34, "t")]
+            continue
+        low = min(w.z - (w.width if w.way == "z" else w.thickness) / 2 for w in p.walls)
+        left = min(w.y - (w.width if w.way == "y" else w.thickness) / 2 for w in p.walls)
+        dx, dz = -left - p.width / 2, -low - p.depth / 2  # centred in its column
+
+        def at(v: float, z: float, x=x, dx=dx, dz=dz) -> tuple[float, float]:
+            return x + s * (v + dx), y - s * (z + dz)
+
+        for w in p.walls:
+            b, h = (w.thickness, w.width) if w.way == "z" else (w.width, w.thickness)
+            out.append(_rect(*at(w.y - b / 2, w.z + h / 2), s * b, s * h, PLATE))
+        out += [_line(x - s * p.width / 2 - 9, y - s * p.depth / 2, x - s * p.width / 2 - 9,
+                      y + s * p.depth / 2, DIM), _text(x - s * p.width / 2 - 20, y + 4, high)]
+        for part, (wide, thick) in parts.items():
+            w = p.wall(part)
+            if w.way == "z":
+                u, v = at(w.y + w.thickness / 2, w.z)
+                out.append(_text(u + 4, v + 4, thick))
+                continue
+            way = 1 if w.z < 0 else -1  # under the lower wall, over the upper one
+            whole = part.startswith("leg")
+            half = p.width / 2 if whole else w.width / 2
+            u, v = at(w.y - (p.width - w.width) / 2 if whole else w.y, w.z)
+            row = v + way * (s * w.thickness / 2 + 9)
+            out += [_line(u - s * half, row, u + s * half, row, DIM),
+                    _text(u - 5, row + (15 if way > 0 else -6), wide),
+                    _text(u + s * half + 3, v + 4, thick)]
+    return _svg(870, 270, "".join(out))
+
+
 def more_shapes() -> str:
     """The tee and the round tube, a groove weld edge to edge and the bolts of a tube."""
     out, x, y = [], 75.0, 145.0
@@ -367,11 +419,17 @@ def concrete() -> str:
 
 FIGURES = {"concreto": Template(concrete()),
            "pandeo": Template(buckling()), "paredes": Template(walls()),
-           "perfiles": Template(shapes()), "piezas": Template(more_shapes()),
+           "perfiles": Template(shapes()), "propias": Template(own_shapes()),
+           "piezas": Template(more_shapes()),
            "altura": Template(depth()), "verificaciones": Template(checks()),
            "bloque": Template(block())}
 TEXTS = {
     "es": {
+        "propias": {
+            "plates": "I armada", "box": "Cajón", "tube": "Tubo rect.", "round": "Tubo redondo",
+            "channel": "Canal", "angle": "Ángulo", "tee": "T",
+            "legend": "Medidas por fuera, con z hacia arriba y y hacia la derecha. En una I de "
+                      "alas iguales, b_1 = b_2 = b_f y t_1 = t_2 = t_f."},
         "concreto": {
             "section": "Placa, mortero, anclas y llave", "edge": "borde +u", "grout": "mortero",
             "lug": "llave", "plan": "Bordes, desde el centro",
@@ -424,6 +482,11 @@ TEXTS = {
             "legend": "Rojo: tracción. Azul: cortante. Las líneas salen de la posición de los "
                       "pernos, de los bordes libres y de la dirección de la fuerza."}},
     "en": {
+        "propias": {
+            "plates": "I of plates", "box": "Box", "tube": "Rect. tube", "round": "Round tube",
+            "channel": "Channel", "angle": "Angle", "tee": "T",
+            "legend": "Outside sizes, with z up and y to the right. In an I with equal flanges, "
+                      "b_1 = b_2 = b_f and t_1 = t_2 = t_f."},
         "concreto": {
             "section": "Plate, grout, anchors and lug", "edge": "+u edge", "grout": "grout",
             "lug": "lug", "plan": "Edges, from the centre",

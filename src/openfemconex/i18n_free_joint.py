@@ -56,7 +56,11 @@ FREE_JOINT: dict[str, str] = {
         "shear plane (X).",
     "Agujeros estándar de la Tabla J3.3, sin agrandarlos en obra.":
         "Standard holes of Table J3.3, not enlarged on site.",
+    "Al cambiar a una propia, empieza con las medidas del perfil elegido":
+        "When it changes to one of your own, it starts with the sizes of the chosen shape",
     "Ala +z": "+z flange",
+    "Ala en y, b": "Leg along y, b",
+    "Ala en z, a": "Leg along z, a",
     "Ala que se inclina": "Flange that slopes",
     "Ala y alma": "Flange and web",
     "Ala −z": "−z flange",
@@ -75,8 +79,13 @@ FREE_JOINT: dict[str, str] = {
     "Aleje las anclas del borde: su cabeza no queda con el recubrimiento mínimo.":
         "Move the anchors away from the edge: their head does not have the minimum cover.",
     "Alto (en v)": "Height (along v)",
+    "Altura d": "Depth d",
     "Altura variable": "Variable depth",
     "Ancho (en u)": "Width (along u)",
+    "Ancho b": "Width b",
+    "Ancho de las alas b_f": "Width of the flanges b_f",
+    "Ancho del ala +z, b_1": "Width of the +z flange, b_1",
+    "Ancho del ala −z, b_2": "Width of the −z flange, b_2",
     "Anclas en el concreto": "Anchors in the concrete",
     "Aplastamiento del concreto": "Bearing of the concrete",
     "Aplastamiento del concreto contra la llave": "Bearing of the lug on the concrete",
@@ -157,6 +166,8 @@ FREE_JOINT: dict[str, str] = {
     "pleno con la otra pieza (AISC 360-22 §M2.6).":
         "Edges in bearing: cut square and milled, in full contact with the other piece (AISC "
         "360-22 §M2.6).",
+    "Cajón de placas": "Box of plates",
+    "Canal": "Channel",
     "Cara de la placa": "Face of the plate",
     "Cara de la placa que toca el concreto": "Face of the plate that touches the concrete",
     "Carga crítica elástica de pandeo": "Critical elastic buckling load",
@@ -223,6 +234,7 @@ FREE_JOINT: dict[str, str] = {
     "Deformación plástica de la pieza": "Plastic strain of the piece",
     "Deformación plástica equivalente: máx. {e} % en {piece}":
         "Equivalent plastic strain: max. {e} % in {piece}",
+    "Del catálogo de AISC": "Of the AISC catalogue",
     "Del centro de la placa al borde +u": "From the centre of the plate to the +u edge",
     "Del centro de la placa al borde +v": "From the centre of the plate to the +v edge",
     "Del centro de la placa al borde −u": "From the centre of the plate to the −u edge",
@@ -245,6 +257,8 @@ FREE_JOINT: dict[str, str] = {
         "opens the walls that it goes through",
     "Desde el nudo, a lo largo de la barra; antes queda un tramo recto":
         "From the node, along the member; a straight stretch remains before it",
+    "Desde el talón, en el eje y de la barra": "From the heel, along the y axis of the member",
+    "Desde el talón, en el eje z de la barra": "From the heel, along the z axis of the member",
     "Desde la cara exterior del ala o, si el ala queda, desde su cara interior":
         "From the outer face of the flange or, when the flange stays, from its inner face",
     "Desgarre en el agujero": "Tearout at the hole",
@@ -264,6 +278,7 @@ FREE_JOINT: dict[str, str] = {
     "Distancia mínima del perno al borde": "Minimum edge distance of the bolt",
     "Distancia, a lo largo de la barra, de la sección donde se dan sus fuerzas. Vacío: en el nudo":
         "Distance along the member to the section where its forces are given. Empty: at the node",
+    "Diámetro exterior D": "Outside diameter D",
     "Diámetro máximo del perno de cabeza": "Maximum diameter of the headed stud",
     "Diámetro o lado. Vacío: la de la Tabla 14-2 del Manual AISC":
         "Diameter or side. Empty: that of AISC Manual Table 14-2",
@@ -285,6 +300,8 @@ FREE_JOINT: dict[str, str] = {
     "Eje z": "z axis",
     "El ala larga de un ángulo va del talón hacia aquí":
         "The long leg of an angle goes from the heel this way",
+    "El de diseño: en un tubo A500 es 0.93 veces el nominal":
+        "The design one: in an A500 tube it is 0.93 times the nominal one",
     "El de la barra": "That of the member",
     "El extremo de una barra se mueve o gira en el sentido de su carga mayor, sin otras cargas y "
     "sin factores, hasta pasar la resistencia de la unión. Describe el comportamiento, no la "
@@ -354,6 +371,13 @@ FREE_JOINT: dict[str, str] = {
         "concrete, and more depth does not help.",
     "Entre las espaldas del ángulo doble. Vacío: la de su designación":
         "Between the backs of the double angle. Empty: that of its label",
+    "Espesor de las alas t_f": "Thickness of the flanges t_f",
+    "Espesor de las placas ±y, t_2": "Thickness of the ±y plates, t_2",
+    "Espesor de las placas ±z, t_1": "Thickness of the ±z plates, t_1",
+    "Espesor del ala +z, t_1": "Thickness of the +z flange, t_1",
+    "Espesor del ala −z, t_2": "Thickness of the −z flange, t_2",
+    "Espesor del alma t_w": "Thickness of the web t_w",
+    "Espesor t": "Thickness t",
     "Espesor. Vacío: sin mortero": "Thickness. Empty: no grout",
     "Esquina": "Corner",
     "Estados límite sin fórmula: dependen solo del modelo":
@@ -412,6 +436,8 @@ FREE_JOINT: dict[str, str] = {
         "There are errors in the layout: spacing, edges or fillets. The joint is not adequate.",
     "Holgura": "Gap",
     "Hundimiento de la pared del tubo": "Dent of the wall of the tube",
+    "I armada, alas distintas": "Built-up I, different flanges",
+    "I armada, alas iguales": "Built-up I, equal flanges",
     "Incompleto: falta resolver con CalculiX {names}.":
         "Incomplete: still to be solved with CalculiX: {names}.",
     "Interacción de tracción y cortante en las anclas": "Tension and shear together in the anchors",
@@ -432,6 +458,7 @@ FREE_JOINT: dict[str, str] = {
     "La mayor, a la mitad del corte, en cada borde de las dos alas":
         "The largest one, at the middle of the cut, in each edge of both flanges",
     "La placa queda embebida a ras": "The plate is embedded, flush",
+    "Lado b": "Side b",
     "Lado del nudo": "Side of the node",
     "Lados": "Sides",
     "Largo al otro lado": "Length on the other side",
@@ -518,12 +545,12 @@ FREE_JOINT: dict[str, str] = {
     "Penetración parcial": "Partial penetration",
     "Perfil, dirección, giro y excentricidad de cada barra":
         "Shape, direction, turn and eccentricity of each member",
-    "Perfiles W, canales, ángulos, ángulos dobles, HSS rectangulares y placas planas, todos con "
-    "paredes de espesor constante y esquinas vivas: sin los filetes de laminación ni las "
-    "esquinas redondeadas de los tubos, y las alas inclinadas de un canal, con su espesor medio.":
-        "W shapes, channels, angles, double angles, rectangular HSS and flat plates, all with "
-        "walls of constant thickness and sharp corners: without the rolling fillets or the round "
-        "corners of the tubes, and the sloping flanges of a channel with their mean thickness.",
+    "Perfiles del catálogo o con medidas propias y placas planas, todos con paredes de espesor "
+    "constante y esquinas vivas: sin los filetes de laminación ni las esquinas redondeadas de "
+    "los tubos, y las alas inclinadas de un canal, con su espesor medio.":
+        "Shapes of the catalogue or by their own sizes and flat plates, all with walls of "
+        "constant thickness and sharp corners: without the rolling fillets or the round corners "
+        "of the tubes, and the sloping flanges of a channel with their mean thickness.",
     "Perno de cabeza soldado": "Welded headed stud",
     "Perno que atraviesa el concreto": "Bolt through the concrete",
     "Pernos al menos ajustados (snug-tight), con las piezas en contacto: el modelo no lleva "
@@ -555,6 +582,7 @@ FREE_JOINT: dict[str, str] = {
     "Plano y-z": "y-z plane",
     "Por detrás, sobre el terreno": "From behind, on the ground",
     "Por ejemplo: NL-1, nudo eje C-4": "For example: NL-1, joint at axis C-4",
+    "Por fuera": "Outside",
     "Por sus lados, como un muro": "By its sides, as a wall",
     "Posiciones": "Positions",
     "Posición": "Position",
@@ -600,6 +628,13 @@ FREE_JOINT: dict[str, str] = {
     "Se quita": "What is removed",
     "Se verifica el nudo, no las barras fuera de él.":
         "The joint is checked, not the members away from it.",
+    "Secciones con medidas propias: compruebe el material y las dimensiones en obra. Las "
+    "soldaduras entre las placas de una sección armada son continuas en el modelo y se diseñan "
+    "aparte.":
+        "Sections by their own sizes: check the material and the dimensions on site. The welds "
+        "between the plates of a built-up section are continuous in the model and are designed "
+        "apart.",
+    "Sección": "Section",
     "Sección de las cargas, desde el nudo": "Section of the loads, from the node",
     "Sección reducida": "Reduced section",
     "Sección reducida (RBS)": "Reduced section (RBS)",
@@ -641,6 +676,7 @@ FREE_JOINT: dict[str, str] = {
         "It raises φ of the concrete breakout (ACI 318-19, Table 17.5.3)",
     "Sus extremos son los apoyos del modelo; las demás barras traen las fuerzas":
         "Its ends are the supports of the model; the other members bring the forces",
+    "T": "Tee",
     "Tabla": "Table",
     "Talón o centro: x": "Heel or centre: x",
     "Talón o centro: y": "Heel or centre: y",
@@ -656,6 +692,7 @@ FREE_JOINT: dict[str, str] = {
         "It takes the shear in the directions where neither the anchors nor the lug take it. "
         "With 0 there is no friction",
     "Toman cortante": "They take shear",
+    "Total, por fuera": "Whole, outside",
     "Tracción de pernos con palanca en los ángulos": "Tension of bolts with prying in the angles",
     "Tracción en el ancla": "Tension in the anchor",
     "Tracción en el perno": "Bolt tension",
@@ -663,6 +700,9 @@ FREE_JOINT: dict[str, str] = {
     "Tracción, cortante y flexión de la varilla": "Tension, shear and bending of the rod",
     "Tres números separados por comas": "Three numbers separated by commas",
     "Trozo de perfil": "Length of a shape",
+    "Tubo cuadrado": "Square tube",
+    "Tubo rectangular": "Rectangular tube",
+    "Tubo redondo": "Round tube",
     "Un plano": "A plane",
     "Una pieza, o un perfil entero: todas sus paredes que toquen la otra":
         "A piece, or a whole shape: all its walls that touch the other one",
@@ -713,12 +753,10 @@ FREE_JOINT: dict[str, str] = {
         "Checks the layout of bolts and welds and solves with CalculiX the combinations ticked "
         "in Loads and the curves: the checks of AISC 360-22 use the forces of the model",
     "Vértices": "Corners",
-    "W, T (WT, MT, ST), canal (C, MC), ángulo (L), ángulo doble (2L), HSS, tubo (Pipe) o una "
-    "viga armada: PL600X200X20X12 es altura, ancho del ala, espesor del ala y espesor del alma, "
-    "en mm":
-        "W, tee (WT, MT, ST), channel (C, MC), angle (L), double angle (2L), HSS, pipe or a "
-        "built-up beam: PL600X200X20X12 is depth, flange width, flange thickness and web "
-        "thickness, in mm",
+    "W, T (WT, MT, ST), canal (C, MC), ángulo (L), ángulo doble (2L), HSS o tubo (Pipe). Para "
+    "otras medidas, elija arriba una sección propia":
+        "W, tee (WT, MT, ST), channel (C, MC), angle (L), double angle (2L), HSS or Pipe. For "
+        "other sizes, choose a section of your own above",
     "ala +z": "+z flange",
     "ala +z, tramo {n}": "+z flange, stretch {n}",
     "ala en y": "leg along y",
@@ -893,8 +931,6 @@ FREE_JOINT: dict[str, str] = {
         "a welded filler under a spliced chord is not converted yet",
     "un rigidizador en la esquina de un tubo rectangular todavía no se convierte":
         "a stiffener at the corner of a rectangular tube is not converted yet",
-    "un tubo que no está en el catálogo de AISC todavía no se convierte":
-        "a tube that is not in the AISC catalogue is not converted yet",
     "una barra de refuerzo más ancha que las caras del polígono de un tubo redondo todavía no se "
     "puede soldar en un nudo libre":
         "a reinforcement bar wider than the faces of the polygon of a round tube cannot be "
@@ -989,7 +1025,9 @@ FREE_JOINT: dict[str, str] = {
     "estuviera sola.":
         "{wall}: {body} overlaps another member; the yielding of the wall is checked as if it "
         "were alone.",
+    "«{value}» no es una medida.": "“{value}” is not a size.",
     "Ángulo (°)": "Angle (°)",
+    "Ángulo doble": "Double angle",
     "Área de apoyo de la cabeza A_brg": "Bearing area of the head A_brg",
     "λ del concreto ligero": "λ of lightweight concrete",
 }

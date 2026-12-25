@@ -652,14 +652,15 @@ def stiffeners(data: Mapping[str, Any], member: str, units: UnitSystem) -> list[
     if s.kind not in ("W", "I"):
         raise JointError("los rigidizadores son para perfiles W")
     web, height = s.wall("web").thickness, s.wall("web").width
-    width = (s.width - web) / 2
+    width = (min(s.wall(k).width for k in ("top", "bottom")) - web) / 2
     taken, out = dict(data), []
     taken["operations"] = list(data.get("operations") or ())
     for sign in (1, -1):
         name = free(taken, "rigidizador")
         rows = [new_operation(
             "Plate", name, member=member, plane="yz", width=f"{width:.4f} mm",
-            height=f"{height:.4f} mm", x="0 mm", y=f"{sign * (web + width) / 2:.4f} mm")]
+            height=f"{height:.4f} mm", x="0 mm", y=f"{sign * (web + width) / 2:.4f} mm",
+            z=f"{s.wall('web').z + 0.0:.4f} mm")]
         rows += [new_operation("Weld", free(taken, f"filetes {name} {part}"), piece=name,
                                to=f"{member}.{part}") for part in ("web", "top", "bottom")]
         out += rows

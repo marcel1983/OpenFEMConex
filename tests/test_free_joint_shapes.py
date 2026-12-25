@@ -25,7 +25,16 @@ from openfemconex.free_joint import (
 from openfemconex.free_joint.fem import solve, wall_dent
 from openfemconex.free_joint.mesh import build
 from openfemconex.free_joint.pieces import centroid
-from openfemconex.free_joint.shapes import FAMILIES, family_of, labels, profile_of
+from openfemconex.free_joint.shapes import (
+    FAMILIES,
+    OWN,
+    family_of,
+    labels,
+    own_label,
+    own_like,
+    own_sizes,
+    profile_of,
+)
 
 INCH = 25.4
 
@@ -50,7 +59,8 @@ def test_the_walls_have_the_properties_of_the_catalogue(label):
 
 def test_the_catalogue_by_families():
     assert {k: family_of(labels(k)[0]) for k in FAMILIES} == {k: k for k in FAMILIES}
-    assert not any(label.count("X") == 1 for label in labels("HSS"))  # the round ones
+    assert not any(label.count("X") == 1 for label in labels("HSS")  # the round ones
+                   if label.startswith("HSS"))
     assert profile_of("2L4X3X3/8X3/8LLBB").width == pytest.approx(6.375 * INCH)
     assert profile_of("2L4X3X3/8LLBB", 12.0).width == pytest.approx(6 * INCH + 12)
     for label in ("HSS6.000X0.2", "PL600X200X20", "X1"):
@@ -58,11 +68,59 @@ def test_the_catalogue_by_families():
             profile_of(label)
 
 
+TWINS = {"W12X65": "I", "HSS8X4X1/4": "RHS", "HSS6X6X3/8": "SHS", "HSS6.625X0.280": "CHS",
+         "C10X20": "U", "L6X4X1/2": "L", "2L6X4X1/2LLBB": "2L", "WT8X25": "T"}
+
+
+@pytest.mark.parametrize("label, key", TWINS.items())
+@pytest.mark.parametrize("inches", [False, True])
+def test_a_section_with_the_sizes_of_one_of_the_catalogue_is_the_same(label, key, inches):
+    own = own_label(key, own_like(key, label), inches)
+    a, b = profile_of(label), profile_of(own)
+    assert own_sizes(own)[0] == key and family_of(own) == OWN[key].kind
+    assert (a.junctions, a.straight("y")) == (b.junctions, b.straight("y"))
+    for p, q in zip(a.walls, b.walls, strict=True):
+        assert (p.part, p.way) == (q.part, q.way)
+        assert (p.y, p.z, p.width, p.thickness) == pytest.approx(
+            (q.y, q.z, q.width, q.thickness), abs=0.02)
+
+
+def test_an_i_with_different_flanges():
+    s = profile_of("PI600X200X16X300X25X12")
+    areas = 200 * 16, 300 * 25, 559 * 12
+    assert s.area == sum(areas) and (s.depth, s.width) == (600, 300)
+    low = (areas[0] * 592 + areas[1] * 12.5 + areas[2] * (25 + 559 / 2)) / s.area
+    assert s.wall("bottom").z == pytest.approx(12.5 - low)
+    assert s.wall("top").z == pytest.approx(592 - low)
+    # half of the area at each side of the plastic axis
+    half = (s.area / 2 - areas[1]) / 12
+    Z = (areas[1] * (12.5 + half) + 12 * half ** 2 / 2 + 12 * (559 - half) ** 2 / 2
+         + areas[0] * (559 - half + 8))
+    assert s.plastic("y") == pytest.approx(Z)
+
+
+def test_a_box_of_plates():
+    s = profile_of("BOX400X300X20X16")
+    assert s.area == 2 * 300 * 20 + 2 * 360 * 16
+    assert s.inertia("y") == pytest.approx((300 * 400 ** 3 - 268 * 360 ** 3) / 12)
+    assert s.inertia("z") == pytest.approx((400 * 300 ** 3 - 360 * 268 ** 3) / 12)
+    assert s.torsion == pytest.approx(0.6 * 2 * 16 * 380 * 284)
+
+
+@pytest.mark.parametrize("label", ["RHS100X50X30", "CHS100X60", "PL100X200X60X12", "U100X8X6X10",
+                                   "T10X100X12X5", "L100X75X90mm", "BOX400X300X20X160"])
+def test_sizes_that_do_not_make_a_section_are_refused(label):
+    with pytest.raises(JointError, match="no forman una sección"):
+        profile_of(label)
+
+
 def one(section: str, **values) -> FreeJoint:
     return FreeJoint("una", [Member("a", section, supported=True, length=600, **values)])
 
 
-@pytest.mark.parametrize("section", ["C8X11.5", "L4X3X3/8", "2L4X4X1/2X3/8", "HSS6X4X1/4"])
+@pytest.mark.parametrize("section", ["C8X11.5", "L4X3X3/8", "2L4X4X1/2X3/8", "HSS6X4X1/4",
+                                     "PI300X100X10X160X16X8", "BOX200X150X12X8", "U200X75X11X8",
+                                     "L100X75X8mm", "T200X200X16X10"])
 def test_a_shape_is_one_body(section):
     r, s = resolve(one(section)), profile_of(section)
     assert len(r.edges) == len(s.junctions) * (1 if s.kind != "HSS" else 1)
@@ -222,7 +280,8 @@ ccx = [pytest.mark.ccx,
 
 
 @pytest.mark.parametrize("section", [
-    pytest.param(s, marks=ccx) for s in ("HSS6X4X1/4", "C8X11.5", "2L4X4X1/2X3/8")])
+    pytest.param(s, marks=ccx) for s in ("HSS6X4X1/4", "C8X11.5", "2L4X4X1/2X3/8",
+                                              "PI250X120X10X180X16X8", "BOX200X150X12X8")])
 def test_a_cantilever_of_each_shape(section, tmp_path):
     """Deflection of beam theory: the walls work together. A plate at the free end and a short
     W beam bring the shear; its moment is zero at the plate."""

@@ -321,3 +321,13 @@ def fj_checks(m, r):
     from openfemconex.free_joint_checks import fem_checks
 
     return fem_checks(m, r, Method.LRFD, "C1")
+
+
+def test_a_tube_out_of_the_catalogue_keeps_its_sizes():
+    from openconex.core.model import HSSKind, HSSShape
+
+    from openfemconex.free_joint_catalog.concrete import _section
+
+    box = HSSShape(name="tubo", d=100.0, width=200.0, t=8.0)
+    assert _section(box) == "RHS200X100X8"
+    assert _section(HSSShape(name="caño", kind=HSSKind.ROUND, d=168.3, t=8.0)) == "CHS168.3X8"
