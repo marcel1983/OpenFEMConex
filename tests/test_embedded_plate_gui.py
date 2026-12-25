@@ -246,3 +246,15 @@ def test_tree_clicks(window):
     assert window.properties.currentWidget() is window.pe.pages["Pernos de cabeza"]
     window._pe_tree_clicked("pe_loads", 0)
     assert window.central.currentWidget() is window.pe.combinations
+
+
+def test_clicking_the_parts_in_the_tree_stays_in_the_connection(window):
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QTreeWidgetItem
+
+    add(window)
+    for data in (("pe_page", (0, "Pernos de cabeza")), ("pe_loads", 0), ("pe_checks", 0)):
+        item = QTreeWidgetItem(["parte"])
+        item.setData(0, Qt.ItemDataRole.UserRole, data)
+        window._tree_clicked(item)
+        assert window.mode == "embedded_plate" and window.pe.index == 0, data
