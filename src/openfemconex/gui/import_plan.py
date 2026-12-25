@@ -3,9 +3,10 @@
 """What an Excel file would add to the project, before adding it.
 
 Two kinds of files give the same list of :class:`Item`: the tables of ETABS or SAP2000
-(:mod:`openfemconex.support_import`) and the template of loads
-(:mod:`openfemconex.load_sheets`). The columns of each connection type are the ones of its
-Loads tab, so a new type is in the template as soon as it has its editor.
+(:mod:`openfemconex.support_import` for the base plates and :mod:`openfemconex.beam_import`
+for the simple shear connections) and the template of loads (:mod:`openfemconex.load_sheets`).
+The columns of each connection type are the ones of its Loads tab, so a new
+type is in the template as soon as it has its editor.
 """
 
 from __future__ import annotations
@@ -20,7 +21,14 @@ from typing import Any
 from openconex.io.project import Project
 from openconex.units import Kind, parse
 
-from openfemconex import base_plates, load_sheets, support_import, templates
+from openfemconex import (
+    base_plates,
+    beam_import,
+    load_sheets,
+    shear_tab_project,
+    support_import,
+    templates,
+)
 from openfemconex.extras import KEY
 from openfemconex.gui.connection_picker import TYPES, type_title
 from openfemconex.gui.gusset_joint_panel import INTRO_END, INTROS
@@ -32,8 +40,8 @@ from openfemconex.load_cases import load_combinations, merge_places
 from openfemconex.study import Study
 from openfemconex.units import convert_data, display_units
 
-__all__ = ["Item", "TypeLoads", "base_items", "base_patterns", "sheet_items", "type_loads",
-           "type_sheets"]
+__all__ = ["Item", "TypeLoads", "base_items", "base_patterns", "beam_items", "beam_patterns",
+           "sheet_items", "type_loads", "type_sheets"]
 
 BASE_INTRO = ("Casos de carga de servicio en la base de la columna, en sus ejes: P positiva en "
               "compresión, V y M en la dirección del peralte (eje fuerte), y V y M del eje "
@@ -311,17 +319,23 @@ def base_patterns(state: ProjectState) -> list[tuple[str, Callable[[], dict[str,
     return [*out, (tr("Datos iniciales del programa"), lambda: _first_base(state))]
 
 
-def base_items(state: ProjectState, model: support_import.Model, pattern: dict[str, Any], *,
-               source: str, chosen: set[str], method: str, separate: bool, fit: bool,
-               reduce: bool = True, sds: float | None = None) -> list[Item]:
-    """The base plates that the tables of ETABS or SAP2000 give."""
-    units = state.units
+def _combination_options(pattern: Mapping[str, Any], source: str, method: str,
+                         sds: float | None) -> dict[str, Any]:
     options = {k: v for k, v in (pattern.get("combinations") or {}).items()
                if k in ("methods", "SDS", "rho", "omega0", "live_factor")}
     if source == support_import.CASES:
         options["methods"] = [method]
     if sds is not None:
         options["SDS"] = sds
+    return options
+
+
+def base_items(state: ProjectState, model: support_import.Model, pattern: dict[str, Any], *,
+               source: str, chosen: set[str], method: str, separate: bool, fit: bool,
+               reduce: bool = True, sds: float | None = None) -> list[Item]:
+    """The base plates that the tables of ETABS or SAP2000 give."""
+    units = state.units
+    options = _combination_options(pattern, source, method, sds)
     # the reduction takes the plate as symmetric
     reduce = reduce and not (pattern.get(KEY) or {}).get("anchors")
     out = []
@@ -356,3 +370,56 @@ def _check_base(item: Item) -> None:
         return
     if not support_import.fits(item.data["base_plate"]):
         item.notes.append(tr("La columna no cabe en la placa: hay que agrandarla."))
+
+
+# ---------------------------------------------------------------- beams of a model
+def beam_patterns(state: ProjectState) -> list[tuple[str, Callable[[], dict[str, Any]]]]:
+    """Simple shear connections that can give the plate, angles, bolts and welds, by name."""
+    shear = shear_tab_project.TYPE
+    out: list[tuple[str, Callable[[], dict[str, Any]]]] = [
+        (str(c.get("name") or ""), lambda c=c: copy.deepcopy(c))
+        for c in state.connections() if c.get("type") == shear]
+    out += [(f"{t.name} ({tr('plantilla')})", lambda t=t: state._template_blocks(state.data, t))
+            for t in templates.load_all(templates_dir())
+            if not t.base_plate and t.data.get("type") == shear]
+    return out + [(tr("{name} (datos iniciales)", name=type_title(t.key)),
+                   lambda k=t.key: ProjectState._new_connection(k, []))
+                  for t in TYPES if t.available and t.key.startswith("shear_")
+                  and not t.key.endswith("_hss")]
+
+
+def beam_items(state: ProjectState, model: beam_import.BeamModel, pattern: dict[str, Any], *,
+               source: str, chosen: set[str], method: str, separate: bool, fit: bool,
+               reduce: bool = True, sds: float | None = None) -> list[Item]:
+    """The simple shear connections that the tables of ETABS or SAP2000 give."""
+    units = state.units
+    out = []
+    for group in beam_import.groups(
+            model, source=source, chosen=chosen, method=method, separate=separate,
+            reduce=reduce, options=_combination_options(pattern, source, method, sds),
+            units=units):
+        item = Item(group.name, group.title, ", ".join(group.ends),
+                    tr(shear_tab_project.SUPPORTS[group.support_kind]), group.count, group.total,
+                    group.extremes, list(group.notes), group.error)
+        if not item.error:
+            item.data = beam_import.connection_of(group, pattern, units, fit=fit)
+            _check_beam(item, state)
+        out.append(item)
+    return out
+
+
+def _check_beam(item: Item, state: ProjectState) -> None:
+    """Say in the preview that the geometry has to be revised."""
+    from openfemconex.report import check_title
+
+    try:
+        connection = shear_tab_project.build(item.data, state.units)
+        failed = [c for c in shear_tab_project.geometry_checks(connection)
+                  if c.applicable and c.ratio > c.ratio_limit]
+    except Exception as exc:
+        item.notes.append(tr("Hay que revisar la geometría: {error}.",
+                             error=tr(" ".join(str(exc).split()))))
+        return
+    if failed:
+        item.notes.append(tr("Hay que revisar la geometría: {error}.", error="; ".join(
+            check_title(c) for c in failed)))

@@ -26,8 +26,8 @@ Changes can be undone and redone (Ctrl+Z, Ctrl+Y), a connection can be duplicate
 its loads, and saved as your own template to use it in other projects.
 **All connections** solves them one after another, with a table of results, its Excel
 summary and the reports together.
-**Import from Excel** adds base plates from the tables of ETABS or SAP2000 and connections of
-any type from an Excel template, with a preview.
+**Import from Excel** adds base plates and simple shear connections from the tables of ETABS or
+SAP2000, and connections of any type from an Excel template, with a preview.
 
 ![Connection picker by family](docs/img/en/selector_conexiones.png)
 

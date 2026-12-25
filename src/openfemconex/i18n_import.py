@@ -14,10 +14,11 @@ EN: dict[str, str] = {
     "Importar": "Import",
     "Plantilla": "Template",
     "Importar de Excel": "Import from Excel",
-    "Tablas exportadas a Excel por ETABS o SAP2000 (placas base), o la plantilla de Excel "
-    "de este programa (todos los tipos). Nada se agrega hasta aceptar.":
-        "Tables exported to Excel by ETABS or SAP2000 (base plates), or the Excel template "
-        "of this program (every type). Nothing is added until you accept.",
+    "Tablas exportadas a Excel por ETABS o SAP2000 (placas base y vigas a corte simple), o "
+    "la plantilla de Excel de este programa (todos los tipos). Nada se agrega hasta aceptar.":
+        "Tables exported to Excel by ETABS or SAP2000 (base plates and simple shear "
+        "connections), or the Excel template of this program (every type). Nothing is "
+        "added until you accept.",
     "Archivo de Excel (.xlsx)": "Excel file (.xlsx)",
     "Elegir archivo…": "Choose file…",
     "<b>Suma de reacciones</b> de todos los apoyos, en los ejes globales, contra la "
@@ -216,4 +217,93 @@ EN: dict[str, str] = {
     "Modelo Fz": "Model Fz",
     "Comparación": "Comparison",
     "Copiar de": "Copy from",
+    "Placas base (reacciones de los apoyos)": "Base plates (reactions of the supports)",
+    "Vigas a corte simple (fuerzas en sus extremos)":
+        "Beams with simple shear connections (forces at their ends)",
+    "Vigas a corte simple": "Beams with simple shear connections",
+    "Viga y apoyo": "Beam and support",
+    "Qué importar": "What to import",
+    "Conexión modelo": "Model connection",
+    "Conexión de la que se toman el tipo, la placa o los ángulos, los pernos y las "
+    "soldaduras; la viga, el apoyo y las cargas son los del archivo":
+        "Connection that gives the type, the plate or the angles, the bolts and the welds; "
+        "the beam, the support and the loads are those of the file",
+    "Ajustar los pernos y el destaje al tamaño de cada viga":
+        "Fit the bolts and the cope to the size of each beam",
+    "Las filas de pernos siguen el peralte de la viga, y una viga sobre otra se destaja "
+    "para librar su ala. Es un punto de partida, no un diseño":
+        "The rows of bolts follow the depth of the beam, and a beam on a girder is coped to "
+        "clear its flange. It is a starting point, not a design",
+    "Separar los grupos: una conexión por cada extremo":
+        "Separate the groups: one connection for each end",
+    "Sin marcar, los extremos con la misma viga y el mismo apoyo son una sola conexión con "
+    "las cargas de todos, combinadas extremo por extremo":
+        "Unchecked, the ends with the same beam and the same support are a single connection "
+        "with the loads of all of them, combined end by end",
+    "Quita una combinación cuando otras tienen un cortante igual o mayor en el mismo "
+    "sentido, una con más carga axial y otra con menos":
+        "Leaves out a combination when others have the same or more shear in the same "
+        "direction, one of them with more axial load and another with less",
+    "<b>Fuerzas leídas</b> en los extremos, para compararlas con el programa. En cada viga, "
+    "el cambio de momento entre sus extremos es el área de sus cortantes":
+        "<b>Forces read</b> at the ends, to compare them with the program. In each beam, the "
+        "change of moment between its ends is the area of its shears",
+    "Los momentos y los cortantes de una viga no concuerdan en {names}: faltan estaciones en "
+    "la tabla o sus valores cambiaron.":
+        "The moments and the shears of a beam do not agree in {names}: the table lacks "
+        "stations or its values were changed.",
+    "No coincide en {name}": "Does not match in {name}",
+    "Extremo": "End",
+    "Mayor V": "Largest V",
+    "Mayor P": "Largest P",
+    "Diferencia ΔM y ∫V": "Difference ΔM and ∫V",
+    "{name} (datos iniciales)": "{name} (initial data)",
+    "la tabla {table} no tiene las columnas {names}":
+        "the table {table} does not have the columns {names}",
+    "No hay extremos de viga articulados que lleguen a una columna o a otra viga.":
+        "There are no pinned beam ends that arrive at a column or at another beam.",
+    "Falta la tabla de extremos liberados (Frame Releases): se toman los extremos sin momento "
+    "en todos los casos.":
+        "The table of releases (Frame Releases) is missing: the ends without moment in every "
+        "case are taken.",
+    "Faltan la tabla de extremos liberados (Frame Releases) y la columna M3: se toman todos "
+    "los extremos de viga.":
+        "The table of releases (Frame Releases) and the column M3 are missing: every beam end "
+        "is taken.",
+    "Extremos con momento, no son de corte simple y no se importan: {n}.":
+        "Ends with moment, not simple shear, not imported: {n}.",
+    "Extremos que no llegan a una columna ni a otra viga, no se importan: {names}.":
+        "Ends that do not arrive at a column or at another beam, not imported: {names}.",
+    "Vigas o extremos sin fuerzas en las tablas, no se importan: {names}.":
+        "Beams or ends without forces in the tables, not imported: {names}.",
+    "Vigas con los ejes locales girados, no se importan: {names}.":
+        "Beams with rotated local axes, not imported: {names}.",
+    "Los espectros de respuesta entran como dos casos E con sus valores máximos: con la axial "
+    "de compresión y con la de tracción.":
+        "The response spectra come in as two E cases with their largest values: with the "
+        "axial force in compression and in tension.",
+    "{name} (compresión)": "{name} (compression)",
+    "{name} (tracción)": "{name} (tension)",
+    "P máx": "max P",
+    "P mín": "min P",
+    "V máx": "max V",
+    "V mín": "min V",
+    "ala": "flange",
+    "la viga": "the beam",
+    "la viga principal": "the girder",
+    "{role} {name} ({shape}) no es un perfil del catálogo AISC que esta conexión pueda usar":
+        "{role} {name} ({shape}) is not a section of the AISC catalogue that this connection "
+        "can use",
+    "la columna {name} es redonda: esta conexión usa HSS rectangulares":
+        "the column {name} is round: this connection uses rectangular HSS",
+    "Escriba la axial y el momento de la columna HSS (Nc y Mc): no se importan.":
+        "Enter the axial force and the moment of the HSS column (Nc and Mc): they are not "
+        "imported.",
+    "ninguno de los casos elegidos tiene fuerzas en estos extremos":
+        "none of the chosen cases has forces at these ends",
+    "Luces de {a} a {b}: se usa la del extremo con más cortante.":
+        "Spans from {a} to {b}: that of the end with the largest shear is used.",
+    "La viga llega esviada {angle}° y esta conexión es a escuadra.":
+        "The beam arrives skewed {angle}° and this connection is square.",
+    "Hay combinaciones que levantan la viga.": "Some combinations lift the beam.",
 }

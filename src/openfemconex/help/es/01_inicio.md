@@ -165,6 +165,41 @@ suman las cargas de dos nodos. **Separar los grupos** da una conexión por base.
 La tabla de abajo compara, caso por caso, la **suma de las reacciones** de los apoyos con la
 reacción total del modelo. Si no coinciden, faltan apoyos en las tablas, por ejemplo resortes.
 
+### Vigas a corte simple desde ETABS o SAP2000
+
+Cada extremo de viga con el momento M3 liberado es una conexión de corte simple. Hacen falta:
+
+- **SAP2000**: Joint Coordinates, Connectivity - Frame, Frame Section Assignments, Frame
+  Section Properties 01 - General, Frame Local Axes Assignments, Frame Release Assignments,
+  Load Case Definitions y **Element Forces - Frames**.
+- **ETABS**: Point, Beam y Column Object Connectivity, Frame Assignments (Section Properties,
+  Local Axes y Releases), Frame Section Property Definitions, Load Pattern Definitions, Load
+  Case Definitions y **Element Forces - Beams**.
+
+Si el archivo también tiene las reacciones, **Qué importar** elige entre las placas base y las
+vigas.
+
+- **Extremos**: sin la tabla de liberaciones se toman los que no tienen momento en ningún caso.
+  Los que tienen momento, los volados y las vigas con más de 1:12 de pendiente no entran.
+- **Apoyo**: la columna a la que llega la viga, en su ala o en su alma según el giro de sus ejes
+  locales, o la viga que cruza, aunque el modelo no la divida en ese punto. La vista previa
+  avisa si la viga llega esviada.
+- **Fuerzas**: V es la reacción, positiva cuando la viga baja sobre su apoyo; P positiva es
+  compresión. Un espectro entra como dos casos E, con la axial de compresión y con la de
+  tracción. De una envolvente se cruzan la axial máxima y la mínima con los dos cortantes
+  extremos.
+- **Grupos**: los extremos con la misma viga, el mismo apoyo y el mismo lado son una sola
+  conexión, con las combinaciones formadas extremo por extremo. La luz es la del extremo con
+  más cortante.
+- **Conexión modelo**: da el tipo, la placa o los ángulos, los pernos y las soldaduras.
+  **Ajustar los pernos y el destaje** cambia las filas de pernos con el peralte de la viga y
+  destaja la que llega a otra viga, con los topes a nivel. Es un punto de partida: hay que
+  revisar cada conexión.
+
+La tabla de abajo muestra las fuerzas leídas en cada caso, para compararlas con el programa. En
+cada viga, el cambio de momento de un extremo al otro es el área de sus cortantes: si no
+coinciden, faltan estaciones o los valores de la tabla cambiaron.
+
 ### Plantilla de Excel para cualquier tipo
 
 **Proyecto › Excel › Plantilla** escribe un archivo con una hoja por tipo de conexión y las

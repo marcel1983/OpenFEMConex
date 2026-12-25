@@ -160,6 +160,41 @@ The table below compares, case by case, the **sum of the reactions** of the supp
 the total reaction of the model. When they differ, some supports are missing in the
 tables, such as springs.
 
+### Simple shear connections from ETABS or SAP2000
+
+Each beam end with its moment M3 released is a simple shear connection. It needs:
+
+- **SAP2000**: Joint Coordinates, Connectivity - Frame, Frame Section Assignments, Frame
+  Section Properties 01 - General, Frame Local Axes Assignments, Frame Release Assignments,
+  Load Case Definitions and **Element Forces - Frames**.
+- **ETABS**: Point, Beam and Column Object Connectivity, Frame Assignments (Section Properties,
+  Local Axes and Releases), Frame Section Property Definitions, Load Pattern Definitions, Load
+  Case Definitions and **Element Forces - Beams**.
+
+If the file also has the reactions, **What to import** chooses between the base plates and the
+beams.
+
+- **Ends**: without the table of releases, those without moment in every case are taken. The ends
+  with moment, the cantilevers and the beams steeper than 1:12 are left out.
+- **Support**: the column where the beam arrives, on its flange or its web according to the
+  rotation of its local axes, or the beam that crosses, even if the model does not divide it at
+  that point. The preview says when the beam arrives skewed.
+- **Forces**: V is the reaction, positive when the beam presses down on its support; a positive P
+  is compression. A spectrum comes in as two E cases, with the axial force in compression and in
+  tension. For an envelope, the largest and the smallest axial forces go with both extreme
+  shears.
+- **Groups**: the ends with the same beam, the same support and the same side are a single
+  connection, with the combinations formed end by end. The span is that of the end with the
+  largest shear.
+- **Model connection**: gives the type, the plate or the angles, the bolts and the welds. **Fit
+  the bolts and the cope** changes the rows of bolts with the depth of the beam and copes the
+  one that arrives at another beam, with flush tops. It is a starting point: each connection has
+  to be reviewed.
+
+The table below shows the forces read for each case, to compare them with the program. In each
+beam, the change of moment from one end to the other is the area of its shears: if they do not
+match, stations are missing or the values of the table were changed.
+
 ### Excel template for any type
 
 **Project › Excel › Template** writes a file with a sheet for each connection type and the
