@@ -483,8 +483,8 @@ ids `moment.end_plate_*`, ver la conexión de placa de extremo) con la "columna"
 reemplazada por la placa opuesta: una sección cuyo ala es la placa (su ancho, espesor y
 acero), de modo que el aplastamiento de los pernos de compresión es el de la placa. Los
 estados límite del lado de la columna (flexión del ala, fluencia y aplastamiento del
-alma, zona de panel) no aplican. La disposición (`end_plate_detailing`) verifica §J3.3,
-§J3.4 en las placas y la holgura de las filas a las alas de la viga. No hay curva
+alma, zona de panel) no aplican. La disposición (`end_plate_detailing`) verifica §J3.4,
+§J3.5 en las placas y la holgura de las filas a las alas de la viga. No hay curva
 momento-giro para esta configuración.
 
 El modelo CalculiX es medio empalme (`end_plate_fem.splice_half_model`): la viga y su
@@ -601,7 +601,7 @@ toda la altura de la placa. Las fuerzas de las barras se combinan con los factor
 cada combinación y el motor las suma en el centro de los pernos (resultante en el
 reporte). Las verificaciones, sus cláusulas y su validación son las de OpenConex
 (catálogo `truss.*`, `hss.*` y `plate.yield_line` de su manual técnico); la
-disposición de pernos (§J3.3 a §J3.5 en las dos placas) va en el bloque
+disposición de pernos (§J3.4 a §J3.6 en las dos placas) va en el bloque
 "Disposición de pernos" (`TrussResults.detailing`).
 
 `tests/test_truss_support.py` comprueba que el modelo del proyecto es el del detalle
@@ -710,7 +710,7 @@ horizontales son opcionales (`h_plates`); en L-3 y 2L-3 el ángulo de empalme sa
 factores de cada combinación (LRFD o ASD) y el motor las reparte entre las alas
 (distribución elástica de la sección). Las verificaciones, sus cláusulas y su
 validación son las del catálogo `angle_splice.*` de OpenConex; la disposición de
-pernos (§J3.3 a §J3.5, gramil fuera del filete, ajuste en la separación y espesor de
+pernos (§J3.4 a §J3.6, gramil fuera del filete, ajuste en la separación y espesor de
 rellenos) va en el bloque "Disposición de pernos" (`AngleResults.detailing`).
 
 `tests/test_angle_splice.py` comprueba que la plantilla es el caso de validación de un
@@ -1016,7 +1016,7 @@ decide el estado de la conexión en la interfaz, el reporte y la línea de coman
 | Cartela | Whitmore a fluencia y rotura (J4.1), pandeo con K·(L1+L2+L3)/3, o K·L1 en SCBF si es mayor (J4.4), bloque de corte (J4.3), bordes soldados con la Ec. 9-1 del Manual |
 | Soldaduras de la cartela | Pico o 1.25 × promedio (Manual Parte 13) con k_ds (J2.4); tamaño y largo mínimos (J2.2b) |
 | Columna | Fluencia y aplastamiento local del alma bajo H_c, al extremo del miembro (J10.2, J10.3) |
-| Detalles (propio) | Unión dentro de la cartela, holgura de 10 mm del arriostre a la placa y a la columna, separación y bordes de pernos (J3.3 a J3.5), borde soldado dentro de la placa base (e_c + L_p ≤ borde − filete) y holgura de las arandelas de los anclajes al plano de la cartela (d_arandela/2 + t_g/2 + filete). Con un perfil W, altura libre sobre cada anclaje bajo el arriostre o sus piezas ≥ 3 d_a + 10 mm (`brace_anchor_clearance`) |
+| Detalles (propio) | Unión dentro de la cartela, holgura de 10 mm del arriostre a la placa y a la columna, separación y bordes de pernos (J3.4 a J3.6), borde soldado dentro de la placa base (e_c + L_p ≤ borde − filete) y holgura de las arandelas de los anclajes al plano de la cartela (d_arandela/2 + t_g/2 + filete). Con un perfil W, altura libre sobre cada anclaje bajo el arriostre o sus piezas ≥ 3 d_a + 10 mm (`brace_anchor_clearance`) |
 | Arriostre W (`kind` `w_web` o `w_flanges`) | Mismo motor y datos `w_*` que en el nudo viga-columna (`bracing_w.py`, `openconex.connections.bracing.wbrace`): alma y alas del arriostre, T, ángulos y placas, y sus grupos en la cartela. El modelo CalculiX de la placa base no incluye esas piezas; tienen el suyo (fila siguiente) |
 | Modelo CalculiX del arriostre W (`brace_w_fem.py`) | Aparte del de la placa base: cartela con sus bordes soldados fijos y extremo del W de `ar_w_mesh.build_w`, resuelto con `ar_fem` (`write_joint`, `read_joint`, `fem_checks`). Curvatura inicial de 1/200 del largo sin apoyo. Una solución por arriostre, método y fuerza, que comparten las combinaciones; en las de capacidad, arriostre con R_y F_y y R_t F_u. Verificaciones `brace.<cara>.fem_*` entre las del FEM; una falla de CalculiX da `fem_converged` y no cumple. Curvas fuerza-desplazamiento con `ar_curves.ARCurve` (clave `brace_curves`), fuera del veredicto. Pruebas en `tests/test_brace_w_fem.py` |
 | Sísmico (AISC 341-22, `brace_seismic.py`) | Bloque `brace_system` (OCBF o SCBF) y `length`, `k` por arriostre. R_y, R_t de la tabla A3.2 (HSS propios; perfiles y placas de OpenConex); T_exp = R_y F_y A_g, F_ne del capítulo E con R_y F_y, C_exp = min(R_y F_y A_g, F_ne A_g/0.877) en SCBF y min(R_y F_y A_g, F_ne A_g) en OCBF, poscrítica 0.3 C_exp, todo entre α_s. SCBF: cada combinación sísmica (las Ω0 si existen) se reemplaza por los análisis F2.3(a) y (b) (`capacity_combinations`, sufijos ` SCBF-a`/` SCBF-b`), con el signo de la parte E de la fuerza del arriostre; OCBF: en las combinaciones Ω0 la fuerza se limita a T_exp/α_s y C_exp/α_s (exige Ω0). Relación ancho a espesor del arriostre con la tabla D1.1a (`ductility` y, en un W, `web_ductility`): moderada en OCBF (F1.5a), alta en SCBF (F2.5a). En esas combinaciones no se revisan la fluencia ni la rotura del arriostre (F2.6c.1), sus demás estados límite usan R_y F_y y R_t F_u (A3.2) y, en SCBF, se revisan KL/r ≤ 200, A_e ≥ A_g, la zona libre lineal 2t (línea perpendicular al eje por el extremo más lejano de los bordes soldados) y los filetes de la cartela para 0.6 R_y F_y t_g/α_s (F2.6c.4). La placa base y el FEM reciben las fuerzas de capacidad (D2.6) |
@@ -1336,7 +1336,7 @@ Pruebas: `tests/test_beam_on_column.py`, `tests/test_beam_on_column_fem.py` y
 ## Disposición de pernos y anclajes
 
 `openfemconex.detailing` revisa en todas las conexiones, sin cargas: separación
-mínima 2⅔ d (AISC 360-22 §J3.3) y distancia al borde de la Tabla J3.4 (§J3.4) de
+mínima 2⅔ d (AISC 360-22 §J3.4) y distancia al borde de la Tabla J3.4 (§J3.5) de
 los pernos en cada placa que atraviesan, la holgura d_b + ½ in de las filas a las
 alas de la viga (placa de extremo y pernos pasantes) y, en la placa base, 4 d_a
 entre anclajes (ACI 318-19 Tabla 17.9.2(a), 318-08 §D.8.1) y el mayor de la Tabla
@@ -1344,7 +1344,7 @@ J3.4 y media arandela al borde de la placa. Demanda = mínimo exigido, capacidad
 distancia provista. Placa de extremo, corte simple y pernos pasantes: bloque "Disposición de
 pernos" (`EndPlateResults.detailing`, `through_bolt_project.with_detailing`);
 placa base: al final de `checks.check_fem`. Pruebas en `tests/test_detailing.py`.
-Empalmes: los límites de OpenConex (mínimos de §J3.3 y §J3.4 y máximos de §J3.5 de los
+Empalmes: los límites de OpenConex (mínimos de §J3.4 y §J3.5 y máximos de §J3.6 de los
 pernos de ala y de alma, `splice_project.is_detailing`) salen de las combinaciones y
 forman el bloque "Disposición de pernos" (`SpliceResults.detailing`).
 

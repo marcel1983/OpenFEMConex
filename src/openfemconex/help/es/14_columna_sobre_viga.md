@@ -73,7 +73,7 @@ de la viga) y T (torsión de la columna).
 | Placa | Palanca (Parte 9), voladizo fuera del ala (§J4.5) |
 | Viga | Palanca y flexión local del ala (§J10.1), fluencia del alma a tracción y a compresión (§J10.2), aplastamiento (§J10.3), pandeo lateral (§J10.4), pandeo por compresión (§J10.5, A-4), torsión (Guía de Diseño 9) |
 | Atiezadores | Compresión como columna (§J10.8, §J4.4), aplastamiento (§J7), soldadura al alma, ancho y espesor mínimos (§J10.8) |
-| Disposición | Separación mínima y máxima de los pernos y distancias al borde en la placa y en el ala (§J3.3 a §J3.5), agujeros fuera del filete del alma, columna dentro del ala (A-3), proporciones de los atiezadores |
+| Disposición | Separación mínima y máxima de los pernos y distancias al borde en la placa y en el ala (§J3.4 a §J3.6), agujeros fuera del filete del alma, columna dentro del ala (A-3), proporciones de los atiezadores |
 
 La disposición va en un bloque propio que no depende de las cargas; un valor fuera de
 los mínimos se marca como error en la tabla y en el reporte. El veredicto de cada

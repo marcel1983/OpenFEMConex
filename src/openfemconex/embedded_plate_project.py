@@ -887,7 +887,7 @@ def report_blocks(data: Mapping[str, Any], results: EmbeddedResults, units: Unit
                                    if fem_figures.get("curva") else "")
     blocks += [("h2", DETAIL_COMBO),
                ("p", "Límites de la placa simple (Manual, tabla 10-9), separación y distancias a "
-                     "los bordes de sus pernos (§J3.3 y §J3.4), y separación, diámetro y "
+                     "los bordes de sus pernos (§J3.4 y §J3.5), y separación, diámetro y "
                      "recubrimiento de los pernos de cabeza (ACI 318-19 Tabla 17.9.2(a)). No "
                      "dependen de las cargas: un valor fuera de estos límites es un error de la "
                      "disposición.", ""),

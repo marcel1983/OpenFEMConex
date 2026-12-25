@@ -17,7 +17,7 @@ The load cases give the forces of the whole member at the joint: N (tension posi
 V_y and V_z, M_y (in the plane of the vertical legs) and M_z (in the plane of the
 horizontal legs). The analytic checks are those of OpenConex
 (:mod:`openconex.connections.splice.angle`); this module maps the project data to that
-engine, runs every load combination, keeps the bolt layout checks (§J3.3 to §J3.5) in a
+engine, runs every load combination, keeps the bolt layout checks (§J3.4 to §J3.6) in a
 block of their own and writes the report.
 """
 
@@ -298,7 +298,7 @@ class ComboResult(CheckSet):
 class AngleResults:
     combos: list[ComboResult]
     detailing: list[CheckResult] = field(default_factory=list)
-    """Bolt spacing and edge distances (§J3.3 to §J3.5) and fit, independent of the
+    """Bolt spacing and edge distances (§J3.4 to §J3.6) and fit, independent of the
     loads."""
     curve: Any = None
 
@@ -551,8 +551,8 @@ def report_blocks(data: dict[str, Any], results: AngleResults, units: UnitSystem
                        [(c, f"{figure_base}{f}") for c, f in fem_figures[""] if f], False))
     if results.detailing:
         blocks += [("h2", DETAIL_COMBO),
-                   ("p", "Separación mínima y máxima entre pernos (§J3.3, §J3.5), distancias "
-                         "a los bordes de los angulares y de las cubreplacas (§J3.4, Tabla "
+                   ("p", "Separación mínima y máxima entre pernos (§J3.4, §J3.6), distancias "
+                         "a los bordes de los angulares y de las cubreplacas (§J3.5, Tabla "
                          "J3.4), gramil fuera del filete y ajuste de las placas en la "
                          "separación del 2L. No dependen de las cargas: un perno fuera de "
                          "estos límites es un error de la disposición.", ""),

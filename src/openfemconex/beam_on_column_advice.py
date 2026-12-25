@@ -118,12 +118,12 @@ ADVICE: list[tuple[str, str]] = [
     (P + "beam_", "La sección de la viga sobre la columna no resiste: use una viga mayor o "
                   "revise los momentos del análisis."),
     (P + "plate_min_", "Agrande la placa o separe los pernos (Tablas J3.3 y J3.4)."),
-    (P + "plate_max_", "Reduzca la placa: el borde queda lejos de los pernos (§J3.5)."),
+    (P + "plate_max_", "Reduzca la placa: el borde queda lejos de los pernos (§J3.6)."),
     (P + "flange_min_edge", "Reduzca el gramil o aleje los pernos del extremo de la viga: "
                             "falta distancia al borde del ala."),
     (P + "flange_min_", "Separe los pernos (al menos 2 2/3 d, preferible 3 d)."),
     (P + "flange_max_", "Aumente el gramil: el borde del ala queda lejos de los pernos "
-                        "(§J3.5)."),
+                        "(§J3.6)."),
     (P, "Corrija los datos que intervienen en esta verificación."),
 ]
 

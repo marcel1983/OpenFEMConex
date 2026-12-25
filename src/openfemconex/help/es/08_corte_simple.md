@@ -75,7 +75,7 @@ Verificaciones (OpenConex, Manual Parte 10, AISC 360-22):
 OpenFEMConex agrega: el largo l ≥ T/2 de la viga (estabilidad en el montaje), el
 espesor t ≤ 5/8 in (los ángulos deben doblarse para dar el giro del extremo), que
 las dos líneas del apoyo quepan en el ala de la columna, que los ángulos queden en
-el alma recta de la viga, y la disposición de pernos en las dos alas (§J3.3, §J3.4).
+el alma recta de la viga, y la disposición de pernos en las dos alas (§J3.4, §J3.5).
 El giro requerido se calcula como en la placa simple. **Resolver** agrega el modelo
 CalculiX del ángulo doble y su curva momento-giro (ver **Modelo CalculiX › Ángulo
 doble**).
@@ -114,7 +114,7 @@ Verificaciones (OpenConex, Manual Parte 10, AISC 360-22):
 OpenFEMConex agrega: el largo l ≥ T/2 de la viga, el espesor entre 1/4 y 3/8 in
 (la placa debe doblarse para dar el giro del extremo), el gramil entre 3½ y 5½ in,
 que la placa quepa en el ala o entre las alas de la columna, que quede en el alma
-recta de la viga y la disposición de pernos (§J3.3, §J3.4). Con ranura corta
+recta de la viga y la disposición de pernos (§J3.4, §J3.5). Con ranura corta
 horizontal la ranura apunta a los bordes laterales, y C<sub>2</sub> se descuenta de
 l<sub>eh</sub>. **Resolver** agrega el modelo CalculiX de la placa de extremo y su
 curva momento-giro (ver **Modelo CalculiX › Placa de extremo**).
@@ -153,7 +153,7 @@ Verificaciones (OpenConex, Manual Parte 10, AISC 360-22):
 
 OpenFEMConex agrega que el asiento quepa en el ala o entre las alas de la columna,
 que la viga quepa entre las alas cuando llega al alma, y la disposición de los
-pernos del ala vertical (§J3.3, §J3.4: separación, borde inferior del ala y extremos
+pernos del ala vertical (§J3.4, §J3.5: separación, borde inferior del ala y extremos
 del ángulo). El asiento no toma carga axial. **Resolver** agrega el modelo CalculiX
 del asiento con su ángulo superior y su curva momento-giro (ver **Modelo CalculiX ›
 Asientos**).
@@ -236,7 +236,7 @@ Verificaciones (OpenConex, Manual Partes 7, 9 y 10, AISC 360-22):
   Fuera de ese rango la verificación no cumple y pide un análisis detallado.
 
 OpenFEMConex agrega la separación y las distancias al borde de los pernos de los
-ángulos (§J3.3, §J3.4, siempre como error), que el asiento quepa en el apoyo y que la
+ángulos (§J3.4, §J3.5, siempre como error), que el asiento quepa en el apoyo y que la
 viga quepa entre las alas. **Resolver** agrega su modelo CalculiX y su curva
 momento-giro (ver **Modelo CalculiX › Asientos**).
 
@@ -341,7 +341,7 @@ parte de la reacción:
 
 OpenFEMConex agrega que las placas queden en el alma recta de la viga (o bajo el
 destaje), el destaje que libra la viga principal, y la disposición de los pernos de
-las dos filas (§J3.3, §J3.4). Cada placa se revisa como una placa recta equivalente
+las dos filas (§J3.4, §J3.5). Cada placa se revisa como una placa recta equivalente
 y el reparto es una hipótesis estática. La vista 3D gira la viga con el esviaje. El
 modelo CalculiX llegará en una fase posterior.
 
@@ -501,8 +501,8 @@ Dos bloques que no dependen de las cargas, como en las otras conexiones:
 - **Geometría:** los límites anteriores, la placa dentro del alma recta de la viga
   (entre los radios k<sub>des</sub> de las alas o bajo el destaje) y las condiciones
   del apoyo.
-- **Disposición de pernos:** separación mínima 2⅔d (§J3.3) y distancia mínima a los
-  bordes de la placa, del extremo del alma y del destaje (§J3.4, Tabla J3.4).
+- **Disposición de pernos:** separación mínima 2⅔d (§J3.4) y distancia mínima a los
+  bordes de la placa, del extremo del alma y del destaje (§J3.5, Tabla J3.4).
 
 Un perno más cerca que el mínimo siempre es un error. Si la disposición no es
 construible, el programa no calcula las resistencias y lo dice en el reporte.

@@ -69,7 +69,7 @@ minimum).
 Single plate fillet-welded to the column on both sides and bolted to the beam web in one
 vertical line. Enter the thickness, length (height), steel, number of bolts, spacing,
 edge distances and fillet to the column. The program also checks the minimum fillet of
-Table J2.4 and the minimum bolt spacing and edge distance (§J3.3, §J3.4), as errors.
+Table J2.4 and the minimum bolt spacing and edge distance (§J3.4, §J3.5), as errors.
 
 In WUF-W the web plate is also welded to the beam: it must be at least as thick as the
 beam web, and its weld to the column is checked with the web strength.

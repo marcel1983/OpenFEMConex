@@ -70,7 +70,7 @@ Placa simple soldada a la columna con filetes a ambos lados y apernada al alma d
 viga en una línea vertical. Se pide el espesor, el largo (alto), el acero, el número de
 pernos, su separación, las distancias al borde y el filete a la columna. El programa
 verifica además el filete mínimo de la Tabla J2.4 y la separación y distancia al borde
-mínimas de los pernos (§J3.3, §J3.4), como errores.
+mínimas de los pernos (§J3.4, §J3.5), como errores.
 
 En WUF-W la placa del alma también se suelda a la viga: su espesor debe ser al menos el
 del alma de la viga, y su soldadura a la columna se revisa con la resistencia del alma.

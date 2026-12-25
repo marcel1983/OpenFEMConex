@@ -545,8 +545,8 @@ def report_blocks(data: dict[str, Any], results: list[ComboResult], units: UnitS
         c = r.combo
         if c.name == DETAIL_COMBO:
             blocks += [("h2", DETAIL_COMBO),
-                       ("p", "Separación mínima entre pernos (AISC 360 §J3.3), distancia mínima "
-                             "a los bordes de las placas (§J3.4, Tabla J3.4) y holgura de las "
+                       ("p", "Separación mínima entre pernos (AISC 360 §J3.4), distancia mínima "
+                             "a los bordes de las placas (§J3.5, Tabla J3.4) y holgura de las "
                              "filas a las alas de la viga. No dependen de las cargas.", ""),
                        _checks_block(r.checks, units),
                        _traces_block(r.checks, units)]

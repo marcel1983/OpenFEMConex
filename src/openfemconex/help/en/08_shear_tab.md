@@ -73,7 +73,7 @@ Checks (OpenConex, Manual Part 10, AISC 360-22):
 OpenFEMConex adds: the length l ≥ T/2 of the beam (stability during erection), the
 thickness t ≤ 5/8 in (the angles must bend to give the end rotation), that the two
 support lines fit on the column flange, that the angles stay on the flat web of the
-beam, and the bolt layout on both legs (§J3.3, §J3.4). The required rotation is
+beam, and the bolt layout on both legs (§J3.4, §J3.5). The required rotation is
 computed as for the single plate. **Solve** adds the CalculiX model of the double
 angle and its moment-rotation curve (see **CalculiX model › Double angle**).
 
@@ -107,7 +107,7 @@ Checks (OpenConex, Manual Part 10, AISC 360-22):
 OpenFEMConex adds: the length l ≥ T/2 of the beam, the thickness between 1/4 and 3/8
 in (the plate must bend to give the end rotation), the gage between 3½ and 5½ in,
 that the plate fits on the column flange or between the column flanges, that it
-stays on the flat web of the beam, and the bolt layout (§J3.3, §J3.4). With
+stays on the flat web of the beam, and the bolt layout (§J3.4, §J3.5). With
 horizontal short slots the slot points to the side edges, and C<sub>2</sub> is taken
 off l<sub>eh</sub>. **Solve** adds the CalculiX model of the end plate and its
 moment-rotation curve (see **CalculiX model › End plate**).
@@ -146,7 +146,7 @@ Checks (OpenConex, Manual Part 10, AISC 360-22):
 
 OpenFEMConex adds that the seat fits on the column flange or between the column
 flanges, that the beam fits between the flanges when it frames to the web, and the
-layout of the bolts in the vertical leg (§J3.3, §J3.4: spacing, bottom edge of the
+layout of the bolts in the vertical leg (§J3.4, §J3.5: spacing, bottom edge of the
 leg and ends of the angle). The seat takes no axial load. **Solve** adds the CalculiX
 model of the seat with its top angle and its moment-rotation curve (see **CalculiX
 model › Seats**).
@@ -229,7 +229,7 @@ Checks (OpenConex, Manual Parts 7, 9 and 10, AISC 360-22):
   1/4 in top angle. Outside that range the check fails and asks for a detailed
   analysis.
 
-OpenFEMConex adds the spacing and edge distances of the angle bolts (§J3.3, §J3.4,
+OpenFEMConex adds the spacing and edge distances of the angle bolts (§J3.4, §J3.5,
 always as errors), that the seat fits on the support and that the beam fits between
 the flanges. **Solve** adds its CalculiX model and its moment-rotation curve (see
 **CalculiX model › Seats**).
@@ -332,7 +332,7 @@ of the reaction:
 
 OpenFEMConex adds that the plates stay on the flat web of the beam (or below the
 cope), the cope that clears the girder, and the layout of the bolts of both rows
-(§J3.3, §J3.4). Each plate is checked as an equivalent straight plate and the split
+(§J3.4, §J3.5). Each plate is checked as an equivalent straight plate and the split
 is a statics hypothesis. The 3D view turns the beam by the skew. The CalculiX model
 comes in a later phase.
 
@@ -491,8 +491,8 @@ Two blocks that do not depend on the loads, as in the other connections:
 - **Geometry:** the limits above, the plate within the flat part of the beam web
   (between the k<sub>des</sub> fillets or below the cope) and the support
   conditions.
-- **Bolt layout:** minimum spacing 2⅔d (§J3.3) and minimum distance to the edges of
-  the plate, the end of the web and the cope (§J3.4, Table J3.4).
+- **Bolt layout:** minimum spacing 2⅔d (§J3.4) and minimum distance to the edges of
+  the plate, the end of the web and the cope (§J3.5, Table J3.4).
 
 A bolt closer than the minimum is always an error. If the layout cannot be built,
 the program does not compute the strengths and says so in the report.

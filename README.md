@@ -94,7 +94,7 @@ cualquier tipo desde una plantilla de Excel, con una vista previa.
   corre el analítico y el FEM.
 - **Veredicto.** Cada verificación muestra demanda, capacidad, ratio, cláusula y su
   traza de cálculo; gobierna el mayor entre FEM y analítico. Los pernos y anclajes
-  bajo la separación o la distancia al borde mínimas (AISC J3.3/J3.4, ACI 17.9) son
+  bajo la separación o la distancia al borde mínimas (AISC J3.4/J3.5, ACI 17.9) son
   errores.
 - **Curvas.** Momento-giro (o fuerza-alargamiento en angulares) calculada con
   CalculiX: rigidez inicial, momento alcanzado y clasificación.

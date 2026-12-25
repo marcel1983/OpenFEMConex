@@ -320,8 +320,8 @@ clauses with your copy of AISC 341-22.
 ## Bolt layout
 
 Before the combinations, the block **Disposición de pernos** checks the minimum
-(§J3.3, 2⅔ d) and maximum (§J3.5) spacing of the flange and web bolts, and their
-minimum (§J3.4, Table J3.4) and maximum distances to the edges of the plates and
+(§J3.4, 2⅔ d) and maximum (§J3.6) spacing of the flange and web bolts, and their
+minimum (§J3.5, Table J3.4) and maximum distances to the edges of the plates and
 to the member end. A bolt outside these limits is a layout **error**: it shows
 in red in the table, in the project tree and in the report, even if the
 strengths pass.

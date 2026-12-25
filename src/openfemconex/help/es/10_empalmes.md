@@ -333,8 +333,8 @@ demanda crítica. Confirme las cláusulas con su copia de AISC 341-22.
 ## Disposición de pernos
 
 Antes de las combinaciones, el bloque **Disposición de pernos** revisa la
-separación mínima (§J3.3, 2⅔ d) y máxima (§J3.5) de los pernos de ala y de alma,
-y sus distancias mínimas (§J3.4, Tabla J3.4) y máximas a los bordes de las
+separación mínima (§J3.4, 2⅔ d) y máxima (§J3.6) de los pernos de ala y de alma,
+y sus distancias mínimas (§J3.5, Tabla J3.4) y máximas a los bordes de las
 cubreplacas y al extremo del miembro. Un perno fuera de estos límites es un
 **error** de la disposición: aparece en rojo en la tabla, en el árbol del
 proyecto y en el reporte, aunque las resistencias cumplan.

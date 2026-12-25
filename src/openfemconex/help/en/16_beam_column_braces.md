@@ -105,8 +105,8 @@ too close, the brace hits the beam, the column or the plate of the gusset, and t
 flags it as an error; when it is too far, the gusset grows and its compression strip is
 longer.
 
-For bolted braces, the program also checks the spacing and edge distances of the bolts (§J3.3 to
-§J3.5) in the brace and in the gusset.
+For bolted braces, the program also checks the spacing and edge distances of the bolts (§J3.4 to
+§J3.6) in the brace and in the gusset.
 
 ## HSS bolted with a plate
 
@@ -278,7 +278,7 @@ The program checks that the beam flange fits between the column flanges.
 | Beam | Yielding, crippling and, between two gussets that push, buckling of the web | §J10.2, §J10.3, §J10.5 |
 | Connection to the column | Bolts, plate or angles, block shear of the gusset and of the beam web | §J3, §J4; Manual Parts 9 and 10 |
 | Column | Web yielding and crippling, web shear, flange prying; yield lines in the web | §J10; Manual Part 9; Guide 29 |
-| Layout | Spacing, edge distances, minimum fillets and room between the parts | §J2.2b, §J3.3 to §J3.5 |
+| Layout | Spacing, edge distances, minimum fillets and room between the parts | §J2.2b, §J3.4 to §J3.6 |
 
 The layout checks do not depend on the loads and appear only once, in the **Bolt layout**
 block. A value outside the limits makes the connection fail.

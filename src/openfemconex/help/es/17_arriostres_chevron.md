@@ -128,7 +128,7 @@ viga o entre sí y el programa lo marca como error; si están muy lejos, la cart
 franja a compresión es más larga.
 
 En los arriostres empernados se revisan también la separación y las distancias al borde de los
-pernos (§J3.3 a §J3.5).
+pernos (§J3.4 a §J3.6).
 
 ## HSS empernado con una placa
 
@@ -232,7 +232,7 @@ cartela (§J10.8), con el mismo filete que al alma, y se verifican su tracción 
 | Alma de la viga | Fluencia, aplastamiento y, entre dos cartelas que empujan, pandeo | §J10.2, §J10.3, §J10.5 |
 | Atiezadores | Compresión, apoyo en el ala, tracción, soldaduras al ala y al alma, corte del alma y proporciones | §J10.8, §J4.1, §J4.4, §J7, §J2.4 |
 | Viga | Cortante con el efecto chevrón, flexión, compresión e interacción | §G2, §F2, §F3, §E3, §E4, §H1 |
-| Disposición | Filetes mínimos, separaciones, distancias al borde y espacio entre las piezas | §J2.2b, §J3.3 a §J3.5 |
+| Disposición | Filetes mínimos, separaciones, distancias al borde y espacio entre las piezas | §J2.2b, §J3.4 a §J3.6 |
 
 Las verificaciones de disposición no dependen de las cargas y aparecen una sola vez, en el
 bloque **Disposición de pernos**. Un valor fuera de los límites hace que la conexión no

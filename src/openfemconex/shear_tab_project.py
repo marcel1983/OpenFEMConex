@@ -30,7 +30,7 @@ compression of Manual Part 12. OpenFEMConex adds:
   that waive ``t_max`` on the extended plate;
 * geometric checks of the support: the beam fits between the column flanges, the
   cope clears the girder flange, the plate fits in the beam web;
-* the bolt layout (§J3.3, §J3.4) like every other connection;
+* the bolt layout (§J3.4, §J3.5) like every other connection;
 * the rotation that the connection must accommodate, from the beam span and its
   reaction (and the design story drift when asked); the rotation it can deliver
   comes from the CalculiX model.
@@ -1397,7 +1397,7 @@ def slot_increment(bolt: BoltSpec) -> float:
 
 
 def bolt_detailing(st: ShearTab) -> list[CheckResult]:
-    """Spacing (§J3.3) and edge distances (§J3.4) in the plate and the beam web."""
+    """Spacing (§J3.4) and edge distances (§J3.5) in the plate and the beam web."""
     from openfemconex.detailing import bolt_layout
 
     p = st.plate
@@ -2040,8 +2040,8 @@ def report_blocks(data: dict[str, Any], results: ShearTabResults, units: UnitSys
                    _traces_block(results.geometry, units)]
     if results.detailing:
         blocks += [("h2", DETAIL_COMBO),
-                   ("p", "Separación mínima entre pernos (§J3.3) y distancia mínima a los "
-                         "bordes de la placa, del alma de la viga y del destaje (§J3.4, "
+                   ("p", "Separación mínima entre pernos (§J3.4) y distancia mínima a los "
+                         "bordes de la placa, del alma de la viga y del destaje (§J3.5, "
                          "Tabla J3.4). No dependen de las cargas.", ""),
                    _checks_block(results.detailing, units),
                    _traces_block(results.detailing, units)]

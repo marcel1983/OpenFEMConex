@@ -10,8 +10,8 @@ from __future__ import annotations
 __all__ = ["ADVICE", "advice_for"]
 
 _CHORD = "Use un cordón de más área o de alas más gruesas."
-_SPACING = "Aumente el paso o la separación entre las líneas de pernos (mínimo 2⅔ d, §J3.3)."
-_FAR = "Acerque los pernos entre sí o a los bordes (máximos de §J3.5)."
+_SPACING = "Aumente el paso o la separación entre las líneas de pernos (mínimo 2⅔ d, §J3.4)."
+_FAR = "Acerque los pernos entre sí o a los bordes (máximos de §J3.6)."
 _EDGE = "Aleje los pernos del borde (mínimo de la Tabla J3.4)."
 _MIN = "Aumente el filete al mínimo de la Tabla J2.4 para el espesor más delgado."
 _MAX = "Reduzca el filete: en un borde de 1/4 in o más, el máximo es su espesor menos 1/16 in " \

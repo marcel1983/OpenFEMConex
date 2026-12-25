@@ -69,9 +69,9 @@ ADVICE: list[tuple[str, str]] = [
     ("splice.web_min_edge",
      "Aumente la altura de las cubreplacas del alma o las distancias a sus extremos."),
     ("splice.flange_max", "Reduzca el paso o las distancias al borde de las cubreplacas de ala "
-                          "al máximo de §J3.5."),
+                          "al máximo de §J3.6."),
     ("splice.web_max", "Reduzca el paso o las distancias al borde de las cubreplacas del alma "
-                       "al máximo de §J3.5."),
+                       "al máximo de §J3.6."),
     ("splice.flange_bolts",
      "Agregue filas de pernos en las alas, use pernos de mayor diámetro o grado, o "
      "cubreplacas interiores (pernos a doble corte)."),
@@ -128,7 +128,7 @@ ADVICE: list[tuple[str, str]] = [
     ("detail.bolt_flange_clearance",
      "Aleje las filas de pernos de las alas de la viga (p_f) para dejar espacio a la llave."),
     ("detail.bolt", "Ajuste el gramil, p_f, la extensión o el ancho de las placas a las "
-                    "distancias mínimas de §J3.3 y §J3.4."),
+                    "distancias mínimas de §J3.4 y §J3.5."),
     ("splice.filler_thickness",
      "Use rellenos extendidos y desarrollados (§J5.2) o una placa de apoyo entre columnas "
      "de peralte muy distinto."),

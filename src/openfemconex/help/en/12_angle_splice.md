@@ -63,7 +63,7 @@ plane of the vertical legs and M<sub>z</sub> in that of the horizontal legs.
 | Angles | Tension yielding and rupture (§D2, Table D3.1), block shear of each leg (§J4.3) |
 | Splice plates | Tension yielding and rupture (§J4.1), block shear (§J4.3), compression (§J4.4), interaction with flexure in L-1 (§H1) |
 | Splice angle | Tension yielding and rupture, compression (§J4.4) |
-| Layout | Minimum and maximum spacing (§J3.3, §J3.5), edge distances on angles and plates (§J3.4, Table J3.4), gage clear of the fillet (k<sub>des</sub>), fit of the plates in the 2L gap, filler thickness (§J5.2) |
+| Layout | Minimum and maximum spacing (§J3.4, §J3.6), edge distances on angles and plates (§J3.5, Table J3.4), gage clear of the fillet (k<sub>des</sub>), fit of the plates in the 2L gap, filler thickness (§J5.2) |
 
 The bolt layout is a block of its own that does not depend on the loads; a bolt below
 the minimums is flagged as an error in the table and in the report.

@@ -14,7 +14,7 @@ The load cases give, for each member, the six end forces in member axes (N tensi
 positive, Vy, Vz, Mx, My, Mz) and the column axial force and moment at the joint (for
 Q_f). The analytic checks are those of OpenConex
 (:mod:`openconex.connections.truss.support`); this module maps the project data to that
-engine, runs every load combination, gathers the bolt layout checks (§J3.3 to §J3.5)
+engine, runs every load combination, gathers the bolt layout checks (§J3.4 to §J3.6)
 in a block of their own and writes the report.
 
 Axes of the joint: x out of the column face into the truss, z up, y across the plates.
@@ -444,7 +444,7 @@ class ComboResult(CheckSet):
 class TrussResults:
     combos: list[ComboResult]
     detailing: list[CheckResult] = field(default_factory=list)
-    """Bolt spacing and edge distances (§J3.3 to §J3.5), independent of the loads."""
+    """Bolt spacing and edge distances (§J3.4 to §J3.6), independent of the loads."""
     curve: Any = None
     """The moment-rotation curve (``truss_fem.TrussCurve``), once solved."""
 
@@ -744,8 +744,8 @@ def report_blocks(data: dict[str, Any], results: TrussResults, units: UnitSystem
                        [(c, f"{figure_base}{f}") for c, f in fem_figures[""] if f], False))
     if results.detailing:
         blocks += [("h2", DETAIL_COMBO),
-                   ("p", "Separación mínima y máxima entre pernos (§J3.3, §J3.5) y distancias "
-                         "a los bordes de las dos placas (§J3.4, Tabla J3.4). No dependen de "
+                   ("p", "Separación mínima y máxima entre pernos (§J3.4, §J3.6) y distancias "
+                         "a los bordes de las dos placas (§J3.5, Tabla J3.4). No dependen de "
                          "las cargas: un perno fuera de estos límites es un error de la "
                          "disposición.", ""),
                    _checks_block(results.detailing, units),

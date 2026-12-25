@@ -882,7 +882,8 @@ def check_fem(bp: BasePlate, res: Results, ed: Edition = CURRENT,
     spacing_clause = (f"{ed.aci} §17.9.2, Tabla 17.9.2(a)" if ed.key == "current"
                       else f"{ed.aci} §D.8.1")
     out += anchor_layout([(a.x, a.y) for a in res.anchors], rod.diameter, bp.N, bp.B,
-                         _washer_size(bp), spacing_clause)
+                         _washer_size(bp), spacing_clause,
+                         f"{ed.aisc} §{'J3.5' if ed.key == 'current' else 'J3.4'}")
     if not res.converged:
         # an incomplete FEM never lets the connection pass (openfemconex.verdict)
         out.append(unconverged("base_plate.fem_converged", res.load_fraction, combo, method))

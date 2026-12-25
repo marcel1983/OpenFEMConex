@@ -272,7 +272,7 @@ bending does not apply because the load is over the web.
 - **Brace clearance** to the base plate and to the column: at least 10 mm (value
   adopted by the program).
 - **Bolts**: minimum and maximum spacing, minimum distance to the end of the angle and
-  to the gusset edges (J3.3, J3.4, J3.5).
+  to the gusset edges (J3.4, J3.5, J3.6).
 - **Gusset on the base plate**: the end of the welded edge, e_c + L_p from the column
   axis, does not pass the plate edge minus the fillet size.
 - **Clearance to the anchor plate washers**: for the anchors whose washer falls along

@@ -15,7 +15,7 @@ their share of the axial force, the web plates the shear and the web share of th
 axial force through an eccentric bolt group; a column splice with finished ends
 transfers compression by bearing and its fillers reduce the bolt shear (§J5.2).
 This module maps the project data to that engine, runs every load combination,
-gathers the bolt layout checks (§J3.3 to §J3.5) in a block of their own and writes
+gathers the bolt layout checks (§J3.4 to §J3.6) in a block of their own and writes
 the report.
 """
 
@@ -460,7 +460,7 @@ class ComboResult(CheckSet):
 class SpliceResults:
     combos: list[ComboResult]
     detailing: list[CheckResult] = field(default_factory=list)
-    """Bolt spacing and edge distances (§J3.3 to §J3.5), independent of the loads."""
+    """Bolt spacing and edge distances (§J3.4 to §J3.6), independent of the loads."""
     curve: Any = None
     """The moment-rotation curve (``splice_fem.SpliceCurve``), once solved."""
     seismic: list[CheckResult] = field(default_factory=list)
@@ -499,7 +499,7 @@ def combinations(data: dict[str, Any], units: UnitSystem) -> list[Combination]:
 
 
 def is_detailing(check: CheckResult) -> bool:
-    """A bolt layout check of OpenConex (spacing and edge distances, §J3.3 to §J3.5)."""
+    """A bolt layout check of OpenConex (spacing and edge distances, §J3.4 to §J3.6)."""
     tail = check.id.rsplit(".", 1)[-1]
     return tail.endswith(("_min_spacing", "_max_spacing", "_min_edge", "_max_edge"))
 
@@ -1034,8 +1034,8 @@ def report_blocks(data: dict[str, Any], results: SpliceResults, units: UnitSyste
         blocks += [("h2", DETAIL_COMBO),
                    ("p", "Tamaño de la placa de tope: espacio para las dos columnas, sus "
                          "filetes y los atiezadores. No depende de las cargas." if butt else
-                         "Separación mínima y máxima entre pernos (§J3.3, §J3.5) y distancias "
-                         "a los bordes de las cubreplacas y del miembro (§J3.4, Tabla J3.4). "
+                         "Separación mínima y máxima entre pernos (§J3.4, §J3.6) y distancias "
+                         "a los bordes de las cubreplacas y del miembro (§J3.5, Tabla J3.4). "
                          "No dependen de las cargas: un perno fuera de estos límites es un "
                          "error de la disposición.", ""),
                    _checks_block(results.detailing, units),
