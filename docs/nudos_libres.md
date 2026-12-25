@@ -510,6 +510,57 @@ rígidos" repite el nudo libre sin que sus filetes cedan, que es la hipótesis d
   deformación baja a 1.9, todavía por encima. Por eso una placa doblada convertida puede no cumplir aunque su tipo
   del catálogo cumpla: hace falta un filete mayor. No hay ensayos ni otro modelo con qué contrastarlo.
 
+**Fase 7: concreto.** Un ejemplo de cada tipo, con la combinación indicada. La última columna, como en la fase 6.
+
+| Unión | Resultado | Modelo actual | Nudo libre | Fórmulas → nudo libre |
+|---|---|---|---|---|
+| Placa base de la Guía de Diseño 1, 3.ª ed., Ej. 4.7-11, LRFD-2 | Tracción de las dos anclas | 290.5 kN | 311.6 kN | 0.96 (espesor de la placa) → 1.33 (acero del ancla); 1.24 en el modelo actual |
+| | Centro de la compresión | 173.2 mm | 170.4 mm | |
+| Placa base con llave de cortante, LRFD-U | Tracción de las anclas | 121.3, 122.9, 41.5 y 39.9 kN | 122.2, 122.7, 39.8 y 39.1 kN | 0.93 (filete de la llave) → 0.96 (arrancamiento) |
+| | Fuerza de la llave | 157.2 kN, y 6 kN por fricción | 163.7 kN | |
+| | Filete de la columna, el mayor | 1607 N/mm (pico) | 652 N/mm (peor décimo) | |
+| Placa base con dos arriostres, PB-A1, LRFD-1 | Compresión y su centro | 636.6 kN a 84.8 mm | 640.9 kN a 150.7 mm | 0.89 (flexión de la llave) → 0.89 (la misma) |
+| | Fuerza de la llave | 240.0 kN, y 254.5 kN por fricción | 495.0 kN | |
+| | Filetes de las cartelas a la columna, el mayor | 1995 N/mm (pico) | 756 N/mm (peor décimo) | |
+| Viga a muro con pernos pasantes, PP-1, LRFD-2 | Tracción de los pernos de arriba | 94.0 y 105.6 kN | 96.1 y 106.2 kN | 0.77 (filete del alma) → 0.69 (fricción) |
+| | Compresión contra el muro | 399 kN | 405 kN | |
+| Dos vigas opuestas con pernos pasantes, PP-2, LRFD-2 | Tracción de los pernos de arriba | 69.6 y 72.1 kN | 71.2 y 70.9 kN | 0.77 (filete del alma) → 0.34 (cortante de los pernos) |
+| | Compresión contra el muro | 283 kN | 284 kN | |
+| | Cortante del perno más cargado | 32.5 kN | 47.6 kN | |
+| Placa embebida con pernos de cabeza, PE-1, LRFD-2 | Pernos de la placa simple | 32.0 a 32.5 kN | 32.0 a 32.1 kN | 0.61 (interacción de los pernos de cabeza) → 0.70 (la misma) |
+| | Tracción de los pernos de cabeza, por fila | 6.8, 20.4 kN | 6.8, 21.0 kN | |
+| | Cortante del más cargado | 17.3 kN | 17.2 kN | |
+| | Compresión contra el muro | 52.5 kN | 55.6 kN | |
+| Apoyo de armadura sobre concreto, NC-4, LRFD-2 | Aplastamiento (relación) | 0.136 | 0.138 | 0.31 (cartela) → 0.32 (filete de la diagonal) |
+| | Filete de la diagonal (relación) | 0.301 | 0.324 | |
+| | Filete del cordón (relación) | 0.208 | 0.202 | |
+| | Filete de la cartela a la placa | 125 N/mm (pico) | 48 N/mm (peor décimo) | |
+
+PP-1 y PP-2 no llevan aquí el modelo de bielas y tirantes del muro ni la comprobación del filete del alma con la fluencia
+de la viga: quedan en el catálogo. En PE-1 las posiciones son las de los planos; el catálogo pone además la placa en la
+esquina de su tolerancia, y entonces su perno más cargado llega a 29.2 kN y la interacción, a 0.76. En NC-4, 0.74 es la flexión de las alas
+de los ángulos, una fórmula que el nudo libre tampoco lleva.
+
+Lo que pasa de 10 %:
+
+- **Cortante de los pernos de PP-2: +46 %, por dónde se apoyan.** Los dos modelos usan el mismo resorte. El catálogo lo une a un
+  solo nodo del concreto, que cede; el nudo libre lo reparte en un disco alrededor del perno, más rígido, y los pernos de arriba, que están
+  en la zona sin comprimir, toman más. Unido a un solo nodo, el nudo libre da 31.5 kN (−3 %). Queda del lado seguro.
+- **La llave de PB-A1.** El catálogo deja que la fricción tome la mitad del cortante. El nudo libre no la suma a la llave, que
+  se queda con todo: es lo que pide la fórmula, y las relaciones de la llave (0.89) y de su filete (0.79) son las del catálogo. Como esa
+  fuerza actúa más abajo que la fricción, el centro de la compresión se corre 66 mm.
+- **Filetes de las placas base y del apoyo.** El catálogo da el pico de un filete rígido, que cae en una esquina. Aquí el filete cede y se lee el
+  peor décimo de su largo.
+- **Ancla de la Guía de Diseño 1.** La tracción pasa en 7 % la del modelo actual. En los dos el ancla no cumple con la palanca de la placa
+  y con la fórmula de placa rígida sí (0.79).
+
+La comparación encontró y corrigió dos cosas del nudo libre: el extremo de una columna comprimida quedaba sujeto de lado aunque los
+arriostres empujaran en ese plano, y se llevaba una cuarta parte del cortante que va a la base; y el área que toma la fricción era la de contacto del
+modelo y no el rectángulo de la fórmula.
+
+Una curva con concreto tarda más que una de acero: cuando las anclas fluyen, CalculiX repite entre 10 y 20 veces cada paso.
+No se convierten los arriostres de ángulo con refuerzo ni un tubo rectangular con rigidizadores de esquina. El aviso lo dice.
+
 Un empalme grande tarda: EV-1, con 52 000 nodos y 8000 contactos, pasa de una hora con un hilo.
 
 Pruebas: `tests/test_free_joint.py` y `tests/test_free_joint_shapes.py` (piezas, malla y leyes), `tests/test_free_joint_fem.py`
