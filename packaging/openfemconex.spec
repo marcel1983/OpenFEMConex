@@ -53,7 +53,10 @@ if ccx_pastix and Path(ccx_pastix).is_file():
 datas = (collect_data_files("openconex") + collect_data_files("pyvista")
          + collect_data_files("latex2mathml") + collect_data_files("pint")
          + collect_data_files("docx") + collect_data_files("openfemconex"))
-hidden = collect_submodules("openconex") + ["vtkmodules.all", "pyvistaqt"]
+# openfemconex too: free_joint_catalog and drawing import modules by name, which PyInstaller
+# does not see
+hidden = (collect_submodules("openconex") + collect_submodules("openfemconex")
+          + ["vtkmodules.all", "pyvistaqt"])
 
 a = Analysis(
     [str(root / "packaging" / "launch.py")],
