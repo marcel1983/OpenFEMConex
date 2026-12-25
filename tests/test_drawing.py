@@ -14,9 +14,9 @@ import pyvista as pv
 from openfemconex import i18n
 from openfemconex.drawing import detail as dt
 from openfemconex.drawing import export
+from openfemconex.drawing.describe import DESCRIBERS
 from openfemconex.drawing.sheet import Format
 from openfemconex.drawing.solids import bodies, flat, shank
-from openfemconex.drawing.types import DESCRIBERS
 from openfemconex.drawing.views import project
 from openfemconex.tb_scene import Part
 
@@ -124,7 +124,7 @@ def test_examples(name, index):
                 assert MM.length(w) in written
     for bolts, grip, n in dt.grips(detail, items):
         assert n > 0
-        assert grip > 0 or bolts.name == "anclas", (bolts, grip)
+        assert grip > 0 or bolts.name == "anclas" or bolts.stud, (bolts, grip)
 
 
 def test_every_type_with_a_drawing_has_an_example():
@@ -136,8 +136,8 @@ def test_every_type_with_a_drawing_has_an_example():
 
 
 # ------------------------------------------------------------------ against the data
-def _block(name, kind, **where):
-    data = load(name)
+def _block(example, kind, **where):
+    data = load(example)
     for i, c in enumerate(data["openfemconex"]["connections"]):
         if c["type"] == kind and all(c.get(k) == v for k, v in where.items()):
             return data, i, c
@@ -206,6 +206,125 @@ def test_shear_plate_against_its_data():
     assert weld.size == pytest.approx(_length(block["weld"]), abs=0.01)
 
 
+def _sheet_text(detail, fmt) -> str:
+    return " ".join(texts(dt.document(detail, fmt)))
+
+
+def test_gusset_of_a_brace_against_its_data():
+    """Upper brace of two angles: its holes, their pitch along it and their angle."""
+    data, index, c = _block("arriostres_viga_columna", "bracing", name="AR-5")
+    detail = export.detail_of(data, index)
+    brace, gusset = c["upper"], c["upper_gusset"]
+    group = detail.slants[0]
+    assert len(group.points) == int(brace["rows"])
+    steps = np.linalg.norm(np.diff(np.array(group.points), axis=0), axis=1)
+    assert steps == pytest.approx([_length(brace["pitch"])] * len(steps), abs=0.01)
+    way = np.array(group.direction)
+    assert math.degrees(math.atan2(abs(way[2]), abs(way[0]))) == pytest.approx(brace["angle"])
+    plate = next(p for p in dt.plates(detail) if p.item.label == "Cartela")
+    assert plate.shape.thickness == pytest.approx(_length(gusset["thickness"]), abs=0.01)
+    on = [h for h in plate.shape.holes
+          if any(math.dist(plate.shape.local(q)[:2], h[:2]) < 0.5 for q in group.points)]
+    assert len(on) == int(brace["rows"])
+    written = _sheet_text(detail, INCH)
+    assert f"{brace['rows'] - 1} @ 3\" = 9\"" in written
+    assert "45°" in written and '22"' in written
+
+
+def test_braces_of_a_base_plate_have_their_joints():
+    """Holes of the gusset, bolts, welds and slot of each brace at a base plate."""
+    data = load("placa_base_arriostres")
+    detail = export.detail_of(data, -1)
+    hss, angles = data["openfemconex"]["braces"]
+    bill = dt.rows(detail, MM)
+    bolts = next(r for r in bill if "PERNOS DEL ARRIOSTRE" in r.description)
+    holes = [len(p.shape.holes) for p in dt.plates(detail) if p.item.label == "Cartela"]
+    assert bolts.quantity == max(holes) == len(detail.slants[0].points)
+    assert min(holes) == 0
+    weld = next(w for w in detail.welds if w.label == "Tubo a la cartela")
+    assert weld.quantity == 4
+    written = _sheet_text(detail, MM)
+    assert "RANURA DE HSS6X6X3/8" in written
+    assert "cartelas" not in " ".join(detail.missing)
+    assert hss["section"] != angles["section"]
+
+
+def test_hss_joint_against_its_data():
+    data, index, c = _block("nudos_armadura_hss", "hss_joint", configuration="k_gap")
+    detail = export.detail_of(data, index)
+    feet = next(d for d in detail.dims if len(d.points) == 4)
+    a, b, x, d = (p[0] for p in feet.points)
+    assert x - b == pytest.approx(_length(c["noding"]["gap"]), abs=0.01)
+    foot = 5 * IN / math.sin(math.radians(c["branch_1"]["angle"]))
+    assert (b - a, d - x) == pytest.approx((foot, foot), abs=0.01)
+    bill = [r.description for r in dt.rows(detail, INCH)]
+    assert "CORDÓN: HSS8x8x3/8" in bill
+    welds = [w for w in detail.welds if w.around]
+    assert len(welds) == 2
+
+
+def test_cap_plate_of_a_beam_on_a_column_against_its_data():
+    data, index, c = _block("viga_sobre_columna", "beam_on_column", name="VSC-1")
+    detail = export.detail_of(data, index)
+    plate = dt.plates(detail)[0]
+    assert plate.shape.thickness == pytest.approx(_length(c["plate"]["thickness"]), abs=0.01)
+    assert sorted(plate.shape.size) == pytest.approx(
+        [_length(c["plate"][k]) for k in ("width", "length")], abs=0.01)
+    holes = np.array(plate.shape.holes)[:, :2]
+    assert sorted(np.ptp(holes, axis=0)) == pytest.approx(
+        [_length(c["bolts"][k]) for k in ("gage", "spacing")], abs=0.01)
+    # the plan shows them: the top flange is not in it
+    plan = next(v for v in detail.views if v.key == dt.PLAN)
+    items = bodies(detail.parts)
+    assert sum(b.name == "viga" for b in items) - sum(
+        plan.show(b) for b in items if b.name == "viga") == 1
+
+
+def test_connections_to_concrete_against_their_data():
+    data, index, c = _block("pernos_pasantes", "through_bolt", opposite=None)
+    detail = export.detail_of(data, index)
+    front, back = dt.plates(detail)
+    assert len(front.shape.holes) == len(back.shape.holes) == 8
+    ep, bp = c["end_plate"], c["back_plate"]
+    assert front.shape.thickness == pytest.approx(_length(ep["thickness"]), abs=0.01)
+    assert min(back.shape.size) == pytest.approx(_length(bp["width"]), abs=0.01)
+    grip = _length(ep["thickness"]) + _length(bp["thickness"]) + 500
+    assert f"AGARRE CON EL CONCRETO {MM.length(grip)}" in " ".join(
+        r.description for r in dt.rows(detail, MM))
+
+    data, index, c = _block("placa_embebida", "embedded_plate", configuration="conventional")
+    detail = export.detail_of(data, index)
+    plate = next(p for p in dt.plates(detail) if p.item.label == "Placa embebida")
+    studs = c["studs"]
+    assert sorted(plate.shape.size) == pytest.approx([10 * IN, 14 * IN], abs=0.01)
+    assert len(plate.shape.holes) == studs["cols"] * studs["rows"]
+    xy = np.array(plate.shape.holes)[:, :2]
+    assert sorted(np.ptp(xy, axis=0)) == pytest.approx(
+        sorted(((studs["cols"] - 1) * _length(studs["gage"]),
+                (studs["rows"] - 1) * _length(studs["pitch"]))), abs=0.01)
+    written = _sheet_text(detail, INCH)
+    assert '6 PERNOS DE CABEZA Ø3/4"' in written
+
+
+def test_equal_pieces_of_a_splice_have_their_welds_once():
+    """Each weld says how many there are: the same ones at both sides are one symbol."""
+    data = load("apoyo_empalme_armadura")
+    for index in export.indexes(data):
+        welds = export.detail_of(data, index).welds
+        seen = [(w.label, w.size, w.length, w.view, round(abs(w.point[0]), 1),
+                 round(w.point[2], 1)) for w in welds]
+        assert len(seen) == len(set(seen)), index
+
+
+def test_outline_of_a_sloped_tube_is_drawn():
+    """The sides of a round piece at 45° to the view."""
+    tube = pv.CylinderStructured(radius=[45, 50], center=(0, 0, 0), direction=(1, 0, 1),
+                                 height=400, theta_resolution=48, z_resolution=2)
+    lines = project(bodies([Part(tube, "", 1.0, "tubo")]), (0, 0, 1), (0, 1, 0)).lines()["tubo"]
+    long = [(p, q) for p, q in lines.segments if abs(q[0] - p[0]) > 150]
+    assert sorted({round(p[1]) for p, _ in long}) == [-50, 50]
+
+
 def test_round_flange_has_its_bolt_circle():
     for name, index in drawable():
         if name != "empalmes_hss":
@@ -256,22 +375,28 @@ def test_no_spanish_in_english(monkeypatch):
     missing = set()
     real = i18n.tr
 
-    def tr(text, context="", **values):
+    def tr(text, context="", /, **values):
         if text not in i18n.EN and (context, text) not in i18n.EN_CONTEXT and (
                 not text.isascii() or " " in text):
             missing.add(text)
         return real(text, context, **values)
 
-    from openfemconex.drawing import base, sheet, types
+    from openfemconex.drawing import base, common, gussets, sheet, supports, types
 
-    for module in (base, dt, sheet, types):
-        monkeypatch.setattr(module, "tr", tr)
+    for module in (base, common, dt, gussets, sheet, supports, types):
+        if hasattr(module, "tr"):
+            monkeypatch.setattr(module, "tr", tr)
     i18n.set_language("en")
     try:
         for name, index in (("empalmes", 1), ("placa_base_arriostres", -1),
                             ("momento_soldado", 2), ("empalmes_hss", 0), ("corte_simple", 1),
                             ("columna_sobre_viga", 0), ("apoyo_armadura", 0),
-                            ("empalmes_angulares", 0), ("pedestal_anclajes_libres", -1)):
+                            ("empalmes_angulares", 0), ("pedestal_anclajes_libres", -1),
+                            ("arriostres_viga_columna", 12), ("arriostres_chevron", 7),
+                            ("nudos_armadura_cartela", 0), ("nudos_armadura_hss", 1),
+                            ("apoyo_empalme_armadura", 0), ("apoyo_empalme_armadura", 4),
+                            ("viga_sobre_columna", 5), ("viga_sobre_columna", 7),
+                            ("pernos_pasantes", 0), ("placa_embebida", 3)):
             detail = export.detail_of(load(name), index)
             dt.document(detail, INCH)
             own = {str(i.label) for i in detail.items.values()} | {detail.title}

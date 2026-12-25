@@ -109,13 +109,15 @@ nuevo aparece en ella sin más.
 
 - `solids.py` reconoce placas (contorno, espesor y agujeros) y pernos en las mallas;
 - `views.py` proyecta las piezas y deja solo las líneas visibles;
-- `types.py` y `base.py` dicen qué es cada pieza de un tipo: nombre, material, pernos,
-  soldaduras, cotas y notas (`Detail`);
+- `types.py`, `gussets.py` (arriostres y nudos con cartela), `supports.py` (nudos HSS, viga sobre
+  columna y concreto) y `base.py` dicen qué es cada pieza de un tipo: nombre, material, pernos,
+  soldaduras, cotas y notas (`Detail`); `common.py` tiene lo que comparten, con `Draft` para
+  reunir esos datos;
 - `detail.py` arma las láminas, el detalle de cada placa y la lista de materiales;
 - `sheet.py` tiene capas, estilos, formatos y cajetín; `plot.py`, el PDF con Qt;
 - `export.py` recorre las conexiones del proyecto.
 
-Un tipo nuevo necesita una función en `DESCRIBERS` con los nombres de su `*_scene.parts()`.
+Un tipo nuevo necesita una función en `DESCRIBERS` (`describe.py`) con los nombres de su `*_scene.parts()`.
 Lo que el proyecto no tiene se declara en `Detail.pending` y sale como POR DEFINIR.
 
 Las pestañas Cargas, Análisis y Reporte son las mismas para todos los tipos

@@ -29,8 +29,7 @@ resumen en Excel y los reportes juntos.
 **Importar de Excel** agrega placas base y vigas a corte simple desde las tablas de ETABS o
 SAP2000 y conexiones de cualquier tipo desde una plantilla de Excel, con una vista previa.
 **Planos DXF** escribe láminas de detalle en DXF y PDF (vistas acotadas, soldaduras, detalle de
-cada placa y lista de materiales) de placa base, corte simple, momento, empalmes, apoyo de
-armadura y columna sobre viga.
+cada placa y lista de materiales) de todos los tipos de conexión.
 
 ![Selector de conexiones por familia](docs/img/selector_conexiones.png)
 

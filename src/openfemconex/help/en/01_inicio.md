@@ -243,11 +243,14 @@ is in millimetres at full size, and each view has its viewport to scale on the s
 the pedestal, or a weld that the calculation took with the minimum size because none was
 given. At the end, the window lists those data for each connection.
 
-W shapes are drawn without the fillets between web and flange; the members of a truss, as
-boxes; the reduced beam section (RBS) and the bends, with sharp corners, and the joint of each
-brace to its gusset at the base plate is left out. The notes on the sheet say so.
-Base plates, simple shear, moment, splices, truss support and column on beam have a drawing;
-the other types show in the list but cannot be checked.
+In the connections with a gusset, the elevation gives the angle of each brace or member and its
+work point; the notes say how far from that point the piece starts, and the detail of the gusset
+dimensions the holes along each brace. In the connections to concrete, the reinforcement shown is
+the one that the design assumes: the whole reinforcement is on the concrete drawings.
+
+W shapes are drawn without the fillets between web and flange; the members at a truss support, as
+boxes, and the reduced beam section (RBS) and the bends, with sharp corners. The brace of the
+bottom flange of a beam over a column is not in the drawing. The notes on the sheet say so.
 
 ## Units
 

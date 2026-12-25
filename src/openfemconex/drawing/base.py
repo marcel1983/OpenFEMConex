@@ -108,33 +108,28 @@ def _stiffener(s, tp: float):
                    for r, h in outline], n * t)
 
 
-def _braces(m, grades: list[str]) -> list[tuple[str, Any]]:
-    """Gussets, with one name for those of the same steel, and the end of each brace."""
-    from openfemconex.scenes import _brace_profile
+def _braces(m, braces) -> list[tuple[str, Any]]:
+    """Gussets, with one name for those of the same steel, and the end of each brace with its
+    plates and bolts, named as in the 3D views of the other braces."""
+    from openfemconex.ar_scene import brace_end
 
-    out = []
-    axis = (m.ex, m.ey)
+    grades = [b.gusset.grade for b in braces]
+    out: list[tuple[str, Any]] = []
     for i, g in enumerate(m.gussets):
-        def at(u, w, b=0.0, g=g) -> np.ndarray:
-            return np.array(g.to_global(u, w, m.tp, axis, b))
-
-        normal = at(0, 0, 1) - at(0, 0, 0)
+        at = _on_gusset(m, g)
         t = g.thickness
-        plate = _prism([at(u, w, -t / 2) for u, w in g.outline], normal * t)
+        normal = at((0, 0), 1) - at((0, 0))
+        plate = _prism([at(p, -t / 2) for p in g.outline], normal * t)
         out.append((f"cartela {grades.index(grades[i])}", plate))
-        if g.brace is not None:
-            from openfemconex.ar_scene import brace_end
-
-            out += [(f"arriostre {i}", p.mesh) for p in brace_end(
-                g.brace, g.ec, lambda p, b=0.0, at=at: at(*p, b), "arriostre")]
-            continue
-        du, dw = g.direction
-        along = (at(g.wp[0] + du, g.wp[1] + dw) - at(*g.wp)) * g.length
-        for part in _brace_profile(g):
-            ring = [at(g.wp[0] + g.start * du + a * dw, g.wp[1] + g.start * dw - a * du, b)
-                    for a, b in part]
-            out.append((f"arriostre {i}", _prism(ring, along)))
+        out += [(p.name, p.mesh) for p in brace_end(braces[i], g.ec, at, "arriostre")]
     return out
+
+
+def _on_gusset(m, g):
+    """Point of the model at a point of the plane of a gusset and at a distance from it."""
+    def at(p, across: float = 0.0) -> np.ndarray:
+        return np.array(g.to_global(p[0], p[1], m.tp, (m.ex, m.ey), across))
+    return at
 
 
 def _rebar(m, bottom: float) -> list[Line]:
@@ -167,7 +162,8 @@ def base_plate(data: dict[str, Any], units=None) -> Detail:
     from openconex.io.project import Project
     from openconex.units import Kind, from_internal
 
-    from openfemconex.drawing.types import fillet, section
+    from openfemconex.drawing.common import Draft, fillet, section
+    from openfemconex.drawing.gussets import End, brace_ends
     from openfemconex.extras import parse_extras, split_data
     from openfemconex.study import Study
     from openfemconex.tb_scene import Part
@@ -205,7 +201,7 @@ def base_plate(data: dict[str, Any], units=None) -> Detail:
     if m.lug is not None:
         solids += [("llave de cortante", s) for s in _lug(m)]
     solids += [("rigidizadores", _stiffener(s, m.tp)) for s in m.stiffeners]
-    solids += _braces(m, [b.gusset.grade for b in extras.braces])
+    solids += _braces(m, extras.braces)
 
     fc = own.get("fc")
     column = bp.column if isinstance(bp.column, str) else (
@@ -255,10 +251,6 @@ def base_plate(data: dict[str, Any], units=None) -> Detail:
     for i, g in enumerate(m.gussets):
         brace = extras.braces[i]
         items.setdefault(f"cartela {i}", Item("Cartela", brace.gusset.grade))
-        items[f"arriostre {i}"] = Item(f"{tr('Arriostre')} {brace.name or i + 1}",
-                                       brace.grade, section(brace.section.label), True,
-                                       2 if brace.section.kind.value == "double_angle" else 1,
-                                       layer="S-BRAC")
         view = FRONT if g.face[1] == "x" else SIDE
         us = [u for u, w in g.outline if w < 1.0]
         ws = [w for u, w in g.outline if u < 1.0]
@@ -269,12 +261,6 @@ def base_plate(data: dict[str, Any], units=None) -> Detail:
             welds.append(fillet("Cartela a la columna",
                                 g.to_global(0.0, 0.6 * max(ws or [100.0]), m.tp, axis),
                                 g.weld_column, view))
-    if m.gussets:
-        notes.append(tr("La unión de cada arriostre con su cartela no está en este plano: sus "
-                        "pernos, agujeros y soldaduras son los del diseño del arriostre."))
-        if any(b.bolts or b.lap or b.w_end for b in extras.braces):
-            pending.append(tr("agujeros de las cartelas para los pernos del arriostre"))
-
     hef = m.anchor.hef
     rods = Bolts("Anclas", bp.rod_grade, d, "anclas", m.anchor.hole,
                  row=lambda fmt: tr("embebido {h}", h=fmt.length(hef)))
@@ -328,14 +314,20 @@ def base_plate(data: dict[str, Any], units=None) -> Detail:
     if m.ex or m.ey:
         dims.append(Dim([(0, 0, deep), (m.ex, 0, deep)]))
         dims.append(Dim([(0, 0, deep), (0, m.ey, deep)], view=SIDE))
-    present = {n for n, _ in solids}
-    items = {k: v for k, v in items.items() if k in present}
     span = 1.05 * max(c.N, c.B) / 2
     axes = [Line(PLAN, (-span, 0, 0), (span, 0, 0)), Line(PLAN, (0, -span, 0), (0, span, 0)),
             *_rebar(m, deep)]
     views = [View(FRONT, "ELEVACIÓN", tuple(-v for v in Y)),
              View(SIDE, "VISTA LATERAL", X), View(PLAN, "PLANTA", Z, Y)]
     name = (ext.get("connection") or project.info.name or tr("Placa base"))
-    return Detail(str(name), tr("Placa base"), [Part(mesh, "", 1.0, n) for n, mesh in solids],
-                  items, views, [rods], welds, dims, notes, pending, electrode=bp.electrode,
-                  axes=axes)
+    draft = Draft([Part(mesh, "", 1.0, n) for n, mesh in solids], items, [rods], welds, dims,
+                  notes, pending, axes)
+    if m.gussets:
+        ends = []
+        for i, (g, brace) in enumerate(zip(m.gussets, extras.braces, strict=True)):
+            sign = 1.0 if g.face[0] == "+" else -1.0
+            level = (sign, 0.0, 0.0) if g.face[1] == "x" else (0.0, sign, 0.0)
+            ends.append(End(f"{tr('Arriostre')} {brace.name or i + 1}", brace, g.ec,
+                            _on_gusset(m, g), level, FRONT if g.face[1] == "x" else SIDE))
+        brace_ends(draft, ends)
+    return draft.detail({"name": str(name)}, tr("Placa base"), views, bp.electrode)

@@ -29,8 +29,7 @@ summary and the reports together.
 **Import from Excel** adds base plates and simple shear connections from the tables of ETABS or
 SAP2000, and connections of any type from an Excel template, with a preview.
 **DXF drawings** writes detail sheets in DXF and PDF (views with dimensions, welds, detail of
-each plate and bill of materials) of base plates, simple shear, moment, splices, truss support
-and column on beam.
+each plate and bill of materials) of every type of connection.
 
 ![Connection picker by family](docs/img/en/selector_conexiones.png)
 

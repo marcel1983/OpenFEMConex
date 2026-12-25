@@ -249,11 +249,14 @@ está en milímetros y a escala real, y cada vista tiene su ventana a escala en 
 el pedestal, o una soldadura que el cálculo tomó con el tamaño mínimo porque no se escribió.
 Al terminar, la ventana lista esos datos por conexión.
 
-En los perfiles W no se dibujan los radios entre alma y ala; las barras de una armadura van como
-cajas; la sección reducida (RBS) y los dobleces se dibujan con esquinas, y la unión de cada
-arriostre con su cartela en la placa base queda fuera del plano. Las notas de la lámina lo dicen.
-Tienen plano la placa base, corte simple, momento, empalmes, apoyo de armadura y columna
-sobre viga; los demás tipos aparecen en la lista sin poder marcarse.
+En las conexiones con cartela, la elevación da el ángulo de cada arriostre o barra y su punto de
+trabajo; las notas dicen a qué distancia de ese punto empieza la pieza, y el detalle de la cartela
+acota los agujeros a lo largo de cada arriostre. En las conexiones al concreto, el refuerzo que se
+ve es el que supone el diseño: el armado completo va en los planos de concreto.
+
+En los perfiles W no se dibujan los radios entre alma y ala; las barras del apoyo de armadura van
+como cajas, y la sección reducida (RBS) y los dobleces se dibujan con esquinas. La riostra del ala
+inferior de una viga sobre columna no está en el dibujo. Las notas de la lámina lo dicen.
 
 ## Unidades
 

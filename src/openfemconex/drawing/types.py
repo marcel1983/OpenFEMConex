@@ -6,13 +6,28 @@ its 3D view, the welds with their symbols and the main dimensions. Units: mm."""
 from __future__ import annotations
 
 import dataclasses
-from collections.abc import Callable
 from typing import Any
 
 import numpy as np
 
+from openfemconex.drawing.common import (
+    X,
+    Y,
+    Z,
+    along_axis,
+    angle_mass,
+    bolts,
+    bounds,
+    fillet,
+    middle_of,
+    minus,
+    renamed,
+    section,
+    support_layer,
+    thin,
+    whole_legs,
+)
 from openfemconex.drawing.detail import (
-    DENSITY,
     FRONT,
     PLAN,
     SIDE,
@@ -26,84 +41,7 @@ from openfemconex.drawing.detail import (
 )
 from openfemconex.i18n import tr
 
-__all__ = ["DESCRIBERS", "describe"]
-
-X, Y, Z = (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)
-
-
-def minus(v) -> tuple[float, float, float]:
-    return tuple(-c for c in v)  # type: ignore[return-value]
-
-
-def section(name: str) -> str:
-    """Designation as in the AISC Manual: W14x90, HSS6x6x3/8, L4x3-1/2x3/8."""
-    return str(name).replace("X", "x")
-
-
-def bounds(parts, name: str) -> tuple[np.ndarray, np.ndarray]:
-    """Lowest and highest coordinates of the pieces of one name."""
-    b = np.array([p.mesh.bounds for p in parts if p.name == name])
-    return b[:, 0::2].min(axis=0), b[:, 1::2].max(axis=0)
-
-
-def bolts(spec, name: str = "pernos", slot_axis=None, slotted: tuple[str, ...] = (),
-          joint: str = "", label: str = "Pernos", axis=None) -> Bolts:
-    """The bolts of a ``BoltSpec`` with the size of their holes."""
-    width, length = spec.hole_dimensions
-    return Bolts(label, spec.grade, spec.diameter, name, width, length, slot_axis, slotted,
-                 spec.hole.value, axis, joint)
-
-
-def fillet(label: str, point, size: float, view: str = FRONT, sides: str = "both",
-           zero: str = "CJP", **more) -> Weld:
-    """A fillet; without a size, the complete penetration weld that the design takes, or a
-    weld to be defined when ``zero`` is empty."""
-    point = tuple(float(v) for v in point)
-    if size > 0 or not zero:
-        return Weld(label, point, size, view, sides=sides, **more)
-    return Weld(label, point, 0.0, view, "bevel", "arrow", tail=zero, **more)
-
-
-def angle_mass(label: str, length: float) -> float:
-    """Mass of a piece of a rolled angle [kg]."""
-    from openconex.core.shapes import aisc_shapes
-
-    try:
-        return float(aisc_shapes().get(label)["A"]) * length * DENSITY
-    except (KeyError, ValueError):
-        return 0.0
-
-
-def _layer(kind: str) -> str:
-    return "S-BEAM" if kind == "girder" else "S-COLS"
-
-
-def whole_legs(pieces, *names: str) -> list:
-    """The angles, whose second leg starts at the face of the first in the 3D view, with
-    both legs from the heel."""
-    import pyvista as pv
-
-    out = list(pieces)
-    for name in names:
-        mine = [i for i, p in enumerate(out) if p.name == name]
-        boxes = {i: np.array(out[i].mesh.bounds).reshape(3, 2) for i in mine}
-        legs = {i: _thin(out[i]) for i in mine}
-        for i in mine:
-            for j in mine:
-                a, b = boxes[i], boxes[j]
-                if legs[i] == legs[j] or not all(
-                        a[k, 0] <= b[k, 1] + 1e-3 and b[k, 0] <= a[k, 1] + 1e-3
-                        for k in range(3)):
-                    continue
-                # back to back angles touch too: the leg of the same angle reaches the heel
-                if (b[legs[i]] > a[legs[i]].min() - 1e-3).all() or (
-                        b[legs[i]] < a[legs[i]].max() + 1e-3).all():
-                    whole = np.stack([np.minimum(a, b)[:, 0], np.maximum(a, b)[:, 1]], axis=1)
-                    whole[legs[i]] = a[legs[i]]
-                    out[i] = dataclasses.replace(out[i], mesh=pv.Box(bounds=whole.ravel()))
-                    break
-    return out
-
+__all__ = ["angle_splice", "column_on_beam", "hss_splice", "moment", "shear", "splice", "truss"]
 
 # ------------------------------------------------------------------ simple shear
 _SUPPORTS = {"girder": "Viga de apoyo"}
@@ -117,7 +55,7 @@ def shear(data: dict[str, Any], st) -> Detail:
     support = _SUPPORTS.get(st.support_kind, "Columna")
     items = {
         "apoyo": Item(support, data.get("support_grade", ""), section(st.support.name), True,
-                      layer=_layer(st.support_kind)),
+                      layer=support_layer(st.support_kind)),
         "viga": Item("Viga", data.get("beam_grade", ""), section(st.beam.name), True,
                      layer="S-BEAM")}
     welds: list[Weld] = []
@@ -425,32 +363,6 @@ def moment(data: dict[str, Any], mc) -> Detail:
 
 
 # ------------------------------------------------------------------ splices of W shapes
-def _renamed(pieces, rule: Callable[[Any], str]) -> list:
-    """The parts with the names that ``rule`` gives; those without a name are left out."""
-    out = []
-    for p in pieces:
-        if name := rule(p):
-            out.append(dataclasses.replace(p, name=name))
-    return out
-
-
-def _thin(p) -> int:
-    """Axis along which a box is thinnest."""
-    b = p.mesh.bounds
-    return int(np.argmin([b[1] - b[0], b[3] - b[2], b[5] - b[4]]))
-
-
-def _middle(p) -> np.ndarray:
-    b = np.array(p.mesh.bounds)
-    return (b[0::2] + b[1::2]) / 2
-
-
-def _along(pieces, names, axis: int) -> list[float]:
-    """Different coordinates of the centres of the pieces along an axis."""
-    values = sorted(float(_middle(p)[axis]) for p in pieces if p.name in names)
-    return [v for i, v in enumerate(values) if not i or v - values[i - 1] > 1.0]
-
-
 def splice(data: dict[str, Any], sp) -> Detail:
     from openfemconex import sp_scene
     from openfemconex.ep_scene import plate_height
@@ -463,18 +375,18 @@ def splice(data: dict[str, Any], sp) -> Detail:
     inside = half - max(low.tf, high.tf) / 2
 
     def rule(p) -> str:
-        middle = _middle(p)
+        middle = middle_of(p)
         if p.name == "miembro":
             return "tramo inferior" if middle[k] < 0 else "tramo superior"
         if p.name == "cubreplacas":
-            if _thin(p) == 1:
+            if thin(p) == 1:
                 return "placas del alma"
             return "placas de ala" if abs(middle[n]) > inside else "placas interiores"
-        if p.name == "placas de extremo" and _thin(p) == 1:
+        if p.name == "placas de extremo" and thin(p) == 1:
             return "atiezadores"
         return "" if p.name == "soldaduras" else p.name
 
-    pieces = _renamed(sp_scene.parts(sp), rule)
+    pieces = renamed(sp_scene.parts(sp), rule)
     grade = data.get("column_grade" if column else "beam_grade", "")
     plate = data.get("plate_grade", "")
     layer = "S-COLS" if column else "S-BEAM"
@@ -623,10 +535,10 @@ def angle_splice(data: dict[str, Any], sp) -> Detail:
 
     def rule(p) -> str:
         if p.name == "cubreplacas":
-            return "placas del ala vertical" if _thin(p) == 1 else "placas del ala horizontal"
+            return "placas del ala vertical" if thin(p) == 1 else "placas del ala horizontal"
         return p.name
 
-    pieces = _renamed(angle_scene.parts(sp), rule)
+    pieces = renamed(angle_scene.parts(sp), rule)
     grade, plate = data.get("grade", ""), data.get("plate_grade", "")
     number = 2 if sp.kind.double else 1
     half = angle_scene.plate_length(sp)
@@ -689,7 +601,7 @@ def hss_splice(data: dict[str, Any], sp) -> Detail:
     def rule(p) -> str:
         return "" if p.name == "soldadura" else p.name
 
-    pieces = _renamed(hss_scene.parts(sp), rule)
+    pieces = renamed(hss_scene.parts(sp), rule)
     grade, plate = data.get("grade") or sp.tube_a.grade, data.get("plate_grade", "")
     a, b = sp.tube_a, sp.tube_b
     items = {
@@ -717,7 +629,7 @@ def hss_splice(data: dict[str, Any], sp) -> Detail:
         specs.append(bolts(f.bolt, joint="deslizamiento crítico" if f.slip_critical else
                            "pretensados"))
         if ta == tb and "brida B" in items:  # the same piece on both sides
-            pieces = _renamed(pieces, lambda p: "brida A" if p.name == "brida B" else p.name)
+            pieces = renamed(pieces, lambda p: "brida A" if p.name == "brida B" else p.name)
             items.pop("brida B")
             items["brida A"].label = "Brida"
         welds.append(fillet("Tubo A a su brida", (-ta, 0, ra), f.weld_a.size, around=True,
@@ -930,7 +842,7 @@ def column_on_beam(data: dict[str, Any], cb) -> Detail:
         x = float(hi[0])
         welds.append(fillet("Atiezador al alma de la viga", (x, -beam.tw / 2, -0.4 * d),
                             st.weld_size, zero="", quantity=2 * st.pairs))
-        xs = _along(pieces, {"atiezadores"}, 0)
+        xs = along_axis(pieces, {"atiezadores"}, 0)
         if len(xs) > 1:
             dims.append(Dim([(v, 0, -d) for v in xs]))
         if st.clip > 0:
@@ -951,26 +863,3 @@ def column_on_beam(data: dict[str, Any], cb) -> Detail:
                   welds, dims, notes,
                   electrode=(data.get("weld") or {}).get("electrode") or "E70XX",
                   axes=[Line(FRONT, (0, 0, -1.2 * d), (0, 0, 500))])
-
-
-MODULES = {"shear_tab": "shear_tab_project", "moment_end_plate": "end_plate_project",
-           "splice": "splice_project", "angle_splice": "angle_splice_project",
-           "hss_splice": "hss_splice_project", "truss_support": "truss_project",
-           "column_on_beam": "column_on_beam_project"}
-"""Module that builds each type."""
-
-DESCRIBERS: dict[str, Callable[[dict[str, Any], Any], Detail]] = {
-    "shear_tab": shear, "moment_end_plate": moment, "splice": splice,
-    "angle_splice": angle_splice, "hss_splice": hss_splice, "truss_support": truss,
-    "column_on_beam": column_on_beam,
-}
-"""By the type of the block in the project file."""
-
-
-def describe(data: dict[str, Any], units) -> Detail:
-    """The drawing data of a block of ``connections``."""
-    import importlib
-
-    kind = data["type"]
-    module = importlib.import_module(f"openfemconex.{MODULES[kind]}")
-    return DESCRIBERS[kind](data, module.build(data, units))
