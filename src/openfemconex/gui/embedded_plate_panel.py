@@ -28,7 +28,6 @@ from openfemconex.gui.through_bolt_panel import (
     _get,
 )
 from openfemconex.i18n import tr
-from openfemconex.report import check_title, combo_text
 from openfemconex.shear_tab_fem import CURVE
 
 __all__ = ["NOTES", "PAGES", "EmbeddedPlateEditor", "PEForm", "enabled", "pages_used"]
@@ -377,18 +376,16 @@ class EmbeddedPlateEditor(ThroughBoltEditor):
         self._fill_checks()
         self.results_changed.emit()
 
+    def verdict(self):
+        results = self.embedded_results()
+        return results.ok and not self.blocked, epp.governing(
+            [c for r in self.results for c in r.all_checks])
+
     def status(self) -> tuple[str, str]:
         text, color = super().status()
-        if not self.results or self.stale or self.error:
-            return text, color
-        if self.blocked:
+        if self.results and not self.stale and not self.error and self.blocked:
             return tr("Disposición de pernos no construible: {error}",
                       error=self.blocked), "#d03040"
-        worst = epp.governing([c for r in self.results for c in r.all_checks])
-        if worst is not None and color in ("#2e9e4f", "#d03040"):
-            text = tr("Cumple" if self.embedded_results().ok else "No cumple") + ". " + tr(
-                "Gobierna: {check}, ratio {ratio} ({combo})", check=check_title(worst),
-                ratio=f"{worst.ratio:.2f}", combo=combo_text(worst.combo))
         return text, color
 
     def _report_args(self) -> tuple:

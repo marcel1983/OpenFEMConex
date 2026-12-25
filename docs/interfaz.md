@@ -89,6 +89,13 @@ de la conexión en un archivo `.ocnt` de la carpeta del usuario
 (`openfemconex/templates.py`), que después aparece en **Mis plantillas** del
 selector.
 
+**Todas las conexiones** (`gui/batch_window.py`) resuelve el proyecto entero con el
+comando Resolver de cada tipo y lo resume en una tabla, un Excel y una página con todos
+los reportes. `openfemconex/batch.py` elige las combinaciones que van a CalculiX: las que
+dan la mayor razón de alguna verificación analítica, hasta el número elegido. Un tipo
+nuevo entra al agregar su prefijo en `PREFIX`; su editor conserva los resultados de cada
+conexión si guarda los que añade en `RESULT_FIELDS`, y dice qué gobierna en `verdict()`.
+
 Las pestañas Cargas, Análisis y Reporte son las mismas para todos los tipos
 (`gui/stages.py`); cómo se agrega un tipo nuevo está en
 [conexiones.md](conexiones.md).

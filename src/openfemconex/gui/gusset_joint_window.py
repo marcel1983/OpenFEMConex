@@ -100,6 +100,7 @@ class GussetJointWindow:
             edit_combinations=lambda: self.gj.combinations.open_editor(),
             settings=self.show_analysis_settings,
             solve=self.solve_gj, stop=self.stop_gj, progress=self.show_progress,
+            solve_all=self.show_batch,
             generate=self.generate_gj_report, open_report=self.open_gj_report,
             pdf=self.export_gj_pdf, docx=self.export_gj_docx,
             ficha=lambda: self.show_gj_page("Identificación"),
@@ -219,8 +220,8 @@ class GussetJointWindow:
         if getattr(self, "gj_worker", None) is not None:
             return
         if not self.gj.calculate():
-            QMessageBox.warning(self, tr("Resolver"), tr("No se pudo calcular: {error}",
-                                                          error=self.gj.error))
+            self._warn(tr("Resolver"), tr("No se pudo calcular: {error}",
+                                           error=self.gj.error))
             return
         results = self.gj.joint_results()
         self.log.appendPlainText(tr("Nudo con cartela: {n} combinaciones calculadas.",
@@ -247,7 +248,7 @@ class GussetJointWindow:
         try:
             find_ccx(self.state.settings.ccx)
         except CcxError as exc:
-            QMessageBox.warning(self, "CalculiX", tr(
+            self._warn("CalculiX", tr(
                 "Verificaciones analíticas listas; el modelo CalculiX no se resolvió: "
                 "{error}", error=exc))
             return
@@ -320,7 +321,7 @@ class GussetJointWindow:
 
         title = tr(run_title(key))
         text = tr("{title}: no se pudo resolver: {error}", title=title, error=msg)
-        self.log.appendPlainText(text)
+        self._log_failure(text)
         self.solve_progress.combo_finished(text, title)
 
     def show_gj_curves(self) -> None:
@@ -371,8 +372,8 @@ class GussetJointWindow:
     def _gj_report_ready(self) -> bool:
         if not self.gj.results or self.gj.stale:
             if not self.gj.calculate():
-                QMessageBox.warning(self, tr("Reporte"), tr("No se pudo calcular: {error}",
-                                                             error=self.gj.error))
+                self._warn(tr("Reporte"), tr("No se pudo calcular: {error}",
+                                              error=self.gj.error))
                 return False
         return True
 

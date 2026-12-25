@@ -76,6 +76,42 @@ and rods; if the project already defines one with the same name and other values
 one of the project is used and the program says so. The same page shows the folder where they are kept (`.ocnt` files, which
 can be copied to another computer) and the **Delete template** button.
 
+## Solve every connection
+
+**Project › All connections** (also **All**, next to **Solve** in Analysis) opens a table
+with a row for each connection: type, status, ratio, governing check, combination, method
+and how many combinations have a CalculiX model. A double click opens the connection.
+
+**Solve all** calculates them one after another, as **Solve** does in each one. What
+changes is what goes to CalculiX:
+
+- The analytic checks are calculated for **every** combination.
+- Only the combinations that **govern** go to CalculiX: those that give the largest ratio
+  of some analytic check, from the largest, up to the number set above the table (3 when
+  it opens). The ticks of **Loads** do not count here.
+- A combination that does not govern the analytic checks could govern in the FEM model.
+  Raise that number, or tick the combinations and use **Solve**, for more certainty in a
+  connection.
+- A base plate with free anchors, a cruciform column or rows along the weak axis has no
+  analytic path to compare: the ones ticked in **Loads** are solved.
+- The curves of each type are calculated as with **Solve**, and can take most of the time.
+
+**Stop** cancels the connection being solved; the ones already solved stay. **Solve all**
+goes on later with the ones left. When a connection has an error, its row says so and the
+calculation goes on with the others. A solved connection is not repeated until its data
+change; if the mesh changed, tick **Solve again the ones that have results**. The window
+cannot be edited meanwhile.
+
+Status: **OK** and **Not OK** follow the rule of the verdict; **Incomplete** means that
+what was calculated passes but some CalculiX model is missing; **Error**, that it could
+not be calculated; **Out of date**, that the data changed afterwards.
+
+**Export to Excel** saves that table and another sheet with every combination. **Generate
+reports** writes the report of each solved connection and a page, `reportes.html`, with the
+table and a link to each one, in the results folder of the project. Two connections with
+the same name share their folder: the program asks to change one. The results are not
+saved in the project file; they last while it is open.
+
 ## Units
 
 The units are chosen in **Project › Display units** and apply everywhere:

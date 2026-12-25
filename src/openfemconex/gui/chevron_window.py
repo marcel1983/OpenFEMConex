@@ -99,6 +99,7 @@ class ChevronWindow:
             edit_combinations=lambda: self.ch.combinations.open_editor(),
             settings=self.show_analysis_settings,
             solve=self.solve_ch, stop=self.stop_ch, progress=self.show_progress,
+            solve_all=self.show_batch,
             generate=self.generate_ch_report, open_report=self.open_ch_report,
             pdf=self.export_ch_pdf, docx=self.export_ch_docx,
             ficha=lambda: self.show_ch_page("Identificación"),
@@ -214,8 +215,8 @@ class ChevronWindow:
         if getattr(self, "ch_worker", None) is not None:
             return
         if not self.ch.calculate():
-            QMessageBox.warning(self, tr("Resolver"), tr("No se pudo calcular: {error}",
-                                                          error=self.ch.error))
+            self._warn(tr("Resolver"), tr("No se pudo calcular: {error}",
+                                           error=self.ch.error))
             return
         n = len([r for r in self.ch.results
                  if r.combo.name not in (DETAIL_COMBO, cs.SEISMIC_COMBO)])
@@ -243,7 +244,7 @@ class ChevronWindow:
         try:
             find_ccx(self.state.settings.ccx)
         except CcxError as exc:
-            QMessageBox.warning(self, "CalculiX", tr(
+            self._warn("CalculiX", tr(
                 "Verificaciones analíticas listas; el modelo CalculiX no se resolvió: "
                 "{error}", error=exc))
             return
@@ -316,7 +317,7 @@ class ChevronWindow:
 
         title = tr(run_title(key))
         text = tr("{title}: no se pudo resolver: {error}", title=title, error=msg)
-        self.log.appendPlainText(text)
+        self._log_failure(text)
         self.solve_progress.combo_finished(text, title)
 
     def show_ch_curves(self) -> None:
@@ -368,8 +369,8 @@ class ChevronWindow:
     def _ch_report_ready(self) -> bool:
         if not self.ch.results or self.ch.stale:
             if not self.ch.calculate():
-                QMessageBox.warning(self, tr("Reporte"), tr("No se pudo calcular: {error}",
-                                                             error=self.ch.error))
+                self._warn(tr("Reporte"), tr("No se pudo calcular: {error}",
+                                              error=self.ch.error))
                 return False
         return True
 

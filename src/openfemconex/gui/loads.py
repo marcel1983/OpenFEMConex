@@ -165,6 +165,8 @@ class LoadsEditor(QWidget):
         self.error.setStyleSheet("color: #d03040;")
         layout.addWidget(self.error)
         self._unchecked: set[str] = set()
+        self.only: set[str] | None = None
+        """Combinations to solve instead of the ticked ones (see gui.batch_window)."""
         self._editing = False
 
     def refresh(self) -> None:
@@ -330,5 +332,8 @@ class LoadsEditor(QWidget):
         self.load_combos()
 
     def selected(self) -> list[str]:
-        return [self.combos.item(r, 0).text() for r in range(self.combos.rowCount())
-                if self.combos.item(r, 0).checkState() == Qt.CheckState.Checked]
+        """Names of the combinations to solve with CalculiX."""
+        items = [self.combos.item(r, 0) for r in range(self.combos.rowCount())]
+        if self.only is not None:
+            return [i.text() for i in items if i.text() in self.only]
+        return [i.text() for i in items if i.checkState() == Qt.CheckState.Checked]

@@ -88,6 +88,7 @@ from openconex.units import Kind, UnitSystem
 from openfemconex.detailing import DETAIL_COMBO
 from openfemconex.end_plate_project import _Reader, _text
 from openfemconex.i18n import tr
+from openfemconex.verdict import CheckSet
 
 __all__ = ["CASE_KEYS", "CONFIGURATIONS", "KINDS", "METHODS", "STIFFENERS", "TYPE",
            "Combination", "ComboResult", "HSSResults", "build", "case_values",
@@ -493,24 +494,13 @@ class Combination:
 
 
 @dataclass
-class ComboResult:
+class ComboResult(CheckSet):
+    """One combination: the verdict rule of :mod:`openfemconex.verdict`."""
+
     combo: Combination
     checks: list[CheckResult] = field(default_factory=list)
     fem: list = field(default_factory=list)
     """CalculiX results of this combination, when solved."""
-
-    @property
-    def all_checks(self) -> list[CheckResult]:
-        return self.checks + [c for side in self.fem for c in side.checks]
-
-    @property
-    def ok(self) -> bool:
-        return all(r.status.value != "ng" for r in self.all_checks)
-
-    @property
-    def worst(self) -> CheckResult | None:
-        return max((r for r in self.all_checks if r.applicable), key=lambda r: r.ratio,
-                   default=None)
 
 
 @dataclass

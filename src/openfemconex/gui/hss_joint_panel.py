@@ -32,7 +32,6 @@ from openfemconex.gui.through_bolt_panel import (
     _get,
 )
 from openfemconex.i18n import tr
-from openfemconex.report import check_title, combo_text
 
 __all__ = ["NOTES", "PAGES", "HJFemWorker", "HJForm", "HSSJointEditor", "enabled", "pages_used"]
 
@@ -315,16 +314,9 @@ class HSSJointEditor(ThroughBoltEditor):
     def joint_results(self) -> hj.JointResults:
         return hj.JointResults(self.results, list(self.curves))
 
-    def status(self) -> tuple[str, str]:
-        text, color = super().status()
-        if not self.results or self.stale or self.error or color not in ("#2e9e4f", "#d03040"):
-            return text, color
-        worst = hj.governing(self.joint_results().all_checks())
-        if worst is not None:
-            text = tr("Cumple" if self.joint_results().ok else "No cumple") + ". " + tr(
-                "Gobierna: {check}, ratio {ratio} ({combo})", check=check_title(worst),
-                ratio=f"{worst.ratio:.2f}", combo=combo_text(worst.combo))
-        return text, color
+    def verdict(self):
+        results = self.joint_results()
+        return results.ok, hj.governing(results.all_checks())
 
     def _report_args(self) -> tuple:
         return (self.data, self.joint_results(), self.state.units,

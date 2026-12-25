@@ -90,6 +90,7 @@ class TrussWindow:
             edit_combinations=lambda: self.tr.combinations.open_editor(),
             settings=self.show_analysis_settings,
             solve=self.solve_tr, stop=self.stop_tr, progress=self.show_progress,
+            solve_all=self.show_batch,
             generate=self.generate_tr_report, open_report=self.open_tr_report,
             pdf=self.export_tr_pdf, docx=self.export_tr_docx,
             ficha=lambda: self.show_tr_page("Identificación"),
@@ -206,8 +207,8 @@ class TrussWindow:
         if getattr(self, "tr_worker", None) is not None:
             return
         if not self.tr.calculate():
-            QMessageBox.warning(self, tr("Resolver"), tr("No se pudo calcular: {error}",
-                                                          error=self.tr.error))
+            self._warn(tr("Resolver"), tr("No se pudo calcular: {error}",
+                                           error=self.tr.error))
             return
         n = len([r for r in self.tr.results if r.combo.name != DETAIL_COMBO])
         self.log.appendPlainText(tr("Apoyo de armadura: {n} combinaciones calculadas.", n=n))
@@ -228,7 +229,7 @@ class TrussWindow:
         try:
             find_ccx(self.state.settings.ccx)
         except CcxError as exc:
-            QMessageBox.warning(self, "CalculiX", tr(
+            self._warn("CalculiX", tr(
                 "Verificaciones analíticas listas; el modelo CalculiX no se resolvió: "
                 "{error}", error=exc))
             return
@@ -313,7 +314,7 @@ class TrussWindow:
         from openfemconex.truss_fem import CURVE
 
         text = tr("Curva momento-giro: no se pudo resolver: {error}", error=msg)
-        self.log.appendPlainText(text)
+        self._log_failure(text)
         self.solve_progress.combo_finished(text, CURVE)
 
     def show_tr_curve(self) -> None:
@@ -364,8 +365,8 @@ class TrussWindow:
     def _tr_report_ready(self) -> bool:
         if not self.tr.results or self.tr.stale:
             if not self.tr.calculate():
-                QMessageBox.warning(self, tr("Reporte"), tr("No se pudo calcular: {error}",
-                                                             error=self.tr.error))
+                self._warn(tr("Reporte"), tr("No se pudo calcular: {error}",
+                                              error=self.tr.error))
                 return False
         return True
 
