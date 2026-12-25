@@ -27,6 +27,7 @@ from openfemconex.free_joint_catalog.common import (
     rect,
 )
 from openfemconex.free_joint_catalog.gussets import brace_end
+from openfemconex.free_joint_catalog.moment import connection_plates
 from openfemconex.i18n import tr
 
 __all__ = ["convert_bracing", "convert_chevron"]
@@ -126,6 +127,24 @@ ROLES = {"upper": ("P1", "arriostre superior", "cartela superior", "viga.top"),
          "lower": ("P2", "arriostre inferior", "cartela inferior", "viga.bottom")}
 
 
+def _stepped(poly, rise: float, end: float) -> list[tuple[float, float]]:
+    """The outline of a gusset whose edge at the beam is at ``rise`` until ``end``, where there is
+    a connection plate thicker or thinner than the flange of the beam."""
+    foot = [u for u, w in poly if abs(w) < 1e-6]
+    clip, out = min(foot), []
+    if clip >= end:
+        return list(poly)
+    for u, w in poly:
+        if abs(w) > 1e-6:
+            if u > 1e-6 or w > rise:
+                out.append((u, w))
+        elif abs(u - clip) < 1e-6:
+            out += [(max(clip - rise, 0.0) if clip else 0.0, rise), (end, rise), (end, 0.0)]
+        else:
+            out.append((u, w))
+    return out
+
+
 def convert_bracing(data: Mapping[str, Any], units: UnitSystem) -> Conversion:
     from openfemconex import bracing_project as project
     from openfemconex.ar_mesh import _clipped, beam_start, web_plate_bolts
@@ -133,9 +152,6 @@ def convert_bracing(data: Mapping[str, Any], units: UnitSystem) -> Conversion:
     c = project.build(dict(data), units)
     b, s, f, bc = c.beam, c.column, c.ec, c.beam_column
     electrode, grade = str(data.get("electrode") or "E70XX"), _grade(data)
-    if c.on_web and isinstance(bc, MomentConnection):
-        raise NotYet(tr("la conexión a momento contra el alma de la columna todavía no se "
-                        "convierte"))
     face = "columna.web" if c.on_web else "columna.top"
     placed = {}
     for role, side in c.sides():
@@ -162,9 +178,12 @@ def convert_bracing(data: Mapping[str, Any], units: UnitSystem) -> Conversion:
                       rect(f, x + w.leh, -w.length / 2, w.length / 2),
                       origin=(0.0, -(b.tw + w.thickness) / 2, 0.0), grade=grade),
                 Weld("filetes placa viga", "placa viga", face, w.weld, electrode=electrode),
-                bolts("pernos viga", ("placa viga", "viga.web"), [(x, z) for z in zs], w.bolt),
-                Weld("ala superior", "viga.top", face, electrode=electrode),
-                Weld("ala inferior", "viga.bottom", face, electrode=electrode)]
+                bolts("pernos viga", ("placa viga", "viga.web"), [(x, z) for z in zs], w.bolt)]
+        if c.on_web:
+            ops += connection_plates(bc, joint, f, beam_start(c) - f, electrode, grade)
+        else:
+            ops += [Weld("ala superior", "viga.top", face, electrode=electrode),
+                    Weld("ala inferior", "viga.bottom", face, electrode=electrode)]
     else:
         _link(done, bc, "viga", "viga.web", face, b.tw, f, -bc.element.length / 2, grade,
               electrode)
@@ -175,7 +194,19 @@ def convert_bracing(data: Mapping[str, Any], units: UnitSystem) -> Conversion:
         def at(u: float, w: float, side=side, sign=sign, x0=x0) -> tuple[float, float]:
             return x0 + u, sign * (c.eb + side.gap + w)
 
+        plate = ""
+        if isinstance(bc, MomentConnection) and c.on_web:  # part of it is on the plate
+            over = c.eb - c.beam.tf / 2 + (bc.top if sign > 0 else bc.bottom or bc.top
+                                           ).thickness / 2
+            rise = over - c.eb - side.gap
+            if side.beam_angles is None or rise > 0:
+                poly = _stepped(poly, rise, beam_start(c) - x0)
+            if side.beam_angles is None:
+                plate = "placa de conexión " + ("superior" if sign > 0 else "inferior")
         ops.append(Plate(gusset, t, _outline(poly, at), grade=brace.gusset.grade))
+        if plate:
+            ops.append(Weld(f"filetes {gusset} placa", gusset, plate, side.beam_weld,
+                            electrode=electrode))
         if side.beam_angles is None:
             ops.append(Weld(f"filetes {gusset} viga", gusset, flange, side.beam_weld,
                             electrode=electrode))

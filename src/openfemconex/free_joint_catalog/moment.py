@@ -26,7 +26,7 @@ from openfemconex.free_joint_catalog.common import (
 )
 from openfemconex.i18n import tr
 
-__all__ = ["convert", "end_plate_ribs"]
+__all__ = ["connection_plates", "convert", "end_plate_ribs"]
 
 ACROSS = {"u": (0.0, 1.0, 0.0), "v": (0.0, 0.0, 1.0)}
 FLAT = {"u": (1.0, 0.0, 0.0), "v": (0.0, 1.0, 0.0)}
@@ -37,15 +37,16 @@ def convert(data: Mapping[str, Any], units: UnitSystem) -> Conversion:
 
     mc = project.build(dict(data), units)
     b, c, s = mc.beam, mc.column, mc.seismic
-    if mc.support is ColumnFace.WEB:
-        raise NotYet(tr("la conexión a momento contra el alma de la columna todavía no se "
-                        "convierte"))
+    weak = mc.support is ColumnFace.WEB
     end_plate = mc.detail is FlangeDetail.END_PLATE
-    f = c.d / 2
+    if weak and (end_plate or mc.top is None):
+        raise NotYet(tr("una placa de extremo contra el alma de la columna todavía no se "
+                        "convierte"))
+    f = (c.tw if weak else c.d) / 2
     half = max(1.5 * b.d, b.d / 2 + 1.5 * c.d)
     joint = FreeJoint(str(data.get("name") or ""), [
-        Member("columna", c.name, slope=90.0, continuous=True, length=half, back_length=half,
-               supported=True, ends="fixed", grade=c.grade),
+        Member("columna", c.name, slope=90.0, roll=90.0 if weak else 0.0, continuous=True,
+               length=half, back_length=half, supported=True, ends="fixed", grade=c.grade),
         Member("viga", b.name, length=5000.0, carries=("N", "Vz", "My"), grade=b.grade)])
     make = _end_plate if end_plate else _flanges
     reach = make(mc, data, joint, f)
@@ -158,13 +159,15 @@ def end_plate_ribs(b, ep, data, face: float, way: float, beam: str, plate: str,
 def _flanges(mc, data, joint: FreeJoint, f: float) -> float:
     """Flanges welded to the column, or flange plates; the web on a single plate."""
     from openfemconex.wm_fem import web_bolts
-    from openfemconex.wm_scene import setback, web_bolt_line
+    from openfemconex.wm_scene import beam_start, web_bolt_line
 
     b, w = mc.beam, mc.web
+    weak = mc.support is ColumnFace.WEB
+    face = "columna.web" if weak else "columna.top"
     electrode = str(data.get("electrode") or "E70XX")
-    gap, reach = setback(mc), 0.0
+    gap, reach = beam_start(mc), 0.0
     ops = joint.operations
-    ops.append(Cut("viga", "columna.top", gap))
+    ops.append(Cut("viga", face, gap))
     welded = mc.detail is FlangeDetail.WELDED_FLANGE
     if welded and mc.access_hole is not None:
         ops.append(Cope("viga", 0, mc.access_hole.length, mc.access_hole.height, False))
@@ -176,12 +179,37 @@ def _flanges(mc, data, joint: FreeJoint, f: float) -> float:
                                 or "ASTM A572 Gr. 50")),
                 bolts("pernos alma", ("viga.web", "placa alma"),
                       [(f + x, z) for x, z in web_bolts(mc)], w.bolt),
-                Weld("filetes alma", "placa alma", "columna.top", w.weld, electrode=electrode)]
+                Weld("filetes alma", "placa alma", face, w.weld, electrode=electrode)]
+    if welded and weak:
+        ops += connection_plates(mc, joint, f, gap, electrode, str(
+            (data.get("flange_plates") or {}).get("grade") or "ASTM A572 Gr. 50"))
+        return max(reach, gap)
     if welded:
         ops += [Weld("ala superior", "viga.top", "columna.top", electrode=electrode),
                 Weld("ala inferior", "viga.bottom", "columna.top", electrode=electrode)]
         return reach
     return max(reach, _flange_plates(mc, data, joint, f, gap, electrode))
+
+
+def connection_plates(mc, joint: FreeJoint, f: float, gap: float, electrode: str, grade: str
+                      ) -> list[Plate | Weld]:
+    """Plates between the flanges of a column, at the flanges of a beam that arrives to its web
+    and ends ``gap`` away from it: they are welded edge to edge with complete penetration."""
+    b, out = mc.beam, []
+    clear = mc.column.d / 2 - mc.column.tf
+    for plate, sign, text, part in ((mc.top, 1.0, "superior", "top"),
+                                    (mc.bottom or mc.top, -1.0, "inferior", "bottom")):
+        name = f"placa de conexión {text}"
+        out += [Plate(name, plate.thickness, rect(f, f + gap, -clear, clear),
+                      origin=(0.0, 0.0, sign * (b.d - b.tf) / 2), grade=grade, **FLAT),
+                *_between_flanges(name, plate.weld_to_column, electrode),
+                Weld(f"ala {text}", f"viga.{part}", name, electrode=electrode)]
+    return out
+
+
+def _between_flanges(name: str, size: float, electrode: str) -> list[Weld]:
+    return [Weld(f"{name} columna {k}", name, f"columna.{part}", size, electrode=electrode)
+            for k, part in ((1, "top"), (2, "bottom"))]
 
 
 def _flange_plates(mc, data, joint: FreeJoint, f: float, gap: float, electrode: str) -> float:
@@ -195,11 +223,19 @@ def _flange_plates(mc, data, joint: FreeJoint, f: float, gap: float, electrode: 
         name, flange = f"placa {text}", f"viga.{part}"
         long = gap + (mc.beam_lev + (mc.rows - 1) * mc.spacing + mc.plate_lev if bolted
                       else plate.weld_length)
-        reach = max(reach, long)
-        ops += [Plate(name, plate.thickness, rect(f, f + long, -plate.width / 2, plate.width / 2),
+        reach, w = max(reach, long), plate.width / 2
+        outline = rect(f, f + long, -w, w)
+        welds = [Weld(f"{name} columna", name, "columna.top", plate.weld_to_column,
+                      electrode=electrode)]
+        if mc.support is ColumnFace.WEB:  # it fills the room between the flanges of the column
+            clear, tip = mc.column.d / 2 - mc.column.tf, mc.column.bf / 2
+            welds = _between_flanges(name, plate.weld_to_column, electrode)
+            if w < clear - 1.0:
+                outline = ((f, -clear), (tip, -clear), (tip, -w), (f + long, -w), (f + long, w),
+                           (tip, w), (tip, clear), (f, clear))
+        ops += [Plate(name, plate.thickness, outline,
                       origin=(0.0, 0.0, sign * (b.d + plate.thickness) / 2), grade=grade, **FLAT),
-                Weld(f"{name} columna", name, "columna.top", plate.weld_to_column,
-                     electrode=electrode)]
+                *welds]
         if bolted:
             assert mc.bolt is not None
             ops.append(bolts(f"pernos {text}", (name, flange),

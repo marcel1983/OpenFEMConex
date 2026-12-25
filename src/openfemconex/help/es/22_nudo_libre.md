@@ -35,10 +35,12 @@ por ejemplo las verificaciones sísmicas o las ranuras cortas de una placa. Las 
 cada barra y se aplican en la misma sección que en la conexión original. Cada parte del nudo libre queda
 con sus medidas, así que un cambio en una barra no mueve los pernos ni las placas.
 
-Todavía no se convierten la placa base, los pernos pasantes ni la placa embebida, porque llevan concreto. En
-acero faltan las placas dobladas, la viga contra el alma de una columna, las placas que atraviesan un tubo que
-sigue o que son más anchas que él, la viga inclinada sobre una columna y el apoyo y el empalme de armadura con
-cartela. El programa dice el motivo en cada caso.
+Todavía no se convierten la placa base, los pernos pasantes, la placa embebida ni la armadura apoyada en concreto.
+Todos los tipos de acero se convierten, pero algunas opciones no: la placa de extremo de momento contra el alma de la columna, el ala
+superior inclinada de una viga sobre columna, una columna que se inclina hacia el lado de la viga, el empalme de un
+solo ángulo de alas desiguales, los refuerzos de un arriostre de ángulos, los pares de ángulos en el alma de un
+arriostre W, el asiento deslizante y el relleno soldado bajo un cordón empalmado. El programa dice el motivo en cada
+caso.
 
 ## Perfiles y sus piezas
 
@@ -132,6 +134,9 @@ Una **acartela** debajo de una viga se arma con placas: el alma con su contorno 
 Abre las paredes del extremo de un HSS que la placa atraviesa, con el espesor de la placa y sin holgura. La
 placa va antes en la lista, y después se sueldan los bordes de la ranura a sus caras: en la soldadura, elija
 el tubo entero como pieza y la placa como cara.
+
+En una barra continua la ranura es una abertura en cada pared que la placa atraviesa, y su largo no se usa. Así pasa
+una placa por el cordón de una armadura o por la columna.
 
 ### Placa
 

@@ -13,7 +13,7 @@ import numpy as np
 
 from openfemconex.ar_scene import _cylinder, _prism, draw_parts
 from openfemconex.free_joint.model import FreeJoint
-from openfemconex.free_joint.pieces import Partial, centroid, lengths
+from openfemconex.free_joint.pieces import Partial, Piece, centroid, lengths
 from openfemconex.sp_scene import WELD
 from openfemconex.tb_scene import BOLT, PLATE, STEEL, Part
 
@@ -42,9 +42,8 @@ def parts(joint: FreeJoint, found: Partial, selected: set[str] | frozenset = fro
           ) -> list[Part]:
     out = []
     for p in found.pieces.values():
-        corners = [p.world(q, -p.thickness / 2) for q in p.outline]
         color = PLATE if not p.member else SUPPORT if joint.member(p.member).supported else STEEL
-        out.append(Part(_prism(corners, p.thickness * p.normal),
+        out.append(Part(_solid(p),
                         SELECTED if p.name in selected else color, 1.0, p.name))
     for b in found.bolts:
         first, last = found.pieces[b.pieces[0]], found.pieces[b.pieces[-1]]
@@ -70,6 +69,24 @@ def parts(joint: FreeJoint, found: Partial, selected: set[str] | frozenset = fro
             out.append(Part(_cylinder(e.start + o, e.end + o, max(1.4 * e.size, 4.0)), color, 1.0,
                             to.name + "/" + e.group))
     return out
+
+
+def _solid(p: Piece):
+    """The piece with its thickness and with its openings, without its bolt holes."""
+    if not p.openings:
+        return _prism([p.world(q, -p.thickness / 2) for q in p.outline], p.thickness * p.normal)
+    import pyvista as pv
+
+    points, faces = [], []
+    for ring in (p.outline, *p.openings):
+        first = len(points)
+        points += [(float(x), float(y), 0.0) for x, y in ring]
+        faces += [len(ring), *range(first, len(points))]
+    # the openings turn the other way, so the triangles stay out of them
+    face = pv.PolyData(np.array(points)).delaunay_2d(
+        edge_source=pv.PolyData(np.array(points), faces=np.array(faces)))
+    face.points = np.array([p.world(q[:2], -p.thickness / 2) for q in points])
+    return face.extrude(p.thickness * p.normal, capping=True)
 
 
 def draw(plotter, joint: FreeJoint, found: Partial,

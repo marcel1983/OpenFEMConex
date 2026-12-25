@@ -227,7 +227,9 @@ OPERATION_FIELDS: dict[str, tuple[RowField, ...]] = {
     "Slot": (
         F("member", "Tubo", "member", help=H_SLOT),
         F("to", "Placa que entra", "piece", help=H_SLOT),
-        F("length", "Largo", help=H_SLOT, tip="Desde el extremo del tubo, a lo largo de él"),
+        F("length", "Largo", help=H_SLOT,
+          tip="Desde el extremo del tubo, a lo largo de él. En un tubo continuo no se usa: la "
+              "placa abre las paredes que atraviesa"),
     ),
     "Shape": (
         F("name", "Nombre", "name", help=H_SHAPE),

@@ -144,15 +144,16 @@ class Taper:
 
 @dataclass
 class Slot:
-    """Slot at the end of a tube next to the node, for a plate that goes into it. The walls that
-    the plate crosses lose its thickness, with no clearance: their edges touch its faces and can
-    be welded to them."""
+    """Slot at the end of a tube next to the node, for a plate that goes into it; in a continuous
+    tube, the opening of each wall that the plate goes through. The walls that the plate crosses
+    lose its thickness, with no clearance: their edges touch its faces and can be welded to
+    them."""
 
     member: str
     to: str
     """The plate."""
     length: float = 0.0
-    """From the end of the wall, along the member."""
+    """From the end of the wall, along the member. It does not count in a continuous one."""
 
 
 @dataclass

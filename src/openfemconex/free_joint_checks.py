@@ -107,7 +107,7 @@ class Edges:
     def run(self, piece: Piece, start: Vector, way: Vector) -> tuple[float, bool]:
         """(distance from a point of the piece to its edge along ``way``, whether it is free)."""
         best, found = math.inf, False
-        for i in range(len(piece.outline)):
+        for i in piece.sides:
             a, b = (np.array(p) for p in piece.edge(i))
             d = b - a
             cross = way[0] * d[1] - way[1] * d[0]
@@ -123,7 +123,7 @@ class Edges:
     def nearest(self, piece: Piece, point: Vector) -> float:
         """Distance to the closest free edge; infinite without one."""
         best = math.inf
-        for i in range(len(piece.outline)):
+        for i in piece.sides:
             a, b = (np.array(p) for p in piece.edge(i))
             d = b - a
             foot = a + min(max(float((point - a) @ d / (d @ d)), 0.0), 1.0) * d
