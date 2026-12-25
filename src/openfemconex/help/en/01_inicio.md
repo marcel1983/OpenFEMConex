@@ -214,6 +214,41 @@ to; each case is repeated in a row for each member.
 The yellow row has the units and can be changed. The signs of each force are written in
 each sheet. Save the file and read it with **Import**.
 
+## DXF drawings
+
+**Project › Drawings › DXF** writes the detail drawings of one connection or of all of
+them, for the drafter to prepare the shop drawing. They do not replace it: they have no
+erection marks or bolt lengths, and the engineer in charge reviews them.
+
+![Drawing of a base plate](img/en/planos_dxf.png)
+
+Each connection goes to a `.dxf` file (AutoCAD 2013 or later, or any program that reads DXF)
+and, if wanted, all the sheets also go to `planos.pdf`, at full size:
+
+- **First sheet**: elevation, side view, plan and isometric, with the main dimensions, the
+  shapes, the bolts and the weld symbols.
+- **Next sheets**: each plate on its own, with its holes dimensioned and its quantity; the bill
+  of materials with weights, and the notes.
+
+The drawing comes from the same pieces as the 3D view, so it changes with the data. The model
+is in millimetres at full size, and each view has its viewport to scale on the sheet.
+
+- **Dimensions and sheets**: millimetres on A3, or inches on ANSI B. At first, as the units of
+  the project. In inches, what is not a fraction of 1/16 is written with decimals.
+- **First sheet**: the others follow in order (S-501, S-502…).
+- The title block takes the project, number, client, engineer, revision and date from the
+  identification; what is missing shows "-".
+
+**TBD** marks what the project does not have: for example, the projection of the anchor rods,
+the pedestal, or a weld that the calculation took with the minimum size because none was
+given. At the end, the window lists those data for each connection.
+
+W shapes are drawn without the fillets between web and flange; the members of a truss, as
+boxes; the reduced beam section (RBS) and the bends, with sharp corners, and the joint of each
+brace to its gusset at the base plate is left out. The notes on the sheet say so.
+Base plates, simple shear, moment, splices, truss support and column on beam have a drawing;
+the other types show in the list but cannot be checked.
+
 ## Units
 
 The units are chosen in **Project › Display units** and apply everywhere:

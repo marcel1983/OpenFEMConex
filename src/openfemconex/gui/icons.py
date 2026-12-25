@@ -235,6 +235,21 @@ def _page(p: QPainter, fold: bool = True) -> None:
         p.drawLine(QPointF(40, 18), QPointF(52, 18))
 
 
+def _drawing(p: QPainter) -> None:
+    """A sheet with its title block, a plate with holes and a dimension."""
+    p.setPen(_pen(STEEL, 3))
+    p.setBrush(Qt.GlobalColor.white)
+    p.drawRect(QRectF(5, 12, 54, 40))
+    p.drawLine(QPointF(48, 12), QPointF(48, 52))
+    p.drawRect(QRectF(14, 19, 25, 17))
+    p.setPen(_pen(ACCENT, 3))
+    for x in (20, 33):
+        p.drawEllipse(QPointF(x, 27.5), 2, 2)
+    p.drawLine(QPointF(14, 44), QPointF(39, 44))
+    for x in (14, 39):
+        p.drawLine(QPointF(x, 41), QPointF(x, 47))
+
+
 def _report(p: QPainter) -> None:
     _page(p)
     p.setPen(_pen(ACCENT, 3))
@@ -355,7 +370,7 @@ _PAINTERS: dict[str, Callable[[QPainter], None]] = {
     "help": _help, "info": _info, "new": _new, "open": _open, "save": _save,
     "browser": _browser, "sections": _sections, "materials": _materials, "pdf": _pdf, "view": _view,
     "undo": _undo, "redo": _redo, "duplicate": _duplicate, "template": _template,
-    "import": _import, "export": _export,
+    "import": _import, "export": _export, "drawing": _drawing,
 }
 
 

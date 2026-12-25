@@ -104,6 +104,20 @@ misma lista (`gui/import_plan.py`), que entra con `ProjectState.import_connectio
 cambio. Las columnas de la plantilla son las de la pestaña Cargas de cada tipo, así que un tipo
 nuevo aparece en ella sin más.
 
+**Planos DXF** (`gui/drawing_dialog.py`) escribe las láminas de detalle con el paquete
+`openfemconex/drawing`, que parte de las piezas de la vista 3D (`tb_scene.Part`):
+
+- `solids.py` reconoce placas (contorno, espesor y agujeros) y pernos en las mallas;
+- `views.py` proyecta las piezas y deja solo las líneas visibles;
+- `types.py` y `base.py` dicen qué es cada pieza de un tipo: nombre, material, pernos,
+  soldaduras, cotas y notas (`Detail`);
+- `detail.py` arma las láminas, el detalle de cada placa y la lista de materiales;
+- `sheet.py` tiene capas, estilos, formatos y cajetín; `plot.py`, el PDF con Qt;
+- `export.py` recorre las conexiones del proyecto.
+
+Un tipo nuevo necesita una función en `DESCRIBERS` con los nombres de su `*_scene.parts()`.
+Lo que el proyecto no tiene se declara en `Detail.pending` y sale como POR DEFINIR.
+
 Las pestañas Cargas, Análisis y Reporte son las mismas para todos los tipos
 (`gui/stages.py`); cómo se agrega un tipo nuevo está en
 [conexiones.md](conexiones.md).
