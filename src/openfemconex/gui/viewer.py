@@ -432,6 +432,34 @@ class Viewer(QWidget):
             self.plotter.camera_position = camera
         self.plotter.render()
 
+    def show_free_joint(self, joint, found, selected=frozenset(), reset: bool = True) -> None:
+        """Free joint: its pieces as far as its operations can be done, with the selected bar
+        or operation in another colour."""
+        from openfemconex import free_joint_scene
+
+        if not self._begin(tr("Nudo libre: {n} piezas", n=len(found.pieces))):
+            return
+        camera = None if reset else self.plotter.camera_position
+        free_joint_scene.draw(self.plotter, joint, found, selected)
+        if camera is None:
+            free_joint_scene.isometric(self.plotter)
+        else:
+            self.plotter.camera_position = camera
+        self.plotter.render()
+
+    def show_free_joint_results(self, vtu: str | Path, field: str, label: str,
+                                reset: bool = True) -> None:
+        """One field of a solved free joint on its deformed shape."""
+        from openfemconex import free_joint_scene
+
+        if not self._begin(tr("Resultados {combo}: {field}", combo=label, field=tr(field))):
+            return
+        camera = None if reset else self.plotter.camera_position
+        free_joint_scene.draw_results(self.plotter, vtu, field, reset=camera is None)
+        if camera is not None:
+            self.plotter.camera_position = camera
+        self.plotter.render()
+
     def show_beam_on_column(self, conn, reset: bool = True) -> None:
         """Beam continuous over a column: beam, column, cap plate, bolts, stiffeners."""
         from openfemconex import bc_scene

@@ -46,6 +46,7 @@ its loads, and saved as your own template to use it in other projects.
 | HSS truss joints (T, Y, X, K and N) | Tubes welded directly to a continuous chord: rectangular or round chord, gapped or overlapped branches; split between K, Y and X, moments in T, Y and X, limits of applicability and weld | AISC 360-22 Chapters H, J and K, Design Guide 24 | Yes | Force-indentation and moment-rotation (T, Y and X) |
 | Truss joints with a gusset plate (K, N, KT and T) | One to three members (L, 2L or HSS, welded or bolted) with a gusset to a continuous chord of two angles, a tee or a rectangular HSS; the gusset is sized by the program or by hand | AISC 360-22 Chapters D to H, J and K, Manual Parts 7 to 9 and 13, Design Guides 24 and 29 | Yes | Force-displacement of each member |
 | Spliced chord and truss supports with a gusset | 2L or tee chord cut at the joint, with an optional plate under the outstanding legs and kinks; support on a fixed or sliding seat (column, beam or concrete) and support against the flange or web of a W column | AISC 360-22 Chapters D to H, J and K, Manual Parts 7, 9, 13 and 14, Design Guide 29, ACI 318-19 Ch. 17, NCHRP 12-84 | Yes | Force-displacement of the chord or of the members |
+| Free joint | W members in any direction with cuts, plates, end plates, bolts and welds of your choice | No code checks yet | Yes | No |
 
 ## Gallery
 
@@ -388,6 +389,16 @@ Design Guides 13 and 24), compared with Example 6.1 of Design Guide 24; 3D view,
 CalculiX model of the ticked combinations, and moment-rotation and lateral force-displacement
 curves. The beam can have a slope of up to 15° and be of
 variable depth or haunched. Example `examples/viga_sobre_columna.ocnx`.
+
+</details>
+
+<details><summary><b>Free joint</b></summary>
+
+For the connections that are not in the catalogue: W members in any direction and an ordered list of
+cuts, plates, end plates, bolts and welds, with the 3D view up to date at every change. Loads per
+member with an equilibrium check, and a CalculiX model with the forces of each bolt and fillet, the
+stresses and the plastic strain. **It does not check the code or buckling yet, and has no report**:
+the result does not say whether the joint is adequate. Example `examples/nudo_libre.ocnx`.
 
 </details>
 

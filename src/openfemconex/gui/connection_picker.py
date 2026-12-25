@@ -302,6 +302,11 @@ TYPES = (
                    "Extremo de una armadura cuya cartela se une al ala o al alma de una columna "
                    "W: soldada, con placa simple, con ángulos o con placa de extremo. Cálculo "
                    "analítico AISC 360-22 y Manual 16.ª ed."),
+    ConnectionType("free_joint", "Nudo libre",
+                   "Nudo armado por piezas: barras W en cualquier dirección, y cortes, placas, "
+                   "pernos y soldaduras en el orden que se elija. Modelo CalculiX del nudo "
+                   "completo. Todavía sin verificaciones de la norma ni reporte: para una "
+                   "conexión que esté en esta lista conviene usar su tipo."),
 )
 """Connection types, in the order of the dialog."""
 
@@ -335,6 +340,7 @@ FAMILIES = (
     ("embedded_", "Placa embebida en concreto"),
     ("tube_joint_", "Nudos de armadura"),
     ("plate_joint_", "Nudos de armadura"),
+    ("free_joint", "Nudo libre"),
 )
 """Families of the dialog, in order: key prefix and Spanish name. A new type goes to
 the first family whose prefix starts its key, or to "Otras"."""

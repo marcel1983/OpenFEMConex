@@ -215,6 +215,15 @@ girada, viga con pendiente de 8°, viga armada de altura variable y viga acartel
 *Altura de la viga* (bloque `profile`) habilita los datos del tipo elegido: constante, variable o
 acartelada.
 
+El nudo libre (editor `FreeJointEditor`, ventana `FreeJointWindow`, modo `free_joint`) no tiene una
+página por pieza: la página Barras y la página Operaciones son listas ordenadas y abajo se editan
+los datos de la fila elegida, que la vista 3D marca en rojo. Cada cambio vuelve a dibujar el nudo
+hasta la primera operación que no se puede hacer, y el error dice cuál es. En Cargas se elige la
+barra y una tabla compara la suma de las cargas con las de la barra que sostiene el nudo. Resolver
+corre CalculiX en las combinaciones marcadas. No tiene pestañas Verificación ni Reporte: todavía no
+hay comprobaciones de la norma y la barra de estado lo dice. Ejemplo `examples/nudo_libre.ocnx`;
+datos en [nudos_libres.md](nudos_libres.md).
+
 ![Conexión de momento con placa de extremo](img/placa_extremo_interfaz.png)
 
 Los empalmes de viga y de columna tienen en Geometría las páginas Miembros,

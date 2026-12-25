@@ -37,7 +37,7 @@ from openfemconex.free_joint.pieces import resolve
 from openfemconex.model import E_STEEL, Steel
 
 __all__ = ["Drive", "FreeResult", "WeldLine", "read_result", "solve", "steel_of", "weld_strength",
-           "write_inp"]
+           "write_inp", "write_vtu"]
 
 BLOCK = 200.0
 """Side of the blocks of the bolts and height of those of the welds [mm]: large next to their
@@ -614,3 +614,52 @@ def solve(joint: FreeJoint, forces: Iterable[Forces], workdir: str | Path, *,
     if run.step == 0:
         raise RuntimeError(f"ccx did not converge on the first increment; see {run.log}")
     return m, read_result(run.base, m, run, method, drive)
+
+
+def write_vtu(path: str | Path, m: FreeMesh, frd: str | Path | None = None) -> Path:
+    """The mesh and its nodal results for the 3D view. Cell data: ``part``, 1 for the member that
+    holds the joint, 2 for the others and 4 for the plates; ``near``, 0 where the members stay
+    elastic."""
+    from openfemconex.results import read_frd, von_mises
+    from openfemconex.vtk import _array
+
+    path, n = Path(path), m.solid
+    plates = list(m.plates.values())
+    joint = m.source.joint
+    conn = np.vstack([p.cells for p in plates]) - 1
+    codes = [4 if not p.piece.member else 1 if joint.member(p.piece.member).supported else 2
+             for p in plates]
+    part = np.concatenate([np.full(len(p.cells), c) for p, c in zip(plates, codes, strict=True)])
+    near = np.concatenate([~p.elastic for p in plates]).astype(int)
+    fields: dict[str, np.ndarray] = {}
+    if frd is not None and Path(frd).exists():
+        blocks = read_frd(frd)
+
+        def nodal(name: str, width: int) -> np.ndarray:
+            out = np.zeros((n, width))
+            if name in blocks:
+                ids, values = blocks[name]
+                keep = ids <= n
+                out[ids[keep] - 1] = values[keep][:, :width]
+            return out
+
+        fields["U"] = nodal("DISP", 3)
+        fields["von_Mises"] = von_mises(nodal("STRESS", 6))
+        fields["PEEQ"] = nodal("PE", 1)[:, 0]
+    with path.open("w") as f:
+        f.write('<?xml version="1.0"?>\n<VTKFile type="UnstructuredGrid" version="0.1" '
+                'byte_order="LittleEndian">\n<UnstructuredGrid>\n')
+        f.write(f'<Piece NumberOfPoints="{n}" NumberOfCells="{len(conn)}">\n<Points>\n')
+        _array(f, "Points", m.nodes[:n], "%.6f")
+        f.write("</Points>\n<Cells>\n")
+        _array(f, "connectivity", conn, "%d", "Int64", components=1)
+        _array(f, "offsets", 8 * np.arange(1, len(conn) + 1), "%d", "Int64")
+        _array(f, "types", np.full(len(conn), 12), "%d", "UInt8")
+        f.write("</Cells>\n<CellData>\n")
+        _array(f, "part", part, "%d", "Int32")
+        _array(f, "near", near, "%d", "Int32")
+        f.write("</CellData>\n<PointData>\n")
+        for name, data in fields.items():
+            _array(f, name, data, "%.6e")
+        f.write("</PointData>\n</Piece>\n</UnstructuredGrid>\n</VTKFile>\n")
+    return path
