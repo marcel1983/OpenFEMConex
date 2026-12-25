@@ -142,15 +142,22 @@ class FreeMesh:
 def plane_mesh(outline, holes, size: float, coarse: float, lines) -> tuple[np.ndarray, np.ndarray]:
     """All-quadrilateral mesh (points, quads) of a polygon with round holes. The elements have
     ``size`` next to the ``lines`` (pairs of points) and the holes, and grow to ``coarse``. When
-    the mesher leaves a triangle it tries again with elements a little smaller."""
-    for factor in (1.0, 0.93, 0.86, 0.8):
-        found = _quads(outline, holes, factor * size, factor * coarse, lines)
-        if found is not None:
-            return found
+    the mesher leaves a triangle it tries again with elements a little smaller, and when a side is
+    too short for it, with the number of elements of the short sides given."""
+    for given in (False, True):
+        for factor in (1.0, 0.93, 0.86, 0.8):
+            try:
+                found = _quads(outline, holes, factor * size, factor * coarse, lines, given)
+            except Exception:
+                if given:
+                    raise
+                break
+            if found is not None:
+                return found
     raise MeshError("the mesh of a piece is not all quadrilaterals")
 
 
-def _quads(outline, holes, size: float, coarse: float, lines
+def _quads(outline, holes, size: float, coarse: float, lines, given: bool
            ) -> tuple[np.ndarray, np.ndarray] | None:
     import gmsh
 
@@ -161,8 +168,8 @@ def _quads(outline, holes, size: float, coarse: float, lines
         geo = gmsh.model.geo
         points = [geo.addPoint(x, y, 0) for x, y in outline]
         n = len(points)
-        loops = [geo.addCurveLoop([geo.addLine(points[i], points[(i + 1) % n])
-                                   for i in range(n)])]
+        sides = [geo.addLine(points[i], points[(i + 1) % n]) for i in range(n)]
+        loops = [geo.addCurveLoop(sides)]
         rims = []
         for x, y, d in holes:
             c = geo.addPoint(x, y, 0)
@@ -178,6 +185,11 @@ def _quads(outline, holes, size: float, coarse: float, lines
             near += [geo.addPoint(x0 + (x1 - x0) * k / parts, y0 + (y1 - y0) * k / parts, 0)
                      for k in range(parts + 1)]
         geo.synchronize()
+        for side, p, q in zip(sides, outline, [*outline[1:], outline[0]], strict=True):
+            long = math.dist(p, q)
+            if given and long < 2 * coarse:  # the mesher needs two elements or more on every side
+                gmsh.model.mesh.setTransfiniteCurve(side, 2 * max(1, math.ceil(
+                    long / (2.5 * size))) + 1)
         fields = gmsh.model.mesh.field
         limits = []
 
@@ -346,10 +358,13 @@ class _Builder:
         out = []
         for e in self.source.edges:
             mesh, to = self.plates[e.piece], self.source.pieces[e.to]
-            a, b = mesh.piece.edge(e.index)
+            a, b = (mesh.piece.local(q)[:2] for q in (e.start, e.end))
             line = _on_segment(mesh.points, a, b)
+            if not len(line):
+                raise MeshError(f"{e.group}: la soldadura es más corta que los elementos de "
+                                f"«{e.piece}»; usa una malla más fina")
             s = (mesh.points[line] - a) @ (np.subtract(b, a) / math.dist(a, b))
-            ends = np.concatenate([[s[0]], (s[1:] + s[:-1]) / 2, [s[-1]]])
+            ends = np.concatenate([[0.0], (s[1:] + s[:-1]) / 2, [math.dist(a, b)]])
             share = np.diff(ends)
             middle = (e.start + e.end) / 2
             normal = to.normal

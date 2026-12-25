@@ -3,8 +3,12 @@
 """CalculiX model of a free joint: deck, run and results.
 
 * **Steel** elastic-plastic, with its yield stress multiplied by 0.90 (LRFD) or divided by
-  1.67 (ASD): there is no formula of the code that covers a joint of any shape, so the margin
-  goes in the model. The members stay elastic at more than their depth from the joint.
+  1.67 (ASD) and its stiffness by 0.90: there is no formula of the code that covers a joint of
+  any shape, so the margin goes in the model. AISC 360-22 App. 1, §1.3.3a, asks for the two 0.90
+  in a design by inelastic analysis; the appendix is for LRFD alone, and the values for ASD are
+  a criterion of this program. After yielding the stress grows E/1000, 3 % of F_y at the limit
+  of plastic strain, for the solution to be stable. The members stay elastic at more than their
+  depth from the joint.
 * **Bolts**: each shear plane is a block of an elastic-plastic "bolt material" with the
   load-deformation law of AISC Manual Part 7, as in :mod:`openfemconex.shear_tab_fem`; along
   the bolt, four springs with E·A over the grip that only pull, up to the tensile
@@ -31,7 +35,7 @@ import numpy as np
 from openconex.core.loads import Method
 from openconex.core.materials import STEELS
 
-from openfemconex.free_joint.mesh import BoltPlane, FreeMesh, build
+from openfemconex.free_joint.mesh import BoltPlane, FreeMesh, PlateMesh, build
 from openfemconex.free_joint.model import COMPONENTS, Forces, FreeJoint, JointError
 from openfemconex.free_joint.pieces import resolve
 from openfemconex.model import E_STEEL, Steel
@@ -46,6 +50,12 @@ TIE = 20.0
 """Stiffness of a joint without deformation over E × element size."""
 LOOSE = 1e-4
 """Stiffness of a bolt in compression over that in tension: the pieces press each other."""
+SOFT = 0.9
+"""What multiplies the stiffness of the steel in a design (AISC 360-22 App. 1, §1.3.3a)."""
+AVERAGE = 12.5
+"""Radius of the area over which the plastic strain is averaged [mm]. At the toe of a weld the
+strain of one element grows as the mesh is refined; its mean over this area does not: 3.0 to
+3.6 % with elements from 20 to 8 mm in a beam welded to the web of a column."""
 SMOOTH = 2e-5
 """Smoothing of the contact gaps [mm]."""
 _CUBE = [(-1, -1, -1), (-1, 1, -1), (-1, 1, 1), (-1, -1, 1),
@@ -53,9 +63,9 @@ _CUBE = [(-1, -1, -1), (-1, 1, -1), (-1, 1, 1), (-1, -1, 1),
 """Corners of a block along (its axis, two directions across), in the C3D8 order."""
 
 
-def steel_of(grade: str, factor: float = 1.0) -> Steel:
+def steel_of(grade: str, factor: float = 1.0, stiffness: float = 1.0) -> Steel:
     s = STEELS[grade]
-    return Steel(factor * s.Fy, s.Fu, name=grade)
+    return Steel(factor * s.Fy, s.Fu, stiffness * E_STEEL, name=grade)
 
 
 def yield_factor(method: Method | None) -> float:
@@ -230,7 +240,8 @@ def write_inp(path: str | Path, m: FreeMesh, forces: Iterable[Forces], *,
               yield_scale: float | None = None, increments: int = 300, initial: float = 0.1,
               largest: float = 0.25, least: float = 1e-5, history: bool = False) -> Path:
     """The deck of one combination. ``method`` None: nominal strengths, for the curves.
-    ``yield_scale``: another factor on the yield stress than that of the method."""
+    ``yield_scale``: another factor on the yield stress than that of the method, with the whole
+    stiffness, to compare with other models."""
     from openfemconex.inp import _material
     from openfemconex.shear_tab_fem import bolt_material, design_strength
 
@@ -260,6 +271,7 @@ def write_inp(path: str | Path, m: FreeMesh, forces: Iterable[Forces], *,
         # ------------------------------------------------------------- elements
         eid = 0
         sections = []
+        soft = 1.0 if method is None or yield_scale is not None else SOFT
         for k, (name, p) in enumerate(m.plates.items(), start=1):
             factor = yield_factor(method) if yield_scale is None else yield_scale
             for tag, cells, plastic in ((f"P{k}", p.cells[~p.elastic], True),
@@ -270,7 +282,7 @@ def write_inp(path: str | Path, m: FreeMesh, forces: Iterable[Forces], *,
                 for c in cells:
                     eid += 1
                     f.write(f"{eid}, " + ", ".join(str(v) for v in c) + "\n")
-                sections.append((tag, steel_of(p.piece.grade, factor) if plastic else None))
+                sections.append((tag, steel_of(p.piece.grade, factor, soft) if plastic else None))
 
         def write_blocks(tag: str, which: list[int]) -> None:
             nonlocal eid
@@ -384,7 +396,7 @@ def write_inp(path: str | Path, m: FreeMesh, forces: Iterable[Forces], *,
         for node, dof in fixed:
             f.write(f"{node}, {dof}, {dof}\n")
         # ------------------------------------------------------------- materials
-        _material(f, "ELASTIC", E_STEEL, 0.3)
+        _material(f, "ELASTIC", soft * E_STEEL, 0.3)
         for tag, steel in sections:
             if steel is not None:
                 _material(f, f"M{tag}", steel.E, steel.nu, steel.plastic_curve())
@@ -454,6 +466,10 @@ class WeldLine:
     """Force over the available strength of that length for its direction (§J2.4)."""
     stretch: np.ndarray
     """Deformation over that of fracture for the direction of the force."""
+    along: np.ndarray
+    """Direction of the weld, in the axes of the joint."""
+    size: float
+    FEXX: float
 
 
 @dataclass
@@ -467,7 +483,7 @@ class FreeResult:
     """Force of the second piece on the first one at each shear plane [N]."""
     welds: list[WeldLine]
     strain: dict[str, float]
-    """Largest equivalent plastic strain of each piece (mean of an element)."""
+    """Largest equivalent plastic strain of each piece (:func:`mean_strain`)."""
     ends: dict[str, tuple[np.ndarray, np.ndarray]]
     """Displacement and rotation of the far end of each member."""
     drive: tuple[float, float] = (0.0, 0.0)
@@ -479,6 +495,9 @@ class FreeResult:
     nodes: int = 0
     curve: list[tuple[float, float]] = field(default_factory=list)
     """(displacement, force) of the drive along the run."""
+    slips: list[np.ndarray] = field(default_factory=list)
+    """Displacement of the first piece from the second one, across the bolt, at each shear plane
+    [mm]."""
 
 
 def _blocks(m: FreeMesh) -> tuple[int, int, list[tuple[int, int]]]:
@@ -524,6 +543,32 @@ def bolt_forces(m: FreeMesh, stress: dict, u: dict, method: Method | None
     return shears, tensions
 
 
+def bolt_slips(m: FreeMesh, u: dict) -> list[np.ndarray]:
+    """Deformation of each shear plane: the mean of the points around the bolt [mm]."""
+    out = []
+    for p in m.planes:
+        moved = np.mean([np.asarray(u.get(a, np.zeros(3)))[:3]
+                         - np.asarray(u.get(b, np.zeros(3)))[:3] for a, b in p.tension], axis=0)
+        out.append(moved - (moved @ p.bolt.axis) * p.bolt.axis)
+    return out
+
+
+def mean_strain(p: PlateMesh, peeq: np.ndarray, radius: float = AVERAGE) -> float:
+    """Largest plastic strain of a piece: at each layer of elements, the mean weighted by area of
+    the elements with their centre within ``radius``. ``peeq``: by node, from 1."""
+    corners = p.points[p.quads]
+    centres = corners.mean(axis=1)
+    d1, d2 = corners[:, 2] - corners[:, 0], corners[:, 3] - corners[:, 1]
+    areas = 0.5 * np.abs(d1[:, 0] * d2[:, 1] - d1[:, 1] * d2[:, 0])
+    values = np.where(p.elastic, 0.0, peeq[p.cells - 1].mean(axis=1)).reshape(p.layers, -1)
+    worst = 0.0
+    for layer in values:
+        for k in np.nonzero(layer > 1e-6)[0]:
+            near = np.hypot(*(centres - centres[k]).T) <= radius
+            worst = max(worst, float(layer[near] @ areas[near] / areas[near].sum()))
+    return worst
+
+
 def weld_lines(m: FreeMesh, stress: dict, u: dict, method: Method | None) -> list[WeldLine]:
     _, first, welds = _blocks(m)
     order = _order([(m.fillets[k].edge.size, m.fillets[k].edge.FEXX) for k, _ in welds])
@@ -549,13 +594,24 @@ def weld_lines(m: FreeMesh, stress: dict, u: dict, method: Method | None) -> lis
         strength = np.array([phi * weld_strength(e.size, e.FEXX, a) for a in angles])
         limits = np.array([weld_limit(e.size, a) for a in angles])
         out.append(WeldLine(e.group, e.piece, e.to, w.station[::w.rows], lengths, F, angles,
-                            size / np.maximum(lengths * strength, 1e-9), moved / limits))
+                            size / np.maximum(lengths * strength, 1e-9), moved / limits,
+                            along, e.size, e.FEXX))
     return out
+
+
+def drive_curve(dat: Path, m: FreeMesh) -> list[tuple[float, float]]:
+    """(displacement, force) of the drive at each increment printed, from (0, 0)."""
+    from openfemconex.results import read_dat_history
+
+    control = _numbers(m).control
+    us, fs = (read_dat_history(dat, f"{kind}/ENDS") for kind in ("displacements", "forces"))
+    return [(0.0, 0.0)] + [(float(a[control][0]), float(b[control][0]))
+                           for (_, a), (_, b) in zip(us, fs, strict=False)]
 
 
 def read_result(base: Path, m: FreeMesh, run, method: Method | None = Method.LRFD,
                 drive: Drive | None = None) -> FreeResult:
-    from openfemconex.results import read_dat, read_dat_history, read_frd
+    from openfemconex.results import read_dat, read_frd
 
     dat, num = read_dat(base.with_suffix(".dat")), _numbers(m)
     shears, tensions = bolt_forces(m, dat.get("stresses/BOLTS", {}),
@@ -571,8 +627,7 @@ def read_result(base: Path, m: FreeMesh, run, method: Method | None = Method.LRF
         ids, values = frd["PE"]
         keep = ids <= m.solid
         peeq[ids[keep] - 1] = values[keep][:, 0]
-    strain = {name: float(peeq[p.cells[~p.elastic] - 1].mean(axis=1).max(initial=0.0))
-              for name, p in m.plates.items()}
+    strain = {name: mean_strain(p, peeq) for name, p in m.plates.items()}
     ends_u = dat.get("displacements/ENDS", {})
     ends = {name: tuple(np.asarray(ends_u.get(i, np.zeros(3)))[:3] for i in nodes)
             for (name, sign), nodes in num.ends.items() if sign > 0}
@@ -584,17 +639,14 @@ def read_result(base: Path, m: FreeMesh, run, method: Method | None = Method.LRF
             pressure = max(pressure, c.stiffness * closed / c.area)
     curve: list[tuple[float, float]] = []
     if drive is not None:
-        us = read_dat_history(base.with_suffix(".dat"), "displacements/ENDS")
-        fs = read_dat_history(base.with_suffix(".dat"), "forces/ENDS")
-        curve = [(0.0, 0.0)] + [(float(a[num.control][0]), float(b[num.control][0]))
-                                for (_, a), (_, b) in zip(us, fs, strict=False)]
+        curve = drive_curve(base.with_suffix(".dat"), m)
     return FreeResult(
         run.converged, run.step_time if run.step else 0.0,
         {g: [rows[k] for k in sorted(rows)] for g, rows in bolts.items()}, shears,
         weld_lines(m, dat.get("stresses/WELDS", {}), dat.get("displacements/WELDPOINTS", {}),
                    method),
         strain, ends, curve[-1] if curve else (0.0, 0.0), pressure, run.seconds, run.increments,
-        len(m.nodes), curve)
+        len(m.nodes), curve, bolt_slips(m, dat.get("displacements/BOLTPOINTS", {})))
 
 
 def solve(joint: FreeJoint, forces: Iterable[Forces], workdir: str | Path, *,

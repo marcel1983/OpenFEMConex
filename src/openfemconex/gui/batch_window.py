@@ -72,8 +72,9 @@ PREFIX = {
     beam_on_column_project.TYPE: "bc", free_joint_project.TYPE: "fl"}
 """Prefix of the commands of each type: ``solve_ep``, ``ep_worker``, ``generate_ep_report``."""
 
-UNCHECKED = {free_joint_project.TYPE}
-"""Types with a CalculiX model but no checks yet, and so without a verdict or a report."""
+MODEL_ONLY = {free_joint_project.TYPE}
+"""Types whose checks all take their forces from the CalculiX model: a combination that is not
+solved is not checked, and there is nothing to choose the governing ones with."""
 
 KIND_OF: dict[str, Callable[[dict], str]] = {
     m.TYPE: m.kind_of for m in (
@@ -297,9 +298,9 @@ class BatchWindow:
             ok = self._editor_row(row, mode)
         notes = []
         outcome = self._outcome(index)
-        if mode in UNCHECKED and row.solved:
-            notes.append(tr("Resuelto con CalculiX, todavía sin verificaciones de la norma: el "
-                            "resultado no dice si cumple."))
+        if mode in MODEL_ONLY and ok is None and row.ratio is not None:
+            notes.append(tr("Faltan combinaciones por resolver con CalculiX: sin su modelo no "
+                            "están verificadas."))
             if row.state != batch.STALE:
                 row.state = batch.INCOMPLETE
         if ok is not None and row.state != batch.STALE:
@@ -340,11 +341,11 @@ class BatchWindow:
         row.solved = sum(bool(r.fem) for r in solved.results if r.combo.name in solved.names)
         if not solved.fresh:
             row.state = batch.STALE
-        if mode in UNCHECKED:
-            return None
         self._govern(row, solved.worst, [c for r in solved.results for c in r.fem_checks])
         row.combos = [batch.combo_row(r.combo.name, r.fem_checks, r.checks, bool(r.fem))
                       for r in solved.results]
+        if mode in MODEL_ONLY and not solved.ok and all(r.ok for r in solved.results):
+            return None  # what is solved passes, and something is left
         return solved.ok
 
     def _base_row(self, row: batch.Row) -> bool | None:
@@ -487,7 +488,7 @@ class BatchWindow:
         if not (own and own.fresh) and not editor.calculate():
             raise ValueError(tr("no se pudo calcular: {error}", error=editor.error))
         names = {c.name for c in editor.combination_list()}
-        if mode in UNCHECKED:  # nothing to compare the combinations with
+        if mode in MODEL_ONLY:  # those ticked in Cargas
             governing = editor.combinations.selected()
         else:
             governing = batch.governing_combinations(
@@ -505,8 +506,6 @@ class BatchWindow:
             if name not in (left or governing):
                 editor.attach_fem(name, sides)
         started = getattr(self, f"{PREFIX[mode]}_worker", None) is not None
-        if mode in UNCHECKED and not started and self._batch_now.notes:
-            raise ValueError(self._batch_now.notes.pop())
         self._no_model(started)
         return started
 
@@ -621,7 +620,6 @@ class BatchWindow:
         self.show_batch()
         rows = self.batch_rows()
         todo = [r for r in rows if r.state in (batch.OK, batch.NG, batch.INCOMPLETE)
-                and self._mode_of(r.index) not in UNCHECKED
                 and (r.solved or self._mode_of(r.index) != "base_plate")]
         self._batch_back = (self.mode, self._current_index())
         self._batch_total, self._batch_stop = len(todo), False

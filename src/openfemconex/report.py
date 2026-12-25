@@ -26,6 +26,24 @@ __all__ = ["ComboReport", "TITLES", "blocks_to_html", "check_title", "closing_bl
            "render_report", "report_blocks", "write_report"]
 
 TITLES = {
+    "free_joint.fem_converged": "FEM: carga alcanzada por el modelo",
+    "free_joint.strain": "Deformación plástica de la pieza",
+    "free_joint.bolt_shear": "Cortante en el perno",
+    "free_joint.bolt_tension": "Tracción en el perno",
+    "free_joint.bolt_combined": "Tracción y cortante en el perno",
+    "free_joint.bolt_slip": "Deformación del perno y su agujero",
+    "free_joint.bearing": "Aplastamiento en el agujero",
+    "free_joint.tearout": "Desgarre en el agujero",
+    "free_joint.weld": "Resistencia del filete",
+    "free_joint.weld_stretch": "Deformación del filete",
+    "free_joint.block_shear": "Bloque de cortante",
+    "free_joint.net_tension": "Rotura de la sección neta en tracción",
+    "free_joint.net_shear": "Rotura de la sección neta en cortante",
+    "free_joint.bolt_spacing": "Separación mínima entre pernos",
+    "free_joint.bolt_edge": "Distancia mínima del perno al borde",
+    "free_joint.weld_min_size": "Cateto mínimo del filete",
+    "free_joint.weld_max_size": "Cateto máximo del filete",
+    "free_joint.weld_min_length": "Largo mínimo del filete",
     "brace.member_yield":
         "Arriostre: fluencia en tracción del área bruta",
     "brace.member_rupture":
@@ -496,6 +514,12 @@ def check_title(result: CheckResult) -> str:
     if result.id.startswith("column_on_beam.lower.") and lower in TITLES:
         return _("Columna inferior") + " — " + _(TITLES[lower])
     parts = result.id.split(".", 2)
+    if parts[0] == "free_joint" and len(parts) == 3:
+        from openfemconex.free_joint_project import piece_label
+
+        # "free_joint.bearing.pernos|viga.web": the check, then the group and the piece
+        return _(TITLES[f"free_joint.{parts[1]}"]) + " · " + " · ".join(
+            piece_label(w) for w in parts[2].split("|"))
     if parts[0] == "brace" and len(parts) == 3 and f"brace.{parts[2]}" in TITLES:
         # one brace per face: "brace.+x.whitmore_yield"
         title = _(TITLES[f"brace.{parts[2]}"])
@@ -858,7 +882,7 @@ def report_blocks(title: str, edition: Edition, units: UnitSystem, combos: list[
 
 
 # ---------------------------------------------------------------------------- HTML
-_REFERENCE = re.compile(r"^(AISC|ACI|AWS|ASCE|RCSC|CIDECT|EN |Tabla|Manual|Guía)")
+_REFERENCE = re.compile(r"^(FEM; |AISC|ACI|AWS|ASCE|RCSC|CIDECT|EN |Tabla|Manual|Guía)")
 _REFERENCE_WORDS = ((re.compile(r"\bManual Partes\b"), "Manual Parts"),
                     (re.compile(r"\bManual Parte\b"), "Manual Part"),
                     (re.compile(r"\bTablas\b"), "Tables"),
@@ -866,6 +890,7 @@ _REFERENCE_WORDS = ((re.compile(r"\bManual Partes\b"), "Manual Parts"),
                     (re.compile(r"\bGuías de Diseño\b"), "Design Guides"),
                     (re.compile(r"\bGuía de Diseño\b"), "Design Guide"),
                     (re.compile(r"\bSección\b"), "Section"),
+                    (re.compile(r"\bApéndice\b"), "Appendix"),
                     (re.compile(r" y "), " and "))
 """Words of the code references ("AISC Manual Parte 7", "Tabla J3.4") built with values."""
 

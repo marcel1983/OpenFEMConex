@@ -3,9 +3,9 @@
 A free joint does not start from a known configuration: you add **members** and **operations** (cuts,
 plates, bolts and welds) until it is built, and CalculiX solves the whole joint.
 
-**There are no checks of the code, report or buckling yet.** The results are the forces on the bolts
-and welds and the plastic strain of the pieces: they do not tell whether the joint is adequate. If the
-connection is in the catalogue, use its type, because it has all the formulas of the code.
+Bolts, welds and sections are checked with AISC 360-22 and the forces of the model; plates and members,
+with their plastic strain. **Buckling is not checked yet**, and some limit states depend on the model
+alone. If the connection is in the catalogue, use its type, because it has all the formulas of the code.
 
 ## How to build a joint
 
@@ -14,7 +14,7 @@ connection is in the catalogue, use its type, because it has all the formulas of
 2. In *Geometry › Operations*, add what joins the members. The operations are done in the order of the
    list, and each one can use the pieces of those before it.
 3. In *Loads*, give the forces of each member.
-4. In *Analysis*, use *Solve*.
+4. In *Analysis*, use *Solve*. *Checks* shows the result and *Report* writes the calculation report.
 
 The picture follows every change and shows the selected member or operation in red. When an operation
 cannot be done, it turns red in the list with the reason, and the picture stops at the one before.
@@ -54,6 +54,12 @@ It cuts a member with the face of a piece, with a gap if wanted, or with a plane
 always remains. A cut with a plane takes a point and the direction of what remains, in the axes of the
 joint.
 
+### End corner cut
+
+It removes a corner of a member at its end next to the node, after the member is cut. *Flange and web* is the
+cope of a beam that meets another one at the same level; its depth goes from the outer face of the flange.
+*Web only* is the access hole to weld the flange; its depth goes from the inner face.
+
 ### Plate
 
 A flat plate of constant thickness, rectangular or with the outline given by its corners. *Cut with the
@@ -90,7 +96,7 @@ stretches and yields at its strength, but **the model does not break it**.
 
 It joins the edges of a piece that touch the face of another one. A fillet deforms as in the AISC Manual,
 Part 8, so the peaks at the ends spread. Complete penetration is a rigid joint. When no edges are given,
-all those that touch the other piece are welded.
+all those that touch the other piece are welded, and of each one only the part that lies on it.
 
 ## Loads
 
@@ -107,19 +113,86 @@ forces of that member (the sum of its two sides when it is continuous): the prog
 balance. The model does not use them. It does not include either the axial load that goes through a continuous
 column without entering at the node.
 
-In *All connections*, the free joint is solved in the combinations ticked in Loads and stays as
-*Incomplete*: there are no checks to tell whether it is adequate.
+In *All connections*, the free joint is solved in the combinations ticked in Loads. It stays as *Incomplete*
+while one of them is still to be solved and no check fails.
 
 ## What the program does not see
 
 The program does not detect pieces that go through each other, or pieces that touch without a weld or a bolt:
 each one goes its own way in the model. Look at the 3D view before solving.
 
-## Results
+## Checks
 
-The steel yields at 0.9 F<sub>y</sub> in LRFD and at F<sub>y</sub>/1.67 in ASD, because no formula of the
-code covers a joint of any shape and the margin has to go in the model.
+![Where the checks come from](img/en/fl_verificaciones.png)
 
-*Analysis › Table* gives, for each combination, the shear and tension of each bolt, the largest force of
-each weld (averaged over a tenth of its length) and the plastic strain of each piece. The last value depends
-on the mesh size: compare joints with the same mesh.
+Each check compares what the model gives with the strength or the limit. **If one fails, the joint is not
+adequate**, and neither is a model that does not reach the full load.
+
+| Check | Demand | Strength or limit |
+|---|---|---|
+| Plastic strain of the piece | Average in a circle of 12.5 mm radius | 5 % (EN 1993-1-5 §C.8); it can be changed in *Analysis* |
+| Shear, tension and both on the bolt | Most loaded bolt | §J3.7 and §J3.8 |
+| Bearing and tearout at the hole | Force of each bolt on each piece and its direction | §J3.11 |
+| Deformation of the bolt and its hole | Slip of the bolt | 0.34 in, Manual, Part 7 |
+| Strength of the fillet | Mean force in the worst tenth of its length | §J2.4, with its direction |
+| Deformation of the fillet | That of the same tenth | That of fracture, Manual, Part 8 |
+| Block shear and net sections | Force of the group on each piece | §J4.1 to §J4.3 |
+| Spacing and edge distance of the bolts | — | §J3.4 and §J3.5 |
+| Leg and length of the fillets | — | §J2.2b |
+
+### Reduced yield stress
+
+No formula of the code covers a joint of any shape, so the margin goes in the model. In **LRFD** the yield
+stress and the stiffness of the steel are multiplied by 0.90 (AISC 360-22, Appendix 1, §1.3.3a). That appendix
+admits LRFD only: in **ASD**, dividing the yield stress by 1.67 is a criterion of the program.
+
+### Plastic strain
+
+AISC gives no limit; the 5 % comes from European practice. The largest value of one element depends a lot on
+the mesh, so the average in a circle is used. Even so, in the trial plates the average changed up to 20 %
+between meshes of 12 and 20 mm. Close to the limit, repeat with a finer mesh.
+
+### Block shear and net sections
+
+![Block shear and net sections](img/en/fl_bloque.png)
+
+The program looks for them in the groups that fill a grid, from the free edges of each piece and the direction
+of the force. A welded edge or the end of the model is not a free edge. When the force is inclined, both
+components are combined as the root of the sum of their squares. In tension, the width of the net section is
+limited to that of Whitmore, at 30°.
+
+### What has no formula
+
+These limit states depend on the model alone, and the report names them:
+
+- Yielding of plates, flanges and webs and their mechanisms.
+- Prying action.
+- The base metal next to the welds.
+- Complete penetration, taken as strong as the piece.
+- Block shear and the net section of the groups that do not fill a grid.
+
+The model **does not check** buckling, fatigue, slip-critical bolts or the seismic requirements of AISC 341.
+Review apart the thin pieces in compression or shear.
+
+## Curves
+
+*Curves of the members with CalculiX* adds a model for each loaded member: its end turns or moves in the sense of
+its largest load, without the other loads, until the strength is passed. It gives the moment-rotation or
+force-displacement curve, the maximum strength, what limits it and the initial stiffness K<sub>i</sub>, which
+is the secant at a third of the maximum.
+
+The curves use the nominal yield stress and strengths, without factors: they describe the behaviour and do not
+replace the checks. The elastic part of the member is taken off the rotation. They take longer than a
+combination.
+
+## Report
+
+The report has the data, the loads, the model with its figures, the checks with their steps, the curves, the
+limit states without a formula, the summary, the recommendations and the erection notes. It is saved as HTML,
+Word or PDF.
+
+## Validation
+
+Several connections of the catalogue were compared with the same joint built by hand. The numbers and the
+differences are in `docs/nudos_libres.md`. In a joint with several paths for the force, such as flange plates
+next to a web plate, the share depends on the stiffness of the fillets, which yield little by little here.

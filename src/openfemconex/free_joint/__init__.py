@@ -19,6 +19,7 @@ the points that follow a meshed part; nothing of the program depends on it.
 from openfemconex.free_joint.fem import FreeResult, solve
 from openfemconex.free_joint.model import (
     Bolts,
+    Cope,
     Cut,
     EndPlate,
     Forces,
@@ -30,5 +31,5 @@ from openfemconex.free_joint.model import (
 )
 from openfemconex.free_joint.pieces import Piece, Resolved, resolve
 
-__all__ = ["Bolts", "Cut", "EndPlate", "Forces", "FreeJoint", "FreeResult", "JointError",
+__all__ = ["Bolts", "Cope", "Cut", "EndPlate", "Forces", "FreeJoint", "FreeResult", "JointError",
            "Member", "Piece", "Plate", "Resolved", "Weld", "resolve", "solve"]

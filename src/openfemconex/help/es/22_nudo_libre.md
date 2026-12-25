@@ -3,9 +3,10 @@
 Un nudo libre no parte de una configuración conocida: usted agrega **barras** y **operaciones**
 (cortes, placas, pernos y soldaduras) hasta armarlo, y CalculiX lo resuelve completo.
 
-**Todavía no hay verificaciones de la norma, reporte ni pandeo.** Los resultados son las fuerzas en
-los pernos y las soldaduras y la deformación plástica de las piezas: no dicen si el nudo cumple. Si
-la conexión está en el catálogo, use su tipo, porque ahí están todas las fórmulas de la norma.
+Los pernos, las soldaduras y las secciones se verifican con AISC 360-22 y las fuerzas del modelo; las
+placas y las barras, con su deformación plástica. **El pandeo todavía no se verifica**, y algunos estados
+límite dependen solo del modelo. Si la conexión está en el catálogo, use su tipo, porque ahí están todas
+las fórmulas de la norma.
 
 ## Cómo se arma un nudo
 
@@ -14,7 +15,7 @@ la conexión está en el catálogo, use su tipo, porque ahí están todas las f�
 2. En *Geometría › Operaciones*, agregue lo que une las barras. Las operaciones se hacen en el orden
    de la lista, y cada una puede usar las piezas de las anteriores.
 3. En *Cargas*, dé las fuerzas de cada barra.
-4. En *Análisis*, use *Resolver*.
+4. En *Análisis*, use *Resolver*. *Verificación* muestra el resultado y *Reporte* genera la memoria.
 
 El dibujo se actualiza con cada cambio y muestra en rojo la barra o la operación elegida. Si una
 operación no se puede hacer, aparece en rojo en la lista con el motivo, y el dibujo llega hasta la
@@ -54,6 +55,12 @@ Corta una barra con la cara de una pieza, con una holgura si se quiere, o con un
 lado del extremo lejano. En el corte con un plano se dan un punto y la dirección de lo que queda, en ejes
 del nudo.
 
+### Recorte en el extremo
+
+Quita una esquina de una barra en su extremo del nudo, después de cortarla. *Ala y alma* es el despatinado de
+una viga que llega a otra de la misma altura; su profundidad se mide desde la cara exterior del ala. *Solo
+alma* es el agujero de acceso para soldar el ala; su profundidad se mide desde la cara interior.
+
 ### Placa
 
 Una placa plana de espesor constante, rectangular o con el contorno dado por sus vértices. *Recortar
@@ -91,7 +98,8 @@ estira y cede al llegar a su resistencia, pero **el modelo no lo rompe**.
 
 Une los bordes de una pieza que tocan la cara de otra. Un filete se deforma según el Manual de AISC,
 Parte 8, así que los picos de los extremos se reparten. La penetración completa es una unión rígida. Sin
-dar los bordes, se sueldan todos los que tocan la otra pieza.
+dar los bordes, se sueldan todos los que tocan la otra pieza, y de cada uno solo el tramo que está sobre
+ella.
 
 ## Cargas
 
@@ -108,19 +116,86 @@ sostiene toma esa suma como reacción. Si quiere **comprobar el equilibrio** con
 fuerzas de esa barra (la suma de sus dos lados si es continua): el programa avisa si no cierran. El
 modelo no las usa. Tampoco incluye la carga axial que pasa por una columna continua sin entrar por el nudo.
 
-En *Todas las conexiones*, el nudo libre se resuelve en las combinaciones marcadas en Cargas y queda
-como *Incompleta*: no hay verificaciones que digan si cumple.
+En *Todas las conexiones*, el nudo libre se resuelve en las combinaciones marcadas en Cargas. Queda como
+*Incompleta* mientras falte alguna por resolver y ninguna verificación falle.
 
 ## Lo que el programa no ve
 
 El programa no detecta piezas que se atraviesan, ni piezas que se tocan sin soldadura ni pernos: en el
 modelo, cada una va por su lado. Revise la vista 3D antes de resolver.
 
-## Resultados
+## Verificaciones
 
-El acero cede a 0.9 F<sub>y</sub> en LRFD y a F<sub>y</sub>/1.67 en ASD, porque ninguna fórmula de la
-norma cubre un nudo cualquiera y el margen tiene que ir en el modelo.
+![De dónde salen las verificaciones](img/es/fl_verificaciones.png)
 
-*Análisis › Tabla* da, por combinación, el corte y la tracción de cada perno, la mayor fuerza de cada
-soldadura (media en un décimo de su largo) y la deformación plástica de cada pieza. El último valor depende
-del tamaño de malla: compare nudos con la misma malla.
+Cada verificación compara lo que da el modelo con la resistencia o el límite. **Si una falla, el nudo no
+cumple**, y un modelo que no alcanza toda la carga tampoco cumple.
+
+| Verificación | Demanda | Resistencia o límite |
+|---|---|---|
+| Deformación plástica de la pieza | Promedio en un círculo de 12.5 mm de radio | 5 % (EN 1993-1-5 §C.8); se cambia en *Análisis* |
+| Cortante, tracción y las dos en el perno | Perno más cargado | §J3.7 y §J3.8 |
+| Aplastamiento y desgarre en el agujero | Fuerza de cada perno en cada pieza y su dirección | §J3.11 |
+| Deformación del perno y su agujero | Deslizamiento del perno | 0.34 in, Manual, Parte 7 |
+| Resistencia del filete | Fuerza media en el peor décimo de su largo | §J2.4, con su dirección |
+| Deformación del filete | La del mismo décimo | La de rotura, Manual, Parte 8 |
+| Bloque de cortante y secciones netas | Fuerza del grupo en cada pieza | §J4.1 a §J4.3 |
+| Separación y borde de los pernos | — | §J3.4 y §J3.5 |
+| Cateto y largo de los filetes | — | §J2.2b |
+
+### Fluencia reducida
+
+Ninguna fórmula de la norma cubre un nudo cualquiera, así que el margen va en el modelo. En **LRFD** la
+fluencia y la rigidez del acero se multiplican por 0.90 (AISC 360-22, Apéndice 1, §1.3.3a). Ese apéndice
+solo admite LRFD: en **ASD**, dividir la fluencia entre 1.67 es un criterio del programa.
+
+### Deformación plástica
+
+AISC no da un límite; el 5 % viene de la práctica europea. El valor máximo de un elemento depende mucho de
+la malla, por eso se usa el promedio en un círculo. Aun así, en las placas de prueba el promedio cambió hasta
+un 20 % entre mallas de 12 y 20 mm. Cerca del límite, repita con una malla más fina.
+
+### Bloque de cortante y secciones netas
+
+![Bloque de cortante y secciones netas](img/es/fl_bloque.png)
+
+El programa los busca en los grupos que llenan una retícula, a partir de los bordes libres de cada pieza y de
+la dirección de la fuerza. Un borde soldado o el extremo del modelo no es un borde libre. Si la fuerza va
+inclinada, las dos componentes se combinan con la raíz de la suma de sus cuadrados. En tracción, el ancho de
+la sección neta se limita al de Whitmore, a 30°.
+
+### Lo que no tiene fórmula
+
+Estos estados límite dependen solo del modelo, y el reporte los nombra:
+
+- La fluencia de placas, alas y almas y sus mecanismos.
+- El efecto de palanca.
+- El metal base junto a las soldaduras.
+- La penetración completa, que se toma tan resistente como la pieza.
+- El bloque de cortante y la sección neta de los grupos que no llenan una retícula.
+
+El modelo **no verifica** el pandeo, la fatiga, el deslizamiento crítico ni los requisitos sísmicos de AISC
+341. Revise aparte las piezas delgadas comprimidas o en cortante.
+
+## Curvas
+
+*Curvas de las barras con CalculiX* agrega un modelo por cada barra con carga: su extremo gira o se mueve en
+el sentido de su carga mayor, sin las otras cargas, hasta pasar la resistencia. Da la curva momento-giro o
+fuerza-desplazamiento, la resistencia máxima, lo que la limita y la rigidez inicial K<sub>i</sub>, que es la
+secante a un tercio del máximo.
+
+Las curvas usan la fluencia y las resistencias nominales, sin factores: describen el comportamiento y no
+sustituyen a las verificaciones. Del giro se descuenta lo elástico de la barra. Tardan más que una
+combinación.
+
+## Reporte
+
+El reporte trae los datos, las cargas, el modelo con sus figuras, las verificaciones con su desarrollo, las
+curvas, los estados límite sin fórmula, el resumen, las recomendaciones y las notas de montaje. Se guarda en
+HTML, Word o PDF.
+
+## Validación
+
+Se compararon varias uniones del catálogo con el mismo nudo armado a mano. Los números y las diferencias están
+en `docs/nudos_libres.md`. En una unión con varios caminos para la fuerza, como unas placas de ala junto a una
+placa de alma, el reparto depende de la rigidez de los filetes, que aquí ceden poco a poco.

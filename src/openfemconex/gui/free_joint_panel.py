@@ -14,6 +14,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
+from openconex.core.loads import Method
 from openconex.core.materials import BOLTS, STEELS
 from openconex.report.builder import fmt
 from openconex.units import Kind
@@ -43,23 +44,32 @@ from PySide6.QtWidgets import (
 )
 
 from openfemconex import free_joint_project as fj
+from openfemconex import free_joint_report
+from openfemconex.detailing import DETAIL_COMBO
+from openfemconex.free_joint import resolve
+from openfemconex.free_joint_checks import layout
+from openfemconex.free_joint_curves import curve_keys, curve_title, solve_curve
 from openfemconex.gui.bracing_panel import ELECTRODES, THREADS, ARField, ARForm
 from openfemconex.gui.loads import CaseColumn
 from openfemconex.gui.through_bolt_panel import (
+    FemWorker,
     TBLoadsPanel,
     ThroughBoltEditor,
     ThroughBoltLoads,
     _beam_labels,
 )
 from openfemconex.i18n import tr
+from openfemconex.report import check_title, combo_text
 from openfemconex.units import with_unit
+from openfemconex.verdict import passes, worst
 
-__all__ = ["MEMBER_FIELDS", "OPERATION_FIELDS", "FreeJointEditor", "RowField", "RowForm",
-           "RowsPage"]
+__all__ = ["MEMBER_FIELDS", "OPERATION_FIELDS", "FLFemWorker", "FreeJointEditor",
+           "RowField", "RowForm", "RowsPage"]
 
 HELP_TOPIC = "22"
 H_IDEA, H_BARS, H_OPS = "Cómo se arma un nudo", "Barras", "Operaciones"
 H_CUT, H_PLATE, H_PLACE = "Corte", "Placa", "Posición y orientación"
+H_COPE, H_CURVES = "Recorte en el extremo", "Curvas"
 H_END, H_BOLTS, H_WELD, H_LOADS = "Placa de extremo", "Pernos", "Soldadura", "Cargas"
 """Sections of help topic 22 (Spanish headings) that F1 opens for the fields."""
 BARS, OPERATIONS = "Barras", "Operaciones"
@@ -155,6 +165,17 @@ OPERATION_FIELDS: dict[str, tuple[RowField, ...]] = {
         F("z", "Punto del plano: z", help=H_CUT, when=_plane_cut),
         F("normal", "Dirección de lo que queda", "text", help=H_CUT, when=_plane_cut,
           tip="Perpendicular al plano: tres números separados por comas, en ejes del nudo"),
+    ),
+    "Cope": (
+        F("member", "Barra", "member", help=H_COPE),
+        F("side", "Esquina", "choice", ((1, "Ala +z"), (-1, "Ala −z"), (0, "Las dos")),
+          help=H_COPE),
+        F("removes", "Se quita", "choice", (("corner", "Ala y alma"),
+                                            ("web", "Solo alma (agujero de acceso)")),
+          help=H_COPE),
+        F("length", "Largo", help=H_COPE, tip="Desde el extremo del alma, a lo largo de la barra"),
+        F("depth", "Profundidad", help=H_COPE,
+          tip="Desde la cara exterior del ala o, si el ala queda, desde su cara interior"),
     ),
     "Plate": (
         F("name", "Nombre", "name", help=H_PLATE), F("thickness", "Espesor", help=H_PLATE),
@@ -473,7 +494,7 @@ class RowsPage(QWidget):
             text = f"{row.get('name')} · {row.get('section')}"
             return text + (" · " + tr("sostiene el nudo") if row.get("supported") else "")
         kind = tr(fj.OPERATION_NAMES.get(str(row.get("op")), str(row.get("op"))))
-        name = row.get("name") or (row.get("member") if row.get("op") == "Cut" else "")
+        name = row.get("name") or (row.get("member") if row.get("op") in fj.NAMELESS else "")
         return f"{kind}: {name}" if name else kind
 
     def refresh(self) -> None:
@@ -571,6 +592,8 @@ class RowsPage(QWidget):
         elif kind == "Cut":
             new = [fj.new_operation("Cut", member=other,
                                     to=f"{holding}.top" if holding else "")]
+        elif kind == "Cope":
+            new = [fj.new_operation("Cope", member=other)]
         else:
             base = {"Plate": "placa", "EndPlate": "placa de extremo", "Bolts": "pernos",
                     "Weld": "soldadura"}[kind]
@@ -729,8 +752,12 @@ class FreeJointEditor(ThroughBoltEditor):
 
     selected = Signal()
     """Another bar or operation was selected in its list (the 3D view shows it)."""
-    PAGES = {"Identificación": [ARField(("name",), "Nombre de la conexión", "name", help=H_IDEA,
-                                        tip="Por ejemplo: NL-1, nudo eje C-4")]}
+    PAGES = {"Identificación": [
+        ARField(("name",), "Nombre de la conexión", "name", help=H_IDEA,
+                tip="Por ejemplo: NL-1, nudo eje C-4"),
+        ARField(("curves",), "Curvas de las barras con CalculiX", "bool", help=H_CURVES,
+                tip="Momento-giro o fuerza-desplazamiento de cada barra con carga: un modelo más "
+                    "por barra")]}
     LOADS = FreeJointLoadsPanel
 
     class FORM(ARForm):
@@ -753,10 +780,16 @@ class FreeJointEditor(ThroughBoltEditor):
             scroll.setWidgetResizable(True)
             scroll.setWidget(page)
             self.pages[name] = scroll
-        self.checks.setColumnCount(4)
-        self.checks.setHorizontalHeaderLabels([tr(h, "column") for h in (
+        self.detailing: list = []
+        self.curves: list = []
+        """Of the last solution (``free_joint_curves.FreeCurve``)."""
+        self.values = QTableWidget(0, 4)
+        """Forces and strains of the model, besides the checks."""
+        self.values.setHorizontalHeaderLabels([tr(h, "column") for h in (
             "Combinación", "Pieza", "Resultado", "Valor")])
-        self.trace.setHtml("")
+        self.values.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        self.values.horizontalHeader().setSectionResizeMode(
+            QHeaderView.ResizeMode.ResizeToContents)
 
     @staticmethod
     def load(data: dict[str, Any]) -> dict[str, Any]:
@@ -822,11 +855,29 @@ class FreeJointEditor(ThroughBoltEditor):
 
     # -- results
     def run(self) -> list:
-        self.connection()
-        return [fj.ComboResult(c) for c in self.combination_list()]
+        """The layout, that needs no model, and the combinations still without checks."""
+        self.curves = []
+        self.detailing = layout(resolve(self.connection()), fj.piece_label)
+        return [fj.ComboResult(fj.Combination(DETAIL_COMBO, Method.LRFD), checks=self.detailing),
+                *(fj.ComboResult(c) for c in self.combination_list())]
+
+    def joint_results(self) -> fj.JointResults:
+        return fj.JointResults([r for r in self.results if r.combo.name != DETAIL_COMBO],
+                               self.detailing, list(self.curves))
+
+    def curve_keys(self) -> list[str]:
+        """Curves that "Resolver" adds."""
+        return curve_keys(self.connection(), self.combination_list()) \
+            if self.data.get("curves", True) else []
+
+    def add_curve(self, curve) -> None:
+        self.curves = sorted([c for c in self.curves if c.key != curve.key] + [curve],
+                             key=lambda c: c.key)
+        self.results_changed.emit()
 
     def _fill_checks(self) -> None:
-        table, units = self.checks, self.state.units
+        super()._fill_checks()
+        table, units = self.values, self.state.units
         table.setRowCount(0)
         for res in self.results:
             for side in res.fem:
@@ -838,11 +889,33 @@ class FreeJointEditor(ThroughBoltEditor):
                         table.setItem(row, c, QTableWidgetItem(cell))
 
     def verdict(self):
-        """Never "Cumple": nothing is checked yet."""
-        return False, None
+        """It only passes with every loaded combination solved."""
+        results = self.joint_results()
+        return results.ok, worst(results.all_checks())
 
-    def _check_selected(self) -> None:
-        """The results have no trace."""
+    def missing(self) -> list[str]:
+        """Loaded combinations without a solved model, when nothing solved fails: the joint has
+        no verdict yet."""
+        results = self.joint_results()
+        return results.missing if passes(results.all_checks()) else []
+
+    def _report_args(self) -> tuple:
+        return (self.data, self.joint_results(), self.state.units,
+                self.state.data.get("info", {}))
+
+    def report_html(self, figure_base: str = "", help_figures: bool | str = True,
+                    fem_figures: dict | None = None, picture: bool = True) -> str:
+        folder = help_figures if isinstance(help_figures, str) else (
+            self.help_dir() if help_figures else "")
+        return free_joint_report.report_html(
+            *self._report_args(), figures=folder, figure_base=figure_base, picture=picture,
+            fem_figures=fem_figures)
+
+    def report_docx(self, path, figure_dir, fem_figures: dict | None = None,
+                    picture: bool = True):
+        return free_joint_report.report_docx(
+            path, figure_dir, *self._report_args(), figures=self.help_dir(), picture=picture,
+            fem_figures=fem_figures)
 
     def status(self) -> tuple[str, str]:
         if self.error:
@@ -853,10 +926,48 @@ class FreeJointEditor(ThroughBoltEditor):
         if bad:
             return tr("Las cargas no están en equilibrio en {names}: revise Cargas.",
                       names=", ".join(bad)), "#d08020"
-        sides = [s for r in self.results for s in r.fem]
-        if sides:
-            if not all(s.results.converged for s in sides):
-                return tr("CalculiX no alcanzó toda la carga en alguna combinación."), "#d03040"
-            return tr("Resuelto con CalculiX. Todavía sin verificaciones de la norma: estos "
-                      "resultados no dicen si el nudo cumple."), "#d08020"
-        return tr("Listo. Sin resultados: use Análisis › Resolver."), ""
+        missing = self.missing() if self.results else []
+        if missing:
+            _, top = self.verdict()
+            text = tr("Incompleto: falta resolver con CalculiX {names}.", names=", ".join(missing))
+            if top is not None:
+                text += " " + tr("Gobierna: {check}, ratio {ratio} ({combo})",
+                                 check=check_title(top), ratio=f"{top.ratio:.2f}",
+                                 combo=combo_text(top.combo))
+            return text, "#d08020"
+        return super().status()
+
+
+class FLFemWorker(FemWorker):
+    """The CalculiX runs of a free joint: the ticked combinations and the curves of its
+    members."""
+
+    curve_done = Signal(str, object)
+    curve_failed = Signal(str, str)
+
+    def __init__(self, joint, combos: list, out, *, curves: list[str] | tuple = (),
+                 **kwargs) -> None:
+        super().__init__(joint, combos, out, None, solver=fj.solve_combination,
+                         extra_runs=len(curves), **kwargs)
+        self.curves = list(curves)
+
+    def extra_tasks(self) -> list:
+        return [lambda k=key: self._curve(k) for key in self.curves]
+
+    def _curve(self, key: str) -> None:
+        from openfemconex.runner import CcxCancelled
+
+        title = curve_title(key)
+        try:
+            curve = solve_curve(
+                self.conn, key, self.out, ccx=self.ccx, threads=self.threads, cancel=self.cancel,
+                fast=self.fast, settings=self.settings,
+                started=lambda name, sta: self.started_combo.emit(name, str(sta)),
+                progress=lambda text: self.stage.emit(f"{title}: {text}"))
+        except CcxCancelled:
+            self._stopped.set()
+            return
+        except Exception as exc:
+            self.curve_failed.emit(key, f"{type(exc).__name__}: {exc}")
+            return
+        self.curve_done.emit(key, curve)

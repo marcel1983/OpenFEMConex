@@ -15,7 +15,7 @@ from dataclasses import asdict, dataclass, field, fields
 
 import numpy as np
 
-__all__ = ["OPERATIONS", "Bolts", "Cut", "EndPlate", "Forces", "FreeJoint", "JointError",
+__all__ = ["OPERATIONS", "Bolts", "Cope", "Cut", "EndPlate", "Forces", "FreeJoint", "JointError",
            "Member", "Plate", "Weld"]
 
 Vector = tuple[float, float, float]
@@ -81,6 +81,22 @@ class Cut:
     point: Vector = (0.0, 0.0, 0.0)
     """Without ``to``: a point of the plane and its normal towards what remains."""
     normal: Vector = (1.0, 0.0, 0.0)
+
+
+@dataclass
+class Cope:
+    """Remove a corner of a member at the end next to the node: a cope with its flange, or a weld
+    access hole in the web alone. Any cut of the member goes before."""
+
+    member: str
+    side: int = 0
+    """1: the corner of the flange at +z; -1: that at -z; 0: both."""
+    length: float = 0.0
+    """From the end of the web, along the member."""
+    depth: float = 0.0
+    """From the outer face of the flange, or from its inner face when it stays."""
+    flange: bool = True
+    """Whether the flange is removed too."""
 
 
 @dataclass
@@ -157,8 +173,8 @@ class Weld:
     electrode: str = "E70XX"
 
 
-OPERATIONS = {c.__name__: c for c in (Cut, Plate, EndPlate, Bolts, Weld)}
-Operation = Cut | Plate | EndPlate | Bolts | Weld
+OPERATIONS = {c.__name__: c for c in (Cut, Cope, Plate, EndPlate, Bolts, Weld)}
+Operation = Cut | Cope | Plate | EndPlate | Bolts | Weld
 
 
 @dataclass

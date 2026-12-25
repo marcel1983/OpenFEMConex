@@ -854,7 +854,8 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
                       (self.cb.checks, on_beam), (self.ar.checks, bracing),
                       (self.ch.checks, chevron), (self.pe.checks, embedded),
                       (self.hj.checks, tubes), (self.gj.checks, gusseted),
-                      (self.bc.checks, on_column), (self.fl.checks, free)):
+                      (self.bc.checks, on_column), (self.fl.checks, free),
+                      (self.fl.values, free)):
             self.bottom.setTabVisible(self.bottom.indexOf(w), on)
         if embedded:
             self.pe.set_index(index)

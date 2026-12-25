@@ -22,7 +22,7 @@ from PySide6.QtWidgets import QMessageBox  # noqa: E402
 
 import openfemconex.gui.angle_splice_window as asw  # noqa: E402
 import openfemconex.gui.main as main_window  # noqa: E402
-from openfemconex.gui.batch_window import PREFIX, UNCHECKED  # noqa: E402
+from openfemconex.gui.batch_window import PREFIX  # noqa: E402
 from openfemconex.gui.connection_picker import TYPES  # noqa: E402
 from openfemconex.gui.main import MainWindow  # noqa: E402
 from openfemconex.gui.state import ProjectState  # noqa: E402
@@ -256,7 +256,7 @@ def test_every_type_has_its_commands(window):
         assert getattr(window, prefix) is window.editors()[mode]
         assert f"{prefix}_worker" in window.WORKERS
         assert callable(getattr(window, f"solve_{prefix}"))
-        assert mode in UNCHECKED or callable(getattr(window, f"generate_{prefix}_report"))
+        assert callable(getattr(window, f"generate_{prefix}_report"))
 
 
 def one_of_each():
@@ -267,7 +267,7 @@ def one_of_each():
             continue
         i = st.add_connection(t.key)
         kind = st.connections()[i]["type"]
-        if kind not in seen and kind not in UNCHECKED:
+        if kind not in seen:
             seen.add(kind)
             out.append(t.key)
     return ["base_plate", *out]
@@ -284,7 +284,7 @@ def test_the_table_says_the_same_as_each_connection(window, qtbot, monkeypatch, 
             monkeypatch.setattr(module, "find_ccx", missing)
     project(window, *one_of_each())
     rows = run(window, qtbot, 240_000)
-    assert len(rows) == 15
+    assert len(rows) == 16
     for row in rows:
         assert row.state in (batch.INCOMPLETE, batch.NG), row
         assert row.ratio is not None and "sin CalculiX" in row.note
@@ -364,30 +364,25 @@ def test_the_same_values_as_one_by_one(window, qtbot):
         assert [x[2] for x in a] == pytest.approx([x[2] for x in b], rel=1e-3)
 
 
-# ---------------------------------------------------------------- a type without checks
-def test_a_free_joint_has_no_verdict(window, qtbot, monkeypatch):
-    from openfemconex.gui import free_joint_window
-
-    def missing(*_):
-        raise CcxError("sin CalculiX")
+# ---------------------------------------------------------------- a type that needs its model
+@pytest.mark.parametrize("names", [["LRFD-2"], ["LRFD-1", "LRFD-2"]])
+def test_a_free_joint_is_not_accepted_without_its_model(window, qtbot, monkeypatch, names):
+    from test_free_joint_checks import solved
 
     project(window, "free_joint")
-    with monkeypatch.context() as m:
-        m.setattr(free_joint_window, "find_ccx", missing)
-        (row,) = run(window, qtbot)
-    assert row.state == batch.ERROR and "sin CalculiX" in row.note
+    side = solved()[1].combos[-1].fem[0]
     asked = []
 
     def solve(combos):  # as if CalculiX had solved them
         for c in combos:
             asked.append(c.name)
-            window.fl.attach_fem(c.name, [object()])
+            window.fl.attach_fem(c.name, [side])
 
-    monkeypatch.setattr(window.fl, "_fill_checks", lambda: None)
-    monkeypatch.setattr(window.fl, "status", lambda: ("", ""))
     monkeypatch.setattr(window, "_solve_fl_fem", solve)
-    window.fl.combinations.combos.item(0, 0).setCheckState(Qt.CheckState.Unchecked)
+    if len(names) == 1:
+        window.fl.combinations.combos.item(0, 0).setCheckState(Qt.CheckState.Unchecked)
     (row,) = run(window, qtbot)
-    assert asked == ["LRFD-2"]  # the ones ticked in Cargas
-    assert row.state == batch.INCOMPLETE and row.ratio is None and row.solved == 1
-    assert "no dice si cumple" in row.note
+    assert asked == names and row.solved == len(names)  # the ones ticked in Cargas
+    assert row.state == (batch.OK if len(names) == 2 else batch.INCOMPLETE)
+    assert ("sin su modelo no están verificadas" in row.note) == (len(names) == 1)
+    assert 0 < row.ratio < 1
