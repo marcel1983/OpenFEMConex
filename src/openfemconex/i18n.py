@@ -3883,6 +3883,10 @@ EN.update({
         "joint are not included.",
 })
 
+from openfemconex import i18n_import  # noqa: E402
+
+EN.update({k: v for k, v in i18n_import.EN.items() if k not in EN})
+
 # the texts of the connection reports (they use EN above)
 from openfemconex import i18n_reports  # noqa: E402,F401
 

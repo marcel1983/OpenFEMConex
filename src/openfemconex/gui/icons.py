@@ -207,6 +207,25 @@ def _table(p: QPainter) -> None:
     p.drawLine(QPointF(28, 10), QPointF(28, 54))
 
 
+def _arrow(p: QPainter, tip: float, tail: float) -> None:
+    """Vertical arrow over the table of an Excel file."""
+    side = 9 if tip > tail else -9
+    p.setPen(_pen(GREEN, 6))
+    p.drawLine(QPointF(44, tail), QPointF(44, tip))
+    p.drawLine(QPointF(35, tip - side), QPointF(44, tip))
+    p.drawLine(QPointF(53, tip - side), QPointF(44, tip))
+
+
+def _import(p: QPainter) -> None:
+    _table(p)
+    _arrow(p, 50, 20)
+
+
+def _export(p: QPainter) -> None:
+    _table(p)
+    _arrow(p, 16, 46)
+
+
 def _page(p: QPainter, fold: bool = True) -> None:
     p.setPen(_pen(STEEL, 3))
     p.setBrush(Qt.GlobalColor.white)
@@ -336,6 +355,7 @@ _PAINTERS: dict[str, Callable[[QPainter], None]] = {
     "help": _help, "info": _info, "new": _new, "open": _open, "save": _save,
     "browser": _browser, "sections": _sections, "materials": _materials, "pdf": _pdf, "view": _view,
     "undo": _undo, "redo": _redo, "duplicate": _duplicate, "template": _template,
+    "import": _import, "export": _export,
 }
 
 

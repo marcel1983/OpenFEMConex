@@ -91,6 +91,7 @@ from openfemconex.gui.hss_splice_panel import HSSSpliceEditor
 from openfemconex.gui.hss_splice_window import MODE as HSS_MODE
 from openfemconex.gui.hss_splice_window import HSSSpliceWindow
 from openfemconex.gui.icons import app_icon, icon
+from openfemconex.gui.import_dialog import ImportWindow
 from openfemconex.gui.library import ColumnPanel, MaterialsDialog, SectionsDialog
 from openfemconex.gui.panels import (
     FIELD_HELP,
@@ -218,7 +219,7 @@ class FieldUndo(QObject):
 class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
                  AngleSpliceWindow, HSSSpliceWindow, ColumnOnBeamWindow, BracingWindow,
                  ChevronWindow, EmbeddedPlateWindow, HSSJointWindow, GussetJointWindow,
-                 BeamOnColumnWindow, BatchWindow,
+                 BeamOnColumnWindow, BatchWindow, ImportWindow,
                  QMainWindow):
     WORKERS = ("tb_worker", "ep_worker", "st_worker", "sp_worker", "tr_worker",
                "ang_worker", "hss_worker", "cb_worker", "ar_worker", "ch_worker",
@@ -675,6 +676,13 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
                      "Guarda la conexión seleccionada, con sus cargas, para agregarla en este "
                      "u otros proyectos desde Mis plantillas")
         g.add_button("Todas las conexiones", icon("table"), self.show_batch, BATCH_TIP)
+        g = tab("Excel")
+        g.add_button("Importar", icon("import"), self.import_excel,
+                     "Agrega placas base desde las tablas de ETABS o SAP2000, o conexiones de "
+                     "cualquier tipo desde la plantilla, con una vista previa")
+        g.add_button("Plantilla", icon("export"), self.make_loads_template,
+                     "Escribe un Excel con las columnas de cargas de cada tipo de conexión, "
+                     "para llenarlo y después importarlo")
         g = tab("Edición")
         undo = g.add_button("Deshacer", icon("undo"), self.undo,
                             "Deshace el último cambio del proyecto (Ctrl+Z)")
