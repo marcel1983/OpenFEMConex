@@ -270,6 +270,30 @@ salvo la tracción de los pernos del asiento, que se indica al final:
   borde, y el catálogo la media de un cuarto del pie. En una esquina de un tubo el
   décimo llega a dar más del doble.
 
+**Frente a las fórmulas.** Mayor relación demanda/resistencia de cada unión: las fórmulas del catálogo y todas las
+verificaciones del nudo libre, con la misma carga.
+
+| Unión | Fórmulas | Nudo libre | Qué gobierna en el nudo libre |
+|---|---|---|---|
+| DA | 0.80 | 1.14 | Tracción con cortante de los pernos a la columna |
+| NA-3 | 0.62 | 0.85 | Filete |
+| NA-1 | 0.45 | 0.75 | Filete |
+| ET-3 | 0.78 | 0.86 | Filete |
+| AR-5 | 0.32 | 0.59 | Desgarro en la cartela |
+| NC-1 | 0.31 | 0.35 | Filete |
+| NC-2 | 0.27 | 0.34 | Desgarro en la cartela |
+| EA-1 | 0.64 | 0.62 | Bloque de cortante |
+| SE | 0.61 | 0.57 | Cortante de los pernos del asiento |
+| AR-1 | 0.53 | 0.36 | Filete |
+
+El nudo libre no siempre es el más exigente en cada estado límite:
+
+- **Pared de un tubo.** El hundimiento queda en 0.21 (NA-1) y 0.11 (NA-3) de su límite, y las fórmulas de la
+  pared dan 0.45 y 0.62. En NA-3 el modelo aguanta 2.20 veces la carga y la fórmula, 1.62.
+- **Tracción de pernos en ángulos con palanca.** En AR-5 la relación es 0.19 y la fórmula da 0.29, porque reduce la
+  resistencia por la flexión del ángulo.
+- **Placa simple.** En AR-1 la fórmula carga los pernos con una excentricidad de cálculo, 0.53; el modelo da 0.36.
+
 Pruebas: `tests/test_free_joint.py` y `tests/test_free_joint_shapes.py` (piezas, malla y leyes) y `tests/test_free_joint_fem.py`
 (CalculiX).
 
