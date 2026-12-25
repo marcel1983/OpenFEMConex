@@ -103,9 +103,34 @@ deformación, en los ensayos que llegaron a ella con unos 6 mm o menos:
   (S690) queda hasta 8 % por encima: en el modelo los pernos ceden, pero **no se rompen**. Las
   comprobaciones deben limitar su fuerza y su deformación.
 - Con las filas del filete a 0.5 y 1.0 del cateto las cargas suben de 2 a 5 % (en los nueve casos
-  calculados): no basta para explicar lo que falta en S355 y empeora los de S690. Se dejan a 0.25 y
-  0.75. **El resto de la diferencia en S355 no está explicado.**
+  calculados): no basta para llegar a los ensayos S355 y empeora los de S690. Se dejan a 0.25 y 0.75.
 - Ensayos iguales también difieren: WT1d y WT1e, 12 % entre sí con casi la misma deformación.
+
+**De dónde sale la diferencia con S355.** La misma T se resolvió aparte con el filete, el vástago y
+la cabeza del perno como sólidos, con los mismos datos de la placa y sin nada del núcleo:
+
+| Ensayo | Carga a 4 mm, sólidos | Núcleo | Carga a 6 mm, sólidos | Núcleo |
+|---|---|---|---|---|
+| WT1 (garganta 5 mm) | 127 kN | 125 kN | 134 kN | 133 kN |
+| WT2A (3 mm) | 114 kN | 121 kN | 120 kN | 129 kN |
+| WT2B (7 mm) | 140 kN | 132 kN | 148 kN | 140 kN |
+| WT4A | 200 kN | 184 kN | 207 kN | 195 kN |
+| WT51 (S690) | 216 kN | 207 kN | 219 kN | 220 kN |
+
+El núcleo queda entre 8 % por debajo y 7 % por encima de los sólidos (elementos de 3 mm; con otros
+tamaños los sólidos de WT1 dan de 134 a 142 kN a 6 mm). Los sólidos también quedan bajo los ensayos
+WT1, de 0.78 a 0.86, así que casi toda la diferencia viene de los datos y no de cómo el núcleo une
+las piezas. Dos datos que la publicación no permite fijar la cubren:
+
+| Modelo sólido de WT1, carga a 6 mm | |
+|---|---|
+| Cabeza de 19 mm, límites elásticos estáticos (los publicados) | 134 kN |
+| Límites elásticos 25 MPa más altos, por la velocidad del ensayo | 141 kN |
+| Apoyo de 24 mm, como el de una arandela | 152 kN |
+| Las dos cosas | 159 kN |
+
+Con las dos, los sólidos dan de 0.92 a 1.02 de los tres ensayos WT1 y de 1.03 a 1.08 de los WT4A.
+Son hipótesis, no datos del ensayo; el núcleo no las usa y por eso queda del lado seguro con S355.
 
 **Malla.**
 
