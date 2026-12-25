@@ -14,14 +14,13 @@ import numpy as np
 from openconex.core.model import HSSShape
 from openconex.units import UnitSystem
 
-from openfemconex.free_joint import Cut, FreeJoint, Member, Plate, Weld
+from openfemconex.free_joint import Cut, FreeJoint, Member, Plate, Taper, Weld
 from openfemconex.free_joint_catalog.common import (
     Conversion,
     NotYet,
     bolts,
     continuity,
     edge,
-    flat_tube,
     rect,
     ring,
 )
@@ -74,8 +73,6 @@ class _OverBeam:
         """A column that starts at a point of its axis; ``tilt``: degrees that it leans to +x. It
         is short: its free end sways, and there the rest of the building would hold it."""
         s = column.shape
-        if isinstance(s, HSSShape):
-            flat_tube(s)
         m = Member(name, section, slope=90.0 - tilt if up else -90.0, carries=ALL, grade=s.grade,
                    length=abs(at[2]) + 1.25 * max(s.d, s.bf))
         along = column.web_along_beam if not isinstance(s, HSSShape) else \
@@ -98,14 +95,18 @@ class _OverBeam:
         self.joint.operations.append(Weld(f"soldadura {column}", column, to, size,
                                           electrode=electrode, bearing=milled and size > 0))
 
+    def levels(self, st, column) -> dict[str, float]:
+        """Of the stiffeners over or under the column, along the beam."""
+        arm = (column.length - column.face_thickness) / 2
+        xs = {"": 0.0} if st.pairs == 1 else {"1": -arm, "2": arm}
+        return {k: self.level(x) for k, x in xs.items()}
+
     def stiffeners(self, st, column, flange_weld: float, way: float, electrode: str) -> None:
         if st is None:
             return
-        arm = (column.length - column.face_thickness) / 2
-        xs = {"": 0.0} if st.pairs == 1 else {"1": -arm, "2": arm}
         s = self.shape
         self.joint.operations += continuity(
-            "viga", s, {k: self.level(x) for k, x in xs.items()}, st.thickness,
+            "viga", s, self.levels(st, column), st.thickness,
             width=st.width, length=0.0 if st.full_depth else s.d / 2 - s.tf, clip=st.clip,
             weld=flange_weld, web_weld=st.weld_size, way=way, electrode=electrode)
 
@@ -208,20 +209,122 @@ def _keys(mark: str) -> dict[str, tuple[str, tuple[float, float, float], float]]
             f"My{mark}": ("M", y, 1.0), f"T{mark}": ("M", z, 1.0)}
 
 
+def _taper(o: _OverBeam, start: float, angle: float, back: bool) -> None:
+    """The bottom flange goes up from the end of its flat part until the end of the beam, or
+    until a quarter of its depth is left."""
+    long = o.beam.back_length if back else o.beam.length
+    start = start if o.end is None else o.end + start
+    slope = math.tan(math.radians(angle))
+    length = min(long - start - o.shape.d / 4, 0.7 * o.shape.d / slope)
+    o.joint.operations.append(Taper("viga", "bottom", start, angle, length, back))
+
+
+def _haunch(o: _OverBeam, s, profile) -> str:
+    """Plates of a haunch under the beam; the name of its flange over the column."""
+    b, half = profile.haunch.beam, profile.flat / 2
+    top, deep = -b.d / 2, s.d - b.d  # of the haunch, and its depth
+    grade, ops = getattr(s, "grade", "") or b.grade, o.joint.operations
+    z = top - deep + s.tf / 2
+    ends = [x if o.end is None or -side * x < o.end else 0.0
+            for side, x in ((-1, profile.haunch.left), (1, profile.haunch.right))]
+    ops.append(Plate("acartela ala", s.tf, rect(o.x(-half), o.x(half), -s.bf / 2, s.bf / 2),
+                     (0.0, 0.0, z), grade=grade, **FLAT))
+    names, web = ["acartela ala"], [(o.x(-half), top - deep + s.tf), (o.x(half), top - deep + s.tf)]
+    for side, x in zip((-1, 1), ends, strict=True):
+        if not x:
+            continue
+        angle = math.atan2(deep, x - half)
+        long = (x - half) / math.cos(angle) + s.tf
+        name = f"acartela ala {'izquierda' if side < 0 else 'derecha'}"
+        ops.append(Plate(name, s.tf, rect(0.0, long, -s.bf / 2, s.bf / 2),
+                         (o.x(side * half), 0.0, z),
+                         (side * math.cos(angle), 0.0, math.sin(angle)), (0.0, 1.0, 0.0),
+                         cut_to=("viga.bottom",), grade=grade))
+        names.append(name)
+        # its inner face, over the flat part and at the beam
+        turn = half - s.tf / 2 * math.tan(angle / 2)
+        inner = z + s.tf / 2
+        point = (o.x(side * turn), inner)
+        tip = (o.x(side * (turn + (top - inner) / math.tan(angle))), top)
+        web[0 if side < 0 else -1] = point
+        web = [tip, *web] if side < 0 else [*web, tip]
+    if not ends[1]:
+        web.append((web[-1][0], top))
+    if not ends[0]:
+        web.insert(0, (web[0][0], top))
+    ops.append(Plate("acartela alma", s.tw, tuple(web), grade=grade))
+    electrode = f"E{round(profile.FEXX / 6.894757)}XX"
+    for name in names:
+        ops.append(Weld(f"soldadura {name} alma", "acartela alma", name, profile.web_weld,
+                        electrode=electrode))
+    ops.append(Weld("soldadura acartela alma", "acartela alma", "viga.bottom", profile.web_weld,
+                    electrode=electrode))
+    for name in names[1:]:
+        ops.append(Weld(f"soldadura {name} quiebre", name, names[0], 0.0, electrode=electrode))
+        ops.append(Weld(f"soldadura {name} viga", name, "viga.bottom", 0.0, electrode=electrode))
+    return names[0]
+
+
+def _at_breaks(o: _OverBeam, s, profile, electrode: str) -> None:
+    """The pairs of stiffeners where the bottom flange turns, at the side of the flat part."""
+    st, half = profile.stiffeners, (profile.flat - profile.stiffeners.thickness) / 2
+    levels = {k: o.level(side * half) for k, side, a in
+              zip(("quiebre 1", "quiebre 2"), (-1, 1), profile.bottom(s), strict=True) if a}
+    b = profile.haunch.beam if profile.haunch else s
+    length = 0.0 if st.full_depth or profile.haunch else s.d / 2 - s.tf
+    size = {"clip": st.clip, "weld": st.weld_size, "web_weld": st.weld_size,
+            "electrode": electrode, "width": st.width}
+    if not profile.haunch or st.full_depth:
+        o.joint.operations += continuity("viga", b, levels, st.thickness, length=length, way=-1.0,
+                                         **size)
+    if profile.haunch:
+        _in_haunch(o, s, b, levels, st, st.weld_size, electrode)
+
+
+def _in_haunch(o: _OverBeam, s, b, levels: Mapping[str, float], st, weld: float,
+               electrode: str) -> None:
+    """Pairs of stiffeners between the flange of a haunch and the beam."""
+    low, high = -(s.d - b.d / 2) + s.tf, -b.d / 2
+    y0, y1 = s.tw / 2, s.tw / 2 + st.width
+    half = ((y1, high), (y0 + st.clip, high), (y0, high - st.clip), (y0, low + st.clip),
+            (y0 + st.clip, low), (y1, low))
+    for key, x in levels.items():
+        for side in (1, -1):
+            name = f"rigidizador acartela {key}{'+' if side > 0 else '−'}"
+            o.joint.operations += [
+                Plate(name, st.thickness, tuple((side * y, z) for y, z in half), (x, 0.0, 0.0),
+                      (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), member="viga"),
+                Weld(f"{name} ala", name, "acartela ala", weld, electrode=electrode),
+                Weld(f"{name} viga", name, "viga.bottom", weld, electrode=electrode),
+                Weld(f"{name} alma", name, "acartela alma", st.weld_size, electrode=electrode)]
+
+
 def convert_beam_on_column(data: Mapping[str, Any], units: UnitSystem) -> Conversion:
     from openfemconex import beam_on_column_project as project
 
     c = project.build(dict(data), units)
-    if c.beam.profile is not None:
-        raise NotYet(tr("las vigas de altura variable y las acarteladas todavía no se pueden "
-                        "describir en un nudo libre"))
     if c.slope:
         raise NotYet(tr("la viga inclinada sobre una columna todavía no se convierte"))
     s, tp, h = c.beam.shape, c.tp, c.beam.shape.d / 2
+    profile = c.beam.profile
+    haunch = profile.haunch if profile else None
+    if profile and (profile.top_left or profile.top_right):
+        raise NotYet(tr("el ala superior inclinada de la viga todavía no se convierte"))
+    if haunch:  # the member is the beam; the haunch goes under it
+        h = s.d - haunch.beam.d / 2
     sums = _sums(project, data, units)
     arms = tuple(_arm(sums[f"M{i}"], sums[f"V{i}"], s.d) for i in (1, 2))
-    o = _OverBeam(data, s, c.beam.end_distance, (arms[0], arms[1]))
+    o = _OverBeam(data, haunch.beam if haunch else s, c.beam.end_distance, (arms[0], arms[1]))
     electrode, ops, face = _electrode(data), o.joint.operations, "viga.bottom"
+    if haunch:
+        face = _haunch(o, s, profile)
+    elif profile:
+        if not o.shape.name.startswith("W"):
+            o.beam.section = "PL{:g}X{:g}X{:g}X{:g}".format(
+                *(round(v, 4) for v in (s.d, s.bf, s.tf, s.tw)))
+        for angle, back in ((profile.left, True), (profile.right, False)):
+            if angle and (o.end is None or back):
+                _taper(o, profile.flat / 2, angle, o.end is None and back)
     column = o.column("columna", c.column, (o.x(0.0), c.eccentricity, -h - tp), up=False,
                       section=str(data["column"]))
     if c.plate is None:
@@ -241,13 +344,21 @@ def convert_beam_on_column(data: Mapping[str, Any], units: UnitSystem) -> Conver
             piece, to = (face, "placa") if wide else ("placa", face)
             ops.append(Weld("soldadura placa", piece, to, c.plate_weld, electrode=electrode,
                             edges=tuple(edge(o.joint, piece, (0, q, 0)) for q in (1, -1))))
-    o.stiffeners(c.stiffeners, c.footprint, c.stiffener_flange_weld
-                 or (c.stiffeners.weld_size if c.stiffeners else 0.0), -1.0, electrode)
+    size = c.stiffener_flange_weld or (c.stiffeners.weld_size if c.stiffeners else 0.0)
+    if not haunch or (c.stiffeners and c.stiffeners.full_depth):
+        o.stiffeners(c.stiffeners, c.footprint, size, -1.0, electrode)
+    if haunch and c.stiffeners:
+        _in_haunch(o, s, haunch.beam, o.levels(c.stiffeners, c.footprint), c.stiffeners, size,
+                   electrode)
+    if profile and profile.stiffeners:
+        _at_breaks(o, s, profile, electrode)
     up = (("columna", "N", -1.0),)
     turn = {f"M{i}": ("M", (0.0, 1.0, 0.0), f) for i, f in ((1, -1.0), (2, 1.0))}
     push = {"Hx": ("V", (1.0, 0.0, 0.0), -1.0), "Hy": ("V", (0.0, 1.0, 0.0), -1.0)}
     notes = [tr(BEAM_NOTE)]
     if c.brace is not None:
         notes.append(tr("la riostra del ala inferior"))
+    else:
+        notes.append(tr("la fuerza de arriostramiento del ala superior (AISC 360-22, Apéndice 6)"))
     return Conversion(o.joint, {"V1": up, "V2": up, "P": up, **_forces(column, {**turn, **push})},
                       {"columna": h + tp}, notes)

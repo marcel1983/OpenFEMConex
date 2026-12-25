@@ -17,7 +17,7 @@ from dataclasses import asdict, dataclass, field, fields
 import numpy as np
 
 __all__ = ["OPERATIONS", "Bolts", "Cope", "Cut", "EndPlate", "Forces", "FreeJoint", "JointError",
-           "Member", "Plate", "Shape", "Slot", "Weld"]
+           "Member", "Plate", "Reduce", "Shape", "Slot", "Taper", "Weld"]
 
 Vector = tuple[float, float, float]
 Point2 = tuple[float, float]
@@ -112,6 +112,37 @@ class Cope:
 
 
 @dataclass
+class Reduce:
+    """Round cuts at both sides of both flanges of a beam next to the node: a reduced beam
+    section. Any cut of the member goes before."""
+
+    member: str
+    start: float = 0.0
+    """From the end of the flanges to where the cut starts, along the member."""
+    length: float = 0.0
+    depth: float = 0.0
+    """Deepest part of the cut, at its middle, on each side of the flange."""
+
+
+@dataclass
+class Taper:
+    """Variable depth: from a section on, a flange of a member goes towards the other one at a
+    constant angle, and the web follows it. It ends parallel to the member again."""
+
+    member: str
+    flange: str = "bottom"
+    """``top`` or ``bottom``."""
+    start: float = 0.0
+    """From the node, along the member."""
+    angle: float = 0.0
+    """With the axis of the member [degrees]."""
+    length: float = 0.0
+    """Along the member; 0: almost up to its end."""
+    back: bool = False
+    """In a continuous member, the part that goes on behind the node."""
+
+
+@dataclass
 class Slot:
     """Slot at the end of a tube next to the node, for a plate that goes into it. The walls that
     the plate crosses lose its thickness, with no clearance: their edges touch its faces and can
@@ -186,7 +217,9 @@ class EndPlate:
 
 @dataclass
 class Bolts:
-    """A group of bolts through two or more parallel pieces in contact."""
+    """A group of bolts through two or more parallel pieces in contact. A bolt may also cross a
+    tube from side to side: then each wall works with what is on it, and its tension joins the
+    first piece to the last one."""
 
     name: str
     pieces: tuple[str, ...]
@@ -203,6 +236,13 @@ class Bolts:
     """Diameter of the hole; 0: standard (AISC 360-22 Table J3.3)."""
     grade: str = "ASTM F3125 Gr. A325"
     threads: str = "N"
+    shear: float = 0.0
+    """Nominal shear strength of a blind bolt, from its manufacturer [N]; with it the bolt is a
+    blind one, and ``grade`` and ``threads`` are not used."""
+    tension: float = 0.0
+    """Nominal tension strength of a blind bolt [N]; 0: not given, and it is not checked."""
+    phi: float = 0.75
+    """Resistance factor of a blind bolt; its safety factor is 1.5/phi."""
 
 
 @dataclass
@@ -227,11 +267,14 @@ class Weld:
     """Length of the weld in each edge from there; 0: up to its other end."""
     bearing: bool = False
     """The edge is finished to bear: it presses on the other piece and its fillets take the rest."""
+    throat: float = 0.0
+    """Effective throat of a groove weld of partial penetration, both sides together; instead of
+    ``size``."""
 
 
-OPERATIONS = {c.__name__: c for c in (Cut, Cope, Slot, Plate, EndPlate, Shape, Bolts,
+OPERATIONS = {c.__name__: c for c in (Cut, Cope, Reduce, Taper, Slot, Plate, EndPlate, Shape, Bolts,
                                        Weld)}
-Operation = Cut | Cope | Slot | Plate | EndPlate | Shape | Bolts | Weld
+Operation = Cut | Cope | Reduce | Taper | Slot | Plate | EndPlate | Shape | Bolts | Weld
 
 
 @dataclass

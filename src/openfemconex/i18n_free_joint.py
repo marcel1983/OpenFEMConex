@@ -20,10 +20,16 @@ FREE_JOINT: dict[str, str] = {
     "<b>Lo que llega al nudo</b> (ejes del nudo)":
         "<b>What reaches the node</b> (axes of the joint)",
     "A la cara de": "To the face of",
+    "A lo largo de la barra. Vacío: casi hasta su extremo":
+        "Along the member. Empty: almost up to its end",
     "A media longitud: el talón de un ángulo, la espalda de un canal o el centro de un W o un "
     "tubo":
         "At the middle of its length: the heel of an angle, the back of a channel or the centre "
         "of a W or a tube",
+    "A media longitud: el talón de un ángulo, la espalda de un canal, la cara exterior del ala "
+    "de una T o el centro de un W o un tubo":
+        "At half its length: the heel of an angle, the back of a channel, the outer face of the "
+        "flange of a tee or the centre of a W or a tube",
     "AISC 360-22 (Capítulo J y Apéndice 1), Manual de AISC 16.ª ed. (Partes 7 y 8) y EN 1993-1-5 "
     "(Anexo C)":
         "AISC 360-22 (Chapter J and Appendix 1), AISC Manual 16th ed. (Parts 7 and 8) and EN "
@@ -39,6 +45,7 @@ FREE_JOINT: dict[str, str] = {
     "Agujeros estándar de la Tabla J3.3, sin agrandarlos en obra.":
         "Standard holes of Table J3.3, not enlarged on site.",
     "Ala +z": "+z flange",
+    "Ala que se inclina": "Flange that slopes",
     "Ala y alma": "Flange and web",
     "Ala −z": "−z flange",
     "Alargue el filete hasta cuatro veces su cateto, o reduzca el cateto.":
@@ -46,6 +53,7 @@ FREE_JOINT: dict[str, str] = {
     "Aleje el perno del borde o agrande la pieza hasta la distancia de la Tabla J3.4.":
         "Move the bolt away from the edge or enlarge the piece to the distance of Table J3.4.",
     "Alto (en v)": "Height (along v)",
+    "Altura variable": "Variable depth",
     "Ancho (en u)": "Width (along u)",
     "Aplastamiento en el agujero": "Bearing at the hole",
     "Apoya en": "Bears on",
@@ -54,6 +62,10 @@ FREE_JOINT: dict[str, str] = {
         "Increase the depth or the thickness of the piece, or use bolts of smaller diameter.",
     "Aumente el ancho o el espesor de la pieza, o ponga menos pernos en cada fila.":
         "Increase the width or the thickness of the piece, or use fewer bolts in each row.",
+    "Aumente el cateto (o la garganta) o el largo de la soldadura, suelde por los dos lados o "
+    "rigidice la pieza que la recibe.":
+        "Increase the leg (or the throat) or the length of the weld, weld at both sides or "
+        "stiffen the piece that takes it.",
     "Aumente el cateto o el largo del filete, suelde por los dos lados o rigidice la pieza que "
     "lo recibe.":
         "Increase the leg or the length of the fillet, weld both sides or stiffen the piece that "
@@ -106,10 +118,14 @@ FREE_JOINT: dict[str, str] = {
     "Centro: y": "Centre: y",
     "Centro: z": "Centre: z",
     "Centroide": "Centroid",
+    "Ciego": "Blind",
     "Cierra": "Balanced",
     "Columnas (en u)": "Columns (along u)",
     "Combinaciones sin resolver": "Unsolved combinations",
     "Con 0 el alma queda en un plano vertical": "With 0 the web is in a vertical plane",
+    "Con el eje de la barra, hacia la otra ala":
+        "With the axis of the member, towards the other flange",
+    "Con tuerca": "With nut",
     "Contorno por vértices": "Outline by its corners",
     "Convertir en nudo libre": "Convert to free joint",
     "Copia la conexión seleccionada como nudo libre, con sus piezas y cargas, para cambiar lo "
@@ -130,6 +146,7 @@ FREE_JOINT: dict[str, str] = {
     "Curvatura inicial de pandeo": "Initial bow for buckling",
     "Cómo se describe un nudo con barras y operaciones (F1 en un campo abre su sección)":
         "How to describe a joint with members and operations (F1 in a field opens its section)",
+    "Datos del fabricante": "Data of the manufacturer",
     "De u hacia v": "From u towards v",
     "Deformación del filete": "Deformation of the fillet",
     "Deformación del perno y su agujero": "Deformation of the bolt and its hole",
@@ -139,23 +156,37 @@ FREE_JOINT: dict[str, str] = {
     "Del eje de la barra al borde inferior": "From the axis of the member to the bottom edge",
     "Del eje de la barra al borde superior": "From the axis of the member to the top edge",
     "Del eje de la barra al nudo": "From the axis of the member to the node",
+    "Del extremo de las alas al principio del corte":
+        "From the end of the flanges to the start of the cut",
+    "Del fabricante, por perno": "From the manufacturer, per bolt",
+    "Del fabricante, por perno. Vacío: no se verifica":
+        "From the manufacturer, per bolt. Empty: it is not checked",
     "Desde el eje x del nudo hacia el eje y": "From the x axis of the joint towards the y axis",
     "Desde el extremo del alma, a lo largo de la barra":
         "From the end of the web, along the member",
     "Desde el extremo del tubo, a lo largo de él": "From the end of the tube, along it",
+    "Desde el nudo, a lo largo de la barra; antes queda un tramo recto":
+        "From the node, along the member; a straight stretch remains before it",
     "Desde la cara exterior del ala o, si el ala queda, desde su cara interior":
         "From the outer face of the flange or, when the flange stays, from its inner face",
     "Desgarre en el agujero": "Tearout at the hole",
     "Desplazamiento del extremo de la barra [mm]": "Displacement of the end of the member [mm]",
+    "Detrás del nudo solo hay barra si es continua":
+        "There is a member behind the node only when it is continuous",
     "Dirección de lo que queda": "Direction of what remains",
     "Dirección de su eje z": "Direction of its z axis",
     "Dirección de su largo": "Direction of its length",
     "Dirección en planta (°)": "Direction in plan (°)",
     "Disposición de pernos y soldaduras": "Layout of bolts and welds",
+    "Distancia a": "Distance a",
     "Distancia mínima del perno al borde": "Minimum edge distance of the bolt",
     "Distancia, a lo largo de la barra, de la sección donde se dan sus fuerzas. Vacío: en el nudo":
         "Distance along the member to the section where its forces are given. Empty: at the node",
     "Dos o más, paralelas y en contacto": "Two or more, parallel and in contact",
+    "Dos o más, paralelas y en contacto. Un perno puede atravesar un tubo de lado a lado: marque "
+    "sus dos paredes":
+        "Two or more, parallel and in contact. A bolt can go through a tube from side to side: "
+        "tick its two walls",
     "Efecto de palanca: está en la tracción de los pernos del modelo.":
         "Prying action: it is in the bolt tension of the model.",
     "Eje de los datos": "Axis of the data",
@@ -164,6 +195,7 @@ FREE_JOINT: dict[str, str] = {
     "Eje z": "z axis",
     "El ala larga de un ángulo va del talón hacia aquí":
         "The long leg of an angle goes from the heel this way",
+    "El de la barra": "That of the member",
     "El extremo de una barra se mueve o gira en el sentido de su carga mayor, sin otras cargas y "
     "sin factores, hasta pasar la resistencia de la unión. Describe el comportamiento, no la "
     "resistencia de diseño. Del giro y del desplazamiento axial se descuenta lo elástico de la "
@@ -214,8 +246,10 @@ FREE_JOINT: dict[str, str] = {
         "Buckling of plates and webs is not checked yet in free joints: review apart the thin "
         "pieces in compression or shear. The model admits large displacements, but it has no "
         "imperfections, so it does not ensure that they do not buckle.",
+    "El que sigue detrás": "The one that goes on behind",
     "El sentido decide a qué lado queda el ala en y: es el producto de z por el largo":
         "Its sense tells the side of the leg along y: it is the product of z times the length",
+    "Empieza a": "Starts at",
     "Empieza un nudo libre con las barras, placas, pernos, soldaduras y cargas de este tipo, "
     "para cambiar después lo que haga falta.":
         "Starts a free joint with the members, plates, bolts, welds and loads of this type, to "
@@ -277,6 +311,7 @@ FREE_JOINT: dict[str, str] = {
     "Fuerzas en pernos y soldaduras": "Forces on bolts and welds",
     "Fuerzas que trae": "Forces that it brings",
     "Función": "Role",
+    "Garganta mínima de la penetración parcial": "Smallest throat of the partial penetration",
     "Giro de la unión [mrad]": "Rotation of the joint [mrad]",
     "Giro en su plano (°)": "Turn in its plane (°)",
     "Giro sobre su eje (°)": "Turn about its axis (°)",
@@ -298,8 +333,14 @@ FREE_JOINT: dict[str, str] = {
         "buckles, shorten its free part or put a stiffener on its edge.",
     "La compresión pasa por contacto y el filete toma lo demás":
         "The compression goes in bearing and the fillet takes the rest",
+    "La de los dos lados juntos": "That of both sides together",
+    "La mayor, a la mitad del corte, en cada borde de las dos alas":
+        "The largest one, at the middle of the cut, in each edge of both flanges",
+    "Lado del nudo": "Side of the node",
     "Lados": "Sides",
     "Largo al otro lado": "Length on the other side",
+    "Largo b": "Length b",
+    "Largo del tramo inclinado": "Length of the sloping stretch",
     "Largo desde el nudo": "Length from the node",
     "Largo mínimo del filete": "Minimum length of the fillet",
     "Largo soldado": "Welded length",
@@ -368,6 +409,7 @@ FREE_JOINT: dict[str, str] = {
     "Par de rigidizadores": "Pair of stiffeners",
     "Pendiente (°)": "Slope (°)",
     "Penetración completa": "Complete penetration",
+    "Penetración parcial": "Partial penetration",
     "Perfil W": "W shape",
     "Perfil, dirección, giro y excentricidad de cada barra":
         "Shape, direction, turn and eccentricity of each member",
@@ -409,6 +451,7 @@ FREE_JOINT: dict[str, str] = {
     "Posición": "Position",
     "Posición de cada perno": "Position of each bolt",
     "Profundidad": "Depth",
+    "Profundidad c": "Depth c",
     "Punto de la sección que va al nudo y desde el que se miden las piezas. Las fuerzas actúan "
     "siempre en el centroide":
         "Point of the section that goes to the node and from which the pieces are measured. The "
@@ -416,6 +459,7 @@ FREE_JOINT: dict[str, str] = {
     "Punto del plano: x": "Point of the plane: x",
     "Punto del plano: y": "Point of the plane: y",
     "Punto del plano: z": "Point of the plane: z",
+    "Punzonamiento de la pared del tubo, por fórmula": "Punching of the tube wall, by formula",
     "Queda el lado del extremo lejano de la barra": "The side of the far end of the member remains",
     "Ranura en un tubo": "Slot in a tube",
     "Ranuras de los tubos: el modelo no lleva la holgura del montaje. Si queda una separación "
@@ -427,7 +471,10 @@ FREE_JOINT: dict[str, str] = {
     "Rectángulo": "Rectangle",
     "Reduzca el cateto o aumente el espesor de la pieza que se suelda por su borde.":
         "Reduce the leg or increase the thickness of the piece welded by its edge.",
+    "Resistencia de la soldadura": "Weld strength",
     "Resistencia del filete": "Strength of the fillet",
+    "Resistencia nominal a corte": "Nominal shear strength",
+    "Resistencia nominal a tracción": "Nominal tension strength",
     "Retícula": "Grid",
     "Rotura de la sección neta en cortante": "Shear rupture of the net section",
     "Rotura de la sección neta en tracción": "Tensile rupture of the net section",
@@ -437,6 +484,8 @@ FREE_JOINT: dict[str, str] = {
     "Se verifica el nudo, no las barras fuera de él.":
         "The joint is checked, not the members away from it.",
     "Sección de las cargas, desde el nudo": "Section of the loads, from the node",
+    "Sección reducida": "Reduced section",
+    "Sección reducida (RBS)": "Reduced section (RBS)",
     "Separaciones y bordes de los pernos (§J3.4 y §J3.5) y tamaños y largos de los filetes "
     "(§J2.2b). No dependen de la carga; si una no cumple, el nudo no cumple. Los bordes soldados "
     "y los extremos del modelo no cuentan como bordes.":
@@ -462,6 +511,10 @@ FREE_JOINT: dict[str, str] = {
         "ultrasonic inspection.",
     "Soldaduras de penetración completa: se toman tan resistentes como la pieza que unen.":
         "Complete penetration welds: taken as strong as the piece that they join.",
+    "Soldaduras de penetración parcial con la garganta efectiva de los datos y un procedimiento "
+    "que la asegure, según AWS D1.1.":
+        "Partial penetration welds with the effective throat of the data and a procedure that "
+        "ensures it, according to AWS D1.1.",
     "Solo alma (agujero de acceso)": "Web only (access hole)",
     "Sostiene el nudo": "Holds the joint",
     "Sus extremos son los apoyos del modelo; las demás barras traen las fuerzas":
@@ -486,10 +539,14 @@ FREE_JOINT: dict[str, str] = {
     "Uno": "One",
     "Use al menos el cateto mínimo de la Tabla J2.4.":
         "Use at least the minimum leg of Table J2.4.",
+    "Use al menos la garganta efectiva mínima de la Tabla J2.3.":
+        "Use at least the smallest effective throat of Table J2.3.",
     "Use un tubo de pared más gruesa o ensanche lo que llega a él: la resistencia crece con el "
     "cuadrado del espesor y con el ancho de la pieza.":
         "Use a tube with a thicker wall or widen what reaches it: the strength grows with the "
         "square of the thickness and with the width of the piece.",
+    "Use un tubo de pared más gruesa o una rama de mayor diámetro.":
+        "Use a tube with a thicker wall or a branch of larger diameter.",
     "Use un tubo de pared más gruesa, ensanche la pieza que llega hasta cerca de las esquinas, o "
     "reparta la fuerza con una placa en la cara o una placa pasante.":
         "Use a tube with a thicker wall, widen the piece that reaches it to near the corners, or "
@@ -498,6 +555,8 @@ FREE_JOINT: dict[str, str] = {
         "Use thicker angles, bring the bolts closer to the other leg or add bolts.",
     "Vacío: el mismo": "Empty: the same",
     "Vacío: estándar (AISC 360-22, Tabla J3.3)": "Empty: standard (AISC 360-22 Table J3.3)",
+    "Vacío: estándar (AISC 360-22, Tabla J3.3). En un perno ciego, el de su fabricante":
+        "Empty: standard (AISC 360-22, Table J3.3). In a blind bolt, that of its manufacturer",
     "Vacío: todos los que tocan la otra pieza. O sus números separados por comas, contados desde "
     "el primer vértice":
         "Empty: all those that touch the other piece. Or their numbers separated by commas, "
@@ -510,9 +569,16 @@ FREE_JOINT: dict[str, str] = {
         "Checks the layout of bolts and welds and solves with CalculiX the combinations ticked "
         "in Loads and the curves: the checks of AISC 360-22 use the forces of the model",
     "Vértices": "Corners",
+    "W, T (WT, MT, ST), canal (C, MC), ángulo (L), ángulo doble (2L), HSS, tubo (Pipe) o una "
+    "viga armada: PL600X200X20X12 es altura, ancho del ala, espesor del ala y espesor del alma, "
+    "en mm":
+        "W, tee (WT, MT, ST), channel (C, MC), angle (L), double angle (2L), HSS, pipe or a "
+        "built-up beam: PL600X200X20X12 is depth, flange width, flange thickness and web "
+        "thickness, in mm",
     "W, canal (C, MC), ángulo (L), ángulo doble (2L) o HSS rectangular":
         "W, channel (C, MC), angle (L), double angle (2L) or rectangular HSS",
     "ala +z": "+z flange",
+    "ala +z, tramo {n}": "+z flange, stretch {n}",
     "ala en y": "leg along y",
     "ala en y, lado +y": "leg along y, +y side",
     "ala en y, lado −y": "leg along y, −y side",
@@ -521,8 +587,10 @@ FREE_JOINT: dict[str, str] = {
     "ala en z, lado −y": "leg along z, −y side",
     "ala y alma": "flange and web",
     "ala −z": "−z flange",
+    "ala −z, tramo {n}": "−z flange, stretch {n}",
     "cara +y": "+y face",
     "cara +z": "+z face",
+    "cara a {n}°": "face at {n}°",
     "cara −y": "−y face",
     "cara −z": "−z face",
     "con la cara de {piece}, holgura {gap}": "with the face of {piece}, gap {gap}",
@@ -530,6 +598,8 @@ FREE_JOINT: dict[str, str] = {
     "continua": "continuous",
     "dos placas pasantes en cruz todavía no se pueden describir en un nudo libre":
         "two crossed through plates cannot be described in a free joint yet",
+    "el ala superior inclinada de la viga todavía no se convierte":
+        "the sloping top flange of the beam is not converted yet",
     "el apoyo directo de una columna sobre la otra: aquí toda la compresión pasa por las "
     "cubreplacas":
         "the direct bearing of one column on the other: here all the compression goes through "
@@ -556,6 +626,7 @@ FREE_JOINT: dict[str, str] = {
     "mismo":
         "the method of the concentrated stresses: the model shares the force of the gusset by "
         "itself",
+    "el {flange} se inclina {angle}° desde {start}": "the {flange} slopes {angle}° from {start}",
     "en el ala +z": "at the +z flange",
     "en el ala −z": "at the −z flange",
     "en las dos alas": "at both flanges",
@@ -572,6 +643,8 @@ FREE_JOINT: dict[str, str] = {
     "la conexión a momento contra el alma de la columna todavía no se convierte":
         "the moment connection to the web of the column is not converted yet",
     "la fricción de los pernos de deslizamiento crítico": "the friction of the slip-critical bolts",
+    "la fuerza de arriostramiento del ala superior (AISC 360-22, Apéndice 6)":
+        "the bracing force of the top flange (AISC 360-22, Appendix 6)",
     "la geometría de esta conexión no se pudo rehacer: {error}":
         "the geometry of this connection could not be rebuilt: {error}",
     "la riostra del ala inferior": "the brace of the bottom flange",
@@ -618,6 +691,7 @@ FREE_JOINT: dict[str, str] = {
     "nudo libre": "free joint",
     "para {piece}, de {length}": "for {piece}, {length} long",
     "penetración completa": "complete penetration",
+    "penetración parcial con garganta de {size}": "partial penetration with a throat of {size}",
     "por su talón o espalda": "by its heel or back",
     "primer filete en su resistencia o deformación última":
         "first fillet at its strength or ultimate deformation",
@@ -639,27 +713,53 @@ FREE_JOINT: dict[str, str] = {
     "un nudo libre todavía no puede tener tubos redondos":
         "a free joint cannot have round tubes yet",
     "un nudo libre todavía no puede tener {what}": "a free joint cannot have {what} yet",
+    "una barra de refuerzo más ancha que las caras del polígono de un tubo redondo todavía no se "
+    "puede soldar en un nudo libre":
+        "a reinforcement bar wider than the faces of the polygon of a round tube cannot be "
+        "welded in a free joint yet",
     "una columna inclinada hacia el lado de la viga todavía no se convierte":
         "a column that leans to the side of the beam is not converted yet",
     "una placa más ancha que el tubo de la columna todavía no se puede soldar en un nudo libre":
         "a plate wider than the tube of the column cannot be welded in a free joint yet",
     "una placa que atraviesa un tubo que sigue todavía no se puede describir en un nudo libre":
         "a plate through a continuous tube cannot be described in a free joint yet",
+    "valor con unidad, p. ej. 80 kN": "value with unit, e.g. 80 kN",
     "{a} veces la carga ({piece})": "{a} times the load ({piece})",
     "{group}: con agujeros mayores que los estándar la unión debe ser de deslizamiento crítico "
     "(AISC 360-22 §J3.3 y §J3.9), que el programa no verifica en los nudos libres.":
         "{group}: with holes larger than standard the joint must be slip-critical (AISC 360-22 "
         "§J3.3 and §J3.9), which the program does not check in free joints.",
+    "{group}: la separación, la distancia al borde, el agujero y el apriete de los pernos ciegos "
+    "son los de su fabricante; revíselos en su ficha.":
+        "{group}: the spacing, the edge distance, the hole and the tightening of the blind bolts "
+        "are those of their manufacturer; check them in its data sheet.",
+    "{group}: los datos no dan la resistencia a tracción de los pernos ciegos, así que su "
+    "tracción no se verifica.":
+        "{group}: the data do not give the tension strength of the blind bolts, so their tension "
+        "is not checked.",
     "{group}: los pernos no llenan una retícula; el bloque de cortante y la sección neta de "
     "{pieces} dependen solo del modelo.":
         "{group}: the bolts do not fill a grid; the block shear and the net section of {pieces} "
         "depend on the model alone.",
     "{member} contra {piece}": "{member} against {piece}",
     "{name}: todo el perfil": "{name}: the whole shape",
+    "{n} pernos ciegos de {d}, en {pieces}": "{n} blind bolts of {d}, in {pieces}",
     "{n} pernos de {d}, {grade}-{threads}, en {pieces}":
         "{n} bolts of {d}, {grade}-{threads}, in {pieces}",
     "{piece} a {to}: {what}, {electrode}": "{piece} to {to}: {what}, {electrode}",
     "{section}, {length} de largo, {grade}": "{section}, {length} long, {grade}",
+    "{tube}: la fluencia de la pared bajo {body} se verifica sin el momento que la dobla fuera "
+    "de su plano, que no tiene fórmula.":
+        "{tube}: the yielding of the wall under {body} is checked without the moment that bends "
+        "it out of its plane, which has no formula.",
+    "{tube}: no hay fórmula de la AISC para lo que {body} le hace a la pared de un tubo redondo; "
+    "depende solo del modelo.":
+        "{tube}: there is no AISC formula for what {body} does to the wall of a round tube; it "
+        "depends on the model alone.",
+    "{tube}: {body} llega con penetración completa y el modelo no da la fuerza de esa soldadura; "
+    "la fluencia de la pared del tubo depende solo del modelo.":
+        "{tube}: {body} arrives with complete penetration and the model does not give the force "
+        "of that weld; the yielding of the tube wall depends on the model alone.",
     "{walls}: la pared de un tubo con pernos depende solo del modelo.":
         "{walls}: the wall of a tube with bolts depends on the model alone.",
     "{wall}: {body} cubre más de 0.85 del ancho; la fluencia local, el punzonamiento y las "
@@ -674,4 +774,5 @@ FREE_JOINT: dict[str, str] = {
     "estuviera sola.":
         "{wall}: {body} overlaps another member; the yielding of the wall is checked as if it "
         "were alone.",
+    "Ángulo (°)": "Angle (°)",
 }

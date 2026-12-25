@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field, replace
-from itertools import combinations
+from itertools import combinations, pairwise
 
 import numpy as np
 from openconex.core.materials import BOLTS, ELECTRODES, STEELS
@@ -23,8 +23,10 @@ from openfemconex.free_joint.model import (
     JointError,
     Member,
     Plate,
+    Reduce,
     Shape,
     Slot,
+    Taper,
     Weld,
 )
 from openfemconex.free_joint.shapes import Profile, profile_of
@@ -111,6 +113,8 @@ class Edge:
     """The piece lies flat on the other one."""
     bearing: bool = False
     """Besides its fillets, the edge presses on ``to``."""
+    groove: bool = False
+    """Partial penetration: ``size`` is that of the fillet with the throat of each side."""
 
 
 @dataclass
@@ -130,6 +134,21 @@ class BoltLine:
     threads: str
     planes: list[np.ndarray] = field(default_factory=list)
     """Points of the bolt at the faying surfaces."""
+    gap: int = -1
+    """Position of the wall after which the bolt crosses the inside of a tube; -1: it does not."""
+    shear: float = 0.0
+    tension: float = 0.0
+    phi: float = 0.75
+    """Strengths of a blind bolt [N] and their resistance factor."""
+
+    @property
+    def pairs(self) -> list[tuple[int, np.ndarray]]:
+        """(position of the piece before it, point) of each faying surface."""
+        return [(i, q) for i, q in enumerate(self.planes) if i != self.gap]
+
+    @property
+    def blind(self) -> bool:
+        return self.shear > 0
 
     @property
     def area(self) -> float:
@@ -137,11 +156,15 @@ class BoltLine:
 
     @property
     def Fnv(self) -> float:
+        if self.blind:  # over the factor that the model applies to every bolt
+            return self.shear / self.area * self.phi / 0.75
         b = BOLTS[self.grade]
         return b.Fnv_X if self.threads == "X" else b.Fnv_N
 
     @property
     def Fnt(self) -> float:
+        if self.tension > 0:
+            return self.tension / self.area * self.phi / 0.75
         return BOLTS[self.grade].Fnt
 
 
@@ -167,7 +190,7 @@ class Resolved:
         """Pairs of pieces with a face against the other's, that press each other: those of the
         bolts and any other two of different shapes."""
         out = dict.fromkeys(pair for b in self.bolts
-                            for pair in zip(b.pieces, b.pieces[1:], strict=False))
+                            for pair in ((b.pieces[i], b.pieces[i + 1]) for i, _ in b.pairs))
         for p, q in combinations(self.pieces.values(), 2):
             if (p.body and p.body == q.body) or (p.name, q.name) in out \
                     or (q.name, p.name) in out or abs(p.normal @ q.normal) < 1 - 1e-4:
@@ -179,13 +202,18 @@ class Resolved:
 
     def bearing(self) -> list[tuple[str, str, int]]:
         """(piece, other one, edge) where an edge without weld, or finished to bear, stands on
-        the face of another piece."""
+        the face of another piece or against its edge."""
         welded = {(e.piece, e.to, e.index) for e in self.edges if not e.bearing}
         out = []
         for p in self.pieces.values():
             for q in self.pieces.values():
-                if p.name == q.name or (p.body and p.body == q.body) \
-                        or abs(p.normal @ q.normal) > 0.9:
+                if p.name == q.name or (p.body and p.body == q.body):
+                    continue
+                if abs(p.normal @ q.normal) > 0.9:
+                    if (p.name, q.name) not in [(b, a) for a, b, _ in out]:
+                        out += [(p.name, q.name, i) for i in range(len(p.outline))
+                                if (p.name, q.name, i) not in welded and flush(p, i, q)
+                                and (q.name, p.name) not in {w[:2] for w in welded}]
                     continue
                 for i in range(len(p.outline)):
                     a, b = (p.world(c) for c in p.edge(i))
@@ -259,6 +287,38 @@ def overlap(piece: Piece, a: np.ndarray, b: np.ndarray) -> list[tuple[float, flo
     return [(s, t) for s, t in out if (t - s) * long > SHORT]
 
 
+def is_facet(p: Piece) -> bool:
+    """Whether a piece is one of the walls of the polygon of a round tube."""
+    return bool(p.outside) and p.name.rsplit("face_", 1)[-1].isdigit()
+
+
+def flush(p: Piece, i: int, q: Piece) -> list[tuple[int, float, float]]:
+    """Where an edge of a piece runs along an edge of another one, in a joint edge to edge:
+    (edge of the other one, start and end as fractions of the first). A step between their
+    faces is allowed when the thicker one covers the other."""
+    a, b = (p.world(c) for c in p.edge(i))
+    long = float(np.linalg.norm(b - a))
+    if long < SHORT:
+        return []
+    step = abs(p.thickness - q.thickness) / 2 + TOUCH
+    out = []
+    for j in range(len(q.outline)):
+        c, d = (q.world(e) for e in q.edge(j))
+        if (width := float(np.linalg.norm(d - c))) < SHORT:
+            continue
+        x = (d - c) / width
+        off = [e - c - ((e - c) @ x) * x for e in (a, b)]
+        if any(abs(v @ q.normal) > step or
+               np.linalg.norm(v - (v @ q.normal) * q.normal) > TOUCH for v in off):
+            continue
+        way = (b - a) / long
+        s, t = sorted(float((e - a) @ way) / long for e in (c, d))
+        s, t = max(s, 0.0), min(t, 1.0)
+        if (t - s) * long > SHORT:
+            out.append((j, s, t))
+    return out
+
+
 def _facing(p: Piece, q: Piece) -> bool:
     """Whether two parallel pieces are one in front of the other in some area."""
     a = np.array(p.outline)
@@ -291,6 +351,67 @@ def clip(piece: Piece, point: np.ndarray, normal: np.ndarray) -> Piece:
             q = a + fa / (fa - fb) * (b - a)
             out.append((float(q[0]), float(q[1])))
     return replace(piece, outline=out)
+
+
+def _hollowed(piece: Piece, body: list[Piece], x: np.ndarray) -> Piece:
+    """What remains of a wall of a member with axis ``x`` when its near end is cut to the profile
+    of a round tube, which is inside all the planes of the faces of its walls. The end becomes a
+    broken line, with one stretch on each wall of the tube."""
+    along, across = piece.axes[:2] @ x, piece.axes[:2] @ np.cross(piece.normal, x)
+    points = np.array(piece.outline) @ np.array([along, across]).T
+    planes = []  # height of each plane over the wall, as a line of the position across it
+    for q in body:
+        n = q.outside * q.normal
+        rise, side = n @ x, n @ np.cross(piece.normal, x)
+        if rise > 1e-6:
+            planes.append(((q.origin - piece.origin) @ n / rise + q.thickness / 2 / rise,
+                           -side / rise))
+    if not planes:
+        raise JointError(f"«{piece.name}» no llega al tubo que la corta")
+    height, n = np.array(planes), len(points)
+    low, high = points[:, 1].min(), points[:, 1].max()
+    ends = [min((k for k in range(n) if abs(points[k, 1] - v) < 1e-6), key=lambda k: points[k, 0])
+            for v in (low, high)]
+    ways = [[(ends[0] + way * k) % n for k in range((way * (ends[1] - ends[0])) % n + 1)]
+            for way in (1, -1)]
+    near = min(ways, key=lambda w: points[w, 0].mean())
+    chain = points[near]
+    if (np.diff(chain[:, 1]) <= 1e-9).any():
+        raise JointError(f"«{piece.name}»: su extremo ya no es recto; corte la barra con el tubo "
+                         "antes de las demás operaciones")
+    if (height @ np.array([[1.0, 1.0], [low, high]])).min(axis=0).max() >= points[:, 0].max():
+        raise JointError(f"«{piece.name}»: el corte con el tubo se lleva toda la barra")
+    lines = [*height, *(((p[0] * q[1] - q[0] * p[1]) / (q[1] - p[1]),
+                         (q[0] - p[0]) / (q[1] - p[1])) for p, q in pairwise(chain))]
+    turns = {low, high} | {-(p - r) / (q - s) for p, q in lines for r, s in lines
+                           if abs(q - s) > 1e-9}
+
+    def end(v: float) -> float:
+        return max(float((height[:, 0] + height[:, 1] * v).min()),
+                   float(np.interp(v, chain[:, 1], chain[:, 0])))
+
+    new: list[tuple[float, float]] = []
+    for v in sorted(v for v in turns if low <= v <= high):
+        if new and v - new[-1][1] < (SHORT if v < high else 1e-6):
+            continue
+        new.append((end(v), float(v)))
+    if len(new) > 2 and new[-1][1] - new[-2][1] < SHORT:
+        del new[-2]
+    k = 1
+    while k < len(new) - 1:  # a corner that does not turn is not one
+        p, q, r = new[k - 1:k + 2]
+        flat = p[0] + (r[0] - p[0]) * (q[1] - p[1]) / (r[1] - p[1])
+        if abs(flat - q[0]) < 1e-3:
+            del new[k]
+        else:
+            k += 1
+    other = ways[1] if near is ways[0] else ways[0]
+    rest = [(float(c[0]), float(c[1])) for c in points[other[1:-1]]]
+    turn = np.array([along, across])
+    out = np.array([*new, *rest[::-1]]) @ turn
+    if near is ways[1]:
+        out = out[::-1]
+    return replace(piece, outline=[(float(c[0]), float(c[1])) for c in out])
 
 
 def _notched(web: Piece, axes: np.ndarray, side: int, length: float, depth: float,
@@ -385,7 +506,7 @@ def _walls(name: str, s: Profile, axes: np.ndarray, middle: np.ndarray, a: float
     x, y, z = axes
     out = []
     for w in s.walls:
-        way, half = y if w.way == "y" else z, w.width / 2
+        way, half = w.along[0] * y + w.along[1] * z, w.width / 2
         box = [(a, -half), (b, -half), (b, half), (a, half)]
         out.append(Piece(f"{name}.{w.part}", middle + w.y * y + w.z * z,
                          np.array([x, way, np.cross(x, way)]), box, w.thickness, grade, member,
@@ -397,6 +518,8 @@ class _Resolver:
     def __init__(self, joint: FreeJoint) -> None:
         self.joint = joint
         self.pieces: dict[str, Piece] = {}
+        self.extra: dict[str, list[tuple[str, str]]] = {}
+        """(flange, its next stretch) of the members of variable depth."""
         self.shapes: dict[str, Profile] = {}
         """Of the members and the fittings."""
         self.edges: list[Edge] = []
@@ -443,11 +566,21 @@ class _Resolver:
         out = []
         for a, b in self.shapes[body].junctions:
             wall, to = self.pieces[f"{body}.{a}"], self.pieces[f"{body}.{b}"]
+            if self.shapes[body].kind == "O":
+                out += [(wall.name, to.name, i) for i in range(len(wall.outline))
+                        if flush(wall, i, to)]
+                continue
             for i in range(len(wall.outline)):
                 ends = [wall.world(q) for q in wall.edge(i)]
                 if all(abs(abs((q - to.origin) @ to.normal) - to.thickness / 2) < 1e-6
                        for q in ends):
                     out.append((wall.name, to.name, i))
+        for a, b in self.extra.get(body, ()):  # the stretches of a flange that turns
+            p, q, web = (self.pieces[f"{body}.{k}"] for k in (b, a, "web"))
+            out += [(p.name, q.name, i) for i in range(len(p.outline)) if flush(p, i, q)]
+            out += [(web.name, p.name, i) for i in range(len(web.outline))
+                    if all(abs(abs((web.world(c) - p.origin) @ p.normal) - p.thickness / 2) < 1e-3
+                           for c in web.edge(i))]
         return out
 
     def frame(self, op: Plate | Bolts | Shape) -> tuple[np.ndarray, np.ndarray]:
@@ -478,6 +611,12 @@ class _Resolver:
 
     def Cut(self, op: Cut) -> None:
         m = self.joint.member(op.member)
+        if op.to in self.shapes and self.shapes[op.to].kind == "O":
+            if op.gap:
+                raise JointError(f"{op.member}: el corte con la forma de un tubo no lleva holgura")
+            for p in self.group(m.name):
+                self.pieces[p.name] = _hollowed(p, self.group(op.to), m.axes()[0])
+            return
         if op.to:
             far = lengths(m)[1] * m.axes()[0]
             point, normal = self.face(self.piece(op.to), far, op.gap)
@@ -488,7 +627,7 @@ class _Resolver:
     def Cope(self, op: Cope) -> None:
         m = self.joint.member(op.member)
         shape = self.shapes[m.name]
-        if shape.kind not in ("W", "C"):
+        if shape.kind not in ("W", "I", "C"):
             raise JointError(f"{op.member}: el recorte es para perfiles con alma y dos alas")
         depth = op.depth - (shape.wall("top").thickness if op.flange else 0.0)
         if op.length <= 0 or depth <= 0:
@@ -505,9 +644,104 @@ class _Resolver:
                 key = f"{m.name}.{'top' if side > 0 else 'bottom'}"
                 self.pieces[key] = clip(self.piece(key), web.world(corner) + op.length * x, x)
 
+    def Reduce(self, op: Reduce) -> None:
+        m = self.joint.member(op.member)
+        shape = self.shapes[m.name]
+        if shape.kind not in ("W", "I") or m.continuous:
+            raise JointError(f"{op.member}: la sección reducida es para el extremo de una viga W")
+        flange = shape.wall("top")
+        if min(op.start, op.length, op.depth) <= 0 or 2 * op.depth > 0.6 * flange.width:
+            raise JointError(f"{op.member}: la sección reducida necesita a, b y c positivos, y "
+                             "que quede al menos el 40 % del ala")
+        radius = (4 * op.depth ** 2 + op.length ** 2) / (8 * op.depth)
+        half = math.asin(min(op.length / 2 / radius, 1.0))
+        arc = [(op.start + op.length / 2 + radius * math.sin(t),
+                op.depth - radius * (1 - math.cos(t))) for t in np.linspace(-half, half, 9)]
+        for part in ("top", "bottom"):
+            p = self.piece(f"{m.name}.{part}")
+            x = p.axes[:2] @ m.axes()[0]
+            points = np.array(p.outline)
+            end = float((points @ x).min())
+            out: list[np.ndarray] = []
+            for i, a in enumerate(points):
+                b = points[(i + 1) % len(points)]
+                out.append(a)
+                s, t = sorted((float(a @ x) - end, float(b @ x) - end))
+                if np.linalg.norm(b - a) < 0.999 * (t - s) + 1e-9 or \
+                        abs(np.linalg.norm(b - a) - (t - s)) > 1e-3 or \
+                        not (s < arc[0][0] and arc[-1][0] < t):
+                    continue
+                inward = -np.sign((a - points.mean(axis=0)) @ [-x[1], x[0]]) * \
+                    np.array([-x[1], x[0]])
+                cut = [a + (end + u - a @ x) * x + d * inward for u, d in arc]
+                out += cut if (b - a) @ x > 0 else cut[::-1]
+            if len(out) != len(points) + 2 * len(arc):
+                raise JointError(f"{op.member}: la sección reducida no cabe en las alas")
+            self.pieces[p.name] = replace(p, outline=[(float(q[0]), float(q[1])) for q in out])
+
+    def Taper(self, op: Taper) -> None:
+        m = self.joint.member(op.member)
+        shape = self.shapes[m.name]
+        if shape.kind not in ("W", "I") or op.flange not in ("top", "bottom"):
+            raise JointError(f"{op.member}: la altura variable es para el ala de un perfil W o "
+                             "armado")
+        if op.back and not m.continuous:
+            raise JointError(f"{op.member}: solo una barra continua sigue detrás del nudo")
+        if not 0 < op.angle <= 45 or op.start < 0:
+            raise JointError(f"{op.member}: el ala se inclina entre 0 y 45 grados, hacia la otra")
+        far = abs(lengths(m)[0 if op.back else 1])
+        length = op.length or far - op.start - shape.depth / 4
+        if length < SHORT or op.start + length > far - SHORT:
+            raise JointError(f"{op.member}: el tramo inclinado no cabe en la barra")
+        flange, web = self.piece(f"{m.name}.{op.flange}"), self.piece(f"{m.name}.web")
+        x = m.axes()[0] * (-1 if op.back else 1)
+        out = m.axes()[2] * (1 if op.flange == "top" else -1)
+        node = m.offset[0] * m.axes()[1] + m.offset[1] * m.axes()[2]
+        sine, cosine = math.sin(math.radians(op.angle)), math.cos(math.radians(op.angle))
+        t, height = flange.thickness, float((flange.origin - node) @ out)
+        low = height - length * sine / cosine  # of the flange, past the slope
+        if low + shape.depth / 2 < 0.25 * shape.depth:
+            raise JointError(f"{op.member}: el ala inclinada deja menos de un cuarto de la altura")
+        across = flange.axes[:2] @ np.cross(out, x)
+        v = np.array(flange.outline) @ across
+        side = (float(v.min()), float(v.max()))
+        base = node + float((flange.origin - node) @ np.cross(out, x)) * np.cross(out, x)
+        flat = clip(flange, node + op.start * x, -x)
+        if np.ptp([flat.world(q) @ x for q in flat.outline] or [0.0]) < SHORT:
+            raise JointError(f"{op.member}: antes del tramo inclinado el ala necesita un tramo "
+                             "recto")
+        self.pieces[flange.name] = flat
+        extra = self.extra.setdefault(m.name, [])
+        count, before = len(extra), op.flange
+        for k, (a, h, way, long) in enumerate((
+                (op.start, height, cosine * x - sine * out, length / cosine),
+                (op.start + length, low, x, far - op.start - length)), start=1):
+            part = f"{op.flange}_{count + k + 1}"  # the first stretch keeps its name
+            u = _unit(way)
+            basis = np.array([u, np.cross(out, x), np.cross(u, np.cross(out, x))])
+            self.pieces[f"{m.name}.{part}"] = replace(
+                flange, name=f"{m.name}.{part}", origin=base + a * x + h * out, axes=basis,
+                outline=[(0.0, side[0]), (long, side[0]), (long, side[1]), (0.0, side[1])],
+                holes=[])
+            extra.append((before, part))
+            before = part
+        # the inner faces of two stretches of the flange meet at the same distance of both breaks
+        shift = t / 2 * (math.tan(math.radians(op.angle) / 2) * cosine - sine)
+        turn = [node + (a + shift) * x + (h - t / 2) * out
+                for a, h in ((op.start, height), (op.start + length, low))]
+        new = [web.local(q)[:2] for q in (*turn, node + far * x + (low - t / 2) * out)]
+        points = [np.array(q) for q in web.outline]
+        ways = web.axes[:2] @ np.array([x, out]).T
+        corner = max(range(len(points)), key=lambda i: tuple(np.round(points[i] @ ways, 3)))
+        after = points[(corner + 1) % len(points)]
+        if abs(float((after - points[corner]) @ ways[:, 1])) < 1e-6:  # it goes on by the flange
+            new.reverse()
+        points[corner:corner + 1] = new
+        self.pieces[web.name] = replace(web, outline=[(float(q[0]), float(q[1])) for q in points])
+
     def Slot(self, op: Slot) -> None:
         m, plate = self.joint.member(op.member), self.piece(op.to)
-        if self.shapes[m.name].kind != "HSS":
+        if self.shapes[m.name].kind not in ("HSS", "O"):
             raise JointError(f"{op.member}: la ranura es para tubos")
         if m.continuous:
             raise JointError(f"{op.member}: una barra continua no tiene extremo en el nudo")
@@ -574,7 +808,7 @@ class _Resolver:
                        op.thickness, op.grade))
 
     def Bolts(self, op: Bolts) -> None:
-        if op.grade not in BOLTS:
+        if op.shear <= 0 and op.grade not in BOLTS:
             raise JointError(f"{op.name}: perno desconocido «{op.grade}»")
         if len(op.pieces) < 2:
             raise JointError(f"{op.name}: un perno une dos piezas o más")
@@ -586,11 +820,18 @@ class _Resolver:
         stack.sort(key=lambda p: float(p.origin @ axis))
         names = tuple(p.name for p in stack)
         place = [float((p.origin - stack[0].origin) @ axis) for p in stack]
-        for a, b, za, zb in zip(stack, stack[1:], place, place[1:], strict=False):
+        gap = -1
+        for i, (a, b, za, zb) in enumerate(zip(stack, stack[1:], place, place[1:],
+                                               strict=False)):
             if abs(abs(a.normal @ b.normal) - 1) > 1e-4:
                 raise JointError(f"{op.name}: «{a.name}» y «{b.name}» no son paralelas")
             if abs(zb - za - (a.thickness + b.thickness) / 2) > TOUCH:
+                if a.body and a.body == b.body and a.outside and gap < 0 and len(stack) > 2:
+                    gap = i
+                    continue
                 raise JointError(f"{op.name}: «{a.name}» y «{b.name}» no están en contacto")
+        if gap >= 0 and op.shear > 0:
+            raise JointError(f"{op.name}: un perno ciego no atraviesa el tubo")
         hole = op.hole or standard_hole(op.diameter)
         for number, (u, v) in enumerate(op.points, start=1):
             q = origin + u * basis[0] + v * basis[1]
@@ -611,7 +852,8 @@ class _Resolver:
                 p.holes.append((float(s), float(t), hole))
                 planes.append(q + (z + p.thickness / 2) * axis)
             self.bolts.append(BoltLine(op.name, number, names, q, axis, op.diameter, hole,
-                                       op.grade, op.threads, planes[:-1]))
+                                       op.grade, op.threads, planes[:-1], gap, op.shear,
+                                       op.tension, op.phi))
 
     def Weld(self, op: Weld) -> None:
         if op.electrode not in ELECTRODES:
@@ -628,6 +870,9 @@ class _Resolver:
         lap = abs(p.normal @ to.normal) > 1 - 1e-4
         reach = to.thickness / 2 + (p.thickness / 2 if lap else 0.0)
         joined = {i for wall, _, i in self.rolled(p.body) if wall == p.name} if p.body else set()
+        if p.body and self.shapes[p.body].kind == "O":
+            joined |= {i for i in range(len(p.outline)) for q in self.group(p.body)
+                       if q.name != p.name and flush(p, i, q)}
         out = []
         for i in op.edges or range(len(p.outline)):
             if i in joined:
@@ -638,6 +883,17 @@ class _Resolver:
             # both ends on the same face: the bottom of a slot goes from one to the other
             away = [float((q - to.origin) @ to.normal) for q in (a, b)]
             if away[0] * away[1] <= 0 or max(abs(abs(h) - reach) for h in away) >= TOUCH:
+                if op.size == 0:  # edge to edge
+                    for _, s, t in flush(p, i, to):
+                        ends = _stretch(a + s * (b - a), a + t * (b - a), op.start, op.length)
+                        if ends is not None:
+                            out.append(_groove(op, p, to, i, ends))
+                continue
+            if op.throat > 0:
+                for s, t in overlap(to, a, b):
+                    ends = _stretch(a + s * (b - a), a + t * (b - a), op.start, op.length)
+                    if ends is not None:
+                        out.append(_groove(op, p, to, i, ends))
                 continue
             faces: tuple[int, ...] = ()
             if op.size > 0:
@@ -674,6 +930,15 @@ class _Resolver:
                            and q.holds(point) for q in others)
 
         return sum(free(s) for s in (0.1, 0.3, 0.5, 0.7, 0.9)) >= 3
+
+
+def _groove(op: Weld, p: Piece, to: Piece, i: int, ends) -> Edge:
+    """A groove weld along an edge: of partial penetration when it has a throat."""
+    if op.throat <= 0:
+        return Edge(op.name, p.name, to.name, i, *ends, ())
+    faces = (1, -1) if op.sides == 2 else (1 if op.sides > 0 else -1,)
+    return Edge(op.name, p.name, to.name, i, *ends, faces, op.throat / len(faces) * math.sqrt(2),
+                ELECTRODES[op.electrode].FEXX, bearing=op.bearing, groove=True)
 
 
 def _stretch(a: np.ndarray, b: np.ndarray, start: float, length: float

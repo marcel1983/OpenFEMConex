@@ -173,6 +173,89 @@ def shapes() -> str:
     return _svg(840, 270, "".join(out))
 
 
+def more_shapes() -> str:
+    """The tee and the round tube, a groove weld edge to edge and the bolts of a tube."""
+    out, x, y = [], 75.0, 145.0
+    p = profile_of("WT6X25")
+    s = 95 / p.depth
+    out.append(_text(x - 55, 30, "$tee", "b"))
+    for w in p.walls:
+        b, h = (w.thickness, w.width) if w.way == "z" else (w.width, w.thickness)
+        out.append(_rect(x + s * (w.y - b / 2), y - s * (w.z + h / 2), s * b, s * h, PLATE))
+    stem = p.wall("stem")
+    flange = p.wall("flange")
+    out += [_text(x + 12, y - s * stem.z - 26, "$stem"),
+            _text(x - 10, y - s * flange.z + (-12 if flange.z > stem.z else 22), "$flange"),
+            _circle(x, y, 3.5, 'fill="#1f6fb2"'), _arrow(x, y, x + 34, y, "v"),
+            _arrow(x, y, x, y - 34, "v")]
+    x, n, r = 265.0, 8, 52.0  # round tube: flat faces
+    outer, inner = ([(x + k * math.cos(math.pi * (2 * i + 1) / n),
+                      y - k * math.sin(math.pi * (2 * i + 1) / n)) for i in range(n)]
+                    for k in (r + 5, r - 5))
+    out.append(_text(x - 70, 30, "$round", "b"))
+    out += [_poly([outer[i], outer[i - 1], inner[i - 1], inner[i]], PLATE) for i in range(n)]
+    out += [_circle(x, y, r, GUIDE), _text(x + r + 12, y + 4, "0°"),
+            _text(x - 9, y - r - 12, "90°"), _text(x - r - 40, y + 4, "180°"),
+            _text(x + 44, y - 46, "45°"),
+            _circle(x, y, 3.5, 'fill="#1f6fb2"'), _arrow(x, y, x + 34, y, "v"),
+            _arrow(x, y, x, y - 34, "v")]
+    x = 420.0  # two edges with a complete and with a partial groove
+    out.append(_text(x - 15, 30, "$groove", "b"))
+    for top, whole, name in ((68.0, True, "$cjp"), (150.0, False, "$pjp")):
+        out += [_rect(x - 10, top, 75, 26, PLATE), _rect(x + 65, top, 75, 26, PLATE)]
+        points = [(x + 52, top), (x + 78, top), (x + 65, top + 26)] if whole else \
+            [(x + 56, top), (x + 74, top), (x + 65, top + 15)]
+        out += [_poly(points, 'style="fill:#1c2227"'), _text(x - 10, top + 46, name)]
+        if not whole:
+            out += [_line(x + 84, top, x + 84, top + 15, DIM), _text(x + 90, top + 12, "E")]
+    x = 620.0  # a bolt through a tube and a blind one
+    out.append(_text(x - 15, 30, "$tube", "b"))
+    steel = 'style="fill:#8d979f;stroke:#555;stroke-width:1"'
+    for left, through, name in ((x, True, "$through"), (x + 115, False, "$blind")):
+        out += [_rect(left, 85, 62, 8, PLATE), _rect(left, 155, 62, 8, PLATE),
+                _rect(left, 85, 8, 78, PLATE), _rect(left + 54, 85, 8, 78, PLATE),
+                _rect(left - 8, 77, 78, 8, PLATE)]
+        out += [_rect(left + 27, 68, 8, 110 if through else 46, steel),
+                _rect(left + 21, 68, 20, 9, steel)]
+        if through:
+            out += [_rect(left - 8, 163, 78, 8, PLATE), _rect(left + 21, 171, 20, 10, steel)]
+        else:
+            out.append(_poly([(left + 20, 93), (left + 42, 93), (left + 36, 114),
+                              (left + 26, 114)], steel))
+        out.append(_text(left - 8, 206, name))
+    return _svg(840, 270, "".join(out))
+
+
+def depth() -> str:
+    """A beam of variable depth from its side, and a reduced beam section from above."""
+    out, x, y = [], 60.0, 80.0
+    turn, end, far = (x + 110, y + 130), (x + 290, y + 78), (x + 345, y + 78)
+    web = [(x, y), (far[0], y), far, end, turn, (x, turn[1])]
+    out += [_text(x - 30, 30, "$taper", "b"), _poly(web, PLATE),
+            _rect(x, y - 8, far[0] - x, 8, PLATE),
+            _poly([(x, turn[1]), turn, end, far, (far[0], far[1] + 8), (end[0] + 1, end[1] + 8),
+                   (turn[0] + 1, turn[1] + 8), (x, turn[1] + 8)], PLATE),
+            _line(x, y - 22, x, y + 168, GUIDE), _text(x - 14, y - 28, "$node"),
+            _line(x, y + 158, turn[0], y + 158, DIM), _text(x + 34, y + 174, "$start"),
+            _line(turn[0], y + 158, end[0], y + 158, DIM), _text(x + 178, y + 174, "$length"),
+            _line(*turn, turn[0] + 120, turn[1], GUIDE), _text(turn[0] + 74, turn[1] - 6, "α"),
+            _text(x + 20, turn[1] - 10, "1"), _text(x + 196, y + 92, "2"),
+            _text(far[0] - 26, far[1] - 8, "3")]
+    x, y, a, b, c, half = 520.0, 130.0, 45.0, 150.0, 20.0, 52.0
+    r = (4 * c * c + b * b) / (8 * c)
+    arc = [(x + a + b * k / 20, c - r + math.sqrt(r * r - (b * k / 20 - b / 2) ** 2))
+           for k in range(21)]
+    top = [(x, y - half), *((u, y - half + max(d, 0.0)) for u, d in arc), (x + 270, y - half)]
+    out += [_text(x - 30, 30, "$rbs", "b"), _rect(x - 26, y - 75, 26, 150, HOLE),
+            _poly(top + [(u, 2 * y - v) for u, v in top[::-1]], PLATE),
+            _line(x, y, x + 270, y, GUIDE),
+            _line(x, y + 72, x + a, y + 72, DIM), _text(x + a / 2 - 4, y + 88, "a"),
+            _line(x + a, y + 72, x + a + b, y + 72, DIM), _text(x + a + b / 2 - 4, y + 88, "b"),
+            _line(x + a + b / 2, y - half, x + a + b / 2, y - half + c, DIM),
+            _text(x + a + b / 2 + 8, y - half + 6, "c")]
+    return _svg(840, 290, "".join(out))
+
+
 def buckling() -> str:
     """The shape that buckles, and what the bow does to the load."""
     out, x, y = [], 60.0, 74.0  # a gusset seen from its edge, flat and with its bow
@@ -234,7 +317,8 @@ def walls() -> str:
 
 
 FIGURES = {"pandeo": Template(buckling()), "paredes": Template(walls()),
-           "perfiles": Template(shapes()), "verificaciones": Template(checks()),
+           "perfiles": Template(shapes()), "piezas": Template(more_shapes()),
+           "altura": Template(depth()), "verificaciones": Template(checks()),
            "bloque": Template(block())}
 TEXTS = {
     "es": {
@@ -256,6 +340,18 @@ TEXTS = {
             "ly2": "y, −y",
             "legend": "Azul: centroide, con los ejes y (a la derecha) y z (hacia arriba); x sale "
                       "hacia usted. Rojo: talón o espalda."},
+        "piezas": {
+            "tee": "Perfil T", "stem": "alma", "flange": "ala", "round": "HSS redondo o tubo",
+            "groove": "Ranura de borde a borde", "cjp": "Penetración completa",
+            "pjp": "Parcial: garganta E", "tube": "Pernos en un tubo", "through": "Pasante",
+            "blind": "Ciego",
+            "legend": "Un tubo redondo se modela con caras planas, con la misma área. Cada cara "
+                      "lleva su ángulo desde el eje y."},
+        "altura": {
+            "taper": "Altura variable", "node": "nudo", "start": "empieza a", "length": "largo",
+            "rbs": "Sección reducida, desde arriba",
+            "legend": "El ala queda en tres tramos, 1, 2 y 3, y el alma la sigue. El corte de la "
+                      "sección reducida es un arco igual en los cuatro bordes."},
         "verificaciones": {
             "bolt": "Perno a corte y su agujero", "force": "Fuerza", "slip": "Deformación",
             "bolt_note": "Cede y reparte;", "bolt_note2": "el límite es 0.34 in",
@@ -289,6 +385,18 @@ TEXTS = {
             "ly2": "y, −y",
             "legend": "Blue: centroid, with the axes y (to the right) and z (up); x comes towards "
                       "you. Red: heel or back."},
+        "piezas": {
+            "tee": "Tee", "stem": "stem", "flange": "flange", "round": "Round HSS or pipe",
+            "groove": "Groove, edge to edge", "cjp": "Complete penetration",
+            "pjp": "Partial: throat E", "tube": "Bolts in a tube", "through": "Through",
+            "blind": "Blind",
+            "legend": "A round tube is modelled with flat faces and the same area. Each face has "
+                      "its angle from the y axis."},
+        "altura": {
+            "taper": "Variable depth", "node": "node", "start": "starts at", "length": "length",
+            "rbs": "Reduced beam section, from above",
+            "legend": "The flange has three stretches, 1, 2 and 3, and the web follows it. The "
+                      "cut of the reduced section is the same arc at the four edges."},
         "verificaciones": {
             "bolt": "Bolt in shear and its hole", "force": "Force", "slip": "Deformation",
             "bolt_note": "Yields and shares;", "bolt_note2": "the limit is 0.34 in",

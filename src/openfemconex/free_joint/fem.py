@@ -39,7 +39,7 @@ from openconex.core.materials import STEELS
 
 from openfemconex.free_joint.mesh import BoltPlane, FreeMesh, PlateMesh, build
 from openfemconex.free_joint.model import COMPONENTS, Forces, FreeJoint, JointError
-from openfemconex.free_joint.pieces import resolve
+from openfemconex.free_joint.pieces import is_facet, resolve
 from openfemconex.model import E_STEEL, Steel
 
 if TYPE_CHECKING:
@@ -183,7 +183,7 @@ def _tension_law(k: float, strength: float) -> list[tuple[float, float]]:
 
 def _bolt_springs(p: BoltPlane, method: Method | None) -> tuple[float, float]:
     """(stiffness, strength) of each spring of a bolt (AISC 360-22 Table J3.2)."""
-    n = len(p.tension)
+    n = max(len(p.tension), 1)
     return round(p.stiffness / n, 3), round(_phi(method) * p.bolt.Fnt * p.bolt.area / n, 3)
 
 
@@ -501,7 +501,8 @@ def write_inp(path: str | Path, m: FreeMesh, forces: Iterable[Forces], *,
         _set(f, "ENDS", [*(i for q in num.ends.values() for i in q), num.control])
         f.write(f"*NODE PRINT, NSET=ENDS{every}\nU, RF\n")
         if m.planes:
-            _set(f, "BOLTPOINTS", [i for p in m.planes for q in p.tension for i in q])
+            _set(f, "BOLTPOINTS", [i for p in m.planes
+                                    for q in dict.fromkeys(p.tension + p.around) for i in q])
             f.write(f"*NODE PRINT, NSET=BOLTPOINTS{every}\nU\n*EL PRINT, ELSET=BOLTS{every}\nS\n")
         if welds:
             _set(f, "WELDPOINTS", [i for k, j in welds for i in m.fillets[k].pairs[j]])
@@ -538,6 +539,8 @@ class WeldLine:
     FEXX: float
     start: np.ndarray | None = None
     """Start of the edge, in the axes of the joint."""
+    groove: bool = False
+    """Of partial penetration: its strength does not depend on the direction of the force."""
 
 
 @dataclass
@@ -621,7 +624,7 @@ def bolt_slips(m: FreeMesh, u: dict) -> list[np.ndarray]:
     out = []
     for p in m.planes:
         moved = np.mean([np.asarray(u.get(a, np.zeros(3)))[:3]
-                         - np.asarray(u.get(b, np.zeros(3)))[:3] for a, b in p.tension], axis=0)
+                         - np.asarray(u.get(b, np.zeros(3)))[:3] for a, b in p.around], axis=0)
         out.append(moved - (moved @ p.bolt.axis) * p.bolt.axis)
     return out
 
@@ -658,6 +661,40 @@ def wall_dent(p: PlateMesh, u: np.ndarray) -> float:
     return float(np.abs(across - (1 - part) * edges[0] - part * edges[1]).max())
 
 
+def tube_dents(m: FreeMesh, u: np.ndarray) -> dict[str, float]:
+    """Largest indentation of each round tube, by its wall: how much more a wall moves across
+    itself than the two sides of the tube at a right angle to it, at the same section."""
+    tubes: dict[str, list[PlateMesh]] = {}
+    for p in m.plates.values():
+        if is_facet(p.piece):
+            tubes.setdefault(p.piece.body, []).append(p)
+    out = {}
+    for walls in tubes.values():
+        n = len(walls)
+        axis = np.cross(walls[0].piece.normal, walls[n // 4].piece.normal)
+        axis /= np.linalg.norm(axis)
+        lines = []
+        for p in walls:
+            at = np.array([p.piece.world(c) for c in p.points])
+            t = (at - p.piece.origin) @ np.cross(axis, p.piece.normal)
+            s = at @ axis
+            near = np.abs(t) <= max(np.ptp(t) / 8, 2 * np.abs(t).min())
+            moved = np.mean([u[p.ids(np.arange(len(at)), k) - 1] for k in range(p.layers + 1)],
+                            axis=0)
+            order = np.argsort(s[near])
+            lines.append((s[near][order], moved[near][order]))
+        for k, p in enumerate(walls):
+            s, own = lines[k]
+            sides = []
+            for q in ((k + n // 4) % n, (k - n // 4) % n):
+                x, v = lines[q]
+                sides.append(np.array([np.interp(s, x, v[:, i]) for i in range(3)]).T)
+            inside = (s >= max(lines[q][0].min() for q in ((k + n // 4) % n, (k - n // 4) % n)))
+            dent = np.abs((own - (sides[0] + sides[1]) / 2) @ p.piece.normal)[inside]
+            out[p.piece.name] = float(dent.max()) if len(dent) else 0.0
+    return out
+
+
 def weld_lines(m: FreeMesh, stress: dict, u: dict, method: Method | None) -> list[WeldLine]:
     _, first, welds = _blocks(m)
     order = _order([(m.fillets[k].edge.size, m.fillets[k].edge.FEXX) for k, _ in welds])
@@ -680,11 +717,12 @@ def weld_lines(m: FreeMesh, stress: dict, u: dict, method: Method | None) -> lis
         lengths = w.lengths.reshape(-1, w.rows).sum(axis=1)
         size = np.linalg.norm(F, axis=1)
         angles = np.degrees(np.arccos(np.clip(np.abs(F @ along) / np.maximum(size, 1e-9), 0, 1)))
-        strength = np.array([phi * weld_strength(e.size, e.FEXX, a) for a in angles])
+        strength = np.array([phi * weld_strength(e.size, e.FEXX, 0.0 if e.groove else a)
+                             for a in angles])
         limits = np.array([weld_limit(e.size, a) for a in angles])
         out.append(WeldLine(e.group, e.piece, e.to, w.station[::w.rows], lengths, F, angles,
                             size / np.maximum(lengths * strength, 1e-9), moved / limits,
-                            along, e.size, e.FEXX, e.start))
+                            along, e.size, e.FEXX, e.start, e.groove))
     return out
 
 
@@ -721,7 +759,9 @@ def read_result(base: Path, m: FreeMesh, run, method: Method | None = Method.LRF
         ids, values = frd["DISP"]
         keep = ids <= m.solid
         moved[ids[keep] - 1] = values[keep][:, :3]
-    dents = {name: wall_dent(p, moved) for name, p in m.plates.items() if p.piece.outside}
+    dents = {name: wall_dent(p, moved) for name, p in m.plates.items()
+             if p.piece.outside and not is_facet(p.piece)}
+    dents |= tube_dents(m, moved)
     strain = {name: mean_strain(p, peeq) for name, p in m.plates.items()}
     ends_u = dat.get("displacements/ENDS", {})
     ends = {name: tuple(np.asarray(ends_u.get(i, np.zeros(3)))[:3] for i in nodes)

@@ -90,14 +90,17 @@ def test_a_connection_and_its_rows_are_the_same_joint(data):
 
 
 def test_what_cannot_be_converted_says_why():
-    for data, why in ((example("bracing", "AR-10"), "redondos"),
+    from openfemconex.gui.state import ProjectState
+
+    bent = {"type": "shear_tab", **ProjectState.new_connection("shear_bent_plate")}
+    for data, why in ((bent, "dobladas"),
                       ({"type": "embedded_plate"}, "concreto"), ({"type": "otra"}, "convertir")):
         with pytest.raises(catalogue.NotYet, match=why):
             catalogue.convert(data, SI)
     set_language("en")
     try:
-        with pytest.raises(catalogue.NotYet, match="round tubes"):
-            catalogue.convert(example("bracing", "AR-10"), SI)
+        with pytest.raises(catalogue.NotYet, match="bent plates"):
+            catalogue.convert(bent, SI)
     finally:
         set_language("es")
 

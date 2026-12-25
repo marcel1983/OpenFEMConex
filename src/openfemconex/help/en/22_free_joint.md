@@ -36,20 +36,29 @@ the same section as in the original connection. Each part of the free joint keep
 in a member does not move the bolts or the plates.
 
 The base plate, the through-bolts and the embedded plate are not converted yet, because they have concrete. In steel,
-these are missing: round tubes, tees, bent plates, butt welds of edge to edge, the reduced beam section, haunched
-or tapered beams, bolts through a tube, blind bolts, and the support and the splice of a truss with gusset. The program
-tells the reason in each case.
+these are missing: bent plates, the beam against the web of a column, plates that go through a tube that continues or
+that are wider than it, the sloping beam over a column, and the support and the splice of a truss with gusset. The
+program tells the reason in each case.
 
 ## Shapes and their pieces
 
 ![Pieces and axes of each shape](img/en/fl_perfiles.png)
 
-Members and lengths of shapes can be W, channels (C and MC), angles (L), double angles (2L) and
-rectangular or square HSS. Each flat wall is a piece, named by its side in the axes of the member. An angle has its
+Members and lengths of shapes can be W, tees (WT, MT and ST), channels (C and MC), angles (L), double angles
+(2L), rectangular, square or round HSS, pipes and built-up beams. Each flat wall is a piece, named by its side in the axes of the member. An angle has its
 long leg along z and the short one along y; in an SLBB double angle, the other way round.
 
 All the walls have constant thickness and sharp corners. A tube has about 3.5 % more area this way, and a
 channel takes the mean thickness of its flanges.
+
+![Tee, round tube, groove weld and bolts in a tube](img/en/fl_piezas.png)
+
+A **round tube** is modelled with flat faces and the same area. Each face is named by its angle: 0° faces the y axis
+of the member and 90° the z axis. Its local stresses next to a corner are less exact than those of a flat wall.
+
+A **built-up beam** of three plates is written with its depth, the width of the flange and the thicknesses of the
+flange and of the web: `PL600X200X20X12` in millimetres or `PL24X8X3/4X1/2in` in inches. The model takes its welds
+between flange and web as continuous; check them separately.
 
 ## Members
 
@@ -96,6 +105,28 @@ It removes a corner of a member at its end next to the node, after the member is
 cope of a beam that meets another one at the same level; its depth goes from the outer face of the flange.
 *Web only* is the access hole to weld the flange; its depth goes from the inner face.
 
+### Reduced section
+
+![Variable depth and reduced section](img/en/fl_altura.png)
+
+It cuts an arc in both edges of both flanges of a W beam near its end (RBS). The distance *a* is measured from the end
+of the flanges, so the operation goes after the cut of the beam. *c* is the depth at the middle of the length *b*. At
+least four tenths of the width of the flange must remain. The limits of AISC 358 for a, b and c are not checked here:
+they are in the moment connection of the catalogue.
+
+### Variable depth
+
+It slopes a flange of a W or built-up member towards the other one, from a distance to the node on, and cuts the web
+with it. The flange has three stretches: the straight one, which keeps its name, the sloping one and the one that is
+parallel again. The new stretches are chosen by their number in the operations that follow. Before the break there
+must be a straight stretch. In a continuous member, repeat the operation with *The one that goes on behind* for the
+other side.
+
+At each break the flange pushes or pulls the web. The model includes that force; when the strain or the buckling are not
+adequate, add a pair of stiffeners there. The force of the member still acts on the axis of the original shape.
+
+A **haunch** under a beam is built with plates: the web with its outline and the flange in stretches.
+
 ### Slot in a tube
 
 It opens the walls at the end of an HSS that the plate goes through, with the thickness of the plate and no
@@ -112,11 +143,13 @@ of its centre.
 ### Length of a shape
 
 A piece of a rolled shape used as a fitting: the angles of a shear connection, a seat, a stub. It is placed by
-the middle of its **heel** (the back of a channel or the centre of a W or a tube) and two directions: that of
+the middle of its **heel** (the back of a channel, the outer face of the flange of a tee or the centre of a W or a tube) and two directions: that of
 its **length** and that of its **z axis**, where the long leg of an angle goes. The short leg is on the side of z × length:
 reverse the length to move it to the other side.
 
 Two angles back to back around a web are two lengths, one on each side.
+
+A tee goes from its flange to the end of its stem in the sense of its z axis.
 
 ### Position and orientation
 
@@ -143,11 +176,22 @@ given as a centred grid or by the position of each one. The program makes the ho
 In shear, each plane follows the load-deformation curve of the AISC Manual, Part 7. In tension, the bolt
 stretches and yields at its strength, but **the model does not break it**.
 
+A bolt can go **through a tube** from side to side: tick its two walls among the pieces that it joins. It takes shear
+at each side and does not clamp the tube.
+
+A **blind bolt** is tightened from one side only. AISC 360-22 does not give its strength, so the program asks for the
+nominal shear and tension strengths of its manufacturer and the φ of its test report; Ω = 1.5/φ. Without the tension
+strength that check is not made, and the report says so.
+
 ### Weld
 
 It joins the edges of a piece that touch the face of another one. A fillet deforms as in the AISC Manual,
 Part 8, so the peaks at the ends spread. Complete penetration is a rigid joint. When no edges are given,
 all those that touch the other piece are welded, and of each one only the part that lies on it.
+
+It also joins two pieces **edge to edge**, like the flanges of two beams in a butt joint, with complete or partial
+penetration. For **partial penetration** give the effective throat E, the sum of both sides. It is checked with Table
+J2.5, and its smallest throat with Table J2.3. It is a rigid joint in the model, without the deformation of a fillet.
 
 Both pieces can be a **whole shape**: this welds a tube by its four walls, or both legs of a length of angle.
 *Without weld at the start* and *Welded length* give a partial fillet on each edge, measured from its end closest
@@ -190,8 +234,7 @@ while one of them is still to be solved and no check fails.
 ## What the program does not see
 
 The program does not detect pieces that go through each other: each one goes its own way in the model. It does
-not check either that a bolt can be reached, like one with its nut inside a tube, and it does not model blind
-bolts. Look at the 3D view before solving.
+not check either that a bolt can be reached, like one with its nut inside a tube. Look at the 3D view before solving.
 
 ## Checks
 
@@ -212,6 +255,8 @@ adequate**, and neither is a model that does not reach the full load.
 | Block shear and net sections | Force of the group on each piece | §J4.1 to §J4.3 |
 | Spacing and edge distance of the bolts | — | §J3.4 and §J3.5 |
 | Leg and length of the fillets | — | §J2.2b |
+| Partial penetration and its throat | Mean force in the worst tenth of its length | Tables J2.5 and J2.3 |
+| Blind bolt in shear, in tension and both | Most loaded bolt | Data of the manufacturer |
 
 ### Reduced yield stress
 
@@ -228,7 +273,8 @@ between meshes of 12 and 20 mm. Close to the limit, repeat with a finer mesh.
 ### Dent of the wall of a tube
 
 A slender wall can dent a lot before the model loses strength, because it starts to work as a membrane. AISC gives
-no limit; the program uses 3 % of the width, as in the HSS truss joints.
+no limit; the program uses 3 % of the width, as in the HSS truss joints. In a round tube it is 3 % of the diameter, and
+the dent of a face is measured from those at 90° to it.
 
 ### Yielding of the wall of a tube, by formula
 
@@ -239,6 +285,9 @@ because they can give less. The program takes as the footprint what each member 
 the load the force and the moments of its welds in the model. It adds the ratios of the force and of the moments,
 and reduces the strength with the axial and bending stress of the tube (Q<sub>f</sub>). In two branches of a
 K-connection with gap, the part of the force that one balances with the other uses Equation K3-7.
+
+In a **round tube** the equations of Chapter K for round branches in T, Y, X and K are used, with the punching of the
+wall and, for a plate, Table K2.1.
 
 The formula applies when the footprint covers up to 0.85 of the width and its welds are fillets. In the other cases
 (complete penetration, wider branches, overlap or bolts in the wall), the wall depends on the model and the report
@@ -287,6 +336,9 @@ These limit states depend on the model alone, and the report names them:
 - The wall of a tube in the cases without formula above.
 - The base metal next to the welds.
 - Complete penetration, taken as strong as the piece.
+- The prying of the flange plates of a tube. In a round flange used as a test, the model gave 29 % less tension in the
+  bolts than the connection of the catalogue and its formula: for a flange that is in the catalogue, use its type.
+- The bending of the wall of a tube under a through or a blind bolt.
 - Block shear and the net section of the groups that do not fill a grid.
 
 The model **does not check** fatigue, slip-critical bolts or the seismic requirements of AISC 341.

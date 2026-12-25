@@ -27,12 +27,14 @@ from openfemconex.free_joint.model import (
     JointError,
     Member,
     Plate,
+    Reduce,
     Shape,
     Slot,
+    Taper,
     Weld,
 )
 from openfemconex.free_joint.pieces import Piece, Resolved, resolve
 
 __all__ = ["Bolts", "Cope", "Cut", "EndPlate", "Forces", "FreeJoint", "FreeResult", "JointError",
-           "Member", "Piece", "Plate", "Resolved", "Shape", "Slot", "Weld", "resolve",
-           "solve"]
+           "Member", "Piece", "Plate", "Reduce", "Resolved", "Shape", "Slot", "Taper", "Weld",
+           "resolve", "solve"]

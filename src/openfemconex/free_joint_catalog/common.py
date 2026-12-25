@@ -5,6 +5,7 @@ repeat. Units: N, mm."""
 
 from __future__ import annotations
 
+import math
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from typing import Any
@@ -13,10 +14,9 @@ import numpy as np
 from openconex.core.model import BoltSpec
 
 from openfemconex.free_joint import Bolts, FreeJoint, Plate, Shape, Weld
-from openfemconex.i18n import tr
 
-__all__ = ["INCH", "Conversion", "NotYet", "bolts", "continuity", "double", "edge", "fitting",
-           "flat_tube", "pieces_of", "rect", "rib", "ring", "threads"]
+__all__ = ["INCH", "Conversion", "NotYet", "bolts", "continuity", "disc", "double", "edge",
+           "fitting", "pieces_of", "rect", "rib", "ring", "square", "threads"]
 
 INCH = 25.4
 
@@ -41,6 +41,13 @@ class Conversion:
 def rect(x0: float, x1: float, y0: float, y1: float) -> tuple[tuple[float, float], ...]:
     (x0, x1), (y0, y1) = sorted((x0, x1)), sorted((y0, y1))
     return (x0, y0), (x1, y0), (x1, y1), (x0, y1)
+
+
+def disc(diameter: float, sides: int = 24) -> tuple[tuple[float, float], ...]:
+    """A regular polygon with the area of a circle."""
+    r = diameter / 2 * math.sqrt(2 * math.pi / sides / math.sin(2 * math.pi / sides))
+    return tuple((r * math.cos(2 * math.pi * (k + 0.5) / sides),
+                  r * math.sin(2 * math.pi * (k + 0.5) / sides)) for k in range(sides))
 
 
 def ring(spacing: float, count: int, middle: float = 0.0) -> list[float]:
@@ -137,9 +144,4 @@ def rib(name: str, thickness: float, corner, out, along, height: float, length: 
 
 def square(tube) -> bool:
     """Whether a tube has flat walls."""
-    return str(getattr(tube.kind, "value", tube.kind)) != "round"
-
-
-def flat_tube(*tubes) -> None:
-    if not all(square(t) for t in tubes):
-        raise NotYet(tr("un nudo libre todavía no puede tener tubos redondos"))
+    return str(getattr(tube.kind, "value", tube.kind)) not in ("round", "O")

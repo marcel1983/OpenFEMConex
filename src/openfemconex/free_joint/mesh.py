@@ -101,7 +101,12 @@ class BoltPlane:
     stiffness: float
     """Along the bolt [N/mm]."""
     tension: list[tuple[int, int]]
-    """Points of both pieces around the bolt, for the springs of its tension."""
+    """Points of both pieces around the bolt, for the springs of its tension; in a bolt that
+    crosses a tube, those of its two ends, in its first surface alone."""
+    piece: int = 0
+    """Position in the bolt of the piece before the surface."""
+    around: list[tuple[int, int]] = field(default_factory=list)
+    """The points of the two pieces that meet in the surface."""
 
 
 @dataclass
@@ -371,7 +376,7 @@ class _Builder:
             if (middle - to.origin if e.lap else mesh.piece.inward(e.index)) @ normal < 0:
                 normal = -normal
             for face in e.faces or (0,):
-                if face and e.size > 0:
+                if face and not e.groove:
                     out.append(self.foot(e, face, line, share, s, sections, normal))
                     continue
                 layers = range(mesh.layers + 1) if face == 0 else (-1 if face > 0 else 0,)
@@ -450,14 +455,23 @@ class _Builder:
             parts = [self.source.pieces[n] for n in bolt.pieces]
             bearing = [2.4 * bolt.diameter * p.thickness * steel_of(p.grade).Fu for p in parts]
             k = E_STEEL * bolt.area / sum(p.thickness for p in parts) * (len(parts) - 1)
-            for i, point in enumerate(bolt.planes):
+            ends = None
+            if bolt.gap >= 0:
+                far = float((parts[-1].origin - parts[0].origin) @ bolt.axis)
+                k = E_STEEL * bolt.area / far
+                around = parts[0].axes[:2]
+                ends = [self.bolt_points(p.name, bolt, bolt.point + z * bolt.axis, around)[1:]
+                        for p, z in ((parts[0], 0.0), (parts[-1], far))]
+            for i, point in bolt.pairs:
                 inner = [b / (2 if 0 < j < len(parts) - 1 else 1) for j, b in enumerate(bearing)]
                 strength = min(bolt.Fnv * bolt.area, inner[i], inner[i + 1])
                 around = parts[0].axes[:2]
                 a = self.bolt_points(parts[i].name, bolt, point, around)
                 b = self.bolt_points(parts[i + 1].name, bolt, point, around)
-                out.append(BoltPlane(bolt, a[0], b[0], point, strength, k,
-                                     list(zip(a[1:], b[1:], strict=True))))
+                near = list(zip(a[1:], b[1:], strict=True))
+                pull = near if ends is None else \
+                    list(zip(*ends, strict=True)) if i == 0 else []
+                out.append(BoltPlane(bolt, a[0], b[0], point, strength, k, pull, i, near))
         return out
 
     def contacts(self, sections: set[int]) -> list[Contact]:
@@ -488,15 +502,17 @@ class _Builder:
             line = _on_segment(slave.points, a, b)
             s = (slave.points[line] - a) @ (b - a) / math.dist(a, b)
             ends = np.concatenate([[0.0], (s[1:] + s[:-1]) / 2, [math.dist(a, b)]])
-            n = master.piece.normal
-            n = n if slave.piece.inward(index) @ n > 0 else -n
+            n, inward = master.piece.normal, slave.piece.inward(index)
+            butt = abs(n @ inward) < 0.5  # edge against edge
+            n = inward if butt else n if inward @ n > 0 else -n
             layers, t = slave.layers, slave.piece.thickness
             for layer in range(layers + 1):
                 part = t / layers / (2 if layer in (0, layers) else 1)
                 for i, share in zip(slave.ids(line, layer), np.diff(ends), strict=True):
                     p = self.xyz[i - 1]
                     if int(i) not in sections and inside(master.piece.outline,
-                                                         master.piece.local(p)[:2], 1e-3):
+                                                         master.piece.local(p)[:2],
+                                                         1.0 if butt else 1e-3):
                         self.press(out, int(i), two, n, share * part,
                                    E_STEEL / master.piece.thickness, sections)
         return out

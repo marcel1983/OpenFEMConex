@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 from openconex.core.checks import CheckResult
@@ -38,14 +38,24 @@ from openfemconex import detailing
 from openfemconex.free_joint.fem import FreeResult, WeldLine
 from openfemconex.free_joint.mesh import FreeMesh
 from openfemconex.free_joint.model import Forces
-from openfemconex.free_joint.pieces import BoltLine, Edge, Piece, Resolved, standard_hole
+from openfemconex.free_joint.pieces import (
+    BoltLine,
+    Edge,
+    Piece,
+    Resolved,
+    is_facet,
+    standard_hole,
+)
 from openfemconex.shear_tab_fem import DELTA_MAX
 from openfemconex.verdict import unconverged, worst
 
 __all__ = ["PREFIX", "Grid", "fem_checks", "grid_of", "group_checks", "layout",
-           "piece_forces", "unformulated", "weld_windows"]
+           "piece_forces", "unformulated", "weld_windows", "whole_welds"]
 
 PREFIX = "free_joint"
+GROOVE = Resistance(0.75, 2.00)
+RING = 0.9
+"""Cosine with the axis of a tube under which a weld goes around it, not along it."""
 AISC = "AISC 360-22"
 STRAIN_CLAUSE = f"FEM; {AISC} Apéndice 1, §1.3.3a; EN 1993-1-5 §C.8"
 DENT = 0.03
@@ -125,7 +135,32 @@ class Edges:
 
 # ------------------------------------------------------------------------- bolts
 def _spec(b: BoltLine) -> BoltSpec:
+    if b.blind:  # only its diameter counts
+        return BoltSpec(diameter=b.diameter, grade="ASTM F3125 Gr. A325")
     return BoltSpec(diameter=b.diameter, grade=b.grade, threads=Threads(b.threads))
+
+
+def _blind_checks(b: BoltLine, group: str, rows, method: Method, combo: str
+                  ) -> list[CheckResult]:
+    """A blind bolt, with the strengths of its manufacturer. Together, shear and tension add up."""
+    clause, factor = "Datos del fabricante", Resistance(b.phi, 1.5 / b.phi)
+    V, T = max(v for v, _ in rows), max(t for _, t in rows)
+
+    def one(key: str, demand: float, Rn: float) -> CheckResult:
+        c = Calc(method, combo)
+        return _named(c.result("", clause, demand, c.available(
+            c.step("R_n", clause, Rn, Kind.FORCE, clause), factor, Kind.FORCE, clause),
+            Kind.FORCE), key, group)
+
+    out = [one("bolt_shear", V, b.shear)]
+    if b.tension <= 0:
+        return out
+    c = Calc(method, combo)
+    Vc, Tc = (c.available(R, factor, Kind.FORCE, clause) for R in (b.shear, b.tension))
+    v, t = max(rows, key=lambda r: r[0] / Vc + r[1] / Tc)
+    sums = c.step("V/V_c + T/T_c", "V/V_c + T/T_c", v / Vc + t / Tc, Kind.DIMENSIONLESS, clause)
+    return [*out, one("bolt_tension", T, b.tension),
+            _named(c.result("", clause, sums, 1.0, Kind.DIMENSIONLESS), "bolt_combined", group)]
 
 
 def piece_forces(m: FreeMesh, planes: list[Vector]) -> dict[tuple[str, str],
@@ -133,11 +168,9 @@ def piece_forces(m: FreeMesh, planes: list[Vector]) -> dict[tuple[str, str],
     """(group, piece) -> each bolt and its force on the piece, in the axes of the plate [N]."""
     total: dict[tuple[int, str], Vector] = {}
     lines: dict[int, BoltLine] = {}
-    count: dict[int, int] = {}
     for p, F in zip(m.planes, planes, strict=True):
-        k = id(p.bolt)
-        i = count.get(k, 0)
-        lines[k], count[k] = p.bolt, i + 1
+        k, i = id(p.bolt), p.piece
+        lines[k] = p.bolt
         for name, force in ((p.bolt.pieces[i], F), (p.bolt.pieces[i + 1], -F)):
             total[k, name] = total.get((k, name), np.zeros(3)) + force
     out: dict[tuple[str, str], list[tuple[BoltLine, Vector]]] = {}
@@ -173,7 +206,9 @@ def _bolt_checks(m: FreeMesh, res: FreeResult, edges: Edges, method: Method,
     for group, rows in res.bolts.items():
         spec = _spec(lines[group][0])
         V, T = max(v for v, _ in rows), max(t for _, t in rows)
-        out += [_named(kernel_bolts.bolt_shear(spec, V, method, combo=combo), "bolt_shear", group),
+        out += _blind_checks(lines[group][0], group, rows, method, combo) \
+            if lines[group][0].blind else [
+                _named(kernel_bolts.bolt_shear(spec, V, method, combo=combo), "bolt_shear", group),
                 _named(kernel_bolts.bolt_tension(spec, T, method, combo), "bolt_tension", group),
                 _named(_worst(kernel_bolts.bolt_tension_shear(spec, t, v, method, combo=combo)
                               for v, t in rows), "bolt_combined", group)]
@@ -392,13 +427,48 @@ def weld_windows(w: WeldLine) -> list[tuple[Vector, float, float]]:
     return out
 
 
-def _weld_checks(res: FreeResult, method: Method, combo: str) -> list[CheckResult]:
+def whole_welds(m: FreeMesh, welds: Iterable[WeldLine]) -> list[WeldLine]:
+    """The welds, with those that go around a round tube joined in one stretch for each wall of
+    its polygon: the short lines where a wall crosses two of the other tube say little alone."""
+    out, rings = [], {}
+    for w in welds:
+        p = m.source.pieces[w.piece]
+        if is_facet(p) and abs(float(p.axes[0] @ w.along)) < RING:
+            rings.setdefault((w.group, w.piece), []).append(w)
+        else:
+            out.append(w)
+    for lines in rings.values():
+        lengths = np.array([w.lengths.sum() for w in lines])
+        along = sum(L * w.along * np.sign(w.along @ lines[0].along)
+                    for L, w in zip(lengths, lines, strict=True))
+        out.append(replace(
+            lines[0], along=along / np.linalg.norm(along), station=np.array([0.0]),
+            lengths=np.array([lengths.sum()]),
+            forces=sum(w.forces.sum(axis=0) for w in lines)[None],
+            stretch=np.array([sum(float(w.stretch @ w.lengths) for w in lines) / lengths.sum()])))
+    return out
+
+
+def _groove_check(w: WeldLine, q: float, method: Method, combo: str) -> CheckResult:
+    """A groove weld of partial penetration (Table J2.5), with the strength of its throat in
+    shear for a force of any direction: that in tension is higher."""
+    c, clause = Calc(method, combo), "AISC 360-22 Tabla J2.5"
+    throat = w.size / math.sqrt(2)
+    Rn = c.step("R_n/L", r"0.60 F_{EXX} E", 0.60 * w.FEXX * throat, Kind.FORCE_PER_LENGTH, clause,
+                F_EXX=(w.FEXX, Kind.STRESS), E=(throat, Kind.LENGTH))
+    return c.result("", clause, q, c.available(Rn, GROOVE, Kind.FORCE_PER_LENGTH, clause),
+                    Kind.FORCE_PER_LENGTH)
+
+
+def _weld_checks(m: FreeMesh, res: FreeResult, method: Method, combo: str) -> list[CheckResult]:
     force: dict[str, list[CheckResult]] = {}
     stretch: dict[str, float] = {}
-    for w in res.welds:
+    for w in whole_welds(m, res.welds):
         for q, angle, moved in weld_windows(w):
-            force.setdefault(w.group, []).append(fillet_weld_per_length(
-                w.size, w.FEXX, float(np.linalg.norm(q)), method, angle, combo))
+            pull = float(np.linalg.norm(q))
+            force.setdefault(w.group, []).append(
+                _groove_check(w, pull, method, combo) if w.groove else
+                fillet_weld_per_length(w.size, w.FEXX, pull, method, angle, combo))
             stretch[w.group] = max(stretch.get(w.group, 0.0), moved)
     out = []
     for group, checks in force.items():
@@ -438,20 +508,38 @@ def fem_checks(m: FreeMesh, res: FreeResult, method: Method, combo: str,
         c.step(r"\varepsilon_p", "FEM", strain, Kind.DIMENSIONLESS, STRAIN_CLAUSE)
         out.append(_named(c.result("", STRAIN_CLAUSE, strain, strain_limit, Kind.DIMENSIONLESS),
                           "strain", name))
-    for name, dent in res.dents.items():
+    for name, (dent, width) in _dents(m, res).items():
         c = Calc(method, combo)
-        y = [v for _, v in m.source.pieces[name].outline]
         value = c.step(r"\delta", "FEM", dent, Kind.LENGTH, DENT_CLAUSE)
-        limit = c.step(r"\delta_{max}", r"0.03\,b", DENT * (max(y) - min(y)), Kind.LENGTH,
-                       DENT_CLAUSE)
+        limit = c.step(r"\delta_{max}", r"0.03\,b", DENT * width, Kind.LENGTH, DENT_CLAUSE)
         out.append(_named(c.result("", DENT_CLAUSE, value, limit, Kind.LENGTH), "dent", name))
     if res.buckling is not None and math.isfinite(res.buckling.factor):
         out.append(_buckling(res.buckling.factor, res.buckling.piece, method, combo))
     edges = Edges(m.source)
-    return (out + _bolt_checks(m, res, edges, method, combo) + _weld_checks(res, method, combo)
+    return (out + _bolt_checks(m, res, edges, method, combo) + _weld_checks(m, res, method, combo)
             + group_checks(m, res.planes, edges, method, combo)
             + prying_checks(m, res.planes, method, combo)
             + wall_checks(m, res, forces, method, combo))
+
+
+def _dents(m: FreeMesh, res: FreeResult) -> dict[str, tuple[float, float]]:
+    """(dent, width) of the walls of the tubes: of a round one only its worst wall, against its
+    diameter."""
+    out: dict[str, tuple[float, float]] = {}
+    round_ones: dict[str, str] = {}
+    for name, dent in res.dents.items():
+        p = m.source.pieces[name]
+        if is_facet(p):
+            if dent > res.dents.get(round_ones.get(p.body, ""), -1.0):
+                round_ones[p.body] = name
+            continue
+        y = [v for _, v in p.outline]
+        out[name] = dent, max(y) - min(y)
+    for body, name in round_ones.items():
+        walls = [p for p in m.source.pieces.values() if p.body == body]
+        around = sum(np.ptp([v for _, v in p.outline]) for p in walls)
+        out[name] = res.dents[name], float(around) / math.pi + walls[0].thickness
+    return out
 
 
 def _by_group(source: Resolved) -> dict[str, list[BoltLine]]:
@@ -459,6 +547,13 @@ def _by_group(source: Resolved) -> dict[str, list[BoltLine]]:
     for b in source.bolts:
         out.setdefault(b.group, []).append(b)
     return out
+
+
+def least_throat(t: float) -> float:
+    """Smallest effective throat of a groove weld of partial penetration, for the thinner part
+    [mm] (AISC 360-22 Table J2.3)."""
+    return next((e for top, e in ((6, 3), (13, 5), (19, 6), (38, 8), (57, 10), (150, 13))
+                 if t <= top), 16)
 
 
 def layout(source: Resolved, label: Callable[[str], str] = str) -> list[CheckResult]:
@@ -487,6 +582,12 @@ def layout(source: Resolved, label: Callable[[str], str] = str) -> list[CheckRes
         if e.size <= 0:
             continue
         a, b = source.pieces[e.piece], source.pieces[e.to]
+        if e.groove:
+            c, clause = Calc(Method.LRFD, detailing.DETAIL_COMBO), "AISC 360-22 Tabla J2.3"
+            welds.setdefault((e.group, "weld_throat"), []).append(c.result(
+                "", clause, least_throat(min(a.thickness, b.thickness)),
+                e.size * len(e.faces) / math.sqrt(2), Kind.LENGTH))
+            continue
         for r in fillet_size_checks(e.size, float(np.linalg.norm(e.end - e.start)),
                                     min(a.thickness, b.thickness),
                                     a.thickness if e.lap else None):
@@ -508,7 +609,14 @@ def unformulated(source: Resolved, label: Callable[[str], str] = str) -> list[st
             out.append(tr("{group}: los pernos no llenan una retícula; el bloque de cortante y la "
                           "sección neta de {pieces} dependen solo del modelo.", group=group,
                           pieces=", ".join(label(n) for n in bolts[0].pieces)))
-        if bolts[0].hole > standard_hole(bolts[0].diameter) + 0.5:
+        if bolts[0].blind:
+            out.append(tr("{group}: la separación, la distancia al borde, el agujero y el apriete "
+                          "de los pernos ciegos son los de su fabricante; revíselos en su ficha.",
+                          group=group))
+            if bolts[0].tension <= 0:
+                out.append(tr("{group}: los datos no dan la resistencia a tracción de los pernos "
+                              "ciegos, así que su tracción no se verifica.", group=group))
+        elif bolts[0].hole > standard_hole(bolts[0].diameter) + 0.5:
             out.append(tr("{group}: con agujeros mayores que los estándar la unión debe ser de "
                           "deslizamiento crítico (AISC 360-22 §J3.3 y §J3.9), que el programa no "
                           "verifica en los nudos libres.", group=group))

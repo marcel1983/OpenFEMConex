@@ -15,6 +15,7 @@ from openconex.connections.bracing.wbrace import PartKind, PartWeld, flange_face
 
 from openfemconex.ar_mesh import SLOT_CLEARANCE, bolt_lines, plate_span
 from openfemconex.free_joint import Cut, Member, Plate, Slot, Weld
+from openfemconex.free_joint.pieces import shape_of
 from openfemconex.free_joint_catalog.common import (
     Conversion,
     NotYet,
@@ -67,8 +68,6 @@ def brace_end(done: Conversion, name: str, brace: Brace, ec: float,
     """Add to the joint of ``done`` a brace with what joins it to the plate ``gusset``. ``at``
     gives (x, z) of the joint for a point (u, w) of the drawing of the gusset."""
     joint, sec, end = done.joint, brace.section, _End(brace, ec, at)
-    if sec.kind is BraceKind.HSS and sec.round:
-        raise NotYet(tr("un nudo libre todavía no puede tener tubos redondos"))
     if brace.reinforcement is not None and sec.kind in (BraceKind.ANGLE, BraceKind.DOUBLE_ANGLE):
         raise NotYet(tr("los refuerzos de un arriostre de ángulos todavía no se convierten"))
     flat = abs(end.e[0]) < 1e-9
@@ -106,8 +105,15 @@ def _tube(done: Conversion, m: Member, brace: Brace, end: _End, gusset: str) -> 
             Weld(f"filetes {name}", name, to, brace.weld, length=brace.weld_length, **kw)]
     if brace.reinforcement is not None:
         r, (s0, s1), w = brace.plates, plate_span(brace), brace.section.width / 2
+        faces = ("face_yp", "face_yn")
+        if brace.section.round:  # a bar over the middle of a wall of the polygon
+            flat, faces = shape_of(m).walls[0], ("face_0", "face_180")
+            w = flat.y + flat.thickness / 2
+            if r.width > flat.width:
+                raise NotYet(tr("una barra de refuerzo más ancha que las caras del polígono de un "
+                                "tubo redondo todavía no se puede soldar en un nudo libre"))
         for side in (1.0, -1.0):
-            wall = "face_yp" if side * float(m.axes()[1] @ Y) > 0 else "face_yn"
+            wall = faces[side * float(m.axes()[1] @ Y) <= 0]
             key = f"refuerzo {name} {'+' if side > 0 else '−'}"
             ops += [Plate(key, r.thickness, rect(s0, s1, -r.width / 2, r.width / 2),
                           grade=r.grade, **end.plane(b + side * (w + r.thickness / 2))),
