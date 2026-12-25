@@ -12,7 +12,8 @@ from functools import cached_property
 
 import numpy as np
 
-__all__ = ["Body", "Flat", "Shank", "bodies", "congruent", "drill", "flat", "shank"]
+__all__ = ["Body", "Flat", "Shank", "bodies", "congruent", "drill", "flat", "round_of",
+           "shank", "triangles_of"]
 
 ROUND = 12
 """An outline with this many equal sides or more is a circle."""
@@ -51,7 +52,7 @@ class Body:
         corners, normals = [], []
         for f, n in zip(self.faces, self.normals, strict=True):
             p = self.points[f]
-            for i, j in _ears(p, n):
+            for i, j in triangles_of(p, n):
                 corners.append(p[[i[0], i[1], j]])
                 normals.append(n)
         return np.array(corners), np.array(normals)
@@ -67,7 +68,7 @@ class Body:
         return out
 
 
-def _ears(p: np.ndarray, n: np.ndarray) -> list[tuple[tuple[int, int], int]]:
+def triangles_of(p: np.ndarray, n: np.ndarray) -> list[tuple[tuple[int, int], int]]:
     """Triangles of a flat polygon, convex or not."""
     if len(p) == 3:
         return [((0, 1), 2)]
@@ -314,14 +315,20 @@ def shank(body: Body) -> Shank | None:
     if not len(sizes) or sizes.max() < ROUND:
         return None
     axis = n[int(np.argmax(sizes))]
+    sides = np.array([body.points[j] - body.points[i] for i, j in body.edges])
+    size = np.linalg.norm(sides, axis=1)
+    side = sides[int(np.argmax(size))] / size.max()
+    if np.count_nonzero(np.abs(sides @ side) > 0.9999 * size) >= ROUND:
+        axis = side if side @ axis > 0 else -side  # the ends may be cut at a slope
     level = body.points @ axis
-    cap = body.points[level > level.max() - 1e-3]
-    center = cap.mean(axis=0)
-    diameter = 2.0 * float(np.linalg.norm(cap - center, axis=1).max())
-    height = float(np.ptp(level))
-    if height < diameter:
+    middle = body.points.mean(axis=0)
+    away = body.points - middle
+    away = away - np.outer(away @ axis, axis)
+    diameter = 2.0 * float(np.linalg.norm(away, axis=1).max())
+    if np.ptp(level) < diameter:
         return None
-    return Shank(body.name, center - height * axis, center, diameter)
+    return Shank(body.name, middle + (level.min() - middle @ axis) * axis,
+                 middle + (level.max() - middle @ axis) * axis, diameter)
 
 
 def drill(plate: Flat, shanks: Iterable[Shank]) -> None:

@@ -209,6 +209,8 @@ class Plate:
     """Its name in the 3D view."""
     part: str = ""
     """Which leg, for the angles."""
+    bodies: list[Body] = field(default_factory=list)
+    """Those of the 3D view."""
 
     @property
     def mass(self) -> float:
@@ -233,7 +235,7 @@ def _shanks(items: list[Body], detail: Detail) -> list[Shank]:
     return [s for b in items if b.name in names and (s := shank(b)) is not None]
 
 
-def _of(detail: Detail, s: Shank) -> Bolts | None:
+def bolts_of(detail: Detail, s: Shank) -> Bolts | None:
     for b in detail.bolts:
         if b.name == s.name and abs(b.diameter - s.diameter) < 0.05 * b.diameter and (
                 b.axis is None or abs(s.axis @ np.array(b.axis)) > 0.99):
@@ -257,30 +259,30 @@ def plates(detail: Detail, items: list[Body] | None = None) -> list[Plate]:
     for name, item in detail.items.items():
         if item.member:
             continue
-        found: list[tuple[Flat, int]] = []
+        found: list[tuple[Flat, list[Body]]] = []
         for b in items:
             if b.name != name or (f := flat(b)) is None:
                 continue
             drill(f, [replace(s, start=s.start - f.thickness * s.axis,
                               end=s.end + f.thickness * s.axis) if s.name in studs else s
                       for s in shanks])
-            for k, (other, n) in enumerate(found):
+            for other, same in found:
                 if not item.bent and congruent(f, other):
-                    found[k] = other, n + 1
+                    same.append(b)
                     break
             else:
-                found.append((f, 1))
+                found.append((f, [b]))
         letter = marks[name]
         if item.section or item.bent:  # legs of the same piece
             count[letter] = count.get(letter, 0) + 1
             mark = f"{letter}{count[letter]}"
-            for k, (f, _) in enumerate(found):
+            for k, (f, same) in enumerate(found):
                 leg = tr("ala {n}", n=k + 1) if len(found) > 1 else ""
-                out.append(Plate(mark, item, f, item.quantity or 1, name, leg))
+                out.append(Plate(mark, item, f, item.quantity or 1, name, leg, same))
             continue
-        for f, n in found:
+        for f, same in found:
             count[letter] = count.get(letter, 0) + 1
-            out.append(Plate(f"{letter}{count[letter]}", item, f, n, name))
+            out.append(Plate(f"{letter}{count[letter]}", item, f, len(same), name, bodies=same))
     return out
 
 
@@ -303,7 +305,7 @@ def grips(detail: Detail, items: list[Body]) -> list[tuple[Bolts, float, int]]:
     flats = [f for b in items if b.name in detail.items and (f := flat(b)) is not None]
     out: dict[tuple[int, float], int] = {}
     for s in _shanks(items, detail):
-        spec = _of(detail, s)
+        spec = bolts_of(detail, s)
         if spec is None:
             continue
         total = 0.0
@@ -855,7 +857,7 @@ def _labels(detail: Detail, views: list[_Picture], pieces: list[Plate], fmt: For
     for b in detail.bolts:
         best = None
         for v in views:
-            mine = [s for s in v.shanks if _of(detail, s) is b]
+            mine = [s for s in v.shanks if bolts_of(detail, s) is b]
             for s in mine:
                 along = abs(s.axis @ v.projection.axes[2])
                 spot = v.projection.flat((s.start + s.end) / 2)
@@ -866,7 +868,7 @@ def _labels(detail: Detail, views: list[_Picture], pieces: list[Plate], fmt: For
                         and spot[1] < best[1][1]):
                     best = along, spot, len(mine), v.view.key
         if best:
-            n = sum(1 for s in views[0].shanks if _of(detail, s) is b)
+            n = sum(1 for s in views[0].shanks if bolts_of(detail, s) is b)
             size = fmt.length(b.diameter)
             text = (tr("{n} PERNOS DE CABEZA Ø{d}", n=n, d=size) if b.stud
                     else f"{n} Ø{size} {b.grade}")

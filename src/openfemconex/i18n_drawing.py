@@ -132,9 +132,31 @@ EN: dict[str, str] = {
     "Carpeta": "Folder",
     "Escribir también un PDF con todas las láminas": "Also write a PDF with all the sheets",
     "Exportar": "Export",
-    "Carpeta de los planos": "Folder of the drawings",
-    "Dibujando…": "Drawing…",
-    "Dibujando {name}…": "Drawing {name}…",
+    "Carpeta de los archivos": "Folder of the files",
+    "Escribiendo…": "Writing…",
+    "Escribiendo {name}…": "Writing {name}…",
+    "Piezas en STEP": "Pieces in STEP",
+    "Elija las conexiones. Cada una sale en un archivo STEP, en milímetros, con sus perfiles, "
+    "placas y pernos como sólidos con nombre y las placas con sus agujeros. Las soldaduras no "
+    "se incluyen.":
+        "Choose the connections. Each one goes to a STEP file, in millimetres, with its shapes, "
+        "plates and bolts as solids with a name, and the plates with their holes. The welds are "
+        "not included.",
+    "Escribe las piezas de una o de todas las conexiones como sólidos con nombre en un archivo "
+    "STEP, para abrirlas en otro programa de CAD":
+        "Writes the pieces of one or all the connections as solids with a name in a STEP file, "
+        "to open them in another CAD program",
+    "Archivos STEP escritos: {n}, con {s} piezas.": "STEP files written: {n}, with {s} pieces.",
+    "No se pudieron escribir los archivos: {error}": "The files could not be written: {error}",
+    "No se pudo escribir {name}: {error}": "{name} could not be written: {error}",
+    "agujeros para {b} Ø{d}: con el diámetro del perno":
+        "holes for {b} Ø{d}: with the diameter of the bolt",
+    "no es un solo sólido": "it is not one solid",
+    "sus partes no se unieron": "its parts were not joined",
+    "no se cortaron todos sus agujeros": "not all its holes were cut",
+    "no se pudo formar «{p}»: {e}": "\"{p}\" could not be formed: {e}",
+    "el archivo leído de nuevo no tiene las mismas piezas":
+        "the file, read again, does not have the same pieces",
     "No se pudo dibujar {name}: {error}": "{name} could not be drawn: {error}",
     "{name}, por definir: {what}.": "{name}, to be defined: {what}.",
     "Abrir carpeta": "Open folder",
