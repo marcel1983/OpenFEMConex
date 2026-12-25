@@ -1027,7 +1027,7 @@ def _table(frame: Frame, bill: list[Row], fmt: Format, x: float, top: float) -> 
         row([r.mark, str(r.quantity), r.description, r.material or tr("POR DEFINIR"),
              fmt.mass(r.mass) if r.mass else "-"])
     total = sum(r.mass for r in bill)
-    row(["", "", tr("PESO DE PLACAS Y ÁNGULOS"), "", fmt.mass(total)], True)
+    row(["", "", tr("PESO DE PLACAS Y ÁNGULOS"), "", fmt.mass(total) if total else "-"], True)
     for e in edges:
         pen.line((e, start), (e, y), layer, lineweight=18)
     return y

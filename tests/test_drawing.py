@@ -177,6 +177,19 @@ def test_base_plate_against_its_data():
         assert text in written, text
 
 
+def test_a_long_name_stays_in_the_title_block():
+    data, index, _ = _block("empalmes", "splice")
+    detail = export.detail_of(data, index)
+    detail.name = "Conexión con un nombre muy largo que no cabe en el cajetín " * 4
+    doc = dt.document(detail, MM)
+    sheet = doc.layout("S-501")
+    box = [t for t in sheet.query("TEXT") if "NOMBRE" in t.dxf.text or "CAJETÍN" in t.dxf.text]
+    assert box
+    for t in box:  # between the lines of its cell
+        y = t.get_placement()[1].y
+        assert 32 < y - t.dxf.height / 2 and y + t.dxf.height / 2 < 58
+
+
 def test_missing_data_say_so():
     """The weld that the program takes when the project has none is not a design."""
     detail = export.detail_of(load("rigidizadores_w"), -1)

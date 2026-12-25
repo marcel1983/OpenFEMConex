@@ -355,7 +355,11 @@ def sheet(doc, name: str, fmt: Format, data: dict[str, str], first: bool) -> Fra
     for tall, label, key, size in rows:
         pen.line((left, y + tall), (x1, y + tall), layer, lineweight=25)
         pen.text(tr(label), (left + 2, y + tall - 1.5), layer=layer, align=Align.TOP_LEFT)
-        lines = fit(data.get(key, "").strip() or "-", 61, size)
+        value, room = data.get(key, "").strip() or "-", tall - 5
+        lines = fit(value, 61, size)
+        if 1.5 * size * len(lines) > room:  # a long one, in smaller letters
+            size = TEXT
+            lines = fit(value, 61, size)[:max(1, int(room / (1.5 * size)))]
         step = 1.5 * size
         middle = y + (tall - 4) / 2 + step * (len(lines) - 1) / 2
         for i, line in enumerate(lines):
