@@ -77,8 +77,8 @@ ADVICE: list[tuple[str, str]] = [
     ("angle_splice.fem_converged", "El modelo no llegó a toda la carga: el empalme no la "
                                    "resiste; refuércelo según las verificaciones que no "
                                    "cumplen."),
-    ("angle_splice.", "Corrija la disposición de pernos para cumplir las distancias de §J3.3 "
-                      "a §J3.5."),
+    ("angle_splice.", "Corrija la disposición de pernos para cumplir las distancias de §J3.4 "
+                      "a §J3.6."),
 ]
 
 
@@ -109,7 +109,7 @@ def installation_notes(data: dict[str, Any], conn: AngleSplice) -> list[str]:
         "los datos; el empalme transmite toda la fuerza por los pernos, no por contacto.",
         "Agujeros del tipo de los datos, perforados o punzonados y escariados; las "
         "distancias entre pernos y a los bordes según los datos (no menores que las de "
-        "§J3.3 y §J3.4).",
+        "§J3.4 y §J3.5).",
         "Placas o angular de empalme en contacto con las alas en toda su superficie, sin "
         "rebabas ni pintura gruesa entre las piezas.",
     ]

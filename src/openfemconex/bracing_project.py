@@ -1190,7 +1190,7 @@ def report_blocks(data: Mapping[str, Any], results: BracingResults, units: UnitS
     if results.detailing:
         blocks += [("h2", DETAIL_COMBO),
                    ("p", "Tamaño y largo de los filetes (§J2.2b), separación y distancias a "
-                         "los bordes de los pernos (§J3.3 a §J3.5) y espacio entre el "
+                         "los bordes de los pernos (§J3.4 a §J3.6) y espacio entre el "
                          "arriostre, la viga, la columna y las placas o ángulos. No dependen "
                          "de las cargas: un valor fuera de estos límites es un error de la "
                          "disposición.", ""),

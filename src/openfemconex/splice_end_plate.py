@@ -72,7 +72,7 @@ def check_end_plate_splice(splice: EndPlateSplice, V: float, M: float, P: float,
 
 
 def end_plate_detailing(splice: EndPlateSplice) -> list[CheckResult]:
-    """Bolt spacing (§J3.3), edge distances in the plates (§J3.4) and the clearance of
+    """Bolt spacing (§J3.4), edge distances in the plates (§J3.5) and the clearance of
     the rows to the beam flanges."""
     from openfemconex.detailing import bolt_layout, flange_clearance
     from openfemconex.ep_scene import bolt_rows, plate_height

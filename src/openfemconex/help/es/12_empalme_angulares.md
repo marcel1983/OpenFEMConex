@@ -64,7 +64,7 @@ horizontales.
 | Ángulos | Fluencia y rotura en tracción (§D2, Tabla D3.1), bloque de cortante de cada ala (§J4.3) |
 | Cubreplacas | Fluencia y rotura en tracción (§J4.1), bloque de cortante (§J4.3), compresión (§J4.4), interacción con flexión en L-1 (§H1) |
 | Ángulo de empalme | Fluencia y rotura en tracción, compresión (§J4.4) |
-| Disposición | Separación mínima y máxima (§J3.3, §J3.5), distancias a los bordes de ángulos y placas (§J3.4, Tabla J3.4), gramil fuera del filete (k<sub>des</sub>), ajuste de las placas en la separación del 2L, espesor de los rellenos (§J5.2) |
+| Disposición | Separación mínima y máxima (§J3.4, §J3.6), distancias a los bordes de ángulos y placas (§J3.5, Tabla J3.4), gramil fuera del filete (k<sub>des</sub>), ajuste de las placas en la separación del 2L, espesor de los rellenos (§J5.2) |
 
 La disposición de pernos va en un bloque propio que no depende de las cargas; un perno
 fuera de los mínimos se marca como error en la tabla y en el reporte.

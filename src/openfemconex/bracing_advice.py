@@ -113,7 +113,7 @@ ADVICE: list[tuple[str, str]] = [
     ("lap_", "Aumente el espesor o el ancho de la placa del HSS."),
     ("bolts_lap", "Agregue pernos al arriostre, use un diámetro mayor o aumente el espesor de la "
                   "placa del HSS."),
-    ("bolt_gage_max_", "Acerque los pernos del arriostre (§J3.5)."),
+    ("bolt_gage_max_", "Acerque los pernos del arriostre (§J3.6)."),
     ("bolt_gage_min_", "Separe las líneas de pernos del arriostre al menos 2⅔ d, mejor 3 d."),
     ("tube_clearance", "Aleje el tubo de la cartela: aumente la distancia del último perno al "
                        "tubo o reduzca lo que la cartela sobresale de los pernos."),
@@ -184,7 +184,7 @@ ADVICE: list[tuple[str, str]] = [
     ("bolt_min_spacing", "Separe los pernos del arriostre al menos 2⅔ d, mejor 3 d."),
     ("bolt_min_edge", "Aumente la distancia de los pernos al extremo del ángulo hasta el "
                       "mínimo de la Tabla J3.4."),
-    ("bolt_max_", "Acerque los pernos del arriostre (§J3.5)."),
+    ("bolt_max_", "Acerque los pernos del arriostre (§J3.6)."),
     ("gusset_bolt_min_edge", "Aumente lo que la cartela sobresale de los pernos del arriostre "
                              "(borde y lados)."),
     ("whitmore_buckling", "Aumente el espesor de la cartela o acerque la punta del arriostre a "
@@ -210,7 +210,7 @@ ADVICE: list[tuple[str, str]] = [
     ("gusset_beam_bolt_min_spacing", "Separe los pernos al menos 2⅔ d, mejor 3 d."),
     ("gusset_beam_bolt_min_edge", "Aumente la distancia a de los pernos al ala de la viga, reduzca "
                                   "la holgura bajo la cartela o alargue la cartela."),
-    ("gusset_beam_bolt_max_", "Acerque los pernos (§J3.5)."),
+    ("gusset_beam_bolt_max_", "Acerque los pernos (§J3.6)."),
     ("gusset_beam_", "Aumente el espesor o el largo de la cartela, o agregue pernos a los ángulos "
                      "de la viga."),
     ("beam_flange_prying", "El ala de la viga es delgada para la tracción de los pernos: reduzca "
@@ -218,7 +218,7 @@ ADVICE: list[tuple[str, str]] = [
     ("beam_flange_bolt_min_spacing", "Separe los pernos al menos 2⅔ d, mejor 3 d."),
     ("beam_flange_bolt_min_edge", "Reduzca el gramil de los ángulos de la viga, use un ala mayor "
                                   "en los ángulos o una viga de ala más ancha."),
-    ("beam_flange_bolt_max_", "Acerque los pernos (§J3.5)."),
+    ("beam_flange_bolt_max_", "Acerque los pernos (§J3.6)."),
     ("beam_flange_gage", "Aumente el gramil de los ángulos de la viga: sus pernos no caben junto "
                          "al alma de la viga."),
     ("beam_bolts_inside", "Alargue la cartela sobre la viga o acerque los ángulos a la "
@@ -231,7 +231,7 @@ ADVICE: list[tuple[str, str]] = [
     ("beam_web_bolt_min_edge", "Aumente la distancia a de los pernos a la columna o reduzca la "
                                "separación de la viga: el extremo del alma queda muy cerca de "
                                "los pernos."),
-    ("beam_web_bolt_max_", "Acerque los pernos (§J3.5)."),
+    ("beam_web_bolt_max_", "Acerque los pernos (§J3.6)."),
     ("beam_web_", "Alargue la cartela sobre la viga (reparte la fuerza en más largo de alma) o "
                   "agregue un atiezador."),
     ("column_weld_min_", "Aumente el filete de la cartela a la columna al mínimo de §J2.2b."),
@@ -239,7 +239,7 @@ ADVICE: list[tuple[str, str]] = [
     ("gusset_column_bolt_min_spacing", "Separe los pernos al menos 2⅔ d, mejor 3 d."),
     ("gusset_column_bolt_min_edge", "Aumente la distancia a de los pernos a la columna, reduzca "
                                     "la separación de la cartela o aumente su altura."),
-    ("gusset_column_bolt_max_", "Acerque los pernos (§J3.5)."),
+    ("gusset_column_bolt_max_", "Acerque los pernos (§J3.6)."),
     ("gusset_column_", "Aumente el espesor o la altura de la cartela, o agregue filas de "
                        "pernos."),
     ("column_bolts_inside", "Aumente la altura de la cartela en la columna o acerque la placa o "

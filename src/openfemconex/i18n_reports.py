@@ -16,9 +16,9 @@ from openfemconex.i18n_truss_ends import TRUSS_ENDS
 
 # -- texts shared by the reports (clauses of the layout checks) -------------------------
 _COMMON: dict[str, str] = {
-    "AISC 360-22 §J3.4, Tabla J3.4": "AISC 360-22 §J3.4, Table J3.4",
+    "AISC 360-22 §J3.5, Tabla J3.4": "AISC 360-22 §J3.5, Table J3.4",
     "AISC 360-22 Tabla J3.4": "AISC 360-22 Table J3.4",
-    "AISC 360-22 §J3.4, Tablas J3.4 y J3.5": "AISC 360-22 §J3.4, Tables J3.4 and J3.5",
+    "AISC 360-22 §J3.5, Tablas J3.4 y J3.5": "AISC 360-22 §J3.5, Tables J3.4 and J3.5",
     "AISC Design Guide 4 y Design Guide 16 (p_f mínimo para el apriete)":
         "AISC Design Guides 4 and 16 (minimum p_f for tightening)",
 }
@@ -60,11 +60,11 @@ _COLUMN_ON_BEAM: dict[str, str] = {
     "Configuraciones": "Configurations",
     "Cómo viaja la fuerza": "Load path",
     "Separación y distancias a los bordes de los pernos en la placa y en el ala de la viga "
-    "(§J3.3 a §J3.5), agujeros fuera del filete del alma, columna dentro del ala (A-3) y "
+    "(§J3.4 a §J3.6), agujeros fuera del filete del alma, columna dentro del ala (A-3) y "
     "proporciones de los atiezadores (§J10.8). No dependen de las cargas: un valor fuera de "
     "estos límites es un error de la disposición.":
-        "Bolt spacing and edge distances in the plate and in the beam flange (§J3.3 to "
-        "§J3.5), holes clear of the web fillet, column within the flange (A-3) and "
+        "Bolt spacing and edge distances in the plate and in the beam flange (§J3.4 to "
+        "§J3.6), holes clear of the web fillet, column within the flange (A-3) and "
         "proportions of the stiffeners (§J10.8). They do not depend on the loads: a value "
         "outside these limits is an error of the layout.",
     "Verificaciones analíticas": "Analytic checks",
@@ -279,13 +279,13 @@ _COLUMN_ON_BEAM: dict[str, str] = {
         "the column, or center the column over the web.",
     "Agrande la placa o separe los pernos (Tablas J3.3 y J3.4).":
         "Enlarge the plate or spread the bolts (Tables J3.3 and J3.4).",
-    "Reduzca la separación de los pernos en la placa (§J3.5).":
-        "Reduce the bolt spacing in the plate (§J3.5).",
+    "Reduzca la separación de los pernos en la placa (§J3.6).":
+        "Reduce the bolt spacing in the plate (§J3.6).",
     "Acerque los pernos al alma (gramil menor): falta distancia al borde del ala.":
         "Move the bolts closer to the web (smaller gage): the flange edge distance is short.",
     "Separe los pernos (al menos 2 2/3 d, preferible 3 d).":
         "Spread the bolts (at least 2 2/3 d, preferably 3 d).",
-    "Reduzca la separación de los pernos (§J3.5).": "Reduce the bolt spacing (§J3.5).",
+    "Reduzca la separación de los pernos (§J3.6).": "Reduce the bolt spacing (§J3.6).",
     "Aumente el gramil: los agujeros deben quedar fuera del filete entre el ala y el alma.":
         "Increase the gage: the holes must be clear of the fillet between flange and web.",
     "La columna no cabe sobre el ala: use una placa base apernada (A-1) o gire la columna.":
@@ -607,11 +607,11 @@ _END_PLATE: dict[str, str] = {
     "agregarlo).":
         "Analytic design (no finite element model: solve with CalculiX to add it).",
     "Estados límite de la columna": "Column limit states",
-    "Separación mínima entre pernos (§J3.3), distancia mínima a los bordes de la placa y "
-    "del ala de la columna (§J3.4, Tabla J3.4) y holgura de las filas a las alas de la "
+    "Separación mínima entre pernos (§J3.4), distancia mínima a los bordes de la placa y "
+    "del ala de la columna (§J3.5, Tabla J3.4) y holgura de las filas a las alas de la "
     "viga. No dependen de las cargas.":
-        "Minimum bolt spacing (§J3.3), minimum edge distance to the plate and to the "
-        "column flange (§J3.4, Table J3.4) and clearance of the rows to the beam flanges. "
+        "Minimum bolt spacing (§J3.4), minimum edge distance to the plate and to the "
+        "column flange (§J3.5, Table J3.4) and clearance of the rows to the beam flanges. "
         "They do not depend on the loads.",
     "Diseño sísmico (AISC 358-22 y AISC 341-22)": "Seismic design (AISC 358-22 and AISC 341-22)",
     "Diseño por capacidad para el momento probable en la rótula plástica de la viga; no "
@@ -932,10 +932,10 @@ _SHEAR_TAB: dict[str, str] = {
     "cargas.":
         "Limits of the configuration and geometric conditions of the support. They do not "
         "depend on the loads.",
-    "Separación mínima entre pernos (§J3.3) y distancia mínima a los bordes de la placa, "
-    "del alma de la viga y del destaje (§J3.4, Tabla J3.4). No dependen de las cargas.":
-        "Minimum bolt spacing (§J3.3) and minimum edge distance to the plate, the beam web "
-        "and the cope (§J3.4, Table J3.4). They do not depend on the loads.",
+    "Separación mínima entre pernos (§J3.4) y distancia mínima a los bordes de la placa, "
+    "del alma de la viga y del destaje (§J3.5, Tabla J3.4). No dependen de las cargas.":
+        "Minimum bolt spacing (§J3.4) and minimum edge distance to the plate, the beam web "
+        "and the cope (§J3.5, Table J3.4). They do not depend on the loads.",
     "Las resistencias no se calcularon porque la disposición de los pernos no es "
     "construible: {reason}":
         "The strengths were not computed because the bolt layout cannot be built: {reason}",
@@ -1601,11 +1601,11 @@ _SPLICE: dict[str, str] = {
     "Deformación plástica máxima de los miembros": "Largest plastic strain of the members",
     "Apoyo de los extremos de las columnas (elementos de contacto)":
         "Bearing of the column ends (contact elements)",
-    "Separación mínima y máxima entre pernos (§J3.3, §J3.5) y distancias a los bordes de "
-    "las cubreplacas y del miembro (§J3.4, Tabla J3.4). No dependen de las cargas: un perno "
+    "Separación mínima y máxima entre pernos (§J3.4, §J3.6) y distancias a los bordes de "
+    "las cubreplacas y del miembro (§J3.5, Tabla J3.4). No dependen de las cargas: un perno "
     "fuera de estos límites es un error de la disposición.":
-        "Minimum and maximum bolt spacing (§J3.3, §J3.5) and edge distances to the splice "
-        "plates and the member (§J3.4, Table J3.4). They do not depend on the loads: a bolt "
+        "Minimum and maximum bolt spacing (§J3.4, §J3.6) and edge distances to the splice "
+        "plates and the member (§J3.5, Table J3.4). They do not depend on the loads: a bolt "
         "outside these limits is a layout error.",
     "; AISC 341-22": "; AISC 341-22",
     "miembro del sistema sismorresistente (§D2.5)":
@@ -1712,12 +1712,12 @@ _SPLICE: dict[str, str] = {
     "Aumente la altura de las cubreplacas del alma o las distancias a sus extremos.":
         "Increase the height of the web plates or the distances to their ends.",
     "Reduzca el paso o las distancias al borde de las cubreplacas de ala al máximo de "
-    "§J3.5.":
+    "§J3.6.":
         "Reduce the pitch or the edge distances of the flange plates to the maximum of "
-        "§J3.5.",
+        "§J3.6.",
     "Reduzca el paso o las distancias al borde de las cubreplacas del alma al máximo de "
-    "§J3.5.":
-        "Reduce the pitch or the edge distances of the web plates to the maximum of §J3.5.",
+    "§J3.6.":
+        "Reduce the pitch or the edge distances of the web plates to the maximum of §J3.6.",
     "Agregue filas de pernos en las alas, use pernos de mayor diámetro o grado, o "
     "cubreplacas interiores (pernos a doble corte).":
         "Add bolt rows in the flanges, use larger or higher grade bolts, or inner plates "
@@ -1787,9 +1787,9 @@ _SPLICE: dict[str, str] = {
     "Aleje las filas de pernos de las alas de la viga (p_f) para dejar espacio a la llave.":
         "Move the bolt rows away from the beam flanges (p_f) to leave wrench clearance.",
     "Ajuste el gramil, p_f, la extensión o el ancho de las placas a las distancias mínimas "
-    "de §J3.3 y §J3.4.":
+    "de §J3.4 y §J3.5.":
         "Adjust the gage, p_f, the extension or the plate width to the minimum distances of "
-        "§J3.3 and §J3.4.",
+        "§J3.4 and §J3.5.",
     "Use rellenos extendidos y desarrollados (§J5.2) o una placa de apoyo entre columnas de "
     "peralte muy distinto.":
         "Use extended and developed fillers (§J5.2) or a bearing plate between columns of "
@@ -2089,10 +2089,10 @@ _HSS_SPLICE: dict[str, str] = {
     "Tracción del perno más cargado (con palanca)": "Tension of the most loaded bolt (with "
                                                     "prying)",
     "Mayor separación entre las bridas": "Largest gap between the flanges",
-    "Separación y distancias a los bordes de los pernos (§J3.3 a §J3.5), espacio para la "
+    "Separación y distancias a los bordes de los pernos (§J3.4 a §J3.6), espacio para la "
     "llave, tamaños mínimos de soldadura (Tabla J2.4) y ajuste de las placas. No dependen "
     "de las cargas: un valor fuera de estos límites es un error de la disposición.":
-        "Bolt spacing and edge distances (§J3.3 to §J3.5), wrench clearance, minimum weld "
+        "Bolt spacing and edge distances (§J3.4 to §J3.6), wrench clearance, minimum weld "
         "sizes (Table J2.4) and fit of the plates. They do not depend on the loads: a value "
         "outside these limits is a layout error.",
     "Brida apernada redonda": "Round bolted flange",
@@ -2172,7 +2172,7 @@ _HSS_SPLICE: dict[str, str] = {
         "Use at least the minimum fillet of Table J2.4 for the plate thickness.",
     "Aumente el filete entre el tubo y la placa, o use electrodo E80XX.":
         "Increase the fillet between the tube and the plate, or use E80XX electrode.",
-    "Reduzca la separación entre pernos (§J3.5).": "Reduce the bolt spacing (§J3.5).",
+    "Reduzca la separación entre pernos (§J3.6).": "Reduce the bolt spacing (§J3.6).",
     "Agrande la brida para dar la distancia al borde de la Tabla J3.4.":
         "Enlarge the flange to give the edge distance of Table J3.4.",
     "Aleje los pernos del tubo (b mayor) para que entre la llave junto a la soldadura.":
@@ -2464,12 +2464,12 @@ _ANGLE_SPLICE: dict[str, str] = {
         "Largest plastic strain of the angles (splice zone)",
     "Deformación plástica máxima de las placas o ángulos de empalme":
         "Largest plastic strain of the splice plates or angles",
-    "Separación mínima y máxima entre pernos (§J3.3, §J3.5), distancias a los bordes de los "
-    "angulares y de las cubreplacas (§J3.4, Tabla J3.4), gramil fuera del filete y ajuste "
+    "Separación mínima y máxima entre pernos (§J3.4, §J3.6), distancias a los bordes de los "
+    "angulares y de las cubreplacas (§J3.5, Tabla J3.4), gramil fuera del filete y ajuste "
     "de las placas en la separación del 2L. No dependen de las cargas: un perno fuera de "
     "estos límites es un error de la disposición.":
-        "Minimum and maximum bolt spacing (§J3.3, §J3.5), edge distances of the angles and "
-        "the splice plates (§J3.4, Table J3.4), gage clear of the fillet and fit of the "
+        "Minimum and maximum bolt spacing (§J3.4, §J3.6), edge distances of the angles and "
+        "the splice plates (§J3.5, Table J3.4), gage clear of the fillet and fit of the "
         "plates in the 2L gap. They do not depend on the loads: a bolt outside these limits "
         "is a layout error.",
     "AISC 360-22 (Capítulos D, H y J) y Manual AISC 16.ª ed. (Partes 7 y 9)":
@@ -2551,17 +2551,17 @@ _ANGLE_SPLICE: dict[str, str] = {
     "Los ángulos se deforman plásticamente en el modelo: empalme las dos alas o use un "
     "perfil mayor.":
         "The angles deform plastically in the model: splice both legs or use a larger shape.",
-    "Corrija la disposición de pernos para cumplir las distancias de §J3.3 a §J3.5.":
-        "Correct the bolt layout to meet the distances of §J3.3 to §J3.5.",
+    "Corrija la disposición de pernos para cumplir las distancias de §J3.4 a §J3.6.":
+        "Correct the bolt layout to meet the distances of §J3.4 to §J3.6.",
     # installation requirements
     "Extremos de los angulares cortados a escuadra, con la separación en la junta de los "
     "datos; el empalme transmite toda la fuerza por los pernos, no por contacto.":
         "Angle ends square-cut, with the joint gap of the data; the splice transfers all the "
         "force through the bolts, not by bearing.",
     "Agujeros del tipo de los datos, perforados o punzonados y escariados; las distancias "
-    "entre pernos y a los bordes según los datos (no menores que las de §J3.3 y §J3.4).":
+    "entre pernos y a los bordes según los datos (no menores que las de §J3.4 y §J3.5).":
         "Holes of the type in the data, drilled or punched and reamed; bolt spacing and edge "
-        "distances as in the data (not less than those of §J3.3 and §J3.4).",
+        "distances as in the data (not less than those of §J3.4 and §J3.5).",
     "Placas o angular de empalme en contacto con las alas en toda su superficie, sin "
     "rebabas ni pintura gruesa entre las piezas.":
         "Splice plates or angle in contact with the legs over their whole surface, without "
@@ -2760,10 +2760,10 @@ _THROUGH_BOLT: dict[str, str] = {
     "Camino de cargas: cortante con grout": "Load path: shear with grout",
     "Camino de cargas: cortante por fricción": "Load path: shear by friction",
     "Casos de la conexión opuesta": "Cases of the opposite connection",
-    "Separación mínima entre pernos (AISC 360 §J3.3), distancia mínima a los bordes de las "
-    "placas (§J3.4, Tabla J3.4) y holgura de las filas a las alas de la viga. No dependen "
+    "Separación mínima entre pernos (AISC 360 §J3.4), distancia mínima a los bordes de las "
+    "placas (§J3.5, Tabla J3.4) y holgura de las filas a las alas de la viga. No dependen "
     "de las cargas.":
-        "Minimum bolt spacing (AISC 360 §J3.3), minimum edge distance of the plates (§J3.4, "
+        "Minimum bolt spacing (AISC 360 §J3.4), minimum edge distance of the plates (§J3.5, "
         "Table J3.4) and clearance of the rows to the beam flanges. They do not depend on the "
         "loads.",
     # recommendations
@@ -2968,11 +2968,11 @@ _TRUSS: dict[str, str] = {
         "Largest plastic strain of the HSS wall (connection zone)",
     "Deformación plástica máxima de la placa de columna": "Largest plastic strain of the "
                                                           "column plate",
-    "Separación mínima y máxima entre pernos (§J3.3, §J3.5) y distancias a los bordes de "
-    "las dos placas (§J3.4, Tabla J3.4). No dependen de las cargas: un perno fuera de estos "
+    "Separación mínima y máxima entre pernos (§J3.4, §J3.6) y distancias a los bordes de "
+    "las dos placas (§J3.5, Tabla J3.4). No dependen de las cargas: un perno fuera de estos "
     "límites es un error de la disposición.":
-        "Minimum and maximum bolt spacing (§J3.3, §J3.5) and edge distances of both plates "
-        "(§J3.4, Table J3.4). They do not depend on the loads: a bolt outside these limits "
+        "Minimum and maximum bolt spacing (§J3.4, §J3.6) and edge distances of both plates "
+        "(§J3.5, Table J3.4). They do not depend on the loads: a bolt outside these limits "
         "is a layout error.",
     # recommendations
     "La pared de la HSS cede bajo los atiezadores: alargue el lado del atiezador sobre la "
@@ -3483,10 +3483,10 @@ _WELDED_MOMENT: dict[str, str] = {
     "WUF-W (AISC 358-22 cap. 8)": "WUF-W (AISC 358-22 Ch. 8)",
     "RBS (AISC 358-22 cap. 5)": "RBS (AISC 358-22 Ch. 5)",
     "BFP (AISC 358-22 cap. 7)": "BFP (AISC 358-22 Ch. 7)",
-    "Separación mínima entre pernos (§J3.3) y distancias a los bordes (§J3.4, Tabla J3.4) "
+    "Separación mínima entre pernos (§J3.4) y distancias a los bordes (§J3.5, Tabla J3.4) "
     "de la placa del alma y de las placas de ala, agujeros de acceso (§J1.6) y tamaños de "
     "los filetes (§J2.2b, Tabla J2.4). No dependen de las cargas.":
-        "Minimum bolt spacing (§J3.3) and edge distances (§J3.4, Table J3.4) of the web "
+        "Minimum bolt spacing (§J3.4) and edge distances (§J3.5, Table J3.4) of the web "
         "plate and the flange plates, access holes (§J1.6) and fillet sizes (§J2.2b, Table "
         "J2.4). They do not depend on the loads.",
     # CalculiX model
@@ -3837,7 +3837,7 @@ _BRACING: dict[str, str] = {
     "J3.4.":
         "Increase the distance from the bolts to the end of the angle to the minimum of Table "
         "J3.4.",
-    "Acerque los pernos del arriostre (§J3.5).": "Bring the brace bolts closer (§J3.5).",
+    "Acerque los pernos del arriostre (§J3.6).": "Bring the brace bolts closer (§J3.6).",
     "Aumente lo que la cartela sobresale de los pernos del arriostre (borde y lados).":
         "Increase how far the gusset extends beyond the brace bolts (edge and sides).",
     "Aumente el espesor de la cartela o acerque la punta del arriostre a la esquina para "
@@ -3873,7 +3873,7 @@ _BRACING: dict[str, str] = {
     "extremo del alma queda muy cerca de los pernos.":
         "Increase the distance a from the bolts to the column or reduce the setback of the "
         "beam: the end of the web is too close to the bolts.",
-    "Acerque los pernos (§J3.5).": "Bring the bolts closer (§J3.5).",
+    "Acerque los pernos (§J3.6).": "Bring the bolts closer (§J3.6).",
     "Alargue la cartela sobre la viga (reparte la fuerza en más largo de alma) o agregue un "
     "atiezador.":
         "Lengthen the gusset on the beam (it spreads the force over a longer web) or add a "
@@ -4113,11 +4113,11 @@ _BRACING: dict[str, str] = {
         "column, with bolts at least snug-tight; pretensioned where they work in "
         "tension with a force that reverses.",
     "Tamaño y largo de los filetes (§J2.2b), separación y distancias a los bordes de "
-    "los pernos (§J3.3 a §J3.5) y espacio entre el arriostre, la viga, la columna y las"
+    "los pernos (§J3.4 a §J3.6) y espacio entre el arriostre, la viga, la columna y las"
     " placas o ángulos. No dependen de las cargas: un valor fuera de estos límites es "
     "un error de la disposición.":
         "Size and length of the fillets (§J2.2b), spacing and edge distances of the "
-        "bolts (§J3.3 to §J3.5) and room between the brace, the beam, the column and "
+        "bolts (§J3.4 to §J3.6) and room between the brace, the beam, the column and "
         "the plates or angles. They do not depend on the loads: a value outside these "
         "limits is a layout error.",
 }
@@ -5209,11 +5209,11 @@ _CHEVRON: dict[str, str] = {
         "beam, positive if the gusset pulls the flange; M: the moment that produces the chevron "
         "effect, positive with tension in the right half.",
     "Tamaño y largo de los filetes (§J2.2b), separación y distancias a los bordes de los "
-    "pernos (§J3.3 a §J3.5), proporciones de los atiezadores y espacio entre los arriostres, "
+    "pernos (§J3.4 a §J3.6), proporciones de los atiezadores y espacio entre los arriostres, "
     "la viga y los ángulos. No dependen de las cargas: un valor fuera de estos límites es un "
     "error de la disposición.":
-        "Size and length of the fillets (§J2.2b), bolt spacing and edge distances (§J3.3 to "
-        "§J3.5), proportions of the stiffeners and clearance between the braces, the beam and "
+        "Size and length of the fillets (§J2.2b), bolt spacing and edge distances (§J3.4 to "
+        "§J3.6), proportions of the stiffeners and clearance between the braces, the beam and "
         "the angles. They do not depend on the loads: a value outside these limits is an error "
         "of the layout.",
     "el factor K de la cartela": "the K factor of the gusset",
@@ -6537,11 +6537,11 @@ _EMBEDDED_PLATE = {
     "muro de concreto":
         "concrete wall",
     "Límites de la placa simple (Manual, tabla 10-9), separación y distancias a los "
-    "bordes de sus pernos (§J3.3 y §J3.4), y separación, diámetro y recubrimiento de los "
+    "bordes de sus pernos (§J3.4 y §J3.5), y separación, diámetro y recubrimiento de los "
     "pernos de cabeza (ACI 318-19 Tabla 17.9.2(a)). No dependen de las cargas: un valor "
     "fuera de estos límites es un error de la disposición.":
         "Limits of the shear tab (Manual, Table 10-9), spacing and edge distances of its "
-        "bolts (§J3.3 and §J3.4), and spacing, diameter and cover of the headed studs (ACI "
+        "bolts (§J3.4 and §J3.5), and spacing, diameter and cover of the headed studs (ACI "
         "318-19 Table 17.9.2(a)). They do not depend on the loads: a value outside these "
         "limits is a layout error.",
     "la separación horizontal de los pernos de cabeza":
@@ -6961,10 +6961,10 @@ _GUSSET_JOINT: dict[str, str] = {
         "In the gusset, N is normal to the chord (positive away from it) and V runs along it; in "
         "the chord, N is its axial force and V its shear.",
     "Disposición y límites": "Layout and limits",
-    "Separaciones y bordes de los pernos (§J3.3 y §J3.4), tamaños y largos de los filetes "
+    "Separaciones y bordes de los pernos (§J3.4 y §J3.5), tamaños y largos de los filetes "
     "(§J2.2b), barras que chocan o que se salen de la cartela y límites del cordón. No dependen "
     "de la carga; si una no cumple, el nudo no cumple.":
-        "Spacings and edges of the bolts (§J3.3 and §J3.4), sizes and lengths of the fillets "
+        "Spacings and edges of the bolts (§J3.4 and §J3.5), sizes and lengths of the fillets "
         "(§J2.2b), members that clash or leave the gusset and limits of the chord. They do not "
         "depend on the load; if one does not pass, the joint does not pass.",
     "{who} lleva 1 o 2 líneas de pernos": "{who} takes 1 or 2 lines of bolts",
@@ -7078,20 +7078,20 @@ _GUSSET_JOINT: dict[str, str] = {
         "Enlarge the thickness or the width of the plate of the HSS, or the length of its fillets.",
     "Aumente la distancia del último perno al tubo: el HSS toca la cartela.":
         "Enlarge the distance from the last bolt to the tube: the HSS touches the gusset.",
-    "Separe más las dos líneas de pernos de la barra (mínimo 2⅔ d, §J3.3).":
-        "Move the two bolt lines of the member further apart (minimum 2⅔ d, §J3.3).",
-    "Aumente el paso de los pernos de la barra (mínimo 2⅔ d, §J3.3).":
-        "Enlarge the pitch of the bolts of the member (minimum 2⅔ d, §J3.3).",
-    "Acerque las dos líneas de pernos de la barra (máximo de §J3.5).":
-        "Bring the two bolt lines of the member closer (maximum of §J3.5).",
-    "Reduzca el paso de los pernos de la barra (máximo de §J3.5).":
-        "Reduce the pitch of the bolts of the member (maximum of §J3.5).",
+    "Separe más las dos líneas de pernos de la barra (mínimo 2⅔ d, §J3.4).":
+        "Move the two bolt lines of the member further apart (minimum 2⅔ d, §J3.4).",
+    "Aumente el paso de los pernos de la barra (mínimo 2⅔ d, §J3.4).":
+        "Enlarge the pitch of the bolts of the member (minimum 2⅔ d, §J3.4).",
+    "Acerque las dos líneas de pernos de la barra (máximo de §J3.6).":
+        "Bring the two bolt lines of the member closer (maximum of §J3.6).",
+    "Reduzca el paso de los pernos de la barra (máximo de §J3.6).":
+        "Reduce the pitch of the bolts of the member (maximum of §J3.6).",
     "Aleje los pernos del borde de la barra (mínimo de la Tabla J3.4): aumente la distancia al "
     "extremo o use un ala más ancha.":
         "Move the bolts away from the edge of the member (minimum of Table J3.4): enlarge the "
         "distance to its end or use a wider leg.",
-    "Acerque los pernos al borde de la barra (máximo de §J3.5).":
-        "Bring the bolts closer to the edge of the member (maximum of §J3.5).",
+    "Acerque los pernos al borde de la barra (máximo de §J3.6).":
+        "Bring the bolts closer to the edge of the member (maximum of §J3.6).",
     "Aumente lo que la cartela sobresale de la unión de la barra: sus pernos quedan muy cerca del "
     "borde (mínimo de la Tabla J3.4).":
         "Enlarge what the gusset goes beyond the joint of the member: its bolts are too near the "
@@ -7152,18 +7152,18 @@ _GUSSET_JOINT: dict[str, str] = {
     "cordón o una cartela más gruesos.":
         "Add bolts at the chord (they also lengthen the gusset), enlarge their diameter or use a "
         "thicker chord or gusset.",
-    "Corrija la distancia entre las dos líneas de pernos del cordón (§J3.3 y §J3.5).":
-        "Correct the distance between the two bolt lines of the chord (§J3.3 and §J3.5).",
-    "Aumente el paso de los pernos del cordón (mínimo 2⅔ d, §J3.3).":
-        "Enlarge the pitch of the bolts of the chord (minimum 2⅔ d, §J3.3).",
-    "Reduzca el paso de los pernos del cordón (máximo de §J3.5).":
-        "Reduce the pitch of the bolts of the chord (maximum of §J3.5).",
+    "Corrija la distancia entre las dos líneas de pernos del cordón (§J3.4 y §J3.6).":
+        "Correct the distance between the two bolt lines of the chord (§J3.4 and §J3.6).",
+    "Aumente el paso de los pernos del cordón (mínimo 2⅔ d, §J3.4).":
+        "Enlarge the pitch of the bolts of the chord (minimum 2⅔ d, §J3.4).",
+    "Reduzca el paso de los pernos del cordón (máximo de §J3.6).":
+        "Reduce the pitch of the bolts of the chord (maximum of §J3.6).",
     "Aleje los pernos del cordón del borde (mínimo de la Tabla J3.4): alargue la cartela, corrija "
     "el gramil o reduzca lo que la cartela queda hundida entre los ángulos.":
         "Move the bolts of the chord away from the edge (minimum of Table J3.4): make the gusset "
         "longer, correct the gage or reduce how far the gusset is recessed between the angles.",
-    "Acerque los pernos del cordón a los bordes (máximo de §J3.5).":
-        "Bring the bolts of the chord closer to the edges (maximum of §J3.5).",
+    "Acerque los pernos del cordón a los bordes (máximo de §J3.6).":
+        "Bring the bolts of the chord closer to the edges (maximum of §J3.6).",
     "Alargue la cartela en el cordón o use una T de alma más gruesa.":
         "Make the gusset longer at the chord or use a tee with a thicker stem.",
     "Alargue la cartela en el cordón o use un HSS de pared más gruesa.":
@@ -7241,9 +7241,9 @@ _GUSSET_JOINT: dict[str, str] = {
         "Bolts at least snug-tight, with the surfaces in contact; pretensioned if the force "
         "reverses often or there is fatigue.",
     "Conectores entre los dos ángulos de cada barra a la separación de los datos o del diseño de "
-    "la barra (§E6 y §J3.5).":
+    "la barra (§E6 y §J3.6).":
         "Connectors between the two angles of each member at the spacing of the data or of the "
-        "design of the member (§E6 and §J3.5).",
+        "design of the member (§E6 and §J3.6).",
     "Cara del cordón HSS con líneas de fluencia de la Guía de Diseño 24 y suma lineal de la "
     "fuerza y el momento. Con cartela pasante solo se duplica la resistencia a la fuerza "
     "perpendicular: para el momento no hay un valor publicado.":
@@ -7552,10 +7552,10 @@ _BEAM_ON_COLUMN: dict[str, str] = {
     "atiezadores de altura completa":
         "full-depth stiffeners",
     "Separación y distancias a los bordes de los pernos en la placa y en el ala de la viga "
-    "(§J3.3 a §J3.5), agujeros fuera del filete del alma, filete mínimo de la columna "
+    "(§J3.4 a §J3.6), agujeros fuera del filete del alma, filete mínimo de la columna "
     "(§J2.2b) y proporciones de los atiezadores (§J10.8). No dependen de las cargas: un "
     "valor fuera de estos límites es un error de la disposición.":
-        "Bolt spacing and edge distances on the plate and the beam flange (§J3.3 to §J3.5), "
+        "Bolt spacing and edge distances on the plate and the beam flange (§J3.4 to §J3.6), "
         "holes clear of the web fillet, minimum fillet of the column (§J2.2b) and "
         "proportions of the stiffeners (§J10.8). They do not depend on the loads: a value "
         "outside these limits is a layout error.",
@@ -7669,14 +7669,14 @@ _BEAM_ON_COLUMN: dict[str, str] = {
     "momentos del análisis.":
         "The beam section over the column is not strong enough: use a larger beam or review "
         "the moments of the analysis.",
-    "Reduzca la placa: el borde queda lejos de los pernos (§J3.5).":
-        "Reduce the plate: the edge is far from the bolts (§J3.5).",
+    "Reduzca la placa: el borde queda lejos de los pernos (§J3.6).":
+        "Reduce the plate: the edge is far from the bolts (§J3.6).",
     "Reduzca el gramil o aleje los pernos del extremo de la viga: falta distancia al borde "
     "del ala.":
         "Reduce the gage or move the bolts away from the beam end: the edge distance on the "
         "flange is too small.",
-    "Aumente el gramil: el borde del ala queda lejos de los pernos (§J3.5).":
-        "Increase the gage: the flange edge is far from the bolts (§J3.5).",
+    "Aumente el gramil: el borde del ala queda lejos de los pernos (§J3.6).":
+        "Increase the gage: the flange edge is far from the bolts (§J3.6).",
     "Ala superior de la viga sujeta lateralmente en la columna (cubierta, correa o puntal) "
     "antes de cargar la viga.":
         "Top flange of the beam held laterally at the column (deck, purlin or strut) before "

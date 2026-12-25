@@ -125,7 +125,7 @@ from the work point. When the tips are too close, the braces hit the beam or eac
 program flags it as an error; when they are too far, the gusset grows and its strip in compression
 is longer.
 
-In bolted braces the spacing and the edge distances of the bolts are also checked (§J3.3 to §J3.5).
+In bolted braces the spacing and the edge distances of the bolts are also checked (§J3.4 to §J3.6).
 
 ## HSS bolted with a plate
 
@@ -229,7 +229,7 @@ with the same fillet as to the web, and their tension and that weld are checked.
 | Beam web | Yielding, crippling and, between two gussets that push, buckling | §J10.2, §J10.3, §J10.5 |
 | Stiffeners | Compression, bearing on the flange, tension, welds to the flange and the web, shear of the web and proportions | §J10.8, §J4.1, §J4.4, §J7, §J2.4 |
 | Beam | Shear with the chevron effect, flexure, compression and interaction | §G2, §F2, §F3, §E3, §E4, §H1 |
-| Layout | Minimum fillets, spacing, edge distances and clearance between the parts | §J2.2b, §J3.3 to §J3.5 |
+| Layout | Minimum fillets, spacing, edge distances and clearance between the parts | §J2.2b, §J3.4 to §J3.6 |
 
 The layout checks do not depend on the loads and appear once, in the **Bolt layout** block. A value
 outside the limits makes the connection fail.

@@ -77,7 +77,7 @@ ADVICE: list[tuple[str, str]] = [
                        "la placa."),
     (P + "weld_", "Aumente el filete entre el tubo y la placa, o use electrodo E80XX."),
     (P + "bolts_min_spacing", "Separe los pernos (al menos 2 2/3 d, preferible 3 d)."),
-    (P + "bolts_max_spacing", "Reduzca la separación entre pernos (§J3.5)."),
+    (P + "bolts_max_spacing", "Reduzca la separación entre pernos (§J3.6)."),
     (P + "bolts_min_edge", "Agrande la brida para dar la distancia al borde de la Tabla "
                            "J3.4."),
     (P + "nut_clearance", "Aleje los pernos del tubo (b mayor) para que entre la llave "

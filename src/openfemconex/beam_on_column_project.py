@@ -816,7 +816,7 @@ def report_blocks(data: dict[str, Any], results: BeamOnColumnResults, units: Uni
     if results.detailing:
         blocks += [("h2", DETAIL_COMBO),
                    ("p", "Separación y distancias a los bordes de los pernos en la placa y en "
-                         "el ala de la viga (§J3.3 a §J3.5), agujeros fuera del filete del "
+                         "el ala de la viga (§J3.4 a §J3.6), agujeros fuera del filete del "
                          "alma, filete mínimo de la columna (§J2.2b) y proporciones de los "
                          "atiezadores (§J10.8). No dependen de las cargas: un valor fuera de "
                          "estos límites es un error de la disposición.", ""),

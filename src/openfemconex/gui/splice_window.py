@@ -238,7 +238,7 @@ class SpliceWindow:
         bad = [c for c in self.sp.detailing if c.status.value == "ng"]
         if bad:
             self.log.appendPlainText(tr("La disposición de pernos no cumple los mínimos de "
-                                        "AISC 360-22 §J3.3/§J3.4: revise el bloque {block}.",
+                                        "AISC 360-22 §J3.4/§J3.5: revise el bloque {block}.",
                                         block=DETAIL_COMBO))
         self.show_sp_checks()
         self._solve_sp_fem()

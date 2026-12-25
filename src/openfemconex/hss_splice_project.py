@@ -965,8 +965,8 @@ def report_blocks(data: dict[str, Any], results: HSSResults, units: UnitSystem,
                        [(c, f"{figure_base}{f}") for c, f in fem_figures[""] if f], False))
     if results.detailing:
         blocks += [("h2", DETAIL_COMBO),
-                   ("p", "Separación y distancias a los bordes de los pernos (§J3.3 a "
-                         "§J3.5), espacio para la llave, tamaños mínimos de soldadura "
+                   ("p", "Separación y distancias a los bordes de los pernos (§J3.4 a "
+                         "§J3.6), espacio para la llave, tamaños mínimos de soldadura "
                          "(Tabla J2.4) y ajuste de las placas. No dependen de las cargas: "
                          "un valor fuera de estos límites es un error de la disposición.",
                     ""),

@@ -1287,7 +1287,7 @@ def report_blocks(data: Mapping[str, Any], results: JointResults, units: UnitSys
                        [(c, f"{figure_base}{f}") for c, f in fem_figures[""] if f], False))
     blocks += _loads_blocks(data, results, units)
     blocks += [("h2", "Disposición y límites"),
-               ("p", "Separaciones y bordes de los pernos (§J3.3 y §J3.4), tamaños y largos de los "
+               ("p", "Separaciones y bordes de los pernos (§J3.4 y §J3.5), tamaños y largos de los "
                      "filetes (§J2.2b), barras que chocan o que se salen de la cartela y límites "
                      "del cordón. No dependen de la carga; si una no cumple, el nudo no cumple.",
                 ""),

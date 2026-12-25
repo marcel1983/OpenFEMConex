@@ -193,7 +193,7 @@ field opens the section that explains it.
 | Layout | Flush or extended plate, with one or two rows per flange (Design Guides 16 and 4). It sets which bolts take the flange tension |
 | Width bp, thickness tp, steel | End plate: yield-line bending (Design Guides 16 and 4) and loaded area A1 on the concrete |
 | Bolt diameter and grade | Tension (J3.6), and with grout also shear and bending over the gap (J3.7) |
-| Gage g, pf, pb, pf,o, pext | Position of the rows with respect to the flanges: plate yield lines, bolt prying and spacing and edge distance (J3.3, J3.4) |
+| Gage g, pf, pb, pf,o, pext | Position of the rows with respect to the flanges: plate yield lines, bolt prying and spacing and edge distance (J3.4, J3.5) |
 | Web fillet, flange fillets | Empty: complete joint penetration. A fillet is checked against the flange force and the shear (J2.4) |
 
 ### Back plate

@@ -60,7 +60,7 @@ in-plane M (positive with tension at the top), out-of-plane M and torsion.
 | W column | Flange: prying, bearing and tearout (as the column plate); web: local yielding in compression and in tension (§J10.2) and crippling (§J10.3), with the bearing length of the compression zone or of the rows in tension |
 | Members | End weld, tensile yielding and rupture (§J4.1) |
 
-The bolt layout (spacing and edges, §J3.3 to §J3.5) is a block of its own that does
+The bolt layout (spacing and edges, §J3.4 to §J3.6) is a block of its own that does
 not depend on the loads.
 
 ## Data

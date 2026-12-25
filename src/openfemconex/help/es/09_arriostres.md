@@ -281,7 +281,7 @@ la columna. La flexión local del ala no aplica porque la carga va sobre el alma
 - **Holgura del arriostre** a la placa base y a la columna: al menos 10 mm (valor
   adoptado por el programa).
 - **Pernos**: separación mínima y máxima, distancia mínima al extremo del ángulo y a
-  los bordes de la cartela (J3.3, J3.4, J3.5).
+  los bordes de la cartela (J3.4, J3.5, J3.6).
 - **Cartela dentro de la placa base**: el extremo del borde soldado, e_c + L_p desde
   el eje de la columna, no pasa del borde de la placa menos el tamaño del filete.
 - **Holgura a las arandelas de los anclajes**: para los anclajes cuya arandela cae a

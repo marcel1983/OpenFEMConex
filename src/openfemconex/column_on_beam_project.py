@@ -992,7 +992,7 @@ def report_blocks(data: dict[str, Any], results: ColumnOnBeamResults, units: Uni
                          "dependen de las cargas: un valor fuera de estos límites es un "
                          "error de la disposición." if is_hss(data) else
                          "Separación y distancias a los bordes de los pernos en la placa y "
-                         "en el ala de la viga (§J3.3 a §J3.5), agujeros fuera del filete "
+                         "en el ala de la viga (§J3.4 a §J3.6), agujeros fuera del filete "
                          "del alma, columna dentro del ala (A-3) y proporciones de los "
                          "atiezadores (§J10.8). No dependen de las cargas: un valor fuera "
                          "de estos límites es un error de la disposición.", ""),

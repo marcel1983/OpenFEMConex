@@ -94,7 +94,7 @@ SAP2000, and connections of any type from an Excel template, with a preview.
   button runs the analytic checks and the FEM.
 - **Verdict.** Every check shows demand, capacity, ratio, clause and its
   calculation trace; the larger of FEM and analytic governs. Bolts and anchors below
-  the minimum spacing or edge distance (AISC J3.3/J3.4, ACI 17.9) are errors.
+  the minimum spacing or edge distance (AISC J3.4/J3.5, ACI 17.9) are errors.
 - **Curves.** Moment-rotation (force-elongation for angles) computed with CalculiX:
   initial stiffness, moment reached and classification.
 - **Report** in HTML, PDF and editable Word: title block, isometric model and mesh,

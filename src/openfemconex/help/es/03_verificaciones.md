@@ -77,7 +77,7 @@ otro o de un borde aparece como **No cumple**, con su recomendación:
 
 | Conexión | Separación mínima | Distancia mínima al borde | Además |
 |---|---|---|---|
-| Placa de extremo | 2⅔ d (AISC 360-22 §J3.3) | Tabla J3.4 en la placa y en el ala de la columna (sus puntas y, si la columna termina en el nudo, su tope) | Filas a d_b + ½ in de las caras de las alas de la viga (apriete, Guías de Diseño 4 y 16) |
+| Placa de extremo | 2⅔ d (AISC 360-22 §J3.4) | Tabla J3.4 en la placa y en el ala de la columna (sus puntas y, si la columna termina en el nudo, su tope) | Filas a d_b + ½ in de las caras de las alas de la viga (apriete, Guías de Diseño 4 y 16) |
 | Pernos pasantes | 2⅔ d | Tabla J3.4 en la placa de extremo y en la placa posterior (o la de la viga opuesta) | La misma holgura a las alas |
 | Placa base | 4 d_a (ACI 318-19 §17.9.2, Tabla 17.9.2(a); ACI 318-08 §D.8.1) | En la placa, el mayor de la Tabla J3.4 y media arandela | — |
 

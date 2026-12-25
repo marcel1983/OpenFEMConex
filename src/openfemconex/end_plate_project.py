@@ -494,7 +494,7 @@ class EndPlateResults:
 
 
 def bolt_detailing(mc: MomentConnection) -> list[CheckResult]:
-    """Layout of the bolts: spacing (§J3.3), edge distances (§J3.4) in the end plate and
+    """Layout of the bolts: spacing (§J3.4), edge distances (§J3.5) in the end plate and
     in the column flange (its tips and, at a column that ends at the joint, its top),
     and the clearance of the rows to the beam flanges."""
     from openfemconex.detailing import bolt_layout, flange_clearance
@@ -986,11 +986,11 @@ def report_blocks(data: dict[str, Any], results: EndPlateResults, units: UnitSys
                                 figure_base)
     if results.detailing:
         blocks += [("h2", DETAIL_COMBO),
-                   ("p", "Separación mínima entre pernos (§J3.3), distancia mínima a los bordes "
-                         "de la placa y del ala de la columna (§J3.4, Tabla J3.4) y holgura de "
+                   ("p", "Separación mínima entre pernos (§J3.4), distancia mínima a los bordes "
+                         "de la placa y del ala de la columna (§J3.5, Tabla J3.4) y holgura de "
                          "las filas a las alas de la viga. No dependen de las cargas." if end_plate
-                    else "Separación mínima entre pernos (§J3.3) y distancias a los bordes "
-                         "(§J3.4, Tabla J3.4) de la placa del alma y de las placas de ala, "
+                    else "Separación mínima entre pernos (§J3.4) y distancias a los bordes "
+                         "(§J3.5, Tabla J3.4) de la placa del alma y de las placas de ala, "
                          "agujeros de acceso (§J1.6) y tamaños de los filetes (§J2.2b, Tabla "
                          "J2.4). No dependen de las cargas.", ""),
                    _checks_block(results.detailing, units),

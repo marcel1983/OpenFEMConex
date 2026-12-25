@@ -188,8 +188,8 @@ Curva M-θ la muestra.
 ## Disposición de pernos
 
 El bloque **Disposición de pernos** revisa siempre la separación entre pernos
-(2⅔ d, §J3.3), su distancia a los bordes de la placa y del ala de la columna
-(Tabla J3.4, §J3.4) y la holgura de las filas a las alas de la viga (d_b + ½ in).
+(2⅔ d, §J3.4), su distancia a los bordes de la placa y del ala de la columna
+(Tabla J3.4, §J3.5) y la holgura de las filas a las alas de la viga (d_b + ½ in).
 No depende de las cargas; vea Verificaciones › Disposición de pernos y anclajes.
 
 ## Cargas y reporte
@@ -230,7 +230,7 @@ dato abre la sección que lo explica.
 |---|---|
 | Disposición | Al ras o extendida, con 1 a 3 filas por ala y rigidizadores (ver **Configuraciones**) |
 | Ancho b<sub>p</sub>, espesor t<sub>p</sub>, acero | Líneas de fluencia de la placa y clasificación gruesa o delgada (ver **Placa gruesa o delgada**); cortante de la extensión (§J4.2) |
-| Gramil g, p<sub>f,i</sub>, p<sub>b</sub>, p<sub>f,o</sub>, extensión | Posición de las filas: entran en el mecanismo de líneas de fluencia de la placa y del ala de la columna, y en la separación y distancias al borde (§J3.3, §J3.4) |
+| Gramil g, p<sub>f,i</sub>, p<sub>b</sub>, p<sub>f,o</sub>, extensión | Posición de las filas: entran en el mecanismo de líneas de fluencia de la placa y del ala de la columna, y en la separación y distancias al borde (§J3.4, §J3.5) |
 | p<sub>s,o</sub>, p<sub>s</sub>, espesor del rigidizador | Placas al ras con rigidizador: su mecanismo rigidizado. En 4ES, 1/3 y 8ES, el espesor t<sub>s</sub> del rigidizador de la extensión (vacío: el del alma de la viga) |
 | Acero, largo y filetes del rigidizador | 4ES, 1/3 y 8ES: t<sub>s</sub> ≥ t<sub>bw</sub> F<sub>yb</sub>/F<sub>ys</sub> (Guía de Diseño 39, Ec. 3-36); largo ≥ h<sub>st</sub>/tan 30° con h<sub>st</sub> = extensión (Ec. 4-4; vacío: ese valor); filete a la placa que desarrolla la fluencia en tracción y al ala que desarrolla la fluencia en corte del rigidizador (§3.7.5; vacío: CJP). La esbeltez (Ec. 3-37) va en el diseño sísmico y siempre en los empalmes |
 | Mismo patrón en las dos alas | Momento reversible. Sin marcar, el ala comprimida lleva solo dos pernos |

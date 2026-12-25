@@ -62,7 +62,7 @@ del plano, M en el plano (positivo con tracción arriba), M fuera del plano y to
 | Columna W | Ala: palanca, aplastamiento y desgarro (como placa de columna); alma: fluencia local en compresión y en tracción (§J10.2) y aplastamiento (§J10.3), con la longitud de apoyo de la zona comprimida o de las filas en tracción |
 | Barras | Soldadura del extremo, fluencia y rotura en tracción (§J4.1) |
 
-La disposición de pernos (separación y bordes, §J3.3 a §J3.5) va en un bloque propio
+La disposición de pernos (separación y bordes, §J3.4 a §J3.6) va en un bloque propio
 que no depende de las cargas.
 
 ## Datos

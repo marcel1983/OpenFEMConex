@@ -79,11 +79,11 @@ ADVICE: list[tuple[str, str]] = [
                          "transversales o puntales) más cerca de la columna, o centre la "
                          "columna sobre el alma."),
     (P + "plate_min_", "Agrande la placa o separe los pernos (Tablas J3.3 y J3.4)."),
-    (P + "plate_max_", "Reduzca la separación de los pernos en la placa (§J3.5)."),
+    (P + "plate_max_", "Reduzca la separación de los pernos en la placa (§J3.6)."),
     (P + "flange_min_edge", "Acerque los pernos al alma (gramil menor): falta distancia al "
                             "borde del ala."),
     (P + "flange_min_", "Separe los pernos (al menos 2 2/3 d, preferible 3 d)."),
-    (P + "flange_max_", "Reduzca la separación de los pernos (§J3.5)."),
+    (P + "flange_max_", "Reduzca la separación de los pernos (§J3.6)."),
     (P + "beam_flange_gage", "Aumente el gramil: los agujeros deben quedar fuera del filete "
                              "entre el ala y el alma."),
     (P + "chord_plastification", "La cara del tubo se plastifica: use una columna más "

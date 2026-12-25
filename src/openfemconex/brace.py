@@ -48,7 +48,7 @@ Checks, AISC 360-22 and Manual 16th ed.:
   the peak stress and 1.25 times the average stress (Manual Part 13);
 * column web: local yielding and crippling under the normal force of the
   gusset-to-column interface (J10.2, J10.3; at the column end);
-* detailing: fillet sizes (J2.2b), bolt spacing and edge distances (J3.3, J3.4),
+* detailing: fillet sizes (J2.2b), bolt spacing and edge distances (J3.4, J3.5),
   the joint inside the gusset, the brace clear of the plate and the column and, in a W
   shape, clear of the anchor rods under it.
 
@@ -548,7 +548,7 @@ def brace_advice(checks) -> dict[str, list[str]]:
         text = ADVICE.get(key) or _shared_advice(key)
         if not text and "bolt" in key:
             text = ("Revise la separación y las distancias a los bordes de los pernos "
-                    "(AISC 360-22 J3.3 a J3.5).")
+                    "(AISC 360-22 J3.4 a J3.6).")
         elif not text and "weld" in key:
             text = "Aumente el tamaño o el largo del filete (J2.2b)."
         if text:

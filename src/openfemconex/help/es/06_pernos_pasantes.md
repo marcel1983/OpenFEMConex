@@ -199,7 +199,7 @@ dato abre la sección que lo explica.
 | Disposición | Placa al ras o extendida, con una o dos filas por patín (Guías de Diseño 16 y 4). Fija qué pernos toman la tracción del patín |
 | Ancho bp, espesor tp, acero | Placa frontal: flexión por líneas de fluencia (Guías de Diseño 16 y 4) y área cargada A1 sobre el concreto |
 | Diámetro y grado de los pernos | Tracción (J3.6), y con grout también cortante y flexión sobre la holgura (J3.7) |
-| Gramil g, pf, pb, pf,o, pext | Posición de las filas respecto de los patines: líneas de fluencia de la placa, palanca de los pernos y separación y distancia al borde (J3.3, J3.4) |
+| Gramil g, pf, pb, pf,o, pext | Posición de las filas respecto de los patines: líneas de fluencia de la placa, palanca de los pernos y separación y distancia al borde (J3.4, J3.5) |
 | Filete del alma, filete de los patines | Vacío: penetración completa. Con filete se revisa contra la fuerza del patín y el cortante (J2.4) |
 
 ### Placa posterior

@@ -317,8 +317,8 @@ EN: dict[str, str] = {
     "Mueva los anclajes fuera del plano de la cartela (más separación entre anclajes) o reduzca "
     "la arandela.":
         "Move the anchors off the gusset plane (wider anchor spacing) or use a smaller washer.",
-    "Revise la separación y las distancias a los bordes de los pernos (AISC 360-22 J3.3 a J3.5).":
-        "Review the bolt spacing and edge distances (AISC 360-22 J3.3 to J3.5).",
+    "Revise la separación y las distancias a los bordes de los pernos (AISC 360-22 J3.4 a J3.6).":
+        "Review the bolt spacing and edge distances (AISC 360-22 J3.4 to J3.6).",
     "Aumente el tamaño o el largo del filete (J2.2b).":
         "Increase the fillet size or length (J2.2b).",
     "Cartela: deformación plástica equivalente (FEM)":
@@ -1330,9 +1330,9 @@ EN: dict[str, str] = {
     "Empalme: {n} combinaciones calculadas.": "Splice: {n} combinations computed.",
     "Empalmes: verificaciones analíticas listas; el modelo CalculiX llega en una fase "
     "posterior.": "Splices: analytic checks done; the CalculiX model comes in a later phase.",
-    "La disposición de pernos no cumple los mínimos de AISC 360-22 §J3.3/§J3.4: revise el "
+    "La disposición de pernos no cumple los mínimos de AISC 360-22 §J3.4/§J3.5: revise el "
     "bloque {block}.": "The bolt layout does not meet the minimums of AISC 360-22 "
-                       "§J3.3/§J3.4: see the block {block}.",
+                       "§J3.4/§J3.5: see the block {block}.",
 }
 
 # several connections per project and the through-bolt connection in the interface
@@ -3639,10 +3639,10 @@ EN.update({  # HSS splice with side plates (S-1)
         "Only on the faces of width B (±z)",
     "Tipo de perno":
         "Bolt type",
-    "Vacío: la de §J3.3 para el diámetro del perno":
-        "Empty: that of §J3.3 for the bolt diameter",
     "Vacío: la de §J3.4 para el diámetro del perno":
         "Empty: that of §J3.4 for the bolt diameter",
+    "Vacío: la de §J3.5 para el diámetro del perno":
+        "Empty: that of §J3.5 for the bolt diameter",
     "Ω del fabricante":
         "Manufacturer's Ω",
     "φ del fabricante":

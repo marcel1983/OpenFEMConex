@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 The OpenFEMConex contributors
-"""Bolt and anchor layout limits (AISC 360-22 §J3.3, §J3.4; ACI 318-19 §17.9.2)."""
+"""Bolt and anchor layout limits (AISC 360-22 §J3.4, §J3.5; ACI 318-19 §17.9.2)."""
 
 import copy
 import json
@@ -29,6 +29,19 @@ def test_limits():
     assert [r.id for r in anchors] == ["detail.anchor_spacing", "detail.anchor_plate_edge"]
     assert all(r.status.value == "ok" for r in anchors)
     assert anchors[1].demand == pytest.approx(max(detailing.edge_distance_min(25.0), 30))
+
+
+def test_sections_of_each_edition():
+    # AISC 360-22 moved the spacing to §J3.4 and the edge distance to §J3.5
+    spacing, edge = detailing.bolt_layout([(0, 0), (0, 80)], 20.0, [("plate", "la placa", 40)])
+    assert spacing.clause == "AISC 360-22 §J3.4" and edge.clause == "AISC 360-22 §J3.5, Tabla J3.4"
+    points = [(-100, 0), (100, 0)]
+    current = detailing.anchor_layout(points, 25.0, 400, 400, 60)[1]
+    assert current.clause.startswith("AISC 360-22 §J3.5;")
+    old = detailing.anchor_layout(points, 25.0, 400, 400, 60, "ACI 318-08 §D.8.1",
+                                  "AISC 360-05 §J3.4")[1]
+    assert old.clause.startswith("AISC 360-05 §J3.4;")
+    assert {s.clause.split(" ")[1] for s in old.steps} == {"360-05"}
 
 
 def test_end_plate_layout():

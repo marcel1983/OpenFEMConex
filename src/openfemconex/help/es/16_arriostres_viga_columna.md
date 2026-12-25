@@ -107,7 +107,7 @@ cartela, y el programa lo marca como error; si está muy lejos, la cartela crece
 a compresión es más larga.
 
 En los arriostres empernados, el programa revisa además la separación y las distancias al borde de los
-pernos (§J3.3 a §J3.5) en el arriostre y en la cartela.
+pernos (§J3.4 a §J3.6) en el arriostre y en la cartela.
 
 ## HSS empernado con una placa
 
@@ -278,7 +278,7 @@ El programa revisa que el ala de la viga quepa entre las alas de la columna.
 | Viga | Fluencia, aplastamiento y, entre dos cartelas que empujan, pandeo del alma | §J10.2, §J10.3, §J10.5 |
 | Unión a la columna | Pernos, placa o ángulos, bloque de corte de la cartela y del alma de la viga | §J3, §J4; Manual Partes 9 y 10 |
 | Columna | Fluencia y aplastamiento del alma, corte del alma, efecto palanca en el ala; líneas de fluencia en el alma | §J10; Manual Parte 9; Guía 29 |
-| Disposición | Separaciones, distancias al borde, filetes mínimos y espacio entre las piezas | §J2.2b, §J3.3 a §J3.5 |
+| Disposición | Separaciones, distancias al borde, filetes mínimos y espacio entre las piezas | §J2.2b, §J3.4 a §J3.6 |
 
 Las verificaciones de disposición no dependen de las cargas y aparecen una sola vez, en el
 bloque **Disposición de pernos**. Un valor fuera de los límites hace que la conexión no

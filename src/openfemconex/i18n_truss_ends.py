@@ -261,10 +261,10 @@ TRUSS_ENDS: dict[str, str] = {
     "; anclajes con cabeza a {h} de profundidad": "; headed anchors with an embedment of {h}",
     "Use un cordón de más área o de alas más gruesas.":
         "Use a chord with more area or thicker outstanding legs.",
-    "Aumente el paso o la separación entre las líneas de pernos (mínimo 2⅔ d, §J3.3).":
-        "Increase the pitch or the distance between the lines of bolts (minimum 2⅔ d, §J3.3).",
-    "Acerque los pernos entre sí o a los bordes (máximos de §J3.5).":
-        "Move the bolts closer to each other or to the edges (maxima of §J3.5).",
+    "Aumente el paso o la separación entre las líneas de pernos (mínimo 2⅔ d, §J3.4).":
+        "Increase the pitch or the distance between the lines of bolts (minimum 2⅔ d, §J3.4).",
+    "Acerque los pernos entre sí o a los bordes (máximos de §J3.6).":
+        "Move the bolts closer to each other or to the edges (maxima of §J3.6).",
     "Aleje los pernos del borde (mínimo de la Tabla J3.4).":
         "Move the bolts away from the edge (minimum of Table J3.4).",
     "Aumente el filete al mínimo de la Tabla J2.4 para el espesor más delgado.":

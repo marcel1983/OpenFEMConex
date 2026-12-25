@@ -776,7 +776,7 @@ def report_blocks(data: Mapping[str, Any], results: ChevronResults, units: UnitS
                        [(c, f"{figure_base}{f}") for c, f in fem_figures[""] if f], False))
     blocks += [("h2", DETAIL_COMBO),
                ("p", "Tamaño y largo de los filetes (§J2.2b), separación y distancias a los "
-                     "bordes de los pernos (§J3.3 a §J3.5), proporciones de los atiezadores y "
+                     "bordes de los pernos (§J3.4 a §J3.6), proporciones de los atiezadores y "
                      "espacio entre los arriostres, la viga y los ángulos. No dependen de las "
                      "cargas: un valor fuera de estos límites es un error de la disposición.", ""),
                _checks_block(results.detailing, units), _traces_block(results.detailing, units)]

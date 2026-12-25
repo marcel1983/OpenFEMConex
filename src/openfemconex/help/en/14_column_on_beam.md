@@ -70,7 +70,7 @@ M<sub>x</sub> (about the beam axis), M<sub>y</sub> (in the plane of the beam) an
 | Plate | Prying (Part 9), cantilever outside the flange (§J4.5) |
 | Beam | Prying and flange local bending (§J10.1), web yielding in tension and compression (§J10.2), crippling (§J10.3), sidesway buckling (§J10.4), compression buckling (§J10.5, A-4), torsion (Design Guide 9) |
 | Stiffeners | Compression as a column (§J10.8, §J4.4), bearing (§J7), weld to the web, minimum width and thickness (§J10.8) |
-| Layout | Minimum and maximum bolt spacing and edge distances on the plate and the flange (§J3.3 to §J3.5), holes clear of the web fillet, column within the flange (A-3), stiffener proportions |
+| Layout | Minimum and maximum bolt spacing and edge distances on the plate and the flange (§J3.4 to §J3.6), holes clear of the web fillet, column within the flange (A-3), stiffener proportions |
 
 The layout goes in its own block, independent of the loads; a value outside the minimums
 is flagged as an error in the table and the report. The verdict of each combination is

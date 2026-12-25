@@ -366,7 +366,7 @@ def _plate(conn: ThroughBoltConnection, face: str) -> _Plate:
 
 
 def bolt_detailing(conn: ThroughBoltConnection) -> list[CheckResult]:
-    """Layout of the through-bolts: spacing (AISC §J3.3), edge distances (§J3.4) in the
+    """Layout of the through-bolts: spacing (AISC §J3.4), edge distances (§J3.5) in the
     end plate and in the back plate (or the end plate of the opposite beam), and the
     clearance of the rows to the beam flanges."""
     from openfemconex.detailing import bolt_layout, flange_clearance

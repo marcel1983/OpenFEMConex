@@ -86,8 +86,8 @@ ADVICE: list[tuple[str, str]] = [
     ("truss.fem_stiffener_strain", "Use atiezadores más gruesos o más largos."),
     ("truss.fem_converged", "El modelo no llegó a toda la carga: la conexión no la resiste; "
                             "refuércela según las verificaciones que no cumplen."),
-    ("truss.", "Corrija la disposición de pernos para cumplir las distancias de §J3.3 a "
-               "§J3.5."),
+    ("truss.", "Corrija la disposición de pernos para cumplir las distancias de §J3.4 a "
+               "§J3.6."),
 ]
 
 

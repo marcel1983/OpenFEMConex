@@ -67,13 +67,13 @@ ADVICE: list[tuple[str, str]] = [
     ("lap_", "Aumente el espesor o el ancho de la placa del HSS, o el largo de sus filetes."),
     ("tube_clearance", "Aumente la distancia del último perno al tubo: el HSS toca la cartela."),
     ("bolt_gage_min_spacing", "Separe más las dos líneas de pernos de la barra (mínimo 2⅔ d, "
-                              "§J3.3)."),
-    ("bolt_min_spacing", "Aumente el paso de los pernos de la barra (mínimo 2⅔ d, §J3.3)."),
-    ("bolt_gage_max_spacing", "Acerque las dos líneas de pernos de la barra (máximo de §J3.5)."),
-    ("bolt_max_spacing", "Reduzca el paso de los pernos de la barra (máximo de §J3.5)."),
+                              "§J3.4)."),
+    ("bolt_min_spacing", "Aumente el paso de los pernos de la barra (mínimo 2⅔ d, §J3.4)."),
+    ("bolt_gage_max_spacing", "Acerque las dos líneas de pernos de la barra (máximo de §J3.6)."),
+    ("bolt_max_spacing", "Reduzca el paso de los pernos de la barra (máximo de §J3.6)."),
     ("bolt_min_edge", "Aleje los pernos del borde de la barra (mínimo de la Tabla J3.4): aumente "
                       "la distancia al extremo o use un ala más ancha."),
-    ("bolt_max_edge", "Acerque los pernos al borde de la barra (máximo de §J3.5)."),
+    ("bolt_max_edge", "Acerque los pernos al borde de la barra (máximo de §J3.6)."),
     ("gusset_bolt_min_edge", "Aumente lo que la cartela sobresale de la unión de la barra: sus "
                              "pernos quedan muy cerca del borde (mínimo de la Tabla J3.4)."),
     ("whitmore_buckling", "Aumente el espesor de la cartela o acerque la punta de la barra al "
@@ -109,14 +109,14 @@ ADVICE: list[tuple[str, str]] = [
                          "gruesos."),
     ("chord_bolts", "Agregue pernos en el cordón (alargan también la cartela), aumente su diámetro "
                     "o use un cordón o una cartela más gruesos."),
-    ("chord_bolt_gage_", "Corrija la distancia entre las dos líneas de pernos del cordón (§J3.3 y "
-                         "§J3.5)."),
-    ("chord_bolt_min_spacing", "Aumente el paso de los pernos del cordón (mínimo 2⅔ d, §J3.3)."),
-    ("chord_bolt_max_spacing", "Reduzca el paso de los pernos del cordón (máximo de §J3.5)."),
+    ("chord_bolt_gage_", "Corrija la distancia entre las dos líneas de pernos del cordón (§J3.4 y "
+                         "§J3.6)."),
+    ("chord_bolt_min_spacing", "Aumente el paso de los pernos del cordón (mínimo 2⅔ d, §J3.4)."),
+    ("chord_bolt_max_spacing", "Reduzca el paso de los pernos del cordón (máximo de §J3.6)."),
     ("chord_bolt_min_edge", "Aleje los pernos del cordón del borde (mínimo de la Tabla J3.4): "
                             "alargue la cartela, corrija el gramil o reduzca lo que la cartela "
                             "queda hundida entre los ángulos."),
-    ("chord_bolt_max_edge", "Acerque los pernos del cordón a los bordes (máximo de §J3.5)."),
+    ("chord_bolt_max_edge", "Acerque los pernos del cordón a los bordes (máximo de §J3.6)."),
     ("chord_stem_edge", "Alargue la cartela en el cordón o use una T de alma más gruesa."),
     ("chord_wall_shear", "Alargue la cartela en el cordón o use un HSS de pared más gruesa."),
     ("chord_plastification_ip", "Alargue la cartela en el cordón: la cara del HSS toma el momento "
@@ -192,7 +192,7 @@ def installation_notes(data: Mapping[str, Any], joint: te.AnyJoint) -> list[str]
                      "pretensados si la fuerza se invierte con frecuencia o hay fatiga.")
     if any(m.section.kind is BraceKind.DOUBLE_ANGLE for m in members):
         notes.append("Conectores entre los dos ángulos de cada barra a la separación de los datos "
-                     "o del diseño de la barra (§E6 y §J3.5).")
+                     "o del diseño de la barra (§E6 y §J3.6).")
     notes.append("Soldaduras según AWS D1.1, con inspección visual de todos los filetes.")
     return notes
 

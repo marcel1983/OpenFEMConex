@@ -198,9 +198,9 @@ PAGES: dict[str, list[TBField]] = {
         F(SD + ("blind_hole",), "Agujero del perno ciego", help=H_SIDE,
           tip="Diámetro del agujero en la cubreplaca y en la pared"),
         F(SD + ("blind_min_spacing",), "Separación mínima del fabricante", help=H_SIDE,
-          tip="Vacío: la de §J3.3 para el diámetro del perno"),
+          tip="Vacío: la de §J3.4 para el diámetro del perno"),
         F(SD + ("blind_min_edge",), "Distancia mínima al borde del fabricante",
-          help=H_SIDE, tip="Vacío: la de §J3.4 para el diámetro del perno"),
+          help=H_SIDE, tip="Vacío: la de §J3.5 para el diámetro del perno"),
     ],
     "Atiezadores": [
         F(ST + ("thickness",), "Espesor t_s", help=H_STIFF,
