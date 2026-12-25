@@ -198,9 +198,11 @@ def area_of(m: Member) -> float:
     return float(tabulated(m.section).get("A") or shape_of(m).area)
 
 
-def plastic_of(m: Member) -> float:
-    """Plastic modulus for the bending in the plane of the web."""
-    return float(tabulated(m.section).get("Zx") or shape_of(m).plastic("y"))
+def plastic_of(m: Member, about: str = "y") -> float:
+    """Plastic modulus about the y axis, that of the bending in the plane of the web, or z."""
+    s = shape_of(m)
+    given = tabulated(m.section).get("Zx" if about == "y" else "Zy")
+    return float(given or s.plastic(about))
 
 
 def web_ratio(m: Member) -> float:
@@ -446,7 +448,8 @@ def _spliced(joint: FreeJoint, who: Mapping[str, Role], combos: list, methods: l
         if r.system not in (*COLUMNS, "SMF_splice"):
             continue
         m = joint.member(name)
-        pair = [(shape_of(x), grade_of(x.grade).Fy) for x in (m, _other(joint, m))]
+        both = (m, _other(joint, m))
+        pair = [(shape_of(x), grade_of(x.grade).Fy) for x in both]
         found = ratios(m.grade)
         assert found is not None
         at = max((c.forces[name].position for c in combos if name in c.forces), default=0.0)
@@ -480,7 +483,8 @@ def _spliced(joint: FreeJoint, who: Mapping[str, Role], combos: list, methods: l
                 add("D2.5b", method, f"{A341} §D2.5b: 0.5 R_y F_y A",
                     N=share * min(f for _, f in pair) * min(s.area for s, _ in pair))
             if r.story > 0:
-                Vz, Vy = (min(s.plastic(k) * f for s, f in pair) / r.story / a for k in "yz")
+                Vz, Vy = (min(plastic_of(x, k) * grade_of(x.grade).Fy for x in both) / r.story / a
+                          for k in "yz")
                 add("D2.5c", method, f"{A341} §D2.5c: M_pc/H", Vz=Vz, Vy=Vy)
             if r.system == "SMF_column" and bolted:
                 H = (r.clear_height if tube else 0.0) or r.story

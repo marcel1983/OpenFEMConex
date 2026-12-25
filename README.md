@@ -426,6 +426,8 @@ y la deformación plástica. Con esas fuerzas verifica pernos, filetes, bloque d
 netas y disposición según AISC 360-22, la deformación plástica de placas y barras y el hundimiento
 de las paredes de un tubo, que también verifica por fórmula, como la palanca en los pares de ángulos.
 Busca la carga crítica elástica de pandeo y, si es baja, resuelve el nudo con una curvatura inicial.
+Cada barra puede llevar su papel sísmico (arriostre de un OCBF o SCBF, viga de un IMF o SMF, empalme): el programa
+añade las cargas de capacidad de AISC 341-22 y AISC 358-22 y verifica sus requisitos, y los de ACI 318-19 en las anclas.
 Da la curva momento-giro o fuerza-desplazamiento de cada barra y el reporte. Puede empezar desde 63
 tipos del catálogo, y **Convertir en nudo libre** copia cualquier conexión que se pueda
 describir por piezas, con sus cargas, para cambiarla. Ejemplo `examples/nudo_libre.ocnx`.

@@ -417,7 +417,58 @@ def concrete() -> str:
     return _svg(840, 290, "".join(out))
 
 
-FIGURES = {"concreto": Template(concrete()),
+def _pull(x1: float, y1: float, x2: float, y2: float) -> str:
+    """Red arrow of a force."""
+    n = math.hypot(x2 - x1, y2 - y1)
+    c, s = (x2 - x1) / n, (y2 - y1) / n
+    tip = [(x2, y2), (x2 - 10 * c + 4 * s, y2 - 10 * s - 4 * c),
+           (x2 - 10 * c - 4 * s, y2 - 10 * s + 4 * c)]
+    return _line(x1, y1, x2 - 8 * c, y2 - 8 * s, RED) + _poly(tip, 'fill="#c0392b"')
+
+
+def seismic() -> str:
+    """The end of a brace with room to bend, the hinge of a beam and the splice of a column."""
+    shape = 'style="fill:#dfe6ec;stroke:#5b6b78;stroke-width:1.4"'
+    c, x0, y0 = math.cos(math.radians(45)), 40.0, 250.0
+
+    def at(u: float, v: float) -> tuple[float, float]:
+        """A point of the brace, from the corner of the gusset."""
+        return x0 + (u - v) * c, y0 - (u + v) * c
+
+    # the gusset between the beam, below, and the column, on the left
+    gusset = [(x0, y0), (x0, y0 - 150), at(142, 62), at(205, 26), at(205, -26), at(142, -62),
+              (x0 + 150, y0)]
+    turns = [k * math.pi / 60 for k in range(31)]
+    band = [(x0 + 150 * (1 - math.cos(q)), y0 - 150 * (1 - math.sin(q))) for q in turns]
+    out = [_text(14, 28, "$brace", "b"), _poly(gusset, PLATE),
+           _line(x0, y0, x0 + 230, y0, AXIS), _line(x0, y0, x0, 60, AXIS),
+           _line(x0, y0, x0 + 150, y0, WELD), _line(x0, y0, x0, y0 - 150, WELD),
+           _poly(band, BLUE, False), _line(*at(106, -106), *at(106, 106), GUIDE),
+           _line(*at(142, -90), *at(142, 14), GUIDE),
+           _poly([at(142, -14), at(262, -14), at(262, 14), at(142, 14)], shape),
+           _line(*at(107, -84), *at(141, -84), DIM), _text(at(142, -90)[0] + 6, y0 - 34, "2t"),
+           _text(*at(70, 0), "$band"), _pull(*at(205, 0), *at(255, 0)),
+           _text(at(235, 0)[0] + 22, 100, "$brace_force")]
+    x = 350.0  # the beam of a moment frame, with its diagram of moments
+    out += [_text(x - 14, 28, "$beam", "b"), _rect(x, 50, 34, 140, PLATE),
+            _rect(x + 34, 86, 180, 52, shape), _circle(x + 100, 112, 8, 'fill="#c0392b"'),
+            _line(x + 17, 112, x + 100, 112, GUIDE), _text(x + 84, 78, "$hinge"),
+            _line(x + 17, 250, x + 214, 250, AXIS),
+            _poly([(x + 17, 206), (x + 214, 246)], BLUE, False),
+            _line(x + 100, 250, x + 100, 223, RED), _line(x + 100, 122, x + 100, 223, GUIDE),
+            _text(x + 108, 215, "M_pr"), _text(x + 16, 202, "$at_node"),
+            _text(x + 130, 266, "$moments")]
+    x = 640.0  # the splice of a column
+    out += [_text(x - 24, 28, "$column", "b"), _rect(x, 140, 60, 110, PLATE),
+            _rect(x + 6, 70, 48, 67, shape), _line(x + 6, 138.5, x + 54, 138.5, WELD),
+            _pull(x + 11, 100, x + 11, 44), _text(x + 24, 58, "$flange"),
+            _pull(x + 54, 104, x + 96, 104), _text(x + 102, 108, "$shear"),
+            _text(x + 66, 143, "$splice"),
+            _line(x - 26, 250, x + 150, 250, AXIS), _text(x + 66, 244, "$floor")]
+    return _svg(850, 320, "".join(out))
+
+
+FIGURES = {"sismico": Template(seismic()), "concreto": Template(concrete()),
            "pandeo": Template(buckling()), "paredes": Template(walls()),
            "perfiles": Template(shapes()), "propias": Template(own_shapes()),
            "piezas": Template(more_shapes()),
@@ -425,6 +476,14 @@ FIGURES = {"concreto": Template(concrete()),
            "bloque": Template(block())}
 TEXTS = {
     "es": {
+        "sismico": {
+            "brace": "Arriostre: lugar para doblarse", "beam": "Viga: rótula plástica",
+            "column": "Empalme de columna", "hinge": "rótula",
+            "splice": "empalme", "floor": "viga", "band": "8t", "brace_force": "R_y F_y A_g",
+            "at_node": "en el nudo", "moments": "momento", "flange": "0.5 R_y F_y A_f por ala",
+            "shear": "M_pc/H",
+            "legend": "En rojo, lo que entrega la barra al fluir. En la cartela, la holgura recta "
+                      "de 2t o la curva de 8t, junto a la línea azul."},
         "propias": {
             "plates": "I armada", "box": "Cajón", "tube": "Tubo rect.", "round": "Tubo redondo",
             "channel": "Canal", "angle": "Ángulo", "tee": "T",
@@ -482,6 +541,14 @@ TEXTS = {
             "legend": "Rojo: tracción. Azul: cortante. Las líneas salen de la posición de los "
                       "pernos, de los bordes libres y de la dirección de la fuerza."}},
     "en": {
+        "sismico": {
+            "brace": "Brace: room to bend", "beam": "Beam: plastic hinge",
+            "column": "Column splice", "hinge": "hinge",
+            "splice": "splice", "floor": "beam", "band": "8t", "brace_force": "R_y F_y A_g",
+            "at_node": "at the node", "moments": "moment", "flange": "0.5 R_y F_y A_f each flange",
+            "shear": "M_pc/H",
+            "legend": "In red, what the member delivers when it yields. In the gusset, the "
+                      "straight room of 2t or the curved one of 8t, next to the blue line."},
         "propias": {
             "plates": "I of plates", "box": "Box", "tube": "Rect. tube", "round": "Round tube",
             "channel": "Channel", "angle": "Angle", "tee": "T",

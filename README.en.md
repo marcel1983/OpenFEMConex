@@ -412,7 +412,9 @@ check, and a CalculiX model with the forces of each bolt and fillet, the stresse
 strain. With those forces it checks bolts, fillets, block shear, net sections and layout to AISC
 360-22, the plastic strain of plates and members and the dent of the walls of a tube, which it also
 checks by formula, as the prying in pairs of angles. It finds the critical elastic buckling load and,
-when it is low, solves the joint with an initial bow. It gives the moment-rotation or
+when it is low, solves the joint with an initial bow. Each member can carry its seismic role
+(brace of an OCBF or SCBF, beam of an IMF or SMF, splice): the program adds the capacity loads of AISC 341-22 and
+AISC 358-22 and checks their requirements, and those of ACI 318-19 for the anchors. It gives the moment-rotation or
 force-displacement curve of each member and the report. It can start from 63 types of the catalogue,
 and **Convert to free joint** copies any connection that can be described by pieces, with its
 loads, to change it. Example `examples/nudo_libre.ocnx`.

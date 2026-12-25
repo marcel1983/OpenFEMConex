@@ -132,11 +132,36 @@ un límite superior.
 - `free_joint.prying.<grupos>`: tracción con palanca de los pernos de un par de ángulos a su apoyo (Manual, Parte
   9), con la fuerza que tira de la placa que va entre ellos repartida entre los pernos.
 
+### Diseño sísmico
+
+`free_joint_seismic.py` parte del papel de cada barra (`seismic` en su fila) y no de un sistema para todo el nudo:
+
+| Papel | Combinaciones | Requisitos |
+|---|---|---|
+| `OCBF`, `SCBF` | Con Ω0, limitada a la resistencia esperada (F1.6a) y, en una V, la viga con 0.3 P_n (F1.4a); los dos análisis de F2.3 | Tabla D1.1a; F1.5b en una V; en un SCBF, KL/r, área neta de un tubo ranurado, holgura y filetes de la cartela |
+| `collector` | Su N toma el cambio de fuerza de los arriostres, para que la barra que sostiene el nudo conserve su reacción | — |
+| `IMF`, `SMF` | M_pr = C_pr R_y F_y Z_e en la rótula, con 2 M_pr/L_h más la gravedad, hacia los dos lados (AISC 358-22 §2.4) | Tabla D1.1b de viga y columna; en un SMF, columna fuerte (E3.4a) y zona de panel (E3.6e); deriva, con la curva |
+| `SFRS`, `SMF_column` | D2.5b, D2.5c y, con pernos en un SMF, E3.6g | Altura del empalme (D2.5a), garganta de las ranuras, doble tracción en las de penetración parcial |
+| `SMF_splice` | R_y F_y Z de la viga | Zona protegida |
+
+- **Acero esperado.** `free_joint/steels.py` da un acero con R_y F_y y R_t F_u (Tabla A3.2) a la barra que fluye, sin φ y con
+  endurecimiento hasta F_u con 5 % de deformación, y su deformación plástica no es una verificación. Sin endurecimiento
+  no habría equilibrio, porque la carga es igual a la fluencia.
+- **Propiedades de la barra.** A, Z, r y h/t_w salen de la tabla de AISC, que incluye los filetes de laminación y las esquinas de un
+  tubo. En una sección con medidas propias salen de sus paredes.
+- **Conexión precalificada** (`prequalified`). Las combinaciones con la rótula usan φ_d = 1.00 en lo que fluye y φ_n = 0.90 en lo que se rompe
+  (AISC 358-22 §2.4.1). Sin esa casilla quedan los factores de AISC 360-22.
+- **Anclas** (`Concrete.seismic`). Donde el sismo pasa del 20 % de una fuerza, 0.75 en las resistencias del concreto en tracción (ACI 318-19
+  §17.10.5.4). `overstrength`: fuerzas con Ω0. `ductile`: el acero antes que el concreto y ocho diámetros de longitud libre.
+- **Deriva.** La curva es de una carga en un solo sentido, y a su giro se suma el elástico de media luz de la viga, no el de la columna.
+
 ### Desde el catálogo
 
 El paquete `free_joint_catalog` escribe una conexión del catálogo como nudo libre: `rebuild` da las piezas y
 `convert`, las filas que el usuario edita, los casos y las combinaciones. Cada módulo trae una familia. La
 excepción `NotYet` dice por qué una conexión no se puede convertir y `Conversion.notes`, qué se queda fuera.
+`Conversion.seismic` lleva el papel sísmico de cada barra. Quedan fuera los límites de medidas de AISC 358, la rotación de F2.6b y el
+diseño de los anclajes por lo que entrega la viga o la fluencia de la placa.
 
 | Familia | Se convierte | Todavía no |
 |---|---|---|
@@ -583,7 +608,8 @@ Un empalme grande tarda: EV-1, con 52 000 nodos y 8000 contactos, pasa de una ho
 Pruebas: `tests/test_free_joint.py` y `tests/test_free_joint_shapes.py` (piezas, malla y leyes), `tests/test_free_joint_fem.py`
 (CalculiX), `tests/test_free_joint_buckling.py` (pandeo), `tests/test_free_joint_steel.py` (tubos redondos, altura variable, ranuras y
 pernos de tubos), `tests/test_free_joint_ends.py` (aberturas, placas dobladas, alma de la columna, apoyos y empalmes de armadura) y
-`tests/test_free_joint_catalog.py` (conversión, paredes y palanca) y `tests/test_free_joint_concrete.py` (concreto, anclas y llave).
+`tests/test_free_joint_catalog.py` (conversión, paredes y palanca), `tests/test_free_joint_concrete.py` (concreto, anclas y llave) y
+`tests/test_free_joint_seismic.py` (fuerzas de capacidad y requisitos, contra los del catálogo).
 
 ## Verificaciones
 
@@ -628,7 +654,7 @@ notas de montaje.
 | `gui/free_joint_window.py` | Pestañas, árbol y análisis |
 
 En el archivo, una conexión tiene `members` (perfil, `azimuth`, `slope`, `roll`, `offset_y`,
-`offset_z`, `reference`, `gap`, `supported`, `continuous`, `ends`, `carries`, `load_at`), `operations` (cada una con
+`offset_z`, `reference`, `gap`, `supported`, `continuous`, `ends`, `carries`, `load_at`, `seismic` y los datos de su papel), `operations` (cada una con
 `op`: `Cut`, `Cope`, `Reduce`, `Taper`, `Slot`, `Plate`, `EndPlate`, `Shape`, `Bolts`, `Weld`, `Concrete`, `Anchors` o `Lug`) y `cases`, donde `loads` guarda las fuerzas de
 cada barra (`N`, `Vy`, `Vz`, `Mx`, `My`, `Mz`, en los ejes de la barra).
 

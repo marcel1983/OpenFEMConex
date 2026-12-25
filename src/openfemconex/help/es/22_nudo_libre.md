@@ -31,7 +31,7 @@ Hay dos formas de no empezar de cero:
   del tipo elegido.
 
 El nudo que resulta se edita como cualquier otro. Un aviso dice lo que **no** lleva de la conexión original,
-por ejemplo las verificaciones sísmicas o las ranuras cortas de una placa. Las fuerzas pasan a los ejes de
+por ejemplo los límites de medidas de AISC 358 o las ranuras cortas de una placa. Las fuerzas pasan a los ejes de
 cada barra y se aplican en la misma sección que en la conexión original. Cada parte del nudo libre queda
 con sus medidas, así que un cambio en una barra no mueve los pernos ni las placas.
 
@@ -297,6 +297,57 @@ largo de esa barra no hay nada que comprobar: el otro apoyo toma lo que falte.
 En *Todas las conexiones*, el nudo libre se resuelve en las combinaciones marcadas en Cargas. Queda como
 *Incompleta* mientras falte alguna por resolver y ninguna verificación falle.
 
+## Diseño sísmico
+
+![Lo que entregan las barras que fluyen](img/es/fl_sismico.png)
+
+En un sistema sísmico unas barras fluyen y las uniones tienen que resistir lo que esas barras entregan. Dígale al programa cuáles son
+con *Papel en el sistema sísmico*, en los datos de cada barra. El papel agrega combinaciones y requisitos de AISC 341-22.
+Las demás barras no llevan papel. Las conexiones sísmicas del catálogo se convierten con el suyo.
+
+| Papel | Lo que agrega |
+|---|---|
+| Arriostre de un OCBF | Con Ω0, su fuerza no pasa de su resistencia esperada (F1.6a). En una V, también la viga con 0.3 P<sub>n</sub> en el arriostre comprimido (F1.4a) |
+| Arriostre de un SCBF | Dos análisis en cada combinación con sismo (F2.3): *a*, todos en su resistencia esperada; *b*, los comprimidos con 0.3 de la suya, ya pandeados |
+| Viga que equilibra los arriostres | Su axial toma el cambio de fuerza de los arriostres |
+| Viga de un IMF o de un SMF | La rótula plástica con M<sub>pr</sub> = C<sub>pr</sub> R<sub>y</sub> F<sub>y</sub> Z<sub>e</sub> y su cortante, hacia los dos lados (AISC 358-22 §2.4) |
+| Columna empalmada | 0.5 R<sub>y</sub> F<sub>y</sub> A<sub>f</sub> por ala (D2.5b), M<sub>pc</sub>/H (D2.5c) y, en un SMF con pernos, R<sub>y</sub> F<sub>y</sub> Z (E3.6g) |
+| Viga empalmada de un SMF | R<sub>y</sub> F<sub>y</sub> Z de la viga, y el empalme fuera de la zona protegida |
+
+En esas combinaciones el modelo da a la barra que fluye su **resistencia esperada**, R<sub>y</sub> F<sub>y</sub>, con endurecimiento, y no verifica su
+deformación plástica: es la que el sistema busca. Las placas, los pernos y las soldaduras conservan sus factores. La resistencia
+esperada sale de la Tabla A3.2, y un acero que no está en ella no puede tener papel.
+
+**Lo que hay que dar:**
+
+- **Combinaciones con sismo:** un caso de tipo E, S<sub>DS</sub> y Ω0, en Cargas. Un marco a momento no los necesita.
+- **Fuerzas que trae:** marque las que use el papel. Una rótula lleva Vz y My; el programa avisa si falta una.
+- **Arriostres:** su longitud entre rótulas, para el pandeo. Sin ella, su compresión es R<sub>y</sub> F<sub>y</sub> A<sub>g</sub>, del lado seguro para la unión.
+- **Vigas de un marco:** la distancia del nudo a la rótula, que es media columna más S<sub>h</sub>, y la distancia entre las dos rótulas.
+- **Empalmes de columna:** la altura de entrepiso, para M<sub>pc</sub>/H.
+
+**Requisitos que no dependen de las cargas.** Van en el reporte aparte, y si uno falla el nudo falla:
+
+- Esbeltez de paredes, alas y almas de las barras que fluyen y de la columna (Tabla D1.1).
+- En un SCBF: KL/r hasta 200, área neta de un tubo ranurado con sus refuerzos, holgura del extremo para que la cartela se
+  doble y soldaduras de la cartela para su fluencia. La holgura *recta* pide 2t desde la línea que une los puntos sujetos; la *curva*, 8t
+  junto a la elipse, o 6t si la cartela va soldada por un solo borde.
+- En un SMF: columna fuerte y viga débil, y espesor de la zona de panel.
+- En un empalme: su altura, la garganta de las soldaduras de ranura y la zona protegida.
+
+**Deriva de un marco.** Con *Curvas de las barras* activo, la curva momento-giro de la viga debe conservar 0.80 M<sub>p</sub> a 0.04 rad en un
+SMF y a 0.02 rad en un IMF. Es una carga en un solo sentido: no reemplaza el ensayo cíclico ni la precalificación.
+
+**Conexión precalificada de AISC 358.** Con esa casilla, las combinaciones con la rótula usan los factores de AISC 358-22 §2.4.1. Los límites
+de medidas de cada conexión se verifican en su tipo del catálogo, no aquí.
+
+**Anclas en el concreto.** En el concreto elija *Fuerzas con Ω0* o *Anclas dúctiles a tracción* (ACI 318-19 §17.10). Donde el sismo pasa del 20 % de la
+fuerza, el concreto en tracción cuenta con 0.75 de su resistencia. Con anclas dúctiles, el acero debe fallar antes que el concreto y
+tener ocho diámetros de longitud libre.
+
+El reporte dice lo que **no** se verifica: la rotación de la unión viga-columna y el arriostramiento lateral de la viga de un SCBF, las placas
+de continuidad, los pernos pretensados y la tenacidad de las soldaduras críticas.
+
 ## Lo que el programa no ve
 
 El programa no detecta piezas que se atraviesan: en el modelo, cada una va por su lado. Tampoco comprueba que
@@ -430,9 +481,10 @@ Estos estados límite dependen solo del modelo, y el reporte los nombra:
 - La flexión de la placa sobre el concreto: es su deformación plástica en el modelo.
 
 En el concreto **no se verifican** su flexión, su cortante, su punzonamiento ni su refuerzo, que van en el diseño de la cimentación o del
-muro. Tampoco el refuerzo de anclaje, el sismo en los anclajes (ACI 318-19 §17.10) ni las anclas posinstaladas.
+muro. Tampoco el refuerzo de anclaje ni las anclas posinstaladas.
 
-El modelo **no verifica** la fatiga, el deslizamiento crítico ni los requisitos sísmicos de AISC 341.
+El modelo **no verifica** la fatiga ni el deslizamiento crítico. Los requisitos sísmicos solo se verifican si alguna barra tiene un papel en el
+sistema sísmico.
 
 ## Curvas
 
