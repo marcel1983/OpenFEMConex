@@ -26,6 +26,8 @@ Los cambios se deshacen y rehacen (Ctrl+Z, Ctrl+Y), una conexión se duplica con
 cargas y se puede guardar como plantilla propia para usarla en otros proyectos.
 **Todas las conexiones** las resuelve una tras otra, con una tabla de resultados, su
 resumen en Excel y los reportes juntos.
+**Importar de Excel** agrega placas base desde las tablas de ETABS o SAP2000 y conexiones de
+cualquier tipo desde una plantilla de Excel, con una vista previa.
 
 ![Selector de conexiones por familia](docs/img/selector_conexiones.png)
 

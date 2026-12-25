@@ -112,6 +112,73 @@ table and a link to each one, in the results folder of the project. Two connecti
 the same name share their folder: the program asks to change one. The results are not
 saved in the project file; they last while it is open.
 
+## Import loads from Excel
+
+**Project › Excel › Import** reads two kinds of file and shows a preview. Nothing goes
+into the project until you press **Add**, and **Undo** removes everything at once.
+
+### Base plates from ETABS or SAP2000
+
+Export the tables to Excel from the program, with their titles and units, in a single
+file. These are needed:
+
+- **SAP2000**: Joint Coordinates, Joint Restraint Assignments, Joint Reactions, Load Case
+  Definitions, Connectivity - Frame, Frame Section Assignments, Frame Local Axes
+  Assignments and Frame Section Properties 01 - General.
+- **ETABS**: Point Object Connectivity, Joint Assignments - Restraints, Joint Reactions,
+  Column Object Connectivity, Frame Assignments (Section Properties, Local Axes and
+  Summary), Frame Section Property Definitions, Load Pattern Definitions and Load Case
+  Definitions.
+- In both: **Base Reactions**, to compare the sum of reactions, and the definitions of the
+  combinations if you are going to import combinations.
+
+The bases with the same column and the same support (fixed or pinned) make **a single
+connection**, with the loads of all of them. The combinations are formed joint by joint:
+the loads of two joints are never added. **Split the groups** gives a connection for each
+base.
+
+- **Loads**: the load cases, from which the program forms the ASCE 7 combinations, or the
+  combinations of the model, already factored. With seismic cases, write S<sub>DS</sub>. A
+  response spectrum goes in as an E case. A case with a few steps (directions and
+  eccentricities) goes in with a case for each step. An envelope gives its largest and its
+  smallest axial force, each with the largest shears and moments, because its values do not
+  happen together: it is on the safe side.
+- **Signs**: the load on the plate is the opposite of the reaction. A positive P is
+  compression; V and M go along the depth of the column and those of the weak axis across
+  it, following the rotation of its local axes. The torsion is not imported and a note says
+  so.
+- **Model base**: the plate, the concrete, the anchors and the welds are copied from a base
+  plate of the project, a template or the initial data. **Fit the plate and the anchors**
+  keeps the distances to the faces of the column. It is a starting point: check each
+  connection.
+- **Keep only the combinations that can govern** leaves out of a group each combination for
+  which there are others with equal or larger shears and moments, one with more axial force
+  and another with less. The values are compared without sign, because the plate is
+  symmetric; with free anchor positions none is left out.
+
+The table below compares, case by case, the **sum of the reactions** of the supports with
+the total reaction of the model. When they differ, some supports are missing in the
+tables, such as springs.
+
+### Excel template for any type
+
+**Project › Excel › Template** writes a file with a sheet for each connection type and the
+columns of its loads, with those the project already has if you want. Each row is a case:
+
+- **Connection**: if the project already has the name, its loads change; if not, it is added.
+- **Location** (optional): for a connection that repeats in several joints or axes. The
+  combinations are formed in each location.
+- **Copy from** (optional): connection of the project or template that gives a new one its
+  geometry. Empty: the initial data of the type.
+- **Type**: D, L, Lr, S, R, W, WT or E for a service case; LRFD or ASD for forces that
+  already are those of a combination.
+
+In the sheet of the free joints, the column **Member** says which member the forces belong
+to; each case is repeated in a row for each member.
+
+The yellow row has the units and can be changed. The signs of each force are written in
+each sheet. Save the file and read it with **Import**.
+
 ## Units
 
 The units are chosen in **Project › Display units** and apply everywhere:
