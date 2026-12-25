@@ -35,7 +35,9 @@ from openconex.core.materials import STEELS
 from openconex.units import Kind, UnitSystem, parse
 
 from openfemconex.free_joint import (
+    Anchors,
     Bolts,
+    Concrete,
     Cope,
     Cut,
     EndPlate,
@@ -43,6 +45,7 @@ from openfemconex.free_joint import (
     FreeJoint,
     FreeResult,
     JointError,
+    Lug,
     Member,
     Plate,
     Reduce,
@@ -61,9 +64,9 @@ from openfemconex.verdict import CheckSet, passes
 
 __all__ = ["CASE_KEYS", "KINDS", "METHODS", "OPERATION_NAMES", "PLANES", "TYPE", "WAYS",
            "Balance", "Combination", "ComboResult", "FemSide", "OperationError", "balance",
-           "body_names", "build", "combinations", "draft", "kind_of", "new_connection",
-           "new_member", "new_operation", "piece_label", "piece_names", "rename",
-           "solve_combination", "stiffeners", "summary", "walls"]
+           "body_names", "build", "combinations", "concrete_names", "draft", "kind_of",
+           "new_connection", "new_member", "new_operation", "piece_label", "piece_names",
+           "rename", "solve_combination", "stiffeners", "summary", "walls"]
 
 TYPE = "free_joint"
 KINDS = {TYPE: "Nudo libre"}
@@ -73,7 +76,8 @@ OPERATION_NAMES = {"Cut": "Corte", "Cope": "Recorte en el extremo",
                    "Reduce": "Sección reducida (RBS)", "Taper": "Altura variable",
                    "Slot": "Ranura en un tubo", "Plate": "Placa",
                    "EndPlate": "Placa de extremo", "Shape": "Trozo de perfil",
-                   "Bolts": "Pernos", "Weld": "Soldadura"}
+                   "Bolts": "Pernos", "Weld": "Soldadura", "Concrete": "Concreto",
+                   "Anchors": "Anclas en el concreto", "Lug": "Llave de cortante"}
 NAMELESS = ("Cut", "Cope", "Reduce", "Taper", "Slot")
 """Operations known by the member that they change."""
 PLANES = {"xz": "Plano x-z", "xy": "Plano x-y", "yz": "Plano y-z", "free": "Otra dirección"}
@@ -143,7 +147,21 @@ OPERATION_DATA: dict[str, dict[str, Any]] = {
     "Weld": {"name": "", "piece": "", "to": "", "kind": "fillet", "size": "6 mm", "sides": 2,
              "edges": "", "electrode": "E70XX", "start": "", "length": "",
              "bearing": False, "throat": ""},
+    "Concrete": {"name": "", "plate": "", "side": -1, "far": "", "fc": "28 MPa",
+                 "thickness": "500 mm", "edge_u0": "", "edge_u1": "", "edge_v0": "",
+                 "edge_v1": "", "held": "back", "grout": "", "friction": 0.0, "embedded": False,
+                 "cracked": True, "supplementary": False, "lightweight": 1.0, "area_ratio": ""},
+    "Anchors": {"name": "", "concrete": "", "kind": "rod", "diameter": "24 mm",
+                "grade": "ASTM F1554 Gr. 36", "Fy": "351.6 MPa", "Fu": "448.2 MPa",
+                "hef": "400 mm", "shear": False, "layout": "grid", "columns": 2, "rows": 2,
+                "gage": "200 mm", "pitch": "200 mm", "u": "0 mm", "v": "0 mm",
+                "points": [["0 mm", "0 mm"]], "hole": "", "washer": "", "head": ""},
+    "Lug": {"name": "", "concrete": "", "width": "200 mm", "embedment": "75 mm",
+            "thickness": "32 mm", "direction": "u", "u": "0 mm", "v": "0 mm", "weld": "8 mm",
+            "grade": "ASTM A572 Gr. 50", "electrode": "E70XX"},
 }
+EDGES = ("edge_u0", "edge_u1", "edge_v0", "edge_v1")
+"""From the centre of the plate to the edges of the concrete, towards −u, +u, −v and +v."""
 
 
 def new_operation(op: str, name: str = "", **values: Any) -> dict[str, Any]:
@@ -353,15 +371,19 @@ def _end_plate(row, r: _Reader) -> EndPlate:
                     str(row.get("grade")))
 
 
-def _bolts(row, r: _Reader) -> Bolts:
+def _positions(row, r: _Reader) -> tuple[tuple[float, float], ...]:
+    """The points of a group, given one by one or by a grid."""
     if row.get("layout") == "points":
-        points = r.points("posiciones")
-    else:
-        nu, nv = r.count("columns", "columnas"), r.count("rows", "filas")
-        gage = r.length("gage", "la separación entre columnas") if nu > 1 else 0.0
-        pitch = r.length("pitch", "la separación entre filas") if nv > 1 else 0.0
-        points = tuple(((i - (nu - 1) / 2) * gage, (j - (nv - 1) / 2) * pitch)
-                       for j in range(nv) for i in range(nu))
+        return r.points("posiciones")
+    nu, nv = r.count("columns", "columnas"), r.count("rows", "filas")
+    gage = r.length("gage", "la separación entre columnas") if nu > 1 else 0.0
+    pitch = r.length("pitch", "la separación entre filas") if nv > 1 else 0.0
+    return tuple(((i - (nu - 1) / 2) * gage, (j - (nv - 1) / 2) * pitch)
+                 for j in range(nv) for i in range(nu))
+
+
+def _bolts(row, r: _Reader) -> Bolts:
+    points = _positions(row, r)
     if not points:
         raise JointError("el grupo no tiene pernos")
     diameter = r.length("diameter", "el diámetro")
@@ -405,9 +427,61 @@ def _weld(row, r: _Reader) -> Weld:
                 throat)
 
 
+def _concrete(row, r: _Reader) -> Concrete:
+    if not row.get("plate"):
+        raise JointError("elija la placa que apoya en el concreto")
+    ratio = r.number("area_ratio", "A2/A1")
+    if ratio and ratio < 1:
+        raise JointError("A2/A1 no es menor que 1")
+    light = r.number("lightweight", "λ") or 1.0
+    if not 0.75 <= light <= 1:
+        raise JointError("λ va de 0.75 a 1")
+    e = [r.length(k, "distancia al borde", 0.0) for k in EDGES]
+    return Concrete(
+        str(row["name"]), str(row["plate"]), side=1 if int(row.get("side") or -1) > 0 else -1,
+        fc=r.length("fc", "f'c", kind=Kind.STRESS),
+        thickness=r.length("thickness", "el espesor del concreto"),
+        edges=(e[0], e[1], e[2], e[3]), held=str(row.get("held") or "back"),
+        grout=r.length("grout", "mortero", 0.0), friction=r.number("friction", "μ"),
+        embedded=bool(row.get("embedded")), far=str(row.get("far") or ""),
+        cracked=bool(row.get("cracked", True)), supplementary=bool(row.get("supplementary")),
+        lightweight=light, area_ratio=ratio)
+
+
+def _anchors(row, r: _Reader) -> Anchors:
+    if not row.get("concrete"):
+        raise JointError("elija el concreto donde van las anclas")
+    du, dv = (r.length(k, "centro del grupo", 0.0) for k in "uv")
+    points = _positions(row, r)
+    if row.get("layout") != "points":
+        points = tuple((u + du, v + dv) for u, v in points)
+    kind = str(row.get("kind") or "rod")
+    stud = kind == "stud"
+    return Anchors(
+        str(row["name"]), str(row["concrete"]), points, r.length("diameter", "el diámetro"),
+        kind=kind, hef=0.0 if kind == "through" else r.length("hef", "la profundidad"),
+        grade=str(row.get("grade") or "ASTM F1554 Gr. 36"),
+        Fy=r.length("Fy", "F_y", kind=Kind.STRESS) if stud else 0.0,
+        Fu=r.length("Fu", "F_u", kind=Kind.STRESS) if stud else 0.0,
+        shear=bool(row.get("shear")), hole=0.0 if stud else r.length("hole", "agujero", 0.0),
+        washer=0.0 if stud else r.length("washer", "arandela", 0.0),
+        head=r.length("head", "área de la cabeza", 0.0, Kind.AREA))
+
+
+def _lug(row, r: _Reader) -> Lug:
+    if not row.get("concrete"):
+        raise JointError("elija el concreto donde va la llave")
+    return Lug(str(row["name"]), str(row["concrete"]), r.length("width", "el ancho"),
+               r.length("embedment", "la profundidad"), r.length("thickness", "el espesor"),
+               str(row.get("direction") or "u"),
+               (r.length("u", "posición u", 0.0), r.length("v", "posición v", 0.0)),
+               r.length("weld", "filetes", 0.0), str(row.get("grade") or "ASTM A572 Gr. 50"),
+               str(row.get("electrode") or "E70XX"))
+
+
 _BUILDERS = {"Cut": _cut, "Cope": _cope, "Reduce": _reduce, "Taper": _taper, "Slot": _slot,
              "Plate": _plate, "EndPlate": _end_plate, "Shape": _shape, "Bolts": _bolts,
-             "Weld": _weld}
+             "Weld": _weld, "Concrete": _concrete, "Anchors": _anchors, "Lug": _lug}
 
 
 def label(row: Mapping[str, Any]) -> str:
@@ -505,6 +579,12 @@ def piece_names(data: Mapping[str, Any], upto: int | None = None) -> list[str]:
     return out
 
 
+def concrete_names(data: Mapping[str, Any], upto: int | None = None) -> list[str]:
+    """The blocks of concrete before an operation."""
+    return [str(o["name"]) for o in (data.get("operations") or [])[:upto]
+            if o.get("op") == "Concrete" and o.get("name")]
+
+
 def body_names(data: Mapping[str, Any], upto: int | None = None) -> list[str]:
     """Members and fittings before an operation: a weld can take all their walls at once."""
     rows = [*(data.get("members") or ()),
@@ -552,7 +632,7 @@ def rename(data: dict[str, Any], old: str, new: str) -> None:
         return text
 
     for row in data.get("operations") or ():
-        for key in ("member", "to", "piece"):
+        for key in ("member", "to", "piece", "plate", "far", "concrete"):
             if key in row:
                 row[key] = follow(row[key])
         for key in ("pieces", "cut_to"):
@@ -805,6 +885,22 @@ def result_rows(side: FemSide) -> list[tuple[str, str, float, Kind | None]]:
         for k, (V, T) in enumerate(bolts, start=1):
             out.append((f"{group} {k}", "Corte en el perno", V, Kind.FORCE))
             out.append((f"{group} {k}", "Tracción en el perno", T, Kind.FORCE))
+    for c in r.concrete:
+        for a in c.anchors:
+            name = f"{a.line.group} {a.line.number}"
+            if a.line.shear:
+                V = max(float(np.linalg.norm(a.shear[:2])), float(np.linalg.norm(a.far[:2])))
+                out.append((name, "Corte en el ancla", V, Kind.FORCE))
+            out.append((name, "Tracción en el ancla", max(a.tension, 0.0), Kind.FORCE))
+        for plate, (C, *_, top) in c.pressed.items():
+            out.append((plate, "Compresión en el concreto", C, Kind.FORCE))
+            out.append((plate, "Presión máxima en el concreto", top, Kind.STRESS))
+            slid = float(np.linalg.norm(c.slid.get(plate, np.zeros(2))))
+            if slid > 1.0:
+                out.append((plate, "Fricción en el concreto", slid, Kind.FORCE))
+        if c.block.lug is not None:
+            out.append((c.block.lug.name, "Fuerza de la llave en el concreto",
+                        float(np.linalg.norm(c.lug)), Kind.FORCE))
     from openfemconex.free_joint_checks import whole_welds
 
     welds: dict[str, float] = {}

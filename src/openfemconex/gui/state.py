@@ -419,12 +419,18 @@ class ProjectState(QObject):
         """Add the free joint of a connection, which stays as it is; returns the index of the new
         one. Raises ``free_joint_catalog.NotYet`` when it cannot be done."""
         conns = self.connections()
-        conns.append(self._new_free_joint(conns[index], conns))
+        base = index < 0 or conns[index].get("type") == base_plates.TYPE
+        # a base plate goes with the library of the project
+        data = ({**base_plates.tree(self.data, index), "type": base_plates.TYPE} if base
+                else conns[index])
+        conns.append(self._new_free_joint(data, conns))
         self._set_connections(conns)
         return len(conns) - 1
 
     @staticmethod
     def _new_connection(kind: str, existing: list[dict[str, Any]]) -> dict[str, Any]:
+        if kind == base_plates.TYPE:
+            return base_plates.entry(TEMPLATE, "PB-1")
         from openfemconex import end_plate_project as ep_project
         from openfemconex import shear_tab_project as st_project
         from openfemconex import splice_project as sp_project

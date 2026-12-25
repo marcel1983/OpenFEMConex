@@ -169,6 +169,10 @@ def _free(data: dict[str, Any], units) -> Model:
             fasteners.append(b)
     sections = {m.name: m.section for m in joint.members}
     sections |= {o.name: o.section for o in joint.operations if hasattr(o, "section")}
+    blocks = {b.name: b for b in found.blocks}
+    drawn: dict[str, list[Body]] = {}
+    for b in bodies(p for p in parts(joint, found) if p.name.split("/")[0] in blocks):
+        drawn.setdefault(b.name, []).append(b)
     out = Model(joint.name, [])
     owners: dict[str, list[str]] = {}
     for name, p in found.pieces.items():
@@ -181,6 +185,19 @@ def _free(data: dict[str, Any], units) -> Model:
     for group in _joined(fasteners):
         b = groups[group[0].name]
         out.solids.append(Solid(f"{b.group} Ø{b.diameter:.4g} {b.grade}", group))
+    for name, block in blocks.items():
+        for key, mine in drawn.items():
+            owner, _, what = key.partition("/")
+            if owner != name:
+                continue
+            line = next((a for a in block.anchors if a.group == what), None)
+            if line is not None:
+                grade = "" if line.kind == "stud" else f" {line.grade}"
+                out.solids += [Solid(f"{what} Ø{line.diameter:.4g}{grade}", g)
+                               for g in _joined(mine)]
+            else:
+                out.solids.append(Solid(what or name, mine,
+                                        around=not what or what == tr("mortero")))
     return out
 
 

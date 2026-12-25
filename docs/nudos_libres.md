@@ -20,6 +20,9 @@ rectangulares y redondos, tubos y vigas armadas, con su dirección, giro y excen
 | `Plate` | Placa plana de contorno cualquiera, en los ejes del nudo o de una barra |
 | `EndPlate` | Placa contra la cara de una pieza, en el extremo de una barra que se corta a ella |
 | `Bolts` | Pernos a través de dos o más piezas paralelas en contacto. Pueden atravesar un tubo de lado a lado; con `shear`, `tension` y `phi` son ciegos, con la resistencia de su fabricante |
+| `Concrete` | Bloque de concreto contra una cara de una placa: f'c, espesor, bordes desde el centro de la placa (0: el concreto sigue), mortero, fricción, placa embebida a ras y placa de la otra cara (`far`). `held` dice si se apoya por detrás o por los lados |
+| `Anchors` | Anclas de un bloque: varillas (`rod`), pernos de cabeza (`stud`) o pernos que lo atraviesan (`through`), en puntos medidos desde el centro de la placa. Con `shear` toman cortante |
+| `Lug` | Llave de cortante bajo la placa, en u, en v o en cruz |
 | `Weld` | Filetes, penetración completa (`size=0`) o parcial (`throat`), en los bordes de una pieza que tocan a otra, solo en el tramo que está sobre ella. También de borde con borde, sin filete. Las piezas pueden ser un perfil entero. `start` y `length` dan un filete parcial en cada borde |
 
 Cada pared de un perfil es una pieza (`shapes.py`), con su nombre en los ejes de la barra:
@@ -47,7 +50,8 @@ malla, resultado = solve(nudo, [Forces("viga", Vz=-200e3, position=250.0)], "car
 
 Cada barra dice qué fuerzas transmite (`carries`); en las demás direcciones su extremo queda
 sujeto. Una barra comprimida tampoco se desplaza de lado en el plano en el que su combinación no trae cortante ni
-momento: ahí la sostiene el resto de la estructura. Una barra con `supported=True` sostiene el nudo. Las cargas se dan en la sección
+momento: ahí la sostiene el resto de la estructura. La excepción es un nudo que solo sostiene el concreto: si las demás barras
+empujan en ese plano, su extremo queda libre para que el cortante llegue a las anclas. Una barra con `supported=True` sostiene el nudo. Las cargas se dan en la sección
 `position` y pasan al extremo con el momento que les corresponde. Unidades: N, mm, MPa.
 
 ## Modelo
@@ -67,6 +71,18 @@ momento: ahí la sostiene el resto de la estructura. Una barra con `supported=Tr
 
 El apoyo de la cabeza y el pie del filete no son detalles menores: con el filete en la cara del
 alma y el perno en su eje, el modelo del ensayo WT1 da 97 kN con 1.5 mm de separación en vez de 109 kN.
+
+### Concreto
+
+`free_joint/concrete.py` coloca el bloque, las anclas y la llave desde los ejes de la placa, y `concrete_mesh.py` lo malla:
+
+| Tema | Criterio |
+|---|---|
+| Bloque | Sólidos C3D8I elásticos con E_c = 4700 √f'c, sin fisuras ni refuerzo. Hasta los bordes dados o, si no hay, hasta donde deja de influir |
+| Apoyo de la placa | Contacto que solo empuja. El mortero es una capa del mismo material |
+| Anclas | Cuatro resortes que solo tiran, de la arandela a un disco de concreto en la cabeza, con E·A y su largo, sin adherencia. Elásticos en el diseño, porque ACI 318-19 no los deja llegar a la fluencia; en las curvas ceden en F_y y llegan a F_u con 10 % |
+| Cortante | Un camino por dirección: las anclas que lo toman, la llave o la fricción. Nunca se suman. Un perno de cabeza sigue la ley de Ollgaard, Slutter y Fisher (1971); una varilla o un perno pasante es una barra empotrada en los dos extremos a través del mortero y media placa |
+| Pernos pasantes | Resortes entre las dos placas; el concreto se apoya por sus lados |
 
 ### Pandeo
 
@@ -111,10 +127,10 @@ excepción `NotYet` dice por qué una conexión no se puede convertir y `Convers
 | Momento | Placa de extremo, CJP, WUF-W, RBS y placas de ala, contra el ala o el alma de la columna | Placa de extremo contra el alma |
 | Empalmes W, L y HSS | Con cubreplacas, a tope, placa de extremo, bridas y ángulos; tubos redondos; pernos pasantes y ciegos; una o dos placas pasantes | Un solo ángulo de alas desiguales |
 | Columna sobre viga y viga sobre columna | Con placa, W o HSS; viga inclinada, de altura variable y acartelada | Ala superior inclinada, columna inclinada hacia el lado de la viga |
-| Nudos y apoyos de armadura | Tubo con tubo, cartela sobre 2L, T o HSS, apoyo en una columna W o HSS; placa que atraviesa el tubo; apoyo y empalme con cartela | Apoyo en concreto, asiento deslizante, relleno soldado |
+| Nudos y apoyos de armadura | Tubo con tubo, cartela sobre 2L, T o HSS, apoyo en una columna W o HSS o en concreto; placa que atraviesa el tubo; apoyo y empalme con cartela | Asiento deslizante sobre acero, relleno soldado |
 | Arriostres y chevrón | HSS rectangulares y redondos, L, 2L y W, soldados o empernados; momento en el alma de la columna | Refuerzos de un arriostre de ángulos, pares de ángulos en el alma de un W |
-
-La placa base, los pernos pasantes y la placa embebida necesitan concreto y quedan para una fase posterior.
+| Placa base | Columna W, armada, HSS o cruciforme, vertical o inclinada; varillas, llave, pedestal, rigidizadores y arriostres | Rigidizadores en las esquinas de un tubo rectangular, refuerzos de un arriostre de ángulos |
+| Pernos pasantes y placa embebida | Una viga con placa posterior o dos vigas opuestas; placa simple sobre pernos de cabeza | — |
 
 ## Validación
 
@@ -499,7 +515,7 @@ Un empalme grande tarda: EV-1, con 52 000 nodos y 8000 contactos, pasa de una ho
 Pruebas: `tests/test_free_joint.py` y `tests/test_free_joint_shapes.py` (piezas, malla y leyes), `tests/test_free_joint_fem.py`
 (CalculiX), `tests/test_free_joint_buckling.py` (pandeo), `tests/test_free_joint_steel.py` (tubos redondos, altura variable, ranuras y
 pernos de tubos), `tests/test_free_joint_ends.py` (aberturas, placas dobladas, alma de la columna, apoyos y empalmes de armadura) y
-`tests/test_free_joint_catalog.py` (conversión, paredes y palanca).
+`tests/test_free_joint_catalog.py` (conversión, paredes y palanca) y `tests/test_free_joint_concrete.py` (concreto, anclas y llave).
 
 ## Verificaciones
 
@@ -518,6 +534,10 @@ AISC 360-22 donde la hay. El identificador es `free_joint.<verificación>.<grupo
 | Filetes | Décimo más cargado del largo, con el ángulo de su fuerza |
 | Carga crítica elástica de pandeo | Análisis lineal de estabilidad de la combinación (arriba) |
 | Fluencia de la pared de un tubo y palanca en ángulos, por fórmula | Fuerzas de los filetes y de la placa entre los ángulos (arriba) |
+| Aplastamiento del concreto | Compresión de cada placa, en el rectángulo centrado en ella; si cae en el borde, el área de contacto del modelo |
+| Anclas: acero, extracción, arrancamiento, desprendimiento lateral, palanca, interacción | Tracción y cortante de cada ancla; ACI 318-19 Capítulo 17 (`free_joint_anchors.py`) |
+| Llave de cortante | Todo el cortante en su dirección; ACI 318-19 §17.11 con una profundidad de apoyo de hasta dos espesores |
+| Cortante que no llega al concreto ≤ 5 % | Equilibrio entre las barras y lo que toman las anclas, la fricción y la llave, si el concreto sostiene solo el nudo. Si falta más, el extremo de una barra se lo queda y es un error de los datos |
 | Separaciones, distancias al borde y catetos | Geometría; por debajo del mínimo es un error |
 
 - Una combinación sin resolver no está verificada: sin su modelo no hay fuerzas, y la conexión queda
@@ -541,7 +561,7 @@ notas de montaje.
 
 En el archivo, una conexión tiene `members` (perfil, `azimuth`, `slope`, `roll`, `offset_y`,
 `offset_z`, `reference`, `gap`, `supported`, `continuous`, `ends`, `carries`, `load_at`), `operations` (cada una con
-`op`: `Cut`, `Cope`, `Reduce`, `Taper`, `Slot`, `Plate`, `EndPlate`, `Shape`, `Bolts` o `Weld`) y `cases`, donde `loads` guarda las fuerzas de
+`op`: `Cut`, `Cope`, `Reduce`, `Taper`, `Slot`, `Plate`, `EndPlate`, `Shape`, `Bolts`, `Weld`, `Concrete`, `Anchors` o `Lug`) y `cases`, donde `loads` guarda las fuerzas de
 cada barra (`N`, `Vy`, `Vz`, `Mx`, `My`, `Mz`, en los ejes de la barra).
 
 - Las fuerzas de las barras que no sostienen el nudo cargan el modelo. Las que se escriben en la

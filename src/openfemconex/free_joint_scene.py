@@ -12,8 +12,10 @@ from typing import Any
 import numpy as np
 
 from openfemconex.ar_scene import _cylinder, _prism, draw_parts
+from openfemconex.free_joint.concrete import Block
 from openfemconex.free_joint.model import FreeJoint
 from openfemconex.free_joint.pieces import Partial, Piece, centroid, lengths
+from openfemconex.i18n import tr
 from openfemconex.sp_scene import WELD
 from openfemconex.tb_scene import BOLT, PLATE, STEEL, Part
 
@@ -22,6 +24,9 @@ __all__ = ["draw", "draw_results", "isometric", "parts", "render_figures",
 
 SELECTED = "#e0563b"
 SUPPORT = "#7489a3"
+CONCRETE = "#b9b4a7"
+CLEAR = 0.35
+"""Opacity of the concrete, to see its anchors."""
 
 
 def selected_names(data: Mapping[str, Any], kind: str, index: int) -> set[str]:
@@ -68,6 +73,54 @@ def parts(joint: FreeJoint, found: Partial, selected: set[str] | frozenset = fro
         for o in offsets:
             out.append(Part(_cylinder(e.start + o, e.end + o, max(1.4 * e.size, 4.0)), color, 1.0,
                             to.name + "/" + e.group))
+    for b in found.blocks:
+        out += _concrete(b, selected)
+    return out
+
+
+def _slab(b: Block, u: tuple[float, float], v: tuple[float, float], w: tuple[float, float]):
+    """A box in the axes of a block."""
+    return _prism([b.world(p, q, w[0]) for p, q in ((u[0], v[0]), (u[1], v[0]), (u[1], v[1]),
+                                                     (u[0], v[1]))], (w[1] - w[0]) * b.axes[2])
+
+
+def _concrete(b: Block, selected: set[str] | frozenset) -> list[Part]:
+    """A block with its grout, its anchors and its shear lug."""
+    u0, u1, v0, v1 = b.extent
+    pick = b.name in selected
+    out = [Part(_slab(b, (u0, u1), (v0, v1), (-b.total, -b.grout or b.front)),
+                SELECTED if pick else CONCRETE, CLEAR, b.name)]
+    if b.grout:
+        u, v = b.size[0] / 2, b.size[1] / 2
+        out.append(Part(_slab(b, (-u, u), (-v, v), (-b.grout, 0.0)), CONCRETE, 0.7,
+                        b.name + "/" + tr("mortero")))
+    for a in b.anchors:
+        color, d = SELECTED if a.group in selected else BOLT, a.diameter
+        foot, name = b.head_level(a), f"{b.name}/{a.group}"
+        top = 0.0 if a.kind == "stud" else b.plate_thickness
+        end = top if a.kind == "stud" else top + 1.6 * d
+        out.append(Part(_cylinder(b.world(*a.at, foot), b.world(*a.at, end), d), color, 1.0, name))
+        heads = [(foot, foot - 0.6 * d)]
+        if a.kind == "through":
+            foot -= b.far_thickness
+            heads = [(foot, foot - 0.9 * d)]
+            out.append(Part(_cylinder(b.world(*a.at, foot - 1.4 * d), b.world(*a.at, 0.0), d),
+                            color, 1.0, name))
+        if a.kind != "stud":
+            heads.append((top, top + 0.9 * d))
+        for p, q in heads:
+            out.append(Part(_cylinder(b.world(*a.at, p), b.world(*a.at, q), 1.7 * d), color, 1.0,
+                            name))
+    if b.lug is not None:
+        lug, half = b.lug, (b.lug.thickness / 2, b.lug.width / 2)
+        for way, sides in (("u", half), ("v", half[::-1])):
+            if lug.direction in (way, "both"):
+                u, v = lug.at
+                out.append(Part(_slab(b, (u - sides[0], u + sides[0]), (v - sides[1],
+                                                                        v + sides[1]),
+                                      (-b.grout - lug.embedment, 0.0)),
+                                SELECTED if lug.name in selected else PLATE, 1.0,
+                                f"{b.name}/{lug.name}"))
     return out
 
 
@@ -115,13 +168,12 @@ def draw_results(plotter, vtu, field: str = "von Mises", scale: float = 5.0, res
     from openfemconex import cb_scene
 
     cb_scene.draw_results(plotter, vtu, field, scale, reset, edges, whole,
-                          colors={1: SUPPORT, 2: STEEL, 4: PLATE}, view=isometric)
+                          colors={1: SUPPORT, 2: STEEL, 4: PLATE, 5: CONCRETE}, view=isometric)
 
 
 def _plastic(r) -> str:
     """Caption of the plastic strain."""
     from openfemconex.free_joint_project import piece_label
-    from openfemconex.i18n import tr
 
     name, value = max(r.strain.items(), key=lambda v: v[1], default=("", 0.0))
     return tr("Deformación plástica equivalente: máx. {e} % en {piece}", e=f"{100 * value:.2f}",

@@ -14,7 +14,8 @@ The forces of every bolt and weld are those of the CalculiX model, prying includ
   these limit states.
 
 :func:`layout` does not depend on the loads: spacing and edge distances of the bolts, and size
-and length of the fillets.
+and length of the fillets. The concrete and its anchors are in
+:mod:`openfemconex.free_joint_anchors`.
 """
 
 from __future__ import annotations
@@ -498,9 +499,10 @@ def fem_checks(m: FreeMesh, res: FreeResult, method: Method, combo: str,
                strain_limit: float = 0.05, forces: Iterable[Forces] = ()) -> list[CheckResult]:
     """The checks of a solved combination. ``forces``: those of the members, for the stress of a
     tube along its axis."""
+    from openfemconex.free_joint_anchors import concrete_checks
     from openfemconex.free_joint_walls import prying_checks, wall_checks
 
-    out = []
+    out, forces = [], list(forces)
     if not res.converged:
         out.append(unconverged(f"{PREFIX}.fem_converged", res.fraction, combo, method))
     for name, strain in res.strain.items():
@@ -519,7 +521,8 @@ def fem_checks(m: FreeMesh, res: FreeResult, method: Method, combo: str,
     return (out + _bolt_checks(m, res, edges, method, combo) + _weld_checks(m, res, method, combo)
             + group_checks(m, res.planes, edges, method, combo)
             + prying_checks(m, res.planes, method, combo)
-            + wall_checks(m, res, forces, method, combo))
+            + wall_checks(m, res, forces, method, combo)
+            + concrete_checks(m, res, method, combo, forces))
 
 
 def _dents(m: FreeMesh, res: FreeResult) -> dict[str, tuple[float, float]]:
@@ -594,11 +597,15 @@ def layout(source: Resolved, label: Callable[[str], str] = str) -> list[CheckRes
             key = "weld_" + r.id.rsplit(".", 1)[-1]
             r = r.model_copy(update={"combo": detailing.DETAIL_COMBO})
             welds.setdefault((e.group, key), []).append(r)
-    return out + [_named(_worst(rs), key, group) for (group, key), rs in welds.items()]
+    from openfemconex.free_joint_anchors import concrete_layout
+
+    out += [_named(_worst(rs), key, group) for (group, key), rs in welds.items()]
+    return out + concrete_layout(source, label)
 
 
 def unformulated(source: Resolved, label: Callable[[str], str] = str) -> list[str]:
     """Limit states of this joint that no formula covers: they depend on the model alone."""
+    from openfemconex.free_joint_anchors import notes as concrete_notes
     from openfemconex.free_joint_walls import notes
     from openfemconex.i18n import tr
 
@@ -620,4 +627,4 @@ def unformulated(source: Resolved, label: Callable[[str], str] = str) -> list[st
             out.append(tr("{group}: con agujeros mayores que los estándar la unión debe ser de "
                           "deslizamiento crítico (AISC 360-22 §J3.3 y §J3.9), que el programa no "
                           "verifica en los nudos libres.", group=group))
-    return out + notes(source, label)
+    return out + notes(source, label) + concrete_notes(source)

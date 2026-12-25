@@ -72,9 +72,9 @@ def write_buckling(path: str | Path, m: FreeMesh, forces: Iterable[Forces], dat:
 
     closed = [k for k, c in enumerate(m.contacts)
               if (moved(u, c.slave) - moved(u, c.master)) @ c.normal < 0]
-    springs = [(p.bolt.axis, a, b) for p in m.planes for a, b in p.tension]
-    taut = [k for k, (n, a, b) in enumerate(springs)
-            if (moved(points, b) - moved(points, a)) @ n > 0]
+    points = {**points, **dat.get("displacements/LINKPOINTS", {})}
+    taut = [k for k, (p, a, b) in enumerate(m.pulled)
+            if (moved(points, b) - moved(points, a)) @ p.axis > 0]
     return write_inp(path, m, forces, method=method, yield_scale=1.0, modes=MODES, closed=closed,
                      taut=taut)
 

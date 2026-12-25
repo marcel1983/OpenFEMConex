@@ -1,9 +1,10 @@
 # Free joint
 
 A free joint does not start from a known configuration: you add **members** and **operations** (cuts,
-plates, lengths of shapes, bolts and welds) until it is built, and CalculiX solves the whole joint.
+plates, lengths of shapes, bolts, welds and concrete with its anchors) until it is built, and CalculiX solves the whole joint.
 
-Bolts, welds and sections are checked with AISC 360-22 and the forces of the model; plates and members,
+Bolts, welds and sections are checked with AISC 360-22 and the forces of the model, and the anchors in
+concrete with ACI 318-19; plates and members,
 with their plastic strain and their buckling. Some limit states depend on the model alone. If the connection
 is in the catalogue, use its type, because it has all the formulas of the code; if you need to change something
 that its type does not let you change, convert it to a free joint.
@@ -35,10 +36,10 @@ such as the seismic checks or the short slots of a plate. The forces go to the a
 the same section as in the original connection. Each part of the free joint keeps its own dimensions, so a change
 in a member does not move the bolts or the plates.
 
-The base plate, the through-bolts, the embedded plate and the truss supported on concrete are not converted yet. All the
-steel types are converted, but some options are not: the moment end plate against the web of the column, the sloping top flange of a
+All the types are converted, but some options are not: the reinforcement of the angle braces of a base plate, the
+corner stiffeners of a rectangular tube column, the moment end plate against the web of the column, the sloping top flange of a
 beam over a column, a column that leans sideways of the beam, the splice of a single angle of unequal legs, the
-reinforcement of an angle brace, the pairs of angles on the web of a W brace, the sliding seat and the welded filler
+reinforcement of an angle brace, the pairs of angles on the web of a W brace, the sliding seat on steel and the welded filler
 under a spliced chord. The program tells the reason in each case.
 
 A converted **bent plate** may fail by the deformation of its fillet even when it passes in the catalogue. The model
@@ -208,6 +209,40 @@ to the node.
 bearing and the fillet takes the tension, the shear and the rest. Otherwise all the compression goes through the
 fillet.
 
+### Concrete
+
+![Concrete, anchors and lug](img/en/fl_concreto.png)
+
+A block of concrete against the face of a plate: a footing, a wall or a column. Give its strength, its
+**thickness** and the distance from the centre of the plate to each **edge**, in the axes u and v of the plate. An empty
+edge means that the concrete goes on. The drawing shows the block transparent, with its anchors.
+
+- **Face of the plate**: in a horizontal *x-y* plate, u × v points up, so the back face is the lower one.
+- **Supported**: *from behind* for a footing, *by its sides* for a wall or a column that bends.
+- **Grout**: a layer under the plate, with the modulus of the concrete. Rods that take shear lose 20 % there.
+- **Friction**: with a coefficient μ, the compression takes the shear in the directions where neither the anchors nor the
+  lug take it. The three ways are not added, as in Design Guide 1.
+- **Embedded plate, flush**: the outer face of the plate is level with that of the concrete.
+- **Plate of the other face**: the one that takes the bolts that go through the concrete.
+
+The concrete of the model is elastic and only pushes: the plate lifts where there is no compression. It has no reinforcement.
+
+### Anchors in the concrete
+
+- **Rods** with a nut or a head below, for base plates. They take shear if you tick it, which assumes their washers welded to
+  the plate.
+- **Headed studs** welded to the plate, for embedded plates.
+- **Bolts through** the concrete up to the plate of the other face.
+
+The positions are given from the centre of the plate, as a grid or one by one. In the model, an anchor is a spring without bond
+between the plate and its head, with the area of its diameter. When empty, the hole and the washer are those of Table 14-2 of the AISC Manual.
+
+### Shear lug
+
+A vertical plate, or two in a cross, welded under the base plate. It takes all the shear in the direction that you choose. According to
+ACI 318-19 §17.11, it bears on the concrete only down to **two thicknesses**: a deeper lug takes the breakout of the concrete
+farther, but does not raise its bearing.
+
 ### Pieces that touch
 
 Two pieces whose faces touch bear on each other, without friction, even when they share no bolts: the model finds
@@ -224,6 +259,10 @@ shear of a beam given at the bolts has no moment there, but it has one at the fa
 end is held. A beam that is free to move sideways may keep the analysis from converging.
 A member in compression does not sway in the plane where its combination has no shear and no moment: the rest of
 the structure holds it there.
+
+In a base plate with braces, tick Vy, Vz, My and Mz in the column and in the braces. An end that is held would keep part
+of the shear, and the anchors or the lug would look less loaded. If more than 5 % of the shear does not reach the
+concrete, the check *Shear that does not reach the concrete* fails.
 
 The table *What reaches the node* adds the forces of the members in the axes of the joint. The member that holds
 the joint takes that sum as its reaction. To **check the equilibrium** against your analysis, give also the
@@ -264,6 +303,13 @@ adequate**, and neither is a model that does not reach the full load.
 | Leg and length of the fillets | — | §J2.2b |
 | Partial penetration and its throat | Mean force in the worst tenth of its length | Tables J2.5 and J2.3 |
 | Blind bolt in shear, in tension and both | Most loaded bolt | Data of the manufacturer |
+| Bearing of the concrete | Compression under the plate, on the area centred on it | §J8 |
+| Friction | Shear that the plate takes by friction | Design Guide 1 |
+| Steel, pullout, breakout and side-face blowout of the anchors in tension | Anchors that pull, with their eccentricity | ACI 318-19 §17.6 |
+| Steel, breakout and pryout of the anchors in shear | Shear of the anchors and its direction | ACI 318-19 §17.7 |
+| Tension and shear together in the anchors | The largest ratio of each one | ACI 318-19 §17.8 |
+| Lug: bearing, breakout, steel and weld | All the shear in its direction | ACI 318-19 §17.11 and AISC 360-22 |
+| Spacing and edge of the anchors | — | ACI 318-19 §17.9 |
 
 ### Reduced yield stress
 
@@ -325,6 +371,18 @@ of the column curve of AISC.
 
 The buckling of a member outside the joint is not included: review it with its real length.
 
+### Concrete and anchors
+
+The checks of ACI 318-19 use the tension and the shear of each anchor in the model, with the prying of the plate included.
+The breakout takes only the anchors that pull. In shear towards an edge, the row farthest from it takes all the force, because the
+anchors are welded to the plate. Rods with grout or a thick washer are also checked in bending, as in Design Guide 1.
+
+A plate that barely touches the concrete with its edge, like that of a column in tension, concentrates the compression there. In that
+case the contact area of the model is used.
+
+ACI 318 is a strength design code: in the **ASD** combinations only the steel of the anchors and the bearing of AISC are checked, and
+the report says so.
+
 ### Block shear and net sections
 
 ![Block shear and net sections](img/en/fl_bloque.png)
@@ -347,6 +405,10 @@ These limit states depend on the model alone, and the report names them:
   bolts than the connection of the catalogue and its formula: for a flange that is in the catalogue, use its type.
 - The bending of the wall of a tube under a through or a blind bolt.
 - Block shear and the net section of the groups that do not fill a grid.
+- The bending of the plate on the concrete: it is its plastic strain in the model.
+
+In the concrete, its bending, its shear, its punching and its reinforcement **are not checked**: they belong to the design of the
+footing or the wall. Neither are the anchor reinforcement, the earthquake in the anchors (ACI 318-19 §17.10) or post-installed anchors.
 
 The model **does not check** fatigue, slip-critical bolts or the seismic requirements of AISC 341.
 

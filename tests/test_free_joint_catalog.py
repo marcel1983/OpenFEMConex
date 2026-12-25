@@ -13,7 +13,7 @@ from openconex.core.loads import Method
 from openconex.core.materials import STEELS
 from openconex.units import Kind, parse
 
-from openfemconex import beam_on_column_project, splice_project
+from openfemconex import base_plates, beam_on_column_project, splice_project
 from openfemconex import free_joint_catalog as catalogue
 from openfemconex import free_joint_project as fj
 from openfemconex import free_joint_walls as walls
@@ -59,7 +59,7 @@ def tried():
     from openfemconex.gui.state import ProjectState
 
     for t in TYPES:
-        if t.available and t.key not in ("base_plate", "free_joint"):
+        if t.available and t.key != "free_joint":
             yield pytest.param(ProjectState.new_connection(t.key), id=t.key)
     for kind in catalogue.FAMILIES:
         for c in examples(kind):
@@ -90,15 +90,15 @@ def test_a_connection_and_its_rows_are_the_same_joint(data):
 
 
 def test_what_cannot_be_converted_says_why():
-    seat = example("gusset_joint", "NC-4")
-    for data, why in ((seat, "sobre concreto"),
-                      ({"type": "embedded_plate"}, "concreto"), ({"type": "otra"}, "convertir")):
+    tube = json.loads((EXAMPLES / "rigidizadores_tubo.ocnx").read_text())
+    tube = {**base_plates.tree(tube, -1), "type": "base_plate"}
+    for data, why in ((tube, "tubo rectangular"), ({"type": "otra"}, "convertir")):
         with pytest.raises(catalogue.NotYet, match=why):
             catalogue.convert(data, SI)
     set_language("en")
     try:
-        with pytest.raises(catalogue.NotYet, match="on concrete"):
-            catalogue.convert(seat, SI)
+        with pytest.raises(catalogue.NotYet, match="rectangular tube"):
+            catalogue.convert(tube, SI)
     finally:
         set_language("es")
 

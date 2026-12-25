@@ -53,14 +53,14 @@ def names(joint):
     return {getattr(op, "name", "") for op in joint.operations}
 
 
-def test_only_the_seat_on_concrete_is_left_out_of_the_examples():
+def test_no_connection_of_the_examples_is_left_out():
     left = []
     for c in everything():
         try:
             catalogue.rebuild(c, SI)
         except catalogue.NotYet as error:
-            left.append((c["name"][:4], "concreto" in str(error)))
-    assert left == [("NC-4", True)]
+            left.append((c["name"], str(error)))
+    assert left == []
 
 
 # ------------------------------------------------------------------------- plate through a tube
