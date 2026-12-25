@@ -8,6 +8,7 @@ import pytest
 
 pytest.importorskip("pytestqt")
 
+from openfemconex.drawing.describe import DESCRIBERS
 from openfemconex.gui.drawing_dialog import DrawingDialog, DrawingWindow  # noqa: E402
 from openfemconex.gui.main import MainWindow  # noqa: E402
 from openfemconex.gui.state import ProjectState  # noqa: E402
@@ -29,7 +30,8 @@ def test_dialog_marks_the_current_one(qtbot):
     assert dialog.chosen() == [0, 1]
 
 
-def test_types_without_a_drawing_cannot_be_chosen(qtbot):
+def test_types_without_a_drawing_cannot_be_chosen(qtbot, monkeypatch):
+    monkeypatch.delitem(DESCRIBERS, "embedded_plate")
     state = ProjectState()
     state.open(EXAMPLES / "placa_embebida.ocnx")
     dialog = DrawingDialog(state, [(0, "PE-1")], 0)

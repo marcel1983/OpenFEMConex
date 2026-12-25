@@ -72,7 +72,7 @@ class Format:
     def length(self, mm: float) -> str:
         """A length: inches with fractions to 1/16, or millimetres with one decimal."""
         if not self.imperial:
-            return f"{math.floor(mm * 10 + 0.52) / 10:.1f}".removesuffix(".0")
+            return f"{math.floor(mm * 10 + 0.55) / 10:.1f}".removesuffix(".0")
         inches = mm / 25.4
         near = Fraction(round(inches * 16), 16)
         if abs(float(near) - inches) > 0.004:
@@ -199,6 +199,37 @@ class Pen:
             dimstyle=_dimstyle(self.doc, self.scale),
             dxfattribs={"layer": "S-ANNO-DIMS"}).render()
 
+    def aligned(self, p1, p2, base: float, fmt: Format, text: str = "") -> None:
+        """A dimension parallel to the line from ``p1`` to ``p2``, ``base`` at its left."""
+        size = math.dist(p1, p2)
+        if p2[0] < p1[0] - 1e-6 or (abs(p2[0] - p1[0]) <= 1e-6 and p2[1] < p1[1]):
+            p1, p2, base = p2, p1, -base  # its text reads from below or from the right
+        self.space.add_aligned_dim(
+            p1=self.at(p1), p2=self.at(p2), distance=base, text=text or fmt.length(size),
+            dimstyle=_dimstyle(self.doc, self.scale),
+            dxfattribs={"layer": "S-ANNO-DIMS"}).render()
+
+    def angle(self, center, first: float, last: float, radius: float, sides=(True, True)
+              ) -> None:
+        """An arc with its angle between two directions [rad], less than 180° apart; ``sides``
+        draws each direction."""
+        s, layer = self.scale, "S-ANNO-DIMS"
+        turn = (last - first + math.pi) % (2 * math.pi) - math.pi
+        a, b = (first, first + turn) if turn > 0 else (first + turn, first)
+        self.space.add_arc(self.at(center), radius, math.degrees(a), math.degrees(b),
+                           dxfattribs={"layer": layer})
+
+        def out(angle: float, r: float) -> tuple[float, float]:
+            return center[0] + r * math.cos(angle), center[1] + r * math.sin(angle)
+
+        for angle, shown in ((first, sides[0]), (last, sides[1])):
+            if shown:
+                self.line(center, out(angle, radius + 1.5 * s), layer)
+        text = f"{math.degrees(abs(turn)):.1f}".removesuffix(".0") + "°"
+        half = abs(math.cos((a + b) / 2)) * text_width(text) / 2
+        self.text(text, out((a + b) / 2, radius + (1.8 + half) * s), layer=layer,
+                  align=Align.MIDDLE_CENTER)
+
     def weld(self, tip, elbow, *, kind: str = "fillet", size: str = "", other: str = "",
              sides: str = "arrow", length: str = "", around: bool = False, field: bool = False,
              tail: str = "", direction: int = 1) -> float:
@@ -324,7 +355,11 @@ def sheet(doc, name: str, fmt: Format, data: dict[str, str], first: bool) -> Fra
     for tall, label, key, size in rows:
         pen.line((left, y + tall), (x1, y + tall), layer, lineweight=25)
         pen.text(tr(label), (left + 2, y + tall - 1.5), layer=layer, align=Align.TOP_LEFT)
-        lines = fit(data.get(key, "").strip() or "-", 61, size)
+        value, room = data.get(key, "").strip() or "-", tall - 5
+        lines = fit(value, 61, size)
+        if 1.5 * size * len(lines) > room:  # a long one, in smaller letters
+            size = TEXT
+            lines = fit(value, 61, size)[:max(1, int(room / (1.5 * size)))]
         step = 1.5 * size
         middle = y + (tall - 4) / 2 + step * (len(lines) - 1) / 2
         for i, line in enumerate(lines):

@@ -233,6 +233,24 @@ def _straight(q: np.ndarray) -> np.ndarray:
     return q[turn > 1e-4 * np.linalg.norm(a, axis=1) * np.linalg.norm(b, axis=1)]
 
 
+def _turned(q: np.ndarray) -> np.ndarray | None:
+    """The turn that puts the longest side of an outline upright, or level when that is
+    nearer; None when it has a side that already is."""
+    if len(q) >= ROUND:
+        return None
+    sides = np.roll(q, -1, axis=0) - q
+    size = np.linalg.norm(sides, axis=1)
+    slope = np.abs(sides).min(axis=1) / size
+    if (slope[size > 0.05 * size.sum()] < 0.005).any():
+        return None
+    x, y = sides[int(np.argmax(size))] / size.max()
+    if abs(y) >= abs(x):  # to (0, ±1)
+        k = 1.0 if y > 0 else -1.0
+        return np.array([[k * y, -k * x], [k * x, k * y]])
+    k = 1.0 if x > 0 else -1.0
+    return np.array([[k * x, k * y], [-k * y, k * x]])
+
+
 def flat(body: Body, up=(0.0, 0.0, 1.0)) -> Flat | None:
     """The body as a plate, its second axis along ``up`` when it can be; None when it does
     not have a constant thickness."""
@@ -281,6 +299,10 @@ def flat(body: Body, up=(0.0, 0.0, 1.0)) -> Flat | None:
     inner = [_straight(q) for q in loops[1:]]
     if _area(outline) < 0:
         outline, inner = outline[::-1], [q[::-1] for q in inner]
+    turned = _turned(outline)
+    if turned is not None:  # a piece with every side sloped goes along its longest one
+        outline, inner = outline @ turned.T, [q @ turned.T for q in inner]
+        axes = np.array([*(turned @ axes[:2]), normal])
     origin = (float(level.min())) * normal
     return Flat(body.name, origin, axes, outline, thickness, inner)
 

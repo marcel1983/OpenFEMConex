@@ -13,7 +13,7 @@ from openfemconex.embedded_plate_project import Embedded
 from openfemconex.st_scene import _beam, _plate_and_bolts
 from openfemconex.tb_scene import BOLT, CONCRETE, PLATE, REBAR, Part, _box, _positions
 
-__all__ = ["draw", "isometric", "parts", "plate_centre"]
+__all__ = ["anchor_lines", "draw", "isometric", "parts", "plate_centre"]
 
 
 def plate_centre(model: Embedded) -> tuple[float, float]:
@@ -65,12 +65,13 @@ def _bars(model: Embedded, box: tuple[float, float, float, float]) -> list[Part]
             for x in (-b.axis, -m.thickness + b.axis) for y in ys]
 
 
-def _anchor_bars(model: Embedded, y: float, z: float) -> list[Part]:
-    """Anchor reinforcement: legs beside the studs and hairpins around the farthest ones."""
-    import pyvista as pv
-
+def anchor_lines(model: Embedded, y: float, z: float
+                 ) -> list[tuple[float, list[tuple[float, float, float]]]]:
+    """Anchor reinforcement: diameter and centre line of the legs beside the studs and of the
+    hairpins around the farthest ones."""
     conn = model.conn
-    p, m, lines = conn.plate, conn.member, []
+    p, m = conn.plate, conn.member
+    lines: list[tuple[float, list[tuple[float, float, float]]]] = []
     t = conn.tension_bars
     if t is not None:
         x1 = -(t.cover + t.diameter / 2)
@@ -95,8 +96,14 @@ def _anchor_bars(model: Embedded, y: float, z: float) -> list[Part]:
             lines.append((h.diameter, [(x, y - sx - near, z + end), (x, y - sx - near, z + start),
                                        (x, y - sx, z + start - sign * near),
                                        (x, y - sx + near, z + start), (x, y - sx + near, z + end)]))
+    return lines
+
+
+def _anchor_bars(model: Embedded, y: float, z: float) -> list[Part]:
+    import pyvista as pv
+
     return [Part(pv.lines_from_points(points).tube(radius=d / 2, n_sides=12), REBAR, 1.0,
-                 "refuerzo de anclaje") for d, points in lines]
+                 "refuerzo de anclaje") for d, points in anchor_lines(model, y, z)]
 
 
 def parts(model: Embedded) -> list[Part]:

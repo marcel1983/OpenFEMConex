@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 import numpy as np
@@ -29,8 +29,8 @@ from openfemconex.drawing.solids import Body, Flat, Shank, bodies, congruent, dr
 from openfemconex.drawing.views import Projection, project
 from openfemconex.i18n import tr
 
-__all__ = ["Bolts", "Detail", "Dim", "Item", "Line", "Plate", "Row", "View", "Weld", "document",
-           "plates", "rows"]
+__all__ = ["Angle", "Bolts", "Detail", "Dim", "Item", "Line", "Plate", "Row", "Slant", "View",
+           "Weld", "document", "plates", "rows"]
 
 DENSITY = 7.85e-6
 """Steel [kg/mm³]."""
@@ -88,6 +88,8 @@ class Bolts:
     """Snug-tight, pretensioned or slip-critical."""
     row: Callable[[Format], str] | None = None
     """What the bill says instead of the thickness that they clamp."""
+    stud: bool = False
+    """Welded to the face of a plate, without holes."""
 
 
 @dataclass
@@ -136,6 +138,27 @@ class Line:
 
 
 @dataclass
+class Angle:
+    """The angle between two directions from a point of the model, in one view."""
+
+    point: tuple[float, float, float]
+    first: tuple[float, float, float]
+    last: tuple[float, float, float]
+    view: str = FRONT
+    radius: float = 11.0
+    """Of its arc on paper [mm]."""
+
+
+@dataclass
+class Slant:
+    """Bolts in lines that are not square to their plate, such as those of a brace on its
+    gusset: the detail of the plate dimensions them along their lines."""
+
+    points: list[tuple[float, float, float]]
+    direction: tuple[float, float, float]
+
+
+@dataclass
 class View:
     key: str
     title: str
@@ -164,6 +187,8 @@ class Detail:
     electrode: str = ""
     info: dict[str, str] = field(default_factory=dict)
     axes: list[Line] = field(default_factory=list)
+    angles: list[Angle] = field(default_factory=list)
+    slants: list[Slant] = field(default_factory=list)
 
     @property
     def missing(self) -> list[str]:
@@ -225,6 +250,7 @@ def plates(detail: Detail, items: list[Body] | None = None) -> list[Plate]:
     """The different pieces, with their holes, and how many there are of each one."""
     items = items or bodies(detail.parts)
     shanks = _shanks(items, detail)
+    studs = {b.name for b in detail.bolts if b.stud}
     marks = _marks(detail)
     out: list[Plate] = []
     count: dict[str, int] = {}
@@ -235,7 +261,9 @@ def plates(detail: Detail, items: list[Body] | None = None) -> list[Plate]:
         for b in items:
             if b.name != name or (f := flat(b)) is None:
                 continue
-            drill(f, shanks)
+            drill(f, [replace(s, start=s.start - f.thickness * s.axis,
+                              end=s.end + f.thickness * s.axis) if s.name in studs else s
+                      for s in shanks])
             for k, (other, n) in enumerate(found):
                 if not item.bent and congruent(f, other):
                     found[k] = other, n + 1
@@ -296,7 +324,8 @@ def rows(detail: Detail, fmt: Format, items: list[Body] | None = None,
     items = items or bodies(detail.parts)
     pieces = plates(detail, items) if pieces is None else pieces
     present = {b.name for b in items}
-    out = [Row("-", i.quantity or 1, f"{tr(i.label).upper()}: {i.section}", i.grade)
+    out = [Row("-", i.quantity or 1, i.section if i.section == tr(i.label).upper() else
+               f"{tr(i.label).upper()}: {i.section}", i.grade)
            for n, i in detail.items.items() if i.member and i.note is None and n in present]
     seen = set()
     for p in pieces:
@@ -310,8 +339,13 @@ def rows(detail: Detail, fmt: Format, items: list[Body] | None = None,
                        p.item.grade, mass * p.quantity))
     for b, grip, n in grips(detail, items):
         what = b.row(fmt) if b.row else tr("agarre {g}", g=fmt.length(grip))
-        out.append(Row("-", n, f"{tr(b.label).upper()} Ø{fmt.length(b.diameter)}, "
-                       f"{what.upper()}", b.grade))
+        text = f"{tr(b.label).upper()} Ø{fmt.length(b.diameter)}, {what.upper()}"
+        for row in out:  # the same bolts in another direction
+            if (row.mark, row.description, row.material) == ("-", text, b.grade):
+                row.quantity += n
+                break
+        else:
+            out.append(Row("-", n, text, b.grade))
     return out
 
 
@@ -349,8 +383,9 @@ class _Picture:
             if along is None:
                 along = np.linalg.svd(solid - solid.mean(axis=0), full_matrices=False)[2][0]
             p = np.concatenate(flat_points[n])
+            sloped = min(abs(axes @ along)) > 0.3  # whole
             for k in (0, 1):
-                if abs(axes[k] @ along) < 0.5:
+                if sloped or abs(axes[k] @ along) < 0.5:
                     low[k] = min(low[k], p[:, k].min())
                     high[k] = max(high[k], p[:, k].max())
         if core:
@@ -364,8 +399,9 @@ class _Picture:
                     low[k], high[k] = min(low[k], *at), max(high[k], *at)
             size = max(float((high - low).max()), 300.0)
             # a member that ends near is drawn whole
-            self.low = np.where(low - self.low <= 0.35 * size, self.low, low - 0.2 * size)
-            self.high = np.where(self.high - high <= 0.35 * size, self.high, high + 0.2 * size)
+            near, more = min(0.25 * size, 250.0), min(0.2 * size, 200.0)
+            self.low = np.where(low - self.low <= near, self.low, low - more)
+            self.high = np.where(self.high - high <= near, self.high, high + more)
 
     def _clip(self, p, q) -> tuple[np.ndarray, np.ndarray] | None:
         t0, t1, d = 0.0, 1.0, q - p
@@ -400,7 +436,7 @@ class _Picture:
                     if np.linalg.norm(end - was) > 0.05:
                         for k in (0, 1):
                             for s, limit in ((0, self.low[k]), (1, self.high[k])):
-                                if abs(end[k] - limit) < 1e-6:
+                                if abs(end[k] - limit) < 1e-6 < abs(was[k] - limit):
                                     cuts.setdefault((k, s), []).append(float(end[1 - k]))
         for (k, s), at in cuts.items():
             self._break(pen, k, (self.low, self.high)[s][k], min(at), max(at))
@@ -408,6 +444,12 @@ class _Picture:
             if v.view == self.view.key and (piece := self._clip(
                     self.projection.flat(v.start), self.projection.flat(v.end))):
                 pen.line(*piece, v.layer, **({"lineweight": v.weight} if v.weight else {}))
+        for a in self.detail.angles:
+            if a.view == self.view.key:
+                origin = self.projection.flat((0.0, 0.0, 0.0))
+                first, last = (self.projection.flat(d) - origin for d in (a.first, a.last))
+                pen.angle(tuple(self.projection.flat(a.point)), math.atan2(*first[::-1]),
+                          math.atan2(*last[::-1]), a.radius * pen.scale)
 
     @staticmethod
     def _break(pen: Pen, k: int, level: float, a: float, b: float) -> None:
@@ -537,12 +579,78 @@ def _holes(detail: Detail, p: Plate, fmt: Format) -> dict[int, list[tuple[float,
 
 def hole_text(b: Bolts, n: int, fmt: Format, name: str = "") -> str:
     """Number and size of the holes: «4 AGUJ. Ø20.6 STD»."""
+    if b.stud:
+        return tr("{n} PERNOS DE CABEZA Ø{d}", n=n, d=fmt.length(b.diameter))
     if not b.hole:
         return tr("{n} AGUJ. PARA Ø{d}: POR DEFINIR", n=n, d=fmt.length(b.diameter))
     size = f"Ø{fmt.length(b.hole)}"
     if b.slot > b.hole + 0.01 and (not b.slotted or name in b.slotted):
         size = f"{fmt.length(b.hole)} x {fmt.length(b.slot)}"
     return tr("{n} AGUJ. {size} {kind}", n=n, size=size, kind=b.kind).strip()
+
+
+def _sloped(p: Plate, group: Slant) -> np.ndarray | None:
+    """Direction of a group of bolts on a plate; None when it is square to its sides or is not
+    on it."""
+    way = p.shape.axes @ np.array(group.direction)
+    if abs(way[2]) > 0.01 or min(abs(way[:2])) < 0.01:
+        return None
+    mine = [p.shape.local(q)[:2] for q in group.points]
+    on = [h for h in p.shape.holes if any(math.dist(h[:2], m) < 1.0 for m in mine)]
+    return way[:2] if len(on) > 1 else None
+
+
+def _even(values: list[float], fmt: Format) -> list[tuple[int, int, str]]:
+    """Dimensions of a line of bolts without its edges: one for all of them when even."""
+    n = len(values) - 1
+    if n > 1 and np.ptp(np.diff(values)) < 0.25:
+        total = values[-1] - values[0]
+        return [(0, n, f"{n} @ {fmt.length(total / n)} = {fmt.length(total)}")]
+    return chain(values, fmt)
+
+
+def _slants(pen: Pen, detail: Detail, p: Plate, fmt: Format, points: list, low
+            ) -> list[tuple[float, float]]:
+    """Dimensions of the bolts in sloped lines, along them; returns the holes that the square
+    dimensions still have to place: the first one of each group and the others."""
+    f, s = p.shape, pen.scale
+    free = list(points)
+    for group in detail.slants:
+        if (e := _sloped(p, group)) is None:
+            continue
+        mine = [f.local(q)[:2] - low for q in group.points]
+        found = [q for q in free if any(math.dist(q, m) < 1.0 for m in mine)]
+        if len(found) < 2:
+            continue
+        n = np.array([-e[1], e[0]])
+        along = sorted({round(float(np.dot(q, e)), 1) for q in found})
+        across = sorted({round(float(np.dot(q, n)), 1) for q in found})
+        first = min(found, key=lambda q: (round(float(np.dot(q, e))), float(np.dot(q, n))))
+        free = [q for q in free if q not in found or q == first]
+
+        def at(u: float, v: float, e=e, n=n) -> tuple[float, float]:
+            return tuple(u * e + v * n)
+
+        beyond = 9 * s
+        for v in across:
+            pen.line(at(along[0] - beyond, v), at(along[-1] + beyond, v), "S-GRID")
+        # the side of the group with more room for the dimensions
+        middle = float(np.dot((f.outline - low).mean(axis=0), n))
+        side = 1.0 if middle > (across[0] + across[-1]) / 2 else -1.0
+        edge = across[-1] if side > 0 else across[0]
+        for i, j, text in _even(along, fmt):
+            pen.aligned(at(along[i], edge), at(along[j], edge), side * 7 * s, fmt, text)
+        for i, j, text in _even(across, fmt):
+            pen.aligned(at(along[-1], across[i]), at(along[-1], across[j]), -7 * s, fmt, text)
+        slope = math.atan2(e[1], e[0])
+        level = 0.0 if e[0] > 0 else math.pi
+        # its angle at the other side, from the end where it opens away from the dimensions
+        end = along[0]
+        if math.cos(level) * n[0] * side > 0:
+            end, slope, level = along[-1], slope + math.pi, level + math.pi
+        pen.angle(at(end, across[0] if side > 0 else across[-1]), level, slope, 9 * s,
+                  (True, False))
+    return free
 
 
 def draw_plate(pen: Pen, detail: Detail, p: Plate, fmt: Format) -> None:
@@ -561,15 +669,14 @@ def draw_plate(pen: Pen, detail: Detail, p: Plate, fmt: Format) -> None:
         else:
             pen.polyline(q - low, "S-METL")
     holes = _holes(detail, p, fmt)
-    xs, ys = [], []
+    centers: list[tuple[float, float]] = []
     notes = []
     for i, points in holes.items():
         b = detail.bolts[i]
         slotted = b.slot > b.hole + 0.01 and (not b.slotted or p.name in b.slotted)
         for x, y in points:
             c = x - low[0], y - low[1]
-            xs.append(c[0])
-            ys.append(c[1])
+            centers.append(c)
             width = b.hole or b.diameter
             along = None if b.slot_axis is None else f.axes[:2] @ np.array(b.slot_axis)
             if slotted and along is not None:
@@ -588,6 +695,8 @@ def draw_plate(pen: Pen, detail: Detail, p: Plate, fmt: Format) -> None:
             pen.line((c[0], c[1] - r), (c[0], c[1] + r), "S-GRID")
         tip = max(((x - low[0], y - low[1]) for x, y in points), key=lambda q: (q[1], q[0]))
         notes.append((tip, hole_text(b, len(points), fmt, p.name), (b.hole or b.diameter) / 2))
+    centers = _slants(pen, detail, p, fmt, centers, low)
+    xs, ys = [c[0] for c in centers], [c[1] for c in centers]
     for q in f.inner:
         c = q.mean(axis=0) - low
         size = (f"Ø{fmt.length(float(np.ptp(q[:, 0])))}" if len(q) >= 12 else
@@ -758,7 +867,9 @@ def _labels(detail: Detail, views: list[_Picture], pieces: list[Plate], fmt: For
                     best = along, spot, len(mine), v.view.key
         if best:
             n = sum(1 for s in views[0].shanks if _of(detail, s) is b)
-            text = f"{n} Ø{fmt.length(b.diameter)} {b.grade}"
+            size = fmt.length(b.diameter)
+            text = (tr("{n} PERNOS DE CABEZA Ø{d}", n=n, d=size) if b.stud
+                    else f"{n} Ø{size} {b.grade}")
             out[best[3]].append((tuple(best[1]), _bubble("", text)))
     for w in detail.welds:
         for v in views:
@@ -916,7 +1027,7 @@ def _table(frame: Frame, bill: list[Row], fmt: Format, x: float, top: float) -> 
         row([r.mark, str(r.quantity), r.description, r.material or tr("POR DEFINIR"),
              fmt.mass(r.mass) if r.mass else "-"])
     total = sum(r.mass for r in bill)
-    row(["", "", tr("PESO DE PLACAS Y ÁNGULOS"), "", fmt.mass(total)], True)
+    row(["", "", tr("PESO DE PLACAS Y ÁNGULOS"), "", fmt.mass(total) if total else "-"], True)
     for e in edges:
         pen.line((e, start), (e, y), layer, lineweight=18)
     return y
@@ -931,12 +1042,17 @@ def _notes(frame: Frame, detail: Detail, fmt: Format, x: float, top: float) -> f
         notes.append(tr("SOLDADURAS CON ELECTRODO {e}. SÍMBOLOS SEGÚN AWS A2.4.",
                         e=detail.electrode))
     for b in detail.bolts:
+        if b.stud:
+            notes.append(tr("Pernos de cabeza Ø{d} soldados a la placa por arco.",
+                            d=fmt.length(b.diameter)))
+            continue
         notes.append(f"{tr(b.label)} Ø{fmt.length(b.diameter)} {b.grade}: "
                      + (b.joint and f"{tr(b.joint)}; ")
                      + (tr("agujeros {k}", k=b.kind or f"Ø{fmt.length(b.hole)}") if b.hole
                         else tr("agujeros por definir"))
                      + ".")
     notes += [n(fmt) if callable(n) else n for n in detail.notes]
+    notes = list(dict.fromkeys(notes))
     if any(b.row is None for b in detail.bolts):
         notes.append(tr("El agarre es el espesor de acero que aprieta cada perno; el largo "
                         "del perno lo define el taller."))
@@ -969,8 +1085,10 @@ def _plate_sheets(doc, msp, detail: Detail, pieces: list[Plate], items, fmt: For
         title = f"{p.mark}  {tr(p.item.label)}".upper()
         wide = 14 + max(text_width(title, SUBTITLE), *(text_width(h) for h in head))
         size = max(p.shape.size)
+        # the dimensions of sloped lines need more room
+        sloped = any(_sloped(p, g) is not None for g in detail.slants)
         for scale in fmt.scales:
-            if size / scale <= 130:
+            if size / scale <= (225 if sloped else 130):
                 break
         trial = new_document()
         pen = Pen(trial, trial.modelspace(), scale)
@@ -979,7 +1097,7 @@ def _plate_sheets(doc, msp, detail: Detail, pieces: list[Plate], items, fmt: For
         w, h = max(box[2] - box[0], wide) + 8, box[3] - box[1] + 26
         if left + w > limit and left > frame.x0 + 5:
             left, top, tall = frame.x0 + 4, top - tall, 0.0
-        if top - h < frame.y0 + 2:
+        if top - h < frame.y0 + 2 or left + w > limit:
             number += 1
             frame = sheet(doc, f"S-{number}", fmt, {**data, "scale": tr("INDICADA")}, False)
             limit = frame.x1 - 4

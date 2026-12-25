@@ -23,6 +23,9 @@ DEPTH = 0.4
 """Difference of depth that counts as another surface [mm]."""
 ROUNDING = 6.0
 """How far behind the surface at its side the outline of a round piece may be [mm]."""
+STEEP = 15.0
+"""The same where the outline is one of its facets seen edge on, such as in a round piece that
+is sloped to the view [mm]."""
 BEND = 0.906
 """Cosine of the smallest angle between two faces that draws their edge (25°)."""
 
@@ -91,9 +94,10 @@ class Projection:
                 depth[at], normal[at], owner[at] = value[closer], n[best[closer]], k
         return depth, normal, owner
 
-    def _edges(self) -> tuple[np.ndarray, np.ndarray]:
-        """Edges that may be seen (n, 2, 3) in the axes of the view, and their body."""
-        out, owner = [], []
+    def _edges(self) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """Edges that may be seen (n, 2, 3) in the axes of the view, their body and how far
+        behind the surface at their side they may be."""
+        out, owner, behind = [], [], []
         for k, b in enumerate(self.bodies):
             n = b.normals
             slope = n @ self.axes[2]
@@ -101,17 +105,19 @@ class Projection:
             for (i, j), at in b.edges.items():
                 if max(slope[at]) < -1e-6:
                     continue  # at the back
-                if len(at) == 2 and n[at[0]] @ n[at[1]] > BEND and (
-                        min(slope[at]) > 1e-6 or max(slope[at]) < 1e-6):
+                curved = len(at) == 2 and n[at[0]] @ n[at[1]] > BEND
+                if curved and (min(slope[at]) > 1e-6 or max(slope[at]) < 1e-6):
                     continue  # a facet of a curved face
                 if np.linalg.norm(q[i, :2] - q[j, :2]) > 0.05:
                     out.append((q[i], q[j]))
                     owner.append(k)
-        return np.array(out).reshape(-1, 2, 3), np.array(owner, dtype=int)
+                    behind.append(STEEP if curved else ROUNDING)
+        return (np.array(out).reshape(-1, 2, 3), np.array(owner, dtype=int),
+                np.array(behind))
 
     def lines(self) -> dict[str, Lines]:
         """Visible lines by the name of the piece."""
-        edges, owner = self._edges()
+        edges, owner, behind = self._edges()
         if not len(edges):
             return {}
         a, b = edges[:, 0], edges[:, 1]
@@ -148,7 +154,7 @@ class Projection:
         two = self.front(middle[:, :2] - SIDE * normal[index])
         names = np.array([b_.name for b_ in self.bodies] + [""])
 
-        seen = middle[:, 2] >= np.maximum(one[0], two[0]) - ROUNDING
+        seen = middle[:, 2] >= np.maximum(one[0], two[0]) - behind[index]
         same = ((np.abs(np.where(np.isfinite(one[0]), one[0], -1e9)
                         - np.where(np.isfinite(two[0]), two[0], -1e9)) < DEPTH)
                 & ((one[1] * two[1]).sum(axis=1) > BEND) & (names[one[2]] == names[two[2]]))

@@ -15,9 +15,9 @@ from typing import Any
 
 from openfemconex import base_plates
 from openfemconex.drawing.base import base_plate
+from openfemconex.drawing.describe import DESCRIBERS, describe
 from openfemconex.drawing.detail import Detail, document
 from openfemconex.drawing.sheet import Format
-from openfemconex.drawing.types import DESCRIBERS, describe
 from openfemconex.units import display_units
 
 __all__ = ["FIRST", "Drawings", "can_draw", "detail_of", "export", "file_name", "indexes",
