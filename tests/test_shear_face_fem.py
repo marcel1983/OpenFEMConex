@@ -13,6 +13,7 @@ from openfemconex import shear_face_fem as ff
 from openfemconex import shear_tab_fem as sf
 from openfemconex import shear_tab_project as stp
 from openfemconex import verdict
+from openfemconex.results import read_dat
 
 US = UnitSystem()
 INCH = 25.4
@@ -81,6 +82,45 @@ def test_end_plate_deck(tmp_path):
     assert float(tension) == pytest.approx(m.tension_stiffness)
 
 
+def moment_error(m, path, r) -> float:
+    """Moment at the support face against that of the equilibrium of the beam (its load and
+    the reaction at midspan), over V times the thickness of the plate."""
+    text = path.read_text()
+    load = text.split("*CLOAD\n")[1].split("*")[0].strip().splitlines()
+    about_y = sum(-m.nodes[int(n) - 1, 0] * float(f) for n, dof, f in
+                  (line.split(",") for line in load) if int(dof) == 3)
+    (reaction,) = read_dat(path.with_suffix(".dat"))["forces/MIDROT"].values()
+    return (r.M - about_y - reaction[1]) / (r.V * m.thickness)
+
+
+@pytest.mark.parametrize("rigid", [False, True])
+@pytest.mark.parametrize("configuration", ["end_plate", "double_angle", "seated",
+                                           "bolted_stiffened_seat"])
+def test_bolts_pass_their_shear_at_the_faying_surface(tmp_path, configuration, rigid):
+    """An *EQUATION or a spring between nodes at different x passes the shear without its
+    couple: every node that joins a hole, its cube and the support is at x = 0."""
+    data = stp.new_connection(configuration=configuration)
+    data["rigid_support"] = rigid
+    m = sf.build_model(stp.build(data, US), fast=True)
+    assert m.real_support is not rigid
+    text = sf.write_inp(tmp_path / "a.inp", m, sf.FemLoads("a", 100e3)).read_text()
+    for k in range(len(m.bolt_yz)):
+        ids = m.bolt_ids(k)
+        y, z = m.bolt_yz[k]
+        assert np.allclose(m.nodes[np.array(ids[:5]) - 1], (0.0, y, -z))
+        assert f"2\n{ids[3]}, 2, 1.0, {ids[0]}, 2, -1.0\n" in text
+
+
+def test_moment_at_a_rigid_face_leaves_out_the_cubes():
+    data, _ = end_plate()
+    data["rigid_support"] = True
+    m = sf.build_model(stp.build(data, US), fast=True)
+    # the shear of a bolt and the couple that holds its cube from turning
+    low, *_, high = sorted(m.bolt_ids(0)[5:9], key=lambda i: m.nodes[i - 1, 2])
+    rf = {low: (50.0, 0.0, 30.0), high: (-50.0, 0.0, 70.0)}
+    assert ff.connection_forces(rf, m) == pytest.approx((100.0, 0.0, 0.0))
+
+
 def test_bolt_results_from_the_ground_reactions():
     _, st = end_plate()
     m = sf.build_model(st, fast=True)
@@ -121,6 +161,7 @@ def test_solve_the_end_plate(tmp_path):
     r = sides[0].results
     assert r.converged and r.fraction == pytest.approx(1.0)
     assert r.V == pytest.approx(combo.V, rel=1e-3)  # the reaction at the support
+    assert abs(moment_error(sides[0].model, sides[0].vtu.with_suffix(".inp"), r)) < 0.15
     assert max(r.bolt_deformations) < 0.5 * sf.DELTA_MAX
     # the top bolts take the prying of the plate, the bottom ones press
     assert r.bolt_tensions[0] > r.bolt_tensions[2]
@@ -195,14 +236,14 @@ def test_solve_the_double_angle(tmp_path):
     sides = sf.solve_combination(st, combo, tmp_path, fast=True)
     r = sides[0].results
     assert r.converged and r.V == pytest.approx(combo.V, rel=1e-3)
+    assert abs(moment_error(sides[0].model, sides[0].vtu.with_suffix(".inp"), r)) < 0.15
     ns = len(st.support_bolt_points())
     # the support bolts share the reaction (single shear), the web bolts too (double)
     assert sum(r.bolt_forces[:ns]) == pytest.approx(r.V, rel=0.15)
     assert sum(r.bolt_forces[ns:]) == pytest.approx(r.V, rel=0.15)
     assert max(r.bolt_deformations) < 0.5 * sf.DELTA_MAX
-    # the support bolts in tension decide too (openfemconex.verdict): with the rigid support
-    # the prying of the legs puts the top bolt (≈ 20 kips with its shear) past J3.7, ≈ 1.47;
-    # everything else passes
+    # the support bolts in tension decide too (openfemconex.verdict): the prying of the legs
+    # puts the top bolt (≈ 17 kips with its shear) past J3.7, ≈ 1.25; everything else passes
     checks = {c.id: c for c in sides[0].checks}
-    assert checks.pop("shear_tab.fem_bolt_tension").ratio == pytest.approx(1.47, abs=0.1)
+    assert checks.pop("shear_tab.fem_bolt_tension").ratio == pytest.approx(1.25, abs=0.08)
     assert all(c.status.value != "ng" for c in checks.values())

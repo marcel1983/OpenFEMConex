@@ -11,6 +11,7 @@ from openconex.units import UnitSystem
 from openfemconex import shear_seat_fem as sm
 from openfemconex import shear_tab_fem as sf
 from openfemconex import shear_tab_project as stp
+from test_shear_face_fem import moment_error
 
 US = UnitSystem()
 INCH = 25.4
@@ -164,6 +165,10 @@ def test_solve_the_seat(tmp_path):
     r = sides[0].results
     assert r.converged and r.fraction == pytest.approx(1.0)
     assert r.V == pytest.approx(combo.V, rel=1e-3)  # the reaction at the support
+    # the moment at the face is that of the equilibrium: the shear of the bolts keeps its arm
+    assert abs(moment_error(sides[0].model, sides[0].vtu.with_suffix(".inp"), r)) < 0.15
+    # the bolts of the seat, not only those of the top angle, take that moment
+    assert max(r.bolt_tensions[:4]) > 30e3
     # the beam end turns about as a simple span (θ = R L² / 12 E I)
     theta = combo.V * st.span ** 2 / (12 * 200e3 * st.beam_Ix)
     assert r.rotation == pytest.approx(theta, rel=0.25)
