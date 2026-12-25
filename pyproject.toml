@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "openfemconex"
-version = "0.24.0"
+version = "0.25.0"
 description = "Conexiones metálicas por elementos finitos (CalculiX) según AISC y ACI"
 readme = "README.md"
 license = {text = "AGPL-3.0-or-later"}
@@ -15,7 +15,7 @@ dependencies = [
     "python-docx>=1.1",
     "openpyxl>=3.1",
     "ezdxf>=1.4",
-    "openconex @ git+https://github.com/marcel1983/openconex.git",
+    "openconex @ git+https://github.com/marcel1983/openconex.git@21e6ca7e71b49e1579409604fdf8d1af17424b49",
 ]
 
 [project.optional-dependencies]

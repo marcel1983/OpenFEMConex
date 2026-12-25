@@ -360,5 +360,9 @@ def convert_beam_on_column(data: Mapping[str, Any], units: UnitSystem) -> Conver
         notes.append(tr("la riostra del ala inferior"))
     else:
         notes.append(tr("la fuerza de arriostramiento del ala superior (AISC 360-22, Apéndice 6)"))
-    return Conversion(o.joint, {"V1": up, "V2": up, "P": up, **_forces(column, {**turn, **push})},
-                      {"columna": h + tp}, notes)
+    # the horizontal forces go above the top of the column: Hx through the axis of the beam and
+    # Hy through its top flange
+    level = {"Hx": ("M", (0.0, 1.0, 0.0), -(h + tp)), "Hy": ("M", (1.0, 0.0, 0.0), s.d + tp)}
+    loads, moments = _forces(column, {**turn, **push}), _forces(column, level)
+    loads |= {k: (*loads[k], *moments[k]) for k in level}
+    return Conversion(o.joint, {"V1": up, "V2": up, "P": up, **loads}, {"columna": h + tp}, notes)

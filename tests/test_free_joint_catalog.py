@@ -13,10 +13,10 @@ from openconex.core.loads import Method
 from openconex.core.materials import STEELS
 from openconex.units import Kind, parse
 
+from openfemconex import beam_on_column_project, splice_project
 from openfemconex import free_joint_catalog as catalogue
 from openfemconex import free_joint_project as fj
 from openfemconex import free_joint_walls as walls
-from openfemconex import splice_project
 from openfemconex.free_joint import (
     Bolts,
     Cut,
@@ -129,6 +129,18 @@ def test_a_plane_without_load_is_held_as_the_rest_of_the_building_does():
     entry, _ = catalogue.convert(example("beam_on_column", "VSC-1"), SI)
     (column,) = [m for m in entry["members"] if not m["supported"]]
     assert column["carries"] == ["N", "Vz", "My"]
+
+
+def test_a_horizontal_force_over_a_column_brings_its_moment():
+    """Hx goes through the axis of the beam and Hy through its top flange, above the column."""
+    data = example("beam_on_column", "VSC-1")
+    c = beam_on_column_project.build(data, SI)
+    loads = catalogue.rebuild(data, SI).loads
+    x, y = ({q: abs(v) for _, q, v in loads[k]} for k in ("Hx", "Hy"))
+    depth = c.beam.shape.d
+    assert sorted(x.values()) == pytest.approx([1.0, depth / 2 + c.tp])
+    assert sorted(y.values()) == pytest.approx([1.0, depth + c.tp])
+    assert {q[0] for q in x} == {q[0] for q in y} == {"V", "M"}
 
 
 def test_a_milled_column_bears_besides_its_weld():
