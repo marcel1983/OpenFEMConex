@@ -26,10 +26,12 @@ from openconex.units import Kind, UnitError, UnitSystem, parse
 
 from openfemconex.i18n import tr
 
-__all__ = ["Column", "Entry", "FACTORED", "TypeSheet", "case_rows", "is_template",
+__all__ = ["Column", "Entry", "FACTORED", "MEMBER", "TypeSheet", "case_rows", "is_template",
            "read_sheets", "write_template"]
 
 MARK = "openfemconex-loads-1"
+MEMBER = "member"
+"""Column with the bar of a joint whose cases have the forces of several: a row for each."""
 FIXED = (("name", "Conexión"), ("place", "Ubicación"), ("copy", "Copiar de"),
          ("case", "Caso"), ("type", "Tipo"))
 FACTORED = tuple(m.value for m in Method)
@@ -73,6 +75,8 @@ class Entry:
     """Combinations of the places whose rows are already factored."""
     keys: set[str] = field(default_factory=set)
     """Forces with some value."""
+    members: dict[str, set[str]] = field(default_factory=dict)
+    """The same for each bar, in a type with several."""
     empty: list[str] = field(default_factory=list)
     """Cases without any force."""
     error: str = ""
@@ -83,9 +87,15 @@ class Entry:
 
 
 def case_rows(name: str, cases: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
-    """Rows of the template for a connection of the project."""
-    return [{**{k: v for k, v in c.items() if k != "name"}, "name": name,
-             "case": c.get("name", "")} for c in cases]
+    """Rows of the template for a connection of the project; ``loads`` in a case has the
+    forces of each bar, which go in a row of their own."""
+    out = []
+    for c in cases:
+        row = {**{k: v for k, v in c.items() if k not in ("name", "loads")}, "name": name,
+               "case": c.get("name", "")}
+        out += [{**row, MEMBER: bar, **forces} for bar, forces in (c.get("loads") or {}).items()
+                ] or [row]
+    return out
 
 
 # ---------------------------------------------------------------- writing
@@ -130,8 +140,8 @@ def write_template(path: str | Path, sheets: Sequence[TypeSheet], units: UnitSys
             top.font, top.fill = Font(bold=True), head
             below.fill = unit_fill if unit else head
             top.alignment = below.alignment = Alignment(horizontal="center", wrap_text=True)
-            widths[c] = {"name": 18, "place": 14, "copy": 20, "case": 16, "type": 9}.get(
-                column.key, 13)
+            widths[c] = {"name": 18, "place": 14, "copy": 20, "case": 16, "type": 9,
+                         MEMBER: 14}.get(column.key, 13)
             ws.column_dimensions[get_column_letter(c)].width = widths[c]
         for r, row in enumerate(sheet.rows, start=FIRST):
             for c, column in enumerate(columns, start=1):
@@ -212,6 +222,8 @@ def _instructions() -> list[str]:
            "Vacío: los datos iniciales del tipo."),
         tr("Tipo: D, L, Lr, S, R, W, WT o E para un caso de servicio, con el que se forman las "
            "combinaciones de ASCE 7. LRFD o ASD para fuerzas que ya son de una combinación."),
+        tr("Barra: solo en los nudos libres. Cada fila tiene las fuerzas de una barra en un "
+           "caso; el caso se repite en una fila por barra."),
         tr("La fila amarilla tiene la unidad de cada columna y se puede cambiar. Una celda "
            "también acepta un número con su unidad, como 12 kip."),
         tr("No borre las dos primeras filas, que están ocultas: identifican el tipo y las "
@@ -304,6 +316,10 @@ def _read_sheet(title: str, rows: list[tuple], kinds: Mapping[str, Sequence[Colu
         raise ValueError(tr("hoja {sheet}: faltan columnas de la plantilla: {names}",
                             sheet=title, names=", ".join(sorted(missing))))
     columns = {c.key: c for c in kinds[kind]}
+    bars = columns.pop(MEMBER, None) is not None
+    if bars and MEMBER not in keys:
+        raise ValueError(tr("hoja {sheet}: faltan columnas de la plantilla: {names}",
+                            sheet=title, names=MEMBER))
     units: dict[str, str] = {}
     for key, value in zip(keys, rows[5], strict=False):
         if key in columns:
@@ -332,7 +348,7 @@ def _read_sheet(title: str, rows: list[tuple], kinds: Mapping[str, Sequence[Colu
                                 sheet=title, row=r))
         entry.copy = entry.copy or _text(cells.get("copy"))
         try:
-            _read_row(entry, place, cells, columns, units)
+            _read_row(entry, place, cells, columns, units, bars)
         except ValueError as exc:
             entry.error = entry.error or tr("hoja {sheet}, fila {row}: {error}", sheet=title,
                                             row=r, error=exc)
@@ -344,7 +360,7 @@ def _read_sheet(title: str, rows: list[tuple], kinds: Mapping[str, Sequence[Colu
 
 
 def _read_row(entry: Entry, place: str, cells: Mapping[str, Any],
-              columns: Mapping[str, Column], units: Mapping[str, str]) -> None:
+              columns: Mapping[str, Column], units: Mapping[str, str], bars: bool) -> None:
     typed = _text(cells.get("type"))
     kind = next((t for t in TYPES if t.casefold() == typed.casefold()), "")
     if not kind:
@@ -356,12 +372,20 @@ def _read_row(entry: Entry, place: str, cells: Mapping[str, Any],
     factored = kind in FACTORED
     cases = entry.places.setdefault(place, [])
     custom = entry.custom.setdefault(place, [])
-    if any(c["name"] == name for c in cases):
+    bar = _text(cells.get(MEMBER)) if bars else ""
+    if bars and not bar:
+        raise ValueError(tr("falta la barra a la que corresponden las fuerzas"))
+    known = next((c for c in cases if c["name"] == name), None)
+    if known is not None and (not bars or bar in known["loads"]):
         raise ValueError(tr("el caso {name} está repetido", name=name))
     if any(entry.places.values()) and factored != entry.factored:
         raise ValueError(tr("una conexión no puede mezclar casos de servicio con fuerzas LRFD o "
                             "ASD"))
-    case: dict[str, Any] = {"name": name, "type": "D" if factored else kind}
+    typed_as = "D" if factored else kind
+    if known is not None and (known["type"] != typed_as or factored and not any(
+            c["name"] == name and c["method"] == kind for c in custom)):
+        raise ValueError(tr("el caso {name} tiene dos tipos distintos", name=name))
+    forces: dict[str, Any] = {}
     for key, column in columns.items():
         try:
             value = _quantity(cells.get(key), column.kind, units.get(key, ""))
@@ -369,11 +393,17 @@ def _read_row(entry: Entry, place: str, cells: Mapping[str, Any],
             raise ValueError(tr("{name} no es un número con una unidad válida: {value}",
                                 name=tr(column.label), value=_text(cells.get(key)))) from exc
         if value:
-            case[key] = value
+            forces[key] = value
             if parse(value, column.kind):
                 entry.keys.add(key)
-    if len(case) == 2:
-        entry.empty.append(f"{place}: {name}" if place else name)
-    cases.append(case)
+                entry.members.setdefault(bar, set()).add(key)
+    if not forces:
+        label = f"{name} ({bar})" if bar else name
+        entry.empty.append(f"{place}: {label}" if place else label)
+    if known is not None:
+        known["loads"][bar] = forces
+        return
+    cases.append({"name": name, "type": typed_as, **({"loads": {bar: forces}} if bars
+                                                     else forces)})
     if factored:
         custom.append({"name": name, "method": kind, "factors": {name: 1.0}})

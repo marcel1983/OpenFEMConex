@@ -125,7 +125,7 @@ class Bolts:
 
     name: str
     pieces: tuple[str, ...]
-    """In the order in which the bolt goes through them."""
+    """In any order: the bolt goes through them as they are placed."""
     points: tuple[Point2, ...]
     """In the axes ``u`` and ``v`` from ``origin``."""
     diameter: float

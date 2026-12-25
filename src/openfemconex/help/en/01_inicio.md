@@ -173,6 +173,9 @@ columns of its loads, with those the project already has if you want. Each row i
 - **Type**: D, L, Lr, S, R, W, WT or E for a service case; LRFD or ASD for forces that
   already are those of a combination.
 
+In the sheet of the free joints, the column **Member** says which member the forces belong
+to; each case is repeated in a row for each member.
+
 The yellow row has the units and can be changed. The signs of each force are written in
 each sheet. Save the file and read it with **Import**.
 

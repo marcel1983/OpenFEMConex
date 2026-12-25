@@ -18,7 +18,7 @@ from types import SimpleNamespace
 from typing import Any
 
 from openconex.io.project import Project
-from openconex.units import parse
+from openconex.units import Kind, parse
 
 from openfemconex import base_plates, load_sheets, support_import, templates
 from openfemconex.extras import KEY
@@ -76,18 +76,30 @@ class TypeLoads:
 
     @property
     def columns(self) -> tuple[load_sheets.Column, ...]:
+        bar = (load_sheets.Column(load_sheets.MEMBER, "Barra", Kind.DIMENSIONLESS),)
+        return (*(bar if self.by_bar else ()), *self.forces)
+
+    @property
+    def forces(self) -> tuple[load_sheets.Column, ...]:
         return tuple(load_sheets.Column(c.key, c.label, c.kind)
                      for c in self.editor.source.columns)
+
+    @property
+    def by_bar(self) -> bool:
+        """Whether each case has the forces of several bars (the free joint)."""
+        return hasattr(self.editor.source, "bar")
 
     @property
     def methods(self) -> tuple[str, ...]:
         return tuple(self.editor.source.methods)
 
-    def hidden(self, data: dict[str, Any]) -> set[str]:
-        """Forces that a connection does not use."""
+    def hidden(self, data: dict[str, Any], bar: str = "") -> set[str]:
+        """Forces that a connection, or one of its bars, does not use."""
         source = copy.copy(self.editor.source)
         if hasattr(source, "editor"):
             source.editor = SimpleNamespace(data=data, state=source.editor.state)
+        if self.by_bar:
+            source.bar = bar
         return source.hidden()
 
 
@@ -204,8 +216,14 @@ def _fill(item: Item, state: ProjectState, loads: TypeLoads, entry: load_sheets.
         item.unchanged = _same_cases(before, cases, state, loads)
     if entry.empty:
         item.notes.append(tr("Casos sin fuerzas: {names}.", names=", ".join(entry.empty)))
-    unused = [tr(c.label) for c in loads.columns
-              if c.key in entry.keys and c.key in loads.hidden(data)]
+    if loads.by_bar:
+        mine_ = {str(m.get("name")) for m in data.get("members") or []}
+        if wrong := sorted({b for c in cases for b in c["loads"]} - mine_):
+            raise ValueError(tr("el nudo no tiene estas barras: {names}",
+                                names=", ".join(wrong)))
+    unused = [f"{tr(c.label)} ({bar})" if bar else tr(c.label)
+              for bar, keys in entry.members.items() for c in loads.forces
+              if c.key in keys and c.key in loads.hidden(data, bar)]
     if unused:
         item.notes.append(tr("Esta conexión no usa {names}.", names=", ".join(unused)))
     if old.get("SDS") is None and not entry.factored and any(c["type"] == "E" for c in cases):
@@ -219,10 +237,13 @@ def _fill(item: Item, state: ProjectState, loads: TypeLoads, entry: load_sheets.
 def _same_cases(a: list[dict[str, Any]], b: list[dict[str, Any]], state: ProjectState,
                 loads: TypeLoads) -> bool:
     """Whether two lists of cases have the same forces, in any unit."""
+    bars = sorted({b for c in (*a, *b) for b in c.get("loads") or {}}) if loads.by_bar else []
+
     def values(cases: list[dict[str, Any]]) -> list[tuple]:
         return [(str(c.get("name")), str(c.get("type") or "D"), *(
-            parse(str(c.get(k.key) or 0), k.kind, state.units) for k in loads.columns))
-            for c in cases]
+            parse(str(forces.get(k.key) or 0), k.kind, state.units)
+            for forces in ([(c.get("loads") or {}).get(b) or {} for b in bars]
+                           if loads.by_bar else [c]) for k in loads.forces)) for c in cases]
 
     try:
         first, second = values(a), values(b)

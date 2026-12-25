@@ -25,7 +25,8 @@ from openfemconex.free_joint.model import (
     Weld,
 )
 
-__all__ = ["BoltLine", "Edge", "Joint3D", "Piece", "Resolved", "resolve", "shape_of"]
+__all__ = ["BoltLine", "Edge", "Joint3D", "Partial", "Piece", "Resolved", "partial", "resolve",
+           "shape_of"]
 
 TOUCH = 1.0
 """Two pieces closer than this touch each other [mm]."""
@@ -347,6 +348,8 @@ class _Resolver:
         axis = stack[0].normal
         if (stack[-1].origin - stack[0].origin) @ axis < 0:
             axis = -axis
+        stack.sort(key=lambda p: float(p.origin @ axis))
+        names = tuple(p.name for p in stack)
         place = [float((p.origin - stack[0].origin) @ axis) for p in stack]
         for a, b, za, zb in zip(stack, stack[1:], place, place[1:], strict=False):
             if abs(abs(a.normal @ b.normal) - 1) > 1e-4:
@@ -366,7 +369,7 @@ class _Resolver:
                     raise JointError(f"{op.name}: el perno {number} cae fuera de «{p.name}»")
                 p.holes.append((float(s), float(t), hole))
                 planes.append(q + (z + p.thickness / 2) * axis)
-            self.bolts.append(BoltLine(op.name, number, op.pieces, q, axis, op.diameter, hole,
+            self.bolts.append(BoltLine(op.name, number, names, q, axis, op.diameter, hole,
                                        op.grade, op.threads, planes[:-1]))
 
     def Weld(self, op: Weld) -> None:
@@ -398,6 +401,35 @@ class _Resolver:
 def standard_hole(d: float) -> float:
     """Diameter of a standard hole (AISC 360-22 Table J3.3)."""
     return d + (1 / 8 if d >= INCH - 1e-6 else 1 / 16) * INCH
+
+
+@dataclass
+class Partial:
+    """What the operations before the first one that fails leave, to draw a joint that is not
+    finished."""
+
+    pieces: dict[str, Piece] = field(default_factory=dict)
+    edges: list[Edge] = field(default_factory=list)
+    bolts: list[BoltLine] = field(default_factory=list)
+    failed: int | None = None
+    """Position of the operation that cannot be done."""
+    error: str = ""
+
+
+def partial(joint: FreeJoint) -> Partial:
+    """The pieces of a joint as far as its operations can be done."""
+    try:
+        r = _Resolver(joint)
+    except JointError as error:
+        return Partial(error=str(error))
+    failed, message = None, ""
+    for k, op in enumerate(joint.operations):
+        try:
+            getattr(r, type(op).__name__)(op)
+        except JointError as error:
+            failed, message = k, str(error)
+            break
+    return Partial(r.pieces, r.edges, r.bolts, failed, message)
 
 
 def resolve(joint: FreeJoint) -> Resolved:

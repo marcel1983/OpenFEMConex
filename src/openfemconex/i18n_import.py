@@ -3,6 +3,14 @@
 """English texts of the import from Excel (gui.import_dialog, support_import, load_sheets)."""
 
 EN: dict[str, str] = {
+    "falta la barra a la que corresponden las fuerzas":
+        "the member that the forces belong to is missing",
+    "el caso {name} tiene dos tipos distintos": "case {name} has two different types",
+    "el nudo no tiene estas barras: {names}": "the joint does not have these members: {names}",
+    "Barra: solo en los nudos libres. Cada fila tiene las fuerzas de una barra en un caso; el "
+    "caso se repite en una fila por barra.":
+        "Member: only in free joints. Each row has the forces of a member in a case; the case "
+        "is repeated in a row for each member.",
     "Importar": "Import",
     "Plantilla": "Template",
     "Importar de Excel": "Import from Excel",

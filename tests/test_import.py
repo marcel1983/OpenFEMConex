@@ -282,7 +282,9 @@ def test_every_type_has_its_sheet_and_comes_back(window, tmp_path):
             ws.cell(r, 1, f"N {key}")
             ws.cell(r, keys.index("case") + 1, case)
             ws.cell(r, keys.index("type") + 1, case)
-            ws.cell(r, 6, 12.5)
+            ws.cell(r, 7 if key == "free_joint" else 6, 12.5)
+            if key == "free_joint":
+                ws.cell(r, 6, window.state._new_connection(key, [])["members"][0]["name"])
     book.save(path)
     dialog = ImportDialog(window.state, loads)
     assert dialog.open(path)
@@ -290,8 +292,10 @@ def test_every_type_has_its_sheet_and_comes_back(window, tmp_path):
     news = dialog.selected()
     assert len(news) == len(loads)
     for item in news:
-        first = loads[next(k for k in loads if item.name == f"N {k}")].columns[0]
-        assert parse(item.data["cases"][1][first.key], first.kind) == pytest.approx(
+        first = loads[next(k for k in loads if item.name == f"N {k}")].forces[0]
+        case = item.data["cases"][1]
+        forces = next(iter(case["loads"].values())) if "loads" in case else case
+        assert parse(forces[first.key], first.kind) == pytest.approx(
             12.5 * parse(f"1 {window.state.units.unit(first.kind)}", first.kind))
         assert item.count > 0
 
@@ -336,6 +340,40 @@ def test_the_template_adds_changes_and_undoes_as_one_change(window, tmp_path):
     window.undo()
     window.undo()
     assert state.data["base_plate"] == before["base_plate"] and len(state.connections()) == 1
+
+
+def test_a_free_joint_has_a_row_for_each_bar(window, tmp_path):
+    state = window.state
+    state.add_connection("free_joint")
+    joint = state.connections()[0]
+    path = window.make_loads_template(str(tmp_path / "t.xlsx"), ["free_joint"])
+    dialog = ImportDialog(state, window._type_loads())
+    assert dialog.open(path)
+    assert dialog.items[0].unchanged, dialog.items[0]
+    book = load_workbook(path)
+    ws = book.worksheets[1]
+    keys = [c.value for c in ws[2]]
+    rows = sum(len(c["loads"]) for c in joint["cases"])
+    bars = [m["name"] for m in joint["members"]]
+    for n, bar in enumerate(bars[:2], start=load_sheets.FIRST + rows):
+        for key, value in (("name", "NL-9"), ("case", "U1"), ("type", "LRFD"), ("member", bar),
+                           ("N", 10 * n)):
+            ws.cell(n, keys.index(key) + 1, value)
+    for key, value in (("name", "NL-8"), ("case", "D"), ("type", "D"), ("member", "otra"),
+                       ("N", 1)):
+        ws.cell(load_sheets.FIRST + rows + 2, keys.index(key) + 1, value)
+    book.save(path)
+    dialog.open(path)
+    assert "otra" in dialog.items[2].error
+    (new,) = dialog.selected()
+    (case,) = new.data["cases"]
+    first = load_sheets.FIRST + rows
+    assert {b: f["N"] for b, f in case["loads"].items()} == {
+        bars[0]: f"{10 * first} kN", bars[1]: f"{10 * (first + 1)} kN"}
+    from openfemconex import free_joint_project as fj
+
+    (combo,) = fj.combinations(new.data, state.units)
+    assert combo.forces[bars[0]].N == pytest.approx(1e4 * first)
 
 
 def test_mistakes_in_the_rows_say_where(window, tmp_path):

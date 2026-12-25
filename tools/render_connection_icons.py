@@ -369,7 +369,26 @@ HSS_SPLICES = ("splice_hss_round_flange", "splice_hss_flange_two_sides",
                "splice_hss_through_plate", "splice_hss_side_plates")
 
 
+def free_joint(p):
+    """A column with three bars in three planes."""
+    from openfemconex import free_joint_project, free_joint_scene
+
+    data = free_joint_project.new_connection()
+    data["members"][0]["length"] = "450 mm"
+    data["members"] += [
+        free_joint_project.new_member("d", section="W8X21", azimuth=180.0, slope=40.0),
+        free_joint_project.new_member("e", section="W8X21", azimuth=-90.0, roll=12.0)]
+    data["operations"] += [
+        free_joint_project.new_operation("Cut", member="d", to="columna.bottom"),
+        free_joint_project.new_operation("Cut", member="e", to="columna.web")]
+    joint, found = free_joint_project.draft(data, display_units("SI_kN_m"))
+    for part in free_joint_scene.parts(joint, found):
+        p.add_mesh(part.mesh.compute_normals(auto_orient_normals=True, split_vertices=True),
+                   color=part.color, ambient=0.45)
+
+
 TYPES = {
+    "free_joint": free_joint,
     "base_plate": base_plate,
     "through_bolt": through_bolt,
     "shear_tab": shear_tab,
@@ -442,6 +461,10 @@ def main(names: list[str] | None = None) -> None:
             from openfemconex import bc_scene
 
             bc_scene.isometric(p)
+        elif name == "free_joint":
+            from openfemconex import free_joint_scene
+
+            free_joint_scene.isometric(p)
         elif name in BRACING:
             from openfemconex import ar_scene
 

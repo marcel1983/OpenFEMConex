@@ -178,6 +178,9 @@ columnas de sus cargas, con las que ya tiene el proyecto si se desea. Cada fila 
 - **Tipo**: D, L, Lr, S, R, W, WT o E para un caso de servicio; LRFD o ASD para fuerzas que ya
   son de una combinación.
 
+En la hoja de los nudos libres, la columna **Barra** dice de qué barra son las fuerzas; cada
+caso se repite en una fila por barra.
+
 La fila amarilla tiene las unidades y se puede cambiar. Los signos de cada fuerza están
 escritos en cada hoja. Guarde el archivo y léalo con **Importar**.
 

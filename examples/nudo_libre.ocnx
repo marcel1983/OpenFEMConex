@@ -1,0 +1,321 @@
+{
+  "format_version": 19,
+  "info": {
+    "name": "Nudo libre",
+    "number": "",
+    "client": "",
+    "engineer": "",
+    "revision": "0",
+    "language": "es",
+    "units": "SI_kN_m"
+  },
+  "openfemconex": {
+    "connections": [
+      {
+        "type": "free_joint",
+        "name": "NL-1",
+        "members": [
+          {
+            "name": "columna",
+            "section": "W12X65",
+            "grade": "ASTM A992",
+            "azimuth": 0.0,
+            "slope": 90.0,
+            "roll": 0.0,
+            "offset_y": "",
+            "offset_z": "",
+            "length": "",
+            "back_length": "",
+            "supported": true,
+            "continuous": true,
+            "ends": "pinned",
+            "carries": [
+              "N",
+              "Vy",
+              "Vz"
+            ],
+            "load_at": ""
+          },
+          {
+            "name": "viga",
+            "section": "W12X26",
+            "grade": "ASTM A992",
+            "azimuth": 0.0,
+            "slope": 0.0,
+            "roll": 0.0,
+            "offset_y": "",
+            "offset_z": "",
+            "length": "",
+            "back_length": "",
+            "supported": false,
+            "continuous": false,
+            "ends": "pinned",
+            "carries": [
+              "N",
+              "Vz"
+            ],
+            "load_at": "230 mm"
+          },
+          {
+            "name": "diagonal",
+            "section": "W8X21",
+            "grade": "ASTM A992",
+            "azimuth": 180.0,
+            "slope": 40.0,
+            "roll": 0.0,
+            "offset_y": "",
+            "offset_z": "",
+            "length": "",
+            "back_length": "",
+            "supported": false,
+            "continuous": false,
+            "ends": "pinned",
+            "carries": [
+              "N"
+            ],
+            "load_at": ""
+          },
+          {
+            "name": "viga al alma",
+            "section": "W8X21",
+            "grade": "ASTM A992",
+            "azimuth": -90.0,
+            "slope": 0.0,
+            "roll": 0.0,
+            "offset_y": "",
+            "offset_z": "",
+            "length": "",
+            "back_length": "",
+            "supported": false,
+            "continuous": false,
+            "ends": "pinned",
+            "carries": [
+              "N",
+              "Vy",
+              "Vz",
+              "Mx",
+              "My"
+            ],
+            "load_at": "150 mm"
+          }
+        ],
+        "operations": [
+          {
+            "op": "Cut",
+            "member": "viga",
+            "mode": "piece",
+            "to": "columna.top",
+            "gap": "12 mm",
+            "x": "0 mm",
+            "y": "0 mm",
+            "z": "0 mm",
+            "normal": "1, 0, 0"
+          },
+          {
+            "op": "Plate",
+            "name": "placa",
+            "thickness": "10 mm",
+            "grade": "ASTM A572 Gr. 50",
+            "shape": "rectangle",
+            "width": "115 mm",
+            "height": "220 mm",
+            "points": [
+              [
+                "0 mm",
+                "0 mm"
+              ],
+              [
+                "200 mm",
+                "0 mm"
+              ],
+              [
+                "0 mm",
+                "200 mm"
+              ]
+            ],
+            "member": "viga",
+            "plane": "xz",
+            "angle": 0.0,
+            "u": "1, 0, 0",
+            "v": "0, 0, 1",
+            "x": "211.4 mm",
+            "y": "-7.9 mm",
+            "z": "0 mm",
+            "cut_to": [
+              "columna.top"
+            ]
+          },
+          {
+            "op": "Bolts",
+            "name": "pernos",
+            "pieces": [
+              "placa",
+              "viga.web"
+            ],
+            "diameter": "20 mm",
+            "grade": "ASTM F3125 Gr. A325",
+            "threads": "N",
+            "hole": "",
+            "layout": "grid",
+            "columns": 1,
+            "rows": 3,
+            "gage": "75 mm",
+            "pitch": "75 mm",
+            "points": [
+              [
+                "0 mm",
+                "0 mm"
+              ]
+            ],
+            "member": "viga",
+            "plane": "xz",
+            "angle": 0.0,
+            "u": "1, 0, 0",
+            "v": "0, 0, 1",
+            "x": "230 mm",
+            "y": "0 mm",
+            "z": "0 mm"
+          },
+          {
+            "op": "Weld",
+            "name": "filetes",
+            "piece": "placa",
+            "to": "columna.top",
+            "kind": "fillet",
+            "size": "6 mm",
+            "sides": 2,
+            "edges": "",
+            "electrode": "E70XX"
+          },
+          {
+            "op": "Cut",
+            "member": "diagonal",
+            "mode": "piece",
+            "to": "columna.bottom",
+            "gap": "0 mm",
+            "x": "0 mm",
+            "y": "0 mm",
+            "z": "0 mm",
+            "normal": "1, 0, 0"
+          },
+          {
+            "op": "Cut",
+            "member": "viga al alma",
+            "mode": "piece",
+            "to": "columna.web",
+            "gap": "0 mm",
+            "x": "0 mm",
+            "y": "0 mm",
+            "z": "0 mm",
+            "normal": "1, 0, 0"
+          },
+          {
+            "op": "Weld",
+            "name": "filetes diagonal, alma",
+            "piece": "diagonal.web",
+            "to": "columna.bottom",
+            "kind": "fillet",
+            "size": "6 mm",
+            "sides": 2,
+            "edges": "",
+            "electrode": "E70XX"
+          },
+          {
+            "op": "Weld",
+            "name": "filetes diagonal, ala +z",
+            "piece": "diagonal.top",
+            "to": "columna.bottom",
+            "kind": "fillet",
+            "size": "6 mm",
+            "sides": 2,
+            "edges": "",
+            "electrode": "E70XX"
+          },
+          {
+            "op": "Weld",
+            "name": "filetes diagonal, ala -z",
+            "piece": "diagonal.bottom",
+            "to": "columna.bottom",
+            "kind": "fillet",
+            "size": "6 mm",
+            "sides": 2,
+            "edges": "",
+            "electrode": "E70XX"
+          },
+          {
+            "op": "Weld",
+            "name": "filetes viga, alma",
+            "piece": "viga al alma.web",
+            "to": "columna.web",
+            "kind": "fillet",
+            "size": "6 mm",
+            "sides": 2,
+            "edges": "",
+            "electrode": "E70XX"
+          },
+          {
+            "op": "Weld",
+            "name": "filetes viga, ala +z",
+            "piece": "viga al alma.top",
+            "to": "columna.web",
+            "kind": "fillet",
+            "size": "6 mm",
+            "sides": 2,
+            "edges": "",
+            "electrode": "E70XX"
+          },
+          {
+            "op": "Weld",
+            "name": "filetes viga, ala -z",
+            "piece": "viga al alma.bottom",
+            "to": "columna.web",
+            "kind": "fillet",
+            "size": "6 mm",
+            "sides": 2,
+            "edges": "",
+            "electrode": "E70XX"
+          }
+        ],
+        "cases": [
+          {
+            "name": "D",
+            "type": "D",
+            "loads": {
+              "viga": {
+                "Vz": "-25 kN"
+              },
+              "diagonal": {
+                "N": "-60 kN"
+              },
+              "viga al alma": {
+                "Vz": "-10 kN",
+                "My": "4 kN*m"
+              }
+            }
+          },
+          {
+            "name": "L",
+            "type": "L",
+            "loads": {
+              "viga": {
+                "Vz": "-40 kN"
+              },
+              "diagonal": {
+                "N": "-90 kN"
+              },
+              "viga al alma": {
+                "Vz": "-12 kN",
+                "My": "6 kN*m"
+              }
+            }
+          }
+        ],
+        "combinations": {
+          "methods": [
+            "LRFD"
+          ]
+        }
+      }
+    ]
+  }
+}
