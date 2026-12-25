@@ -404,15 +404,15 @@ def _size(label: str) -> tuple[float, float]:
     return d, p["bf"] or p["B"] or d
 
 
-def _usual_steel(base: Base) -> str:
-    """Steel of a column whose material is not in the library, by its shape."""
-    name = base.column["type"] if isinstance(base.column, dict) else base.column.upper()
+def _usual_steel(column: Any) -> str:
+    """Steel of a section whose material is not in the library, by its shape."""
+    name = column["type"] if isinstance(column, dict) else column.upper()
     if name.startswith("PIPE"):
         return "ASTM A53 Gr. B"
     if not name.startswith("HSS"):
         return "ASTM A992"
-    tube = (base.column.get("shape") == "round" if isinstance(base.column, dict)
-            else aisc_shapes().get(base.column).properties["OD"])
+    tube = (column.get("shape") == "round" if isinstance(column, dict)
+            else aisc_shapes().get(column).properties["OD"])
     return f"ASTM A500 Gr. C ({'round' if tube else 'rectangular'})"
 
 
@@ -453,7 +453,7 @@ def _base(model: Model, base: Base, supports: list[Support], source: str, chosen
                         "tubo", name=column.section or "—", shape=column.shape or "—")
         return base
     if not base.grade:
-        base.grade = _usual_steel(base)
+        base.grade = _usual_steel(base.column)
         base.notes.append(tr("Material {name} desconocido: se usa {grade}.",
                              name=column.material or "—", grade=base.grade))
     if isinstance(base.column, dict):

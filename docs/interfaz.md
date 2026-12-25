@@ -98,7 +98,8 @@ conexión si guarda los que añade en `RESULT_FIELDS`, y dice qué gobierna en `
 
 **Importar de Excel** y **Plantilla de Excel** (`gui/import_dialog.py`) agregan conexiones con
 sus cargas. `support_import.py` lee las tablas de ETABS y SAP2000 con el lector de OpenConex y
-agrupa las bases iguales; `load_sheets.py` escribe y lee la plantilla. Las dos fuentes dan la
+agrupa las bases iguales; `beam_import.py` lee las fuerzas de las vigas, busca el apoyo de cada
+extremo articulado y agrupa los iguales; `load_sheets.py` escribe y lee la plantilla. Todas dan la
 misma lista (`gui/import_plan.py`), que entra con `ProjectState.import_connections` como un solo
 cambio. Las columnas de la plantilla son las de la pestaña Cargas de cada tipo, así que un tipo
 nuevo aparece en ella sin más.

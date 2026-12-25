@@ -12,6 +12,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from openconex.io.csi import read_tables
 from openconex.units import Kind, format_value
 from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QColor, QDesktopServices
@@ -39,7 +40,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from openfemconex import load_sheets, support_import
+from openfemconex import beam_import, load_sheets, support_import
 from openfemconex.gui import import_plan
 from openfemconex.gui.connection_picker import families, type_icon
 from openfemconex.gui.state import ProjectState
@@ -51,6 +52,9 @@ __all__ = ["ImportDialog", "ImportWindow", "TemplateDialog"]
 HEADS = ("Conexión", "Tipo o columna", "Ubicación", "Apoyo", "Acción", "Combinaciones",
          "Compresión", "Tracción", "Cortante", "Momento", "Nota")
 SUM_HEADS = ("Caso", "ΣFx", "ΣFy", "ΣFz", "Modelo Fx", "Modelo Fy", "Modelo Fz", "Comparación")
+BEAM_HEADS = ("Caso", "Extremos", "ΣV", "Mayor V", "Extremo", "Mayor P", "Extremo",
+              "Diferencia ΔM y ∫V", "Comparación")
+BASES, BEAMS = "bases", "beams"
 GOOD, BAD = "#2e9e4f", "#d03040"
 CHECKED, UNCHECKED = Qt.CheckState.Checked, Qt.CheckState.Unchecked
 
@@ -82,7 +86,9 @@ class ImportDialog(QDialog):
                  parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.state, self.loads = state, loads
-        self.model: support_import.Model | None = None
+        self.models: dict[str, support_import.Model | beam_import.BeamModel] = {}
+        """What the tables of ETABS or SAP2000 give: base plates, beams, or both."""
+        self.unread: list[str] = []
         self.entries: list[load_sheets.Entry] = []
         self.items: list[import_plan.Item] = []
         self._names: list[str] = []
@@ -94,8 +100,9 @@ class ImportDialog(QDialog):
         self.resize(1180, 720)
         layout = QVBoxLayout(self)
         intro = QLabel(tr(
-            "Tablas exportadas a Excel por ETABS o SAP2000 (placas base), o la plantilla de "
-            "Excel de este programa (todos los tipos). Nada se agrega hasta aceptar."))
+            "Tablas exportadas a Excel por ETABS o SAP2000 (placas base y vigas a corte "
+            "simple), o la plantilla de Excel de este programa (todos los tipos). Nada se agrega "
+            "hasta aceptar."))
         intro.setWordWrap(True)
         layout.addWidget(intro)
         row = QHBoxLayout()
@@ -112,8 +119,8 @@ class ImportDialog(QDialog):
         self.table = _table(HEADS)
         self.table.itemChanged.connect(self._edited)
         layout.addWidget(self.table, 3)
-        self.sums_label = QLabel(tr("<b>Suma de reacciones</b> de todos los apoyos, en los ejes "
-                                    "globales, contra la reacción total del modelo"))
+        self.sums_label = QLabel()
+        self.sums_label.setWordWrap(True)
         layout.addWidget(self.sums_label)
         self.sums = _table(SUM_HEADS)
         layout.addWidget(self.sums, 1)
@@ -136,6 +143,11 @@ class ImportDialog(QDialog):
         outer.setContentsMargins(0, 0, 0, 0)
         form = QFormLayout()
         outer.addLayout(form, 1)
+        self.what = QComboBox()
+        self.what.addItem(tr("Placas base (reacciones de los apoyos)"), BASES)
+        self.what.addItem(tr("Vigas a corte simple (fuerzas en sus extremos)"), BEAMS)
+        self.what.activated.connect(lambda _: self._show_model())
+        form.addRow(tr("Qué importar"), self.what)
         self.source = QComboBox()
         self.source.addItem(tr("Casos de carga (el programa forma las combinaciones)"), CASES)
         self.source.addItem(tr("Combinaciones del modelo, ya factorizadas"), COMBINATIONS)
@@ -148,36 +160,23 @@ class ImportDialog(QDialog):
         self.sds.setToolTip(tr("Aceleración espectral de diseño de periodo corto: con casos E "
                                "genera las combinaciones sísmicas de ASCE 7 (vacío: sin ellas)"))
         self.sds.editingFinished.connect(self.refresh)
-        self.patterns = import_plan.base_patterns(self.state)
+        self.patterns: list[Any] = []
         self.pattern = QComboBox()
-        self.pattern.addItems([name for name, _ in self.patterns])
-        self.pattern.setToolTip(tr("Placa base de la que se toman la placa, el concreto, los "
-                                   "anclajes y las soldaduras; la columna y las cargas son las "
-                                   "del archivo"))
         self.pattern.activated.connect(lambda _: self.refresh())
-        self.fit = QCheckBox(tr("Ajustar la placa y los anclajes al tamaño de cada columna"))
+        self.fit = QCheckBox()
         self.fit.setChecked(True)
-        self.fit.setToolTip(tr("Conserva las distancias de la base modelo a las caras de la "
-                               "columna. Es un punto de partida, no un diseño"))
         self.fit.toggled.connect(lambda _: self.refresh())
-        self.separate = QCheckBox(tr("Separar los grupos: una conexión por cada base"))
-        self.separate.setToolTip(tr(
-            "Sin marcar, las bases con la misma columna y el mismo apoyo son una sola conexión "
-            "con las cargas de todas, combinadas nodo por nodo"))
+        self.separate = QCheckBox()
         self.separate.toggled.connect(lambda _: self.refresh())
         self.reduce = QCheckBox(tr("En cada grupo, dejar solo las combinaciones que pueden "
                                    "gobernar"))
         self.reduce.setChecked(True)
-        self.reduce.setToolTip(tr(
-            "Quita una combinación cuando otras tienen cortantes y momentos iguales o mayores, "
-            "una con más carga axial y otra con menos. No depende de la placa ni de los "
-            "anclajes"))
         self.reduce.toggled.connect(lambda _: self.refresh())
         form.addRow(tr("Cargas"), self.source)
         self.method_label = QLabel(tr("Método"))
         form.addRow(self.method_label, self.method)
         form.addRow("S<sub>DS</sub>", self.sds)
-        self.pattern_label = QLabel(tr("Base modelo"))
+        self.pattern_label = QLabel()
         form.addRow(self.pattern_label, self.pattern)
         form.addRow(self.fit)
         form.addRow(self.separate)
@@ -193,6 +192,62 @@ class ImportDialog(QDialog):
         side.addWidget(self.names)
         return widget
 
+    @property
+    def beams(self) -> bool:
+        """The preview has the beams of the file, not its bases."""
+        return self.what.currentData() == BEAMS
+
+    @property
+    def model(self) -> support_import.Model | beam_import.BeamModel | None:
+        return self.models.get(self.what.currentData())
+
+    def _show_model(self) -> None:
+        """The options and the tables for the bases or for the beams of the file."""
+        beams = self.beams
+        self.patterns = (import_plan.beam_patterns if beams else import_plan.base_patterns)(
+            self.state)
+        self.pattern.clear()
+        self.pattern.addItems([name for name, _ in self.patterns])
+        self.pattern_label.setText(tr("Conexión modelo") if beams else tr("Base modelo"))
+        self.pattern.setToolTip(
+            tr("Conexión de la que se toman el tipo, la placa o los ángulos, los pernos y las "
+               "soldaduras; la viga, el apoyo y las cargas son los del archivo") if beams else
+            tr("Placa base de la que se toman la placa, el concreto, los anclajes y las "
+               "soldaduras; la columna y las cargas son las del archivo"))
+        self.fit.setText(
+            tr("Ajustar los pernos y el destaje al tamaño de cada viga") if beams else
+            tr("Ajustar la placa y los anclajes al tamaño de cada columna"))
+        self.fit.setToolTip(
+            tr("Las filas de pernos siguen el peralte de la viga, y una viga sobre otra se "
+               "destaja para librar su ala. Es un punto de partida, no un diseño") if beams else
+            tr("Conserva las distancias de la base modelo a las caras de la columna. Es un "
+               "punto de partida, no un diseño"))
+        self.separate.setText(
+            tr("Separar los grupos: una conexión por cada extremo") if beams else
+            tr("Separar los grupos: una conexión por cada base"))
+        self.separate.setToolTip(
+            tr("Sin marcar, los extremos con la misma viga y el mismo apoyo son una sola "
+               "conexión con las cargas de todos, combinadas extremo por extremo") if beams else
+            tr("Sin marcar, las bases con la misma columna y el mismo apoyo son una sola "
+               "conexión con las cargas de todas, combinadas nodo por nodo"))
+        self.reduce.setToolTip(
+            tr("Quita una combinación cuando otras tienen un cortante igual o mayor en el mismo "
+               "sentido, una con más carga axial y otra con menos") if beams else
+            tr("Quita una combinación cuando otras tienen cortantes y momentos iguales o "
+               "mayores, una con más carga axial y otra con menos. No depende de la placa ni de "
+               "los anclajes"))
+        self.sums_label.setText(
+            tr("<b>Fuerzas leídas</b> en los extremos, para compararlas con el programa. En cada "
+               "viga, el cambio de momento entre sus extremos es el área de sus cortantes")
+            if beams else
+            tr("<b>Suma de reacciones</b> de todos los apoyos, en los ejes globales, contra la "
+               "reacción total del modelo"))
+        self._renamed, self._off, self.items = {}, set(), []
+        typed = bool(support_import.case_names(self.model, CASES))
+        self.source.setCurrentIndex(0 if typed else 1)
+        self._fill_sums()
+        self._fill_names()
+
     # -- file
     def browse(self) -> None:
         path, _ = QFileDialog.getOpenFileName(self, tr("Importar de Excel"), str(
@@ -202,7 +257,7 @@ class ImportDialog(QDialog):
 
     def open(self, path: str | Path) -> bool:
         """Read a file; False, with a message, when it has nothing to import."""
-        self.model, self.entries, self.items = None, [], []
+        self.models, self.unread, self.entries, self.items = {}, [], [], []
         self._renamed, self._off = {}, set()
         self.path.setText(str(path))
         QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
@@ -212,27 +267,48 @@ class ImportDialog(QDialog):
                     k: v.columns for k, v in self.loads.items()})
                 error = "" if self.entries else tr("la plantilla no tiene filas con cargas")
             else:
-                self.model = support_import.read_model(path)
+                self._read_tables(path)
                 error = ""
         except Exception as exc:  # any file of the user: say why it was not read
             error = str(exc) or type(exc).__name__
         finally:
             QApplication.restoreOverrideCursor()
         self._show_kind()
-        if self.model is not None:
-            typed = bool(support_import.case_names(self.model, CASES))
-            self.source.setCurrentIndex(0 if typed else 1)
-            self._fill_sums()
-            self._fill_names()
+        if self.models:
+            self._show_model()
         else:
             self.refresh()
         if error:
             self._say(tr("No se pudo leer el archivo: {error}.", error=error), BAD)
         return not error
 
+    def _read_tables(self, path: str | Path) -> None:
+        """The bases and the beams of a file of ETABS or SAP2000, whichever it has."""
+        tables = read_tables(path)
+        beams = beam_import.has_beams(tables)
+        errors: list[ValueError] = []
+        for kind, title, read, there in (
+                (BASES, "Placas base", support_import.read_model,
+                 "Joint Reactions" in tables or not beams),
+                (BEAMS, "Vigas a corte simple", beam_import.read_beams, beams)):
+            if not there:
+                continue
+            try:
+                self.models[kind] = read(tables)
+            except ValueError as exc:
+                errors.append(exc)
+                self.unread.append(f"{tr(title)}: {exc}.")
+        if not self.models:
+            raise errors[-1]
+        # the kind with something to add
+        some = {k: bool(m.data.ends if k == BEAMS else m.data.supports)
+                for k, m in self.models.items()}
+        first = next((k for k, v in some.items() if v), next(iter(self.models)))
+        self.what.setCurrentIndex(self.what.findData(first))
+
     def _show_kind(self) -> None:
         """The options of each kind of file."""
-        model = self.model is not None
+        model = bool(self.models)
         for w in (self.source, self.method, self.pattern, self.fit, self.separate, self.names,
                   self.names_label):
             w.setEnabled(model)
@@ -243,6 +319,7 @@ class ImportDialog(QDialog):
             w.setVisible(model)
         for w in (self.source, self.method, self.pattern):
             self.form.setRowVisible(w, model)
+        self.form.setRowVisible(self.what, len(self.models) > 1)
 
     def _fill_names(self) -> None:
         self._loading = True
@@ -287,7 +364,8 @@ class ImportDialog(QDialog):
             if self.model is not None:
                 chosen = {i.data(Qt.ItemDataRole.UserRole) for i in map(
                     self.names.item, range(self.names.count())) if i.checkState() == CHECKED}
-                self.items = import_plan.base_items(
+                items = import_plan.beam_items if self.beams else import_plan.base_items
+                self.items = items(
                     self.state, self.model, self.patterns[self.pattern.currentIndex()][1](),
                     source=self.source.currentData(), chosen=chosen,
                     method=self.method.currentText(), separate=self.separate.isChecked(),
@@ -301,7 +379,7 @@ class ImportDialog(QDialog):
         for item in self.items:
             item.name = self._renamed.get(item.name, item.name)
         self._fill_table()
-        notes = self.model.notes if self.model is not None else ()
+        notes = (*self.unread, *(self.model.notes if self.model is not None else ()))
         self._say("<br>".join(notes))
 
     def _fill_table(self) -> None:
@@ -337,16 +415,42 @@ class ImportDialog(QDialog):
                     self.table.setItem(r, c, _cell(
                         "" if value is None else format_value(value, kind, units, 5), True))
                 self.table.setItem(r, 10, _cell(note, color=BAD if note else ""))
+            self.table.horizontalHeaderItem(1).setText(
+                tr("Viga y apoyo") if self.model is not None and self.beams
+                else tr(HEADS[1], "column"))
             model = self.model is not None
             for c in (3, 6, 7, 8, 9):
-                self.table.setColumnHidden(c, not model)
+                self.table.setColumnHidden(c, not model or (c == 9 and self.beams))
             self.table.resizeColumnsToContents()
             self.table.resizeRowsToContents()
         finally:
             self._loading = False
         self._sync()
 
+    def _fill_checks(self) -> None:
+        """The forces read from the beams, by case."""
+        units = self.state.units
+        checks = self.model.checks
+        self.sums.setRowCount(len(checks))
+        for r, c in enumerate(checks):
+            verdict, color = (("", "") if c.error is None else (tr("Igual"), GOOD) if c.ok
+                              else (tr("No coincide en {name}", name=c.error_at), BAD))
+            values = [c.case, str(c.ends), *(format_value(c.V, Kind.FORCE, units, 6),
+                                             format_value(c.V_max, Kind.FORCE, units, 6)), c.V_at,
+                      format_value(c.P_max, Kind.FORCE, units, 6), c.P_at,
+                      "" if c.error is None else f"{100 * c.error:.1f} %", verdict]
+            for i, text in enumerate(values):
+                self.sums.setItem(r, i, _cell(text, i in (1, 2, 3, 5, 7),
+                                              color if i == 8 else ""))
+
     def _fill_sums(self) -> None:
+        heads = BEAM_HEADS if self.beams else SUM_HEADS
+        self.sums.clear()
+        self.sums.setColumnCount(len(heads))
+        self.sums.setHorizontalHeaderLabels([tr(h, "column") for h in heads])
+        if self.beams:
+            self._fill_checks()
+            return
         units = self.state.units
         sums = self.model.sums
         self.sums.setRowCount(len(sums))
@@ -360,12 +464,18 @@ class ImportDialog(QDialog):
                 self.sums.setItem(r, c, _cell(text, 0 < c < 7, color if c == 7 else ""))
 
     def _say(self, text: str, color: str = "") -> None:
-        wrong = [s.case for s in self.model.sums if s.model is not None and not s.ok
-                 ] if self.model is not None else []
+        wrong = []
+        if self.model is not None and self.beams:
+            wrong = [c.case for c in self.model.checks if c.error is not None and not c.ok]
+        elif self.model is not None:
+            wrong = [s.case for s in self.model.sums if s.model is not None and not s.ok]
         if wrong:
-            warning = tr("La suma de reacciones no es la del modelo en {names}: puede haber "
-                         "apoyos que no están en las tablas, como resortes.",
-                         names=", ".join(wrong))
+            names = ", ".join(wrong)
+            warning = (tr("Los momentos y los cortantes de una viga no concuerdan en {names}: "
+                          "faltan estaciones en la tabla o sus valores cambiaron.", names=names)
+                       if self.beams else
+                       tr("La suma de reacciones no es la del modelo en {names}: puede haber "
+                          "apoyos que no están en las tablas, como resortes.", names=names))
             text = f"<span style='color:{BAD}'>{warning}</span>" + (f"<br>{text}" if text else "")
         self.message.setStyleSheet(f"color: {color};" if color else "")
         self.message.setText(text)
