@@ -704,6 +704,9 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
         g.add_button("DXF", icon("drawing"), self.export_drawings,
                      "Escribe los planos de detalle de una o de todas las conexiones en DXF y "
                      "PDF: vistas acotadas, soldaduras, detalle de placas y lista de materiales")
+        g.add_button("STEP", icon("solid"), self.export_step,
+                     "Escribe las piezas de una o de todas las conexiones como sólidos con "
+                     "nombre en un archivo STEP, para abrirlas en otro programa de CAD")
         g = tab("Edición")
         undo = g.add_button("Deshacer", icon("undo"), self.undo,
                             "Deshace el último cambio del proyecto (Ctrl+Z)")

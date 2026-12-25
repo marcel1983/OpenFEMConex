@@ -261,6 +261,27 @@ En los perfiles W no se dibujan los radios entre alma y ala; las barras del apoy
 como cajas, y la sección reducida (RBS) y los dobleces se dibujan con esquinas. La riostra del ala
 inferior de una viga sobre columna no está en el dibujo. Las notas de la lámina lo dicen.
 
+## Piezas en STEP
+
+**Proyecto › Planos › STEP** escribe las piezas de una conexión o de todas como sólidos, para
+abrirlas en otro programa de CAD (AutoCAD, SolidWorks, Inventor, FreeCAD…). Cada conexión sale en
+un archivo `.step`, en milímetros, con estas piezas:
+
+- Los **perfiles**, con el nombre del miembro y su sección, y las **placas** y ángulos con la misma
+  marca que en los planos: `P1 Placa base`, `L1 Ángulo…`. Las piezas iguales llevan número.
+- Los **pernos y anclas**, con su diámetro y grado, como se ven en la vista 3D.
+- Los **agujeros** de los pernos en todo el acero que cruzan, con su diámetro y sus ranuras. Si el
+  proyecto no tiene el tamaño del agujero, se corta con el del perno y la ventana lo dice al
+  terminar.
+- El **concreto y el mortero**, con el hueco de lo que está embebido.
+
+También salen los nudos libres. Después de escribir cada archivo, el programa lo lee de nuevo y
+comprueba que tenga las mismas piezas con el mismo volumen; si no, lo dice y no lo deja.
+
+Las soldaduras y el refuerzo del concreto no se incluyen. Los perfiles van como en la vista 3D: los
+W, sin los radios entre alma y ala, y las barras del apoyo de armadura, como cajas. El largo de los
+pernos es el de la vista, no el del pedido.
+
 ## Unidades
 
 Las unidades se eligen en **Proyecto › Unidades de presentación** y rigen en todo

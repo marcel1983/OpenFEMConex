@@ -120,6 +120,12 @@ nuevo aparece en ella sin más.
 Un tipo nuevo necesita una función en `DESCRIBERS` (`describe.py`) con los nombres de su `*_scene.parts()`.
 Lo que el proyecto no tiene se declara en `Detail.pending` y sale como POR DEFINIR.
 
+**Piezas en STEP** (`step.py`, ventana `StepDialog`) usa los mismos `Detail`: une las partes de cada
+perfil y de cada perno, les pone el nombre y la marca de los planos, y corta los agujeros. Gmsh
+(OpenCASCADE) escribe el archivo, `step.py` le agrega los nombres, que Gmsh no escribe, y lo lee de
+nuevo para comprobar el número de piezas y su volumen. Los nudos libres entran por sus piezas
+(`free_joint/pieces.py`), sin `Detail`.
+
 Las pestañas Cargas, Análisis y Reporte son las mismas para todos los tipos
 (`gui/stages.py`); cómo se agrega un tipo nuevo está en
 [conexiones.md](conexiones.md).

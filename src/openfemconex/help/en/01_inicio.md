@@ -255,6 +255,27 @@ W shapes are drawn without the fillets between web and flange; the members at a 
 boxes, and the reduced beam section (RBS) and the bends, with sharp corners. The brace of the
 bottom flange of a beam over a column is not in the drawing. The notes on the sheet say so.
 
+## Pieces in STEP
+
+**Project › Drawings › STEP** writes the pieces of one connection or of all of them as solids, to
+open them in another CAD program (AutoCAD, SolidWorks, Inventor, FreeCAD…). Each connection goes to
+a `.step` file, in millimetres, with these pieces:
+
+- The **shapes**, with the name of the member and its section, and the **plates** and angles with
+  the same mark as in the drawings: `P1 Base plate`, `L1 Angle…`. Equal pieces have a number.
+- The **bolts and anchor rods**, with their diameter and grade, as in the 3D view.
+- The **holes** of the bolts in all the steel that they cross, with their diameter and slots. When
+  the project does not have the size of the hole, it has that of the bolt, and the window says so
+  at the end.
+- The **concrete and grout**, with the void of what is embedded.
+
+Free joints are written too. After writing each file, the program reads it again and checks that it
+has the same pieces with the same volume; if not, it says so and does not keep the file.
+
+The welds and the reinforcement of the concrete are not included. The shapes are those of the 3D
+view: W shapes without the fillets between web and flange, and the members at a truss support, as
+boxes. The length of the bolts is that of the view, not the one to order.
+
 ## Units
 
 The units are chosen in **Project › Display units** and apply everywhere:

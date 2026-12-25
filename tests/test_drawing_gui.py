@@ -9,7 +9,7 @@ import pytest
 pytest.importorskip("pytestqt")
 
 from openfemconex.drawing.describe import DESCRIBERS
-from openfemconex.gui.drawing_dialog import DrawingDialog, DrawingWindow  # noqa: E402
+from openfemconex.gui.drawing_dialog import DrawingDialog, DrawingWindow, StepDialog  # noqa: E402
 from openfemconex.gui.main import MainWindow  # noqa: E402
 from openfemconex.gui.state import ProjectState  # noqa: E402
 
@@ -54,3 +54,20 @@ def test_the_window_writes_the_files(qtbot, tmp_path, monkeypatch):
     assert [p.suffix for p in out.files] == [".dxf"]
     assert (tmp_path / "planos.pdf").exists()
     assert out.pending[-1]
+
+
+def test_the_window_writes_step_files(qtbot, tmp_path, monkeypatch):
+    window = MainWindow()
+    qtbot.addWidget(window)
+    window.state.open(EXAMPLES / "llave_de_cortante.ocnx")
+    dialog = StepDialog(window.state, [(-1, "PB")], -1)
+    qtbot.addWidget(dialog)
+    assert dialog.chosen() == [-1]
+    assert dialog.folder.text().endswith("llave_de_cortante_step")
+    told = []
+    monkeypatch.setattr(DrawingWindow, "_tell_export",
+                        lambda self, title, text, lines, failed, folder: told.append(text))
+    out = window.write_step([-1], tmp_path)
+    assert not out.failed
+    assert [p.suffix for p in tmp_path.iterdir()] == [".step"]
+    assert told == [f"Archivos STEP escritos: 1, con {out.pieces[-1]} piezas."]
