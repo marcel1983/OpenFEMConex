@@ -460,7 +460,8 @@ rígidos" repite el nudo libre sin que sus filetes cedan, que es la hipótesis d
 | Apoyo contra el alma de la columna, NC-7 | Pernos a la columna | 14.2 a 15.4 kN | 14.1 a 15.2 kN | |
 | | Filete de la cartela a la placa | 212 N/mm | 210 N/mm | |
 | Viga inclinada sobre columna, VSC-6 | Cortante del perno más cargado | 28.2 kN | 25.6 kN | |
-@@AA2
+| Armadura sobre columna HSS con placas de 19 mm, AA-2 | Tracción del perno más cargado | 169 kN | 80 kN | |
+| | Tracción de las dos filas de arriba, suma | 417 kN | 208 kN | |
 | HSS con cubreplacas y pernos ciegos, ET-7 con una resistencia de fabricante supuesta | Cortante del perno más cargado | 62.2 kN | 59.1 kN | |
 
 - **Los filetes que ceden explican casi todas las diferencias mayores.** El catálogo los modela como resortes rígidos. En el arriostre
@@ -473,6 +474,15 @@ rígidos" repite el nudo libre sin que sus filetes cedan, que es la hipótesis d
   extremo de una recta ajustada y el nudo libre, la media del peor décimo. La fuerza total es la misma.
 - **Tracción de los pernos de VSC-6.** 16.0 kN en el catálogo y 3.4 kN aquí: la fuerza de arriostramiento del
   Apéndice 6, como en VSC-7.
+- **Tracción de los pernos de AA-2: −53 %, sin explicar del todo.** El cordón tira con 121 kN y lo demás es palanca. El bloque
+  rígido que el catálogo pone en cada agujero explica una parte: reducido a una línea, su modelo baja de 169 a 129 kN. No influyen
+  la barra rígida (134 kN sin ella), la fuerza de cierre del contacto (171 kN) ni la malla (igual con elementos de 30 mm a media
+  carga). Una franja elástica de la placa, empotrada en la esquina del tubo y apoyada en su borde, da 1.6 veces la fuerza del
+  cordón, 194 kN en las dos filas: el nudo libre queda 7 % por encima de esa cuenta y el catálogo, en más del doble. La fórmula da 22 kN por
+  perno. En los dos modelos el perno queda por debajo de la mitad de su resistencia. **El catálogo es aquí el más exigente.**
+- **El contacto del catálogo pega las placas con poca carga.** En AA-2, con un cuarto de la carga, su modelo da tracción nula en los
+  pernos, porque su contacto resiste hasta 0.5 MPa de tracción. Con 0.01 MPa los pernos trabajan desde el principio. No cambia el
+  resultado con toda la carga. Es del modelo del catálogo y no se toca aquí.
 - **Dos placas pasantes en cruz (K-1).** El catálogo no tiene modelo de esa unión. Cada placa toma la mitad de la fuerza,
   como en su fórmula: 136 kN de 272 kN.
 - **Placa doblada: sin modelo en el catálogo, y el nudo libre es más exigente que la fórmula.** Con 355.7 kN, los pernos más cargados
