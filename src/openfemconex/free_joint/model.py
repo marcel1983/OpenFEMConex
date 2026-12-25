@@ -1,0 +1,217 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 The OpenFEMConex contributors
+"""The data of a free joint: members that meet at a node and an ordered list of operations.
+
+Axes of the joint: x and y horizontal, z up, with the node at the origin. Axes of a member: x
+along the member away from the node, z in the plane of its web and y = z × x. A member with
+slope 90° has its z axis along the x axis of the joint. Units: N, mm; angles in degrees.
+"""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Iterable
+from dataclasses import asdict, dataclass, field, fields
+
+import numpy as np
+
+__all__ = ["OPERATIONS", "Bolts", "Cut", "EndPlate", "Forces", "FreeJoint", "JointError",
+           "Member", "Plate", "Weld"]
+
+Vector = tuple[float, float, float]
+Point2 = tuple[float, float]
+COMPONENTS = ("N", "Vy", "Vz", "Mx", "My", "Mz")
+"""Forces at the end of a member: the first three along its x, y and z axes, the others about
+them. N positive in tension."""
+
+
+class JointError(ValueError):
+    """The description of the joint cannot be built; the message says which part and why."""
+
+
+@dataclass
+class Member:
+    """A rolled W shape of the AISC catalogue."""
+
+    name: str
+    section: str
+    azimuth: float = 0.0
+    """Angle in plan from the x axis of the joint."""
+    slope: float = 0.0
+    """Angle above the horizontal plane."""
+    roll: float = 0.0
+    """Turn about its own axis."""
+    offset: Point2 = (0.0, 0.0)
+    """Eccentricity of its axis at the node, along its y and z axes."""
+    length: float = 0.0
+    """From the node to the end of the model; 0: chosen by the program."""
+    continuous: bool = False
+    """It goes past the node the same length on the other side."""
+    back_length: float = 0.0
+    """Length on the other side of the node of a continuous member; 0: as ``length``."""
+    supported: bool = False
+    """Its ends hold the joint; the other members bring the forces."""
+    ends: str = "pinned"
+    """Ends of a continuous member that holds the joint: ``pinned`` or ``fixed``."""
+    carries: tuple[str, ...] = COMPONENTS
+    """Forces that the member brings. The end of the model does not move or turn in the
+    directions of the others: there the rest of the member holds it."""
+    grade: str = "ASTM A992"
+
+    def axes(self) -> np.ndarray:
+        """Rows: unit vectors x, y, z of the member in the axes of the joint."""
+        a, s, r = (math.radians(v) for v in (self.azimuth, self.slope, self.roll))
+        x = np.array([math.cos(s) * math.cos(a), math.cos(s) * math.sin(a), math.sin(s)])
+        # derivative of x with the slope, that is, the web in a vertical plane
+        z = np.array([-math.sin(s) * math.cos(a), -math.sin(s) * math.sin(a), math.cos(s)])
+        if abs(self.slope) == 90.0:
+            z = -math.copysign(1.0, self.slope) * z
+        y = np.cross(z, x)
+        return np.array([x, math.cos(r) * y + math.sin(r) * z, math.cos(r) * z - math.sin(r) * y])
+
+
+@dataclass
+class Cut:
+    """Cut a member with the face of a piece, or with a plane; the far end remains."""
+
+    member: str
+    to: str = ""
+    """Piece whose face cuts the member, such as ``column.top``."""
+    gap: float = 0.0
+    point: Vector = (0.0, 0.0, 0.0)
+    """Without ``to``: a point of the plane and its normal towards what remains."""
+    normal: Vector = (1.0, 0.0, 0.0)
+
+
+@dataclass
+class Plate:
+    """A flat plate given by its outline."""
+
+    name: str
+    thickness: float
+    outline: tuple[Point2, ...]
+    """Corners in the axes ``u`` and ``v``, counterclockwise."""
+    origin: Vector = (0.0, 0.0, 0.0)
+    """Point of the middle plane of the plate, in the axes of the joint."""
+    u: Vector = (1.0, 0.0, 0.0)
+    v: Vector = (0.0, 0.0, 1.0)
+    member: str = ""
+    """When given, ``origin``, ``u`` and ``v`` are in the axes of that member."""
+    cut_to: tuple[str, ...] = ()
+    """Pieces whose faces cut the plate. What remains is the side of the far end of ``member``
+    or, without it, that of the middle of the outline."""
+    grade: str = "ASTM A572 Gr. 50"
+
+
+@dataclass
+class EndPlate:
+    """A plate against the face of a piece at the end of a member, which is cut to it. It
+    still needs its bolts and its welds."""
+
+    name: str
+    member: str
+    to: str
+    thickness: float
+    width: float
+    top: float
+    """Edges of the plate from the axis of the member, along the plate."""
+    bottom: float
+    grade: str = "ASTM A572 Gr. 50"
+
+
+@dataclass
+class Bolts:
+    """A group of bolts through two or more parallel pieces in contact."""
+
+    name: str
+    pieces: tuple[str, ...]
+    """In the order in which the bolt goes through them."""
+    points: tuple[Point2, ...]
+    """In the axes ``u`` and ``v`` from ``origin``."""
+    diameter: float
+    origin: Vector = (0.0, 0.0, 0.0)
+    u: Vector = (1.0, 0.0, 0.0)
+    v: Vector = (0.0, 0.0, 1.0)
+    member: str = ""
+    """When given, ``origin``, ``u`` and ``v`` are in the axes of that member."""
+    hole: float = 0.0
+    """Diameter of the hole; 0: standard (AISC 360-22 Table J3.3)."""
+    grade: str = "ASTM F3125 Gr. A325"
+    threads: str = "N"
+
+
+@dataclass
+class Weld:
+    """Welds along the edges of a piece that touch another one."""
+
+    name: str
+    piece: str
+    to: str
+    size: float = 0.0
+    """Leg of the fillets; 0: complete penetration, as strong as the piece."""
+    sides: int = 2
+    """Fillets of an edge that meets the other piece at an angle: on both faces, or on the
+    first (1) or the second (-1) one. An edge that lies flat on the piece takes one."""
+    edges: tuple[int, ...] = ()
+    """Edges of the outline to weld; empty: all those that touch the other piece."""
+    electrode: str = "E70XX"
+
+
+OPERATIONS = {c.__name__: c for c in (Cut, Plate, EndPlate, Bolts, Weld)}
+Operation = Cut | Plate | EndPlate | Bolts | Weld
+
+
+@dataclass
+class Forces:
+    """Forces of a combination on the end of a member."""
+
+    member: str
+    N: float = 0.0
+    Vy: float = 0.0
+    Vz: float = 0.0
+    Mx: float = 0.0
+    My: float = 0.0
+    Mz: float = 0.0
+    position: float = 0.0
+    """Section of the member where they are given, from the node."""
+
+
+@dataclass
+class FreeJoint:
+    name: str
+    members: list[Member] = field(default_factory=list)
+    operations: list[Operation] = field(default_factory=list)
+
+    def member(self, name: str) -> Member:
+        for m in self.members:
+            if m.name == name:
+                return m
+        raise JointError(f"no hay ninguna barra llamada «{name}»")
+
+    def to_dict(self) -> dict:
+        return {"type": "free_joint", "name": self.name,
+                "members": [asdict(m) for m in self.members],
+                "operations": [{"op": type(o).__name__, **asdict(o)} for o in self.operations]}
+
+    @classmethod
+    def from_dict(cls, data: dict) -> FreeJoint:
+        operations = []
+        for row in data.get("operations", ()):
+            kind = OPERATIONS.get(row.get("op", ""))
+            if kind is None:
+                raise JointError(f"operación desconocida: «{row.get('op', '')}»")
+            operations.append(_load(kind, {k: v for k, v in row.items() if k != "op"}))
+        return cls(data["name"], [_load(Member, m) for m in data.get("members", ())], operations)
+
+
+def _tuples(value):
+    return tuple(_tuples(v) for v in value) if isinstance(value, Iterable) and \
+        not isinstance(value, str) else value
+
+
+def _load(kind, row: dict):
+    known = {f.name for f in fields(kind)}
+    unknown = set(row) - known
+    if unknown:
+        raise JointError(f"{kind.__name__}: datos desconocidos {', '.join(sorted(unknown))}")
+    return kind(**{k: _tuples(v) for k, v in row.items()})

@@ -403,7 +403,8 @@ results:
 | DG1 2nd ed. 4.11, anchor with welded washer | 46.7 > 25.1 ksi | 46.7 > 25.1 ksi |
 
 Details (in Spanish) in [docs/validacion.md](docs/validacion.md) and
-[docs/verificaciones.md](docs/verificaciones.md).
+[docs/verificaciones.md](docs/verificaciones.md). The core of the free-form joints, still without
+an interface, is in [docs/nudos_libres.md](docs/nudos_libres.md).
 
 ## Download
 
