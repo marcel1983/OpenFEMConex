@@ -1929,6 +1929,7 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
             return
         if kind.startswith("pe_"):
             self._pe_tree_clicked(kind, name)
+            return
         if kind.startswith("hj_"):
             self._hj_tree_clicked(kind, name)
             return
