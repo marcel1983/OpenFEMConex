@@ -15,7 +15,7 @@ rectangulares y redondos, tubos y vigas armadas, con su dirección, giro y excen
 | `Cope` | Quita una esquina de una barra: despatinado (ala y alma) o agujero de acceso (solo alma) |
 | `Reduce` | Sección reducida (RBS): un arco en los dos bordes de las dos alas, de largo b y profundidad c, a una distancia a del extremo |
 | `Taper` | Altura variable: un ala de un W o de una viga armada se inclina hacia la otra desde una sección, y el alma la sigue. El ala queda en tramos (`bottom`, `bottom_2`, `bottom_3`) |
-| `Slot` | Ranura en el extremo de un HSS para la placa que entra en él, con su espesor y sin holgura |
+| `Slot` | Ranura en el extremo de un HSS para la placa que entra en él, con su espesor y sin holgura. En un tubo continuo, la abertura de cada pared que la placa atraviesa |
 | `Shape` | Trozo de perfil como accesorio: ángulos de una unión, asientos. Se coloca por su talón a media longitud, con la dirección de su largo (`u`) y la de su eje z (`v`) |
 | `Plate` | Placa plana de contorno cualquiera, en los ejes del nudo o de una barra |
 | `EndPlate` | Placa contra la cara de una pieza, en el extremo de una barra que se corta a ella |
@@ -107,12 +107,12 @@ excepción `NotYet` dice por qué una conexión no se puede convertir y `Convers
 
 | Familia | Se convierte | Todavía no |
 |---|---|---|
-| Corte simple | Placa, ángulos dobles, placa de extremo y asientos, sobre W o HSS | Placa doblada |
-| Momento | Placa de extremo, CJP, WUF-W, RBS y placas de ala | Alma de la columna |
-| Empalmes W, L y HSS | Con cubreplacas, a tope, placa de extremo, bridas y ángulos; tubos redondos; pernos pasantes y ciegos | Dos placas pasantes en cruz |
-| Columna sobre viga y viga sobre columna | Con placa, W o HSS; viga de altura variable y acartelada | Viga inclinada, ala superior inclinada |
-| Nudos y apoyos de armadura | Tubo con tubo, cartela sobre 2L, T o HSS, apoyo en una columna W | Placa que atraviesa el tubo, apoyo y empalme con cartela, columna HSS más angosta que la placa |
-| Arriostres y chevrón | HSS rectangulares y redondos, L, 2L y W, soldados o empernados | Momento en el alma de la columna, pares de ángulos en el alma de un W |
+| Corte simple | Placa, ángulos dobles, placa de extremo, asientos y placas dobladas, sobre W o HSS | — |
+| Momento | Placa de extremo, CJP, WUF-W, RBS y placas de ala, contra el ala o el alma de la columna | Placa de extremo contra el alma |
+| Empalmes W, L y HSS | Con cubreplacas, a tope, placa de extremo, bridas y ángulos; tubos redondos; pernos pasantes y ciegos; una o dos placas pasantes | Un solo ángulo de alas desiguales |
+| Columna sobre viga y viga sobre columna | Con placa, W o HSS; viga inclinada, de altura variable y acartelada | Ala superior inclinada, columna inclinada hacia el lado de la viga |
+| Nudos y apoyos de armadura | Tubo con tubo, cartela sobre 2L, T o HSS, apoyo en una columna W o HSS; placa que atraviesa el tubo; apoyo y empalme con cartela | Apoyo en concreto, asiento deslizante, relleno soldado |
+| Arriostres y chevrón | HSS rectangulares y redondos, L, 2L y W, soldados o empernados; momento en el alma de la columna | Refuerzos de un arriostre de ángulos, pares de ángulos en el alma de un W |
 
 La placa base, los pernos pasantes y la placa embebida necesitan concreto y quedan para una fase posterior.
 
@@ -438,11 +438,68 @@ catálogo y el nudo libre, con lo que lo gobierna.
 - **Lo que gobierna por fórmula en MS-3, EC-2 y ET-4** son límites de detalle o de la barra. De ellos, el nudo libre solo
   comprueba la garganta mínima.
 
+**Las uniones de acero que faltaban.** El mismo procedimiento, con la combinación más exigente de cada ejemplo. "Filetes
+rígidos" repite el nudo libre sin que sus filetes cedan, que es la hipótesis del catálogo.
+
+| Unión | Resultado | Modelo actual | Nudo libre | Con filetes rígidos |
+|---|---|---|---|---|
+| Viga a momento con placas de ala contra el alma de la columna, MS-6 | Pernos del alma, los dos extremos | 56.5 kN | 41.2 y 44.3 kN | 40.2 y 42.0 kN |
+| | Filete de la placa del alma (relación) | 0.86 | 0.70 | |
+| Arriostre con la viga soldada contra el alma de la columna, −378 kN | Pernos de la viga | 30.1 a 44.5 kN | 28.2 a 45.9 kN | 26.9 a 44.2 kN |
+| | Filete de las placas de conexión (relación) | 1.04 | 0.54 | 1.05 |
+| | Filete de la cartela a la viga (relación) | 0.80 | 0.66 | 0.77 |
+| Cartela que atraviesa el cordón, NC-6 | Pernos de las diagonales | 37.5 a 39.0 kN | 37.3 a 38.7 kN | |
+| | Filete de las diagonales (relación) | 0.42 | 0.47 | |
+| | Fuerza de los filetes del cordón | 215 kN | 215 kN | |
+| Cordón empalmado con placa, NC-1 | Pernos de la placa | 14.0 a 19.7 kN | 17.7 a 23.8 kN | 13.7 a 20.9 kN |
+| | Filete del cordón (relación) | 0.59 | 0.60 | 0.98 |
+| Apoyo de armadura sobre columna, NC-3 | Filete de la diagonal | 413 N/mm | 419 N/mm | 538 N/mm |
+| | Filete del cordón | 292 N/mm | 257 N/mm | 279 N/mm |
+| | Filete de la columna a su placa | 402 N/mm | 281 N/mm | 345 N/mm |
+| Apoyo del cordón superior sobre una viga, NC-5 | Filete del cordón | 499 N/mm | 476 N/mm | |
+| Apoyo contra el alma de la columna, NC-7 | Pernos a la columna | 14.2 a 15.4 kN | 14.1 a 15.2 kN | |
+| | Filete de la cartela a la placa | 212 N/mm | 210 N/mm | |
+| Viga inclinada sobre columna, VSC-6 | Cortante del perno más cargado | 28.2 kN | 25.6 kN | |
+| Armadura sobre columna HSS con placas de 19 mm, AA-2 | Tracción del perno más cargado | 169 kN | 80 kN | |
+| | Tracción de las dos filas de arriba, suma | 417 kN | 208 kN | |
+| HSS con cubreplacas y pernos ciegos, ET-7 con una resistencia de fabricante supuesta | Cortante del perno más cargado | 62.2 kN | 59.1 kN | |
+
+- **Los filetes que ceden explican casi todas las diferencias mayores.** El catálogo los modela como resortes rígidos. En el arriostre
+  contra el alma y en la placa del cordón de NC-1, el nudo libre con filetes rígidos queda a 6 % o menos del catálogo en
+  las piezas más cargadas. Con su curva, el extremo del filete se descarga y la otra vía toma más.
+- **Pernos del alma de MS-6: −22 %, por su curva.** El catálogo los modela con su primera rigidez, lineal, y aquí ceden
+  poco a poco. Con esa rigidez y los filetes rígidos, el nudo libre da 53.8 y 54.2 kN (−4 a −5 %). No influyen el contacto
+  con el alma ni los filetes solos. En los dos modelos los pernos quedan por debajo de 0.55.
+- **Filete de la columna en NC-3.** La mitad de la diferencia es por lo mismo. El resto es de cómo se lee: el catálogo toma el
+  extremo de una recta ajustada y el nudo libre, la media del peor décimo. La fuerza total es la misma.
+- **Tracción de los pernos de VSC-6.** 16.0 kN en el catálogo y 3.4 kN aquí: la fuerza de arriostramiento del
+  Apéndice 6, como en VSC-7.
+- **Tracción de los pernos de AA-2: −53 %, sin explicar del todo.** El cordón tira con 121 kN y lo demás es palanca. El bloque
+  rígido que el catálogo pone en cada agujero explica una parte: reducido a una línea, su modelo baja de 169 a 129 kN. No influyen
+  la barra rígida (134 kN sin ella), la fuerza de cierre del contacto (171 kN) ni la malla (igual con elementos de 30 mm a media
+  carga). Una franja elástica de la placa, empotrada en la esquina del tubo y apoyada en su borde, da 1.6 veces la fuerza del
+  cordón, 194 kN en las dos filas: el nudo libre queda 7 % por encima de esa cuenta y el catálogo, en más del doble. La fórmula da 22 kN por
+  perno. En los dos modelos el perno queda por debajo de la mitad de su resistencia. **El catálogo es aquí el más exigente.**
+- **El contacto del catálogo pega las placas con poca carga.** En AA-2, con un cuarto de la carga, su modelo da tracción nula en los
+  pernos, porque su contacto resiste hasta 0.5 MPa de tracción. Con 0.01 MPa los pernos trabajan desde el principio. No cambia el
+  resultado con toda la carga. Es del modelo del catálogo y no se toca aquí.
+- **Dos placas pasantes en cruz (K-1).** El catálogo no tiene modelo de esa unión. Cada placa toma la mitad de la fuerza,
+  como en su fórmula: 136 kN de 272 kN.
+- **Placa doblada: sin modelo en el catálogo, y el nudo libre es más exigente que la fórmula.** Con 355.7 kN, los pernos más cargados
+  llevan 76.5 kN frente a 74 kN de promedio y las dos placas se reparten la carga 48 y 52 %, no 37.5 y 62.5 %. La fórmula del filete da
+  0.78 en la placa más cargada. Con la fuerza y el momento en el plano que da el modelo, la misma fórmula da entre 0.77 y 0.79. Pero la
+  carga también **separa la placa de la viga** (41 kN y un momento de 4.2 kN·m sobre el largo del filete), y la fórmula no lo
+  cuenta. Con eso la resistencia llega a 0.89 y la deformación en la punta de los retornos junto al doblez pasa del
+  límite (4.3). La ley del filete es la de θ = 0; con una resistencia 40 % mayor, propia de una carga transversal, la
+  deformación baja a 1.9, todavía por encima. Por eso una placa doblada convertida puede no cumplir aunque su tipo
+  del catálogo cumpla: hace falta un filete mayor. No hay ensayos ni otro modelo con qué contrastarlo.
+
 Un empalme grande tarda: EV-1, con 52 000 nodos y 8000 contactos, pasa de una hora con un hilo.
 
 Pruebas: `tests/test_free_joint.py` y `tests/test_free_joint_shapes.py` (piezas, malla y leyes), `tests/test_free_joint_fem.py`
 (CalculiX), `tests/test_free_joint_buckling.py` (pandeo), `tests/test_free_joint_steel.py` (tubos redondos, altura variable, ranuras y
-pernos de tubos) y `tests/test_free_joint_catalog.py` (conversión, paredes y palanca).
+pernos de tubos), `tests/test_free_joint_ends.py` (aberturas, placas dobladas, alma de la columna, apoyos y empalmes de armadura) y
+`tests/test_free_joint_catalog.py` (conversión, paredes y palanca).
 
 ## Verificaciones
 

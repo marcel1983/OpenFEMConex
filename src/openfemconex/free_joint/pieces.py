@@ -58,6 +58,9 @@ class Piece:
     """Member it belongs to; empty for a plate."""
     holes: list[tuple[float, float, float]] = field(default_factory=list)
     """(first coordinate, second coordinate, diameter)."""
+    openings: list[list[tuple[float, float]]] = field(default_factory=list)
+    """Clockwise corners of the openings where another plate goes through. Their edges come after
+    those of the outline."""
     body: str = ""
     """Member or fitting whose wall it is; empty for a plate."""
     outside: int = 0
@@ -78,8 +81,17 @@ class Piece:
         x, y = np.array(self.outline).T
         return 0.5 * float(x @ np.roll(y, -1) - y @ np.roll(x, -1))
 
+    @property
+    def sides(self) -> range:
+        """The numbers of its edges."""
+        return range(len(self.outline) + sum(map(len, self.openings)))
+
     def edge(self, i: int) -> tuple[tuple[float, float], tuple[float, float]]:
-        return self.outline[i], self.outline[(i + 1) % len(self.outline)]
+        for ring in (self.outline, *self.openings):
+            if i < len(ring):
+                return ring[i], ring[(i + 1) % len(ring)]
+            i -= len(ring)
+        raise IndexError(self.name)
 
     def inward(self, i: int) -> np.ndarray:
         """Direction from an edge to the inside of the piece, square to it."""
@@ -89,7 +101,12 @@ class Piece:
 
     def holds(self, p, tolerance: float = TOUCH) -> bool:
         """Whether the projection of ``p`` falls on the plate (holes apart)."""
-        return inside(self.outline, self.local(p)[:2], tolerance)
+        return self.covers(self.local(p)[:2], tolerance)
+
+    def covers(self, q, tolerance: float = 0.0) -> bool:
+        """Whether a point in its axes is on the plate (holes apart)."""
+        return inside(self.outline, q, tolerance) and not any(
+            inside(ring, q) and _to_edge(ring, q) > tolerance for ring in self.openings)
 
 
 @dataclass
@@ -211,11 +228,11 @@ class Resolved:
                     continue
                 if abs(p.normal @ q.normal) > 0.9:
                     if (p.name, q.name) not in [(b, a) for a, b, _ in out]:
-                        out += [(p.name, q.name, i) for i in range(len(p.outline))
+                        out += [(p.name, q.name, i) for i in p.sides
                                 if (p.name, q.name, i) not in welded and flush(p, i, q)
                                 and (q.name, p.name) not in {w[:2] for w in welded}]
                     continue
-                for i in range(len(p.outline)):
+                for i in p.sides:
                     a, b = (p.world(c) for c in p.edge(i))
                     away = [float((c - q.origin) @ q.normal) for c in (a, b)]
                     if (p.name, q.name, i) not in welded and away[0] * away[1] > 0 \
@@ -267,7 +284,7 @@ def overlap(piece: Piece, a: np.ndarray, b: np.ndarray) -> list[tuple[float, flo
     p, q = piece.local(a)[:2], piece.local(b)[:2]
     d, long = q - p, float(np.linalg.norm(b - a))
     marks = {0.0, 1.0}
-    for i in range(len(piece.outline)):
+    for i in piece.sides:
         c, e = (np.array(x) for x in piece.edge(i))
         side = e - c
         cross = d[0] * side[1] - d[1] * side[0]
@@ -279,7 +296,7 @@ def overlap(piece: Piece, a: np.ndarray, b: np.ndarray) -> list[tuple[float, flo
     ordered = sorted(marks)
     out: list[tuple[float, float]] = []
     for s, t in zip(ordered, ordered[1:], strict=False):
-        if not inside(piece.outline, p + (s + t) / 2 * d, TOUCH):
+        if not piece.covers(p + (s + t) / 2 * d, TOUCH):
             continue
         if out and out[-1][1] == s:
             s = out.pop()[0]
@@ -302,7 +319,7 @@ def flush(p: Piece, i: int, q: Piece) -> list[tuple[int, float, float]]:
         return []
     step = abs(p.thickness - q.thickness) / 2 + TOUCH
     out = []
-    for j in range(len(q.outline)):
+    for j in q.sides:
         c, d = (q.world(e) for e in q.edge(j))
         if (width := float(np.linalg.norm(d - c))) < SHORT:
             continue
@@ -330,7 +347,7 @@ def _facing(p: Piece, q: Piece) -> bool:
                  np.minimum(a.max(axis=0), b.max(axis=0)))
     grid = [low + (high - low) * np.array([(i + 0.5) / 12, (j + 0.5) / 12])
             for i in range(12) for j in range(12)]
-    return any(inside(a, c) and inside(b, c) for c in grid)
+    return any(p.covers(c) and inside(b, c) for c in grid)
 
 
 def clip(piece: Piece, point: np.ndarray, normal: np.ndarray) -> Piece:
@@ -462,6 +479,36 @@ def _slotted(wall: Piece, plate: Piece, x: np.ndarray, length: float
     deep = [q + (where + length - q @ along) * along for q in mouth]
     new = [*points[:i + 1], mouth[0], deep[0], deep[1], mouth[1], *points[i + 1:]]
     return [(float(p), float(q)) for p, q in new]
+
+
+def _opening(wall: Piece, plate: Piece) -> list[tuple[float, float]] | None:
+    """The opening of a wall for a plate square to it that goes through; None when it does not."""
+    way = np.cross(plate.normal, wall.normal)
+    corners = [plate.world(q) for q in plate.outline]
+    depth = [float((q - wall.origin) @ wall.normal) for q in corners]
+    marks = []
+    for level in (-wall.thickness / 2, wall.thickness / 2):
+        cross = []
+        for i, h in enumerate(depth):
+            k = (i + 1) % len(depth)
+            if (h - level) * (depth[k] - level) < 0:
+                s = (level - h) / (depth[k] - h)
+                cross.append(float((corners[i] + s * (corners[k] - corners[i])) @ way))
+        if len(cross) != 2:
+            return None
+        marks.append(sorted(cross))
+    first, last = min(m[0] for m in marks), max(m[1] for m in marks)
+    middle = plate.origin @ plate.normal
+    ring = []
+    for a, b in ((first, 1), (last, 1), (last, -1), (first, -1)):
+        q = a * way + (middle + b * plate.thickness / 2) * plate.normal
+        ring.append(wall.local(q)[:2])
+        if not inside(wall.outline, ring[-1]) or _to_edge(wall.outline, ring[-1]) < SHORT:
+            raise JointError(f"«{wall.name}»: la placa «{plate.name}» sale de esa cara del tubo")
+    x, y = np.array(ring).T
+    if x @ np.roll(y, -1) - y @ np.roll(x, -1) > 0:
+        ring.reverse()
+    return [(float(p), float(q)) for p, q in ring]
 
 
 def _unit(v) -> np.ndarray:
@@ -743,9 +790,7 @@ class _Resolver:
         m, plate = self.joint.member(op.member), self.piece(op.to)
         if self.shapes[m.name].kind not in ("HSS", "O"):
             raise JointError(f"{op.member}: la ranura es para tubos")
-        if m.continuous:
-            raise JointError(f"{op.member}: una barra continua no tiene extremo en el nudo")
-        if op.length <= 0:
+        if op.length <= 0 and not m.continuous:
             raise JointError(f"{op.member}: la ranura necesita un largo")
         x = m.axes()[0]
         if abs(plate.normal @ x) > 1e-4:
@@ -754,12 +799,19 @@ class _Resolver:
         for wall in self.group(m.name):
             if abs(wall.normal @ plate.normal) > 1e-4:
                 continue
+            if m.continuous:
+                if (ring := _opening(wall, plate)) is not None:
+                    self.pieces[wall.name] = replace(wall, openings=[*wall.openings, ring])
+                    found = True
+                continue
             outline = _slotted(wall, plate, x, op.length)
             if outline is not None:
                 self.pieces[wall.name] = replace(wall, outline=outline)
                 found = True
         if not found:
-            raise JointError(f"{op.member}: la placa «{op.to}» no entra en el extremo del tubo")
+            raise JointError(f"{op.member}: la placa «{op.to}» no atraviesa ninguna cara del tubo"
+                             if m.continuous else
+                             f"{op.member}: la placa «{op.to}» no entra en el extremo del tubo")
 
     def Shape(self, op: Shape) -> None:
         if op.name in self.shapes or op.name in self.pieces:
@@ -873,9 +925,11 @@ class _Resolver:
         if p.body and self.shapes[p.body].kind == "O":
             joined |= {i for i in range(len(p.outline)) for q in self.group(p.body)
                        if q.name != p.name and flush(p, i, q)}
+        # the corners of a tube can be welded to a plate that lies on its wall
+        corners = lap and p.body and self.shapes[p.body].kind == "HSS"
         out = []
-        for i in op.edges or range(len(p.outline)):
-            if i in joined:
+        for i in op.edges or p.sides:
+            if i in joined and not corners:
                 continue
             a, b = (p.world(q) for q in p.edge(i))
             if np.linalg.norm(b - a) < TOUCH:
@@ -890,10 +944,11 @@ class _Resolver:
                             out.append(_groove(op, p, to, i, ends))
                 continue
             if op.throat > 0:
+                side = (1 if (to.origin - p.origin) @ p.normal > 0 else -1) if lap else op.sides
                 for s, t in overlap(to, a, b):
                     ends = _stretch(a + s * (b - a), a + t * (b - a), op.start, op.length)
                     if ends is not None:
-                        out.append(_groove(op, p, to, i, ends))
+                        out.append(_groove(replace(op, sides=side), p, to, i, ends))
                 continue
             faces: tuple[int, ...] = ()
             if op.size > 0:

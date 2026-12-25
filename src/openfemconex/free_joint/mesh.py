@@ -23,7 +23,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from openfemconex.ar_mesh import _Body
-from openfemconex.free_joint.pieces import BoltLine, Edge, Piece, Resolved, inside, shape_of
+from openfemconex.free_joint.pieces import BoltLine, Edge, Piece, Resolved, shape_of
 from openfemconex.mesh import MeshError, _gmsh_locked, distorted_elements
 
 __all__ = ["BoltPlane", "Contact", "EndSection", "Fillet", "FreeMesh", "build", "plane_mesh"]
@@ -144,15 +144,17 @@ class FreeMesh:
 
 
 @_gmsh_locked
-def plane_mesh(outline, holes, size: float, coarse: float, lines) -> tuple[np.ndarray, np.ndarray]:
-    """All-quadrilateral mesh (points, quads) of a polygon with round holes. The elements have
-    ``size`` next to the ``lines`` (pairs of points) and the holes, and grow to ``coarse``. When
-    the mesher leaves a triangle it tries again with elements a little smaller, and when a side is
-    too short for it, with the number of elements of the short sides given."""
+def plane_mesh(outline, holes, size: float, coarse: float, lines, openings=()
+               ) -> tuple[np.ndarray, np.ndarray]:
+    """All-quadrilateral mesh (points, quads) of a polygon with round holes and with openings.
+    The elements have ``size`` next to the ``lines`` (pairs of points) and the holes, and grow to
+    ``coarse``. When the mesher leaves a triangle it tries again with elements a little smaller, and
+    when a side is too short for it, with the number of elements of the short sides given."""
     for given in (False, True):
         for factor in (1.0, 0.93, 0.86, 0.8):
             try:
-                found = _quads(outline, holes, factor * size, factor * coarse, lines, given)
+                found = _quads((outline, *openings), holes, factor * size, factor * coarse, lines,
+                               given)
             except Exception:
                 if given:
                     raise
@@ -162,7 +164,7 @@ def plane_mesh(outline, holes, size: float, coarse: float, lines) -> tuple[np.nd
     raise MeshError("the mesh of a piece is not all quadrilaterals")
 
 
-def _quads(outline, holes, size: float, coarse: float, lines, given: bool
+def _quads(rings, holes, size: float, coarse: float, lines, given: bool
            ) -> tuple[np.ndarray, np.ndarray] | None:
     import gmsh
 
@@ -171,10 +173,14 @@ def _quads(outline, holes, size: float, coarse: float, lines, given: bool
         gmsh.option.setNumber("General.Terminal", 0)
         gmsh.model.add("piece")
         geo = gmsh.model.geo
-        points = [geo.addPoint(x, y, 0) for x, y in outline]
-        n = len(points)
-        sides = [geo.addLine(points[i], points[(i + 1) % n]) for i in range(n)]
-        loops = [geo.addCurveLoop(sides)]
+        sides, spans, loops = [], [], []
+        for ring in rings:
+            points = [geo.addPoint(x, y, 0) for x, y in ring]
+            own = [geo.addLine(p, q) for p, q in zip(points, [*points[1:], points[0]],
+                                                     strict=True)]
+            loops.append(geo.addCurveLoop(own))
+            sides += own
+            spans += [math.dist(p, q) for p, q in zip(ring, [*ring[1:], ring[0]], strict=True)]
         rims = []
         for x, y, d in holes:
             c = geo.addPoint(x, y, 0)
@@ -190,8 +196,7 @@ def _quads(outline, holes, size: float, coarse: float, lines, given: bool
             near += [geo.addPoint(x0 + (x1 - x0) * k / parts, y0 + (y1 - y0) * k / parts, 0)
                      for k in range(parts + 1)]
         geo.synchronize()
-        for side, p, q in zip(sides, outline, [*outline[1:], outline[0]], strict=True):
-            long = math.dist(p, q)
+        for side, long in zip(sides, spans, strict=True):
             if given and long < 2 * coarse:  # the mesher needs two elements or more on every side
                 gmsh.model.mesh.setTransfiniteCurve(side, 2 * max(1, math.ceil(
                     long / (2.5 * size))) + 1)
@@ -332,7 +337,8 @@ class _Builder:
             lines = self.lines(piece)
             coarse = COARSE * self.size if piece.member else 1.5 * self.size
             try:
-                points, quads = plane_mesh(piece.outline, piece.holes, self.size, coarse, lines)
+                points, quads = plane_mesh(piece.outline, piece.holes, self.size, coarse, lines,
+                                           piece.openings)
             except MeshError:
                 raise
             except Exception as error:
@@ -491,7 +497,7 @@ class _Builder:
                     continue
                 p = self.xyz[i - 1]
                 q = master.piece.local(p)[:2]
-                if not inside(master.piece.outline, q, 1e-3) or any(
+                if not master.piece.covers(q, 1e-3) or any(
                         math.hypot(q[0] - x, q[1] - y) < d / 2 - 1e-3
                         for x, y, d in master.piece.holes):
                     continue
@@ -510,9 +516,8 @@ class _Builder:
                 part = t / layers / (2 if layer in (0, layers) else 1)
                 for i, share in zip(slave.ids(line, layer), np.diff(ends), strict=True):
                     p = self.xyz[i - 1]
-                    if int(i) not in sections and inside(master.piece.outline,
-                                                         master.piece.local(p)[:2],
-                                                         1.0 if butt else 1e-3):
+                    if int(i) not in sections and master.piece.holds(
+                            p, 1.0 if butt else 1e-3):
                         self.press(out, int(i), two, n, share * part,
                                    E_STEEL / master.piece.thickness, sections)
         return out

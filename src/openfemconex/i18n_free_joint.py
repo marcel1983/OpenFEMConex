@@ -22,10 +22,6 @@ FREE_JOINT: dict[str, str] = {
     "A la cara de": "To the face of",
     "A lo largo de la barra. Vacío: casi hasta su extremo":
         "Along the member. Empty: almost up to its end",
-    "A media longitud: el talón de un ángulo, la espalda de un canal o el centro de un W o un "
-    "tubo":
-        "At the middle of its length: the heel of an angle, the back of a channel or the centre "
-        "of a W or a tube",
     "A media longitud: el talón de un ángulo, la espalda de un canal, la cara exterior del ala "
     "de una T o el centro de un W o un tubo":
         "At half its length: the heel of an angle, the back of a channel, the outer face of the "
@@ -66,10 +62,6 @@ FREE_JOINT: dict[str, str] = {
     "rigidice la pieza que la recibe.":
         "Increase the leg (or the throat) or the length of the weld, weld at both sides or "
         "stiffen the piece that takes it.",
-    "Aumente el cateto o el largo del filete, suelde por los dos lados o rigidice la pieza que "
-    "lo recibe.":
-        "Increase the leg or the length of the fillet, weld both sides or stiffen the piece that "
-        "receives it.",
     "Aumente el diámetro o el grado, agregue pernos o acérquelos a la pieza que tira. Una placa "
     "más gruesa reduce el efecto de palanca.":
         "Increase the diameter or the grade, add bolts or bring them closer to the piece that "
@@ -164,7 +156,10 @@ FREE_JOINT: dict[str, str] = {
     "Desde el eje x del nudo hacia el eje y": "From the x axis of the joint towards the y axis",
     "Desde el extremo del alma, a lo largo de la barra":
         "From the end of the web, along the member",
-    "Desde el extremo del tubo, a lo largo de él": "From the end of the tube, along it",
+    "Desde el extremo del tubo, a lo largo de él. En un tubo continuo no se usa: la placa abre "
+    "las paredes que atraviesa":
+        "From the end of the tube, along it. It is not used in a continuous tube: the plate "
+        "opens the walls that it goes through",
     "Desde el nudo, a lo largo de la barra; antes queda un tramo recto":
         "From the node, along the member; a straight stretch remains before it",
     "Desde la cara exterior del ala o, si el ala queda, desde su cara interior":
@@ -182,7 +177,6 @@ FREE_JOINT: dict[str, str] = {
     "Distancia mínima del perno al borde": "Minimum edge distance of the bolt",
     "Distancia, a lo largo de la barra, de la sección donde se dan sus fuerzas. Vacío: en el nudo":
         "Distance along the member to the section where its forces are given. Empty: at the node",
-    "Dos o más, paralelas y en contacto": "Two or more, parallel and in contact",
     "Dos o más, paralelas y en contacto. Un perno puede atravesar un tubo de lado a lado: marque "
     "sus dos paredes":
         "Two or more, parallel and in contact. A bolt can go through a tube from side to side: "
@@ -240,12 +234,6 @@ FREE_JOINT: dict[str, str] = {
         "The joint: x and y horizontal, z up. A member: x along it, away from the node; z in the "
         "plane of its web",
     "El otro": "The other one",
-    "El pandeo de las placas y de las almas todavía no se verifica en los nudos libres: revise "
-    "aparte las piezas delgadas comprimidas o en cortante. El modelo admite grandes "
-    "desplazamientos, pero no lleva imperfecciones, así que no asegura que no se pandeen.":
-        "Buckling of plates and webs is not checked yet in free joints: review apart the thin "
-        "pieces in compression or shear. The model admits large displacements, but it has no "
-        "imperfections, so it does not ensure that they do not buckle.",
     "El que sigue detrás": "The one that goes on behind",
     "El sentido decide a qué lado queda el ala en y: es el producto de z por el largo":
         "Its sense tells the side of the leg along y: it is the product of z times the length",
@@ -410,13 +398,8 @@ FREE_JOINT: dict[str, str] = {
     "Pendiente (°)": "Slope (°)",
     "Penetración completa": "Complete penetration",
     "Penetración parcial": "Partial penetration",
-    "Perfil W": "W shape",
     "Perfil, dirección, giro y excentricidad de cada barra":
         "Shape, direction, turn and eccentricity of each member",
-    "Perfiles W y placas planas. Los filetes entre alma y alas de los perfiles laminados no se "
-    "modelan.":
-        "W shapes and flat plates. The fillets between web and flanges of rolled shapes are not "
-        "modelled.",
     "Perfiles W, canales, ángulos, ángulos dobles, HSS rectangulares y placas planas, todos con "
     "paredes de espesor constante y esquinas vivas: sin los filetes de laminación ni las "
     "esquinas redondeadas de los tubos, y las alas inclinadas de un canal, con su espesor medio.":
@@ -472,7 +455,6 @@ FREE_JOINT: dict[str, str] = {
     "Reduzca el cateto o aumente el espesor de la pieza que se suelda por su borde.":
         "Reduce the leg or increase the thickness of the piece welded by its edge.",
     "Resistencia de la soldadura": "Weld strength",
-    "Resistencia del filete": "Strength of the fillet",
     "Resistencia nominal a corte": "Nominal shear strength",
     "Resistencia nominal a tracción": "Nominal tension strength",
     "Retícula": "Grid",
@@ -554,7 +536,6 @@ FREE_JOINT: dict[str, str] = {
     "Use ángulos más gruesos, acerque los pernos a la otra ala o agregue pernos.":
         "Use thicker angles, bring the bolts closer to the other leg or add bolts.",
     "Vacío: el mismo": "Empty: the same",
-    "Vacío: estándar (AISC 360-22, Tabla J3.3)": "Empty: standard (AISC 360-22 Table J3.3)",
     "Vacío: estándar (AISC 360-22, Tabla J3.3). En un perno ciego, el de su fabricante":
         "Empty: standard (AISC 360-22, Table J3.3). In a blind bolt, that of its manufacturer",
     "Vacío: todos los que tocan la otra pieza. O sus números separados por comas, contados desde "
@@ -575,8 +556,6 @@ FREE_JOINT: dict[str, str] = {
         "W, tee (WT, MT, ST), channel (C, MC), angle (L), double angle (2L), HSS, pipe or a "
         "built-up beam: PL600X200X20X12 is depth, flange width, flange thickness and web "
         "thickness, in mm",
-    "W, canal (C, MC), ángulo (L), ángulo doble (2L) o HSS rectangular":
-        "W, channel (C, MC), angle (L), double angle (2L) or rectangular HSS",
     "ala +z": "+z flange",
     "ala +z, tramo {n}": "+z flange, stretch {n}",
     "ala en y": "leg along y",
@@ -596,21 +575,23 @@ FREE_JOINT: dict[str, str] = {
     "con la cara de {piece}, holgura {gap}": "with the face of {piece}, gap {gap}",
     "con un plano": "with a plane",
     "continua": "continuous",
-    "dos placas pasantes en cruz todavía no se pueden describir en un nudo libre":
-        "two crossed through plates cannot be described in a free joint yet",
     "el ala superior inclinada de la viga todavía no se convierte":
         "the sloping top flange of the beam is not converted yet",
+    "el apoyo de una armadura sobre concreto todavía no se convierte":
+        "the support of a truss on concrete is not converted yet",
     "el apoyo directo de una columna sobre la otra: aquí toda la compresión pasa por las "
     "cubreplacas":
         "the direct bearing of one column on the other: here all the compression goes through "
         "the splice plates",
-    "el apoyo y el empalme de una armadura con cartela todavía no se convierten":
-        "the support and the splice of a truss with gusset are not converted yet",
     "el concreto y los anclajes": "the concrete and the anchors",
     "el diseño por capacidad y las verificaciones de AISC 341":
         "the capacity design and the checks of AISC 341",
+    "el extremo de la viga de apoyo: aquí la viga sigue":
+        "the end of the support beam: here the beam goes on",
     "el extremo libre del cordón, que aquí sigue a los dos lados":
         "the free end of the chord, which here goes on to both sides",
+    "el final de la columna sobre la armadura: aquí la columna sigue":
+        "the end of the column above the truss: here the column goes on",
     "el final de la columna sobre la viga: aquí la columna sigue":
         "the end of the column over the beam: here the column goes on",
     "el giro del extremo de la viga: aquí su momento es cero a {what} del nudo, y puede "
@@ -626,6 +607,8 @@ FREE_JOINT: dict[str, str] = {
     "mismo":
         "the method of the concentrated stresses: the model shares the force of the gusset by "
         "itself",
+    "el radio de las placas dobladas: el doblez queda con esquina viva":
+        "the radius of the bent plates: the bend has a sharp corner",
     "el {flange} se inclina {angle}° desde {start}": "the {flange} slopes {angle}° from {start}",
     "en el ala +z": "at the +z flange",
     "en el ala −z": "at the −z flange",
@@ -636,25 +619,23 @@ FREE_JOINT: dict[str, str] = {
     "esta conexión ya es un nudo libre": "this connection is already a free joint",
     "filete de {size}": "fillet of {size}",
     "fluencia de la barra": "yield of the member",
+    "la armadura del otro lado del alma de la columna":
+        "the truss at the other side of the web of the column",
     "la barra «{name}», que no llega a la placa":
         "the member “{name}”, which does not reach the plate",
     "la cara de la cartela en que está el ángulo «{name}»: aquí, la otra":
         "the face of the gusset where the angle “{name}” is: here, the other one",
-    "la conexión a momento contra el alma de la columna todavía no se convierte":
-        "the moment connection to the web of the column is not converted yet",
     "la fricción de los pernos de deslizamiento crítico": "the friction of the slip-critical bolts",
     "la fuerza de arriostramiento del ala superior (AISC 360-22, Apéndice 6)":
         "the bracing force of the top flange (AISC 360-22, Appendix 6)",
     "la geometría de esta conexión no se pudo rehacer: {error}":
         "the geometry of this connection could not be rebuilt: {error}",
+    "la parte del momento de la reacción que toman las diagonales: aquí la toma el cordón":
+        "the part of the moment of the reaction that the diagonals take: here the chord takes it",
+    "la posición: el modelo tiene los ejes de la viga, y la que se inclina es la columna":
+        "the position: the model has the axes of the beam, and the column is the one that leans",
     "la riostra del ala inferior": "the brace of the bottom flange",
-    "la soldadura a tope de dos bordes todavía no se puede describir en un nudo libre":
-        "the butt weld of two edges cannot be described in a free joint yet",
-    "la viga de sección reducida (RBS) todavía no se puede describir en un nudo libre":
-        "the beam with a reduced section (RBS) cannot be described in a free joint yet",
     "la viga del otro lado de la columna": "the beam on the other side of the column",
-    "la viga inclinada sobre una columna todavía no se convierte":
-        "the sloping beam over a column is not converted yet",
     "las cubreplacas interiores, que no coinciden en las dos columnas":
         "the inner splice plates, which do not match in the two columns",
     "las fuerzas de la columna, que aquí es la barra que sostiene el nudo":
@@ -662,29 +643,18 @@ FREE_JOINT: dict[str, str] = {
     "las fuerzas {names} de los casos de carga": "the forces {names} of the load cases",
     "las medidas exactas de los ángulos: aquí son {what}":
         "the exact dimensions of the angles: here they are {what}",
-    "las placas dobladas todavía no se pueden describir en un nudo libre":
-        "bent plates cannot be described in a free joint yet",
     "las ranuras cortas: los agujeros quedan estándar": "the short slots: the holes are standard",
     "las verificaciones sísmicas": "the seismic checks",
     "las verificaciones sísmicas de AISC 341 y 358": "the seismic checks of AISC 341 and 358",
-    "las vigas de altura variable y las acarteladas todavía no se pueden describir en un nudo "
-    "libre":
-        "tapered and haunched beams cannot be described in a free joint yet",
     "los pares de ángulos en el alma de un arriostre W todavía no se convierten":
         "the pairs of angles on the web of a W brace are not converted yet",
     "los perfiles T del arriostre «{name}», que aquí son dos placas con soldadura completa":
         "the tees of the brace “{name}”, which here are two plates with a complete weld",
-    "los pernos que atraviesan un tubo y los ciegos todavía no se pueden describir en un nudo "
-    "libre":
-        "bolts through a tube and blind bolts cannot be described in a free joint yet",
     "los refuerzos de un arriostre de ángulos todavía no se convierten":
         "the reinforcement of a brace of angles is not converted yet",
-    "los rellenos de un ángulo de empalme interior todavía no se convierten":
-        "the fillers of an inner splice angle are not converted yet",
+    "los rigidizadores de la viga de apoyo": "the stiffeners of the support beam",
     "los ángulos de la conexión no se parecen a ninguno del catálogo de AISC":
         "the angles of the connection are not like any of the AISC catalogue",
-    "los ángulos interiores de alas desiguales todavía no se convierten":
-        "inner angles with unequal legs are not converted yet",
     "no hace falta: la carga crítica pasa de {n} veces la carga":
         "not needed: the critical load is over {n} times the load",
     "no hay": "there is none",
@@ -707,22 +677,21 @@ FREE_JOINT: dict[str, str] = {
     "trae": "brings",
     "un angular simple de alas desiguales todavía no se convierte":
         "a single angle with unequal legs is not converted yet",
+    "un asiento deslizante todavía no se convierte: un nudo libre no tiene agujeros alargados":
+        "a sliding seat is not converted yet: a free joint has no slotted holes",
     "un nudo libre todavía no puede tener concreto ni anclajes":
         "a free joint cannot have concrete or anchors yet",
-    "un nudo libre todavía no puede tener perfiles T": "a free joint cannot have tees yet",
-    "un nudo libre todavía no puede tener tubos redondos":
-        "a free joint cannot have round tubes yet",
     "un nudo libre todavía no puede tener {what}": "a free joint cannot have {what} yet",
+    "un relleno soldado bajo un cordón empalmado todavía no se convierte":
+        "a welded filler under a spliced chord is not converted yet",
     "una barra de refuerzo más ancha que las caras del polígono de un tubo redondo todavía no se "
     "puede soldar en un nudo libre":
         "a reinforcement bar wider than the faces of the polygon of a round tube cannot be "
         "welded in a free joint yet",
     "una columna inclinada hacia el lado de la viga todavía no se convierte":
         "a column that leans to the side of the beam is not converted yet",
-    "una placa más ancha que el tubo de la columna todavía no se puede soldar en un nudo libre":
-        "a plate wider than the tube of the column cannot be welded in a free joint yet",
-    "una placa que atraviesa un tubo que sigue todavía no se puede describir en un nudo libre":
-        "a plate through a continuous tube cannot be described in a free joint yet",
+    "una placa de extremo contra el alma de la columna todavía no se convierte":
+        "an end plate against the web of the column is not converted yet",
     "valor con unidad, p. ej. 80 kN": "value with unit, e.g. 80 kN",
     "{a} veces la carga ({piece})": "{a} times the load ({piece})",
     "{group}: con agujeros mayores que los estándar la unión debe ser de deslizamiento crítico "

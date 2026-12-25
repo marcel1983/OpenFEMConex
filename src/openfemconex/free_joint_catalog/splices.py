@@ -303,10 +303,6 @@ def convert_angle_splice(data: Mapping[str, Any], units: UnitSystem) -> Conversi
     tall = a.leg_v >= a.leg_h
     if not double and a.leg_v != a.leg_h:
         raise NotYet(tr("un angular simple de alas desiguales todavía no se convierte"))
-    if s.nested_filler > THIN:
-        raise NotYet(tr("los rellenos de un ángulo de empalme interior todavía no se convierten"))
-    if double and a.leg_v != a.leg_h and s.kind.nested:
-        raise NotYet(tr("los ángulos interiores de alas desiguales todavía no se convierten"))
     length = half + 2.0 * max(a.leg_v, a.leg_h)
     joint = FreeJoint(str(data.get("name") or ""), [
         Member("tramo A", _angle(data, a, double, tall), azimuth=180.0, length=length,
@@ -372,16 +368,17 @@ def _leg(s, leg: str, sp, joint: FreeJoint, side: float, g: float, data, grade: 
     y0 = s.back_gap / 2 if double else 0.0
     mark = f"{leg} {'+' if side > 0 else '−'}" if double else leg
     if s.kind.nested:
-        t = s.member_a.t
+        t, tall = max(s.member_a.t, s.member_b.t), s.splice_angle.leg_v >= s.splice_angle.leg_h
         name = f"ángulo {'+' if side > 0 else '−'}"
+        up, out = (0.0, 0.0, 1.0), (0.0, side, 0.0)
         if leg == "v":
             size = str(data.get("splice_angle") or "")
             ops.append(fitting(name, size, 2 * long, (0.0, side * (y0 + t), t),
-                               (side, 0.0, 0.0), (0.0, 0.0, 1.0),
+                               (side if tall else -side, 0.0, 0.0), up if tall else out,
                                str(data.get("splice_angle_grade") or "ASTM A36")))
             other = dict(s.legs())["h"]
             ops[-1].length = 2 * max(long, g + other.lev_member + other.length)
-        element = f"{name}.{'leg_z' if leg == 'v' else 'leg_y'}"
+        element = f"{name}.{'leg_z' if (leg == 'v') == tall else 'leg_y'}"
     else:
         lo = sp.gage - sp.plate_edge
         element = f"placa {mark}"
@@ -395,8 +392,21 @@ def _leg(s, leg: str, sp, joint: FreeJoint, side: float, g: float, data, grade: 
     for member, way in (("tramo A", -1.0), ("tramo B", 1.0)):
         points = [(way * x, u if leg == "v" else side * (y0 + u))
                   for x in _rows(sp, g) for u in _lines(sp)]
+        pack = []
+        own = (s.member_a if member == "tramo A" else s.member_b).t
+        if s.kind.nested and (f := t - own) > THIN:  # over the thinner of the two members
+            pack.append(f"relleno {mark}")
+            high = min(s.member_a.leg_v, s.member_b.leg_v) if leg == "v" else \
+                min(s.member_a.leg_h, s.member_b.leg_h)
+            low = t if leg == "h" else own
+            ops.append(Plate(pack[0], f, rect(way * g, way * long, low, high),
+                             (0.0, side * (y0 + own + f / 2), 0.0), grade=grade)
+                       if leg == "v" else
+                       Plate(pack[0], f, rect(way * g, way * long, side * (y0 + low),
+                                              side * (y0 + high)),
+                             (0.0, 0.0, own + f / 2), grade=grade, **FLAT))
         ops.append(bolts(f"pernos {mark} {member[-1]}",
-                         (element, _wall(joint, member, leg, side, double)), points, sp.bolt,
+                         (element, *pack, _wall(joint, member, leg, side, double)), points, sp.bolt,
                          **({} if leg == "v" else FLAT)))
 
 
@@ -558,9 +568,6 @@ def _side_plates(s, joint: FreeJoint, grade: str) -> float:
 
 def _through(s, joint: FreeJoint, grade: str, electrode: str) -> float:
     p = s.through
-    if p.cross_width > 0:
-        raise NotYet(tr("dos placas pasantes en cruz todavía no se pueden describir en un nudo "
-                        "libre"))
     g, long = p.gap / 2, p.gap / 2 + p.weld_length
     joint.operations.append(Plate("placa pasante", p.plate.thickness,
                                   rect(-long, long, -p.width / 2, p.width / 2), grade=grade,
@@ -571,4 +578,18 @@ def _through(s, joint: FreeJoint, grade: str, electrode: str) -> float:
             Slot(f"tubo {k}", "placa pasante", p.weld_length + 5.0),
             Weld(f"soldadura {k}", f"tubo {k}", "placa pasante", p.weld_size,
                  length=p.weld_length, electrode=electrode)]
+    if p.cross_width > 0:  # two halves welded to the first plate with complete penetration
+        t, halves = p.plate.thickness / 2, []
+        for mark, side in (("+", 1.0), ("−", -1.0)):
+            halves.append(f"placa en cruz {mark}")
+            joint.operations += [
+                Plate(halves[-1], p.plate.thickness,
+                      rect(-long, long, side * t, side * p.cross_width / 2), grade=grade),
+                Weld(f"soldadura {halves[-1]}", halves[-1], "placa pasante",
+                     electrode=electrode)]
+        for k in "AB":  # one of them opens both walls
+            joint.operations.append(Slot(f"tubo {k}", halves[0], p.weld_length + 5.0))
+            joint.operations += [
+                Weld(f"soldadura {k} en cruz {n}", f"tubo {k}", half, p.weld_size,
+                     length=p.weld_length, electrode=electrode) for n, half in enumerate(halves, 1)]
     return long

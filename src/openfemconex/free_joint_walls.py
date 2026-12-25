@@ -102,6 +102,8 @@ def patches(source: Resolved) -> list[Patch]:
     found: dict[tuple[str, str], list[Edge]] = {}
     for e in source.edges:
         wall, piece = source.pieces[e.to], source.pieces[e.piece]
+        if e.index >= len(piece.outline):  # the opening of a wall where the plate goes through
+            wall, piece = piece, wall
         if wall.outside and not e.group.endswith(".rolled") and not e.lap \
                 and not is_round(source, wall.body):
             body = piece.body or piece.name
@@ -110,7 +112,8 @@ def patches(source: Resolved) -> list[Patch]:
     out = []
     for (name, body), edges in found.items():
         wall = source.pieces[name]
-        boxes = [_footprint(e, source.pieces[e.piece], wall) for e in edges]
+        boxes = [_footprint(e, wall if e.piece == name else source.pieces[e.piece], wall)
+                 for e in edges]
         ys = [y for _, y in wall.outline]
         width = max(ys) - min(ys)
         out.append(Patch(wall, body, edges, np.min([a for a, _ in boxes], axis=0),
@@ -197,11 +200,13 @@ def _pull(patch: Patch, res: FreeResult) -> Pull | None:
     names = {(e.group, e.piece) for e in patch.edges}
     n = np.array([0.0, 0.0, 1.0]) * wall.outside
     for w in res.welds:
-        if w.to != wall.name or (w.group, w.piece) not in names or w.start is None:
+        if wall.name not in (w.to, w.piece) or (w.group, w.piece) not in names \
+                or w.start is None:
             continue
+        way = 1.0 if w.piece == wall.name else -1.0  # the weld gives the force on the piece
         for x, F in zip(w.station, w.forces, strict=True):
             at = wall.local(w.start + x * w.along)[:2] - middle
-            pull = float(-(wall.axes @ F) @ n)  # the weld gives the force on the piece
+            pull = way * float((wall.axes @ F) @ n)
             out.P += pull
             out.along += pull * float(at[0])
             out.across += pull * float(at[1])

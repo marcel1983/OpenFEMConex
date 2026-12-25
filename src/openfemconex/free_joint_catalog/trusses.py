@@ -18,17 +18,18 @@ from openconex.connections.truss.gusset_joint import (
     TeeChord,
     placed_members,
 )
+from openconex.kernel import hss
 from openconex.units import UnitSystem
 
-from openfemconex.free_joint import Cut, FreeJoint, Member, Plate, Weld
+from openfemconex.free_joint import Cut, FreeJoint, Member, Plate, Slot, Weld
 from openfemconex.free_joint.pieces import shape_of
 from openfemconex.free_joint_catalog.common import (
     Conversion,
-    NotYet,
     bolts,
     double,
     pieces_of,
     rect,
+    rib,
     ring,
     square,
 )
@@ -132,8 +133,9 @@ def convert_gusset_joint(data: Mapping[str, Any], units: UnitSystem) -> Conversi
 
     j = project.build(dict(data), units)
     if not isinstance(j, GussetJoint):
-        raise NotYet(tr("el apoyo y el empalme de una armadura con cartela todavía no se "
-                        "convierten"))
+        from openfemconex.free_joint_catalog.truss_ends import convert_end
+
+        return convert_end(data, units, j)
     chord, t, node = j.chord, j.thickness, j.chord.e
     outline = project.plate_outline(j)
     us = [u for u, _ in outline]
@@ -142,9 +144,6 @@ def convert_gusset_joint(data: Mapping[str, Any], units: UnitSystem) -> Conversi
     left, right = 2.0 * depth - min(us), max(us) + 2.0 * depth
     if isinstance(chord, HSSChord):
         s = chord.shape
-        if chord.through:
-            raise NotYet(tr("una placa que atraviesa un tubo que sigue todavía no se puede "
-                            "describir en un nudo libre"))
         bar = _chord(s.name, s.grade, left, right, roll=0.0 if s.d >= s.bf else 90.0)
     elif isinstance(chord, TeeChord):
         bar = _chord(chord.label, chord.grade, left, right)
@@ -183,6 +182,9 @@ def _to_chord(j: GussetJoint, joint: FreeJoint) -> None:
     """The welds or the bolts of the gusset to the chord."""
     chord, ops, um = j.chord, joint.operations, j.middle_edge
     kw = {"electrode": j.electrode}
+    if isinstance(chord, HSSChord) and chord.through:
+        _through(joint, chord.weld, j.electrode)
+        return
     if isinstance(chord, HSSChord):
         ops.append(Weld("filetes cordón", "cartela", _facing(joint, "cordón", (0.0, 0.0, 1.0)),
                         chord.weld, **kw))
@@ -204,6 +206,12 @@ def _to_chord(j: GussetJoint, joint: FreeJoint) -> None:
                 for k, leg in enumerate(legs, start=1)]
 
 
+def _through(joint: FreeJoint, weld: float, electrode: str) -> None:
+    """A gusset that goes through a tube, welded to both walls."""
+    joint.operations += [Slot("cordón", "cartela"),
+                         Weld("filetes cordón", "cordón", "cartela", weld, electrode=electrode)]
+
+
 # ------------------------------------------------------------------------- on a column
 MEMBERS = {"top_chord": "cordón superior", "bottom_chord": "cordón inferior",
            "diagonal": "diagonal", "vertical": "montante"}
@@ -211,27 +219,34 @@ MEMBERS = {"top_chord": "cordón superior", "bottom_chord": "cordón inferior",
 
 def convert_truss_support(data: Mapping[str, Any], units: UnitSystem) -> Conversion:
     from openfemconex import truss_project as project
-    from openfemconex.tr_scene import bolt_points
+    from openfemconex.tr_scene import bolt_points, stiffener_levels
 
     data = dict(data)
     s = project.build(data, units)
-    if not s.is_w:
-        raise NotYet(tr("una placa más ancha que el tubo de la columna todavía no se puede "
-                        "soldar en un nudo libre"))
-    shape, tp = s.column.shape, s.truss_plate
-    f, t = shape.d / 2, tp.thickness
-    free = 1.2 * shape.d
+    column, tp, cp = s.column, s.truss_plate, s.column_plate
+    electrode = str(data.get("electrode") or "E70XX")
+    grade = str(data.get("plate_grade") or "ASTM A572 Gr. 50")
+    if s.is_w:
+        label, steel, depth = column.shape.name, column.shape.grade, column.shape.d
+        f, face, roll = depth / 2, "columna.top", 0.0
+    else:
+        label, depth = str(data["column"]), column.H
+        steel = str(data.get("column_grade") or "ASTM A500 Gr. C (rectangular)")
+        f, face, roll = depth / 2 + cp.thickness, "placa columna", \
+            0.0 if column.H >= column.B else 90.0
+    t, free = tp.thickness, 1.2 * depth
     # an inclined member can only start past the node: the node is at the level of the diagonal
     geometry = project.member_geometry(data, units)
     level = next((g.z for g in geometry if g.role == "diagonal"), 0.0)
     joint = FreeJoint(str(data.get("name") or ""), [
-        Member("columna", shape.name, slope=90.0, continuous=True, length=tp.top - level + free,
-               back_length=tp.bottom + level + free, supported=True, grade=shape.grade)])
-    grade = str(data.get("plate_grade") or "ASTM A572 Gr. 50")
+        Member("columna", label, slope=90.0, roll=roll, continuous=True, supported=True,
+               length=tp.top - level + free, back_length=tp.bottom + level + free, grade=steel)])
+    if not s.is_w:
+        _column_plate(joint, s, level, grade, electrode, stiffener_levels(s))
     joint.operations += [
         Plate("placa", t, rect(-tp.width / 2, tp.width / 2, -tp.bottom - level, tp.top - level),
               origin=(f + t / 2, 0.0, 0.0), grade=grade, **ACROSS),
-        bolts("pernos", ("placa", "columna.top"), [(y, z - level) for y, z in
+        bolts("pernos", ("placa", face), [(y, z - level) for y, z in
                                                     bolt_points(s)], s.bolts.bolt, **ACROSS)]
     loads: dict[str, tuple] = {"Pc": (("columna", "N", 1.0),)}
     notes, load_at = [], {}
@@ -253,9 +268,35 @@ def convert_truss_support(data: Mapping[str, Any], units: UnitSystem) -> Convers
         joint.members.append(m)
         joint.operations += [Cut(name, "placa"),
                              Weld(f"filetes {name}", name, "placa", ends[g.role].weld_size,
-                                  electrode=str(data.get("electrode") or "E70XX"))]
+                                  electrode=electrode)]
         short = project.ROLES[g.role][0]
         loads |= {f"{short}_{c}": ((name, c, 1.0),) for c in ALL}
     if s.bolts.slip_critical:
         notes.append(tr("la fricción de los pernos de deslizamiento crítico"))
     return Conversion(joint, loads, load_at, notes)
+
+
+def _column_plate(joint: FreeJoint, s, level: float, grade: str, electrode: str,
+                  levels: list[float]) -> None:
+    """The plate welded to the corners of a tube, wider than it, with its triangular stiffeners
+    to the side walls."""
+    column, cp, kw = s.column, s.column_plate, {"electrode": electrode}
+    ops, back = joint.operations, column.H / 2
+    throat = hss.flare_bevel_throat(column.t, column.process)
+    short = cp.bottom + cp.top - column.corner_weld_length
+    run = {"start": short / 2, "length": column.corner_weld_length} if short > 1 else {}
+    ops += [Plate("placa columna", cp.thickness,
+                  rect(-cp.width / 2, cp.width / 2, -cp.bottom - level, cp.top - level),
+                  origin=(back + cp.thickness / 2, 0.0, 0.0), grade=grade, **ACROSS),
+            Weld("esquinas del tubo", _facing(joint, "columna", (1.0, 0.0, 0.0)),
+                 "placa columna", throat=throat, edges=(0, 2), **run, **kw)]
+    if (st := column.stiffener) is None:
+        return
+    for n, z in enumerate(levels, start=1):
+        for side, sign in ((1.0, "+"), (-1.0, "−")):
+            key = f"atiezador {n}{sign}"
+            ops += [rib(key, st.thickness, (back, side * column.B / 2, z - level),
+                        (0.0, side, 0.0), (-1.0, 0.0, 0.0), st.plate_leg, st.wall_leg, grade),
+                    Weld(f"filetes {key} placa", key, "placa columna", st.weld_size, **kw),
+                    Weld(f"filetes {key} tubo", key, _facing(joint, "columna", (0.0, side, 0.0)),
+                         st.weld_size, **kw)]

@@ -10,6 +10,7 @@ rotation of the beam end, which the catalogue imposes, is not part of a free joi
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping
 from typing import Any
 
@@ -22,7 +23,6 @@ from openfemconex.free_joint import Cope, Cut, EndPlate, FreeJoint, Member, Plat
 from openfemconex.free_joint_catalog.common import (
     INCH,
     Conversion,
-    NotYet,
     bolts,
     edge,
     fitting,
@@ -41,8 +41,6 @@ def convert(data: Mapping[str, Any], units: UnitSystem) -> Conversion:
     from openfemconex import shear_tab_project as project
 
     st = project.build(dict(data), units)
-    if st.bent_plate:
-        raise NotYet(tr("las placas dobladas todavía no se pueden describir en un nudo libre"))
     b, s = st.beam, st.support
     half = max(1.2 * b.d, 500.0)
     girder = st.support_kind == "girder"
@@ -66,10 +64,14 @@ def convert(data: Mapping[str, Any], units: UnitSystem) -> Conversion:
         st.a + (st.lines - 1) * st.gage + getattr(st.plate, "leh", 0.0)
     beam = Member("viga", b.name, length=f + reach + max(1.5 * b.d, 300.0),
                   carries=("N", "Vz", "My"), grade=b.grade)
+    if st.bent_plate:  # its axis meets the face of the support at the load line
+        beam.length += st.plate.plate_a.leg_beam + b.bf * math.tan(st.skew)
+        beam.azimuth = math.degrees(st.skew)
+        beam.offset = (-f * math.sin(st.skew), 0.0)
     joint = FreeJoint(str(data.get("name") or ""), [support, beam])
     notes: list[str] = []
     make = _seat if st.seat else _angles if st.double_angle else \
-        _end_plate if st.end_plate else _tab
+        _end_plate if st.end_plate else _bent if st.bent_plate else _tab
     at = make(st, data, joint, face, f)
     if st.cope is not None:
         cut = next(i for i, o in enumerate(joint.operations) if isinstance(o, (Cut, EndPlate)))
@@ -78,6 +80,8 @@ def convert(data: Mapping[str, Any], units: UnitSystem) -> Conversion:
         joint.operations[cut + 1:cut + 1] = copes
     if st.hss:
         notes.append(tr("las fuerzas de la columna, que aquí es la barra que sostiene el nudo"))
+    if st.bent_plate and any(p.bend_radius for p in (st.plate.plate_a, st.plate.plate_b)):
+        notes.append(tr("el radio de las placas dobladas: el doblez queda con esquina viva"))
     if not st.seat and not st.end_plate and str(st.bolt.hole.value) == "SSL":
         notes.append(tr("las ranuras cortas: los agujeros quedan estándar"))
     zero = f"{from_internal(f + at, Kind.LENGTH, units.length):.4g} {units.length}"
@@ -115,6 +119,43 @@ def _tab(st, data, joint: FreeJoint, face: str, f: float) -> float:
               st.bolt),
         Weld("filetes", "placa", face, p.weld, electrode=st.electrode)]
     return 0.0 if st.extended else _bolt_line(st)
+
+
+def _bent(st, data, joint: FreeJoint, face: str, f: float) -> float:
+    """Two plates that turn with the skew: a leg bolted to the support and one welded to the beam.
+    The two legs meet edge to edge at the bend, and the beam is cut parallel to the support."""
+    b, top = st.beam, st.beam.d / 2
+    s, c = math.sin(st.skew), math.cos(st.skew)
+    ops, z0, z1 = joint.operations, top - st.plate_bottom, top - st.plate_top
+    ops.append(Cut("viga", face, st.setback))
+    grade = _grade(data, "bent_plate", "ASTM A36")
+    kw = {"electrode": st.electrode}
+    points = st.support_bolt_points()
+    for name, p, y_row, side in (("A", st.plate.plate_a, st.bent_rows()[0], 1.0),
+                                 ("B", st.plate.plate_b, st.bent_rows()[1], -1.0)):
+        t, off = p.thickness, side * (b.tw + p.thickness) / 2
+        along = (t / 2 + off * s) / c  # of the bend, from the load line along the beam
+        bend = along * s + off * c  # its y
+        far = y_row + math.copysign(p.leh, y_row - bend)
+        ops += [
+            Plate(f"placa {name} apoyo", t, rect(min(bend, far), max(bend, far), z0, z1),
+                  origin=(f + t / 2, 0.0, 0.0), grade=grade, **ACROSS),
+            Plate(f"placa {name} viga", t, rect(0.0, p.leg_beam, z0, z1),
+                  origin=(f + along * c - off * s, bend, 0.0), u=(c, s, 0.0), v=(0.0, 0.0, 1.0),
+                  grade=grade),
+            Weld(f"doblez {name}", f"placa {name} viga", f"placa {name} apoyo", **kw),
+            bolts(f"pernos {name}", (f"placa {name} apoyo", face),
+                  [(y, top - z) for y, z in points if abs(y - y_row) < 1e-6], p.bolt, **ACROSS)]
+        leg = f"placa {name} viga"
+        ops.append(Weld(f"filete {name}", leg, "viga.web", p.weld,
+                        edges=(edge(joint, leg, (c, s, 0.0)),), **kw))
+        if p.weld_return > 0:
+            on_web = p.leg_beam - max(st.setback / c - along, 0.0)
+            ops.append(Weld(f"retornos {name}", leg, "viga.web", p.weld,
+                            edges=tuple(edge(joint, leg, (0, 0, k)) for k in (1, -1)),
+                            start=max(on_web - p.weld_return, 0.0), length=p.weld_return,
+                            **kw))
+    return f * c - f
 
 
 def _angles(st, data, joint: FreeJoint, face: str, f: float) -> float:

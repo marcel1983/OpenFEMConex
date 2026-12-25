@@ -73,8 +73,8 @@ class _OverBeam:
         """A column that starts at a point of its axis; ``tilt``: degrees that it leans to +x. It
         is short: its free end sways, and there the rest of the building would hold it."""
         s = column.shape
-        m = Member(name, section, slope=90.0 - tilt if up else -90.0, carries=ALL, grade=s.grade,
-                   length=abs(at[2]) + 1.25 * max(s.d, s.bf))
+        m = Member(name, section, slope=90.0 - tilt if up else -90.0 + tilt, carries=ALL,
+                   grade=s.grade, length=abs(at[2]) + 1.25 * max(s.d, s.bf))
         along = column.web_along_beam if not isinstance(s, HSSShape) else \
             (s.d >= s.bf) == column.web_along_beam
         m.roll = 0.0 if along else 90.0
@@ -303,8 +303,6 @@ def convert_beam_on_column(data: Mapping[str, Any], units: UnitSystem) -> Conver
     from openfemconex import beam_on_column_project as project
 
     c = project.build(dict(data), units)
-    if c.slope:
-        raise NotYet(tr("la viga inclinada sobre una columna todavía no se convierte"))
     s, tp, h = c.beam.shape, c.tp, c.beam.shape.d / 2
     profile = c.beam.profile
     haunch = profile.haunch if profile else None
@@ -316,6 +314,7 @@ def convert_beam_on_column(data: Mapping[str, Any], units: UnitSystem) -> Conver
     arms = tuple(_arm(sums[f"M{i}"], sums[f"V{i}"], s.d) for i in (1, 2))
     o = _OverBeam(data, haunch.beam if haunch else s, c.beam.end_distance, (arms[0], arms[1]))
     electrode, ops, face = _electrode(data), o.joint.operations, "viga.bottom"
+    notes = [tr(BEAM_NOTE)]
     if haunch:
         face = _haunch(o, s, profile)
     elif profile:
@@ -326,7 +325,10 @@ def convert_beam_on_column(data: Mapping[str, Any], units: UnitSystem) -> Conver
             if angle and (o.end is None or back):
                 _taper(o, profile.flat / 2, angle, o.end is None and back)
     column = o.column("columna", c.column, (o.x(0.0), c.eccentricity, -h - tp), up=False,
-                      section=str(data["column"]))
+                      section=str(data["column"]), tilt=-c.slope)
+    if c.slope:
+        notes.append(tr("la posición: el modelo tiene los ejes de la viga, y la que se inclina es "
+                        "la columna"))
     if c.plate is None:
         ops.append(Cut("columna", face))
         o.around("columna", face, c.weld, electrode, c.milled)
@@ -352,17 +354,34 @@ def convert_beam_on_column(data: Mapping[str, Any], units: UnitSystem) -> Conver
                    electrode)
     if profile and profile.stiffeners:
         _at_breaks(o, s, profile, electrode)
-    up = (("columna", "N", -1.0),)
-    turn = {f"M{i}": ("M", (0.0, 1.0, 0.0), f) for i, f in ((1, -1.0), (2, 1.0))}
-    push = {"Hx": ("V", (1.0, 0.0, 0.0), -1.0), "Hy": ("V", (0.0, 1.0, 0.0), -1.0)}
-    notes = [tr(BEAM_NOTE)]
     if c.brace is not None:
         notes.append(tr("la riostra del ala inferior"))
     else:
         notes.append(tr("la fuerza de arriostramiento del ala superior (AISC 360-22, Apéndice 6)"))
-    # the horizontal forces go above the top of the column: Hx through the axis of the beam and
-    # Hy through its top flange
-    level = {"Hx": ("M", (0.0, 1.0, 0.0), -(h + tp)), "Hy": ("M", (1.0, 0.0, 0.0), s.d + tp)}
-    loads, moments = _forces(column, {**turn, **push}), _forces(column, level)
-    loads |= {k: (*loads[k], *moments[k]) for k in level}
-    return Conversion(o.joint, {"V1": up, "V2": up, "P": up, **loads}, {"columna": h + tp}, notes)
+    top = np.array([o.x(0.0), c.eccentricity, -h - tp])
+    loads = _from_column(column, top, math.radians(c.slope), s.d - h,
+                         bool(data.get("vertical_loads", True)))
+    return Conversion(o.joint, loads, {"columna": float(top @ column.axes()[0])}, notes)
+
+
+def _from_column(m: Member, top: np.ndarray, slope: float, above: float,
+                 vertical: bool) -> dict[str, tuple[tuple[str, str, float], ...]]:
+    """What the column gives at its ``top`` for a unit of each force of the beam. The forces go
+    through the point where the axes of the beam and of the column cross; ``Hy`` goes through the
+    top flange, ``above`` that point."""
+    turn = slope if vertical else 0.0
+    up = np.array([math.sin(turn), 0.0, math.cos(turn)])
+    along = np.array([math.cos(turn), 0.0, -math.sin(turn)])
+    across = np.array([0.0, 1.0, 0.0])
+    cross = np.array([-top[2] * math.tan(slope), 0.0, -top[2]])  # from the top of the column
+    zero = np.zeros(3)
+    given = {**{k: (up, cross, zero) for k in ("V1", "V2", "P")},
+             "Hx": (-along, cross, zero),
+             "Hy": (-across, cross + [0.0, 0.0, above], zero),
+             "M1": (zero, zero, -across), "M2": (zero, zero, across)}
+    axes, out = m.axes(), {}
+    for key, (force, at, moment) in given.items():
+        values = [*(axes @ force), *(axes @ (moment + np.cross(at, force)))]
+        out[key] = tuple((m.name, c, float(v)) for c, v in zip(
+            ("N", "Vy", "Vz", "Mx", "My", "Mz"), values, strict=True) if abs(v) > 1e-9)
+    return out

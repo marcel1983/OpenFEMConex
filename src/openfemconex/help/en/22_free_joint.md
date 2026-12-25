@@ -35,10 +35,14 @@ such as the seismic checks or the short slots of a plate. The forces go to the a
 the same section as in the original connection. Each part of the free joint keeps its own dimensions, so a change
 in a member does not move the bolts or the plates.
 
-The base plate, the through-bolts and the embedded plate are not converted yet, because they have concrete. In steel,
-these are missing: bent plates, the beam against the web of a column, plates that go through a tube that continues or
-that are wider than it, the sloping beam over a column, and the support and the splice of a truss with gusset. The
-program tells the reason in each case.
+The base plate, the through-bolts, the embedded plate and the truss supported on concrete are not converted yet. All the
+steel types are converted, but some options are not: the moment end plate against the web of the column, the sloping top flange of a
+beam over a column, a column that leans sideways of the beam, the splice of a single angle of unequal legs, the
+reinforcement of an angle brace, the pairs of angles on the web of a W brace, the sliding seat and the welded filler
+under a spliced chord. The program tells the reason in each case.
+
+A converted **bent plate** may fail by the deformation of its fillet even when it passes in the catalogue. The model
+counts the force that pulls the plate away from the beam next to the bend, and the formula of the Manual does not.
 
 ## Shapes and their pieces
 
@@ -132,6 +136,9 @@ A **haunch** under a beam is built with plates: the web with its outline and the
 It opens the walls at the end of an HSS that the plate goes through, with the thickness of the plate and no
 clearance. The plate goes before it in the list, and then the edges of the slot are welded to its faces: in the
 weld, choose the whole tube as the piece and the plate as the face.
+
+In a continuous member the slot is an opening in each wall that the plate goes through, and its length is not used. This
+is how a plate goes through the chord of a truss or through a column.
 
 ### Plate
 
