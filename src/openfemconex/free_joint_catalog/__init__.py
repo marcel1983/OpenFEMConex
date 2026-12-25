@@ -18,12 +18,15 @@ import numpy as np
 from openconex.units import Kind, UnitSystem, from_internal
 
 from openfemconex.free_joint import (
+    Anchors,
     Bolts,
+    Concrete,
     Cope,
     Cut,
     EndPlate,
     FreeJoint,
     JointError,
+    Lug,
     Member,
     Plate,
     Reduce,
@@ -51,9 +54,11 @@ FAMILIES: dict[str, tuple[str, str]] = {
     "gusset_joint": ("trusses", "gusset_joint_project"),
     "bracing": ("bracing", "bracing_project"),
     "chevron": ("bracing", "chevron_project"),
+    "base_plate": ("concrete", ""),
+    "through_bolt": ("concrete", "through_bolt_project"),
+    "embedded_plate": ("concrete", "embedded_plate_project"),
 }
 """Type of the project -> (module of this package, module of the type)."""
-LATER = {"through_bolt": "el muro de concreto", "embedded_plate": "el concreto y los anclajes"}
 
 
 def convertible(kind: str) -> bool:
@@ -63,8 +68,6 @@ def convertible(kind: str) -> bool:
 def rebuild(data: Mapping[str, Any], units: UnitSystem) -> Conversion:
     """The free joint of a connection of the catalogue."""
     kind = str(data.get("type") or "")
-    if kind in LATER:
-        raise NotYet(tr("un nudo libre todavía no puede tener {what}", what=tr(LATER[kind])))
     if kind not in FAMILIES:
         raise NotYet(tr("esta conexión no se puede convertir en nudo libre"))
     module = import_module(f"{__name__}.{FAMILIES[kind][0]}")
@@ -82,8 +85,11 @@ def convert(data: Mapping[str, Any], units: UnitSystem, name: str = "NL-1"
             ) -> tuple[dict[str, Any], list[str]]:
     """(entry of the project for the free joint, notes on what stays out)."""
     done = rebuild(data, units)
-    module = import_module(f"openfemconex.{FAMILIES[data['type']][1]}")
-    values = module.case_values(dict(data), units)
+    if data["type"] == "base_plate":
+        from openfemconex.free_joint_catalog.concrete import base_plate_cases as case_values
+    else:
+        case_values = import_module(f"openfemconex.{FAMILIES[data['type']][1]}").case_values
+    values = case_values(dict(data), units)
     cases = []
     for case in data.get("cases") or ():
         forces = values.get(str(case.get("name") or "").strip()) or {}
@@ -102,8 +108,12 @@ def convert(data: Mapping[str, Any], units: UnitSystem, name: str = "NL-1"
         notes.append(tr("las fuerzas {names} de los casos de carga", names=", ".join(lost)))
     entry = {"type": "free_joint", "name": name, **rows(done.joint, units)}
     used = {(m, c) for case in cases for m, row in case["loads"].items() for c in row}
+    # over a concrete, the shear and the moments of the other members go down to the base
+    based = {"Vy", "Vz", "My", "Mz"} if any(
+        isinstance(op, Concrete) for op in done.joint.operations) else set()
     for row in entry["members"]:
-        row["carries"] = _carried(row["carries"], {c for m, c in used if m == row["name"]})
+        row["carries"] = _carried(row["carries"],
+                                  {c for m, c in used if m == row["name"]} | based)
         if row["name"] in done.load_at:
             row["load_at"] = _length(done.load_at[row["name"]], units)
     entry["cases"] = cases
@@ -178,7 +188,7 @@ def _member(m: Member, units: UnitSystem) -> dict[str, Any]:
 
 
 def _operation(op: Any, units: UnitSystem) -> dict[str, Any]:
-    from openfemconex.free_joint_project import WAYS, new_operation
+    from openfemconex.free_joint_project import EDGES, WAYS, new_operation
 
     def text(value: float) -> str:
         return _length(value, units)
@@ -224,6 +234,31 @@ def _operation(op: Any, units: UnitSystem) -> dict[str, Any]:
             data |= {"shape": "outline", "points": [[text(a), text(b)] for a, b in op.outline]}
             data |= _place(op, units)
         return new_operation(kind, name, **data)
+    if isinstance(op, Concrete):
+        edges = {k: text(e) if e else "" for k, e in zip(EDGES, op.edges, strict=True)}
+        return new_operation(kind, name, plate=op.plate, side=op.side, far=op.far,
+                             fc=_quantity(op.fc, Kind.STRESS, units), held=op.held,
+                             thickness=text(op.thickness), grout=text(op.grout) if op.grout else "",
+                             friction=op.friction, embedded=op.embedded, cracked=op.cracked,
+                             supplementary=op.supplementary, lightweight=op.lightweight,
+                             area_ratio=op.area_ratio or "", **edges)
+    if isinstance(op, Anchors):
+        data = {"diameter": text(op.diameter), "grade": op.grade,
+                "head": _quantity(op.head, Kind.AREA, units) if op.head else "",
+                "hef": text(op.hef) if op.hef else "", "shear": op.shear}
+        if op.kind == "stud":
+            data |= {"Fy": _quantity(op.Fy, Kind.STRESS, units),
+                     "Fu": _quantity(op.Fu, Kind.STRESS, units)}
+        for key, value in (("hole", op.hole), ("washer", op.washer)):
+            data[key] = text(value) if value else ""
+        return new_operation(kind, name, concrete=op.concrete, kind=op.kind, **data,
+                             **_anchor_grid(op.points, units))
+    if isinstance(op, Lug):
+        return new_operation(kind, name, concrete=op.concrete, width=text(op.width),
+                             embedment=text(op.embedment), thickness=text(op.thickness),
+                             direction=op.direction, u=text(op.at[0]), v=text(op.at[1]),
+                             weld=text(op.weld) if op.weld else "", grade=op.grade,
+                             electrode=op.electrode)
     if isinstance(op, Bolts):
         blind = {"type": "blind", "phi": op.phi, "shear": _force(op.shear, "V", units),
                  "tension": _force(op.tension, "N", units) if op.tension else ""} \
@@ -241,11 +276,32 @@ def _operation(op: Any, units: UnitSystem) -> dict[str, Any]:
                          length=text(op.length) if op.length else "", bearing=op.bearing)
 
 
+def _quantity(value: float, kind: Kind, units: UnitSystem) -> str:
+    unit = units.unit(kind)
+    return f"{from_internal(value, kind, unit):.6g} {unit}"
+
+
+def _anchor_grid(points, units: UnitSystem) -> dict[str, Any]:
+    out, middle = _regular(points, units)
+    if not out:
+        return {"layout": "points", "points": [[_length(a, units), _length(b, units)]
+                                               for a, b in points]}
+    return out | {k: _length(x, units) for k, x in zip("uv", middle, strict=True)}
+
+
 def _grid(op: Bolts, units: UnitSystem) -> dict[str, Any]:
-    """The points of a group as rows and columns, when they are."""
-    us, vs = (sorted({round(p[i], 4) for p in op.points}) for i in (0, 1))
+    out, middle = _regular(op.points, units)
+    if out:
+        return out | _place(op, units, middle)
+    return {"layout": "points", **_place(op, units),
+            "points": [[_length(a, units), _length(b, units)] for a, b in op.points]}
+
+
+def _regular(points, units: UnitSystem) -> tuple[dict[str, Any], tuple[float, float]]:
+    """The points of a group as rows and columns, when they are, and the middle of them."""
+    us, vs = (sorted({round(p[i], 4) for p in points}) for i in (0, 1))
     steps = [np.diff(w) for w in (us, vs)]
-    if len(us) * len(vs) == len(op.points) and all(len(s) == 0 or np.ptp(s) < 1e-3
+    if len(us) * len(vs) == len(points) and all(len(s) == 0 or np.ptp(s) < 1e-3
                                                    for s in steps):
         gage, pitch = (float(s[0]) if len(s) else 0.0 for s in steps)
         out = {"layout": "grid", "columns": len(us), "rows": len(vs)}
@@ -253,9 +309,8 @@ def _grid(op: Bolts, units: UnitSystem) -> dict[str, Any]:
             out["gage"] = _length(gage, units)
         if pitch:
             out["pitch"] = _length(pitch, units)
-        return out | _place(op, units, ((us[0] + us[-1]) / 2, (vs[0] + vs[-1]) / 2))
-    return {"layout": "points", **_place(op, units),
-            "points": [[_length(a, units), _length(b, units)] for a, b in op.points]}
+        return out, ((us[0] + us[-1]) / 2, (vs[0] + vs[-1]) / 2)
+    return {}, (0.0, 0.0)
 
 
 def rows(joint: FreeJoint, units: UnitSystem) -> dict[str, list[dict[str, Any]]]:

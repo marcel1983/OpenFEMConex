@@ -1094,8 +1094,7 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
         from openfemconex.free_joint_catalog import NotYet
 
         title, index = tr("Convertir en nudo libre"), self._current_index()
-        why = {"base_plate": tr("un nudo libre todavía no puede tener concreto ni anclajes"),
-               FL_MODE: tr("esta conexión ya es un nudo libre")}.get(self.mode, "")
+        why = tr("esta conexión ya es un nudo libre") if self.mode == FL_MODE else ""
         new = -1
         if not why:
             try:

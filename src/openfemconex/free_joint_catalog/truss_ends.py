@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 The OpenFEMConex contributors
 """The gusset of a truss where it meets something else than a continuous chord, as a free joint:
-the chord spliced at the gusset, the seat of the truss on a column or a beam, and its support
-against a column.
+the chord spliced at the gusset, the seat of the truss on a column, a beam or concrete, and its
+support against a column.
 
 What the catalogue gets from statics is given here to one end, so that both models carry the same:
 
@@ -31,11 +31,11 @@ from openconex.connections.truss.gusset_joint import (
     gusset_outline,
     placed_members,
 )
-from openconex.connections.truss.seat import SeatBeam, SeatColumn, TrussSeat, _shape
+from openconex.connections.truss.seat import SeatBeam, SeatColumn, SeatConcrete, TrussSeat, _shape
 from openconex.core.model import HSSShape
 from openconex.units import UnitSystem
 
-from openfemconex.free_joint import Cut, FreeJoint, Member, Plate, Weld
+from openfemconex.free_joint import Anchors, Concrete, Cut, FreeJoint, Member, Plate, Weld
 from openfemconex.free_joint_catalog.bracing import _link, _outline
 from openfemconex.free_joint_catalog.common import (
     Conversion,
@@ -55,6 +55,8 @@ FLAT = {"u": (1.0, 0.0, 0.0), "v": (0.0, 1.0, 0.0)}
 KEYS = {"left": "PL", "middle": "PM", "right": "PR"}
 INNER = {"left": "diagonal izquierda", "middle": "montante", "right": "diagonal derecha"}
 OUTER = {"left": "diagonal inferior", "middle": "cordón", "right": "diagonal superior"}
+GROUT = 25.0
+"""Of a seat that says that it has a pad, not how thick."""
 Place = Callable[[float, float], tuple[float, float]]
 
 
@@ -274,9 +276,10 @@ def _right_piece(done: Conversion, data: Mapping[str, Any], units: UnitSystem,
 def _seat(data: Mapping[str, Any], seat: TrussSeat) -> Conversion:
     from openfemconex.gusset_joint_project import plate_outline
 
-    if not isinstance(seat.support, SeatColumn | SeatBeam):
-        raise NotYet(tr("el apoyo de una armadura sobre concreto todavía no se convierte"))
-    if seat.slide is not None:
+    concrete = isinstance(seat.support, SeatConcrete)
+    if concrete and seat.plate is None:
+        raise NotYet(tr("un apoyo sobre concreto sin placa todavía no se convierte"))
+    if seat.slide is not None and not concrete:
         raise NotYet(tr("un asiento deslizante todavía no se convierte: un nudo libre no tiene "
                         "agujeros alargados"))
     done, j = _start(data), seat.joint
@@ -368,6 +371,9 @@ def _under(done: Conversion, seat: TrussSeat, place: Place, up: float) -> None:
                             **kw))
     if seat.stiffeners is not None:
         _stiffeners(done, seat, place, up, walls)
+    if isinstance(seat.support, SeatConcrete):
+        _on_concrete(done, seat)
+        return
     support = _support(done, seat, level)
     if (g := seat.bolts) is None:
         return
@@ -380,6 +386,36 @@ def _under(done: Conversion, seat: TrussSeat, place: Place, up: float) -> None:
     for sign, text in ((1.0, "+"), (-1.0, "−")):
         ops.append(bolts(f"pernos del asiento {text}", (walls[sign], *plates, support),
                          [(x, sign * g.gage / 2) for x in xs], g.bolt, **FLAT))
+
+
+def _on_concrete(done: Conversion, seat: TrussSeat) -> None:
+    """The block under the plate of the seat and its anchors."""
+    sup, p, g = seat.support, seat.plate, seat.bolts
+    assert isinstance(sup, SeatConcrete) and p is not None
+    e, half = sup.edges, (seat.length / 2, p.width / 2)
+
+    def far(edge: float | None, anchor: float, side: float) -> float:
+        return 0.0 if edge is None else max(anchor + edge, side + 1.0)
+
+    run, gage = (g.run / 2, g.gage / 2) if g is not None else half
+    edges = (far(e.bottom, run, half[0]), far(e.top, run, half[0]), far(e.left, gage, half[1]),
+             far(e.right, gage, half[1]))
+    deep = sup.depth or max(2.0 * max(half), 1.5 * sup.hef)
+    done.joint.operations.append(
+        Concrete("concreto", "placa de apoyo", fc=sup.fc, thickness=deep, edges=edges,
+                 grout=GROUT if sup.grout else 0.0, cracked=sup.cracked,
+                 area_ratio=sup.area_ratio,
+                 friction=seat.slide.friction if seat.slide is not None else 0.0))
+    if g is not None:
+        points = tuple((x, y) for x in ring(g.spacing, g.rows) for y in ring(g.gage, 2))
+        done.joint.operations.append(
+            Anchors("anclas", "concreto", points, g.bolt.diameter, hef=sup.hef,
+                    grade=g.bolt.grade, shear=seat.slide is None))
+    if seat.slide is not None:
+        done.notes.append(tr("los agujeros alargados y el recorrido del asiento deslizante: aquí "
+                             "la placa solo tiene la fricción"))
+    if sup.grout:
+        done.notes.append(tr("el espesor del mortero, que el apoyo de armadura no da"))
 
 
 def _outer(joint: FreeJoint, leg: str) -> int:

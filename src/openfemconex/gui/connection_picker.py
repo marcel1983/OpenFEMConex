@@ -374,7 +374,7 @@ def rebuildable(key: str) -> bool:
     """Whether a new connection of this type can be written as a free joint."""
     from openfemconex import free_joint_catalog as catalogue
 
-    if key in ("base_plate", "free_joint"):
+    if key == "free_joint":
         return False
     try:
         catalogue.rebuild(ProjectState.new_connection(key), display_units("SI_kN_m"))

@@ -260,7 +260,7 @@ barra y una tabla compara la suma de las cargas con las de la barra que sostiene
 revisa la disposición, corre CalculiX en las combinaciones marcadas (`FLFemWorker`), verifica cada una
 con las fuerzas del modelo y calcula las curvas si están marcadas en Identificación. Mientras falte
 una combinación por resolver, la barra de estado y *Todas las conexiones* dicen *Incompleta*. *Proyecto › Convertir en nudo libre* agrega el nudo
-libre de la conexión elegida, y la familia *Nudo libre desde el catálogo* de *Agregar conexión* empieza uno con
+libre de la conexión elegida (de una placa base, el de la primera del proyecto), y la familia *Nudo libre desde el catálogo* de *Agregar conexión* empieza uno con
 los datos iniciales de un tipo; un aviso dice lo que no se lleva. Ejemplo `examples/nudo_libre.ocnx`;
 datos en [nudos_libres.md](nudos_libres.md).
 

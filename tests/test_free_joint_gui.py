@@ -70,7 +70,7 @@ def test_a_joint_can_start_from_a_type_of_the_catalogue(qtbot, window, monkeypat
     qtbot.addWidget(picker)
     picker.show_family(FROM_CATALOGUE)
     assert len(picker.sources) > 40
-    assert "free:base_plate" not in picker.sources and "free:free_joint" not in picker.sources
+    assert "free:base_plate" in picker.sources and "free:free_joint" not in picker.sources
     picker.buttons["free:shear_tab"].click()
     assert picker.selected == "free:shear_tab" and picker.ok.isEnabled()
     told = []
@@ -104,7 +104,44 @@ def test_convert_the_selected_connection(window, monkeypatch):
     told.clear()
     window.set_mode("base_plate", window.state.add_connection("base_plate"))
     window.convert_connection()
-    assert "concreto" in told[0]
+    made = window.state.connections()[-1]
+    assert made["type"] == fj.TYPE and "Concrete" in [o["op"] for o in made["operations"]]
+    assert "espesor del concreto" in told[0]
+
+
+def test_the_first_base_plate_is_converted_with_its_library(window, monkeypatch):
+    monkeypatch.setattr(QMessageBox, "information", lambda *a: None)
+    window.state.open(EXAMPLE.parent / "llave_de_cortante.ocnx")
+    window.set_mode("base_plate", -1)
+    window.convert_connection()
+    (made,) = window.state.connections()
+    assert [o["op"] for o in made["operations"]][-3:] == ["Concrete", "Anchors", "Lug"]
+    assert window.mode == fj.TYPE and window.fl.error == ""
+
+
+def test_a_concrete_and_its_anchors(window):
+    page = window.fl.operations
+    page.add("Plate")
+    plate = window.fl.data["operations"][page.index]["name"]
+    page.add("Concrete")
+    row = window.fl.data["operations"][page.index]
+    assert row["plate"] == plate and row["name"] == "concreto"
+    type_in(page, "fc", "4")
+    type_in(page, "edge_u1", "600")
+    row = window.fl.data["operations"][page.index]
+    assert row["fc"] == "4 MPa" and row["edge_u1"] == "600 mm"
+    page.add("Anchors")
+    form = page.stack.currentWidget()
+    assert window.fl.data["operations"][page.index]["concrete"] == "concreto"
+    assert form.widgets["concrete"].currentData() == "concreto"
+    assert form.form.isRowVisible(form.widgets["hef"])
+    assert not form.form.isRowVisible(form.widgets["Fu"])
+    kind = form.widgets["kind"]
+    kind.activated.emit(kind.findData("stud"))
+    assert form.form.isRowVisible(form.widgets["Fu"])
+    assert not form.form.isRowVisible(form.widgets["grade"])
+    page.add("Lug")
+    assert window.fl.data["operations"][page.index]["concrete"] == "concreto"
 
 
 def test_the_conversion_starts_from_the_connection_as_it_was_edited(window, monkeypatch):
@@ -324,7 +361,8 @@ def test_every_text_of_the_fields_is_in_english():
     texts = {t for fields in (MEMBER_FIELDS, *OPERATION_FIELDS.values()) for f in fields
              for t in (f.label, f.tip, *(label for _, label in f.options)) if t}
     texts |= {*fj.OPERATION_NAMES.values(), *fj.PLANES.values(), *fj.PARTS.values()}
-    same = {"E70XX", "E80XX", "φ", "Ω = 1.5/φ", *(k.replace("-", "−") for k in fj.WAYS)}
+    same = {"E70XX", "E80XX", "φ", "A2/A1", "u", "v", "F_y", "F_u", "f'c",
+            "Ω = 1.5/φ", *(k.replace("-", "−") for k in fj.WAYS)}
     assert {t for t in texts - same if t not in i18n.EN} == set()
 
 

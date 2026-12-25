@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 The OpenFEMConex contributors
 """The end of a brace or of a member of a truss on its gusset, for the converters of the bracing
-connections and of the truss joints. The gusset is in the plane y = 0 of the joint."""
+connections and of the truss joints. The gusset is in a vertical plane, y = 0 of the
+joint unless another is given."""
 
 from __future__ import annotations
 
@@ -29,7 +30,7 @@ from openfemconex.i18n import tr
 
 __all__ = ["brace_end"]
 
-Y = np.array([0.0, 1.0, 0.0])
+X = np.array([1.0, 0.0, 0.0])
 CARRIES = ("N", "Vy", "Vz", "My")
 """The end of a brace moves sideways, and does not twist nor turn out of the plane of the gusset, as
 in the models of the catalogue."""
@@ -42,20 +43,21 @@ def _vector(v) -> tuple[float, float, float]:
 class _End:
     """The axes of one brace: ``e`` along it and ``n`` across it in the plane of the gusset."""
 
-    def __init__(self, brace: Brace, ec: float, at: Callable[[float, float], tuple[float, float]]
-                 ) -> None:
+    def __init__(self, brace: Brace, ec: float, at: Callable[[float, float], tuple[float, float]],
+                 along: np.ndarray) -> None:
         f = frame_of(brace, ec)
+        self.y = np.cross([0.0, 0.0, 1.0], along)
 
         def point(s: float, a: float) -> np.ndarray:
             x, z = at(*f.at(s, a))
-            return np.array([x, 0.0, z])
+            return x * along + np.array([0.0, 0.0, z])
 
         self.o = point(0.0, 0.0)
         self.e, self.n = point(1.0, 0.0) - self.o, point(0.0, 1.0) - self.o
 
     def at(self, s: float, a: float = 0.0, b: float = 0.0) -> np.ndarray:
-        """``s`` along the brace from the work point, ``a`` across it and ``b`` along y."""
-        return self.o + s * self.e + a * self.n + b * Y
+        """``s`` along the brace from the work point, ``a`` across it and ``b`` out of its plane."""
+        return self.o + s * self.e + a * self.n + b * self.y
 
     def plane(self, b: float = 0.0) -> dict[str, Any]:
         """The axes of a plate or of a group of bolts parallel to the gusset."""
@@ -64,15 +66,18 @@ class _End:
 
 
 def brace_end(done: Conversion, name: str, brace: Brace, ec: float,
-              at: Callable[[float, float], tuple[float, float]], gusset: str) -> None:
+              at: Callable[[float, float], tuple[float, float]], gusset: str,
+              along: np.ndarray = X) -> None:
     """Add to the joint of ``done`` a brace with what joins it to the plate ``gusset``. ``at``
-    gives (x, z) of the joint for a point (u, w) of the drawing of the gusset."""
-    joint, sec, end = done.joint, brace.section, _End(brace, ec, at)
+    gives (x, z) of the joint for a point (u, w) of the drawing of the gusset; ``along``: the
+    horizontal direction of its plane, that of x when it is not given."""
+    joint, sec, end = done.joint, brace.section, _End(brace, ec, at, along)
     if brace.reinforcement is not None and sec.kind in (BraceKind.ANGLE, BraceKind.DOUBLE_ANGLE):
         raise NotYet(tr("los refuerzos de un arriostre de ángulos todavía no se convierten"))
-    flat = abs(end.e[0]) < 1e-9
-    m = Member(name, sec.label, azimuth=0.0 if flat or end.e[0] > 0 else 180.0,
-               slope=math.degrees(math.atan2(end.e[2], abs(end.e[0]))), carries=CARRIES,
+    out = float(end.e @ along)
+    turn = round(math.degrees(math.atan2(along[1], along[0])), 6)
+    m = Member(name, sec.label, azimuth=turn + (0.0 if out > -1e-9 else 180.0),
+               slope=math.degrees(math.atan2(end.e[2], abs(out))), carries=CARRIES,
                grade=brace.grade)
     if float(m.axes()[2] @ end.n) < 0:
         m.roll = 180.0
@@ -113,7 +118,7 @@ def _tube(done: Conversion, m: Member, brace: Brace, end: _End, gusset: str) -> 
                 raise NotYet(tr("una barra de refuerzo más ancha que las caras del polígono de un "
                                 "tubo redondo todavía no se puede soldar en un nudo libre"))
         for side in (1.0, -1.0):
-            wall = faces[side * float(m.axes()[1] @ Y) <= 0]
+            wall = faces[side * float(m.axes()[1] @ end.y) <= 0]
             key = f"refuerzo {name} {'+' if side > 0 else '−'}"
             ops += [Plate(key, r.thickness, rect(s0, s1, -r.width / 2, r.width / 2),
                           grade=r.grade, **end.plane(b + side * (w + r.thickness / 2))),
@@ -132,7 +137,7 @@ def _angles(done: Conversion, m: Member, brace: Brace, end: _End, gusset: str) -
     else:
         legs = (f"{name}.leg_z",)
         # the angle is at -y in the catalogue, and its other leg goes along the y axis
-        way = float(m.axes()[1] @ Y)
+        way = float(m.axes()[1] @ end.y)
         b = way * t / 2
         if way > 0:
             done.notes.append(tr("la cara de la cartela en que está el ángulo «{name}»: aquí, la "
@@ -208,7 +213,7 @@ def _web_parts(done: Conversion, name: str, brace: Brace, w, end: _End, gusset: 
             h = part.depth - part.t
             ops += [Plate(f"nervio {key}", tee_stem(part.label), rect(first, s1, 0.0, h),
                           origin=_vector(end.at(0.0, 0.0, k * (face + part.t))),
-                          u=_vector(end.e), v=_vector(k * Y), grade=w.grade),
+                          u=_vector(end.e), v=_vector(k * end.y), grade=w.grade),
                     Weld(f"nervio {key} ala", f"nervio {key}", key)]
         for owner, t, span in ((gusset, tg, (first, min(far + d, brace.section_end - 1.0))),
                                (name, sec.tw, (brace.section_end, s1))):
@@ -256,18 +261,18 @@ def _claws(done: Conversion, name: str, brace: Brace, c, end: _End, gusset: str)
             between = [key]
             ops += [Plate(key, r.thickness, rect(p0, p1, -r.width / 2, r.width / 2),
                           origin=_vector(end.at(0.0, k * (h - r.thickness / 2))),
-                          u=_vector(end.e), v=_vector(Y), grade=r.grade),
+                          u=_vector(end.e), v=_vector(end.y), grade=r.grade),
                     Weld(f"filetes {key}", key, flange, r.weld, edges=(0, 2), **welds)]
         names = []
         for b, side in ((1.0, "a"), (-1.0, "b")):
             key = f"garra {name} {level}{side}"
             names.append(key)
-            long, other = (k * end.n, b * Y) if c.long_on_gusset else (b * Y, k * end.n)
+            long, other = (k * end.n, b * end.y) if c.long_on_gusset else (b * end.y, k * end.n)
             ops.append(fitting(key, c.label, s1 - s0, end.at((s0 + s1) / 2, k * h, b * tg / 2),
                                np.cross(other, long), long, c.grade))
             wall = f"{key}.{flange_leg}"
             if isinstance(c.brace, PartWeld):
-                sides = [b * Y, *([-b * Y] if c.brace.heel else []),
+                sides = [b * end.y, *([-b * end.y] if c.brace.heel else []),
                          *([end.e] if c.brace.end else [])]
                 ops.append(Weld(f"filetes {key}", wall, flange, c.brace.size, **welds, edges=tuple(
                     dict.fromkeys(edge(done.joint, wall, way) for way in sides))))
@@ -276,7 +281,7 @@ def _claws(done: Conversion, name: str, brace: Brace, c, end: _End, gusset: str)
                 ops.append(bolts(f"pernos {key}", (wall, *between, flange),
                                  [(s, y) for s in on_brace], c.brace.bolt,
                                  origin=_vector(end.at(0.0, k * h)), u=_vector(end.e),
-                                 v=_vector(Y)))
+                                 v=_vector(end.y)))
         a = k * (h + c.gusset.gage_heel)
         ops.append(bolts(f"pernos garras {name} {level}",
                          (f"{names[0]}.{on_gusset}", gusset, f"{names[1]}.{on_gusset}"),

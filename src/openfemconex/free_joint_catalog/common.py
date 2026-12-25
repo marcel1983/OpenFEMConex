@@ -82,9 +82,12 @@ def edge(joint: FreeJoint, piece: str, toward) -> int:
 
 
 def pieces_of(joint: FreeJoint):
-    """The pieces of a joint that may still have loose ones."""
+    """The pieces of a joint that may still have loose ones, or nothing that holds it."""
     from openfemconex.free_joint.pieces import _Resolver
 
+    if not any(m.supported for m in joint.members):
+        first, *others = joint.members
+        joint = replace(joint, members=[replace(first, supported=True), *others])
     r = _Resolver(joint)
     for op in joint.operations:
         getattr(r, type(op).__name__)(op)

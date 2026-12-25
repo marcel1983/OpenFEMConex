@@ -14,13 +14,17 @@ from itertools import combinations, pairwise
 import numpy as np
 from openconex.core.materials import BOLTS, ELECTRODES, STEELS
 
+from openfemconex.free_joint.concrete import Block, add_anchors, add_lug, place
 from openfemconex.free_joint.model import (
+    Anchors,
     Bolts,
+    Concrete,
     Cope,
     Cut,
     EndPlate,
     FreeJoint,
     JointError,
+    Lug,
     Member,
     Plate,
     Reduce,
@@ -202,6 +206,7 @@ class Resolved:
     edges: list[Edge]
     bolts: list[BoltLine]
     ends: list[Joint3D]
+    blocks: list[Block] = field(default_factory=list)
 
     def touching(self) -> list[tuple[str, str]]:
         """Pairs of pieces with a face against the other's, that press each other: those of the
@@ -245,6 +250,7 @@ class Resolved:
         """Pieces that nothing joins to the member that holds the joint."""
         held = {p.name for p in self.pieces.values()
                 if p.member and self.joint.member(p.member).supported}
+        held |= {name for b in self.blocks for name in b.plates}
         links = [{e.piece, e.to} for e in self.edges] + [set(b.pieces) for b in self.bolts]
         grown = True
         while grown:
@@ -571,10 +577,12 @@ class _Resolver:
         """Of the members and the fittings."""
         self.edges: list[Edge] = []
         self.bolts: list[BoltLine] = []
+        self.blocks: list[Block] = []
         names = [m.name for m in joint.members]
         if len(set(names)) != len(names):
             raise JointError("hay barras con el mismo nombre")
-        if not any(m.supported for m in joint.members):
+        if not any(m.supported for m in joint.members) and not any(
+                isinstance(o, Concrete) for o in joint.operations):
             raise JointError("ninguna barra sostiene el nudo")
         for m in joint.members:
             axes, at = m.axes(), centroid(m)
@@ -907,6 +915,26 @@ class _Resolver:
                                        op.grade, op.threads, planes[:-1], gap, op.shear,
                                        op.tension, op.phi))
 
+    def block(self, name: str) -> Block:
+        for b in self.blocks:
+            if b.name == name:
+                return b
+        raise JointError(f"no hay ningún concreto llamado «{name}»")
+
+    def Concrete(self, op: Concrete) -> None:
+        if op.name in self.pieces or any(b.name == op.name for b in self.blocks):
+            raise JointError(f"ya hay una pieza llamada «{op.name}»")
+        plate = self.piece(op.plate)
+        self.blocks.append(place(op, plate, self.piece(op.far) if op.far else None))
+
+    def Anchors(self, op: Anchors) -> None:
+        block = self.block(op.concrete)
+        add_anchors(op, block, [self.pieces[n] for n in block.plates])
+
+    def Lug(self, op: Lug) -> None:
+        block = self.block(op.concrete)
+        add_lug(op, block, self.pieces[block.plate])
+
     def Weld(self, op: Weld) -> None:
         if op.electrode not in ELECTRODES:
             raise JointError(f"{op.name}: electrodo desconocido «{op.electrode}»")
@@ -1023,6 +1051,7 @@ class Partial:
     pieces: dict[str, Piece] = field(default_factory=dict)
     edges: list[Edge] = field(default_factory=list)
     bolts: list[BoltLine] = field(default_factory=list)
+    blocks: list[Block] = field(default_factory=list)
     failed: int | None = None
     """Position of the operation that cannot be done."""
     error: str = ""
@@ -1041,7 +1070,7 @@ def partial(joint: FreeJoint) -> Partial:
         except JointError as error:
             failed, message = k, str(error)
             break
-    return Partial(r.pieces, r.edges, r.bolts, failed, message)
+    return Partial(r.pieces, r.edges, r.bolts, r.blocks, failed, message)
 
 
 def resolve(joint: FreeJoint) -> Resolved:
@@ -1061,7 +1090,11 @@ def resolve(joint: FreeJoint) -> Resolved:
         ends.append(Joint3D(m.name, 1, o + b * x))
         if m.continuous:
             ends.append(Joint3D(m.name, -1, o + a * x))
-    out = Resolved(joint, r.pieces, r.edges, r.bolts, ends)
+    for b in r.blocks:
+        if not b.anchors and b.friction <= 0 and b.lug is None:
+            raise JointError(f"{b.name}: nada sujeta la placa a lo largo del concreto; dé anclas, "
+                             "una llave de cortante o un coeficiente de fricción")
+    out = Resolved(joint, r.pieces, r.edges, r.bolts, ends, r.blocks)
     loose = out.loose()
     if loose:
         raise JointError("piezas sin unir al resto del nudo: " + ", ".join(loose))

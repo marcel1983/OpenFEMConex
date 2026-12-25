@@ -12,6 +12,8 @@ points*, whose displacement is a linear combination of the nodes of one piece, a
 * a bolt takes one point per piece, on each faying surface, that follows the mean motion of
   the nodes under its head and nut;
 * two bolted pieces touch at the nodes of the smaller one that lie over the other.
+
+The concrete and what joins it to its plates: :mod:`openfemconex.free_joint.concrete_mesh`.
 """
 
 from __future__ import annotations
@@ -23,6 +25,20 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from openfemconex.ar_mesh import _Body
+from openfemconex.free_joint.concrete_mesh import (
+    CONTACT,
+    FRICTION,
+    LEAK,
+    BlockMesh,
+    Link,
+    grid,
+    head_terms,
+    mean_terms,
+    modulus,
+    pull_law,
+    root_terms,
+    shear_law,
+)
 from openfemconex.free_joint.pieces import BoltLine, Edge, Piece, Resolved, shape_of
 from openfemconex.mesh import MeshError, _gmsh_locked, distorted_elements
 
@@ -108,6 +124,10 @@ class BoltPlane:
     around: list[tuple[int, int]] = field(default_factory=list)
     """The points of the two pieces that meet in the surface."""
 
+    @property
+    def axis(self) -> np.ndarray:
+        return self.bolt.axis
+
 
 @dataclass
 class Contact:
@@ -117,6 +137,10 @@ class Contact:
     """From the master to the slave."""
     stiffness: float
     area: float
+    block: str = ""
+    """Concrete that it presses, if any."""
+    smooth: float = 0.0
+    """Smoothing of the gap [mm]; 0: that of the steel."""
 
 
 @dataclass
@@ -141,6 +165,18 @@ class FreeMesh:
     planes: list[BoltPlane] = field(default_factory=list)
     contacts: list[Contact] = field(default_factory=list)
     ends: list[EndSection] = field(default_factory=list)
+    blocks: list[BlockMesh] = field(default_factory=list)
+    links: list[Link] = field(default_factory=list)
+
+    @property
+    def sheared(self) -> list[Link]:
+        """The links that take shear."""
+        return [q for q in self.links if q.a]
+
+    @property
+    def pulled(self) -> list[tuple[BoltPlane | Link, int, int]]:
+        """(bolt or anchor, node, node) of each spring along one."""
+        return [(p, a, b) for p in (*self.planes, *self.links) for a, b in p.tension]
 
 
 @_gmsh_locked
@@ -311,6 +347,11 @@ class _Builder:
             if piece.name in bolt.pieces:
                 p = tuple(piece.local(bolt.point)[:2])
                 out.append((p, p))
+        for block in self.source.blocks:
+            for a in block.anchors if piece.name in block.plates else ():
+                if piece.name == block.plate or a.kind == "through":
+                    p = tuple(piece.local(block.world(*a.at))[:2])
+                    out.append((p, p))
         return out + self.lines_behind(piece)
 
     def lines_behind(self, piece: Piece) -> list:
@@ -430,24 +471,29 @@ class _Builder:
         """Points that follow the nodes of a piece under the head of a bolt, in all its
         thickness: weights of least norm that reproduce any linear field. The first one is
         on the axis and the others around it, where the springs of its tension go."""
+        return self.points_around(name, bolt.group, bolt.diameter, bolt.hole,
+                                  HEAD * bolt.diameter, point, around)
+
+    def points_around(self, name: str, group: str, d: float, hole: float, reach: float,
+                      point: np.ndarray, around: np.ndarray) -> list[int]:
+        """:meth:`bolt_points` for a head of radius ``reach``."""
         mesh = self.plates[name]
-        centre = mesh.piece.local(bolt.point)[:2]
-        r = np.hypot(*(mesh.points - centre).T)
-        for reach in HEAD * bolt.diameter * np.array([1.0, 1.25, 1.6]):
-            near = np.nonzero(r <= max(reach, bolt.hole / 2 + 1e-3))[0]
+        r = np.hypot(*(mesh.points - mesh.piece.local(point)[:2]).T)
+        for radius in reach * np.array([1.0, 1.25, 1.6]):
+            near = np.nonzero(r <= max(radius, hole / 2 + 1e-3))[0]
             if len(near) >= 6:
                 break
         else:
-            raise MeshError(f"{bolt.group}: no hay nodos alrededor del perno en «{name}»")
+            raise MeshError(f"{group}: no hay nodos alrededor del perno en «{name}»")
         ids = np.concatenate([mesh.ids(near, k) for k in range(mesh.layers + 1)])
-        rel = (self.xyz[ids - 1] - point) / bolt.diameter
+        rel = (self.xyz[ids - 1] - point) / d
         A = np.vstack([np.ones(len(ids)), rel.T])
         weights = A.T @ np.linalg.inv(A @ A.T)
         u, v = around
         out = []
         for arm in (0 * u, u, v, -u, -v):
             w = weights @ np.array([1.0, *(HEAD_ARM * arm)])
-            out.append(self.point(point + HEAD_ARM * bolt.diameter * arm,
+            out.append(self.point(point + HEAD_ARM * d * arm,
                                   [(int(i), float(x)) for i, x in zip(ids, w, strict=True)
                                    if abs(x) > 1e-9]))
         return out
@@ -523,12 +569,135 @@ class _Builder:
         return out
 
     def press(self, out: list[Contact], node: int, master: str, normal: np.ndarray, area: float,
-              k: float, sections: set[int]) -> None:
+              k: float, sections: set[int], block: str = "", smooth: float = 0.0) -> None:
         """Contact of a node with the point of ``master`` in front of it."""
         p = self.xyz[node - 1]
         terms = _follow(self.bodies[master], p, 5.0)
         if not any(i in sections for i, _ in terms):
-            out.append(Contact(node, self.point(p, terms), normal, float(area * k), float(area)))
+            out.append(Contact(node, self.point(p, terms), normal, float(area * k), float(area),
+                               block, smooth))
+
+    # ------------------------------------------------------------- the concrete
+    def concretes(self) -> list[BlockMesh]:
+        out = []
+        for b in self.source.blocks:
+            sizes = []
+            for name in b.plates:
+                p = self.source.pieces[name]
+                q = np.array([b.local(p.world(c))[:2] for c in p.outline])
+                sizes.append(((float(q[:, 0].min()), float(q[:, 0].max())),
+                              (float(q[:, 1].min()), float(q[:, 1].max()))))
+            nodes, cells, held, cell = grid(b, sizes, self.count, self.size)
+            self.xyz = np.vstack([self.xyz, nodes])
+            self.count += len(nodes)
+            if len(distorted_elements(self.xyz, cells)):
+                raise MeshError(f"elementos distorsionados en «{b.name}»; usa otra malla")
+            self.bodies[b.name] = _Body(self.xyz, cells)
+            out.append(BlockMesh(b, cells, held, cell))
+        return out
+
+    def on_concrete(self, m: BlockMesh, sections: set[int], contacts: list[Contact]
+                    ) -> list[Link]:
+        """Contact, anchors, friction and lug of a concrete."""
+        b, body, out = m.block, self.bodies[m.block.name], []
+        k = CONTACT * modulus(b) / m.cell
+        for name in b.plates:
+            mesh = self.plates[name]
+            near = name == b.plate
+            out_of = b.axes[2] if near else -b.axes[2]
+            layer = 0 if out_of @ mesh.piece.normal > 0 else -1
+            for i, area in zip(mesh.ids(np.arange(len(mesh.points)), layer), mesh.areas(),
+                               strict=True):
+                self.press(contacts, int(i), b.name, out_of, area, k, sections, b.name, LEAK / k)
+            out += self.friction(m, name, 0.0 if near else -b.total)
+        turn = b.axes[:2]
+        plate = self.source.pieces[b.plate]
+        far = self.source.pieces[b.far] if b.far else None
+        for a in b.anchors:
+            at = b.world(*a.at)
+            top = self.points_around(b.plate, a.group, a.diameter, a.hole, a.reach, at, turn)
+            if a.kind == "through":
+                assert far is not None
+                low = b.world(*a.at, -b.total)
+                end = self.points_around(far.name, a.group, a.diameter, a.hole, a.reach, low,
+                                         turn)
+            else:
+                head = self.point(b.world(*a.at, b.head_level(a)),
+                                  head_terms(b, a, body, m.cell))
+                end = [head] * 5
+            line = Link("anchor", b, b.plate, b.axes[2], at, _square(b.axes[2]),
+                        tension=list(zip(end[1:], top[1:], strict=True)), anchor=a,
+                        pull=pull_law(b, a, plate.thickness, far.thickness if far else 0.0))
+            out.append(line)
+            if not a.shear:
+                continue
+            line.law = shear_law(b, a, plate.thickness)
+            line.a = top[0]
+            line.b = self.point(at, root_terms(b, at, body, m.cell, a.diameter))
+            if a.kind == "through":
+                assert far is not None
+                out.append(Link("anchor", b, far.name, b.axes[2], low, _square(b.axes[2]),
+                                end[0], self.point(low, root_terms(b, low, body, m.cell,
+                                                                   a.diameter)),
+                                shear_law(b, a, far.thickness), anchor=a))
+        if b.lug is not None:
+            out += self.lug(m)
+        return out
+
+    def friction(self, m: BlockMesh, name: str, level: float) -> list[Link]:
+        """Four links at the middles of the quarters of a plate, in the directions where neither
+        the anchors nor a lug take the shear: friction is not counted together with them."""
+        b, mesh = m.block, self.plates[name]
+        across = _square(b.axes[2])
+        for key, e in zip("uv", b.axes[:2], strict=True):
+            if b.by_anchors or (b.lug is not None and b.lug.direction in (key, "both")):
+                across = across - np.outer(e, e)
+        if np.abs(across).max() < 1e-9:
+            return []
+        q = np.array([b.local(mesh.piece.world(c))[:2] for c in mesh.piece.outline])
+        low, high = q.min(axis=0), q.max(axis=0)
+        k, out = FRICTION * modulus(b), []
+        ids = mesh.ids(np.arange(len(mesh.points)), 0)
+        own = np.array([b.local(p)[:2] for p in self.xyz[ids - 1]])
+        for s, t in ((0.25, 0.25), (0.75, 0.25), (0.75, 0.75), (0.25, 0.75)):
+            u = low + np.array([s, t]) * (high - low)
+            near = np.argsort(np.hypot(*(own - u).T))[:12]
+            all_ids = np.concatenate([mesh.ids(near, k) for k in range(mesh.layers + 1)])
+            at = b.world(float(u[0]), float(u[1]), level)
+            out.append(Link(
+                "friction", b, name, b.axes[2], at, across,
+                self.point(at, mean_terms(all_ids, self.xyz[all_ids - 1], at, m.cell)),
+                self.point(at, root_terms(b, at, self.bodies[b.name], m.cell, 0.0)),
+                [(0.0, 0.0), (k, 1.0)]))
+        return out
+
+    def lug(self, m: BlockMesh) -> list[Link]:
+        b, lug, mesh = m.block, m.block.lug, self.plates[m.block.plate]
+        assert lug is not None
+        at = b.world(*lug.at, -(b.grout + lug.embedment / 2))
+        body, out = self.bodies[b.name], []
+        half = max(lug.thickness, 2 * self.size) / 2
+        for way, (hu, hv) in (("u", (half, lug.width / 2)), ("v", (lug.width / 2, half))):
+            if lug.direction not in (way, "both"):
+                continue
+
+            def inside(xyz: np.ndarray, hu=hu, hv=hv, grow: float = 0.0) -> np.ndarray:
+                rel = np.array([b.local(p) for p in xyz]) - [*lug.at, 0.0]
+                return (np.abs(rel[:, 0]) <= hu + grow) & (np.abs(rel[:, 1]) <= hv + grow)
+
+            ids = mesh.ids(np.arange(len(mesh.points)), 0)
+            near = np.nonzero(inside(self.xyz[ids - 1], grow=self.size))[0]
+            top = np.concatenate([mesh.ids(near, k) for k in range(mesh.layers + 1)])
+            levels = (body.xyz - b.origin) @ b.axes[2]
+            deep = (levels <= 1e-3) & (levels >= -(b.grout + lug.embedment) - 0.5 * m.cell)
+            held = body.ids[deep & inside(body.xyz, grow=0.75 * m.cell)]
+            e = b.axes[0 if way == "u" else 1]
+            k = modulus(b) * lug.width
+            out.append(Link("lug", b, b.plate, b.axes[2], at, np.outer(e, e),
+                            self.point(at, mean_terms(top, self.xyz[top - 1], at, m.cell)),
+                            self.point(at, mean_terms(held, self.xyz[held - 1], at, m.cell)),
+                            [(0.0, 0.0), (k, 1.0)]))
+        return out
 
     def end_sections(self) -> list[EndSection]:
         out = []
@@ -543,6 +712,11 @@ class _Builder:
         return out
 
 
+def _square(n: np.ndarray) -> np.ndarray:
+    """The part of a vector square to ``n``."""
+    return np.eye(3) - np.outer(n, n)
+
+
 def _far(source: Resolved) -> Callable[[Piece, np.ndarray], np.ndarray]:
     """Cells of a member farther than its depth from anything that joins it."""
     near: dict[str, list[np.ndarray]] = {}
@@ -554,6 +728,9 @@ def _far(source: Resolved) -> Callable[[Piece, np.ndarray], np.ndarray]:
     for b in source.bolts:
         for name in b.pieces:
             near.setdefault(source.pieces[name].member, []).append(b.point)
+    for c in source.blocks:
+        for name in c.plates:
+            near.setdefault(source.pieces[name].member, []).append(c.origin)
 
     def far(piece: Piece, centres: np.ndarray) -> np.ndarray:
         if not piece.member:
@@ -572,10 +749,12 @@ def _far(source: Resolved) -> Callable[[Piece, np.ndarray], np.ndarray]:
 def build(source: Resolved, size: float = 0.0, layers: int = LAYERS) -> FreeMesh:
     b = _Builder(source, size or SIZE, layers)
     b.solids(_far(source))
+    blocks = b.concretes()
     ends = b.end_sections()
     sections = {int(i) for e in ends for i in e.nodes}
     fillets, planes, contacts = b.fillets(sections), b.bolt_planes(), b.contacts(sections)
+    links = [q for m in blocks for q in b.on_concrete(m, sections, contacts)]
     ties = [(b.count + k, terms) for k, terms in enumerate(b.terms, start=1)]
     nodes = np.vstack([b.xyz, *b.aux]) if b.aux else b.xyz
     return FreeMesh(source, b.size, nodes, b.count, b.plates, ties, fillets, planes, contacts,
-                    ends)
+                    ends, blocks, links)

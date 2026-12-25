@@ -316,12 +316,69 @@ def walls() -> str:
     return _svg(840, 290, "".join(out))
 
 
-FIGURES = {"pandeo": Template(buckling()), "paredes": Template(walls()),
+STONE = 'style="fill:#e7e4dc;stroke:#8d8878;stroke-width:1.4"'
+MORTAR = 'style="fill:#c9c2b0;stroke:#8d8878;stroke-width:1.2"'
+STEEL = 'style="fill:#9fb3c8;stroke:#4a6078;stroke-width:1.3"'
+ROD = 'style="stroke:#4a6078;stroke-width:6"'
+
+
+def concrete() -> str:
+    """The data of a concrete with its anchors and its lug, its plan, and how it breaks."""
+    out = []
+
+    def rod(x: float, top: float, foot: float) -> list[str]:
+        return [_line(x, top, x, foot, ROD), _rect(x - 9, foot, 18, 7, STEEL)]
+
+    x, y = 40.0, 95.0  # section
+    out += [_text(x - 20, 30, "$section", "b"), _rect(x, y + 20, 250, 125, STONE),
+            _rect(x + 55, y + 10, 140, 10, MORTAR), _rect(x + 118, y + 10, 14, 46, STEEL),
+            _rect(x + 55, y, 140, 10, PLATE), _rect(x + 105, y - 45, 40, 45, STEEL)]
+    for at in (72.0, 178.0):
+        out += rod(x + at, y - 9, y + 100)
+    out += [_line(x + 218, y + 20, x + 218, y + 100, DIM), _text(x + 222, y + 66, "h_ef"),
+            _line(x + 145, y + 20, x + 145, y + 56, DIM), _text(x + 150, y + 46, "h_sl"),
+            _line(x + 125, y + 128, x + 250, y + 128, DIM), _text(x + 172, y + 122, "$edge"),
+            _line(x + 125, y + 58, x + 125, y + 136, GUIDE), _text(x + 200, y + 15, "$grout"),
+            _text(x + 84, y + 50, "$lug")]
+    x, y = 350.0, 60.0  # plan: the edges from the centre of the plate
+    cx, cy = x + 85, y + 90
+    out += [_text(x - 10, 30, "$plan", "b"), _rect(x, y, 200, 180, STONE),
+            _rect(cx - 48, cy - 40, 96, 80, PLATE)]
+    out += [_circle(cx + i * 34, cy + j * 27, 5, HOLE) for i in (-1, 1) for j in (-1, 1)]
+    out += [_arrow(cx, cy, cx + 34, cy, "v"), _text(cx + 22, cy + 16, "u"),
+            _arrow(cx, cy, cx, cy - 34, "v"), _text(cx + 6, cy - 24, "v"),
+            _line(x, y + 160, cx, y + 160, DIM), _text(x + 32, y + 154, "−u"),
+            _line(cx, y + 160, x + 200, y + 160, DIM), _text(cx + 50, y + 154, "+u"),
+            _line(x + 180, cy, x + 180, y + 180, DIM), _text(x + 158, cy + 44, "−v"),
+            _line(x + 180, y, x + 180, cy, DIM), _text(x + 158, cy - 44, "+v"),
+            _line(cx, cy, x + 200, cy, GUIDE), _line(cx, cy, cx, y + 180, GUIDE)]
+    x, y = 610.0, 95.0  # breakouts
+    out += [_text(x - 20, 30, "$breakout", "b"), _rect(x, y, 200, 145, STONE),
+            _poly([(x + 5, y), (x + 65, y + 62), (x + 125, y)], BLOCK),
+            *rod(x + 65, y - 22, y + 58),
+            _poly([(x + 5, y), (x + 65, y + 62), (x + 125, y)], RED, False),
+            _arrow(x + 65, y - 22, x + 65, y - 52, "v"), _text(x + 72, y - 40, "N"),
+            _poly([(x + 150, y), (x + 200, y + 72), (x + 200, y)], BLOCK),
+            *rod(x + 150, y - 14, y + 50), _poly([(x + 150, y), (x + 200, y + 72)], RED, False),
+            _arrow(x + 150, y - 14, x + 188, y - 14, "v"), _text(x + 176, y - 22, "V"),
+            _text(x + 20, y + 92, "$cone"), _text(x + 62, y + 128, "$wedge")]
+    return _svg(840, 290, "".join(out))
+
+
+FIGURES = {"concreto": Template(concrete()),
+           "pandeo": Template(buckling()), "paredes": Template(walls()),
            "perfiles": Template(shapes()), "piezas": Template(more_shapes()),
            "altura": Template(depth()), "verificaciones": Template(checks()),
            "bloque": Template(block())}
 TEXTS = {
     "es": {
+        "concreto": {
+            "section": "Placa, mortero, anclas y llave", "edge": "borde +u", "grout": "mortero",
+            "lug": "llave", "plan": "Bordes, desde el centro",
+            "breakout": "Cómo se arranca el concreto", "cone": "cono, en tracción",
+            "wedge": "cuña hacia el borde",
+            "legend": "h_ef va de la cara del concreto a la cabeza del ancla; h_sl es la "
+                      "profundidad de la llave bajo el mortero."},
         "pandeo": {
             "shape": "Pieza comprimida", "bow": "e = a/200", "curve": "Lo que cambia la curvatura",
             "critical": "crítica elástica", "flat": "plana", "strength": "resistencia",
@@ -367,6 +424,13 @@ TEXTS = {
             "legend": "Rojo: tracción. Azul: cortante. Las líneas salen de la posición de los "
                       "pernos, de los bordes libres y de la dirección de la fuerza."}},
     "en": {
+        "concreto": {
+            "section": "Plate, grout, anchors and lug", "edge": "+u edge", "grout": "grout",
+            "lug": "lug", "plan": "Edges, from the centre",
+            "breakout": "How the concrete breaks out", "cone": "cone, in tension",
+            "wedge": "wedge towards the edge",
+            "legend": "h_ef goes from the face of the concrete to the head of the anchor; h_sl is "
+                      "the depth of the lug under the grout."},
         "pandeo": {
             "shape": "Piece in compression", "bow": "e = a/200", "curve": "What the bow changes",
             "critical": "critical elastic", "flat": "flat", "strength": "strength",

@@ -16,8 +16,9 @@ from dataclasses import asdict, dataclass, field, fields
 
 import numpy as np
 
-__all__ = ["OPERATIONS", "Bolts", "Cope", "Cut", "EndPlate", "Forces", "FreeJoint", "JointError",
-           "Member", "Plate", "Reduce", "Shape", "Slot", "Taper", "Weld"]
+__all__ = ["OPERATIONS", "Anchors", "Bolts", "Concrete", "Cope", "Cut", "EndPlate", "Forces",
+           "FreeJoint", "JointError", "Lug", "Member", "Plate", "Reduce", "Shape", "Slot",
+           "Taper", "Weld"]
 
 Vector = tuple[float, float, float]
 Point2 = tuple[float, float]
@@ -273,9 +274,102 @@ class Weld:
     ``size``."""
 
 
+@dataclass
+class Concrete:
+    """A foundation, wall or column of concrete with a plate on one of its faces. It holds the
+    joint, and it is elastic: its strength is checked with the formulas of ACI 318-19."""
+
+    name: str
+    plate: str
+    """The plate that bears on it."""
+    side: int = -1
+    """Face of the plate on the concrete, by the sign of its normal."""
+    fc: float = 28.0
+    thickness: float = 0.0
+    """Depth of the concrete behind the plate."""
+    edges: tuple[float, float, float, float] = (0.0, 0.0, 0.0, 0.0)
+    """From the centre of the plate to each edge of the concrete, towards −u, +u, −v and +v of
+    the plate; 0: the concrete goes on, as in a wall."""
+    held: str = "back"
+    """Where the rest of the structure holds it: at its ``back``, as a footing or a pedestal, or
+    at its ``sides``, those without an edge or, when it has all of them, those of its longest
+    direction."""
+    grout: float = 0.0
+    """Thickness of the grout between the plate and the concrete."""
+    friction: float = 0.0
+    """Coefficient of friction of the plate; it takes the shear when neither anchors nor a lug
+    do."""
+    embedded: bool = False
+    """The plate is inside the concrete, flush with its face."""
+    far: str = ""
+    """Plate on the opposite face, where bolts through the concrete end."""
+    cracked: bool = True
+    supplementary: bool = False
+    """Reinforcement that ties the breakout: its factor is 0.75 instead of 0.70."""
+    lightweight: float = 1.0
+    area_ratio: float = 0.0
+    """A2/A1 for its bearing strength; 0: that of the ``edges``."""
+
+
+ANCHOR_KINDS = ("rod", "stud", "through")
+
+
+@dataclass
+class Anchors:
+    """Anchor rods with a head or a nut inside the concrete, headed studs welded to the plate, or
+    bolts through the concrete up to its far plate."""
+
+    name: str
+    concrete: str
+    points: tuple[Point2, ...]
+    """From the centre of the plate, along its u and v axes."""
+    diameter: float
+    kind: str = "rod"
+    hef: float = 0.0
+    """From the face of the concrete to the head; not used by the bolts through it. That of a stud
+    includes the plate when it is flush with the concrete."""
+    grade: str = "ASTM F1554 Gr. 36"
+    """Of a rod or a bolt."""
+    Fy: float = 351.6
+    Fu: float = 448.2
+    """Of a stud [MPa]."""
+    shear: bool = False
+    """The anchors take the shear: studs, rods with their washers welded to the plate, or bolts
+    with their holes full of grout."""
+    hole: float = 0.0
+    """In the plate; 0: that of AISC Manual Table 14-2 for a rod, a standard one for a bolt."""
+    washer: float = 0.0
+    """Side of the plate washer; 0: that of the same table, or 2 d for a bolt."""
+    head: float = 0.0
+    """Bearing area of the head [mm²]; 0: that of a heavy hex nut, or of a standard stud."""
+
+
+@dataclass
+class Lug:
+    """A shear lug: a plate under the base plate, inside the concrete, that takes the shear. Not
+    drawn as a piece: it is stiff next to the concrete."""
+
+    name: str
+    concrete: str
+    width: float = 0.0
+    """Across the shear."""
+    embedment: float = 0.0
+    """In the concrete, without the grout."""
+    thickness: float = 0.0
+    direction: str = "u"
+    """Direction of the shear that it takes, along the ``u`` or the ``v`` axis of the plate, or
+    ``both`` when it is a cross."""
+    at: Point2 = (0.0, 0.0)
+    weld: float = 0.0
+    """Leg of the fillets on both of its faces; 0: complete penetration."""
+    grade: str = "ASTM A572 Gr. 50"
+    electrode: str = "E70XX"
+
+
 OPERATIONS = {c.__name__: c for c in (Cut, Cope, Reduce, Taper, Slot, Plate, EndPlate, Shape, Bolts,
-                                       Weld)}
-Operation = Cut | Cope | Reduce | Taper | Slot | Plate | EndPlate | Shape | Bolts | Weld
+                                       Weld, Concrete, Anchors, Lug)}
+Operation = (Cut | Cope | Reduce | Taper | Slot | Plate | EndPlate | Shape | Bolts | Weld | Concrete
+             | Anchors | Lug)
 
 
 @dataclass

@@ -1,9 +1,9 @@
 # Nudo libre
 
 Un nudo libre no parte de una configuración conocida: usted agrega **barras** y **operaciones**
-(cortes, placas, trozos de perfil, pernos y soldaduras) hasta armarlo, y CalculiX lo resuelve completo.
+(cortes, placas, trozos de perfil, pernos, soldaduras y concreto con sus anclas) hasta armarlo, y CalculiX lo resuelve completo.
 
-Los pernos, las soldaduras y las secciones se verifican con AISC 360-22 y las fuerzas del modelo; las
+Los pernos, las soldaduras y las secciones se verifican con AISC 360-22 y las fuerzas del modelo, y las anclas en concreto con ACI 318-19; las
 placas y las barras, con su deformación plástica y su pandeo. Algunos estados límite dependen solo del
 modelo. Si la conexión está en el catálogo, use su tipo, porque ahí están todas las fórmulas de la norma;
 si necesita cambiarle algo que su tipo no permite, conviértala en nudo libre.
@@ -35,11 +35,11 @@ por ejemplo las verificaciones sísmicas o las ranuras cortas de una placa. Las 
 cada barra y se aplican en la misma sección que en la conexión original. Cada parte del nudo libre queda
 con sus medidas, así que un cambio en una barra no mueve los pernos ni las placas.
 
-Todavía no se convierten la placa base, los pernos pasantes, la placa embebida ni la armadura apoyada en concreto.
-Todos los tipos de acero se convierten, pero algunas opciones no: la placa de extremo de momento contra el alma de la columna, el ala
+Todos los tipos se convierten, pero algunas opciones no: el refuerzo de los arriostres de ángulos en una placa base, los rigidizadores en las
+esquinas de una columna de tubo rectangular, la placa de extremo de momento contra el alma de la columna, el ala
 superior inclinada de una viga sobre columna, una columna que se inclina hacia el lado de la viga, el empalme de un
 solo ángulo de alas desiguales, los refuerzos de un arriostre de ángulos, los pares de ángulos en el alma de un
-arriostre W, el asiento deslizante y el relleno soldado bajo un cordón empalmado. El programa dice el motivo en cada
+arriostre W, el asiento deslizante sobre acero y el relleno soldado bajo un cordón empalmado. El programa dice el motivo en cada
 caso.
 
 Una **placa doblada** convertida puede no cumplir por la deformación de su filete aunque cumpla en el catálogo. El
@@ -211,6 +211,40 @@ su extremo más cercano al nudo.
 compresión pasa a la otra pieza por contacto y el filete toma la tracción, el cortante y lo que reste. Sin
 marcarlo, toda la compresión pasa por el filete.
 
+### Concreto
+
+![Concreto, anclas y llave](img/es/fl_concreto.png)
+
+Un bloque de concreto contra la cara de una placa: una cimentación, un muro o una columna. Dé su resistencia,
+su **espesor** y la distancia del centro de la placa a cada **borde**, en los ejes u y v de la placa. Un borde vacío
+quiere decir que el concreto sigue. El dibujo muestra el bloque transparente, con sus anclas.
+
+- **Cara de la placa**: en una placa horizontal *x-y*, u × v apunta hacia arriba, así que la cara de atrás es la de abajo.
+- **Se apoya**: *por detrás* para una cimentación, *por sus lados* para un muro o una columna que se flexiona.
+- **Mortero**: una capa bajo la placa, con el módulo del concreto. Las varillas que toman cortante pierden ahí un 20 %.
+- **Fricción**: con un coeficiente μ, la compresión toma el cortante en las direcciones donde no lo toman las anclas ni la
+  llave. Las tres formas no se suman, como en la Guía de Diseño 1.
+- **Placa embebida a ras**: la cara exterior de la placa coincide con la del concreto.
+- **Placa de la otra cara**: la que reciben los pernos que atraviesan el concreto.
+
+El concreto del modelo es elástico y solo empuja: la placa se levanta donde no hay compresión. No lleva refuerzo.
+
+### Anclas en el concreto
+
+- **Varillas** con tuerca o cabeza abajo, para placas base. Toman cortante si lo marca, lo que supone sus arandelas soldadas a la
+  placa.
+- **Pernos de cabeza** soldados a la placa, para placas embebidas.
+- **Pernos que atraviesan** el concreto hasta la placa de la otra cara.
+
+Las posiciones se dan desde el centro de la placa, como una retícula o una por una. En el modelo, un ancla es un resorte sin adherencia
+entre la placa y su cabeza, con el área de su diámetro. Vacíos, el agujero y la arandela son los de la Tabla 14-2 del Manual de AISC.
+
+### Llave de cortante
+
+Una placa vertical, o dos en cruz, soldada debajo de la placa base. Toma todo el cortante en la dirección que elija. Según ACI 318-19
+§17.11, se apoya en el concreto solo hasta **dos espesores** de profundidad: una llave más profunda aleja el arrancamiento del
+concreto, pero no sube el aplastamiento.
+
 ### Piezas que se tocan
 
 Dos piezas cuyas caras se tocan se apoyan una en otra, sin fricción, aunque no compartan pernos: el modelo lo
@@ -228,6 +262,10 @@ cara de la columna.
 queda sujeto. Una viga suelta de lado, sin nada que la sujete, puede impedir que el cálculo converja.
 Una barra comprimida no se desplaza de lado en el plano en el que su combinación no tiene cortante ni momento: ahí
 la sostiene el resto de la estructura.
+
+En una placa base con arriostres, marque Vy, Vz, My y Mz en la columna y en los arriostres. Un extremo sujeto se
+quedaría con parte del cortante y las anclas o la llave parecerían menos cargadas. Si al concreto le falta más del 5 % del
+cortante, la verificación *Cortante que no llega al concreto* no cumple.
 
 La tabla *Lo que llega al nudo* suma las fuerzas de las barras en los ejes del nudo. La barra que lo
 sostiene toma esa suma como reacción. Si quiere **comprobar el equilibrio** con su análisis, dé también las
@@ -267,6 +305,13 @@ cumple**, y un modelo que no alcanza toda la carga tampoco cumple.
 | Cateto y largo de los filetes | — | §J2.2b |
 | Penetración parcial y su garganta | Fuerza media en el peor décimo de su largo | Tablas J2.5 y J2.3 |
 | Perno ciego a corte, a tracción y las dos | Perno más cargado | Dato del fabricante |
+| Aplastamiento del concreto | Compresión bajo la placa, en el área centrada en ella | §J8 |
+| Fricción | Cortante que toma la placa por fricción | Guía de Diseño 1 |
+| Acero, extracción, arrancamiento y desprendimiento lateral de las anclas en tracción | Anclas que tiran, con su excentricidad | ACI 318-19 §17.6 |
+| Acero, arrancamiento y desprendimiento por palanca de las anclas en cortante | Cortante de las anclas y su dirección | ACI 318-19 §17.7 |
+| Tracción y cortante juntos en las anclas | La mayor relación de cada una | ACI 318-19 §17.8 |
+| Llave: aplastamiento, arrancamiento, acero y soldadura | Todo el cortante en su dirección | ACI 318-19 §17.11 y AISC 360-22 |
+| Separación y borde de las anclas | — | ACI 318-19 §17.9 |
 
 ### Fluencia reducida
 
@@ -329,6 +374,18 @@ dio entre 0.86 y 0.93 de la curva de columnas de AISC.
 
 El pandeo de una barra fuera del nudo no se incluye: revísela con su longitud real.
 
+### Concreto y anclas
+
+Las verificaciones de ACI 318-19 usan la tracción y el cortante de cada ancla en el modelo, con la palanca de la placa incluida.
+El arrancamiento toma solo las anclas que tiran. En cortante hacia un borde, la fila más lejana a él toma toda la fuerza, porque las
+anclas están soldadas a la placa. Las varillas con mortero o arandela gruesa se verifican también a flexión, como en la Guía de Diseño 1.
+
+Una placa que apenas toca el concreto con su borde, como la de una columna en tracción, concentra ahí la compresión. En ese caso se
+usa el área de contacto del modelo.
+
+ACI 318 es de resistencia: en las combinaciones **ASD** solo se verifican el acero de las anclas y el aplastamiento de AISC, y el reporte
+lo dice.
+
 ### Bloque de cortante y secciones netas
 
 ![Bloque de cortante y secciones netas](img/es/fl_bloque.png)
@@ -351,6 +408,11 @@ Estos estados límite dependen solo del modelo, y el reporte los nombra:
   los pernos que la conexión del catálogo y su fórmula: para una brida que esté en el catálogo, use su tipo.
 - El doblado de la pared de un tubo bajo un perno pasante o ciego.
 - El bloque de cortante y la sección neta de los grupos que no llenan una retícula.
+
+- La flexión de la placa sobre el concreto: es su deformación plástica en el modelo.
+
+En el concreto **no se verifican** su flexión, su cortante, su punzonamiento ni su refuerzo, que van en el diseño de la cimentación o del
+muro. Tampoco el refuerzo de anclaje, el sismo en los anclajes (ACI 318-19 §17.10) ni las anclas posinstaladas.
 
 El modelo **no verifica** la fatiga, el deslizamiento crítico ni los requisitos sísmicos de AISC 341.
 

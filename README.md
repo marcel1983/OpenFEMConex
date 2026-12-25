@@ -54,7 +54,7 @@ para abrirlos en otro programa de CAD.
 | Nudos de armadura HSS (T, Y, X, K y N) | Tubos soldados directamente a un cordón continuo: cordón rectangular o redondo, diagonales separadas o traslapadas; reparto entre K, Y y X, momentos en T, Y y X, límites de aplicación y soldadura | AISC 360-22 Capítulos H, J y K, Guía de Diseño 24 | Sí | Fuerza-indentación y momento-giro (T, Y y X) |
 | Nudos de armadura con cartela (K, N, KT y T) | De una a tres barras (L, 2L o HSS, soldadas o empernadas) con una cartela a un cordón continuo de dos ángulos, perfil T o HSS rectangular; la cartela se dimensiona sola o a mano | AISC 360-22 Capítulos D a H, J y K, Manual Partes 7 a 9 y 13, Guías de Diseño 24 y 29 | Sí | Fuerza-desplazamiento de cada barra |
 | Cordón empalmado y apoyos de armadura con cartela | Cordón 2L o T cortado en el nudo, con placa opcional bajo las alas y quiebres; apoyo sobre un asiento fijo o deslizante (columna, viga o concreto) y apoyo contra el ala o el alma de una columna W | AISC 360-22 Capítulos D a H, J y K, Manual Partes 7, 9, 13 y 14, Guía de Diseño 29, ACI 318-19 Cap. 17, NCHRP 12-84 | Sí | Fuerza-desplazamiento del cordón o de las barras |
-| Nudo libre | Barras W, T, canales, ángulos, ángulos dobles, HSS y tubos, y vigas armadas en cualquier dirección, con altura variable, cortes, ranuras, placas, trozos de perfil, pernos y soldaduras a elección | Con las fuerzas del modelo, con pandeo de placas | Sí | Sí |
+| Nudo libre | Barras W, T, canales, ángulos, ángulos dobles, HSS y tubos, y vigas armadas en cualquier dirección, con altura variable, cortes, ranuras, placas, trozos de perfil, pernos, soldaduras y concreto con anclas a elección | Con las fuerzas del modelo, con pandeo de placas | Sí | Sí |
 
 ## Galería
 
@@ -418,15 +418,16 @@ Para las uniones que no están en el catálogo: barras W, T, canales, ángulos, 
 rectangulares y redondos y vigas armadas en cualquier dirección, y una lista ordenada de cortes,
 ranuras, tramos de altura variable, secciones reducidas, placas, placas de extremo, trozos de perfil
 (ángulos de unión, asientos), pernos (también pasantes en un tubo y ciegos) y soldaduras de filete y
-de ranura. Las piezas que se tocan
+de ranura. También un bloque de concreto con mortero, varillas, pernos de cabeza o pernos pasantes y llave
+de cortante, que verifica con ACI 318-19. Las piezas que se tocan
 se apoyan solas una en otra. La vista 3D está al día en cada cambio. Cargas por barra con
 comprobación del equilibrio, y modelo CalculiX con las fuerzas de cada perno y filete, los esfuerzos
 y la deformación plástica. Con esas fuerzas verifica pernos, filetes, bloque de cortante, secciones
 netas y disposición según AISC 360-22, la deformación plástica de placas y barras y el hundimiento
 de las paredes de un tubo, que también verifica por fórmula, como la palanca en los pares de ángulos.
 Busca la carga crítica elástica de pandeo y, si es baja, resuelve el nudo con una curvatura inicial.
-Da la curva momento-giro o fuerza-desplazamiento de cada barra y el reporte. Puede empezar desde 59
-tipos del catálogo, y **Convertir en nudo libre** copia cualquier conexión de acero que se pueda
+Da la curva momento-giro o fuerza-desplazamiento de cada barra y el reporte. Puede empezar desde 63
+tipos del catálogo, y **Convertir en nudo libre** copia cualquier conexión que se pueda
 describir por piezas, con sus cargas, para cambiarla. Ejemplo `examples/nudo_libre.ocnx`.
 
 </details>

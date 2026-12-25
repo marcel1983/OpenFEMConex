@@ -5,7 +5,7 @@
 A connection of the catalogue knows its parts beforehand. Here the user describes them:
 
 * :mod:`.model` - the joint as data: members that meet at a node and an ordered list of
-  operations (cuts, plates, bolts, welds);
+  operations (cuts, plates, bolts, welds, concrete);
 * :mod:`.pieces` - the plates that result, with their outline, holes and local axes, and what
   joins them;
 * :mod:`.mesh` - the solids of each piece, with their real holes, and the points that join
@@ -18,13 +18,16 @@ the points that follow a meshed part; nothing of the program depends on it.
 
 from openfemconex.free_joint.fem import FreeResult, solve
 from openfemconex.free_joint.model import (
+    Anchors,
     Bolts,
+    Concrete,
     Cope,
     Cut,
     EndPlate,
     Forces,
     FreeJoint,
     JointError,
+    Lug,
     Member,
     Plate,
     Reduce,
@@ -35,6 +38,6 @@ from openfemconex.free_joint.model import (
 )
 from openfemconex.free_joint.pieces import Piece, Resolved, resolve
 
-__all__ = ["Bolts", "Cope", "Cut", "EndPlate", "Forces", "FreeJoint", "FreeResult", "JointError",
-           "Member", "Piece", "Plate", "Reduce", "Resolved", "Shape", "Slot", "Taper", "Weld",
-           "resolve", "solve"]
+__all__ = ["Anchors", "Bolts", "Concrete", "Cope", "Cut", "EndPlate", "Forces", "FreeJoint",
+           "FreeResult", "JointError", "Lug", "Member", "Piece", "Plate", "Reduce", "Resolved",
+           "Shape", "Slot", "Taper", "Weld", "resolve", "solve"]

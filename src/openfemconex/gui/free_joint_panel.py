@@ -73,6 +73,7 @@ H_COPE, H_CURVES = "Recorte en el extremo", "Curvas"
 H_RBS, H_TAPER = "Sección reducida", "Altura variable"
 H_SLOT, H_SHAPE = "Ranura en un tubo", "Trozo de perfil"
 H_END, H_BOLTS, H_WELD, H_LOADS = "Placa de extremo", "Pernos", "Soldadura", "Cargas"
+H_CONCRETE, H_ANCHORS, H_LUG = "Concreto", "Anclas en el concreto", "Llave de cortante"
 """Sections of help topic 22 (Spanish headings) that F1 opens for the fields."""
 BARS, OPERATIONS = "Barras", "Operaciones"
 SECTION_TIP = ("W, T (WT, MT, ST), canal (C, MC), ángulo (L), ángulo doble (2L), HSS, tubo (Pipe) "
@@ -86,8 +87,8 @@ class RowField:
     label: str
     kind: str = "length"
     """``name``, ``length``, ``number``, ``text``, ``choice``, ``section``, ``steel``, ``bolt``,
-    ``bool``, ``member``, ``piece``, ``body`` (a piece or a whole shape), ``pieces``, ``points``
-    or ``forces``."""
+    ``bool``, ``member``, ``piece``, ``body`` (a piece or a whole shape), ``concrete``,
+    ``pieces``, ``points``, ``stress``, ``area`` or ``forces``."""
     options: tuple = ()
     tip: str = ""
     help: str = ""
@@ -176,6 +177,29 @@ def _grid(d: dict[str, Any]) -> bool:
 
 def _outline(d: dict[str, Any]) -> bool:
     return d.get("shape") == "outline"
+
+
+def _stud(d: dict[str, Any]) -> bool:
+    return d.get("kind") == "stud"
+
+
+def _through(d: dict[str, Any]) -> bool:
+    return d.get("kind") == "through"
+
+
+def _points(help_: str) -> tuple[RowField, ...]:
+    """The positions of a group: a grid, or one by one."""
+    return (
+        F("layout", "Disposición", "choice", (("grid", "Retícula"),
+                                              ("points", "Posición de cada perno")), help=help_),
+        F("columns", "Columnas (en u)", "number", help=help_, when=_grid),
+        F("rows", "Filas (en v)", "number", help=help_, when=_grid),
+        F("gage", "Separación entre columnas", help=help_,
+          when=lambda d: _grid(d) and str(d.get("columns")) not in ("1", "1.0")),
+        F("pitch", "Separación entre filas", help=help_,
+          when=lambda d: _grid(d) and str(d.get("rows")) not in ("1", "1.0")),
+        F("points", "Posiciones", "points", help=help_, when=lambda d: not _grid(d)),
+    )
 
 
 OPERATION_FIELDS: dict[str, tuple[RowField, ...]] = {
@@ -295,16 +319,7 @@ OPERATION_FIELDS: dict[str, tuple[RowField, ...]] = {
         F("phi", "φ", "number", help=H_BOLTS, when=_blind, tip="Ω = 1.5/φ"),
         F("hole", "Agujero", help=H_BOLTS,
           tip="Vacío: estándar (AISC 360-22, Tabla J3.3). En un perno ciego, el de su fabricante"),
-        F("layout", "Disposición", "choice", (("grid", "Retícula"),
-                                              ("points", "Posición de cada perno")),
-          help=H_BOLTS),
-        F("columns", "Columnas (en u)", "number", help=H_BOLTS, when=_grid),
-        F("rows", "Filas (en v)", "number", help=H_BOLTS, when=_grid),
-        F("gage", "Separación entre columnas", help=H_BOLTS,
-          when=lambda d: _grid(d) and str(d.get("columns")) not in ("1", "1.0")),
-        F("pitch", "Separación entre filas", help=H_BOLTS,
-          when=lambda d: _grid(d) and str(d.get("rows")) not in ("1", "1.0")),
-        F("points", "Posiciones", "points", help=H_BOLTS, when=lambda d: not _grid(d)),
+        *_points(H_BOLTS),
         *_place(),
     ),
     "Weld": (
@@ -332,7 +347,91 @@ OPERATION_FIELDS: dict[str, tuple[RowField, ...]] = {
           when=lambda d: d.get("kind") != "cjp",
           tip="La compresión pasa por contacto y el filete toma lo demás"),
     ),
+    "Concrete": (
+        F("name", "Nombre", "name", help=H_CONCRETE),
+        F("plate", "Placa que apoya en él", "piece", help=H_CONCRETE),
+        F("side", "Cara de la placa", "choice", ((-1, "La de atrás (contra u × v)"),
+                                                 (1, "La de delante (hacia u × v)")),
+          help=H_CONCRETE, tip="Cara de la placa que toca el concreto"),
+        F("fc", "f'c", "stress", help=H_CONCRETE),
+        F("thickness", "Espesor", help=H_CONCRETE,
+          tip="Perpendicular a la placa: la altura de la cimentación o el espesor del muro"),
+        F("edge_u0", "Del centro de la placa al borde −u", help=H_CONCRETE,
+          tip="Vacío: el concreto sigue y no hay borde cerca"),
+        F("edge_u1", "Del centro de la placa al borde +u", help=H_CONCRETE,
+          tip="Vacío: el concreto sigue y no hay borde cerca"),
+        F("edge_v0", "Del centro de la placa al borde −v", help=H_CONCRETE,
+          tip="Vacío: el concreto sigue y no hay borde cerca"),
+        F("edge_v1", "Del centro de la placa al borde +v", help=H_CONCRETE,
+          tip="Vacío: el concreto sigue y no hay borde cerca"),
+        F("held", "Se apoya", "choice", (("back", "Por detrás, sobre el terreno"),
+                                         ("sides", "Por sus lados, como un muro")),
+          help=H_CONCRETE),
+        F("grout", "Mortero bajo la placa", help=H_CONCRETE, tip="Espesor. Vacío: sin mortero"),
+        F("friction", "Coeficiente de fricción μ", "number", help=H_CONCRETE,
+          tip="Toma el cortante en las direcciones donde no lo toman las anclas ni la llave. Con "
+              "0 no hay fricción"),
+        F("embedded", "La placa queda embebida a ras", "bool", help=H_CONCRETE),
+        F("far", "Placa de la otra cara", "piece", (("", "Ninguna"),), help=H_CONCRETE,
+          tip="Para los pernos que atraviesan el concreto"),
+        F("cracked", "Concreto fisurado en servicio", "bool", help=H_CONCRETE),
+        F("supplementary", "Con refuerzo suplementario", "bool", help=H_CONCRETE,
+          tip="Sube φ del arrancamiento del concreto (ACI 318-19, Tabla 17.5.3)"),
+        F("lightweight", "λ del concreto ligero", "number", help=H_CONCRETE,
+          tip="1 en concreto de peso normal"),
+        F("area_ratio", "A2/A1", "number", help=H_CONCRETE,
+          tip="Vacío o 0: se calcula con los bordes y el espesor"),
+    ),
+    "Anchors": (
+        F("name", "Nombre", "name", help=H_ANCHORS),
+        F("concrete", "Concreto", "concrete", help=H_ANCHORS),
+        F("kind", "Tipo", "choice", (("rod", "Varilla con tuerca o cabeza"),
+                                     ("stud", "Perno de cabeza soldado"),
+                                     ("through", "Perno que atraviesa el concreto")),
+          help=H_ANCHORS),
+        F("diameter", "Diámetro", help=H_ANCHORS),
+        F("grade", "Grado", "rod", help=H_ANCHORS, when=lambda d: not _stud(d)),
+        F("Fy", "F_y", "stress", help=H_ANCHORS, when=_stud),
+        F("Fu", "F_u", "stress", help=H_ANCHORS, when=_stud),
+        F("hef", "Profundidad efectiva h_ef", help=H_ANCHORS, when=lambda d: not _through(d),
+          tip="De la cara del concreto a la cara de la cabeza que apoya"),
+        F("shear", "Toman cortante", "bool", help=H_ANCHORS,
+          tip="Las varillas lo toman si sus arandelas van soldadas a la placa"),
+        *_points(H_ANCHORS),
+        F("u", "Centro del grupo: u", help=H_ANCHORS, when=_grid,
+          tip="Desde el centro de la placa"),
+        F("v", "Centro del grupo: v", help=H_ANCHORS, when=_grid,
+          tip="Desde el centro de la placa"),
+        F("hole", "Agujero en la placa", help=H_ANCHORS, when=lambda d: not _stud(d),
+          tip="Vacío: el de la Tabla 14-2 del Manual AISC para placas base"),
+        F("washer", "Arandela", help=H_ANCHORS, when=lambda d: not _stud(d),
+          tip="Diámetro o lado. Vacío: la de la Tabla 14-2 del Manual AISC"),
+        F("head", "Área de apoyo de la cabeza A_brg", "area", help=H_ANCHORS,
+          when=lambda d: not _through(d),
+          tip="Vacío: tuerca hexagonal pesada, o la cabeza estándar del perno soldado"),
+    ),
+    "Lug": (
+        F("name", "Nombre", "name", help=H_LUG),
+        F("concrete", "Concreto", "concrete", help=H_LUG),
+        F("direction", "Toma el cortante en", "choice", (("u", "u"), ("v", "v"),
+                                                         ("both", "Las dos (en cruz)")),
+          help=H_LUG),
+        F("width", "Ancho", help=H_LUG), F("thickness", "Espesor", help=H_LUG),
+        F("embedment", "Profundidad en el concreto", help=H_LUG,
+          tip="Bajo el mortero. Apoya hasta dos espesores (ACI 318-19 §17.11.2.1.1)"),
+        F("u", "Centro: u", help=H_LUG, tip="Desde el centro de la placa"),
+        F("v", "Centro: v", help=H_LUG, tip="Desde el centro de la placa"),
+        F("grade", "Acero", "steel", help=H_LUG),
+        F("weld", "Cateto de sus dos filetes", help=H_LUG,
+          tip="Contra la placa. Vacío: soldadura de penetración completa"),
+        F("electrode", "Electrodo", "choice", ELECTRODES, help=H_LUG,
+          when=lambda d: bool(str(d.get("weld") or "").strip())),
+    ),
 }
+
+
+UNITS = {"length": Kind.LENGTH, "force": Kind.FORCE, "stress": Kind.STRESS, "area": Kind.AREA}
+"""Kinds of field whose text carries a unit."""
 
 
 class PointsTable(QWidget):
@@ -458,7 +557,8 @@ class RowForm(QWidget):
         def commit(value: Any) -> None:
             self.page.commit(f, value)
 
-        if f.kind in ("choice", "member", "piece", "body", "steel", "bolt", "section"):
+        if f.kind in ("choice", "member", "piece", "body", "concrete", "steel", "bolt", "rod",
+                      "section"):
             box = QComboBox()
             if f.kind == "choice":
                 for value, text in f.options:
@@ -467,6 +567,8 @@ class RowForm(QWidget):
                 box.addItems(list(STEELS))
             elif f.kind == "bolt":
                 box.addItems([n for n in BOLTS if "F3125" in n])
+            elif f.kind == "rod":
+                box.addItems(list(BOLTS))
             elif f.kind == "section":
                 box.setEditable(True)
                 box.addItems([n for k in FAMILIES for n in labels(k)])
@@ -476,7 +578,7 @@ class RowForm(QWidget):
                 box.textActivated.connect(commit)
                 box.lineEdit().editingFinished.connect(lambda: commit(box.currentText().strip()))
                 return box
-            if f.kind in ("steel", "bolt"):
+            if f.kind in ("steel", "bolt", "rod"):
                 box.textActivated.connect(commit)
             else:
                 box.activated.connect(lambda i: commit(box.itemData(i)))
@@ -494,6 +596,10 @@ class RowForm(QWidget):
             edit.setPlaceholderText(tr("valor con unidad, p. ej. 1 in o 25 mm"))
         elif f.kind == "force":
             edit.setPlaceholderText(tr("valor con unidad, p. ej. 80 kN"))
+        elif f.kind == "stress":
+            edit.setPlaceholderText(tr("valor con unidad, p. ej. 28 MPa o 4 ksi"))
+        elif f.kind == "area":
+            edit.setPlaceholderText(tr("valor con unidad, p. ej. 600 mm² o 1 in²"))
         edit.editingFinished.connect(lambda: commit(edit.text().strip()))
         return edit
 
@@ -503,13 +609,16 @@ class RowForm(QWidget):
         for f in self.fields:
             w, value = self.widgets[f.key], row.get(f.key)
             self.form.setRowVisible(w, f.when is None or f.when(row))
-            if f.kind in ("member", "piece", "body"):
+            if f.kind in ("member", "piece", "body", "concrete"):
                 known = [(v, tr(t)) for v, t in f.options]
                 if f.kind == "body":
                     known += [(n, tr("{name}: todo el perfil", name=n))
                               for n in fj.body_names(data, upto)]
-                known += [(n, n) for n in bars] if f.kind == "member" else [
-                    (n, fj.piece_label(n)) for n in pieces]
+                if f.kind in ("member", "concrete"):
+                    known += [(n, n) for n in (bars if f.kind == "member" else
+                                               fj.concrete_names(data, upto))]
+                else:
+                    known += [(n, fj.piece_label(n)) for n in pieces]
                 if value not in [v for v, _ in known]:  # missing: shown, so that it is noticed
                     known.insert(0, (value, str(value or "—")))
                 w.clear()
@@ -518,7 +627,7 @@ class RowForm(QWidget):
                 w.setCurrentIndex(w.findData(value))
             elif f.kind == "choice":
                 w.setCurrentIndex(max(0, w.findData(value)))
-            elif f.kind in ("steel", "bolt", "section"):
+            elif f.kind in ("steel", "bolt", "rod", "section"):
                 w.setCurrentText(str(value or ""))
             elif f.kind == "bool":
                 w.setChecked(bool(value))
@@ -646,8 +755,8 @@ class RowsPage(QWidget):
         if not 0 <= i < len(rows):
             return
         units = self.editor.state.units
-        if f.kind in ("length", "force"):
-            value = with_unit(value, Kind.LENGTH if f.kind == "length" else Kind.FORCE, units)
+        if f.kind in UNITS:
+            value = with_unit(value, UNITS[f.kind], units)
         elif f.kind == "points":
             value = [[with_unit(v or "0", Kind.LENGTH, units) for v in p] for p in value]
         elif f.kind == "number":
@@ -704,6 +813,14 @@ class RowsPage(QWidget):
                                     to=facing)]
         elif kind in ("Cope", "Reduce", "Taper", "Slot"):
             new = [fj.new_operation(kind, member=other)]
+        elif kind == "Concrete":
+            plates = [str(o["name"]) for o in rows[:at] if o.get("op") in ("Plate", "EndPlate")]
+            new = [fj.new_operation("Concrete", fj.free(data, "concreto"),
+                                    plate=plates[-1] if plates else "")]
+        elif kind in ("Anchors", "Lug"):
+            blocks = fj.concrete_names(data, at)
+            new = [fj.new_operation(kind, fj.free(data, "anclas" if kind == "Anchors" else "llave"),
+                                    concrete=blocks[-1] if blocks else "")]
         else:
             base = {"Plate": "placa", "Shape": "ángulo", "EndPlate": "placa de extremo",
                     "Bolts": "pernos", "Weld": "soldadura"}[kind]

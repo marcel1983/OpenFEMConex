@@ -14,6 +14,7 @@ from openfemconex import free_joint_checks as checks
 from openfemconex import free_joint_project as fj
 from openfemconex.free_joint import FreeJoint, Resolved, Slot, resolve
 from openfemconex.free_joint.buckling import STOCKY
+from openfemconex.free_joint.concrete import Block
 from openfemconex.free_joint.shapes import family_of
 from openfemconex.i18n import tr
 from openfemconex.verdict import summary_row, worst
@@ -62,9 +63,48 @@ ADVICE = {
     "net_shear": "Aumente el alto o el espesor de la pieza, o use pernos de menor diámetro.",
     "bolt_spacing": "Separe los pernos al menos 2⅔ d.",
     "bolt_edge": "Aleje el perno del borde o agrande la pieza hasta la distancia de la Tabla J3.4.",
+    "concrete_bearing": "Agrande o engruese la placa, para que la compresión se reparta, o use un "
+                        "concreto de mayor resistencia o con los bordes más lejos.",
+    "base_shear": "Marque Vy, Vz, My y Mz en las fuerzas que traen las barras: el extremo de una "
+                  "se queda con parte del cortante y las anclas parecen menos cargadas.",
+    "concrete_friction": "Dé el cortante a las anclas o a una llave: la fricción no alcanza con "
+                         "la compresión de esta combinación.",
+    "anchor_steel_tension": "Aumente el diámetro, el grado o el número de anclas, o aléjelas del "
+                            "eje para que tomen el momento con menos fuerza.",
+    "anchor_pullout": "Aumente el área de apoyo de la cabeza, con una tuerca mayor o una placa "
+                      "soldada a ella, o la resistencia del concreto.",
+    "anchor_breakout_tension": "Aumente la profundidad de las anclas, sepárelas entre sí y de los "
+                               "bordes, o dé la tracción a un refuerzo de anclaje, que se diseña "
+                               "aparte.",
+    "anchor_blowout": "Aleje las anclas del borde o aumente el área de apoyo de su cabeza.",
+    "anchor_steel_shear": "Aumente el diámetro o el número de anclas, o dé el cortante a una "
+                          "llave.",
+    "anchor_breakout_shear": "Aleje las anclas del borde hacia el que empuja el cortante, use una "
+                             "llave o dé el cortante a un refuerzo de anclaje, que se diseña "
+                             "aparte.",
+    "anchor_pryout": "Aumente la profundidad o la separación de las anclas.",
+    "anchor_interaction": "Reduzca la mayor de las dos relaciones, tracción o cortante; una llave "
+                          "quita el cortante a las anclas.",
+    "anchor_bending": "Use varillas de mayor diámetro o una placa más delgada con sus arandelas "
+                      "soldadas, o dé el cortante a una llave.",
+    "lug_bearing": "Ensanche o engruese la llave: apoya hasta dos espesores bajo la cara del "
+                   "concreto, y más profundidad no ayuda.",
+    "lug_breakout": "Aleje la llave del borde del concreto o hágala más profunda.",
+    "lug_steel": "Aumente el espesor o el ancho de la llave, o reduzca su profundidad.",
+    "lug_weld": "Aumente el cateto o el ancho de la llave, o use penetración completa.",
+    "lug_anchor": "Dé a las anclas al menos 2.5 veces la profundidad de la llave.",
+    "anchor_spacing": "Separe las anclas al menos cuatro diámetros.",
+    "anchor_concrete_edge": "Aleje las anclas del borde: su cabeza no queda con el recubrimiento "
+                            "mínimo.",
+    "stud_diameter": "Use pernos de cabeza de hasta 2.5 veces el espesor de la placa, o una placa "
+                     "más gruesa.",
 }
 """What to change, by the key of the check."""
 
+CODES = ("AISC 360-22 (Capítulo J y Apéndice 1), Manual de AISC 16.ª ed. (Partes 7 y 8) y EN "
+         "1993-1-5 (Anexo C)")
+CONCRETE_CODES = ("AISC 360-22 (Capítulo J y Apéndice 1), Manual de AISC 16.ª ed. (Partes 7 y 8), "
+                  "EN 1993-1-5 (Anexo C), ACI 318-19 (Capítulo 17) y Guía de Diseño 1 de AISC")
 YIELDED = 1e-4
 """Plastic strain of a piece under which the report only names it."""
 BUCKLING = ("Pandeo: se busca la carga crítica elástica del nudo. Si es menor que 15 veces la "
@@ -96,6 +136,8 @@ def installation_notes(source: Resolved) -> list[str]:
                      "modelo no lleva holguras ni pretensión. Pretensados donde lo piden AISC "
                      "360-22 §J3.2 y la especificación del RCSC.")
         notes.append("Agujeros estándar de la Tabla J3.3, sin agrandarlos en obra.")
+    for b in source.blocks:
+        notes += _concrete_notes(b)
     if any(e.groove for e in source.edges):
         notes.append("Soldaduras de penetración parcial con la garganta efectiva de los datos y un "
                      "procedimiento que la asegure, según AWS D1.1.")
@@ -121,6 +163,35 @@ def installation_notes(source: Resolved) -> list[str]:
     return notes
 
 
+def _concrete_notes(b: Block) -> list[str]:
+    """What the erection of the anchors of a concrete needs."""
+    kinds = {a.kind for a in b.anchors}
+    out = [f"{b.name}: " + tr("concreto con la resistencia de los datos antes de cargar la unión.")]
+    if b.grout:
+        out.append(f"{b.name}: " + tr("mortero sin contracción que llene todo el espacio bajo la "
+                                      "placa, con al menos la resistencia del concreto."))
+    if "rod" in kinds:
+        out.append(f"{b.name}: " + tr(
+            "varillas colocadas con plantilla, a plomo y con la profundidad de los datos, medida "
+            "hasta la tuerca o cabeza de abajo, que debe quedar fija."))
+        if any(a.shear for a in b.anchors if a.kind == "rod"):
+            out.append(f"{b.name}: " + tr("arandelas de placa soldadas a la placa base en las "
+                                          "varillas que toman cortante."))
+    if "stud" in kinds:
+        out.append(f"{b.name}: " + tr("pernos de cabeza soldados con equipo de arco para pernos y "
+                                      "ensayados según AWS D1.1; la placa, fija a la formaleta "
+                                      "durante el vaciado."))
+    if "through" in kinds:
+        out.append(f"{b.name}: " + tr("pernos pasantes en vainas o perforaciones que no corten el "
+                                      "refuerzo, con las dos placas en contacto pleno con el "
+                                      "concreto."))
+    if b.lug is not None:
+        out.append(f"{b.name}: " + tr("nicho de la llave lleno de mortero sin contracción, sin "
+                                      "vacíos: la placa lleva agujeros para verlo salir (ACI "
+                                      "318-19 §17.11.1.2)."))
+    return out
+
+
 def limitations() -> list[str]:
     """Scope of the calculation."""
     return [
@@ -140,6 +211,9 @@ def limitations() -> list[str]:
         "CIDECT: AISC 360-22 no da un valor.",
         "Las piezas que se tocan se apoyan una en otra sin fricción. El programa no detecta las "
         "que se atraviesan.",
+        "Concreto: elástico, sin fisuras y sin su refuerzo. Las anclas son resortes sin "
+        "adherencia de la placa a su cabeza; solo tiran, y toman cortante si los datos lo dicen. "
+        "La placa se despega del concreto donde no hay compresión.",
         "Las cargas de la barra que sostiene el nudo no entran en el modelo, salvo la axial de una "
         "barra que sigue con extremos articulados: esa actúa en su extremo lejano. Sus demás "
         "esfuerzos son los que le traen las otras barras.",
@@ -231,6 +305,26 @@ def _operation_rows(source: Resolved, units: UnitSystem) -> list[list[str]]:
                 tr("{n} pernos de {d}, {grade}-{threads}, en {pieces}", n=len(op.points),
                       d=L(op.diameter), grade=op.grade, threads=op.threads,
                       pieces=", ".join(fj.piece_label(p) for p in op.pieces))
+        elif kind == "Concrete":
+            edges = [L(e) if e else "—" for e in op.edges]
+            text = tr("f'c {fc}, {t} de espesor, bajo {piece}; bordes −u, +u, −v, +v: {edges}",
+                      fc=fmt(op.fc, Kind.STRESS, units), t=L(op.thickness),
+                      piece=fj.piece_label(op.plate), edges=", ".join(edges))
+            if op.grout:
+                text += tr("; mortero de {t}", t=L(op.grout))
+        elif kind == "Anchors":
+            line = next(a for b in source.blocks for a in b.anchors if a.group == op.name)
+            text = tr({"rod": "{n} varillas de {d}, {grade}", "stud": "{n} pernos de cabeza de {d}",
+                       "through": "{n} pernos pasantes de {d}, {grade}"}[op.kind],
+                      n=len(op.points), d=L(op.diameter), grade=op.grade)
+            if op.kind != "through":
+                text += tr(", h_ef = {h}, A_brg = {a}", h=L(op.hef),
+                           a=fmt(line.head, Kind.AREA, units))
+            text += tr("; toman cortante" if op.shear else "; sin cortante")
+        elif kind == "Lug":
+            text = f"{L(op.width)} × {L(op.embedment)} × {L(op.thickness)}, {op.grade}, " + (
+                tr("dos filetes de {size}", size=L(op.weld)) if op.weld
+                else tr("penetración completa"))
         else:
             what = tr("filete de {size}", size=L(op.size)) if op.size else \
                 tr("penetración parcial con garganta de {size}", size=L(op.throat)) \
@@ -344,8 +438,7 @@ def report_blocks(data: Mapping[str, Any], results: fj.JointResults, units: Unit
                    ("Conexión", f"{name}: {tr('nudo libre')}, {fj.summary(data)}"),
                    ("Ingeniero", str(info.get("engineer", ""))),
                    ("Revisión", str(info.get("revision", ""))),
-                   ("Normas", "AISC 360-22 (Capítulo J y Apéndice 1), Manual de AISC 16.ª ed. "
-                              "(Partes 7 y 8) y EN 1993-1-5 (Anexo C)"),
+                   ("Normas", CONCRETE_CODES if source.blocks else CODES),
                    ("Fecha", str(info.get("date") or dt.date.today().isoformat()))]),
         ("p", "Todas las fuerzas de pernos y soldaduras salen del modelo CalculiX: una "
               "combinación sin resolver no está verificada.", "note"),
