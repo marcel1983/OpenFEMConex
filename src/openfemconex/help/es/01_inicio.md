@@ -219,6 +219,42 @@ caso se repite en una fila por barra.
 La fila amarilla tiene las unidades y se puede cambiar. Los signos de cada fuerza están
 escritos en cada hoja. Guarde el archivo y léalo con **Importar**.
 
+## Planos DXF
+
+**Proyecto › Planos › DXF** escribe los planos de detalle de una conexión o de todas,
+para que el dibujante prepare con ellos el plano de taller. No lo reemplazan: no llevan
+marcas de montaje ni el largo de los pernos, y los revisa el ingeniero responsable.
+
+![Plano de una placa base](img/es/planos_dxf.png)
+
+Cada conexión sale en un archivo `.dxf` (AutoCAD 2013 o posterior, o cualquier programa que
+lea DXF) y, si se desea, todas las láminas van también en `planos.pdf`, a tamaño real:
+
+- **Primera lámina**: elevación, vista lateral, planta e isométrica, con las cotas
+  principales, los perfiles, los pernos y los símbolos de soldadura.
+- **Láminas siguientes**: cada placa por separado, con sus agujeros acotados y su cantidad; la
+  lista de materiales con pesos, y las notas.
+
+El dibujo sale de las mismas piezas de la vista 3D, así que cambia con los datos. El modelo
+está en milímetros y a escala real, y cada vista tiene su ventana a escala en la lámina.
+
+- **Cotas y láminas**: milímetros en A3, o pulgadas en ANSI B. Al principio, según las
+  unidades del proyecto. En pulgadas, lo que no es una fracción de 1/16 se escribe con
+  decimales.
+- **Primera lámina**: las demás siguen en orden (S-501, S-502…).
+- El cajetín toma el proyecto, número, cliente, ingeniero, revisión y fecha de la ficha; lo
+  que falta queda con «-».
+
+**POR DEFINIR** marca lo que el proyecto no tiene: por ejemplo, la proyección de las anclas,
+el pedestal, o una soldadura que el cálculo tomó con el tamaño mínimo porque no se escribió.
+Al terminar, la ventana lista esos datos por conexión.
+
+En los perfiles W no se dibujan los radios entre alma y ala; las barras de una armadura van como
+cajas; la sección reducida (RBS) y los dobleces se dibujan con esquinas, y la unión de cada
+arriostre con su cartela en la placa base queda fuera del plano. Las notas de la lámina lo dicen.
+Tienen plano la placa base, corte simple, momento, empalmes, apoyo de armadura y columna
+sobre viga; los demás tipos aparecen en la lista sin poder marcarse.
+
 ## Unidades
 
 Las unidades se eligen en **Proyecto › Unidades de presentación** y rigen en todo

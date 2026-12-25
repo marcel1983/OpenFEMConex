@@ -74,6 +74,7 @@ from openfemconex.gui.column_on_beam_panel import ColumnOnBeamEditor
 from openfemconex.gui.column_on_beam_window import MODE as CB_MODE
 from openfemconex.gui.column_on_beam_window import ColumnOnBeamWindow
 from openfemconex.gui.connection_picker import ConnectionPicker, type_icon, type_title
+from openfemconex.gui.drawing_dialog import DrawingWindow
 from openfemconex.gui.embedded_plate_panel import EmbeddedPlateEditor
 from openfemconex.gui.embedded_plate_window import MODE as PE_MODE
 from openfemconex.gui.embedded_plate_window import EmbeddedPlateWindow
@@ -222,7 +223,7 @@ class FieldUndo(QObject):
 class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
                  AngleSpliceWindow, HSSSpliceWindow, ColumnOnBeamWindow, BracingWindow,
                  ChevronWindow, EmbeddedPlateWindow, HSSJointWindow, GussetJointWindow,
-                 BeamOnColumnWindow, FreeJointWindow, BatchWindow, ImportWindow,
+                 BeamOnColumnWindow, FreeJointWindow, BatchWindow, ImportWindow, DrawingWindow,
                  QMainWindow):
     WORKERS = ("tb_worker", "ep_worker", "st_worker", "sp_worker", "tr_worker",
                "ang_worker", "hss_worker", "cb_worker", "ar_worker", "ch_worker",
@@ -696,6 +697,10 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
         g.add_button("Plantilla", icon("export"), self.make_loads_template,
                      "Escribe un Excel con las columnas de cargas de cada tipo de conexión, "
                      "para llenarlo y después importarlo")
+        g = tab("Planos")
+        g.add_button("DXF", icon("drawing"), self.export_drawings,
+                     "Escribe los planos de detalle de una o de todas las conexiones en DXF y "
+                     "PDF: vistas acotadas, soldaduras, detalle de placas y lista de materiales")
         g = tab("Edición")
         undo = g.add_button("Deshacer", icon("undo"), self.undo,
                             "Deshace el último cambio del proyecto (Ctrl+Z)")
