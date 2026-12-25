@@ -46,6 +46,12 @@ def type_in(page, key, text):
     form.widgets[key].editingFinished.emit()
 
 
+def choose_section(page, value):
+    box = page.stack.currentWidget().widgets["section"]
+    assert box.findText(value) >= 0
+    box.textActivated.emit(value)
+
+
 def test_picker_family(qtbot):
     picker = ConnectionPicker()
     qtbot.addWidget(picker)
@@ -115,6 +121,32 @@ def test_stiffeners_button(window):
     window.fl.operations.select_row(3)
     window.fl.operations.add("stiffeners")
     assert len(window.fl.data["operations"]) == 12 and window.fl.error == ""
+
+
+def test_a_tube_and_its_operations(window):
+    bars = window.fl.bars
+    bars.select_row(1)
+    form = bars.stack.currentWidget()
+    assert not form.form.isRowVisible(form.widgets["reference"])
+    choose_section(bars, "2L4X4X1/2X3/8")
+    form = bars.stack.currentWidget()
+    assert window.fl.data["members"][1]["grade"] == "ASTM A36"
+    assert form.form.isRowVisible(form.widgets["gap"])
+    assert form.form.isRowVisible(form.widgets["reference"])
+    choose_section(bars, "HSS6X6X1/4")
+    assert window.fl.data["members"][1]["grade"].startswith("ASTM A500")
+    ops = window.fl.operations
+    ops.select_row(3)
+    ops.add("Slot")
+    assert window.fl.data["operations"][-1]["member"] == "viga"
+    ops.remove()
+    ops.add("Shape")
+    form = ops.stack.currentWidget()
+    assert window.fl.data["operations"][-1]["name"] == "ángulo"
+    assert not form.form.isRowVisible(form.widgets["u"])
+    ops.add("Weld")
+    pieces = ops.stack.currentWidget().widgets["piece"]
+    assert pieces.findData("ángulo") >= 0 and pieces.findData("viga.face_yn") >= 0
 
 
 def test_fields_follow_the_choices(window):
@@ -207,7 +239,7 @@ def test_every_text_of_the_fields_is_in_english():
     texts = {t for fields in (MEMBER_FIELDS, *OPERATION_FIELDS.values()) for f in fields
              for t in (f.label, f.tip, *(label for _, label in f.options)) if t}
     texts |= {*fj.OPERATION_NAMES.values(), *fj.PLANES.values(), *fj.PARTS.values()}
-    same = {"E70XX", "E80XX"}
+    same = {"E70XX", "E80XX", *(k.replace("-", "−") for k in fj.WAYS)}
     assert {t for t in texts - same if t not in i18n.EN} == set()
 
 

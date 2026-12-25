@@ -8,6 +8,7 @@ import math
 import numpy as np
 import pytest
 from openconex.core.loads import Method
+from openconex.core.shapes import aisc_shapes
 
 from openfemconex.free_joint import (
     Bolts,
@@ -32,9 +33,13 @@ from openfemconex.free_joint.fem import (
     weld_strength,
 )
 from openfemconex.free_joint.mesh import build
-from openfemconex.free_joint.pieces import shape_of, standard_hole
+from openfemconex.free_joint.pieces import standard_hole
 
 INCH = 25.4
+
+
+def shape_of(label):
+    return aisc_shapes().get(label).to_ishape()
 
 
 def shear_tab(**changes) -> FreeJoint:

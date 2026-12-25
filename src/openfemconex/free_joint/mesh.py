@@ -368,8 +368,7 @@ class _Builder:
             share = np.diff(ends)
             middle = (e.start + e.end) / 2
             normal = to.normal
-            side = mesh.piece.world(np.mean(mesh.piece.outline, axis=0)) - to.origin
-            if (side if not e.lap else middle - to.origin) @ normal < 0:
+            if (middle - to.origin if e.lap else mesh.piece.inward(e.index)) @ normal < 0:
                 normal = -normal
             for face in e.faces or (0,):
                 if face and e.size > 0:
@@ -461,13 +460,11 @@ class _Builder:
                                      list(zip(a[1:], b[1:], strict=True))))
         return out
 
-    def contacts(self) -> list[Contact]:
+    def contacts(self, sections: set[int]) -> list[Contact]:
         from openfemconex.model import E_STEEL
 
         out = []
-        pairs = dict.fromkeys(pair for b in self.source.bolts
-                              for pair in zip(b.pieces, b.pieces[1:], strict=False))
-        for one, two in pairs:
+        for one, two in self.source.touching():
             a, b = self.plates[one], self.plates[two]
             slave, master = (a, b) if a.piece.area <= b.piece.area else (b, a)
             n = slave.piece.normal
@@ -476,15 +473,41 @@ class _Builder:
             ids = slave.ids(np.arange(len(slave.points)), -1 if up else 0)
             k = E_STEEL / min(slave.piece.thickness, master.piece.thickness)
             for i, area in zip(ids, areas, strict=True):
+                if int(i) in sections:
+                    continue
                 p = self.xyz[i - 1]
                 q = master.piece.local(p)[:2]
                 if not inside(master.piece.outline, q, 1e-3) or any(
                         math.hypot(q[0] - x, q[1] - y) < d / 2 - 1e-3
                         for x, y, d in master.piece.holes):
                     continue
-                aux = self.point(p, _follow(self.bodies[master.piece.name], p, 5.0))
-                out.append(Contact(int(i), aux, -n if up else n, float(area * k), float(area)))
+                self.press(out, int(i), master.piece.name, -n if up else n, area, k, sections)
+        for one, two, index in self.source.bearing():
+            slave, master = self.plates[one], self.plates[two]
+            a, b = (np.array(q) for q in slave.piece.edge(index))
+            line = _on_segment(slave.points, a, b)
+            s = (slave.points[line] - a) @ (b - a) / math.dist(a, b)
+            ends = np.concatenate([[0.0], (s[1:] + s[:-1]) / 2, [math.dist(a, b)]])
+            n = master.piece.normal
+            n = n if slave.piece.inward(index) @ n > 0 else -n
+            layers, t = slave.layers, slave.piece.thickness
+            for layer in range(layers + 1):
+                part = t / layers / (2 if layer in (0, layers) else 1)
+                for i, share in zip(slave.ids(line, layer), np.diff(ends), strict=True):
+                    p = self.xyz[i - 1]
+                    if int(i) not in sections and inside(master.piece.outline,
+                                                         master.piece.local(p)[:2], 1e-3):
+                        self.press(out, int(i), two, n, share * part,
+                                   E_STEEL / master.piece.thickness, sections)
         return out
+
+    def press(self, out: list[Contact], node: int, master: str, normal: np.ndarray, area: float,
+              k: float, sections: set[int]) -> None:
+        """Contact of a node with the point of ``master`` in front of it."""
+        p = self.xyz[node - 1]
+        terms = _follow(self.bodies[master], p, 5.0)
+        if not any(i in sections for i, _ in terms):
+            out.append(Contact(node, self.point(p, terms), normal, float(area * k), float(area)))
 
     def end_sections(self) -> list[EndSection]:
         out = []
@@ -518,7 +541,7 @@ def _far(source: Resolved) -> Callable[[Piece, np.ndarray], np.ndarray]:
         s = np.array([p @ x for p in near.get(piece.member, ())])
         if not len(s):
             return np.ones(len(centres), dtype=bool)
-        depth = shape_of(source.joint.member(piece.member).section).d
+        depth = shape_of(source.joint.member(piece.member)).depth
         t = centres @ x
         return (t < s.min() - depth) | (t > s.max() + depth)
 
@@ -530,7 +553,7 @@ def build(source: Resolved, size: float = 0.0, layers: int = LAYERS) -> FreeMesh
     b.solids(_far(source))
     ends = b.end_sections()
     sections = {int(i) for e in ends for i in e.nodes}
-    fillets, planes, contacts = b.fillets(sections), b.bolt_planes(), b.contacts()
+    fillets, planes, contacts = b.fillets(sections), b.bolt_planes(), b.contacts(sections)
     ties = [(b.count + k, terms) for k, terms in enumerate(b.terms, start=1)]
     nodes = np.vstack([b.xyz, *b.aux]) if b.aux else b.xyz
     return FreeMesh(source, b.size, nodes, b.count, b.plates, ties, fillets, planes, contacts,

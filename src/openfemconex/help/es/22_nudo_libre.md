@@ -1,7 +1,7 @@
 # Nudo libre
 
 Un nudo libre no parte de una configuración conocida: usted agrega **barras** y **operaciones**
-(cortes, placas, pernos y soldaduras) hasta armarlo, y CalculiX lo resuelve completo.
+(cortes, placas, trozos de perfil, pernos y soldaduras) hasta armarlo, y CalculiX lo resuelve completo.
 
 Los pernos, las soldaduras y las secciones se verifican con AISC 360-22 y las fuerzas del modelo; las
 placas y las barras, con su deformación plástica. **El pandeo todavía no se verifica**, y algunos estados
@@ -21,13 +21,22 @@ El dibujo se actualiza con cada cambio y muestra en rojo la barra o la operació
 operación no se puede hacer, aparece en rojo en la lista con el motivo, y el dibujo llega hasta la
 anterior. *Ctrl+Z* deshace.
 
-Cada barra W tiene tres piezas: el **alma**, el **ala +z** y el **ala −z**, según el lado del eje z de
-la barra donde está cada ala.
+## Perfiles y sus piezas
+
+![Piezas y ejes de cada perfil](img/es/fl_perfiles.png)
+
+Las barras y los trozos de perfil pueden ser W, canales (C y MC), ángulos (L), ángulos dobles (2L) y HSS
+rectangulares o cuadrados. Cada pared plana es una pieza, con el nombre de su lado en los ejes de la barra.
+Un ángulo tiene el ala larga en z y la corta en y; en un ángulo doble SLBB, al revés.
+
+Todas las paredes tienen espesor constante y esquinas vivas. Un tubo queda así con cerca de 3.5 % más de
+área, y un canal lleva el espesor medio de sus alas.
 
 ## Barras
 
 Los ejes del nudo son x e y horizontales y z hacia arriba. Los de una barra son x a lo largo,
-alejándose del nudo, z en el plano de su alma y y perpendicular al alma. En una barra vertical hacia
+alejándose del nudo, z en el plano de su alma y y perpendicular al alma (la figura de arriba los muestra en
+cada perfil). En una barra vertical hacia
 arriba, su eje z coincide con el eje x del nudo.
 
 | Dato | Qué es |
@@ -35,11 +44,19 @@ arriba, su eje z coincide con el eje x del nudo.
 | Dirección en planta | Ángulo desde el eje x del nudo hacia el eje y |
 | Pendiente | Ángulo sobre la horizontal: 90 es una columna hacia arriba y −90 una hacia abajo |
 | Giro sobre su eje | Con 0 el alma queda en un plano vertical |
-| Excentricidad en y y en z | Del nudo al eje de la barra, en los ejes de la barra |
+| Separación entre los ángulos | De un ángulo doble, entre sus espaldas. Vacío: la de su designación |
+| Eje de los datos | Punto de la sección que va al nudo: el centroide, o el talón de un ángulo o la espalda de un canal |
+| Excentricidad en y y en z | Del nudo a ese punto, en los ejes de la barra |
 | Sostiene el nudo | Sus extremos son los apoyos |
 | Sigue al otro lado del nudo | La barra es continua, como una columna que pasa |
 | Extremos | De una barra continua que sostiene el nudo: articulados o empotrados |
 | Largo | Del nudo al extremo del modelo. Vacío: tres veces la mayor dimensión del perfil |
+
+Con *Talón o espalda*, las piezas medidas en los ejes de la barra se miden desde el talón, que es como se dan
+los gramiles. Las fuerzas actúan siempre en el centroide.
+
+Un ángulo simple o un canal cargado en su centroide se tuerce y se dobla si la unión toma solo un ala: el modelo
+lo incluye. Deje libres solo las direcciones en que la barra trae fuerza.
 
 Las barras quedan elásticas a más de un peralte de las uniones.
 
@@ -61,12 +78,27 @@ Quita una esquina de una barra en su extremo del nudo, después de cortarla. *Al
 una viga que llega a otra de la misma altura; su profundidad se mide desde la cara exterior del ala. *Solo
 alma* es el agujero de acceso para soldar el ala; su profundidad se mide desde la cara interior.
 
+### Ranura en un tubo
+
+Abre las paredes del extremo de un HSS que la placa atraviesa, con el espesor de la placa y sin holgura. La
+placa va antes en la lista, y después se sueldan los bordes de la ranura a sus caras: en la soldadura, elija
+el tubo entero como pieza y la placa como cara.
+
 ### Placa
 
 Una placa plana de espesor constante, rectangular o con el contorno dado por sus vértices. *Recortar
 con* la corta con la cara de otras piezas: es la forma más simple de que llegue justo a la cara de una
 columna. Si la placa se mide en los ejes de una barra, queda el lado del extremo lejano de esa barra;
 si no, el lado donde está su centro.
+
+### Trozo de perfil
+
+Un pedazo de perfil que se usa como accesorio: los ángulos de una unión a corte, un asiento, una tee
+hecha con otra pieza. Se coloca por el punto medio de su **talón** (la espalda de un canal o el centro
+de un W o un tubo) y dos direcciones: la de su **largo** y la de su **eje z**, que es hacia donde va el ala larga
+de un ángulo. El ala corta queda del lado de z × largo: invierta el sentido del largo para pasarla al otro lado.
+
+Si dos ángulos espalda con espalda abrazan un alma, son dos trozos, cada uno a un lado.
 
 ### Posición y orientación
 
@@ -101,6 +133,16 @@ Parte 8, así que los picos de los extremos se reparten. La penetración complet
 dar los bordes, se sueldan todos los que tocan la otra pieza, y de cada uno solo el tramo que está sobre
 ella.
 
+Las dos piezas pueden ser un **perfil entero**: así se suelda un tubo por sus cuatro paredes, o las dos alas de
+un trozo de ángulo. *Sin soldar al principio* y *Largo soldado* dan un filete parcial en cada borde, medido desde
+su extremo más cercano al nudo.
+
+### Piezas que se tocan
+
+Dos piezas cuyas caras se tocan se apoyan una en otra, sin fricción, aunque no compartan pernos: el modelo lo
+detecta solo. También se apoya el borde de una pieza que llega a la cara de otra sin soldadura, como una viga
+sobre el ala de su asiento. El contacto solo empuja: no sujeta una pieza suelta.
+
 ## Cargas
 
 Elija la barra arriba de la tabla. Sus fuerzas van en sus propios ejes, tal como actúan sobre el extremo
@@ -121,8 +163,9 @@ En *Todas las conexiones*, el nudo libre se resuelve en las combinaciones marcad
 
 ## Lo que el programa no ve
 
-El programa no detecta piezas que se atraviesan, ni piezas que se tocan sin soldadura ni pernos: en el
-modelo, cada una va por su lado. Revise la vista 3D antes de resolver.
+El programa no detecta piezas que se atraviesan: en el modelo, cada una va por su lado. Tampoco comprueba que
+se pueda llegar a un perno, como el que lleva la tuerca dentro de un tubo, ni modela pernos ciegos. Revise la vista
+3D antes de resolver.
 
 ## Verificaciones
 
@@ -134,6 +177,7 @@ cumple**, y un modelo que no alcanza toda la carga tampoco cumple.
 | Verificación | Demanda | Resistencia o límite |
 |---|---|---|
 | Deformación plástica de la pieza | Promedio en un círculo de 12.5 mm de radio | 5 % (EN 1993-1-5 §C.8); se cambia en *Análisis* |
+| Hundimiento de la pared de un tubo | Desplazamiento de la pared respecto a la recta entre sus esquinas | 3 % de su ancho (IIW y CIDECT) |
 | Cortante, tracción y las dos en el perno | Perno más cargado | §J3.7 y §J3.8 |
 | Aplastamiento y desgarre en el agujero | Fuerza de cada perno en cada pieza y su dirección | §J3.11 |
 | Deformación del perno y su agujero | Deslizamiento del perno | 0.34 in, Manual, Parte 7 |
@@ -154,6 +198,12 @@ solo admite LRFD: en **ASD**, dividir la fluencia entre 1.67 es un criterio del 
 AISC no da un límite; el 5 % viene de la práctica europea. El valor máximo de un elemento depende mucho de
 la malla, por eso se usa el promedio en un círculo. Aun así, en las placas de prueba el promedio cambió hasta
 un 20 % entre mallas de 12 y 20 mm. Cerca del límite, repita con una malla más fina.
+
+### Hundimiento de la pared de un tubo
+
+Una pared esbelta puede hundirse mucho antes de que el modelo pierda resistencia, porque pasa a trabajar como
+membrana. AISC no da un límite; el programa usa el de 3 % del ancho, igual que en los nudos de armadura HSS.
+Las fórmulas del Capítulo K de AISC 360-22 no se aplican aquí: si la unión está en el catálogo, use su tipo.
 
 ### Bloque de cortante y secciones netas
 

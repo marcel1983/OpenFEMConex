@@ -14,6 +14,7 @@ from openconex.core.loads import Method
 from openfemconex import free_joint_project as fj
 from openfemconex.free_joint import JointError, resolve
 from openfemconex.free_joint.fem import WeldLine
+from openfemconex.free_joint.shapes import GRADES, profile_of
 from openfemconex.units import convert_data, display_units
 
 SI, US = display_units("SI_kN_m"), display_units("US")
@@ -163,6 +164,71 @@ def test_weld_peak_is_a_mean_over_a_tenth():
     w = WeldLine("s", "a", "b", np.arange(n), np.full(n, 10.0), forces, np.zeros(n), np.zeros(n),
                  np.zeros(n), np.array([1.0, 0, 0]), 6.0, 482.6)
     assert fj.weld_peak(w) == pytest.approx((5000 + 3 * 1000) / 40)
+
+
+def seated() -> dict:
+    """The new connection with the beam on a seat angle, and a tube slotted onto a plate."""
+    data = fj.new_connection()
+    column, beam = data["members"]
+    face = f"{column['name']}.top"
+    half = profile_of(column["section"]).depth / 2
+    data["operations"] += [
+        fj.new_operation("Shape", "asiento", section="L6X4X1/2", grade="ASTM A36",
+                         length="150 mm", along="+y", up="-z", x=f"{half} mm",
+                         z=f"{-profile_of(beam['section']).depth / 2} mm"),
+        fj.new_operation("Weld", "soldadura", piece="asiento", to=face, size="8 mm",
+                         length="100 mm", start="10 mm"),
+    ]
+    return data
+
+
+def test_a_length_of_a_shape_and_a_partial_weld():
+    data = seated()
+    r = resolve(fj.build(data, SI))
+    shape, weld = r.joint.operations[-2:]
+    assert (weld.start, weld.length) == (pytest.approx(10), pytest.approx(100))
+    assert np.cross(shape.v, shape.u) == pytest.approx([1, 0, 0])  # the seat goes to the beam
+    assert ("asiento.leg_y", "viga.bottom") in [(b, a) if a > b else (a, b)
+                                                for a, b in r.touching()]
+    assert fj.piece_label("asiento.leg_z") == "asiento: ala en z"
+    assert fj.walls(data["operations"][-2]) == ["asiento.leg_z", "asiento.leg_y"]
+    assert fj.body_names(data) == ["columna", "viga", "asiento"]
+    assert fj.body_names(data, len(data["operations"]) - 2) == ["columna", "viga"]
+    again = resolve(fj.build(convert_data(data, US), US))
+    assert again.pieces["asiento.leg_z"].area == pytest.approx(
+        r.pieces["asiento.leg_z"].area, rel=1e-3)
+
+
+def test_a_fitting_turns_about_its_length():
+    data = seated()
+    row = data["operations"][-2]
+    row["angle"] = 90
+    shape = fj.draft({**data, "operations": data["operations"][:-1]}, SI)[0].operations[-1]
+    assert shape.u == pytest.approx((0, 1, 0)) and shape.v == pytest.approx((-1, 0, 0))
+    row.update(along="+z", angle=0)
+    with pytest.raises(JointError, match="a lo largo de él"):
+        fj.build(data, SI)
+
+
+def test_a_slotted_tube():
+    data = fj.new_connection()
+    data["members"].append(fj.new_member("tubo", section="HSS4X4X1/4", grade=GRADES["HSS"],
+                                         length="900 mm"))
+    data["operations"] = [
+        fj.new_operation("Plate", "cartela", thickness="12 mm", width="500 mm", height="200 mm",
+                         x=f"{profile_of('W12X65').depth / 2 + 250} mm"),
+        fj.new_operation("Weld", "filetes", piece="cartela", to="columna.top"),
+        fj.new_operation("Cut", member="tubo", mode="plane", x="400 mm"),
+        fj.new_operation("Slot", member="tubo", to="cartela", length="250 mm"),
+        fj.new_operation("Weld", "ranura", piece="tubo", to="cartela", size="5 mm")]
+    del data["members"][1]  # the beam
+    r = resolve(fj.build(data, SI))
+    assert len([e for e in r.edges if e.group == "ranura"]) == 4 and r.loose() == []
+    assert fj.walls(data["members"][1])[0] == "tubo.face_zp"
+    assert fj.piece_label("tubo.face_yp") == "tubo: cara +y"
+    data["operations"][3]["to"] = ""
+    with pytest.raises(JointError, match="elija la placa"):
+        fj.build(data, SI)
 
 
 @pytest.mark.ccx

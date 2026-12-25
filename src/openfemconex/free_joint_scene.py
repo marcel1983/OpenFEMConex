@@ -13,7 +13,7 @@ import numpy as np
 
 from openfemconex.ar_scene import _cylinder, _prism, draw_parts
 from openfemconex.free_joint.model import FreeJoint
-from openfemconex.free_joint.pieces import Partial, lengths
+from openfemconex.free_joint.pieces import Partial, centroid, lengths
 from openfemconex.sp_scene import WELD
 from openfemconex.tb_scene import BOLT, PLATE, STEEL, Part
 
@@ -31,8 +31,10 @@ def selected_names(data: Mapping[str, Any], kind: str, index: int) -> set[str]:
     if not 0 <= index < len(rows):
         return set()
     row = rows[index]
-    if kind == "members":
-        return {f"{row.get('name')}.{part}" for part in ("top", "web", "bottom")}
+    from openfemconex.free_joint_project import walls
+
+    if kind == "members" or row.get("op") == "Shape":
+        return set(walls(row))
     return {str(row["name"])} if row.get("name") else set()
 
 
@@ -76,7 +78,7 @@ def draw(plotter, joint: FreeJoint, found: Partial,
 
     draw_parts(plotter, parts(joint, found, selected))
     if joint.members and found.pieces:
-        ends = [m.offset[0] * m.axes()[1] + m.offset[1] * m.axes()[2]
+        ends = [centroid(m)[0] * m.axes()[1] + centroid(m)[1] * m.axes()[2]
                 + 1.06 * lengths(m)[1] * m.axes()[0] for m in joint.members]
         plotter.add_point_labels(np.array(ends), [m.name for m in joint.members], font_size=14,
                                  text_color=STYLE["text"], shape=None, show_points=False,

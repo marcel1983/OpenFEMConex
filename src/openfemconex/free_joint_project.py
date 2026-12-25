@@ -45,33 +45,46 @@ from openfemconex.free_joint import (
     JointError,
     Member,
     Plate,
+    Shape,
+    Slot,
     Weld,
     resolve,
 )
 from openfemconex.free_joint.mesh import SIZE, FreeMesh
 from openfemconex.free_joint.model import COMPONENTS
-from openfemconex.free_joint.pieces import Partial, partial, shape_of
+from openfemconex.free_joint.pieces import Partial, centroid, partial, shape_of
+from openfemconex.free_joint.shapes import GRADES, family_of, profile_of
 from openfemconex.load_cases import factored, load_combinations
 from openfemconex.verdict import CheckSet, passes
 
-__all__ = ["CASE_KEYS", "KINDS", "METHODS", "OPERATION_NAMES", "PLANES", "TYPE", "Balance",
-           "Combination", "ComboResult", "FemSide", "OperationError", "balance", "build",
-           "combinations", "draft", "kind_of", "new_connection", "new_member", "new_operation",
-           "piece_label", "piece_names", "rename", "solve_combination", "stiffeners", "summary"]
+__all__ = ["CASE_KEYS", "KINDS", "METHODS", "OPERATION_NAMES", "PLANES", "TYPE", "WAYS",
+           "Balance", "Combination", "ComboResult", "FemSide", "OperationError", "balance",
+           "body_names", "build", "combinations", "draft", "kind_of", "new_connection",
+           "new_member", "new_operation", "piece_label", "piece_names", "rename",
+           "solve_combination", "stiffeners", "summary", "walls"]
 
 TYPE = "free_joint"
 KINDS = {TYPE: "Nudo libre"}
 METHODS = ("LRFD", "ASD")
 CASE_KEYS = COMPONENTS
-OPERATION_NAMES = {"Cut": "Corte", "Cope": "Recorte en el extremo", "Plate": "Placa",
-                   "EndPlate": "Placa de extremo", "Bolts": "Pernos", "Weld": "Soldadura"}
-NAMELESS = ("Cut", "Cope")
+OPERATION_NAMES = {"Cut": "Corte", "Cope": "Recorte en el extremo",
+                   "Slot": "Ranura en un tubo", "Plate": "Placa",
+                   "EndPlate": "Placa de extremo", "Shape": "Trozo de perfil",
+                   "Bolts": "Pernos", "Weld": "Soldadura"}
+NAMELESS = ("Cut", "Cope", "Slot")
 """Operations known by the member that they change."""
 PLANES = {"xz": "Plano x-z", "xy": "Plano x-y", "yz": "Plano y-z", "free": "Otra dirección"}
 """Orientation of a plate or of a group of bolts, in the axes of the joint or of a member:
 directions of its ``u`` and ``v`` axes."""
-PARTS = {"top": "ala +z", "web": "alma", "bottom": "ala −z"}
-"""Pieces of a W shape."""
+PARTS = {"top": "ala +z", "web": "alma", "bottom": "ala −z",
+         "face_zp": "cara +z", "face_zn": "cara −z", "face_yp": "cara +y", "face_yn": "cara −y",
+         "leg_z": "ala en z", "leg_y": "ala en y",
+         "leg_z1": "ala en z, lado +y", "leg_y1": "ala en y, lado +y",
+         "leg_z2": "ala en z, lado −y", "leg_y2": "ala en y, lado −y"}
+"""Walls of the shapes: W and channels, HSS, angles and double angles."""
+WAYS = {"+x": (1.0, 0.0, 0.0), "-x": (-1.0, 0.0, 0.0), "+y": (0.0, 1.0, 0.0),
+        "-y": (0.0, -1.0, 0.0), "+z": (0.0, 0.0, 1.0), "-z": (0.0, 0.0, -1.0)}
+"""Directions of the length and of the z axis of a fitting."""
 AXES = {"xz": ((1.0, 0.0, 0.0), (0.0, 0.0, 1.0)), "xy": ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0)),
         "yz": ((0.0, 1.0, 0.0), (0.0, 0.0, 1.0))}
 UNBALANCED = 0.02
@@ -90,7 +103,8 @@ class OperationError(ValueError):
 # ------------------------------------------------------------------------- new data
 def new_member(name: str, **values: Any) -> dict[str, Any]:
     out = {"name": name, "section": "W12X26", "grade": "ASTM A992", "azimuth": 0.0, "slope": 0.0,
-           "roll": 0.0, "offset_y": "", "offset_z": "", "length": "", "back_length": "",
+           "roll": 0.0, "reference": "centroid", "gap": "", "offset_y": "", "offset_z": "",
+           "length": "", "back_length": "",
            "supported": False, "continuous": False, "ends": "pinned",
            "carries": ["N", "Vy", "Vz"], "load_at": ""}
     return {**out, **values}
@@ -102,6 +116,11 @@ OPERATION_DATA: dict[str, dict[str, Any]] = {
     "Cut": {"member": "", "mode": "piece", "to": "", "gap": "0 mm", "x": "0 mm", "y": "0 mm",
             "z": "0 mm", "normal": "1, 0, 0"},
     "Cope": {"member": "", "side": 1, "removes": "corner", "length": "75 mm", "depth": "40 mm"},
+    "Slot": {"member": "", "to": "", "length": "150 mm"},
+    "Shape": {"name": "", "section": "L4X3X3/8", "grade": GRADES["L"], "gap": "",
+              "length": "220 mm", "member": "", "along": "+z", "up": "+x", "angle": 0.0,
+              "u": "0, 0, 1", "v": "1, 0, 0", "x": "0 mm", "y": "0 mm", "z": "0 mm",
+              "cut_to": []},
     "Plate": {"name": "", "thickness": "10 mm", "grade": "ASTM A572 Gr. 50",
               "shape": "rectangle", "width": "200 mm", "height": "200 mm",
               "points": [["0 mm", "0 mm"], ["200 mm", "0 mm"], ["0 mm", "200 mm"]],
@@ -113,7 +132,7 @@ OPERATION_DATA: dict[str, dict[str, Any]] = {
               "threads": "N", "hole": "", "layout": "grid", "columns": 1, "rows": 3,
               "gage": "75 mm", "pitch": "75 mm", "points": [["0 mm", "0 mm"]], **PLACED},
     "Weld": {"name": "", "piece": "", "to": "", "kind": "fillet", "size": "6 mm", "sides": 2,
-             "edges": "", "electrode": "E70XX"},
+             "edges": "", "electrode": "E70XX", "start": "", "length": ""},
 }
 
 
@@ -208,7 +227,11 @@ class _Reader:
     def place(self) -> dict[str, Any]:
         """Position of a plate or of a group of bolts."""
         plane = str(self.row.get("plane") or "xz")
-        if plane == "free":
+        if "along" in self.row and self.row["along"] != "free":
+            u, v = (WAYS.get(str(self.row.get(k)), WAYS["+x"]) for k in ("along", "up"))
+            if abs(np.dot(u, v)) > 0.5:
+                raise JointError("el eje z del trozo no puede ir a lo largo de él")
+        elif plane == "free" or "along" in self.row:
             u, v = self.vector("u", "eje u"), self.vector("v", "eje v")
         else:
             u, v = AXES.get(plane, AXES["xz"])
@@ -232,7 +255,8 @@ def _member(row: Mapping[str, Any], units: UnitSystem) -> Member:
     if not name:
         raise JointError("cada barra necesita un nombre")
     try:
-        shape_of(str(row.get("section") or ""))
+        gap = r.length("gap", "separación entre los ángulos", 0.0)
+        profile_of(str(row.get("section") or ""), gap)
         grade = str(row.get("grade") or "ASTM A992")
         if grade not in STEELS:
             raise JointError(f"acero desconocido «{grade}»")
@@ -244,7 +268,8 @@ def _member(row: Mapping[str, Any], units: UnitSystem) -> Member:
              r.length("offset_z", "excentricidad en z", 0.0)),
             r.length("length", "largo", 0.0), bool(row.get("continuous")),
             r.length("back_length", "largo al otro lado", 0.0), bool(row.get("supported")),
-            str(row.get("ends") or "pinned"), carries, grade)
+            str(row.get("ends") or "pinned"), carries, grade,
+            str(row.get("reference") or "centroid"), gap)
     except JointError as error:
         raise JointError(f"barra «{name}»: {error}") from error
 
@@ -263,6 +288,26 @@ def _cope(row, r: _Reader) -> Cope:
     return Cope(str(row.get("member") or ""), int(row.get("side") or 0),
                 r.length("length", "el largo"), r.length("depth", "la profundidad"),
                 row.get("removes") != "web")
+
+
+def _slot(row, r: _Reader) -> Slot:
+    if not row.get("to"):
+        raise JointError("elija la placa que entra en el tubo")
+    return Slot(str(row.get("member") or ""), str(row["to"]), r.length("length", "el largo"))
+
+
+def _shape(row, r: _Reader) -> Shape:
+    place = r.place()
+    angle = math.radians(r.number("angle", "giro"))
+    if angle:  # about its length: place() turns the axes in their own plane
+        base = _Reader({**r.row, "angle": 0.0}, r.units).place()
+        u, v = (np.array(base[k]) / np.linalg.norm(base[k]) for k in "uv")
+        v = math.cos(angle) * v + math.sin(angle) * np.cross(u, v)
+        place = {**base, "v": tuple(map(float, v))}
+    return Shape(str(row["name"]), str(row.get("section") or ""), r.length("length", "el largo"),
+                 cut_to=tuple(row.get("cut_to") or ()),
+                 gap=r.length("gap", "separación entre los ángulos", 0.0),
+                 grade=str(row.get("grade")), **place)
 
 
 def _plate(row, r: _Reader) -> Plate:
@@ -317,11 +362,13 @@ def _weld(row, r: _Reader) -> Weld:
     except ValueError as error:
         raise JointError("bordes: escriba sus números separados por comas") from error
     return Weld(str(row["name"]), str(row["piece"]), str(row["to"]), size,
-                int(row.get("sides") or 2), edges, str(row.get("electrode") or "E70XX"))
+                int(row.get("sides") or 2), edges, str(row.get("electrode") or "E70XX"),
+                r.length("start", "sin soldar al principio", 0.0),
+                r.length("length", "largo soldado", 0.0))
 
 
-_BUILDERS = {"Cut": _cut, "Cope": _cope, "Plate": _plate, "EndPlate": _end_plate, "Bolts": _bolts,
-             "Weld": _weld}
+_BUILDERS = {"Cut": _cut, "Cope": _cope, "Slot": _slot, "Plate": _plate, "EndPlate": _end_plate,
+             "Shape": _shape, "Bolts": _bolts, "Weld": _weld}
 
 
 def label(row: Mapping[str, Any]) -> str:
@@ -387,8 +434,8 @@ def build(data: Mapping[str, Any], units: UnitSystem) -> FreeJoint:
 
 
 def piece_label(name: str) -> str:
-    """A piece as the user reads it: ``viga.web`` is "viga: alma". The flanges are told apart by
-    the side of the z axis of the member where they are."""
+    """A piece as the user reads it: ``viga.web`` is "viga: alma". The walls are told apart by
+    the axes of the member."""
     from openfemconex.i18n import tr
 
     member, dot, part = name.rpartition(".")
@@ -397,16 +444,35 @@ def piece_label(name: str) -> str:
 
 def _readable(text: str) -> str:
     """An error of the core with its pieces as the user reads them."""
-    return re.sub(r"[^«»\s,][^«»,]*?\.(?:web|top|bottom)\b", lambda m: piece_label(m[0]), text)
+    return re.sub(rf"[^«»\s,][^«»,]*?\.(?:{'|'.join(PARTS)})\b", lambda m: piece_label(m[0]), text)
 
 
 def piece_names(data: Mapping[str, Any], upto: int | None = None) -> list[str]:
     """Pieces that an operation can name: those of the members and of the plates before it."""
-    out = [f"{m.get('name')}.{part}" for m in data.get("members") or ()
-           for part in ("top", "web", "bottom")]
-    rows = (data.get("operations") or [])[:upto]
-    return out + [str(o["name"]) for o in rows if o.get("op") in ("Plate", "EndPlate")
-                  and o.get("name")]
+    out = [n for m in data.get("members") or () for n in walls(m)]
+    for o in (data.get("operations") or [])[:upto]:
+        if o.get("op") == "Shape" and o.get("name"):
+            out += walls(o)
+        elif o.get("op") in ("Plate", "EndPlate") and o.get("name"):
+            out.append(str(o["name"]))
+    return out
+
+
+def body_names(data: Mapping[str, Any], upto: int | None = None) -> list[str]:
+    """Members and fittings before an operation: a weld can take all their walls at once."""
+    rows = [*(data.get("members") or ()),
+            *(o for o in (data.get("operations") or [])[:upto] if o.get("op") == "Shape")]
+    return [str(r["name"]) for r in rows if r.get("name")]
+
+
+def walls(row: Mapping[str, Any]) -> list[str]:
+    """Pieces of a member or of a fitting."""
+    section = str(row.get("section") or "")
+    parts = ("web", "top", "bottom")
+    if family_of(section):
+        parts = tuple(w.part for w in profile_of(section).walls)
+    order = list(PARTS)
+    return [f"{row.get('name')}.{p}" for p in sorted(parts, key=order.index)]
 
 
 def names(data: Mapping[str, Any]) -> set[str]:
@@ -449,15 +515,18 @@ def stiffeners(data: Mapping[str, Any], member: str, units: UnitSystem) -> list[
     """Operations that add a pair of full-depth stiffeners to a member at the node: two plates
     across its web, welded to the web and to both flanges."""
     m = next(_member(r, units) for r in data["members"] if r.get("name") == member)
-    s = shape_of(m.section)
-    width, height = (s.bf - s.tw) / 2, s.d - 2 * s.tf
+    s = shape_of(m)
+    if s.kind != "W":
+        raise JointError("los rigidizadores son para perfiles W")
+    web, height = s.wall("web").thickness, s.wall("web").width
+    width = (s.width - web) / 2
     taken, out = dict(data), []
     taken["operations"] = list(data.get("operations") or ())
     for sign in (1, -1):
         name = free(taken, "rigidizador")
         rows = [new_operation(
             "Plate", name, member=member, plane="yz", width=f"{width:.4f} mm",
-            height=f"{height:.4f} mm", x="0 mm", y=f"{sign * (s.tw + width) / 2:.4f} mm")]
+            height=f"{height:.4f} mm", x="0 mm", y=f"{sign * (web + width) / 2:.4f} mm")]
         rows += [new_operation("Weld", free(taken, f"filetes {name} {part}"), piece=name,
                                to=f"{member}.{part}") for part in ("web", "top", "bottom")]
         out += rows
@@ -531,7 +600,7 @@ def balance(joint: FreeJoint, combo: Combination) -> Balance:
     for name, f in combo.forces.items():
         m = joint.member(name)
         axes = m.axes()
-        arm = np.array([f.position, *m.offset]) @ axes
+        arm = np.array([f.position, *centroid(m)]) @ axes
         F = np.array([f.N, f.Vy, f.Vz]) @ axes
         M = np.array([f.Mx, f.My, f.Mz]) @ axes + np.cross(arm, F)
         parts[m.supported].append(np.concatenate([F, M]))

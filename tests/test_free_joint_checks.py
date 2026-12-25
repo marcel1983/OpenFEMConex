@@ -8,6 +8,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 from openconex.core.loads import Method
+from openconex.core.shapes import aisc_shapes
 
 from openfemconex import free_joint_checks as checks
 from openfemconex import free_joint_curves as curves
@@ -27,7 +28,6 @@ from openfemconex.free_joint import (
 )
 from openfemconex.free_joint.fem import FreeResult, WeldLine
 from openfemconex.free_joint.mesh import build, plane_mesh
-from openfemconex.free_joint.pieces import shape_of
 from openfemconex.i18n import set_language
 from openfemconex.report import check_title
 from openfemconex.units import display_units
@@ -40,6 +40,9 @@ V = 40e3
 """Shear of each bolt of the shear tab [N]."""
 FY, FU = 344.738, 448.159
 """ASTM A572 Gr. 50 [MPa]."""
+
+def shape_of(label):
+    return aisc_shapes().get(label).to_ishape()
 
 
 @pytest.fixture(scope="module")

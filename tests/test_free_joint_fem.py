@@ -6,18 +6,23 @@ import shutil
 
 import numpy as np
 import pytest
+from openconex.core.shapes import aisc_shapes
 
 from openfemconex.free_joint import Bolts, Forces, FreeJoint, Member, Plate, Weld, resolve
 from openfemconex.free_joint import fem as free_fem
 from openfemconex.free_joint.fem import Drive, solve
 from openfemconex.free_joint.mesh import build
-from openfemconex.free_joint.pieces import Joint3D, Resolved, _Resolver, shape_of
+from openfemconex.free_joint.pieces import Joint3D, Resolved, _Resolver
 from openfemconex.model import Steel
 from test_free_joint import INCH, shear_tab
 
 pytestmark = [pytest.mark.ccx,
               pytest.mark.skipif(shutil.which("ccx") is None, reason="needs CalculiX")]
 KIP = 4448.2216
+
+
+def shape_of(label):
+    return aisc_shapes().get(label).to_ishape()
 
 
 def test_shear_tab_by_pieces(tmp_path):
