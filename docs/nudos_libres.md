@@ -443,7 +443,8 @@ rígidos" repite el nudo libre sin que sus filetes cedan, que es la hipótesis d
 
 | Unión | Resultado | Modelo actual | Nudo libre | Con filetes rígidos |
 |---|---|---|---|---|
-@@MS6
+| Viga a momento con placas de ala contra el alma de la columna, MS-6 | Pernos del alma, los dos extremos | 56.5 kN | 41.2 y 44.3 kN | 40.2 y 42.0 kN |
+| | Filete de la placa del alma (relación) | 0.86 | 0.70 | |
 | Arriostre con la viga soldada contra el alma de la columna, −378 kN | Pernos de la viga | 30.1 a 44.5 kN | 28.2 a 45.9 kN | 26.9 a 44.2 kN |
 | | Filete de las placas de conexión (relación) | 1.04 | 0.54 | 1.05 |
 | | Filete de la cartela a la viga (relación) | 0.80 | 0.66 | 0.77 |
@@ -460,11 +461,14 @@ rígidos" repite el nudo libre sin que sus filetes cedan, que es la hipótesis d
 | | Filete de la cartela a la placa | 212 N/mm | 210 N/mm | |
 | Viga inclinada sobre columna, VSC-6 | Cortante del perno más cargado | 28.2 kN | 25.6 kN | |
 @@AA2
-@@BLIND
+| HSS con cubreplacas y pernos ciegos, ET-7 con una resistencia de fabricante supuesta | Cortante del perno más cargado | 62.2 kN | 59.1 kN | |
 
-- **Los filetes que ceden explican las diferencias mayores.** El catálogo los modela como resortes rígidos. En el arriostre
+- **Los filetes que ceden explican casi todas las diferencias mayores.** El catálogo los modela como resortes rígidos. En el arriostre
   contra el alma y en la placa del cordón de NC-1, el nudo libre con filetes rígidos queda a 6 % o menos del catálogo en
   las piezas más cargadas. Con su curva, el extremo del filete se descarga y la otra vía toma más.
+- **Pernos del alma de MS-6: −22 %, por su curva.** El catálogo los modela con su primera rigidez, lineal, y aquí ceden
+  poco a poco. Con esa rigidez y los filetes rígidos, el nudo libre da 53.8 y 54.2 kN (−4 a −5 %). No influyen el contacto
+  con el alma ni los filetes solos. En los dos modelos los pernos quedan por debajo de 0.55.
 - **Filete de la columna en NC-3.** La mitad de la diferencia es por lo mismo. El resto es de cómo se lee: el catálogo toma el
   extremo de una recta ajustada y el nudo libre, la media del peor décimo. La fuerza total es la misma.
 - **Tracción de los pernos de VSC-6.** 16.0 kN en el catálogo y 3.4 kN aquí: la fuerza de arriostramiento del

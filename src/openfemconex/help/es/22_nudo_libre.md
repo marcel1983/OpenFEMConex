@@ -42,6 +42,9 @@ solo ángulo de alas desiguales, los refuerzos de un arriostre de ángulos, los 
 arriostre W, el asiento deslizante y el relleno soldado bajo un cordón empalmado. El programa dice el motivo en cada
 caso.
 
+Una **placa doblada** convertida puede no cumplir por la deformación de su filete aunque cumpla en el catálogo. El
+modelo cuenta la fuerza que separa la placa de la viga junto al doblez, y la fórmula del Manual no.
+
 ## Perfiles y sus piezas
 
 ![Piezas y ejes de cada perfil](img/es/fl_perfiles.png)

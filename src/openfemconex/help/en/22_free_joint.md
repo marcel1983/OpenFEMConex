@@ -41,6 +41,9 @@ beam over a column, a column that leans sideways of the beam, the splice of a si
 reinforcement of an angle brace, the pairs of angles on the web of a W brace, the sliding seat and the welded filler
 under a spliced chord. The program tells the reason in each case.
 
+A converted **bent plate** may fail by the deformation of its fillet even when it passes in the catalogue. The model
+counts the force that pulls the plate away from the beam next to the bend, and the formula of the Manual does not.
+
 ## Shapes and their pieces
 
 ![Pieces and axes of each shape](img/en/fl_perfiles.png)
