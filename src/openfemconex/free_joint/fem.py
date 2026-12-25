@@ -1,0 +1,616 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 The OpenFEMConex contributors
+"""CalculiX model of a free joint: deck, run and results.
+
+* **Steel** elastic-plastic, with its yield stress multiplied by 0.90 (LRFD) or divided by
+  1.67 (ASD): there is no formula of the code that covers a joint of any shape, so the margin
+  goes in the model. The members stay elastic at more than their depth from the joint.
+* **Bolts**: each shear plane is a block of an elastic-plastic "bolt material" with the
+  load-deformation law of AISC Manual Part 7, as in :mod:`openfemconex.shear_tab_fem`; along
+  the bolt, four springs with E·A over the grip that only pull, up to the tensile
+  strength of the bolt.
+* **Fillets**: each length of weld is a block that follows the load-deformation curve of
+  AISC Manual Part 8 for a longitudinal weld, so the peaks at the ends spread along the weld.
+  Across, the block takes up to √3 times that force (von Mises); the check of the weld uses the
+  strength of the code for the direction of the force.
+* **Contact** without friction between bolted pieces.
+* **Large displacements**.
+
+The ends of the members are rigid sections. The loads of a member go to its end with the
+moment that gives the forces asked for at their section.
+"""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Iterable
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import numpy as np
+from openconex.core.loads import Method
+from openconex.core.materials import STEELS
+
+from openfemconex.free_joint.mesh import BoltPlane, FreeMesh, build
+from openfemconex.free_joint.model import COMPONENTS, Forces, FreeJoint, JointError
+from openfemconex.free_joint.pieces import resolve
+from openfemconex.model import E_STEEL, Steel
+
+__all__ = ["Drive", "FreeResult", "WeldLine", "read_result", "solve", "steel_of", "weld_strength",
+           "write_inp"]
+
+BLOCK = 200.0
+"""Side of the blocks of the bolts and height of those of the welds [mm]: large next to their
+deformation, so that the large displacements do not change their law."""
+TIE = 20.0
+"""Stiffness of a joint without deformation over E × element size."""
+LOOSE = 1e-4
+"""Stiffness of a bolt in compression over that in tension: the pieces press each other."""
+SMOOTH = 2e-5
+"""Smoothing of the contact gaps [mm]."""
+_CUBE = [(-1, -1, -1), (-1, 1, -1), (-1, 1, 1), (-1, -1, 1),
+         (1, -1, -1), (1, 1, -1), (1, 1, 1), (1, -1, 1)]
+"""Corners of a block along (its axis, two directions across), in the C3D8 order."""
+
+
+def steel_of(grade: str, factor: float = 1.0) -> Steel:
+    s = STEELS[grade]
+    return Steel(factor * s.Fy, s.Fu, name=grade)
+
+
+def yield_factor(method: Method | None) -> float:
+    """What multiplies the yield stress; ``None``: nominal strengths."""
+    return 1.0 if method is None else 0.9 if method is Method.LRFD else 1 / 1.67
+
+
+# ------------------------------------------------------------------------- the weld law
+def weld_strength(size: float, FEXX: float, angle: float = 0.0) -> float:
+    """Nominal strength of a fillet per length [N/mm], AISC 360-22 §J2.4: 0.60 F_EXX on its
+    throat, more when the force makes an ``angle`` [°] with the weld."""
+    return 0.60 * FEXX * size * math.sqrt(0.5) * \
+        (1 + 0.5 * math.sin(math.radians(angle)) ** 1.5)
+
+
+def weld_limit(size: float, angle: float) -> float:
+    """Deformation of a fillet at its fracture [mm] (AISC Manual Part 8)."""
+    return min(1.087 * size * (angle + 6) ** -0.65, 0.17 * size)
+
+
+def weld_curve(r: float, size: float, points: int = 14) -> list[tuple[float, float]]:
+    """(force, deformation) of a longitudinal fillet of strength ``r`` (AISC Manual Part 8):
+    R = r (p (1.9 − 0.9 p))^0.3, with p over the deformation at its strength."""
+    peak = 0.209 * size * 2 ** -0.32
+    ps = [0.005 * (1 / 0.005) ** (k / points) for k in range(points + 1)]
+    return [(r * (p * (1.9 - 0.9 * p)) ** 0.3, p * peak) for p in ps]
+
+
+def weld_material(r: float, size: float) -> tuple[float, list[tuple[float, float]]]:
+    """(E, plastic curve) of the block of a fillet; its section is BLOCK × its length."""
+    law = weld_curve(r, size)
+    G = law[0][0] / law[0][1]  # F / (length · BLOCK) over Δ / BLOCK
+    curve = []
+    for force, delta in law:
+        tau = force / BLOCK
+        curve.append((math.sqrt(3) * tau, max(delta / BLOCK - tau / G, 0.0) / math.sqrt(3)))
+    curve[0] = (curve[0][0], 0.0)
+    return 2 * G, curve
+
+
+# ------------------------------------------------------------------------- the deck
+@dataclass
+class Drive:
+    """Displacement imposed at the end of a member instead of the load along it."""
+
+    member: str
+    component: str
+    """One of the forces that the member carries: ``N`` moves its end along its axis."""
+    amount: float
+    """[mm] or [rad]."""
+
+
+@dataclass
+class _Numbers:
+    ends: dict[tuple[str, int], tuple[int, int]]
+    """(member, sign) -> reference and rotation nodes."""
+    control: int
+    axial: int
+    """First of the nodes of the springs along the bolts, two for each spring."""
+    bolts: int
+    """First corner of the blocks of the bolts."""
+    welds: int
+
+
+def _numbers(m: FreeMesh) -> _Numbers:
+    n = len(m.nodes) + 1
+    ends = {(e.member, e.sign): (n + 2 * k, n + 2 * k + 1) for k, e in enumerate(m.ends)}
+    control = n + 2 * len(m.ends)
+    bolts = control + 1 + 2 * sum(len(p.tension) for p in m.planes)
+    return _Numbers(ends, control, control + 1, bolts, bolts + 8 * len(m.planes))
+
+
+def _block(axis: np.ndarray, height: float, side: float) -> np.ndarray:
+    """Corners of a block with its height along ``axis``; the first four at its lower end."""
+    e = np.eye(3)[int(np.argmin(np.abs(axis)))]
+    e1 = np.cross(axis, e)
+    e1 /= np.linalg.norm(e1)
+    e2 = np.cross(axis, e1)
+    return np.array([a * height / 2 * axis + side / 2 * (b * e1 + c * e2) for a, b, c in _CUBE])
+
+
+def _lines(f, ids: Iterable[int], per_line: int = 12) -> None:
+    ids = [str(int(i)) for i in ids]
+    for k in range(0, len(ids), per_line):
+        f.write(", ".join(ids[k:k + per_line]) + ",\n")
+
+
+def _set(f, name: str, ids: Iterable[int]) -> None:
+    f.write(f"*NSET, NSET={name}\n")
+    _lines(f, ids)
+
+
+def _equation(f, terms: list[tuple[int, int, float]]) -> None:
+    """Σ coefficient × displacement = 0; the first term is the dependent one."""
+    f.write(f"{len(terms)}\n")
+    for k in range(0, len(terms), 4):
+        f.write(", ".join(f"{i}, {dof}, {c:.10f}" for i, dof, c in terms[k:k + 4]) + "\n")
+
+
+def _tension_law(k: float, strength: float) -> list[tuple[float, float]]:
+    """(force, stretch) of a spring of a bolt: it does not push, and it yields at its share of
+    the tensile strength."""
+    return [(-LOOSE * k * 10.0, -10.0), (0.0, 0.0), (strength, strength / k),
+            (1.02 * strength, strength / k + 10.0)]
+
+
+def _bolt_springs(p: BoltPlane, method: Method | None) -> tuple[float, float]:
+    """(stiffness, strength) of each spring of a bolt (AISC 360-22 Table J3.2)."""
+    n = len(p.tension)
+    return round(p.stiffness / n, 3), round(_phi(method) * p.bolt.Fnt * p.bolt.area / n, 3)
+
+
+def _phi(method: Method | None) -> float:
+    """Resistance factor of bolts and welds."""
+    return 1.0 if method is None else 0.75 if method is Method.LRFD else 0.5
+
+
+def _held(directions: list[np.ndarray]) -> list[list[tuple[int, float]]]:
+    """Equations, as (axis, coefficient) with the dependent axis first, that keep a vector from
+    having components along ``directions``. No dependent axis appears in another equation."""
+    a = np.array(directions, dtype=float)
+    pivots: list[int] = []
+    for row in range(len(a)):
+        free = [k for k in range(3) if k not in pivots]
+        pivot = max(free, key=lambda k: abs(a[row, k]))
+        a[row] /= a[row, pivot]
+        for other in range(len(a)):
+            if other != row:
+                a[other] -= a[other, pivot] * a[row]
+        pivots.append(pivot)
+    return [[(p, 1.0)] + [(k, float(a[i, k])) for k in range(3)
+                          if k != p and abs(a[i, k]) > 1e-9] for i, p in enumerate(pivots)]
+
+
+def held(joint: FreeJoint, member: str, sign: int) -> tuple[list[int], list[int]]:
+    """Axes of the member along which its end does not move, and about which it does not
+    turn. The ends of the member that holds the joint are pinned; a continuous one can shorten
+    at its far end."""
+    m = joint.member(member)
+    if m.supported:
+        if not m.continuous or m.ends == "fixed":
+            return [0, 1, 2], [0, 1, 2]
+        return ([1, 2] if sign > 0 else [0, 1, 2]), [0]
+    if sign < 0:
+        return [], []
+    return ([k for k in range(3) if COMPONENTS[k] not in m.carries],
+            [k for k in range(3) if COMPONENTS[3 + k] not in m.carries])
+
+
+def end_loads(m: FreeMesh, forces: Iterable[Forces]) -> dict[str, tuple[np.ndarray, np.ndarray]]:
+    """(force, moment) on the far end of each member, in the axes of the joint."""
+    joint = m.source.joint
+    out: dict[str, tuple[np.ndarray, np.ndarray]] = {}
+    for q in forces:
+        axes = joint.member(q.member).axes()
+        end = next(e for e in m.ends if e.member == q.member and e.sign > 0)
+        F = np.array([q.N, q.Vy, q.Vz]) @ axes
+        arm = (float(end.point @ axes[0]) - q.position) * axes[0]
+        M = np.array([q.Mx, q.My, q.Mz]) @ axes - np.cross(arm, F)
+        moves, turns = held(joint, q.member, 1)
+        for k in moves:
+            F = F - (F @ axes[k]) * axes[k]
+        for k in turns:
+            M = M - (M @ axes[k]) * axes[k]
+        F0, M0 = out.get(q.member, (np.zeros(3), np.zeros(3)))
+        out[q.member] = (F0 + F, M0 + M)
+    return out
+
+
+def write_inp(path: str | Path, m: FreeMesh, forces: Iterable[Forces], *,
+              method: Method | None = Method.LRFD, drive: Drive | None = None,
+              yield_scale: float | None = None, increments: int = 300, initial: float = 0.1,
+              largest: float = 0.25, least: float = 1e-5, history: bool = False) -> Path:
+    """The deck of one combination. ``method`` None: nominal strengths, for the curves.
+    ``yield_scale``: another factor on the yield stress than that of the method."""
+    from openfemconex.inp import _material
+    from openfemconex.shear_tab_fem import bolt_material, design_strength
+
+    path, num, joint = Path(path), _numbers(m), m.source.joint
+    phi = _phi(method)
+    welds = [(k, i) for k, w in enumerate(m.fillets) if w.face for i in range(len(w.pairs))]
+    solid = [q for w in m.fillets if not w.face for q in w.pairs]
+    with path.open("w") as f:
+        # ------------------------------------------------------------- nodes
+        f.write("** OpenFEMConex: free joint\n*NODE, NSET=NALL\n")
+        for i, (x, y, z) in enumerate(m.nodes, start=1):
+            f.write(f"{i}, {x:.5f}, {y:.5f}, {z:.5f}\n")
+        for e in m.ends:
+            for i in num.ends[e.member, e.sign]:
+                f.write(f"{i}, " + ", ".join(f"{v:.5f}" for v in e.point) + "\n")
+        f.write(f"{num.control}, 0., 0., 0.\n")
+        springs = [(p, a, b) for p in m.planes for a, b in p.tension]
+        for k, (p, _, _) in enumerate(springs):
+            for i in (num.axial + 2 * k, num.axial + 2 * k + 1):
+                f.write(f"{i}, " + ", ".join(f"{v:.5f}" for v in p.point) + "\n")
+        blocks = [_block(p.bolt.axis, BLOCK, BLOCK) for p in m.planes]
+        blocks += [_block(m.fillets[k].normal, BLOCK, math.sqrt(m.fillets[k].lengths[i] * BLOCK))
+                   for k, i in welds]
+        for k, corners in enumerate(blocks):
+            for j, c in enumerate(corners):
+                f.write(f"{num.bolts + 8 * k + j}, " + ", ".join(f"{v:.5f}" for v in c) + "\n")
+        # ------------------------------------------------------------- elements
+        eid = 0
+        sections = []
+        for k, (name, p) in enumerate(m.plates.items(), start=1):
+            factor = yield_factor(method) if yield_scale is None else yield_scale
+            for tag, cells, plastic in ((f"P{k}", p.cells[~p.elastic], True),
+                                        (f"F{k}", p.cells[p.elastic], False)):
+                if not len(cells):
+                    continue
+                f.write(f"** {name}\n*ELEMENT, TYPE=C3D8I, ELSET={tag}\n")
+                for c in cells:
+                    eid += 1
+                    f.write(f"{eid}, " + ", ".join(str(v) for v in c) + "\n")
+                sections.append((tag, steel_of(p.piece.grade, factor) if plastic else None))
+
+        def write_blocks(tag: str, which: list[int]) -> None:
+            nonlocal eid
+            f.write(f"*ELEMENT, TYPE=C3D8, ELSET={tag}\n")
+            for k in which:
+                eid += 1
+                first = num.bolts + 8 * k
+                f.write(f"{eid}, " + ", ".join(str(first + j) for j in range(8)) + "\n")
+
+        laws: dict[str, tuple] = {}
+        by_strength: dict[float, list[int]] = {}
+        for k, p in enumerate(m.planes):
+            by_strength.setdefault(round(p.strength, 3), []).append(k)
+        for j, (r, which) in enumerate(by_strength.items(), start=1):
+            write_blocks(f"BOLTS{j}", which)
+            laws[f"BOLTS{j}"] = bolt_material(r if method is None else design_strength(r, method),
+                                              BLOCK)
+        by_size: dict[tuple[float, float], list[int]] = {}
+        for n, (k, _) in enumerate(welds):
+            e = m.fillets[k].edge
+            by_size.setdefault((e.size, e.FEXX), []).append(len(m.planes) + n)
+        for j, ((size, FEXX), which) in enumerate(by_size.items(), start=1):
+            write_blocks(f"WELDS{j}", which)
+            laws[f"WELDS{j}"] = weld_material(phi * weld_strength(size, FEXX), size)
+        axial: dict[tuple[float, float], list[int]] = {}
+        for k, (p, _, _) in enumerate(springs):
+            axial.setdefault(_bolt_springs(p, method), []).append(k)
+        for j, which in enumerate(axial.values(), start=1):
+            f.write(f"*ELEMENT, TYPE=SPRING2, ELSET=AXIAL{j}\n")
+            for k in which:
+                eid += 1
+                # its stretch is the displacement of the first node less that of the second
+                f.write(f"{eid}, {num.axial + 2 * k + 1}, {num.axial + 2 * k}\n")
+        for dof in (1, 2, 3) if solid else ():
+            f.write(f"*ELEMENT, TYPE=SPRING2, ELSET=TIE{dof}\n")
+            for a, b in solid:
+                eid += 1
+                f.write(f"{eid}, {a}, {b}\n")
+        gaps: dict[tuple, list] = {}
+        for c in m.contacts:
+            key = (*(round(float(v), 8) for v in c.normal), float(f"{c.stiffness:.1e}"))
+            gaps.setdefault(key, []).append(c)
+        for j, group in enumerate(gaps.values(), start=1):
+            f.write(f"*ELEMENT, TYPE=GAPUNI, ELSET=GAP{j}\n")
+            for c in group:
+                eid += 1
+                f.write(f"{eid}, {c.slave}, {c.master}\n")
+        # ------------------------------------------------------------- constraints
+        f.write("*EQUATION\n")
+        for node, terms in m.ties:
+            for dof in (1, 2, 3):
+                _equation(f, [(node, dof, -1.0), *[(i, dof, w) for i, w in terms]])
+        fixed: list[tuple[int, int]] = []
+        for k, p in enumerate(m.planes):
+            n = p.bolt.axis
+            across = np.eye(3) - np.outer(n, n)  # the block takes the shear alone
+            for j in range(8):
+                corner, node = num.bolts + 8 * k + j, p.a if j < 4 else p.b
+                for dof in range(3):
+                    terms = [(node, i + 1, -float(across[dof, i])) for i in range(3)
+                             if abs(across[dof, i]) > 1e-9]
+                    if terms:
+                        _equation(f, [(corner, dof + 1, 1.0), *terms])
+                    else:
+                        fixed.append((corner, dof + 1))
+        for k, (p, a, b) in enumerate(springs):
+            n = p.bolt.axis
+            for i, node in ((num.axial + 2 * k, a), (num.axial + 2 * k + 1, b)):
+                _equation(f, [(i, 1, 1.0), *[(node, dof + 1, -float(n[dof])) for dof in range(3)
+                                             if abs(n[dof]) > 1e-9]])
+                fixed += [(i, 2), (i, 3)]
+        for q, (k, i) in enumerate(welds):
+            a, b = m.fillets[k].pairs[i]
+            for j in range(8):  # the normal of the face goes from the other piece (b) to a
+                corner = num.bolts + 8 * (len(m.planes) + q) + j
+                for dof in (1, 2, 3):
+                    _equation(f, [(corner, dof, 1.0), (b if j < 4 else a, dof, -1.0)])
+        for e in m.ends:
+            ref, rot = num.ends[e.member, e.sign]
+            axes = joint.member(e.member).axes()
+            moves, turns = held(joint, e.member, e.sign)
+            driven = COMPONENTS.index(drive.component) if drive and drive.member == e.member \
+                and e.sign > 0 else -1
+            for node, held_axes, first in ((ref, moves, 0), (rot, turns, 3)):
+                control = first <= driven < first + 3
+                rows = [axes[k] for k in held_axes]
+                if control:
+                    if driven - first in held_axes:
+                        raise JointError(f"la barra «{e.member}» no transmite {drive.component}")
+                    rows.append(axes[driven - first])
+                if not rows:
+                    continue
+                for equation, row in zip(_held(rows), range(len(rows)), strict=True):
+                    terms = [(node, axis + 1, c) for axis, c in equation]
+                    if control:
+                        # value of the pivot when the vector is that of the drive
+                        value = sum(c * axes[driven - first][axis] for axis, c in equation)
+                        if abs(value) > 1e-9:
+                            terms.append((num.control, 1, -value))
+                    if len(terms) == 1:
+                        fixed.append((node, terms[0][1]))
+                    else:
+                        _equation(f, terms)
+        for j, e in enumerate(m.ends, start=1):
+            ref, rot = num.ends[e.member, e.sign]
+            _set(f, f"END{j}", e.nodes)
+            f.write(f"*RIGID BODY, NSET=END{j}, REF NODE={ref}, ROT NODE={rot}\n")
+        f.write(f"*BOUNDARY\n{num.control}, 2, 3\n")
+        if drive is None:
+            f.write(f"{num.control}, 1, 1\n")
+        for node, dof in fixed:
+            f.write(f"{node}, {dof}, {dof}\n")
+        # ------------------------------------------------------------- materials
+        _material(f, "ELASTIC", E_STEEL, 0.3)
+        for tag, steel in sections:
+            if steel is not None:
+                _material(f, f"M{tag}", steel.E, steel.nu, steel.plastic_curve())
+            f.write(f"*SOLID SECTION, ELSET={tag}, "
+                    f"MATERIAL={'ELASTIC' if steel is None else 'M' + tag}\n\n")
+        for tag, (E, curve) in laws.items():
+            _material(f, f"M{tag}", E, 0.0, curve)
+            f.write(f"*SOLID SECTION, ELSET={tag}, MATERIAL=M{tag}\n\n")
+        for j, spring in enumerate(axial, start=1):
+            f.write(f"*SPRING, NONLINEAR, ELSET=AXIAL{j}\n1, 1\n" + "".join(
+                f"{force:.6e}, {stretch}\n" for force, stretch in _tension_law(*spring)))
+        for dof in (1, 2, 3) if solid else ():
+            f.write(f"*SPRING, ELSET=TIE{dof}\n{dof}, {dof}\n{TIE * E_STEEL * m.size:.6e}\n")
+        for j, (nx, ny, nz, k) in enumerate(gaps, start=1):
+            f.write(f"*GAP, ELSET=GAP{j}\n0.0, {-nx:.8f}, {-ny:.8f}, {-nz:.8f}, , {k:.6e}, "
+                    f"{k * SMOOTH:.6e}\n")
+        # ------------------------------------------------------------- the step
+        for tag in ("BOLTS", "WELDS"):
+            sets = [name for name in laws if name.startswith(tag)]
+            if sets:
+                f.write(f"*ELSET, ELSET={tag}\n" + ",\n".join(sets) + "\n")
+        f.write(f"*STEP, NLGEOM, INC={increments}\n*STATIC\n{initial}, 1.0, {least:g}, "
+                f"{largest}\n*CONTROLS, PARAMETERS=TIME INCREMENTATION\n"
+                "8, 10, 9, 30, 15, 4, 0, 10\n")
+        if drive is not None:
+            f.write(f"*BOUNDARY\n{num.control}, 1, 1, {drive.amount:.6e}\n")
+        loads = [(node, dof + 1, float(vector[dof]))
+                 for name, (F, M) in end_loads(m, forces).items()
+                 for node, vector in zip(num.ends[name, 1], (F, M), strict=True)
+                 for dof in range(3) if abs(vector[dof]) > 1e-9]
+        if loads:
+            f.write("*CLOAD\n")
+            for node, dof, value in loads:
+                f.write(f"{node}, {dof}, {value:.6e}\n")
+        every = ", FREQUENCY=1" if history else ""
+        _set(f, "ENDS", [*(i for q in num.ends.values() for i in q), num.control])
+        f.write(f"*NODE PRINT, NSET=ENDS{every}\nU, RF\n")
+        if m.planes:
+            _set(f, "BOLTPOINTS", [i for p in m.planes for q in p.tension for i in q])
+            f.write(f"*NODE PRINT, NSET=BOLTPOINTS{every}\nU\n*EL PRINT, ELSET=BOLTS{every}\nS\n")
+        if welds:
+            _set(f, "WELDPOINTS", [i for k, j in welds for i in m.fillets[k].pairs[j]])
+            f.write(f"*NODE PRINT, NSET=WELDPOINTS{every}\nU\n*EL PRINT, ELSET=WELDS{every}\nS\n")
+        if m.contacts:
+            _set(f, "CONTACTS", sorted({i for c in m.contacts for i in (c.slave, c.master)}))
+            f.write("*NODE PRINT, NSET=CONTACTS\nU\n")
+        f.write("*NODE FILE\nU\n*EL FILE\nS, PEEQ\n*END STEP\n")
+    return path
+
+
+# ------------------------------------------------------------------------- the results
+@dataclass
+class WeldLine:
+    """Forces along one fillet, on the piece it belongs to."""
+
+    group: str
+    piece: str
+    to: str
+    station: np.ndarray
+    """Position of each length from the start of the edge [mm]."""
+    lengths: np.ndarray
+    forces: np.ndarray
+    """(n, 3) force of the other piece on each length [N], in the axes of the joint."""
+    angles: np.ndarray
+    """Between each force and the weld [°]."""
+    ratios: np.ndarray
+    """Force over the available strength of that length for its direction (§J2.4)."""
+    stretch: np.ndarray
+    """Deformation over that of fracture for the direction of the force."""
+
+
+@dataclass
+class FreeResult:
+    converged: bool
+    fraction: float
+    """Share of the loads reached."""
+    bolts: dict[str, list[tuple[float, float]]]
+    """Group -> (largest shear of its planes, tension) of each bolt [N]."""
+    planes: list[np.ndarray]
+    """Force of the second piece on the first one at each shear plane [N]."""
+    welds: list[WeldLine]
+    strain: dict[str, float]
+    """Largest equivalent plastic strain of each piece (mean of an element)."""
+    ends: dict[str, tuple[np.ndarray, np.ndarray]]
+    """Displacement and rotation of the far end of each member."""
+    drive: tuple[float, float] = (0.0, 0.0)
+    """Imposed displacement and the force that it takes."""
+    pressure: float = 0.0
+    """Largest contact pressure [MPa]."""
+    seconds: float = 0.0
+    increments: int = 0
+    nodes: int = 0
+    curve: list[tuple[float, float]] = field(default_factory=list)
+    """(displacement, force) of the drive along the run."""
+
+
+def _blocks(m: FreeMesh) -> tuple[int, int, list[tuple[int, int]]]:
+    """(first element of the bolts, first one of the welds, weld lengths in order), following
+    :func:`write_inp`."""
+    first = 1 + sum(len(p.cells) for p in m.plates.values())
+    welds = [(k, i) for k, w in enumerate(m.fillets) if w.face for i in range(len(w.pairs))]
+    return first, first + len(m.planes), welds
+
+
+def _order(keys: list) -> list[int]:
+    """Position of each item once the items are grouped by key, as in the deck."""
+    groups: dict = {}
+    for k, key in enumerate(keys):
+        groups.setdefault(key, []).append(k)
+    position = [0] * len(keys)
+    for n, k in enumerate(i for g in groups.values() for i in g):
+        position[k] = n
+    return position
+
+
+def _force(row: np.ndarray, n: np.ndarray, area: float) -> np.ndarray:
+    """Force on the upper face of a block from its (uniform) stress."""
+    xx, yy, zz, xy, xz, yz = row[1:7]
+    return np.array([[xx, xy, xz], [xy, yy, yz], [xz, yz, zz]]) @ n * area
+
+
+def bolt_forces(m: FreeMesh, stress: dict, u: dict, method: Method | None
+                ) -> tuple[list[np.ndarray], list[float]]:
+    """(force of the second piece on the first one, tension) at each plane."""
+    first, _, _ = _blocks(m)
+    order = _order([round(p.strength, 3) for p in m.planes])
+    shears, tensions = [], []
+    for p, k in zip(m.planes, order, strict=True):
+        n = p.bolt.axis
+        row = stress.get(first + k)
+        shear = _force(row, n, BLOCK ** 2) if row is not None else np.zeros(3)
+        apart = [float((np.asarray(u.get(b, np.zeros(3)))[:3]
+                        - np.asarray(u.get(a, np.zeros(3)))[:3]) @ n) for a, b in p.tension]
+        shears.append(shear - (shear @ n) * n)
+        force, stretch = zip(*_tension_law(*_bolt_springs(p, method))[1:], strict=True)
+        tensions.append(float(np.interp(apart, stretch, force).sum()))
+    return shears, tensions
+
+
+def weld_lines(m: FreeMesh, stress: dict, u: dict, method: Method | None) -> list[WeldLine]:
+    _, first, welds = _blocks(m)
+    order = _order([(m.fillets[k].edge.size, m.fillets[k].edge.FEXX) for k, _ in welds])
+    phi = _phi(method)
+    found: dict[int, list] = {}
+    for (k, i), n in zip(welds, order, strict=True):
+        w = m.fillets[k]
+        row = stress.get(first + n)
+        # the upper face of the block moves with the welded piece
+        F = -_force(row, w.normal, w.lengths[i] * BLOCK) if row is not None else np.zeros(3)
+        a, b = w.pairs[i]
+        moved = np.asarray(u.get(a, np.zeros(3)))[:3] - np.asarray(u.get(b, np.zeros(3)))[:3]
+        found.setdefault(k, []).append((F, float(np.linalg.norm(moved))))
+    out = []
+    for k, rows in found.items():
+        w, e = m.fillets[k], m.fillets[k].edge
+        along = (e.end - e.start) / np.linalg.norm(e.end - e.start)
+        F = np.array([r[0] for r in rows]).reshape(-1, w.rows, 3).sum(axis=1)
+        moved = np.array([r[1] for r in rows]).reshape(-1, w.rows).max(axis=1)
+        lengths = w.lengths.reshape(-1, w.rows).sum(axis=1)
+        size = np.linalg.norm(F, axis=1)
+        angles = np.degrees(np.arccos(np.clip(np.abs(F @ along) / np.maximum(size, 1e-9), 0, 1)))
+        strength = np.array([phi * weld_strength(e.size, e.FEXX, a) for a in angles])
+        limits = np.array([weld_limit(e.size, a) for a in angles])
+        out.append(WeldLine(e.group, e.piece, e.to, w.station[::w.rows], lengths, F, angles,
+                            size / np.maximum(lengths * strength, 1e-9), moved / limits))
+    return out
+
+
+def read_result(base: Path, m: FreeMesh, run, method: Method | None = Method.LRFD,
+                drive: Drive | None = None) -> FreeResult:
+    from openfemconex.results import read_dat, read_dat_history, read_frd
+
+    dat, num = read_dat(base.with_suffix(".dat")), _numbers(m)
+    shears, tensions = bolt_forces(m, dat.get("stresses/BOLTS", {}),
+                                   dat.get("displacements/BOLTPOINTS", {}), method)
+    bolts: dict[str, dict[int, tuple[float, float]]] = {}
+    for p, F, T in zip(m.planes, shears, tensions, strict=True):
+        group = bolts.setdefault(p.bolt.group, {})
+        V0, T0 = group.get(p.bolt.number, (0.0, 0.0))
+        group[p.bolt.number] = (max(V0, float(np.linalg.norm(F))), max(T0, T))
+    frd = read_frd(base.with_suffix(".frd"))
+    peeq = np.zeros(m.solid)
+    if "PE" in frd:
+        ids, values = frd["PE"]
+        keep = ids <= m.solid
+        peeq[ids[keep] - 1] = values[keep][:, 0]
+    strain = {name: float(peeq[p.cells[~p.elastic] - 1].mean(axis=1).max(initial=0.0))
+              for name, p in m.plates.items()}
+    ends_u = dat.get("displacements/ENDS", {})
+    ends = {name: tuple(np.asarray(ends_u.get(i, np.zeros(3)))[:3] for i in nodes)
+            for (name, sign), nodes in num.ends.items() if sign > 0}
+    cu = dat.get("displacements/CONTACTS", {})
+    pressure = 0.0
+    for c in m.contacts:
+        if c.slave in cu and c.master in cu:
+            closed = -float((cu[c.slave][:3] - cu[c.master][:3]) @ c.normal)
+            pressure = max(pressure, c.stiffness * closed / c.area)
+    curve: list[tuple[float, float]] = []
+    if drive is not None:
+        us = read_dat_history(base.with_suffix(".dat"), "displacements/ENDS")
+        fs = read_dat_history(base.with_suffix(".dat"), "forces/ENDS")
+        curve = [(0.0, 0.0)] + [(float(a[num.control][0]), float(b[num.control][0]))
+                                for (_, a), (_, b) in zip(us, fs, strict=False)]
+    return FreeResult(
+        run.converged, run.step_time if run.step else 0.0,
+        {g: [rows[k] for k in sorted(rows)] for g, rows in bolts.items()}, shears,
+        weld_lines(m, dat.get("stresses/WELDS", {}), dat.get("displacements/WELDPOINTS", {}),
+                   method),
+        strain, ends, curve[-1] if curve else (0.0, 0.0), pressure, run.seconds, run.increments,
+        len(m.nodes), curve)
+
+
+def solve(joint: FreeJoint, forces: Iterable[Forces], workdir: str | Path, *,
+          name: str = "nudo", method: Method | None = Method.LRFD, size: float = 0.0,
+          drive: Drive | None = None, threads: int | None = None, cancel=None,
+          timeout: float | None = None, mesh: FreeMesh | None = None, **step
+          ) -> tuple[FreeMesh, FreeResult]:
+    """Mesh the joint and solve one combination."""
+    from openfemconex.runner import run_ccx
+
+    workdir = Path(workdir)
+    workdir.mkdir(parents=True, exist_ok=True)
+    m = mesh or build(resolve(joint), size)
+    inp = write_inp(workdir / f"{name}.inp", m, list(forces), method=method, drive=drive,
+                    history=drive is not None, **step)
+    run = run_ccx(inp, threads=threads, cancel=cancel, timeout=timeout)
+    if run.step == 0:
+        raise RuntimeError(f"ccx did not converge on the first increment; see {run.log}")
+    return m, read_result(run.base, m, run, method, drive)

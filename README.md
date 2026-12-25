@@ -415,7 +415,8 @@ Algunos resultados del FEM:
 | DG1 2.ª ed. 4.11, anclaje con arandela soldada | 46.7 > 25.1 ksi | 46.7 > 25.1 ksi |
 
 Detalle en [docs/validacion.md](docs/validacion.md) y
-[docs/verificaciones.md](docs/verificaciones.md).
+[docs/verificaciones.md](docs/verificaciones.md). El núcleo de los nudos de forma libre, todavía
+sin interfaz, está en [docs/nudos_libres.md](docs/nudos_libres.md).
 
 ## Descargas
 
