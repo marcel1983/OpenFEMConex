@@ -48,6 +48,7 @@ resumen en Excel y los reportes juntos.
 | Nudos de armadura HSS (T, Y, X, K y N) | Tubos soldados directamente a un cordón continuo: cordón rectangular o redondo, diagonales separadas o traslapadas; reparto entre K, Y y X, momentos en T, Y y X, límites de aplicación y soldadura | AISC 360-22 Capítulos H, J y K, Guía de Diseño 24 | Sí | Fuerza-indentación y momento-giro (T, Y y X) |
 | Nudos de armadura con cartela (K, N, KT y T) | De una a tres barras (L, 2L o HSS, soldadas o empernadas) con una cartela a un cordón continuo de dos ángulos, perfil T o HSS rectangular; la cartela se dimensiona sola o a mano | AISC 360-22 Capítulos D a H, J y K, Manual Partes 7 a 9 y 13, Guías de Diseño 24 y 29 | Sí | Fuerza-desplazamiento de cada barra |
 | Cordón empalmado y apoyos de armadura con cartela | Cordón 2L o T cortado en el nudo, con placa opcional bajo las alas y quiebres; apoyo sobre un asiento fijo o deslizante (columna, viga o concreto) y apoyo contra el ala o el alma de una columna W | AISC 360-22 Capítulos D a H, J y K, Manual Partes 7, 9, 13 y 14, Guía de Diseño 29, ACI 318-19 Cap. 17, NCHRP 12-84 | Sí | Fuerza-desplazamiento del cordón o de las barras |
+| Nudo libre | Barras W en cualquier dirección con cortes, placas, placas de extremo, pernos y soldaduras a elección | Todavía sin verificación de la norma | Sí | No |
 
 ## Galería
 
@@ -405,6 +406,16 @@ altura variable o acartelada. Ejemplo
 
 </details>
 
+<details><summary><b>Nudo libre</b></summary>
+
+Para las uniones que no están en el catálogo: barras W en cualquier dirección y una lista ordenada
+de cortes, placas, placas de extremo, pernos y soldaduras, con la vista 3D al día en cada cambio.
+Cargas por barra con comprobación del equilibrio, y modelo CalculiX con las fuerzas de cada perno y
+filete, los esfuerzos y la deformación plástica. **Todavía no verifica la norma ni el pandeo, ni
+hace reporte**: el resultado no dice si el nudo cumple. Ejemplo `examples/nudo_libre.ocnx`.
+
+</details>
+
 ## Validación
 
 Los ejemplos de la Guía de Diseño 1 se reproducen en las pruebas automáticas.
@@ -417,8 +428,8 @@ Algunos resultados del FEM:
 | DG1 2.ª ed. 4.11, anclaje con arandela soldada | 46.7 > 25.1 ksi | 46.7 > 25.1 ksi |
 
 Detalle en [docs/validacion.md](docs/validacion.md) y
-[docs/verificaciones.md](docs/verificaciones.md). El núcleo de los nudos de forma libre, todavía
-sin interfaz, está en [docs/nudos_libres.md](docs/nudos_libres.md).
+[docs/verificaciones.md](docs/verificaciones.md). La comparación de los
+nudos libres con ensayos está en [docs/nudos_libres.md](docs/nudos_libres.md).
 
 ## Descargas
 

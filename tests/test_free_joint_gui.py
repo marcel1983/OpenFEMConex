@@ -1,0 +1,212 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 The OpenFEMConex contributors
+"""Interface of the free joint and its F1 help, without OpenGL."""
+
+import os
+import shutil
+from pathlib import Path
+
+import pytest
+
+pytest.importorskip("PySide6")
+pytest.importorskip("pytestqt")
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+os.environ["OPENFEMCONEX_NO_3D"] = "1"
+
+from PySide6.QtCore import Qt  # noqa: E402
+
+from openfemconex import free_joint_project as fj  # noqa: E402
+from openfemconex import i18n  # noqa: E402
+from openfemconex.gui.connection_picker import ConnectionPicker, type_family  # noqa: E402
+from openfemconex.gui.free_joint_panel import (  # noqa: E402
+    HELP_TOPIC,
+    MEMBER_FIELDS,
+    OPERATION_FIELDS,
+)
+from openfemconex.gui.help import _files, find_section, headings, topics  # noqa: E402
+from openfemconex.gui.main import MainWindow  # noqa: E402
+
+EXAMPLE = Path(__file__).parents[1] / "examples" / "nudo_libre.ocnx"
+
+
+@pytest.fixture
+def window(qtbot, monkeypatch):
+    w = MainWindow()
+    qtbot.addWidget(w)
+    monkeypatch.setattr(w, "_confirm_discard", lambda: True)
+    index = w.state.add_connection("free_joint")
+    w.set_mode(fj.TYPE, index)
+    return w
+
+
+def type_in(page, key, text):
+    form = page.stack.currentWidget()
+    form.widgets[key].setText(text)
+    form.widgets[key].editingFinished.emit()
+
+
+def test_picker_family(qtbot):
+    picker = ConnectionPicker()
+    qtbot.addWidget(picker)
+    assert picker.buttons["free_joint"].isEnabled()
+    assert type_family("free_joint") == "Nudo libre"
+
+
+def test_new_connection_and_shared_stages(window):
+    second = window.state.add_connection("free_joint")
+    assert [c["name"] for c in window.state.connections()] == ["NL-1", "NL-2"]
+    assert second == 1 and window.ribbons.currentWidget() is window.fl_ribbon
+    assert {"Cargas", "Análisis"} <= set(window.fl_ribbon._names)
+    assert window.fl.error == ""
+    calls = []
+    window.solve_fl = lambda: calls.append("fl")
+    window.analysis_panel.solve_requested.emit()
+    assert calls == ["fl"]
+
+
+def test_edit_a_bar_and_undo(window):
+    bars = window.fl.bars
+    window.show_fl_page("Barras")
+    bars.select_row(1)
+    type_in(bars, "azimuth", "15,5")
+    type_in(bars, "offset_y", "20")
+    row = window.fl.data["members"][1]
+    assert row["azimuth"] == 15.5 and row["offset_y"] == "20 mm"
+    type_in(bars, "name", "V-1")
+    assert window.fl.data["operations"][2]["pieces"] == ["placa", "V-1.web"]
+    assert window.fl.combinations.source.bar == "V-1"
+    window.undo()
+    assert window.fl.data["members"][1]["name"] == "viga"
+    assert window.fl.data["operations"][2]["pieces"] == ["placa", "viga.web"]
+
+
+def test_a_repeated_name_is_refused(window):
+    bars = window.fl.bars
+    bars.select_row(1)
+    for name in ("columna", "", "a.b"):
+        type_in(bars, "name", name)
+        assert window.fl.data["members"][1]["name"] == "viga"
+        assert "nombre" in bars.error.text()
+
+
+def test_operations_list(window):
+    ops = window.fl.operations
+    ops.select_row(3)
+    ops.add("Plate")
+    assert [o["op"] for o in window.fl.data["operations"]][-2:] == ["Weld", "Plate"]
+    assert ops.index == 4 and window.fl.data["operations"][4]["name"] == "placa 2"
+    assert "placa 2" in window.fl.error  # loose
+    ops.duplicate()
+    assert window.fl.data["operations"][5]["name"] == "placa 2 2"
+    ops.remove()
+    ops.remove()
+    assert window.fl.error == "" and len(window.fl.data["operations"]) == 4
+    ops.select_row(1)
+    ops.move_row(-1)  # the plate before the cut: nothing changes
+    assert window.fl.error == "" and window.fl.data["operations"][0]["op"] == "Plate"
+    ops.move_row(1)
+    ops.move_row(1)  # after its bolts
+    assert window.fl.failed == 1 and "operación 2" in ops.error.text()
+    assert window.status_label.text().startswith("Datos no válidos")
+
+
+def test_stiffeners_button(window):
+    window.fl.operations.select_row(3)
+    window.fl.operations.add("stiffeners")
+    assert len(window.fl.data["operations"]) == 12 and window.fl.error == ""
+
+
+def test_fields_follow_the_choices(window):
+    ops = window.fl.operations
+    ops.select_row(1)
+    form = ops.stack.currentWidget()
+    assert form.form.isRowVisible(form.widgets["width"])
+    assert not form.form.isRowVisible(form.widgets["points"])
+    box = form.widgets["shape"]
+    box.setCurrentIndex(box.findData("outline"))
+    box.activated.emit(box.currentIndex())
+    assert form.form.isRowVisible(form.widgets["points"])
+    form.widgets["points"].table.setCurrentCell(0, 0)
+    form.widgets["points"]._add()
+    assert len(window.fl.data["operations"][1]["points"]) == 4
+    ops.select_row(2)
+    pieces = ops.stack.currentWidget().widgets["pieces"]
+    assert pieces.ticked() == ["viga.web", "placa"]
+    assert [pieces.item(i).text() for i in (0, 4)] == ["columna: ala +z", "viga: alma"]
+    pieces.item(4).setCheckState(Qt.CheckState.Unchecked)
+    assert window.fl.data["operations"][2]["pieces"] == ["placa"]
+    assert "dos piezas o más" in window.fl.error
+
+
+def test_loads_by_bar_and_balance(window):
+    panel = window.fl.combinations
+    assert panel.source.bar == "viga"
+    assert panel.source.hidden() == {"Vy", "Mx", "My", "Mz"}
+    panel.cases.item(0, 4).setText("-30")
+    assert window.fl.data["cases"][0]["loads"] == {"viga": {"Vz": "-30 kN"}}
+    assert panel.balance.item(0, 3).text() == "-42 kN" and panel.balance.item(0, 7).text() == "—"
+    panel.set_bar("columna")
+    assert panel.source.hidden() == set() and panel.cases.item(0, 2).text() == ""
+    panel.cases.item(0, 2).setText("10")
+    loads = window.fl.data["cases"][0]["loads"]
+    assert loads == {"viga": {"Vz": "-30 kN"}, "columna": {"N": "10 kN"}}
+    assert panel.balance.item(0, 7).text() == "No cierra"
+    assert window.status_label.text().startswith("Las cargas no están en equilibrio")
+    panel._add_case()
+    assert window.fl.data["cases"][2]["loads"] == {"columna": {"N": "0 kN", "Vy": "0 kN"}}
+    panel.cases.setCurrentCell(0, 0)
+    panel._remove_case()
+    assert window.fl.data["cases"][0]["loads"] == {"viga": {"Vz": "-40 kN"}}
+
+
+def test_tree_opens_the_row(window):
+    top = window.tree.topLevelItem(0)
+    joint = next(top.child(i) for i in range(top.childCount()) if "NL-1" in top.child(i).text(0))
+    operations = joint.child(1)
+    assert operations.child(2).text(0) == "3. Pernos: pernos"
+    window._tree_clicked(operations.child(2))
+    assert window.properties.currentWidget() is window.fl.pages["Operaciones"]
+    assert window.fl.operations.index == 2 and window.fl.selection == ("operations", 2)
+
+
+@pytest.mark.ccx
+@pytest.mark.skipif(shutil.which("ccx") is None, reason="needs CalculiX")
+def test_solve_from_the_window(window, qtbot, tmp_path, monkeypatch):
+    monkeypatch.setattr(window.state, "output_dir", lambda: tmp_path)
+    window.state.settings.fast = True
+    combos = window.fl.combinations.combos
+    combos.item(0, 0).setCheckState(Qt.CheckState.Unchecked)
+    window.solve_fl()
+    qtbot.waitUntil(lambda: window.fl_worker is None, timeout=300_000)
+    assert "LRFD-2: convergió" in window.log.toPlainText()
+    assert window.fl_fem_box.count() == 1 and window.fl.checks.rowCount() > 10
+    # without checks of the code it never says that the joint is adequate
+    assert "sin verificaciones" in window.status_label.text()
+    window.fl.bars.select_row(1)
+    type_in(window.fl.bars, "load_at", "200")
+    assert "desactualizados" in window.status_label.text()
+
+
+def test_help_sections_of_every_field():
+    index, _ = find_section(HELP_TOPIC)
+    assert topics("es")[index][0] == "Nudo libre"
+    spanish = headings(topics("es")[index][1])
+    english = headings(topics("en")[index][1])
+    assert len(spanish) == len(english)
+    assert len(_files("es")) == len(_files("en"))
+    for fields in (MEMBER_FIELDS, *OPERATION_FIELDS.values()):
+        assert {f.help for f in fields} <= set(spanish)
+
+
+def test_every_text_of_the_fields_is_in_english():
+    texts = {t for fields in (MEMBER_FIELDS, *OPERATION_FIELDS.values()) for f in fields
+             for t in (f.label, f.tip, *(label for _, label in f.options)) if t}
+    texts |= {*fj.OPERATION_NAMES.values(), *fj.PLANES.values(), *fj.PARTS.values()}
+    same = {"E70XX", "E80XX"}
+    assert {t for t in texts - same if t not in i18n.EN} == set()
+
+
+def test_example_opens(window):
+    window.state.open(EXAMPLE)
+    window.set_mode(fj.TYPE, 0)
+    assert window.fl.error == "" and window.fl.bars.rows.count() == 4

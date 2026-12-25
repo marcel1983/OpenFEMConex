@@ -46,6 +46,7 @@ from openfemconex import (
     column_on_beam_project,
     embedded_plate_project,
     end_plate_project,
+    free_joint_project,
     gusset_joint_project,
     hss_joint_project,
     hss_splice_project,
@@ -68,8 +69,11 @@ PREFIX = {
     hss_splice_project.TYPE: "hss", column_on_beam_project.TYPE: "cb",
     bracing_project.TYPE: "ar", chevron_project.TYPE: "ch", embedded_plate_project.TYPE: "pe",
     hss_joint_project.TYPE: "hj", gusset_joint_project.TYPE: "gj",
-    beam_on_column_project.TYPE: "bc"}
+    beam_on_column_project.TYPE: "bc", free_joint_project.TYPE: "fl"}
 """Prefix of the commands of each type: ``solve_ep``, ``ep_worker``, ``generate_ep_report``."""
+
+UNCHECKED = {free_joint_project.TYPE}
+"""Types with a CalculiX model but no checks yet, and so without a verdict or a report."""
 
 KIND_OF: dict[str, Callable[[dict], str]] = {
     m.TYPE: m.kind_of for m in (
@@ -293,6 +297,11 @@ class BatchWindow:
             ok = self._editor_row(row, mode)
         notes = []
         outcome = self._outcome(index)
+        if mode in UNCHECKED and row.solved:
+            notes.append(tr("Resuelto con CalculiX, todavía sin verificaciones de la norma: el "
+                            "resultado no dice si cumple."))
+            if row.state != batch.STALE:
+                row.state = batch.INCOMPLETE
         if ok is not None and row.state != batch.STALE:
             bad = next((c for c in row.combos if not c.ok), None)
             row.state = batch.OK if ok else batch.NG
@@ -327,13 +336,15 @@ class BatchWindow:
         solved = self.editors()[mode].results_of(row.index)
         if solved is None:
             return None
-        self._govern(row, solved.worst, [c for r in solved.results for c in r.fem_checks])
-        row.combos = [batch.combo_row(r.combo.name, r.fem_checks, r.checks, bool(r.fem))
-                      for r in solved.results]
         row.total = len(solved.names)
         row.solved = sum(bool(r.fem) for r in solved.results if r.combo.name in solved.names)
         if not solved.fresh:
             row.state = batch.STALE
+        if mode in UNCHECKED:
+            return None
+        self._govern(row, solved.worst, [c for r in solved.results for c in r.fem_checks])
+        row.combos = [batch.combo_row(r.combo.name, r.fem_checks, r.checks, bool(r.fem))
+                      for r in solved.results]
         return solved.ok
 
     def _base_row(self, row: batch.Row) -> bool | None:
@@ -476,9 +487,12 @@ class BatchWindow:
         if not (own and own.fresh) and not editor.calculate():
             raise ValueError(tr("no se pudo calcular: {error}", error=editor.error))
         names = {c.name for c in editor.combination_list()}
-        governing = batch.governing_combinations(
-            [(r.combo.name, r.checks) for r in editor.results if r.combo.name in names],
-            self._batch_limit)
+        if mode in UNCHECKED:  # nothing to compare the combinations with
+            governing = editor.combinations.selected()
+        else:
+            governing = batch.governing_combinations(
+                [(r.combo.name, r.checks) for r in editor.results if r.combo.name in names],
+                self._batch_limit)
         left = self._pending(governing, set(kept), before)
         if own and own.fresh and left is None:
             return None
@@ -491,6 +505,8 @@ class BatchWindow:
             if name not in (left or governing):
                 editor.attach_fem(name, sides)
         started = getattr(self, f"{PREFIX[mode]}_worker", None) is not None
+        if mode in UNCHECKED and not started and self._batch_now.notes:
+            raise ValueError(self._batch_now.notes.pop())
         self._no_model(started)
         return started
 
@@ -605,6 +621,7 @@ class BatchWindow:
         self.show_batch()
         rows = self.batch_rows()
         todo = [r for r in rows if r.state in (batch.OK, batch.NG, batch.INCOMPLETE)
+                and self._mode_of(r.index) not in UNCHECKED
                 and (r.solved or self._mode_of(r.index) != "base_plate")]
         self._batch_back = (self.mode, self._current_index())
         self._batch_total, self._batch_stop = len(todo), False

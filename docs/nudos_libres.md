@@ -1,8 +1,9 @@
 # Nudos libres: el núcleo
 
 El paquete `openfemconex.free_joint` calcula con CalculiX un nudo de forma cualquiera, descrito
-por piezas. Es la primera fase del módulo: **todavía no hay interfaz, comprobaciones de la norma,
-reporte ni pandeo**; se usa desde Python.
+por piezas. Se usa desde la ventana (tipo *Nudo libre*, abajo) o desde Python. **Todavía no hay
+comprobaciones de la norma, reporte ni pandeo**: el programa da fuerzas, esfuerzos y deformaciones,
+y nunca dice que el nudo cumple.
 
 ## Descripción
 
@@ -149,3 +150,27 @@ arriostres tarda unos cuatro minutos con dos hilos.
 
 Pruebas: `tests/test_free_joint.py` (piezas, malla y leyes) y `tests/test_free_joint_fem.py`
 (CalculiX).
+
+## En la ventana
+
+| Archivo | Qué hace |
+|---|---|
+| `free_joint_project.py` | Datos de la conexión `free_joint` en el proyecto, lectura con unidades, borrador hasta la primera operación con error, combinaciones, equilibrio, cálculo de una combinación y filas de resultados |
+| `free_joint_scene.py` | Dibujo de las piezas, con la fila elegida en rojo, y de los resultados |
+| `gui/free_joint_panel.py` | Paneles de barras, operaciones y cargas; el editor |
+| `gui/free_joint_window.py` | Pestañas, árbol y análisis |
+
+En el archivo, una conexión tiene `members` (perfil, `azimuth`, `slope`, `roll`, `offset_y`,
+`offset_z`, `supported`, `continuous`, `ends`, `carries`, `load_at`), `operations` (cada una con
+`op`: `Cut`, `Plate`, `EndPlate`, `Bolts` o `Weld`) y `cases`, donde `loads` guarda las fuerzas de
+cada barra (`N`, `Vy`, `Vz`, `Mx`, `My`, `Mz`, en los ejes de la barra).
+
+- Las fuerzas de las barras que no sostienen el nudo cargan el modelo. Las que se escriben en la
+  barra que lo sostiene no se aplican: sirven para comprobar el equilibrio, con aviso si falta más
+  del 2 %. Por eso **la carga axial que baja por la columna no entra en el modelo**.
+- La fuerza de un filete se da como el promedio en el décimo más cargado de su largo.
+- No se detectan piezas que se atraviesan ni piezas que se tocan sin unión.
+
+Ejemplo: `examples/nudo_libre.ocnx`, una columna con una viga de placa simple, una viga soldada al
+alma y una diagonal soldada al ala. Pruebas: `tests/test_free_joint_project.py` y
+`tests/test_free_joint_gui.py`.
