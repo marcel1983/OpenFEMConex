@@ -623,7 +623,9 @@ La placa de extremo cambia el modelo donde la conexión toca el apoyo:
   lo sujeta un resorte con la rigidez axial del perno, E·A<sub>b</sub>/agarre (placa
   más apoyo); en el plano de la cara, un cubo de material de perno con la ley de la
   Parte 7 y R<sub>ult</sub> = el menor entre F<sub>nv</sub>A<sub>b</sub> y el
-  aplastamiento en la placa y en el apoyo (2.4 d t F<sub>u</sub>).
+  aplastamiento en la placa y en el apoyo (2.4 d t F<sub>u</sub>). El corte cruza en
+  la cara del apoyo (x = 0), donde se corta el perno: así el momento V·e del extremo de
+  la viga llega completo a la tracción de los pernos y al contacto.
 - El **apoyo es el real** (ver *Apoyo real en el modelo*): el contacto y los pernos
   se apoyan en el ala o el alma del apoyo, que se dobla y deja girar más a la placa,
   y la tracción de los pernos baja respecto de un apoyo rígido.
@@ -747,9 +749,9 @@ menos momento. Resultados de los ejemplos con malla rápida (combinación LRFD m
 | Conexión | Apoyo | M en la cara, rígido → real | Perno más traccionado | Suma de tracciones |
 |---|---|---|---|---|
 | Placa simple II.A-17A | ala W14X90 (0.71 in) | 156 → 156 kip·in | — | — |
-| Placa de extremo II.A-11A | alma W21X62 (0.40 in) | 87 → 37 kip·in | 12.4 → 10.4 kips | 54 → 36 kips |
-| Ángulo doble II.A-1A | ala W14X90 (0.71 in) | 796 → 658 kip·in | 20.5 → 21.0 kips | 174 → 173 kips |
-| Ángulo doble II.A-1A | alma W14X90 (0.44 in) | 796 → 341 kip·in | 21.3 → 20.1 kips | 183 → 104 kips |
+| Placa de extremo II.A-11A | alma W21X62 (0.40 in) | 90 → 63 kip·in | 11.8 → 8.8 kips | 55 → 29 kips |
+| Ángulo doble II.A-1A | ala W14X90 (0.71 in) | 822 → 817 kip·in | 16.6 → 17.3 kips | 158 → 155 kips |
+| Ángulo doble II.A-1A | alma W14X90 (0.44 in) | 822 → 499 kip·in | 17.3 → 17.8 kips | 165 → 90 kips |
 
 Un ala gruesa se comporta casi como un apoyo rígido; un alma delgada reduce mucho
 el momento y la tracción total de los pernos. La tracción del perno superior del

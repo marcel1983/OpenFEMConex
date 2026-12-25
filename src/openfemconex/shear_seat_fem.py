@@ -519,9 +519,9 @@ def build_model(st: ShearTab, size: float | None = None, fast: bool = False) -> 
     bs = _beam_sets(st, coords, beam, xb, max(reach, la), x_mid)
     mesh_n = len(coords)
     all_pts = list(pts) + top_pts
-    extra = [coords[face - 1], *_support_bolt_nodes(pts, tf_),
-             *_support_bolt_nodes(top_pts, ta)]
-    rot = _support_rot_nodes(sup, all_pts, tf_) if all_pts else []
+    extra = [coords[face - 1], *_support_bolt_nodes(pts),
+             *_support_bolt_nodes(top_pts)]
+    rot = _support_rot_nodes(sup, all_pts) if all_pts else []
     n_extra = sum(len(e) for e in extra) + sum(len(e) for e in rot)
     bb_nodes = [np.array([(x, y, z)] * BEAM_BOLT_NODES) for x, y, z in bb_xyz]
     coords = np.vstack([coords, *extra, *rot, *bb_nodes])

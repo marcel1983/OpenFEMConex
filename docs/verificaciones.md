@@ -308,7 +308,8 @@ placa simple).
 | `shear_tab.fem_plate_strain`, `shear_tab.fem_beam_strain`, `shear_tab.fem_support_strain` (apoyo real) | PEEQ ≤ límite de Análisis |
 
 II.A-1A con malla rápida: LRFD (226 kips) en unos 5 min; pernos al apoyo a 0.37 de
-Δ_max y del alma a 0.32; tracción del perno superior ≈ 20 kips (entra al veredicto).
+Δ_max y del alma a 0.32; momento en la cara 92 kN·m (817 kip·in, el del equilibrio) y
+tracción del perno superior ≈ 17 kips (entra al veredicto).
 
 ### Placa de extremo a corte
 
@@ -338,7 +339,12 @@ la cara del apoyo (x = 0) y la viga, que comparte los nodos del alma con la plac
 (soldadura rígida); cada nodo de la cara apoya con un GAPUNI que comprime y no
 tracciona (suavizado `SMOOTH`); cada perno es un parche rígido del agujero con un
 resorte axial E·A_b/agarre y un cubo de material de perno a corte (ley de la Parte 7
-con R_ult = mín(F_nv A_b, 2.4 d t F_u de la placa y del apoyo)). La viga queda
+con R_ult = mín(F_nv A_b, 2.4 d t F_u de la placa y del apoyo)). Las referencias del
+agujero, del cubo y del apoyo están en el plano de contacto (x = 0): una ecuación entre
+nodos con distinto x pasaría el cortante sin su par, V·(t + 10 mm), como ocurría hasta la
+versión 0.24.0 en la placa de extremo, el ángulo doble y los asientos apernados. Las pruebas comparan el
+momento en la cara con el del equilibrio de la viga (su carga y la reacción del centro del
+vano). La viga queda
 elástica más allá de la placa también en las combinaciones (su flexión en el centro
 del vano no es de la conexión). El apoyo es rígido.
 
@@ -350,7 +356,8 @@ del vano no es de la conexión). El apoyo es rígido.
 
 La curva momento-giro agrega el evento de rotura por tracción de un perno (T =
 F_nt A_b). II.A-11A con malla rápida: LRFD-2 (60 kips) en unos 90 s, giro 0.028 rad,
-e = M/V ≈ 1.5 in, tracción del perno superior ≈ 12 kips.
+e = M/V ≈ 1.1 in, tracción del perno superior ≈ 9 kips (con el apoyo rígido, 1.5 in y
+12 kips).
 
 ### Asientos
 

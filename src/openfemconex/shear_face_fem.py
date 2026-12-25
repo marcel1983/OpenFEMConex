@@ -16,8 +16,11 @@ so the model differs from the single plate where the plate meets the support:
   presses next to the bolt the contact takes the compression) and, across the face
   (y, z), by a cube of an elastic-plastic "bolt material" that follows the
   load-deformation law of AISC Manual Part 7 with the available strength of one bolt
-  (shear, or bearing on the plate or the support). The support itself is rigid; the
-  contact gaps are smoothed (SMOOTH) so that Newton follows them.
+  (shear, or bearing on the plate or the support). The patch, the cube and the support
+  meet at the faying surface (x = 0), where the bolt is cut: the shear crosses there, so
+  the moment V·e of the beam end reaches the tension of the bolts and the contact whole.
+  The support itself is rigid; the contact gaps are smoothed (SMOOTH) so that Newton
+  follows them.
 
 Same axes and units as the single plate: x along the beam from the support face, y
 across, z up from the top of the beam; N, mm.
@@ -215,8 +218,8 @@ def build_model(st: ShearTab, size: float | None = None, fast: bool = False) -> 
     mesh_n = len(coords)
     # ---------------------------------------------------------------- extra nodes
     # the contact grounds, on the face nodes, then the bolts
-    extra = [coords[face - 1], *_support_bolt_nodes(pts, tp)]
-    coords = np.vstack([coords, *extra, *_support_rot_nodes(sup, pts, tp)])
+    extra = [coords[face - 1], *_support_bolt_nodes(pts)]
+    coords = np.vstack([coords, *extra, *_support_rot_nodes(sup, pts)])
     plate_steel = Steel(p.plate_Fy, p.plate_Fu)
     beam_steel = Steel(b.material.Fy, b.material.Fu)
     return _with_support(FaceModel(
@@ -229,12 +232,12 @@ def build_model(st: ShearTab, size: float | None = None, fast: bool = False) -> 
         thickness=tp), sup, r)
 
 
-def _support_rot_nodes(sup, pts, x_face: float) -> list[np.ndarray]:
+def _support_rot_nodes(sup, pts) -> list[np.ndarray]:
     """Real support: the rotation node of the support patch of each bolt (the last
     extra nodes)."""
     if sup is None:
         return []
-    return [np.array([(x_face, y, -z) for y, z in pts])]
+    return [np.array([(0.0, y, -z) for y, z in pts])]
 
 
 def _with_support(m: FaceModel, sup, r: float) -> FaceModel:
@@ -263,14 +266,16 @@ def _with_support(m: FaceModel, sup, r: float) -> FaceModel:
     return m
 
 
-def _support_bolt_nodes(pts, x_face: float) -> list[np.ndarray]:
-    """Extra nodes of the bolts to the support (BOLT_NODES each): refs on the outer
-    face of the plate (``x_face``) and the cube behind the support face."""
+def _support_bolt_nodes(pts) -> list[np.ndarray]:
+    """Extra nodes of the bolts to the support (BOLT_NODES each): the references of the
+    hole, of the support and of the cube, all at the faying surface (x = 0), and the cube
+    behind it. An equation or a spring between references at different x would pass the
+    shear of the bolt without its couple."""
     extra = []
     hb = BLOCK / 2
     for y, z in pts:
         zc = -z
-        extra.append(np.array([(x_face, y, zc)] * 3 + [(-BLOCK, y, zc)] * 2))
+        extra.append(np.array([(0.0, y, zc)] * 5))
         # the cube of bolt material behind the face: (x, z, y) signs, first 4 fixed
         extra.append(np.array([(-BLOCK + dx * hb, y + dy * hb, zc + dz * hb)
                                for dx, dz, dy in _CUBE]))
@@ -350,12 +355,12 @@ def build_angles_model(st: ShearTab, size: float | None = None,
     web_holes = [bs.web[(np.abs(cw[:, 0] - x) <= tol) & (np.abs(cw[:, 2] + z) <= tol)]
                  for x, z in web_pts]
     mesh_n = len(coords)
-    extra = [coords[face - 1], *_support_bolt_nodes(pts, t)]
+    extra = [coords[face - 1], *_support_bolt_nodes(pts)]
     hb = BLOCK / 2
     for x, z in web_pts:  # as in the single plate
         extra.append(np.array([(x, 0.0, -z)] * 6))
         extra.append(np.array([(x + dx * hb, dy * hb, -z + dz * hb) for dy, dx, dz in _CUBE]))
-    coords = np.vstack([coords, *extra, *_support_rot_nodes(sup, pts, t)])
+    coords = np.vstack([coords, *extra, *_support_rot_nodes(sup, pts)])
     r_support, r_web = _angles_r_ult(st)
     return _with_support(FaceModel(
         coords, np.array(angles.cells, dtype=int), np.array(beam.cells, dtype=int),
@@ -472,7 +477,7 @@ def write_inp(path: str | Path, m: FaceModel, loads: FemLoads, *, increments: in
             f.write("*NSET, NSET=CUBEROT\n" + ",\n".join(f"{i[4]}" for i in bolts) + "\n")
         f.write("*NSET, NSET=ROT\n" + ",\n".join(
             str(v) for v in np.concatenate(m.rotation_nodes)) + "\n")
-        f.write(f"*NSET, NSET=MIDREF\n{mid_ref}\n")
+        f.write(f"*NSET, NSET=MIDREF\n{mid_ref}\n*NSET, NSET=MIDROT\n{mid_rot}\n")
         flange_prints = _flange_sets(f, m)
         _material(f, "PLATESTEEL", m.plate_steel.E, m.plate_steel.nu,
                   m.plate_steel.plastic_curve())
@@ -520,7 +525,8 @@ def write_inp(path: str | Path, m: FaceModel, loads: FemLoads, *, increments: in
                    max_increment)
         prints = ("*NODE PRINT, NSET=BOLTREF\nU\n" if bolts or webs else "") + \
             "*NODE PRINT, NSET=ROT\nU\n*NODE PRINT, NSET=WELD\nRF\n" + \
-            ("*NODE PRINT, NSET=TENS\nU\n" if bolts else "") + "*NODE PRINT, NSET=MIDREF\nU\n"
+            ("*NODE PRINT, NSET=TENS\nU\n" if bolts else "") + "*NODE PRINT, NSET=MIDREF\nU\n" + \
+            "*NODE PRINT, NSET=MIDROT\nRF\n"  # the moment at midspan, for the equilibrium
         f.write(prints + flange_prints + m.extra_prints())
         f.write("*NODE FILE\nU\n*EL FILE\nS, PEEQ\n*END STEP\n")
     return path
@@ -613,13 +619,19 @@ def connection_forces(rf: dict, m) -> tuple[float, float, float]:
     """(V, N, M) the support takes from the connection, from the reactions of the set
     WELD: shear, axial (tension positive) and moment about the centre of the plate at
     the support face [N, N, N·mm]. With a real support the reactions are those of the
-    ends of its segment, so their arm along x counts too."""
+    ends of its segment, so their arm along x counts too. With a rigid support the shear
+    of the bolts acts at the face: the couple that its cube, which does not turn, takes
+    on its fixed nodes is not a moment of the connection."""
     ends = set(m.support_ends.tolist()) if m.support_ends is not None else set()
+    cubes = (set() if m.real_support else
+             {i for k in range(len(m.bolt_yz)) for i in m.bolt_ids(k)[5:9]})
     V = N = M = 0.0
     for nid, f in rf.items():
         x, _, z = m.nodes[nid - 1]
         V += f[2]
         N += -f[0]
+        if nid in cubes:
+            continue
         M += -f[0] * (z - m.plate_center_z) + (f[2] * x if nid in ends else 0.0)
     return V, N, M
 

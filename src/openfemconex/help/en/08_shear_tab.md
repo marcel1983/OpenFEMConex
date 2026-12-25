@@ -612,7 +612,9 @@ The end plate changes the model where the connection meets the support:
   held by a spring with the axial stiffness of the bolt, E·A<sub>b</sub>/grip
   (plate plus support); in the plane of the face, by a cube of bolt material with
   the Part 7 law and R<sub>ult</sub> = the least of F<sub>nv</sub>A<sub>b</sub> and
-  bearing on the plate and on the support (2.4 d t F<sub>u</sub>).
+  bearing on the plate and on the support (2.4 d t F<sub>u</sub>). The shear crosses
+  at the support face (x = 0), where the bolt is cut, so the moment V·e of the beam end
+  reaches the tension of the bolts and the contact whole.
 - The **support is the real one** (see *Real support in the model*): the contact and
   the bolts bear on the flange or web of the support, which bends and lets the plate
   rotate more, and the bolt tension drops against a rigid support.
@@ -733,9 +735,9 @@ LRFD combination):
 | Connection | Support | M at the face, rigid → real | Most tensioned bolt | Sum of tensions |
 |---|---|---|---|---|
 | Single plate II.A-17A | W14X90 flange (0.71 in.) | 156 → 156 kip·in | — | — |
-| End plate II.A-11A | W21X62 web (0.40 in.) | 87 → 37 kip·in | 12.4 → 10.4 kips | 54 → 36 kips |
-| Double angle II.A-1A | W14X90 flange (0.71 in.) | 796 → 658 kip·in | 20.5 → 21.0 kips | 174 → 173 kips |
-| Double angle II.A-1A | W14X90 web (0.44 in.) | 796 → 341 kip·in | 21.3 → 20.1 kips | 183 → 104 kips |
+| End plate II.A-11A | W21X62 web (0.40 in.) | 90 → 63 kip·in | 11.8 → 8.8 kips | 55 → 29 kips |
+| Double angle II.A-1A | W14X90 flange (0.71 in.) | 822 → 817 kip·in | 16.6 → 17.3 kips | 158 → 155 kips |
+| Double angle II.A-1A | W14X90 web (0.44 in.) | 822 → 499 kip·in | 17.3 → 17.8 kips | 165 → 90 kips |
 
 A thick flange behaves almost as a rigid support; a thin web cuts the moment and the
 total bolt tension a lot. The tension of the top bolt of the double angle hardly
