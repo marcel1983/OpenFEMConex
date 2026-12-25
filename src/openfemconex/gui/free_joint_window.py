@@ -319,6 +319,9 @@ class FreeJointWindow:
             text = f"{name}: {state}" + tr(
                 " en {s} s. Deformación plástica máxima {e} %.", s=f"{res.seconds:.0f}",
                 e=f"{100 * max(res.strain.values(), default=0.0):.2f}")
+            if res.buckling is not None and res.buckling.factor:
+                text += tr(" Carga crítica elástica de pandeo: {a} veces la carga.",
+                           a=f"{res.buckling.factor:.1f}")
             if (top := worst(sides[0].checks)) is not None:
                 text += tr(" Gobierna {check}: {ratio}.", check=check_title(top),
                            ratio=f"{top.ratio:.2f}")

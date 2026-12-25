@@ -1,0 +1,432 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 The OpenFEMConex contributors
+"""Formulas for the walls of a free joint that bend: the wall of a rectangular tube under a branch
+or a plate welded to it, and the legs of a pair of angles that pull from their support.
+
+The model already covers both with its plastic strain and with the dent of the wall, and its
+bolts carry the prying. AISC gives a lower strength for some of these cases, so where the
+geometry is one of those of its formulas, they are checked too:
+
+* **wall of a tube** (AISC 360-22 Chapter K, Design Guide 24): plastification of the connecting
+  face, with the yield lines of a rigid patch, and the formula of a K-connection with gap for the
+  part of the force that another branch of the same face balances. The forces are those of the
+  welds in the model;
+* **pair of angles** (AISC Manual Part 9): tension of their bolts to the support with prying. The
+  force is what the plate between them pulls, shared by the bolts, as the manual does.
+
+What stays out is named by :func:`notes`.
+"""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Iterable
+from dataclasses import dataclass
+
+import numpy as np
+from openconex.core.checks import CheckResult
+from openconex.core.loads import Method
+from openconex.core.materials import STEELS
+from openconex.core.model import BoltSpec, Threads
+from openconex.kernel import bolts as kernel_bolts
+from openconex.kernel import hss, hss_truss
+from openconex.kernel.design import Calc
+from openconex.kernel.prying import prying_tension
+from openconex.units import Kind
+
+from openfemconex.free_joint.fem import FreeResult
+from openfemconex.free_joint.mesh import FreeMesh
+from openfemconex.free_joint.model import Forces
+from openfemconex.free_joint.pieces import BoltLine, Edge, Piece, Resolved, centroid, shape_of
+
+__all__ = ["notes", "prying_checks", "wall_checks"]
+
+DG24 = "AISC Design Guide 24"
+WALL_CLAUSE = f"AISC 360-22 §K1, §K3; {DG24}"
+WIDEST = 0.85
+"""Largest width ratio with yield lines on the connecting face; past it, the side walls and the
+edges of the patch decide (AISC 360-22 Table K3.2)."""
+BALANCED = 0.20
+"""Part of its force that a branch of a K-connection may have without balance (§K3)."""
+SMALL = 1e-3
+Vector = np.ndarray
+
+
+# ------------------------------------------------------------------------- patches on a tube
+@dataclass
+class Patch:
+    """What one member, fitting or plate covers of a wall of a tube."""
+
+    wall: Piece
+    body: str
+    edges: list[Edge]
+    low: Vector
+    high: Vector
+    """Corners of the patch: along the tube and across it, in the axes of the wall."""
+    B: float
+    """Width of the wall."""
+    branch: bool
+    """It is another tube, welded all around."""
+
+    @property
+    def t(self) -> float:
+        return self.wall.thickness
+
+    @property
+    def beta(self) -> float:
+        return float(self.high[1] - self.low[1]) / self.B
+
+    @property
+    def eta(self) -> float:
+        return float(self.high[0] - self.low[0]) / self.B
+
+    @property
+    def yields(self) -> bool:
+        """Whether the yield lines of the connecting face apply."""
+        return self.beta <= WIDEST + 1e-9
+
+
+def _footprint(edge: Edge, piece: Piece, wall: Piece) -> tuple[Vector, Vector]:
+    points = np.array([wall.local(p)[:2] for p in (edge.start, edge.end)])
+    n = (wall.axes @ piece.axes[2])[:2]  # half of the thickness on the wall, longer if it leans
+    size = float(n @ n)
+    half = np.abs(n) / size * piece.thickness / 2 if size > 0.03 else np.zeros(2)
+    return points.min(axis=0) - half, points.max(axis=0) + half
+
+
+def patches(source: Resolved) -> list[Patch]:
+    """What is welded to the walls of the tubes, by wall and body."""
+    found: dict[tuple[str, str], list[Edge]] = {}
+    for e in source.edges:
+        wall, piece = source.pieces[e.to], source.pieces[e.piece]
+        if wall.outside and not e.group.endswith(".rolled") and not e.lap:
+            body = piece.body or piece.name
+            if body != wall.body:
+                found.setdefault((wall.name, body), []).append(e)
+    out = []
+    for (name, body), edges in found.items():
+        wall = source.pieces[name]
+        boxes = [_footprint(e, source.pieces[e.piece], wall) for e in edges]
+        ys = [y for _, y in wall.outline]
+        width = max(ys) - min(ys)
+        out.append(Patch(wall, body, edges, np.min([a for a, _ in boxes], axis=0),
+                         np.max([b for _, b in boxes], axis=0),
+                         width + (2 * wall.thickness if _between(wall) else 0.0),
+                         _branch(source, edges)))
+    return out
+
+
+def _branch(source: Resolved, edges: list[Edge]) -> bool:
+    walls = {e.piece for e in edges if source.pieces[e.piece].outside}
+    return len(walls) >= 3 and all(source.pieces[n].member for n in walls)
+
+
+def _between(wall: Piece) -> bool:
+    """Whether a wall goes between the two others of its tube, without their thickness."""
+    return wall.name.endswith(("face_yp", "face_yn"))
+
+
+# ------------------------------------------------------------------------- the tube itself
+def _use(source: Resolved, wall: Piece, forces: Iterable[Forces], method: Method, Fy: float
+         ) -> tuple[float, bool]:
+    """(U of Eq. K1-6, whether the wall is compressed) of a tube at the node. A tube that holds
+    the joint works as a beam pinned at the ends of the model."""
+    if not wall.member:
+        return 0.0, False
+    joint = source.joint
+    own = joint.member(wall.member)
+    axes, shape = own.axes(), shape_of(own)
+    out = wall.axes[2] * wall.outside
+    turn = np.cross(axes[0], out)
+    N = m = across = push = 0.0
+    for f in forces:
+        bar = joint.member(f.member)
+        a = bar.axes()
+        F = np.array([f.N, f.Vy, f.Vz]) @ a
+        if bar is own and own.carried_through:
+            N += f.N
+            continue
+        if bar is not own and own.supported is False or bar is own and own.supported:
+            continue  # its own forces are enough, or those are the reactions
+        arm = np.array([f.position, *centroid(bar)]) @ a
+        M = np.array([f.Mx, f.My, f.Mz]) @ a + np.cross(arm, F)
+        push, across, m = push + float(F @ axes[0]), across + float(F @ out), m + float(M @ turn)
+    dims = (shape.inertia("y"), shape.depth) if abs(float(out @ axes[2])) > 0.7 else \
+        (shape.inertia("z"), shape.width)
+    S = 2 * dims[0] / dims[1]
+    if own.supported:
+        far = own.length or 3 * max(shape.depth, shape.width)
+        back = (own.back_length or far) if own.continuous else 0.0
+        if back:
+            Ra = -(back * across + m) / (far + back)
+            sides = [(N, far * Ra), (N + push, back * (-across - Ra))]
+        else:
+            sides = [(push, m)]
+    else:
+        sides = [(push, m)]
+    worst = max(sides, key=lambda s: abs(s[0]) / shape.area + abs(s[1]) / S)
+    stress = worst[0] / shape.area - worst[1] / S
+    return hss.chord_utilization(worst[0], worst[1], shape.area, S, Fy, method), stress < 0
+
+
+# ------------------------------------------------------------------------- plastification
+@dataclass
+class Pull:
+    """Resultant of the welds of a patch at its centre: away from the tube, and the moments in the
+    plane of the tube and across it."""
+
+    P: float = 0.0
+    along: float = 0.0
+    across: float = 0.0
+
+
+def _pull(patch: Patch, res: FreeResult) -> Pull | None:
+    """None when a weld is of complete penetration: the model does not give its force."""
+    if any(e.size <= 0 for e in patch.edges):
+        return None
+    out, wall = Pull(), patch.wall
+    middle = (patch.low + patch.high) / 2
+    names = {(e.group, e.piece) for e in patch.edges}
+    n = np.array([0.0, 0.0, 1.0]) * wall.outside
+    for w in res.welds:
+        if w.to != wall.name or (w.group, w.piece) not in names or w.start is None:
+            continue
+        for x, F in zip(w.station, w.forces, strict=True):
+            at = wall.local(w.start + x * w.along)[:2] - middle
+            pull = float(-(wall.axes @ F) @ n)  # the weld gives the force on the piece
+            out.P += pull
+            out.along += pull * float(at[0])
+            out.across += pull * float(at[1])
+    return out
+
+
+def _gap(a: Patch, b: Patch) -> float:
+    return max(float(b.low[0] - a.high[0]), float(a.low[0] - b.high[0]))
+
+
+def _k_pair(source: Resolved, a: Patch, others: list[Patch]) -> tuple[Patch, float] | None:
+    """The branch that makes a K-connection with ``a``, and their effective width ratio, within
+    the limits of a joint with gap (AISC 360-22 Table K3.2A)."""
+    for b in others:
+        if not (a.branch and b.branch):
+            continue
+        shapes = [shape_of(source.joint.member(p.body)) for p in (a, b)]
+        beff = hss_truss.beta_eff(a.B, [(s.width, s.depth) for s in shapes])
+        gap = _gap(a, b)
+        if 0.5 * (1 - beff) - 1e-6 <= gap / a.B <= 1.5 * (1 - beff) + 1e-6 and beff >= 0.35:
+            return b, beff
+    return None
+
+
+def wall_checks(m: FreeMesh, res: FreeResult, forces: Iterable[Forces], method: Method,
+                combo: str) -> list[CheckResult]:
+    """Plastification of the walls of the tubes under what is welded to them."""
+    out, forces = [], list(forces)
+    found = [(p, _pull(p, res)) for p in patches(m.source)]
+    for patch, pull in found:
+        if pull is None or not patch.yields:
+            continue
+        Fy = STEELS[patch.wall.grade].Fy
+        U, compressed = _use(m.source, patch.wall, forces, method, Fy)
+        same = [(q, v) for q, v in found if q.wall is patch.wall and q is not patch
+                and v is not None]
+        balance = 0.0
+        pair = _k_pair(m.source, patch, [q for q, _ in same])
+        if pair is not None and pull.P:
+            other = next(v for q, v in same if q is pair[0])
+            balance = min(max(-other.P / pull.P, 0.0), 1.0)
+            if balance >= 1 - BALANCED:
+                balance = 1.0
+        out.append(_plastification(patch, pull, Fy, U, compressed, balance,
+                                   pair[1] if pair else 0.0, method, combo))
+    return [c for c in out if c is not None]
+
+
+def _plastification(p: Patch, f: Pull, Fy: float, U: float, compressed: bool, balance: float,
+                    beff: float, method: Method, combo: str) -> CheckResult | None:
+    c = Calc(method, combo)
+    size = Fy * p.t ** 2
+    if abs(f.P) < SMALL * size and abs(f.along) + abs(f.across) < SMALL * size * p.B:
+        return None
+    one, length = Kind.DIMENSIONLESS, Kind.LENGTH
+    c.step(r"\beta", "b/B", p.beta, one, WALL_CLAUSE, b=(p.beta * p.B, length), B=(p.B, length))
+    c.step(r"\eta", "l_b/B", p.eta, one, WALL_CLAUSE, l_b=(p.eta * p.B, length))
+    c.step("U", "§K1.3", U, one, "AISC 360-22 Eq. K1-6")
+    ratio = 0.0
+    if balance < 1:
+        if p.branch or p.beta > 0.3:
+            Qf = hss.qf_transverse(U, p.beta, compressed)
+            text = r"1.3 - 0.4 U/\beta \le 1.0"
+        else:
+            Qf, text = hss.qf_longitudinal(U, compressed), "1 - 0.3 U (1 + U)"
+        c.step("Q_f", text if compressed else "1.0", Qf, one, WALL_CLAUSE)
+        Rn = c.step("R_n", r"F_y t^2 \left[\frac{2\eta}{1-\beta} + \frac{4}{\sqrt{1-\beta}}"
+                    r"\right] Q_f", hss_truss.rect_plastification_n(Fy, p.t, p.beta, p.eta, Qf),
+                    Kind.FORCE, WALL_CLAUSE, F_y=(Fy, Kind.STRESS), t=(p.t, Kind.THICKNESS))
+        Pc = c.available(Rn, hss.PLASTIFICATION, Kind.FORCE, WALL_CLAUSE)
+        ratio += c.step("P/P_c", r"|P|/P_c", (1 - balance) * abs(f.P) / Pc, one, WALL_CLAUSE,
+                        P=((1 - balance) * abs(f.P), Kind.FORCE))
+        moments = [("ip", f.along, r"F_y t^2 l_b \left[\frac{1}{2\eta} + "
+                    r"\frac{2}{\sqrt{1-\beta}} + \frac{\eta}{1-\beta}\right] Q_f",
+                    hss_truss.rect_moment_plastification_ip(Fy, p.t, p.beta, p.eta,
+                                                            p.eta * p.B, Qf))]
+        if p.branch:  # a plate along the tube bends across it before the wall does
+            moments.append(("op", f.across, r"F_y t^2 \left[\frac{l_b (1+\beta)}{2(1-\beta)} + "
+                            r"\sqrt{\frac{2 B b (1+\beta)}{1-\beta}}\right] Q_f",
+                            hss_truss.rect_moment_plastification_op(
+                                Fy, p.t, p.B, p.beta * p.B, p.eta * p.B, Qf)))
+        for key, value, text, Mn in moments:
+            if abs(value) < SMALL * size * p.B:
+                continue
+            Mc = c.available(c.step(f"M_{{n,{key}}}", text, Mn, Kind.MOMENT, DG24),
+                             hss.PLASTIFICATION, Kind.MOMENT, DG24)
+            ratio += c.step(f"M_{{{key}}}/M_c", "|M|/M_c", abs(value) / Mc, one, DG24,
+                            M=(abs(value), Kind.MOMENT))
+    if balance > 0:
+        Qf = hss.qf_transverse(U, beff, compressed)
+        c.step(r"\beta_{eff}", "§K3", beff, one, "AISC 360-22 Eq. K3-16")
+        Rk = c.step("R_{n,K}", r"9.8 F_y t^2 \beta_{eff} \sqrt{\gamma} Q_f",
+                    hss_truss.rect_k_plastification_n(Fy, p.t, beff, p.B / (2 * p.t), Qf),
+                    Kind.FORCE, "AISC 360-22 Eq. K3-7")
+        Pk = c.available(Rk, RK, Kind.FORCE, "AISC 360-22 §K3")
+        ratio += c.step("P_K/P_c", r"|P_K|/P_c", balance * abs(f.P) / Pk, one, "AISC 360-22 §K3",
+                        P_K=(balance * abs(f.P), Kind.FORCE))
+    r = c.result("", WALL_CLAUSE, ratio, 1.0, one)
+    return r.model_copy(update={"id": f"free_joint.wall_yield.{p.wall.name}|{p.body}",
+                                "text_id": "check.free_joint.wall_yield"})
+
+
+RK = hss.J10_090
+"""φ = 0.90 and Ω = 1.67 of Eq. K3-7."""
+
+
+# ------------------------------------------------------------------------- pairs of angles
+@dataclass
+class Pair:
+    """Two angles on both sides of a plate, each with a leg bolted to the same support."""
+
+    through: list[BoltLine]
+    legs: list[tuple[Piece, Piece, list[BoltLine]]]
+    """(leg on the plate, leg on the support, bolts of the latter)."""
+    support: str
+
+
+def _legs(source: Resolved) -> dict[str, list[Piece]]:
+    """The two legs of each angle, by angle: those of a double angle apart."""
+    out: dict[str, list[Piece]] = {}
+    for p in source.pieces.values():
+        wall = p.name.rsplit(".", 1)[-1]
+        if p.body and wall.startswith("leg_"):
+            out.setdefault(f"{p.body}|{wall[5:]}", []).append(p)
+    return {k: v for k, v in out.items() if len(v) == 2}
+
+
+def pairs(source: Resolved) -> list[Pair]:
+    legs = _legs(source)
+    other = {a.name: b for two in legs.values() for a, b in (two, two[::-1])}
+    groups: dict[tuple[str, ...], list[BoltLine]] = {}
+    for b in source.bolts:
+        ends = (b.pieces[0], b.pieces[-1])
+        if len(b.pieces) >= 3 and all(n in other for n in ends):
+            groups.setdefault(ends, []).append(b)
+    out = []
+    for ends, through in groups.items():
+        found, supports = [], set()
+        for name in ends:
+            back = other[name]
+            own = [b for b in source.bolts if back.name in b.pieces]
+            supports |= {n for b in own for n in b.pieces if n != back.name}
+            found.append((source.pieces[name], back, own))
+        if all(own for *_, own in found) and len(supports) == 1:
+            out.append(Pair(through, found, supports.pop()))
+    return out
+
+
+def prying_checks(m: FreeMesh, planes: list[Vector], method: Method, combo: str
+                  ) -> list[CheckResult]:
+    """Tension of the bolts of each pair of angles to its support, with prying."""
+    from openfemconex.free_joint_checks import piece_forces
+
+    out = []
+    by_piece: dict[str, Vector] = {}
+    for (_, name), rows in piece_forces(m, planes).items():
+        axes = m.source.pieces[name].axes[:2]
+        by_piece[name] = by_piece.get(name, np.zeros(3)) + sum(F for _, F in rows) @ axes
+    for pair in pairs(m.source):
+        T, n = 0.0, 0
+        for web, back, own in pair.legs:
+            away = back.axes[2] * np.sign((_middle(web) - back.origin) @ back.axes[2])
+            T += float(by_piece.get(web.name, np.zeros(3)) @ away)
+            n += len(own)
+        if T <= 0:
+            continue
+        worst = max((c for leg in pair.legs if (c := _prying(leg, T / n, method, combo))
+                     is not None), key=lambda c: c.ratio, default=None)
+        if worst is not None:
+            groups = dict.fromkeys(b.group for *_, own in pair.legs for b in own)
+            out.append(worst.model_copy(update={
+                "id": f"free_joint.prying.{'|'.join(groups)}",
+                "text_id": "check.free_joint.prying"}))
+    return out
+
+
+def _middle(p: Piece) -> Vector:
+    return p.world(np.mean(p.outline, axis=0))
+
+
+def _prying(leg: tuple[Piece, Piece, list[BoltLine]], T: float, method: Method, combo: str
+            ) -> CheckResult | None:
+    """AISC Manual Part 9 for an angle: b from the middle of the other leg to the bolts, a from
+    them to the edge of the leg."""
+    web, back, own = leg
+    across = back.axes @ web.axes[2]  # in the leg, away from the other one
+    across = across[:2] / np.linalg.norm(across[:2])
+    heel = float(back.local(web.origin)[:2] @ across)
+    corners = np.array(back.outline) @ across
+    if abs(corners.min() - heel) > abs(corners.max() - heel):
+        across, heel, corners = -across, -heel, -corners
+    lines = {round(float(back.local(b.point)[:2] @ across), 1) for b in own}
+    along = np.array([-across[1], across[0]])
+    ends = np.array(back.outline) @ along
+    s = sorted(float(back.local(b.point)[:2] @ along) for b in own)
+    if len(lines) != 1:
+        return None  # two lines of bolts: the manual has no formula
+    b = lines.pop() - heel
+    a = float(corners.max()) - heel - b
+    pitch = min([q - p for p, q in zip(s, s[1:], strict=False)], default=math.inf)
+    p = min(pitch, 2 * b, 2 * min(s[0] - ends.min(), ends.max() - s[-1]) if len(s) == 1
+            else pitch)
+    bolt = own[0]
+    if b <= bolt.diameter / 2 or a <= 0 or p <= bolt.hole:
+        return None
+    spec = BoltSpec(diameter=bolt.diameter, grade=bolt.grade, threads=Threads(bolt.threads))
+    B = kernel_bolts.bolt_tension(spec, T, method, combo).capacity
+    return prying_tension(B, back.thickness, b, a, p, bolt.diameter, bolt.hole,
+                          STEELS[back.grade].Fu, T, method, combo)
+
+
+# ------------------------------------------------------------------------- what stays out
+def notes(source: Resolved, label=str) -> list[str]:
+    """What the formulas of this module do not cover of a joint."""
+    from openfemconex.i18n import tr
+
+    out = []
+    found = patches(source)
+    for p in found:
+        where = {"wall": label(p.wall.name), "body": label(p.body)}
+        if any(e.size <= 0 for e in p.edges):
+            out.append(tr("{wall}: {body} llega con penetración completa y el modelo no da la "
+                          "fuerza de esa soldadura; la fluencia de la pared del tubo depende "
+                          "solo del modelo.", **where))
+        elif not p.yields:
+            out.append(tr("{wall}: {body} cubre más de 0.85 del ancho; la fluencia local, el "
+                          "punzonamiento y las paredes laterales del tubo dependen solo del "
+                          "modelo.", **where))
+        elif any(q.wall is p.wall and q is not p and _gap(p, q) < 0 for q in found):
+            out.append(tr("{wall}: {body} se traslapa con otra barra; la fluencia de la pared se "
+                          "verifica como si estuviera sola.", **where))
+    bolted = dict.fromkeys(n for b in source.bolts for n in b.pieces if source.pieces[n].outside)
+    if bolted:
+        out.append(tr("{walls}: la pared de un tubo con pernos depende solo del modelo.",
+                      walls=", ".join(label(n) for n in bolted)))
+    return out

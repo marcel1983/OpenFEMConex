@@ -4,9 +4,9 @@ Un nudo libre no parte de una configuración conocida: usted agrega **barras** y
 (cortes, placas, trozos de perfil, pernos y soldaduras) hasta armarlo, y CalculiX lo resuelve completo.
 
 Los pernos, las soldaduras y las secciones se verifican con AISC 360-22 y las fuerzas del modelo; las
-placas y las barras, con su deformación plástica. **El pandeo todavía no se verifica**, y algunos estados
-límite dependen solo del modelo. Si la conexión está en el catálogo, use su tipo, porque ahí están todas
-las fórmulas de la norma.
+placas y las barras, con su deformación plástica y su pandeo. Algunos estados límite dependen solo del
+modelo. Si la conexión está en el catálogo, use su tipo, porque ahí están todas las fórmulas de la norma;
+si necesita cambiarle algo que su tipo no permite, conviértala en nudo libre.
 
 ## Cómo se arma un nudo
 
@@ -20,6 +20,25 @@ las fórmulas de la norma.
 El dibujo se actualiza con cada cambio y muestra en rojo la barra o la operación elegida. Si una
 operación no se puede hacer, aparece en rojo en la lista con el motivo, y el dibujo llega hasta la
 anterior. *Ctrl+Z* deshace.
+
+## Empezar desde el catálogo
+
+Hay dos formas de no empezar de cero:
+
+- **Proyecto › Convertir en nudo libre** copia la conexión seleccionada como nudo libre, con sus barras,
+  piezas, casos de carga y combinaciones. La original no cambia.
+- **Proyecto › Agregar conexión**, familia *Nudo libre desde el catálogo*, empieza con los datos iniciales
+  del tipo elegido.
+
+El nudo que resulta se edita como cualquier otro. Un aviso dice lo que **no** lleva de la conexión original,
+por ejemplo las verificaciones sísmicas o las ranuras cortas de una placa. Las fuerzas pasan a los ejes de
+cada barra y se aplican en la misma sección que en la conexión original. Cada parte del nudo libre queda
+con sus medidas, así que un cambio en una barra no mueve los pernos ni las placas.
+
+Todavía no se convierten la placa base, los pernos pasantes ni la placa embebida, porque llevan concreto. En
+acero faltan los tubos redondos, los perfiles T, las placas dobladas, las soldaduras a tope de borde con
+borde, la viga de sección reducida, las vigas acarteladas o de altura variable, los pernos que atraviesan
+un tubo, los ciegos y el apoyo y el empalme de armadura con cartela. El programa dice el motivo en cada caso.
 
 ## Perfiles y sus piezas
 
@@ -137,6 +156,10 @@ Las dos piezas pueden ser un **perfil entero**: así se suelda un tubo por sus c
 un trozo de ángulo. *Sin soldar al principio* y *Largo soldado* dan un filete parcial en cada borde, medido desde
 su extremo más cercano al nudo.
 
+*Borde cepillado: apoya por contacto* es para el extremo de una columna cepillado o fresado (AISC 360-22 §M2.6): la
+compresión pasa a la otra pieza por contacto y el filete toma la tracción, el cortante y lo que reste. Sin
+marcarlo, toda la compresión pasa por el filete.
+
 ### Piezas que se tocan
 
 Dos piezas cuyas caras se tocan se apoyan una en otra, sin fricción, aunque no compartan pernos: el modelo lo
@@ -152,11 +175,17 @@ cara de la columna.
 
 *Fuerzas que trae* deja en la tabla solo las que la barra transmite. En las otras direcciones su extremo
 queda sujeto. Una viga suelta de lado, sin nada que la sujete, puede impedir que el cálculo converja.
+Una barra comprimida no se desplaza de lado en el plano en el que su combinación no tiene cortante ni momento: ahí
+la sostiene el resto de la estructura.
 
 La tabla *Lo que llega al nudo* suma las fuerzas de las barras en los ejes del nudo. La barra que lo
 sostiene toma esa suma como reacción. Si quiere **comprobar el equilibrio** con su análisis, dé también las
-fuerzas de esa barra (la suma de sus dos lados si es continua): el programa avisa si no cierran. El
-modelo no las usa. Tampoco incluye la carga axial que pasa por una columna continua sin entrar por el nudo.
+fuerzas de esa barra: el programa avisa si no cierran. El modelo no las usa, salvo en el caso siguiente.
+
+Si la barra que sostiene el nudo **sigue** al otro lado y sus extremos son *Articulados*, su N es la fuerza
+axial que pasa por ella sin entrar por el nudo, como la de una columna o la del cordón de una armadura. El
+modelo la aplica en su extremo lejano, donde la barra puede acortarse, y no la cuenta en el equilibrio. A lo
+largo de esa barra no hay nada que comprobar: el otro apoyo toma lo que falte.
 
 En *Todas las conexiones*, el nudo libre se resuelve en las combinaciones marcadas en Cargas. Queda como
 *Incompleta* mientras falte alguna por resolver y ninguna verificación falle.
@@ -203,7 +232,46 @@ un 20 % entre mallas de 12 y 20 mm. Cerca del límite, repita con una malla más
 
 Una pared esbelta puede hundirse mucho antes de que el modelo pierda resistencia, porque pasa a trabajar como
 membrana. AISC no da un límite; el programa usa el de 3 % del ancho, igual que en los nudos de armadura HSS.
-Las fórmulas del Capítulo K de AISC 360-22 no se aplican aquí: si la unión está en el catálogo, use su tipo.
+
+### Fluencia de la pared de un tubo, por fórmula
+
+![Líneas de fluencia de una pared y palanca de un ángulo](img/es/fl_paredes.png)
+
+Además del modelo, la pared se verifica con las líneas de fluencia de la Guía de Diseño 24 y el Capítulo K de
+AISC 360-22, porque pueden dar menos. El programa toma como huella lo que cada barra o placa cubre de la pared
+y como carga la fuerza y los momentos de sus soldaduras en el modelo. Suma los cocientes de la fuerza y de los
+momentos, y reduce la resistencia con el esfuerzo axial y de flexión del tubo (Q<sub>f</sub>). En dos ramas
+de un nudo en K con separación, la parte de la fuerza que una equilibra con la otra usa la Ecuación K3-7.
+
+La fórmula se aplica cuando la huella cubre hasta 0.85 del ancho y sus soldaduras son filetes. En los demás
+casos (penetración completa, ramas más anchas, traslape o pernos en la pared), la pared depende del modelo y
+el reporte lo dice.
+
+### Palanca en los ángulos
+
+Cuando un par de ángulos une una placa con su apoyo, la tracción de los pernos del apoyo se verifica también
+con el método de la Parte 9 del Manual de AISC. La fuerza es la que tira de la placa que va entre los ángulos,
+repartida por igual entre los pernos. El modelo ya incluye la palanca, pero reparte la fuerza de otra manera y
+puede dar menos.
+
+### Pandeo
+
+![Pandeo de una placa](img/es/fl_pandeo.png)
+
+Después de resolver cada combinación, el programa busca su **carga crítica elástica**: α veces la carga
+aplicada. La calcula con los contactos cerrados y los pernos tensos de esa solución.
+
+- Si α es 15 o más, la fluencia decide mucho antes que el pandeo y el resultado no cambia.
+- Si α es menor, el nudo se resuelve otra vez con una **curvatura inicial** en la forma en que se pandea, de
+  1/200 del lado menor de la pieza (al menos 1 mm). Todas las verificaciones salen de esa solución. AISC no
+  da ese valor para las placas de una conexión; es el de la Tabla C.2 de EN 1993-1-5.
+
+La verificación *Carga crítica elástica de pandeo* compara la carga con 0.877 α, como la Ecuación E3-3, con φ = 0.90 u Ω = 1.67. Es un
+límite superior: una placa que puede pandearse casi siempre falla antes, en la solución con curvatura, porque
+no llega a toda la carga o pasa de la deformación plástica límite. En placas comprimidas de prueba, el modelo
+dio entre 0.86 y 0.93 de la curva de columnas de AISC.
+
+El pandeo de una barra fuera del nudo no se incluye: revísela con su longitud real.
 
 ### Bloque de cortante y secciones netas
 
@@ -219,13 +287,13 @@ la sección neta se limita al de Whitmore, a 30°.
 Estos estados límite dependen solo del modelo, y el reporte los nombra:
 
 - La fluencia de placas, alas y almas y sus mecanismos.
-- El efecto de palanca.
+- El efecto de palanca, salvo en los pares de ángulos.
+- La pared de un tubo en los casos sin fórmula de arriba.
 - El metal base junto a las soldaduras.
 - La penetración completa, que se toma tan resistente como la pieza.
 - El bloque de cortante y la sección neta de los grupos que no llenan una retícula.
 
-El modelo **no verifica** el pandeo, la fatiga, el deslizamiento crítico ni los requisitos sísmicos de AISC
-341. Revise aparte las piezas delgadas comprimidas o en cortante.
+El modelo **no verifica** la fatiga, el deslizamiento crítico ni los requisitos sísmicos de AISC 341.
 
 ## Curvas
 

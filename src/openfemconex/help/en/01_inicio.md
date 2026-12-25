@@ -61,6 +61,9 @@ model is being solved you have to wait or stop it.
 **Project › Duplicate connection** copies the selected connection with its data and
 loads, and gives it the next number.
 
+**Project › Convert to free joint** copies a steel connection as a free joint, to change
+what its type does not let you change. See the topic *Free joint*.
+
 A project can hold **several base plates**, each with its own column, loads,
 combinations, anchors, braces and report. Custom materials and sections belong to the
 whole project. When you go from one to another, the results that are still valid are

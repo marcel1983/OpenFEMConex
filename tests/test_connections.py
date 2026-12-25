@@ -165,7 +165,7 @@ def test_new_project_of_another_type(qtbot, tmp_path):
 def test_picker_shows_every_type_with_its_picture(qtbot):
     picker = ConnectionPicker(disabled={"base_plate": "ya existe"})
     qtbot.addWidget(picker)
-    assert set(picker.buttons) == {t.key for t in TYPES}
+    assert set(picker.buttons) - set(picker.sources) == {t.key for t in TYPES}
     assert not picker.buttons["base_plate"].isEnabled()
     assert picker.buttons["splice_beam"].isEnabled()
     assert picker.selected == "through_bolt"
@@ -183,8 +183,9 @@ def test_picker_groups_types_by_family_and_fits_the_screen(qtbot):
     assert type_family("truss_support_hss") == "Apoyos de armadura"
     picker = ConnectionPicker()
     qtbot.addWidget(picker)
-    assert picker.family_list.count() == len(groups)
-    assert picker.pages.count() == len(groups)
+    # after them, the types from which a free joint can start
+    assert picker.family_list.count() == len(groups) + 1
+    assert picker.pages.count() == len(groups) + 1
     picker.show_family("Empalmes")
     page = picker.pages.currentWidget().widget()
     assert page.findChild(type(picker.buttons["splice_beam"]), "type_splice_beam")

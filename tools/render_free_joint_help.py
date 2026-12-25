@@ -173,10 +173,82 @@ def shapes() -> str:
     return _svg(840, 270, "".join(out))
 
 
-FIGURES = {"perfiles": Template(shapes()), "verificaciones": Template(checks()),
+def buckling() -> str:
+    """The shape that buckles, and what the bow does to the load."""
+    out, x, y = [], 60.0, 74.0  # a gusset seen from its edge, flat and with its bow
+    out.append(_text(x - 30, 30, "$shape", "b"))
+    for dx, bend, style in ((20.0, 0.0, PLATE), (120.0, 26.0, PLATE)):
+        mid = [(x + dx + bend * math.sin(math.pi * k / 24), y + 160 * k / 24) for k in range(25)]
+        out += [_poly([(a - 4, b) for a, b in mid] + [(a + 4, b) for a, b in mid[::-1]], style),
+                _arrow(x + dx, y - 28, x + dx, y - 6, "v"),
+                _arrow(x + dx, y + 188, x + dx, y + 166, "v")]
+    out += [_line(x + 120, y, x + 120, y + 160, GUIDE),
+            _line(x + 120, y + 80, x + 146, y + 80, DIM), _text(x + 156, y + 84, "$bow"),
+            _text(x + 2, y + 84, "a").replace("<text ", '<text text-anchor="end" ')]
+    w, h, x, y = 250.0, 140.0, 400.0, 225.0  # load against sideways movement
+    top = y - 0.80 * h
+    curve = []
+    for k in range(61):  # elastic growth of a bow, cut by the yielding of its section
+        d = w * (k / 60) ** 2
+        curve.append((x + d, y - 0.80 * h * d / (d + 34) * math.exp(-d / 330)))
+    peak = min(curve, key=lambda p: p[1])
+    out += [_text(x - 30, 30, "$curve", "b"), _axes(x, y, w, h),
+            _line(x, top, x + w, top, GUIDE), _text(x + w - 96, top - 8, "$critical"),
+            _poly([(x, y), (x, top)], RED, False), _text(x + 8, top + 18, "$flat"),
+            _poly(curve, BLUE, False), _circle(*peak, 4.5, 'fill="#c0392b"'),
+            _text(peak[0] - 20, peak[1] + 24, "$strength"),
+            _text(x - 30, y - h - 8, "$load"), _text(x + 4, y + 18, "$side")]
+    return _svg(840, 290, "".join(out))
+
+
+def walls() -> str:
+    """Yield lines on the wall of a tube, and the prying of an angle."""
+    out, x, y = [], 60.0, 70.0  # wall seen from the front, with the patch in its middle
+    cx, cy, B, b, lb = x + 150, y + 65, 130.0, 50.0, 84.0
+    reach = B / 2 * math.sqrt(1 - b / B)
+    ends = [(cx - lb / 2, cy - b / 2), (cx + lb / 2, cy - b / 2),
+            (cx + lb / 2, cy + b / 2), (cx - lb / 2, cy + b / 2)]
+    far = [(cx - lb / 2 - reach, cy - B / 2), (cx + lb / 2 + reach, cy - B / 2),
+           (cx + lb / 2 + reach, cy + B / 2), (cx - lb / 2 - reach, cy + B / 2)]
+    out += [_text(x - 30, 30, "$wall", "b"), _rect(x - 30, y, 360, B, PLATE)]
+    out += [_line(*p, *q, RED) for p, q in zip(ends, far, strict=True)]
+    out += [_poly(far, RED), _poly(ends, 'style="fill:#e58f82;fill-opacity:.55;stroke:#c0392b;'
+                                         'stroke-width:2.8"'),
+            _line(x + 312, y, x + 312, y + B, DIM), _text(x + 318, cy + 4, "B"),
+            _text(cx - 4, cy + 4, "P"), _line(ends[3][0], y + B + 14, ends[2][0], y + B + 14, DIM),
+            _text(cx - 5, y + B + 30, "l_b"),
+            _line(ends[1][0] + 8, ends[1][1], ends[1][0] + 8, ends[2][1], DIM),
+            _text(ends[1][0] + 14, cy + 4, "b")]
+    x, y = 520.0, 70.0  # angle seen from its end: the support is on the left
+    out += [_text(x - 30, 30, "$angle", "b"),
+            _rect(x - 30, y - 10, 24, 160, 'style="fill:#dfe4e8;stroke:#777;stroke-width:1.2"'),
+            _poly([(x - 6, y + 140), (x + 10, y + 48), (x + 130, y + 48), (x + 130, y + 60),
+                   (x + 20, y + 60), (x + 6, y + 140)], PLATE),
+            _arrow(x + 130, y + 54, x + 168, y + 54, "v"), _text(x + 172, y + 58, "T"),
+            _arrow(x + 1, y + 102, x - 42, y + 102, "v"), _text(x - 76, y + 106, "$bolt"),
+            _arrow(x - 40, y + 138, x - 8, y + 138, "v"), _text(x - 56, y + 142, "q"),
+            _line(x + 34, y + 54, x + 34, y + 102, DIM), _text(x + 40, y + 82, "b"),
+            _line(x + 34, y + 102, x + 34, y + 140, DIM), _text(x + 40, y + 126, "a"),
+            _text(x + 66, y + 104, "$pry1"), _text(x + 66, y + 122, "$pry2")]
+    return _svg(840, 290, "".join(out))
+
+
+FIGURES = {"pandeo": Template(buckling()), "paredes": Template(walls()),
+           "perfiles": Template(shapes()), "verificaciones": Template(checks()),
            "bloque": Template(block())}
 TEXTS = {
     "es": {
+        "pandeo": {
+            "shape": "Pieza comprimida", "bow": "e = a/200", "curve": "Lo que cambia la curvatura",
+            "critical": "crítica elástica", "flat": "plana", "strength": "resistencia",
+            "load": "Carga", "side": "Desplazamiento lateral",
+            "legend": "Una placa perfecta aguanta plana hasta que se pandea de golpe. Con su "
+                      "curvatura inicial se dobla desde el principio y cede antes."},
+        "paredes": {
+            "wall": "Pared de un tubo: líneas de fluencia", "angle": "Ángulo: palanca",
+            "bolt": "T + q", "pry1": "La punta del ala empuja", "pry2": "y carga más el perno",
+            "legend": "La fuerza P sale de las soldaduras del modelo; la fuerza T, de lo que tira "
+                      "la placa que va entre los ángulos."},
         "perfiles": {
             "w": "W", "hss": "HSS rectangular", "c": "Canal", "l": "Ángulo",
             "ll": "Ángulo doble", "zp": "+z", "zn": "−z", "yp": "+y", "yn": "−y", "web": "alma",
@@ -199,6 +271,17 @@ TEXTS = {
             "legend": "Rojo: tracción. Azul: cortante. Las líneas salen de la posición de los "
                       "pernos, de los bordes libres y de la dirección de la fuerza."}},
     "en": {
+        "pandeo": {
+            "shape": "Piece in compression", "bow": "e = a/200", "curve": "What the bow changes",
+            "critical": "critical elastic", "flat": "flat", "strength": "strength",
+            "load": "Load", "side": "Sideways movement",
+            "legend": "A perfect plate stays flat until it buckles at once. With its initial bow "
+                      "it bends from the start and yields before."},
+        "paredes": {
+            "wall": "Wall of a tube: yield lines", "angle": "Angle: prying",
+            "bolt": "T + q", "pry1": "The toe of the leg pushes", "pry2": "and loads the bolt more",
+            "legend": "The force P comes from the welds of the model; the force T, from the pull "
+                      "of the plate between the angles."},
         "perfiles": {
             "w": "W", "hss": "Rectangular HSS", "c": "Channel", "l": "Angle",
             "ll": "Double angle", "zp": "+z", "zn": "−z", "yp": "+y", "yn": "−y", "web": "web",

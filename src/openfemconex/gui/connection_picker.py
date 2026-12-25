@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import cache
 from html import escape
 from importlib import resources
 
@@ -29,8 +30,10 @@ from PySide6.QtWidgets import (
 )
 
 from openfemconex import templates
+from openfemconex.gui.state import FREE, ProjectState
 from openfemconex.gui.theme import templates_dir
 from openfemconex.i18n import tr
+from openfemconex.units import display_units
 
 
 @dataclass(frozen=True)
@@ -303,10 +306,10 @@ TYPES = (
                    "W: soldada, con placa simple, con ángulos o con placa de extremo. Cálculo "
                    "analítico AISC 360-22 y Manual 16.ª ed."),
     ConnectionType("free_joint", "Nudo libre",
-                   "Nudo armado por piezas: barras W en cualquier dirección, y cortes, placas, "
+                   "Nudo armado por piezas: barras en cualquier dirección, y cortes, placas, "
                    "pernos y soldaduras en el orden que se elija. Modelo CalculiX del nudo "
-                   "completo y verificaciones de AISC 360-22 con sus fuerzas. No revisa el "
-                   "pandeo: para una conexión que esté en esta lista conviene usar su tipo."),
+                   "completo, con el pandeo de sus placas, y verificaciones de AISC 360-22 con "
+                   "sus fuerzas. Puede empezar desde un tipo de esta lista."),
 )
 """Connection types, in the order of the dialog."""
 
@@ -346,6 +349,7 @@ FAMILIES = (
 the first family whose prefix starts its key, or to "Otras"."""
 
 OTHER_FAMILY = "Otras"
+FROM_CATALOGUE = "Nudo libre desde el catálogo"
 MY_TEMPLATES = "Mis plantillas"
 """Last page of the dialog: the connections that the user saved, when there are any."""
 COLUMNS = 3
@@ -363,6 +367,20 @@ def _wrap(text: str, metrics: QFontMetrics, width: int) -> str:
         else:
             lines.append(word)
     return "\n".join(lines)
+
+
+@cache
+def rebuildable(key: str) -> bool:
+    """Whether a new connection of this type can be written as a free joint."""
+    from openfemconex import free_joint_catalog as catalogue
+
+    if key in ("base_plate", "free_joint"):
+        return False
+    try:
+        catalogue.rebuild(ProjectState.new_connection(key), display_units("SI_kN_m"))
+    except catalogue.NotYet:
+        return False
+    return True
 
 
 def type_family(key: str) -> str:
@@ -425,6 +443,8 @@ class ConnectionPicker(QDialog):
             scroll.setFrameShape(QScrollArea.Shape.NoFrame)
             scroll.setWidget(page)
             self.pages.addWidget(scroll)
+        self.sources: dict[str, ConnectionType] = {}
+        self._add_sources()
         self.templates: dict[str, templates.Template] = {}
         self._add_templates()
         self.family_list.setFixedWidth(self.family_list.sizeHintForColumn(0) + 24)
@@ -446,6 +466,30 @@ class ConnectionPicker(QDialog):
             self.buttons[first].setChecked(True)
             self._pick(first)
         self._fit_to_screen()
+
+    def _add_sources(self) -> None:
+        """The page of the types from which a free joint can start."""
+        page = QWidget()
+        grid = QGridLayout(page)
+        grid.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
+        row = self.family_list.count()
+        found = [t for t in TYPES if t.available and rebuildable(t.key)]
+        for i, t in enumerate(found):
+            key = FREE + t.key
+            self.sources[key] = t
+            card = self._card(ConnectionType(key, t.title, t.description),
+                              self._disabled.get("free_joint", ""), kind=t)
+            grid.addWidget(card, i // COLUMNS, i % COLUMNS)
+            self.family_of[key] = row
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QScrollArea.Shape.NoFrame)
+        scroll.setWidget(page)
+        self.pages.addWidget(scroll)
+        item = QListWidgetItem(type_icon("free_joint"),
+                               f"{tr(FROM_CATALOGUE, 'family')} ({len(found)})")
+        item.setData(Qt.ItemDataRole.UserRole, FROM_CATALOGUE)
+        self.family_list.addItem(item)
 
     def _add_templates(self) -> None:
         """The page of the templates of the user, after the types of the program."""
@@ -564,6 +608,11 @@ class ConnectionPicker(QDialog):
                 f"<b>{escape(self.template.name)}</b>. "
                 + tr("Plantilla suya: {kind}, con los datos y las cargas que guardó.",
                      kind=type_title(self.template.kind)))
+            return
+        if key in self.sources:
+            self.description.setText(f"<b>{tr(self.sources[key].title)}</b>. " + tr(
+                "Empieza un nudo libre con las barras, placas, pernos, soldaduras y cargas de "
+                "este tipo, para cambiar después lo que haga falta."))
             return
         t = next(t for t in TYPES if t.key == key)
         self.description.setText(f"<b>{tr(t.title)}</b>. {tr(t.description)}")

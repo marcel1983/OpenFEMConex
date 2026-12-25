@@ -143,7 +143,13 @@ def test_combinations_and_balance():
         case["loads"]["columna"]["My"] = f"{sign * value} kN*m"
     b = fj.balance(joint, fj.combinations(data, SI)[1])
     assert b.given and not b.unbalanced
-    data["cases"][1]["loads"]["columna"]["N"] = "30 kN"
+    # its own axial force goes past the node: it is a load, not a part of the balance
+    data["cases"][1]["loads"]["columna"]["N"] = "-900 kN"
+    assert not fj.balance(joint, fj.combinations(data, SI)[1]).unbalanced
+    data["cases"][1]["loads"]["columna"]["My"] = "30 kN*m"
+    assert fj.balance(joint, fj.combinations(data, SI)[1]).unbalanced
+    joint.member("columna").ends = "fixed"  # now it is the reaction along the column
+    data["cases"][1]["loads"]["columna"]["My"] = f"{-sign * 9.2} kN*m"
     assert fj.balance(joint, fj.combinations(data, SI)[1]).unbalanced
 
 

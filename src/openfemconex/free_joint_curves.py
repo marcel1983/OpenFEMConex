@@ -11,7 +11,9 @@ The end of one member moves in the direction of one of its forces with no other 
   less the elastic stretch of the member.
 
 As in :mod:`.ar_curves`, they describe the behaviour, with nominal strengths and no resistance
-factors: they are not a design strength. The bending of the member that holds the joint, between
+factors: they are not a design strength. If the plates can buckle under the largest force of the
+curve, it is that of the joint with their initial bow (:mod:`openfemconex.free_joint.buckling`).
+The bending of the member that holds the joint, between
 its supports, is part of the displacement.
 """
 
@@ -30,6 +32,7 @@ from openconex.units import Kind
 from openfemconex.ar_curves import DISPLACEMENT, INCREMENT, ROTATION, ARCurve
 from openfemconex.ch_curves import WELDED
 from openfemconex.free_joint import FreeJoint, resolve
+from openfemconex.free_joint.buckling import with_bow
 from openfemconex.free_joint.fem import (
     Drive,
     bolt_forces,
@@ -42,7 +45,7 @@ from openfemconex.free_joint.fem import (
 )
 from openfemconex.free_joint.mesh import FreeMesh
 from openfemconex.free_joint.mesh import build as mesh
-from openfemconex.free_joint.model import COMPONENTS
+from openfemconex.free_joint.model import COMPONENTS, Forces
 from openfemconex.free_joint.pieces import lengths, shape_of
 from openfemconex.free_joint_checks import weld_windows
 from openfemconex.model import E_STEEL
@@ -209,18 +212,35 @@ def solve_curve(joint: FreeJoint, key: str, workdir: str | Path, *, ccx: str | N
     drive = Drive(member, force, amount if sign == "+" else -amount)
     stem = file_stem("curva " + key.replace(SEPARATOR, " ").replace("-", "neg"))
     inp = workdir / f"{stem}.inp"
-    if started is not None:
-        started(curve_title(key), inp.with_suffix(".sta"))
-    run = solve_deck(inp, lambda path: write_inp(
-        path, m, [], method=None, drive=drive, initial=0.02, largest=INCREMENT, least=1e-4,
-        history=True), ccx=ccx, threads=threads, reuse=reuse, cancel=cancel, stage=stage)
-    if run.step == 0:
-        raise RuntimeError(f"CalculiX no convergió en el primer incremento; vea {run.log}")
+
+    def solve(path: Path, write):
+        run = solve_deck(path, write, ccx=ccx, threads=threads, reuse=reuse, cancel=cancel,
+                         stage=stage)
+        path.with_suffix(".json").write_text("{}")  # marks the deck as solved
+        return run
+
+    def solve_drive(path: Path, model: FreeMesh):
+        if started is not None:
+            started(curve_title(key), path.with_suffix(".sta"))
+        run = solve(path, lambda p: write_inp(
+            p, model, [], method=None, drive=drive, initial=0.02, largest=INCREMENT, least=1e-4,
+            history=True))
+        if run.step == 0:
+            path.with_suffix(".json").unlink()
+            raise RuntimeError(f"CalculiX no convergió en el primer incremento; vea {run.log}")
+        return run, drive_curve(run.base.with_suffix(".dat"), model)
+
+    run, points = solve_drive(inp, m)
+    largest = max((F for _, F in points), key=abs)
+    stage("Buscando la carga crítica de pandeo")
+    buckling, m = with_bow(m, [Forces(member, **{force: largest})], run.base, None, solve)
+    if buckling.bow:
+        stage("Resolviendo con la curvatura inicial de pandeo")
+        run, points = solve_drive(inp.with_name(f"{inp.stem}_curva.inp"), m)
     stage("Leyendo los resultados")
-    points = drive_curve(run.base.with_suffix(".dat"), m)
     data = read_curve(run.base.with_suffix(".dat"), m, key, points)
-    inp.with_suffix(".json").write_text(json.dumps(data, indent=1))  # marks the deck as solved
-    vtu = write_vtu(inp.with_suffix(".vtu"), m, inp.with_suffix(".frd"))
+    inp.with_suffix(".json").write_text(json.dumps(data, indent=1))
+    vtu = write_vtu(inp.with_suffix(".vtu"), m, run.base.with_suffix(".frd"))
     return FreeCurve(key, converged=run.converged, vtu=vtu, **data)
 
 

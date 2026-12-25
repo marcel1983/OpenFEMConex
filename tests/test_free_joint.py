@@ -28,6 +28,7 @@ from openfemconex.free_joint.fem import (
     _tension_law,
     end_loads,
     held,
+    swayless,
     weld_curve,
     weld_limit,
     weld_strength,
@@ -215,3 +216,19 @@ def test_forces_that_a_member_does_not_carry_are_held():
     assert [sum(c * free[k] for k, c in row) for row in rows] == pytest.approx([0, 0])
     first = [row[0][0] for row in rows]
     assert not any(k in first for row in rows for k, _ in row[1:])
+
+
+def test_a_w_is_welded_on_both_faces_of_its_flanges():
+    """The web takes only the middle of the inner face of a flange."""
+    joint = FreeJoint("base", [
+        Member("viga", "W18X50", supported=True, continuous=True, length=500.0),
+        Member("columna", "W10X49", slope=90.0, length=600.0)],
+        [Cut("columna", to="viga.top"), Weld("filetes", "columna", "viga.top", 8.0)])
+    edges = [e for e in resolve(joint).edges if e.group == "filetes"]
+    assert {e.piece.split(".")[1]: len(e.faces) for e in edges} == {"web": 2, "top": 2,
+                                                                    "bottom": 2}
+
+
+def test_a_member_in_compression_does_not_sway_where_it_is_not_loaded():
+    assert swayless([Forces("a", N=-1.0, Vz=2.0), Forces("b", N=1.0), Forces("c", N=-1.0),
+                     Forces("d", N=-1.0, Mz=1.0)]) == {"a": [1], "c": [1, 2], "d": [2]}

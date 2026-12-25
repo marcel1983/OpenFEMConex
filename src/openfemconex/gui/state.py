@@ -89,6 +89,10 @@ class Restored:
     """The list of connections changed: their indexes are not the ones before."""
 
 
+FREE = "free:"
+"""What goes before the key of a type to start a free joint from it."""
+
+
 class ProjectState(QObject):
     """Project data as an editable JSON tree, validated through OpenConex on every change."""
 
@@ -111,6 +115,8 @@ class ProjectState(QObject):
         with the blocks of OpenConex (see openfemconex.base_plates)."""
         self.conflicts: list[str] = []
         """Library entries of the last template that the project defines in another way."""
+        self.left_out: list[str] = []
+        """What the last free joint made from a connection of the catalogue does not carry."""
         self.project: Project | None = None
         self.extras = Extras()
         self.model: BasePlateModel | None = None
@@ -141,7 +147,8 @@ class ProjectState(QObject):
             return
         data = {k: copy.deepcopy(TEMPLATE[k]) for k in ("format_version", "info")}
         data["info"]["name"] = tr("Proyecto")
-        data[KEY] = {"connections": [self._new_connection(kind, [])]}
+        self.left_out = []
+        data[KEY] = {"connections": [self._start(kind, [], data["info"]["units"])]}
         self._replace(data, None)
 
     def new_from_template(self, template: templates.Template) -> None:
@@ -394,6 +401,29 @@ class ProjectState(QObject):
         return list((self.data.get(KEY) or {}).get("connections") or [])
 
     @staticmethod
+    def new_connection(kind: str) -> dict[str, Any]:
+        """A connection of a type with the values that it starts with, outside any project."""
+        return ProjectState._new_connection(kind, [])
+
+    def _new_free_joint(self, data: dict[str, Any], existing: list[dict[str, Any]],
+                        units: str = "") -> dict[str, Any]:
+        """The free joint of a connection of the catalogue; ``left_out`` tells what stays out."""
+        from openfemconex import free_joint_catalog as catalogue
+
+        units = units or self.data.get("info", {}).get("units", "SI_kN_m")
+        name = self._new_connection("free_joint", existing)["name"]
+        entry, self.left_out = catalogue.convert(data, display_units(units), name)
+        return entry
+
+    def convert_connection(self, index: int) -> int:
+        """Add the free joint of a connection, which stays as it is; returns the index of the new
+        one. Raises ``free_joint_catalog.NotYet`` when it cannot be done."""
+        conns = self.connections()
+        conns.append(self._new_free_joint(conns[index], conns))
+        self._set_connections(conns)
+        return len(conns) - 1
+
+    @staticmethod
     def _new_connection(kind: str, existing: list[dict[str, Any]]) -> dict[str, Any]:
         from openfemconex import end_plate_project as ep_project
         from openfemconex import shear_tab_project as st_project
@@ -523,12 +553,21 @@ class ProjectState(QObject):
             return module.new_connection(f"{prefix}-{n}", configuration)
         return module.new_connection(f"{prefix}-{n}")
 
+    def _start(self, kind: str, existing: list[dict[str, Any]], units: str = ""
+               ) -> dict[str, Any]:
+        """A connection of a type, or the free joint of a type (``free:`` before its key)."""
+        if kind.startswith(FREE):
+            return self._new_free_joint(self.new_connection(kind.removeprefix(FREE)), existing,
+                                        units)
+        return self._new_connection(kind, existing)
+
     def add_connection(self, kind: str) -> int:
         """Add a connection; returns its index in :meth:`connections` (-1: the base plate)."""
         if kind == "base_plate":
             return self._add_base({k: TEMPLATE[k] for k in base_plates.BLOCKS})
         conns = self.connections()
-        conns.append(self._new_connection(kind, conns))
+        self.left_out = []
+        conns.append(self._start(kind, conns))
         self._set_connections(conns)
         return len(conns) - 1
 
