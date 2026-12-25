@@ -25,7 +25,7 @@ from openconex.core.loads import (
 from openconex.io.project import CombinationOptions
 
 __all__ = ["code_combinations", "combination_text", "factored", "load_combinations",
-           "options"]
+           "merge_places", "options"]
 
 
 def combination_text(factors: Mapping[str, float]) -> str:
@@ -116,3 +116,39 @@ def factored(combo: LoadCombination, values: Mapping[str, Mapping[str, float]]
         for key, v in values[case].items():
             out[key] = out.get(key, 0.0) + f * v
     return out
+
+
+def merge_places(places: Mapping[str, list[dict[str, Any]]], opts: Mapping[str, Any] | None,
+                 methods: Iterable[str] | None = None,
+                 custom: Mapping[str, list[dict[str, Any]]] | None = None,
+                 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Cases and combination options of one connection used in several places.
+
+    ``places``: the cases of each place (a joint of the model, an axis...), and ``custom``
+    its own combinations. With one place nothing changes. With more, each case takes the
+    name of its place ("12: D") and the combinations are formed place by place, so the
+    loads of two places are never added.
+    """
+    options_ = dict(opts or {})
+    custom = custom or {}
+    if len(places) == 1:
+        place, cases = next(iter(places.items()))
+        if custom.get(place):
+            options_["custom"] = [dict(c) for c in custom[place]]
+        return [dict(c) for c in cases], options_
+    cases_out: list[dict[str, Any]] = []
+    combos: list[dict[str, Any]] = []
+    for place, cases in places.items():
+        own = {**options_, "custom": custom.get(place) or []}
+        cases_out += [{**c, "name": f"{place}: {c['name']}"} for c in cases]
+        for c in load_combinations(cases, own, methods):
+            entry: dict[str, Any] = {
+                "name": f"{place}: {c.name}", "method": c.method.value,
+                "factors": {f"{place}: {k}": v for k, v in c.factors.items()}}
+            for key, empty in (("seismic", False), ("overstrength", False),
+                               ("allowable_increase", 1.0), ("source", "")):
+                if getattr(c, key) != empty:
+                    entry[key] = getattr(c, key)
+            combos.append(entry)
+    options_.update(include_code=False, custom=combos)
+    return cases_out, options_

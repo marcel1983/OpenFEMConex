@@ -96,6 +96,13 @@ dan la mayor razón de alguna verificación analítica, hasta el número elegido
 nuevo entra al agregar su prefijo en `PREFIX`; su editor conserva los resultados de cada
 conexión si guarda los que añade en `RESULT_FIELDS`, y dice qué gobierna en `verdict()`.
 
+**Importar de Excel** y **Plantilla de Excel** (`gui/import_dialog.py`) agregan conexiones con
+sus cargas. `support_import.py` lee las tablas de ETABS y SAP2000 con el lector de OpenConex y
+agrupa las bases iguales; `load_sheets.py` escribe y lee la plantilla. Las dos fuentes dan la
+misma lista (`gui/import_plan.py`), que entra con `ProjectState.import_connections` como un solo
+cambio. Las columnas de la plantilla son las de la pestaña Cargas de cada tipo, así que un tipo
+nuevo aparece en ella sin más.
+
 Las pestañas Cargas, Análisis y Reporte son las mismas para todos los tipos
 (`gui/stages.py`); cómo se agrega un tipo nuevo está en
 [conexiones.md](conexiones.md).

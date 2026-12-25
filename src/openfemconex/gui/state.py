@@ -8,7 +8,7 @@ import copy
 import json
 import re
 import tempfile
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -64,6 +64,18 @@ the configuration are in ``splice_project.KINDS``."""
 
 HISTORY = 100
 """Changes of the project that can be undone."""
+
+
+@dataclass(frozen=True)
+class Imported:
+    """A connection that comes from a file (see :mod:`openfemconex.gui.import_plan`)."""
+
+    name: str
+    data: dict[str, Any]
+    """Its entry, or the tree in the format of OpenConex of a base plate."""
+    base: bool = False
+    index: int | None = None
+    """The connection of the project whose loads change; None for a new one."""
 
 
 @dataclass(frozen=True)
@@ -211,6 +223,11 @@ class ProjectState(QObject):
         self._last = source.pop()
         self.data = copy.deepcopy(self._last)
         self.dirty = self.data != self._saved
+        return self._jump(before, prepare)
+
+    def _jump(self, before: dict[str, Any],
+              prepare: Callable[[Restored], None] | None) -> Restored:
+        """The data changed as a whole, from ``before``: any connection can be another."""
         change = _compare(before, self.data, self.active)
         old = base_plates.tree(before, self.active) if base_plates.exists(
             before, self.active) else None
@@ -575,6 +592,33 @@ class ProjectState(QObject):
         else:
             self._connections_edited()
         return index
+
+    def import_connections(self, items: Iterable[Imported],
+                           prepare: Callable[[Restored], None] | None = None
+                           ) -> Restored | None:
+        """Add several connections, or change the loads of the ones in the project, as one
+        change. ``conflicts`` as in :meth:`add_template`."""
+        before, data = self._last, copy.deepcopy(self.data)
+        conflicts: list[str] = []
+        for item in items:
+            if item.index is not None:
+                target = base_plates.holder(data, item.index) if item.base else (
+                    data[KEY]["connections"][item.index])
+                for key in ("cases", "combinations"):
+                    target[key] = copy.deepcopy(item.data[key])
+            elif item.base:
+                conflicts += base_plates.merge_library(data, item.data)
+                self._insert_base(data, item.data, item.name)
+            else:
+                conns = data.setdefault(KEY, {}).setdefault("connections", [])
+                conns.append({**copy.deepcopy(item.data), "name": templates.free_name(
+                    item.name, {str(c.get("name") or "") for c in conns})})
+        self.conflicts = list(dict.fromkeys(conflicts))
+        if data == self.data:
+            return None
+        self.data = data
+        self._record()
+        return self._jump(before, prepare)
 
     @staticmethod
     def _template_blocks(data: dict[str, Any], template: templates.Template) -> dict[str, Any]:

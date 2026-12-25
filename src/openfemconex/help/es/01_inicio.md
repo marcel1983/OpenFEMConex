@@ -120,6 +120,70 @@ con la tabla y un enlace a cada uno, en la carpeta de resultados del proyecto. D
 conexiones con el mismo nombre comparten carpeta: el programa pide cambiar uno. Los
 resultados no se guardan en el archivo del proyecto; duran mientras está abierto.
 
+## Importar cargas de Excel
+
+**Proyecto › Excel › Importar** lee dos clases de archivo y muestra una vista previa. Nada
+entra al proyecto hasta pulsar **Agregar**, y **Deshacer** quita todo de una vez.
+
+### Placas base desde ETABS o SAP2000
+
+Exporte las tablas a Excel desde el programa, con sus títulos y unidades, en un solo
+archivo. Hacen falta:
+
+- **SAP2000**: Joint Coordinates, Joint Restraint Assignments, Joint Reactions, Load Case
+  Definitions, Connectivity - Frame, Frame Section Assignments, Frame Local Axes
+  Assignments y Frame Section Properties 01 - General.
+- **ETABS**: Point Object Connectivity, Joint Assignments - Restraints, Joint Reactions,
+  Column Object Connectivity, Frame Assignments (Section Properties, Local Axes y
+  Summary), Frame Section Property Definitions, Load Pattern Definitions y Load Case
+  Definitions.
+- En los dos: **Base Reactions**, para comparar la suma de reacciones, y las definiciones
+  de combinaciones si va a importar combinaciones.
+
+Las bases con la misma columna y el mismo apoyo (empotrado o articulado) forman **una sola
+conexión**, con las cargas de todas. Las combinaciones se forman nodo por nodo: nunca se
+suman las cargas de dos nodos. **Separar los grupos** da una conexión por base.
+
+- **Cargas**: los casos de carga, con los que el programa forma las combinaciones de
+  ASCE 7, o las combinaciones del modelo, ya factorizadas. Con casos sísmicos hay que
+  escribir S<sub>DS</sub>. Un espectro de respuesta entra como un caso E. Un caso con pocos
+  pasos (direcciones y excentricidades) entra con un caso por paso. De una envolvente se
+  toman la axial máxima y la mínima, cada una con los mayores cortantes y momentos, porque
+  sus valores no ocurren a la vez: queda del lado seguro.
+- **Signos**: la carga sobre la placa es la opuesta a la reacción. P positiva es
+  compresión; V y M van en la dirección del peralte de la columna y los del eje débil en la
+  otra, según el giro de sus ejes locales. La torsión no se importa y se avisa.
+- **Base modelo**: la placa, el concreto, los anclajes y las soldaduras se copian de una
+  placa base del proyecto, de una plantilla o de los datos iniciales. **Ajustar la placa y
+  los anclajes** conserva las distancias a las caras de la columna. Es un punto de partida:
+  hay que revisar cada conexión.
+- **Dejar solo las combinaciones que pueden gobernar** quita de un grupo cada combinación
+  para la que hay otras con cortantes y momentos iguales o mayores, una con más axial y otra
+  con menos. Se comparan los valores sin signo, porque la placa es simétrica; con anclajes
+  de posición libre no se quita ninguna.
+
+La tabla de abajo compara, caso por caso, la **suma de las reacciones** de los apoyos con la
+reacción total del modelo. Si no coinciden, faltan apoyos en las tablas, por ejemplo resortes.
+
+### Plantilla de Excel para cualquier tipo
+
+**Proyecto › Excel › Plantilla** escribe un archivo con una hoja por tipo de conexión y las
+columnas de sus cargas, con las que ya tiene el proyecto si se desea. Cada fila es un caso:
+
+- **Conexión**: si el nombre ya existe en el proyecto, cambian sus cargas; si no, se agrega.
+- **Ubicación** (opcional): para una conexión que se repite en varios nodos o ejes. Las
+  combinaciones se forman en cada ubicación.
+- **Copiar de** (opcional): conexión del proyecto o plantilla de la que una nueva toma la
+  geometría. Vacío: los datos iniciales del tipo.
+- **Tipo**: D, L, Lr, S, R, W, WT o E para un caso de servicio; LRFD o ASD para fuerzas que ya
+  son de una combinación.
+
+En la hoja de los nudos libres, la columna **Barra** dice de qué barra son las fuerzas; cada
+caso se repite en una fila por barra.
+
+La fila amarilla tiene las unidades y se puede cambiar. Los signos de cada fuerza están
+escritos en cada hoja. Guarde el archivo y léalo con **Importar**.
+
 ## Unidades
 
 Las unidades se eligen en **Proyecto › Unidades de presentación** y rigen en todo
