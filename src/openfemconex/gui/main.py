@@ -686,6 +686,9 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
                      "Quita del proyecto la conexión seleccionada")
         g.add_button("Duplicar conexión", icon("duplicate"), self.duplicate_connection,
                      "Copia la conexión seleccionada con sus datos y cargas")
+        g.add_button("Convertir en nudo libre", icon("free"), self.convert_connection,
+                     "Copia la conexión seleccionada como nudo libre, con sus piezas y cargas, "
+                     "para cambiar lo que su tipo no permite")
         g.add_button("Guardar como plantilla", icon("template"), self.save_template,
                      "Guarda la conexión seleccionada, con sus cargas, para agregarla en este "
                      "u otros proyectos desde Mis plantillas")
@@ -984,6 +987,7 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
         else:
             index = self.state.add_connection(picker.selected)
         self._edit_connection(index)
+        self._tell_left_out()
 
     def _edit_connection(self, index: int) -> None:
         """Show the geometry of a connection just added."""
@@ -1081,6 +1085,36 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
     # ------------------------------------------------------------------ copies
     def duplicate_connection(self) -> None:
         self._edit_connection(self.state.duplicate_connection(self._current_index()))
+
+    def convert_connection(self) -> None:
+        """Add the free joint of the current connection, which stays in the project."""
+        from openfemconex.free_joint_catalog import NotYet
+
+        title, index = tr("Convertir en nudo libre"), self._current_index()
+        why = {"base_plate": tr("un nudo libre todavía no puede tener concreto ni anclajes"),
+               FL_MODE: tr("esta conexión ya es un nudo libre")}.get(self.mode, "")
+        new = -1
+        if not why:
+            try:
+                new = self.state.convert_connection(index)
+            except NotYet as exc:
+                why = str(exc)
+            except ValueError as exc:
+                why = tr("revise primero sus datos: {error}", error=exc)
+        if why:
+            QMessageBox.information(self, title, tr("No se puede convertir {name}: {why}.",
+                                                    name=self._connection_name(index), why=why))
+            return
+        self._edit_connection(new)
+        self._tell_left_out()
+
+    def _tell_left_out(self) -> None:
+        """What a free joint made from the catalogue does not carry from its connection."""
+        notes, self.state.left_out = self.state.left_out, []
+        if notes:
+            QMessageBox.information(self, tr("Convertir en nudo libre"), tr(
+                "El nudo libre no incluye lo siguiente. Revíselo antes de calcular:")
+                + "\n\n" + "\n".join(f"• {n}" for n in notes))
 
     def _connection_name(self, index: int) -> str:
         if self.mode == "base_plate":
@@ -2398,6 +2432,8 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
         else:
             self.state.new(picker.selected)
         self._select_first()
+        if picker.template is None:
+            self._tell_left_out()
 
     def open_project(self, path: str | None = None) -> None:
         if self.batch_running:

@@ -18,7 +18,8 @@
   Across, the block takes up to √3 times that force (von Mises); the check of the weld uses the
   strength of the code for the direction of the force.
 * **Contact** without friction between bolted pieces.
-* **Large displacements**.
+* **Large displacements**, with an initial bow if the plates can buckle
+  (:mod:`openfemconex.free_joint.buckling`).
 
 The ends of the members are rigid sections. The loads of a member go to its end with the
 moment that gives the forces asked for at their section.
@@ -30,6 +31,7 @@ import math
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import numpy as np
 from openconex.core.loads import Method
@@ -39,6 +41,9 @@ from openfemconex.free_joint.mesh import BoltPlane, FreeMesh, PlateMesh, build
 from openfemconex.free_joint.model import COMPONENTS, Forces, FreeJoint, JointError
 from openfemconex.free_joint.pieces import resolve
 from openfemconex.model import E_STEEL, Steel
+
+if TYPE_CHECKING:
+    from openfemconex.free_joint.buckling import Buckling
 
 __all__ = ["Drive", "FreeResult", "WeldLine", "read_result", "solve", "steel_of", "weld_strength",
            "write_inp", "write_vtu"]
@@ -128,6 +133,8 @@ class _Numbers:
     bolts: int
     """First corner of the blocks of the bolts."""
     welds: int
+    pressed: int
+    """First of the nodes of the springs that stand for closed contacts, in a buckling deck."""
 
 
 def _numbers(m: FreeMesh) -> _Numbers:
@@ -135,7 +142,9 @@ def _numbers(m: FreeMesh) -> _Numbers:
     ends = {(e.member, e.sign): (n + 2 * k, n + 2 * k + 1) for k, e in enumerate(m.ends)}
     control = n + 2 * len(m.ends)
     bolts = control + 1 + 2 * sum(len(p.tension) for p in m.planes)
-    return _Numbers(ends, control, control + 1, bolts, bolts + 8 * len(m.planes))
+    welds = bolts + 8 * len(m.planes)
+    return _Numbers(ends, control, control + 1, bolts, welds,
+                    welds + 8 * sum(len(w.pairs) for w in m.fillets if w.face))
 
 
 def _block(axis: np.ndarray, height: float, side: float) -> np.ndarray:
@@ -215,6 +224,16 @@ def held(joint: FreeJoint, member: str, sign: int) -> tuple[list[int], list[int]
             [k for k in range(3) if COMPONENTS[3 + k] not in m.carries])
 
 
+def swayless(forces: Iterable[Forces]) -> dict[str, list[int]]:
+    """Axes across each member in compression along which its end does not move because the
+    combination brings nothing in that plane: the rest of the frame keeps it from swaying."""
+    total: dict[str, np.ndarray] = {}
+    for q in forces:
+        total[q.member] = total.get(q.member, np.zeros(6)) + [getattr(q, c) for c in COMPONENTS]
+    return {name: [k for k in (1, 2) if not v[k] and not v[6 - k]]
+            for name, v in total.items() if v[0] < 0}
+
+
 def end_loads(m: FreeMesh, forces: Iterable[Forces]) -> dict[str, tuple[np.ndarray, np.ndarray]]:
     """(force, moment) on the far end of each member, in the axes of the joint."""
     joint = m.source.joint
@@ -237,15 +256,24 @@ def end_loads(m: FreeMesh, forces: Iterable[Forces]) -> dict[str, tuple[np.ndarr
 
 def write_inp(path: str | Path, m: FreeMesh, forces: Iterable[Forces], *,
               method: Method | None = Method.LRFD, drive: Drive | None = None,
-              yield_scale: float | None = None, increments: int = 300, initial: float = 0.1,
-              largest: float = 0.25, least: float = 1e-5, history: bool = False) -> Path:
+              yield_scale: float | None = None, stiffness: float = 1.0,
+              increments: int = 300, initial: float = 0.1, largest: float = 0.25,
+              least: float = 1e-5, history: bool = False,
+              modes: int = 0, closed: Iterable[int] = (), taut: Iterable[int] = ()) -> Path:
     """The deck of one combination. ``method`` None: nominal strengths, for the curves.
     ``yield_scale``: another factor on the yield stress than that of the method, with the whole
-    stiffness, to compare with other models."""
+    stiffness, to compare with other models. ``stiffness``: a further factor on that of the
+    steel.
+
+    ``modes``: instead, the deck of that many elastic buckling modes under these loads. It is
+    linear, so the state of what only pushes or only pulls has to be given: the contacts of
+    ``closed`` and the springs of bolts of ``taut``, by their order, work both ways and the others
+    not at all (:mod:`openfemconex.free_joint.buckling`)."""
     from openfemconex.inp import _material
     from openfemconex.shear_tab_fem import bolt_material, design_strength
 
-    path, num, joint = Path(path), _numbers(m), m.source.joint
+    path, num, joint, forces = Path(path), _numbers(m), m.source.joint, list(forces)
+    still = swayless(forces)
     phi = _phi(method)
     welds = [(k, i) for k, w in enumerate(m.fillets) if w.face for i in range(len(w.pairs))]
     solid = [q for w in m.fillets if not w.face for q in w.pairs]
@@ -262,6 +290,11 @@ def write_inp(path: str | Path, m: FreeMesh, forces: Iterable[Forces], *,
         for k, (p, _, _) in enumerate(springs):
             for i in (num.axial + 2 * k, num.axial + 2 * k + 1):
                 f.write(f"{i}, " + ", ".join(f"{v:.5f}" for v in p.point) + "\n")
+        closed, taut = [m.contacts[k] for k in closed] if modes else [], set(taut)
+        for k, c in enumerate(closed):
+            for i, node in enumerate((c.slave, c.master)):
+                f.write(f"{num.pressed + 2 * k + i}, "
+                        + ", ".join(f"{v:.5f}" for v in m.nodes[node - 1]) + "\n")
         blocks = [_block(p.bolt.axis, BLOCK, BLOCK) for p in m.planes]
         blocks += [_block(m.fillets[k].normal, BLOCK, math.sqrt(m.fillets[k].lengths[i] * BLOCK))
                    for k, i in welds]
@@ -271,7 +304,7 @@ def write_inp(path: str | Path, m: FreeMesh, forces: Iterable[Forces], *,
         # ------------------------------------------------------------- elements
         eid = 0
         sections = []
-        soft = 1.0 if method is None or yield_scale is not None else SOFT
+        soft = stiffness * (1.0 if method is None or yield_scale is not None else SOFT)
         for k, (name, p) in enumerate(m.plates.items(), start=1):
             factor = yield_factor(method) if yield_scale is None else yield_scale
             for tag, cells, plastic in ((f"P{k}", p.cells[~p.elastic], True),
@@ -307,9 +340,12 @@ def write_inp(path: str | Path, m: FreeMesh, forces: Iterable[Forces], *,
         for j, ((size, FEXX), which) in enumerate(by_size.items(), start=1):
             write_blocks(f"WELDS{j}", which)
             laws[f"WELDS{j}"] = weld_material(phi * weld_strength(size, FEXX), size)
-        axial: dict[tuple[float, float], list[int]] = {}
+        axial: dict[tuple[float, ...], list[int]] = {}
         for k, (p, _, _) in enumerate(springs):
-            axial.setdefault(_bolt_springs(p, method), []).append(k)
+            key: tuple[float, ...] = _bolt_springs(p, method)
+            if modes:
+                key = (key[0] if k in taut else LOOSE * key[0],)
+            axial.setdefault(key, []).append(k)
         for j, which in enumerate(axial.values(), start=1):
             f.write(f"*ELEMENT, TYPE=SPRING2, ELSET=AXIAL{j}\n")
             for k in which:
@@ -322,7 +358,7 @@ def write_inp(path: str | Path, m: FreeMesh, forces: Iterable[Forces], *,
                 eid += 1
                 f.write(f"{eid}, {a}, {b}\n")
         gaps: dict[tuple, list] = {}
-        for c in m.contacts:
+        for c in () if modes else m.contacts:
             key = (*(round(float(v), 8) for v in c.normal), float(f"{c.stiffness:.1e}"))
             gaps.setdefault(key, []).append(c)
         for j, group in enumerate(gaps.values(), start=1):
@@ -330,6 +366,14 @@ def write_inp(path: str | Path, m: FreeMesh, forces: Iterable[Forces], *,
             for c in group:
                 eid += 1
                 f.write(f"{eid}, {c.slave}, {c.master}\n")
+        pressed: dict[float, list[int]] = {}
+        for k, c in enumerate(closed):
+            pressed.setdefault(float(f"{c.stiffness:.1e}"), []).append(k)
+        for j, which in enumerate(pressed.values(), start=1):
+            f.write(f"*ELEMENT, TYPE=SPRING2, ELSET=PRESSED{j}\n")
+            for k in which:
+                eid += 1
+                f.write(f"{eid}, {num.pressed + 2 * k}, {num.pressed + 2 * k + 1}\n")
         # ------------------------------------------------------------- constraints
         f.write("*EQUATION\n")
         for node, terms in m.ties:
@@ -354,6 +398,11 @@ def write_inp(path: str | Path, m: FreeMesh, forces: Iterable[Forces], *,
                 _equation(f, [(i, 1, 1.0), *[(node, dof + 1, -float(n[dof])) for dof in range(3)
                                              if abs(n[dof]) > 1e-9]])
                 fixed += [(i, 2), (i, 3)]
+        for k, c in enumerate(closed):
+            for i, node in ((num.pressed + 2 * k, c.slave), (num.pressed + 2 * k + 1, c.master)):
+                _equation(f, [(i, 1, 1.0), *[(node, dof + 1, -float(c.normal[dof]))
+                                             for dof in range(3) if abs(c.normal[dof]) > 1e-9]])
+                fixed += [(i, 2), (i, 3)]
         for q, (k, i) in enumerate(welds):
             a, b = m.fillets[k].pairs[i]
             for j in range(8):  # the normal of the face goes from the other piece (b) to a
@@ -366,6 +415,9 @@ def write_inp(path: str | Path, m: FreeMesh, forces: Iterable[Forces], *,
             moves, turns = held(joint, e.member, e.sign)
             driven = COMPONENTS.index(drive.component) if drive and drive.member == e.member \
                 and e.sign > 0 else -1
+            if e.sign > 0 and not joint.member(e.member).supported:
+                moves = sorted({*moves, *(k for k in still.get(e.member, ())
+                                          if driven not in (k, 6 - k))})
             for node, held_axes, first in ((ref, moves, 0), (rot, turns, 3)):
                 control = first <= driven < first + 3
                 rows = [axes[k] for k in held_axes]
@@ -399,13 +451,18 @@ def write_inp(path: str | Path, m: FreeMesh, forces: Iterable[Forces], *,
         _material(f, "ELASTIC", soft * E_STEEL, 0.3)
         for tag, steel in sections:
             if steel is not None:
-                _material(f, f"M{tag}", steel.E, steel.nu, steel.plastic_curve())
+                _material(f, f"M{tag}", steel.E, steel.nu,
+                          None if modes else steel.plastic_curve())
             f.write(f"*SOLID SECTION, ELSET={tag}, "
                     f"MATERIAL={'ELASTIC' if steel is None else 'M' + tag}\n\n")
         for tag, (E, curve) in laws.items():
-            _material(f, f"M{tag}", E, 0.0, curve)
+            _material(f, f"M{tag}", E, 0.0, None if modes else curve)
             f.write(f"*SOLID SECTION, ELSET={tag}, MATERIAL=M{tag}\n\n")
-        for j, spring in enumerate(axial, start=1):
+        for name, springs_of in (("AXIAL", axial), ("PRESSED", pressed)) if modes else ():
+            for j, spring in enumerate(springs_of, start=1):
+                k = spring[0] if isinstance(spring, tuple) else spring
+                f.write(f"*SPRING, ELSET={name}{j}\n1, 1\n{k:.6e}\n")
+        for j, spring in enumerate(axial, start=1) if not modes else ():
             f.write(f"*SPRING, NONLINEAR, ELSET=AXIAL{j}\n1, 1\n" + "".join(
                 f"{force:.6e}, {stretch}\n" for force, stretch in _tension_law(*spring)))
         for dof in (1, 2, 3) if solid else ():
@@ -418,9 +475,15 @@ def write_inp(path: str | Path, m: FreeMesh, forces: Iterable[Forces], *,
             sets = [name for name in laws if name.startswith(tag)]
             if sets:
                 f.write(f"*ELSET, ELSET={tag}\n" + ",\n".join(sets) + "\n")
-        f.write(f"*STEP, NLGEOM, INC={increments}\n*STATIC\n{initial}, 1.0, {least:g}, "
-                f"{largest}\n*CONTROLS, PARAMETERS=TIME INCREMENTATION\n"
-                "8, 10, 9, 30, 15, 4, 0, 10\n")
+        if modes:
+            f.write(f"*STEP\n*BUCKLE\n{modes}\n")
+        else:
+            f.write(f"*STEP, NLGEOM, INC={increments}\n*STATIC\n{initial}, 1.0, {least:g}, "
+                    f"{largest}\n*CONTROLS, PARAMETERS=TIME INCREMENTATION\n"
+                    "8, 10, 9, 30, 15, 4, 0, 10\n"
+                    # forces in balance to 0.2 % are enough: a member with a free end keeps on
+                    # moving by microns, which the criterion of the corrections does not take
+                    "*CONTROLS, PARAMETERS=FIELD\n0.005, 0.01, 0., 0., 0.02, 1e-5, 1e-3, 2e-3\n")
         if drive is not None:
             f.write(f"*BOUNDARY\n{num.control}, 1, 1, {drive.amount:.6e}\n")
         loads = [(node, dof + 1, float(vector[dof]))
@@ -431,6 +494,9 @@ def write_inp(path: str | Path, m: FreeMesh, forces: Iterable[Forces], *,
             f.write("*CLOAD\n")
             for node, dof, value in loads:
                 f.write(f"{node}, {dof}, {value:.6e}\n")
+        if modes:
+            f.write("*NODE FILE\nU\n*END STEP\n")
+            return path
         every = ", FREQUENCY=1" if history else ""
         _set(f, "ENDS", [*(i for q in num.ends.values() for i in q), num.control])
         f.write(f"*NODE PRINT, NSET=ENDS{every}\nU, RF\n")
@@ -470,6 +536,8 @@ class WeldLine:
     """Direction of the weld, in the axes of the joint."""
     size: float
     FEXX: float
+    start: np.ndarray | None = None
+    """Start of the edge, in the axes of the joint."""
 
 
 @dataclass
@@ -501,6 +569,8 @@ class FreeResult:
     dents: dict[str, float] = field(default_factory=dict)
     """Largest displacement of each wall of a tube across it, from the line between its two
     corners [mm]."""
+    buckling: Buckling | None = None
+    """Critical elastic load and initial bow of this solution."""
 
 
 def _blocks(m: FreeMesh) -> tuple[int, int, list[tuple[int, int]]]:
@@ -614,7 +684,7 @@ def weld_lines(m: FreeMesh, stress: dict, u: dict, method: Method | None) -> lis
         limits = np.array([weld_limit(e.size, a) for a in angles])
         out.append(WeldLine(e.group, e.piece, e.to, w.station[::w.rows], lengths, F, angles,
                             size / np.maximum(lengths * strength, 1e-9), moved / limits,
-                            along, e.size, e.FEXX))
+                            along, e.size, e.FEXX, e.start))
     return out
 
 

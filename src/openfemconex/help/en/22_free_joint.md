@@ -4,8 +4,9 @@ A free joint does not start from a known configuration: you add **members** and 
 plates, lengths of shapes, bolts and welds) until it is built, and CalculiX solves the whole joint.
 
 Bolts, welds and sections are checked with AISC 360-22 and the forces of the model; plates and members,
-with their plastic strain. **Buckling is not checked yet**, and some limit states depend on the model
-alone. If the connection is in the catalogue, use its type, because it has all the formulas of the code.
+with their plastic strain and their buckling. Some limit states depend on the model alone. If the connection
+is in the catalogue, use its type, because it has all the formulas of the code; if you need to change something
+that its type does not let you change, convert it to a free joint.
 
 ## How to build a joint
 
@@ -19,6 +20,25 @@ alone. If the connection is in the catalogue, use its type, because it has all t
 The picture follows every change and shows the selected member or operation in red. When an operation
 cannot be done, it turns red in the list with the reason, and the picture stops at the one before.
 *Ctrl+Z* undoes.
+
+## Start from the catalogue
+
+There are two ways not to start from nothing:
+
+- **Project › Convert to free joint** copies the selected connection as a free joint, with its members, pieces, load
+  cases and combinations. The original does not change.
+- **Project › Add connection**, family *Free joint from the catalogue*, starts with the initial data of the chosen
+  type.
+
+The resulting joint is edited like any other. A notice tells what it does **not** carry from the original connection,
+such as the seismic checks or the short slots of a plate. The forces go to the axes of each member and are applied at
+the same section as in the original connection. Each part of the free joint keeps its own dimensions, so a change
+in a member does not move the bolts or the plates.
+
+The base plate, the through-bolts and the embedded plate are not converted yet, because they have concrete. In steel,
+these are missing: round tubes, tees, bent plates, butt welds of edge to edge, the reduced beam section, haunched
+or tapered beams, bolts through a tube, blind bolts, and the support and the splice of a truss with gusset. The program
+tells the reason in each case.
 
 ## Shapes and their pieces
 
@@ -133,6 +153,10 @@ Both pieces can be a **whole shape**: this welds a tube by its four walls, or bo
 *Without weld at the start* and *Welded length* give a partial fillet on each edge, measured from its end closest
 to the node.
 
+*Edge finished to bear* is for a milled column end (AISC 360-22 §M2.6): the compression goes to the other piece in
+bearing and the fillet takes the tension, the shear and the rest. Otherwise all the compression goes through the
+fillet.
+
 ### Pieces that touch
 
 Two pieces whose faces touch bear on each other, without friction, even when they share no bolts: the model finds
@@ -147,12 +171,18 @@ shear of a beam given at the bolts has no moment there, but it has one at the fa
 
 *Forces that it brings* leaves in the table only those that the member transfers. In the other directions its
 end is held. A beam that is free to move sideways may keep the analysis from converging.
+A member in compression does not sway in the plane where its combination has no shear and no moment: the rest of
+the structure holds it there.
 
 The table *What reaches the node* adds the forces of the members in the axes of the joint. The member that holds
 the joint takes that sum as its reaction. To **check the equilibrium** against your analysis, give also the
-forces of that member (the sum of its two sides when it is continuous): the program warns when they do not
-balance. The model does not use them. It does not include either the axial load that goes through a continuous
-column without entering at the node.
+forces of that member: the program warns when they do not balance. The model does not use them, except in the
+following case.
+
+When the member that holds the joint **goes on** to the other side and its ends are *Pinned*, its N is the axial
+force that goes through it without entering at the node, such as that of a column or of the chord of a truss. The
+model applies it at its far end, where the member can shorten, and leaves it out of the equilibrium. Along that
+member there is nothing to check: the other support takes what is missing.
 
 In *All connections*, the free joint is solved in the combinations ticked in Loads. It stays as *Incomplete*
 while one of them is still to be solved and no check fails.
@@ -198,8 +228,46 @@ between meshes of 12 and 20 mm. Close to the limit, repeat with a finer mesh.
 ### Dent of the wall of a tube
 
 A slender wall can dent a lot before the model loses strength, because it starts to work as a membrane. AISC gives
-no limit; the program uses 3 % of the width, as in the HSS truss joints. The formulas of Chapter K of AISC 360-22 are
-not applied here: if the connection is in the catalogue, use its type.
+no limit; the program uses 3 % of the width, as in the HSS truss joints.
+
+### Yielding of the wall of a tube, by formula
+
+![Yield lines of a wall and prying of an angle](img/en/fl_paredes.png)
+
+Besides the model, the wall is checked with the yield lines of Design Guide 24 and Chapter K of AISC 360-22,
+because they can give less. The program takes as the footprint what each member or plate covers of the wall, and as
+the load the force and the moments of its welds in the model. It adds the ratios of the force and of the moments,
+and reduces the strength with the axial and bending stress of the tube (Q<sub>f</sub>). In two branches of a
+K-connection with gap, the part of the force that one balances with the other uses Equation K3-7.
+
+The formula applies when the footprint covers up to 0.85 of the width and its welds are fillets. In the other cases
+(complete penetration, wider branches, overlap or bolts in the wall), the wall depends on the model and the report
+says so.
+
+### Prying in the angles
+
+When a pair of angles joins a plate to its support, the tension of the bolts to the support is also checked with the
+method of Part 9 of the AISC Manual. The force is the pull of the plate between the angles, shared equally by the
+bolts. The model already includes the prying, but it shares the force in another way and can give less.
+
+### Buckling
+
+![Buckling of a plate](img/en/fl_pandeo.png)
+
+After solving each combination, the program finds its **critical elastic load**: α times the applied load. It uses
+the contacts that are closed and the bolts that are tight in that solution.
+
+- When α is 15 or more, yielding decides well before buckling and the result does not change.
+- When α is smaller, the joint is solved again with an **initial bow** in the shape in which it buckles, of 1/200 of
+  the shorter side of the piece (at least 1 mm). All the checks come from that solution. AISC gives no such value
+  for the plates of a connection; it is that of Table C.2 of EN 1993-1-5.
+
+The check *Critical elastic buckling load* compares the load with 0.877 α, as Equation E3-3, with φ = 0.90 or Ω = 1.67. It is an upper
+bound: a plate that can buckle almost always fails before, in the solution with the bow, because it does not reach
+the whole load or goes over the limit plastic strain. In test plates in compression, the model gave from 0.86 to 0.93
+of the column curve of AISC.
+
+The buckling of a member outside the joint is not included: review it with its real length.
 
 ### Block shear and net sections
 
@@ -215,13 +283,13 @@ limited to that of Whitmore, at 30°.
 These limit states depend on the model alone, and the report names them:
 
 - Yielding of plates, flanges and webs and their mechanisms.
-- Prying action.
+- Prying action, except in pairs of angles.
+- The wall of a tube in the cases without formula above.
 - The base metal next to the welds.
 - Complete penetration, taken as strong as the piece.
 - Block shear and the net section of the groups that do not fill a grid.
 
-The model **does not check** buckling, fatigue, slip-critical bolts or the seismic requirements of AISC 341.
-Review apart the thin pieces in compression or shear.
+The model **does not check** fatigue, slip-critical bolts or the seismic requirements of AISC 341.
 
 ## Curves
 

@@ -24,7 +24,7 @@ import copy
 import math
 import re
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -132,7 +132,8 @@ OPERATION_DATA: dict[str, dict[str, Any]] = {
               "threads": "N", "hole": "", "layout": "grid", "columns": 1, "rows": 3,
               "gage": "75 mm", "pitch": "75 mm", "points": [["0 mm", "0 mm"]], **PLACED},
     "Weld": {"name": "", "piece": "", "to": "", "kind": "fillet", "size": "6 mm", "sides": 2,
-             "edges": "", "electrode": "E70XX", "start": "", "length": ""},
+             "edges": "", "electrode": "E70XX", "start": "", "length": "",
+             "bearing": False},
 }
 
 
@@ -364,7 +365,7 @@ def _weld(row, r: _Reader) -> Weld:
     return Weld(str(row["name"]), str(row["piece"]), str(row["to"]), size,
                 int(row.get("sides") or 2), edges, str(row.get("electrode") or "E70XX"),
                 r.length("start", "sin soldar al principio", 0.0),
-                r.length("length", "largo soldado", 0.0))
+                r.length("length", "largo soldado", 0.0), bool(row.get("bearing")))
 
 
 _BUILDERS = {"Cut": _cut, "Cope": _cope, "Slot": _slot, "Plate": _plate, "EndPlate": _end_plate,
@@ -463,6 +464,12 @@ def body_names(data: Mapping[str, Any], upto: int | None = None) -> list[str]:
     rows = [*(data.get("members") or ()),
             *(o for o in (data.get("operations") or [])[:upto] if o.get("op") == "Shape")]
     return [str(r["name"]) for r in rows if r.get("name")]
+
+
+def goes_on(row: Mapping[str, Any]) -> bool:
+    """Whether the axial force given to a member goes past the node (``Member.carried_through``)."""
+    return bool(row.get("supported") and row.get("continuous")
+                and (row.get("ends") or "pinned") == "pinned")
 
 
 def walls(row: Mapping[str, Any]) -> list[str]:
@@ -594,11 +601,17 @@ class Balance:
 
 def balance(joint: FreeJoint, combo: Combination) -> Balance:
     """Resultant at the node of the forces of the members, and whether those given for the ones
-    that hold the joint close it."""
+    that hold the joint close it. The axial force that goes along one of these past the node
+    (``Member.carried_through``) loads the model and is not a reaction."""
     parts: dict[bool, list[np.ndarray]] = {True: [np.zeros(6)], False: [np.zeros(6)]}
-    size = np.zeros(2)
+    size, through = np.zeros(2), []
     for name, f in combo.forces.items():
         m = joint.member(name)
+        if m.carried_through:
+            through.append(m.axes()[0])
+            f = replace(f, N=0.0)
+            if not any(getattr(f, k) for k in COMPONENTS):
+                continue
         axes = m.axes()
         arm = np.array([f.position, *centroid(m)]) @ axes
         F = np.array([f.N, f.Vy, f.Vz]) @ axes
@@ -608,6 +621,8 @@ def balance(joint: FreeJoint, combo: Combination) -> Balance:
     loads, support = sum(parts[False]), sum(parts[True])
     given = len(parts[True]) > 1
     rest = loads + support
+    for x in through:  # what it takes along its axis is not known from here
+        rest[:3] -= (rest[:3] @ x) * x
     # a moment smaller than the forces a millimetre away is only rounding
     off = (np.linalg.norm(rest[:3]) > UNBALANCED * size[0]
            or np.linalg.norm(rest[3:]) > UNBALANCED * size[1] + size[0])
@@ -678,6 +693,7 @@ def solve_combination(joint: FreeJoint, combo: Combination, workdir: str | Path,
     those of AISC 360-22."""
     from openfemconex import free_joint_checks
     from openfemconex.ar_fem import solve_deck
+    from openfemconex.free_joint.buckling import stiffness_factor, with_bow
     from openfemconex.free_joint.fem import read_result, write_inp, write_vtu
     from openfemconex.free_joint.mesh import build as mesh
     from openfemconex.i18n import tr
@@ -690,23 +706,42 @@ def solve_combination(joint: FreeJoint, combo: Combination, workdir: str | Path,
     loads = [f for f in combo.forces.values() if not joint.member(f.member).supported]
     if not any(getattr(f, k) for f in loads for k in COMPONENTS):
         return []
+    loads += [Forces(f.member, N=f.N) for f in combo.forces.values()
+              if f.N and joint.member(f.member).carried_through]
     workdir = Path(workdir)
     workdir.mkdir(parents=True, exist_ok=True)
     stage("Generando la malla")
     m = mesh(resolve(joint), mesh_size(settings, fast))
     inp = workdir / f"{file_stem(combo.name)}.inp"
-    if started is not None:
-        started(combo.name, inp.with_suffix(".sta"))
-    run = solve_deck(inp, lambda path: write_inp(path, m, loads, method=combo.method), ccx=ccx,
-                     threads=threads, reuse=reuse, cancel=cancel, stage=stage)
-    if run.step == 0:
-        raise RuntimeError(f"CalculiX no convergió en el primer incremento; vea {run.log}")
+
+    def solve(path: Path, write):
+        run = solve_deck(path, write, ccx=ccx, threads=threads, reuse=reuse, cancel=cancel,
+                         stage=stage)
+        path.with_suffix(".json").write_text("{}")  # marks the deck as solved
+        return run
+
+    def solve_loads(path: Path, model: FreeMesh, **options):
+        if started is not None:
+            started(combo.name, path.with_suffix(".sta"))
+        run = solve(path, lambda p: write_inp(p, model, loads, method=combo.method, **options))
+        if run.step == 0:
+            path.with_suffix(".json").unlink()
+            raise RuntimeError(f"CalculiX no convergió en el primer incremento; vea {run.log}")
+        return run
+
+    run = solve_loads(inp, m)
+    stage("Buscando la carga crítica de pandeo")
+    buckling, m = with_bow(m, loads, run.base, combo.method, solve)
+    if buckling.bow:
+        stage("Resolviendo con la curvatura inicial de pandeo")
+        run = solve_loads(inp.with_name(f"{inp.stem}_curva.inp"), m,
+                          stiffness=stiffness_factor(combo.method))
     stage("Leyendo los resultados")
     res = read_result(run.base, m, run, combo.method)
-    inp.with_suffix(".json").write_text("{}")  # marks the deck as solved
-    vtu = write_vtu(inp.with_suffix(".vtu"), m, inp.with_suffix(".frd"))
+    res.buckling = buckling
+    vtu = write_vtu(inp.with_suffix(".vtu"), m, run.base.with_suffix(".frd"))
     return [FemSide("nudo", combo.name, res, m, free_joint_checks.fem_checks(
-        m, res, combo.method, combo.name, strain_limit), vtu)]
+        m, res, combo.method, combo.name, strain_limit, combo.forces.values()), vtu)]
 
 
 def weld_peak(w) -> float:

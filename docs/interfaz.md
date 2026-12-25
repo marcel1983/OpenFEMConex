@@ -253,7 +253,9 @@ hasta la primera operación que no se puede hacer, y el error dice cuál es. En 
 barra y una tabla compara la suma de las cargas con las de la barra que sostiene el nudo. Resolver
 revisa la disposición, corre CalculiX en las combinaciones marcadas (`FLFemWorker`), verifica cada una
 con las fuerzas del modelo y calcula las curvas si están marcadas en Identificación. Mientras falte
-una combinación por resolver, la barra de estado y *Todas las conexiones* dicen *Incompleta*. Ejemplo `examples/nudo_libre.ocnx`;
+una combinación por resolver, la barra de estado y *Todas las conexiones* dicen *Incompleta*. *Proyecto › Convertir en nudo libre* agrega el nudo
+libre de la conexión elegida, y la familia *Nudo libre desde el catálogo* de *Agregar conexión* empieza uno con
+los datos iniciales de un tipo; un aviso dice lo que no se lleva. Ejemplo `examples/nudo_libre.ocnx`;
 datos en [nudos_libres.md](nudos_libres.md).
 
 ![Conexión de momento con placa de extremo](img/placa_extremo_interfaz.png)

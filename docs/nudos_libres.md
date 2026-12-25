@@ -2,7 +2,7 @@
 
 El paquete `openfemconex.free_joint` calcula con CalculiX un nudo de forma cualquiera, descrito
 por piezas. Se usa desde la ventana (tipo *Nudo libre*, abajo) o desde Python. Las verificaciones de
-AISC 360-22 usan las fuerzas del modelo. **El pandeo todavía no se verifica.**
+AISC 360-22 usan las fuerzas del modelo.
 
 ## Descripción
 
@@ -42,7 +42,8 @@ malla, resultado = solve(nudo, [Forces("viga", Vz=-200e3, position=250.0)], "car
 ```
 
 Cada barra dice qué fuerzas transmite (`carries`); en las demás direcciones su extremo queda
-sujeto. Una barra con `supported=True` sostiene el nudo. Las cargas se dan en la sección
+sujeto. Una barra comprimida tampoco se desplaza de lado en el plano en el que su combinación no trae cortante ni
+momento: ahí la sostiene el resto de la estructura. Una barra con `supported=True` sostiene el nudo. Las cargas se dan en la sección
 `position` y pasan al extremo con el momento que les corresponde. Unidades: N, mm, MPa.
 
 ## Modelo
@@ -60,6 +61,52 @@ sujeto. Una barra con `supported=True` sostiene el nudo. Las cargas se dan en la
 
 El apoyo de la cabeza y el pie del filete no son detalles menores: con el filete en la cara del
 alma y el perno en su eje, el modelo del ensayo WT1 da 97 kN con 1.5 mm de separación en vez de 109 kN.
+
+### Pandeo
+
+`free_joint/buckling.py` agrega un análisis lineal de estabilidad (`*BUCKLE`) después de la solución de cada
+combinación: material elástico, los contactos cerrados y los pernos tensos de esa solución, y nada en los
+abiertos. Toma el menor factor α positivo de los cuatro primeros modos; uno negativo corresponde a las cargas en
+el sentido contrario. La pieza que se pandea es la que más se separa de su plano en ese modo.
+
+- Con α ≥ 15 no se hace nada más. A esa carga la curvatura crecería un 7 %, y una placa que fluye con α = 15 tiene
+  L_c/r = 20, menos que el 25 hasta el que AISC 360-22 §J4.4 usa la fluencia.
+- Con α < 15 el nudo se vuelve a resolver con una curvatura inicial en la forma del modo, de 1/200 del lado menor de
+  la pieza y al menos 1 mm, hacia el lado al que ya se mueve. Es la de EN 1993-1-5 Tabla C.2 para un panel; AISC
+  no da una para las placas de una conexión. Todas las verificaciones salen de esa solución. Con ASD la
+  rigidez de esa solución se divide entre 1.6, porque sus efectos de segundo orden se dan a la carga de servicio.
+- Las curvas usan la curvatura de su propia carga.
+
+La verificación `free_joint.buckling.<pieza>` compara la carga con 0.877 α (Ec. E3-3), con φ = 0.90 u Ω = 1.67. Es
+un límite superior.
+
+### Paredes de tubos y ángulos, por fórmula
+
+`free_joint_walls.py` verifica dos cosas que el modelo ya incluye, porque la norma puede dar menos:
+
+- `free_joint.wall_yield.<pared>|<barra o placa>`: líneas de fluencia de la pared (Guía de Diseño 24, Tablas 9-2 y
+  10-2), con la huella de lo soldado, la fuerza y los momentos de sus filetes en el modelo y Q_f con el esfuerzo del
+  tubo por estática. En dos ramas de un nudo en K con separación, la parte equilibrada usa la Ec. K3-7 de AISC
+  360-22 con φ = 0.90. Se aplica con β ≤ 0.85 y filetes. El reporte nombra las paredes que quedan fuera.
+- `free_joint.prying.<grupos>`: tracción con palanca de los pernos de un par de ángulos a su apoyo (Manual, Parte
+  9), con la fuerza que tira de la placa que va entre ellos repartida entre los pernos.
+
+### Desde el catálogo
+
+El paquete `free_joint_catalog` escribe una conexión del catálogo como nudo libre: `rebuild` da las piezas y
+`convert`, las filas que el usuario edita, los casos y las combinaciones. Cada módulo trae una familia. La
+excepción `NotYet` dice por qué una conexión no se puede convertir y `Conversion.notes`, qué se queda fuera.
+
+| Familia | Se convierte | Todavía no |
+|---|---|---|
+| Corte simple | Placa, ángulos dobles, placa de extremo y asientos, sobre W o HSS | Placa doblada |
+| Momento | Placa de extremo, CJP, WUF-W y placas de ala | RBS; alma de la columna |
+| Empalmes W, L y HSS | Con cubreplacas, placa de extremo, bridas y ángulos | Borde con borde a tope, tubos redondos, pernos pasantes y ciegos |
+| Columna sobre viga y viga sobre columna | Con placa, W o HSS rectangular | Altura variable, acarteladas, viga inclinada, tubos redondos |
+| Nudos y apoyos de armadura | Tubo con tubo, cartela sobre 2L o HSS, apoyo en una columna W | Cordón T, placa que atraviesa el tubo, apoyo y empalme con cartela, columna HSS más angosta que la placa |
+| Arriostres y chevrón | HSS, L, 2L y W, soldados o empernados | Tubos redondos, momento en el alma de la columna, pares de ángulos en el alma de un W |
+
+La placa base, los pernos pasantes y la placa embebida necesitan concreto y quedan para una fase posterior.
 
 ## Validación
 
@@ -227,12 +274,12 @@ que usa el modelo del catálogo.
 | | Pernos del cordón | 32.2 a 43.0 kN | 32.2 a 44.8 kN | 4 % |
 | Doble ángulo empernado (corte), 1004 kN | Pernos a la columna, cortante | 64.8 a 66.6 kN | 64.1 a 65.7 kN | −1 a −3 % |
 | | Pernos del alma de la viga, dos planos | 123.9 a 127.1 kN | 123.8 a 127.6 kN | 0 % |
-| | Tracción de los 16 pernos a la columna, suma | 730 kN | 529 kN | −28 % |
-| | Perno más traccionado | 79.6 kN | 73.3 kN | −8 % |
-| Asiento sin rigidizar (corte), 243.8 kN | Pernos del asiento a la columna, cortante | 57.0 y 57.5 kN | 55.1 a 56.6 kN | −2 a −4 % |
-| | Pernos del ángulo superior a la columna, tracción | 30.4 kN | 28.3 y 34.2 kN | −7 y +12 % (media +3 %) |
-| | Pernos del ángulo superior a la columna, cortante | 14.2 kN | 10.1 y 10.4 kN | −28 % |
-| | Pernos del asiento a la columna, tracción | 15.1 y 1.3 kN | 20.8 a 25.1 y 6.2 a 7.5 kN | ver abajo |
+| | Tracción de los 16 pernos a la columna, suma | 690 kN | 529 kN | −23 % |
+| | Perno más traccionado | 77.1 kN | 73.3 kN | −5 % |
+| Asiento sin rigidizar (corte), 243.8 kN | Pernos del asiento a la columna, cortante | 55.8 y 56.9 kN | 55.1 a 56.6 kN | −1 a 0 % |
+| | Pernos del ángulo superior a la columna, tracción | 32.8 kN | 28.3 y 34.2 kN | −14 y +4 % (media −5 %) |
+| | Pernos del ángulo superior a la columna, cortante | 9.6 kN | 10.1 y 10.4 kN | +7 % |
+| | Pernos del asiento a la columna, tracción | 40.6 y 11.2 kN | 20.8 a 25.1 y 6.2 a 7.5 kN | ver abajo |
 | Arriostres de ángulos dobles en la unión viga-columna (AR-5), ±300 kN | Pernos de los arriostres | 76.2 a 81.3 kN | 74.8 a 80.8 kN | −2 a −1 % |
 | | Pernos del alma de la viga | 32.4 a 41.4 kN | 32.0 a 41.4 kN | −1 a +1 % |
 | | Pernos de los ángulos a la cartela | 37.4, 51.7 y 73.8 kN | 37.8, 52.2 y 74.4 kN | 1 % |
@@ -252,20 +299,18 @@ salvo la tracción de los pernos del asiento, que se indica al final:
 - **Pernos de las bridas.** El catálogo pone un bloque rígido del ancho del agujero en cada perno, que aumenta el
   efecto de palanca; aquí está el agujero. Si el bloque se reduce a una línea, el modelo del catálogo da 100
   a 105 kN en los pernos más cargados. Con los resortes en su eje, el nudo libre da 97 y 99 kN.
-- **Cortante de los pernos del asiento y del doble ángulo.** El catálogo calcula la fuerza de cada perno con la
-  fórmula de la norma y no con la rigidez por tramos que usa su modelo. Por eso los pernos a la columna suman
-  257 kN en el asiento, con 243.8 kN aplicados, y 1048 kN en el doble ángulo, con 1004 kN. Por equilibrio, cada
-  perno del ángulo superior lleva unos 7 kN y no 14.2 kN.
-- **Momento en la cara de la columna.** Los modelos de corte del catálogo con pernos a la columna pasan el
-  cortante de la pieza al apoyo sin su brazo (el espesor de la pieza más 10 mm), así que el momento que dan es
-  menor que el del equilibrio: 7.1 kN·m en vez de 13.5 kN·m en el asiento, y 73.9 kN·m en vez de 92 kN·m
-  en el doble ángulo. El nudo libre se resolvió con el momento del equilibrio.
+- **Cortante de los pernos del doble ángulo.** El catálogo calcula la fuerza de cada perno con la fórmula de la
+  norma y no con la rigidez por tramos que usa su modelo. Por eso los pernos a la columna suman 1048 kN,
+  con 1004 kN aplicados.
+- **Momento en la cara de la columna.** Los dos modelos se resolvieron con el del equilibrio, que el catálogo toma
+  desde la corrección de sus modelos de corte con pernos a la columna: 14.2 kN·m en el asiento y
+  92.3 kN·m en el doble ángulo.
 - **Tracción de los pernos en el ala de un ángulo.** Aquí el perno tira en cuatro puntos bajo su cabeza; en
   el catálogo, en su eje. Con los resortes en el eje, la tracción sube 25 % en un modelo pequeño de un
-  ángulo de AR-5 y 35 % en el ángulo superior del asiento, y la suma del doble ángulo pasa a 702 kN (−4 %).
-- **Tracción de los pernos del asiento, sin causa aislada.** Es de 6 a 25 kN y depende del momento de la cara, que
-  en el catálogo es la mitad. Con los resortes en el eje sube a 32 kN y la del ángulo superior a 45 kN,
-  más que en el catálogo, como corresponde a un momento mayor. No se separó el efecto de cada causa.
+  ángulo de AR-5 y 35 % en el ángulo superior del asiento, y la suma del doble ángulo pasa a 702 kN (+2 %).
+- **Tracción de los pernos del asiento, sin causa aislada.** El catálogo da 104 kN en los cuatro y el nudo libre, unos
+  60 kN. Con los resortes en el eje, el más cargado sube de 25 a 32 kN: explica una parte. En los
+  dos modelos la relación queda por debajo de 0.33.
 - **La verificación de los filetes es más exigente en los tubos.** El nudo libre comprueba el peor décimo de cada
   borde, y el catálogo la media de un cuarto del pie. En una esquina de un tubo el
   décimo llega a dar más del doble.
@@ -289,13 +334,73 @@ verificaciones del nudo libre, con la misma carga.
 El nudo libre no siempre es el más exigente en cada estado límite:
 
 - **Pared de un tubo.** El hundimiento queda en 0.21 (NA-1) y 0.11 (NA-3) de su límite, y las fórmulas de la
-  pared dan 0.45 y 0.62. En NA-3 el modelo aguanta 2.20 veces la carga y la fórmula, 1.62.
+  pared dan 0.45 y 0.62. Por eso el nudo libre también verifica esas fórmulas (arriba). En NA-3 el modelo aguanta 2.20 veces la carga y la fórmula, 1.62.
 - **Tracción de pernos en ángulos con palanca.** En AR-5 la relación es 0.19 y la fórmula da 0.29, porque reduce la
-  resistencia por la flexión del ángulo.
+  resistencia por la flexión del ángulo. También se verifica.
 - **Placa simple.** En AR-1 la fórmula carga los pernos con una excentricidad de cálculo, 0.53; el modelo da 0.36.
 
-Pruebas: `tests/test_free_joint.py` y `tests/test_free_joint_shapes.py` (piezas, malla y leyes) y `tests/test_free_joint_fem.py`
-(CalculiX).
+**Conexiones convertidas desde el catálogo.** Los ejemplos se convirtieron con `free_joint_catalog`, sin tocar nada más, y
+se resolvieron con la malla rápida en los dos modelos. Aquí el nudo libre va completo: acero reducido, curvatura
+inicial si α < 15 y todas las verificaciones. Las dos últimas columnas son la mayor relación
+demanda/resistencia: las fórmulas del catálogo y el nudo libre, con lo que lo gobierna.
+
+| Unión | Resultado | Modelo actual | Nudo libre | Fórmulas | Nudo libre |
+|---|---|---|---|---|---|
+| Placa simple CS-1 | Fuerza por perno | 54.7 a 55.8 kN | 55.1 a 55.2 kN | 0.85 | 1.00 (desgarro) |
+| Asiento, 243.8 kN | Pernos del asiento, cortante | 55.8 y 56.9 kN | 53.6 a 57.5 kN | 0.61 | 0.99 (ala de la viga) |
+| Arriostres HSS en la unión viga-columna, AR-1 | Pernos de la viga | 65.6 a 67.9 kN | 65.2 a 68.0 kN | 0.75 | 0.67 (filete) |
+| | Pernos de la cartela | 67.7, 72.4 y 76.8 kN | 66.6, 72.3 y 78.0 kN | | |
+| | Fuerza cartela-viga | 85.4 y 145.1 kN | 86.7 y 143.7 kN | | |
+| Chevrón CH-1 | Fuerzas del borde de la cartela | 933.4 y 110.3 kN | 933.4 y 110.3 kN | 0.60 | 0.68 (filete) |
+| Empalme de ángulos EA-1 | Pernos de las alas verticales | 33.3 a 33.8 kN | 32.4 a 32.8 kN | 0.64 | 0.62 (bloque de cortante) |
+| | Pernos de las alas horizontales | 28.0 a 28.2 kN | 28.1 a 28.5 kN | | |
+| Empalme de HSS con bridas ET-3 | Tracción de los pernos más cargados | 104.5 kN | 93.2 y 96.3 kN | 0.78 | 0.83 (filete) |
+| Momento soldado MS-1 | Pernos del alma | 35.2 a 35.6 kN | 30.1 a 31.1 kN | 0.64 | 0.40 (filete) |
+| Momento con placa de extremo PE-1, con 1.4D | Pernos del lado de tracción | 138.4 a 145.3 kN | 125.4 a 136.1 kN | — | 0.29 (pernos) |
+| Nudo en K de HSS NA-1 | Filete, media del peor cuarto | 878 y 835 N/mm | ver tabla anterior | 0.45 | 0.81 (filete) |
+| | Fluencia de la pared, por fórmula | 0.45 | 0.44 | | |
+| Nudo en T de HSS NA-3 | Fluencia de la pared, por fórmula | 0.62 | 0.62 | 0.62 | 0.62 (pared) |
+| Nudo en X de HSS NA-4 | Filete, media del costado más cargado | 518 N/mm | 573 N/mm | 0.45 | 0.56 (filete) |
+| | Fluencia de la pared, por fórmula | 0.45 | 0.42 | | |
+| Nudo con cartela sobre HSS NC-5 | Fuerza de la cartela en el cordón | 214.9 kN | 215.0 kN | 0.39 | 0.44 (filete) |
+| | Hundimiento de la cara | 1.25 mm | 1.0 mm | | |
+| Nudo con cartela sobre 2L NC-1 | Filetes de las diagonales | 326 y 316 N/mm | 341 y 339 N/mm | 0.40 | 0.38 (filete) |
+| Columna sobre viga CV-1 | Filete, recta de cada pared | 1060 N/mm | 1125 N/mm | 0.73 | 0.85 (filete) |
+| | Pernos, cortante medio | 14.2 kN | 14.1 kN | | |
+| Viga sobre columna VSC-1 | Filete, tracción | 571 N/mm (pico) | 579 N/mm (peor décimo) | 0.86 | 0.79 (filete) |
+| | Tracción de los pernos | 65.6 kN | 40.6 kN | | |
+| Apoyo de armadura AA-3, antes de la curvatura | Tracción del perno más cargado | 90.4 kN | 83.4 kN | 0.23 | 0.49 (filete) |
+| | Cortante de los pernos de arriba | 22.5 y 13.5 kN | 38.3 y 21.2 kN | | |
+
+Lo que pasa de 10 %:
+
+- **Pernos de VSC-1.** El catálogo une cada perno a todos los nodos de su agujero, un bloque rígido que casi duplica
+  la palanca de una placa de 12.7 mm: la fórmula sin palanca da 33.7 kN. Con el bloque reducido a una línea, el
+  modelo del catálogo da 50.8 kN, y el nudo libre, con los resortes en el eje del perno, 49.4 kN.
+- **Pernos de ET-3, PE-1 y MS-1, hundimiento de NA-4 y de NC-5.** Las causas de las tablas anteriores: el mismo
+  bloque en las bridas y la posición de la fuerza bajo la cabeza en la placa de extremo;
+  los filetes que ceden y la malla en MS-1; y en los tubos el filete, que ensancha la huella de una cartela
+  y deja que se mueva el pie de una rama. En NA-4 el pie se hunde 0.92 mm y en el catálogo 0.46 mm; con penetración
+  completa, 0.56 mm, y el nudo libre usa además 0.9 E.
+- **Cortante de los pernos de AA-3.** El catálogo empotra el tramo de columna y el nudo libre lo articula, así que la
+  columna se flexiona entre los dos cordones y los pernos la siguen. Con los extremos empotrados, el nudo libre da
+  20.3 y 11.5 kN. En los dos modelos el cortante no pasa de 0.18 de la resistencia.
+- **Desgarro en CS-1.** El nudo libre comprueba cada perno por separado. La fórmula suma la resistencia de los
+  pernos del grupo (§J3.7, nota), y el perno del borde puede pasar algo de carga a los demás.
+- **Ala de la viga en el asiento.** El catálogo usa F_y completo y el nudo libre, 0.9 F_y. La deformación plástica
+  llega a 4.95 % junto al apoyo. Es la zona que la norma cubre con la fluencia y el
+  pandeo local del alma.
+- **Filetes.** El nudo libre comprueba el peor décimo de cada borde; el catálogo, la recta o la media de un tramo mayor.
+
+La comparación encontró y corrigió cuatro cosas del nudo libre: las alas de un W solo llevaban filete por fuera,
+el extremo de una columna no podía apoyar por contacto además de su filete (`Weld.bearing`), las barras
+comprimidas se desplazaban de lado sin carga en ese plano, y una placa simple convertida llevaba el cortante a
+media distancia entre la soldadura y los pernos.
+
+Un empalme grande tarda: EV-1, con 52 000 nodos y 8000 contactos, pasa de una hora con un hilo.
+
+Pruebas: `tests/test_free_joint.py` y `tests/test_free_joint_shapes.py` (piezas, malla y leyes), `tests/test_free_joint_fem.py`
+(CalculiX), `tests/test_free_joint_buckling.py` (pandeo) y `tests/test_free_joint_catalog.py` (conversión, paredes y palanca).
 
 ## Verificaciones
 
@@ -312,12 +417,13 @@ AISC 360-22 donde la hay. El identificador es `free_joint.<verificación>.<grupo
 | Aplastamiento y desgarro | Fuerza de cada perno sobre cada pieza y distancia libre en su dirección |
 | Bloque de cortante, corte y tracción en la sección neta | Resultante del grupo sobre la pieza, si los pernos forman una cuadrícula completa |
 | Filetes | Décimo más cargado del largo, con el ángulo de su fuerza |
+| Carga crítica elástica de pandeo | Análisis lineal de estabilidad de la combinación (arriba) |
+| Fluencia de la pared de un tubo y palanca en ángulos, por fórmula | Fuerzas de los filetes y de la placa entre los ángulos (arriba) |
 | Separaciones, distancias al borde y catetos | Geometría; por debajo del mínimo es un error |
 
 - Una combinación sin resolver no está verificada: sin su modelo no hay fuerzas, y la conexión queda
   incompleta (`gui/batch_window.py`, `MODEL_ONLY`).
-- **El pandeo de las placas no se verifica todavía.** El reporte lo advierte siempre y lista los
-  estados límite que no tienen fórmula para una geometría libre.
+- El reporte lista los estados límite que no tienen fórmula para una geometría libre.
 - La fluencia reducida es la del Apéndice 1 de AISC 360-22, que solo admite LRFD. Con ASD se usa
   F_y/1.67, que es un criterio del programa y no de la norma; el reporte lo dice.
 
@@ -341,7 +447,8 @@ cada barra (`N`, `Vy`, `Vz`, `Mx`, `My`, `Mz`, en los ejes de la barra).
 
 - Las fuerzas de las barras que no sostienen el nudo cargan el modelo. Las que se escriben en la
   barra que lo sostiene no se aplican: sirven para comprobar el equilibrio, con aviso si falta más
-  del 2 %. Por eso **la carga axial que baja por la columna no entra en el modelo**.
+  del 2 %. La excepción es la N de una barra que lo sostiene, sigue al otro lado y tiene extremos articulados
+  (`Member.carried_through`): actúa en su extremo lejano, porque es la que pasa por la barra sin entrar por el nudo.
 - La fuerza de un filete se da como el promedio en el décimo más cargado de su largo.
 - No se detectan piezas que se atraviesan, ni se comprueba el acceso a los pernos de un tubo. No hay
   pernos ciegos.

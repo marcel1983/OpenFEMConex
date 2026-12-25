@@ -354,6 +354,19 @@ def _duplicate(p: QPainter) -> None:
     p.drawLine(QPointF(31, 39), QPointF(49, 39))
 
 
+def _free(p: QPainter) -> None:
+    """The copy of a connection, taken apart in pieces."""
+    p.setPen(_pen(STEEL, 3))
+    p.setBrush(QColor("#c9d6e8"))
+    p.drawRect(QRectF(6, 6, 14, 52))
+    p.drawRect(QRectF(26, 14, 8, 34))
+    p.drawRect(QRectF(40, 20, 20, 22))
+    p.setPen(_pen(GREEN, 4))
+    p.drawLine(QPointF(24, 56), QPointF(58, 56))
+    p.drawLine(QPointF(51, 50), QPointF(58, 56))
+    p.drawLine(QPointF(51, 62), QPointF(58, 56))
+
+
 def _template(p: QPainter) -> None:
     """A page with a bookmark."""
     _page(p, fold=False)
@@ -369,7 +382,7 @@ _PAINTERS: dict[str, Callable[[QPainter], None]] = {
     "stop": _stop, "results": _results, "check": _check, "table": _table, "report": _report,
     "help": _help, "info": _info, "new": _new, "open": _open, "save": _save,
     "browser": _browser, "sections": _sections, "materials": _materials, "pdf": _pdf, "view": _view,
-    "undo": _undo, "redo": _redo, "duplicate": _duplicate, "template": _template,
+    "undo": _undo, "redo": _redo, "duplicate": _duplicate, "free": _free, "template": _template,
     "import": _import, "export": _export, "drawing": _drawing,
 }
 

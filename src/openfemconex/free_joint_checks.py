@@ -29,7 +29,7 @@ from openconex.core.loads import Method
 from openconex.core.materials import STEELS
 from openconex.core.model import BoltSpec, Threads
 from openconex.kernel import bolts as kernel_bolts
-from openconex.kernel.design import Calc
+from openconex.kernel.design import Calc, Resistance
 from openconex.kernel.elements import HOLE_ALLOWANCE, block_shear, shear_rupture, tension_rupture
 from openconex.kernel.welds import fillet_size_checks, fillet_weld_per_length
 from openconex.units import Kind
@@ -37,6 +37,7 @@ from openconex.units import Kind
 from openfemconex import detailing
 from openfemconex.free_joint.fem import FreeResult, WeldLine
 from openfemconex.free_joint.mesh import FreeMesh
+from openfemconex.free_joint.model import Forces
 from openfemconex.free_joint.pieces import BoltLine, Edge, Piece, Resolved, standard_hole
 from openfemconex.shear_tab_fem import DELTA_MAX
 from openfemconex.verdict import unconverged, worst
@@ -50,6 +51,8 @@ STRAIN_CLAUSE = f"FEM; {AISC} Apéndice 1, §1.3.3a; EN 1993-1-5 §C.8"
 DENT = 0.03
 """Largest dent of the wall of a tube over its width (IIW, CIDECT); AISC 360-22 gives none."""
 DENT_CLAUSE = "FEM; IIW, CIDECT (3 % b)"
+BUCKLING_CLAUSE = f"FEM; {AISC} §E1, §E3, §J4.4"
+COMPRESSION = Resistance(0.90, 1.67)
 SMALL = 1e-3
 """Force of a group on a piece, over the strength of its bolts, that needs no formula."""
 Vector = np.ndarray
@@ -408,10 +411,25 @@ def _weld_checks(res: FreeResult, method: Method, combo: str) -> list[CheckResul
     return out
 
 
+# ------------------------------------------------------------------------- buckling
+def _buckling(factor: float, piece: str, method: Method, combo: str) -> CheckResult:
+    """The loads against the critical elastic one. It is an upper bound: what decides a plate that
+    may buckle is the solution with its initial bow."""
+    c = Calc(method, combo)
+    c.step(r"\alpha_{cr}", "FEM", factor, Kind.DIMENSIONLESS, BUCKLING_CLAUSE)
+    nominal = c.step("R_n", r"0.877\,\alpha_{cr}", 0.877 * factor, Kind.DIMENSIONLESS,
+                     BUCKLING_CLAUSE)
+    limit = c.available(nominal, COMPRESSION, Kind.DIMENSIONLESS, BUCKLING_CLAUSE)
+    return _named(c.result("", BUCKLING_CLAUSE, 1.0, limit, Kind.DIMENSIONLESS), "buckling", piece)
+
+
 # ------------------------------------------------------------------------- all together
 def fem_checks(m: FreeMesh, res: FreeResult, method: Method, combo: str,
-               strain_limit: float = 0.05) -> list[CheckResult]:
-    """The checks of a solved combination."""
+               strain_limit: float = 0.05, forces: Iterable[Forces] = ()) -> list[CheckResult]:
+    """The checks of a solved combination. ``forces``: those of the members, for the stress of a
+    tube along its axis."""
+    from openfemconex.free_joint_walls import prying_checks, wall_checks
+
     out = []
     if not res.converged:
         out.append(unconverged(f"{PREFIX}.fem_converged", res.fraction, combo, method))
@@ -427,9 +445,13 @@ def fem_checks(m: FreeMesh, res: FreeResult, method: Method, combo: str,
         limit = c.step(r"\delta_{max}", r"0.03\,b", DENT * (max(y) - min(y)), Kind.LENGTH,
                        DENT_CLAUSE)
         out.append(_named(c.result("", DENT_CLAUSE, value, limit, Kind.LENGTH), "dent", name))
+    if res.buckling is not None and math.isfinite(res.buckling.factor):
+        out.append(_buckling(res.buckling.factor, res.buckling.piece, method, combo))
     edges = Edges(m.source)
     return (out + _bolt_checks(m, res, edges, method, combo) + _weld_checks(res, method, combo)
-            + group_checks(m, res.planes, edges, method, combo))
+            + group_checks(m, res.planes, edges, method, combo)
+            + prying_checks(m, res.planes, method, combo)
+            + wall_checks(m, res, forces, method, combo))
 
 
 def _by_group(source: Resolved) -> dict[str, list[BoltLine]]:
@@ -476,6 +498,7 @@ def layout(source: Resolved, label: Callable[[str], str] = str) -> list[CheckRes
 
 def unformulated(source: Resolved, label: Callable[[str], str] = str) -> list[str]:
     """Limit states of this joint that no formula covers: they depend on the model alone."""
+    from openfemconex.free_joint_walls import notes
     from openfemconex.i18n import tr
 
     out = []
@@ -489,4 +512,4 @@ def unformulated(source: Resolved, label: Callable[[str], str] = str) -> list[st
             out.append(tr("{group}: con agujeros mayores que los estándar la unión debe ser de "
                           "deslizamiento crítico (AISC 360-22 §J3.3 y §J3.9), que el programa no "
                           "verifica en los nudos libres.", group=group))
-    return out
+    return out + notes(source, label)

@@ -13,6 +13,7 @@ from openconex.units import Kind, UnitSystem
 from openfemconex import free_joint_checks as checks
 from openfemconex import free_joint_project as fj
 from openfemconex.free_joint import FreeJoint, Resolved, Slot, resolve
+from openfemconex.free_joint.buckling import STOCKY
 from openfemconex.free_joint.shapes import family_of
 from openfemconex.i18n import tr
 from openfemconex.verdict import summary_row, worst
@@ -24,11 +25,16 @@ ADVICE = {
     "fem_converged": "El modelo no alcanzó toda la carga: la unión no la resiste o una pieza queda "
                      "suelta. Mire la deformada, refuerce lo que más se deforma y revise que cada "
                      "barra tenga sujetas las direcciones en que no trae fuerza.",
+    "buckling": "La carga pasa de la crítica elástica: aumente el espesor de la pieza que se "
+                "pandea, acorte su parte libre o póngale un rigidizador en el borde.",
     "strain": "Aumente el espesor de la pieza, agregue rigidizadores donde se concentra la "
               "deformación plástica o reparta la fuerza en más longitud de soldadura o más pernos. "
               "Si es de una barra, use un perfil de alma o alas más gruesas o placas de refuerzo.",
     "dent": "Use un tubo de pared más gruesa, ensanche la pieza que llega hasta cerca de las "
             "esquinas, o reparta la fuerza con una placa en la cara o una placa pasante.",
+    "wall_yield": "Use un tubo de pared más gruesa o ensanche lo que llega a él: la resistencia "
+                  "crece con el cuadrado del espesor y con el ancho de la pieza.",
+    "prying": "Use ángulos más gruesos, acerque los pernos a la otra ala o agregue pernos.",
     "bolt_shear": "Agregue pernos, aumente su diámetro o use un grado mayor o la rosca fuera del "
                   "plano de corte (X).",
     "bolt_tension": "Aumente el diámetro o el grado, agregue pernos o acérquelos a la pieza que "
@@ -59,9 +65,10 @@ ADVICE = {
 
 YIELDED = 1e-4
 """Plastic strain of a piece under which the report only names it."""
-BUCKLING = ("El pandeo de las placas y de las almas todavía no se verifica en los nudos libres: "
-            "revise aparte las piezas delgadas comprimidas o en cortante. El modelo admite grandes "
-            "desplazamientos, pero no lleva imperfecciones, así que no asegura que no se pandeen.")
+BUCKLING = ("Pandeo: se busca la carga crítica elástica del nudo. Si es menor que 15 veces la "
+            "carga, el nudo se resuelve con una curvatura inicial de 1/200 del lado menor de la "
+            "pieza que se pandea, el valor de EN 1993-1-5 Tabla C.2, porque AISC no da uno para "
+            "las placas de una conexión. No incluye el pandeo de las barras fuera del nudo.")
 MODEL_ONLY = (
     "Fluencia y mecanismos de placas, alas y almas, incluida el alma de una columna entre las "
     "alas de una viga: deformación plástica con la fluencia reducida.",
@@ -93,6 +100,9 @@ def installation_notes(source: Resolved) -> list[str]:
     if any(not e.size and not e.group.endswith(".rolled") for e in source.edges):
         notes.append("Soldaduras de penetración completa con procedimiento calificado, respaldo o "
                      "repelado de raíz, e inspección por ultrasonido.")
+    if any(e.bearing for e in source.edges):
+        notes.append("Bordes que apoyan por contacto: cortados a escuadra y cepillados o fresados, "
+                     "en contacto pleno con la otra pieza (AISC 360-22 §M2.6).")
     if any(isinstance(op, Slot) for op in source.joint.operations):
         notes.append("Ranuras de los tubos: el modelo no lleva la holgura del montaje. Si queda "
                      "una separación entre la placa y la pared, aumente el cateto en lo que mida "
@@ -125,9 +135,9 @@ def limitations() -> list[str]:
         "CIDECT: AISC 360-22 no da un valor.",
         "Las piezas que se tocan se apoyan una en otra sin fricción. El programa no detecta las "
         "que se atraviesan.",
-        "Las cargas de la barra que sostiene el nudo no entran en el modelo: sus esfuerzos son "
-        "los que le traen las otras barras. Si lleva una carga axial grande, revise su sección "
-        "aparte.",
+        "Las cargas de la barra que sostiene el nudo no entran en el modelo, salvo la axial de una "
+        "barra que sigue con extremos articulados: esa actúa en su extremo lejano. Sus demás "
+        "esfuerzos son los que le traen las otras barras.",
         "Se verifica el nudo, no las barras fuera de él.",
         "Sin fatiga, sin deslizamiento crítico y sin requisitos sísmicos de AISC 341.",
     ]
@@ -215,6 +225,8 @@ def _operation_rows(source: Resolved, units: UnitSystem) -> list[list[str]]:
                 text += tr(", {length} por borde", length=L(op.length))
             if op.start:
                 text += tr(", desde {start} del extremo", start=L(op.start))
+            if op.bearing:
+                text += tr(", con el borde cepillado para apoyar por contacto")
         rows.append([tr(fj.OPERATION_NAMES[kind]), name, text])
     return rows
 
@@ -256,6 +268,13 @@ def _fem_blocks(side: fj.FemSide, units: UnitSystem, figures: Mapping[str, Any],
     rows = [["Deformación plástica máxima", f"{100 * max(r.strain.values(), default=0.0):.2f} %"]]
     if side.model.contacts:
         rows.append(["Presión de contacto máxima", fmt(r.pressure, Kind.STRESS, units)])
+    if r.buckling is not None:
+        a, bow = r.buckling.factor, r.buckling.bow
+        rows.append(["Carga crítica elástica de pandeo", tr("{a} veces la carga ({piece})",
+                     a=f"{a:.1f}", piece=fj.piece_label(r.buckling.piece))
+                     if a < 1e6 else tr("no hay")])
+        rows.append(["Curvatura inicial de pandeo", fmt(bow, Kind.LENGTH, units) if bow else tr(
+            "no hace falta: la carga crítica pasa de {n} veces la carga", n=f"{STOCKY:g}")])
     rows.append(["Nudos de la malla", f"{r.nodes}"])
     rows.append(["Incrementos y tiempo de CalculiX", f"{r.increments}, {r.seconds:.0f} s"])
     out.append(("table", ["Resultado", "FEM"], rows, {1}))
@@ -322,7 +341,6 @@ def report_blocks(data: Mapping[str, Any], results: fj.JointResults, units: Unit
                                "darse por bueno hasta resolverlas.",
                                names=", ".join(results.missing)), "ng"))
     blocks += [
-        ("p", BUCKLING, "ng"),
         ("h2", "Datos"),
         ("h3", "Barras"),
         ("table", ["Barra", "Perfil", "Acero", "Posición", "Función"],

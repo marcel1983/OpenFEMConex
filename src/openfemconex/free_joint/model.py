@@ -64,6 +64,12 @@ class Member:
     gap: float = 0.0
     """Space between the backs of a double angle; 0: that of its label."""
 
+    @property
+    def carried_through(self) -> bool:
+        """Its own axial force goes past the node: it holds the joint with pinned ends and can
+        shorten at its far end, so the force given to it enters there."""
+        return self.supported and self.continuous and self.ends == "pinned"
+
     def axes(self) -> np.ndarray:
         """Rows: unit vectors x, y, z of the member in the axes of the joint."""
         a, s, r = (math.radians(v) for v in (self.azimuth, self.slope, self.roll))
@@ -219,6 +225,8 @@ class Weld:
     """Length of each edge without weld, from its end closest to the node."""
     length: float = 0.0
     """Length of the weld in each edge from there; 0: up to its other end."""
+    bearing: bool = False
+    """The edge is finished to bear: it presses on the other piece and its fillets take the rest."""
 
 
 OPERATIONS = {c.__name__: c for c in (Cut, Cope, Slot, Plate, EndPlate, Shape, Bolts,

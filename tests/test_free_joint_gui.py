@@ -2,6 +2,7 @@
 # Copyright (C) 2026 The OpenFEMConex contributors
 """Interface of the free joint and its F1 help, without OpenGL."""
 
+import copy
 import os
 import shutil
 from pathlib import Path
@@ -14,10 +15,15 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ["OPENFEMCONEX_NO_3D"] = "1"
 
 from PySide6.QtCore import Qt  # noqa: E402
+from PySide6.QtWidgets import QMessageBox  # noqa: E402
 
 from openfemconex import free_joint_project as fj  # noqa: E402
 from openfemconex import i18n  # noqa: E402
-from openfemconex.gui.connection_picker import ConnectionPicker, type_family  # noqa: E402
+from openfemconex.gui.connection_picker import (  # noqa: E402
+    FROM_CATALOGUE,
+    ConnectionPicker,
+    type_family,
+)
 from openfemconex.gui.free_joint_panel import (  # noqa: E402
     HELP_TOPIC,
     MEMBER_FIELDS,
@@ -57,6 +63,81 @@ def test_picker_family(qtbot):
     qtbot.addWidget(picker)
     assert picker.buttons["free_joint"].isEnabled()
     assert type_family("free_joint") == "Nudo libre"
+
+
+def test_a_joint_can_start_from_a_type_of_the_catalogue(qtbot, window, monkeypatch):
+    picker = ConnectionPicker()
+    qtbot.addWidget(picker)
+    picker.show_family(FROM_CATALOGUE)
+    assert len(picker.sources) > 40
+    assert "free:base_plate" not in picker.sources and "free:free_joint" not in picker.sources
+    picker.buttons["free:shear_tab"].click()
+    assert picker.selected == "free:shear_tab" and picker.ok.isEnabled()
+    told = []
+    monkeypatch.setattr(QMessageBox, "information", lambda *a: told.append(a[2]))
+    monkeypatch.setattr(ConnectionPicker, "exec",
+                        lambda self: setattr(self, "selected", "free:shear_tab") or True)
+    window.add_connection()
+    assert [c["name"] for c in window.state.connections()] == ["NL-1", "NL-2"]
+    assert window.mode == fj.TYPE and window.fl.error == "" and len(window.fl.data["members"]) == 2
+    assert len(told) == 1 and "ranuras cortas" in told[0]
+    window.new_project()
+    (only,) = window.state.connections()
+    assert only["type"] == fj.TYPE and only["name"] == "NL-1" and len(told) == 2
+
+
+def test_convert_the_selected_connection(window, monkeypatch):
+    told = []
+    monkeypatch.setattr(QMessageBox, "information", lambda *a: told.append(a[2]))
+    window.convert_connection()
+    assert "ya es un nudo libre" in told.pop()
+    index = window.state.add_connection("splice_beam")
+    window._edit_connection(index)
+    before = copy.deepcopy(window.state.connections()[index])
+    window.convert_connection()
+    conns = window.state.connections()
+    assert conns[index] == before and conns[-1]["type"] == fj.TYPE and len(conns) == 3
+    assert window.mode == fj.TYPE and window.fl.index == 2 and window.fl.error == ""
+    assert [c["name"] for c in conns[-1]["cases"]] == [c["name"] for c in before["cases"]]
+    window.undo()
+    assert len(window.state.connections()) == 2
+    told.clear()
+    window.set_mode("base_plate", window.state.add_connection("base_plate"))
+    window.convert_connection()
+    assert "concreto" in told[0]
+
+
+def test_the_conversion_starts_from_the_connection_as_it_was_edited(window, monkeypatch):
+    told = []
+    monkeypatch.setattr(QMessageBox, "information", lambda *a: told.append(a[2]))
+    index = window.state.add_connection("shear_tab")
+    window._edit_connection(index)
+    window.st.update(("plate", "thickness"), "19 mm")
+    window.st.update(("bolts", "rows"), 5)
+    window.st.update(("plate", "length"), "14.5 in")
+    data = copy.deepcopy(window.state.connections()[index])
+    data["cases"][0]["V"] = "77 kN"
+    window.state.set_connection(index, data)
+    window.convert_connection()
+    made = window.state.connections()[-1]
+    assert made["type"] == fj.TYPE, told
+    rows = {o.get("name"): o for o in made["operations"]}
+    assert rows["placa"]["thickness"] == "19 mm" and rows["pernos"]["rows"] == 5
+    assert made["cases"][0]["loads"]["viga"]["Vz"] == "-77 kN"
+    # the free joint is a copy: what is changed in it stays out of the original
+    changed = copy.deepcopy(window.fl.data)
+    next(o for o in changed["operations"] if o.get("name") == "placa")["thickness"] = "25 mm"
+    window.fl.replace(changed)
+    assert window.state.connections()[-1] == changed
+    assert window.state.connections()[index] == data
+
+
+def test_the_axial_force_of_a_bar_that_goes_on_is_told_apart(window):
+    loads = window.fl.data["members"][0]
+    assert loads["supported"]
+    assert fj.goes_on({**loads, "continuous": True, "ends": "pinned"})
+    assert not fj.goes_on({**loads, "continuous": True, "ends": "fixed"})
+    assert not fj.goes_on({**loads, "supported": False})
 
 
 def test_new_connection_and_shared_stages(window):
@@ -180,9 +261,13 @@ def test_loads_by_bar_and_balance(window):
     assert panel.balance.item(0, 3).text() == "-42 kN" and panel.balance.item(0, 7).text() == "—"
     panel.set_bar("columna")
     assert panel.source.hidden() == set() and panel.cases.item(0, 2).text() == ""
-    panel.cases.item(0, 2).setText("10")
+    assert "N es la fuerza que sigue" in panel.bar_box.currentText()
+    panel.cases.item(0, 2).setText("-500")  # it goes past the node
+    assert panel.balance.item(0, 7).text() == "—"
+    panel.cases.item(0, 2).setText("")
+    panel.cases.item(0, 4).setText("10")
     loads = window.fl.data["cases"][0]["loads"]
-    assert loads == {"viga": {"Vz": "-30 kN"}, "columna": {"N": "10 kN"}}
+    assert loads["viga"] == {"Vz": "-30 kN"} and loads["columna"]["Vz"] == "10 kN"
     assert panel.balance.item(0, 7).text() == "No cierra"
     assert window.status_label.text().startswith("Las cargas no están en equilibrio")
     panel._add_case()

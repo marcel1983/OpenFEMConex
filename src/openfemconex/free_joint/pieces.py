@@ -109,6 +109,8 @@ class Edge:
     FEXX: float = 0.0
     lap: bool = False
     """The piece lies flat on the other one."""
+    bearing: bool = False
+    """Besides its fillets, the edge presses on ``to``."""
 
 
 @dataclass
@@ -176,9 +178,9 @@ class Resolved:
         return list(out)
 
     def bearing(self) -> list[tuple[str, str, int]]:
-        """(piece, other one, edge) where an edge without weld stands on the face of another
-        piece."""
-        welded = {(e.piece, e.to, e.index) for e in self.edges}
+        """(piece, other one, edge) where an edge without weld, or finished to bear, stands on
+        the face of another piece."""
+        welded = {(e.piece, e.to, e.index) for e in self.edges if not e.bearing}
         out = []
         for p in self.pieces.values():
             for q in self.pieces.values():
@@ -650,19 +652,28 @@ class _Resolver:
                 ends = _stretch(a + s * (b - a), a + t * (b - a), op.start, op.length)
                 if ends is not None:
                     out.append(Edge(op.name, p.name, to.name, i, *ends, faces, op.size,
-                                    ELECTRODES[op.electrode].FEXX, lap))
+                                    ELECTRODES[op.electrode].FEXX, lap,
+                                    op.bearing and op.size > 0 and not lap))
         return out
 
     def reached(self, p: Piece, i: int, face: int) -> bool:
         """Whether an edge can be welded at one face of the wall: not inside a tube, nor where
-        another wall of the shape is."""
+        another wall of the shape covers it. The web of a W only takes the middle of the inner
+        face of its flanges."""
         if p.outside:
             return face == p.outside
+        if not p.body:
+            return True
         a, b = (np.array(q) for q in p.edge(i))
-        point = p.world((a + b) / 2, face * (p.thickness / 2 + TOUCH)) + TOUCH * p.inward(i)
-        return not p.body or not any(
-            abs((point - q.origin) @ q.normal) < q.thickness / 2 and q.holds(point)
-            for q in self.group(p.body) if q.name != p.name)
+        others = [q for q in self.group(p.body) if q.name != p.name]
+
+        def free(s: float) -> bool:
+            point = p.world(a + s * (b - a), face * (p.thickness / 2 + TOUCH)) + \
+                TOUCH * p.inward(i)
+            return not any(abs((point - q.origin) @ q.normal) < q.thickness / 2
+                           and q.holds(point) for q in others)
+
+        return sum(free(s) for s in (0.1, 0.3, 0.5, 0.7, 0.9)) >= 3
 
 
 def _stretch(a: np.ndarray, b: np.ndarray, start: float, length: float

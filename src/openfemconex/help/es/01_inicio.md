@@ -65,6 +65,9 @@ deshacen, y mientras se resuelve un modelo hay que esperar o detenerlo.
 **Proyecto › Duplicar conexión** copia la conexión seleccionada con sus datos y
 sus cargas, y le da el número siguiente.
 
+**Proyecto › Convertir en nudo libre** copia una conexión de acero como nudo libre, para
+cambiar lo que su tipo no permite. Vea el tema *Nudo libre*.
+
 Un proyecto puede tener **varias placas base**, cada una con su columna, cargas,
 combinaciones, anclajes, arriostres y reporte. Los materiales y secciones propios son
 de todo el proyecto. Al pasar de una a otra se conservan los resultados que siguen

@@ -285,6 +285,9 @@ OPERATION_FIELDS: dict[str, tuple[RowField, ...]] = {
           tip="En cada borde, desde su extremo más cercano al nudo. Vacío: nada"),
         F("length", "Largo soldado", help=H_WELD,
           tip="En cada borde, desde ahí. Vacío: hasta su otro extremo"),
+        F("bearing", "Borde cepillado: apoya por contacto", "bool", help=H_WELD,
+          when=lambda d: d.get("kind") != "cjp",
+          tip="La compresión pasa por contacto y el filete toma lo demás"),
     ),
 }
 
@@ -785,7 +788,9 @@ class FreeJointLoadsPanel(TBLoadsPanel):
         self.bar_box.clear()
         for m in members:
             text = str(m.get("name"))
-            if m.get("supported"):
+            if m.get("supported") and fj.goes_on(m):
+                text += " (" + tr("sostiene el nudo: N es la fuerza que sigue por la barra") + ")"
+            elif m.get("supported"):
                 text += " (" + tr("sostiene el nudo: solo para comprobar el equilibrio") + ")"
             self.bar_box.addItem(text, m.get("name"))
         self.bar_box.setCurrentIndex(self.bar_box.findData(self.source.bar))
