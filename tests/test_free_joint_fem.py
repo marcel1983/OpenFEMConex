@@ -81,7 +81,9 @@ def test_tested_t_stub(tmp_path, monkeypatch):
     assert F[1] / d[1] / 1000 == pytest.approx(130, rel=0.15)
     assert F[-1] / 1000 == pytest.approx(109, rel=0.03)  # 0.85 of the mean of the knees
     # prying: the bolts take more than the load
-    assert 1.3 < sum(T for _, T in r.bolts["pernos"]) / F[-1] < 2.0
+    tension = [T for _, T in r.bolts["pernos"]]
+    assert 1.3 < sum(tension) / F[-1] < 2.0
+    assert max(tension) < 1.02 * m.planes[0].bolt.Fnt * m.planes[0].bolt.area
 
 
 def test_the_deck_refuses_a_drive_that_the_member_does_not_carry(tmp_path):

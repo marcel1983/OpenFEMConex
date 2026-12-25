@@ -7,7 +7,8 @@
   goes in the model. The members stay elastic at more than their depth from the joint.
 * **Bolts**: each shear plane is a block of an elastic-plastic "bolt material" with the
   load-deformation law of AISC Manual Part 7, as in :mod:`openfemconex.shear_tab_fem`; along
-  the bolt, four springs with E·A over the grip that only pull.
+  the bolt, four springs with E·A over the grip that only pull, up to the tensile
+  strength of the bolt.
 * **Fillets**: each length of weld is a block that follows the load-deformation curve of
   AISC Manual Part 8 for a longitudinal weld, so the peaks at the ends spread along the weld.
   Across, the block takes up to √3 times that force (von Mises); the check of the weld uses the
@@ -30,7 +31,7 @@ import numpy as np
 from openconex.core.loads import Method
 from openconex.core.materials import STEELS
 
-from openfemconex.free_joint.mesh import FreeMesh, build
+from openfemconex.free_joint.mesh import BoltPlane, FreeMesh, build
 from openfemconex.free_joint.model import COMPONENTS, Forces, FreeJoint, JointError
 from openfemconex.free_joint.pieces import resolve
 from openfemconex.model import E_STEEL, Steel
@@ -154,9 +155,22 @@ def _equation(f, terms: list[tuple[int, int, float]]) -> None:
         f.write(", ".join(f"{i}, {dof}, {c:.10f}" for i, dof, c in terms[k:k + 4]) + "\n")
 
 
-def _tension_law(k: float) -> list[tuple[float, float]]:
-    """(force, stretch) of a spring of a bolt: it does not push."""
-    return [(-LOOSE * k * 10.0, -10.0), (0.0, 0.0), (k * 10.0, 10.0)]
+def _tension_law(k: float, strength: float) -> list[tuple[float, float]]:
+    """(force, stretch) of a spring of a bolt: it does not push, and it yields at its share of
+    the tensile strength."""
+    return [(-LOOSE * k * 10.0, -10.0), (0.0, 0.0), (strength, strength / k),
+            (1.02 * strength, strength / k + 10.0)]
+
+
+def _bolt_springs(p: BoltPlane, method: Method | None) -> tuple[float, float]:
+    """(stiffness, strength) of each spring of a bolt (AISC 360-22 Table J3.2)."""
+    n = len(p.tension)
+    return round(p.stiffness / n, 3), round(_phi(method) * p.bolt.Fnt * p.bolt.area / n, 3)
+
+
+def _phi(method: Method | None) -> float:
+    """Resistance factor of bolts and welds."""
+    return 1.0 if method is None else 0.75 if method is Method.LRFD else 0.5
 
 
 def _held(directions: list[np.ndarray]) -> list[list[tuple[int, float]]]:
@@ -221,7 +235,7 @@ def write_inp(path: str | Path, m: FreeMesh, forces: Iterable[Forces], *,
     from openfemconex.shear_tab_fem import bolt_material, design_strength
 
     path, num, joint = Path(path), _numbers(m), m.source.joint
-    phi = 1.0 if method is None else 0.75 if method is Method.LRFD else 0.5
+    phi = _phi(method)
     welds = [(k, i) for k, w in enumerate(m.fillets) if w.face for i in range(len(w.pairs))]
     solid = [q for w in m.fillets if not w.face for q in w.pairs]
     with path.open("w") as f:
@@ -281,9 +295,9 @@ def write_inp(path: str | Path, m: FreeMesh, forces: Iterable[Forces], *,
         for j, ((size, FEXX), which) in enumerate(by_size.items(), start=1):
             write_blocks(f"WELDS{j}", which)
             laws[f"WELDS{j}"] = weld_material(phi * weld_strength(size, FEXX), size)
-        axial: dict[float, list[int]] = {}
+        axial: dict[tuple[float, float], list[int]] = {}
         for k, (p, _, _) in enumerate(springs):
-            axial.setdefault(round(p.stiffness / len(p.tension), 3), []).append(k)
+            axial.setdefault(_bolt_springs(p, method), []).append(k)
         for j, which in enumerate(axial.values(), start=1):
             f.write(f"*ELEMENT, TYPE=SPRING2, ELSET=AXIAL{j}\n")
             for k in which:
@@ -379,9 +393,9 @@ def write_inp(path: str | Path, m: FreeMesh, forces: Iterable[Forces], *,
         for tag, (E, curve) in laws.items():
             _material(f, f"M{tag}", E, 0.0, curve)
             f.write(f"*SOLID SECTION, ELSET={tag}, MATERIAL=M{tag}\n\n")
-        for j, k in enumerate(axial, start=1):
+        for j, spring in enumerate(axial, start=1):
             f.write(f"*SPRING, NONLINEAR, ELSET=AXIAL{j}\n1, 1\n" + "".join(
-                f"{force:.6e}, {stretch}\n" for force, stretch in _tension_law(k)))
+                f"{force:.6e}, {stretch}\n" for force, stretch in _tension_law(*spring)))
         for dof in (1, 2, 3) if solid else ():
             f.write(f"*SPRING, ELSET=TIE{dof}\n{dof}, {dof}\n{TIE * E_STEEL * m.size:.6e}\n")
         for j, (nx, ny, nz, k) in enumerate(gaps, start=1):
@@ -492,7 +506,8 @@ def _force(row: np.ndarray, n: np.ndarray, area: float) -> np.ndarray:
     return np.array([[xx, xy, xz], [xy, yy, yz], [xz, yz, zz]]) @ n * area
 
 
-def bolt_forces(m: FreeMesh, stress: dict, u: dict) -> tuple[list[np.ndarray], list[float]]:
+def bolt_forces(m: FreeMesh, stress: dict, u: dict, method: Method | None
+                ) -> tuple[list[np.ndarray], list[float]]:
     """(force of the second piece on the first one, tension) at each plane."""
     first, _, _ = _blocks(m)
     order = _order([round(p.strength, 3) for p in m.planes])
@@ -504,14 +519,15 @@ def bolt_forces(m: FreeMesh, stress: dict, u: dict) -> tuple[list[np.ndarray], l
         apart = [float((np.asarray(u.get(b, np.zeros(3)))[:3]
                         - np.asarray(u.get(a, np.zeros(3)))[:3]) @ n) for a, b in p.tension]
         shears.append(shear - (shear @ n) * n)
-        tensions.append(p.stiffness / len(apart) * sum(max(v, 0.0) for v in apart))
+        force, stretch = zip(*_tension_law(*_bolt_springs(p, method))[1:], strict=True)
+        tensions.append(float(np.interp(apart, stretch, force).sum()))
     return shears, tensions
 
 
 def weld_lines(m: FreeMesh, stress: dict, u: dict, method: Method | None) -> list[WeldLine]:
     _, first, welds = _blocks(m)
     order = _order([(m.fillets[k].edge.size, m.fillets[k].edge.FEXX) for k, _ in welds])
-    phi = 1.0 if method is None else 0.75 if method is Method.LRFD else 0.5
+    phi = _phi(method)
     found: dict[int, list] = {}
     for (k, i), n in zip(welds, order, strict=True):
         w = m.fillets[k]
@@ -543,7 +559,7 @@ def read_result(base: Path, m: FreeMesh, run, method: Method | None = Method.LRF
 
     dat, num = read_dat(base.with_suffix(".dat")), _numbers(m)
     shears, tensions = bolt_forces(m, dat.get("stresses/BOLTS", {}),
-                                   dat.get("displacements/BOLTPOINTS", {}))
+                                   dat.get("displacements/BOLTPOINTS", {}), method)
     bolts: dict[str, dict[int, tuple[float, float]]] = {}
     for p, F, T in zip(m.planes, shears, tensions, strict=True):
         group = bolts.setdefault(p.bolt.group, {})

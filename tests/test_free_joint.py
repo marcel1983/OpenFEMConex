@@ -7,6 +7,7 @@ import math
 
 import numpy as np
 import pytest
+from openconex.core.loads import Method
 
 from openfemconex.free_joint import (
     Bolts,
@@ -21,7 +22,9 @@ from openfemconex.free_joint import (
     resolve,
 )
 from openfemconex.free_joint.fem import (
+    _bolt_springs,
     _held,
+    _tension_law,
     end_loads,
     held,
     weld_curve,
@@ -177,6 +180,17 @@ def test_weld_strength_and_law():
     assert law[-1][0] == pytest.approx(100.0)
     assert law[-1][1] == pytest.approx(0.209 * 6.0 * 2**-0.32)
     assert weld_limit(6.0, 0.0) == pytest.approx(0.17 * 6.0)
+
+
+def test_bolts_pull_up_to_their_strength(mesh):
+    plane = mesh.planes[0]
+    k, strength = _bolt_springs(plane, None)
+    # A325 3/4 in: 90 ksi (Table J3.2)
+    assert 4 * strength == pytest.approx(90 * 6.894757 * math.pi / 4 * (0.75 * INCH) ** 2, rel=0.01)
+    assert _bolt_springs(plane, Method.LRFD)[1] == pytest.approx(0.75 * strength, rel=1e-6)
+    force, stretch = zip(*_tension_law(k, strength), strict=True)
+    assert force[2] / stretch[2] == pytest.approx(k)
+    assert force[3] < 1.05 * strength and abs(force[0]) < 1e-3 * k * 10
 
 
 def test_loads_go_to_the_end_with_their_moment(mesh):

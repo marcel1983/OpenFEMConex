@@ -39,14 +39,14 @@ sujeto. Una barra con `supported=True` sostiene el nudo. Las cargas se dan en la
 | Piezas | Sólidos C3D8I con sus agujeros, sin los filetes de laminación de los perfiles |
 | Acero | Elastoplástico, con 0.9 F_y (LRFD) o F_y/1.67 (ASD); `method=None` usa los valores nominales. Las barras quedan elásticas a más de su peralte del nudo |
 | Pernos a corte | Un bloque por plano de corte con la ley del Manual Parte 7, la misma de la placa simple |
-| Pernos a tracción | Cuatro resortes a 0.4 d del eje, con E·A sobre el agarre, que solo tiran. No ceden ni se pretensan |
+| Pernos a tracción | Cuatro resortes a 0.4 d del eje, con E·A sobre el agarre, que solo tiran y ceden al llegar a F_nt·A_b (con φ u Ω). Sin pretensión |
 | Filetes | Dos filas de bloques sobre el pie del filete (a 0.25 y 0.75 del cateto) con la curva carga-deformación del Manual Parte 8 para θ = 0. Cada tramo se compara con §J2.4 según el ángulo de su fuerza |
 | Penetración completa | Unión rígida |
 | Contacto | Sin fricción entre las piezas apernadas |
 | Geometría | Grandes desplazamientos, sin imperfecciones iniciales |
 
 El apoyo de la cabeza y el pie del filete no son detalles menores: con el filete en la cara del
-alma y el perno en su eje, el ensayo de abajo da 97 kN con 1.5 mm de separación en vez de 109 kN.
+alma y el perno en su eje, el modelo del ensayo WT1 da 97 kN con 1.5 mm de separación en vez de 109 kN.
 
 ## Validación
 
@@ -76,22 +76,36 @@ Las diferencias mayores tienen causa conocida y se comprobaron quitándola:
   mallas que no coinciden en el extremo del borde. Las comprobaciones de soldadura no pueden usar el
   valor de un solo nodo.
 
-**Ensayo.** T soldadas y apernadas WT1 de Girão Coelho, Bijlaard, Gresnigt y Simões da Silva,
+En estos casos ningún perno llega a ceder a tracción.
+
+**Ensayos.** T soldadas y apernadas de Girão Coelho, Bijlaard, Gresnigt y Simões da Silva,
 "Experimental assessment of the behaviour of bolted T-stub connections made up of welded plates",
-J. Constr. Steel Res. 60 (2004): dos T de placas de 10 mm con cuatro pernos M12 8.8, con la curva
-del acero de las probetas del ensayo.
+J. Constr. Steel Res. 60 (2004): dos T de placas de 10 mm con pernos 8.8. El modelo usa el acero de
+las probetas (S355: curva medida simplificada; S690: valores medios publicados) y la resistencia
+medida de los pernos. Se compara la carga máxima publicada con la del modelo en la misma
+deformación, en los ensayos que llegaron a ella con unos 6 mm o menos:
 
-| | Ensayos | Nudo libre |
-|---|---|---|
-| Rigidez inicial | 96 a 147 kN/mm | 144 kN/mm |
-| Carga con 6 mm de separación | 148 a 162 kN (media 154, cinco ensayos) | 137 kN (−11 %) |
+| Ensayo | Acero, filete (garganta), pernos | Deformación | Ensayo | Modelo | Modelo/ensayo |
+|---|---|---|---|---|---|
+| WT1a | S355, 5 mm, 4 M12 | 6.2 mm | 158 kN | 133 kN | 0.84 |
+| WT1d | igual | 4.5 mm | 150 kN | 127 kN | 0.85 |
+| WT1e | igual | 5.0 mm | 168 kN | 129 kN | 0.77 |
+| WT4Aa | S355, 5 mm, 4 M12, más largo | 5.4 mm | 216 kN | 192 kN | 0.89 |
+| WT4Ab | igual | 4.3 mm | 207 kN | 186 kN | 0.90 |
+| WT7_M12 | S355, 5 mm, 2 M12 | 4.9 mm | 101 kN | 95 kN | 0.94 |
+| WT51a | S690, 5 mm, 4 M12 | 4.1 mm | 194 kN | 208 kN | 1.08 |
+| WT51b | igual | 3.8 mm | 195 kN | 206 kN | 1.06 |
+| WT57_M12 | S690, 5 mm, 2 M12 | 4.4 mm | 122 kN | 125 kN | 1.03 |
+| WT57_M16 | S690, 5 mm, 2 M16 | 6.4 mm (modelo: 6 mm) | 174 kN | 187 kN | 1.08 |
 
-La carga de los ensayos se calculó con su carga máxima y su rigidez plástica publicadas. La
-diferencia queda del lado seguro, pero **solo está explicada en parte**: con las filas del filete a
-0.5 y 1.0 del cateto el modelo da 144 kN (−7 %), y con los resortes del perno a 0.7 d sube 1 %. Con
-elementos de 6 mm la carga baja otro 3 %. No se ajustó el modelo a este ensayo; antes de usarlo para
-comprobar placas a flexión hay que compararlo con más ensayos.
-Los pernos del modelo no se rompen: la rotura hay que verla en sus fuerzas.
+- Media 0.94, de 0.77 a 1.08. La rigidez inicial va de 0.8 a 1.3 veces la del ensayo.
+- Donde manda la placa (S355) el modelo queda por debajo, del lado seguro. Donde mandan los pernos
+  (S690) queda hasta 8 % por encima: en el modelo los pernos ceden, pero **no se rompen**. Las
+  comprobaciones deben limitar su fuerza y su deformación.
+- Con las filas del filete a 0.5 y 1.0 del cateto las cargas suben de 2 a 5 % (en los nueve casos
+  calculados): no basta para explicar lo que falta en S355 y empeora los de S690. Se dejan a 0.25 y
+  0.75. **El resto de la diferencia en S355 no está explicado.**
+- Ensayos iguales también difieren: WT1d y WT1e, 12 % entre sí con casi la misma deformación.
 
 **Malla.**
 
@@ -100,7 +114,7 @@ Los pernos del modelo no se rompen: la rotura hay que verla en sus fuerzas.
 | Placa simple | Fuerza por perno | 55.1 a 55.3 kN con 25, 15 y 12 mm |
 | | Deformación plástica de la placa | 0.18 % con 25 mm, 0.45 % con 12 mm |
 | Placa de extremo | Pernos interior y exterior | 357 y 318 kN con 25 mm; 355 y 324 kN con 16 mm |
-| T ensayada | Carga con 1.5 mm | 109 kN con 10 mm, 106 kN con 6 mm |
+| T ensayada WT1 (pernos elásticos) | Carga con 1.5 mm | 109 kN con 10 mm, 106 kN con 6 mm |
 
 Las fuerzas cambian menos de 3 % con la malla; la deformación plástica local sí depende de ella y
 habrá que fijar el tamaño de malla antes de compararla con el límite de 5 %. Un nudo de dos
