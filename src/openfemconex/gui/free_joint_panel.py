@@ -51,7 +51,6 @@ from openfemconex.free_joint.shapes import (
     FAMILIES,
     GRADES,
     OWN,
-    SIZES,
     family_of,
     labels,
     own_label,
@@ -69,6 +68,7 @@ from openfemconex.gui.through_bolt_panel import (
     ThroughBoltLoads,
 )
 from openfemconex.i18n import tr
+from openfemconex.own_sections import NAMES, SIZES, TIPS
 from openfemconex.report import check_title, combo_text
 from openfemconex.units import with_unit
 from openfemconex.verdict import passes, worst
@@ -88,17 +88,10 @@ H_CONCRETE, H_ANCHORS, H_LUG = "Concreto", "Anclas en el concreto", "Llave de co
 BARS, OPERATIONS = "Barras", "Operaciones"
 SECTION_TIP = ("W, T (WT, MT, ST), canal (C, MC), ángulo (L), ángulo doble (2L), HSS o tubo "
                "(Pipe). Para otras medidas, elija arriba una sección propia")
-OWN_NAMES = {"": "Del catálogo de AISC", "I": "I armada, alas iguales",
-             "I2": "I armada, alas distintas", "BOX": "Cajón de placas",
-             "RHS": "Tubo rectangular", "SHS": "Tubo cuadrado", "CHS": "Tubo redondo",
-             "U": "Canal", "L": "Ángulo", "2L": "Ángulo doble", "T": "T"}
+OWN_NAMES = {"": "Del catálogo de AISC", **NAMES}
 CATALOGUE = {"I": "W12X26", "B": "HSS8X8X3/8", "HSS": "HSS6X4X3/8", "O": "HSS6.625X0.280",
              "C": "C8X11.5", "L": "L4X3X3/8", "2L": "2L4X3X3/8LLBB", "T": "WT6X20"}
 """The shape of the catalogue that takes the place of a section by its own sizes."""
-OWN_TIPS = {"d": "Total, por fuera", "b": "Total, por fuera", "a": "Por fuera",
-            "t": "El de diseño: en un tubo A500 es 0.93 veces el nominal",
-            "lz": "Desde el talón, en el eje z de la barra",
-            "ly": "Desde el talón, en el eje y de la barra"}
 
 
 @dataclass(frozen=True)
@@ -160,7 +153,7 @@ def _section(help_: str) -> tuple[RowField, ...]:
           tip="Al cambiar a una propia, empieza con las medidas del perfil elegido"),
         F("section", "Perfil", "section", help=help_, tip=SECTION_TIP,
           when=lambda d: not _own(d)[0]),
-        *(F(f"own_{k}", label, "size", help=help_, tip=OWN_TIPS.get(k, ""), when=_sized(k))
+        *(F(f"own_{k}", label, "size", help=help_, tip=TIPS.get(k, ""), when=_sized(k))
           for k, label in SIZES.items()))
 
 

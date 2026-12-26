@@ -112,7 +112,7 @@ from openconex.core.materials import BOLTS, ELECTRODES, STEELS, SteelGrade
 from openconex.core.model import BoltSpec, HoleType, Threads
 from openconex.units import Kind, UnitSystem, to_internal
 
-from openfemconex import bracing_w
+from openfemconex import bracing_w, own_sections
 from openfemconex.ar_mesh import beam_start
 from openfemconex.detailing import DETAIL_COMBO
 from openfemconex.end_plate_project import _Reader, _shape, _text
@@ -322,7 +322,7 @@ ROLE_NAMES = {"upper": "arriostre superior", "lower": "arriostre inferior"}
 def default_grade(section) -> str:
     """Steel of a brace whose ``grade`` is empty."""
     if section.kind is BraceKind.W:
-        return "ASTM A992"
+        return "ASTM A572 Gr. 50" if own_sections.used({"w": section.label}) else "ASTM A992"
     if section.kind is not BraceKind.HSS:
         return "ASTM A572 Gr. 50"
     if section.label.upper().startswith("P"):
@@ -364,7 +364,8 @@ def read_brace(data: Mapping[str, Any], b: Mapping[str, Any], gusset: Gusset, fa
         section = section_of(_text(b.get("section")).upper().replace(" ", ""),
                              "hss" if kind in HSS_KINDS else "w" if w else kind)
     except Exception as exc:
-        raise ValueError(f"perfil no válido para el {who}: {b.get('section')}") from exc
+        raise ValueError(f"perfil no válido para el {who}: {b.get('section')}"
+                         f"{own_sections.why(b.get('section'))}") from exc
     grade = _text(b.get("grade")) or default_grade(section)
     _steel(grade, f"el {who}")
     angle = _number(b, "angle", 45.0, "el ángulo del arriostre")
@@ -1235,7 +1236,8 @@ def report_blocks(data: Mapping[str, Any], results: BracingResults, units: UnitS
         pngs = {k: f"{figure_base}{f}" for k, f in (fem_figures.get("curves") or {}).items()}
         blocks += curve_blocks(results.curves, units, pngs)
     blocks += closing_blocks(results.ok, rows, recommendations(results.all_checks()),
-                             installation_notes(data, conn), "Requisitos de instalación",
+                             [*installation_notes(data, conn), *own_sections.notes(data)],
+                             "Requisitos de instalación",
                              limitations(data, conn))
     return blocks
 

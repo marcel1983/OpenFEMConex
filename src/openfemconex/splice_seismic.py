@@ -40,7 +40,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from openconex.connections.moment.seismic import SHAPES
+from openconex.connections.moment.seismic import PLATES, SHAPES
 from openconex.connections.splice.welded import WeldedColumnSplice
 from openconex.core.checks import CheckResult
 from openconex.core.loads import Method
@@ -99,8 +99,9 @@ class SpliceSeismic:
     """Beam: design the splice for RyFy Zx."""
 
 
-def expected_Ry(grade: str) -> float | None:
-    row = SHAPES.get(grade)
+def expected_Ry(grade: str, plates: bool = False) -> float | None:
+    """R_y of a shape, rolled or made of ``plates``; None if the grade is not tabulated."""
+    row = (PLATES if plates else SHAPES).get(grade)
     return row[0] if row else None
 
 

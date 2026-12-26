@@ -85,6 +85,51 @@ de la curva esfuerzo-deformación:
 
 Las resistencias de los materiales AISC son fijas; su ley FEM sí se puede cambiar.
 
+## Secciones con medidas propias
+
+Todas las conexiones aceptan perfiles que no están en el catálogo AISC. El botón del extremo derecho de cada lista de
+perfiles, **Medidas propias**, abre un formulario con el tipo de sección, sus medidas, un dibujo a escala y sus
+propiedades. Empieza con las medidas del perfil que estaba elegido.
+
+![Medidas de las secciones propias](img/es/fl_propias.png)
+
+También puede escribir el nombre en la lista. Las medidas van en milímetros o, si el nombre termina en `in`, en
+pulgadas:
+
+| Sección | Nombre | Orden de las medidas | Se usa donde va |
+|---|---|---|---|
+| I armada de alas iguales | `PL600X200X20X12`, `PL24X8X3/4X1/2in` | d, b_f, t_f, t_w | un perfil W, M, S o HP |
+| Tubo rectangular y cuadrado | `RHS200X100X8`, `SHS150X8` | d, b, t; b, t | un HSS rectangular |
+| Tubo redondo | `CHS168.3X8` | D, t | un HSS redondo o un Pipe |
+| Ángulo y ángulo doble | `L100X75X8mm`, `2L100X75X8mm` (siempre con su unidad) | a, b, t | un L o un 2L |
+| T | `T200X200X16X10` | d, b_f, t_f, t_w | un WT, MT o ST |
+
+Cada lista ofrece solo los tipos que la conexión admite. La I de alas distintas y el cajón de placas solo se pueden
+usar en un nudo libre.
+
+**Qué cambia en el cálculo.** Las mismas fórmulas del catálogo se aplican con las propiedades de la sección, y estas
+cambian en una I armada:
+
+- El cortante del alma lleva φ = 0.90 (AISC 360-22 §G1), no el 1.00 de los perfiles laminados (§G2.1(a)).
+- La esbeltez de las alas usa los límites de las secciones armadas (Tablas B4.1a y B4.1b), con k_c.
+- La flexión de una viga de alma no compacta o esbelta se calcula con §F5. Sin atiezadores, h/t_w no puede pasar de
+  0.40 E/F_y ni de 260 (§F13.2).
+- k es el espesor del ala, porque no hay filete de laminación. La fluencia y el pandeo local del alma salen así algo
+  menores que en un perfil laminado parecido.
+- En sismo, R_y y R_t son los de placas (AISC 341-22, Tabla A3.2). ASTM A992 no tiene valores para placas: al elegir
+  una I armada, el programa cambia A992 por ASTM A572 Gr. 50, de los mismos F_y y F_u. En un arriostre o una columna
+  de placa base, cámbielo usted.
+
+**Qué debe comprobar aparte.**
+
+- Las soldaduras entre las alas y el alma de una I armada. El modelo las toma como continuas.
+- La holgura de placas, ángulos y pernos hasta el cordón de esas soldaduras.
+- La barra completa: pandeo lateral, alma esbelta y atiezadores fuera de la conexión.
+- En una conexión precalificada, los requisitos de AISC 358-22 §2.3 para vigas armadas.
+
+En un tubo, el espesor es el de diseño: 0.93 veces el nominal en los A500 y el nominal en los A1085. El reporte
+nombra cada sección con medidas propias en los requisitos de instalación.
+
 ## Malla
 
 El tamaño fino automático es el menor espesor entre la pared de la columna y

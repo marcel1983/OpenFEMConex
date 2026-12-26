@@ -19,6 +19,7 @@ from openconex.io.project import Project
 from openconex.report.builder import fmt
 from openconex.units import Kind
 
+from openfemconex import own_sections
 from openfemconex.advice import advise
 from openfemconex.checks import EDITIONS, Edition, analytic_scope, check_fem
 from openfemconex.extras import Extras
@@ -479,7 +480,10 @@ class Study:
         """Installation requirements that make the assumptions of the analysis valid."""
         from openfemconex.advice import installation_notes
 
-        return installation_notes(model, display_units(self.project.info))
+        names = {"column": self.project.base_plate.column, "cross": self.extras.cross and
+                 self.extras.cross.name, "braces": [b.section.label for b in self.extras.braces]}
+        return [*installation_notes(model, display_units(self.project.info)),
+                *own_sections.notes(names)]
 
     def report_title(self) -> str:
         name = self.extras.connection or self.project.info.name

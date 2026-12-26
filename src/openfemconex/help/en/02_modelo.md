@@ -83,6 +83,50 @@ of the stress-strain curve:
 
 The strengths of the AISC materials are fixed; their FEM law can be changed.
 
+## Sections by their own sizes
+
+Every connection takes shapes that are not in the AISC catalogue. The button at the right end of each list of shapes,
+**Own sizes**, opens a form with the kind of section, its sizes, a drawing to scale and its properties. It starts with
+the sizes of the shape that was chosen.
+
+![Sizes of the sections of your own](img/en/fl_propias.png)
+
+You can also type the name in the list. The sizes are in millimetres or, when the name ends in `in`, in inches:
+
+| Section | Name | Order of the sizes | Used in the place of |
+|---|---|---|---|
+| Built-up I, equal flanges | `PL600X200X20X12`, `PL24X8X3/4X1/2in` | d, b_f, t_f, t_w | a W, M, S or HP |
+| Rectangular and square tube | `RHS200X100X8`, `SHS150X8` | d, b, t; b, t | a rectangular HSS |
+| Round tube | `CHS168.3X8` | D, t | a round HSS or a Pipe |
+| Angle and double angle | `L100X75X8mm`, `2L100X75X8mm` (always with their unit) | a, b, t | an L or a 2L |
+| Tee | `T200X200X16X10` | d, b_f, t_f, t_w | a WT, MT or ST |
+
+Each list offers only the kinds that the connection takes. The I with different flanges and the box of plates can only
+be used in a free joint.
+
+**What changes in the design.** The same formulas are used with the properties of the section, and these change in a
+built-up I:
+
+- The shear of the web takes φ = 0.90 (AISC 360-22 §G1), not the 1.00 of rolled shapes (§G2.1(a)).
+- The slenderness of the flanges uses the limits of built-up sections (Tables B4.1a and B4.1b), with k_c.
+- The flexure of a beam with a noncompact or slender web is computed by §F5. Without stiffeners, h/t_w cannot be over
+  0.40 E/F_y or 260 (§F13.2).
+- k is the thickness of the flange, because there is no rolled fillet. The local yielding and crippling of the web are
+  then somewhat lower than in a similar rolled shape.
+- In seismic design, R_y and R_t are those of plates (AISC 341-22, Table A3.2). ASTM A992 has no values for plates:
+  when you choose a built-up I, the program changes A992 to ASTM A572 Gr. 50, with the same F_y and F_u. In a brace or
+  in the column of a base plate, change it yourself.
+
+**What you must check separately.**
+
+- The welds between the flanges and the web of a built-up I. The model takes them as continuous.
+- The clearance of plates, angles and bolts to those welds.
+- The whole member: lateral buckling, slender web and stiffeners outside the connection.
+- In a prequalified connection, the requirements of AISC 358-22 §2.3 for built-up beams.
+
+In a tube, the thickness is the design one: 0.93 times the nominal one in A500 tubes and the nominal one in A1085. The
+report names each section by its own sizes in the installation requirements.
+
 ## Mesh
 
 The automatic fine size is the thinner of the column wall and the plate. It is

@@ -27,6 +27,7 @@ from openfemconex.detailing import DETAIL_COMBO
 from openfemconex.gui import truss_end_panel as ends
 from openfemconex.gui.bracing_panel import ELECTRODES, HOLES, THREADS, ARField, ARForm
 from openfemconex.gui.loads import CaseColumn
+from openfemconex.gui.own_section import offer
 from openfemconex.gui.through_bolt_panel import (
     FemWorker,
     TBField,
@@ -264,6 +265,7 @@ class GJForm(ARForm):
             if box.isEditable():
                 box.lineEdit().editingFinished.connect(
                     lambda f=f, b=box: self._commit(f, b.currentText().strip()))
+                offer(box, lambda: self.editor.state.units)
             return box
         return super()._make(f)
 

@@ -369,9 +369,11 @@ def parse_braces(project: Project, items) -> tuple:
         kind = BraceKind.W if w else BraceKind(shape)
         try:
             section = section_of(str(item["section"]), kind)
-        except (KeyError, ValueError) as exc:
+        except (LookupError, ValueError) as exc:
+            from openfemconex.own_sections import why
+
             raise ValueError(f"perfil no válido para el arriostre {face}: "
-                             f"{item['section'] if 'section' in item else '—'}") from exc
+                             f"{item.get('section', '—')}{why(item.get('section'))}") from exc
         if kind is BraceKind.HSS:
             grade = item.get("grade") or ("ASTM A500 Gr. C (round)" if section.round
                                           else "ASTM A500 Gr. C (rectangular)")

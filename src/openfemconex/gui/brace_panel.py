@@ -41,8 +41,10 @@ from PySide6.QtWidgets import (
 from openfemconex import bracing_w as bw
 from openfemconex.gui.bracing_panel import H_W, PART_GRADES, w_fields, w_rules
 from openfemconex.gui.bracing_panel import SECTION_LABELS as PART_LABELS
+from openfemconex.gui.own_section import offer
 from openfemconex.gui.state import ProjectState
 from openfemconex.i18n import tr
+from openfemconex.own_sections import kind_of
 from openfemconex.units import convert_text, with_unit
 
 __all__ = ["BRACE_FIELDS", "BraceEditor", "HELP_TOPIC", "H_REINFORCEMENT", "SYSTEMS",
@@ -238,8 +240,8 @@ def _family(kind: str) -> str:
 
 
 def _shape_family(section: str) -> str:
-    """The same for a section: the first letter tells it."""
-    return {"L": "L", "W": "W"}.get(section.strip().upper()[:1], "hss")
+    """The same for a section, one of the catalogue or by its own sizes."""
+    return {"angle": "L", "w": "W"}.get(kind_of(section), "hss")
 
 
 class BraceEditor(QWidget):
@@ -369,8 +371,9 @@ class BraceEditor(QWidget):
             w.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
             w.completer().setCompletionMode(QCompleter.CompletionMode.PopupCompletion)
             w.completer().setFilterMode(Qt.MatchFlag.MatchContains)
-            w.activated.connect(self._commit)
+            w.textActivated.connect(self._commit)
             w.lineEdit().editingFinished.connect(self._commit)
+            offer(w, lambda: self.state.units, same=True)
             return w
         if f.kind == "int":
             w = QSpinBox()
@@ -574,7 +577,7 @@ class BraceEditor(QWidget):
         """A usual shape for the parts of a W when theirs is of the other kind."""
         part = self.widgets["w_section"]
         tee = kind == "w_web" and self.widgets["w_part"].currentData() == "tee"
-        if part.currentText().strip().upper().startswith("L") == tee:
+        if (kind_of(part.currentText()) == "angle") == tee:
             part.setEditText(bw.DEFAULTS["w_web"]["w_section"] if tee
                              else "L3X3X1/2" if kind == "w_web"
                              else bw.DEFAULTS["w_flanges"]["w_section"])

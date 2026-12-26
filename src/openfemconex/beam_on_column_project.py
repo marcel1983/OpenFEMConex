@@ -82,6 +82,7 @@ from openconex.core.model import IShape
 from openconex.core.shapes import aisc_shapes
 from openconex.units import Kind, UnitSystem
 
+from openfemconex import own_sections
 from openfemconex.column_on_beam_project import (
     _beam,
     _bolt,
@@ -331,6 +332,7 @@ def build(data: dict[str, Any], units: UnitSystem) -> BeamOnColumn:
         shape, k1, profile = _profile(data, r)
     except ValueError as exc:
         raise ValueError(_SPANISH.get(str(exc), str(exc))) from exc
+    own_sections.check_web(shape)
     beam = BeamAtColumn(
         shape,
         flange_brace_spacing=r.need(s, "flange_brace_spacing",
@@ -853,7 +855,8 @@ def report_blocks(data: dict[str, Any], results: BeamOnColumnResults, units: Uni
         if curve_checks:
             rows.append(summary_row(LATERAL_CURVE, True, curve_checks, []))
     blocks += closing_blocks(results.ok, rows, recommendations(results.all_checks()),
-                             installation_notes(data, conn), "Requisitos de instalación",
+                             [*installation_notes(data, conn), *own_sections.notes(data)],
+                             "Requisitos de instalación",
                              limitations(data, conn))
     return blocks
 
