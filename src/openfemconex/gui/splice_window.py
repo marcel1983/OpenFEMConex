@@ -135,6 +135,7 @@ class SpliceWindow:
                      "Configuraciones, camino de las fuerzas y estados límite de los "
                      "empalmes (F1 en un campo abre su sección)")
         g.add_button("Manual", icon("help"), self.show_help)
+        g.add_button("Buscar actualizaciones", icon("update"), self.check_updates)
         g.add_button("Acerca de", icon("info"), lambda: about(self))
         self.sp_ribbon.tab_changed.connect(self._sp_ribbon_tab)
 

@@ -136,6 +136,7 @@ class GussetJointWindow:
                      "Configuraciones, tamaño de la cartela, camino de la fuerza y estados "
                      "límite de los nudos con cartela (F1 en un campo abre su sección)")
         g.add_button("Manual", icon("help"), self.show_help)
+        g.add_button("Buscar actualizaciones", icon("update"), self.check_updates)
         g.add_button("Acerca de", icon("info"), lambda: about(self))
         self.gj_ribbon.tab_changed.connect(self._gj_ribbon_tab)
 

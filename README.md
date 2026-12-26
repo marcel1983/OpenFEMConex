@@ -450,8 +450,8 @@ nudos libres con ensayos está en [docs/nudos_libres.md](docs/nudos_libres.md).
 ## Descargas
 
 Descarga la última versión desde
-[GitHub Releases](https://github.com/marcel1983/openfemconex/releases/latest),
-en la sección *Assets*. No hace falta instalar Python ni CalculiX: van dentro.
+[GitHub Releases](https://github.com/marcel1983/openfemconex/releases) (la primera de la
+lista), en la sección *Assets*. No hace falta instalar Python ni CalculiX: van dentro.
 
 - **Windows:** `openfemconex-vX.Y.Z-windows-x64.zip`. Descomprime la carpeta completa
   y ejecuta `openfemconex.exe`.
@@ -463,6 +463,10 @@ en la sección *Assets*. No hace falta instalar Python ni CalculiX: van dentro.
 Los ejecutables no están firmados. En Windows, si aparece SmartScreen, elige
 *Más información › Ejecutar de todas formas*; en macOS, clic derecho en la
 aplicación › *Abrir* la primera vez.
+
+El programa busca una vez al día si hay una versión más nueva, muestra sus notas y la
+descarga si aceptas (**Ayuda › Buscar actualizaciones**; la consulta automática se puede
+apagar).
 
 ## Instalación desde el código
 

@@ -139,6 +139,7 @@ class FreeJointWindow:
                      "Cómo se describe un nudo con barras y operaciones (F1 en un campo abre "
                      "su sección)")
         g.add_button("Manual", icon("help"), self.show_help)
+        g.add_button("Buscar actualizaciones", icon("update"), self.check_updates)
         g.add_button("Acerca de", icon("info"), lambda: about(self))
         self.fl_ribbon.tab_changed.connect(self._fl_ribbon_tab)
 

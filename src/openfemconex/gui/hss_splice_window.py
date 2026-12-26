@@ -131,6 +131,7 @@ class HSSSpliceWindow:
                      "Configuraciones, camino de las fuerzas y estados límite del empalme "
                      "de tubos HSS (F1 en un campo abre su sección)")
         g.add_button("Manual", icon("help"), self.show_help)
+        g.add_button("Buscar actualizaciones", icon("update"), self.check_updates)
         g.add_button("Acerca de", icon("info"), lambda: about(self))
         self.hss_ribbon.tab_changed.connect(self._hss_ribbon_tab)
 
