@@ -619,6 +619,92 @@ pernos de tubos), `tests/test_free_joint_ends.py` (aberturas, placas dobladas, a
 `tests/test_free_joint_catalog.py` (conversión, paredes y palanca), `tests/test_free_joint_concrete.py` (concreto, anclas y llave) y
 `tests/test_free_joint_seismic.py` (fuerzas de capacidad y requisitos, contra los del catálogo).
 
+**Fase 8: diseño sísmico.** Un ejemplo de cada familia que tiene diseño sísmico en el catálogo, con una combinación de capacidad. ×0.75, ×0.6,
+×0.5 y ×0.18 indican qué parte de la combinación llevan los dos modelos: los empalmes de ejemplo no están dimensionados para ella, y las
+uniones a momento se comparan antes del máximo de la viga. Los filetes marcados con (r) se leen en los dos modelos como en el catálogo, con la recta que
+mejor sigue la fuerza de todo su largo. El arriostre W empernado se compara en AR-11, con el sistema y las cargas de AR-7: el chevron CH-8, con cuatro arriostres y 121 000 nodos,
+no cupo en la memoria del equipo de cálculo.
+
+| Unión y combinación | Resultado | Modelo actual | Nudo libre |
+|---|---|---|---|
+| Arriostres HSS en la unión viga-columna, AR-7, SCBF (a) | Pernos de la viga a la columna, corte | 28.9, 30.5, 35.0 y 44.8 kN | 26.9, 30.5, 35.5 y 45.3 kN |
+| | Pernos de la cartela superior, corte | 51.2 a 54.5 kN | 51.8 a 58.5 kN |
+| | Pernos de la cartela superior, tracción | 89.5, 63.1 y 43.7 kN | 62.9, 43.5 y 28.8 kN; 80 a 83, 50 a 55 y 38 a 39 kN con su fuerza en el eje |
+| | Filete del arriostre | 1027 N/mm | 1008 N/mm |
+| | Filetes de las cartelas a la viga (r) | 1161 y 983 N/mm | 1104 y 901 N/mm |
+| Arriostres W con garras de ángulo soldadas en chevron, CH-9, SCBF (a) | Pernos del alma del arriostre en tracción | 158 a 162 kN | 145 a 146 kN |
+| | Pernos de sus garras | 150 a 172 kN (uno, 39 kN) | 149 a 156 kN |
+| | Filete de las placas del alma (r) | 740 N/mm | 731 N/mm |
+| | Filete de la cartela a la viga (r) | 1750 N/mm | 1624 N/mm |
+| Arriostre W con el alma empernada, AR-11 como OCBF, carga con Ω0 | Pernos de la viga a la placa simple | 83.5, 85.8, 89.3 y 94.2 kN | 82.5, 85.1, 88.7 y 93.7 kN |
+| | Pernos de la cartela a su placa | 106.6, 111.6 y 116.1 kN | 106.4, 111.8 y 116.7 kN |
+| | Pernos del arriostre, en la cartela y en su alma | 99.7 a 107.1 kN; 100.9 a 103.0 kN | 98.6 a 107.6 kN; 101.8 a 106.0 kN |
+| | Filete de la cartela a la viga (r) | 1151 N/mm | 1097 N/mm |
+| | Filetes de las placas simples a la columna (r) | 1675 y 1324 N/mm | 1492 y 1110 N/mm |
+| | Rotura del arriostre en su sección neta (relación) | 0.445 | 0.445 |
+| Placa base con arriostre W, PB-W-SCBF, SCBF (a) | Compresión | 878 kN | 901 kN |
+| | Tracción de las dos anclas | 38.7 y 39.0 kN | 51.2 y 48.7 kN |
+| | Fuerza de la llave | 917 kN, y 351 kN por fricción | 1270 kN |
+| WUF-W, MS-2, M_pr ×0.75 | Filete de la placa del alma a la viga | 1202 N/mm | 1098 N/mm |
+| | Deformación plástica de la viga | 1.27 % | 1.27 % |
+| Viga de sección reducida (RBS), MS-3, M_pr ×0.75 | Perno del alma más cargado | 61.6 kN | 48.8 kN; 58.9 kN con pernos y filetes lineales |
+| | Filete de la placa del alma | 728 N/mm | 631 N/mm; 734 N/mm |
+| Placas de ala con pernos (BFP), MS-5, M_pr ×0.75 | Pernos de las alas | 124.5 a 153.1 kN | 129.9 a 143.5 kN |
+| | Perno del alma más cargado | 55.9 kN | 70.2 kN; 59.2 kN con pernos y filetes lineales |
+| | Filete del alma a la columna | 654 N/mm | 824 N/mm; 655 N/mm |
+| | Filete de la placa de ala a la columna, media | 3381 N/mm | 3370 N/mm |
+| Placa de extremo 4ES, PE-2, M_pr ×0.75 | Pernos de la fila interior | 430 kN | 373 a 389 kN; 398 a 425 kN con su fuerza en el eje |
+| | Pernos de la fila exterior | 467 kN | 423 a 426 kN; 461 kN |
+| | Filete del alma de la viga | 1234 N/mm | 1316 N/mm |
+| Placa embebida, PE-7, fuerzas con Ω0 | Pernos de la placa simple | 40.4, 47.4 y 56.0 kN | 42.9, 44.6 y 46.4 kN |
+| | Compresión contra el muro | 108.4 kN | 103 kN |
+| Empalme de viga con cubreplacas, R_y F_y Z ×0.6 | Pernos de las alas | 115.5 a 119.6 kN | 120.4 a 128.6 kN |
+| | Perno del alma más cargado | 87.8 kN | 93.6 kN |
+| Empalme de columna con cubreplacas y rellenos, E3.6g ×0.18 | Pernos del ala traccionada | 59.7 a 61.4 kN | 58.5 a 60.3 kN |
+| | Pernos del alma, arriba | 37.9, 77.8 y 104.8 kN | 36.6, 83.0 y 97.8 kN |
+| | Pernos del alma, abajo | 64.6, 71.0 y 80.2 kN | 61.2, 71.2 y 81.6 kN |
+| HSS con placa a tope, D2.5b ×0.5 | Filete del tubo menor, media | 1397 N/mm | 1357 a 1396 N/mm |
+| | Su pico en la esquina | 3150 N/mm | 3031 N/mm |
+
+Lo que pasa de 10 %:
+
+- **Tracción de los pernos de AR-7: −28 %, por la posición de la fuerza.** El catálogo tira del ángulo en el eje del perno, y aquí tiran cuatro resortes bajo la
+  cabeza. Con los resortes en el eje, los de arriba quedan a −9 %; los demás, que toman menos, a −11 a −20 %.
+- **Placa base PB-W-SCBF.** Lo mismo que en PB-A1: el catálogo deja que la fricción tome parte del cortante, y aquí la llave lo toma todo, como en la fórmula. Su fuerza
+  actúa más abajo y las anclas suben 11 kN. Queda del lado seguro.
+- **Filetes de las placas simples de AR-11: −11 y −16 %.** El filete del catálogo es rígido y el de aquí cede en su extremo más cargado, como en RBS y BFP. En este
+  caso no se repitió el cálculo sin esa hipótesis.
+- **Pernos y filete del alma de RBS y BFP: −21 y +26 %, por sus curvas.** Lo mismo que en MS-6: el catálogo usa pernos y filetes con su primera
+  rigidez. Con esa hipótesis el nudo libre queda a −4 y +6 % en el perno y a +1 y 0 % en el filete.
+- **Pernos de PE-7: −17 %, por el giro de la viga.** El catálogo modela la viga hasta el centro del vano. Al girar, y con los pernos ya apoyados
+  por la fuerza axial, les lleva un momento de 1.3 kN·m que el nudo libre no recibe. Con ese momento en la barra da 39.5, 45.9 y 52.8 kN (−6 a −2 %).
+  Quien necesite ese efecto debe poner el momento en las cargas. En PE-1, sin fuerza axial, los pernos se mueven en sus ranuras y no hay diferencia.
+- **Pernos de PE-2: −9 a −13 %, por la posición de la fuerza.** Con los cuatro resortes de cada perno en su eje, como en el catálogo, queda a −7 a −1 %.
+- **Lectura de los filetes.** El catálogo comprueba la media o la recta de cada filete, y el nudo libre el peor décimo, que cae en una esquina o en un
+  extremo: 2236 N/mm en la cartela de CH-9, y 0.97 en la placa a tope donde el catálogo da 0.65.
+
+En CH-9 el nudo libre no cumple (1.13) y el catálogo sí (0.86), con la misma resistencia de la sección neta de las placas del alma. En los dos modelos
+CalculiX lleva al alma 580 a 640 kN; la fórmula del catálogo reparte la fuerza por áreas y le da 442 kN.
+
+**El acero de la viga en las uniones a momento soldadas.** El modelo del catálogo usa F_y nominal. Con M_pr pasa del momento plástico de la viga, y con
+el 75 % ya da 15 % de deformación en MS-2 y el triple de fuerza en los pernos de MS-3. El catálogo no resuelve esa combinación con CalculiX: comprueba
+la deriva. Para compararla aquí se le dio a su viga el mismo acero que en el nudo libre, R_y F_y con endurecimiento.
+
+La comparación encontró y corrigió nueve cosas del nudo libre:
+
+1. La barra que fluye a propósito recibía la curvatura de pandeo.
+2. El pie de un filete seguía la cara de la pieza y no todo su espesor: en tubos delgados se torcía.
+3. Un relleno no se apoyaba en el extremo de un alma más gruesa.
+4. WUF-W se convertía sin la soldadura del alma a la columna.
+5. La malla rápida de una placa embebida no encontraba nodos en sus pernos.
+6. El filete del talón de las garras de un arriostre W se perdía al convertir.
+7. El ala de una viga a flexión se comprobaba como una placa suelta.
+8. Un relleno suelto limitaba la fuerza de los pernos con su propio aplastamiento, que no existe. En el empalme de columna la junta se abría 17 mm
+   con el 20 % de la carga, y 3.5 mm en el catálogo.
+9. El alma de una barra W traccionada se comprobaba también como una placa suelta (1.72 en AR-11).
+
+Las tablas de las fases 4 a 7 son anteriores a la segunda. En los nudos en K NA-1 y NA-3 el filete más cargado sube 2 %.
+
 ## Verificaciones
 
 `free_joint_checks.py` toma las fuerzas del modelo de cada combinación y aplica la fórmula de
