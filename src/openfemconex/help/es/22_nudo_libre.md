@@ -443,7 +443,7 @@ dio entre 0.86 y 0.93 de la curva de columnas de AISC.
 
 Una barra que fluye a propósito en el diseño sísmico no recibe curvatura ni esta verificación: al llegar a su momento
 máximo probable sus paredes ya empiezan a pandearse, y AISC 341 lo controla con el límite de ancho entre espesor. El
-programa usa la primera forma en la que participa otra pieza.
+programa usa la primera forma de pandeo de otra pieza.
 
 Si el modelo se detiene entre el 98 y el 100 % de la carga y la mayor deformación plástica está en esa barra, el programa
 acepta la solución: la barra llegó a su máximo y la unión ya recibió toda su fuerza. El reporte lo indica.

@@ -440,7 +440,7 @@ of the column curve of AISC.
 
 A member that yields by design in the seismic design has neither the bow nor this check: at its probable maximum
 moment its walls already begin to buckle, and AISC 341 controls it with the limit of width to thickness. The
-program uses the first shape in which another piece takes part.
+program uses the first buckling shape of another piece.
 
 When the model stops between 98 and 100 % of the load and the largest plastic strain is in that member, the program
 accepts the solution: the member reached its peak and the joint already took all its force. The report says so.

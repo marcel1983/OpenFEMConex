@@ -21,7 +21,7 @@ gives the same amplification.
 
 A member that yields by design (AISC 341-22) is not bowed. At its probable maximum moment or
 expected strength its walls are already about to buckle, and what AISC 341 asks of them is their
-width to thickness. The shape used is the first one in which another piece takes part.
+width to thickness. The shape used is the first one of another piece, which those walls follow.
 """
 
 from __future__ import annotations
@@ -54,9 +54,9 @@ MODES = 4
 """Shapes asked for: the first ones may belong to loads in the opposite direction."""
 MORE_MODES = 12
 """The same when a member yields by design: the first ones may be of its walls."""
-TAKES_PART = 0.5
-"""Movement of a piece, over that of the one that moves most, from which the shape is also its
-own."""
+FOLLOWS = 0.5
+"""Movement of the walls of a member that yields by design, over that of the piece that moves most,
+up to which the shape is of that piece."""
 
 
 @dataclass
@@ -149,11 +149,11 @@ def read_buckling(base: Path, m: FreeMesh) -> Buckling:
         # ccx writes first the solution of the loads
         u = solid_values(m, *shapes[k - len(factors)])
         bent = {name: _across(p, u) for name, p in m.plates.items()}
-        most = max(bent.values())
-        ours = {name: v for name, v in bent.items()
-                if v >= TAKES_PART * most and not _yields(m.plates[name])}
-        if ours:
-            piece = max(ours, key=lambda name: ours[name])
+        ours = {name: v for name, v in bent.items() if not _yields(m.plates[name])}
+        if not ours:
+            break
+        piece = max(ours, key=lambda name: ours[name])
+        if all(v <= FOLLOWS * bent[piece] for name, v in bent.items() if name not in ours):
             return Buckling(factor, piece, u / max(bent[piece], 1e-30))
     return Buckling(float("inf"))
 

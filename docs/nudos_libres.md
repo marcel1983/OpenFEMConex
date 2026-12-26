@@ -115,8 +115,8 @@ el sentido contrario. La pieza que se pandea es la que más se separa de su plan
   no da una para las placas de una conexión. Todas las verificaciones salen de esa solución. Con ASD la
   rigidez de esa solución se divide entre 1.6, porque sus efectos de segundo orden se dan a la carga de servicio.
 - Las curvas usan la curvatura de su propia carga.
-- Una barra que fluye a propósito (AISC 341-22) no recibe curvatura: se piden doce modos y se usa el primero en el que otra pieza se
-  mueve al menos la mitad que la que más. En PE-2, la viga con M_pr y una curvatura en su alma se quedaba en el 91 % de la carga;
+- Una barra que fluye a propósito (AISC 341-22) no recibe curvatura: se piden doce modos y se usa el primero de otra pieza en el que
+  las paredes de esa barra se mueven menos de la mitad. En PE-2, la viga con M_pr y una curvatura en su alma se quedaba en el 91 % de la carga;
   de eso responde el límite de ancho entre espesor de la viga y no la unión.
 
 La verificación `free_joint.buckling.<pieza>` compara la carga con 0.877 α (Ec. E3-3), con φ = 0.90 u Ω = 1.67. Es
