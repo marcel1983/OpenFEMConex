@@ -497,7 +497,7 @@ class _Builder:
         """:meth:`bolt_points` for a head of radius ``reach``."""
         mesh = self.plates[name]
         r = np.hypot(*(mesh.points - mesh.piece.local(point)[:2]).T)
-        for radius in reach * np.array([1.0, 1.25, 1.6]):
+        for radius in reach * np.array([1.0, 1.25, 1.6, 2.0, 2.5]):  # the last ones, in a fast mesh
             near = np.nonzero(r <= max(radius, hole / 2 + 1e-3))[0]
             if len(near) >= 6:
                 break

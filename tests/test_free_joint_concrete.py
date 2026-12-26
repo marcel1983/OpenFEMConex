@@ -123,6 +123,7 @@ def test_the_concrete_connections_become_free_joints(name, data):
         return
     source = resolve(catalogue.rebuild(data, SI).joint)
     entry, notes = catalogue.convert(data, SI, "NL-1")
+    build(source, fj.mesh_size(None, True))  # the fast mesh has room for the anchors
     again = resolve(fj.build(json.loads(json.dumps(entry)), SI))
     assert notes and list(again.pieces) == list(source.pieces)
     for a, b in zip(source.blocks, again.blocks, strict=True):
