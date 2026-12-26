@@ -611,14 +611,6 @@ modelo y no el rectángulo de la fórmula.
 Una curva con concreto tarda más que una de acero: cuando las anclas fluyen, CalculiX repite entre 10 y 20 veces cada paso.
 No se convierten los arriostres de ángulo con refuerzo ni un tubo rectangular con rigidizadores de esquina. El aviso lo dice.
 
-Un empalme grande tarda: EV-1, con 52 000 nodos y 8000 contactos, pasa de una hora con un hilo.
-
-Pruebas: `tests/test_free_joint.py` y `tests/test_free_joint_shapes.py` (piezas, malla y leyes), `tests/test_free_joint_fem.py`
-(CalculiX), `tests/test_free_joint_buckling.py` (pandeo), `tests/test_free_joint_steel.py` (tubos redondos, altura variable, ranuras y
-pernos de tubos), `tests/test_free_joint_ends.py` (aberturas, placas dobladas, alma de la columna, apoyos y empalmes de armadura) y
-`tests/test_free_joint_catalog.py` (conversión, paredes y palanca), `tests/test_free_joint_concrete.py` (concreto, anclas y llave) y
-`tests/test_free_joint_seismic.py` (fuerzas de capacidad y requisitos, contra los del catálogo).
-
 **Fase 8: diseño sísmico.** Un ejemplo de cada familia que tiene diseño sísmico en el catálogo, con una combinación de capacidad. ×0.75, ×0.6,
 ×0.5 y ×0.18 indican qué parte de la combinación llevan los dos modelos: los empalmes de ejemplo no están dimensionados para ella, y las
 uniones a momento se comparan antes del máximo de la viga. Los filetes marcados con (r) se leen en los dos modelos como en el catálogo, con la recta que
@@ -704,6 +696,14 @@ La comparación encontró y corrigió nueve cosas del nudo libre:
 9. El alma de una barra W traccionada se comprobaba también como una placa suelta (1.72 en AR-11).
 
 Las tablas de las fases 4 a 7 son anteriores a la segunda. En los nudos en K NA-1 y NA-3 el filete más cargado sube 2 %.
+
+Un empalme grande tarda: EV-1, con 52 000 nodos y 8000 contactos, pasa de una hora con un hilo.
+
+Pruebas: `tests/test_free_joint.py` y `tests/test_free_joint_shapes.py` (piezas, malla y leyes), `tests/test_free_joint_fem.py`
+(CalculiX), `tests/test_free_joint_buckling.py` (pandeo), `tests/test_free_joint_steel.py` (tubos redondos, altura variable, ranuras y
+pernos de tubos), `tests/test_free_joint_ends.py` (aberturas, placas dobladas, alma de la columna, apoyos y empalmes de armadura) y
+`tests/test_free_joint_catalog.py` (conversión, paredes y palanca), `tests/test_free_joint_concrete.py` (concreto, anclas y llave) y
+`tests/test_free_joint_seismic.py` (fuerzas de capacidad y requisitos, contra los del catálogo).
 
 ## Verificaciones
 
