@@ -30,6 +30,7 @@ OPENBLAS_VERSION=v0.3.28
 ARPACK_VERSION=3.9.1
 SCOTCH_VERSION=v7.0.11
 PASTIX_VERSION=v6.4.0
+PASTIX_SHA256=891d426188eed56c1075fb34d2d80132593a1536ffc05cf333567f68a4811e55
 CALCULIX_REF=${CALCULIX_REF:-57a4e718102da4af484911f9c3cd753849d454ab}
 JOBS=$(getconf _NPROCESSORS_ONLN 2>/dev/null || sysctl -n hw.ncpu)
 NOFORTIFY="-U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0"  # Scotch aborts in vgraphSeparateGg
@@ -119,8 +120,14 @@ fi
 
 if [ ! -f "$PREFIX/include/pastix.h" ] || [ ! -f "$PREFIX/pastix-$PASTIX_VERSION-ilp64" ]; then
   echo "== PaStiX $PASTIX_VERSION"
-  rm -rf pastix pastix-build && git clone -q --depth 1 --recursive -b $PASTIX_VERSION \
-    https://gitlab.inria.fr/solverstack/pastix.git
+  # the release archive of Inria (it brings the submodules): since 2026-12-26 its GitLab
+  # answers git on the build machines with the page of a bot filter
+  rm -rf pastix pastix-build && mkdir pastix
+  curl -fsSL --retry 5 --retry-delay 10 -o pastix.tar.gz \
+    "https://files.inria.fr/pastix/releases/v6/pastix-${PASTIX_VERSION#v}.tar.gz"
+  sum=$( (sha256sum pastix.tar.gz 2>/dev/null || shasum -a 256 pastix.tar.gz) | cut -d' ' -f1)
+  [ "$sum" = "$PASTIX_SHA256" ] || { echo "pastix.tar.gz: unexpected SHA-256 $sum"; exit 1; }
+  tar -xzf pastix.tar.gz -C pastix --strip-components=1
   # PaStiX carries reference cblas.h and lapacke.h with 32-bit integers, but the
   # OpenBLAS here takes 64-bit ones (what ccx needs): the headers of that OpenBLAS
   # instead. With the wrong ones cblas_strsm read lda from the wrong place on Apple
