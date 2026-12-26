@@ -609,7 +609,7 @@ def _sections(group: Group, end: BeamEnd) -> None:
     """Beam and support in the terms of the project; ``error`` when they cannot be used."""
     def steel(frame: ImportedColumn, types: tuple[str, ...], role: str) -> tuple[str, str]:
         label, grade, _ = si._column(frame)
-        if not isinstance(label, str) or not label.startswith(types):
+        if not isinstance(label, str) or aisc_shapes().get(label).type not in types:
             raise ValueError(tr("{role} {name} ({shape}) no es un perfil del catálogo AISC que "
                                 "esta conexión pueda usar", role=role,
                                 name=frame.section or "—", shape=frame.shape or "—"))
@@ -624,7 +624,7 @@ def _sections(group: Group, end: BeamEnd) -> None:
     group.support, group.support_grade = steel(
         end.support, wide if end.kind == "girder" else (*wide, "HSS"),
         tr("la viga principal") if end.kind == "girder" else tr("la columna"))
-    if group.support.startswith("HSS"):
+    if aisc_shapes().get(group.support).type == "HSS":
         if aisc_shapes().get(group.support).properties["OD"]:
             raise ValueError(tr("la columna {name} es redonda: esta conexión usa HSS "
                                 "rectangulares", name=group.support))

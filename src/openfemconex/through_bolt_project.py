@@ -27,6 +27,8 @@ from openconex.units import Kind, UnitSystem, parse
 from openfemconex.checks import EDITIONS
 from openfemconex.detailing import DETAIL_COMBO
 from openfemconex.i18n import tr
+from openfemconex.own_sections import notes as own_notes
+from openfemconex.own_sections import why
 from openfemconex.through_bolt import (
     BackPlate,
     ConcreteMember,
@@ -150,7 +152,7 @@ def _beam(name: str, grade: str):
     try:
         return aisc_shapes().get(name).to_ishape(grade)
     except Exception as exc:
-        raise ValueError(f"perfil no válido para la viga: {name}") from exc
+        raise ValueError(f"perfil no válido para la viga: {name}{why(name)}") from exc
 
 
 def _end_plate(e: dict[str, Any], r: _Reader) -> EndPlate:
@@ -582,9 +584,9 @@ def report_blocks(data: dict[str, Any], results: list[ComboResult], units: UnitS
     advice = recommendations([x for r in results for x in r.all_checks], check_title)
     blocks += closing_blocks(
         ok_all, summary_rows, advice,
-        installation_notes(grout=conn.shear is ShearTransfer.GROUT,
-                           back_plate=conn.opposite is None,
-                           opposite=conn.opposite is not None),
+        [*installation_notes(grout=conn.shear is ShearTransfer.GROUT,
+                             back_plate=conn.opposite is None,
+                             opposite=conn.opposite is not None), *own_notes(data)],
         "Requisitos de instalación de los pernos pasantes", [
             "Modelo CalculiX: placa de extremo y viga de acero elastoplásticas, concreto elástico "
             "con contacto unilateral y fricción, pernos sin adherencia como resortes de solo "

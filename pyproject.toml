@@ -15,7 +15,7 @@ dependencies = [
     "python-docx>=1.1",
     "openpyxl>=3.1",
     "ezdxf>=1.4",
-    "openconex @ git+https://github.com/marcel1983/openconex.git@39b1d76fd8319dffca04388a5b74bccc35994c85",
+    "openconex @ git+https://github.com/marcel1983/openconex.git@b6cd0f29cc959086e0fe806e0fa75e7fe7652ff4",
 ]
 
 [project.optional-dependencies]

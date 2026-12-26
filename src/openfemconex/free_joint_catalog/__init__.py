@@ -39,6 +39,7 @@ from openfemconex.free_joint import (
 from openfemconex.free_joint.model import COMPONENTS
 from openfemconex.free_joint_catalog.common import INCH, Conversion, NotYet
 from openfemconex.i18n import tr
+from openfemconex.own_sections import normal
 
 __all__ = ["FAMILIES", "Conversion", "NotYet", "convert", "convertible", "rebuild", "rows"]
 
@@ -68,7 +69,7 @@ def convertible(kind: str) -> bool:
 
 def rebuild(data: Mapping[str, Any], units: UnitSystem) -> Conversion:
     """The free joint of a connection of the catalogue."""
-    kind = str(data.get("type") or "")
+    data, kind = normal(data), str(data.get("type") or "")
     if kind not in FAMILIES:
         raise NotYet(tr("esta conexión no se puede convertir en nudo libre"))
     module = import_module(f"{__name__}.{FAMILIES[kind][0]}")

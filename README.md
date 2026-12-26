@@ -56,6 +56,9 @@ para abrirlos en otro programa de CAD.
 | Cordón empalmado y apoyos de armadura con cartela | Cordón 2L o T cortado en el nudo, con placa opcional bajo las alas y quiebres; apoyo sobre un asiento fijo o deslizante (columna, viga o concreto) y apoyo contra el ala o el alma de una columna W | AISC 360-22 Capítulos D a H, J y K, Manual Partes 7, 9, 13 y 14, Guía de Diseño 29, ACI 318-19 Cap. 17, NCHRP 12-84 | Sí | Fuerza-desplazamiento del cordón o de las barras |
 | Nudo libre | Barras W, T, canales, ángulos, ángulos dobles, HSS, tubos y vigas armadas, del catálogo o con sus propias medidas, en cualquier dirección, con altura variable, cortes, ranuras, placas, trozos de perfil, pernos, soldaduras y concreto con anclas a elección | Con las fuerzas del modelo, con pandeo de placas | Sí | Sí |
 
+Todas las conexiones aceptan también perfiles que no están en el catálogo AISC, por sus medidas: vigas armadas de
+placas, tubos rectangulares, cuadrados y redondos, ángulos y T (botón **Medidas propias** en cada lista de perfiles).
+
 ## Galería
 
 <table>

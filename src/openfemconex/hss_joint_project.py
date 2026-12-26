@@ -58,6 +58,7 @@ from openconex.core.model import HSSKind, HSSShape
 from openconex.core.shapes import aisc_shapes
 from openconex.units import Kind, UnitSystem
 
+from openfemconex import own_sections
 from openfemconex.bracing_project import METHODS, _fexx, _number, _positive
 from openfemconex.end_plate_project import _Reader, _text
 from openfemconex.hss_splice_project import _tube
@@ -785,7 +786,7 @@ def report_blocks(data: Mapping[str, Any], results: JointResults, units: UnitSys
                               "resuelva otra vez con CalculiX" if solved else
                               "Perfiles que cumplen, sin otros cambios"), found))
     return blocks + closing_blocks(
-        results.ok, rows, advice, installation_notes(data, joint),
+        results.ok, rows, advice, [*installation_notes(data, joint), *own_sections.notes(data)],
         "Requisitos de instalación", limitations(joint))
 
 

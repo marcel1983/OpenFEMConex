@@ -40,8 +40,10 @@ from PySide6.QtWidgets import (
 
 from openfemconex import through_bolt_project as tbp
 from openfemconex.gui.loads import CaseColumn, LoadsEditor, LoadsSource
+from openfemconex.gui.own_section import offer
 from openfemconex.gui.state import ProjectState
 from openfemconex.i18n import tr
+from openfemconex.own_sections import plate_steel
 from openfemconex.report import check_title, clause_text, combo_text, expression_text
 from openfemconex.units import with_unit
 
@@ -267,6 +269,8 @@ class TBForm(QWidget):
                 box.addItems(list(STEELS) if f.kind == "steel"
                              else [n for n in BOLTS if "F3125" in n])
             box.textActivated.connect(lambda text, f=f: self._commit(f, text))
+            if box.isEditable():
+                offer(box, lambda: self.editor.state.units)
             return box
         if f.kind == "bool":
             check = QCheckBox()
@@ -621,6 +625,7 @@ class ThroughBoltEditor(QObject):
         if node.get(path[-1]) == value:
             return
         node[path[-1]] = value
+        plate_steel(self.data, path)
         self.state.set_connection(self.index, self.data)
         if self.results:
             self.stale = True

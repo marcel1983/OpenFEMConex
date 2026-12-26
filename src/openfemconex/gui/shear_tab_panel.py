@@ -22,6 +22,7 @@ from PySide6.QtWidgets import QComboBox, QCompleter, QSpinBox, QWidget
 from openfemconex import shear_tab_project as stp
 from openfemconex.detailing import DETAIL_COMBO
 from openfemconex.gui.loads import CaseColumn
+from openfemconex.gui.own_section import offer
 from openfemconex.gui.through_bolt_panel import (
     FemWorker,
     TBField,
@@ -308,6 +309,7 @@ class STForm(TBForm):
             box.textActivated.connect(lambda text, f=f: self._commit(f, text))
             box.lineEdit().editingFinished.connect(
                 lambda f=f, b=box: self._commit(f, b.currentText().strip()))
+            offer(box, lambda: self.editor.state.units)
             return box
         if f.kind == "int":
             spin = QSpinBox()

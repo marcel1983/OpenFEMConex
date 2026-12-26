@@ -65,6 +65,7 @@ from openconex.core.loads import Method
 from openconex.units import Kind, UnitSystem
 
 from openfemconex import chevron_seismic as cs
+from openfemconex import own_sections
 from openfemconex.bracing_project import (
     _BRACE,
     METHODS,
@@ -287,6 +288,7 @@ def build(data: Mapping[str, Any], units: UnitSystem) -> ChevronJoint:
     _fexx(data)
     beam = _shape(_text(data.get("beam")).upper(), data.get("beam_grade") or "ASTM A992",
                   "viga")[1]
+    own_sections.check_web(beam)
     m = data.get("member") or {}
     lengths: dict[str, float | None] = dict.fromkeys(("span", "position", "Lb", "Ly", "Lz"))
     if has_span(data):
@@ -323,8 +325,6 @@ _SPANISH = (
     ("less than half", "z debe ser menor que la mitad del largo de la cartela"),
     ("has no R_y", "AISC 341-22 (Tabla A3.2) no da R_y ni R_t para uno de los aceros: use otro "
                    "acero en los arriostres, la viga o las cartelas"),
-    ("noncompact web", "el alma de la viga no es compacta: use otro perfil (el cálculo de la viga "
-                       "a flexión es el de §F2 y §F3)"),
 )
 
 
@@ -812,7 +812,8 @@ def report_blocks(data: Mapping[str, Any], results: ChevronResults, units: UnitS
         blocks += curve_blocks(results.curves, units, pngs)
     return blocks + closing_blocks(
         results.ok, rows, recommendations(results.all_checks()),
-        installation_notes(data, joint), "Requisitos de instalación", limitations(data, joint))
+        [*installation_notes(data, joint), *own_sections.notes(data)],
+        "Requisitos de instalación", limitations(data, joint))
 
 
 def report_html(data: Mapping[str, Any], results: ChevronResults, units: UnitSystem,

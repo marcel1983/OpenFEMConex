@@ -33,6 +33,7 @@ from PySide6.QtWidgets import (
 from openfemconex import runner
 from openfemconex.gui import theme
 from openfemconex.gui.loads import CaseColumn, LoadsEditor, LoadsSource
+from openfemconex.gui.own_section import offer
 from openfemconex.gui.state import ProjectState
 from openfemconex.i18n import tr
 from openfemconex.units import convert_text, with_unit
@@ -219,6 +220,8 @@ class FormPanel(QWidget):
             else:
                 box.addItems(self._choices(f))
             box.textActivated.connect(lambda text, f=f: self._commit(f, text))
+            if box.isEditable():
+                offer(box, lambda: self.state.units)
             return box
         if f.kind == "bool":
             check = QCheckBox()

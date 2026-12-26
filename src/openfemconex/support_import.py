@@ -406,13 +406,14 @@ def _size(label: str) -> tuple[float, float]:
 
 def _usual_steel(column: Any) -> str:
     """Steel of a section whose material is not in the library, by its shape."""
-    name = column["type"] if isinstance(column, dict) else column.upper()
+    row = None if isinstance(column, dict) else aisc_shapes().get(column)
+    name = row.type if row else column["type"]
     if name.startswith("PIPE"):
         return "ASTM A53 Gr. B"
     if not name.startswith("HSS"):
-        return "ASTM A992"
+        return "ASTM A572 Gr. 50" if row and row.own else "ASTM A992"
     tube = (column.get("shape") == "round" if isinstance(column, dict)
-            else aisc_shapes().get(column).properties["OD"])
+            else row.properties["OD"])
     return f"ASTM A500 Gr. C ({'round' if tube else 'rectangular'})"
 
 

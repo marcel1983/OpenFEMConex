@@ -52,8 +52,10 @@ from openconex.core.model import BoltSpec, Threads
 from openconex.core.shapes import aisc_shapes
 from openconex.units import Kind, UnitSystem, parse, to_internal
 
+from openfemconex import own_sections
 from openfemconex.detailing import DETAIL_COMBO
 from openfemconex.i18n import tr
+from openfemconex.own_sections import is_i, why
 from openfemconex.verdict import CheckSet, summary_row
 
 __all__ = ["CASE_KEYS", "LAYOUTS", "METHODS", "TEMPLATE", "TYPE", "Combination",
@@ -177,8 +179,8 @@ def _shape(name: str, grade: str, role: str):
     try:
         row = aisc_shapes().get(name)
     except Exception as exc:
-        raise ValueError(f"perfil no válido para la {role}: {name}") from exc
-    if not row.label.upper().startswith(("W", "M", "S", "HP")):
+        raise ValueError(f"perfil no válido para la {role}: {name}{why(name)}") from exc
+    if not is_i(row):
         raise ValueError(f"la {role} debe ser un perfil I: {name}")
     return row, row.to_ishape(grade)
 
@@ -249,6 +251,8 @@ def _expected(grade: str, value: Any, plate: bool = False, tensile: bool = False
     if text:
         return float(text)
     ratios = expected_ratios(grade, plate)
+    if ratios is None and plate and expected_ratios(grade):
+        raise ValueError(own_sections.rolled_steel(grade))
     if ratios is None:
         raise ValueError(f"AISC 341 no da R_y/R_t para {grade}: escríbalos en los datos "
                          "sísmicos")
@@ -272,9 +276,10 @@ def _seismic(data: dict[str, Any], s: dict[str, Any], r: _Reader, layout: EndPla
         span=r.need(data, "span", "la luz libre de la viga entre caras de columna"),
         beam_Zx=beam_row["Zx"], beam_A=beam_row["A"], beam_weight=weight,
         column_Zx=column_row["Zx"], column_A=column_row["A"],
-        Ry_beam=_expected(beam_grade, s.get("Ry_beam")),
-        Rt_beam=_expected(beam_grade, s.get("Rt_beam"), tensile=True),
-        Ry_column=_expected(column_grade, s.get("Ry_column")),
+        Ry_beam=_expected(beam_grade, s.get("Ry_beam"), plate=beam_row.own),
+        Rt_beam=_expected(beam_grade, s.get("Rt_beam"), plate=beam_row.own, tensile=True),
+        Ry_column=_expected(column_grade, s.get("Ry_column"), plate=column_row.own),
+        beam_rolled=not beam_row.own,
         Ry_plate=_expected(plate_grade, s.get("Ry_plate"), plate=True) if continuity else 1.0,
         gravity_load=r.q(s.get("gravity_load"), Kind.FORCE_PER_LENGTH, 0.0),
         gravity_shear=r.q(s.get("gravity_shear"), F, 0.0),
@@ -1031,7 +1036,7 @@ def report_blocks(data: dict[str, Any], results: EndPlateResults, units: UnitSys
     if seismic:
         rows.append(summary_row(SEISMIC_COMBO, False, [], results.seismic))
     blocks += closing_blocks(results.ok, rows, recommendations(results.all_checks()),
-                             installation_notes(data, mc),
+                             [*installation_notes(data, mc), *own_sections.notes(data)],
                              "Requisitos de instalación", limitations(data, mc))
     return blocks
 

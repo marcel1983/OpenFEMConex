@@ -24,6 +24,7 @@ from openfemconex import bracing_project as bp
 from openfemconex import bracing_w as bw
 from openfemconex.detailing import DETAIL_COMBO
 from openfemconex.gui.loads import CaseColumn
+from openfemconex.gui.own_section import offer
 from openfemconex.gui.through_bolt_panel import (
     FemWorker,
     TBField,
@@ -34,6 +35,7 @@ from openfemconex.gui.through_bolt_panel import (
     _get,
 )
 from openfemconex.i18n import tr
+from openfemconex.own_sections import kind_of
 
 __all__ = ["PAGES", "ARFemWorker", "ARField", "BracingEditor", "enabled", "pages_used"]
 
@@ -383,6 +385,7 @@ class ARForm(TBForm):
             box.textActivated.connect(lambda text, f=f: self._commit(f, text))
             box.lineEdit().editingFinished.connect(
                 lambda f=f, b=box: self._commit(f, b.currentText().strip()))
+            offer(box, lambda: self.editor.state.units, same=True)
             return box
         return super()._make(f)
 
@@ -609,8 +612,8 @@ class BracingEditor(ThroughBoltEditor):
     def set_brace_kind(self, role: str, kind: str) -> None:
         """Change the kind of a brace; a section of the other family is replaced by the
         usual one, so the data stay valid."""
-        section = str(_get(self.data, (role, "section"))).upper()
-        old = "w" if section.startswith("W") else "angle" if section.startswith("L") else "hss"
+        old = kind_of(_get(self.data, (role, "section")))
+        old = old if old in ("w", "angle") else "hss"
         new = "w" if kind in bp.W_KINDS else "hss" if kind in bp.HSS_KINDS else "angle"
         if new == "w":  # the parts of the web and of the flanges are not the same shapes
             block = {**self.BRACE, **(self.data.get(role) or {})}
