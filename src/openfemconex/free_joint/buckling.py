@@ -18,6 +18,10 @@ the side in which the joint already moves.
 With ASD the second-order effects belong to 1.6 times the loads (AISC 360-22 §C2.1); as the
 model works with the loads of the combination, its stiffness is divided by 1.6 instead, which
 gives the same amplification.
+
+A member that yields by design (AISC 341-22) is not bowed. At its probable maximum moment or
+expected strength its walls are already about to buckle, and what AISC 341 asks of them is their
+width to thickness. The shape used is the first one in which another piece takes part.
 """
 
 from __future__ import annotations
@@ -33,6 +37,7 @@ from openconex.core.loads import Method
 from openfemconex.free_joint.fem import write_inp
 from openfemconex.free_joint.mesh import FreeMesh, PlateMesh
 from openfemconex.free_joint.model import Forces
+from openfemconex.free_joint.steels import is_expected
 
 __all__ = ["Buckling", "bowed", "read_buckling", "stiffness_factor", "with_bow",
            "write_buckling"]
@@ -47,6 +52,11 @@ LEAST_BOW = 1.0
 """[mm]"""
 MODES = 4
 """Shapes asked for: the first ones may belong to loads in the opposite direction."""
+MORE_MODES = 12
+"""The same when a member yields by design: the first ones may be of its walls."""
+TAKES_PART = 0.5
+"""Movement of a piece, over that of the one that moves most, from which the shape is also its
+own."""
 
 
 @dataclass
@@ -75,8 +85,14 @@ def write_buckling(path: str | Path, m: FreeMesh, forces: Iterable[Forces], dat:
     points = {**points, **dat.get("displacements/LINKPOINTS", {})}
     taut = [k for k, (p, a, b) in enumerate(m.pulled)
             if (moved(points, b) - moved(points, a)) @ p.axis > 0]
-    return write_inp(path, m, forces, method=method, yield_scale=1.0, modes=MODES, closed=closed,
+    modes = MORE_MODES if any(_yields(p) for p in m.plates.values()) else MODES
+    return write_inp(path, m, forces, method=method, yield_scale=1.0, modes=modes, closed=closed,
                      taut=taut)
+
+
+def _yields(p: PlateMesh) -> bool:
+    """Whether it is of a member that yields by design."""
+    return is_expected(p.piece.grade)
 
 
 def _factors(dat: Path) -> list[float]:
@@ -122,17 +138,24 @@ def _across(p: PlateMesh, u: np.ndarray) -> float:
 
 
 def read_buckling(base: Path, m: FreeMesh) -> Buckling:
-    """The lowest critical load for the loads in their own direction and its shape."""
+    """The lowest critical load for the loads in their own direction and its shape, apart from
+    those in which only a member that yields by design buckles."""
     factors = _factors(base.with_suffix(".dat"))
     found = [(a, k) for k, a in enumerate(factors) if a > 0]
     if not found:
         return Buckling(float("inf"))
-    factor, k = min(found)
-    # ccx writes first the solution of the loads
-    u = solid_values(m, *_shapes(base.with_suffix(".frd"))[k - len(factors)])
-    bent = {name: _across(p, u) for name, p in m.plates.items()}
-    piece = max(bent, key=lambda name: bent[name])
-    return Buckling(factor, piece, u / max(bent[piece], 1e-30))
+    shapes = _shapes(base.with_suffix(".frd"))
+    for factor, k in sorted(found):
+        # ccx writes first the solution of the loads
+        u = solid_values(m, *shapes[k - len(factors)])
+        bent = {name: _across(p, u) for name, p in m.plates.items()}
+        most = max(bent.values())
+        ours = {name: v for name, v in bent.items()
+                if v >= TAKES_PART * most and not _yields(m.plates[name])}
+        if ours:
+            piece = max(ours, key=lambda name: ours[name])
+            return Buckling(factor, piece, u / max(bent[piece], 1e-30))
+    return Buckling(float("inf"))
 
 
 def _shorter_side(p: PlateMesh) -> float:

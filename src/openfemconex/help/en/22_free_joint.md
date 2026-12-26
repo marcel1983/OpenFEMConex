@@ -438,6 +438,10 @@ bound: a plate that can buckle almost always fails before, in the solution with 
 the whole load or goes over the limit plastic strain. In test plates in compression, the model gave from 0.86 to 0.93
 of the column curve of AISC.
 
+A member that yields by design in the seismic design has neither the bow nor this check: at its probable maximum
+moment its walls already begin to buckle, and AISC 341 controls it with the limit of width to thickness. The
+program uses the first shape in which another piece takes part.
+
 The buckling of a member outside the joint is not included: review it with its real length.
 
 ### Concrete and anchors

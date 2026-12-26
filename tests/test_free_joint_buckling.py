@@ -2,6 +2,7 @@
 # Copyright (C) 2026 The OpenFEMConex contributors
 """Buckling of the plates of a free joint: deck, critical load, bow and check."""
 
+import dataclasses
 import math
 import shutil
 
@@ -16,6 +17,7 @@ from openfemconex.free_joint import Cut, Forces, FreeJoint, Member, Plate, Weld,
 from openfemconex.free_joint.fem import solve
 from openfemconex.free_joint.mesh import build
 from openfemconex.free_joint.shapes import profile_of
+from openfemconex.free_joint.steels import expected
 
 FACE, WIDTH, LENGTH, T = 177.8, 200.0, 300.0, 10.0
 E, FY = 199948.0, 344.738
@@ -78,6 +80,33 @@ def test_the_bow_is_a_two_hundredth_of_the_shorter_side(mesh):
     down[:, 2] = -1.0
     other = buckling.bowed(mesh, half_wave(mesh), down)
     assert (other.nodes - mesh.nodes)[:mesh.solid, 2].min() == pytest.approx(-b.bow, rel=0.02)
+
+
+def test_a_member_that_yields_by_design_is_not_bowed(tmp_path, mesh, monkeypatch):
+    waves = [half_wave(mesh, "viga.web").shape, np.zeros((mesh.solid, 3))]
+    waves[0][:, 2] = 0.0
+    p = mesh.plates["viga.web"]
+    ids = p.ids(np.arange(len(p.points)), 0) - 1
+    waves[0][ids] = np.sin(p.points[:, :1] / 40.0) * p.piece.normal
+    waves[1] = half_wave(mesh).shape
+    monkeypatch.setattr(buckling, "_factors", lambda _: [3.0, 6.0])
+    monkeypatch.setattr(buckling, "_shapes",
+                        lambda _: [(np.arange(1, mesh.solid + 1), w) for w in waves])
+    first = buckling.read_buckling(tmp_path / "x", mesh)
+    assert (first.factor, first.piece) == (3.0, "viga.web")
+    text = buckling.write_buckling(tmp_path / "a.inp", mesh, [Forces("viga", N=-1e5)], {})
+    assert "\n4" in text.read_text().upper().partition("*BUCKLE")[2]
+
+    yielding = {n: dataclasses.replace(q, piece=dataclasses.replace(
+        q.piece, grade=expected(q.piece.grade))) if q.piece.body == "viga" else q
+        for n, q in mesh.plates.items()}
+    m = dataclasses.replace(mesh, plates=yielding)
+    second = buckling.read_buckling(tmp_path / "x", m)
+    assert (second.factor, second.piece) == (6.0, "tira")
+    monkeypatch.setattr(buckling, "_factors", lambda _: [3.0])
+    monkeypatch.setattr(buckling, "_shapes",
+                        lambda _: [(np.arange(1, mesh.solid + 1), waves[0])])
+    assert buckling.read_buckling(tmp_path / "x", m).factor == math.inf
 
 
 def test_check_and_advice():

@@ -441,6 +441,10 @@ límite superior: una placa que puede pandearse casi siempre falla antes, en la 
 no llega a toda la carga o pasa de la deformación plástica límite. En placas comprimidas de prueba, el modelo
 dio entre 0.86 y 0.93 de la curva de columnas de AISC.
 
+Una barra que fluye a propósito en el diseño sísmico no recibe curvatura ni esta verificación: al llegar a su momento
+máximo probable sus paredes ya empiezan a pandearse, y AISC 341 lo controla con el límite de ancho entre espesor. El
+programa usa la primera forma en la que participa otra pieza.
+
 El pandeo de una barra fuera del nudo no se incluye: revísela con su longitud real.
 
 ### Concreto y anclas
