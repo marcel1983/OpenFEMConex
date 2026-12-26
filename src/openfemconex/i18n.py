@@ -1024,6 +1024,8 @@ EN: dict[str, str] = {
         'More or larger longitudinal bars, or a larger pedestal.',
     'Usar al menos {n} barras del diámetro actual (1 % del área).':
         'Use at least {n} bars of the current diameter (1 % of the area).',
+    'Ensanche o engruese la llave: apoya hasta dos espesores bajo la cara del concreto, y más profundidad no ayuda.':  # noqa: E501
+        'Make the lug wider or thicker: it bears down to two thicknesses under the face of the concrete, and more depth does not help.',  # noqa: E501
     'Aumentar el espesor, el ancho o el empotramiento de la llave de cortante, según el estado límite.':  # noqa: E501
         'Increase the thickness, width or embedment of the shear lug, depending on the limit state.',  # noqa: E501
     'Revise los datos de este componente; la relación es {r}.':

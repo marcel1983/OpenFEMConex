@@ -217,7 +217,7 @@ torsion (T) is not considered, as with a vertical column.
 | Field | What it is and how it is used |
 |---|---|
 | Direction | Strong axis, weak axis or both (cross lug) |
-| Width, embedment, thickness, steel | Bearing on the concrete below the grout, bending and shear of the lug; in the model, a spring of stiffness Ec × width |
+| Width, embedment, thickness, steel | Bearing on the concrete below the grout, bending and shear of the lug. It bears only down to two thicknesses under the face of the concrete (ACI 318-19 §17.11.2.1.1): more depth gives no more bearing strength, more thickness or width does; in the model, a spring of stiffness Ec × width |
 | Fillet to the plate | Weld of the lug to the plate, on both faces (J2.4) |
 
 ### Pedestal reinforcement
