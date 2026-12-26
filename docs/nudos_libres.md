@@ -233,7 +233,8 @@ deformación, en los ensayos que llegaron a ella con unos 6 mm o menos:
 
 - Media 0.99, de 0.83 a 1.13. Son los valores con el pie del filete que gira con todo el espesor de la pieza (fase 8). Antes giraba solo con su
   mitad exterior y la media era 0.94, de 0.77 a 1.08. Los demás números de esta sección, salvo la tabla de sólidos, son de antes de ese cambio.
-- La rigidez inicial iba de 0.8 a 1.3 veces la del ensayo.
+- La rigidez inicial iba de 0.8 a 1.3 veces la del ensayo. Con el cambio, la de WT1 sube a 155 kN/mm: 5 % más que el más rígido de los ocho ensayos
+  iguales (96 a 147) y casi la del modelo de sólidos de abajo, 154 kN/mm. Con 0.3 y 0.6 mm el núcleo da 41 y 78 kN, y los sólidos 40 y 75 kN.
 - Donde manda la placa (S355) el modelo queda por debajo, del lado seguro. Donde mandan los pernos
   (S690) queda hasta 13 % por encima: en el modelo los pernos ceden, pero **no se rompen**. Las
   comprobaciones deben limitar su fuerza y su deformación.
