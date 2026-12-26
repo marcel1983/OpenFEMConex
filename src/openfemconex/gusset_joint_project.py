@@ -83,6 +83,7 @@ from openconex.core.model import HSSKind
 from openconex.core.shapes import aisc_shapes
 from openconex.units import Kind, UnitSystem, from_internal, to_internal
 
+from openfemconex import own_sections
 from openfemconex import truss_end_project as te
 from openfemconex.bracing_project import (
     HSS_KINDS,
@@ -269,7 +270,7 @@ def _member(data: Mapping[str, Any], side: str, plate: Gusset, tip: float,
                              "hss" if kind in HSS_KINDS else kind.removesuffix("_welded"))
     except Exception as exc:
         raise ValueError(tr("perfil no válido para {who}: {section}", who=who,
-                            section=b.get("section"))) from exc
+                            section=b.get("section")) + own_sections.why(b.get("section"))) from exc
     grade = _text(b.get("grade")) or default_grade(section)
     _steel(grade, who)
     angle = 90.0
@@ -317,7 +318,7 @@ def _catalog(label: str, families: tuple[str, ...], what: str) -> str:
     except Exception:
         pass
     raise ValueError(tr("perfil no válido para el cordón: {section}. Debe ser {what}",
-                        section=label, what=tr(what)))
+                        section=label, what=tr(what)) + own_sections.why(label))
 
 
 def _chord(data: Mapping[str, Any], r: _Reader) -> AngleChord | TeeChord | HSSChord:
@@ -1325,7 +1326,8 @@ def report_blocks(data: Mapping[str, Any], results: JointResults, units: UnitSys
         found = alternatives(data, units)
         if found:
             advice.append((tr("Cambios con los que cumplen las verificaciones analíticas"), found))
-    return blocks + closing_blocks(results.ok, rows, advice, installation_notes(data, joint),
+    return blocks + closing_blocks(results.ok, rows, advice,
+                                   [*installation_notes(data, joint), *own_sections.notes(data)],
                                    "Requisitos de instalación", limitations(joint))
 
 

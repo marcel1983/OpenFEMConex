@@ -39,6 +39,7 @@ from PySide6.QtWidgets import (
 )
 
 from openfemconex.extras import LAWS, law_from_dict
+from openfemconex.gui.own_section import offer
 from openfemconex.gui.state import ProjectState
 from openfemconex.i18n import tr
 from openfemconex.model import MAX_TILT, Section, SectionKind
@@ -1118,6 +1119,7 @@ class ColumnPanel(QWidget):
         box.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
         box.completer().setFilterMode(Qt.MatchFlag.MatchContains)
         box.completer().setCompletionMode(QCompleter.CompletionMode.PopupCompletion)
+        offer(box, lambda: self.state.units)
         return box
 
     def _fill(self, box: QComboBox, labels: list[str], current: str) -> None:

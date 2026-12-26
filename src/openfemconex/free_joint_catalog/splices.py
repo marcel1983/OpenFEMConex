@@ -26,6 +26,7 @@ from openfemconex.free_joint_catalog.common import (
     rect,
     rib,
 )
+from openfemconex.free_joint_catalog.common import double as double_label
 from openfemconex.i18n import tr
 
 __all__ = ["convert_angle_splice", "convert_hss_splice", "convert_splice"]
@@ -335,7 +336,8 @@ def _angle(data, angle, double: bool, tall: bool, key: str = "angle_a") -> str:
     name = str(data.get(key) or data.get("angle_a") or angle.name).upper().removeprefix("2")
     if not double:
         return name
-    return f"2{name}" + ("" if angle.leg_v == angle.leg_h else "LLBB" if tall else "SLBB")
+    long, short = max(angle.leg_v, angle.leg_h), min(angle.leg_v, angle.leg_h)
+    return double_label(name, *((long, short) if tall else (short, long)))
 
 
 def _side(joint: FreeJoint) -> float:

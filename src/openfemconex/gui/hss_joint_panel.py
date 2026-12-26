@@ -22,6 +22,7 @@ from openfemconex import hss_joint_project as hj
 from openfemconex.gui.bracing_panel import ELECTRODES
 from openfemconex.gui.hss_splice_panel import GRADES, _tube_labels
 from openfemconex.gui.loads import CaseColumn
+from openfemconex.gui.own_section import offer
 from openfemconex.gui.through_bolt_panel import (
     FemWorker,
     TBField,
@@ -158,6 +159,7 @@ class HJForm(TBForm):
             box.textActivated.connect(lambda text, f=f: self._commit(f, text))
             box.lineEdit().editingFinished.connect(
                 lambda f=f, b=box: self._commit(f, b.currentText().strip()))
+            offer(box, lambda: self.editor.state.units)
             return box
         return super()._make(f)
 

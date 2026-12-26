@@ -56,6 +56,9 @@ name, to open them in another CAD program.
 | Spliced chord and truss supports with a gusset | 2L or tee chord cut at the joint, with an optional plate under the outstanding legs and kinks; support on a fixed or sliding seat (column, beam or concrete) and support against the flange or web of a W column | AISC 360-22 Chapters D to H, J and K, Manual Parts 7, 9, 13 and 14, Design Guide 29, ACI 318-19 Ch. 17, NCHRP 12-84 | Yes | Force-displacement of the chord or of the members |
 | Free joint | W, tee, channel, angle, double angle, HSS and pipe members and built-up beams, of the catalogue or by their own sizes, in any direction, with variable depth, cuts, slots, plates, lengths of shapes, bolts, welds and concrete with anchors of your choice | With the forces of the model, with buckling of plates | Yes | Yes |
 
+Every connection also takes shapes that are not in the AISC catalogue, by their sizes: built-up plate beams, rectangular,
+square and round tubes, angles and tees (the **Own sizes** button in each list of shapes).
+
 ## Gallery
 
 <table>

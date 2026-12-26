@@ -9,15 +9,16 @@ to edge."""
 from __future__ import annotations
 
 import math
-import re
-from collections.abc import Sequence
 from dataclasses import dataclass
 from functools import cache, cached_property
 
 import numpy as np
+from openconex.core import own_shapes
+from openconex.core.own_shapes import own_label
 from openconex.core.shapes import aisc_shapes
 
 from openfemconex.free_joint.model import JointError
+from openfemconex.own_sections import SIZES
 
 __all__ = ["FAMILIES", "GRADES", "OWN", "SIZES", "Own", "Profile", "Wall", "family_of", "labels",
            "own_label", "own_like", "own_sizes", "profile_of"]
@@ -157,75 +158,20 @@ class Own:
     """The label always ends in its unit: without it, it would be one of the catalogue."""
 
 
-SIZES = {
-    "d": "Altura d", "b": "Ancho b", "f": "Ancho de las alas b_f", "tf": "Espesor de las alas t_f",
-    "tw": "Espesor del alma t_w", "bt": "Ancho del ala +z, b_1", "tt": "Espesor del ala +z, t_1",
-    "bb": "Ancho del ala −z, b_2", "tb": "Espesor del ala −z, t_2",
-    "tz": "Espesor de las placas ±z, t_1", "ty": "Espesor de las placas ±y, t_2",
-    "D": "Diámetro exterior D", "a": "Lado b", "lz": "Ala en z, a", "ly": "Ala en y, b",
-    "t": "Espesor t"}
-OWN = {
-    "I": Own("PL", "I", ("d", "f", "tf", "tw"), (600, 200, 20, 12)),
-    "I2": Own("PI", "I", ("d", "bt", "tt", "bb", "tb", "tw"), (600, 200, 16, 300, 25, 12)),
-    "BOX": Own("BOX", "B", ("d", "b", "tz", "ty"), (400, 300, 20, 16)),
-    "CHS": Own("CHS", "O", ("D", "t"), (168.3, 8)),
-    "RHS": Own("RHS", "HSS", ("d", "b", "t"), (200, 100, 8)),
-    "SHS": Own("SHS", "HSS", ("a", "t"), (150, 8)),
-    "U": Own("U", "C", ("d", "f", "tf", "tw"), (200, 75, 11, 8)),
-    "L": Own("L", "L", ("lz", "ly", "t"), (100, 75, 8), unit=True),
-    "2L": Own("2L", "2L", ("lz", "ly", "t"), (100, 75, 8), unit=True),
-    "T": Own("T", "T", ("d", "f", "tf", "tw"), (200, 200, 16, 10)),
-}
-"""Sections by their own sizes. The angle is a pair of legs: along z and along y."""
-
-_NUMBER = r"\d+(?:\.\d+)?(?:-\d+/\d+)?|\d+/\d+"
-_OWN = re.compile(rf"([A-Z0-9]*?[A-Z])\s*((?:{_NUMBER})(?:X(?:{_NUMBER}))+)\s*(MM|IN|)$")
+_KINDS = {"I": "I", "I2": "I", "BOX": "B", "CHS": "O", "RHS": "HSS", "SHS": "HSS", "U": "C",
+          "L": "L", "2L": "2L", "T": "T"}
+OWN = {k: Own(o.prefix, _KINDS[k], o.sizes, o.example, o.unit) for k, o in own_shapes.OWN.items()}
+"""Sections by their own sizes, those of the connections of the catalogue and two more. The angle
+is a pair of legs: along z and along y."""
 
 
-def _value(text: str) -> float:
-    whole, _, rest = text.rpartition("-")
-    top, _, under = rest.partition("/")
-    return float(whole or 0) + float(top) / float(under or 1)
-
-
-@cache
 def own_sizes(section: str, check: bool = True) -> tuple[str, tuple[float, ...]] | None:
-    """(key of :data:`OWN`, sizes [mm]) of a label with its own sizes, in mm or, when it ends in
-    ``in``, in inches: ``PL600X200X20X12``, ``PL24X8X3/4X1/2in``. None when it is not one.
-    ``check``: refuse the sizes that do not make a section."""
-    text = re.sub(r"\s*X\s*", "X", section.strip().upper().replace("×", "X"))
-    found = _OWN.match(text)
-    key = next((k for k, o in OWN.items() if found and o.prefix == found[1]), "")
-    if not found or not key or OWN[key].unit and not found[3]:
-        return None
-    k = 25.4 if found[3] == "IN" else 1.0
-    sizes = tuple(k * _value(v) for v in found[2].split("X"))
-    if len(sizes) != len(OWN[key].sizes):
-        return None
-    if not check:
-        return key, sizes
-    v = dict(zip(OWN[key].sizes, sizes, strict=True))
-    thick = {n: x for n, x in v.items() if n.startswith("t")}
-    across = v.get("tz", v.get("tt", v.get("tf", v.get("t", 0.0)))) + \
-        v.get("tz", v.get("tb", 0.0 if key == "T" else v.get("tf", v.get("t", 0.0))))
-    side = {"BOX": 2 * v.get("ty", 0.0), "CHS": 2 * v.get("t", 0.0), "RHS": 2 * v.get("t", 0.0),
-            "SHS": 2 * v.get("t", 0.0)}.get(key, v.get("tw", v.get("t", 0.0)))
-    wide = min(x for n, x in v.items() if n not in thick and n not in ("d", "lz"))
-    high = v.get("d", v.get("lz", wide))
-    if key in ("L", "2L"):
-        across = v["t"]
-    if min(sizes) <= 0 or across >= high or side >= wide:
+    """:func:`openconex.core.own_shapes.own_sizes` with the errors of a joint."""
+    try:
+        return own_shapes.own_sizes(section, check)
+    except ValueError as exc:
         raise JointError(f"«{section}»: esas medidas no forman una sección: revise los espesores "
-                         "y el orden de los números")
-    return key, sizes
-
-
-def own_label(key: str, sizes: Sequence[float], inches: bool = False) -> str:
-    """The label of a section by its own sizes [mm]."""
-    own = OWN[key]
-    unit = "in" if inches else "mm" if own.unit else ""
-    return own.prefix + "X".join(f"{v / 25.4:.4f}".rstrip("0").rstrip(".") if inches else
-                                 f"{v:.2f}".rstrip("0").rstrip(".") for v in sizes) + unit
+                         "y el orden de los números") from exc
 
 
 def own_like(key: str, section: str) -> tuple[float, ...]:

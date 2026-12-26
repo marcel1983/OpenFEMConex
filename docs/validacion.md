@@ -67,6 +67,18 @@ usarla como criterio (paso 3).
 - HSS10×10×½ con momento en los dos ejes: converge, con tracción solo en el
   anclaje de la esquina levantada.
 
+## Secciones con medidas propias
+
+Cada ejemplo del programa se calculó dos veces: con el nombre de sus perfiles y con sus medidas escritas en pulgadas
+(`tests/test_own_sections.py`, 104 conexiones).
+
+- Análisis: las verificaciones que no dependen del filete de laminación difieren menos de 9 %. Cambian más las que usan
+  k o el filete (fluencia y pandeo local del alma, gramiles, holguras) y el cortante del alma, 11 % mayor por
+  φ = 0.90 en vez de 1.00.
+- CalculiX: un ejemplo de cada una de 13 familias (pernos pasantes, corte, momento, empalmes W, L y HSS, columna sobre viga, viga sobre
+  columna, apoyo de armadura, nudos HSS, nudos con cartela, arriostres y chevrón) da las mismas demandas, con
+  diferencias de 0.002 o menos en la relación, porque el modelo no incluye los filetes.
+
 ## Limitaciones conocidas
 
 - Concreto elástico, sin aplastamiento ni fisuración; el mortero no se modela

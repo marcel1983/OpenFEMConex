@@ -5181,10 +5181,6 @@ _CHEVRON: dict[str, str] = {
         "distance to the end or lengthen the gusset",
     "z debe ser menor que la mitad del largo de la cartela":
         "z must be less than half the length of the gusset",
-    "el alma de la viga no es compacta: use otro perfil (el cálculo de la viga a flexión es el "
-    "de §F2 y §F3)":
-        "the web of the beam is not compact: use another shape (the flexural strength of the "
-        "beam is that of §F2 and §F3)",
     "{braces} en V invertida bajo {beam}": "{braces} in inverted V below {beam}",
     "la holgura de la cartela a la viga": "the gap between the gusset and the beam",
     "el recorte de los atiezadores debe ser menor que su ancho":
