@@ -47,6 +47,21 @@ Un tipo nuevo llena un `StageActions` con lo que hace cada comando y llama a
   iteraciones, residuo y tiempo) y en el registro.
 - **Reporte**: Generar, Abrir, Exportar PDF, Exportar Word y la Ficha.
 
+## Secciones con medidas propias (`own_sections.py`)
+
+El dato de una sección es siempre un nombre. Si no es del catálogo AISC y se lee como medidas (`PL600X200X20X12`,
+`RHS200X100X8`, `L100X75X8mm`; tabla en `nudos_libres.md`), `openconex.core.shapes.ShapeDatabase.get` devuelve una
+`Section` calculada con `own=True`. Un tipo nuevo de conexión las acepta si:
+
+- pregunta por la familia con `own_sections.is_i(row)` o `row.type`, no por las primeras letras del nombre;
+- pasa la sección con `row.to_ishape(acero)`, que marca `IShape.built_up`;
+- agrega `why(nombre)` al mensaje de un perfil que no entra;
+- suma `own_sections.notes(data)` a los requisitos de instalación;
+- llama a `gui.own_section.offer(lista, unidades)` en cada lista de perfiles.
+
+`tests/test_own_sections.py` escribe por sus medidas los perfiles de cada ejemplo y compara las verificaciones con las
+del catálogo. `tests/test_own_sections_gui.py` pulsa el botón en todos los campos de todos los tipos.
+
 ## Orden del reporte
 
 1. Ficha, veredicto global, datos, isométricos del modelo y de la malla.

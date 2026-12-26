@@ -12,6 +12,7 @@ from typing import Any
 
 import numpy as np
 from openconex.core.model import BoltSpec
+from openconex.core.own_shapes import own_label, own_sizes
 
 from openfemconex.free_joint import Bolts, FreeJoint, Plate, Shape, Weld
 
@@ -57,6 +58,8 @@ def ring(spacing: float, count: int, middle: float = 0.0) -> list[float]:
 
 def double(angle: str, back: float, other: float) -> str:
     """The section of two equal angles with their legs of length ``back`` against each other."""
+    if found := own_sizes(angle):
+        return own_label("2L", (back, other, found[1][2]), angle.strip().lower().endswith("in"))
     return f"2{angle}" + ("" if back == other else "LLBB" if back > other else "SLBB")
 
 

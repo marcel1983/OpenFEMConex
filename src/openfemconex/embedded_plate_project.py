@@ -74,6 +74,7 @@ from openconex.kernel.anchors import Edges
 from openconex.units import Kind, UnitSystem, to_internal
 
 from openfemconex import embedded_plate_seismic as eps
+from openfemconex import own_sections
 from openfemconex import shear_tab_project as stp
 from openfemconex.detailing import DETAIL_COMBO
 from openfemconex.end_plate_project import _Reader, _text
@@ -926,7 +927,8 @@ def report_blocks(data: Mapping[str, Any], results: EmbeddedResults, units: Unit
         rows.insert(0, summary_row(CURVE, True, results.curve_checks(), []))
     return blocks + closing_blocks(
         results.ok, rows, recommendations(results.all_checks()),
-        installation_notes(data, model), "Requisitos de instalación", limitations(data, model))
+        [*installation_notes(data, model), *own_sections.notes(data)],
+        "Requisitos de instalación", limitations(data, model))
 
 
 def report_html(data: Mapping[str, Any], results: EmbeddedResults, units: UnitSystem,

@@ -55,6 +55,7 @@ from openconex.core.materials import BOLTS, ELECTRODES, STEELS
 from openconex.core.model import BoltSpec, Threads
 from openconex.units import Kind, UnitSystem
 
+from openfemconex import own_sections
 from openfemconex.detailing import DETAIL_COMBO
 from openfemconex.end_plate_project import _Reader, _shape, _text
 from openfemconex.i18n import tr
@@ -544,7 +545,11 @@ def seismic_data(data: dict[str, Any], splice: Splice, units: UnitSystem):
     member = data.get("member") or "beam"
     grade = (data.get("beam_grade") if member == "beam" else data.get("column_grade")) \
         or "ASTM A992"
-    Ry = float(s.get("Ry") or 0.0) or ss.expected_Ry(grade)
+    keys = ("beam",) if member == "beam" else ("upper", "lower")
+    plates = bool(own_sections.used({k: data.get(k) for k in keys}))
+    Ry = float(s.get("Ry") or 0.0) or ss.expected_Ry(grade, plates)
+    if not Ry and plates and ss.expected_Ry(grade):
+        raise ValueError(own_sections.rolled_steel(grade))
     if not Ry:
         raise ValueError(f"AISC 341 no da R_y para {grade}: escríbalo en los datos sísmicos")
     return ss.SpliceSeismic(
@@ -1076,7 +1081,8 @@ def report_blocks(data: dict[str, Any], results: SpliceResults, units: UnitSyste
     if results.detailing:
         rows.insert(0, summary_row(DETAIL_COMBO, False, [], results.detailing))
     blocks += closing_blocks(results.ok, rows, recommendations(results.all_checks()),
-                             installation_notes(data, splice), "Requisitos de instalación",
+                             [*installation_notes(data, splice), *own_sections.notes(data)],
+                             "Requisitos de instalación",
                              limitations(data, splice))
     return blocks
 

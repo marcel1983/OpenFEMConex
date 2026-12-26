@@ -22,6 +22,7 @@ from PySide6.QtWidgets import QComboBox, QCompleter, QSpinBox, QWidget
 from openfemconex import truss_project as trp
 from openfemconex.detailing import DETAIL_COMBO
 from openfemconex.gui.loads import CaseColumn
+from openfemconex.gui.own_section import offer
 from openfemconex.gui.through_bolt_panel import (
     FemWorker,
     TBField,
@@ -211,6 +212,7 @@ class TRForm(TBForm):
             completer.setFilterMode(Qt.MatchFlag.MatchContains)
             completer.setCompletionMode(QCompleter.CompletionMode.PopupCompletion)
             box.textActivated.connect(lambda text, f=f: self._commit(f, text))
+            offer(box, lambda: self.editor.state.units)
             return box
         return super()._make(f)
 

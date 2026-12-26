@@ -47,9 +47,11 @@ from openconex.core.shapes import aisc_shapes
 from openconex.kernel.bolts import SlipClass
 from openconex.units import Kind, UnitSystem
 
+from openfemconex import own_sections
 from openfemconex.detailing import DETAIL_COMBO
 from openfemconex.end_plate_project import _Reader, _text
 from openfemconex.i18n import tr
+from openfemconex.own_sections import why
 from openfemconex.verdict import CheckSet, summary_row
 
 __all__ = ["CASE_KEYS", "CONFIGURATIONS", "KINDS", "METHODS", "TEMPLATE", "TYPE",
@@ -165,7 +167,7 @@ def _angle_row(name: str, what: str):
     try:
         row = aisc_shapes().get(label)
     except Exception as exc:
-        raise ValueError(f"perfil no válido para {what}: {name}") from exc
+        raise ValueError(f"perfil no válido para {what}: {name}{why(name)}") from exc
     if row.type != "L":
         raise ValueError(f"{what} debe ser un ángulo (L): {name}")
     return row
@@ -585,7 +587,8 @@ def report_blocks(data: dict[str, Any], results: AngleResults, units: UnitSystem
     if results.detailing:
         rows.insert(0, summary_row(DETAIL_COMBO, False, [], results.detailing))
     blocks += closing_blocks(results.ok, rows, recommendations(results.all_checks()),
-                             installation_notes(data, conn), "Requisitos de instalación",
+                             [*installation_notes(data, conn), *own_sections.notes(data)],
+                             "Requisitos de instalación",
                              limitations(data, conn))
     return blocks
 
