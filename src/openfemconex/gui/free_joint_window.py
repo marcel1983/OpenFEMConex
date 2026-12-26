@@ -276,6 +276,7 @@ class FreeJointWindow:
         st = self.state.settings
         curves = self.fl.curve_keys()
         worker = FLFemWorker(self.fl.connection(), combos, self.fl.fem_dir(), curves=curves,
+                             roles=self.fl.roles(),
                              ccx=st.ccx, fast=st.fast, threads=st.threads, parallel=st.parallel,
                              settings=MeshSettings(size_fine=st.size, plate_layers=st.layers,
                                                    fast=st.fast),

@@ -34,6 +34,7 @@ from openconex.core.loads import Method
 from openconex.core.materials import STEELS
 from openconex.units import Kind, UnitSystem, parse
 
+from openfemconex import free_joint_seismic as seismic
 from openfemconex.free_joint import (
     Anchors,
     Bolts,
@@ -59,6 +60,7 @@ from openfemconex.free_joint.mesh import SIZE, FreeMesh
 from openfemconex.free_joint.model import COMPONENTS
 from openfemconex.free_joint.pieces import Partial, centroid, partial, shape_of
 from openfemconex.free_joint.shapes import GRADES, family_of, profile_of
+from openfemconex.free_joint_seismic import Quake
 from openfemconex.load_cases import factored, load_combinations
 from openfemconex.verdict import CheckSet, passes
 
@@ -115,7 +117,7 @@ def new_member(name: str, **values: Any) -> dict[str, Any]:
            "roll": 0.0, "reference": "centroid", "gap": "", "offset_y": "", "offset_z": "",
            "length": "", "back_length": "",
            "supported": False, "continuous": False, "ends": "pinned",
-           "carries": ["N", "Vy", "Vz"], "load_at": ""}
+           "carries": ["N", "Vy", "Vz"], "load_at": "", "seismic": ""}
     return {**out, **values}
 
 
@@ -150,7 +152,8 @@ OPERATION_DATA: dict[str, dict[str, Any]] = {
     "Concrete": {"name": "", "plate": "", "side": -1, "far": "", "fc": "28 MPa",
                  "thickness": "500 mm", "edge_u0": "", "edge_u1": "", "edge_v0": "",
                  "edge_v1": "", "held": "back", "grout": "", "friction": 0.0, "embedded": False,
-                 "cracked": True, "supplementary": False, "lightweight": 1.0, "area_ratio": ""},
+                 "cracked": True, "supplementary": False, "lightweight": 1.0, "area_ratio": "",
+                 "seismic": ""},
     "Anchors": {"name": "", "concrete": "", "kind": "rod", "diameter": "24 mm",
                 "grade": "ASTM F1554 Gr. 36", "Fy": "351.6 MPa", "Fu": "448.2 MPa",
                 "hef": "400 mm", "shear": False, "layout": "grid", "columns": 2, "rows": 2,
@@ -445,7 +448,7 @@ def _concrete(row, r: _Reader) -> Concrete:
         grout=r.length("grout", "mortero", 0.0), friction=r.number("friction", "μ"),
         embedded=bool(row.get("embedded")), far=str(row.get("far") or ""),
         cracked=bool(row.get("cracked", True)), supplementary=bool(row.get("supplementary")),
-        lightweight=light, area_ratio=ratio)
+        lightweight=light, area_ratio=ratio, seismic=str(row.get("seismic") or ""))
 
 
 def _anchors(row, r: _Reader) -> Anchors:
@@ -675,6 +678,14 @@ class Combination:
     method: Method
     forces: dict[str, Forces] = field(default_factory=dict)
     """By member; only the forces that it carries."""
+    source: str = ""
+    """Article of the code that a capacity-design combination comes from."""
+    quake: Quake | None = None
+    """The earthquake in it."""
+    expected: tuple[str, ...] = ()
+    """Members that yield by design, with their expected strength (AISC 341-22 A3.2)."""
+    prequalified: bool = False
+    """With the resistance factors of AISC 358-22 §2.4.1."""
 
     def any_load(self) -> bool:
         return any(getattr(f, k) for f in self.forces.values() for k in COMPONENTS)
@@ -702,15 +713,43 @@ def combinations(data: Mapping[str, Any], units: UnitSystem) -> list[Combination
     rows = {str(m.get("name")): m for m in data.get("members") or ()}
     at = {n: _Reader(m, units).length("load_at", "sección de las cargas", 0.0)
           for n, m in rows.items()}
-    out = []
-    for c in combos:
-        total, forces = factored(c, values), {}
+    quakes = {str(c["name"]).strip() for c in cases if c.get("type") == "E"}
+
+    def forces(c, which: str = "") -> dict[str, Forces]:
+        """Of the whole combination, or of its ``quake`` or its ``gravity`` part."""
+        some = {k: f for k, f in c.factors.items()
+                if not which or (k in quakes) == (which == "quake")}
+        total, found = factored(c.model_copy(update={"factors": some}), values), {}
         for n, m in rows.items():
             used = COMPONENTS if m.get("supported") else m.get("carries") or ()
             own = {k: total.get(f"{n}\n{k}", 0.0) for k in COMPONENTS if k in used}
             if any(own.values()):
-                forces[n] = Forces(n, position=at[n], **own)
-        out.append(Combination(c.name, c.method, forces))
+                found[n] = Forces(n, position=at[n], **own)
+        return found
+
+    out = [Combination(c.name, c.method, forces(c)) for c in combos]
+    if not any(c.seismic for c in combos) and not any(m.get("seismic") for m in rows.values()):
+        return out
+    joint = FreeJoint("", [_member(m, units) for m in data.get("members") or ()],
+                      _operations(data, units))
+    who = seismic.roles(data, units)
+    if any(isinstance(o, Concrete) and o.seismic for o in joint.operations) and not any(
+            c.seismic and c.overstrength for c in combos) and not any(
+            r.system in ("SCBF", *seismic.BEAMS) for r in who.values()):
+        raise JointError("el diseño sísmico de las anclas (ACI 318-19 §17.10) necesita "
+                         "combinaciones con sobrerresistencia: agregue un caso de tipo E, S_DS y "
+                         "Ω0")
+    return seismic.combinations(joint, who, combos, out, forces)
+
+
+def _operations(data: Mapping[str, Any], units: UnitSystem) -> list:
+    """The operations that can be read: what fails in the others is said by :func:`draft`."""
+    out = []
+    for k, row in enumerate(data.get("operations") or ()):
+        try:
+            out.append(_operation(k, row, units))
+        except OperationError:
+            continue
     return out
 
 
@@ -785,11 +824,13 @@ class JointResults:
     combos: list[ComboResult]
     detailing: list[CheckResult] = field(default_factory=list)
     """Layout of bolts and welds; it does not depend on the loads."""
+    seismic: list[CheckResult] = field(default_factory=list)
+    """Requirements of AISC 341-22 (:mod:`openfemconex.free_joint_seismic`)."""
     curves: list = field(default_factory=list)
     """Of :mod:`openfemconex.free_joint_curves`."""
 
     def all_checks(self) -> list[CheckResult]:
-        return self.detailing + [c for r in self.combos for c in r.all_checks]
+        return self.detailing + self.seismic + [c for r in self.combos for c in r.all_checks]
 
     @property
     def missing(self) -> list[str]:
@@ -815,9 +856,10 @@ def mesh_size(settings, fast: bool) -> float:
 def solve_combination(joint: FreeJoint, combo: Combination, workdir: str | Path, *, ed=None,
                       ccx: str | None = None, threads: int | None = None, reuse: bool = True,
                       cancel=None, fast: bool = False, settings=None, progress=None,
-                      strain_limit: float = 0.05, started=None) -> list[FemSide]:
+                      strain_limit: float = 0.05, started=None,
+                      roles: Mapping[str, seismic.Role] | None = None) -> list[FemSide]:
     """Solve one combination with CalculiX and check it. ``ed`` is not used: the checks are
-    those of AISC 360-22."""
+    those of AISC 360-22. ``roles``: those of the members in the seismic system."""
     from openfemconex import free_joint_checks
     from openfemconex.ar_fem import solve_deck
     from openfemconex.free_joint.buckling import stiffness_factor, with_bow
@@ -830,6 +872,9 @@ def solve_combination(joint: FreeJoint, combo: Combination, workdir: str | Path,
         if progress is not None:
             progress(tr(text))
 
+    joint = seismic.expected_joint(joint, combo.expected)
+    # AISC 358-22 §2.4.1: φ_d = 1.00 for what yields, so the model has the nominal strengths
+    law = None if combo.prequalified else combo.method
     loads = [f for f in combo.forces.values() if not joint.member(f.member).supported]
     if not any(getattr(f, k) for f in loads for k in COMPONENTS):
         return []
@@ -850,7 +895,7 @@ def solve_combination(joint: FreeJoint, combo: Combination, workdir: str | Path,
     def solve_loads(path: Path, model: FreeMesh, **options):
         if started is not None:
             started(combo.name, path.with_suffix(".sta"))
-        run = solve(path, lambda p: write_inp(p, model, loads, method=combo.method, **options))
+        run = solve(path, lambda p: write_inp(p, model, loads, method=law, **options))
         if run.step == 0:
             path.with_suffix(".json").unlink()
             raise RuntimeError(f"CalculiX no convergió en el primer incremento; vea {run.log}")
@@ -858,17 +903,20 @@ def solve_combination(joint: FreeJoint, combo: Combination, workdir: str | Path,
 
     run = solve_loads(inp, m)
     stage("Buscando la carga crítica de pandeo")
-    buckling, m = with_bow(m, loads, run.base, combo.method, solve)
+    buckling, m = with_bow(m, loads, run.base, law, solve)
     if buckling.bow:
         stage("Resolviendo con la curvatura inicial de pandeo")
         run = solve_loads(inp.with_name(f"{inp.stem}_curva.inp"), m,
-                          stiffness=stiffness_factor(combo.method))
+                          stiffness=stiffness_factor(law))
     stage("Leyendo los resultados")
-    res = read_result(run.base, m, run, combo.method)
+    res = read_result(run.base, m, run, law)
     res.buckling = buckling
     vtu = write_vtu(inp.with_suffix(".vtu"), m, run.base.with_suffix(".frd"))
-    return [FemSide("nudo", combo.name, res, m, free_joint_checks.fem_checks(
-        m, res, combo.method, combo.name, strain_limit, combo.forces.values()), vtu)]
+    checks = free_joint_checks.fem_checks(
+        m, res, combo.method, combo.name, strain_limit, combo.forces.values(), combo.quake,
+        combo.prequalified)
+    checks += seismic.pjp_checks(m.source, roles or {}, combo.quake, bool(combo.expected), checks)
+    return [FemSide("nudo", combo.name, res, m, checks, vtu)]
 
 
 def weld_peak(w) -> float:

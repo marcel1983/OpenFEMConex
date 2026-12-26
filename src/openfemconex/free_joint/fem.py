@@ -7,7 +7,9 @@
   any shape, so the margin goes in the model. AISC 360-22 App. 1, §1.3.3a, asks for the two 0.90
   in a design by inelastic analysis; the appendix is for LRFD alone, and the values for ASD are
   a criterion of this program. After yielding the stress grows E/1000, 3 % of F_y at the limit
-  of plastic strain, for the solution to be stable. The members stay elastic at more than their
+  of plastic strain, for the solution to be stable. In the capacity-design combinations of
+  AISC 341-22 the bar that yields has its expected strength, R_y F_y, without that margin, and
+  hardens up to R_t F_u. The members stay elastic at more than their
   depth from the joint.
 * **Bolts**: each shear plane is a block of an elastic-plastic "bolt material" with the
   load-deformation law of AISC Manual Part 7, as in :mod:`openfemconex.shear_tab_fem`; along
@@ -38,7 +40,6 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 from openconex.core.loads import Method
-from openconex.core.materials import STEELS
 
 from openfemconex.embedded_plate_fem import block_material
 from openfemconex.free_joint.concrete import AnchorLine, Block
@@ -46,6 +47,7 @@ from openfemconex.free_joint.concrete_mesh import Link, modulus
 from openfemconex.free_joint.mesh import BoltPlane, FreeMesh, PlateMesh, build
 from openfemconex.free_joint.model import COMPONENTS, Forces, FreeJoint, JointError
 from openfemconex.free_joint.pieces import is_facet, resolve
+from openfemconex.free_joint.steels import grade_of, is_expected
 from openfemconex.model import E_STEEL, Steel
 
 if TYPE_CHECKING:
@@ -63,6 +65,9 @@ LOOSE = 1e-4
 """Stiffness of a bolt in compression over that in tension: the pieces press each other."""
 SOFT = 0.9
 """What multiplies the stiffness of the steel in a design (AISC 360-22 App. 1, §1.3.3a)."""
+STRAINED = 0.05
+"""Plastic strain at which a bar with its expected strength reaches R_t F_u: by design it yields,
+and its strain hardening is what the joint has to take."""
 AVERAGE = 12.5
 """Radius of the area over which the plastic strain is averaged [mm]. At the toe of a weld the
 strain of one element grows as the mesh is refined; its mean over this area does not: 3.0 to
@@ -75,7 +80,10 @@ _CUBE = [(-1, -1, -1), (-1, 1, -1), (-1, 1, 1), (-1, -1, 1),
 
 
 def steel_of(grade: str, factor: float = 1.0, stiffness: float = 1.0) -> Steel:
-    s = STEELS[grade]
+    s = grade_of(grade)
+    if is_expected(grade):  # it yields by design, and goes on to its strength at STRAINED
+        return Steel(s.Fy, s.Fu, stiffness * E_STEEL, name=grade,
+                     curve=((s.Fy, 0.0), (s.Fu, STRAINED), (1.001 * s.Fu, 1.0)))
     return Steel(factor * s.Fy, s.Fu, stiffness * E_STEEL, name=grade)
 
 
@@ -367,13 +375,14 @@ def write_inp(path: str | Path, m: FreeMesh, forces: Iterable[Forces], *,
                 f.write(f"{eid}, " + ", ".join(str(first + j) for j in range(8)) + "\n")
 
         laws: dict[str, tuple] = {}
-        by_strength: dict[float, list[int]] = {}
+        by_strength: dict[tuple[float, int], list[int]] = {}
         for k, p in enumerate(m.planes):
-            by_strength.setdefault(round(p.strength, 3), []).append(k)
-        for j, (r, which) in enumerate(by_strength.items(), start=1):
+            by_strength.setdefault(_bolt_key(p), []).append(k)
+        for j, ((r, series), which) in enumerate(by_strength.items(), start=1):
             write_blocks(f"BOLTS{j}", which)
-            laws[f"BOLTS{j}"] = bolt_material(r if method is None else design_strength(r, method),
-                                              BLOCK)
+            E, plastic = bolt_material(r if method is None else design_strength(r, method), BLOCK)
+            # the surfaces at both sides of a loose filler share the deformation of one
+            laws[f"BOLTS{j}"] = (series * E, [(s, e / series) for s, e in plastic])
         by_law: dict[tuple, list[int]] = {}
         for k, link in enumerate(m.sheared, start=len(m.planes)):
             by_law.setdefault(tuple(link.law), []).append(k)
@@ -650,6 +659,10 @@ def _blocks(m: FreeMesh) -> tuple[int, int, list[tuple[int, int]]]:
     return first, first + len(m.planes) + len(m.sheared), welds
 
 
+def _bolt_key(p: BoltPlane) -> tuple[float, int]:
+    return round(p.strength, 3), p.series
+
+
 def _order(keys: list) -> list[int]:
     """Position of each item once the items are grouped by key, as in the deck."""
     groups: dict = {}
@@ -671,7 +684,7 @@ def bolt_forces(m: FreeMesh, stress: dict, u: dict, method: Method | None
                 ) -> tuple[list[np.ndarray], list[float]]:
     """(force of the second piece on the first one, tension) at each plane."""
     first, _, _ = _blocks(m)
-    order = _order([round(p.strength, 3) for p in m.planes])
+    order = _order([_bolt_key(p) for p in m.planes])
     shears, tensions = [], []
     for p, k in zip(m.planes, order, strict=True):
         n = p.bolt.axis

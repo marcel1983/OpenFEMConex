@@ -32,7 +32,7 @@ There are two ways not to start from nothing:
   type.
 
 The resulting joint is edited like any other. A notice tells what it does **not** carry from the original connection,
-such as the seismic checks or the short slots of a plate. The forces go to the axes of each member and are applied at
+such as the limits of sizes of AISC 358 or the short slots of a plate. The forces go to the axes of each member and are applied at
 the same section as in the original connection. Each part of the free joint keeps its own dimensions, so a change
 in a member does not move the bolts or the plates.
 
@@ -295,6 +295,57 @@ member there is nothing to check: the other support takes what is missing.
 In *All connections*, the free joint is solved in the combinations ticked in Loads. It stays as *Incomplete*
 while one of them is still to be solved and no check fails.
 
+## Seismic design
+
+![What the members that yield deliver](img/en/fl_sismico.png)
+
+In a seismic system some members yield and the joints must resist what those members deliver. Tell the program which ones they are
+with *Role in the seismic system*, in the data of each member. The role adds combinations and requirements of AISC 341-22.
+The other members have no role. The seismic connections of the catalogue are converted with theirs.
+
+| Role | What it adds |
+|---|---|
+| Brace of an OCBF | With Ω0, its force is not over its expected strength (F1.6a). In a V, also the beam with 0.3 P<sub>n</sub> in the brace in compression (F1.4a) |
+| Brace of an SCBF | Two analyses in each combination with an earthquake (F2.3): *a*, all at their expected strength; *b*, those in compression with 0.3 of theirs, already buckled |
+| Beam that balances the braces | Its axial force takes the change of the forces of the braces |
+| Beam of an IMF or of an SMF | The plastic hinge with M<sub>pr</sub> = C<sub>pr</sub> R<sub>y</sub> F<sub>y</sub> Z<sub>e</sub> and its shear, to both sides (AISC 358-22 §2.4) |
+| Spliced column | 0.5 R<sub>y</sub> F<sub>y</sub> A<sub>f</sub> each flange (D2.5b), M<sub>pc</sub>/H (D2.5c) and, in an SMF with bolts, R<sub>y</sub> F<sub>y</sub> Z (E3.6g) |
+| Spliced beam of an SMF | R<sub>y</sub> F<sub>y</sub> Z of the beam, and the splice outside the protected zone |
+
+In those combinations the model gives the member that yields its **expected strength**, R<sub>y</sub> F<sub>y</sub>, with hardening, and does not check its
+plastic strain: it is what the system looks for. The plates, the bolts and the welds keep their factors. The expected
+strength comes from Table A3.2, and a steel that is not in it cannot have a role.
+
+**What must be given:**
+
+- **Combinations with an earthquake:** a case of type E, S<sub>DS</sub> and Ω0, in Loads. A moment frame does not need them.
+- **Forces that it brings:** tick those that the role uses. A hinge has Vz and My; the program says so if one is missing.
+- **Braces:** their length between hinges, for the buckling. Without it, their compression is R<sub>y</sub> F<sub>y</sub> A<sub>g</sub>, on the safe side for the joint.
+- **Beams of a frame:** the distance from the node to the hinge, which is half the column plus S<sub>h</sub>, and the distance between the two hinges.
+- **Column splices:** the story height, for M<sub>pc</sub>/H.
+
+**Requirements that do not depend on the loads.** They go apart in the report, and if one fails the joint fails:
+
+- Slenderness of the walls, flanges and webs of the members that yield and of the column (Table D1.1).
+- In an SCBF: KL/r up to 200, net area of a slotted tube with its reinforcement, room at the end for the gusset to
+  bend and welds of the gusset for its yielding. The *straight* room asks for 2t from the line that joins the held points; the *curved* one, 8t
+  next to the ellipse, or 6t if the gusset is welded along one edge only.
+- In an SMF: strong column and weak beam, and thickness of the panel zone.
+- In a splice: its height, the throat of the groove welds and the protected zone.
+
+**Drift of a frame.** With *Curves of the members* on, the moment-rotation curve of the beam must keep 0.80 M<sub>p</sub> at 0.04 rad in an
+SMF and at 0.02 rad in an IMF. It is a load in one direction only: it does not replace the cyclic test or the prequalification.
+
+**Prequalified connection of AISC 358.** With that box, the combinations with the hinge use the factors of AISC 358-22 §2.4.1. The limits
+of sizes of each connection are checked in its type of the catalogue, not here.
+
+**Anchors in the concrete.** In the concrete choose *Forces with Ω0* or *Anchors ductile in tension* (ACI 318-19 §17.10). Where the earthquake is over 20 % of the
+force, the concrete in tension counts with 0.75 of its strength. With ductile anchors, the steel must fail before the concrete and
+have eight diameters of free length.
+
+The report says what is **not** checked: the rotation of the beam-to-column connection and the lateral bracing of the beam of an SCBF, the
+continuity plates, the pretensioned bolts and the toughness of the demand critical welds.
+
 ## What the program does not see
 
 The program does not detect pieces that go through each other: each one goes its own way in the model. It does
@@ -311,12 +362,14 @@ adequate**, and neither is a model that does not reach the full load.
 |---|---|---|
 | Plastic strain of the piece | Average in a circle of 12.5 mm radius | 5 % (EN 1993-1-5 §C.8); it can be changed in *Analysis* |
 | Dent of the wall of a tube | Displacement of the wall from the line between its corners | 3 % of its width (IIW and CIDECT) |
-| Shear, tension and both on the bolt | Most loaded bolt | §J3.7 and §J3.8 |
+| Shear, tension and both on the bolt | Most loaded bolt | §J3.7 and §J3.8; with the reduction of §J5.2 if it goes through a loose filler thicker than 1/4 in |
 | Bearing and tearout at the hole | Force of each bolt on each piece and its direction | §J3.11 |
 | Deformation of the bolt and its hole | Slip of the bolt | 0.34 in, Manual, Part 7 |
 | Strength of the fillet | Mean force in the worst tenth of its length | §J2.4, with its direction |
 | Deformation of the fillet | That of the same tenth | That of fracture, Manual, Part 8 |
 | Block shear and net sections | Force of the group on each piece | §J4.1 to §J4.3 |
+| Rupture of the member at the net section of its web | Tension of the W member at the first row of bolts | §D3, with the whole section and its U |
+| Rupture of the flange of the beam at its holes | Moment and tension of the beam at that section | §H4 and §F13.1 |
 | Spacing and edge distance of the bolts | — | §J3.4 and §J3.5 |
 | Leg and length of the fillets | — | §J2.2b |
 | Partial penetration and its throat | Mean force in the worst tenth of its length | Tables J2.5 and J2.3 |
@@ -387,6 +440,13 @@ bound: a plate that can buckle almost always fails before, in the solution with 
 the whole load or goes over the limit plastic strain. In test plates in compression, the model gave from 0.86 to 0.93
 of the column curve of AISC.
 
+A member that yields by design in the seismic design has neither the bow nor this check: at its probable maximum
+moment its walls already begin to buckle, and AISC 341 controls it with the limit of width to thickness. The
+program uses the first buckling shape of another piece.
+
+When the model stops between 98 and 100 % of the load and the largest plastic strain is in that member, the program
+accepts the solution: the member reached its peak and the joint already took all its force. The report says so.
+
 The buckling of a member outside the joint is not included: review it with its real length.
 
 ### Concrete and anchors
@@ -410,6 +470,11 @@ of the force. A welded edge or the end of the model is not a free edge. When the
 components are combined as the root of the sum of their squares. In tension, the width of the net section is
 limited to that of Whitmore, at 30°.
 
+In the flange of a W beam the web rules out the blocks that would have to cross it: the one in the middle, between the
+two lines of bolts, and the one of the two tips of the flange remain. When the beam is bent, its flange is not checked as a loose plate, because the web takes part
+of the force. The rupture of the flange with holes is used, with the moment and the tension of the beam at the last row
+of bolts (§H4 and §F13.1). A beam that yields by design has to break after it yields: R_y F_y Z ≤ R_t F_u Z_net (AISC 358, Eq. 7.5-1).
+
 ### What has no formula
 
 These limit states depend on the model alone, and the report names them:
@@ -426,9 +491,10 @@ These limit states depend on the model alone, and the report names them:
 - The bending of the plate on the concrete: it is its plastic strain in the model.
 
 In the concrete, its bending, its shear, its punching and its reinforcement **are not checked**: they belong to the design of the
-footing or the wall. Neither are the anchor reinforcement, the earthquake in the anchors (ACI 318-19 §17.10) or post-installed anchors.
+footing or the wall. Neither are the anchor reinforcement or post-installed anchors.
 
-The model **does not check** fatigue, slip-critical bolts or the seismic requirements of AISC 341.
+The model **does not check** fatigue or slip-critical bolts. The seismic requirements are only checked if some member has a role in the
+seismic system.
 
 ## Curves
 

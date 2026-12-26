@@ -272,10 +272,13 @@ def _claws(done: Conversion, name: str, brace: Brace, c, end: _End, gusset: str)
                                np.cross(other, long), long, c.grade))
             wall = f"{key}.{flange_leg}"
             if isinstance(c.brace, PartWeld):
-                sides = [b * end.y, *([-b * end.y] if c.brace.heel else []),
-                         *([end.e] if c.brace.end else [])]
+                sides = [b * end.y, *([end.e] if c.brace.end else [])]
                 ops.append(Weld(f"filetes {key}", wall, flange, c.brace.size, **welds, edges=tuple(
                     dict.fromkeys(edge(done.joint, wall, way) for way in sides))))
+                if c.brace.heel:  # the corner of the angle belongs to its other leg
+                    leg = f"{key}.{on_gusset}"
+                    ops.append(Weld(f"filetes talón {key}", leg, flange, c.brace.size, **welds,
+                                    edges=(edge(done.joint, leg, -k * end.n),)))
             else:
                 y = b * (tg / 2 + c.brace.gage_heel)
                 ops.append(bolts(f"pernos {key}", (wall, *between, flange),

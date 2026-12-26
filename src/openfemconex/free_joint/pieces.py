@@ -12,7 +12,7 @@ from dataclasses import dataclass, field, replace
 from itertools import combinations, pairwise
 
 import numpy as np
-from openconex.core.materials import BOLTS, ELECTRODES, STEELS
+from openconex.core.materials import BOLTS, ELECTRODES
 
 from openfemconex.free_joint.concrete import Block, add_anchors, add_lug, place
 from openfemconex.free_joint.model import (
@@ -34,6 +34,7 @@ from openfemconex.free_joint.model import (
     Weld,
 )
 from openfemconex.free_joint.shapes import Profile, profile_of
+from openfemconex.free_joint.steels import known
 
 __all__ = ["BoltLine", "Edge", "Joint3D", "Partial", "Piece", "Resolved", "centroid", "partial",
            "resolve", "shape_of"]
@@ -222,9 +223,22 @@ class Resolved:
                 out[p.name, q.name] = None
         return list(out)
 
+    def fillers(self) -> set[str]:
+        """Loose fillers: plates held by nothing but bolts that always join the same two pieces
+        through them. No force ends in them, so they take no bearing from their bolts."""
+        held = {name for e in self.edges for name in (e.piece, e.to)}
+        beside: dict[str, set[tuple[str, ...]]] = {}
+        for b in self.bolts:
+            for i, name in enumerate(b.pieces):
+                beside.setdefault(name, set()).add(b.pieces[max(i - 1, 0):i + 2])
+        return {name for name, near in beside.items()
+                if len({frozenset(q) for q in near}) == 1 and all(len(q) == 3 for q in near)
+                and not self.pieces[name].body and name not in held}
+
     def bearing(self) -> list[tuple[str, str, int]]:
         """(piece, other one, edge) where an edge without weld, or finished to bear, stands on
-        the face of another piece or against its edge."""
+        the face of another piece or against its edge. Edge to edge the first one is the
+        thinner, which lies whole on the other: a filler covers only part of the end of a web."""
         welded = {(e.piece, e.to, e.index) for e in self.edges if not e.bearing}
         out = []
         for p in self.pieces.values():
@@ -232,7 +246,8 @@ class Resolved:
                 if p.name == q.name or (p.body and p.body == q.body):
                     continue
                 if abs(p.normal @ q.normal) > 0.9:
-                    if (p.name, q.name) not in [(b, a) for a, b, _ in out]:
+                    if p.thickness < q.thickness + 1e-6 \
+                            and (p.name, q.name) not in [(b, a) for a, b, _ in out]:
                         out += [(p.name, q.name, i) for i in p.sides
                                 if (p.name, q.name, i) not in welded and flush(p, i, q)
                                 and (q.name, p.name) not in {w[:2] for w in welded}]
@@ -600,7 +615,7 @@ class _Resolver:
     def add(self, p: Piece) -> None:
         if p.name in self.pieces:
             raise JointError(f"ya hay una pieza llamada «{p.name}»")
-        if p.grade not in STEELS:
+        if not known(p.grade):
             raise JointError(f"{p.name}: acero desconocido «{p.grade}»")
         if p.thickness <= 0:
             raise JointError(f"{p.name}: el espesor debe ser positivo")

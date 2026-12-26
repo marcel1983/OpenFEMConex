@@ -23,6 +23,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 
 import numpy as np
+from openconex.connections.splice.splice import filler_factor
 
 from openfemconex.ar_mesh import _Body
 from openfemconex.free_joint.concrete_mesh import (
@@ -123,6 +124,10 @@ class BoltPlane:
     """Position in the bolt of the piece before the surface."""
     around: list[tuple[int, int]] = field(default_factory=list)
     """The points of the two pieces that meet in the surface."""
+    series: int = 1
+    """Surfaces, this one included, that loose fillers put between the same two pieces."""
+    filler: float = 1.0
+    """Factor of the shear of the bolt for those fillers (AISC 360-22 §J5.2)."""
 
     @property
     def axis(self) -> np.ndarray:
@@ -324,6 +329,20 @@ def _follow(body: _Body, point: np.ndarray, reach: float) -> Terms:
     return [(int(i), float(v)) for i, v in zip(body.cells[nearest], w, strict=True)]
 
 
+def _section(xyz: np.ndarray, ids: np.ndarray, point: np.ndarray) -> Terms:
+    """Weights of the nodes through the thickness of a plate that follow a point in line with them,
+    turning with the whole thickness: with those of its outer layer alone, the couple of a fillet
+    larger than a thin wall that yields shears that layer. Empty if the point is not in line."""
+    x = xyz[ids - 1]
+    middle, across = x.mean(axis=0), x[-1] - x[0]
+    across = across / np.linalg.norm(across)
+    along, at = (x - middle) @ across, float((point - middle) @ across)
+    if np.linalg.norm(point - middle - at * across) > 1e-6:
+        return []
+    weights = 1 / len(x) + at * along / float(along @ along)
+    return [(int(i), float(w)) for i, w in zip(ids, weights, strict=True)]
+
+
 class _Builder:
     def __init__(self, source: Resolved, size: float, layers: int) -> None:
         self.source, self.size, self.layers = source, size, layers
@@ -455,13 +474,17 @@ class _Builder:
         out /= np.linalg.norm(out)
         reach = e.size + 5.0
         pairs, lengths, station = [], [], []
-        for i, share_i, s_i in zip(mesh.ids(line, -1 if face > 0 else 0), share, s, strict=True):
+        layers = np.arange(mesh.layers + 1)
+        for i_at, i, share_i, s_i in zip(line, mesh.ids(line, -1 if face > 0 else 0), share, s,
+                                         strict=True):
             if int(i) in sections:
                 continue
             for k in FOOT:
                 p = self.xyz[i - 1] + k * e.size * out
-                pairs.append(tuple(self.point(p, _follow(self.bodies[n], p, reach))
-                                   for n in (e.piece, e.to)))
+                own = _section(self.xyz, mesh.ids(np.array([i_at]), layers).ravel(), p) \
+                    or _follow(self.bodies[e.piece], p, reach)
+                pairs.append((self.point(p, own),
+                              self.point(p, _follow(self.bodies[e.to], p, reach))))
                 lengths.append(share_i / len(FOOT))
                 station.append(s_i)
         return Fillet(e, face, pairs, np.array(lengths), np.array(station), normal, len(FOOT))
@@ -479,7 +502,7 @@ class _Builder:
         """:meth:`bolt_points` for a head of radius ``reach``."""
         mesh = self.plates[name]
         r = np.hypot(*(mesh.points - mesh.piece.local(point)[:2]).T)
-        for radius in reach * np.array([1.0, 1.25, 1.6]):
+        for radius in reach * np.array([1.0, 1.25, 1.6, 2.0, 2.5]):  # the last ones, in a fast mesh
             near = np.nonzero(r <= max(radius, hole / 2 + 1e-3))[0]
             if len(near) >= 6:
                 break
@@ -503,6 +526,7 @@ class _Builder:
         from openfemconex.model import E_STEEL
 
         out = []
+        loose = self.source.fillers()
         for bolt in self.source.bolts:
             parts = [self.source.pieces[n] for n in bolt.pieces]
             bearing = [2.4 * bolt.diameter * p.thickness * steel_of(p.grade).Fu for p in parts]
@@ -516,14 +540,21 @@ class _Builder:
                         for p, z in ((parts[0], 0.0), (parts[-1], far))]
             for i, point in bolt.pairs:
                 inner = [b / (2 if 0 < j < len(parts) - 1 else 1) for j, b in enumerate(bearing)]
-                strength = min(bolt.Fnv * bolt.area, inner[i], inner[i + 1])
+                one, two = i, i + 1  # the pieces that bear on the bolt beyond the fillers
+                while bolt.pieces[one] in loose:
+                    one -= 1
+                while bolt.pieces[two] in loose:
+                    two += 1
+                factor = filler_factor(sum(p.thickness for p in parts[one + 1:two]))
+                strength = min(factor * bolt.Fnv * bolt.area, inner[one], inner[two])
                 around = parts[0].axes[:2]
                 a = self.bolt_points(parts[i].name, bolt, point, around)
                 b = self.bolt_points(parts[i + 1].name, bolt, point, around)
                 near = list(zip(a[1:], b[1:], strict=True))
                 pull = near if ends is None else \
                     list(zip(*ends, strict=True)) if i == 0 else []
-                out.append(BoltPlane(bolt, a[0], b[0], point, strength, k, pull, i, near))
+                out.append(BoltPlane(bolt, a[0], b[0], point, strength, k, pull, i, near,
+                                     two - one, factor))
         return out
 
     def contacts(self, sections: set[int]) -> list[Contact]:

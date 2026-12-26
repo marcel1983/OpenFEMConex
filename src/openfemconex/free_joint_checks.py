@@ -8,7 +8,8 @@ The forces of every bolt and weld are those of the CalculiX model, prying includ
 * bolts: tension, shear, both together, bearing and tearout (§J3), and the deformation of their
   shear planes, because the law of the model stops growing at the available strength;
 * fillets: force per length (§J2.4) and deformation, averaged over a tenth of the weld;
-* block shear (§J4.3) and rupture of the net section in tension (§J4.1) and in shear (§J4.2)
+* block shear (§J4.3) and rupture of the net section in tension (§J4.1) and in shear (§J4.2), or
+  of the flange of a bent beam (§H4, §F13.1),
   of the pieces of a **regular** group of bolts: a complete grid whose pieces end in the
   direction of the force. For the others :func:`unformulated` says that only the model covers
   these limit states.
@@ -27,10 +28,9 @@ from dataclasses import dataclass, field, replace
 import numpy as np
 from openconex.core.checks import CheckResult
 from openconex.core.loads import Method
-from openconex.core.materials import STEELS
 from openconex.core.model import BoltSpec, Threads
 from openconex.kernel import bolts as kernel_bolts
-from openconex.kernel.design import Calc, Resistance
+from openconex.kernel.design import FLEXURE, TENSION_RUPTURE, Calc, Resistance
 from openconex.kernel.elements import HOLE_ALLOWANCE, block_shear, shear_rupture, tension_rupture
 from openconex.kernel.welds import fillet_size_checks, fillet_weld_per_length
 from openconex.units import Kind
@@ -38,15 +38,18 @@ from openconex.units import Kind
 from openfemconex import detailing
 from openfemconex.free_joint.fem import FreeResult, WeldLine
 from openfemconex.free_joint.mesh import FreeMesh
-from openfemconex.free_joint.model import Forces
+from openfemconex.free_joint.model import Forces, Reduce, Taper
 from openfemconex.free_joint.pieces import (
     BoltLine,
     Edge,
     Piece,
     Resolved,
     is_facet,
+    shape_of,
     standard_hole,
 )
+from openfemconex.free_joint.steels import grade_of, is_expected
+from openfemconex.free_joint_seismic import Quake, area_of, plastic_of, tabulated
 from openfemconex.shear_tab_fem import DELTA_MAX
 from openfemconex.verdict import unconverged, worst
 
@@ -141,6 +144,19 @@ def _spec(b: BoltLine) -> BoltSpec:
     return BoltSpec(diameter=b.diameter, grade=b.grade, threads=Threads(b.threads))
 
 
+def _bolt_shear(spec: BoltSpec, V: float, filler: float, method: Method,
+                combo: str) -> CheckResult:
+    """Shear of one plane of a bolt, reduced where it crosses loose fillers."""
+    if filler >= 1:
+        return kernel_bolts.bolt_shear(spec, V, method, combo=combo)
+    clause = "AISC 360-22 §J3.7, §J5.2"
+    c = Calc(method, combo)
+    rn = c.step("R_n", r"[1 - 0.4\,(t - 0.25)]\,F_{nv} A_b", filler * spec.Fnv * spec.area,
+                Kind.FORCE, clause, F_nv=(spec.Fnv, Kind.STRESS), A_b=(spec.area, Kind.AREA))
+    return c.result("", clause, V, c.available(rn, kernel_bolts.BOLT, Kind.FORCE, clause),
+                    Kind.FORCE)
+
+
 def _blind_checks(b: BoltLine, group: str, rows, method: Method, combo: str
                   ) -> list[CheckResult]:
     """A blind bolt, with the strengths of its manufacturer. Together, shear and tension add up."""
@@ -202,16 +218,20 @@ def _bolt_checks(m: FreeMesh, res: FreeResult, edges: Edges, method: Method,
     for b in m.source.bolts:
         lines.setdefault(b.group, []).append(b)
     slips: dict[str, float] = {}
+    filler: dict[str, float] = {}
     for p, slip in zip(m.planes, res.slips, strict=True):
-        slips[p.bolt.group] = max(slips.get(p.bolt.group, 0.0), float(np.linalg.norm(slip)))
+        slips[p.bolt.group] = max(slips.get(p.bolt.group, 0.0),
+                                  p.series * float(np.linalg.norm(slip)))
+        filler[p.bolt.group] = min(filler.get(p.bolt.group, 1.0), p.filler)
     for group, rows in res.bolts.items():
         spec = _spec(lines[group][0])
         V, T = max(v for v, _ in rows), max(t for _, t in rows)
         out += _blind_checks(lines[group][0], group, rows, method, combo) \
             if lines[group][0].blind else [
-                _named(kernel_bolts.bolt_shear(spec, V, method, combo=combo), "bolt_shear", group),
+                _named(_bolt_shear(spec, V, filler[group], method, combo), "bolt_shear", group),
                 _named(kernel_bolts.bolt_tension(spec, T, method, combo), "bolt_tension", group),
-                _named(_worst(kernel_bolts.bolt_tension_shear(spec, t, v, method, combo=combo)
+                _named(_worst(kernel_bolts.bolt_tension_shear(spec, t, v / filler[group],
+                                                              method, combo=combo)
                               for v, t in rows), "bolt_combined", group)]
         c = Calc(method, combo)
         clause = "AISC Manual Parte 7; FEM"
@@ -220,7 +240,7 @@ def _bolt_checks(m: FreeMesh, res: FreeResult, edges: Edges, method: Method,
         out.append(_named(c.result("", clause, slip, limit, Kind.LENGTH), "bolt_slip", group))
     for (group, name), forces in piece_forces(m, res.planes).items():
         piece = m.source.pieces[name]
-        Fu, t = STEELS[piece.grade].Fu, piece.thickness
+        Fu, t = grade_of(piece.grade).Fu, piece.thickness
         bearing, tearout = [], []
         for b, F in forces:
             R = float(np.linalg.norm(F))
@@ -307,6 +327,20 @@ def _seen(grid: Grid, k: int, sign: float, others: Vector) -> _Row:
                 sorted(grid.places[1 - k]), len(along), others)
 
 
+def _webs(source: Resolved, piece: Piece, s: _Row) -> list[float]:
+    """Where the webs of the shape of a flange join its face along the force, by their coordinate
+    across it: a block with tension there would have to tear the web too."""
+    if not piece.body:
+        return []
+    out = []
+    for e in source.edges:
+        if e.group == f"{piece.body}.rolled" and e.to == piece.name:
+            a, b = (piece.local(p)[:2] for p in (e.start, e.end))
+            if abs(float((b - a) @ s.across)) < 0.01 * float(np.linalg.norm(b - a)):
+                out.append(float(a @ s.across))
+    return out
+
+
 def _block(edges: Edges, piece: Piece, s: _Row, hole: float) -> tuple[float, float, float,
                                                                      float] | None:
     """(A_gv, A_nv, A_nt, U_bs) of the weakest block that the force can tear out; None when the
@@ -321,16 +355,27 @@ def _block(edges: Edges, piece: Piece, s: _Row, hole: float) -> tuple[float, flo
     if m > 1:
         gross = t * (shear[0] + shear[-1])
         found.append((gross, gross - 2 * t * lost, t * (s.width - (m - 1) * dh), 1.0))
+    webs = _webs(edges.source, piece, s)
+    halves = [[c for c in s.lines if c < w] for w in webs] if len(webs) == 1 else []
+    if halves and 0 < len(halves[0]) < m:  # the two halves of a flange, off its web
+        k = len(halves[0])
+        sides = [edges.run(piece, s.at(s.near, s.lines[i]), w * s.across)
+                 for i, w in ((0, -1.0), (-1, 1.0))]
+        if all(free for _, free in sides) and not any(s.beyond(w * s.across) for w in (-1.0, 1.0)):
+            gross = t * (shear[k - 1] + shear[k])
+            wide = s.width - (s.lines[k] - s.lines[k - 1]) + sides[0][0] + sides[1][0]
+            found.append((gross, gross - 2 * t * lost, t * (wide - (m - 1) * dh), 1.0))
     for line, other, way in ((0, -1, -1.0), (-1, 0, 1.0)):
         side, free = edges.run(piece, s.at(s.near, s.lines[line]), way * s.across)
-        if free and not s.beyond(way * s.across):
+        crossed = any(way * w > way * s.lines[other] for w in webs)
+        if free and not s.beyond(way * s.across) and not crossed:
             gross = t * shear[other]
             # the tension is not uniform across several lines of bolts (Commentary J4.3)
             found.append((gross, gross - t * lost, t * (s.width + side - (m - 0.5) * dh),
                           0.5 if m > 1 else 1.0))
     if not found:
         return None
-    steel = STEELS[piece.grade]
+    steel = grade_of(piece.grade)
 
     def strength(b) -> float:
         return min(0.6 * steel.Fu * b[1], 0.6 * steel.Fy * b[0]) + b[3] * steel.Fu * b[2]
@@ -353,19 +398,168 @@ def _together(r: list[tuple[CheckResult, float]], demand: float) -> CheckResult:
     return c.result("", main.clause, demand, capacity, Kind.FORCE)
 
 
+def _wrench(m: FreeMesh, name: str, at: Vector, forces: list[Forces]) -> tuple[Vector, Vector,
+                                                                             Vector] | None:
+    """(force, moment, point of its axis) that the far side of a member brings to the section
+    that goes through ``at``; None where they are not known: a continuous member."""
+    joint, bar = m.source.joint, m.source.joint.member(name)
+    if bar.continuous:
+        return None
+
+    def axis(n: str, x: float) -> Vector:
+        way = joint.member(n).axes()[0]
+        end = next(e.point for e in m.source.ends if e.member == n and e.sign > 0)
+        return end + (x - float(end @ way)) * way
+
+    point = axis(name, float(at @ bar.axes()[0]))
+    own = [f for f in forces if f.member == name]
+    if not own and not bar.supported:
+        return None
+    sign = 1.0 if own else -1.0  # what holds the joint answers to the others
+    F, M = np.zeros(3), np.zeros(3)
+    for f in own or forces:
+        a = joint.member(f.member).axes()
+        force = np.array([f.N, f.Vy, f.Vz]) @ a
+        F += sign * force
+        M += sign * (np.array([f.Mx, f.My, f.Mz]) @ a
+                     + np.cross(axis(f.member, f.position) - point, force))
+    return F, M, point
+
+
+def _flange(m: FreeMesh, piece: Piece, s: _Row, dh: float, forces: list[Forces], method: Method,
+            combo: str) -> CheckResult | None:
+    """Rupture of the flange of a bent I shape through its bolts, at the row next to the rest of
+    the member (§H4, with §F13.1); None where it does not apply: the bending does not govern the
+    flange, or it is not known."""
+    source = m.source
+    part = piece.name.rpartition(".")[2]
+    if not piece.body or piece.body != piece.member or part not in ("top", "bottom"):
+        return None
+    bar = source.joint.member(piece.member)
+    shape = shape_of(bar)
+    if shape.kind not in ("W", "I") or any(isinstance(o, Taper | Reduce) and o.member == bar.name
+                                for o in source.joint.operations):
+        return None
+    axes = bar.axes()
+    if abs(float(s.way @ (piece.axes[:2] @ axes[0]))) < 0.99:
+        return None
+    middle = (s.lines[0] + s.lines[-1]) / 2
+    found = _wrench(m, bar.name, piece.world(s.at(s.near, middle)), forces)
+    if found is None:
+        return None
+    N, M = max(float(found[0] @ axes[0]), 0.0), abs(float(found[1] @ axes[1]))
+    arm = shape.depth - piece.thickness
+    if M / arm <= N / 2 or abs(float(found[1] @ axes[2])) > 0.05 * M:
+        return None
+    steel, t, lines = grade_of(piece.grade), piece.thickness, len(s.lines)
+    length, area, moment = Kind.LENGTH, Kind.AREA, Kind.MOMENT
+    holes = lines * dh * t
+    Z = plastic_of(bar)
+    c = Calc(method, combo)
+    if is_expected(bar.grade):  # it yields by design: before it breaks
+        clause = "AISC 358-22 §7.5, Eq. 7.5-1"
+        c.step("M_u", "", M, moment, clause)
+        net = c.step(r"Z_{net}", r"Z_x - n\,(d_h + 1/16)\,t_f (d - t_f)", Z - holes * arm,
+                     Kind.SECTION_MODULUS, clause, Z_x=(Z, Kind.SECTION_MODULUS),
+                     n=(lines, Kind.DIMENSIONLESS), t_f=(t, length))
+        need = c.step(r"R_y F_y Z_x", "", steel.Fy * Z, moment, clause)
+        cap = c.step(r"R_t F_u Z_{net}", "", steel.Fu * net, moment, clause)
+        return c.result("", clause, need, cap, moment)
+    clause = "AISC 360-22 §H4, §F13.1"
+    wide = next(w.width for w in shape.walls if w.part == part)
+    afg = c.step("A_{fg}", "b_f t_f", wide * t, area, clause)
+    afn = c.step("A_{fn}", r"A_{fg} - n\,(d_h + 1/16)\,t_f", afg - holes, area, clause,
+                 n=(lines, Kind.DIMENSIONLESS))
+    Yt = 1.0 if steel.Fy / steel.Fu <= 0.8 else 1.1
+    if steel.Fu * afn < Yt * steel.Fy * afg:
+        S = float(tabulated(bar.section).get("Sx") or 2 * shape.inertia("y") / shape.depth)
+        mn = c.step("M_n", r"\frac{F_u A_{fn}}{A_{fg}} S_x", steel.Fu * afn / afg * S, moment,
+                    clause, S_x=(S, Kind.SECTION_MODULUS))
+    else:
+        mn = c.step("M_n", "F_y Z_x", steel.Fy * Z, moment, clause,
+                    Z_x=(Z, Kind.SECTION_MODULUS))
+    cap = c.available(mn, FLEXURE, moment, clause, "M_n")
+    if N > 0:  # both flanges have holes; the least U of Table D3.1 for a W, its case 7
+        ae = c.step("A_e", r"0.85\,(A_g - 2 n\,(d_h + 1/16)\,t_f)",
+                    0.85 * (area_of(bar) - 2 * holes), area, clause)
+        pn = c.step("P_n", "F_u A_e", steel.Fu * ae, Kind.FORCE, clause)
+        pc = c.available(pn, TENSION_RUPTURE, Kind.FORCE, clause, "P_n")
+        ratio = c.step("r", r"\frac{P_r}{P_c} + \frac{M_r}{M_c}", N / pc + M / cap,
+                       Kind.DIMENSIONLESS, clause, P_r=(N, Kind.FORCE), M_r=(M, moment))
+        return c.result("", clause, M, M / ratio, moment)
+    return c.result("", clause, M, cap, moment)
+
+
+def _through_web(m: FreeMesh, piece: Piece, s: _Row, forces: list[Forces], method: Method,
+                 combo: str) -> CheckResult | None:
+    """Rupture of a pulled I shape at the first row of the bolts of its web, with its whole net
+    section and its shear lag (§D3); None where it does not apply."""
+    source = m.source
+    if not piece.body or piece.body != piece.member or piece.name.rpartition(".")[2] != "web":
+        return None
+    bar = source.joint.member(piece.member)
+    shape = shape_of(bar)
+    if shape.kind not in ("W", "I") or any(isinstance(o, Taper | Reduce) and o.member == bar.name
+                                for o in source.joint.operations):
+        return None
+    axes = bar.axes()
+    if abs(float(s.way @ (piece.axes[:2] @ axes[0]))) < 0.99:
+        return None
+    middle = (s.lines[0] + s.lines[-1]) / 2
+    found = _wrench(m, bar.name, piece.world(s.at(s.near, middle)), forces)
+    N = float(found[0] @ axes[0]) if found is not None else 0.0
+    if N <= 0:
+        return None
+    # the holes of a row of each wall, and the walls that take part in the joint
+    lost, joined = 0.0, set()
+    for wall in source.pieces.values():
+        if wall.body != bar.name:
+            continue
+        across = np.cross(wall.normal, axes[0])
+        places: dict[float, float] = {}
+        for b in source.bolts:
+            if wall.name in b.pieces:
+                places[round(float(b.point @ across))] = b.hole + HOLE_ALLOWANCE
+        lost += wall.thickness * sum(places.values())
+        if places:
+            joined.add(wall.name.rpartition(".")[2])
+    clause = "AISC 360-22 §D3, Table D3.1"
+    c = Calc(method, combo)
+    gross = area_of(bar)
+    an = c.step("A_n", r"A_g - \sum (d_h + 1/16)\,t", gross - lost, Kind.AREA, clause,
+                A_g=(gross, Kind.AREA))
+    if joined >= {"web", "top", "bottom"}:
+        U = c.step("U", "1.0", 1.0, clause=f"{clause}, case 1")
+    else:  # half of the shape cut along the middle of its web; the fillets go with the web
+        web = shape.wall("web").thickness
+        flanges = [(w.width * w.thickness / 2, w.width / 4) for w in shape.walls
+                   if w.part != "web"]
+        rest = gross / 2 - sum(a for a, _ in flanges)
+        x = (sum(a * y for a, y in flanges) + rest * web / 4) / (gross / 2)
+        U = c.step("U", r"\max(1 - \bar{x}/l,\ 0.70\ (n \ge 4))",
+                   max(1 - x / s.length if s.length > 0 else 0.0, 0.70 if s.rows >= 4 else 0.0),
+                   clause=f"{clause}, cases 2 and 7", x=(x, Kind.LENGTH), l=(s.length, Kind.LENGTH))
+    ae = c.step("A_e", "U A_n", U * an, Kind.AREA, clause)
+    pn = c.step("P_n", "F_u A_e", grade_of(piece.grade).Fu * ae, Kind.FORCE, clause)
+    return c.result("", clause, N, c.available(pn, TENSION_RUPTURE, Kind.FORCE, clause, "P_n"),
+                    Kind.FORCE)
+
+
 def group_checks(m: FreeMesh, planes: list[Vector], edges: Edges, method: Method,
-                 combo: str) -> list[CheckResult]:
-    """Block shear and net sections of each piece of each regular group."""
+                 combo: str, forces: Iterable[Forces] = ()) -> list[CheckResult]:
+    """Block shear and net sections of each piece of each regular group. ``forces``: those of the
+    members."""
+    loads = list(forces)
     out: list[CheckResult] = []
     everything = piece_forces(m, planes)
-    for (group, name), forces in everything.items():
-        piece, bolt = m.source.pieces[name], forces[0][0]
-        steel, t = STEELS[piece.grade], piece.thickness
-        points = np.array([piece.local(b.point)[:2] for b, _ in forces])
+    for (group, name), pulls in everything.items():
+        piece, bolt = m.source.pieces[name], pulls[0][0]
+        steel, t = grade_of(piece.grade), piece.thickness
+        points = np.array([piece.local(b.point)[:2] for b, _ in pulls])
         grid = grid_of(points)
-        total = np.sum([F for _, F in forces], axis=0)
+        total = np.sum([F for _, F in pulls], axis=0)
         size = float(np.linalg.norm(total))
-        if grid is None or size < SMALL * len(forces) * bolt.Fnv * bolt.area:
+        if grid is None or size < SMALL * len(pulls) * bolt.Fnv * bolt.area:
             continue
         others = np.array([piece.local(b.point)[:2] for b in m.source.bolts
                            if name in b.pieces and b.group != group]).reshape(-1, 2)
@@ -389,7 +583,13 @@ def group_checks(m: FreeMesh, planes: list[Vector], edges: Edges, method: Method
             held = [not free or s.beyond(w * s.across)
                     for (_, free), w in zip(sides, (-1.0, 1.0), strict=True)]
             if not all(free for _, free in back) or s.beyond(-s.way):
-                if s.rows > 1:  # the group pulls the piece from what holds it
+                bent = _flange(m, piece, s, dh, loads, method, combo)
+                pulled = _through_web(m, piece, s, loads, method, combo)
+                if bent is not None:
+                    out.append(_named(bent, "flange_rupture", group, name))
+                elif pulled is not None:
+                    out.append(_named(pulled, "member_rupture", group, name))
+                elif s.rows > 1:  # the group pulls the piece from what holds it
                     whole = s.width + sides[0][0] + sides[1][0]
                     spread = s.width + 2 * math.tan(math.radians(30)) * s.length
                     gross = t * min(whole, spread)
@@ -496,16 +696,23 @@ def _buckling(factor: float, piece: str, method: Method, combo: str) -> CheckRes
 
 # ------------------------------------------------------------------------- all together
 def fem_checks(m: FreeMesh, res: FreeResult, method: Method, combo: str,
-               strain_limit: float = 0.05, forces: Iterable[Forces] = ()) -> list[CheckResult]:
+               strain_limit: float = 0.05, forces: Iterable[Forces] = (),
+               quake: Quake | None = None, prequalified: bool = False) -> list[CheckResult]:
     """The checks of a solved combination. ``forces``: those of the members, for the stress of a
-    tube along its axis."""
+    tube along its axis. ``quake``: the earthquake in it. ``prequalified``: the strength of the
+    bolts with φ_n = 0.90 (AISC 358-22 §2.4.1)."""
     from openfemconex.free_joint_anchors import concrete_checks
     from openfemconex.free_joint_walls import prying_checks, wall_checks
 
     out, forces = [], list(forces)
     if not res.converged:
-        out.append(unconverged(f"{PREFIX}.fem_converged", res.fraction, combo, method))
+        done = delivered(m, res)
+        check = unconverged(f"{PREFIX}.fem_{'delivered' if done else 'converged'}", res.fraction,
+                            combo, method)
+        out.append(check.model_copy(update={"applicable": False}) if done else check)
     for name, strain in res.strain.items():
+        if is_expected(m.source.pieces[name].grade):
+            continue  # it yields by design (AISC 341-22)
         c = Calc(method, combo)
         c.step(r"\varepsilon_p", "FEM", strain, Kind.DIMENSIONLESS, STRAIN_CLAUSE)
         out.append(_named(c.result("", STRAIN_CLAUSE, strain, strain_limit, Kind.DIMENSIONLESS),
@@ -518,11 +725,45 @@ def fem_checks(m: FreeMesh, res: FreeResult, method: Method, combo: str,
     if res.buckling is not None and math.isfinite(res.buckling.factor):
         out.append(_buckling(res.buckling.factor, res.buckling.piece, method, combo))
     edges = Edges(m.source)
-    return (out + _bolt_checks(m, res, edges, method, combo) + _weld_checks(m, res, method, combo)
-            + group_checks(m, res.planes, edges, method, combo)
+    bolts = _bolt_checks(m, res, edges, method, combo)
+    if prequalified:
+        bolts = [_by_358(r) for r in bolts]
+    return (out + bolts + _weld_checks(m, res, method, combo)
+            + group_checks(m, res.planes, edges, method, combo, forces)
             + prying_checks(m, res.planes, method, combo)
             + wall_checks(m, res, forces, method, combo)
-            + concrete_checks(m, res, method, combo, forces))
+            + concrete_checks(m, res, method, combo, forces, quake))
+
+
+DELIVERED = 0.98
+"""Part of the load of a member that yields by design from which it has given all it can."""
+
+
+def delivered(m: FreeMesh, res: FreeResult) -> bool:
+    """Whether the model stopped because a member that yields by design (AISC 341-22) reached its
+    peak: practically at the whole load, with the largest plastic strain of the joint in it. The
+    joint has then taken all that the member can bring. Its walls buckle there, and no solution
+    with imposed forces goes past it."""
+    if res.fraction < DELIVERED or not res.strain:
+        return False
+    return is_expected(m.source.pieces[max(res.strain, key=lambda n: res.strain[n])].grade)
+
+
+PHI_N = 0.90
+"""AISC 358-22 §2.4.1: resistance factor of what breaks without yielding."""
+
+
+def _by_358(r: CheckResult) -> CheckResult:
+    """The strength of a bolt with the factor of a prequalified connection. The interaction keeps
+    that of AISC 360: AISC 358 gives the shear to the bolts of the flange in compression."""
+    if r.id.split(".")[1] not in ("bolt_shear", "bolt_tension", "bearing", "tearout"):
+        return r
+    c = Calc(Method.LRFD, r.combo)
+    clause = "AISC 358-22 §2.4.1"
+    limit = c.step(r"\phi_n R_n", r"0.90/0.75\ \phi R_n", r.capacity * PHI_N / 0.75, r.kind, clause)
+    more = c.result("", clause, r.demand, limit, r.kind)
+    return r.model_copy(update={"capacity": limit, "steps": (*r.steps, *more.steps),
+                                "clause": f"{r.clause}; {clause}"})
 
 
 def _dents(m: FreeMesh, res: FreeResult) -> dict[str, tuple[float, float]]:

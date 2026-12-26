@@ -23,7 +23,7 @@ from openfemconex.free_joint import (
     resolve,
 )
 from openfemconex.free_joint.fem import solve, wall_dent
-from openfemconex.free_joint.mesh import build
+from openfemconex.free_joint.mesh import _section, build
 from openfemconex.free_joint.pieces import centroid
 from openfemconex.free_joint.shapes import (
     FAMILIES,
@@ -231,6 +231,57 @@ def test_the_heel_of_a_lapped_angle_is_not_welded_inside():
     assert len(heel) == 1 and len(heel[0].faces) == 1
     # the short edge at the end and the toe
     assert sorted(round(float(np.linalg.norm(e.end - e.start))) for e in toe) == [67, 150]
+
+
+def test_the_foot_of_a_fillet_turns_with_the_whole_thickness():
+    x = np.array([[0.0, 0.0, -5.0], [0.0, 0.0, 0.0], [0.0, 0.0, 5.0]])
+    terms = _section(x, np.array([1, 2, 3]), np.array([0.0, 0.0, 9.0]))
+    w = np.array([v for _, v in terms])
+    assert w.sum() == pytest.approx(1.0) and w @ x[:, 2] == pytest.approx(9.0)
+    assert w == pytest.approx([1 / 3 - 0.9, 1 / 3, 1 / 3 + 0.9])
+    assert _section(x, np.array([1, 2, 3]), np.array([1.0, 0.0, 9.0])) == []  # not in line
+
+
+def test_a_filler_presses_on_part_of_the_end_of_a_thicker_plate():
+    side = profile_of("W12X26").depth / 2
+
+    def plate(name, t, low, high, y):
+        return Plate(name, t, ((low, side), (high, side), (high, side + 80), (low, side + 80)),
+                     origin=(0, y, 0), v=(0, 0, 1))
+
+    r = resolve(FreeJoint("placas", [Member("a", "W12X26", length=600, supported=True)], [
+        plate("gruesa", 16.0, 100, 200, 0.0), Weld("f1", "gruesa", "a.top", 6.0),
+        plate("relleno", 4.0, 200, 300, 6.0), Weld("f2", "relleno", "a.top", 3.0)]))
+    assert [(p, q) for p, q, _ in r.bearing()] == [("relleno", "gruesa")]
+    m = build(r, 20.0)
+    pressed = [c for c in m.contacts if abs(c.normal[0]) > 0.99]
+    assert sum(c.area for c in pressed) == pytest.approx(80 * 4, rel=0.02)
+
+
+@pytest.mark.parametrize("filler", [4.0, 10.0])
+def test_a_loose_filler_takes_no_bearing_from_its_bolts(filler):
+    """Between two plates the bolt bears on them alone, and its shear is that of §J5.2."""
+    a = Member("a", "W12X26", length=600, supported=True)
+    web = profile_of(a.section).wall("web").thickness / 2
+
+    def plate(name, t, high, y):
+        return Plate(name, t, ((420, -40), (high, -40), (high, 40), (420, 40)), origin=(0, y, 0))
+
+    joint = FreeJoint("placas", [a], [
+        plate("suelta", filler, 580, web + filler / 2), plate("otra", 12.0, 700, web + filler + 6),
+        Bolts("p", ("a.web", "suelta", "otra"), ((500.0, 0.0),), 20.0)])
+    r = resolve(joint)
+    assert r.fillers() == {"suelta"}
+    inches = filler / 25.4
+    factor = 1.0 if inches <= 0.25 else 1 - 0.4 * (inches - 0.25)
+    planes = build(r, 20.0).planes
+    bolt = r.bolts[0]
+    assert [p.series for p in planes] == [2, 2]
+    assert [p.strength for p in planes] == pytest.approx([factor * bolt.Fnv * bolt.area] * 2)
+    # with a weld it is one more plate, that takes its part
+    welded = FreeJoint("placas", joint.members, [
+        *joint.operations, Weld("f", "suelta", "a.web", 3.0)])
+    assert resolve(welded).fillers() == set()
 
 
 def test_touching_pieces_press_without_bolts():

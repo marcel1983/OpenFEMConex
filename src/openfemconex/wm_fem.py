@@ -154,7 +154,7 @@ def flange_bolts(mc: MomentConnection) -> list[tuple[float, float]]:
             for y in (-mc.gage / 2, mc.gage / 2)]
 
 
-def _wuf_w(mc: MomentConnection) -> bool:
+def welded_web(mc: MomentConnection) -> bool:
     return mc.seismic is not None and mc.seismic.connection.value == "wuf_w"
 
 
@@ -348,7 +348,7 @@ def build_model(mc: MomentConnection, size: float | None = None,
     if fast:
         h *= 1.6
     r = db / 2
-    wuf = _wuf_w(mc)
+    wuf = welded_web(mc)
     rbs = _rbs(mc)
     plates = flange_plates(mc)
     bolted = mc.detail is FlangeDetail.BOLTED_FLANGE_PLATE

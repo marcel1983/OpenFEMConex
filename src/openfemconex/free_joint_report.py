@@ -12,6 +12,7 @@ from openconex.units import Kind, UnitSystem
 
 from openfemconex import free_joint_checks as checks
 from openfemconex import free_joint_project as fj
+from openfemconex import free_joint_seismic as seismic
 from openfemconex.free_joint import FreeJoint, Resolved, Shape, Slot, resolve
 from openfemconex.free_joint.buckling import STOCKY
 from openfemconex.free_joint.concrete import Block
@@ -60,6 +61,10 @@ ADVICE = {
     "block_shear": "Aumente las distancias al borde, la separación entre pernos, su número en la "
                    "dirección de la fuerza o el espesor de la pieza.",
     "net_tension": "Aumente el ancho o el espesor de la pieza, o ponga menos pernos en cada fila.",
+    "member_rupture": "Ponga menos pernos en cada fila o de menor diámetro, alargue el grupo de "
+                      "pernos del alma, una también las alas o use una barra con más área.",
+    "flange_rupture": "Ponga menos pernos en cada fila del ala o de menor diámetro, aleje los "
+                      "pernos de donde el momento es mayor o use una viga con más ala.",
     "net_shear": "Aumente el alto o el espesor de la pieza, o use pernos de menor diámetro.",
     "bolt_spacing": "Separe los pernos al menos 2⅔ d.",
     "bolt_edge": "Aleje el perno del borde o agrande la pieza hasta la distancia de la Tabla J3.4.",
@@ -96,6 +101,31 @@ ADVICE = {
     "anchor_spacing": "Separe las anclas al menos cuatro diámetros.",
     "anchor_concrete_edge": "Aleje las anclas del borde: su cabeza no queda con el recubrimiento "
                             "mínimo.",
+    "anchor_ductile": "Aumente la profundidad de las anclas o la separación a los bordes, o use un "
+                      "diámetro menor: el concreto tiene que resistir más que el acero.",
+    "anchor_stretch": "Dé a las anclas al menos ocho diámetros de longitud libre, sin adherencia, "
+                      "o elija las fuerzas con Ω0 en el diseño sísmico del concreto.",
+    "seismic_ductility": "Use un perfil de paredes más gruesas o más angostas, de la ductilidad "
+                         "que pide la Tabla D1.1 de AISC 341-22.",
+    "seismic_web_ductility": "Use un perfil de alma más gruesa o de menos altura.",
+    "seismic_slenderness": "Use un arriostre de mayor radio de giro o acorte su longitud libre.",
+    "seismic_net_area": "Suelde placas de refuerzo al tubo a los lados de la ranura, que pasen de "
+                        "los dos extremos de la sección reducida, o alargue la soldadura.",
+    "seismic_clearance": "Aleje el extremo del arriostre de los bordes sujetos de la cartela, o "
+                         "use una cartela más delgada.",
+    "seismic_gusset_weld": "Aumente el cateto de los filetes de la cartela o use penetración "
+                           "completa.",
+    "seismic_strong_column": "Use una columna de mayor módulo plástico o una viga menor, o reduzca "
+                             "la sección de la viga en la rótula.",
+    "seismic_panel_zone": "Engruese el alma de la columna o su placa de refuerzo, o fíjela al alma "
+                          "con soldaduras de tapón.",
+    "seismic_location": "Aleje el empalme de las alas de la viga.",
+    "seismic_groove": "Aumente la garganta efectiva de la soldadura o use penetración completa.",
+    "seismic_pjp": "Aumente la garganta: AISC 341-22 §D2.5b pide el doble de lo que tira de la "
+                   "soldadura de penetración parcial.",
+    "seismic_protected_zone": "Aleje el empalme hasta que quede fuera de la zona protegida.",
+    "seismic_drift": "Refuerce lo que limita la rotación de la unión, o lleve la rótula a la viga: "
+                     "mire en la curva qué falla primero.",
     "stud_diameter": "Use pernos de cabeza de hasta 2.5 veces el espesor de la placa, o una placa "
                      "más gruesa.",
 }
@@ -105,6 +135,7 @@ CODES = ("AISC 360-22 (Capítulo J y Apéndice 1), Manual de AISC 16.ª ed. (Par
          "1993-1-5 (Anexo C)")
 CONCRETE_CODES = ("AISC 360-22 (Capítulo J y Apéndice 1), Manual de AISC 16.ª ed. (Partes 7 y 8), "
                   "EN 1993-1-5 (Anexo C), ACI 318-19 (Capítulo 17) y Guía de Diseño 1 de AISC")
+SEISMIC_CODES = "AISC 341-22 y AISC 358-22"
 YIELDED = 1e-4
 """Plastic strain of a piece under which the report only names it."""
 BUCKLING = ("Pandeo: se busca la carga crítica elástica del nudo. Si es menor que 15 veces la "
@@ -197,8 +228,8 @@ def _concrete_notes(b: Block) -> list[str]:
     return out
 
 
-def limitations() -> list[str]:
-    """Scope of the calculation."""
+def limitations(seismic: bool = False) -> list[str]:
+    """Scope of the calculation. ``seismic``: some member is part of the seismic system."""
     return [
         BUCKLING,
         "Método LRFD: la fluencia y la rigidez del acero se multiplican por 0.90, como pide AISC "
@@ -223,13 +254,19 @@ def limitations() -> list[str]:
         "barra que sigue con extremos articulados: esa actúa en su extremo lejano. Sus demás "
         "esfuerzos son los que le traen las otras barras.",
         "Se verifica el nudo, no las barras fuera de él.",
-        "Sin fatiga, sin deslizamiento crítico y sin requisitos sísmicos de AISC 341.",
+        "Sin fatiga y sin deslizamiento crítico.",
+        "Barras que fluyen por diseño sísmico: el modelo les da su resistencia esperada y no "
+        "verifica su deformación plástica, porque es la que el sistema busca. No reproduce los "
+        "ciclos del sismo ni la fractura." if seismic else
+        "Sin requisitos sísmicos de AISC 341: ninguna barra tiene un papel en el sistema sísmico.",
     ]
 
 
-def without_formula(source: Resolved) -> list[str]:
-    """Limit states that depend on the model alone, those of this joint first."""
-    return checks.unformulated(source, fj.piece_label) + list(MODEL_ONLY)
+def without_formula(source: Resolved, who: Mapping[str, seismic.Role] | None = None) -> list[str]:
+    """Limit states that depend on the model alone, those of this joint first, and what of the
+    seismic design is not checked."""
+    return checks.unformulated(source, fj.piece_label) + list(MODEL_ONLY) \
+        + seismic.notes(source, who or {})
 
 
 # ------------------------------------------------------------------------- the report
@@ -368,6 +405,34 @@ def _load_blocks(results: fj.JointResults, joint: FreeJoint, units: UnitSystem) 
     return out
 
 
+def _seismic_blocks(who: Mapping[str, seismic.Role], results: fj.JointResults,
+                    units: UnitSystem) -> list:
+    """Role of each member, where each capacity-design combination comes from and the
+    requirements."""
+    from openfemconex.report import _checks_block, _traces_block
+
+    if not who:
+        return []
+    made = [[r.combo.name, r.combo.source, ", ".join(r.combo.expected)] for r in results.combos
+            if r.combo.expected]
+    out: list = [
+        ("h2", "Diseño sísmico"),
+        ("p", "Las barras que fluyen en el sismo entregan a la unión su resistencia esperada, "
+              "R_y F_y; en esas combinaciones el modelo se la da también a su acero (AISC 341-22 "
+              "§A3.2). Lo demás conserva sus factores de siempre.", ""),
+        ("table", ["Barra", "Papel en el sistema sísmico"],
+         [[n, tr(seismic.ROLES[r.system])] for n, r in who.items()], set())]
+    if made:
+        out.append(("table", ["Combinación", "De dónde sale", "Con su resistencia esperada"], made,
+                    set()))
+    shown = [c for c in results.seismic if not c.id.startswith("free_joint.seismic_force.")]
+    if shown:
+        out += [("h3", "Requisitos que no dependen de las cargas"), _checks_block(shown, units)]
+    if results.seismic:
+        out += [("h3", "Traza de cálculo"), _traces_block(results.seismic, units)]
+    return out
+
+
 def _fem_blocks(side: fj.FemSide, units: UnitSystem, figures: Mapping[str, Any],
                 figure_base: str) -> list:
     """Results, figures and checks of the CalculiX model of one combination."""
@@ -377,7 +442,11 @@ def _fem_blocks(side: fj.FemSide, units: UnitSystem, figures: Mapping[str, Any],
 
     r = side.results
     out: list = [("h3", "Modelo CalculiX")]
-    if not r.converged:
+    if not r.converged and checks.delivered(side.model, r):
+        out.append(("p", tr("La barra que fluye a propósito llegó a su máximo con el {pct} % de la "
+                            "carga: la unión ya recibió toda la fuerza que esa barra entrega.",
+                            pct=f"{100 * r.fraction:.1f}")))
+    elif not r.converged:
         out.append(("p", tr("El análisis no convergió: llegó al {pct} % de la carga. Los "
                             "resultados son los del último incremento resuelto.",
                             pct=f"{100 * r.fraction:.0f}"), "ng"))
@@ -431,7 +500,8 @@ def report_blocks(data: Mapping[str, Any], results: fj.JointResults, units: Unit
     from openfemconex.report import _checks_block, _traces_block, check_title, closing_blocks
 
     joint = fj.build(data, units)
-    source = resolve(joint)
+    source, who = resolve(joint), seismic.roles(data, units)
+    codes = CONCRETE_CODES if source.blocks else CODES
     fem_figures = fem_figures or {}
     name = data.get("name") or tr("Nudo libre")
     top = worst(results.all_checks())
@@ -443,7 +513,7 @@ def report_blocks(data: Mapping[str, Any], results: fj.JointResults, units: Unit
                    ("Conexión", f"{name}: {tr('nudo libre')}, {fj.summary(data)}"),
                    ("Ingeniero", str(info.get("engineer", ""))),
                    ("Revisión", str(info.get("revision", ""))),
-                   ("Normas", CONCRETE_CODES if source.blocks else CODES),
+                   ("Normas", f"{tr(codes)}; {tr(SEISMIC_CODES)}" if who else codes),
                    ("Fecha", str(info.get("date") or dt.date.today().isoformat()))]),
         ("p", "Todas las fuerzas de pernos y soldaduras salen del modelo CalculiX: una "
               "combinación sin resolver no está verificada.", "note"),
@@ -482,6 +552,7 @@ def report_blocks(data: Mapping[str, Any], results: fj.JointResults, units: Unit
                   "cumple. Los bordes soldados y los extremos del modelo no cuentan como "
                   "bordes.", ""),
             _checks_block(results.detailing, units), _traces_block(results.detailing, units)]
+    blocks += _seismic_blocks(who, results, units)
     for r in results.combos:
         if not r.fem:
             continue
@@ -495,18 +566,20 @@ def report_blocks(data: Mapping[str, Any], results: fj.JointResults, units: Unit
     pngs = {k: f"{figure_base}{f}" for k, f in (fem_figures.get("curves") or {}).items()}
     blocks += curve_blocks(results.curves, units, pngs)
     blocks.append(("notes", "Estados límite sin fórmula: dependen solo del modelo",
-                   without_formula(source)))
+                   without_formula(source, who)))
     rows = [summary_row(r.combo.name, True, r.fem_checks, []) for r in results.combos if r.fem]
     rows += [[n, tr("No"), "—", "—", "—", ("ng", tr("Sin verificar"))] for n in results.missing]
     if results.detailing:
         rows.append(summary_row(tr("Disposición de pernos y soldaduras"), False, [],
                                 results.detailing))
+    if results.seismic:
+        rows.append(summary_row(tr("Requisitos sísmicos"), False, [], results.seismic))
     advice = recommendations(results.all_checks(), advice_for)
     if results.missing:
         advice.append((tr("Combinaciones sin resolver"),
                        ["Márquelas en Cargas y use Análisis › Resolver."]))
     return blocks + closing_blocks(results.ok, rows, advice, installation_notes(source),
-                                   "Requisitos de instalación", limitations())
+                                   "Requisitos de instalación", limitations(bool(who)))
 
 
 def report_html(data: Mapping[str, Any], results: fj.JointResults, units: UnitSystem,

@@ -37,6 +37,9 @@ class Conversion:
     """Section of each member where its forces are given, from the node."""
     notes: list[str] = field(default_factory=list)
     """What of the connection stays out."""
+    seismic: dict[str, dict[str, Any]] = field(default_factory=dict)
+    """Role of each member in the seismic system: the fields of its row (lengths in mm, forces
+    in N)."""
 
 
 def rect(x0: float, x1: float, y0: float, y1: float) -> tuple[tuple[float, float], ...]:

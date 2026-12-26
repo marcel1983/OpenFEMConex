@@ -397,7 +397,7 @@ def test_every_text_of_the_fields_is_in_english():
     texts = {t for fields in (MEMBER_FIELDS, *OPERATION_FIELDS.values()) for f in fields
              for t in (f.label, f.tip, *(label for _, label in f.options)) if t}
     texts |= {*fj.OPERATION_NAMES.values(), *fj.PLANES.values(), *fj.PARTS.values()}
-    same = {"E70XX", "E80XX", "φ", "A2/A1", "u", "v", "F_y", "F_u", "f'c",
+    same = {"E70XX", "E80XX", "φ", "A2/A1", "C_pr", "u", "v", "F_y", "F_u", "f'c",
             "Ω = 1.5/φ", *(k.replace("-", "−") for k in fj.WAYS)}
     assert {t for t in texts - same if t not in i18n.EN} == set()
 

@@ -59,6 +59,10 @@ class AnchorLine:
         return self.diameter if self.kind == "stud" else self.washer / 2
 
 
+SEISMIC = ("", "overstrength", "ductile")
+"""Options of ACI 318-19 §17.10.5.3 for the anchors."""
+
+
 @dataclass
 class LugLine:
     name: str
@@ -103,6 +107,7 @@ class Block:
     plate."""
     plate_thickness: float = 0.0
     far_thickness: float = 0.0
+    seismic: str = ""
     anchors: list[AnchorLine] = field(default_factory=list)
     lug: LugLine | None = None
 
@@ -183,7 +188,9 @@ def place(op: Concrete, plate: Piece, far: Piece | None) -> Block:
               tuple(op.edges), op.held, op.grout, op.friction, op.embedded, op.cracked,
               op.supplementary, op.lightweight, op.area_ratio,
               plate.thickness if op.embedded else 0.0, plate.thickness,
-              far.thickness if far is not None else 0.0)
+              far.thickness if far is not None else 0.0, op.seismic)
+    if op.seismic not in SEISMIC:
+        raise JointError(f"{op.name}: diseño sísmico desconocido «{op.seismic}»")
     if op.embedded:
         # the thickness of the concrete counts from its face
         b.thickness -= plate.thickness

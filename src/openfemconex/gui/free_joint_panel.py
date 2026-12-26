@@ -12,9 +12,10 @@ from __future__ import annotations
 import copy
 from collections.abc import Callable
 from dataclasses import dataclass, replace
+from functools import partial
 from typing import Any
 
-from openconex.core.loads import Method
+from openconex.core.loads import LoadCombination, Method
 from openconex.core.materials import BOLTS, STEELS
 from openconex.report.builder import fmt
 from openconex.units import Kind, parse
@@ -45,6 +46,7 @@ from PySide6.QtWidgets import (
 
 from openfemconex import free_joint_project as fj
 from openfemconex import free_joint_report
+from openfemconex import free_joint_seismic as seismic
 from openfemconex.detailing import DETAIL_COMBO
 from openfemconex.free_joint import resolve
 from openfemconex.free_joint.shapes import (
@@ -59,6 +61,7 @@ from openfemconex.free_joint.shapes import (
 )
 from openfemconex.free_joint_checks import layout
 from openfemconex.free_joint_curves import curve_keys, curve_title, solve_curve
+from openfemconex.free_joint_seismic import BEAMS, BRACES, COLUMNS
 from openfemconex.gui.bracing_panel import ELECTRODES, THREADS, ARField, ARForm
 from openfemconex.gui.loads import CaseColumn
 from openfemconex.gui.through_bolt_panel import (
@@ -84,6 +87,7 @@ H_RBS, H_TAPER = "Sección reducida", "Altura variable"
 H_SLOT, H_SHAPE = "Ranura en un tubo", "Trozo de perfil"
 H_END, H_BOLTS, H_WELD, H_LOADS = "Placa de extremo", "Pernos", "Soldadura", "Cargas"
 H_CONCRETE, H_ANCHORS, H_LUG = "Concreto", "Anclas en el concreto", "Llave de cortante"
+H_SEISMIC = "Diseño sísmico"
 """Sections of help topic 22 (Spanish headings) that F1 opens for the fields."""
 BARS, OPERATIONS = "Barras", "Operaciones"
 SECTION_TIP = ("W, T (WT, MT, ST), canal (C, MC), ángulo (L), ángulo doble (2L), HSS o tubo "
@@ -107,6 +111,8 @@ class RowField:
     tip: str = ""
     help: str = ""
     when: Callable[[dict[str, Any]], bool] | None = None
+    default: Any = None
+    """What a row without the field means."""
 
 
 F = RowField
@@ -161,6 +167,13 @@ GAP = F("gap", "Separación entre los ángulos", help=H_BARS, when=_kind("2L"),
         tip="Entre las espaldas del ángulo doble. Vacío: la de su designación")
 WAYS = tuple((k, k.replace("-", "−")) for k in fj.WAYS)
 
+
+
+def _role(*systems: str) -> Callable[[dict[str, Any]], bool]:
+    """Shown for some roles in the seismic system."""
+    return lambda d: str(d.get("seismic") or "") in systems
+
+
 MEMBER_FIELDS: tuple[RowField, ...] = (
     F("name", "Nombre", "name", help=H_BARS),
     *_section(H_BARS),
@@ -194,6 +207,39 @@ MEMBER_FIELDS: tuple[RowField, ...] = (
     F("load_at", "Sección de las cargas, desde el nudo", help=H_LOADS,
       tip="Distancia, a lo largo de la barra, de la sección donde se dan sus fuerzas. "
           "Vacío: en el nudo"),
+    F("seismic", "Papel en el sistema sísmico", "choice", tuple(seismic.ROLES.items()),
+      help=H_SEISMIC, tip="Con él, el programa agrega las combinaciones con la fuerza que la "
+                          "barra entrega al fluir y los requisitos de AISC 341-22"),
+    F("brace_length", "Longitud del arriostre, entre rótulas", help=H_SEISMIC, when=_role(*BRACES),
+      tip="Para su pandeo. Vacío: su compresión se toma igual a R_y F_y A_g"),
+    F("brace_k", "K del arriostre", "number", default=1.0, help=H_SEISMIC, when=_role(*BRACES)),
+    F("gusset", "Cartela del arriostre", "piece", (("", "La que se reconozca"),), help=H_SEISMIC,
+      when=_role("SCBF")),
+    F("clearance", "Holgura para la rótula en la cartela", "choice",
+      tuple(seismic.CLEARANCES.items()), help=H_SEISMIC, when=_role("SCBF"),
+      tip="El arriostre se pandea fuera del plano y la cartela tiene que poder doblarse ahí"),
+    F("hinge", "Rótula plástica, desde el nudo", help=H_SEISMIC, when=_role(*BEAMS),
+      tip="A lo largo de la viga: media columna más S_h de AISC 358-22"),
+    F("hinge_span", "Distancia entre rótulas L_h", help=H_SEISMIC, when=_role(*BEAMS)),
+    F("gravity_shear", "Cortante de gravedad en la rótula", "force", help=H_SEISMIC,
+      when=_role(*BEAMS), tip="De 1.2D + f1 L + 0.2S. Vacío: el de las combinaciones"),
+    F("cpr", "C_pr", "number", default=0.0, help=H_SEISMIC, when=_role(*BEAMS),
+      tip="0: (F_y + F_u)/(2 F_y), hasta 1.2. En una WUF-W es 1.4"),
+    F("column_axial", "Compresión de la columna", "force", help=H_SEISMIC, when=_role(*BEAMS),
+      tip="Para comparar los momentos de la columna y de la viga"),
+    F("prequalified", "Conexión precalificada de AISC 358", "bool", help=H_SEISMIC,
+      when=_role(*BEAMS), tip="Usa los φ de AISC 358-22 §2.4.1 en las combinaciones con la rótula"),
+    F("story_height", "Altura de entrepiso H", help=H_SEISMIC, when=_role(*COLUMNS),
+      tip="Para el cortante M_pc/H. Vacío: no se agrega esa combinación"),
+    F("splice_height", "Altura del empalme sobre las alas de la viga", help=H_SEISMIC,
+      when=_role(*COLUMNS)),
+    F("clear_height", "Altura libre de la columna", help=H_SEISMIC, when=_role(*COLUMNS)),
+    F("splice_expected", "Empalme para R_y F_y Z de la viga", "bool", default=True, help=H_SEISMIC,
+      when=_role("SMF_splice")),
+    F("splice_distance", "De la cara de la columna al empalme", help=H_SEISMIC,
+      when=_role("SMF_splice")),
+    F("protected", "Largo de la zona protegida", help=H_SEISMIC, when=_role("SMF_splice"),
+      tip="Desde la cara de la columna"),
 )
 
 
@@ -414,6 +460,11 @@ OPERATION_FIELDS: dict[str, tuple[RowField, ...]] = {
           tip="1 en concreto de peso normal"),
         F("area_ratio", "A2/A1", "number", help=H_CONCRETE,
           tip="Vacío o 0: se calcula con los bordes y el espesor"),
+        F("seismic", "Diseño sísmico de las anclas", "choice", (
+            ("", "No"), ("overstrength", "Fuerzas con Ω0"),
+            ("ductile", "Anclas dúctiles a tracción")), help=H_SEISMIC,
+          tip="ACI 318-19 §17.10: 0.75 de la resistencia del concreto en las combinaciones donde "
+              "el sismo pasa del 20 %"),
     ),
     "Anchors": (
         F("name", "Nombre", "name", help=H_ANCHORS),
@@ -642,7 +693,7 @@ class RowForm(QWidget):
         own, sizes = _own(row)
         inches = str(row.get("section") or "").strip().lower().endswith("in")
         for f in self.fields:
-            w, value = self.widgets[f.key], row.get(f.key)
+            w, value = self.widgets[f.key], row.get(f.key, f.default)
             if f.kind == "own":
                 value = own
             elif f.kind == "size":
@@ -956,7 +1007,8 @@ class FreeJointLoads(ThroughBoltLoads):
         out = []
         for c in fj.combinations(data, self.units):
             f = c.forces.get(self.bar)
-            out.append((combos[c.name], [
+            out.append((combos.get(c.name) or LoadCombination(
+                name=c.name, method=c.method, factors={}, source=c.source), [
                 (getattr(f, k) if f else 0.0, Kind.MOMENT if k.startswith("M") else Kind.FORCE)
                 for k in fj.CASE_KEYS]))
         return out
@@ -1073,6 +1125,8 @@ class FreeJointEditor(ThroughBoltEditor):
             scroll.setWidget(page)
             self.pages[name] = scroll
         self.detailing: list = []
+        self.requirements: list = []
+        """Of the seismic design (:mod:`openfemconex.free_joint_seismic`)."""
         self.curves: list = []
         """Of the last solution (``free_joint_curves.FreeCurve``)."""
         self.values = QTableWidget(0, 4)
@@ -1149,13 +1203,30 @@ class FreeJointEditor(ThroughBoltEditor):
     def run(self) -> list:
         """The layout, that needs no model, and the combinations still without checks."""
         self.curves = []
-        self.detailing = layout(resolve(self.connection()), fj.piece_label)
-        return [fj.ComboResult(fj.Combination(DETAIL_COMBO, Method.LRFD), checks=self.detailing),
-                *(fj.ComboResult(c) for c in self.combination_list())]
+        source, combos = resolve(self.connection()), self.combination_list()
+        self.detailing = layout(source, fj.piece_label)
+        self.requirements = seismic.requirements(source, self.roles(), combos)
+        first = [fj.ComboResult(fj.Combination(DETAIL_COMBO, Method.LRFD), checks=self.detailing)]
+        if self.requirements:
+            first.append(fj.ComboResult(fj.Combination(seismic.COMBO, Method.LRFD),
+                                        checks=self.requirements))
+        return [*first, *(fj.ComboResult(c) for c in combos)]
 
     def joint_results(self) -> fj.JointResults:
-        return fj.JointResults([r for r in self.results if r.combo.name != DETAIL_COMBO],
-                               self.detailing, list(self.curves))
+        apart = (DETAIL_COMBO, seismic.COMBO)
+        return fj.JointResults([r for r in self.results if r.combo.name not in apart],
+                               self.detailing, self.seismic_checks(), list(self.curves))
+
+    def roles(self) -> dict[str, seismic.Role]:
+        """Of its members in the seismic system."""
+        return seismic.roles(self.data, self.state.units)
+
+    def seismic_checks(self) -> list:
+        """The requirements, and the drift of the curves already solved."""
+        if not self.requirements:
+            return []
+        return [*self.requirements,
+                *seismic.drift_checks(self.connection(), self.roles(), self.curves)]
 
     def curve_keys(self) -> list[str]:
         """Curves that "Resolver" adds."""
@@ -1165,6 +1236,10 @@ class FreeJointEditor(ThroughBoltEditor):
     def add_curve(self, curve) -> None:
         self.curves = sorted([c for c in self.curves if c.key != curve.key] + [curve],
                              key=lambda c: c.key)
+        for r in self.results:
+            if r.combo.name == seismic.COMBO:
+                r.checks = self.seismic_checks()
+        self._fill_checks()
         self.results_changed.emit()
 
     def _fill_checks(self) -> None:
@@ -1238,8 +1313,10 @@ class FLFemWorker(FemWorker):
     curve_failed = Signal(str, str)
 
     def __init__(self, joint, combos: list, out, *, curves: list[str] | tuple = (),
-                 **kwargs) -> None:
-        super().__init__(joint, combos, out, None, solver=fj.solve_combination,
+                 roles: dict[str, seismic.Role] | None = None, **kwargs) -> None:
+        self.roles = roles or {}
+        super().__init__(joint, combos, out, None,
+                         solver=partial(fj.solve_combination, roles=self.roles),
                          extra_runs=len(curves), **kwargs)
         self.curves = list(curves)
 

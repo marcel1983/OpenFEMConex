@@ -5,6 +5,8 @@
 * bearing under each plate (AISC 360-22 §J8), on the area centred on the resultant, and friction;
 * anchor rods and headed studs, ACI 318-19 Chapter 17: steel, breakout, pullout, side-face
   blowout and pryout, in any direction of the shear and with any of the four edges;
+* with an earthquake (ACI 318-19 §17.10), 0.75 of the strengths of the concrete in tension and,
+  if the steel of the anchors is what yields, that it does before the concrete fails;
 * bolts through the concrete: AISC 360-22 §J3;
 * shear lug: ACI 318-19 §17.11, and AISC 360-22 for its steel and its welds.
 
@@ -23,7 +25,7 @@ from openconex.connections.base_plate.transfer import lug_steel_checks, lug_weld
 from openconex.connections.embedded_plate.check import _breakout_area
 from openconex.core.checks import CheckResult
 from openconex.core.loads import Method
-from openconex.core.materials import ELECTRODES, STEELS
+from openconex.core.materials import ELECTRODES
 from openconex.core.model import BoltSpec, Threads
 from openconex.kernel import anchors as aci
 from openconex.kernel import bolts as kernel_bolts
@@ -37,6 +39,8 @@ from openfemconex.free_joint.concrete import AnchorLine, Block, LugLine
 from openfemconex.free_joint.fem import AnchorForce, ConcreteForces
 from openfemconex.free_joint.model import Forces
 from openfemconex.free_joint.pieces import Resolved
+from openfemconex.free_joint.steels import grade_of
+from openfemconex.free_joint_seismic import SHARE, Quake
 from openfemconex.verdict import worst
 
 __all__ = ["area_ratio", "concrete_checks", "concrete_layout", "notes"]
@@ -145,15 +149,15 @@ def _plates(m, f: ConcreteForces, method: Method, combo: str) -> list[CheckResul
 
 
 # ------------------------------------------------------------------------- cast-in anchors
-def _breakout(b: Block, group: list[AnchorForce], demand: float, ecc: Point, combo: str
-              ) -> CheckResult:
+def _breakout(b: Block, group: list[AnchorForce], demand: float, ecc: Point, combo: str,
+              low: bool = False) -> CheckResult:
     points = [a.line.at for a in group]
     hef = min(_hef(b, a.line) for a in group)
     edges, (su, sv) = _edges(b, points), _spans(points)
     near = Edges(*(e or None for e in b.edges))
     area = _breakout_area(points, aci._effective_hef(hef, edges, su, sv), near)
     return aci.breakout_tension(hef, b.fc, demand, Method.LRFD, su, sv, edges, ecc[0], b.cracked,
-                                b.lightweight, b.supplementary, False, combo, len(group), ecc[1],
+                                b.lightweight, b.supplementary, low, combo, len(group), ecc[1],
                                 area)
 
 
@@ -166,15 +170,17 @@ def _eccentricity(points: Sequence[Point], forces: Sequence[float]) -> Point:
     return float(e[0]), float(e[1])
 
 
-def _tension(b: Block, group: list[AnchorForce], combo: str) -> list[CheckResult]:
+def _tension(b: Block, group: list[AnchorForce], combo: str, low: bool = False
+             ) -> list[CheckResult]:
+    """``low``: with the 0.75 of §17.10.5.4."""
     LRFD = Method.LRFD
     out = [_worst(aci.steel_tension(a.line.diameter, a.line.Fu, a.line.Fy, a.tension, LRFD, combo,
                                     a.line.kind == "stud") for a in group),
-           _worst(aci.pullout(a.line.head, b.fc, a.tension, LRFD, b.cracked, combo=combo)
+           _worst(aci.pullout(a.line.head, b.fc, a.tension, LRFD, b.cracked, low, combo)
                   for a in group),
            _breakout(b, group, sum(a.tension for a in group),
                      _eccentricity([a.line.at for a in group], [a.tension for a in group]),
-                     combo)]
+                     combo, low)]
     blowouts = []
     for side, edge in enumerate(b.edges):
         if not edge:
@@ -187,12 +193,13 @@ def _tension(b: Block, group: list[AnchorForce], combo: str) -> list[CheckResult
         head = min(a.line.head for a in row)
         blowouts.append(aci.side_face_blowout(
             ca1, head, b.fc, max(a.tension for a in row), LRFD, hef, min(beside, default=None),
-            lightweight=b.lightweight, combo=combo))
+            lightweight=b.lightweight, seismic=low, combo=combo))
         line = sorted(a.line.at[i] for a in row)
         if len(line) > 1 and max(q - p for p, q in pairwise(line)) < 6 * ca1:
             blowouts.append(aci.side_face_blowout(
                 ca1, head, b.fc, sum(a.tension for a in row), LRFD, hef,
-                spacing=line[-1] - line[0], lightweight=b.lightweight, combo=combo))
+                spacing=line[-1] - line[0], lightweight=b.lightweight, seismic=low,
+                combo=combo))
     if blowouts:
         out.append(max(blowouts, key=lambda r: (r.applicable, r.ratio)))
     return out
@@ -271,7 +278,31 @@ KEYS = {"anchor.steel_tension": "anchor_steel_tension", "anchor.pullout": "ancho
         "anchor.shear_lug_bearing": "lug_bearing", "anchor.shear_lug_breakout": "lug_breakout"}
 
 
-def _cast_in(m, f: ConcreteForces, method: Method, combo: str) -> list[CheckResult]:
+def _ductile(b: Block, group: list[AnchorForce], combo: str) -> list[CheckResult]:
+    """Anchors whose steel yields before the concrete fails (§17.10.5.3(a)), by their nominal
+    strengths, and their stretch length."""
+    clause, c = f"{ACI} §17.10.5.3(a)", Calc(Method.LRFD, combo)
+    concrete = 0.0
+    for r in _tension(b, group, combo)[1:]:
+        factor = aci.PULLOUT if r.id == "anchor.pullout" else (
+            aci.CONCRETE_A if b.supplementary and "breakout" in r.id else aci.CONCRETE_B)
+        if r.applicable:
+            concrete = max(concrete, c.step(r"N_{ua}/N_n", r"\text{" + r.clause + "}",
+                                            r.ratio * factor.phi, Kind.DIMENSIONLESS, clause))
+    steel = max(a.tension / (1.2 * a.line.area * aci.futa(a.line.Fu, a.line.Fy)) for a in group)
+    c.step(r"N_{ua,i}/(1.2 N_{sa})", "", steel, Kind.DIMENSIONLESS, clause)
+    out = [_named(c.result("", clause, concrete, steel, Kind.DIMENSIONLESS), "anchor_ductile",
+                  b.name)]
+    clause, c = f"{ACI} §17.10.5.3(a)(iii)", Calc(Method.LRFD, combo)
+    d = max(a.line.diameter for a in group)
+    need = c.step("l_{min}", "8 d_a", 8 * d, Kind.LENGTH, clause, d_a=(d, Kind.LENGTH))
+    out.append(_named(c.result("", clause, need, min(a.line.hef for a in group) + b.grout,
+                               Kind.LENGTH), "anchor_stretch", b.name))
+    return out
+
+
+def _cast_in(m, f: ConcreteForces, method: Method, combo: str, quake: Quake | None = None
+             ) -> list[CheckResult]:
     b = f.block
     cast = [a for a in f.anchors if a.line.kind != "through"]
     if not cast:
@@ -288,7 +319,8 @@ def _cast_in(m, f: ConcreteForces, method: Method, combo: str) -> list[CheckResu
             out.append(kernel_bolts.bolt_tension_shear(spec, max(a.tension, 0.0), V, method,
                                                        combo=combo))
         return [_named(_worst(out), "anchor_steel_tension", b.name)] if out else []
-    tension = _tension(b, pulled, combo) if top > 1.0 else []
+    low = bool(b.seismic) and quake is not None and quake.share > SHARE
+    tension = _tension(b, pulled, combo, low) if top > 1.0 else []
     active = [a for a in cast if a.line.shear]
     V = sum(float(np.linalg.norm(a.shear[:2])) for a in active)
     shear = _shear(b, active, combo) if V > 1.0 else []
@@ -299,7 +331,12 @@ def _cast_in(m, f: ConcreteForces, method: Method, combo: str) -> list[CheckResu
 
         out.append(aci.tension_shear_interaction(ratio(tension), 1.0, ratio(shear), 1.0,
                                                  combo=combo))
+    if low and b.seismic == "ductile" and quake is not None and quake.strong:
+        # §17.10.5.3(a): the tension of the amplified earthquake is not asked for
+        out = [r for r in out if r not in tension]
     named = [_named(r, KEYS[r.id], b.name) for r in out]
+    if low and tension and b.seismic == "ductile" and quake is not None and not quake.strong:
+        named += _ductile(b, pulled, combo)
     rods = [a for a in active if a.line.kind == "rod"]
     if shear and rods:  # they bend between the washer and the grout (DG1 Example 4.11)
         named.append(_named(_worst(rod_combined(
@@ -349,7 +386,7 @@ def _through(m, f: ConcreteForces, method: Method, combo: str) -> list[CheckResu
     borders = Borders(m.source)
     for name, side in zip(b.plates, ("shear", "far"), strict=False):
         piece = m.source.pieces[name]
-        Fu, t = STEELS[piece.grade].Fu, piece.thickness
+        Fu, t = grade_of(piece.grade).Fu, piece.thickness
         found = []
         for a in bolts:
             F = -np.asarray(getattr(a, side)[:2], dtype=float) @ b.axes[:2]
@@ -418,7 +455,7 @@ def _one_way(b: Block, lug: LugLine, V: float, side: int, P: float, method: Meth
             out.append(_named(aci.shear_lug_breakout(lug.width, lug.embedment, ca1, b.fc, V, method,
                                                      (ca2[0], ca2[1]), b.lightweight, combo),
                               "lug_breakout", b.name))
-    M, steel = V * (b.grout + lug.embedment / 2), STEELS[lug.grade]
+    M, steel = V * (b.grout + lug.embedment / 2), grade_of(lug.grade)
     out += [_named(_worst(lug_steel_checks(lug.width, lug.thickness, steel.Fy, steel.Fu, V, M,
                                            method, combo)), "lug_steel", b.name)]
     if lug.weld > 0:
@@ -454,13 +491,13 @@ def _balance(m, f: ConcreteForces, forces: Iterable[Forces], method: Method, com
     return [r] if r.ratio > 1 else []
 
 
-def concrete_checks(m, res, method: Method, combo: str, forces: Iterable[Forces] = ()
-                    ) -> list[CheckResult]:
+def concrete_checks(m, res, method: Method, combo: str, forces: Iterable[Forces] = (),
+                    quake: Quake | None = None) -> list[CheckResult]:
     out: list[CheckResult] = []
     forces = list(forces)
     for f in res.concrete:
         out += _balance(m, f, forces, method, combo)
-        out += (_plates(m, f, method, combo) + _cast_in(m, f, method, combo)
+        out += (_plates(m, f, method, combo) + _cast_in(m, f, method, combo, quake)
                 + _through(m, f, method, combo) + _lug(m, f, method, combo))
     return out
 
@@ -540,8 +577,13 @@ def notes(source: Resolved) -> list[str]:
             out.append(tr("{name}: ACI 318 es de resistencia (LRFD). En las combinaciones ASD solo "
                           "se verifican el acero de las varillas y el aplastamiento bajo la "
                           "placa.", name=b.name))
-            out.append(tr("{name}: el refuerzo de anclaje, el diseño sísmico de los anclajes (ACI "
-                          "318-19 §17.10) y las anclas posinstaladas no se verifican.",
+            out.append(tr("{name}: el refuerzo de anclaje y las anclas posinstaladas no se "
+                          "verifican.", name=b.name))
+            out.append(tr("{name}: diseño sísmico de las anclas (ACI 318-19 §17.10) sin activar; "
+                          "actívelo en el concreto si la estructura es de categoría C o mayor.",
+                          name=b.name) if not b.seismic else
+                       tr("{name}: el refuerzo que asegura el cono de concreto en un sismo (ACI "
+                          "318-19 §17.10.5.4) y las piezas que la placa sujeta se revisan aparte.",
                           name=b.name))
         if any(a.shear for a in b.anchors if a.kind == "rod"):
             out.append(tr("{name}: las varillas toman el cortante solo si sus arandelas van "

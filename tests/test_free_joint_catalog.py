@@ -88,6 +88,10 @@ def test_a_connection_and_its_rows_are_the_same_joint(data):
     assert len(a) == len(b) and np.array(a) == pytest.approx(np.array(b), abs=0.2)
     assert [(e.piece, e.to) for e in again.edges] == [(e.piece, e.to) for e in source.edges]
     assert fj.combinations(entry, SI)
+    # an edge that the conversion asks to weld and touches nothing would be lost without a word
+    for w in source.joint.operations:
+        if isinstance(w, Weld):
+            assert set(w.edges) <= {e.index for e in source.edges if e.group == w.name}, w.name
 
 
 def test_what_cannot_be_converted_says_why():

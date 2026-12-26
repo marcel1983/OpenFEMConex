@@ -26,7 +26,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
-from openconex.core.materials import STEELS
 from openconex.units import Kind
 
 from openfemconex.ar_curves import DISPLACEMENT, INCREMENT, ROTATION, ARCurve
@@ -47,6 +46,7 @@ from openfemconex.free_joint.mesh import FreeMesh
 from openfemconex.free_joint.mesh import build as mesh
 from openfemconex.free_joint.model import COMPONENTS, Forces
 from openfemconex.free_joint.pieces import lengths, shape_of
+from openfemconex.free_joint.steels import grade_of
 from openfemconex.free_joint_checks import weld_windows, whole_welds
 from openfemconex.model import E_STEEL
 from openfemconex.shear_tab_fem import DELTA_MAX
@@ -104,7 +104,7 @@ def strengths(joint: FreeJoint, member: str) -> dict[str, float]:
     0.6 F_y of the walls along the force, F_y Z. For the torsion, F_y Z about z or, in a tube,
     0.6 F_y of its walls."""
     m = joint.member(member)
-    s, Fy = shape_of(m), STEELS[m.grade].Fy
+    s, Fy = shape_of(m), grade_of(m.grade).Fy
     return {"N": Fy * s.area, "Vy": 0.6 * Fy * s.shear_area("y"),
             "Vz": 0.6 * Fy * s.shear_area("z"), "Mx": Fy * s.torsion,
             "My": Fy * s.plastic("y"), "Mz": Fy * s.plastic("z")}

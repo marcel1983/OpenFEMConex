@@ -78,8 +78,9 @@ empujan en ese plano, su extremo queda libre para que el cortante llegue a las a
 | Piezas | Sólidos C3D8I con sus agujeros, sin los filetes de laminación de los perfiles y con las esquinas vivas: un HSS queda con cerca de 3.5 % más de área |
 | Acero | Elastoplástico, con 0.9 F_y (LRFD) o F_y/1.67 (ASD) y 0.9 E; `method=None` usa los valores nominales y `yield_scale` fija otra fluencia sin reducir la rigidez. Las barras quedan elásticas a más de su peralte del nudo |
 | Pernos a corte | Un bloque por plano de corte con la ley del Manual Parte 7, la misma de la placa simple |
+| Rellenos | Una placa suelta, sin soldar y siempre entre las mismas dos piezas (`Resolved.fillers`), no recibe aplastamiento: el perno se apoya en las otras dos. Sus planos de corte se reparten la deformación de uno, y con más de 1/4 in la resistencia del perno baja como en §J5.2. Un relleno soldado es una placa más |
 | Pernos a tracción | Cuatro resortes a 0.4 d del eje, con E·A sobre el agarre, que solo tiran y ceden al llegar a F_nt·A_b (con φ u Ω). Sin pretensión |
-| Filetes | Dos filas de bloques sobre el pie del filete (a 0.25 y 0.75 del cateto) con la curva carga-deformación del Manual Parte 8 para θ = 0. Cada tramo se compara con §J2.4 según el ángulo de su fuerza |
+| Filetes | Dos filas de bloques sobre el pie del filete (a 0.25 y 0.75 del cateto) con la curva carga-deformación del Manual Parte 8 para θ = 0. En la pieza, el pie sigue el giro de todo su espesor. Cada tramo se compara con §J2.4 según el ángulo de su fuerza |
 | Penetración completa | Unión rígida |
 | Penetración parcial | Bloques en la garganta. Se compara con la Tabla J2.5, 0.60 F_EXX·E en cualquier dirección. De borde con borde, la compresión pasa también por contacto |
 | Pernos pasantes de un tubo | Un plano de corte en cada pared; la tracción une la primera pieza con la última y no aprieta el tubo |
@@ -115,6 +116,9 @@ el sentido contrario. La pieza que se pandea es la que más se separa de su plan
   no da una para las placas de una conexión. Todas las verificaciones salen de esa solución. Con ASD la
   rigidez de esa solución se divide entre 1.6, porque sus efectos de segundo orden se dan a la carga de servicio.
 - Las curvas usan la curvatura de su propia carga.
+- Una barra que fluye a propósito (AISC 341-22) no recibe curvatura: se piden doce modos y se usa el primero de otra pieza en el que
+  las paredes de esa barra se mueven menos de la mitad. En PE-2, la viga con M_pr y una curvatura en su alma se quedaba en el 91 % de la carga;
+  de eso responde el límite de ancho entre espesor de la viga y no la unión.
 
 La verificación `free_joint.buckling.<pieza>` compara la carga con 0.877 α (Ec. E3-3), con φ = 0.90 u Ω = 1.67. Es
 un límite superior.
@@ -132,11 +136,39 @@ un límite superior.
 - `free_joint.prying.<grupos>`: tracción con palanca de los pernos de un par de ángulos a su apoyo (Manual, Parte
   9), con la fuerza que tira de la placa que va entre ellos repartida entre los pernos.
 
+### Diseño sísmico
+
+`free_joint_seismic.py` parte del papel de cada barra (`seismic` en su fila) y no de un sistema para todo el nudo:
+
+| Papel | Combinaciones | Requisitos |
+|---|---|---|
+| `OCBF`, `SCBF` | Con Ω0, limitada a la resistencia esperada (F1.6a) y, en una V, la viga con 0.3 P_n (F1.4a); los dos análisis de F2.3 | Tabla D1.1a; F1.5b en una V; en un SCBF, KL/r, área neta de un tubo ranurado, holgura y filetes de la cartela |
+| `collector` | Su N toma el cambio de fuerza de los arriostres, para que la barra que sostiene el nudo conserve su reacción | — |
+| `IMF`, `SMF` | M_pr = C_pr R_y F_y Z_e en la rótula, con 2 M_pr/L_h más la gravedad, hacia los dos lados (AISC 358-22 §2.4) | Tabla D1.1b de viga y columna; en un SMF, columna fuerte (E3.4a) y zona de panel (E3.6e); deriva, con la curva |
+| `SFRS`, `SMF_column` | D2.5b, D2.5c y, con pernos en un SMF, E3.6g | Altura del empalme (D2.5a), garganta de las ranuras, doble tracción en las de penetración parcial |
+| `SMF_splice` | R_y F_y Z de la viga | Zona protegida |
+
+- **Acero esperado.** `free_joint/steels.py` da un acero con R_y F_y y R_t F_u (Tabla A3.2) a la barra que fluye, sin φ y con
+  endurecimiento hasta F_u con 5 % de deformación, y su deformación plástica no es una verificación. Sin endurecimiento
+  no habría equilibrio, porque la carga es igual a la fluencia.
+- **Máximo de la barra.** Con M_pr las alas ya se pandean y la viga llega a su máximo cerca de esa carga; una solución con fuerzas
+  impuestas no pasa de ahí. Si el modelo se detiene con al menos el 98 % y la mayor deformación plástica está en la barra que fluye,
+  se acepta (`free_joint_checks.delivered`) y el reporte lo dice. Las fuerzas quedan hasta un 2 % por debajo de las pedidas.
+- **Propiedades de la barra.** A, Z, r y h/t_w salen de la tabla de AISC, que incluye los filetes de laminación y las esquinas de un
+  tubo. En una sección con medidas propias salen de sus paredes.
+- **Conexión precalificada** (`prequalified`). Las combinaciones con la rótula usan φ_d = 1.00 en lo que fluye y φ_n = 0.90 en lo que se rompe
+  (AISC 358-22 §2.4.1). Sin esa casilla quedan los factores de AISC 360-22.
+- **Anclas** (`Concrete.seismic`). Donde el sismo pasa del 20 % de una fuerza, 0.75 en las resistencias del concreto en tracción (ACI 318-19
+  §17.10.5.4). `overstrength`: fuerzas con Ω0. `ductile`: el acero antes que el concreto y ocho diámetros de longitud libre.
+- **Deriva.** La curva es de una carga en un solo sentido, y a su giro se suma el elástico de media luz de la viga, no el de la columna.
+
 ### Desde el catálogo
 
 El paquete `free_joint_catalog` escribe una conexión del catálogo como nudo libre: `rebuild` da las piezas y
 `convert`, las filas que el usuario edita, los casos y las combinaciones. Cada módulo trae una familia. La
 excepción `NotYet` dice por qué una conexión no se puede convertir y `Conversion.notes`, qué se queda fuera.
+`Conversion.seismic` lleva el papel sísmico de cada barra. Quedan fuera los límites de medidas de AISC 358, la rotación de F2.6b y el
+diseño de los anclajes por lo que entrega la viga o la fluencia de la placa.
 
 | Familia | Se convierte | Todavía no |
 |---|---|---|
@@ -189,20 +221,23 @@ deformación, en los ensayos que llegaron a ella con unos 6 mm o menos:
 
 | Ensayo | Acero, filete (garganta), pernos | Deformación | Ensayo | Modelo | Modelo/ensayo |
 |---|---|---|---|---|---|
-| WT1a | S355, 5 mm, 4 M12 | 6.2 mm | 158 kN | 133 kN | 0.84 |
-| WT1d | igual | 4.5 mm | 150 kN | 127 kN | 0.85 |
-| WT1e | igual | 5.0 mm | 168 kN | 129 kN | 0.77 |
-| WT4Aa | S355, 5 mm, 4 M12, más largo | 5.4 mm | 216 kN | 192 kN | 0.89 |
-| WT4Ab | igual | 4.3 mm | 207 kN | 186 kN | 0.90 |
-| WT7_M12 | S355, 5 mm, 2 M12 | 4.9 mm | 101 kN | 95 kN | 0.94 |
-| WT51a | S690, 5 mm, 4 M12 | 4.1 mm | 194 kN | 208 kN | 1.08 |
-| WT51b | igual | 3.8 mm | 195 kN | 206 kN | 1.06 |
-| WT57_M12 | S690, 5 mm, 2 M12 | 4.4 mm | 122 kN | 125 kN | 1.03 |
-| WT57_M16 | S690, 5 mm, 2 M16 | 6.4 mm (modelo: 6 mm) | 174 kN | 187 kN | 1.08 |
+| WT1a | S355, 5 mm, 4 M12 | 6.2 mm | 158 kN | 143 kN | 0.90 |
+| WT1d | igual | 4.5 mm | 150 kN | 136 kN | 0.91 |
+| WT1e | igual | 5.0 mm | 168 kN | 139 kN | 0.83 |
+| WT4Aa | S355, 5 mm, 4 M12, más largo | 5.4 mm | 216 kN | 204 kN | 0.95 |
+| WT4Ab | igual | 4.3 mm | 207 kN | 197 kN | 0.95 |
+| WT7_M12 | S355, 5 mm, 2 M12 | 4.9 mm | 101 kN | 100 kN | 0.99 |
+| WT51a | S690, 5 mm, 4 M12 | 4.1 mm | 194 kN | 218 kN | 1.12 |
+| WT51b | igual | 3.8 mm | 195 kN | 215 kN | 1.10 |
+| WT57_M12 | S690, 5 mm, 2 M12 | 4.4 mm | 122 kN | 128 kN | 1.05 |
+| WT57_M16 | S690, 5 mm, 2 M16 | 6.4 mm (modelo: 6 mm) | 174 kN | 196 kN | 1.13 |
 
-- Media 0.94, de 0.77 a 1.08. La rigidez inicial va de 0.8 a 1.3 veces la del ensayo.
+- Media 0.99, de 0.83 a 1.13. Son los valores con el pie del filete que gira con todo el espesor de la pieza (fase 8). Antes giraba solo con su
+  mitad exterior y la media era 0.94, de 0.77 a 1.08. Los demás números de esta sección, salvo la tabla de sólidos, son de antes de ese cambio.
+- La rigidez inicial iba de 0.8 a 1.3 veces la del ensayo. Con el cambio, la de WT1 sube a 155 kN/mm: 5 % más que el más rígido de los ocho ensayos
+  iguales (96 a 147) y casi la del modelo de sólidos de abajo, 154 kN/mm. Con 0.3 y 0.6 mm el núcleo da 41 y 78 kN, y los sólidos 40 y 75 kN.
 - Donde manda la placa (S355) el modelo queda por debajo, del lado seguro. Donde mandan los pernos
-  (S690) queda hasta 8 % por encima: en el modelo los pernos ceden, pero **no se rompen**. Las
+  (S690) queda hasta 13 % por encima: en el modelo los pernos ceden, pero **no se rompen**. Las
   comprobaciones deben limitar su fuerza y su deformación.
 - Con las filas del filete a 0.5 y 1.0 del cateto las cargas suben de 1 a 6 % (en los once casos
   calculados): no basta para llegar a los ensayos S355 y empeora los de S690. Se dejan a 0.25 y 0.75.
@@ -213,15 +248,13 @@ la cabeza del perno como sólidos, con los mismos datos de la placa y sin nada d
 
 | Ensayo | Carga a 4 mm, sólidos | Núcleo | Carga a 6 mm, sólidos | Núcleo |
 |---|---|---|---|---|
-| WT1 (garganta 5 mm) | 127 kN | 125 kN | 134 kN | 133 kN |
-| WT2A (3 mm) | 114 kN | 121 kN | 120 kN | 129 kN |
-| WT2B (7 mm) | 140 kN | 132 kN | 148 kN | 140 kN |
-| WT4A | 200 kN | 184 kN | 207 kN | 195 kN |
-| WT51 (S690) | 216 kN | 207 kN | 219 kN | 220 kN |
+| WT1 (garganta 5 mm) | 127 kN | 134 kN | 134 kN | 143 kN |
+| WT2A (3 mm) | 114 kN | 122 kN | 120 kN | 130 kN |
+| WT2B (7 mm) | 140 kN | 152 kN | 148 kN | 162 kN |
+| WT4A | 200 kN | 195 kN | 207 kN | 208 kN |
+| WT51 (S690) | 216 kN | 217 kN | 219 kN | 227 kN |
 
-A 4 y 6 mm el núcleo queda entre 8 % por debajo y 7 % por encima de los sólidos. Con menos
-deformación (0.5 a 2 mm) queda hasta 12 % por debajo, en WT2B y WT4A: ahí es más flexible que los
-sólidos. Los sólidos tienen elementos de 3 mm (con otros
+A 4 y 6 mm el núcleo queda entre 2 % por debajo y 10 % por encima de los sólidos. Los sólidos tienen elementos de 3 mm (con otros
 tamaños los sólidos de WT1 dan de 134 a 142 kN a 6 mm). Los sólidos también quedan bajo los ensayos
 WT1, de 0.78 a 0.86, así que casi toda la diferencia viene de los datos y no de cómo el núcleo une
 las piezas. Dos datos que la publicación no permite fijar la cubren:
@@ -578,12 +611,99 @@ modelo y no el rectángulo de la fórmula.
 Una curva con concreto tarda más que una de acero: cuando las anclas fluyen, CalculiX repite entre 10 y 20 veces cada paso.
 No se convierten los arriostres de ángulo con refuerzo ni un tubo rectangular con rigidizadores de esquina. El aviso lo dice.
 
+**Fase 8: diseño sísmico.** Un ejemplo de cada familia que tiene diseño sísmico en el catálogo, con una combinación de capacidad. ×0.75, ×0.6,
+×0.5 y ×0.18 indican qué parte de la combinación llevan los dos modelos: los empalmes de ejemplo no están dimensionados para ella, y las
+uniones a momento se comparan antes del máximo de la viga. Los filetes marcados con (r) se leen en los dos modelos como en el catálogo, con la recta que
+mejor sigue la fuerza de todo su largo. El arriostre W empernado se compara en AR-11, con el sistema y las cargas de AR-7: el chevron CH-8, con cuatro arriostres y 121 000 nodos,
+no cupo en la memoria del equipo de cálculo.
+
+| Unión y combinación | Resultado | Modelo actual | Nudo libre |
+|---|---|---|---|
+| Arriostres HSS en la unión viga-columna, AR-7, SCBF (a) | Pernos de la viga a la columna, corte | 28.9, 30.5, 35.0 y 44.8 kN | 26.9, 30.5, 35.5 y 45.3 kN |
+| | Pernos de la cartela superior, corte | 51.2 a 54.5 kN | 51.8 a 58.5 kN |
+| | Pernos de la cartela superior, tracción | 89.5, 63.1 y 43.7 kN | 62.9, 43.5 y 28.8 kN; 80 a 83, 50 a 55 y 38 a 39 kN con su fuerza en el eje |
+| | Filete del arriostre | 1027 N/mm | 1008 N/mm |
+| | Filetes de las cartelas a la viga (r) | 1161 y 983 N/mm | 1104 y 901 N/mm |
+| Arriostres W con garras de ángulo soldadas en chevron, CH-9, SCBF (a) | Pernos del alma del arriostre en tracción | 158 a 162 kN | 145 a 146 kN |
+| | Pernos de sus garras | 150 a 172 kN (uno, 39 kN) | 149 a 156 kN |
+| | Filete de las placas del alma (r) | 740 N/mm | 731 N/mm |
+| | Filete de la cartela a la viga (r) | 1750 N/mm | 1624 N/mm |
+| Arriostre W con el alma empernada, AR-11 como OCBF, carga con Ω0 | Pernos de la viga a la placa simple | 83.5, 85.8, 89.3 y 94.2 kN | 82.5, 85.1, 88.7 y 93.7 kN |
+| | Pernos de la cartela a su placa | 106.6, 111.6 y 116.1 kN | 106.4, 111.8 y 116.7 kN |
+| | Pernos del arriostre, en la cartela y en su alma | 99.7 a 107.1 kN; 100.9 a 103.0 kN | 98.6 a 107.6 kN; 101.8 a 106.0 kN |
+| | Filete de la cartela a la viga (r) | 1151 N/mm | 1097 N/mm |
+| | Filetes de las placas simples a la columna (r) | 1675 y 1324 N/mm | 1492 y 1110 N/mm |
+| | Rotura del arriostre en su sección neta (relación) | 0.445 | 0.445 |
+| Placa base con arriostre W, PB-W-SCBF, SCBF (a) | Compresión | 878 kN | 901 kN |
+| | Tracción de las dos anclas | 38.7 y 39.0 kN | 51.2 y 48.7 kN |
+| | Fuerza de la llave | 917 kN, y 351 kN por fricción | 1270 kN |
+| WUF-W, MS-2, M_pr ×0.75 | Filete de la placa del alma a la viga | 1202 N/mm | 1098 N/mm |
+| | Deformación plástica de la viga | 1.27 % | 1.27 % |
+| Viga de sección reducida (RBS), MS-3, M_pr ×0.75 | Perno del alma más cargado | 61.6 kN | 48.8 kN; 58.9 kN con pernos y filetes lineales |
+| | Filete de la placa del alma | 728 N/mm | 631 N/mm; 734 N/mm |
+| Placas de ala con pernos (BFP), MS-5, M_pr ×0.75 | Pernos de las alas | 124.5 a 153.1 kN | 129.9 a 143.5 kN |
+| | Perno del alma más cargado | 55.9 kN | 70.2 kN; 59.2 kN con pernos y filetes lineales |
+| | Filete del alma a la columna | 654 N/mm | 824 N/mm; 655 N/mm |
+| | Filete de la placa de ala a la columna, media | 3381 N/mm | 3370 N/mm |
+| Placa de extremo 4ES, PE-2, M_pr ×0.75 | Pernos de la fila interior | 430 kN | 373 a 389 kN; 398 a 425 kN con su fuerza en el eje |
+| | Pernos de la fila exterior | 467 kN | 423 a 426 kN; 461 kN |
+| | Filete del alma de la viga | 1234 N/mm | 1316 N/mm |
+| Placa embebida, PE-7, fuerzas con Ω0 | Pernos de la placa simple | 40.4, 47.4 y 56.0 kN | 42.9, 44.6 y 46.4 kN |
+| | Compresión contra el muro | 108.4 kN | 103 kN |
+| Empalme de viga con cubreplacas, R_y F_y Z ×0.6 | Pernos de las alas | 115.5 a 119.6 kN | 120.4 a 128.6 kN |
+| | Perno del alma más cargado | 87.8 kN | 93.6 kN |
+| Empalme de columna con cubreplacas y rellenos, E3.6g ×0.18 | Pernos del ala traccionada | 59.7 a 61.4 kN | 58.5 a 60.3 kN |
+| | Pernos del alma, arriba | 37.9, 77.8 y 104.8 kN | 36.6, 83.0 y 97.8 kN |
+| | Pernos del alma, abajo | 64.6, 71.0 y 80.2 kN | 61.2, 71.2 y 81.6 kN |
+| HSS con placa a tope, D2.5b ×0.5 | Filete del tubo menor, media | 1397 N/mm | 1357 a 1396 N/mm |
+| | Su pico en la esquina | 3150 N/mm | 3031 N/mm |
+
+Lo que pasa de 10 %:
+
+- **Tracción de los pernos de AR-7: −28 %, por la posición de la fuerza.** El catálogo tira del ángulo en el eje del perno, y aquí tiran cuatro resortes bajo la
+  cabeza. Con los resortes en el eje, los de arriba quedan a −9 %; los demás, que toman menos, a −11 a −20 %.
+- **Placa base PB-W-SCBF.** Lo mismo que en PB-A1: el catálogo deja que la fricción tome parte del cortante, y aquí la llave lo toma todo, como en la fórmula. Su fuerza
+  actúa más abajo y las anclas suben 11 kN. Queda del lado seguro.
+- **Filetes de las placas simples de AR-11: −11 y −16 %.** El filete del catálogo es rígido y el de aquí cede en su extremo más cargado, como en RBS y BFP. En este
+  caso no se repitió el cálculo sin esa hipótesis.
+- **Pernos y filete del alma de RBS y BFP: −21 y +26 %, por sus curvas.** Lo mismo que en MS-6: el catálogo usa pernos y filetes con su primera
+  rigidez. Con esa hipótesis el nudo libre queda a −4 y +6 % en el perno y a +1 y 0 % en el filete.
+- **Pernos de PE-7: −17 %, por el giro de la viga.** El catálogo modela la viga hasta el centro del vano. Al girar, y con los pernos ya apoyados
+  por la fuerza axial, les lleva un momento de 1.3 kN·m que el nudo libre no recibe. Con ese momento en la barra da 39.5, 45.9 y 52.8 kN (−6 a −2 %).
+  Quien necesite ese efecto debe poner el momento en las cargas. En PE-1, sin fuerza axial, los pernos se mueven en sus ranuras y no hay diferencia.
+- **Pernos de PE-2: −9 a −13 %, por la posición de la fuerza.** Con los cuatro resortes de cada perno en su eje, como en el catálogo, queda a −7 a −1 %.
+- **Lectura de los filetes.** El catálogo comprueba la media o la recta de cada filete, y el nudo libre el peor décimo, que cae en una esquina o en un
+  extremo: 2236 N/mm en la cartela de CH-9, y 0.97 en la placa a tope donde el catálogo da 0.65.
+
+En CH-9 el nudo libre no cumple (1.13) y el catálogo sí (0.86), con la misma resistencia de la sección neta de las placas del alma. En los dos modelos
+CalculiX lleva al alma 580 a 640 kN; la fórmula del catálogo reparte la fuerza por áreas y le da 442 kN.
+
+**El acero de la viga en las uniones a momento soldadas.** El modelo del catálogo usa F_y nominal. Con M_pr pasa del momento plástico de la viga, y con
+el 75 % ya da 15 % de deformación en MS-2 y el triple de fuerza en los pernos de MS-3. El catálogo no resuelve esa combinación con CalculiX: comprueba
+la deriva. Para compararla aquí se le dio a su viga el mismo acero que en el nudo libre, R_y F_y con endurecimiento.
+
+La comparación encontró y corrigió nueve cosas del nudo libre:
+
+1. La barra que fluye a propósito recibía la curvatura de pandeo.
+2. El pie de un filete seguía la cara de la pieza y no todo su espesor: en tubos delgados se torcía.
+3. Un relleno no se apoyaba en el extremo de un alma más gruesa.
+4. WUF-W se convertía sin la soldadura del alma a la columna.
+5. La malla rápida de una placa embebida no encontraba nodos en sus pernos.
+6. El filete del talón de las garras de un arriostre W se perdía al convertir.
+7. El ala de una viga a flexión se comprobaba como una placa suelta.
+8. Un relleno suelto limitaba la fuerza de los pernos con su propio aplastamiento, que no existe. En el empalme de columna la junta se abría 17 mm
+   con el 20 % de la carga, y 3.5 mm en el catálogo.
+9. El alma de una barra W traccionada se comprobaba también como una placa suelta (1.72 en AR-11).
+
+Las tablas de las fases 4 a 7 son anteriores a la segunda. En los nudos en K NA-1 y NA-3 el filete más cargado sube 2 %.
+
 Un empalme grande tarda: EV-1, con 52 000 nodos y 8000 contactos, pasa de una hora con un hilo.
 
 Pruebas: `tests/test_free_joint.py` y `tests/test_free_joint_shapes.py` (piezas, malla y leyes), `tests/test_free_joint_fem.py`
 (CalculiX), `tests/test_free_joint_buckling.py` (pandeo), `tests/test_free_joint_steel.py` (tubos redondos, altura variable, ranuras y
 pernos de tubos), `tests/test_free_joint_ends.py` (aberturas, placas dobladas, alma de la columna, apoyos y empalmes de armadura) y
-`tests/test_free_joint_catalog.py` (conversión, paredes y palanca) y `tests/test_free_joint_concrete.py` (concreto, anclas y llave).
+`tests/test_free_joint_catalog.py` (conversión, paredes y palanca), `tests/test_free_joint_concrete.py` (concreto, anclas y llave) y
+`tests/test_free_joint_seismic.py` (fuerzas de capacidad y requisitos, contra los del catálogo).
 
 ## Verificaciones
 
@@ -599,6 +719,8 @@ AISC 360-22 donde la hay. El identificador es `free_joint.<verificación>.<grupo
 | Deformación de los pernos y de los filetes | Deslizamiento de cada plano de corte y de cada tramo, contra el de rotura de su ley |
 | Aplastamiento y desgarro | Fuerza de cada perno sobre cada pieza y distancia libre en su dirección |
 | Bloque de cortante, corte y tracción en la sección neta | Resultante del grupo sobre la pieza, si los pernos forman una cuadrícula completa |
+| Rotura de una barra W traccionada, unida por el alma | Tracción de la barra en la primera fila de pernos, con la sección neta completa y U de la Tabla D3.1 (§D3), en vez de la tracción en la sección neta del alma sola |
+| Rotura del ala de una viga W a flexión | Momento y tracción de la viga en la última fila de pernos (§H4, §F13.1), en vez de la tracción en la sección neta del ala; si la viga fluye a propósito, AISC 358-22 Ec. 7.5-1. No se usa en barras continuas ni con altura variable |
 | Filetes | Décimo más cargado del largo, con el ángulo de su fuerza |
 | Carga crítica elástica de pandeo | Análisis lineal de estabilidad de la combinación (arriba) |
 | Fluencia de la pared de un tubo y palanca en ángulos, por fórmula | Fuerzas de los filetes y de la placa entre los ángulos (arriba) |
@@ -628,7 +750,7 @@ notas de montaje.
 | `gui/free_joint_window.py` | Pestañas, árbol y análisis |
 
 En el archivo, una conexión tiene `members` (perfil, `azimuth`, `slope`, `roll`, `offset_y`,
-`offset_z`, `reference`, `gap`, `supported`, `continuous`, `ends`, `carries`, `load_at`), `operations` (cada una con
+`offset_z`, `reference`, `gap`, `supported`, `continuous`, `ends`, `carries`, `load_at`, `seismic` y los datos de su papel), `operations` (cada una con
 `op`: `Cut`, `Cope`, `Reduce`, `Taper`, `Slot`, `Plate`, `EndPlate`, `Shape`, `Bolts`, `Weld`, `Concrete`, `Anchors` o `Lug`) y `cases`, donde `loads` guarda las fuerzas de
 cada barra (`N`, `Vy`, `Vz`, `Mx`, `My`, `Mz`, en los ejes de la barra).
 
