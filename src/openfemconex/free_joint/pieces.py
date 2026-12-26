@@ -225,7 +225,8 @@ class Resolved:
 
     def bearing(self) -> list[tuple[str, str, int]]:
         """(piece, other one, edge) where an edge without weld, or finished to bear, stands on
-        the face of another piece or against its edge."""
+        the face of another piece or against its edge. Edge to edge the first one is the
+        thinner, which lies whole on the other: a filler covers only part of the end of a web."""
         welded = {(e.piece, e.to, e.index) for e in self.edges if not e.bearing}
         out = []
         for p in self.pieces.values():
@@ -233,7 +234,8 @@ class Resolved:
                 if p.name == q.name or (p.body and p.body == q.body):
                     continue
                 if abs(p.normal @ q.normal) > 0.9:
-                    if (p.name, q.name) not in [(b, a) for a, b, _ in out]:
+                    if p.thickness < q.thickness + 1e-6 \
+                            and (p.name, q.name) not in [(b, a) for a, b, _ in out]:
                         out += [(p.name, q.name, i) for i in p.sides
                                 if (p.name, q.name, i) not in welded and flush(p, i, q)
                                 and (q.name, p.name) not in {w[:2] for w in welded}]
