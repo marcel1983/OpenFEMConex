@@ -26,7 +26,7 @@ def test_new_connection_and_example_can_be_built():
     assert json.loads(json.dumps(data)) == data
     r = resolve(fj.build(data, SI))
     assert len(r.bolts) == 3 and [e.group for e in r.edges if e.size] == ["filetes"]
-    example = json.loads(EXAMPLE.read_text())["openfemconex"]["connections"][0]
+    example = json.loads(EXAMPLE.read_text(encoding="utf-8"))["openfemconex"]["connections"][0]
     r = resolve(fj.build(example, SI))
     assert len(r.joint.members) == 4 and r.loose() == []
 

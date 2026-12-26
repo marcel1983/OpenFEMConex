@@ -56,7 +56,8 @@ def twin(data):
 
 def connections():
     for path in sorted(EXAMPLES.glob("*.ocnx")):
-        for c in (json.loads(path.read_text()).get("openfemconex") or {}).get("connections") or ():
+        project = json.loads(path.read_text(encoding="utf-8")).get("openfemconex") or {}
+        for c in project.get("connections") or ():
             if c["type"] in catalogue.FAMILIES and c["type"] != "base_plate":
                 yield pytest.param(c, id=f"{path.stem}-{c['name']}".replace(" ", "_"))
 
