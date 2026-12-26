@@ -61,6 +61,8 @@ ADVICE = {
     "block_shear": "Aumente las distancias al borde, la separación entre pernos, su número en la "
                    "dirección de la fuerza o el espesor de la pieza.",
     "net_tension": "Aumente el ancho o el espesor de la pieza, o ponga menos pernos en cada fila.",
+    "member_rupture": "Ponga menos pernos en cada fila o de menor diámetro, alargue el grupo de "
+                      "pernos del alma, una también las alas o use una barra con más área.",
     "flange_rupture": "Ponga menos pernos en cada fila del ala o de menor diámetro, aleje los "
                       "pernos de donde el momento es mayor o use una viga con más ala.",
     "net_shear": "Aumente el alto o el espesor de la pieza, o use pernos de menor diámetro.",

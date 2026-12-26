@@ -368,6 +368,7 @@ adequate**, and neither is a model that does not reach the full load.
 | Strength of the fillet | Mean force in the worst tenth of its length | §J2.4, with its direction |
 | Deformation of the fillet | That of the same tenth | That of fracture, Manual, Part 8 |
 | Block shear and net sections | Force of the group on each piece | §J4.1 to §J4.3 |
+| Rupture of the member at the net section of its web | Tension of the W member at the first row of bolts | §D3, with the whole section and its U |
 | Rupture of the flange of the beam at its holes | Moment and tension of the beam at that section | §H4 and §F13.1 |
 | Spacing and edge distance of the bolts | — | §J3.4 and §J3.5 |
 | Leg and length of the fillets | — | §J2.2b |

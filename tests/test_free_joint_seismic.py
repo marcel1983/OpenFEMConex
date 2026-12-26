@@ -342,6 +342,29 @@ def test_the_flange_of_a_beam_breaks_as_in_the_catalogue():
                                                            rel=0.002)
 
 
+def test_a_brace_bolted_by_its_web_breaks_as_in_the_catalogue():
+    """The whole net section with its shear lag, not the web as a loose plate."""
+    from openfemconex import bracing_project as module
+    from openfemconex import free_joint_checks as checks
+
+    data = example("arriostres_viga_columna", "AR-11")
+    entry, _, combos, _ = free(data)
+    run = module.run(data, SI)
+    combo = next(c for c in combos.values() if c.forces["arriostre superior"].N > 0)
+    theirs = next(c for r in run.combos for c in r.checks
+                  if c.combo == combo.name and c.id == "bracing.upper.member_rupture")
+    m = SimpleNamespace(source=resolve(fj.build(entry, SI)))
+    web = m.source.pieces["arriostre superior.web"]
+    along = m.source.joint.member("arriostre superior").axes()[0]
+    bolts = [b for b in m.source.bolts if web.name in b.pieces]
+    grid = checks.grid_of([web.local(b.point)[:2] for b in bolts])
+    pull = -(web.axes @ along)[:2]
+    k = int(abs(grid.axes @ pull).argmax())
+    row = checks._seen(grid, k, math.copysign(1.0, grid.axes[k] @ pull), bolts[0].point[:0])
+    c = checks._through_web(m, web, row, list(combo.forces.values()), combo.method, combo.name)
+    assert (c.demand, c.capacity) == pytest.approx((theirs.demand, theirs.capacity), rel=0.002)
+
+
 # ------------------------------------------------------------------------- the model
 @pytest.mark.ccx
 @pytest.mark.skipif(shutil.which("ccx") is None, reason="CalculiX is not installed")

@@ -712,6 +712,10 @@ FREE_JOINT: dict[str, str] = {
     "momento es mayor o use una viga con más ala.":
         "Use fewer bolts in each row of the flange or smaller ones, move the bolts away from "
         "where the moment is larger, or use a beam with a larger flange.",
+    "Ponga menos pernos en cada fila o de menor diámetro, alargue el grupo de pernos del alma, "
+    "una también las alas o use una barra con más área.":
+        "Use fewer bolts in each row or smaller ones, make the group of bolts of the web longer, "
+        "connect the flanges too or use a member with a larger area.",
     "Por detrás, sobre el terreno": "From behind, on the ground",
     "Por ejemplo: NL-1, nudo eje C-4": "For example: NL-1, joint at axis C-4",
     "Por fuera": "Outside",
@@ -760,6 +764,8 @@ FREE_JOINT: dict[str, str] = {
     "Resistencia nominal a corte": "Nominal shear strength",
     "Resistencia nominal a tracción": "Nominal tension strength",
     "Retícula": "Grid",
+    "Rotura de la barra en la sección neta de su alma":
+        "Rupture of the member at the net section of its web",
     "Rotura de la sección neta en cortante": "Shear rupture of the net section",
     "Rotura de la sección neta en tracción": "Tensile rupture of the net section",
     "Rotura del ala de la viga en sus agujeros": "Rupture of the flange of the beam at its holes",

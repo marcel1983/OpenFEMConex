@@ -633,6 +633,7 @@ AISC 360-22 donde la hay. El identificador es `free_joint.<verificación>.<grupo
 | Deformación de los pernos y de los filetes | Deslizamiento de cada plano de corte y de cada tramo, contra el de rotura de su ley |
 | Aplastamiento y desgarro | Fuerza de cada perno sobre cada pieza y distancia libre en su dirección |
 | Bloque de cortante, corte y tracción en la sección neta | Resultante del grupo sobre la pieza, si los pernos forman una cuadrícula completa |
+| Rotura de una barra W traccionada, unida por el alma | Tracción de la barra en la primera fila de pernos, con la sección neta completa y U de la Tabla D3.1 (§D3), en vez de la tracción en la sección neta del alma sola |
 | Rotura del ala de una viga W a flexión | Momento y tracción de la viga en la última fila de pernos (§H4, §F13.1), en vez de la tracción en la sección neta del ala; si la viga fluye a propósito, AISC 358-22 Ec. 7.5-1. No se usa en barras continuas ni con altura variable |
 | Filetes | Décimo más cargado del largo, con el ángulo de su fuerza |
 | Carga crítica elástica de pandeo | Análisis lineal de estabilidad de la combinación (arriba) |

@@ -490,6 +490,61 @@ def _flange(m: FreeMesh, piece: Piece, s: _Row, dh: float, forces: list[Forces],
     return c.result("", clause, M, cap, moment)
 
 
+def _through_web(m: FreeMesh, piece: Piece, s: _Row, forces: list[Forces], method: Method,
+                 combo: str) -> CheckResult | None:
+    """Rupture of a pulled I shape at the first row of the bolts of its web, with its whole net
+    section and its shear lag (§D3); None where it does not apply."""
+    source = m.source
+    if not piece.body or piece.body != piece.member or piece.name.rpartition(".")[2] != "web":
+        return None
+    bar = source.joint.member(piece.member)
+    shape = shape_of(bar)
+    if shape.kind not in ("W", "I") or any(isinstance(o, Taper | Reduce) and o.member == bar.name
+                                for o in source.joint.operations):
+        return None
+    axes = bar.axes()
+    if abs(float(s.way @ (piece.axes[:2] @ axes[0]))) < 0.99:
+        return None
+    middle = (s.lines[0] + s.lines[-1]) / 2
+    found = _wrench(m, bar.name, piece.world(s.at(s.near, middle)), forces)
+    N = float(found[0] @ axes[0]) if found is not None else 0.0
+    if N <= 0:
+        return None
+    # the holes of a row of each wall, and the walls that take part in the joint
+    lost, joined = 0.0, set()
+    for wall in source.pieces.values():
+        if wall.body != bar.name:
+            continue
+        across = np.cross(wall.normal, axes[0])
+        places: dict[float, float] = {}
+        for b in source.bolts:
+            if wall.name in b.pieces:
+                places[round(float(b.point @ across))] = b.hole + HOLE_ALLOWANCE
+        lost += wall.thickness * sum(places.values())
+        if places:
+            joined.add(wall.name.rpartition(".")[2])
+    clause = "AISC 360-22 §D3, Table D3.1"
+    c = Calc(method, combo)
+    gross = area_of(bar)
+    an = c.step("A_n", r"A_g - \sum (d_h + 1/16)\,t", gross - lost, Kind.AREA, clause,
+                A_g=(gross, Kind.AREA))
+    if joined >= {"web", "top", "bottom"}:
+        U = c.step("U", "1.0", 1.0, clause=f"{clause}, case 1")
+    else:  # half of the shape cut along the middle of its web; the fillets go with the web
+        web = shape.wall("web").thickness
+        flanges = [(w.width * w.thickness / 2, w.width / 4) for w in shape.walls
+                   if w.part != "web"]
+        rest = gross / 2 - sum(a for a, _ in flanges)
+        x = (sum(a * y for a, y in flanges) + rest * web / 4) / (gross / 2)
+        U = c.step("U", r"\max(1 - \bar{x}/l,\ 0.70\ (n \ge 4))",
+                   max(1 - x / s.length if s.length > 0 else 0.0, 0.70 if s.rows >= 4 else 0.0),
+                   clause=f"{clause}, cases 2 and 7", x=(x, Kind.LENGTH), l=(s.length, Kind.LENGTH))
+    ae = c.step("A_e", "U A_n", U * an, Kind.AREA, clause)
+    pn = c.step("P_n", "F_u A_e", grade_of(piece.grade).Fu * ae, Kind.FORCE, clause)
+    return c.result("", clause, N, c.available(pn, TENSION_RUPTURE, Kind.FORCE, clause, "P_n"),
+                    Kind.FORCE)
+
+
 def group_checks(m: FreeMesh, planes: list[Vector], edges: Edges, method: Method,
                  combo: str, forces: Iterable[Forces] = ()) -> list[CheckResult]:
     """Block shear and net sections of each piece of each regular group. ``forces``: those of the
@@ -529,8 +584,11 @@ def group_checks(m: FreeMesh, planes: list[Vector], edges: Edges, method: Method
                     for (_, free), w in zip(sides, (-1.0, 1.0), strict=True)]
             if not all(free for _, free in back) or s.beyond(-s.way):
                 bent = _flange(m, piece, s, dh, loads, method, combo)
+                pulled = _through_web(m, piece, s, loads, method, combo)
                 if bent is not None:
                     out.append(_named(bent, "flange_rupture", group, name))
+                elif pulled is not None:
+                    out.append(_named(pulled, "member_rupture", group, name))
                 elif s.rows > 1:  # the group pulls the piece from what holds it
                     whole = s.width + sides[0][0] + sides[1][0]
                     spread = s.width + 2 * math.tan(math.radians(30)) * s.length

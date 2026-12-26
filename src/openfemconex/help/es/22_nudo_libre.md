@@ -370,6 +370,7 @@ cumple**, y un modelo que no alcanza toda la carga tampoco cumple.
 | Resistencia del filete | Fuerza media en el peor décimo de su largo | §J2.4, con su dirección |
 | Deformación del filete | La del mismo décimo | La de rotura, Manual, Parte 8 |
 | Bloque de cortante y secciones netas | Fuerza del grupo en cada pieza | §J4.1 a §J4.3 |
+| Rotura de la barra en la sección neta de su alma | Tracción de la barra W en la primera fila de pernos | §D3, con la sección completa y su U |
 | Rotura del ala de la viga en sus agujeros | Momento y tracción de la viga en esa sección | §H4 y §F13.1 |
 | Separación y borde de los pernos | — | §J3.4 y §J3.5 |
 | Cateto y largo de los filetes | — | §J2.2b |
