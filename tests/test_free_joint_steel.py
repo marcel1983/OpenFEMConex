@@ -45,7 +45,7 @@ ccx = pytest.mark.skipif(shutil.which("ccx") is None, reason="needs CalculiX")
 
 def example(name):
     return next(c for path in sorted(EXAMPLES.glob("*.ocnx"))
-                for c in (json.loads(path.read_text()).get("openfemconex") or {})
+                for c in (json.loads(path.read_text(encoding="utf-8")).get("openfemconex") or {})
                 .get("connections") or () if c["name"].startswith(name))
 
 

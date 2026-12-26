@@ -44,7 +44,7 @@ KEEP_OUT = {"placa_base_arriostres_scbf", "rigidizadores_tubo"}
 
 def concrete_examples():
     for path in sorted(EXAMPLES.glob("*.ocnx")):
-        data = json.loads(path.read_text())
+        data = json.loads(path.read_text(encoding="utf-8"))
         for i in base_plates.indexes(data):
             yield path.stem, {**base_plates.tree(data, i), "type": "base_plate"}
         for c in (data.get("openfemconex") or {}).get("connections") or ():

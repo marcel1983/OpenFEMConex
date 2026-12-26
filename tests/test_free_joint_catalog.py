@@ -44,7 +44,8 @@ def examples(kind):
     """The connections of a type in the examples."""
     out = []
     for path in sorted(EXAMPLES.glob("*.ocnx")):
-        for c in (json.loads(path.read_text()).get("openfemconex") or {}).get("connections") or ():
+        project = json.loads(path.read_text(encoding="utf-8")).get("openfemconex") or {}
+        for c in project.get("connections") or ():
             if c["type"] == kind:
                 out.append(c)
     return out
