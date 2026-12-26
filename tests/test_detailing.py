@@ -62,7 +62,7 @@ def test_end_plate_layout():
 
 def test_through_bolt_layout():
     path = Path(__file__).parents[1] / "examples" / "pernos_pasantes.ocnx"
-    conns = json.loads(path.read_text())["openfemconex"]["connections"]
+    conns = json.loads(path.read_text(encoding="utf-8"))["openfemconex"]["connections"]
     data = next(c for c in conns if c.get("type") == tbp.TYPE)
     results = tbp.with_detailing(data, US, tbp.run(data, US))
     assert results[0].combo.name == detailing.DETAIL_COMBO
