@@ -6,7 +6,9 @@ against the connections of the catalogue that they come from."""
 import json
 import math
 import shutil
+from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from openconex.core.loads import Method
@@ -304,6 +306,42 @@ def test_the_form_shows_the_fields_of_the_role():
     assert "story_height" in shown["SFRS"] and "brace_length" not in shown[""]
 
 
+def test_the_flange_of_a_beam_breaks_as_in_the_catalogue():
+    """AISC 358-22 Eq. 7.5-1 and the block shear of the flange, that cannot cross the web."""
+    from openfemconex import end_plate_project as module
+    from openfemconex import free_joint_checks as checks
+
+    data = example("momento_soldado", "MS-5")
+    entry, _, combos, _ = free(data)
+    run = module.run(data, SI)
+    theirs = {(c.combo, c.id): c for r in run.combos for c in r.checks}
+    rupture = next(c for c in run.seismic if c.id == "seismic.bfp_beam_flange_rupture")
+    for name in ("U", "AISC 358 +"):
+        combo = combos[name]
+        joint = fs.expected_joint(fj.build(entry, SI), combo.expected)
+        m = SimpleNamespace(source=resolve(joint))
+        flange, along = m.source.pieces["viga.top"], joint.member("viga").axes()[0]
+        bolts = [b for b in m.source.bolts if b.group == "pernos superior"]
+        grid = checks.grid_of([flange.local(b.point)[:2] for b in bolts])
+        pull = -(flange.axes @ along)[:2]  # the plate pulls the flange towards the column
+        k = int(abs(grid.axes @ pull).argmax())
+        row = checks._seen(grid, k, math.copysign(1.0, grid.axes[k] @ pull), bolts[0].point[:0])
+        block = checks._block(checks.Edges(m.source), flange, row, bolts[0].hole)
+        assert block[3] == 1.0 and block[0] == pytest.approx(
+            2 * flange.thickness * (6 * 76.2 + 1.75 * 25.4), rel=0.01)
+        c = checks._flange(m, flange, row, bolts[0].hole + checks.HOLE_ALLOWANCE,
+                           list(combo.forces.values()), combo.method, name)
+        if name == "U":
+            s = STEELS[joint.member("viga").grade]
+            other = theirs["U", "moment.beam_flexural_rupture"]
+            assert not other.applicable  # the flange yields before: the plastic moment is left
+            assert c.capacity == pytest.approx(0.9 * s.Fy * fs.plastic_of(joint.member("viga")))
+            assert c.demand < other.demand  # at the last row, not at the face of the column
+        else:
+            assert (c.demand, c.capacity) == pytest.approx((rupture.demand, rupture.capacity),
+                                                           rel=0.002)
+
+
 # ------------------------------------------------------------------------- the model
 @pytest.mark.ccx
 @pytest.mark.skipif(shutil.which("ccx") is None, reason="CalculiX is not installed")
@@ -311,6 +349,9 @@ def test_a_beam_that_yields_does_not_fail_by_its_own_strain(tmp_path):
     data = frame()
     joint, who = fj.build(data, SI), fs.roles(data, SI)
     combo = next(c for c in fj.combinations(data, SI) if c.name == "AISC 358 +")
+    # part of the load: the joint of this example is not sized for the hinge
+    combo = replace(combo, forces={k: replace(f, Vz=0.3 * f.Vz, My=0.3 * f.My)
+                                   for k, f in combo.forces.items()})
     side, = fj.solve_combination(joint, combo, tmp_path, fast=True, roles=who)
     beam = joint.members[1].name
     strained = {c.id for c in side.checks if c.id.startswith("free_joint.strain.")}

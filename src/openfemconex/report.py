@@ -44,6 +44,7 @@ TITLES = {
     "free_joint.weld_stretch": "Deformación del filete",
     "free_joint.block_shear": "Bloque de cortante",
     "free_joint.net_tension": "Rotura de la sección neta en tracción",
+    "free_joint.flange_rupture": "Rotura del ala de la viga en sus agujeros",
     "free_joint.net_shear": "Rotura de la sección neta en cortante",
     "free_joint.bolt_spacing": "Separación mínima entre pernos",
     "free_joint.bolt_edge": "Distancia mínima del perno al borde",

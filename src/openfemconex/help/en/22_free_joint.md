@@ -368,6 +368,7 @@ adequate**, and neither is a model that does not reach the full load.
 | Strength of the fillet | Mean force in the worst tenth of its length | §J2.4, with its direction |
 | Deformation of the fillet | That of the same tenth | That of fracture, Manual, Part 8 |
 | Block shear and net sections | Force of the group on each piece | §J4.1 to §J4.3 |
+| Rupture of the flange of the beam at its holes | Moment and tension of the beam at that section | §H4 and §F13.1 |
 | Spacing and edge distance of the bolts | — | §J3.4 and §J3.5 |
 | Leg and length of the fillets | — | §J2.2b |
 | Partial penetration and its throat | Mean force in the worst tenth of its length | Tables J2.5 and J2.3 |
@@ -467,6 +468,11 @@ The program looks for them in the groups that fill a grid, from the free edges o
 of the force. A welded edge or the end of the model is not a free edge. When the force is inclined, both
 components are combined as the root of the sum of their squares. In tension, the width of the net section is
 limited to that of Whitmore, at 30°.
+
+In the flange of a W beam the web rules out the blocks that would have to cross it: the one in the middle, between the
+two lines of bolts, and the one of the two tips of the flange remain. When the beam is bent, its flange is not checked as a loose plate, because the web takes part
+of the force. The rupture of the flange with holes is used, with the moment and the tension of the beam at the last row
+of bolts (§H4 and §F13.1). A beam that yields by design has to break after it yields: R_y F_y Z ≤ R_t F_u Z_net (AISC 358, Eq. 7.5-1).
 
 ### What has no formula
 

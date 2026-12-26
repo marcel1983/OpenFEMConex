@@ -61,6 +61,8 @@ ADVICE = {
     "block_shear": "Aumente las distancias al borde, la separación entre pernos, su número en la "
                    "dirección de la fuerza o el espesor de la pieza.",
     "net_tension": "Aumente el ancho o el espesor de la pieza, o ponga menos pernos en cada fila.",
+    "flange_rupture": "Ponga menos pernos en cada fila del ala o de menor diámetro, aleje los "
+                      "pernos de donde el momento es mayor o use una viga con más ala.",
     "net_shear": "Aumente el alto o el espesor de la pieza, o use pernos de menor diámetro.",
     "bolt_spacing": "Separe los pernos al menos 2⅔ d.",
     "bolt_edge": "Aleje el perno del borde o agrande la pieza hasta la distancia de la Tabla J3.4.",

@@ -370,6 +370,7 @@ cumple**, y un modelo que no alcanza toda la carga tampoco cumple.
 | Resistencia del filete | Fuerza media en el peor décimo de su largo | §J2.4, con su dirección |
 | Deformación del filete | La del mismo décimo | La de rotura, Manual, Parte 8 |
 | Bloque de cortante y secciones netas | Fuerza del grupo en cada pieza | §J4.1 a §J4.3 |
+| Rotura del ala de la viga en sus agujeros | Momento y tracción de la viga en esa sección | §H4 y §F13.1 |
 | Separación y borde de los pernos | — | §J3.4 y §J3.5 |
 | Cateto y largo de los filetes | — | §J2.2b |
 | Penetración parcial y su garganta | Fuerza media en el peor décimo de su largo | Tablas J2.5 y J2.3 |
@@ -470,6 +471,11 @@ El programa los busca en los grupos que llenan una retícula, a partir de los bo
 la dirección de la fuerza. Un borde soldado o el extremo del modelo no es un borde libre. Si la fuerza va
 inclinada, las dos componentes se combinan con la raíz de la suma de sus cuadrados. En tracción, el ancho de
 la sección neta se limita al de Whitmore, a 30°.
+
+En el ala de una viga W el alma impide los bloques que tendrían que cruzarla: quedan el del centro, entre las dos
+líneas de pernos, y el de las dos puntas del ala. Si la viga trabaja a flexión, el ala no se comprueba como una placa suelta, porque el alma toma parte
+de la fuerza. Se usa la rotura del ala con agujeros, con el momento y la tracción de la viga en la última fila de pernos
+(§H4 y §F13.1). En una viga que fluye a propósito se comprueba que rompa después de fluir: R_y F_y Z ≤ R_t F_u Z_neto (AISC 358, Ec. 7.5-1).
 
 ### Lo que no tiene fórmula
 

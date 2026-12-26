@@ -708,6 +708,10 @@ FREE_JOINT: dict[str, str] = {
     "Plano x-y": "x-y plane",
     "Plano x-z": "x-z plane",
     "Plano y-z": "y-z plane",
+    "Ponga menos pernos en cada fila del ala o de menor diámetro, aleje los pernos de donde el "
+    "momento es mayor o use una viga con más ala.":
+        "Use fewer bolts in each row of the flange or smaller ones, move the bolts away from "
+        "where the moment is larger, or use a beam with a larger flange.",
     "Por detrás, sobre el terreno": "From behind, on the ground",
     "Por ejemplo: NL-1, nudo eje C-4": "For example: NL-1, joint at axis C-4",
     "Por fuera": "Outside",
@@ -758,6 +762,7 @@ FREE_JOINT: dict[str, str] = {
     "Retícula": "Grid",
     "Rotura de la sección neta en cortante": "Shear rupture of the net section",
     "Rotura de la sección neta en tracción": "Tensile rupture of the net section",
+    "Rotura del ala de la viga en sus agujeros": "Rupture of the flange of the beam at its holes",
     "Rótula plástica, desde el nudo": "Plastic hinge, from the node",
     "Se apoya": "Supported",
     "Se hacen en este orden: cada una puede usar las piezas de las anteriores.":
