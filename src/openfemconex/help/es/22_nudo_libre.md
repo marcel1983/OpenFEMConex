@@ -445,6 +445,9 @@ Una barra que fluye a propósito en el diseño sísmico no recibe curvatura ni e
 máximo probable sus paredes ya empiezan a pandearse, y AISC 341 lo controla con el límite de ancho entre espesor. El
 programa usa la primera forma en la que participa otra pieza.
 
+Si el modelo se detiene entre el 98 y el 100 % de la carga y la mayor deformación plástica está en esa barra, el programa
+acepta la solución: la barra llegó a su máximo y la unión ya recibió toda su fuerza. El reporte lo indica.
+
 El pandeo de una barra fuera del nudo no se incluye: revísela con su longitud real.
 
 ### Concreto y anclas

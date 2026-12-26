@@ -438,7 +438,11 @@ def _fem_blocks(side: fj.FemSide, units: UnitSystem, figures: Mapping[str, Any],
 
     r = side.results
     out: list = [("h3", "Modelo CalculiX")]
-    if not r.converged:
+    if not r.converged and checks.delivered(side.model, r):
+        out.append(("p", tr("La barra que fluye a propósito llegó a su máximo con el {pct} % de la "
+                            "carga: la unión ya recibió toda la fuerza que esa barra entrega.",
+                            pct=f"{100 * r.fraction:.1f}")))
+    elif not r.converged:
         out.append(("p", tr("El análisis no convergió: llegó al {pct} % de la carga. Los "
                             "resultados son los del último incremento resuelto.",
                             pct=f"{100 * r.fraction:.0f}"), "ng"))

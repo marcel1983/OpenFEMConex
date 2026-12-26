@@ -507,7 +507,10 @@ def fem_checks(m: FreeMesh, res: FreeResult, method: Method, combo: str,
 
     out, forces = [], list(forces)
     if not res.converged:
-        out.append(unconverged(f"{PREFIX}.fem_converged", res.fraction, combo, method))
+        done = delivered(m, res)
+        check = unconverged(f"{PREFIX}.fem_{'delivered' if done else 'converged'}", res.fraction,
+                            combo, method)
+        out.append(check.model_copy(update={"applicable": False}) if done else check)
     for name, strain in res.strain.items():
         if is_expected(m.source.pieces[name].grade):
             continue  # it yields by design (AISC 341-22)
@@ -531,6 +534,20 @@ def fem_checks(m: FreeMesh, res: FreeResult, method: Method, combo: str,
             + prying_checks(m, res.planes, method, combo)
             + wall_checks(m, res, forces, method, combo)
             + concrete_checks(m, res, method, combo, forces, quake))
+
+
+DELIVERED = 0.98
+"""Part of the load of a member that yields by design from which it has given all it can."""
+
+
+def delivered(m: FreeMesh, res: FreeResult) -> bool:
+    """Whether the model stopped because a member that yields by design (AISC 341-22) reached its
+    peak: practically at the whole load, with the largest plastic strain of the joint in it. The
+    joint has then taken all that the member can bring. Its walls buckle there, and no solution
+    with imposed forces goes past it."""
+    if res.fraction < DELIVERED or not res.strain:
+        return False
+    return is_expected(m.source.pieces[max(res.strain, key=lambda n: res.strain[n])].grade)
 
 
 PHI_N = 0.90

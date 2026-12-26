@@ -471,6 +471,7 @@ FREE_JOINT: dict[str, str] = {
     "Excentricidad en z": "Eccentricity along z",
     "Extracción del ancla": "Pullout of the anchor",
     "FEM: carga alcanzada por el modelo": "FEM: load reached by the model",
+    "FEM: la barra entregó toda su resistencia": "FEM: the member gave all its strength",
     "Faltan combinaciones por resolver con CalculiX: sin su modelo no están verificadas.":
         "There are combinations still to be solved with CalculiX: without their model they are "
         "not checked.",
@@ -530,6 +531,10 @@ FREE_JOINT: dict[str, str] = {
     "Incompleto: falta resolver con CalculiX {names}.":
         "Incomplete: still to be solved with CalculiX: {names}.",
     "Interacción de tracción y cortante en las anclas": "Tension and shear together in the anchors",
+    "La barra que fluye a propósito llegó a su máximo con el {pct} % de la carga: la unión ya "
+    "recibió toda la fuerza que esa barra entrega.":
+        "The member that yields by design reached its peak at {pct} % of the load: the joint "
+        "already took all the force that it brings.",
     "La barra se corta contra la placa": "The member is cut to the plate",
     "La cara de cada pieza marcada recorta el trozo": "The face of each ticked piece cuts it",
     "La cara de cada pieza marcada recorta la placa":

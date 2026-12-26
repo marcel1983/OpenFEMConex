@@ -2,6 +2,7 @@
 # Copyright (C) 2026 The OpenFEMConex contributors
 """Free joints: checks, curves and report, with made-up results of the model."""
 
+import dataclasses
 import re
 from pathlib import Path
 
@@ -65,6 +66,25 @@ def result(m, V=V, strain=0.01, stretch=0.2, q=400.0, converged=True):
 
 def by_id(found):
     return {c.id.removeprefix("free_joint."): c for c in found}
+
+
+def test_a_model_that_stops_at_the_peak_of_the_member_that_yields(mesh):
+    from openfemconex.free_joint.steels import expected
+
+    pieces = {n: dataclasses.replace(p, grade=expected(p.grade)) if p.body == "viga" else p
+              for n, p in mesh.source.pieces.items()}
+    m = dataclasses.replace(mesh, source=dataclasses.replace(mesh.source, pieces=pieces))
+
+    def found(fraction, beam):
+        r = result(m, converged=False)
+        r.fraction = fraction
+        r.strain["viga.top"] = beam
+        return by_id(checks.fem_checks(m, r, Method.LRFD, "U"))
+
+    peak = found(0.99, 0.03)
+    assert not peak["fem_delivered"].applicable and "fem_converged" not in peak
+    for other in (found(0.97, 0.03), found(0.99, 0.005)):  # too soon, or the plate gives way
+        assert other["fem_converged"].ratio > 1
 
 
 def test_checks_of_a_shear_tab_by_hand(mesh):

@@ -150,6 +150,9 @@ un límite superior.
 - **Acero esperado.** `free_joint/steels.py` da un acero con R_y F_y y R_t F_u (Tabla A3.2) a la barra que fluye, sin φ y con
   endurecimiento hasta F_u con 5 % de deformación, y su deformación plástica no es una verificación. Sin endurecimiento
   no habría equilibrio, porque la carga es igual a la fluencia.
+- **Máximo de la barra.** Con M_pr las alas ya se pandean y la viga llega a su máximo cerca de esa carga; una solución con fuerzas
+  impuestas no pasa de ahí. Si el modelo se detiene con al menos el 98 % y la mayor deformación plástica está en la barra que fluye,
+  se acepta (`free_joint_checks.delivered`) y el reporte lo dice. Las fuerzas quedan hasta un 2 % por debajo de las pedidas.
 - **Propiedades de la barra.** A, Z, r y h/t_w salen de la tabla de AISC, que incluye los filetes de laminación y las esquinas de un
   tubo. En una sección con medidas propias salen de sus paredes.
 - **Conexión precalificada** (`prequalified`). Las combinaciones con la rótula usan φ_d = 1.00 en lo que fluye y φ_n = 0.90 en lo que se rompe

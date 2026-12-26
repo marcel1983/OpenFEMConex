@@ -27,6 +27,7 @@ __all__ = ["ComboReport", "TITLES", "blocks_to_html", "check_title", "closing_bl
 
 TITLES = {
     "free_joint.fem_converged": "FEM: carga alcanzada por el modelo",
+    "free_joint.fem_delivered": "FEM: la barra entregó toda su resistencia",
     "free_joint.strain": "Deformación plástica de la pieza",
     "free_joint.dent": "Hundimiento de la pared del tubo",
     "free_joint.wall_yield": "Fluencia de la pared del tubo, por fórmula",
