@@ -33,14 +33,14 @@ EXAMPLES = Path(__file__).parents[1] / "examples"
 
 
 def example(file: str, name: str) -> dict:
-    data = json.loads((EXAMPLES / f"{file}.ocnx").read_text())
+    data = json.loads((EXAMPLES / f"{file}.ocnx").read_text(encoding="utf-8"))
     return next(c for c in data["openfemconex"]["connections"] if c["name"].startswith(name))
 
 
 def base_plate(file: str) -> dict:
     from openfemconex import base_plates
 
-    data = json.loads((EXAMPLES / f"{file}.ocnx").read_text())
+    data = json.loads((EXAMPLES / f"{file}.ocnx").read_text(encoding="utf-8"))
     return {**base_plates.tree(data, base_plates.indexes(data)[0]), "type": "base_plate"}
 
 
