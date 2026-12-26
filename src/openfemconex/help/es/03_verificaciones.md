@@ -222,7 +222,7 @@ La torsión de la columna (T) no se considera, como en la columna vertical.
 | Dato | Qué es y cómo se usa |
 |---|---|
 | Dirección | Eje fuerte, débil o ambos (llave en cruz) |
-| Ancho, empotramiento, espesor, acero | Aplastamiento contra el concreto bajo el mortero, flexión y cortante de la llave; en el modelo, un resorte de rigidez Ec × ancho |
+| Ancho, empotramiento, espesor, acero | Aplastamiento contra el concreto bajo el mortero, flexión y cortante de la llave. Apoya solo hasta dos espesores bajo la cara del concreto (ACI 318-19 §17.11.2.1.1): más profundidad no da más resistencia al aplastamiento, más espesor o más ancho sí; en el modelo, un resorte de rigidez Ec × ancho |
 | Filete a la placa | Soldadura de la llave a la placa, en ambas caras (J2.4) |
 
 ### Refuerzo del pedestal

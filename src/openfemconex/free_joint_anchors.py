@@ -428,20 +428,12 @@ def _lug(m, f: ConcreteForces, method: Method, combo: str) -> list[CheckResult]:
     return list(best.values())
 
 
-def _lug_depth(lug: LugLine) -> float:
-    """Depth of the area that bears: up to 2 t under the face of the concrete and, in a cross, at
-    each side of the other plate, which stiffens it (ACI 318-19 §17.11.2.1.1)."""
-    depth = min(lug.embedment, 2 * lug.thickness)
-    if lug.direction == "both":
-        depth += (lug.embedment - depth) * min(5 * lug.thickness / lug.width, 1.0)
-    return depth
-
-
 def _one_way(b: Block, lug: LugLine, V: float, side: int, P: float, method: Method, combo: str
              ) -> list[CheckResult]:
     out: list[CheckResult] = []
     if method is Method.LRFD:
-        depth = _lug_depth(lug)
+        depth = aci.shear_lug_bearing_depth(lug.width, lug.embedment, lug.thickness,
+                                            lug.direction == "both")
         # §17.11.2.2: compression helps the bearing and tension harms it
         n = sum(1 for a in b.anchors)
         factor = 1.0
