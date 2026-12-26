@@ -362,7 +362,7 @@ adequate**, and neither is a model that does not reach the full load.
 |---|---|---|
 | Plastic strain of the piece | Average in a circle of 12.5 mm radius | 5 % (EN 1993-1-5 §C.8); it can be changed in *Analysis* |
 | Dent of the wall of a tube | Displacement of the wall from the line between its corners | 3 % of its width (IIW and CIDECT) |
-| Shear, tension and both on the bolt | Most loaded bolt | §J3.7 and §J3.8 |
+| Shear, tension and both on the bolt | Most loaded bolt | §J3.7 and §J3.8; with the reduction of §J5.2 if it goes through a loose filler thicker than 1/4 in |
 | Bearing and tearout at the hole | Force of each bolt on each piece and its direction | §J3.11 |
 | Deformation of the bolt and its hole | Slip of the bolt | 0.34 in, Manual, Part 7 |
 | Strength of the fillet | Mean force in the worst tenth of its length | §J2.4, with its direction |

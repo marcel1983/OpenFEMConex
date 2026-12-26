@@ -78,6 +78,7 @@ empujan en ese plano, su extremo queda libre para que el cortante llegue a las a
 | Piezas | Sólidos C3D8I con sus agujeros, sin los filetes de laminación de los perfiles y con las esquinas vivas: un HSS queda con cerca de 3.5 % más de área |
 | Acero | Elastoplástico, con 0.9 F_y (LRFD) o F_y/1.67 (ASD) y 0.9 E; `method=None` usa los valores nominales y `yield_scale` fija otra fluencia sin reducir la rigidez. Las barras quedan elásticas a más de su peralte del nudo |
 | Pernos a corte | Un bloque por plano de corte con la ley del Manual Parte 7, la misma de la placa simple |
+| Rellenos | Una placa suelta, sin soldar y siempre entre las mismas dos piezas (`Resolved.fillers`), no recibe aplastamiento: el perno se apoya en las otras dos. Sus planos de corte se reparten la deformación de uno, y con más de 1/4 in la resistencia del perno baja como en §J5.2. Un relleno soldado es una placa más |
 | Pernos a tracción | Cuatro resortes a 0.4 d del eje, con E·A sobre el agarre, que solo tiran y ceden al llegar a F_nt·A_b (con φ u Ω). Sin pretensión |
 | Filetes | Dos filas de bloques sobre el pie del filete (a 0.25 y 0.75 del cateto) con la curva carga-deformación del Manual Parte 8 para θ = 0. En la pieza, el pie sigue el giro de todo su espesor. Cada tramo se compara con §J2.4 según el ángulo de su fuerza |
 | Penetración completa | Unión rígida |

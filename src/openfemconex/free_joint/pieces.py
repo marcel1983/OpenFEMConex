@@ -223,6 +223,18 @@ class Resolved:
                 out[p.name, q.name] = None
         return list(out)
 
+    def fillers(self) -> set[str]:
+        """Loose fillers: plates held by nothing but bolts that always join the same two pieces
+        through them. No force ends in them, so they take no bearing from their bolts."""
+        held = {name for e in self.edges for name in (e.piece, e.to)}
+        beside: dict[str, set[tuple[str, ...]]] = {}
+        for b in self.bolts:
+            for i, name in enumerate(b.pieces):
+                beside.setdefault(name, set()).add(b.pieces[max(i - 1, 0):i + 2])
+        return {name for name, near in beside.items()
+                if len({frozenset(q) for q in near}) == 1 and all(len(q) == 3 for q in near)
+                and not self.pieces[name].body and name not in held}
+
     def bearing(self) -> list[tuple[str, str, int]]:
         """(piece, other one, edge) where an edge without weld, or finished to bear, stands on
         the face of another piece or against its edge. Edge to edge the first one is the

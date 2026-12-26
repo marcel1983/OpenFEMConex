@@ -258,6 +258,32 @@ def test_a_filler_presses_on_part_of_the_end_of_a_thicker_plate():
     assert sum(c.area for c in pressed) == pytest.approx(80 * 4, rel=0.02)
 
 
+@pytest.mark.parametrize("filler", [4.0, 10.0])
+def test_a_loose_filler_takes_no_bearing_from_its_bolts(filler):
+    """Between two plates the bolt bears on them alone, and its shear is that of §J5.2."""
+    a = Member("a", "W12X26", length=600, supported=True)
+    web = profile_of(a.section).wall("web").thickness / 2
+
+    def plate(name, t, high, y):
+        return Plate(name, t, ((420, -40), (high, -40), (high, 40), (420, 40)), origin=(0, y, 0))
+
+    joint = FreeJoint("placas", [a], [
+        plate("suelta", filler, 580, web + filler / 2), plate("otra", 12.0, 700, web + filler + 6),
+        Bolts("p", ("a.web", "suelta", "otra"), ((500.0, 0.0),), 20.0)])
+    r = resolve(joint)
+    assert r.fillers() == {"suelta"}
+    inches = filler / 25.4
+    factor = 1.0 if inches <= 0.25 else 1 - 0.4 * (inches - 0.25)
+    planes = build(r, 20.0).planes
+    bolt = r.bolts[0]
+    assert [p.series for p in planes] == [2, 2]
+    assert [p.strength for p in planes] == pytest.approx([factor * bolt.Fnv * bolt.area] * 2)
+    # with a weld it is one more plate, that takes its part
+    welded = FreeJoint("placas", joint.members, [
+        *joint.operations, Weld("f", "suelta", "a.web", 3.0)])
+    assert resolve(welded).fillers() == set()
+
+
 def test_touching_pieces_press_without_bolts():
     joint = FreeJoint("placas", [Member("a", "W12X26", length=600, supported=True)], [
         Plate("apoyada", 10.0, ((100, -60), (300, -60), (300, 60), (100, 60)),

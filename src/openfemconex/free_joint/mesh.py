@@ -23,6 +23,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 
 import numpy as np
+from openconex.connections.splice.splice import filler_factor
 
 from openfemconex.ar_mesh import _Body
 from openfemconex.free_joint.concrete_mesh import (
@@ -123,6 +124,10 @@ class BoltPlane:
     """Position in the bolt of the piece before the surface."""
     around: list[tuple[int, int]] = field(default_factory=list)
     """The points of the two pieces that meet in the surface."""
+    series: int = 1
+    """Surfaces, this one included, that loose fillers put between the same two pieces."""
+    filler: float = 1.0
+    """Factor of the shear of the bolt for those fillers (AISC 360-22 §J5.2)."""
 
     @property
     def axis(self) -> np.ndarray:
@@ -521,6 +526,7 @@ class _Builder:
         from openfemconex.model import E_STEEL
 
         out = []
+        loose = self.source.fillers()
         for bolt in self.source.bolts:
             parts = [self.source.pieces[n] for n in bolt.pieces]
             bearing = [2.4 * bolt.diameter * p.thickness * steel_of(p.grade).Fu for p in parts]
@@ -534,14 +540,21 @@ class _Builder:
                         for p, z in ((parts[0], 0.0), (parts[-1], far))]
             for i, point in bolt.pairs:
                 inner = [b / (2 if 0 < j < len(parts) - 1 else 1) for j, b in enumerate(bearing)]
-                strength = min(bolt.Fnv * bolt.area, inner[i], inner[i + 1])
+                one, two = i, i + 1  # the pieces that bear on the bolt beyond the fillers
+                while bolt.pieces[one] in loose:
+                    one -= 1
+                while bolt.pieces[two] in loose:
+                    two += 1
+                factor = filler_factor(sum(p.thickness for p in parts[one + 1:two]))
+                strength = min(factor * bolt.Fnv * bolt.area, inner[one], inner[two])
                 around = parts[0].axes[:2]
                 a = self.bolt_points(parts[i].name, bolt, point, around)
                 b = self.bolt_points(parts[i + 1].name, bolt, point, around)
                 near = list(zip(a[1:], b[1:], strict=True))
                 pull = near if ends is None else \
                     list(zip(*ends, strict=True)) if i == 0 else []
-                out.append(BoltPlane(bolt, a[0], b[0], point, strength, k, pull, i, near))
+                out.append(BoltPlane(bolt, a[0], b[0], point, strength, k, pull, i, near,
+                                     two - one, factor))
         return out
 
     def contacts(self, sections: set[int]) -> list[Contact]:

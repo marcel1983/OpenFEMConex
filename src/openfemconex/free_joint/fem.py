@@ -375,13 +375,14 @@ def write_inp(path: str | Path, m: FreeMesh, forces: Iterable[Forces], *,
                 f.write(f"{eid}, " + ", ".join(str(first + j) for j in range(8)) + "\n")
 
         laws: dict[str, tuple] = {}
-        by_strength: dict[float, list[int]] = {}
+        by_strength: dict[tuple[float, int], list[int]] = {}
         for k, p in enumerate(m.planes):
-            by_strength.setdefault(round(p.strength, 3), []).append(k)
-        for j, (r, which) in enumerate(by_strength.items(), start=1):
+            by_strength.setdefault(_bolt_key(p), []).append(k)
+        for j, ((r, series), which) in enumerate(by_strength.items(), start=1):
             write_blocks(f"BOLTS{j}", which)
-            laws[f"BOLTS{j}"] = bolt_material(r if method is None else design_strength(r, method),
-                                              BLOCK)
+            E, plastic = bolt_material(r if method is None else design_strength(r, method), BLOCK)
+            # the surfaces at both sides of a loose filler share the deformation of one
+            laws[f"BOLTS{j}"] = (series * E, [(s, e / series) for s, e in plastic])
         by_law: dict[tuple, list[int]] = {}
         for k, link in enumerate(m.sheared, start=len(m.planes)):
             by_law.setdefault(tuple(link.law), []).append(k)
@@ -658,6 +659,10 @@ def _blocks(m: FreeMesh) -> tuple[int, int, list[tuple[int, int]]]:
     return first, first + len(m.planes) + len(m.sheared), welds
 
 
+def _bolt_key(p: BoltPlane) -> tuple[float, int]:
+    return round(p.strength, 3), p.series
+
+
 def _order(keys: list) -> list[int]:
     """Position of each item once the items are grouped by key, as in the deck."""
     groups: dict = {}
@@ -679,7 +684,7 @@ def bolt_forces(m: FreeMesh, stress: dict, u: dict, method: Method | None
                 ) -> tuple[list[np.ndarray], list[float]]:
     """(force of the second piece on the first one, tension) at each plane."""
     first, _, _ = _blocks(m)
-    order = _order([round(p.strength, 3) for p in m.planes])
+    order = _order([_bolt_key(p) for p in m.planes])
     shears, tensions = [], []
     for p, k in zip(m.planes, order, strict=True):
         n = p.bolt.axis

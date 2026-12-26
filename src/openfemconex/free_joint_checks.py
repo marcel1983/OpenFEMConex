@@ -144,6 +144,19 @@ def _spec(b: BoltLine) -> BoltSpec:
     return BoltSpec(diameter=b.diameter, grade=b.grade, threads=Threads(b.threads))
 
 
+def _bolt_shear(spec: BoltSpec, V: float, filler: float, method: Method,
+                combo: str) -> CheckResult:
+    """Shear of one plane of a bolt, reduced where it crosses loose fillers."""
+    if filler >= 1:
+        return kernel_bolts.bolt_shear(spec, V, method, combo=combo)
+    clause = "AISC 360-22 §J3.7, §J5.2"
+    c = Calc(method, combo)
+    rn = c.step("R_n", r"[1 - 0.4\,(t - 0.25)]\,F_{nv} A_b", filler * spec.Fnv * spec.area,
+                Kind.FORCE, clause, F_nv=(spec.Fnv, Kind.STRESS), A_b=(spec.area, Kind.AREA))
+    return c.result("", clause, V, c.available(rn, kernel_bolts.BOLT, Kind.FORCE, clause),
+                    Kind.FORCE)
+
+
 def _blind_checks(b: BoltLine, group: str, rows, method: Method, combo: str
                   ) -> list[CheckResult]:
     """A blind bolt, with the strengths of its manufacturer. Together, shear and tension add up."""
@@ -205,16 +218,20 @@ def _bolt_checks(m: FreeMesh, res: FreeResult, edges: Edges, method: Method,
     for b in m.source.bolts:
         lines.setdefault(b.group, []).append(b)
     slips: dict[str, float] = {}
+    filler: dict[str, float] = {}
     for p, slip in zip(m.planes, res.slips, strict=True):
-        slips[p.bolt.group] = max(slips.get(p.bolt.group, 0.0), float(np.linalg.norm(slip)))
+        slips[p.bolt.group] = max(slips.get(p.bolt.group, 0.0),
+                                  p.series * float(np.linalg.norm(slip)))
+        filler[p.bolt.group] = min(filler.get(p.bolt.group, 1.0), p.filler)
     for group, rows in res.bolts.items():
         spec = _spec(lines[group][0])
         V, T = max(v for v, _ in rows), max(t for _, t in rows)
         out += _blind_checks(lines[group][0], group, rows, method, combo) \
             if lines[group][0].blind else [
-                _named(kernel_bolts.bolt_shear(spec, V, method, combo=combo), "bolt_shear", group),
+                _named(_bolt_shear(spec, V, filler[group], method, combo), "bolt_shear", group),
                 _named(kernel_bolts.bolt_tension(spec, T, method, combo), "bolt_tension", group),
-                _named(_worst(kernel_bolts.bolt_tension_shear(spec, t, v, method, combo=combo)
+                _named(_worst(kernel_bolts.bolt_tension_shear(spec, t, v / filler[group],
+                                                              method, combo=combo)
                               for v, t in rows), "bolt_combined", group)]
         c = Calc(method, combo)
         clause = "AISC Manual Parte 7; FEM"

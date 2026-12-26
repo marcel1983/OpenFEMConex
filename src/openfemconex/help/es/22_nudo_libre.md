@@ -364,7 +364,7 @@ cumple**, y un modelo que no alcanza toda la carga tampoco cumple.
 |---|---|---|
 | Deformación plástica de la pieza | Promedio en un círculo de 12.5 mm de radio | 5 % (EN 1993-1-5 §C.8); se cambia en *Análisis* |
 | Hundimiento de la pared de un tubo | Desplazamiento de la pared respecto a la recta entre sus esquinas | 3 % de su ancho (IIW y CIDECT) |
-| Cortante, tracción y las dos en el perno | Perno más cargado | §J3.7 y §J3.8 |
+| Cortante, tracción y las dos en el perno | Perno más cargado | §J3.7 y §J3.8; con la reducción de §J5.2 si atraviesa un relleno suelto de más de 1/4 in |
 | Aplastamiento y desgarre en el agujero | Fuerza de cada perno en cada pieza y su dirección | §J3.11 |
 | Deformación del perno y su agujero | Deslizamiento del perno | 0.34 in, Manual, Parte 7 |
 | Resistencia del filete | Fuerza media en el peor décimo de su largo | §J2.4, con su dirección |
