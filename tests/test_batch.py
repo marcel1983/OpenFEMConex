@@ -22,6 +22,7 @@ from PySide6.QtWidgets import QMessageBox  # noqa: E402
 
 import openfemconex.gui.angle_splice_window as asw  # noqa: E402
 import openfemconex.gui.main as main_window  # noqa: E402
+from openfemconex.gui import batch_window  # noqa: E402
 from openfemconex.gui.batch_window import PREFIX  # noqa: E402
 from openfemconex.gui.connection_picker import TYPES  # noqa: E402
 from openfemconex.gui.main import MainWindow  # noqa: E402
@@ -379,6 +380,7 @@ def test_a_free_joint_is_not_accepted_without_its_model(window, qtbot, monkeypat
             window.fl.attach_fem(c.name, [side])
 
     monkeypatch.setattr(window, "_solve_fl_fem", solve)
+    monkeypatch.setattr(batch_window, "find_ccx", lambda *_: "ccx")
     if len(names) == 1:
         window.fl.combinations.combos.item(0, 0).setCheckState(Qt.CheckState.Unchecked)
     (row,) = run(window, qtbot)
