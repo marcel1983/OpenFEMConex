@@ -132,6 +132,7 @@ class ShearTabWindow:
                      "Configuraciones, apoyos, camino de las fuerzas, estados límite y giro "
                      "de esta conexión (F1 en un campo abre su sección)")
         g.add_button("Manual", icon("help"), self.show_help)
+        g.add_button("Buscar actualizaciones", icon("update"), self.check_updates)
         g.add_button("Acerca de", icon("info"), lambda: about(self))
         self.st_ribbon.tab_changed.connect(self._st_ribbon_tab)
 

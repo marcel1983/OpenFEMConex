@@ -130,6 +130,7 @@ class BracingWindow:
                      "Configuraciones, reparto de fuerzas y estados límite de los arriostres "
                      "en la unión viga-columna (F1 en un campo abre su sección)")
         g.add_button("Manual", icon("help"), self.show_help)
+        g.add_button("Buscar actualizaciones", icon("update"), self.check_updates)
         g.add_button("Acerca de", icon("info"), lambda: about(self))
         self.ar_ribbon.tab_changed.connect(self._ar_ribbon_tab)
 

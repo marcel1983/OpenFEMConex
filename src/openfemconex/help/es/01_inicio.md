@@ -326,3 +326,26 @@ una combinación no cambió, no se vuelve a correr CalculiX.
 
 En **Proyecto › Apariencia** se elige el idioma (español o inglés) y el tema
 claro u oscuro. El idioma se aplica al reiniciar la ventana.
+
+## Actualizaciones
+
+Una vez al día, al abrirse, el programa pregunta a GitHub qué versiones hay publicadas. Si
+hay una más nueva para su sistema, una ventana muestra las notas de todas las versiones
+posteriores a la suya. Sin internet no avisa de nada y abre igual.
+
+**Ayuda › Buscar actualizaciones** hace la misma consulta cuando usted quiera y siempre
+responde. En esa ventana:
+
+- **Descargar** pide dónde guardar el archivo y lo baja mientras usted sigue trabajando.
+  Al terminar comprueba que el tamaño y la huella SHA-256 son los publicados; si no
+  coinciden, lo borra. Nada se descarga sin pulsar este botón.
+- **Omitir esta versión** evita que se vuelva a avisar de ella al abrir.
+- **Buscar una vez al día al abrir el programa** apaga o enciende la consulta automática.
+
+El programa no se reemplaza solo: cierre el que tiene abierto, descomprima el archivo y
+ejecute el de la carpeta nueva. Los proyectos, las plantillas y las preferencias se
+conservan, porque no están en la carpeta del programa.
+
+Una versión puede aparecer publicada unas horas antes que sus archivos; mientras tanto la
+ventana lo dice. La consulta lleva solo el número de la versión instalada, sin datos del
+proyecto ni del usuario; como en cualquier página, GitHub ve la dirección IP.

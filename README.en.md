@@ -440,8 +440,8 @@ an interface, is in [docs/nudos_libres.md](docs/nudos_libres.md).
 ## Download
 
 Download the latest version from
-[GitHub Releases](https://github.com/marcel1983/openfemconex/releases/latest),
-under *Assets*. Python and CalculiX are included; nothing else to install.
+[GitHub Releases](https://github.com/marcel1983/openfemconex/releases) (the first of the
+list), under *Assets*. Python and CalculiX are included; nothing else to install.
 
 - **Windows:** `openfemconex-vX.Y.Z-windows-x64.zip`. Unzip the whole folder and run
   `openfemconex.exe`.
@@ -452,6 +452,9 @@ under *Assets*. Python and CalculiX are included; nothing else to install.
 
 The executables are not code-signed. On Windows, if SmartScreen appears, choose
 *More info › Run anyway*; on macOS, right-click the app › *Open* the first time.
+
+Once a day the program checks for a newer version, shows its notes and downloads it if you
+agree (**Help › Check for updates**; the automatic check can be turned off).
 
 ## Installation from source
 

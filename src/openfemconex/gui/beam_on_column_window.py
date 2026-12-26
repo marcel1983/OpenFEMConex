@@ -130,6 +130,7 @@ class BeamOnColumnWindow:
                      "límite de la viga continua sobre una columna (F1 en un campo abre su "
                      "sección)")
         g.add_button("Manual", icon("help"), self.show_help)
+        g.add_button("Buscar actualizaciones", icon("update"), self.check_updates)
         g.add_button("Acerca de", icon("info"), lambda: about(self))
         self.bc_ribbon.tab_changed.connect(self._bc_ribbon_tab)
 
