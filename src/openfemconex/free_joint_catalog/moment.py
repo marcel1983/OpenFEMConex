@@ -177,7 +177,7 @@ def end_plate_ribs(b, ep, data, face: float, way: float, beam: str, plate: str,
 
 def _flanges(mc, data, joint: FreeJoint, f: float) -> float:
     """Flanges welded to the column, or flange plates; the web on a single plate."""
-    from openfemconex.wm_fem import web_bolts
+    from openfemconex.wm_fem import web_bolts, welded_web
     from openfemconex.wm_scene import beam_start, web_bolt_line
 
     b, w = mc.beam, mc.web
@@ -196,9 +196,16 @@ def _flanges(mc, data, joint: FreeJoint, f: float) -> float:
                       origin=(0.0, (b.tw + w.thickness) / 2, 0.0),
                       grade=str((data.get("web_plate") or {}).get("grade")
                                 or "ASTM A572 Gr. 50")),
-                bolts("pernos alma", ("viga.web", "placa alma"),
-                      [(f + x, z) for x, z in web_bolts(mc)], w.bolt),
                 Weld("filetes alma", "placa alma", face, w.weld, electrode=electrode)]
+        if welded_web(mc):  # the bolts only hold the beam while it is welded
+            ops += [Weld("alma viga", "viga.web", face, electrode=electrode),
+                    Weld("filetes placa alma", "placa alma", "viga.web", w.weld, edges=tuple(
+                        edge(joint, "placa alma", way) for way in ((1, 0, 0), (0, 0, 1),
+                                                                   (0, 0, -1))),
+                         electrode=electrode)]
+        else:
+            ops.append(bolts("pernos alma", ("viga.web", "placa alma"),
+                             [(f + x, z) for x, z in web_bolts(mc)], w.bolt))
     if welded and weak:
         ops += connection_plates(mc, joint, f, gap, electrode, str(
             (data.get("flange_plates") or {}).get("grade") or "ASTM A572 Gr. 50"))
