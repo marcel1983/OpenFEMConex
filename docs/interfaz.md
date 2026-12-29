@@ -65,6 +65,10 @@ levantamiento de cada uno.
   Las dos preferencias se recuerdan entre sesiones.
 - **Ayuda › Manual**: inicio rápido, modelo FEM, verificaciones y validación,
   en el idioma de la interfaz. **Ayuda › Acerca de**: versión y licencias.
+- **Ayuda › Buscar actualizaciones**: consulta en GitHub si hay una versión más nueva,
+  muestra sus notas y, si se acepta, descarga y comprueba el archivo de este sistema. La
+  instalación la hace el usuario. Al abrir, la consulta se hace sola una vez al día; se apaga
+  en esa misma ventana.
 
 ![Interfaz en inglés con el tema oscuro](img/gui_en_oscuro.png)
 
