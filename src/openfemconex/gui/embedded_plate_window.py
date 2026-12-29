@@ -127,6 +127,7 @@ class EmbeddedPlateWindow:
                      "Pernos de cabeza, roturas del concreto, tolerancia y refuerzo de la "
                      "placa embebida (F1 en un campo abre su sección)")
         g.add_button("Manual", icon("help"), self.show_help)
+        g.add_button("Buscar actualizaciones", icon("update"), self.check_updates)
         g.add_button("Acerca de", icon("info"), lambda: about(self))
         self.pe_ribbon.tab_changed.connect(self._pe_ribbon_tab)
 

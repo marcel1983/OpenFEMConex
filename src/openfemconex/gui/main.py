@@ -133,6 +133,7 @@ from openfemconex.gui.through_bolt_panel import ThroughBoltEditor
 from openfemconex.gui.truss_panel import TrussEditor
 from openfemconex.gui.truss_window import MODE as TR_MODE
 from openfemconex.gui.truss_window import TrussWindow
+from openfemconex.gui.updates import UpdateWindow
 from openfemconex.gui.viewer import FIELDS, Viewer
 from openfemconex.gui.worker import SolveWorker
 from openfemconex.i18n import LANGUAGES, language, set_language, tr
@@ -224,7 +225,7 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
                  AngleSpliceWindow, HSSSpliceWindow, ColumnOnBeamWindow, BracingWindow,
                  ChevronWindow, EmbeddedPlateWindow, HSSJointWindow, GussetJointWindow,
                  BeamOnColumnWindow, FreeJointWindow, BatchWindow, ImportWindow, DrawingWindow,
-                 QMainWindow):
+                 UpdateWindow, QMainWindow):
     WORKERS = ("tb_worker", "ep_worker", "st_worker", "sp_worker", "tr_worker",
                "ang_worker", "hss_worker", "cb_worker", "ar_worker", "ch_worker",
                "pe_worker", "hj_worker", "gj_worker", "bc_worker", "fl_worker")
@@ -674,6 +675,7 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
         g = tab("Ayuda")
         g.add_button("Manual", icon("help"), self.show_help,
                      "Manual de uso, verificaciones y validación")
+        g.add_button("Buscar actualizaciones", icon("update"), self.check_updates)
         g.add_button("Acerca de", icon("info"), lambda: about(self))
         self.ribbon.tab_changed.connect(self._ribbon_tab)
         self.ribbon.select("Geometría")
@@ -794,6 +796,7 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
                      "Camino de cargas, esquemas de cortante y verificaciones de esta "
                      "conexión")
         g.add_button("Manual", icon("help"), self.show_help)
+        g.add_button("Buscar actualizaciones", icon("update"), self.check_updates)
         g.add_button("Acerca de", icon("info"), lambda: about(self))
         self.tb_ribbon.tab_changed.connect(self._tb_ribbon_tab)
 
@@ -1554,6 +1557,9 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
 
     def change_language(self, code: str) -> None:
         if code == language():
+            return
+        if not self._confirm_stop_update():
+            self.language_box.setCurrentIndex(self.language_box.findData(language()))
             return
         settings().setValue("language", code)
         if not self._confirm_discard():
@@ -2472,6 +2478,9 @@ class MainWindow(EndPlateWindow, ShearTabWindow, SpliceWindow, TrussWindow,
             self.state.save(path if path.endswith(".ocnx") else path + ".ocnx")
 
     def closeEvent(self, event) -> None:  # noqa: N802 (Qt API)
+        if not self._confirm_stop_update():
+            event.ignore()
+            return
         self.stop_batch()
         if self.worker is not None:
             self.worker.cancel.set()
@@ -2497,6 +2506,7 @@ def main(argv: list[str] | None = None) -> int:
     if len(argv) > 1 and Path(argv[1]).exists():
         window.open_project(argv[1])
     window.show()
+    QTimer.singleShot(3000, window, window.check_updates_on_start)
     return app.exec()
 
 

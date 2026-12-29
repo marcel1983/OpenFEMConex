@@ -126,6 +126,7 @@ class EndPlateWindow:
                      "Configuraciones, camino de las fuerzas y estados límite de esta "
                      "conexión")
         g.add_button("Manual", icon("help"), self.show_help)
+        g.add_button("Buscar actualizaciones", icon("update"), self.check_updates)
         g.add_button("Acerca de", icon("info"), lambda: about(self))
         self.ep_ribbon.tab_changed.connect(self._ep_ribbon_tab)
 

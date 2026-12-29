@@ -319,3 +319,26 @@ combination that did not change is not solved again.
 
 **Project › Appearance** sets the language (Spanish or English) and the light
 or dark theme. The language applies when the window restarts.
+
+## Updates
+
+Once a day, when it opens, the program asks GitHub which versions are published. If there
+is a newer one for your system, a window shows the notes of every version after yours.
+Without internet it says nothing and opens as usual.
+
+**Help › Check for updates** does the same query whenever you want and always answers. In
+that window:
+
+- **Download** asks where to save the file and downloads it while you keep working. At the
+  end it checks that the size and the SHA-256 digest are the published ones; if they do not
+  match, it deletes the file. Nothing is downloaded without pressing this button.
+- **Skip this version** stops announcing it when the program opens.
+- **Check once a day when the program opens** turns the automatic query off or on.
+
+The program does not replace itself: close the one that is open, unpack the file and run
+the one in the new folder. Projects, templates and preferences are kept, because they are
+not in the folder of the program.
+
+A version may be published a few hours before its files; meanwhile the window says so. The
+query carries only the number of the installed version, with no data of the project or the
+user; as with any page, GitHub sees the IP address.

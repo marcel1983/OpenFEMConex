@@ -129,6 +129,7 @@ class ColumnOnBeamWindow:
                      "Configuraciones, camino de las fuerzas y estados límite de la columna "
                      "apoyada sobre una viga (F1 en un campo abre su sección)")
         g.add_button("Manual", icon("help"), self.show_help)
+        g.add_button("Buscar actualizaciones", icon("update"), self.check_updates)
         g.add_button("Acerca de", icon("info"), lambda: about(self))
         self.cb_ribbon.tab_changed.connect(self._cb_ribbon_tab)
 

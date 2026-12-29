@@ -386,6 +386,16 @@ def _template(p: QPainter) -> None:
     p.drawPolygon(_poly((24, 6), (42, 6), (42, 40), (33, 31), (24, 40)))
 
 
+def _update(p: QPainter) -> None:
+    """Arrow down onto a tray: a version to download."""
+    p.setPen(_pen(GREEN, 7))
+    p.drawLine(QPointF(32, 8), QPointF(32, 40))
+    p.drawLine(QPointF(20, 28), QPointF(32, 40))
+    p.drawLine(QPointF(44, 28), QPointF(32, 40))
+    p.setPen(_pen(STEEL, 6))
+    p.drawPolyline(_poly((10, 42), (10, 55), (54, 55), (54, 42)))
+
+
 _PAINTERS: dict[str, Callable[[QPainter], None]] = {
     "column": _column, "plate": _plate, "anchor": _anchor, "concrete": _concrete,
     "weld": _weld, "stiffener": _stiffener, "lug": _lug, "brace": _brace, "rebar": _rebar,
@@ -395,6 +405,7 @@ _PAINTERS: dict[str, Callable[[QPainter], None]] = {
     "browser": _browser, "sections": _sections, "materials": _materials, "pdf": _pdf, "view": _view,
     "undo": _undo, "redo": _redo, "duplicate": _duplicate, "free": _free, "template": _template,
     "import": _import, "export": _export, "drawing": _drawing, "solid": _solid,
+    "update": _update,
 }
 
 
