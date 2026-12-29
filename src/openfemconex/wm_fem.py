@@ -27,7 +27,8 @@ The model follows the connection as built, made of hexahedra (C3D8I) on tensor g
   welded to the web as well (its face shares the nodes of the web);
 * with **flange plates** (II.B-2 welded, II.B-1/BFP bolted) the beam stops 1/2 in. from
   the face and has no access holes; each plate is its own mesh on the outer face of its
-  beam flange, fillet-welded to the column face (stiff springs, both fillets) and either
+  beam flange, welded to the column face with fillets (stiff springs, both fillets) or
+  with CJP (bolted plates without a fillet size: shared nodes) and either
   fillet-welded to the flange along its longitudinal (and transverse) welds or bolted to
   it (rigid hole bodies and Part 7 springs in the plane of the flange, a stiff clamp
   through it). The line force of each plate weld is the FEM resultant spread over the
@@ -510,6 +511,12 @@ def build_model(mc: MomentConnection, size: float | None = None,
         for (p, sign), Lp in zip(plates, lengths):
             grid = _Grid(nodes, len(nodes) + 1)
             zs_p = [v for v in zf if (d / 2 - EPS <= sign * v <= d / 2 + p.thickness + EPS)]
+            cjp = p.weld_to_column <= 0
+            if cjp:  # the CJP weld: the end of the plate shares the nodes of the column face
+                for (y, z), nid in face.items():
+                    if abs(y) <= p.width / 2 + EPS and \
+                            d / 2 - EPS <= sign * z <= d / 2 + p.thickness + EPS:
+                        grid.ids[(0.0, y, z)] = nid
             grid.fill([v for v in xb_lines if v <= Lp + EPS],
                       [v for v in ys if abs(v) <= p.width / 2 + EPS], sorted(zs_p),
                       lambda cx, cy, cz: True)
@@ -519,7 +526,7 @@ def build_model(mc: MomentConnection, size: float | None = None,
             pc = coords[ids - 1]
             col_pairs = []
             for nid, c in zip(ids, pc):
-                if abs(c[0]) < EPS:
+                if abs(c[0]) < EPS and not cjp:
                     partner = face.get((round(float(c[1]), 4), round(float(c[2]), 4)))
                     if partner:
                         col_pairs.append((int(nid), partner))

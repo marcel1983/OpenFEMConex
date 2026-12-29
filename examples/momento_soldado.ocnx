@@ -430,7 +430,7 @@
           "grade": "ASTM A572 Gr. 50",
           "top_width": "11 in",
           "top_thickness": "1 1/4 in",
-          "top_weld_to_column": "1/2 in",
+          "top_weld_to_column": "",
           "top_weld_to_beam": "",
           "top_weld_length": "",
           "top_transverse_weld": false,

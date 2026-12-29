@@ -170,7 +170,7 @@ def new_connection(name: str = "", kind: str = "moment_welded_flange") -> dict[s
         data.update(beam="W24X76", column="W14X311", span="28 ft")
         data["web_plate"].update(rows=6, length="18 in", thickness="1/2 in", weld="5/16 in")
         data["flange_plates"].update(
-            top_width="11 in", top_thickness="1 1/4 in", top_weld_to_column="1/2 in",
+            top_width="11 in", top_thickness="1 1/4 in", top_weld_to_column="",
             top_unbraced_length="3 in", bolt_grade="ASTM F3125 Gr. A490", bolt_threads="X",
             rows=7, spacing="3 in", gage="4 in", plate_lev="1 3/4 in", beam_lev="1 3/4 in")
         data["access_hole"] = None
@@ -234,8 +234,9 @@ def _web_plate(w: dict[str, Any], r) -> WebPlate:
         Fy=steel.Fy, Fu=steel.Fu)
 
 
-def _flange_plate(f: dict[str, Any], pos: str, r, welded: bool,
-                  width: bool = True) -> FlangePlate:
+def _flange_plate(f: dict[str, Any], pos: str, r, welded: bool, width: bool = True,
+                  cjp: bool = False) -> FlangePlate:
+    """``cjp``: an empty weld to the column is a complete-joint-penetration weld (0)."""
     name = tr("superior") if pos == "top" else tr("inferior")
     T = Kind.THICKNESS
 
@@ -247,7 +248,8 @@ def _flange_plate(f: dict[str, Any], pos: str, r, welded: bool,
         width=need("width", "el ancho") if width else r.q(f.get(f"{pos}_width"),
                                                           Kind.LENGTH, 0.0),
         thickness=need("thickness", "el espesor", T),
-        weld_to_column=need("weld_to_column", "la soldadura a la columna", T),
+        weld_to_column=r.q(f.get(f"{pos}_weld_to_column"), T, 0.0) if cjp
+        else need("weld_to_column", "la soldadura a la columna", T),
         unbraced_length=r.q(f.get(f"{pos}_unbraced_length"), Kind.LENGTH, 0.0),
         weld_to_beam=need("weld_to_beam", "la soldadura a la viga", T) if welded else 0.0,
         weld_length=need("weld_length", "el largo de soldadura") if welded else 0.0,
@@ -333,8 +335,9 @@ def build(data: dict[str, Any], units: UnitSystem) -> MomentConnection:
     if detail == "welded_flange_plate":
         top, bottom = _flange_plate(f, "top", r, True), _flange_plate(f, "bottom", r, True)
     elif detail == "bolted_flange_plate":
-        top = _flange_plate(f, "top", r, False)
-        bottom = _flange_plate(f, "bottom", r, False) if _text(f.get("bottom_thickness")) \
+        cjp = support is ColumnFace.FLANGE
+        top = _flange_plate(f, "top", r, False, cjp=cjp)
+        bottom = _flange_plate(f, "bottom", r, False, cjp=cjp) if _text(f.get("bottom_thickness")) \
             else top
         bolt = _bolt(f, r)
         rows = int(float(_text(f.get("rows")) or 0))
@@ -427,6 +430,15 @@ def summary(data: dict[str, Any]) -> str:
               column=data.get("column", "?"), layout=name) + web
 
 
+def _bolted_plate(f: dict[str, Any], pos: str) -> str:
+    size = _text(f.get(f"{pos}_weld_to_column"))
+    values = {"w": f.get(f"{pos}_width"), "t": f.get(f"{pos}_thickness"),
+              "grade": f.get("grade")}
+    if size:
+        return tr("{w} × {t}, {grade}; filete de {wc} a la columna", wc=size, **values)
+    return tr("{w} × {t}, {grade}; penetración completa (CJP) a la columna", **values)
+
+
 def data_rows(data: dict[str, Any], mc: MomentConnection) -> list[list[str]]:
     """Rows of the Data table of the report."""
     w, f, c = data.get("web_plate") or {}, data.get("flange_plates") or {}, \
@@ -458,10 +470,10 @@ def data_rows(data: dict[str, Any], mc: MomentConnection) -> list[list[str]]:
                     text += tr(" y en el extremo")
             rows.append([label, text])
     if detail == "bolted_flange_plate":
-        rows.append(["Placas de ala", tr("{w} × {t}, {grade}; filete de {wc} a la columna",
-                                         w=f.get("top_width"), t=f.get("top_thickness"),
-                                         grade=f.get("grade"),
-                                         wc=f.get("top_weld_to_column"))])
+        rows.append(["Placas de ala", _bolted_plate(f, "top")])
+        if _text(f.get("bottom_thickness")):
+            rows[-1][0] = "Placa superior"
+            rows.append(["Placa inferior", _bolted_plate(f, "bottom")])
         rows.append(["Pernos de ala", tr("{bg} de {d}, 2 líneas de {n} a {s}, gramil {g}; "
                                          "borde de la placa {pl}, de la viga {bl}",
                                          bg=f.get("bolt_grade"), d=f.get("bolt_diameter"),

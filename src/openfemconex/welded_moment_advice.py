@@ -56,6 +56,9 @@ ADVICE: list[tuple[str, str]] = [
      "c para bajar el momento en la cara de la columna."),
     ("seismic.wuf_w", "Engruese la placa del alma (al menos t_w de la viga) o su soldadura a "
      "la columna."),
+    ("seismic.bfp_flange_plate_weld", "Suelde las placas de ala a la columna con penetración "
+     "completa: deje vacío el filete a la columna. La conexión BFP no está precalificada con "
+     "filetes."),
     ("seismic.bfp", "Ajuste las placas y pernos de ala a los límites de la conexión BFP "
      "(diámetro máximo, espesor, largo) y vuelva a resolver."),
 ]
@@ -93,6 +96,11 @@ def installation_notes(data: dict[str, Any], mc: MomentConnection) -> list[str]:
                      "filetes de los datos; la placa superior se coloca antes de montar la "
                      "viga y la inferior sirve de asiento de montaje.")
     elif mc.detail is FlangeDetail.BOLTED_FLANGE_PLATE:
+        if any(p is not None and p.weld_to_column <= 0 for p in (mc.top, mc.bottom)):
+            notes.append("Placas de ala soldadas a la columna con penetración completa e "
+                         "inspección por ultrasonido. En la conexión sísmica (BFP) son de "
+                         "demanda crítica: retire el respaldo, si lo hay, repele la raíz "
+                         "hasta metal sano y ciérrela con soldadura.")
         notes.append("Placas de ala soldadas a la columna en taller; pernos de ala "
                      "pretensados (conexión de deslizamiento crítico o de aplastamiento según "
                      "el diseño), con agujeros estándar en el ala de la viga.")
@@ -123,7 +131,7 @@ def limitations(data: dict[str, Any], mc: MomentConnection) -> list[str]:
         "Fuerza de ala P_f = M/d_m (Manual Parte 12) más la mitad de la carga axial de la "
         "viga en cada ala; el cortante lo toma la placa del alma.",
         "Las soldaduras de penetración completa con metal de aporte compatible desarrollan "
-        "el ala y no se verifican por resistencia.",
+        "el ala o la placa y no se verifican por resistencia.",
     ]
     if wm_fem.has_fem(mc) and mc.support is ColumnFace.WEB \
             and mc.detail is not FlangeDetail.WELDED_FLANGE:
@@ -137,9 +145,10 @@ def limitations(data: dict[str, Any], mc: MomentConnection) -> list[str]:
                    "de la viga con CJP a las placas como nodos compartidos; la fuerza de las "
                    "soldaduras de las placas es la resultante del FEM repartida en su largo.")
     elif wm_fem.has_fem(mc) and mc.detail is not FlangeDetail.WELDED_FLANGE:
-        out.append("Modelo CalculiX de sólidos: placas de ala con sus filetes a la columna "
-                   "(y a la viga si son soldadas) o con pernos de la Parte 7, viga separada de "
-                   "la cara; la fuerza de cada soldadura de las placas es la resultante del "
+        out.append("Modelo CalculiX de sólidos: placas de ala con sus filetes a la columna, o "
+                   "con nodos compartidos si la soldadura es de penetración completa, unidas a "
+                   "la viga con filetes o con pernos de la Parte 7, viga separada de "
+                   "la cara; la fuerza de cada filete de las placas es la resultante del "
                    "FEM repartida en todo su largo. La curva momento-rotación no lleva "
                    "pretensión.")
     elif wm_fem.has_fem(mc):

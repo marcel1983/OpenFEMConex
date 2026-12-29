@@ -777,7 +777,11 @@ def _wm_fem_blocks(side, units: UnitSystem, figures: dict | None = None,
 
     rows.append(["Soldadura de la placa del alma: fuerza normal y cortante por unidad de "
                  "largo", flow(res.weld)])
-    for where, pair in zip(("superior", "inferior"), getattr(res, "fp_column_weld", [])):
+    fp_data = getattr(side.model, "fp_data", [])
+    for k, (where, pair) in enumerate(zip(("superior", "inferior"),
+                                          getattr(res, "fp_column_weld", []))):
+        if k < len(fp_data) and fp_data[k]["column_weld"] <= 0:
+            continue  # CJP weld: part of the plate, without a force of its own
         rows.append([f"Soldadura de la placa de ala {where} a la columna: fuerza normal y "
                      "cortante por unidad de largo", flow(pair)])
     for where, pair in zip(("superior", "inferior"), getattr(res, "fp_beam_weld", [])):

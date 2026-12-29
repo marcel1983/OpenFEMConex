@@ -39,7 +39,7 @@ las placas de ala soldadas o apernadas, si no son sísmicas.
 | WUF-W | Igual, con la placa del alma soldada a la viga y agujero de acceso de AWS D1.8. | Igual, con el momento probable en la cara (358). |
 | RBS | CJP de las alas; se corta el ala de la viga a una distancia a de la cara. | La rótula se forma en el corte, a a + b/2 de la cara. |
 | Placas de ala soldadas | Placa superior más angosta que el ala (filetes a lo largo de sus bordes) e inferior más ancha (filetes a lo largo del ala). | Fluencia y compresión de la placa, filetes a la viga y a la columna. |
-| Placas de ala apernadas (BFP) | Placas soldadas a la columna con CJP o filetes y apernadas al ala con dos líneas de pernos. | Pernos de ala, ruptura de placa y ala, bloque de corte. |
+| Placas de ala apernadas (BFP) | Placas soldadas a la columna con CJP (obligatoria en la BFP sísmica) o filetes y apernadas al ala con dos líneas de pernos. | Pernos de ala, ruptura de placa y ala, bloque de corte. |
 
 **Cara de la columna.** Por defecto la viga llega al ala de la columna (eje fuerte). Con
 *Alma (eje débil)* llega al alma: las alas de la viga se sueldan a placas de conexión que
@@ -84,6 +84,12 @@ libre a compresión* va de la cara de la columna al primer perno o al inicio de 
 soldadura (compresión con K = 0,65, §J4.4). Vacío en la placa inferior = igual a la
 superior.
 
+En las placas apernadas al ala de la columna, el *filete a la columna* vacío es una
+soldadura de penetración completa (CJP): desarrolla la placa y no se verifica por
+resistencia. Con un tamaño, es un filete a cada lado, que se verifica con k<sub>ds</sub> =
+1,5. La BFP sísmica necesita la CJP. Las placas de ala soldadas y las conexiones al alma
+de la columna piden siempre el filete.
+
 Las placas apernadas piden los pernos de ala: diámetro, grado, rosca, número de pernos
 por línea (dos líneas), separación, gramil y distancias al extremo de la placa y de la
 viga. Se verifican el corte de los pernos, el aplastamiento en placa y ala, la ruptura
@@ -117,7 +123,10 @@ perfiles, esbeltez, relación columna-viga, zona de panel y placas de continuida
   momento plástico esperado de la viga.
 - **WUF-W.** Placa del alma con espesor al menos el del alma de la viga y su soldadura a
   la columna con la resistencia del alma.
-- **BFP.** S<sub>1</sub> va de la cara de la columna al primer perno; la rótula queda en
+- **BFP.** Las placas de ala van a la columna con soldadura de penetración completa, de
+  demanda crítica (§7.4.2): con un filete la conexión no cumple, aunque el filete resista,
+  porque queda fuera de la precalificación. Deje vacío el *filete a la columna*. La placa
+  del alma sí puede llevar filetes a ambos lados (§7.4.3). S<sub>1</sub> va de la cara de la columna al primer perno; la rótula queda en
   el último perno y S<sub>1</sub> es también el largo libre de la placa a compresión. Sin
   losa de concreto estructural la columna no puede pasar de W14 (§7.3.2). Se verifican el diámetro máximo de los pernos, las placas a tracción y
   compresión, la ruptura del ala y el bloque de corte con el momento probable.
@@ -145,7 +154,7 @@ para cada combinación marcada:
   Parte 7; en la WUF-W va soldada al alma.
 - **Placas de ala.** La viga queda a 1/2 in de la cara, sin agujeros de acceso, y cada
   placa es una malla propia sobre la cara exterior de su ala, soldada a la columna con
-  filetes (resortes rígidos). Las placas soldadas (II.B-2) se unen al ala con resortes a
+  filetes (resortes rígidos) o, si es CJP, compartiendo los nodos de la cara. Las placas soldadas (II.B-2) se unen al ala con resortes a
   lo largo de los filetes longitudinales y, si lo hay, del transversal; las apernadas
   (BFP) con pernos que siguen la rigidez de la Parte 7 en el plano del ala y una unión
   rígida en su eje.

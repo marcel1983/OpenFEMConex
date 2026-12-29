@@ -38,7 +38,7 @@ have a model and curve when they are not seismic.
 | WUF-W | Same, with the web plate welded to the beam and the AWS D1.8 access hole. | Same, with the probable moment at the face (358). |
 | RBS | CJP flanges; the beam flange is cut at a distance a from the face. | The hinge forms in the cut, at a + b/2 from the face. |
 | Welded flange plates | Top plate narrower than the flange (fillets along its edges), bottom plate wider (fillets along the flange). | Plate yielding and compression, fillets to the beam and to the column. |
-| Bolted flange plates (BFP) | Plates welded to the column with CJP or fillets and bolted to the flange with two bolt lines. | Flange bolts, plate and flange rupture, block shear. |
+| Bolted flange plates (BFP) | Plates welded to the column with CJP (required in the seismic BFP) or fillets and bolted to the flange with two bolt lines. | Flange bolts, plate and flange rupture, block shear. |
 
 **Column face.** By default the beam frames to the column flange (strong axis). With
 *Web (weak axis)* it frames to the web: the beam flanges are welded to connection plates
@@ -83,6 +83,12 @@ length in compression* runs from the column face to the first bolt or to the sta
 the weld (compression with K = 0.65, §J4.4). Empty on the bottom plate = same as the
 top one.
 
+On plates bolted to the beam with the column flange as support, an empty *fillet to the
+column* is a complete-joint-penetration (CJP) weld: it develops the plate and is not
+checked for strength. With a size, it is a fillet on each side, checked with
+k<sub>ds</sub> = 1.5. The seismic BFP needs the CJP weld. Welded flange plates and
+connections to the column web always need the fillet.
+
 Bolted plates ask for the flange bolts: diameter, grade, threads, bolts per line (two
 lines), spacing, gage and end distances on the plate and on the beam. The checks are
 bolt shear, bearing on plate and flange, tension rupture of plate and flange, flexural
@@ -115,7 +121,10 @@ zone and continuity plates.
   compared with the expected plastic moment of the beam.
 - **WUF-W.** Web plate at least as thick as the beam web and its weld to the column
   with the web strength.
-- **BFP.** S<sub>1</sub> runs from the column face to the first bolt; the hinge sits at
+- **BFP.** The flange plates are welded to the column with complete joint penetration,
+  demand critical (§7.4.2): with a fillet the connection fails, even if the fillet is
+  strong enough, because it is outside the prequalification. Leave the *fillet to the
+  column* empty. The web plate may have fillets on both sides (§7.4.3). S<sub>1</sub> runs from the column face to the first bolt; the hinge sits at
   the last bolt and S<sub>1</sub> is also the unbraced length of the plate in
   compression. Without a concrete structural slab the column may not exceed W14
   (§7.3.2). The checks are the maximum bolt diameter, the plates in tension and
@@ -141,7 +150,7 @@ ticked combination:
   WUF-W it is welded to the web.
 - **Flange plates.** The beam stops 1/2 in. from the face, without access holes, and each
   plate is its own mesh on the outer face of its flange, fillet-welded to the column
-  (stiff springs). Welded plates (II.B-2) are tied to the flange by springs along the
+  (stiff springs) or, with CJP, sharing the nodes of the face. Welded plates (II.B-2) are tied to the flange by springs along the
   longitudinal fillets and the transverse one, if any; bolted plates (BFP) by bolts
   following the Part 7 stiffness in the plane of the flange and a stiff clamp along
   their axis.
