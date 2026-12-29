@@ -11,6 +11,7 @@ from openconex.units import Kind, UnitSystem, from_internal
 
 from openfemconex import end_plate_project as epp
 from openfemconex import welded_moment as wm
+from openfemconex import welded_moment_advice
 
 UNITS = UnitSystem()
 
@@ -83,6 +84,40 @@ def test_bfp_flange_bolts_layout():
     assert {"detail.bolt_spacing_flange", "detail.bolt_edge_flange_plate",
             "detail.bolt_edge_beam_flange"} <= ids
     assert any(c.id.startswith("seismic.bfp") for c in res.seismic)
+
+
+def test_seismic_bfp_needs_cjp_flange_plate_welds():
+    """AISC 358-22 §7.4.2: the template has CJP welds; a fillet of any size fails, also in
+    projects saved with one, and the report says what to do."""
+    data = wm.new_connection("MS-1", "moment_bfp")
+    mc = epp.build(data, UNITS)
+    assert mc.top.weld_to_column == 0
+    res = epp.run(data, UNITS)
+    weld = next(c for c in res.seismic if c.id == "seismic.bfp_flange_plate_weld")
+    assert weld.status.value == "ok" and res.ok
+    assert "moment.flange_plate_weld" not in {c.id for r in res.combos for c in r.checks}
+    assert "(CJP)" in dict(wm.data_rows(data, mc))["Placas de ala"]
+    data["flange_plates"]["top_weld_to_column"] = "1 1/2 in"
+    res = epp.run(data, UNITS)
+    bad = [c for c in res.seismic if c.status.value == "ng"]
+    assert [c.id for c in bad] == ["seismic.bfp_flange_plate_weld"] and not res.ok
+    advice = " ".join(t for _, tips in welded_moment_advice.recommendations(bad) for t in tips)
+    assert "penetración completa" in advice
+    # without seismic design a fillet is a valid weld, checked for its strength
+    data["seismic"] = None
+    res = epp.run(data, UNITS)
+    assert "moment.flange_plate_weld" in {c.id for r in res.combos for c in r.checks}
+
+
+def test_flange_plate_fillet_is_needed_off_the_column_flange():
+    data = wm.new_connection("MS-1", "moment_bfp")
+    data.update(support="web", column="W14X90", seismic=None)
+    with pytest.raises(ValueError, match="soldadura a la columna"):
+        epp.build(data, UNITS)
+    data = wm.new_connection("MS-1", "moment_welded_flange_plate")
+    data["flange_plates"]["bottom_weld_to_column"] = ""
+    with pytest.raises(ValueError, match="soldadura a la columna"):
+        epp.build(data, UNITS)
 
 
 def test_weak_axis_and_seismic_rules():

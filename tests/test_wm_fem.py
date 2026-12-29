@@ -89,6 +89,8 @@ def test_weak_axis_mesh():
 def weak_plates(kind):
     data = wm.new_connection("MS-1", kind)
     data.update(support="web", column="W14X90", seismic=None)
+    if kind == "moment_bfp":  # the template has CJP welds, only for the column flange
+        data["flange_plates"]["top_weld_to_column"] = "1/2 in"
     return data, epp.build(data, UNITS)
 
 
@@ -138,7 +140,19 @@ def test_flange_plate_templates_mesh(kind):
     # the beam is set back from the face: none of its nodes on the column face
     assert c[np.unique(m.beam) - 1, 0].min() >= F.setback(mc) - 1e-6
     assert len(m.flange_plates) and len(m.fp_column_weld) == 2
-    assert all(len(g) for g in m.fp_column_weld)
+    shared = set(np.unique(m.flange_plates)) & set(np.unique(m.column))
+    if kind == "moment_bfp":  # CJP: the ends of both plates are nodes of the column face
+        assert not any(m.fp_column_weld)
+        ends = c[np.array(sorted(shared)) - 1]
+        assert np.allclose(ends[:, 0], 0.0)
+        for sign, p in ((1, mc.top), (-1, mc.bottom or mc.top)):
+            z = sign * ends[sign * ends[:, 2] > 0][:, 2]
+            y = ends[sign * ends[:, 2] > 0][:, 1]
+            assert (z.min(), z.max()) == pytest.approx((mc.beam.d / 2,
+                                                        mc.beam.d / 2 + p.thickness))
+            assert (y.min(), y.max()) == pytest.approx((-p.width / 2, p.width / 2))
+    else:
+        assert all(len(g) for g in m.fp_column_weld) and not shared
     # the plates sit on the outer faces of the flanges
     zp = c[np.unique(m.flange_plates) - 1, 2]
     assert zp.max() == pytest.approx(mc.beam.d / 2 + mc.top.thickness)
@@ -224,7 +238,9 @@ def test_bfp_template_solves(tmp_path):
     # the bolts of one plate carry its flange force
     Pf = combo.M / (mc.beam.d + mc.top.thickness)
     assert sum(r.flange_bolt_shear[:2 * mc.rows]) == pytest.approx(Pf, rel=0.15)
-    assert "moment.fem_flange_bolt" in {c.id for c in sides[0].checks}
+    ids = {c.id for c in sides[0].checks}
+    assert "moment.fem_flange_bolt" in ids
+    assert "moment.fem_flange_plate_column_weld" not in ids  # CJP: the plate itself
     assert all(c.status.value == "ok" for c in sides[0].checks)
 
 

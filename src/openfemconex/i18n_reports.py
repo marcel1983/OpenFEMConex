@@ -3472,6 +3472,12 @@ _WELDED_MOMENT: dict[str, str] = {
         "fillet on each side at the column",
     "{w} × {t}, {grade}; filete de {wc} a la columna":
         "{w} × {t}, {grade}; {wc} fillet to the column",
+    "{w} × {t}, {grade}; penetración completa (CJP) a la columna":
+        "{w} × {t}, {grade}; complete joint penetration (CJP) to the column",
+    "Placas apernadas al ala de la columna: vacío = penetración completa (CJP), obligatoria "
+    "en la BFP sísmica":
+        "Plates bolted to the beam on the column flange: empty = complete joint penetration "
+        "(CJP), required in the seismic BFP",
     "; filete de {wb} a la viga, {l} por lado": "; {wb} fillet to the beam, {l} per side",
     " y en el extremo": " and across the end",
     "{bg} de {d}, 2 líneas de {n} a {s}, gramil {g}; borde de la placa {pl}, de la viga {bl}":
@@ -3629,6 +3635,10 @@ _WELDED_MOMENT: dict[str, str] = {
         "to lower the moment at the column face.",
     "Engruese la placa del alma (al menos t_w de la viga) o su soldadura a la columna.":
         "Thicken the web plate (at least the beam t_w) or its weld to the column.",
+    "Suelde las placas de ala a la columna con penetración completa: deje vacío el filete a la "
+    "columna. La conexión BFP no está precalificada con filetes.":
+        "Weld the flange plates to the column with complete joint penetration: leave the "
+        "fillet to the column empty. The BFP connection is not prequalified with fillets.",
     "Ajuste las placas y pernos de ala a los límites de la conexión BFP (diámetro máximo, "
     "espesor, largo) y vuelva a resolver.":
         "Bring the flange plates and bolts within the BFP limits (maximum diameter, "
@@ -3664,6 +3674,12 @@ _WELDED_MOMENT: dict[str, str] = {
         "Flange plates welded to the column in the shop or the field with the fillets of "
         "the data; the top plate is placed before erecting the beam and the bottom one "
         "serves as an erection seat.",
+    "Placas de ala soldadas a la columna con penetración completa e inspección por "
+    "ultrasonido. En la conexión sísmica (BFP) son de demanda crítica: retire el respaldo, si "
+    "lo hay, repele la raíz hasta metal sano y ciérrela con soldadura.":
+        "Flange plates welded to the column with complete joint penetration and ultrasonic "
+        "testing. In the seismic connection (BFP) they are demand critical: remove the "
+        "backing, if any, backgouge the root to sound metal and weld it closed.",
     "Placas de ala soldadas a la columna en taller; pernos de ala pretensados (conexión de "
     "deslizamiento crítico o de aplastamiento según el diseño), con agujeros estándar en el "
     "ala de la viga.":
@@ -3697,22 +3713,24 @@ _WELDED_MOMENT: dict[str, str] = {
         "Flange force P_f = M/d_m (Manual Part 12) plus half the beam axial load on each "
         "flange; the web plate takes the shear.",
     "Las soldaduras de penetración completa con metal de aporte compatible desarrollan el "
-    "ala y no se verifican por resistencia.":
-        "Complete-joint-penetration welds with matching filler metal develop the flange "
-        "and are not checked for strength.",
+    "ala o la placa y no se verifican por resistencia.":
+        "Complete-joint-penetration welds with matching filler metal develop the flange or "
+        "the plate and are not checked for strength.",
     "Modelo CalculiX de sólidos: soldaduras CJP como nodos compartidos con la cara de la "
     "columna, agujeros de acceso recortados, pernos del alma con la rigidez de la Parte 7; "
     "la curva momento-rotación no lleva pretensión.":
         "Solid CalculiX model: CJP welds as nodes shared with the column face, access holes "
         "cut out, web bolts with the Part 7 stiffness; the moment-rotation curve has no "
         "pretension.",
-    "Modelo CalculiX de sólidos: placas de ala con sus filetes a la columna (y a la viga si "
-    "son soldadas) o con pernos de la Parte 7, viga separada de la cara; la fuerza de cada "
-    "soldadura de las placas es la resultante del FEM repartida en todo su largo. La curva "
-    "momento-rotación no lleva pretensión.":
-        "Solid CalculiX model: flange plates with their fillets to the column (and to the "
-        "beam if welded) or with Part 7 bolts, beam set back from the face; the force of each "
-        "plate weld is the FEM resultant spread over its whole length. The moment-rotation "
+    "Modelo CalculiX de sólidos: placas de ala con sus filetes a la columna, o con nodos "
+    "compartidos si la soldadura es de penetración completa, unidas a la viga con filetes o "
+    "con pernos de la Parte 7, viga separada de la cara; la fuerza de cada filete de las "
+    "placas es la resultante del FEM repartida en todo su largo. La curva momento-rotación no "
+    "lleva pretensión.":
+        "Solid CalculiX model: flange plates with their fillets to the column, or with shared "
+        "nodes if the weld is complete joint penetration, joined to the beam by fillets or by "
+        "Part 7 bolts, beam set back from the face; the force of each plate fillet "
+        "is the FEM resultant spread over its whole length. The moment-rotation "
         "curve has no pretension.",
     "Modelo CalculiX de sólidos: placas de conexión soldadas a las caras interiores de las "
     "alas de la columna hasta sus puntas (no al alma), alas de la viga con CJP a las placas "

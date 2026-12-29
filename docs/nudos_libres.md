@@ -308,6 +308,9 @@ completo y la malla de 20 a 28 mm en el nudo libre.
 | | Pernos del alma | 21.4 a 25.3 kN | 31.6 a 40.0 kN | +48 a +73 % |
 | Momento con alas soldadas a penetración completa (MS-1) | Pernos del alma | 36.5 a 37.0 kN | 29.1 a 29.4 kN | −20 % |
 
+MS-5 llevaba entonces filetes de 1/2 in de las placas de ala a la columna; el ejemplo tiene ahora
+penetración completa, que es lo que pide AISC 358-22 §7.4.2, y estos números son los de los filetes.
+
 Las fuerzas principales coinciden dentro de 10 %. Difiere el cortante que toma el alma cuando las
 alas también llevan parte de él, porque depende de la rigidez de cada camino:
 
@@ -657,6 +660,9 @@ no cupo en la memoria del equipo de cálculo.
 | | Pernos del alma, abajo | 64.6, 71.0 y 80.2 kN | 61.2, 71.2 y 81.6 kN |
 | HSS con placa a tope, D2.5b ×0.5 | Filete del tubo menor, media | 1397 N/mm | 1357 a 1396 N/mm |
 | | Su pico en la esquina | 3150 N/mm | 3031 N/mm |
+
+Las filas de MS-5 son con filetes de 1/2 in de las placas de ala a la columna, como estaba el
+ejemplo; ahora tiene penetración completa (AISC 358-22 §7.4.2).
 
 Lo que pasa de 10 %:
 

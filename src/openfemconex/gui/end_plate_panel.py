@@ -140,6 +140,8 @@ PAGES: dict[str, list[TBField]] = {
           tip="Al alma de la columna con alas CJP: placa de conexión (mínimo tf + 1/4 in)",
           help=H_WM_PLATES),
         F(FP + ("top_weld_to_column",), "Placa superior: filete a la columna (cada lado)",
+          tip="Placas apernadas al ala de la columna: vacío = penetración completa (CJP), "
+              "obligatoria en la BFP sísmica",
           help=H_WM_PLATES),
         F(FP + ("top_weld_to_beam",), "Placa superior: filete a la viga", help=H_WM_PLATES),
         F(FP + ("top_weld_length",), "Placa superior: largo de cada filete longitudinal",
@@ -152,6 +154,8 @@ PAGES: dict[str, list[TBField]] = {
           tip="Placas apernadas: vacío = igual a la superior", help=H_WM_PLATES),
         F(FP + ("bottom_thickness",), "Placa inferior: espesor", help=H_WM_PLATES),
         F(FP + ("bottom_weld_to_column",), "Placa inferior: filete a la columna (cada lado)",
+          tip="Placas apernadas al ala de la columna: vacío = penetración completa (CJP), "
+              "obligatoria en la BFP sísmica",
           help=H_WM_PLATES),
         F(FP + ("bottom_weld_to_beam",), "Placa inferior: filete a la viga", help=H_WM_PLATES),
         F(FP + ("bottom_weld_length",), "Placa inferior: largo de cada filete longitudinal",
