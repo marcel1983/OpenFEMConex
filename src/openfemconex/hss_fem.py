@@ -50,6 +50,7 @@ from openconex.units import Kind
 from openfemconex.checks import CURRENT, Edition, _calc, fillet_weld_line
 from openfemconex.model import E_STEEL, Steel
 from openfemconex.shear_tab_fem import (
+    CONTACT_TENSION,
     STRAIN_LIMIT,
     _graded,
     _Grid,
@@ -75,8 +76,6 @@ PART_NAMES = {TUBE_A: "tubo A", TUBE_B: "tubo B", PLATE_A: "placa A", PLATE_B: "
               RIBS: "atiezadores"}
 CONTACT_STIFFNESS = 1 / 20
 """Penalty slope of the contact, times E per mm (as in the truss support)."""
-CONTACT_TENSION = 0.5
-"""σ∞ of the linear pressure-overclosure law of the contact [MPa]."""
 TIE_STIFFNESS = 20.0
 PRYING_GOVERNS = True
 """Whether the FEM bolt tension (elastic prying) is a check or only information."""

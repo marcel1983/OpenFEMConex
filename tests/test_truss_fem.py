@@ -3,7 +3,10 @@
 """CalculiX model of the truss support on an HSS column (truss_fem)."""
 
 import math
+import re
 import shutil
+from dataclasses import replace
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -89,6 +92,37 @@ def test_the_deck(coarse, tmp_path):
     assert text.count("*CONTACT PAIR") == 2
     assert text.count("*RIGID BODY") == 2 * 18 + 3 + 2
     assert "TYPE=GAPUNI" not in text
+    # the loads go in with a sticky contact, which two more steps release
+    assert text.count("*STEP") == 3 and text.count("*CLOAD") == 1
+    assert text.count("*CHANGE SURFACE BEHAVIOR, INTERACTION=STEEL") == 2
+    laws = re.findall(r"OVERCLOSURE=LINEAR\n\S+, (\S+)\n", text)
+    assert [float(v) for v in laws] == [0.5, 0.1, F.CONTACT_TENSION]
+
+
+def test_an_unfinished_release_keeps_the_last_solution(coarse, monkeypatch):
+    """The first step carries the whole load: if a later one fails, the result stands and
+    says how much tension its contacts still hold."""
+    from types import SimpleNamespace
+
+    from openfemconex import results
+
+    m = coarse[3]
+    monkeypatch.setattr(results, "read_dat", lambda path: {})
+    monkeypatch.setattr(results, "read_frd", lambda path: {})
+    monkeypatch.setattr(F, "bolt_forces", lambda *a: ([], []))
+    monkeypatch.setattr(F, "weld_forces", lambda *a: [])
+    monkeypatch.setattr(F, "_peeq", lambda *a: {})
+
+    def read(step, time, converged=False):
+        run = SimpleNamespace(converged=converged, step=step, step_time=time, seconds=1.0,
+                              increments=4)
+        r = F.read_result(Path("x"), m, run)
+        return r.converged, r.fraction, r.contact_tension
+
+    assert read(1, 0.6) == (False, 0.6, 0.5)
+    assert read(1, 1.0) == (True, 1.0, 0.5)
+    assert read(2, 1.0) == (True, 1.0, 0.1)
+    assert read(3, 1.0, True) == (True, 1.0, F.CONTACT_TENSION)
 
 
 def test_checks_from_a_result(coarse):
@@ -222,6 +256,32 @@ def test_solve_the_w_column(tmp_path):
     results.combos[1].fem = [side]
     html = trp.report_html(data, results, SI, {"name": "Nave"})
     assert "columna W (ala y alma" in html
+
+
+def scaled(combo, factor):
+    return replace(combo, values={k: factor * v for k, v in combo.values.items()})
+
+
+@pytest.mark.ccx
+@pytest.mark.skipif(shutil.which("ccx") is None, reason="CalculiX no está instalado")
+@pytest.mark.parametrize("column", ["hss", "w"])
+def test_lightly_loaded_bolts_take_their_share(tmp_path, column):
+    """A contact that held the plates together gave bolts with almost no tension at a low
+    load. The plates are elastic there, so the tension follows the load."""
+    light = 0.25
+    if column == "hss":
+        conn, geometry, full = gravity()
+        reference = 318e3  # the whole load, test_solve_the_drawn_detail
+    else:
+        _, conn, geometry, combos = w_column()
+        full = combos[1]
+        side = F.solve_combination((conn, geometry), full, tmp_path / "1", size=80.0)[0]
+        reference = max(side.results.bolt_tension)
+    side = F.solve_combination((conn, geometry), scaled(full, light), tmp_path / "2",
+                               size=80.0)[0]
+    r = side.results
+    assert r.converged and r.contact_tension == F.CONTACT_TENSION
+    assert max(r.bolt_tension) == pytest.approx(light * reference, rel=0.1)
 
 
 # ------------------------------------------------------------------------- curve

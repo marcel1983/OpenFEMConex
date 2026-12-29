@@ -61,6 +61,7 @@ from openconex.units import Kind
 from openfemconex.checks import CURRENT, Edition, _calc, fillet_weld_line
 from openfemconex.model import E_STEEL, Steel, footprint_matrix
 from openfemconex.shear_tab_fem import (
+    CONTACT_TENSION,
     STRAIN_LIMIT,
     _graded,
     _Grid,
@@ -80,8 +81,6 @@ BEAM, COLUMN, PLATE, STIFFENER = 1, 2, 3, 4
 PART_NAMES = {BEAM: "viga", COLUMN: "columna", PLATE: "placa", STIFFENER: "atiezadores"}
 CONTACT_STIFFNESS = 1 / 20
 """Penalty slope of the contact, times E per mm (as in the other models)."""
-CONTACT_TENSION = 0.5
-"""σ∞ of the linear pressure-overclosure law of the contact [MPa]."""
 TIE_STIFFNESS = 20.0
 """Stiffness of the springs of a weld, in each direction, times E·h."""
 BEAM_REACH = 1.5

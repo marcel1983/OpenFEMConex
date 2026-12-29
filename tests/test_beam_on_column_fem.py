@@ -251,6 +251,16 @@ def test_stiffness_of_the_lateral_curve_is_checked():
 
 @pytest.mark.ccx
 @pytest.mark.skipif(shutil.which("ccx") is None, reason="no ccx")
+def test_lightly_loaded_bolts_balance_the_uplift(tmp_path):
+    """The contact only pushes: the bolts take at least the uplift, also when it is small."""
+    (side,) = F.solve_combination(conn_of("bolted"), combo(V1=-15e3, V2=-15e3), tmp_path,
+                                  fast=True)
+    assert side.results.converged
+    assert sum(side.results.bolt_tension) > 30e3
+
+
+@pytest.mark.ccx
+@pytest.mark.skipif(shutil.which("ccx") is None, reason="no ccx")
 def test_combination_balances_and_the_brace_step_holds_the_flange(tmp_path):
     """The reaction of the column is that of the statics, in both cases across the beam."""
     c = combo(V1=100e3, V2=100e3, M2=-30e6, Hy=3e3)

@@ -634,6 +634,7 @@ def _fem_blocks(side, units: UnitSystem, figures: dict | None, figure_base: str,
     from openconex.report.builder import fmt
 
     from openfemconex.report import _checks_block
+    from openfemconex.shear_tab_fem import CONTACT_TENSION
 
     r, m = side.results, side.model
     F, L = Kind.FORCE, Kind.LENGTH
@@ -679,6 +680,11 @@ def _fem_blocks(side, units: UnitSystem, figures: dict | None, figure_base: str,
              [("p", tr("El análisis no convergió: llegó al {percent} % de la carga. Los "
                        "resultados son los del último incremento resuelto.",
                        percent=f"{100 * r.fraction:.0f}"), "ng")])
+    if r.converged and r.contact_tension > CONTACT_TENSION:
+        state.append(("p", tr("CalculiX no terminó de soltar el contacto entre las placas, que "
+                              "quedó con {t} MPa de tracción: la tracción de los pernos puede "
+                              "salir baja. Pruebe con otro tamaño de malla.",
+                              t=f"{r.contact_tension:g}"), "ng"))
     vtu = getattr(side, "vtu", None)
     figs = [(c, f"{figure_base}{f}") for c, f in (figures or {}).get(
         vtu.name if vtu is not None else "", []) if f]
