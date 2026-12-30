@@ -554,7 +554,8 @@ EN: dict[str, str] = {
         "beam, divided by 1.5 in ASD, and with the shear of Eq. E1-1. The beam has its expected "
         "strengths (§A3.2). With beams on both faces, the earthquake bends them in opposite "
         "directions. The panel zone stays with the forces of the analysis, as the note of §E1.6b "
-        "says, and the yielding of the beam flange is not checked: it is the beam that has to yield.",
+        "says, and the yielding of the beam flange is not checked: it is the beam that has to "
+        "yield.",
     "Conexión parcialmente restringida: su resistencia nominal debe llegar a 0.5 M_p de la viga, "
     "y el cortante sale de la Ec. E1-1 con esa resistencia en lugar de M_p. Los momentos son los "
     "de las combinaciones de carga, y el análisis de la estructura debe incluir la rigidez de la "
