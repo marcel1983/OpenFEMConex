@@ -138,6 +138,8 @@ El modelo sigue el camino de la fuerza del diseño analítico, solo con la unió
   (resortes rígidos en los dos lados). Un atiezador de los extremos que caería fuera
   de la placa se pone en su borde.
 - **Placa de armadura**: apoyada en la placa de columna (el mismo contacto).
+  Las placas se separan donde la tracción las abre; el contacto se suelta en dos pasos
+  finales, con toda la carga puesta.
 - **Pernos**: un resorte a lo largo del perno (E·A<sub>b</sub>/L, ajustado sin
   pretensión, como los modelos de resistencia de la Parte 9: la tracción ya incluye la
   palanca) y dos de cortante (rigidez inicial de la ley de la Parte 7) entre dos

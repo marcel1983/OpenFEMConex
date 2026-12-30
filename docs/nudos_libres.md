@@ -549,9 +549,9 @@ rígidos" repite el nudo libre sin que sus filetes cedan, que es la hipótesis d
   carga). Una franja elástica de la placa, empotrada en la esquina del tubo y apoyada en su borde, da 1.6 veces la fuerza del
   cordón, 194 kN en las dos filas: el nudo libre queda 7 % por encima de esa cuenta y el catálogo, en más del doble. La fórmula da 22 kN por
   perno. En los dos modelos el perno queda por debajo de la mitad de su resistencia. **El catálogo es aquí el más exigente.**
-- **El contacto del catálogo pega las placas con poca carga.** En AA-2, con un cuarto de la carga, su modelo da tracción nula en los
-  pernos, porque su contacto resiste hasta 0.5 MPa de tracción. Con 0.01 MPa los pernos trabajan desde el principio. No cambia el
-  resultado con toda la carga. Es del modelo del catálogo y no se toca aquí.
+- **El contacto del catálogo pegaba las placas con poca carga (corregido).** Resistía hasta 0.5 MPa de tracción, y AA-2 con un
+  cuarto de la carga daba tracción nula en los pernos. Ahora resiste 0.02 MPa. Los valores del catálogo de esta página son
+  anteriores a ese cambio.
 - **Dos placas pasantes en cruz (K-1).** El catálogo no tiene modelo de esa unión. Cada placa toma la mitad de la fuerza,
   como en su fórmula: 136 kN de 272 kN.
 - **Placa doblada: sin modelo en el catálogo, y el nudo libre es más exigente que la fórmula.** Con 355.7 kN, los pernos más cargados

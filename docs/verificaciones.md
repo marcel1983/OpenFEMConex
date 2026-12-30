@@ -642,7 +642,7 @@ la malla rápida lo multiplica por 1.6):
   empotrado (cuerpo rígido), superior guiado (solo desplazamiento a lo largo de la
   columna, con P_c). M_c no se aplica;
 - placa de columna sobre la pared (contacto nodo a superficie, presión lineal con
-  E/20 por mm y σ∞ = 0.5 MPa, sin fricción) y soldada a las esquinas (resortes de
+  E/20 por mm, sin fricción; ver σ∞ abajo) y soldada a las esquinas (resortes de
   20 E h en las tres direcciones); placa de armadura sobre la placa de columna (el
   mismo contacto);
 - atiezadores triangulares horizontales (escalera de hexaedros) soldados con resortes
@@ -651,6 +651,17 @@ la malla rápida lo multiplica por 1.6):
 - pernos: arandelas rígidas sobre los nodos de los agujeros de cada placa y, entre
   ellas, un resorte axial E A_b/(t_1 + t_2) y dos de cortante con la rigidez inicial de
   la ley de la Parte 7 (`shear_tab_fem.bolt_stiffness` con φR_ult); sin pretensión;
+- tracción que aguanta el contacto antes de abrirse, σ∞: 0.02 MPa
+  (`shear_tab_fem.CONTACT_TENSION`, la misma en empalmes HSS, columna sobre viga y viga
+  sobre columna). Sumada en toda la placa descarga los pernos: con 0.5 MPa, el valor
+  hasta la 0.25.0, el ejemplo AA-2 al 25 % de su carga daba 0 kN en los pernos, y ahora
+  21.6 kN (22.0 con 0.01). Queda un efecto menor en cargas muy bajas: la columna W de
+  la plantilla, al 10 % de su carga, da 10 % menos tracción de la proporcional. Con
+  columna HSS, CalculiX necesita decenas de incrementos diminutos si
+  empieza con 0.02: la carga entra con 0.5 MPa y dos pasos más, con la carga puesta, lo
+  bajan a 0.1 y 0.02 (`CONTACT_STAGES`, `*CHANGE SURFACE BEHAVIOR`). Si uno de esos dos
+  no converge vale la última solución y el reporte lo avisa. La curva momento-giro de la
+  columna HSS se queda en 0.5 MPa;
 - columna W (`_build_w_model`): alas y alma en un solo cuerpo, un hexaedro en cada
   espesor, la placa de armadura en contacto con el ala y los pernos a través de ella;
   sin placa de columna, atiezadores ni soldaduras de la columna (no hay
@@ -824,7 +835,7 @@ elásticos más lejos, con un largo de un tubo a cada lado. Soldaduras: resortes
 Pernos: SPRING2 entre los cuerpos rígidos de los dos agujeros, axial E A_b/agarre y al
 corte con la rigidez de la Parte 7 (`bolt_stiffness`); ajustados sin pretensión
 (`build_model(pretension=True)` agrega la pretensión de la Tabla J3.1 en un primer paso,
-para la curva). Contacto nudo a superficie entre las bridas (E/20 por mm, σ∞ 0.5 MPa).
+para la curva). Contacto nudo a superficie entre las bridas (E/20 por mm, σ∞ 0.02 MPa).
 Extremo del tubo A empotrado y el del B rígido con N, V, T, M_y + V_z L y −M_z − V_y L.
 
 Verificaciones: `hss_splice.fem_bolt_tension` (perno más traccionado con su cortante,
@@ -928,7 +939,7 @@ caras atadas y en contacto compartan coordenadas; los agujeros y los atiezadores
 ajustan a las caras de la columna, la placa y la viga cuando caen a menos de 0.1 h.
 Viga C3D8I a 1.5 d de cada lado (elástica C3D8 más allá de medio alto de la placa),
 extremos empotrados (cuerpo rígido); atiezadores con nudos compartidos; placa en
-contacto nudo a superficie con el ala (penalti E/20 por mm, σ∞ 0.5 MPa, sin fricción);
+contacto nudo a superficie con el ala (penalti E/20 por mm, σ∞ 0.02 MPa, sin fricción);
 pernos: cuerpos rígidos en los nudos de cada agujero unidos por un resorte axial
 E A_b/agarre y dos al corte con `bolt_stiffness(design_strength(r_ult))`; columna de
 1.5 veces su mayor dimensión (elástica pasado un ancho), soldadura con resortes

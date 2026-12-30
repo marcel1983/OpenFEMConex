@@ -60,6 +60,10 @@ __all__ = ["STRAIN_LIMIT", "FemModel", "FemResult", "FemSide", "bolt_curve", "bu
            "fem_checks", "solve_combination", "write_inp"]
 
 STRAIN_LIMIT = 0.05
+CONTACT_TENSION = 0.02
+"""σ∞ of the linear pressure-overclosure law of the plates that bolts clamp [MPa]: the
+tension that a contact holds before it opens. Over a whole plate it adds up, and it
+unloads the bolts: with 0.5 MPa a lightly loaded joint gave bolts with no tension."""
 INCH = 25.4
 PLATE, BEAM = 1, 2
 """Part numbers (cell data ``part`` of the .vtu)."""

@@ -55,6 +55,7 @@ from openconex.units import Kind
 from openfemconex.checks import CURRENT, Edition, _calc, fillet_weld_line
 from openfemconex.model import E_STEEL, Steel
 from openfemconex.shear_tab_fem import (
+    CONTACT_TENSION,
     STRAIN_LIMIT,
     _graded,
     _Grid,
@@ -79,8 +80,11 @@ PART_NAMES = {COLUMN: "columna", COLUMN_PLATE: "placa de columna",
 CONTACT_STIFFNESS = 1 / 20
 """Penalty slope of the contacts, times E per mm (0.05 mm of overclosure at 500 MPa,
 as in the end-plate model)."""
-CONTACT_TENSION = 0.5
-"""σ∞ of the linear pressure-overclosure law of the contacts [MPa]."""
+CONTACT_STAGES = (0.5, 0.1, CONTACT_TENSION)
+"""σ∞ of the contacts of an HSS column, step by step [MPa]. Its large plates bear on each
+other and on the wall, and with the last value from the start CalculiX needs dozens of
+tiny increments. The loads go in with the first one, and the next steps lower it with the
+loads in place."""
 TIE_STIFFNESS = 20.0
 """Stiffness of the springs of a weld, in each direction, times E·h."""
 REACH = 1.0
@@ -555,14 +559,22 @@ def tie_stiffness(m: TrussFemModel) -> float:
     return TIE_STIFFNESS * E_STEEL * m.size
 
 
+def contact_stages(m: TrussFemModel) -> tuple[float, ...]:
+    """σ∞ of the contacts in each step of a combination (``CONTACT_STAGES``)."""
+    return CONTACT_STAGES if len(m.column_plate) else CONTACT_STAGES[-1:]
+
+
 def write_inp(path: str | Path, m: TrussFemModel, loads: FemLoads, *, increments: int = 200,
               initial: float = 0.25, max_increment: float = 0.5,
-              min_increment: float = 1e-6, extra_print: list[int] | None = None) -> Path:
+              min_increment: float = 1e-6, extra_print: list[int] | None = None,
+              stages: tuple[float, ...] | None = None) -> Path:
     """The CalculiX deck of one combination (``extra_print``: more nodes whose
-    displacements go to the .dat, set FARNODES)."""
+    displacements go to the .dat, set FARNODES; ``stages``: σ∞ of the contacts in each
+    step, ``contact_stages`` by default)."""
     from openfemconex.inp import _material
 
     path = Path(path)
+    stages = stages or contact_stages(m)
     extra = len(m.nodes)
     with path.open("w") as f:
         f.write("** OpenFEMConex: truss support on a column\n*NODE, NSET=NALL\n")
@@ -656,9 +668,9 @@ def write_inp(path: str | Path, m: TrussFemModel, loads: FemLoads, *, increments
             f.write(f"*SURFACE, NAME={name}, TYPE=ELEMENT\n")
             for e in elements[body][cells]:
                 f.write(f"{int(e)}, S{face}\n")
-        f.write("*SURFACE INTERACTION, NAME=STEEL\n"
-                "*SURFACE BEHAVIOR, PRESSURE-OVERCLOSURE=LINEAR\n"
-                f"{CONTACT_STIFFNESS * E_STEEL:.6e}, {CONTACT_TENSION:.6e}\n")
+        laws = ["*SURFACE BEHAVIOR, PRESSURE-OVERCLOSURE=LINEAR\n"
+                f"{CONTACT_STIFFNESS * E_STEEL:.6e}, {tension:.6e}\n" for tension in stages]
+        f.write("*SURFACE INTERACTION, NAME=STEEL\n" + laws[0])
         # the truss plate on the column plate, the column plate on the HSS wall. Node to
         # surface: the plates start touching with no pressure, and with surface to
         # surface their contact status chatters and Newton stalls (as in inp.py)
@@ -671,8 +683,8 @@ def write_inp(path: str | Path, m: TrussFemModel, loads: FemLoads, *, increments
         f.write(f"*BOUNDARY\n{bref}, 1, 3\n{brot}, 1, 3\n{tref}, 1, 2\n{trot}, 1, 3\n")
         f.write(f"*STEP, INC={increments}\n*STATIC\n{initial}, 1.0, {min_increment:g}, "
                 f"{max_increment}\n")
-        f.write("*CONTROLS, PARAMETERS=TIME INCREMENTATION\n8, 10, 9, 30, 15, 4, 0, 10\n")
-        f.write("*CLOAD\n")
+        controls = "*CONTROLS, PARAMETERS=TIME INCREMENTATION\n8, 10, 9, 30, 15, 4, 0, 10\n"
+        f.write(controls + "*CLOAD\n")
         if loads.P:
             f.write(f"{tref}, 3, {loads.P:.6e}\n")
         for ml, (ref, rot) in zip(m.members, member_refs):
@@ -682,12 +694,16 @@ def write_inp(path: str | Path, m: TrussFemModel, loads: FemLoads, *, increments
             for k, v in enumerate(values):
                 if v:
                     f.write(f"{ref if k < 3 else rot}, {k % 3 + 1}, {v:.6e}\n")
-        f.write("*NODE PRINT, NSET=BOLTREF\nU\n*NODE PRINT, NSET=ENDREF\nU\n")
+        output = "*NODE PRINT, NSET=BOLTREF\nU\n*NODE PRINT, NSET=ENDREF\nU\n"
         if extra_print:
-            f.write("*NODE PRINT, NSET=FARNODES\nU\n")
+            output += "*NODE PRINT, NSET=FARNODES\nU\n"
         if ties:
-            f.write("*NODE PRINT, NSET=WELDNODES\nU\n")
-        f.write("*NODE FILE\nU\n*EL FILE\nS, PEEQ\n*END STEP\n")
+            output += "*NODE PRINT, NSET=WELDNODES\nU\n"
+        output += "*NODE FILE\nU\n*EL FILE\nS, PEEQ\n*END STEP\n"
+        f.write(output)
+        for law in laws[1:]:  # the loads stay; only the contact law changes
+            f.write("*STEP, INC=20\n*STATIC\n1.0, 1.0, 0.1, 1.0\n" + controls
+                    + "*CHANGE SURFACE BEHAVIOR, INTERACTION=STEEL\n" + law + output)
     return path
 
 
@@ -710,6 +726,9 @@ class FemResult:
     """Largest opening between the two plates [mm]."""
     seconds: float = 0.0
     increments: int = 0
+    contact_tension: float = CONTACT_TENSION
+    """σ∞ of the contacts in this solution [MPa]; above ``CONTACT_TENSION`` if CalculiX
+    did not converge in every step, and then the bolt tension may be low."""
 
     def to_dict(self) -> dict:
         return dict(self.__dict__)
@@ -779,8 +798,12 @@ def read_result(base: Path, m: TrussFemModel, run, method: Method = Method.LRFD)
     if "DISP" in frd:
         ids, values = frd["DISP"]
         gap = _gap({int(i): v for i, v in zip(ids, values)}, m)
-    return FemResult(run.converged, run.step_time if run.step else 0.0, tensions, shears,
-                     _peeq(frd, m), welds, gap, run.seconds, run.increments)
+    # the loads are complete at the end of the first step: if a later one, which only lowers
+    # the tension of the contacts, does not converge, the last solution stands
+    loaded = run.converged or run.step > 1 or (run.step == 1 and run.step_time > 1 - 1e-9)
+    fraction = 1.0 if loaded else (run.step_time if run.step else 0.0)
+    return FemResult(loaded, fraction, tensions, shears, _peeq(frd, m), welds, gap,
+                     run.seconds, run.increments, contact_stages(m)[max(run.step, 1) - 1])
 
 
 def write_vtu(path: Path, m: TrussFemModel, frd: Path | None) -> Path:
@@ -959,6 +982,7 @@ def solve_combination(conn, combo, workdir: str | Path, *, ed: Edition = CURRENT
     previous = inp.read_text() if inp.exists() else None
     stage(tr("Escribiendo el archivo de CalculiX (.inp)"))
     write_inp(inp, m, fem_loads(support, combo))
+    steps = len(contact_stages(m))
     done = workdir / f"{stem}.json"
     if started is not None:
         started(combo.name, workdir / f"{stem}.sta")
@@ -966,10 +990,10 @@ def solve_combination(conn, combo, workdir: str | Path, *, ed: Edition = CURRENT
     solved = done.exists() and frd.exists() and done.stat().st_mtime >= frd.stat().st_mtime
     if reuse and solved and previous == inp.read_text():
         stage(tr("Los datos no cambiaron: se reutiliza la solución anterior"))
-        run = read_run(inp)
+        run = read_run(inp, steps)
     else:
         stage(tr("CalculiX resolviendo"))
-        run = run_ccx(inp, threads=threads, executable=ccx, cancel=cancel)
+        run = run_ccx(inp, steps=steps, threads=threads, executable=ccx, cancel=cancel)
     if run.step == 0:
         raise RuntimeError(f"ccx did not converge on the first increment; see {run.log}")
     stage(tr("Leyendo los resultados"))
@@ -1154,9 +1178,12 @@ def moment_rotation(conn, combo, workdir: str | Path, *, ccx: str | None = None,
     stem = file_stem(CURVE)
     inp = workdir / f"{stem}.inp"
     previous = inp.read_text() if inp.exists() else None
-    # the curve stops where the joint yields: no long creep of tiny increments there
+    # the curve stops where the joint yields: no long creep of tiny increments there.
+    # One step, so the contacts of an HSS column keep the first σ∞: it matters only at the
+    # foot of the curve
     write_inp(inp, m, loads, increments=200, initial=0.04, max_increment=0.04,
-              min_increment=2e-3, extra_print=[far[0], far[1]])
+              min_increment=2e-3, extra_print=[far[0], far[1]],
+              stages=contact_stages(m)[:1])
     if started is not None:
         started(CURVE, workdir / f"{stem}.sta")
     dat = inp.with_suffix(".dat")

@@ -155,6 +155,20 @@ def test_dg24_example_7_4_axial_tension(tmp_path):
     assert side.vtu.exists()
 
 
+@pytest.mark.ccx
+@pytest.mark.skipif(shutil.which("ccx") is None, reason="CalculiX no está instalado")
+@pytest.mark.parametrize("config", ["round_flange", "flange_four_sides"])
+def test_lightly_loaded_bolts_balance_the_tension(tmp_path, config):
+    """The contact only pushes: the bolts take at least the axial tension, also when it is
+    small."""
+    data = hp.new_connection("x", f"splice_hss_{config}")
+    data["cases"] = [{"name": "P", "type": "D", "N": "30 kN", "My": "2 kN·m"}]
+    conn, combo = hp.build(data, SI), hp.combinations(data, SI)[0]
+    r = F.solve_combination(conn, combo, tmp_path, fast=True)[0].results
+    assert r.converged
+    assert sum(r.bolt_tension) > combo.values["N"]
+
+
 def test_curve_deck_turns_the_loaded_end(tmp_path):
     _, conn = conn_of("flange_two_sides")
     m = F.build_model(conn, fast=True)

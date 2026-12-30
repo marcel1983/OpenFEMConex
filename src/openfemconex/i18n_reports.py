@@ -920,6 +920,10 @@ _SHEAR_TAB: dict[str, str] = {
     "Soldadura: fuerza cortante por unidad de largo": "Weld: shear force per unit length",
     "Deformación plástica máxima de la placa": "Largest plastic strain of the plate",
     "Deformación plástica máxima de la viga": "Largest plastic strain of the beam",
+    "CalculiX no terminó de soltar el contacto entre las placas, que quedó con {t} MPa de "
+    "tracción: la tracción de los pernos puede salir baja. Pruebe con otro tamaño de malla.":
+        "CalculiX did not finish releasing the contact between the plates, which kept {t} MPa "
+        "of tension: the bolt tension may be low. Try another mesh size.",
     "El análisis no convergió: llegó al {percent} % de la carga. Los resultados son los del "
     "último incremento resuelto.":
         "The analysis did not converge: it reached {percent} % of the load. The results "

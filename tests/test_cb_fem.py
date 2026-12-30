@@ -175,7 +175,8 @@ def test_round_column_solves(tmp_path, config, column):
     w = m.welds[0]
     forces = F.weld_stations(dat["displacements/WELDNODES"], m, w)
     v = combo.values
-    assert sum(forces) == pytest.approx([0.0, v["Vy"], v["N"]], rel=0.01, abs=100)
+    # the .dat has 7 digits: 1e-7 mm in a tie of 1.6e8 N/mm are 16 N, in each of 32 ties
+    assert sum(forces) == pytest.approx([0.0, v["Vy"], v["N"]], rel=0.01, abs=250)
     # the moment of the stations about the y axis is that of the load
     x = m.nodes[[w.pairs[s[1]][0] - 1 for s in w.stations], 0]
     assert abs(sum(f[2] * xi for f, xi in zip(forces, x))) == pytest.approx(v["My"], rel=0.06)
@@ -260,6 +261,17 @@ def test_bolted_template_solves(tmp_path):
     assert any(c.id.startswith("column_on_beam.fem_") for c in res.all_checks)
     html = cp.report_html(data, cp.ColumnOnBeamResults([res]), SI, {})
     assert "Modelo CalculiX" in html and "Verificaciones con demandas del FEM" in html
+
+
+@pytest.mark.ccx
+@pytest.mark.skipif(shutil.which("ccx") is None, reason="CalculiX no está instalado")
+def test_lightly_loaded_bolts_balance_the_uplift(tmp_path):
+    """The contact only pushes: the bolts take at least the uplift, also when it is small."""
+    data, conn = conn_of("bolted", [{"name": "W", "type": "W", "N": "15 kN", "My": "3 kN·m"}])
+    combo = max(cp.combinations(data, SI), key=lambda c: c.values["N"])
+    r = F.solve_combination(conn, combo, tmp_path, fast=True)[0].results
+    assert r.converged
+    assert sum(r.bolt_tension) > combo.values["N"]
 
 
 @pytest.mark.ccx

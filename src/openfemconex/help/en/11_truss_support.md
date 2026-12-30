@@ -134,6 +134,8 @@ The model follows the load path of the analytic design, with only the joint:
   springs on both legs). An end stiffener that would fall off the plate goes at its
   edge.
 - **Truss plate**: bearing on the column plate (the same contact).
+  The plates separate where tension opens them; the contact is released in two final
+  steps, with the whole load in place.
 - **Bolts**: a spring along the bolt (E·A<sub>b</sub>/L, snug tight without
   pretension, as the strength models of Part 9: the tension already includes prying)
   and two shear springs (first stiffness of the Part 7 law) between two rigid washers.
