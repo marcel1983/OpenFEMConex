@@ -370,7 +370,7 @@ BRACING = ("bracing_plates", "bracing_angles", "bracing_welded", "bracing_web")
 EMBEDDED = ("embedded_wall", "embedded_column")
 CHEVRON = ("chevron_inverted", "chevron_v", "chevron_x")
 HSS_MOMENTS = ("moment_hss_diaphragm", "moment_hss_direct", "moment_hss_through",
-               "moment_hss_wt")
+               "moment_hss_wt", "moment_hss_internal")
 HSS_JOINTS = ("tube_joint_ty", "tube_joint_x", "tube_joint_k_gap", "tube_joint_k_overlap")
 GUSSET_JOINTS = ("plate_joint_angles", "plate_joint_tee", "plate_joint_hss",
                  "plate_joint_seat", "plate_joint_column")

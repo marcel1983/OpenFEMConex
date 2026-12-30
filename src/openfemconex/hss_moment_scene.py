@@ -13,7 +13,12 @@ import math
 from dataclasses import dataclass
 
 from openconex.connections.moment.fr_moment import FlangePlate
-from openconex.connections.moment.hss_column import BeamJoint, HSSDetail, HSSMomentConnection
+from openconex.connections.moment.hss_column import (
+    FLANGES_ON_THE_FACE,
+    BeamJoint,
+    HSSDetail,
+    HSSMomentConnection,
+)
 
 from openfemconex.ep_scene import COLUMN, isometric
 from openfemconex.tb_scene import BOLT, PLATE, STEEL, Part, _beam, _box
@@ -132,6 +137,27 @@ def _lap_welds(mc: HSSMomentConnection, at: Layout, plate: FlangePlate, top: boo
     return [Part(m, WELD, 1.0, "soldaduras") for m in out]
 
 
+def _internal(mc: HSSMomentConnection) -> list[Part]:
+    """Plates inside the tube, in the plane of the beam flanges, and the fillets seen from
+    outside the cut of the column."""
+    t, B, H = mc.column.t, mc.B, mc.H
+    out = []
+    for plate, s in zip(mc.plates, (1.0, -1.0), strict=True):
+        z, half, w = s * (mc.beam.d - mc.beam.tf) / 2, plate.thickness / 2, plate.weld_to_column
+        out.append(Part(_box(-H + t, -t, -B / 2 + t, B / 2 - t, z - half, z + half), PLATE, 1.0,
+                        "diafragmas"))
+        for up in (1.0, -1.0) if w > 0 and mc.diaphragm_weld_sides == 2 else \
+                (1.0,) if w > 0 else ():
+            zf = z + up * half
+            for e in (1.0, -1.0):
+                y, x = e * (B / 2 - t), -t if e > 0 else -H + t
+                out += [Part(_fillet((-H + t, y, zf), (-t, y, zf), (0, -e, 0), (0, 0, up), w),
+                             WELD, 1.0, "soldaduras"),
+                        Part(_fillet((x, -B / 2 + t, zf), (x, B / 2 - t, zf), (-e, 0, 0),
+                                     (0, 0, up), w), WELD, 1.0, "soldaduras")]
+    return out
+
+
 def _tees(mc: HSSMomentConnection) -> list[Part]:
     t, half = mc.tee, mc.beam.d / 2
     out = []
@@ -204,6 +230,9 @@ def _column(mc: HSSMomentConnection) -> list[Part]:
     for z in levels:
         out += [_box(-t, 0.0, -B / 2, B / 2, *z), _box(-H, -H + t, -B / 2, B / 2, *z),
                 _box(-H + t, -t, B / 2 - t, B / 2, *z), _box(-H + t, -t, -B / 2, -B / 2 + t, *z)]
+    if mc.detail is HSSDetail.INTERNAL_DIAPHRAGM:  # the side walls in glass, to see the plates
+        return [Part(m, COLUMN, 0.25 if m.bounds[2] * m.bounds[3] > 0 else 1.0, "columna")
+                for m in out]
     return [Part(m, COLUMN, 1.0, "columna") for m in out]
 
 
@@ -223,8 +252,10 @@ def parts(mc: HSSMomentConnection, at: Layout) -> list[Part]:
     """Column, beam (two with ``two_sided``), plates or tees, welds and bolts."""
     fixed: list[Part] = _column(mc)
     side = [Part(m, STEEL, 1.0, "viga") for m in _beam(mc.beam, at.gap, 2.2 * mc.beam.d, 1.0)]
-    if mc.detail is HSSDetail.WELDED_DIRECTLY:
+    if mc.detail in FLANGES_ON_THE_FACE:
         side += _flange_welds(mc)
+        if mc.detail is HSSDetail.INTERNAL_DIAPHRAGM:
+            fixed += _internal(mc)
     elif mc.detail is HSSDetail.WT:
         side += _tees(mc) + _flange_bolts(mc, at)
     else:

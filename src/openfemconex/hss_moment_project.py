@@ -5,24 +5,30 @@ file.
 
 An entry of ``openfemconex.connections`` with ``type`` ``hss_moment`` holds:
 
-* ``detail``: ``external_diaphragm``, ``welded_directly``, ``through_plate`` or ``wt``;
+* ``detail``: ``external_diaphragm``, ``welded_directly``, ``through_plate``, ``wt`` or
+  ``internal_diaphragm``;
 * ``beam``, ``beam_grade``; ``column`` (HSS label of the AISC catalogue), ``column_grade``
   (empty: A500 Gr. C), ``column_turned`` (the beam frames to the larger side),
   ``column_end_distance`` (from the beam flange to an open end; empty: far from it) and
   ``two_sided`` (the same beam on the opposite face);
-* ``gap``: from the face of the column to the end of the beam (not for ``welded_directly``);
+* ``gap``: from the face of the column to the end of the beam (not for flanges on the face);
 * ``web_plate``: as in :mod:`.welded_moment`, with ``bolt_distance`` (from the face of the
   column to the bolts) and ``wall_moment`` (the wall takes the moment of the shear: the
   punching of Manual Eq. 10-10 is checked);
-* ``flange_weld`` (``welded_directly``): ``cjp`` or ``fillet`` of ``flange_weld_size``;
+* ``flange_weld`` (``welded_directly`` and ``internal_diaphragm``): ``cjp`` or
+  ``fillet`` of ``flange_weld_size``;
 * ``plates`` (diaphragms or through plates): ``joint`` to the beam (``bolted``, ``fillet`` or
   ``butt``), ``grade``, ``strip``, ``method`` (``aisc`` or ``cidect``), ``angle``,
   ``weld_sides``, the size and welds of the ``top_`` and ``bottom_`` plates (an empty bottom
-  value repeats the top one);
+  value repeats the top one). An internal diaphragm uses ``grade``, ``weld_sides``, the
+  thickness and the weld to the column, empty for complete-joint-penetration welds;
 * ``tee``: ``shape`` (WT of the catalogue), ``grade`` and ``length``; ``process`` of its welds;
 * ``bolts`` of the beam flanges: ``rows`` per line, ``spacing``, ``gage`` and the end
   distances of the plate and of the beam (this one comes from the size of a WT);
-* ``electrode``.
+* ``electrode``;
+* ``seismic``: ``system`` (``none`` or ``omf``: AISC 341-22 §E1.6; ``imf`` and ``smf`` are
+  rejected), ``restraint`` (``fr`` or ``pr``) and ``V_gravity``, the shear of the gravity loads
+  in the seismic combination. The clear length of the beam is ``span``.
 
 The load cases give the forces of the beam (``V``, ``M``, ``P``), those of the opposite one
 (``V2``, ``M2``) and those of the column (``Pc`` in compression, ``Mc``, ``Vc``). The checks
@@ -41,16 +47,23 @@ from typing import Any
 
 from openconex.connections.moment.fr_moment import FlangePlate
 from openconex.connections.moment.hss_column import (
+    FLANGES_ON_THE_FACE,
+    OMF,
     BeamJoint,
     ColumnForces,
     DiaphragmMethod,
     HSSDetail,
     HSSMomentConnection,
     HSSMomentForces,
+    OMFRestraint,
     Tee,
     check_hss_moment,
     hss_moment_detailing,
+    omf_checks,
+    omf_forces,
+    omf_pr_strength,
 )
+from openconex.connections.moment.seismic import expected_ratios
 from openconex.core.checks import CheckResult
 from openconex.core.loads import Method
 from openconex.core.materials import STEELS
@@ -75,14 +88,27 @@ TYPE = "hss_moment"
 DETAILS = {"external_diaphragm": "Diafragma externo",
            "welded_directly": "Alas soldadas a la cara de la columna",
            "through_plate": "Placas pasantes",
-           "wt": "WT en cada ala"}
+           "wt": "WT en cada ala",
+           "internal_diaphragm": "Diafragma interno"}
 KINDS = {"moment_hss_diaphragm": "external_diaphragm", "moment_hss_direct": "welded_directly",
-         "moment_hss_through": "through_plate", "moment_hss_wt": "wt"}
+         "moment_hss_through": "through_plate", "moment_hss_wt": "wt",
+         "moment_hss_internal": "internal_diaphragm"}
 """Keys of the Agregar conexión dialog (and of their icons) and detail."""
 JOINTS = {"bolted": "Apernada al ala de la viga", "fillet": "Traslapada y soldada con filetes",
           "butt": "A tope con el ala, penetración completa (CJP)"}
 DIAPHRAGM_METHODS = {"aisc": "Franjas laterales, AISC 360-22 §J4 (Guía de Diseño 24)",
                      "cidect": "Ecuación de CIDECT, no es AISC (φ 0.75 del programa)"}
+SYSTEMS = {"none": "Sin requisitos sísmicos", "omf": "OMF, marco ordinario (AISC 341-22 §E1)",
+           "imf": "IMF, marco intermedio: no se permite",
+           "smf": "SMF, marco especial: no se permite"}
+RESTRAINTS = {"fr": "FR, totalmente restringida: 1.1 R_y M_p",
+              "pr": "PR, parcialmente restringida: M_n ≥ 0.5 M_p"}
+SEISMIC_COMBO = "AISC 341 · OMF"
+"""Start of the name of the block of seismic checks, one for each method."""
+PR_ROTATION = 0.02
+"""Rotation of the nominal strength of a PR connection (AISC 360-22, commentary of §B3.4b)."""
+FR_STIFFNESS = 20.0
+"""K_s·L/EI of a fully restrained connection (same commentary)."""
 PROCESSES = ("SMAW", "FCAW-G", "FCAW-S", "GMAW", "SAW")
 CASE_KEYS = ("V", "M", "P", "V2", "M2", "Pc", "Mc", "Vc")
 CASE_LABELS = {"V": "V", "M": "M", "P": "P", "V2": "V2", "M2": "M2", "Pc": "Pc", "Mc": "Mc",
@@ -112,7 +138,7 @@ BASE: dict[str, Any] = {
     "bolts": {"bolt_diameter": "3/4 in", "bolt_grade": "ASTM F3125 Gr. A325",
               "bolt_threads": "N", "rows": 5, "spacing": "3 in", "gage": "3 1/2 in",
               "plate_lev": "1 1/4 in", "beam_lev": "3 1/2 in"},
-    "electrode": "E70XX",
+    "electrode": "E70XX", "seismic": {"system": "none", "restraint": "fr", "V_gravity": ""},
     "cases": [], "combinations": {"methods": ["LRFD"]},
 }
 
@@ -131,6 +157,11 @@ def new_connection(name: str = "", kind: str = "moment_hss_diaphragm") -> dict[s
         data.update(beam="W16X57", gap="")
         dead, live = {"V": "10 kip", "M": "15 kip*ft", "Pc": "80 kip"}, \
             {"V": "12 kip", "M": "20 kip*ft", "Pc": "60 kip"}
+    elif detail == "internal_diaphragm":
+        data.update(beam="W16X36", column="HSS12X12X1/2", gap="", flange_weld="cjp")
+        data["plates"].update(top_width="", top_thickness="1/2 in", top_weld_to_column="3/8 in")
+        dead, live = {"V": "10 kip", "M": "50 kip*ft", "Pc": "80 kip"}, \
+            {"V": "12 kip", "M": "55 kip*ft", "Pc": "60 kip"}
     elif detail == "through_plate":
         data.update(beam="W18X71", column="HSS20X12X1/2", two_sided=True)
         data["plates"].update(top_width="14 in", top_thickness="1/2 in",
@@ -162,6 +193,11 @@ def kind_of(data: Mapping[str, Any]) -> str:
 
 def has_plates(data: Mapping[str, Any]) -> bool:
     return detail_of(data) in ("external_diaphragm", "through_plate")
+
+
+def on_face(data: Mapping[str, Any]) -> bool:
+    """Whether the beam flanges are welded to the tube."""
+    return detail_of(data) in [d.value for d in FLANGES_ON_THE_FACE]
 
 
 def joint_of(data: Mapping[str, Any]) -> str:
@@ -256,9 +292,30 @@ def _plate(data: Mapping[str, Any], position: str, free: float, column: HSSShape
         transverse_weld=bool(block["transverse_weld"]) and fillet)
 
 
+def _internal(data: Mapping[str, Any], r: _Reader) -> dict[str, Any]:
+    """The plates inside the tube. An empty weld is of complete joint penetration."""
+    p = data.get("plates") or {}
+    grade = p.get("grade") or "ASTM A572 Gr. 50"
+    if grade not in STEELS:
+        raise ValueError(f"acero desconocido: {grade}")
+    plates = {}
+    for position in POSITIONS:
+        name = tr("superior") if position == "top" else tr("inferior")
+        block = {k: plate_value(p, position, k) for k in PLATE_KEYS}
+        what = tr("{label} de la placa {name}", label=tr("el espesor"), name=name)
+        weld = r.q(block["weld_to_column"], Kind.THICKNESS, 0.0)
+        if weld < 0:
+            raise ValueError("la soldadura del diafragma interno no puede ser negativa")
+        plates[position] = FlangePlate(
+            width=0.0, thickness=_positive(r.need(block, "thickness", what, Kind.THICKNESS), what),
+            weld_to_column=weld, unbraced_length=0.0)
+    return {**plates, "plate_Fy": STEELS[grade].Fy, "plate_Fu": STEELS[grade].Fu,
+            "diaphragm_weld_sides": 1 if str(p.get("weld_sides")) == "1" else 2}
+
+
 def gap_of(data: Mapping[str, Any], units: UnitSystem) -> float:
     """From the face of the column to the end of the beam."""
-    if detail_of(data) == "welded_directly":
+    if on_face(data):
         return 0.0
     gap = _Reader(units).q(data.get("gap"), Kind.LENGTH, INCH / 2)
     if gap < 0:
@@ -316,6 +373,8 @@ def build(data: Mapping[str, Any], units: UnitSystem) -> HSSMomentConnection:
         need = {key: _positive(r.need(b, key, label), label) for key, label in labels.items()}
         values.update(bolt=_bolt(b, r), rows=rows, **need)
     gap = gap_of(data, units)
+    if detail == "internal_diaphragm":
+        values.update(_internal(data, r))
     if has_plates(data):
         p = data.get("plates") or {}
         grade = p.get("grade") or "ASTM A572 Gr. 50"
@@ -345,7 +404,7 @@ def build(data: Mapping[str, Any], units: UnitSystem) -> HSSMomentConnection:
             raise ValueError("los pernos no caben en el alma de la WT: use una WT de más peralte o "
                              "menos filas")
         values.update(tee=tee, beam_lev=left, weld_process=str(data.get("process") or "SMAW"))
-    elif data.get("flange_weld") == "fillet":
+    if on_face(data) and data.get("flange_weld") == "fillet":
         what = "el filete de las alas de la viga"
         values["flange_weld"] = _positive(
             r.need(dict(data), "flange_weld_size", what, Kind.THICKNESS), what)
@@ -354,6 +413,7 @@ def build(data: Mapping[str, Any], units: UnitSystem) -> HSSMomentConnection:
         what = "la distancia al extremo libre de la columna"
         end = _positive(r.need(dict(data), "column_end_distance", what), what)
     a = web_bolt_distance(data, units)
+    omf_of(data, units)  # a moment frame that is not allowed is an error of the data
     try:
         return HSSMomentConnection(
             detail=HSSDetail(detail), beam=beam, beam_Sx=beam_row["Sx"], column=column, web=web,
@@ -394,7 +454,7 @@ class Combination:
 
 
 LIMITS = re.compile(
-    r"^(detail\.|hss_moment\.(limit_|bolt_|cidect_|diaphragm_slenderness|flange_width|tee_fit|"
+    r"^(detail\.|hss_moment\.(limit_|internal_width|internal_thickness|bolt_|cidect_|diaphragm_slenderness|flange_width|tee_fit|"
     r"through_plate_fit|web_plate_fit|web_wall_slenderness|\w+_min_size$))")
 
 
@@ -422,6 +482,16 @@ class ComboResult(CheckSet):
     """CalculiX results (``hc_fem.HCFemSide``)."""
 
     @property
+    def fem_checks(self) -> list[CheckResult]:
+        """With those that come from the curve, in the seismic block."""
+        return [c for c in self.checks if c.id.startswith(f"{TYPE}.fem_")] \
+            + [c for side in self.fem for c in side.checks]
+
+    @property
+    def all_checks(self) -> list[CheckResult]:
+        return self.checks + [c for side in self.fem for c in side.checks]
+
+    @property
     def worst(self) -> CheckResult | None:
         return governing(self.all_checks)
 
@@ -431,13 +501,15 @@ class MomentResults:
     combos: list[ComboResult]
     curve: Any = None
     """The moment-rotation curve (``end_plate_fem.MomentRotation``), once solved."""
+    seismic: list[ComboResult] = field(default_factory=list)
+    """Requirements of AISC 341-22 §E1.6, one block for each method."""
 
     @property
     def ok(self) -> bool:
-        return all(r.ok for r in self.combos)
+        return all(r.ok for r in (*self.combos, *self.seismic))
 
     def all_checks(self) -> list[CheckResult]:
-        return [c for r in self.combos for c in r.all_checks]
+        return [c for r in (*self.combos, *self.seismic) for c in r.all_checks]
 
     @property
     def limits(self) -> list[CheckResult]:
@@ -464,6 +536,76 @@ def combinations(data: Mapping[str, Any], units: UnitSystem) -> list[Combination
         f = factored(combo, values)
         out.append(Combination(combo.name, combo.method, {k: f.get(k, 0.0) for k in CASE_KEYS},
                                dict(combo.factors), combo.source))
+    return out
+
+
+# -- ordinary moment frames ---------------------------------------------------------------
+def is_seismic(name: str) -> bool:
+    return name.startswith(SEISMIC_COMBO)
+
+
+def omf_of(data: Mapping[str, Any], units: UnitSystem) -> OMF | None:
+    """The beam as part of an ordinary moment frame; None without seismic requirements."""
+    s = data.get("seismic") or {}
+    system = str(s.get("system") or "none")
+    if system == "none":
+        return None
+    if system != "omf":
+        raise ValueError("AISC 358-22 no precalifica ninguna conexión de este tipo para marcos "
+                         "intermedios (IMF) ni especiales (SMF): solo se puede usar en marcos "
+                         "ordinarios (OMF)")
+    grade = data.get("beam_grade") or "ASTM A992"
+    ratios = expected_ratios(grade)
+    if ratios is None:
+        raise ValueError(tr("AISC 341-22 no da R_y para el acero {grade} de la viga", grade=grade))
+    row, _ = _shape(data.get("beam", ""), grade, "viga")
+    V = _Reader(units).q(s.get("V_gravity"), Kind.FORCE, 0.0)
+    return OMF(OMFRestraint(s.get("restraint") or "fr"), row["Zx"], *ratios,
+               span_of(data, units), V)
+
+
+def _omf_curve_check(mc: HSSMomentConnection, omf: OMF, curve, method: Method,
+                     combo: str) -> CheckResult:
+    """What the moment-rotation curve says about the class that the user chose."""
+    from openconex.kernel.design import Calc
+
+    c = Calc(method, f"{combo} · FEM")
+    if omf.restraint is OMFRestraint.FR:
+        clause = "AISC 341-22 §E1.6b; AISC 360-22 §B3.4b; FEM"
+        k = c.step("K_s L/EI", r"\text{FEM}", curve.stiffness_ratio, clause="FEM")
+        r = c.result("x", clause, FR_STIFFNESS, k, Kind.DIMENSIONLESS)
+        key = "fem_omf_restraint"
+    else:
+        clause = "AISC 341-22 §E1.6c(c); FEM"
+        Mp = c.step("M_p", "F_y Z_x", mc.beam.material.Fy * omf.beam_Zx, Kind.MOMENT, clause)
+        reached = [m for t, m in curve.points if t <= PR_ROTATION]
+        Mn = c.step("M_{n,PR}", r"\text{FEM: } \max M\ (\theta \le 0.02)",
+                    max([*reached, curve.moment_at(PR_ROTATION) or 0.0]), Kind.MOMENT, clause)
+        r = c.result("x", clause, 0.5 * Mp, Mn, Kind.MOMENT)
+        key = "fem_omf_pr"
+    return r.model_copy(update={"id": f"{TYPE}.{key}", "text_id": f"check.{TYPE}.{key}"})
+
+
+def seismic_results(data: Mapping[str, Any], units: UnitSystem, curve=None) -> list[ComboResult]:
+    """The block of AISC 341-22 §E1.6 for each method of the combinations, with the most
+    compressed column of them; ``curve`` adds what the CalculiX model says."""
+    omf = omf_of(data, units)
+    if omf is None:
+        return []
+    mc = build(data, units)
+    combos = combinations(data, units)
+    out = []
+    for method in sorted({c.method for c in combos}, key=lambda m: m.value, reverse=True):
+        columns = [c.forces().column for c in combos if c.method is method]
+        column = max(columns, key=lambda f: abs(f.P))
+        name = f"{SEISMIC_COMBO} ({method.value})"
+        Mn = omf_pr_strength(mc, omf, column) if omf.restraint is OMFRestraint.PR else 0.0
+        f = omf_forces(mc, omf, method, column, Mn)
+        checks = omf_checks(mc, omf, method, column, name)
+        if curve is not None:
+            checks.append(_omf_curve_check(mc, omf, curve, method, name))
+        out.append(ComboResult(Combination(name, method, {
+            "V": f.V, "M": f.M, "V2": f.V_opposite, "M2": f.M_opposite, "Pc": column.P}), checks))
     return out
 
 
@@ -505,7 +647,8 @@ def run(data: Mapping[str, Any], units: UnitSystem) -> MomentResults:
     mc = build(data, units)
     edge = web_bolt_distance(data, units) - gap_of(data, units)
     return MomentResults([ComboResult(c, check(mc, c, edge))
-                          for c in combinations(data, units)])
+                          for c in combinations(data, units)],
+                         seismic=seismic_results(data, units))
 
 
 # -- geometry and warnings -----------------------------------------------------------------
@@ -524,6 +667,10 @@ def geometry(mc: HSSMomentConnection, units: UnitSystem) -> list[tuple[str, str]
         top, _ = mc.plates
         out += [("Ancho total del diafragma", fmt(mc.B + 2 * mc.strip, L, units)),
                 ("w_s/t_p", f"{mc.strip / top.thickness:.1f}")]
+    elif mc.detail is HSSDetail.INTERNAL_DIAPHRAGM:
+        t = mc.column.t
+        out += [("Ancho plano del diafragma, B − 3t", fmt(mc.B - 3 * t, L, units)),
+                ("Fondo plano del diafragma, H − 3t", fmt(mc.H - 3 * t, L, units))]
     elif mc.detail is HSSDetail.WT and mc.tee is not None:
         out += [("Peralte de la WT", fmt(mc.tee.d, L, units)),
                 ("Ancho del ala de la WT", fmt(mc.tee.bf, L, units))]
@@ -552,10 +699,15 @@ def warnings(mc: HSSMomentConnection, data: Mapping[str, Any] | None = None) -> 
         out.append(tr("Los casos de carga tienen valores que esta conexión no toma y el cálculo no "
                       "los cuenta: {names}. Marque que hay vigas en las dos caras para usarlos.",
                       names=", ".join(ignored)))
+    if mc.detail in FLANGES_ON_THE_FACE and mc.beam.bf > mc.B + 1e-6:
+        out.append("El ala de la viga es más ancha que la cara de la columna: no se puede "
+                   "soldar en todo su ancho. Use un diafragma externo o una columna más ancha.")
+    if mc.detail is HSSDetail.INTERNAL_DIAPHRAGM:
+        out.append("Para soldar el diafragma interno hay que cortar la columna o abrirle una "
+                   "ventana, y su soldadura a la cara cargada casi no se puede inspeccionar "
+                   "después. En un ensayo publicado esa soldadura se rompió de forma frágil: exija "
+                   "un procedimiento calificado y ultrasonido, o use otro detalle.")
     if mc.detail is HSSDetail.WELDED_DIRECTLY:
-        if mc.beam.bf > mc.B + 1e-6:
-            out.append("El ala de la viga es más ancha que la cara de la columna: no se puede "
-                       "soldar en todo su ancho. Use un diafragma externo o una columna más ancha.")
         out.append("La cara del tubo es flexible: trate esta conexión como parcialmente "
                    "restringida (PR) en el análisis de la estructura.")
     clear, length = web_clearance(mc)
@@ -619,7 +771,7 @@ def _data_rows(data: Mapping[str, Any], mc: HSSMomentConnection, units: UnitSyst
                                   n=w.get("rows"), bg=w.get("bolt_grade"),
                                   d=w.get("bolt_diameter"), s=w.get("spacing"),
                                   lev=w.get("lev"), leh=w.get("leh"), weld=w.get("weld"))]]
-    if mc.detail is HSSDetail.WELDED_DIRECTLY:
+    if mc.detail in FLANGES_ON_THE_FACE:
         rows.append(["Soldaduras de ala", tr("penetración completa (CJP), {e}",
                                              e=data.get("electrode") or "E70XX")
                      if mc.flange_weld <= 0 else tr("filete de {w} en las dos caras del ala, {e}",
@@ -636,6 +788,15 @@ def _data_rows(data: Mapping[str, Any], mc: HSSMomentConnection, units: UnitSyst
         top, bottom = mc.plates
         rows += [["Placa superior", _plate_text(data, "top", top, units)],
                  ["Placa inferior", _plate_text(data, "bottom", bottom, units)]]
+    if mc.detail is HSSDetail.INTERNAL_DIAPHRAGM:
+        for name, plate in zip(("Diafragma interno superior", "Diafragma interno inferior"),
+                               mc.plates, strict=True):
+            weld = tr("filete de {w} por {n} de sus caras", w=fmt(plate.weld_to_column, T, units),
+                      n=mc.diaphragm_weld_sides) if plate.weld_to_column > 0 else \
+                tr("penetración completa (CJP)")
+            rows.append([name, tr("placa de {t}, {grade}; soldada por dentro a las cuatro paredes: "
+                                  "{weld}", t=fmt(plate.thickness, T, units),
+                                  grade=(data.get("plates") or {}).get("grade"), weld=weld)])
     if mc.tee is not None:
         t = data.get("tee") or {}
         rows.append(["WT", tr("{shape}, {grade}, de {l} de largo; soldada a las esquinas de la "
@@ -648,6 +809,12 @@ def _data_rows(data: Mapping[str, Any], mc: HSSMomentConnection, units: UnitSyst
                                          bg=b.get("bolt_grade"), d=b.get("bolt_diameter"),
                                          n=b.get("rows"), s=b.get("spacing"), g=b.get("gage"),
                                          pl=b.get("plate_lev"), bl=b.get("beam_lev"))])
+    if (omf := omf_of(data, units)) is not None:
+        rows.append(["Sismo", tr("{system}; {restraint}; R_y = {ry}, luz libre {l}, cortante de "
+                                 "gravedad {v}", system=tr(SYSTEMS["omf"]),
+                                 restraint=tr(RESTRAINTS[omf.restraint.value]), ry=f"{omf.Ry:g}",
+                                 l=fmt(omf.clear_length, L, units),
+                                 v=fmt(omf.V_gravity, Kind.FORCE, units))])
     rows.append(["Geometría que resulta", "; ".join(
         f"{tr(name)} = {value}" for name, value in geometry(mc, units))])
     return rows
@@ -683,6 +850,9 @@ def _loads_blocks(data: Mapping[str, Any], results: MomentResults, units: UnitSy
 FEM_STRAINS = {"column": "Deformación plástica máxima de la columna",
                "beam": "Deformación plástica máxima de la viga (zona de la junta)",
                "diaphragm": "Deformación plástica máxima de los diafragmas",
+               "through_plate": "Deformación plástica máxima de las placas pasantes",
+               "tee": "Deformación plástica máxima de las WT",
+               "internal": "Deformación plástica máxima de los diafragmas internos",
                "web_plate": "Deformación plástica máxima de la placa del alma"}
 
 
@@ -720,10 +890,10 @@ def _fem_blocks(r: ComboResult, units: UnitSystem, figures: Mapping[str, Any],
         for name, flow, starts in (
                 ("Filetes de la placa del alma: fuerza normal y cortante por unidad de largo",
                  res.web_weld, ("web_plate_weld", "web_weld")),
-                ("Filetes de los diafragmas a la columna: fuerza normal y cortante por unidad de "
-                 "largo", res.column_weld, ("column_weld",)),
-                ("Filetes de los diafragmas a la viga: fuerza normal y cortante por unidad de "
-                 "largo", res.beam_weld, ("top_plate_weld_to_beam", "bottom_plate_weld_to_beam")),
+                ("Soldadura de las placas o de las WT a la columna: fuerza normal y cortante por "
+                 "unidad de largo", res.column_weld, ("column_weld", "internal_front_weld")),
+                ("Filetes de las placas a la viga: fuerza normal y cortante por unidad de largo",
+                 res.beam_weld, ("top_plate_weld_to_beam", "bottom_plate_weld_to_beam")),
                 ("Filetes de las alas a la columna: fuerza normal y cortante por unidad de largo",
                  res.flange_weld, ("flange_weld",))):
             if any(flow):
@@ -750,9 +920,9 @@ def _fem_blocks(r: ComboResult, units: UnitSystem, figures: Mapping[str, Any],
 
 
 CURVE_TEXT = (
-    "Giro creciente del extremo de la viga hasta 0.06 rad (0.025 rad con diafragma, donde la viga "
-    "ya se plastificó), sin otra carga; con vigas en las dos caras giran las dos, como con carga "
-    "de gravedad. La rotación es la de la viga junto a la "
+    "Giro creciente del extremo de la viga hasta 0.06 rad (0.025 rad con diafragmas o placas "
+    "pasantes, donde la viga ya se plastificó), sin otra carga; con vigas en las "
+    "dos caras giran las dos, como con carga de gravedad. La rotación es la de la viga junto a la "
     "conexión, sin su deformación elástica, respecto del eje de la columna: incluye la "
     "flexibilidad de la cara del tubo y la zona de panel. La otra curva la mide respecto de las "
     "paredes laterales, sin la zona de panel.")
@@ -771,6 +941,41 @@ def curve_blocks(curve, units: UnitSystem, figure: str = "") -> list:
         blocks.append(("p", "La conexión es tan flexible que casi no toma momento: con esta luz "
                             "no se puede contar como conexión a momento.", "note"))
     return blocks
+
+
+def _seismic_blocks(data: Mapping[str, Any], results: MomentResults, units: UnitSystem) -> list:
+    """AISC 341-22 §E1.6: required strengths, checks and traces."""
+    from openconex.report.builder import fmt
+
+    from openfemconex.report import _checks_block, _traces_block
+
+    if not results.seismic:
+        return []
+    fr = (omf := omf_of(data, units)) is not None and omf.restraint is OMFRestraint.FR
+    out: list = [
+        ("h2", "Marco ordinario a momento (OMF), AISC 341-22 §E1.6"),
+        ("p", "Conexión totalmente restringida: todos sus estados límite se revisan con 1.1 R_y "
+              "M_p de la viga, dividido entre 1.5 en ASD, y con el cortante de la Ec. E1-1. La "
+              "viga entra con sus resistencias esperadas (§A3.2). Con vigas en las dos caras, el "
+              "sismo "
+              "las dobla en sentidos opuestos. La zona de panel queda con las fuerzas del "
+              "análisis, como dice la nota de §E1.6b, y la fluencia del ala de la viga no se "
+              "revisa: es la viga la que debe fluir." if fr else
+              "Conexión parcialmente restringida: su resistencia nominal debe llegar a 0.5 M_p de "
+              "la viga, y el cortante sale de la Ec. E1-1 con esa resistencia en lugar de M_p. Los "
+              "momentos son los de las combinaciones de carga, y el análisis de la estructura debe "
+              "incluir la rigidez de la conexión.", "")]
+    for r in results.seismic:
+        v = r.combo.values
+        head = [["Cortante requerido", fmt(v["V"], Kind.FORCE, units)]]
+        if fr:
+            head.append(["Momento requerido", fmt(v["M"], Kind.MOMENT, units)])
+        out += [("h3", r.combo.name), ("table", ["Resistencia requerida", "Valor"], head, {1}),
+                _checks_block(r.checks, units), _traces_block(r.checks, units)]
+    if results.curve is None:
+        out.append(("p", "Falta la curva momento-giro: con ella se comprueba también que la "
+                         "conexión sea de la clase elegida. Resuelva con CalculiX.", "note"))
+    return out
 
 
 def report_blocks(data: Mapping[str, Any], results: MomentResults, units: UnitSystem,
@@ -794,6 +999,7 @@ def report_blocks(data: Mapping[str, Any], results: MomentResults, units: UnitSy
     if uses_cidect(data):
         codes = "AISC 360-22 (Capítulos J y K), Manual de AISC 16.ª ed., Guía de Diseño 24 de " \
                 "AISC, 2.ª ed., y Guía de Diseño 9 de CIDECT para el diafragma"
+    codes = tr(codes) + (tr("; AISC 341-22 §E1.6") if results.seismic else "")
     blocks: list = [
         ("h1", tr("Reporte de verificación · {name}", name=name)),
         ("ficha", [("Proyecto", str(info.get("name", ""))),
@@ -849,10 +1055,15 @@ def report_blocks(data: Mapping[str, Any], results: MomentResults, units: UnitSy
     if modelled:
         png = fem_figures.get("curva")
         blocks += curve_blocks(results.curve, units, f"{figure_base}{png}" if png else "")
+    blocks += _seismic_blocks(data, results, units)
     rows = []
     for r in results.combos:  # the limits near their value do not govern: see governing()
         top = governing(r.checks)
         rows.append(summary_row(r.combo.name, bool(r.fem), r.fem_checks, [top] if top else []))
+    for r in results.seismic:
+        top = governing([c for c in r.checks if not c.id.startswith(f"{TYPE}.fem_")])
+        rows.append(summary_row(r.combo.name, bool(r.fem_checks), r.fem_checks,
+                                [top] if top else []))
     ok = passes(results.all_checks())
     return blocks + closing_blocks(
         ok, rows, recommendations(results.all_checks()),

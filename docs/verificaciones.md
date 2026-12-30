@@ -1319,25 +1319,28 @@ explica las fórmulas al usuario. Validación del motor: Guía de Diseño 24, 2.
 | Diafragma externo | Franjas de §J4 (Guía 24 §6.2) o ecuación de CIDECT para tubo hueco (Guía 9, Tabla 8.3), que no es AISC: φ 0.75 y Ω 2.00 son de este programa |
 | Placas pasantes | Placa, soldadura de los dos tramos de la columna (Guía 24, Ejemplo 6.4) y espesor de la pared (Manual Ec. 9-6) |
 | WT | Alma, flexión del ala entre las paredes, soldadura de ranura acampanada en las esquinas |
-| Criterios propios | Zona de panel del tubo (§J10.6 con A_w de §G4), soldadura del diafragma a la columna, y la diferencia entre fuerzas de alas en la soldadura de la placa pasante |
+| Diafragma interno | La Guía 24 no lo trata: rigidizador de §J10.8 con toda la fuerza del ala; fluencia, ruptura, compresión, cortante junto a las paredes laterales, soldaduras a la cara y a las paredes. Soldadura vacía: penetración completa |
+| Sismo (`seismic`) | Solo OMF, AISC 341-22 §E1.6, un bloque aparte por método. FR: todos los estados límite con 1.1 R_y M_p y la Ec. E1-1, menos la zona de panel y la fluencia de la viga. PR: M_n ≥ 0.5 M_p. IMF y SMF dan error: AISC 358-22 no precalifica estas conexiones. Con la curva: `fem_omf_restraint` (K_s L/EI ≥ 20) o `fem_omf_pr` (0.5 M_p hasta 0.02 rad) |
+| Criterios propios | Zona de panel del tubo (§J10.6 con A_w de §G4), soldadura del diafragma a la columna, y la diferencia entre fuerzas de alas en la soldadura de la placa pasante, y el diafragma interno |
 | Límites y medidas mínimas (`is_limit`) | Una vez, sin combinación; cuentan en el veredicto |
 | Identificadores | `hss_moment.*` y `detail.*` |
-| Sin cubrir | Modelo CalculiX de las placas pasantes y de las WT, diafragma interno, sismo (AISC 341), columnas redondas o rellenas de concreto |
+| Sin cubrir | Marcos intermedios y especiales, el resto de AISC 341 (viga, columna, arriostramiento), columnas redondas o rellenas de concreto |
 
 ### Modelo CalculiX (`hc_mesh.py`, `hc_fem.py`)
 
-Alas soldadas a la cara (ala no más ancha que ella) y diafragma externo, con una viga o dos.
+Los cinco detalles, con una viga o dos, si las piezas llegan a unirse (`has_fem`): ala soldada no más
+ancha que la cara; placa pasante y WT al menos tan anchas como el tubo.
 
 | Tema | Cómo se hace |
 |---|---|
 | Malla | Hexaedros C3D8I y cuñas; tubo de esquinas rectas con dos elementos en la pared; tamaño B/20 entre 8 y 14 mm, 1.6 veces mayor en la malla rápida |
 | Material | Columna, viga, placas y filetes elastoplásticos con F_y y F_u nominales; la viga es elástica lejos de la junta. NLGEOM |
-| Soldaduras | CJP: nudos compartidos. Filetes del ala: cuñas con sus catetos. Diafragma y placa del alma: resortes a lo largo de cada borde soldado, `fillet_weld_line` con su fuerza por unidad de largo |
+| Soldaduras | CJP: nudos compartidos. Filetes del ala: cuñas con sus catetos. Diafragmas, placas pasantes y placa del alma: resortes a lo largo de cada borde soldado, `fillet_weld_line` con su fuerza por unidad de largo. WT: resortes en las dos soldaduras de las esquinas, con la garganta de la Tabla J2.2 y φ 0.80. El tubo está cortado en cada placa pasante |
 | Pernos | Resorte entre dos agujeros rígidos, con la rigidez de `wm_fem` |
 | Columna | Extremos sin desplazamiento lateral y con giro libre; P_c arriba menos el cortante de las vigas; M_c que exceda del que ya deja el nudo, uniforme. Extremo libre si `column_end_distance` cae dentro del tramo |
 | ASD | Cargas × 1.5; las fuerzas se dividen entre 1.5 al verificar |
-| Verificaciones | `fem_convergence`, `fem_indentation` (3 % de B, solo sin diafragma), `fem_strain_*`, `fem_web_bolts`, `fem_flange_bolts`, `fem_web_weld`, `fem_column_weld`, `fem_plate_weld`, `fem_flange_weld` |
-| Curva | `moment_rotation`: giro impuesto en el extremo de la viga hasta 0.06 rad (0.025 con diafragma); giro respecto del eje de la columna y, para comparar, de las paredes laterales |
+| Verificaciones | `fem_convergence`, `fem_indentation` (3 % de B, con las alas soldadas a la cara), `fem_strain_*`, `fem_web_bolts`, `fem_flange_bolts`, `fem_web_weld`, `fem_column_weld`, `fem_plate_weld`, `fem_flange_weld` |
+| Curva | `moment_rotation`: giro impuesto en el extremo de la viga hasta 0.06 rad (0.025 con diafragmas o placas pasantes); giro respecto del eje de la columna y, para comparar, de las paredes laterales |
 
 **Contraste con ensayos.** El modelo se comparó con ensayos publicados:
 
@@ -1355,6 +1358,14 @@ Autónoma Metropolitana que no informan la resistencia de sus aceros: el primer 
 con los mínimos especificados y el segundo con los esperados. En el del diafragma, el modelo
 termina por pandeo del ala y del alma de la viga después del diafragma, al llegar a su momento
 plástico. **No llega a los 53.2 t·m del otro sentido**: el modelo queda del lado seguro.
+
+**Diafragma interno.** La misma universidad ensayó una W16X36 con una placa interna de 1/2 in en un
+HSS12X12X1/2: 43.9 t·m en un sentido y, en el otro, rotura frágil de la soldadura interna a 29.4 t·m.
+Ese espécimen llevaba además cubreplacas de 1/2 in en las alas de la viga, que este detalle no tiene,
+así que **no es una comparación directa**. Sin ellas y con los aceros mínimos, el modelo alcanza 30.9
+t·m a 0.018 rad: las alas fluyen junto a la cara, y el tubo y el diafragma casi no (0.6 % como máximo). El
+modelo no puede anticipar la rotura de la soldadura. Las placas pasantes y las WT no se compararon con
+ensayos.
 
 ## Viga continua sobre columna
 

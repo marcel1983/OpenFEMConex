@@ -44,7 +44,7 @@ BARS = "S-FNDN-RBAR"
 
 # ------------------------------------------------------------------ beam to an HSS column
 def hss_moment(data: dict[str, Any], mc) -> Detail:
-    from openconex.connections.moment.hss_column import HSSDetail
+    from openconex.connections.moment.hss_column import FLANGES_ON_THE_FACE, HSSDetail
 
     from openfemconex import hss_moment_project as project
     from openfemconex.hss_moment_scene import parts
@@ -71,9 +71,16 @@ def hss_moment(data: dict[str, Any], mc) -> Detail:
     draft.dims.append(Dim([(x_end, 0, -h), (x_end, 0, h)], True))
     if at.gap > 0:
         draft.dims.append(Dim([(0, 0, -h), (at.gap, 0, -h)]))
-    if mc.detail is HSSDetail.WELDED_DIRECTLY:
+    if mc.detail in FLANGES_ON_THE_FACE:
         draft.welds.append(fillet("Alas de la viga a la columna", (0, 0, h - beam.tf),
                                   mc.flange_weld, quantity=2 * sides))
+        if mc.detail is HSSDetail.INTERNAL_DIAPHRAGM:
+            draft.items["diafragmas"] = Item("Diafragma interno", steel)
+            for p, sign in zip(mc.plates, (1.0, -1.0), strict=True):
+                draft.welds.append(fillet(
+                    "Diafragma interno a la columna", (-mc.H / 2, 0, sign * (h - beam.tf / 2)),
+                    p.weld_to_column, sides="arrow" if mc.diaphragm_weld_sides == 1 else "both",
+                    tail=tr("POR DENTRO, LAS CUATRO PAREDES")))
     elif mc.tee is not None:
         draft.welds.append(Weld("WT a las esquinas de la columna",
                                 (0, mc.B / 2, h + mc.tee.tw / 2), 0.0, PLAN, "bevel", "both",
@@ -114,7 +121,9 @@ def hss_moment(data: dict[str, Any], mc) -> Detail:
     title = {"external_diaphragm": "Conexión a momento con diafragma externo a columna HSS",
              "welded_directly": "Conexión a momento con alas soldadas a columna HSS",
              "through_plate": "Conexión a momento con placas pasantes en columna HSS",
-             "wt": "Conexión a momento con WT a columna HSS"}[mc.detail.value]
+             "wt": "Conexión a momento con WT a columna HSS",
+             "internal_diaphragm": "Conexión a momento con diafragma interno en columna HSS"
+             }[mc.detail.value]
     views = [View(FRONT, "ELEVACIÓN", minus(Y)), View(SIDE, "VISTA DESDE LA VIGA", X),
              View(PLAN, "PLANTA", Z, Y)]
     return draft.detail(data, title, views, data.get("electrode") or "E70XX")

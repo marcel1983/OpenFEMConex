@@ -42,7 +42,7 @@ name, to open them in another CAD program.
 | Simple shear | Conventional or extended single plate, shear end plate, double angle, unstiffened, welded stiffened and bolted stiffened seats, skewed bent plates | AISC 360-22, Manual Parts 9, 10 and 12 | Single plate, end plate, double angle and seats, with the real support (column flange or web, girder web) | M-θ |
 | Moment end plate | 4E, 4ES, 8ES and multi-row; column at the joint; prequalified seismic | AISC 360-22, Design Guides 4, 16 and 39, AISC 358-22 | Yes | M-θ with FR/PR classification |
 | Welded and flange-plated moment | CJP flanges, WUF-W, RBS, welded and bolted flange plates (BFP); beam to the column flange or web | AISC 360-22, Manual Parts 9 and 12, Design Guide 13, AISC 358-22 | Yes | M-θ with FR/PR classification; AISC 341 drift |
-| Moment to HSS column | External diaphragm, flanges welded to the face, through plates and WTs; square or rectangular column; beams on one or two faces | AISC 360-22 Ch. J and K, Manual Parts 8, 9 and 10, Design Guide 24; CIDECT optional for the diaphragm | Welded flanges and external diaphragm | M-θ always for those two |
+| Moment to HSS column | External or internal diaphragm, flanges welded to the face, through plates and WTs; square or rectangular column; beams on one or two faces | AISC 360-22 Ch. J and K, Manual Parts 8, 9 and 10, Design Guide 24; CIDECT optional for the external diaphragm; AISC 341-22 §E1.6 (OMF) optional | Yes | M-θ always |
 | W-shape splices | Bolted with splice plates, welded (CJP, PJP, flange plates), end plates, butt plate with stiffeners | AISC 360-22, Manual Parts 7, 8, 11 and 14, AISC 341-22 | Yes | M-θ |
 | L and 2L angle splices | Six configurations with splice plates, central plate or splice angles | AISC 360-22 Ch. D, H and J | Yes | N-δ |
 | HSS splices | Round flange, flanges on two or four sides, CJP/PJP, butt plate, through plate, side plates (through or blind bolts); stiffeners | AISC 360-22, Design Guide 24, AISC 341-22 | Flanges, butt plate and side plates | M-θ |
@@ -222,16 +222,16 @@ column web, the non-seismic types too. Example
 
 <details><summary><b>Moment to HSS column</b></summary>
 
-W beam to a square or rectangular HSS column with four details: external diaphragm (bolted,
-fillet welded or butt welded), flanges welded to the face, through plates and WTs welded to the
-corners of the tube, with a single plate on the web and beams on one face or on two opposite
+W beam to a square or rectangular HSS column with five details: external diaphragm (bolted,
+fillet welded or butt welded), flanges welded to the face, through plates, WTs welded to the
+corners of the tube and internal diaphragm, with a single plate on the web and beams on one face or on two opposite
 ones. It checks the beam, the plates, the bolts, the welds and the walls and panel zone of the
 column to AISC 360-22, the Manual and Design Guide 24, with their limits of applicability. The
-diaphragm uses the strips of Design Guide 24 or, by choice, the CIDECT equation, which is not
+external diaphragm uses the strips of Design Guide 24 or, by choice, the CIDECT equation, which is not
 AISC and takes a φ of 0.75 chosen by the program. Interface, 3D view, drawing, report, Word and
-help. The welded flanges and the external diaphragm have a CalculiX model and a moment-rotation
-curve with its class (FR, PR or simple), compared with published tests; the through plates and the
-WTs are only analytic for now. The internal diaphragm and the seismic option come later. Example
+help. All five have a CalculiX model and a moment-rotation curve with its class (FR, PR or simple);
+the welded flanges and the external diaphragm were compared with published tests. By choice, the
+requirements of the connection in an ordinary moment frame (OMF) of AISC 341-22 §E1.6. Example
 `examples/momento_columna_hss.ocnx`.
 
 </details>

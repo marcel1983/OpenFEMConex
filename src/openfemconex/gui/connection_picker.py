@@ -132,6 +132,10 @@ TYPES = (
     ConnectionType("moment_hss_wt", "Viga a columna HSS con WT",
                    "Una WT en cada ala, soldada a las esquinas de la columna HSS y apernada a la "
                    "viga. AISC 360-22 y Guía de Diseño 24."),
+    ConnectionType("moment_hss_internal", "Viga a columna HSS con diafragma interno",
+                   "Alas soldadas a la cara de la columna HSS y una placa dentro del tubo a la "
+                   "altura de cada una. Hay que cortar la columna para soldarla. AISC 360-22 "
+                   "§J10.8 y Guía de Diseño 24."),
     ConnectionType("splice_beam", "Empalme de viga pernado",
                    "Dos tramos de viga unidos con cubreplacas de ala (exteriores y, si se "
                    "quiere, interiores) y de alma, todas pernadas. Cálculo analítico AISC "

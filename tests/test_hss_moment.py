@@ -100,6 +100,54 @@ def test_the_example_file_complies():
         assert mh.run(c, UNITS).ok, c["name"]
 
 
+def test_internal_diaphragm_of_the_project_data():
+    mc = mh.build(new("moment_hss_internal"), UNITS)
+    assert mc.detail is HSSDetail.INTERNAL_DIAPHRAGM and mc.flange_weld == 0
+    assert mc.top.weld_to_column == pytest.approx(3 / 8 * IN)
+    full = new("moment_hss_internal", plates__top_weld_to_column="")
+    assert mh.build(full, UNITS).top.weld_to_column == 0  # complete joint penetration
+    found = by_id(mh.run(full, UNITS).all_checks())
+    assert "internal_yielding" in found and "internal_front_weld" not in found
+    assert any("ventana" in w for w in mh.warnings(mh.build(full, UNITS), full))
+
+
+# ------------------------------------------------------------------ AISC 341-22 §E1.6
+@pytest.mark.parametrize("method, alpha", ((Method.LRFD, 1.0), (Method.ASD, 1.5)))
+def test_omf_required_strengths(method, alpha):
+    data = new("moment_hss_internal", combinations={"methods": [method.value]},
+               seismic={"system": "omf", "restraint": "fr", "V_gravity": "15 kip"})
+    block, = mh.run(data, UNITS).seismic
+    full = 1.1 * 1.1 * 50 * 64.0 / 12  # 1.1 Ry Fy Zx of a W16X36 [kip-ft]
+    assert block.combo.values["M"] == pytest.approx(kip_ft(full / alpha), rel=0.005)
+    assert block.combo.values["V"] == pytest.approx(kip(15 + 2 * full / 30 / alpha), rel=0.005)
+    # with beams on both faces the earthquake bends them in opposite directions
+    data.update(two_sided=True)
+    both, = mh.run(data, UNITS).seismic
+    assert both.combo.values["M2"] == pytest.approx(-both.combo.values["M"])
+
+
+def test_omf_counts_in_the_verdict_and_in_the_report():
+    data = new("moment_hss_internal")
+    assert mh.run(data, UNITS).ok and not mh.run(data, UNITS).seismic
+    data["seismic"].update(system="omf", restraint="fr")
+    results = mh.run(data, UNITS)
+    assert not results.ok and all(c.ok for c in results.combos)
+    page = mh.report_html(data, results, UNITS, {})
+    assert "Marco ordinario a momento (OMF)" in page and "E1-1" in page
+    data["seismic"]["restraint"] = "pr"
+    results = mh.run(data, UNITS)
+    assert results.ok and "hss_moment.omf_pr_strength" in {
+        c.id for c in results.seismic[0].checks}
+
+
+@pytest.mark.parametrize("system", ("imf", "smf"))
+def test_other_moment_frames_are_refused(system):
+    data = new("moment_hss_internal")
+    data["seismic"]["system"] = system
+    with pytest.raises(ValueError, match="AISC 358-22 no precalifica"):
+        mh.run(data, UNITS)
+
+
 def test_the_smaller_side_faces_the_beam_unless_turned():
     data = new("moment_hss_wt")
     assert mh.build(data, UNITS).B == pytest.approx(8 * IN)
@@ -194,7 +242,10 @@ def every_check():
     fillet = copy.deepcopy(conns[1])
     fillet.update(flange_weld="fillet", flange_weld_size="5/16 in")
     fillet["web_plate"]["wall_moment"] = True
-    return {c.id: c for data in [*conns, fillet] for c in mh.run(data, UNITS).all_checks()}
+    partial = new("moment_hss_direct")
+    partial["seismic"].update(system="omf", restraint="pr")
+    return {c.id: c for data in [*conns, fillet, partial]
+            for c in mh.run(data, UNITS).all_checks()}
 
 
 def test_every_check_has_a_title_and_advice(every_check):
@@ -212,8 +263,7 @@ def test_report(kind, tmp_path):
     page = mh.report_html(data, results, UNITS, {"name": "Obra"})
     for text in ("Reporte de verificación", "Límites de aplicación y detalle", "Cargas",
                  "Resumen de resultados", "Requisitos de instalación", "Alcance y limitaciones",
-                 "todavía no están disponibles" if kind in ("moment_hss_through", "moment_hss_wt")
-                 else "resuelva con CalculiX"):
+                 "resuelva con CalculiX"):
         assert text in page, text
     out = mh.report_docx(tmp_path / "r.docx", tmp_path, data, results, UNITS, {})
     assert Path(out).stat().st_size > 10_000

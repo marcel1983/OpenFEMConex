@@ -2,23 +2,20 @@
 
 Moment connections of a W beam to a **square or rectangular HSS column**. A tubular column has
 no web behind its face: the force of the beam flanges has to reach the two side walls of the
-tube. The four details of this topic are four ways to take it there.
+tube. The five details of this topic are five ways to take it there.
 
 The checks are those of the OpenConex engine (module
 `openconex.connections.moment.hss_column`), which OpenFEMConex calls with the data of the
 project (module `openfemconex.hss_moment_project`). Codes: AISC 360-22 (Chapters J and K), AISC
-Manual 16th ed. (Parts 8, 9 and 10) and AISC Design Guide 24, 2nd ed. (Chapter 6). The figures
-are the program's own drawings.
+Manual 16th ed. (Parts 8, 9 and 10), AISC Design Guide 24, 2nd ed. (Chapter 6) and, if asked for,
+AISC 341-22 §E1. The figures are the program's own drawings.
 
-The flanges welded to the face and the external diaphragm also have a **finite element model** and
-its **moment-rotation curve**, explained at the end. **The through plates and the WTs do not have
-them yet**: their verdict is only analytic, and the report says so. The internal diaphragm, the
-seismic requirements of AISC 341, round columns and concrete-filled columns are not available
-either.
+All five also have a **finite element model** and its **moment-rotation curve**, explained at the
+end. Round columns and concrete-filled columns are not available.
 
-## The four details
+## The five details
 
-![The four details](img/en/mh_detalles.png)
+![The five details](img/en/mh_detalles.png)
 
 | Detail | How the flange force passes | When it suits |
 |---|---|---|
@@ -26,8 +23,9 @@ either.
 | Flanges welded to the face | The flange pushes or pulls the face of the tube, which bends. | Low moments, thick column wall, flange almost as wide as the tube. |
 | Through plates | The tube is cut and the plate goes through it. | High moments with beams on both faces. |
 | WT on each flange | The flange of the WT is welded to the two corners of the tube and its stem is bolted to the beam. | Beams on one face, bolted erection. |
+| Internal diaphragm | The flanges are welded to the face and a plate inside the tube, at each of them, takes the force to the side walls. | High moments with nothing outside the column, if the shop can weld and inspect inside. |
 
-In all four, a single plate on the web takes the shear. When the detail changes, the program
+In all five, a single plate on the web takes the shear. When the detail changes, the program
 shows only the data pages that are needed.
 
 **Flange force.** P<sub>f</sub> = M / d<sub>m</sub> + |P| / 2, with d<sub>m</sub> the distance
@@ -149,6 +147,58 @@ flare bevel groove welds. The length of the WT must reach both corners. Checks:
 The gap between the beam and the column must be larger than the thickness of the flange of the
 WT.
 
+## Internal diaphragm
+
+![Internal diaphragm](img/en/mh_internal_diaphragm.png)
+
+The flanges are welded to the face of the tube and inside it there is a plate at the height of each
+one, welded to the four walls. Design Guide 24 does not cover this detail. The program checks each
+plate as the stiffener of AISC 360-22 §J10.8, with the **whole** flange force, without taking off
+what the face resists. **It is a criterion of this program.**
+
+- **The beam flange**: yielding at the face of the column (§J4.1) and, if it has fillets, their
+  strength (§J2.4).
+- **The plate**: yielding, rupture and compression on its flat width, B − 3t, and shear yielding and
+  rupture next to the two side walls, on the length H − 3t.
+- **Its weld to the loaded face**, with the whole flange force. With an empty size it has complete
+  joint penetration and needs no check.
+- **Its weld to the side walls** and the rupture of those walls, with the difference between the
+  flange forces of the two beams. With only one beam, the whole force.
+- **Minimum sizes** of §J10.8: the width of the plate, at least 2/3 of b<sub>f</sub>, and its
+  thickness, at least t<sub>f</sub>/2 and 1/16 of the width of each half.
+
+**How it is made.** The column has to be cut, or a window opened in it, and closed again with
+complete joint penetration. The last weld of the diaphragm can hardly be inspected afterwards. In a
+test of Universidad Autónoma Metropolitana, **the weld of the plate to the loaded face had a brittle
+fracture**: require a qualified procedure and ultrasonic testing, or use another detail.
+
+## Ordinary moment frames (OMF)
+
+On the *Seismic design* page the connection can be asked to meet AISC 341-22 §E1.6, for an **ordinary
+moment frame**. AISC 358-22 does not prequalify these connections for intermediate (IMF) or special
+(SMF) moment frames, and the program does not accept them. There are two ways:
+
+- **FR, fully restrained.** All the limit states of the connection are checked with M = 1.1
+  R<sub>y</sub> M<sub>p</sub> of the beam (divided by 1.5 in ASD) and with the shear of Eq. E1-1: V =
+  V<sub>g</sub> + 2 (1.1 R<sub>y</sub> M<sub>p</sub>) / L<sub>cf</sub>. The beam has its expected
+  strengths, R<sub>y</sub>F<sub>y</sub> and R<sub>t</sub>F<sub>u</sub> (§A3.2). The panel zone stays
+  with the forces of the analysis, as the note of §E1.6b allows, and the yielding of the beam flange is
+  not checked: it is the beam that has to yield.
+- **PR, partially restrained** (§E1.6c). The nominal strength of the connection must reach 0.5
+  M<sub>p</sub>. The shear comes from the same equation with that strength instead of M<sub>p</sub>.
+  The moments are those of the combinations, and the analysis of the structure must include the
+  stiffness of the connection.
+
+L<sub>cf</sub> is the clear span, the same as in the moment-rotation curve, and V<sub>g</sub> the
+gravity shear of the seismic combination. With beams on both faces, the earthquake bends them in
+opposite directions, and that is the condition checked.
+
+The **moment-rotation curve** checks the chosen class: K<sub>s</sub> L / EI ≥ 20 for FR, and a moment
+of at least 0.5 M<sub>p</sub> up to 0.02 rad for PR. The model does not count the friction of
+pretensioned bolts: with bolts on the flanges the result is often PR (the through plate of example
+MT-3 gives 13), and with welded flanges and an internal diaphragm, FR (34 for that of MT-7). The rest of the frame (the beam, the column,
+their bracing and the combinations with overstrength) is designed separately.
+
 ## Flange bolts
 
 Two lines of bolts on each flange, with standard holes and in bearing. The rows, the spacing,
@@ -170,18 +220,25 @@ panel zone. V2 and M2 only count if beams on both faces are ticked.
 
 ## Finite element model
 
-*Solve* runs CalculiX for the combinations ticked in Loads when the detail has flanges welded to
-the face (with the flange no wider than the face) or an external diaphragm.
+*Solve* runs CalculiX for the combinations ticked in Loads. The five details have a model, provided
+that their pieces meet: the welded flange no wider than the face, and the through plate and the WT at
+least as wide as the tube. Otherwise the verdict is only analytic and the report says so.
 
 **What the model has.** A piece of column above and below the beam, with two elements through its
-wall, the beam or the two beams, the diaphragms and the web plate. The steels are elastoplastic
+wall, the beam or the two beams, the diaphragms, the through plates or the WTs, and
+the web plate. The steels are elastoplastic
 and the calculation follows large displacements: the local buckling of the strips, of the walls or
 of the flange appears by itself.
 
 - **Complete penetration**: the flange shares its nodes with the tube face. **Flange fillets**:
   wedges with their real legs.
-- **Fillets of the diaphragm and of the web plate**: stiff springs along each welded edge; their
-  force is compared with the strength of the fillet.
+- **Fillets of the diaphragms, of the through plates and of the web plate**: stiff springs along each
+  welded edge; their force is compared with the strength of the fillet.
+- **Through plates**: the tube is cut at each plate, and its pieces are joined to it only by the welds
+  above and below.
+- **WT**: its flange is joined to the tube only at the two welds of the corners. The bearing of the
+  flange on the face is not counted.
+- **Internal diaphragm**: springs between the plate and the four walls, on its flat part.
 - **Bolts**: one spring per bolt between its two holes, which are rigid.
 - **Column**: its ends do not move sideways and are free to turn. It carries P<sub>c</sub> and
   M<sub>c</sub>. The corners of the tube are modelled square.
@@ -193,10 +250,10 @@ either fails, the connection fails.
 | Check | Limit |
 |---|---|
 | Load reached | The model takes the full load |
-| Displacement of the face (welded flanges only) | 3 % of B, the deformation limit of CIDECT and IIW |
-| Plastic strain of column, beam, diaphragms and web plate | The limit in Analysis, 5 % by default |
+| Displacement of the face (flanges welded to it, with or without internal diaphragm) | 3 % of B, the deformation limit of CIDECT and IIW |
+| Plastic strain of column, beam, diaphragms, through plates, WTs and web plate | The limit in Analysis, 5 % by default |
 | Bolts of the web and of the flanges | Shear and bearing, §J3 |
-| Fillets of the web plate, of the diaphragms and of the flanges | §J2.4 |
+| Fillets of the web plate, of the diaphragms, of the through plates and of the flanges; welds of the WTs | §J2.4 |
 
 The web bolts can come out more loaded than in the analytic calculation: that one gives the whole
 moment to the flanges, and in the model the web takes its part, above all with a butt-welded
@@ -207,7 +264,7 @@ The model does not represent fracture or the residual stresses of welding.
 ## Moment-rotation curve
 
 *Solve* always calculates the curve, in a separate model. The end of the beam is turned up to 0.06
-rad (0.025 rad with a diaphragm, where the beam is already plastic) with no other load; with beams on both faces, both turn, as under gravity load. The rotation is
+rad (0.025 rad with diaphragms or through plates, where the beam is already plastic) with no other load; with beams on both faces, both turn, as under gravity load. The rotation is
 that of the beam next to the connection, less its own elastic bending, relative to the axis of the
 column. The chart also has the rotation relative to the side walls, which leaves out the panel
 zone.
@@ -242,6 +299,14 @@ model is with the specified minimum strengths and the second with the expected o
 the diaphragm, the model ends by buckling of the flange and web of the beam past the diaphragm, at
 its plastic moment. **It does not reach the 522 kN·m of the other direction**: the model is on the
 safe side.
+
+**Internal diaphragm.** The same university tested a W16X36 with a 1/2 in internal plate in an
+HSS12X12X1/2: 431 kN·m one way and, the other way, brittle fracture of the internal weld at 288 kN·m.
+That specimen also had 1/2 in cover plates on the beam flanges, which this detail does not have, so
+**it is not a direct comparison**. Without them and with the minimum steels, the model reaches 303
+kN·m at 0.018 rad: the flanges yield next to the face, and the tube and the diaphragm hardly do (0.6 % at most). The
+model cannot foresee the fracture of the weld. The through plates and the WTs were not compared with
+tests.
 
 ## Loads and report
 

@@ -45,20 +45,23 @@ class MHField(TBField):
     def quantity_kind(self) -> Kind:
         if self.key == "rows":
             return Kind.DIMENSIONLESS
+        if self.key == "V_gravity":
+            return Kind.FORCE
         return Kind.THICKNESS if self.key in THICKNESS else Kind.LENGTH
 
 
 F = MHField
 WP, PL, TE, BO = ("web_plate",), ("plates",), ("tee",), ("bolts",)
 H_UI, H_DETAILS, H_COLUMN, H_WEB, H_DIRECT, H_DIAPHRAGM, H_THROUGH, H_TEE, H_BOLTS, H_LOADS, \
-    H_CURVE = \
-    "Cargas y reporte", "Los cuatro detalles", "La columna HSS", "Placa del alma", \
+    H_CURVE, H_INTERNAL, H_SEISMIC = \
+    "Cargas y reporte", "Los cinco detalles", "La columna HSS", "Placa del alma", \
     "Alas soldadas a la cara", "Diafragma externo", "Placas pasantes", "WT en cada ala", \
-    "Pernos del ala", "Signos de las cargas", "Curva momento-giro"
+    "Pernos del ala", "Signos de las cargas", "Curva momento-giro", \
+    "Diafragma interno", "Marcos ordinarios (OMF)"
 """Sections of help topic 23 (Spanish headings) that F1 opens for the fields."""
-BEAM, COLUMN, WEB, FLANGES, PLATES, TEE, BOLTS = \
+BEAM, COLUMN, WEB, FLANGES, PLATES, TEE, BOLTS, SEISMIC = \
     "Viga", "Columna HSS", "Placa del alma", "Soldadura de las alas", \
-    "Diafragmas o placas pasantes", "WT", "Pernos del ala"
+    "Diafragmas o placas pasantes", "WT", "Pernos del ala", "Diseño sísmico"
 STEEL = tuple((g, g) for g in STEELS)
 BOTTOM_TIP = "Vacío: igual a la superior"
 
@@ -75,7 +78,8 @@ def _plate_fields(position: str) -> list[TBField]:
                                             "las dos franjas"),
         f("thickness", "Espesor de la placa"),
         f("weld_to_column", "Filete a la columna, placa",
-          text="Diafragma: en cada cara soldada. Placa pasante: por encima y por debajo de ella"),
+          text="Diafragma: en cada cara soldada. Placa pasante: por encima y por debajo de ella. "
+               "Diafragma interno, vacío: penetración completa (CJP)"),
         f("weld_to_beam", "Filete a la viga, placa"),
         f("weld_length", "Largo del filete a la viga, placa", text="A cada lado"),
         F(PL + (f"{position}_transverse_weld",), f"Filete también en el extremo, placa {name}",
@@ -170,6 +174,15 @@ PAGES: dict[str, list[TBField]] = {
         F(BO + ("beam_lev",), "Al extremo de la viga", help=H_BOLTS,
           tip="Con WT sale de su peralte y de la holgura"),
     ],
+    SEISMIC: [
+        F(("seismic", "system"), "Sistema", "choice", tuple(mh.SYSTEMS.items()), help=H_SEISMIC,
+          tip="AISC 358-22 no precalifica estas conexiones: solo marcos ordinarios"),
+        F(("seismic", "restraint"), "Clase de la conexión", "choice",
+          tuple(mh.RESTRAINTS.items()), help=H_SEISMIC,
+          tip="La curva momento-giro comprueba que la conexión sea de esta clase"),
+        F(("seismic", "V_gravity"), "Cortante de gravedad", help=H_SEISMIC,
+          tip="El de la combinación sísmica, en la cara de la columna. Se suma al de la Ec. E1-1"),
+    ],
 }
 NOTES = {
     "Identificación": "Con el detalle cambian las páginas de datos. Los límites de aplicación y "
@@ -183,7 +196,8 @@ class MHForm(TBForm):
     NOTES = NOTES
     HELP_TOPIC = "23"
     SECTIONS = {"Identificación": H_UI, BEAM: H_DETAILS, COLUMN: H_COLUMN, WEB: H_WEB,
-                FLANGES: H_DIRECT, PLATES: H_DIAPHRAGM, TEE: H_TEE, BOLTS: H_BOLTS}
+                FLANGES: H_DIRECT, PLATES: H_DIAPHRAGM, TEE: H_TEE, BOLTS: H_BOLTS,
+                SEISMIC: H_SEISMIC}
 
     def __init__(self, editor: HSSMomentEditor, title: str, fields: list[TBField]) -> None:
         super().__init__(editor, title, fields)
@@ -260,12 +274,18 @@ def enabled(data: dict[str, Any]) -> dict[tuple[str, ...], bool]:
     """Which fields apply to ``data``."""
     detail, joint = mh.detail_of(data), mh.joint_of(data)
     around = detail == "external_diaphragm"
-    out = {("gap",): detail != "welded_directly",
+    inside = detail == "internal_diaphragm"
+    omf = (data.get("seismic") or {}).get("system") == "omf"
+    out = {("gap",): not mh.on_face(data),
+           ("seismic", "restraint"): omf, ("seismic", "V_gravity"): omf,
+           PL + ("joint",): not inside,
            ("flange_weld_size",): data.get("flange_weld") == "fillet",
            BO + ("beam_lev",): detail != "wt",
-           **{PL + (key,): around for key in ("strip", "method", "angle", "weld_sides")}}
+           PL + ("weld_sides",): around or inside,
+           **{PL + (key,): around for key in ("strip", "method", "angle")}}
     for position in mh.POSITIONS:
-        out.update({PL + (f"{position}_{key}",): joint == "fillet"
+        out[PL + (f"{position}_width",)] = not inside
+        out.update({PL + (f"{position}_{key}",): joint == "fillet" and not inside
                     for key in ("weld_to_beam", "weld_length", "transverse_weld")})
     return out
 
@@ -273,9 +293,10 @@ def enabled(data: dict[str, Any]) -> dict[tuple[str, ...], bool]:
 def pages_used(data: dict[str, Any]) -> list[str]:
     """Geometry pages that apply to the data, in ribbon order."""
     detail = mh.detail_of(data)
-    return [BEAM, COLUMN, WEB, *([FLANGES] if detail == "welded_directly" else []),
-            *([PLATES] if mh.has_plates(data) else []), *([TEE] if detail == "wt" else []),
-            *([BOLTS] if mh.has_flange_bolts(data) else [])]
+    return [BEAM, COLUMN, WEB, *([FLANGES] if mh.on_face(data) else []),
+            *([PLATES] if mh.has_plates(data) or detail == "internal_diaphragm" else []),
+            *([TEE] if detail == "wt" else []),
+            *([BOLTS] if mh.has_flange_bolts(data) else []), SEISMIC]
 
 
 class HSSMomentLoads(ThroughBoltLoads):
@@ -351,14 +372,22 @@ class HSSMomentEditor(ThroughBoltEditor):
 
     def run(self) -> list:
         self.curve = None
-        return mh.run(self.data, self.state.units).combos
+        res = mh.run(self.data, self.state.units)
+        return [*res.combos, *res.seismic]
 
     def set_curve(self, curve) -> None:
+        """Keep the curve, which also decides the class of the connection of an OMF."""
         self.curve = curve
+        loads = [r for r in self.results if not mh.is_seismic(r.combo.name)]
+        self.results = [*loads, *mh.seismic_results(self.data, self.state.units, curve)]
+        self._fill_checks()
         self.results_changed.emit()
 
     def moment_results(self) -> mh.MomentResults:
-        return mh.MomentResults(self.results, self.curve)
+        def pick(seismic: bool) -> list:
+            return [r for r in self.results if mh.is_seismic(r.combo.name) is seismic]
+
+        return mh.MomentResults(pick(False), self.curve, pick(True))
 
     def verdict(self):
         results = self.moment_results()

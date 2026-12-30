@@ -14,6 +14,13 @@ Hexahedra on tensor grids, with wedges at the fillets and at the slanted edges:
 * the **external diaphragms**: a plate around the tube at each flange, with its own nodes, tied
   to the tube by stiff springs along the edge that the fillets weld. It is bolted to the flange,
   fillet-welded to it, or in its plane and sharing its nodes (butt weld);
+* the **through plates**: the tube is cut at each of them and its two ends are tied to the plate
+  by springs, through the whole thickness of the wall (the fillet all around and the bearing
+  under it), above and below. Inside the tube the plate is whole;
+* the **WTs**: flange and stem, with square corners. The flange is tied to the front edges of the
+  side walls, where its flare-bevel welds are; it does not touch the face between them;
+* the **internal diaphragms**: a plate inside the tube behind each flange, tied to the inner faces
+  of the four walls along their flat width;
 * the **web plate**, tied to the face by springs along its edge and bolted to the beam web.
 
 Each bolt is a pair of rigid holes joined by springs, as in :mod:`.wm_fem`.
@@ -29,7 +36,12 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 
 import numpy as np
-from openconex.connections.moment.hss_column import BeamJoint, HSSDetail, HSSMomentConnection
+from openconex.connections.moment.hss_column import (
+    FLANGES_ON_THE_FACE,
+    BeamJoint,
+    HSSDetail,
+    HSSMomentConnection,
+)
 
 from openfemconex.hss_moment_scene import Layout, _heights, _taper, plate_reach
 from openfemconex.shear_tab_fem import _graded, _Grid, _lines
@@ -43,10 +55,14 @@ SNAP = 1.0
 
 
 def has_fem(mc: HSSMomentConnection) -> bool:
-    """Whether the connection has a CalculiX model. The through plate and the WT come later."""
-    if mc.detail is HSSDetail.WELDED_DIRECTLY:
+    """Whether the connection has a CalculiX model: whenever its pieces fit together."""
+    if mc.detail in FLANGES_ON_THE_FACE:
         return mc.beam.bf <= mc.B + EPS
-    return mc.detail is HSSDetail.EXTERNAL_DIAPHRAGM
+    if mc.detail is HSSDetail.THROUGH_PLATE:
+        return min(p.width for p in mc.plates) >= mc.B - EPS
+    if mc.detail is HSSDetail.WT:
+        return mc.tee is not None and mc.tee.length >= mc.B - EPS
+    return True
 
 
 def default_size(mc: HSSMomentConnection) -> float:
@@ -69,14 +85,17 @@ class Bolt:
 
 @dataclass
 class PlateMesh:
-    """One diaphragm."""
+    """One diaphragm, through plate or WT."""
 
     top: bool
     cells: np.ndarray
     wedges: np.ndarray
     column_weld: dict[str, list[tuple[int, int]]]
     """(plate node, tube node) of each edge welded to the tube: ``left``/``right`` (side
-    walls), ``front``/``back``."""
+    walls), ``front``/``back``. Those of a through plate end in ``_up`` or ``_down``, for the
+    piece of tube above or below it."""
+    sign: int = 0
+    """Beam that a WT belongs to; 0: the plate is common to both."""
 
 
 @dataclass
@@ -174,15 +193,22 @@ def build_mesh(mc: HSSMomentConnection, at: Layout, size: float | None = None,
     H, t = mc.H, mc.column.t
     h = (size or default_size(mc)) * (1.6 if fast else 1.0)
     ring = mc.detail is HSSDetail.EXTERNAL_DIAPHRAGM
-    bolted = ring and mc.joint is BeamJoint.BOLTED
-    lapped = ring and mc.joint is BeamJoint.FILLET
+    through = mc.detail is HSSDetail.THROUGH_PLATE
+    tee = mc.tee if mc.detail is HSSDetail.WT else None
+    inner = mc.detail is HSSDetail.INTERNAL_DIAPHRAGM
+    apart = mc.detail not in FLANGES_ON_THE_FACE  # the beam ends before the face
+    bolted = tee is not None or (apart and mc.joint is BeamJoint.BOLTED)
+    lapped = apart and not tee and mc.joint is BeamJoint.FILLET
     butt = ring and mc.joint is BeamJoint.BUTT
     welded_web = w is None
-    leg = 0.0 if ring else mc.flange_weld
-    gap = at.gap if ring else 0.0
+    leg = 0.0 if apart else mc.flange_weld
+    gap = at.gap if apart else 0.0
     web_start = 0.0 if welded_web else max(gap, WEB_GAP)
-    plates = list(zip(mc.plates, (True, False), strict=True)) if ring else []
-    reaches = [plate_reach(mc, at, p) for p, _ in plates]
+    # what lies on each flange: a plate or the stem of a WT
+    plates = list(zip(mc.plates, (True, False), strict=True)) if ring or through or inner else []
+    reaches = [plate_reach(mc, at, p) for p, _ in plates] if not inner else []
+    if tee:
+        reaches = [tee.d, tee.d]
     r_web = w.bolt.diameter / 2 if w else 0.0
     r_fl = mc.bolt.diameter / 2 if bolted and mc.bolt else 0.0
     fbolts = [(gap + mc.beam_lev + i * mc.spacing, s * mc.gage / 2)
@@ -194,9 +220,13 @@ def build_mesh(mc: HSSMomentConnection, at: Layout, size: float | None = None,
     B2, tw2 = sy(mc.B / 2), sy(b.tw / 2)
     in2, bf2 = sy(mc.B / 2 - t), sy(b.bf / 2)
     out2 = sy(mc.B / 2 + mc.strip) if ring else B2
-    widths = [sy(p.width / 2) for p, _ in plates]
+    widths = [sy(tee.length / 2)] * 2 if tee else [] if inner else \
+        [sy(p.width / 2) for p, _ in plates]
+    outs = [out2] * 2 if ring else widths  # half widths of the plates beside the tube
     tab = sy(b.tw / 2 + w.thickness) if w else tw2
     y_req = [0.0, B2, tw2, in2, bf2, out2, *widths]
+    flat = sy(mc.B / 2 - 1.5 * t) if inner else in2  # the welds inside stop at the corners
+    y_req.append(flat)
     if leg:
         y_req += [sy(b.tw / 2 + leg), sy(b.bf / 2 + leg)] if welded_web else []
     y_req += [v for _, y in fbolts[1:2] for v in (y - r_fl, y, y + r_fl)]
@@ -207,16 +237,26 @@ def build_mesh(mc: HSSMomentConnection, at: Layout, size: float | None = None,
     d2, i2 = sz(b.d / 2), sz(b.d / 2 - b.tf)
     levels = []
     for p, top in plates:
+        if inner:  # from the inner face of the flange: about in its plane
+            levels.append((i2, sz(i2 + p.thickness)) if top else (-sz(i2 + p.thickness), -i2))
+            continue
         lo, hi = _heights(mc, p, top)
         levels.append((sz(lo), sz(hi)))
+    tee_z = [0.0, 0.0]
+    if tee:
+        stem = sz(b.d / 2 + tee.tw)
+        levels = [(d2, stem), (-stem, -d2)]
+        tee_z = [sz(b.d / 2 + (tee.tw - tee.bf) / 2), sz(b.d / 2 + (tee.tw + tee.bf) / 2)]
     z_req = [0.0, d2, i2, -d2, -i2, *(v for pair in levels for v in pair)]
+    if tee:
+        z_req += [s * v for s in (1, -1) for v in tee_z]
     if leg:
         z_req += [s * v for s in (1, -1) for v in (sz(b.d / 2 + leg), sz(i2 - leg))]
     if w:
         z_req += [sz(s * w.length / 2) for s in (1, -1)]
         z_req += [z + k * r_web for z in wbolts for k in (-1, 0, 1)]
     z_lo, z_hi = min(z_req), max(z_req)
-    hz = 1.5 * h if ring else h  # the face bends less behind a diaphragm
+    hz = h if mc.detail is HSSDetail.WELDED_DIRECTLY else 1.5 * h  # the face bends less here
     zf = _merge(_lines(z_req, z_lo, z_hi, hz), h, z_req)
     ext = max(b.d, 1.5 * max(mc.B, H))
     free_top = mc.end_distance is not None and mc.end_distance < ext
@@ -229,11 +269,14 @@ def build_mesh(mc: HSSMomentConnection, at: Layout, size: float | None = None,
     nodes: list = []
     tube = _Grid(nodes, 1)
     wall = [-H, -H + t / 2, -H + t]
-    x_wall = _lines([], -H + t, -t, h)
+    corners = [-H + 1.5 * t, -1.5 * t] if inner else []
+    x_wall = _lines(corners, -H + t, -t, h)
     xs = [*wall, *x_wall[1:-1], -t, -t / 2, 0.0]
     mid = [s * (in2 + B2) / 2 for s in (-1, 1)]
     y_tube = sorted({*(v for v in ys if abs(v) <= in2 + EPS), *mid, -B2, B2})
-    tube.fill(xs, y_tube, zs, lambda cx, cy, cz: cx > -t or cx < -H + t or abs(cy) > in2)
+    cut = levels if through else []
+    tube.fill(xs, y_tube, zs, lambda cx, cy, cz: (
+        cx > -t or cx < -H + t or abs(cy) > in2) and not any(a < cz < z for a, z in cut))
     column = np.array(tube.cells, dtype=int)
     n_tube = len(nodes)
     known = {k: i for k, i in tube.ids.items()}
@@ -252,6 +295,8 @@ def build_mesh(mc: HSSMomentConnection, at: Layout, size: float | None = None,
     x_req = [0.0, sx(gap), sx(web_start), *(sx(r) for r in reaches), *(sx(a) for a in tapers)]
     if leg:
         x_req.append(sx(leg))
+    if tee:
+        x_req.append(sx(tee.tf))
     if w:
         x_req += [sx(at.web_bolts + w.leh),
                   *(at.web_bolts + k * r_web for k in (-1, 0, 1))]
@@ -266,38 +311,67 @@ def build_mesh(mc: HSSMomentConnection, at: Layout, size: float | None = None,
     # ---------------------------------------------------------------------- diaphragms
     signs = (1, -1) if mc.two_sided else (1,)
     meshes: list[PlateMesh] = []
-    grids: list[_Grid] = []
-    for k, ((_, top), (z0, z1)) in enumerate(zip(plates, levels, strict=True)):
+    grids: dict[tuple[int, int], _Grid] = {}  # by plate (0 top, 1 bottom) and beam
+    if tee:
+        for sign in signs:
+            for k, top in enumerate((True, False)):
+                grid, mesh = _tee_mesh(nodes, on_tube, near, ys, mid, zf, levels[k], tee_z, sign,
+                                       sx(tee.tf), sx(tee.d), widths[k], in2, H, top)
+                meshes.append(mesh)
+                grids[k, sign] = grid
+    if inner:
+        for (z0, z1), top in zip(levels, (True, False), strict=True):
+            grid = _Grid(nodes, len(nodes) + 1)
+            grid.fill([-H + t, *x_wall[1:-1], -t], [v for v in ys if abs(v) <= in2 + EPS],
+                      [v for v in zf if _between(z0, v, z1)], lambda *_: True)
+            weld = {}
+            for node in grid.ids.values():
+                x, y, _z = nodes[node - 1]
+                partner = on_tube(node)
+                if partner is None:
+                    continue
+                if abs(abs(y) - in2) < EPS:
+                    if _between(-H + 1.5 * t, x, -1.5 * t):
+                        weld.setdefault("right" if y > 0 else "left", []).append((node, partner))
+                elif abs(y) <= flat + EPS:
+                    weld.setdefault("front" if x > -H / 2 else "back", []).append((node, partner))
+            meshes.append(PlateMesh(top, np.array(grid.cells, int), np.zeros((0, 6), int), weld))
+    around = [] if inner else plates
+    beyond = mc.strip if ring else 2 * max((p.weld_to_column for p, _ in plates), default=0.0)
+    for k, (_, top) in enumerate(around):
+        z0, z1 = levels[k]
         grid = _Grid(nodes, len(nodes) + 1)
-        half, a, r = widths[k], tapers[k], sx(reaches[k])
+        half, a, r, out2 = widths[k], tapers[k], sx(reaches[k]), outs[k]
 
-        def edge(x: float, half=half, a=a, r=r) -> float:
+        def edge(x: float, half=half, a=a, r=r, out2=out2) -> float:
             """Half of the width at ``x``; 0 outside."""
             if _between(-H, x, 0.0):
                 return out2
             over = x if x > 0 else -H - x
             if x < 0 and not mc.two_sided:
-                return out2 if over <= mc.strip + EPS else 0.0
+                return out2 if over <= beyond + EPS else 0.0
             if over > r + EPS:
                 return 0.0
             return half if over >= a - EPS else out2 + (half - out2) * over / a
 
         fronts = [v for v in near_plate if v <= r + EPS]
         backs = [-H - v for v in fronts] if mc.two_sided else \
-            [-H - v for v in _lines([], 0.0, mc.strip, h)]
-        xp = sorted({round(v, 4) for v in [*fronts, *backs, *xs]} - {-round(t / 2, 4),
-                                                                   round(-H + t / 2, 4)})
+            [-H - v for v in _lines([], 0.0, beyond, h)]
+        # a through plate meets the whole thickness of the walls
+        halves = set() if through else {-round(t / 2, 4), round(-H + t / 2, 4)}
+        xp = sorted({round(v, 4) for v in [*fronts, *backs, *xs]} - halves)
         zp = [v for v in zf if _between(z0, v, z1)]
         wedges: list[list[int]] = []
         moved: dict[int, float] = {}
-        yp = [v for v in ys if abs(v) <= out2 + EPS]
+        yp = sorted({*(v for v in ys if abs(v) <= out2 + EPS), *(mid if through else [])})
         half_lines = [v for v in yp if v >= -EPS]
         ends = [int(np.argmin([abs(v - edge(x)) for v in half_lines])) for x in xp]
         for i in range(len(xp) - 1):
             x0, x1 = xp[i], xp[i + 1]
             low, high = sorted((ends[i], ends[i + 1]))
             inside = _between(-H, (x0 + x1) / 2, 0.0)
-            keep = (lambda cx, cy, cz, lim=half_lines[low]: B2 < abs(cy) < lim) if inside else \
+            keep = (lambda cx, cy, cz, lim=half_lines[low]: B2 < abs(cy) < lim) \
+                if inside and ring else \
                 (lambda cx, cy, cz, lim=half_lines[low]: abs(cy) < lim)
             grid.fill([x0, x1], yp, zp, keep)
             long, short = (x0, x1) if ends[i] > ends[i + 1] else (x1, x0)
@@ -322,14 +396,21 @@ def build_mesh(mc: HSSMomentConnection, at: Layout, size: float | None = None,
             partner = on_tube(node)
             if partner is None:
                 continue
-            x, y, _z = nodes[node - 1]
+            x, y, z = nodes[node - 1]
+            if through:
+                side = "right" if y >= in2 - EPS else "left" if y <= -in2 + EPS else \
+                    "front" if x > -H / 2 else "back"
+                side += "_up" if abs(z - z1) < EPS else "_down"
+                weld.setdefault(side, []).append((node, partner))
+                continue
             side = "right" if abs(y - B2) < EPS else "left" if abs(y + B2) < EPS else \
                 "front" if abs(x) < EPS else "back"
             weld.setdefault(side, []).append((node, partner))
         meshes.append(PlateMesh(top, np.array(grid.cells, int),
                                 np.array([_wedge(point, c) for c in wedges],
                                          int).reshape(-1, 6), weld))
-        grids.append(grid)
+        for sign in signs:
+            grids[k, sign] = grid
 
     # --------------------------------------------------------------------------- beams
     sides = []
@@ -339,12 +420,12 @@ def build_mesh(mc: HSSMomentConnection, at: Layout, size: float | None = None,
 
         first = len(nodes)
         grid = _Grid(nodes, first + 1)
-        if not ring:  # welded to the face: it shares its nodes
+        if not apart:  # welded to the face: it shares its nodes
             for (x, y, z), i in tube.ids.items():
                 if abs(x - gx(0.0)) < EPS:
                     grid.ids[(round(gx(0.0), 4), y, z)] = i
         if butt:
-            for g in grids:
+            for g in (grids[0, sign], grids[1, sign]):
                 for (x, y, z), i in g.ids.items():
                     if abs(x - gx(sx(gap))) < EPS:
                         grid.ids[(x, y, z)] = i
@@ -395,9 +476,8 @@ def build_mesh(mc: HSSMomentConnection, at: Layout, size: float | None = None,
                 bolts.append(Bolt(gx(at.web_bolts), (tw2 + tab) / 2, z, 2, hole(wp_ids, wp_xyz),
                                   hole(ids[in_web], xyz[in_web])))
         beam_weld: list[list[tuple[int, int]]] = []
-        for k, (p, top) in enumerate(plates):
-            s = 1 if top else -1
-            g_ids = np.array(sorted(grids[k].ids.values()))
+        for k, s in enumerate((1, -1) if apart else ()):
+            g_ids = np.array(sorted(grids[k, sign].ids.values()))
             g_xyz = np.array([nodes[i - 1] for i in g_ids], float)
             g_x = g_xyz[:, 0] if sign > 0 else -H - g_xyz[:, 0]
             in_flange = s * xyz[:, 2] >= i2 - EPS
@@ -413,7 +493,8 @@ def build_mesh(mc: HSSMomentConnection, at: Layout, size: float | None = None,
                 pairs = []
                 for i, c, a in zip(g_ids, g_xyz, g_x):
                     line = abs(abs(c[1]) - yw) < EPS and a >= gap - EPS
-                    across = p.transverse_weld and abs(a - end) < EPS and abs(c[1]) <= yw + EPS
+                    across = plates[k][0].transverse_weld and abs(a - end) < EPS \
+                        and abs(c[1]) <= yw + EPS
                     if (line or across) and (q := partner.get(tuple(np.round(c, 4)))):
                         pairs.append((int(i), q))
                 beam_weld.append(pairs)
@@ -421,7 +502,7 @@ def build_mesh(mc: HSSMomentConnection, at: Layout, size: float | None = None,
         centre = centre if sign > 0 else -H - centre
         height = np.array([[nodes[i - 1][2] for i in c] for c in beam]).mean(axis=1)
         toe = [v for v in near if v >= (sx(leg) if leg else 0.0) - EPS][:2]
-        feet = [] if ring else [
+        feet = [] if apart else [
             beam[(centre > toe[0]) & (centre < toe[1]) & (s * height > i2)] for s in (1, -1)]
         x_rot = min(near, key=lambda v: abs(v - (reach + b.d / 4)))
         points = {}
@@ -484,3 +565,31 @@ def _flange_fillets(grid: _Grid, gx, leg: float, ys, zf, bf2: float, tw2: float,
                     bead(((0, e * tw2, z0), (leg, e * tw2, z0)), (0, e * around[1], z0),
                          ((0, e * tw2, z1), (leg, e * tw2, z1)), (0, e * around[1], z1))
     return out
+
+
+def _tee_mesh(nodes: list, on_tube, near, ys, mid, zf, stem: tuple[float, float],
+              flange: list[float], sign: int, tf: float, d: float, half: float, in2: float,
+              H: float, top: bool) -> tuple[_Grid, PlateMesh]:
+    """One WT: its flange against the front edges of the walls and its stem on the beam flange.
+    ``flange`` are the heights of the edges of the flange, ``stem`` those of the stem."""
+    grid = _Grid(nodes, len(nodes) + 1)
+
+    def gx(x: float) -> float:
+        return x if sign > 0 else -H - x
+
+    lo, hi = sorted(v if top else -v for v in flange)
+    x_all = sorted({0.0, tf / 2, tf, *(v for v in near if tf - EPS <= v <= d + EPS)})
+    # two elements through the flange, and no thin slices of the lines of the beam
+    lines = sorted(round(gx(v), 4) for i, v in enumerate(x_all) if not i or v - x_all[i - 1] > EPS)
+    y_all = sorted({*(v for v in ys if abs(v) <= half + EPS), *mid})
+    grid.fill(lines, y_all, [v for v in zf if _between(lo, v, hi)],
+              lambda cx, cy, cz: (cx if sign > 0 else -H - cx) < tf or stem[0] < cz < stem[1])
+    weld: dict[str, list[tuple[int, int]]] = {}
+    for node in grid.ids.values():
+        x, y, _z = nodes[node - 1]
+        if abs(x - gx(0.0)) > EPS or abs(y) < in2 - EPS:
+            continue
+        partner = on_tube(node)
+        if partner is not None:
+            weld.setdefault("right" if y > 0 else "left", []).append((node, partner))
+    return grid, PlateMesh(top, np.array(grid.cells, int), np.zeros((0, 6), int), weld, sign)

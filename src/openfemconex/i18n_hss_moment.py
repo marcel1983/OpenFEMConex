@@ -225,8 +225,6 @@ EN: dict[str, str] = {
     "en dos caras opuestas.":
         "Square or rectangular HSS columns, without concrete fill, with W beams on one face or "
         "on two opposite faces.",
-    "Solo carga estática: sin requisitos sísmicos de AISC 341 ni AISC 358, y sin fatiga.":
-        "Static load only: no seismic requirements of AISC 341 or AISC 358, and no fatigue.",
     "Zona de panel: §J10.6 con el área de corte de §G4, 2t(H − 3t). Ni AISC 360-22 ni la Guía de "
     "Diseño 24 dan una regla para el tubo: es un criterio de este programa.":
         "Panel zone: §J10.6 with the shear area of §G4, 2t(H − 3t). Neither AISC 360-22 nor "
@@ -283,7 +281,6 @@ EN: dict[str, str] = {
         "Throat of those welds to Table J2.2 for the process {process}: if the shop uses another "
         "one, recalculate.",
     "Vacío: igual a la superior": "Empty: same as the top one",
-    "Los cuatro detalles": "The four details",
     "La columna HSS": "The HSS column",
     "Alas soldadas a la cara": "Flanges welded to the face",
     "Pernos del ala": "Flange bolts",
@@ -325,8 +322,6 @@ EN: dict[str, str] = {
     "Al extremo de la viga": "To the end of the beam",
     "En la viga. Vacío en un diafragma: la columna más las dos franjas":
         "At the beam. Empty in a diaphragm: the column plus the two strips",
-    "Diafragma: en cada cara soldada. Placa pasante: por encima y por debajo de ella":
-        "Diaphragm: on each welded face. Through plate: above and below it",
     "A cada lado": "On each side",
     "Por ejemplo: MT-1, eje B-3": "For example: MT-1, grid B-3",
     "La misma viga y el mismo detalle. Agrega V2 y M2 a los casos de carga":
@@ -374,10 +369,6 @@ EN: dict[str, str] = {
         "is taken in the units of the project.",
     "Filete en las dos caras del ala": "Fillet on both faces of the flange",
     "Las dos: por encima y por debajo": "Both: above and below",
-    "Los cuatro detalles, camino de las fuerzas, verificaciones y límites de las vigas a columna "
-    "HSS (F1 en un campo abre su sección)":
-        "The four details, path of the forces, checks and limits of beams to an HSS column (F1 "
-        "in a field opens its section)",
     "Momento a columna HSS: {n} combinaciones calculadas.":
         "Moment to HSS column: {n} combinations calculated.",
     "La conexión está fuera de los límites de aplicación o de las medidas mínimas: no cumple.":
@@ -439,10 +430,6 @@ EN: dict[str, str] = {
         "Largest displacement of the column face at a flange",
     "Filetes de la placa del alma: fuerza normal y cortante por unidad de largo":
         "Fillets of the web plate: normal force and shear per unit length",
-    "Filetes de los diafragmas a la columna: fuerza normal y cortante por unidad de largo":
-        "Fillets of the diaphragms to the column: normal force and shear per unit length",
-    "Filetes de los diafragmas a la viga: fuerza normal y cortante por unidad de largo":
-        "Fillets of the diaphragms to the beam: normal force and shear per unit length",
     "Filetes de las alas a la columna: fuerza normal y cortante por unidad de largo":
         "Fillets of the flanges to the column: normal force and shear per unit length",
     "La conexión es parcialmente restringida: el análisis de la estructura debe incluir su "
@@ -483,18 +470,10 @@ EN: dict[str, str] = {
         "Add rows of bolts in the flanges or increase their diameter.",
     "Aumente el filete o el largo de la placa del alma.":
         "Increase the fillet or the length of the web plate.",
-    "Aumente los filetes de los diafragmas a la columna y suéldelos por las dos caras.":
-        "Increase the fillets of the diaphragms to the column and weld both faces.",
-    "Aumente el filete de los diafragmas a la viga o su largo.":
-        "Increase the fillet of the diaphragms to the beam or its length.",
     "Aumente el filete del ala o use penetración completa: junto a las esquinas del tubo la "
     "fuerza se concentra.":
         "Increase the flange fillet or use complete penetration: the force concentrates next to "
         "the corners of the tube.",
-    "El modelo de elementos finitos y la curva momento-giro de este detalle todavía no están "
-    "disponibles: el veredicto es solo analítico.":
-        "The finite element model and the moment-rotation curve of this detail are not available "
-        "yet: the verdict is analytic only.",
     "Modelo CalculiX: aceros con sus esfuerzos mínimos especificados, sin esfuerzos residuales "
     "ni fractura. La rotura de una soldadura o del borde del ala solo se mide con los límites de "
     "las verificaciones.":
@@ -503,15 +482,6 @@ EN: dict[str, str] = {
         "the limits of the checks.",
     "Para clasificar la conexión con la curva momento-giro: K_s·L/EI":
         "To classify the connection with the moment-rotation curve: K_s·L/EI",
-    "Calcula las verificaciones de AISC 360-22, del Manual y de la Guía de Diseño 24, y los "
-    "límites de aplicación, para todas las combinaciones. Con alas soldadas o diafragma externo, "
-    "resuelve además con CalculiX las combinaciones marcadas en Cargas y la curva momento-giro":
-        "Computes the checks of AISC 360-22, the Manual and Design Guide 24, and the limits of "
-        "applicability, for all the combinations. With welded flanges or an external diaphragm, "
-        "it also solves with CalculiX the combinations ticked in Loads and the moment-rotation "
-        "curve",
-    "Este detalle todavía no tiene modelo CalculiX: el veredicto es solo analítico.":
-        "This detail has no CalculiX model yet: the verdict is analytic only.",
     " en {s} s. Desplazamiento de la cara {f}; deformación plástica de la columna {p} %.":
         " in {s} s. Displacement of the face {f}; plastic strain of the column {p} %.",
     "este tipo de conexión no tiene modelo CalculiX":
@@ -524,20 +494,192 @@ EN: dict[str, str] = {
     "FEM: perno más exigido del alma": "FEM: most loaded bolt of the web",
     "FEM: perno más exigido de las alas": "FEM: most loaded bolt of the flanges",
     "FEM: filetes de la placa del alma a la columna": "FEM: fillets of the web plate to the column",
-    "FEM: filetes de los diafragmas a la columna": "FEM: fillets of the diaphragms to the column",
-    "FEM: filetes de los diafragmas a la viga": "FEM: fillets of the diaphragms to the beam",
     "FEM: filetes de las alas a la columna": "FEM: fillets of the flanges to the column",
-    "Giro creciente del extremo de la viga hasta 0.06 rad (0.025 rad con diafragma, donde la "
-    "viga ya se plastificó), sin otra carga; con vigas en las dos caras giran las dos, como con "
-    "carga de gravedad. La rotación es la de la viga junto a la conexión, sin su deformación "
-    "elástica, respecto del eje de la columna: incluye la flexibilidad de la cara del tubo y la "
-    "zona de panel. La otra curva la mide respecto de las paredes laterales, sin la zona de "
-    "panel.":
-        "The end of the beam is turned up to 0.06 rad (0.025 rad with a diaphragm, where the "
-        "beam is already plastic), with no other load; with beams on both faces, both turn, as "
-        "under gravity load. The rotation is that of the beam next to the connection, less its "
-        "own elastic bending, relative to the axis of the column: it includes the flexibility of "
-        "the tube face and the panel zone. The other curve takes it relative to the side walls, "
-        "without the panel zone.",
     "unión": "joint",
+    "Giro creciente del extremo de la viga hasta 0.06 rad (0.025 rad con diafragmas o placas "
+    "pasantes, donde la viga ya se plastificó), sin otra carga; con vigas en las dos caras giran "
+    "las dos, como con carga de gravedad. La rotación es la de la viga junto a la conexión, sin "
+    "su deformación elástica, respecto del eje de la columna: incluye la flexibilidad de la cara "
+    "del tubo y la zona de panel. La otra curva la mide respecto de las paredes laterales, sin "
+    "la zona de panel.":
+        "Increasing rotation of the end of the beam up to 0.06 rad (0.025 rad with diaphragms or "
+        "through plates, where the beam is already plastic), with no other load; with beams on "
+        "both faces, both turn, as under gravity load. The rotation is that of the beam next to "
+        "the connection, without its elastic deformation, from the axis of the column: it "
+        "includes the flexibility of the face of the tube and the panel zone. The other curve "
+        "measures it from the side walls, without the panel zone.",
+    "Diafragma interno": "Internal diaphragm",
+    "Sin requisitos sísmicos": "No seismic requirements",
+    "OMF, marco ordinario (AISC 341-22 §E1)": "OMF, ordinary moment frame (AISC 341-22 §E1)",
+    "IMF, marco intermedio: no se permite": "IMF, intermediate moment frame: not allowed",
+    "SMF, marco especial: no se permite": "SMF, special moment frame: not allowed",
+    "FR, totalmente restringida: 1.1 R_y M_p": "FR, fully restrained: 1.1 R_y M_p",
+    "PR, parcialmente restringida: M_n ≥ 0.5 M_p": "PR, partially restrained: M_n ≥ 0.5 M_p",
+    "Deformación plástica máxima de las placas pasantes":
+        "Largest plastic strain of the through plates",
+    "Deformación plástica máxima de las WT": "Largest plastic strain of the WTs",
+    "Deformación plástica máxima de los diafragmas internos":
+        "Largest plastic strain of the internal diaphragms",
+    "AISC 358-22 no precalifica ninguna conexión de este tipo para marcos intermedios (IMF) ni "
+    "especiales (SMF): solo se puede usar en marcos ordinarios (OMF)":
+        "AISC 358-22 does not prequalify any connection of this type for intermediate (IMF) or "
+        "special (SMF) moment frames: it can only be used in ordinary ones (OMF)",
+    "Para soldar el diafragma interno hay que cortar la columna o abrirle una ventana, y su "
+    "soldadura a la cara cargada casi no se puede inspeccionar después. En un ensayo publicado "
+    "esa soldadura se rompió de forma frágil: exija un procedimiento calificado y ultrasonido, o "
+    "use otro detalle.":
+        "To weld the internal diaphragm the column has to be cut, or a window opened in it, and "
+        "its weld to the loaded face can hardly be inspected afterwards. In a published test "
+        "that weld fractured without warning: require a qualified procedure and ultrasonic "
+        "testing, or use another detail.",
+    "Marco ordinario a momento (OMF), AISC 341-22 §E1.6":
+        "Ordinary moment frame (OMF), AISC 341-22 §E1.6",
+    "la soldadura del diafragma interno no puede ser negativa":
+        "the weld of the internal diaphragm cannot be negative",
+    "AISC 341-22 no da R_y para el acero {grade} de la viga":
+        "AISC 341-22 gives no R_y for the steel {grade} of the beam",
+    "Diafragma interno superior": "Top internal diaphragm",
+    "Diafragma interno inferior": "Bottom internal diaphragm",
+    "Soldadura de las placas o de las WT a la columna: fuerza normal y cortante por unidad de "
+    "largo":
+        "Welds of the plates or WTs to the column: normal and shear force per unit length",
+    "Filetes de las placas a la viga: fuerza normal y cortante por unidad de largo":
+        "Fillets of the plates to the beam: normal and shear force per unit length",
+    "Conexión totalmente restringida: todos sus estados límite se revisan con 1.1 R_y M_p de la "
+    "viga, dividido entre 1.5 en ASD, y con el cortante de la Ec. E1-1. La viga entra con sus "
+    "resistencias esperadas (§A3.2). Con vigas en las dos caras, el sismo las dobla en sentidos "
+    "opuestos. La zona de panel queda con las fuerzas del análisis, como dice la nota de §E1.6b, "
+    "y la fluencia del ala de la viga no se revisa: es la viga la que debe fluir.":
+        "Fully restrained connection: all its limit states are checked with 1.1 R_y M_p of the "
+        "beam, divided by 1.5 in ASD, and with the shear of Eq. E1-1. The beam has its expected "
+        "strengths (§A3.2). With beams on both faces, the earthquake bends them in opposite "
+        "directions. The panel zone stays with the forces of the analysis, as the note of §E1.6b "
+        "says, and the yielding of the beam flange is not checked: it is the beam that has to yield.",
+    "Conexión parcialmente restringida: su resistencia nominal debe llegar a 0.5 M_p de la viga, "
+    "y el cortante sale de la Ec. E1-1 con esa resistencia en lugar de M_p. Los momentos son los "
+    "de las combinaciones de carga, y el análisis de la estructura debe incluir la rigidez de la "
+    "conexión.":
+        "Partially restrained connection: its nominal strength must reach 0.5 M_p of the beam, "
+        "and the shear comes from Eq. E1-1 with that strength instead of M_p. The moments are "
+        "those of the load combinations, and the analysis of the structure must include the "
+        "stiffness of the connection.",
+    "Cortante requerido": "Required shear",
+    "Falta la curva momento-giro: con ella se comprueba también que la conexión sea de la clase "
+    "elegida. Resuelva con CalculiX.":
+        "The moment-rotation curve is missing: with it, the class chosen for the connection is "
+        "checked too. Solve with CalculiX.",
+    "filete de {w} por {n} de sus caras": "{w} fillet on {n} of its faces",
+    "penetración completa (CJP)": "complete joint penetration (CJP)",
+    "{system}; {restraint}; R_y = {ry}, luz libre {l}, cortante de gravedad {v}":
+        "{system}; {restraint}; R_y = {ry}, clear span {l}, gravity shear {v}",
+    "Momento requerido": "Required moment",
+    "Resistencia requerida": "Required strength",
+    "Ancho plano del diafragma, B − 3t": "Flat width of the diaphragm, B − 3t",
+    "Fondo plano del diafragma, H − 3t": "Flat depth of the diaphragm, H − 3t",
+    "placa de {t}, {grade}; soldada por dentro a las cuatro paredes: {weld}":
+        "{t} plate, {grade}; welded inside to the four walls: {weld}",
+    "Aumente el espesor o el ancho de las placas pasantes.":
+        "Increase the thickness or the width of the through plates.",
+    "Use una WT de ala o de alma más gruesa.": "Use a WT with a thicker flange or stem.",
+    "Aumente el espesor de los diafragmas internos.":
+        "Increase the thickness of the internal diaphragms.",
+    "La curva momento-giro dice que la conexión no es totalmente restringida: elija la clase PR, "
+    "o rigidícela con diafragmas, placas pasantes o una columna de pared más gruesa.":
+        "The moment-rotation curve says that the connection is not fully restrained: choose the "
+        "PR class, or stiffen it with diaphragms, through plates or a column with a thicker wall.",
+    "La conexión no llega a la mitad del momento plástico de la viga: refuércela, use una "
+    "columna de pared más gruesa o una viga menor.":
+        "The connection does not reach half of the plastic moment of the beam: strengthen it, "
+        "use a column with a thicker wall or a smaller beam.",
+    "Aumente la soldadura de las placas o de las WT a la columna, y suelde los diafragmas por "
+    "las dos caras.":
+        "Increase the welds of the plates or WTs to the column, and weld the diaphragms on both "
+        "faces.",
+    "Aumente el filete de las placas a la viga o su largo.":
+        "Increase the fillet of the plates to the beam or its length.",
+    "El ala de la viga fluye en la cara de la columna: use una viga mayor o reduzca el momento.":
+        "The beam flange yields at the face of the column: use a larger beam or reduce the "
+        "moment.",
+    "Aumente los filetes del diafragma interno a la cara cargada, suéldelo por las dos caras o "
+    "use penetración completa.":
+        "Increase the fillets of the internal diaphragm to the loaded face, weld it on both "
+        "faces or use complete joint penetration.",
+    "La columna es muy angosta para el ala de esta viga: use una más ancha.":
+        "The column is too narrow for the flange of this beam: use a wider one.",
+    "Sismo: solo los requisitos de la conexión en un marco ordinario (OMF), AISC 341-22 §E1.6, "
+    "si se eligen. AISC 358-22 no precalifica estas conexiones para marcos intermedios ni "
+    "especiales. Sin fatiga.":
+        "Seismic: only the requirements of the connection in an ordinary moment frame (OMF), "
+        "AISC 341-22 §E1.6, if they are chosen. AISC 358-22 does not prequalify these "
+        "connections for intermediate or special moment frames. No fatigue.",
+    "Diafragma interno: la Guía de Diseño 24 no lo trata. Se revisa como el rigidizador de AISC "
+    "360-22 §J10.8 con toda la fuerza del ala, sin descontar lo que resiste la cara. Es un "
+    "criterio de este programa.":
+        "Internal diaphragm: Design Guide 24 does not cover it. It is checked as the stiffener "
+        "of AISC 360-22 §J10.8 with the whole flange force, without taking off what the face "
+        "resists. This is a criterion of this program.",
+    "WT: ni el cálculo ni el modelo cuentan el apoyo de su ala contra la cara de la columna; el "
+    "modelo no la une al tubo más que en sus soldaduras.":
+        "WT: neither the calculation nor the model counts the bearing of its flange on the face "
+        "of the column; in the model only its welds join it to the tube.",
+    "Con estas medidas las piezas no llegan a unirse y no hay modelo CalculiX: el veredicto es "
+    "solo analítico.":
+        "With these sizes the pieces do not meet and there is no CalculiX model: the verdict is "
+        "analytical only.",
+    "Diafragmas internos en el plano de las alas de la viga, soldados a las cuatro paredes antes "
+    "de cerrar la columna. El corte o la ventana de la columna se cierra con penetración "
+    "completa.":
+        "Internal diaphragms in the plane of the beam flanges, welded to the four walls before "
+        "the column is closed. The cut or the window of the column is closed with complete joint "
+        "penetration.",
+    "Inspección con ultrasonido de la soldadura de cada diafragma a la cara cargada, antes de "
+    "cerrar la columna: es la que se rompió en el ensayo publicado.":
+        "Ultrasonic testing of the weld of each diaphragm to the loaded face, before the column "
+        "is closed: it is the one that fractured in the published test.",
+    "Los cinco detalles": "The five details",
+    "Marcos ordinarios (OMF)": "Ordinary moment frames (OMF)",
+    "Clase de la conexión": "Class of the connection",
+    "Cortante de gravedad": "Gravity shear",
+    "Diafragma: en cada cara soldada. Placa pasante: por encima y por debajo de ella. Diafragma "
+    "interno, vacío: penetración completa (CJP)":
+        "Diaphragm: on each welded face. Through plate: above and below it. Internal diaphragm, "
+        "empty: complete joint penetration (CJP)",
+    "AISC 358-22 no precalifica estas conexiones: solo marcos ordinarios":
+        "AISC 358-22 does not prequalify these connections: ordinary moment frames only",
+    "La curva momento-giro comprueba que la conexión sea de esta clase":
+        "The moment-rotation curve checks that the connection is of this class",
+    "El de la combinación sísmica, en la cara de la columna. Se suma al de la Ec. E1-1":
+        "That of the seismic combination, at the face of the column. It is added to that of Eq. "
+        "E1-1",
+    "Los cinco detalles, camino de las fuerzas, verificaciones y límites de las vigas a columna "
+    "HSS (F1 en un campo abre su sección)":
+        "The five details, load paths, checks and limits of the beams to HSS columns (F1 in a "
+        "field opens its section)",
+    "Calcula las verificaciones de AISC 360-22, del Manual y de la Guía de Diseño 24, y los "
+    "límites de aplicación, para todas las combinaciones. Resuelve además con CalculiX las "
+    "combinaciones marcadas en Cargas y la curva momento-giro":
+        "Calculates the checks of AISC 360-22, the Manual and Design Guide 24, and the limits of "
+        "applicability, for every combination. It also solves with CalculiX the combinations "
+        "ticked in Loads and the moment-rotation curve",
+    "Viga a columna HSS con diafragma interno": "Beam to HSS column with internal diaphragm",
+    "Alas soldadas a la cara de la columna HSS y una placa dentro del tubo a la altura de cada "
+    "una. Hay que cortar la columna para soldarla. AISC 360-22 §J10.8 y Guía de Diseño 24.":
+        "Flanges welded to the face of the HSS column and a plate inside the tube at the height "
+        "of each one. The column has to be cut to weld it. AISC 360-22 §J10.8 and Design Guide "
+        "24.",
+    "Conexión a momento con diafragma interno en columna HSS":
+        "Moment connection with internal diaphragm in an HSS column",
+    "Diafragma interno a la columna": "Internal diaphragm to the column",
+    "POR DENTRO, LAS CUATRO PAREDES": "INSIDE, THE FOUR WALLS",
+    "FEM: deformación plástica de las placas pasantes": "FEM: plastic strain of the through plates",
+    "FEM: deformación plástica de las WT": "FEM: plastic strain of the WTs",
+    "FEM: deformación plástica de los diafragmas internos":
+        "FEM: plastic strain of the internal diaphragms",
+    "FEM: la conexión es totalmente restringida, K_s·L/EI ≥ 20":
+        "FEM: the connection is fully restrained, K_s·L/EI ≥ 20",
+    "FEM: resistencia de la conexión PR hasta 0.02 rad, al menos 0.5 M_p":
+        "FEM: strength of the PR connection up to 0.02 rad, at least 0.5 M_p",
+    "FEM: soldadura de las placas o de las WT a la columna":
+        "FEM: welds of the plates or WTs to the column",
+    "FEM: filetes de las placas a la viga": "FEM: fillets of the plates to the beam",
 }

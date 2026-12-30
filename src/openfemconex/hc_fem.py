@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 The OpenFEMConex contributors
 """CalculiX model of a moment connection to a square or rectangular HSS column: beam flanges
-welded to its face, or external diaphragms.
+welded to its face (with or without plates inside the tube), external diaphragms, through plates
+or WTs.
 
 The mesh is that of :mod:`.hc_mesh`. This module writes the deck, reads the results and checks
 them.
@@ -16,12 +17,14 @@ them.
   when the moment ``M_c`` of the load case is larger than that half, a uniform moment makes up
   the difference. With the end of the column close to the beam, the top is free, the bottom does
   not turn and the unbalanced moment goes down.
-* **Welds**: the fillets of the diaphragms and of the web plate are stiff springs between nodes
+* **Welds**: the fillets of the plates and of the web plate are stiff springs between nodes
   at the same place. Their demand is the resultant of each edge over its length: a fillet yields
   and spreads the peaks at its ends before it breaks. The fillets of a flange welded to the face
   are part of the mesh; their demand is the largest mean over a quarter of the flange width of
   the force that the flange brings, which is what the effective length of AISC 360-22 §K5 is
-  about.
+  about. The weld of an internal diaphragm to the loaded face counts on the width of the plate that
+  the flange reaches, as in the analytical check. A WT is held by its flare-bevel welds alone: the
+  model has no contact between its flange and the face.
 * **Bolts**: rigid holes joined by springs with the first stiffness of the law of AISC Manual
   Part 7 in the plane of the joint and a stiff clamp through it.
 * **Indentation** (flanges welded to the face): displacement of the face at the middle of each
@@ -40,10 +43,16 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
-from openconex.connections.moment.hss_column import HSSMomentConnection, HSSMomentForces
+from openconex.connections.moment.hss_column import (
+    FLANGES_ON_THE_FACE,
+    HSSDetail,
+    HSSMomentConnection,
+    HSSMomentForces,
+)
 from openconex.core.checks import CheckResult
 from openconex.core.loads import Method
 from openconex.kernel.design import Resistance
+from openconex.kernel.hss import flare_bevel_throat
 from openconex.units import Kind
 
 from openfemconex.ar_fem import _size, solve_deck
@@ -71,12 +80,15 @@ CURVE = "curva_momento_rotacion"
 CURVE_END = 0.06
 """Rotation of the end of the beam at the end of the curve [rad]."""
 DIAPHRAGM_END = 0.025
-"""The same with diaphragms: the beam is already plastic, and past it only its flange buckles."""
+"""The same with plates: the beam is already plastic, and past it only its flange buckles."""
 WELD_PART = 0.25
 """Part of the flange width over which the force of its weld is averaged."""
 PARTS = {"COLUMN": 1, "NEARBEAM": 2, "FARBEAM": 2, "DIAPHRAGM": 3, "DIAPHRAGM6": 3, "WEBPLATE": 4,
          "FILLET": 5}
 """Cell data ``part`` of the pictures: column, beam, diaphragms, web plate, fillets."""
+PLATE_NAMES = {HSSDetail.EXTERNAL_DIAPHRAGM: "diaphragm", HSSDetail.THROUGH_PLATE: "through_plate",
+               HSSDetail.WT: "tee", HSSDetail.INTERNAL_DIAPHRAGM: "internal"}
+"""What the plates of the model are, by detail: key of their strain."""
 MATERIALS = {"COLUMN": "COLSTEEL", "NEARBEAM": "BEAMSTEEL", "FARBEAM": "ELASTIC",
              "DIAPHRAGM": "PLATESTEEL", "DIAPHRAGM6": "PLATESTEEL", "WEBPLATE": "TABSTEEL",
              "FILLET": "WELDSTEEL"}
@@ -93,10 +105,12 @@ class Push:
 
 # ---------------------------------------------------------------------------- the deck
 def steels(mc: HSSMomentConnection) -> dict[str, Steel]:
-    w = mc.web
+    w, plate = mc.web, (mc.plate_Fy or 345.0, mc.plate_Fu or 450.0)
+    if mc.tee is not None:
+        plate = (mc.tee.Fy, mc.tee.Fu)
     out = {"COLSTEEL": Steel(mc.column.material.Fy, mc.column.material.Fu),
            "BEAMSTEEL": Steel(mc.beam.material.Fy, mc.beam.material.Fu),
-           "PLATESTEEL": Steel(mc.plate_Fy or 345.0, mc.plate_Fu or 450.0),
+           "PLATESTEEL": Steel(*plate),
            "TABSTEEL": Steel(w.Fy, w.Fu) if w else Steel(345.0, 450.0),
            "WELDSTEEL": Steel(0.83 * mc.FEXX, mc.FEXX)}
     return out
@@ -112,8 +126,11 @@ def _r_ult(mc: HSSMomentConnection, bolt: Bolt) -> float:
         b, t, Fu, tb = w.bolt, w.thickness, w.Fu, beam.tw
     else:
         assert mc.bolt is not None
-        plate = mc.plates[0 if bolt.flange > 0 else 1]
-        b, t, Fu, tb = mc.bolt, plate.thickness, mc.plate_Fu, beam.tf
+        b, tb = mc.bolt, beam.tf
+        if mc.tee is not None:
+            t, Fu = mc.tee.tw, mc.tee.Fu
+        else:
+            t, Fu = mc.plates[0 if bolt.flange > 0 else 1].thickness, mc.plate_Fu
     return min(b.Fnv * b.area, k * b.diameter * t * Fu, k * b.diameter * tb * beam.material.Fu)
 
 
@@ -343,13 +360,31 @@ def _edge(u: dict, m: HCModel, pairs, along: int, normal: int, out: float) -> tu
     return float(out * force[normal]) / length, shear / length
 
 
-def _column_edges(u: dict, m: HCModel, H: float) -> tuple[float, float]:
+_EDGES = {"left": (0, 1, -1.0), "right": (0, 1, 1.0), "front": (1, 0, 1.0),
+          "back": (1, 0, -1.0)}
+"""Direction, normal and sense of the pull of each edge of a plate around the tube."""
+
+
+def _column_edges(u: dict, m: HCModel, mc: HSSMomentConnection) -> tuple[float, float]:
+    """The most loaded edge of the plates welded to the tube."""
     flows = []
     for p in m.plates:
-        for side, pairs in p.column_weld.items():
-            along, normal, out = {"left": (0, 1, -1.0), "right": (0, 1, 1.0),
-                                  "front": (1, 0, 1.0), "back": (1, 0, -1.0)}[side]
-            flows.append(_edge(u, m, pairs, along, normal, out))
+        for name, pairs in p.column_weld.items():
+            side, _, piece = name.partition("_")
+            along, normal, out = _EDGES[side]
+            if mc.detail is HSSDetail.THROUGH_PLATE:  # the tube pulls away from the plate
+                normal, out = 2, -1.0 if piece == "up" else 1.0
+            elif mc.detail is HSSDetail.WT:
+                along, normal, out = 2, 0, float(p.sign)
+            elif mc.detail is HSSDetail.INTERNAL_DIAPHRAGM:  # it pulls the walls inwards
+                out = -out
+            flow = _edge(u, m, pairs, along, normal, out)
+            if mc.detail is HSSDetail.INTERNAL_DIAPHRAGM and normal == 0:
+                y = m.nodes[[a - 1 for a, _ in pairs], 1]
+                part = max(float(np.ptp(y)) / min(mc.beam.bf + 5 * mc.column.t,
+                                                  mc.B - 3 * mc.column.t), 1.0)
+                flow = flow[0] * part, flow[1] * part
+            flows.append(flow)
     return _worse(*flows)
 
 
@@ -432,7 +467,7 @@ def read_result(base: Path, m: HCModel, mc: HSSMomentConnection, run) -> HCFemRe
 
     strains = {"column": worst("COLUMN"), "beam": worst("NEARBEAM")}
     if m.plates:
-        strains["diaphragm"] = worst("DIAPHRAGM", "DIAPHRAGM6")
+        strains[PLATE_NAMES[mc.detail]] = worst("DIAPHRAGM", "DIAPHRAGM6")
     if mc.web is not None:
         strains["web_plate"] = worst("WEBPLATE")
     web_bolt, flange_bolts = _bolt_shears(dat["displacements/BOLTS"], m, mc) \
@@ -446,7 +481,7 @@ def read_result(base: Path, m: HCModel, mc: HSSMomentConnection, run) -> HCFemRe
         run.converged, run.step_time if run.step else 0.0,
         indentations(dat["displacements/JOINT"], m), strains, web_bolt, flange_bolts,
         _worse(*(_edge(u, m, s.web_weld, 2, 0, s.sign) for s in m.sides)),
-        _column_edges(u, m, mc.H), _lap_welds(u, m), flange, run.seconds, run.increments)
+        _column_edges(u, m, mc), _lap_welds(u, m), flange, run.seconds, run.increments)
 
 
 def write_vtu(path: Path, m: HCModel, frd: Path | None) -> Path:
@@ -499,6 +534,19 @@ def _bolt_check(key: str, V: float, rn: float, ed: Edition, combo: str, method: 
     return _named(c.result("x", clause, V, cap, Kind.FORCE), key)
 
 
+def _flare_check(mc: HSSMomentConnection, flow: tuple[float, float], scale: float, ed: Edition,
+                 combo: str, method: Method) -> CheckResult:
+    """Flare-bevel weld of a WT to the corner of the tube, with its whole force as normal."""
+    clause = f"{ed.aisc} J2.4, Tables J2.2 and J2.5; FEM"
+    c = _calc(method, combo)
+    q = c.step("q", r"\text{FEM}", math.hypot(*flow) / scale, Kind.FORCE_PER_LENGTH, "FEM")
+    throat = c.step("E", r"\text{Table J2.2}", flare_bevel_throat(mc.column.t, mc.weld_process),
+                    Kind.THICKNESS, clause)
+    rn = c.step("R_n", "0.60 F_{EXX} E", 0.60 * mc.FEXX * throat, Kind.FORCE_PER_LENGTH, clause)
+    cap = c.available(rn, Resistance(0.80, 1.88), Kind.FORCE_PER_LENGTH, clause, "R_n")
+    return _named(c.result("x", clause, q, cap, Kind.FORCE_PER_LENGTH), "fem_column_weld")
+
+
 def fem_checks(mc: HSSMomentConnection, res: HCFemResult, m: HCModel, ed: Edition = CURRENT,
                combo: str = "", method: Method = Method.LRFD,
                strain_limit: float = STRAIN_LIMIT) -> list[CheckResult]:
@@ -507,7 +555,8 @@ def fem_checks(mc: HSSMomentConnection, res: HCFemResult, m: HCModel, ed: Editio
     out = []
     if not res.converged:
         out.append(_named(unconverged("x", res.fraction, label, method), "fem_convergence"))
-    if not m.plates:
+    on_face = mc.detail in FLANGES_ON_THE_FACE
+    if on_face:
         clause = "FEM criterion (IIW, CIDECT: 3 %)"
         c = _calc(method, label)
         demand = c.step(r"\delta", r"\text{FEM}", max(abs(v) for v in res.indentation),
@@ -535,12 +584,15 @@ def fem_checks(mc: HSSMomentConnection, res: HCFemResult, m: HCModel, ed: Editio
 
     if mc.web is not None:
         weld("fem_web_weld", res.web_weld, mc.web.weld, 2)
-    if m.plates:
+    if mc.detail is HSSDetail.WT:
+        out.append(_flare_check(mc, res.column_weld, scale, ed, label, method))
+    elif m.plates:
+        # a through plate has one fillet under each end of the tube
         weld("fem_column_weld", res.column_weld, min(p.weld_to_column for p in mc.plates),
-             mc.diaphragm_weld_sides)
+             1 if mc.detail is HSSDetail.THROUGH_PLATE else mc.diaphragm_weld_sides)
         if any(s.beam_weld for s in m.sides):
             weld("fem_plate_weld", res.beam_weld, min(p.weld_to_beam for p in mc.plates), 1)
-    else:
+    if on_face:
         weld("fem_flange_weld", res.flange_weld, mc.flange_weld, 2)
     return out
 
@@ -660,7 +712,7 @@ def moment_rotation(mc: HSSMomentConnection, at: Layout, span: float, combos,
     if started is not None:
         started(CURVE, workdir / f"{stem}.sta")
     if rotation is None:
-        rotation = DIAPHRAGM_END if m.plates else CURVE_END
+        rotation = DIAPHRAGM_END if m.plates and mc.tee is None else CURVE_END
     run, history = push_curve(mc, m, workdir / f"{stem}.inp", rotation, ccx=ccx,
                               threads=threads, reuse=reuse, cancel=cancel, stage=stage)
     if not history:

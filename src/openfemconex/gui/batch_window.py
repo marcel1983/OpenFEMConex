@@ -551,7 +551,7 @@ class BatchWindow:
         if started:
             return
         if self._mode_of(self._batch_index) == hss_moment_project.TYPE \
-                and not self.mh.modelled():  # nothing is missing: its detail has no model yet
+                and not self.mh.modelled():  # nothing is missing: its pieces do not meet
             self._batch_now.analytic = True
             return
         try:

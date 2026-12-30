@@ -275,10 +275,14 @@ def one_of_each():
 
 
 def test_a_detail_without_model_is_complete(window, qtbot):
-    """The through plates to an HSS column have only analytic checks, and the table says so."""
-    project(window, "moment_hss_through")
+    """A WT that does not reach both corners of the tube has only analytic checks, and the table
+    says so."""
+    project(window, "moment_hss_wt")
+    conn = window.state.connections()[0]
+    window.state.set_connection(0, {**conn, "tee": {**conn["tee"], "length": "7 in"}})
+    window._select_first()
     row, = run(window, qtbot, 60_000)
-    assert row.state == batch.OK and "Sin modelo CalculiX" in row.note
+    assert row.state != batch.INCOMPLETE and "Sin modelo CalculiX" in row.note
 
 
 def test_the_table_says_the_same_as_each_connection(window, qtbot, monkeypatch, tmp_path):

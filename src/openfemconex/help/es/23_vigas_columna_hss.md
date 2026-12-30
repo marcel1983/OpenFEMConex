@@ -2,24 +2,21 @@
 
 Conexiones a momento de una viga W a una **columna HSS cuadrada o rectangular**. La columna
 tubular no tiene un alma detrás de la cara: la fuerza de las alas de la viga tiene que llegar
-a las dos paredes laterales del tubo. Los cuatro detalles de este tema son cuatro maneras de
+a las dos paredes laterales del tubo. Los cinco detalles de este tema son cinco maneras de
 llevarla hasta allí.
 
 Las verificaciones son las del motor de OpenConex (módulo
 `openconex.connections.moment.hss_column`), que OpenFEMConex llama con los datos del proyecto
 (módulo `openfemconex.hss_moment_project`). Normas: AISC 360-22 (Capítulos J y K), Manual de
-AISC 16.ª ed. (Partes 8, 9 y 10) y Guía de Diseño 24 de AISC, 2.ª ed. (Capítulo 6). Los
-esquemas son dibujos propios.
+AISC 16.ª ed. (Partes 8, 9 y 10), Guía de Diseño 24 de AISC, 2.ª ed. (Capítulo 6) y, si se pide,
+AISC 341-22 §E1. Los esquemas son dibujos propios.
 
-Las alas soldadas a la cara y el diafragma externo tienen además un **modelo de elementos
-finitos** y su **curva momento-giro**, que se explican al final. **Las placas pasantes y las WT
-todavía no los tienen**: su veredicto es solo analítico, y el reporte lo dice. Tampoco están el
-diafragma interno, los requisitos sísmicos de AISC 341, las columnas redondas ni las rellenas de
-concreto.
+Los cinco tienen además un **modelo de elementos finitos** y su **curva momento-giro**, que se
+explican al final. No están las columnas redondas ni las rellenas de concreto.
 
-## Los cuatro detalles
+## Los cinco detalles
 
-![Los cuatro detalles](img/es/mh_detalles.png)
+![Los cinco detalles](img/es/mh_detalles.png)
 
 | Detalle | Cómo pasa la fuerza del ala | Cuándo conviene |
 |---|---|---|
@@ -27,8 +24,9 @@ concreto.
 | Alas soldadas a la cara | El ala empuja o tira de la cara del tubo, que se dobla. | Momentos bajos, columna de pared gruesa, ala casi tan ancha como el tubo. |
 | Placas pasantes | El tubo se corta y la placa lo atraviesa. | Momentos altos con vigas en las dos caras. |
 | WT en cada ala | El ala de la WT se suelda a las dos esquinas del tubo y su alma se aperna a la viga. | Vigas en una cara, montaje apernado. |
+| Diafragma interno | Las alas se sueldan a la cara y una placa dentro del tubo, a la altura de cada una, lleva la fuerza a las paredes laterales. | Momentos altos sin nada fuera de la columna, si el taller puede soldar e inspeccionar por dentro. |
 
-En los cuatro, una placa simple en el alma toma el cortante. Al cambiar el detalle, el
+En los cinco, una placa simple en el alma toma el cortante. Al cambiar el detalle, el
 programa muestra solo las páginas de datos que hacen falta.
 
 **Fuerza del ala.** P<sub>f</sub> = M / d<sub>m</sub> + |P| / 2, con d<sub>m</sub> la
@@ -149,6 +147,58 @@ ranura acampanada. El largo de la WT debe llegar a las dos esquinas. Se revisa:
 
 La holgura entre la viga y la columna debe ser mayor que el espesor del ala de la WT.
 
+## Diafragma interno
+
+![Diafragma interno](img/es/mh_internal_diaphragm.png)
+
+Las alas se sueldan a la cara del tubo y dentro hay
+una placa a la altura de cada una, soldada a las cuatro paredes. La Guía de Diseño 24 no trata este
+detalle. El programa revisa cada placa como el rigidizador de AISC 360-22 §J10.8, con **toda** la
+fuerza del ala, sin descontar lo que resiste la cara. **Es un criterio de este programa.**
+
+- **El ala de la viga**: fluencia en la cara de la columna (§J4.1) y, si lleva filetes, su
+  resistencia (§J2.4).
+- **La placa**: fluencia, ruptura y compresión en su ancho plano, B − 3t, y fluencia y ruptura por
+  cortante junto a las dos paredes laterales, en el largo H − 3t.
+- **Su soldadura a la cara cargada**, con toda la fuerza del ala. Con el tamaño vacío es de
+  penetración completa y no necesita revisión.
+- **Su soldadura a las paredes laterales** y la ruptura de esas paredes, con la diferencia entre
+  las fuerzas de las alas de las dos vigas. Con una sola viga, toda la fuerza.
+- **Medidas mínimas** de §J10.8: el ancho de la placa, al menos 2/3 de b<sub>f</sub>, y su espesor,
+  al menos t<sub>f</sub>/2 y 1/16 del ancho de cada mitad.
+
+**Cómo se fabrica.** Hay que cortar la columna, o abrirle una ventana, y volver a cerrarla con
+penetración completa. La última soldadura del diafragma casi no se puede inspeccionar después. En un
+ensayo de la Universidad Autónoma Metropolitana, **la soldadura de la placa a la cara cargada se
+rompió de forma frágil**: exija un procedimiento calificado y ultrasonido, o use otro detalle.
+
+## Marcos ordinarios (OMF)
+
+En la página *Diseño sísmico* se puede pedir que la conexión cumpla AISC 341-22 §E1.6, para un
+**marco ordinario a momento**. AISC 358-22 no precalifica estas conexiones para marcos intermedios
+(IMF) ni especiales (SMF), y el programa no los acepta. Hay dos caminos:
+
+- **FR, totalmente restringida.** Todos los estados límite de la conexión se revisan con M = 1.1
+  R<sub>y</sub> M<sub>p</sub> de la viga (dividido entre 1.5 en ASD) y con el cortante de la Ec. E1-1:
+  V = V<sub>g</sub> + 2 (1.1 R<sub>y</sub> M<sub>p</sub>) / L<sub>cf</sub>. La viga entra con sus
+  resistencias esperadas, R<sub>y</sub>F<sub>y</sub> y R<sub>t</sub>F<sub>u</sub> (§A3.2). La zona de
+  panel queda con las fuerzas del análisis, como permite la nota de §E1.6b, y la fluencia del ala de la
+  viga no se revisa: es la viga la que debe fluir.
+- **PR, parcialmente restringida** (§E1.6c). La resistencia nominal de la conexión debe llegar a
+  0.5 M<sub>p</sub>. El cortante sale de la misma ecuación con esa resistencia en lugar de
+  M<sub>p</sub>. Los momentos son los de las combinaciones, y el análisis de la estructura debe
+  incluir la rigidez de la conexión.
+
+L<sub>cf</sub> es la luz libre, la misma de la curva momento-giro, y V<sub>g</sub> el cortante de
+gravedad de la combinación sísmica. Con vigas en las dos caras, el sismo las dobla en sentidos
+opuestos, y esa es la condición que se revisa.
+
+La **curva momento-giro** comprueba la clase elegida: K<sub>s</sub> L / EI ≥ 20 en FR, y un momento
+de al menos 0.5 M<sub>p</sub> hasta 0.02 rad en PR. El modelo no cuenta la fricción de los pernos
+pretensados: con pernos en las alas suele salir PR (la placa pasante del ejemplo MT-3 da 13), y con
+las alas soldadas y un diafragma interno, FR (34 en el del MT-7). El resto del marco (la viga, la columna, sus
+arriostramientos y las combinaciones con sobrerresistencia) se diseña aparte.
+
 ## Pernos del ala
 
 Dos líneas de pernos en cada ala, con agujeros estándar y en aplastamiento. Se dan las filas,
@@ -170,18 +220,25 @@ de panel. V2 y M2 solo cuentan si se marca que hay vigas en las dos caras.
 
 ## Modelo de elementos finitos
 
-*Resolver* calcula con CalculiX las combinaciones marcadas en Cargas, si el detalle es de alas
-soldadas (con el ala no más ancha que la cara) o de diafragma externo.
+*Resolver* calcula con CalculiX las combinaciones marcadas en Cargas. Los cinco detalles tienen
+modelo, siempre que sus piezas lleguen a unirse: el ala soldada no más ancha que la cara, y la placa
+pasante y la WT al menos tan anchas como el tubo. Si no, el veredicto es solo analítico y el reporte
+lo dice.
 
 **Qué tiene el modelo.** Un tramo de columna por encima y por debajo de la viga, con dos
-elementos en el espesor de la pared, la viga o las dos vigas, los diafragmas y la placa del
-alma. Los aceros son elastoplásticos y el cálculo sigue los grandes desplazamientos: el pandeo
+elementos en el espesor de la pared, la viga o las dos vigas, los diafragmas, las placas
+pasantes o las WT, y la placa del alma. Los aceros son elastoplásticos y el cálculo sigue los grandes desplazamientos: el pandeo
 local de las franjas, de las paredes o del ala aparece solo.
 
 - **Penetración completa**: el ala comparte sus nudos con la cara del tubo. **Filetes del ala**:
   son cuñas con sus catetos reales.
-- **Filetes del diafragma y de la placa del alma**: resortes rígidos a lo largo de cada borde
-  soldado; su fuerza se compara con la resistencia del filete.
+- **Filetes de los diafragmas, de las placas pasantes y de la placa del alma**: resortes rígidos a lo
+  largo de cada borde soldado; su fuerza se compara con la resistencia del filete.
+- **Placas pasantes**: el tubo está cortado en cada placa, y sus tramos solo se unen a ella por las
+  soldaduras de arriba y de abajo.
+- **WT**: su ala se une al tubo solo en las dos soldaduras de las esquinas. No se cuenta el apoyo del
+  ala contra la cara.
+- **Diafragma interno**: resortes entre la placa y las cuatro paredes, en su parte plana.
 - **Pernos**: un resorte por perno entre los dos agujeros, que son rígidos.
 - **Columna**: sus extremos no se mueven de lado y pueden girar. Lleva P<sub>c</sub> y
   M<sub>c</sub>. Las esquinas del tubo se modelan rectas.
@@ -193,10 +250,10 @@ dos falla, la conexión falla.
 | Verificación | Límite |
 |---|---|
 | Carga alcanzada | El modelo llega a toda la carga |
-| Desplazamiento de la cara (solo alas soldadas) | 3 % de B, el límite de deformación de CIDECT y del IIW |
-| Deformación plástica de columna, viga, diafragmas y placa del alma | El límite de Análisis, 5 % por defecto |
+| Desplazamiento de la cara (alas soldadas a ella, con o sin diafragma interno) | 3 % de B, el límite de deformación de CIDECT y del IIW |
+| Deformación plástica de columna, viga, diafragmas, placas pasantes, WT y placa del alma | El límite de Análisis, 5 % por defecto |
 | Pernos del alma y de las alas | Corte y aplastamiento, §J3 |
-| Filetes de la placa del alma, de los diafragmas y de las alas | §J2.4 |
+| Filetes de la placa del alma, de los diafragmas, de las placas pasantes y de las alas; soldadura de las WT | §J2.4 |
 
 Los pernos del alma pueden salir más exigidos que en el cálculo analítico: este da todo el momento a
 las alas, y en el modelo el alma toma su parte, sobre todo con el diafragma a tope.
@@ -206,7 +263,7 @@ El modelo no representa la fractura ni los esfuerzos residuales de la soldadura.
 ## Curva momento-giro
 
 *Resolver* calcula siempre la curva, en un modelo aparte. El extremo de la viga gira hasta 0.06
-rad (0.025 rad con diafragma, donde la viga ya se plastificó) sin otra carga; con vigas en las dos caras giran las dos, como con carga de gravedad. El giro
+rad (0.025 rad con diafragmas o placas pasantes, donde la viga ya se plastificó) sin otra carga; con vigas en las dos caras giran las dos, como con carga de gravedad. El giro
 es el de la viga junto a la conexión, sin su deformación elástica, respecto del eje de la columna.
 La gráfica trae también el giro respecto de las paredes laterales, que deja fuera la zona de
 panel.
@@ -240,6 +297,14 @@ Autónoma Metropolitana que no informan la resistencia de sus aceros: el primer 
 con los mínimos especificados y el segundo con los esperados. En el del diafragma, el modelo
 termina por pandeo del ala y del alma de la viga después del diafragma, al llegar a su momento
 plástico. **No llega a los 53.2 t·m del otro sentido**: el modelo queda del lado seguro.
+
+**Diafragma interno.** La misma universidad ensayó una W16X36 con una placa interna de 1/2 in en un
+HSS12X12X1/2: 43.9 t·m en un sentido y, en el otro, rotura frágil de la soldadura interna a 29.4 t·m.
+Ese espécimen llevaba además cubreplacas de 1/2 in en las alas de la viga, que este detalle no tiene,
+así que **no es una comparación directa**. Sin ellas y con los aceros mínimos, el modelo alcanza 30.9
+t·m a 0.018 rad: las alas fluyen junto a la cara, y el tubo y el diafragma casi no (0.6 % como máximo). El
+modelo no puede anticipar la rotura de la soldadura. Las placas pasantes y las WT no se compararon con
+ensayos.
 
 ## Cargas y reporte
 
