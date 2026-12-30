@@ -1,4 +1,4 @@
-# Builds the application for Linux, Windows and macOS and runs the fast tests.
+# Builds the application for Linux and Windows and runs the fast tests.
 # Runs on demand or on version tags; on a tag the archives are attached to the
 # GitHub release of that tag (created if it does not exist yet).
 name: package
@@ -12,7 +12,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, windows-latest, macos-latest]
+        # no macOS until 0.30.0; its steps below stay, so adding macos-latest here brings it back
+        os: [ubuntu-22.04, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
