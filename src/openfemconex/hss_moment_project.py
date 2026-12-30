@@ -97,6 +97,7 @@ BASE: dict[str, Any] = {
     "type": TYPE, "name": "Momento a columna HSS", "detail": "external_diaphragm",
     "beam": "W18X35", "beam_grade": "ASTM A992", "column": "HSS10X10X1/2", "column_grade": "",
     "column_turned": False, "column_end_distance": "", "two_sided": False, "gap": "1/2 in",
+    "span": "30 ft",
     "web_plate": {**WEB_PLATE, "bolt_diameter": "3/4 in", "length": "9 in",
                   "bolt_distance": "3 in", "wall_moment": False},
     "flange_weld": "cjp", "flange_weld_size": "",
@@ -265,6 +266,12 @@ def gap_of(data: Mapping[str, Any], units: UnitSystem) -> float:
     return gap
 
 
+def span_of(data: Mapping[str, Any], units: UnitSystem) -> float:
+    """Clear span of the beam, that the stiffness of the connection is compared with."""
+    return _positive(_Reader(units).q(data.get("span"), Kind.LENGTH, 360 * INCH),
+                     "la luz libre de la viga entre caras de columna")
+
+
 def web_bolt_distance(data: Mapping[str, Any], units: UnitSystem) -> float:
     """From the face of the column to the bolts of the web plate."""
     return _Reader(units).q((data.get("web_plate") or {}).get("bolt_distance"), Kind.LENGTH,
@@ -371,6 +378,11 @@ class Combination:
     factors: dict[str, float] = field(default_factory=dict)
     source: str = ""
 
+    @property
+    def M(self) -> float:
+        """The larger moment of the two beams: the service moment of the curve."""
+        return max(abs(self.values.get("M", 0.0)), abs(self.values.get("M2", 0.0)))
+
     def any_load(self) -> bool:
         return any(abs(v) > 1e-6 for v in self.values.values())
 
@@ -407,7 +419,7 @@ class ComboResult(CheckSet):
     combo: Combination
     checks: list[CheckResult] = field(default_factory=list)
     fem: list = field(default_factory=list)
-    """CalculiX results, once this type has its model."""
+    """CalculiX results (``hc_fem.HCFemSide``)."""
 
     @property
     def worst(self) -> CheckResult | None:
@@ -417,6 +429,8 @@ class ComboResult(CheckSet):
 @dataclass
 class MomentResults:
     combos: list[ComboResult]
+    curve: Any = None
+    """The moment-rotation curve (``end_plate_fem.MomentRotation``), once solved."""
 
     @property
     def ok(self) -> bool:
@@ -666,15 +680,113 @@ def _loads_blocks(data: Mapping[str, Any], results: MomentResults, units: UnitSy
             ("table", ["Combinación", "Método", "Factores", *heads], combos, set())]
 
 
+FEM_STRAINS = {"column": "Deformación plástica máxima de la columna",
+               "beam": "Deformación plástica máxima de la viga (zona de la junta)",
+               "diaphragm": "Deformación plástica máxima de los diafragmas",
+               "web_plate": "Deformación plástica máxima de la placa del alma"}
+
+
+def _fem_blocks(r: ComboResult, units: UnitSystem, figures: Mapping[str, Any],
+                figure_base: str) -> list:
+    """Results, figures and checks of the CalculiX model of one combination, next to the
+    analytic design of the same combination."""
+    from openconex.report.builder import fmt
+
+    from openfemconex.report import _checks_block
+
+    if not r.fem:
+        return [("p", "Esta combinación no se resolvió con CalculiX: solo tiene las "
+                      "verificaciones analíticas.", "note")]
+    by_id = {c.id: c.ratio for c in r.checks if c.applicable}
+    F, Q = Kind.FORCE, Kind.FORCE_PER_LENGTH
+
+    def ratio(*starts: str) -> str:
+        found = [v for k, v in by_id.items() if k.startswith(tuple(f"{TYPE}.{s}" for s in starts))
+                 and not k.endswith("_min_size")]
+        return tr("razón {r}", r=f"{max(found):.2f}") if found else "—"
+
+    out: list = []
+    for side in r.fem:
+        res = side.results
+        rows = [["Mayor desplazamiento de la cara de la columna en un ala",
+                 fmt(max(abs(v) for v in res.indentation), Kind.LENGTH, units),
+                 ratio("wall_plastification")]]
+        if res.web_bolt:
+            rows.append(["Cortante del perno más cargado del alma", fmt(res.web_bolt, F, units),
+                         ratio("web_bolts", "bolt_shear", "web_plate_bolt")])
+        if res.flange_bolts:
+            rows.append(["Cortante del perno más cargado de las alas",
+                         fmt(max(res.flange_bolts), F, units), ratio("flange_bolts")])
+        for name, flow, starts in (
+                ("Filetes de la placa del alma: fuerza normal y cortante por unidad de largo",
+                 res.web_weld, ("web_plate_weld", "web_weld")),
+                ("Filetes de los diafragmas a la columna: fuerza normal y cortante por unidad de "
+                 "largo", res.column_weld, ("column_weld",)),
+                ("Filetes de los diafragmas a la viga: fuerza normal y cortante por unidad de "
+                 "largo", res.beam_weld, ("top_plate_weld_to_beam", "bottom_plate_weld_to_beam")),
+                ("Filetes de las alas a la columna: fuerza normal y cortante por unidad de largo",
+                 res.flange_weld, ("flange_weld",))):
+            if any(flow):
+                rows.append([name, tr("{n}, {v}", n=fmt(flow[0], Q, units),
+                                      v=fmt(flow[1], Q, units)), ratio(*starts)])
+        rows += [[FEM_STRAINS[k], f"{100 * v:.2f} %", "—"] for k, v in res.peeq.items()]
+        rows.append(["Incrementos y tiempo de CalculiX",
+                     f"{res.increments}, {res.seconds:.0f} s", "—"])
+        out.append(("h3", "Modelo CalculiX"))
+        if not res.converged:
+            out.append(("p", tr("El análisis no convergió: llegó al {pct} % de la carga. Los "
+                                "resultados son los del último incremento resuelto.",
+                                pct=f"{100 * res.fraction:.0f}"), "ng"))
+        if r.combo.method is Method.ASD:
+            out.append(("p", "El modelo lleva las cargas ASD multiplicadas por 1.5; las "
+                             "verificaciones dividen otra vez las fuerzas entre 1.5.", ""))
+        out.append(("table", ["Resultado", "FEM", "Diseño analítico"], rows, {1, 2}))
+        figs = [(c, f"{figure_base}{f}") for c, f in figures.get(
+            side.vtu.name if side.vtu is not None else "", []) if f]
+        if figs:
+            out.append(("figs", "Resultados del modelo", figs, False))
+        out += [("h3", "Verificaciones con demandas del FEM"), _checks_block(side.checks, units)]
+    return out
+
+
+CURVE_TEXT = (
+    "Giro creciente del extremo de la viga hasta 0.06 rad (0.025 rad con diafragma, donde la viga "
+    "ya se plastificó), sin otra carga; con vigas en las dos caras giran las dos, como con carga "
+    "de gravedad. La rotación es la de la viga junto a la "
+    "conexión, sin su deformación elástica, respecto del eje de la columna: incluye la "
+    "flexibilidad de la cara del tubo y la zona de panel. La otra curva la mide respecto de las "
+    "paredes laterales, sin la zona de panel.")
+
+
+def curve_blocks(curve, units: UnitSystem, figure: str = "") -> list:
+    """The moment-rotation curve and what its class asks of the analysis of the frame."""
+    from openfemconex.end_plate_project import _curve_blocks
+
+    blocks = _curve_blocks(curve, units, figure, about=tr(CURVE_TEXT))
+    if curve is not None and curve.classification == "PR":
+        blocks.append(("p", "La conexión es parcialmente restringida: el análisis de la "
+                            "estructura debe incluir su rigidez K_s (AISC 360-22 §B3.4b(b)).",
+                       "note"))
+    elif curve is not None and curve.classification == "simple":
+        blocks.append(("p", "La conexión es tan flexible que casi no toma momento: con esta luz "
+                            "no se puede contar como conexión a momento.", "note"))
+    return blocks
+
+
 def report_blocks(data: Mapping[str, Any], results: MomentResults, units: UnitSystem,
                   info: Mapping[str, Any], figures: str = "", figure_base: str = "",
-                  picture: bool = False) -> list:
+                  picture: bool = False, fem_figures: Mapping[str, Any] | None = None) -> list:
     """Calculation report of one connection, as the blocks of ``openfemconex.report``: data,
-    limits, loads, the checks of each combination with their traces and the common closing."""
+    limits, loads, for each combination the CalculiX model (when solved) and the analytic checks
+    with their traces, the moment-rotation curve and the common closing."""
+    from openfemconex.hc_mesh import has_fem
     from openfemconex.hss_moment_advice import installation_notes, limitations, recommendations
     from openfemconex.report import _checks_block, _traces_block, check_title, closing_blocks
 
     mc = build(data, units)
+    fem_figures = fem_figures or {}
+    modelled = has_fem(mc)
+    solved = any(r.fem for r in results.combos) or results.curve is not None
     name = data.get("name") or tr("Momento a columna HSS")
     worst = governing(results.all_checks())
     codes = "AISC 360-22 (Capítulos J y K), Manual de AISC 16.ª ed. y Guía de Diseño 24 de " \
@@ -693,7 +805,11 @@ def report_blocks(data: Mapping[str, Any], results: MomentResults, units: UnitSy
                    ("Revisión", str(info.get("revision", ""))),
                    ("Normas", codes),
                    ("Fecha", str(info.get("date") or dt.date.today().isoformat()))]),
-        ("p", "Cálculo analítico.", "note"),
+        ("p", "Modelo de elementos finitos con CalculiX (columna, viga y placas elastoplásticas, "
+              "grandes desplazamientos, pernos como resortes) y verificaciones analíticas."
+         if solved else "Cálculo analítico." if not modelled else
+         "Cálculo analítico (sin modelo de elementos finitos: resuelva con CalculiX para "
+         "agregarlo).", "note"),
         ("verdict", results.ok, tr(". Rige: {check} ({combo}), ratio {ratio}.",
                                    check=check_title(worst), combo=tr(worst.combo),
                                    ratio=f"{worst.ratio:.2f}") if worst else "."),
@@ -708,6 +824,9 @@ def report_blocks(data: Mapping[str, Any], results: MomentResults, units: UnitSy
         blocks.append(("figs", "Esquemas",
                        [("Partes de la conexión", f"{figures}/mh_{detail}.png"),
                         ("Signos de las fuerzas", f"{figures}/mh_signos.png")], False))
+    if fem_figures.get(""):
+        blocks.append(("figs", "Modelo de elementos finitos",
+                       [(c, f"{figure_base}{f}") for c, f in fem_figures[""] if f], False))
     limits = results.limits
     blocks += [("h2", "Límites de aplicación y detalle"),
                ("p", "Las resistencias solo valen dentro de estos límites y con estas medidas "
@@ -723,8 +842,13 @@ def report_blocks(data: Mapping[str, Any], results: MomentResults, units: UnitSy
             blocks.append(("verdict", r.ok, tr(" · rige: {check} (ratio {ratio})",
                                                check=check_title(r.worst),
                                                ratio=f"{r.worst.ratio:.2f}")))
+        if modelled:
+            blocks += _fem_blocks(r, units, fem_figures, figure_base)
         blocks += [("h3", "Verificaciones analíticas"), _checks_block(strength, units),
                    ("h3", "Traza de cálculo"), _traces_block(strength, units)]
+    if modelled:
+        png = fem_figures.get("curva")
+        blocks += curve_blocks(results.curve, units, f"{figure_base}{png}" if png else "")
     rows = []
     for r in results.combos:  # the limits near their value do not govern: see governing()
         top = governing(r.checks)
@@ -738,19 +862,20 @@ def report_blocks(data: Mapping[str, Any], results: MomentResults, units: UnitSy
 
 def report_html(data: Mapping[str, Any], results: MomentResults, units: UnitSystem,
                 info: Mapping[str, Any], figures: str = "", figure_base: str = "",
-                picture: bool = False) -> str:
+                picture: bool = False, fem_figures: Mapping[str, Any] | None = None) -> str:
     """Calculation report as HTML (see ``report_blocks``)."""
     from openfemconex.report import blocks_to_html
 
     return blocks_to_html(report_blocks(data, results, units, info, figures, figure_base,
-                                        picture))
+                                        picture, fem_figures))
 
 
 def report_docx(path, figure_dir, data: Mapping[str, Any], results: MomentResults,
                 units: UnitSystem, info: Mapping[str, Any], figures: str = "",
-                picture: bool = False):
+                picture: bool = False, fem_figures: Mapping[str, Any] | None = None):
     """Editable Word report with the same content."""
     from openfemconex.report_docx import write_docx
 
-    return write_docx(report_blocks(data, results, units, info, figures, "", picture),
+    return write_docx(report_blocks(data, results, units, info, figures, "", picture,
+                                    fem_figures),
                       path, figure_dir)

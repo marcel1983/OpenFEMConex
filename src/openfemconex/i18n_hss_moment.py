@@ -235,10 +235,6 @@ EN: dict[str, str] = {
     "la conexión se diseñan aparte.":
         "The connection and the walls of the column are checked. The whole column and the beam "
         "outside the connection are designed separately.",
-    "El modelo de elementos finitos y la curva momento-giro de este tipo de conexión todavía no "
-    "están disponibles: el veredicto es solo analítico.":
-        "The finite element model and the moment-rotation curve of this type of connection are "
-        "not available yet: the verdict is only analytic.",
     "Alas de la viga soldadas a la cara de la columna en todo su ancho. Con penetración "
     "completa, use respaldo y agujeros de acceso según AISC 360-22 §J1.6.":
         "Beam flanges welded to the column face over their whole width. With complete "
@@ -382,10 +378,6 @@ EN: dict[str, str] = {
     "HSS (F1 en un campo abre su sección)":
         "The four details, path of the forces, checks and limits of beams to an HSS column (F1 "
         "in a field opens its section)",
-    "Calcula las verificaciones de AISC 360-22, del Manual y de la Guía de Diseño 24, y los "
-    "límites de aplicación, para todas las combinaciones":
-        "Calculates the checks of AISC 360-22, of the Manual and of Design Guide 24, and the "
-        "limits of applicability, for all the combinations",
     "Momento a columna HSS: {n} combinaciones calculadas.":
         "Moment to HSS column: {n} combinations calculated.",
     "La conexión está fuera de los límites de aplicación o de las medidas mínimas: no cumple.":
@@ -439,4 +431,113 @@ EN: dict[str, str] = {
     "columna.":
         "Use a column with a thicker wall, a longer web plate, or move its bolts closer to the "
         "column.",
+    "Deformación plástica máxima de los diafragmas": "Largest plastic strain of the diaphragms",
+    "Deformación plástica máxima de la placa del alma": "Largest plastic strain of the web plate",
+    "la luz libre de la viga entre caras de columna":
+        "the clear span of the beam between column faces",
+    "Mayor desplazamiento de la cara de la columna en un ala":
+        "Largest displacement of the column face at a flange",
+    "Filetes de la placa del alma: fuerza normal y cortante por unidad de largo":
+        "Fillets of the web plate: normal force and shear per unit length",
+    "Filetes de los diafragmas a la columna: fuerza normal y cortante por unidad de largo":
+        "Fillets of the diaphragms to the column: normal force and shear per unit length",
+    "Filetes de los diafragmas a la viga: fuerza normal y cortante por unidad de largo":
+        "Fillets of the diaphragms to the beam: normal force and shear per unit length",
+    "Filetes de las alas a la columna: fuerza normal y cortante por unidad de largo":
+        "Fillets of the flanges to the column: normal force and shear per unit length",
+    "La conexión es parcialmente restringida: el análisis de la estructura debe incluir su "
+    "rigidez K_s (AISC 360-22 §B3.4b(b)).":
+        "The connection is partially restrained: the analysis of the structure must include its "
+        "stiffness K_s (AISC 360-22 §B3.4b(b)).",
+    "Modelo de elementos finitos con CalculiX (columna, viga y placas elastoplásticas, grandes "
+    "desplazamientos, pernos como resortes) y verificaciones analíticas.":
+        "Finite element model with CalculiX (elastoplastic column, beam and plates, large "
+        "displacements, bolts as springs) and analytic checks.",
+    "Cortante del perno más cargado del alma": "Shear of the most loaded bolt of the web",
+    "Cortante del perno más cargado de las alas": "Shear of the most loaded bolt of the flanges",
+    "El modelo lleva las cargas ASD multiplicadas por 1.5; las verificaciones dividen otra vez "
+    "las fuerzas entre 1.5.":
+        "The model carries the ASD loads multiplied by 1.5; the checks divide the forces by 1.5 "
+        "again.",
+    "La conexión es tan flexible que casi no toma momento: con esta luz no se puede contar como "
+    "conexión a momento.":
+        "The connection is so flexible that it takes almost no moment: with this span it cannot "
+        "count as a moment connection.",
+    "El modelo no llegó a la carga completa: la conexión se agotó antes. Vea en el modelo qué "
+    "parte fluye y refuércela, o aumente la columna.":
+        "The model did not reach the full load: the connection gave out first. See in the model "
+        "which part yields and strengthen it, or use a larger column.",
+    "La cara del tubo se deforma demasiado: use una columna de pared más gruesa, un ala casi tan "
+    "ancha como la columna o un diafragma externo.":
+        "The tube face deforms too much: use a column with a thicker wall, a flange almost as "
+        "wide as the column or an external diaphragm.",
+    "Use una columna de pared más gruesa, o diafragmas más anchos o más gruesos que lleven la "
+    "fuerza a las paredes laterales.":
+        "Use a column with a thicker wall, or wider or thicker diaphragms that carry the force "
+        "to the side walls.",
+    "Use una viga mayor o reduzca el momento en la conexión.":
+        "Use a larger beam or reduce the moment at the connection.",
+    "Aumente el espesor del diafragma o el ancho de sus franjas.":
+        "Increase the thickness of the diaphragm or the width of its strips.",
+    "Agregue filas de pernos en las alas o aumente su diámetro.":
+        "Add rows of bolts in the flanges or increase their diameter.",
+    "Aumente el filete o el largo de la placa del alma.":
+        "Increase the fillet or the length of the web plate.",
+    "Aumente los filetes de los diafragmas a la columna y suéldelos por las dos caras.":
+        "Increase the fillets of the diaphragms to the column and weld both faces.",
+    "Aumente el filete de los diafragmas a la viga o su largo.":
+        "Increase the fillet of the diaphragms to the beam or its length.",
+    "Aumente el filete del ala o use penetración completa: junto a las esquinas del tubo la "
+    "fuerza se concentra.":
+        "Increase the flange fillet or use complete penetration: the force concentrates next to "
+        "the corners of the tube.",
+    "El modelo de elementos finitos y la curva momento-giro de este detalle todavía no están "
+    "disponibles: el veredicto es solo analítico.":
+        "The finite element model and the moment-rotation curve of this detail are not available "
+        "yet: the verdict is analytic only.",
+    "Modelo CalculiX: aceros con sus esfuerzos mínimos especificados, sin esfuerzos residuales "
+    "ni fractura. La rotura de una soldadura o del borde del ala solo se mide con los límites de "
+    "las verificaciones.":
+        "CalculiX model: steels at their specified minimum strengths, without residual stresses "
+        "or fracture. The rupture of a weld or of the edge of the flange is measured only with "
+        "the limits of the checks.",
+    "Para clasificar la conexión con la curva momento-giro: K_s·L/EI":
+        "To classify the connection with the moment-rotation curve: K_s·L/EI",
+    "Calcula las verificaciones de AISC 360-22, del Manual y de la Guía de Diseño 24, y los "
+    "límites de aplicación, para todas las combinaciones. Con alas soldadas o diafragma externo, "
+    "resuelve además con CalculiX las combinaciones marcadas en Cargas y la curva momento-giro":
+        "Computes the checks of AISC 360-22, the Manual and Design Guide 24, and the limits of "
+        "applicability, for all the combinations. With welded flanges or an external diaphragm, "
+        "it also solves with CalculiX the combinations ticked in Loads and the moment-rotation "
+        "curve",
+    "Este detalle todavía no tiene modelo CalculiX: el veredicto es solo analítico.":
+        "This detail has no CalculiX model yet: the verdict is analytic only.",
+    " en {s} s. Desplazamiento de la cara {f}; deformación plástica de la columna {p} %.":
+        " in {s} s. Displacement of the face {f}; plastic strain of the column {p} %.",
+    "este tipo de conexión no tiene modelo CalculiX":
+        "this type of connection has no CalculiX model",
+    "los pernos de la placa del alma no llegan a la viga: aumente su distancia a la columna":
+        "the bolts of the web plate do not reach the beam: increase their distance to the column",
+    "FEM: desplazamiento de la cara de la columna (3 % de B)":
+        "FEM: displacement of the column face (3 % of B)",
+    "FEM: deformación plástica de los diafragmas": "FEM: plastic strain of the diaphragms",
+    "FEM: perno más exigido del alma": "FEM: most loaded bolt of the web",
+    "FEM: perno más exigido de las alas": "FEM: most loaded bolt of the flanges",
+    "FEM: filetes de la placa del alma a la columna": "FEM: fillets of the web plate to the column",
+    "FEM: filetes de los diafragmas a la columna": "FEM: fillets of the diaphragms to the column",
+    "FEM: filetes de los diafragmas a la viga": "FEM: fillets of the diaphragms to the beam",
+    "FEM: filetes de las alas a la columna": "FEM: fillets of the flanges to the column",
+    "Giro creciente del extremo de la viga hasta 0.06 rad (0.025 rad con diafragma, donde la "
+    "viga ya se plastificó), sin otra carga; con vigas en las dos caras giran las dos, como con "
+    "carga de gravedad. La rotación es la de la viga junto a la conexión, sin su deformación "
+    "elástica, respecto del eje de la columna: incluye la flexibilidad de la cara del tubo y la "
+    "zona de panel. La otra curva la mide respecto de las paredes laterales, sin la zona de "
+    "panel.":
+        "The end of the beam is turned up to 0.06 rad (0.025 rad with a diaphragm, where the "
+        "beam is already plastic), with no other load; with beams on both faces, both turn, as "
+        "under gravity load. The rotation is that of the beam next to the connection, less its "
+        "own elastic bending, relative to the axis of the column: it includes the flexibility of "
+        "the tube face and the panel zone. The other curve takes it relative to the side walls, "
+        "without the panel zone.",
+    "unión": "joint",
 }

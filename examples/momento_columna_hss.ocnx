@@ -23,6 +23,7 @@
         "column_end_distance": "",
         "two_sided": true,
         "gap": "1/2 in",
+        "span": "30 ft",
         "web_plate": {
           "bolt_diameter": "3/4 in",
           "bolt_grade": "ASTM F3125 Gr. A325",
@@ -115,6 +116,7 @@
         "column_end_distance": "",
         "two_sided": false,
         "gap": "",
+        "span": "30 ft",
         "web_plate": {
           "bolt_diameter": "3/4 in",
           "bolt_grade": "ASTM F3125 Gr. A325",
@@ -203,6 +205,7 @@
         "column_end_distance": "",
         "two_sided": true,
         "gap": "1/2 in",
+        "span": "30 ft",
         "web_plate": {
           "bolt_diameter": "3/4 in",
           "bolt_grade": "ASTM F3125 Gr. A325",
@@ -293,6 +296,7 @@
         "column_end_distance": "",
         "two_sided": false,
         "gap": "1 1/4 in",
+        "span": "30 ft",
         "web_plate": {
           "bolt_diameter": "3/4 in",
           "bolt_grade": "ASTM F3125 Gr. A325",
@@ -381,6 +385,7 @@
         "column_end_distance": "",
         "two_sided": false,
         "gap": "1/2 in",
+        "span": "30 ft",
         "web_plate": {
           "bolt_diameter": "3/4 in",
           "bolt_grade": "ASTM F3125 Gr. A325",
@@ -469,6 +474,7 @@
         "column_end_distance": "",
         "two_sided": false,
         "gap": "8 in",
+        "span": "30 ft",
         "web_plate": {
           "bolt_diameter": "3/4 in",
           "bolt_grade": "ASTM F3125 Gr. A325",

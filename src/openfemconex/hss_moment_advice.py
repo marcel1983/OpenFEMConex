@@ -15,12 +15,30 @@ from openconex.connections.moment.hss_column import HSSDetail, HSSMomentConnecti
 from openconex.core.checks import CheckResult
 
 from openfemconex import bracing_advice
+from openfemconex.hc_mesh import has_fem
 from openfemconex.i18n import tr
 
 __all__ = ["ADVICE", "advice_for", "installation_notes", "limitations", "recommendations"]
 
 # start of the check id, without "hss_moment." -> what to change (first match wins)
 ADVICE: list[tuple[str, str]] = [
+    ("fem_convergence", "El modelo no llegó a la carga completa: la conexión se agotó antes. Vea "
+                        "en el modelo qué parte fluye y refuércela, o aumente la columna."),
+    ("fem_indentation", "La cara del tubo se deforma demasiado: use una columna de pared más "
+                        "gruesa, un ala casi tan ancha como la columna o un diafragma externo."),
+    ("fem_strain_column", "Use una columna de pared más gruesa, o diafragmas más anchos o más "
+                          "gruesos que lleven la fuerza a las paredes laterales."),
+    ("fem_strain_beam", "Use una viga mayor o reduzca el momento en la conexión."),
+    ("fem_strain_diaphragm", "Aumente el espesor del diafragma o el ancho de sus franjas."),
+    ("fem_strain_web_plate", "Aumente el espesor o el largo de la placa del alma."),
+    ("fem_web_bolts", "Agregue pernos en el alma o aumente su diámetro."),
+    ("fem_flange_bolts", "Agregue filas de pernos en las alas o aumente su diámetro."),
+    ("fem_web_weld", "Aumente el filete o el largo de la placa del alma."),
+    ("fem_column_weld", "Aumente los filetes de los diafragmas a la columna y suéldelos por las "
+                        "dos caras."),
+    ("fem_plate_weld", "Aumente el filete de los diafragmas a la viga o su largo."),
+    ("fem_flange_weld", "Aumente el filete del ala o use penetración completa: junto a las "
+                        "esquinas del tubo la fuerza se concentra."),
     ("beam_flexural_rupture", "Los agujeros debilitan el ala de la viga: use pernos de menor "
                               "diámetro, una viga con más ala o placas soldadas a la viga."),
     ("flange_bolts", "Agregue filas de pernos en el ala, aumente su diámetro o use pernos con la "
@@ -164,6 +182,11 @@ def limitations(data: Mapping[str, Any], mc: HSSMomentConnection) -> list[str]:
     if mc.detail is HSSDetail.WELDED_DIRECTLY:
         out.append("La flexibilidad de la cara no está en el cálculo analítico: la rotación de la "
                    "conexión se debe incluir en el análisis de la estructura.")
-    out.append("El modelo de elementos finitos y la curva momento-giro de este tipo de conexión "
-               "todavía no están disponibles: el veredicto es solo analítico.")
+    if not has_fem(mc):
+        out.append("El modelo de elementos finitos y la curva momento-giro de este detalle todavía "
+                   "no están disponibles: el veredicto es solo analítico.")
+    else:
+        out.append("Modelo CalculiX: aceros con sus esfuerzos mínimos especificados, sin "
+                   "esfuerzos residuales ni fractura. La rotura de una soldadura o del borde del "
+                   "ala solo se mide con los límites de las verificaciones.")
     return out

@@ -14,17 +14,25 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ["OPENFEMCONEX_NO_3D"] = "1"
 
 from openfemconex import hss_moment_project as mh  # noqa: E402
+from openfemconex.gui import hss_moment_window  # noqa: E402
 from openfemconex.gui.connection_picker import ConnectionPicker, type_family  # noqa: E402
 from openfemconex.gui.help import _files, find_section, headings, topics  # noqa: E402
 from openfemconex.gui.hss_moment_panel import PAGES, MHForm, enabled, pages_used  # noqa: E402
 from openfemconex.gui.main import MainWindow  # noqa: E402
+from openfemconex.runner import CcxError, find_ccx  # noqa: E402
 
 EXAMPLE = Path(__file__).parents[1] / "examples" / "momento_columna_hss.ocnx"
 
 
 @pytest.fixture
 def window(qtbot, monkeypatch):
+    """The window without CalculiX: ``solve_mh`` stops after the analytic checks."""
+    def missing(*_):
+        raise CcxError("sin CalculiX")
+
+    monkeypatch.setattr(hss_moment_window, "find_ccx", missing)
     w = MainWindow()
+    monkeypatch.setattr(w, "_warn", lambda *_: None)
     qtbot.addWidget(w)
     monkeypatch.setattr(w, "_confirm_discard", lambda: True)
     return w
@@ -147,5 +155,40 @@ def test_figures_of_the_help_exist(lang):
     root = Path(__file__).parents[1] / "src" / "openfemconex" / "help"
     text = next(t for name, t in _files(lang) if name.startswith("23"))
     figures = re.findall(r"\]\((img/[^)]+)\)", text)
-    assert len(figures) == 6
+    assert len(figures) == 7
     assert all((root / f).exists() for f in figures)
+
+
+# ------------------------------------------------------------------ CalculiX
+def test_details_without_a_model_say_so(window):
+    add(window, "moment_hss_through")
+    window.solve_mh()
+    assert getattr(window, "mh_worker", None) is None \
+        and "no tiene modelo CalculiX" in window.log.toPlainText()
+
+
+@pytest.mark.ccx
+def test_solve_with_calculix(qtbot, monkeypatch, tmp_path):
+    try:
+        find_ccx()
+    except CcxError:
+        pytest.skip("CalculiX no está instalado")
+    w = MainWindow()
+    qtbot.addWidget(w)
+    monkeypatch.setattr(w, "_confirm_discard", lambda: True)
+    add(w, "moment_hss_direct")
+    w.state.save(tmp_path / "p.ocnx")
+    w.state.settings.size = 25.0
+    w.mh.combinations.only = {"LRFD-2"}
+    w.solve_mh()
+    assert w.mh_worker is not None
+    qtbot.waitUntil(lambda: w.mh_worker is None, timeout=600_000)
+    log = w.log.toPlainText()
+    (label, side), = w.mh.fem_sides()
+    assert label.startswith("LRFD-2") and side.results.converged, log
+    assert w.mh_fem_box.currentText() == label
+    assert w.mh.curve is not None and "K_s·L/EI" in log
+    page = w.generate_mh_report().read_text(encoding="utf-8")
+    assert "Verificaciones con demandas del FEM" in page
+    assert "curva_momento_rotacion.png" in page
+    assert w.export_mh_docx(str(tmp_path / "r.docx")).exists()

@@ -274,6 +274,13 @@ def one_of_each():
     return ["base_plate", *out]
 
 
+def test_a_detail_without_model_is_complete(window, qtbot):
+    """The through plates to an HSS column have only analytic checks, and the table says so."""
+    project(window, "moment_hss_through")
+    row, = run(window, qtbot, 60_000)
+    assert row.state == batch.OK and "Sin modelo CalculiX" in row.note
+
+
 def test_the_table_says_the_same_as_each_connection(window, qtbot, monkeypatch, tmp_path):
     def missing(*_):
         raise CcxError("sin CalculiX")
@@ -288,11 +295,8 @@ def test_the_table_says_the_same_as_each_connection(window, qtbot, monkeypatch, 
     assert len(rows) == 17
     for row in rows:
         mode = window._mode_of(row.index)
-        if mode == "hss_moment":  # it has no model yet, and the table says so
-            assert row.state == batch.OK and "Sin modelo CalculiX" in row.note
-        else:
-            assert row.state in (batch.INCOMPLETE, batch.NG), row
-            assert "sin CalculiX" in row.note
+        assert row.state in (batch.INCOMPLETE, batch.NG), row
+        assert "sin CalculiX" in row.note
         assert row.ratio is not None
         window.set_mode(mode, row.index)
         if mode != "base_plate":  # the results are there when going back to it

@@ -11,10 +11,11 @@ Las verificaciones son las del motor de OpenConex (módulo
 AISC 16.ª ed. (Partes 8, 9 y 10) y Guía de Diseño 24 de AISC, 2.ª ed. (Capítulo 6). Los
 esquemas son dibujos propios.
 
-**El modelo de elementos finitos y la curva momento-giro de este tipo todavía no están
-disponibles**: el veredicto es solo analítico, y el reporte lo dice. Tampoco están el
-diafragma interno, los requisitos sísmicos de AISC 341, las columnas redondas ni las rellenas
-de concreto.
+Las alas soldadas a la cara y el diafragma externo tienen además un **modelo de elementos
+finitos** y su **curva momento-giro**, que se explican al final. **Las placas pasantes y las WT
+todavía no los tienen**: su veredicto es solo analítico, y el reporte lo dice. Tampoco están el
+diafragma interno, los requisitos sísmicos de AISC 341, las columnas redondas ni las rellenas de
+concreto.
 
 ## Los cuatro detalles
 
@@ -86,7 +87,7 @@ cara es rígida junto a las paredes laterales y flexible en el centro. Con β = 
 - **Filetes del ala**, con el largo efectivo de §K5 (2 B<sub>e</sub>, no 2 b<sub>f</sub>).
 
 **Es una conexión parcialmente restringida.** La rotación de la cara debe incluirse en el
-análisis de la estructura. Si el ala es más ancha que la cara, la conexión no cumple.
+análisis de la estructura: tome su rigidez de la curva momento-giro. Si el ala es más ancha que la cara, la conexión no cumple.
 
 ## Diafragma externo
 
@@ -166,6 +167,79 @@ Las cargas son de servicio y se dan en la cara de la columna. M y M2 **del mismo
 equilibran** en la columna, como con carga de gravedad; con signo contrario se suman, como con
 viento o sismo. P<sub>c</sub> es positiva en compresión. V<sub>c</sub> positivo alivia la zona
 de panel. V2 y M2 solo cuentan si se marca que hay vigas en las dos caras.
+
+## Modelo de elementos finitos
+
+*Resolver* calcula con CalculiX las combinaciones marcadas en Cargas, si el detalle es de alas
+soldadas (con el ala no más ancha que la cara) o de diafragma externo.
+
+**Qué tiene el modelo.** Un tramo de columna por encima y por debajo de la viga, con dos
+elementos en el espesor de la pared, la viga o las dos vigas, los diafragmas y la placa del
+alma. Los aceros son elastoplásticos y el cálculo sigue los grandes desplazamientos: el pandeo
+local de las franjas, de las paredes o del ala aparece solo.
+
+- **Penetración completa**: el ala comparte sus nudos con la cara del tubo. **Filetes del ala**:
+  son cuñas con sus catetos reales.
+- **Filetes del diafragma y de la placa del alma**: resortes rígidos a lo largo de cada borde
+  soldado; su fuerza se compara con la resistencia del filete.
+- **Pernos**: un resorte por perno entre los dos agujeros, que son rígidos.
+- **Columna**: sus extremos no se mueven de lado y pueden girar. Lleva P<sub>c</sub> y
+  M<sub>c</sub>. Las esquinas del tubo se modelan rectas.
+- **ASD**: las cargas van multiplicadas por 1.5, y las fuerzas se dividen luego entre 1.5.
+
+**Qué se verifica.** Rige la mayor razón entre el modelo y el cálculo analítico, y si uno de los
+dos falla, la conexión falla.
+
+| Verificación | Límite |
+|---|---|
+| Carga alcanzada | El modelo llega a toda la carga |
+| Desplazamiento de la cara (solo alas soldadas) | 3 % de B, el límite de deformación de CIDECT y del IIW |
+| Deformación plástica de columna, viga, diafragmas y placa del alma | El límite de Análisis, 5 % por defecto |
+| Pernos del alma y de las alas | Corte y aplastamiento, §J3 |
+| Filetes de la placa del alma, de los diafragmas y de las alas | §J2.4 |
+
+Los pernos del alma pueden salir más exigidos que en el cálculo analítico: este da todo el momento a
+las alas, y en el modelo el alma toma su parte, sobre todo con el diafragma a tope.
+
+El modelo no representa la fractura ni los esfuerzos residuales de la soldadura.
+
+## Curva momento-giro
+
+*Resolver* calcula siempre la curva, en un modelo aparte. El extremo de la viga gira hasta 0.06
+rad (0.025 rad con diafragma, donde la viga ya se plastificó) sin otra carga; con vigas en las dos caras giran las dos, como con carga de gravedad. El giro
+es el de la viga junto a la conexión, sin su deformación elástica, respecto del eje de la columna.
+La gráfica trae también el giro respecto de las paredes laterales, que deja fuera la zona de
+panel.
+
+**Clasificación** (comentario de AISC 360-22 §B3.4), con la rigidez secante K<sub>s</sub> en el
+momento de servicio, la **luz libre** L y la inercia de la viga:
+
+- **FR**, totalmente restringida: K<sub>s</sub> L / EI ≥ 20.
+- **PR**, parcialmente restringida: entre 2 y 20. El análisis de la estructura debe incluir la
+  rigidez de la conexión.
+- **Simple**: ≤ 2. No se puede contar como conexión a momento.
+
+Si la viga se plastifica antes que la conexión, la curva termina en el momento plástico de la
+viga.
+
+![Deformación plástica del modelo del ensayo con diafragma externo: la viga se pandea después del diafragma](img/es/mh_modelo.png)
+
+**Contraste con ensayos.** El modelo se comparó con ensayos publicados:
+
+| Caso | Resultado | Ensayo | Modelo |
+|---|---|---|---|
+| Viga soldada a la cara, tubo 200×150×6.4, viga de 203 mm | Momento con la cara desplazada 3 % de B | 23.9 y 24.7 kN·m | 24.3 kN·m |
+| Lo mismo, viga de 303 mm | Igual | 33.5 kN·m | 32.7 kN·m |
+| Tubo 250×150×6.4, viga de 303 mm | Igual | 28.8 y 28.7 kN·m | 28.0 kN·m |
+| Alas soldadas, W16X36 y HSS12X12X1/2 | Momento a 0.04 rad | 11.4 t·m | 10.0 a 12.2 t·m |
+| Diafragma externo, W16X36 y HSS12X12X1/2 | Momento máximo | 38 a 39 t·m en un sentido y 53.2 t·m en el otro | 36.6 a 40.1 t·m |
+
+Los tres primeros son de *Experimental investigation of welded I-beam to RHS column connections*
+(REM, SciELO), con el acero del tubo medido. Los dos últimos son ensayos cíclicos de la Universidad
+Autónoma Metropolitana que no informan la resistencia de sus aceros: el primer valor del modelo es
+con los mínimos especificados y el segundo con los esperados. En el del diafragma, el modelo
+termina por pandeo del ala y del alma de la viga después del diafragma, al llegar a su momento
+plástico. **No llega a los 53.2 t·m del otro sentido**: el modelo queda del lado seguro.
 
 ## Cargas y reporte
 
