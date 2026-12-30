@@ -226,9 +226,11 @@ def write_deck(path: str | Path, m: HCModel, mc: HSSMomentConnection, forces: HS
             f.write(f"{bottom[1]}, 2, 2\n")
         for i, ref in enumerate(ends, start=1):
             f.write(f"BRACE{i}, 2, 2\n{ref[0]}, 2, 2\n{ref[1]}, 1, 1\n{ref[1]}, 3, 3\n")
-        first, largest = (0.02, 0.10) if curve or push else (0.1, 0.25)
+        first, largest = (0.02, 0.05 if m.plates else 0.10) if curve or push else (0.1, 0.25)
         f.write(f"*STEP, NLGEOM, INC=400\n*STATIC\n{first}, 1.0, 1e-5, {largest}\n")
-        f.write("*CONTROLS, PARAMETERS=TIME INCREMENTATION\n8, 10, 9, 30, 15, 4, 0, 10\n")
+        # divergence is looked for after 4 iterations and not 8 as in the models with contact:
+        # these can blow up in between, and then ccx never comes back from the overflow
+        f.write("*CONTROLS, PARAMETERS=TIME INCREMENTATION\n4, 8, 9, 30, 15, 4, 0, 10\n")
         if push:
             f.write("*BOUNDARY\n")
             for s, ref in zip(m.sides if push.opposite else m.sides[:1], ends):
