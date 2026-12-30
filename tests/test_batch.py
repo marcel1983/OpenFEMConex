@@ -287,9 +287,13 @@ def test_the_table_says_the_same_as_each_connection(window, qtbot, monkeypatch, 
     rows = run(window, qtbot, 240_000)
     assert len(rows) == 17
     for row in rows:
-        assert row.state in (batch.INCOMPLETE, batch.NG), row
-        assert row.ratio is not None and "sin CalculiX" in row.note
         mode = window._mode_of(row.index)
+        if mode == "hss_moment":  # it has no model yet, and the table says so
+            assert row.state == batch.OK and "Sin modelo CalculiX" in row.note
+        else:
+            assert row.state in (batch.INCOMPLETE, batch.NG), row
+            assert "sin CalculiX" in row.note
+        assert row.ratio is not None
         window.set_mode(mode, row.index)
         if mode != "base_plate":  # the results are there when going back to it
             text, _color = window.editors()[mode].status()

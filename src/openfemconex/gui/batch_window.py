@@ -74,6 +74,9 @@ PREFIX = {
     hss_moment_project.TYPE: "mh"}
 """Prefix of the commands of each type: ``solve_ep``, ``ep_worker``, ``generate_ep_report``."""
 
+ANALYTIC_ONLY = {hss_moment_project.TYPE}
+"""Types without a CalculiX model yet: nothing is missing when they have only analytic checks."""
+
 MODEL_ONLY = {free_joint_project.TYPE}
 """Types whose checks all take their forces from the CalculiX model: a combination that is not
 solved is not checked, and there is nothing to choose the governing ones with."""
@@ -549,6 +552,9 @@ class BatchWindow:
     def _no_model(self, started: bool) -> None:
         """Why a connection has only analytic checks."""
         if started:
+            return
+        if self._mode_of(self._batch_index) in ANALYTIC_ONLY:
+            self._batch_now.analytic = True
             return
         try:
             find_ccx(self.state.settings.ccx)
