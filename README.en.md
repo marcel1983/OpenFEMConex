@@ -466,8 +466,10 @@ list), under *Assets*. Python and CalculiX are included; nothing else to install
   `openfemconex.exe`.
 - **Linux:** `openfemconex-vX.Y.Z-linux-x86_64.tar.gz`. Unpack it and run
   `openfemconex/openfemconex`.
-- **macOS (Apple Silicon):** `openfemconex-vX.Y.Z-macos-arm64.zip`, which holds
-  `OpenFEMConex.app`.
+- **macOS (Apple Silicon):** the last version with an installer is
+  [0.25.0](https://github.com/marcel1983/openfemconex/releases/tag/v0.25.0)
+  (`openfemconex-v0.25.0-macos-arm64.zip`, which holds `OpenFEMConex.app`). It is planned to
+  return in 0.30.0.
 
 The executables are not code-signed. On Windows, if SmartScreen appears, choose
 *More info › Run anyway*; on macOS, right-click the app › *Open* the first time.
