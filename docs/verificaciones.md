@@ -1322,7 +1322,39 @@ explica las fórmulas al usuario. Validación del motor: Guía de Diseño 24, 2.
 | Criterios propios | Zona de panel del tubo (§J10.6 con A_w de §G4), soldadura del diafragma a la columna, y la diferencia entre fuerzas de alas en la soldadura de la placa pasante |
 | Límites y medidas mínimas (`is_limit`) | Una vez, sin combinación; cuentan en el veredicto |
 | Identificadores | `hss_moment.*` y `detail.*` |
-| Sin cubrir | Modelo CalculiX, curva momento-giro, diafragma interno, sismo (AISC 341), columnas redondas o rellenas de concreto |
+| Sin cubrir | Modelo CalculiX de las placas pasantes y de las WT, diafragma interno, sismo (AISC 341), columnas redondas o rellenas de concreto |
+
+### Modelo CalculiX (`hc_mesh.py`, `hc_fem.py`)
+
+Alas soldadas a la cara (ala no más ancha que ella) y diafragma externo, con una viga o dos.
+
+| Tema | Cómo se hace |
+|---|---|
+| Malla | Hexaedros C3D8I y cuñas; tubo de esquinas rectas con dos elementos en la pared; tamaño B/20 entre 8 y 14 mm, 1.6 veces mayor en la malla rápida |
+| Material | Columna, viga, placas y filetes elastoplásticos con F_y y F_u nominales; la viga es elástica lejos de la junta. NLGEOM |
+| Soldaduras | CJP: nudos compartidos. Filetes del ala: cuñas con sus catetos. Diafragma y placa del alma: resortes a lo largo de cada borde soldado, `fillet_weld_line` con su fuerza por unidad de largo |
+| Pernos | Resorte entre dos agujeros rígidos, con la rigidez de `wm_fem` |
+| Columna | Extremos sin desplazamiento lateral y con giro libre; P_c arriba menos el cortante de las vigas; M_c que exceda del que ya deja el nudo, uniforme. Extremo libre si `column_end_distance` cae dentro del tramo |
+| ASD | Cargas × 1.5; las fuerzas se dividen entre 1.5 al verificar |
+| Verificaciones | `fem_convergence`, `fem_indentation` (3 % de B, solo sin diafragma), `fem_strain_*`, `fem_web_bolts`, `fem_flange_bolts`, `fem_web_weld`, `fem_column_weld`, `fem_plate_weld`, `fem_flange_weld` |
+| Curva | `moment_rotation`: giro impuesto en el extremo de la viga hasta 0.06 rad (0.025 con diafragma); giro respecto del eje de la columna y, para comparar, de las paredes laterales |
+
+**Contraste con ensayos.** El modelo se comparó con ensayos publicados:
+
+| Caso | Resultado | Ensayo | Modelo |
+|---|---|---|---|
+| Viga soldada a la cara, tubo 200×150×6.4, viga de 203 mm | Momento con la cara desplazada 3 % de B | 23.9 y 24.7 kN·m | 24.3 kN·m |
+| Lo mismo, viga de 303 mm | Igual | 33.5 kN·m | 32.7 kN·m |
+| Tubo 250×150×6.4, viga de 303 mm | Igual | 28.8 y 28.7 kN·m | 28.0 kN·m |
+| Alas soldadas, W16X36 y HSS12X12X1/2 | Momento a 0.04 rad | 11.4 t·m | 10.0 a 12.2 t·m |
+| Diafragma externo, W16X36 y HSS12X12X1/2 | Momento máximo | 38 a 39 t·m en un sentido y 53.2 t·m en el otro | 36.6 a 40.1 t·m |
+
+Los tres primeros son de *Experimental investigation of welded I-beam to RHS column connections*
+(REM, SciELO), con el acero del tubo medido. Los dos últimos son ensayos cíclicos de la Universidad
+Autónoma Metropolitana que no informan la resistencia de sus aceros: el primer valor del modelo es
+con los mínimos especificados y el segundo con los esperados. En el del diafragma, el modelo
+termina por pandeo del ala y del alma de la viga después del diafragma, al llegar a su momento
+plástico. **No llega a los 53.2 t·m del otro sentido**: el modelo queda del lado seguro.
 
 ## Viga continua sobre columna
 

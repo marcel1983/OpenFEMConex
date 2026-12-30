@@ -212,7 +212,8 @@ def test_report(kind, tmp_path):
     page = mh.report_html(data, results, UNITS, {"name": "Obra"})
     for text in ("Reporte de verificación", "Límites de aplicación y detalle", "Cargas",
                  "Resumen de resultados", "Requisitos de instalación", "Alcance y limitaciones",
-                 "todavía no están disponibles"):
+                 "todavía no están disponibles" if kind in ("moment_hss_through", "moment_hss_wt")
+                 else "resuelva con CalculiX"):
         assert text in page, text
     out = mh.report_docx(tmp_path / "r.docx", tmp_path, data, results, UNITS, {})
     assert Path(out).stat().st_size > 10_000

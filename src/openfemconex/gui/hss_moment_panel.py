@@ -14,7 +14,7 @@ from typing import Any
 
 from openconex.core.materials import STEELS
 from openconex.units import Kind
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QComboBox, QCompleter, QDoubleSpinBox, QLabel, QWidget
 
 from openfemconex import hss_moment_project as mh
@@ -23,6 +23,7 @@ from openfemconex.gui.hss_splice_panel import GRADES, THREADS, _tube_labels
 from openfemconex.gui.loads import CaseColumn
 from openfemconex.gui.own_section import offer
 from openfemconex.gui.through_bolt_panel import (
+    FemWorker,
     TBField,
     TBForm,
     TBLoadsPanel,
@@ -32,7 +33,7 @@ from openfemconex.gui.through_bolt_panel import (
 )
 from openfemconex.i18n import tr
 
-__all__ = ["PAGES", "HSSMomentEditor", "MHForm", "enabled", "pages_used"]
+__all__ = ["PAGES", "HCFemWorker", "HSSMomentEditor", "MHForm", "enabled", "pages_used"]
 
 THICKNESS = {"thickness", "weld", "flange_weld_size", "top_thickness", "bottom_thickness",
              "top_weld_to_column", "bottom_weld_to_column", "top_weld_to_beam",
@@ -49,10 +50,11 @@ class MHField(TBField):
 
 F = MHField
 WP, PL, TE, BO = ("web_plate",), ("plates",), ("tee",), ("bolts",)
-H_UI, H_DETAILS, H_COLUMN, H_WEB, H_DIRECT, H_DIAPHRAGM, H_THROUGH, H_TEE, H_BOLTS, H_LOADS = \
+H_UI, H_DETAILS, H_COLUMN, H_WEB, H_DIRECT, H_DIAPHRAGM, H_THROUGH, H_TEE, H_BOLTS, H_LOADS, \
+    H_CURVE = \
     "Cargas y reporte", "Los cuatro detalles", "La columna HSS", "Placa del alma", \
     "Alas soldadas a la cara", "Diafragma externo", "Placas pasantes", "WT en cada ala", \
-    "Pernos del ala", "Signos de las cargas"
+    "Pernos del ala", "Signos de las cargas", "Curva momento-giro"
 """Sections of help topic 23 (Spanish headings) that F1 opens for the fields."""
 BEAM, COLUMN, WEB, FLANGES, PLATES, TEE, BOLTS = \
     "Viga", "Columna HSS", "Placa del alma", "Soldadura de las alas", \
@@ -96,6 +98,8 @@ PAGES: dict[str, list[TBField]] = {
         F(("gap",), "Holgura de la viga a la columna", help=H_DETAILS,
           tip="De la cara de la columna al extremo de la viga. Con WT, mayor que el espesor de su "
               "ala; con diafragma a tope, hasta donde llega él"),
+        F(("span",), "Luz libre entre caras de columna", help=H_CURVE,
+          tip="Para clasificar la conexión con la curva momento-giro: K_s·L/EI"),
         F(("electrode",), "Electrodo", "choice", ELECTRODES, help=H_DETAILS),
     ],
     COLUMN: [
@@ -334,11 +338,27 @@ class HSSMomentEditor(ThroughBoltEditor):
     def combination_list(self) -> list:
         return mh.combinations(self.data, self.state.units)
 
+    def __init__(self, *args, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        self.curve: Any = None
+        """Moment-rotation curve of the last solution."""
+
+    def modelled(self) -> bool:
+        """Whether this detail has a CalculiX model."""
+        from openfemconex.hc_mesh import has_fem
+
+        return has_fem(self.connection())
+
     def run(self) -> list:
+        self.curve = None
         return mh.run(self.data, self.state.units).combos
 
+    def set_curve(self, curve) -> None:
+        self.curve = curve
+        self.results_changed.emit()
+
     def moment_results(self) -> mh.MomentResults:
-        return mh.MomentResults(self.results)
+        return mh.MomentResults(self.results, self.curve)
 
     def verdict(self):
         results = self.moment_results()
@@ -349,15 +369,57 @@ class HSSMomentEditor(ThroughBoltEditor):
                 self.state.data.get("info", {}))
 
     def report_html(self, figure_base: str = "", help_figures: bool | str = True,
-                    picture: bool = True) -> str:
+                    picture: bool = True, fem_figures: dict | None = None) -> str:
         folder = help_figures if isinstance(help_figures, str) else (
             self.help_dir() if help_figures else "")
         return mh.report_html(*self._report_args(), figures=folder, figure_base=figure_base,
-                              picture=picture)
+                              picture=picture, fem_figures=fem_figures)
 
-    def report_docx(self, path, figure_dir, picture: bool = True):
+    def report_docx(self, path, figure_dir, picture: bool = True,
+                    fem_figures: dict | None = None):
         return mh.report_docx(path, figure_dir, *self._report_args(), figures=self.help_dir(),
-                              picture=picture)
+                              picture=picture, fem_figures=fem_figures)
 
     def summary(self) -> str:
         return mh.summary(self.data)
+
+
+class HCFemWorker(FemWorker):
+    """The CalculiX runs of a connection: the ticked combinations and, alongside them, the
+    moment-rotation curve."""
+
+    curve_done = Signal(object)
+    curve_failed = Signal(str)
+
+    def __init__(self, conn, combos: list, out, edition, *, layout, span: float,
+                 all_combos: list, **kwargs) -> None:
+        from openfemconex import hc_fem
+
+        def solver(conn, combo, out, **options):
+            return hc_fem.solve_combination(conn, layout, combo, out, **options)
+
+        super().__init__(conn, combos, out, edition, solver=solver, extra_runs=1, **kwargs)
+        self.layout, self.span, self.all_combos = layout, span, all_combos
+
+    def extra_tasks(self) -> list:
+        return [self._curve]
+
+    def _curve(self) -> None:
+        from openfemconex import hc_fem
+        from openfemconex.runner import CcxCancelled
+
+        title = tr("Curva momento-rotación")
+        try:
+            curve = hc_fem.moment_rotation(
+                self.conn, self.layout, self.span, self.all_combos, self.out, ccx=self.ccx,
+                threads=self.threads, cancel=self.cancel, fast=self.fast,
+                settings=self.settings,
+                started=lambda name, sta: self.started_combo.emit(name, str(sta)),
+                progress=lambda text: self.stage.emit(f"{title}: {text}"))
+        except CcxCancelled:
+            self._stopped.set()
+            return
+        except Exception as exc:
+            self.curve_failed.emit(f"{type(exc).__name__}: {exc}")
+            return
+        self.curve_done.emit(curve)

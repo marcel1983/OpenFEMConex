@@ -10,9 +10,11 @@ project (module `openfemconex.hss_moment_project`). Codes: AISC 360-22 (Chapters
 Manual 16th ed. (Parts 8, 9 and 10) and AISC Design Guide 24, 2nd ed. (Chapter 6). The figures
 are the program's own drawings.
 
-**The finite element model and the moment-rotation curve of this type are not available yet**:
-the verdict is only analytic, and the report says so. The internal diaphragm, the seismic
-requirements of AISC 341, round columns and concrete-filled columns are not available either.
+The flanges welded to the face and the external diaphragm also have a **finite element model** and
+its **moment-rotation curve**, explained at the end. **The through plates and the WTs do not have
+them yet**: their verdict is only analytic, and the report says so. The internal diaphragm, the
+seismic requirements of AISC 341, round columns and concrete-filled columns are not available
+either.
 
 ## The four details
 
@@ -165,6 +167,81 @@ The loads are service loads, given at the column face. M and M2 **with the same 
 each other** in the column, as with gravity load; with opposite signs they add up, as with wind
 or earthquake. P<sub>c</sub> is positive in compression. A positive V<sub>c</sub> relieves the
 panel zone. V2 and M2 only count if beams on both faces are ticked.
+
+## Finite element model
+
+*Solve* runs CalculiX for the combinations ticked in Loads when the detail has flanges welded to
+the face (with the flange no wider than the face) or an external diaphragm.
+
+**What the model has.** A piece of column above and below the beam, with two elements through its
+wall, the beam or the two beams, the diaphragms and the web plate. The steels are elastoplastic
+and the calculation follows large displacements: the local buckling of the strips, of the walls or
+of the flange appears by itself.
+
+- **Complete penetration**: the flange shares its nodes with the tube face. **Flange fillets**:
+  wedges with their real legs.
+- **Fillets of the diaphragm and of the web plate**: stiff springs along each welded edge; their
+  force is compared with the strength of the fillet.
+- **Bolts**: one spring per bolt between its two holes, which are rigid.
+- **Column**: its ends do not move sideways and are free to turn. It carries P<sub>c</sub> and
+  M<sub>c</sub>. The corners of the tube are modelled square.
+- **ASD**: the loads are multiplied by 1.5, and the forces are then divided by 1.5.
+
+**What is checked.** The larger ratio of the model and of the analytic calculation governs, and if
+either fails, the connection fails.
+
+| Check | Limit |
+|---|---|
+| Load reached | The model takes the full load |
+| Displacement of the face (welded flanges only) | 3 % of B, the deformation limit of CIDECT and IIW |
+| Plastic strain of column, beam, diaphragms and web plate | The limit in Analysis, 5 % by default |
+| Bolts of the web and of the flanges | Shear and bearing, §J3 |
+| Fillets of the web plate, of the diaphragms and of the flanges | §J2.4 |
+
+The web bolts can come out more loaded than in the analytic calculation: that one gives the whole
+moment to the flanges, and in the model the web takes its part, above all with a butt-welded
+diaphragm.
+
+The model does not represent fracture or the residual stresses of welding.
+
+## Moment-rotation curve
+
+*Solve* always calculates the curve, in a separate model. The end of the beam is turned up to 0.06
+rad (0.025 rad with a diaphragm, where the beam is already plastic) with no other load; with beams on both faces, both turn, as under gravity load. The rotation is
+that of the beam next to the connection, less its own elastic bending, relative to the axis of the
+column. The chart also has the rotation relative to the side walls, which leaves out the panel
+zone.
+
+**Classification** (Commentary to AISC 360-22 §B3.4), with the secant stiffness K<sub>s</sub> at
+the service moment, the **clear span** L and the inertia of the beam:
+
+- **FR**, fully restrained: K<sub>s</sub> L / EI ≥ 20.
+- **PR**, partially restrained: between 2 and 20. The analysis of the structure must include the
+  stiffness of the connection.
+- **Simple**: ≤ 2. It cannot count as a moment connection.
+
+If the beam becomes plastic before the connection, the curve ends at the plastic moment of the
+beam.
+
+![Plastic strain in the model of the test with an external diaphragm: the beam buckles past the diaphragm](img/en/mh_modelo.png)
+
+**Comparison with tests.** The model was compared with published tests:
+
+| Case | Result | Test | Model |
+|---|---|---|---|
+| Beam welded to the face, 200×150×6.4 tube, 203 mm beam | Moment with the face displaced 3 % of B | 23.9 and 24.7 kN·m | 24.3 kN·m |
+| The same, 303 mm beam | Same | 33.5 kN·m | 32.7 kN·m |
+| 250×150×6.4 tube, 303 mm beam | Same | 28.8 and 28.7 kN·m | 28.0 kN·m |
+| Welded flanges, W16X36 and HSS12X12X1/2 | Moment at 0.04 rad | 112 kN·m | 98 to 120 kN·m |
+| External diaphragm, W16X36 and HSS12X12X1/2 | Largest moment | 373 to 382 kN·m one way and 522 kN·m the other | 359 to 393 kN·m |
+
+The first three are from *Experimental investigation of welded I-beam to RHS column connections*
+(REM, SciELO), with the measured steel of the tube. The last two are cyclic tests of Universidad
+Autónoma Metropolitana, which do not report the strength of their steels: the first value of the
+model is with the specified minimum strengths and the second with the expected ones. In the one with
+the diaphragm, the model ends by buckling of the flange and web of the beam past the diaphragm, at
+its plastic moment. **It does not reach the 522 kN·m of the other direction**: the model is on the
+safe side.
 
 ## Loads and report
 

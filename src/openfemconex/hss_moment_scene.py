@@ -19,7 +19,8 @@ from openfemconex.ep_scene import COLUMN, isometric
 from openfemconex.tb_scene import BOLT, PLATE, STEEL, Part, _beam, _box
 from openfemconex.wm_scene import WELD, _cyl
 
-__all__ = ["Layout", "draw", "isometric", "parts", "plate_reach"]
+__all__ = ["Layout", "draw", "draw_results", "isometric", "parts", "plate_reach",
+           "render_figures"]
 
 
 @dataclass(frozen=True)
@@ -247,3 +248,24 @@ def draw(plotter, mc: HSSMomentConnection, at: Layout) -> None:
         if p.name not in ("soldaduras", "pernos"):
             plotter.add_mesh(p.mesh.extract_feature_edges(feature_angle=40), color="#33404f",
                              line_width=1.0)
+
+
+RESULT_COLORS = {1: COLUMN, 2: STEEL, 3: PLATE, 4: PLATE, 5: WELD}
+"""Colour of each part of the CalculiX model (``hc_fem.PARTS``)."""
+
+
+def draw_results(plotter, vtu, field: str = "von Mises", scale: float | None = None,
+                 reset: bool = True, edges: bool = False) -> None:
+    """One field of a solved connection (``hc_fem``) on its deformed shape."""
+    from openfemconex import cb_scene
+
+    cb_scene.draw_results(plotter, vtu, field,
+                          cb_scene.RESULT_SCALE if scale is None else scale, reset, edges,
+                          colors=RESULT_COLORS, view=isometric)
+
+
+def render_figures(out, sides: list, *, errors: list[str] | None = None) -> dict:
+    """Report figures of the CalculiX models (as in :mod:`cb_scene`)."""
+    from openfemconex import cb_scene
+
+    return cb_scene.render_figures(out, sides, errors=errors, draw=draw_results)

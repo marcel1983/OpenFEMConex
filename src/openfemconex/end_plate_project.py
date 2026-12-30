@@ -842,8 +842,10 @@ def _push_blocks(push, units: UnitSystem) -> list:
     ]
 
 
-def _curve_blocks(curve, units: UnitSystem, figure: str = "", figure_base: str = "") -> list:
-    """The moment-rotation curve, its stiffness and the FR/PR classification."""
+def _curve_blocks(curve, units: UnitSystem, figure: str = "", figure_base: str = "",
+                  about: str = "") -> list:
+    """The moment-rotation curve, its stiffness and the FR/PR classification. ``about``: how the
+    curve was made, for the connections with a model of their own."""
     from openconex.report.builder import fmt
 
     blocks: list = [("h2", "Curva momento-rotación")]
@@ -856,7 +858,7 @@ def _curve_blocks(curve, units: UnitSystem, figure: str = "", figure_base: str =
     M = Kind.MOMENT
     name = {"FR": "totalmente restringida (FR)", "PR": "parcialmente restringida (PR)",
             "simple": "simple"}[curve.classification]
-    blocks.append(("p", " ".join([
+    made = [about] if about else [
         tr("Momento solo, creciente hasta 1.5 veces el mayor de las combinaciones, con los "
            "pernos pretensados (T_b = {tb} kN).", tb=f"{curve.pretension / 1e3:.0f}")
         if curve.pretension > 0 else
@@ -870,7 +872,9 @@ def _curve_blocks(curve, units: UnitSystem, figure: str = "", figure_base: str =
            curve.pretension > 0 else
            "La rotación es la de la viga junto a la conexión, sin su deformación elástica, "
            "respecto de la cara de la columna: solo la conexión, sin la zona de panel."),
-        tr("La flexión del tramo de columna del modelo no se incluye."),
+        tr("La flexión del tramo de columna del modelo no se incluye.")]
+    blocks.append(("p", " ".join([
+        *made,
         tr("Clasificación según el comentario de AISC 360-22 §B3.4: FR si K_s·L/EI ≥ {fr}, "
            "simple si ≤ {simple}, PR entre ambos.", fr=f"{FR_LIMIT:g}",
            simple=f"{SIMPLE_LIMIT:g}")]), ""))

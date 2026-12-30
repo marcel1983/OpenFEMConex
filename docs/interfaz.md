@@ -165,7 +165,9 @@ viga al alma de la columna.
 El momento a columna HSS (`gui/hss_moment_panel.py`, `gui/hss_moment_window.py`) tiene en Geometría
 las páginas que pide su detalle: siempre Conexión, Columna HSS y Placa del alma; además Soldadura
 de las alas, Diafragmas o placas pasantes, WT o Pernos del ala. Las columnas V2 y M2 de Cargas
-aparecen con vigas en las dos caras. Los límites de aplicación van en su propio grupo del árbol. El
+aparecen con vigas en las dos caras. Los límites de aplicación van en su propio grupo del árbol. Con
+alas soldadas o diafragma externo, Resolver corre también CalculiX para las combinaciones marcadas y
+la curva momento-giro (Análisis tiene la combinación, el resultado en 3D y el botón *Curva M-θ*). El
 ejemplo `examples/momento_columna_hss.ocnx` tiene seis conexiones, con todos los detalles.
 
 Los arriostres en la unión viga-columna tienen en Geometría las páginas Perfiles,
