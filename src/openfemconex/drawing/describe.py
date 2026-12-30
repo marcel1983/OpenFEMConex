@@ -25,6 +25,7 @@ DESCRIBERS: dict[str, tuple[str, Callable[[dict[str, Any], Any], Detail]]] = {
     "chevron": ("chevron_project", gussets.chevron),
     "gusset_joint": ("gusset_joint_project", gussets.gusset_joint),
     "hss_joint": ("hss_joint_project", supports.hss_joint),
+    "hss_moment": ("hss_moment_project", supports.hss_moment),
     "beam_on_column": ("beam_on_column_project", supports.beam_on_column),
     "through_bolt": ("through_bolt_project", supports.through_bolt),
     "embedded_plate": ("embedded_plate_project", supports.embedded_plate),

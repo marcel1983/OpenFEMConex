@@ -418,6 +418,20 @@ class Viewer(QWidget):
             self.plotter.camera_position = camera
         self.plotter.render()
 
+    def show_hss_moment(self, conn, layout, reset: bool = True) -> None:
+        """Beam to an HSS column: tube, beams, plates or tees, bolts and welds."""
+        from openfemconex import hss_moment_scene
+
+        if not self._begin(tr("Momento a columna HSS")):
+            return
+        camera = None if reset else self.plotter.camera_position
+        hss_moment_scene.draw(self.plotter, conn, layout)
+        if camera is None:
+            hss_moment_scene.isometric(self.plotter)
+        else:
+            self.plotter.camera_position = camera
+        self.plotter.render()
+
     def show_gusset_joint(self, joint, reset: bool = True) -> None:
         """Truss joint with a gusset: chord, gusset, members, bolts and welds."""
         from openfemconex import gusset_joint_scene

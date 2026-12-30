@@ -327,6 +327,18 @@ def _hss_joint(p, kind):
         p.add_mesh(part.mesh, color=part.color, opacity=part.opacity)
 
 
+def _hss_moment(p, kind):
+    from openfemconex import hss_moment_scene
+    from openfemconex.hss_moment_project import build, layout, new_connection
+
+    data, units = new_connection("", kind), display_units("SI")
+    data["two_sided"] = False
+    if kind == "moment_hss_diaphragm":  # welded, to tell it from the through plates
+        data["plates"].update(joint="fillet", top_width="5 in", bottom_width="8 in")
+    for part in hss_moment_scene.parts(build(data, units), layout(data, units)):
+        p.add_mesh(part.mesh, color=part.color, opacity=part.opacity)
+
+
 def _gusset_joint(p, kind):
     from openfemconex import gusset_joint_scene
     from openfemconex.gusset_joint_project import build, new_connection
@@ -357,6 +369,8 @@ WELDED_MOMENT = ("moment_welded_flange", "moment_wuf_w", "moment_rbs",
 BRACING = ("bracing_plates", "bracing_angles", "bracing_welded", "bracing_web")
 EMBEDDED = ("embedded_wall", "embedded_column")
 CHEVRON = ("chevron_inverted", "chevron_v", "chevron_x")
+HSS_MOMENTS = ("moment_hss_diaphragm", "moment_hss_direct", "moment_hss_through",
+               "moment_hss_wt")
 HSS_JOINTS = ("tube_joint_ty", "tube_joint_x", "tube_joint_k_gap", "tube_joint_k_overlap")
 GUSSET_JOINTS = ("plate_joint_angles", "plate_joint_tee", "plate_joint_hss",
                  "plate_joint_seat", "plate_joint_column")
@@ -419,6 +433,7 @@ TYPES = {
     **{k: (lambda p, k=k: _chevron(p, k)) for k in CHEVRON},
     **{k: (lambda p, k=k: _embedded(p, k)) for k in EMBEDDED},
     **{k: (lambda p, k=k: _hss_joint(p, k)) for k in HSS_JOINTS},
+    **{k: (lambda p, k=k: _hss_moment(p, k)) for k in HSS_MOMENTS},
     **{k: (lambda p, k=k: _gusset_joint(p, k)) for k in GUSSET_JOINTS},
     "truss_support_hss": truss_support_hss,
     "truss_support_w": truss_support_w,

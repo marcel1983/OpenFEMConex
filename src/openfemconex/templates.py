@@ -67,6 +67,7 @@ def connection_kind(data: dict[str, Any]) -> str:
         end_plate_project,
         gusset_joint_project,
         hss_joint_project,
+        hss_moment_project,
         hss_splice_project,
         shear_tab_project,
         splice_project,
@@ -83,8 +84,8 @@ def connection_kind(data: dict[str, Any]) -> str:
         return welded_moment.kind(data)
     for module in (angle_splice_project, beam_on_column_project, bracing_project,
                    chevron_project, column_on_beam_project, embedded_plate_project,
-                   gusset_joint_project, hss_joint_project, hss_splice_project,
-                   splice_project, truss_project):
+                   gusset_joint_project, hss_joint_project, hss_moment_project,
+                   hss_splice_project, splice_project, truss_project):
         if kind == module.TYPE:
             return module.kind_of(data)
     return kind

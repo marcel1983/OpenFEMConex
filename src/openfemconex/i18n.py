@@ -3885,6 +3885,7 @@ EN.update({
 
 from openfemconex import (  # noqa: E402
     i18n_drawing,
+    i18n_hss_moment,
     i18n_import,
     i18n_own_sections,
     i18n_updates,
@@ -3893,6 +3894,7 @@ from openfemconex import (  # noqa: E402
 EN.update({k: v for k, v in i18n_import.EN.items() if k not in EN})
 EN.update({k: v for k, v in i18n_drawing.EN.items() if k not in EN})
 EN.update({k: v for k, v in i18n_own_sections.EN.items() if k not in EN})
+EN.update({k: v for k, v in i18n_hss_moment.EN.items() if k not in EN})
 EN.update({k: v for k, v in i18n_updates.EN.items() if k not in EN})
 
 # the texts of the connection reports (they use EN above)

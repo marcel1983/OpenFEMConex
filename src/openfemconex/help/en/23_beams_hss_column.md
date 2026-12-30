@@ -1,0 +1,190 @@
+# Beams to HSS column
+
+Moment connections of a W beam to a **square or rectangular HSS column**. A tubular column has
+no web behind its face: the force of the beam flanges has to reach the two side walls of the
+tube. The four details of this topic are four ways to take it there.
+
+The checks are those of the OpenConex engine (module
+`openconex.connections.moment.hss_column`), which OpenFEMConex calls with the data of the
+project (module `openfemconex.hss_moment_project`). Codes: AISC 360-22 (Chapters J and K), AISC
+Manual 16th ed. (Parts 8, 9 and 10) and AISC Design Guide 24, 2nd ed. (Chapter 6). The figures
+are the program's own drawings.
+
+**The finite element model and the moment-rotation curve of this type are not available yet**:
+the verdict is only analytic, and the report says so. The internal diaphragm, the seismic
+requirements of AISC 341, round columns and concrete-filled columns are not available either.
+
+## The four details
+
+![The four details](img/en/mh_detalles.png)
+
+| Detail | How the flange force passes | When it suits |
+|---|---|---|
+| External diaphragm | A plate goes around the tube at each flange. The force goes through its two side strips. | High moments without cutting the column. |
+| Flanges welded to the face | The flange pushes or pulls the face of the tube, which bends. | Low moments, thick column wall, flange almost as wide as the tube. |
+| Through plates | The tube is cut and the plate goes through it. | High moments with beams on both faces. |
+| WT on each flange | The flange of the WT is welded to the two corners of the tube and its stem is bolted to the beam. | Beams on one face, bolted erection. |
+
+In all four, a single plate on the web takes the shear. When the detail changes, the program
+shows only the data pages that are needed.
+
+**Flange force.** P<sub>f</sub> = M / d<sub>m</sub> + |P| / 2, with d<sub>m</sub> the distance
+between the centres of the two parts that carry the force and P the axial force of the beam.
+With beams on both faces, each side is checked with the larger of the two moments and of the
+two shears.
+
+## The HSS column
+
+It is chosen from the AISC catalogue. The program uses the **design thickness** t (0.93 of the
+nominal one in A500 tubes) and calls B the width of the face the beam reaches and H the depth of
+the column along the beam. In a rectangular tube the beam reaches the narrow face, unless the
+opposite option is ticked.
+
+Checks of the column, common to the details that load its walls:
+
+- **Local yielding of the side walls** (AISC 360-22 §J10.2) and **crippling** (§J10.3), with two
+  walls. With beams on both faces, **buckling** of the walls is added (§J10.5).
+- **Q<sub>f</sub>**, the reduction for the stresses of the column (Eq. K1-4 and K1-6). That is
+  why P<sub>c</sub> and M<sub>c</sub> are asked for.
+- **Panel zone**: §J10.6 with the shear area of §G4, A<sub>w</sub> = 2t(H − 3t), for the
+  difference between the flange forces of the two beams less the shear of the column. Neither
+  AISC 360-22 nor Design Guide 24 gives a rule for the tube: **it is a criterion of this
+  program**.
+- **End of the column.** If the top flange is close to the free end, the walls resist half
+  (§K1.4). Type the distance; empty, the column continues.
+
+The whole column, with its slenderness and its moments, is designed separately.
+
+## Web plate
+
+Single plate welded to the face of the tube with a fillet on each side and bolted to the beam
+web in one vertical line. The bolts (shear, bearing and tearout), the plate (yielding, rupture
+and block shear), its weld and the rupture of the wall at the weld are checked.
+
+The face must not be slender, (B − 3t)/t ≤ 1.40 √(E/F<sub>y</sub>), and the plate with its
+fillets must fit on the flat part.
+
+**The wall takes the moment of the shear.** In these connections the flanges take the moment,
+so the web plate works in direct shear. If you tick the option, the wall also takes V·a, with a
+the distance from the face to the bolts, and its punching is checked with Eq. 10-10 of the
+Manual: M<sub>n</sub> = F<sub>u</sub> t l<sub>p</sub>² / 5.
+
+## Flanges welded to the face
+
+![Flanges welded to the face of the tube](img/en/mh_welded_directly.png)
+
+The flanges are welded to the face with complete penetration or with fillets on both of their
+faces. The face is stiff next to the side walls and flexible at the middle. With β =
+b<sub>f</sub>/B:
+
+- **Uneven yielding of the flange** (Eq. K1-1): only the effective width B<sub>e</sub> works.
+  The program uses φ = 0.90 of §J4.1; Design Guide 24 uses 0.95.
+- **Plastification of the face** (Design Guide 24, §6.4), multiplied by Q<sub>f</sub>.
+- **Punching of the face**, if the flange is narrower than B − 2t.
+- **Fillets of the flange**, with the effective length of §K5 (2 B<sub>e</sub>, not
+  2 b<sub>f</sub>).
+
+**It is a partially restrained connection.** The rotation of the face must be included in the
+analysis of the structure. If the flange is wider than the face, the connection does not
+comply.
+
+## External diaphragm
+
+![External diaphragm and its strips](img/en/mh_external_diaphragm.png)
+
+Two plates go around the column, one per flange, without cutting it. They are joined to the beam
+with bolts, with fillets (lapped) or butt welded to the flange. There are two methods for the
+strength of the diaphragm:
+
+- **Side strips, AISC** (default). Each strip, of width w<sub>s</sub>, takes half of the force:
+  yielding and rupture in tension (§J4.1) and compression (§J4.4), as in §6.2 of Design Guide
+  24. The strip must meet w<sub>s</sub>/t<sub>p</sub> ≤ 0.45 √(E/F<sub>y</sub>).
+- **CIDECT equation, which is not AISC**. Ultimate strength of Design Guide 9 (Table 8.3) for a
+  **hollow** tube:
+  P = 3.17 (t/b)<sup>2/3</sup> (t<sub>d</sub>/b)<sup>2/3</sup> ((t + h<sub>d</sub>)/b)<sup>1/3</sup>
+  b² F<sub>u</sub>. CIDECT gives no resistance factor: **φ = 0.75 and Ω = 2.00 are chosen by this
+  program**. In a rectangular tube the smaller of B and H is used. Its range is checked: 17 ≤ b/t
+  ≤ 67, 0.07 ≤ h<sub>d</sub>/b ≤ 0.4, 0.75 ≤ t<sub>d</sub>/t ≤ 2, angle of the transition of 30°
+  or less and (b/2 + h<sub>d</sub>)/t<sub>d</sub> ≤ 240/√F<sub>y</sub>. The coefficient 3.74,
+  which appears in other examples, is for **concrete-filled** columns and is not valid here.
+
+**Weld to the column.** The fillets of the two side walls take the difference between the flange
+forces of the two beams. With only one beam, the whole force. It is a criterion of this program.
+Weld the diaphragm all around even though the calculation only counts those fillets.
+
+## Through plates
+
+![Through plate](img/en/mh_through_plate.png)
+
+The column is cut at each flange and the plate goes through the cut. The force of one beam
+reaches the other through the plate, and only the difference enters the column. Checks:
+
+- **The plate**: yielding and rupture in tension, block shear and compression up to the first
+  bolt, with the Whitmore width.
+- **The weld to the column**, which joins the two pieces of the tube: axial load plus shears,
+  and the larger of the moment of the column and half of the moment that the beams leave, with
+  the elastic method (Design Guide 24, Example 6.4). The program adds the difference between the
+  flange forces, spread around the perimeter; **that part is its own criterion**.
+- **The thickness of the wall** next to that weld (Manual Eq. 9-6), in proportion to how much
+  the weld works.
+
+The plate must stick out of the tube the size of the fillet on each side.
+
+## WT on each flange
+
+![WT welded to the corners of the tube](img/en/mh_wt.png)
+
+The flange of the WT goes against the face of the tube and is welded to its two corners with
+flare bevel groove welds. The length of the WT must reach both corners. Checks:
+
+- **The stem of the WT**: yielding, rupture, block shear and compression.
+- **Bending of the flange of the WT** between the two walls (§J10.1) and **yielding of its
+  stem** next to them (§J10.2), both with half because they are at an end.
+- **Rupture of the wall** of the tube next to the weld (§J4.1).
+- **The weld of the corners** (§J2.4), with the throat of Table J2.2: 5/16 of the radius, or 5/8
+  with GMAW and FCAW-G. The outside radius is taken as 2t. Choose the process the shop will use.
+
+The gap between the beam and the column must be larger than the thickness of the flange of the
+WT.
+
+## Flange bolts
+
+Two lines of bolts on each flange, with standard holes and in bearing. The rows, the spacing,
+the gage and the distances to the end of the plate and of the beam are given. The shear, bearing
+and tearout of the bolts are checked, and also the block shear of the beam flange and the
+**flexural rupture of the beam** at its holes (§F13.1).
+
+The minimum and maximum spacing and edge distances (§J3.3 to §J3.6) appear as checks: if one is
+not met, the connection does not comply, even if the strength is enough.
+
+## Signs of the loads
+
+![Positive directions](img/en/mh_signos.png)
+
+The loads are service loads, given at the column face. M and M2 **with the same sign balance
+each other** in the column, as with gravity load; with opposite signs they add up, as with wind
+or earthquake. P<sub>c</sub> is positive in compression. A positive V<sub>c</sub> relieves the
+panel zone. V2 and M2 only count if beams on both faces are ticked.
+
+## Loads and report
+
+The load cases and the ASCE 7 combinations (LRFD or ASD) work as in the other connections.
+*Solve* calculates all the combinations. The results tree separates the strength checks from the
+**limits of applicability and detailing**, which do not depend on the loads.
+
+The report has the 3D views, the data, the loads, the limits, the governing combination with
+each formula, the recommendations for what does not comply and the installation notes. It is also
+exported to Word.
+
+**Comparison with published examples.** The tests of the engine reproduce the examples of Design
+Guide 24, 2nd ed., in LRFD and ASD:
+
+| Example | Connection | Strength (LRFD) | Difference |
+|---|---|---|---|
+| 6.2 | External diaphragm, W18X35 and HSS10X10X1/2 | Strip in compression: 135 kip | under 1 % |
+| 6.3 | Welded flanges, W16X57 and HSS10X10X1/2 | Plastification of the face: 90.8 kip-ft | under 1 % |
+| 6.4 | Through plate, W18X71 and HSS20X12X1/2 | Flange bolts: 254 kip | under 1.2 % |
+| 6.5 | WT8X28.5, W16X36 and HSS12X8X1/2 | Flange bolts: 97.2 kip | under 1 % |
+
+Known differences with that guide: in Example 6.2 the demand uses M<sub>n</sub> without φ; in
+Example 6.5 the crippling of the walls is printed with twice its value.

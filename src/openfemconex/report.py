@@ -284,6 +284,8 @@ TITLES = {
     "detail.bolt_flange_clearance": "Holgura de los pernos a las alas de la viga",
     "detail.bolt_edge_plate_vertical":
         "Distancia mínima de los pernos al borde superior e inferior de la placa",
+    "detail.bolt_edge_web_plate":
+        "Distancia mínima de los pernos al borde de la placa del alma",
     "detail.bolt_edge_plate_end": "Distancia mínima de los pernos al extremo de la placa",
     "detail.bolt_edge_beam_web": "Distancia mínima de los pernos al extremo del alma de la viga",
     "detail.bolt_edge_cope": "Distancia mínima de los pernos al destaje superior",

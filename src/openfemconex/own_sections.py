@@ -40,7 +40,8 @@ TIPS = {"d": "Total, por fuera", "b": "Total, por fuera", "a": "Por fuera",
         "ly": "Desde el talón, en el eje y de la barra"}
 SLENDER = 137.0
 """h/t_w of a web that is slender in flexure with F_y = 345 MPa (Table B4.1b, case 15)."""
-STEEL_OF = {"section": ("grade",), "upper": ("column_grade",), "lower": ("column_grade",)}
+STEEL_OF = {"section": ("grade",), "shape": ("grade",),
+            "upper": ("column_grade",), "lower": ("column_grade",)}
 """Key of the steel of a shape, where it is not its own key and ``_grade``."""
 ORDER = ("I", "RHS", "SHS", "CHS", "L", "2L", "U", "T")
 """Kinds that the connections of the catalogue take, in the order of the dialog."""
@@ -158,7 +159,7 @@ def plate_steel(data: dict[str, Any], path: tuple[str, ...]) -> None:
     for key in path[:-1]:
         node = node.get(key) or {}
     found = own_sizes(str(node.get(path[-1]) or ""), check=False)
-    if found and found[0] == "I":
+    if found and found[0] in ("I", "T"):
         for key in (f"{path[-1]}_grade", *STEEL_OF.get(path[-1], ())):
             if node.get(key) == "ASTM A992":
                 node[key] = "ASTM A572 Gr. 50"
