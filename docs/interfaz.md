@@ -162,6 +162,12 @@ verificación va con el bloque AISC 358); con la viga al alma de la columna tien
 todos los tipos no sísmicos (alas CJP con placas de conexión y placas de ala). El ejemplo `examples/momento_soldado.ocnx` tiene los cinco tipos y una
 viga al alma de la columna.
 
+El momento a columna HSS (`gui/hss_moment_panel.py`, `gui/hss_moment_window.py`) tiene en Geometría
+las páginas que pide su detalle: siempre Conexión, Columna HSS y Placa del alma; además Soldadura
+de las alas, Diafragmas o placas pasantes, WT o Pernos del ala. Las columnas V2 y M2 de Cargas
+aparecen con vigas en las dos caras. Los límites de aplicación van en su propio grupo del árbol. El
+ejemplo `examples/momento_columna_hss.ocnx` tiene seis conexiones, con todos los detalles.
+
 Los arriostres en la unión viga-columna tienen en Geometría las páginas Perfiles,
 Arriostre superior, Piezas del W superior, Cartela superior, Arriostre inferior, Piezas del W
 inferior, Cartela inferior, Cartela a la

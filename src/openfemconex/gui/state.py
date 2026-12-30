@@ -502,6 +502,14 @@ class ProjectState(QObject):
             while f"NC-{n}" in names:
                 n += 1
             return gj_project.new_connection(f"NC-{n}", kind)
+        from openfemconex import hss_moment_project as mh_project
+
+        if kind in (*mh_project.KINDS, mh_project.TYPE):
+            names = {c.get("name") for c in existing}
+            n = sum(1 for c in existing if c.get("type") == mh_project.TYPE) + 1
+            while f"MT-{n}" in names:
+                n += 1
+            return mh_project.new_connection(f"MT-{n}", kind)
         from openfemconex import free_joint_project as fl_project
 
         if kind == fl_project.TYPE:

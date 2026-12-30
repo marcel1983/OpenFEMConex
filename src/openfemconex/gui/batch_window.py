@@ -49,6 +49,7 @@ from openfemconex import (
     free_joint_project,
     gusset_joint_project,
     hss_joint_project,
+    hss_moment_project,
     hss_splice_project,
     shear_tab_project,
     splice_project,
@@ -69,7 +70,8 @@ PREFIX = {
     hss_splice_project.TYPE: "hss", column_on_beam_project.TYPE: "cb",
     bracing_project.TYPE: "ar", chevron_project.TYPE: "ch", embedded_plate_project.TYPE: "pe",
     hss_joint_project.TYPE: "hj", gusset_joint_project.TYPE: "gj",
-    beam_on_column_project.TYPE: "bc", free_joint_project.TYPE: "fl"}
+    beam_on_column_project.TYPE: "bc", free_joint_project.TYPE: "fl",
+    hss_moment_project.TYPE: "mh"}
 """Prefix of the commands of each type: ``solve_ep``, ``ep_worker``, ``generate_ep_report``."""
 
 MODEL_ONLY = {free_joint_project.TYPE}
@@ -80,7 +82,7 @@ KIND_OF: dict[str, Callable[[dict], str]] = {
     m.TYPE: m.kind_of for m in (
         splice_project, truss_project, angle_splice_project, hss_splice_project,
         column_on_beam_project, bracing_project, chevron_project, embedded_plate_project,
-        hss_joint_project, gusset_joint_project, beam_on_column_project)}
+        hss_joint_project, gusset_joint_project, beam_on_column_project, hss_moment_project)}
 KIND_OF[end_plate_project.TYPE] = welded_moment.kind
 
 COLORS = {batch.OK: "#2e9e4f", batch.NG: "#d03040", batch.ERROR: "#d03040",

@@ -118,6 +118,20 @@ TYPES = (
     ConnectionType("moment_bfp", "Momento con placas de ala apernadas (BFP)",
                    "Placas de ala soldadas a la columna y apernadas a la viga. Manual 16.ª "
                    "ed. Parte 12 (ejemplo II.B-1) y, sísmica, AISC 358-22 cap. 7."),
+    ConnectionType("moment_hss_diaphragm", "Viga a columna HSS con diafragma externo",
+                   "Una placa rodea la columna HSS a la altura de cada ala y pasa la fuerza por "
+                   "sus costados. Pernos, filetes o soldadura a tope con la viga. AISC 360-22 y "
+                   "Guía de Diseño 24; CIDECT opcional."),
+    ConnectionType("moment_hss_direct", "Viga soldada a columna HSS",
+                   "Alas soldadas a la cara de la columna HSS y placa simple en el alma. La cara "
+                   "es flexible: conexión parcialmente restringida. AISC 360-22 Capítulo K y Guía "
+                   "de Diseño 24."),
+    ConnectionType("moment_hss_through", "Viga a columna HSS con placas pasantes",
+                   "Una placa atraviesa la columna HSS a la altura de cada ala, unida a la viga "
+                   "con pernos o filetes. AISC 360-22 y Guía de Diseño 24."),
+    ConnectionType("moment_hss_wt", "Viga a columna HSS con WT",
+                   "Una WT en cada ala, soldada a las esquinas de la columna HSS y apernada a la "
+                   "viga. AISC 360-22 y Guía de Diseño 24."),
     ConnectionType("splice_beam", "Empalme de viga pernado",
                    "Dos tramos de viga unidos con cubreplacas de ala (exteriores y, si se "
                    "quiere, interiores) y de alma, todas pernadas. Cálculo analítico AISC "

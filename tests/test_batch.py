@@ -285,7 +285,7 @@ def test_the_table_says_the_same_as_each_connection(window, qtbot, monkeypatch, 
             monkeypatch.setattr(module, "find_ccx", missing)
     project(window, *one_of_each())
     rows = run(window, qtbot, 240_000)
-    assert len(rows) == 16
+    assert len(rows) == 17
     for row in rows:
         assert row.state in (batch.INCOMPLETE, batch.NG), row
         assert row.ratio is not None and "sin CalculiX" in row.note

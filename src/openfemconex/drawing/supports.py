@@ -37,9 +37,87 @@ from openfemconex.drawing.detail import (
 )
 from openfemconex.i18n import tr
 
-__all__ = ["beam_on_column", "embedded_plate", "hss_joint", "through_bolt"]
+__all__ = ["beam_on_column", "embedded_plate", "hss_joint", "hss_moment", "through_bolt"]
 
 BARS = "S-FNDN-RBAR"
+
+
+# ------------------------------------------------------------------ beam to an HSS column
+def hss_moment(data: dict[str, Any], mc) -> Detail:
+    from openconex.connections.moment.hss_column import HSSDetail
+
+    from openfemconex import hss_moment_project as project
+    from openfemconex.hss_moment_scene import parts
+    from openfemconex.units import display_units
+
+    at = project.layout(data, display_units("SI"))
+    draft = Draft([p for p in parts(mc, at) if p.name != "soldaduras"])
+    beam, h, w = mc.beam, mc.beam.d / 2, mc.web
+    sides = 2 if mc.two_sided else 1
+    plates = data.get("plates") or {}
+    steel = plates.get("grade") or ""
+    draft.items = {
+        "columna": Item("Columna", mc.column.grade, section(mc.column.name), True,
+                        layer="S-COLS"),
+        "viga": Item("Viga", data.get("beam_grade", ""), section(beam.name), True,
+                     quantity=sides, layer="S-BEAM"),
+        "diafragmas": Item("Diafragma externo", steel),
+        "placas pasantes": Item("Placa pasante", steel),
+        "WT": Item("WT", (data.get("tee") or {}).get("grade", ""),
+                   section((data.get("tee") or {}).get("shape", "")), True,
+                   quantity=2 * sides, layer="S-BEAM"),
+        "placa del alma": Item("Placa del alma", (data.get("web_plate") or {}).get("grade", ""))}
+    x_end = float(bounds(draft.parts, "viga")[1][0])
+    draft.dims.append(Dim([(x_end, 0, -h), (x_end, 0, h)], True))
+    if at.gap > 0:
+        draft.dims.append(Dim([(0, 0, -h), (at.gap, 0, -h)]))
+    if mc.detail is HSSDetail.WELDED_DIRECTLY:
+        draft.welds.append(fillet("Alas de la viga a la columna", (0, 0, h - beam.tf),
+                                  mc.flange_weld, quantity=2 * sides))
+    elif mc.tee is not None:
+        draft.welds.append(Weld("WT a las esquinas de la columna",
+                                (0, mc.B / 2, h + mc.tee.tw / 2), 0.0, PLAN, "bevel", "both",
+                                tail=tr("RANURA ACAMPANADA"), quantity=2 * sides))
+    else:
+        around = mc.detail is HSSDetail.EXTERNAL_DIAPHRAGM
+        name = "Diafragma a la columna" if around else "Placa pasante a la columna"
+        both = "arrow" if around and mc.diaphragm_weld_sides == 1 else "both"
+        for p, sign in zip(mc.plates, (1.0, -1.0), strict=True):
+            butt = mc.joint.value == "butt"
+            z = sign * (h - beam.tf / 2 if butt else h + p.thickness / 2)
+            draft.welds.append(fillet(name, (0, 0, z), p.weld_to_column, sides=both,
+                                      tail=tr("TODO EL CONTORNO")))
+            if p.weld_length > 0:
+                draft.welds.append(fillet(
+                    "Placa de ala a la viga",
+                    (at.gap + 0.6 * p.weld_length, min(p.width, beam.bf) / 2, sign * h),
+                    p.weld_to_beam, sides="arrow", length=p.weld_length, quantity=2 * sides,
+                    tail=tr("Y EN EL EXTREMO") if p.transverse_weld else ""))
+            elif butt:
+                draft.welds.append(fillet("Diafragma al ala de la viga", (at.gap, 0, z), 0.0,
+                                          quantity=sides))
+        if around:
+            y = mc.B / 2
+            draft.dims.append(Dim([(-mc.H / 2, v, 0) for v in
+                                   (-y - mc.strip, -y, y, y + mc.strip)], True, PLAN))
+    if mc.bolt is not None and mc.rows:
+        draft.add_bolts(mc.bolt, slot_axis=X, label="Pernos de las alas", axis=Z)
+        xs = [at.gap + mc.beam_lev + i * mc.spacing for i in range(mc.rows)]
+        y0 = -max(beam.bf, mc.tee.length if mc.tee else max(p.width for p in mc.plates)) / 2
+        draft.dims.append(Dim([(0, y0, 0), *((x, y0, 0) for x in xs)], view=PLAN))
+        draft.dims.append(Dim([(xs[-1], y, 0) for y in (-mc.gage / 2, mc.gage / 2)], True, PLAN))
+    if w is not None:
+        draft.welds.append(fillet("Placa del alma a la columna", (0, beam.tw / 2, -0.35 * h),
+                                  w.weld, quantity=sides))
+        draft.add_bolts(w.bolt, slot_axis=X, label="Pernos del alma", axis=Y)
+        draft.dims.append(Dim([(0, 0, -w.length / 2), (at.web_bolts, 0, -w.length / 2)], row=1))
+    title = {"external_diaphragm": "Conexión a momento con diafragma externo a columna HSS",
+             "welded_directly": "Conexión a momento con alas soldadas a columna HSS",
+             "through_plate": "Conexión a momento con placas pasantes en columna HSS",
+             "wt": "Conexión a momento con WT a columna HSS"}[mc.detail.value]
+    views = [View(FRONT, "ELEVACIÓN", minus(Y)), View(SIDE, "VISTA DESDE LA VIGA", X),
+             View(PLAN, "PLANTA", Z, Y)]
+    return draft.detail(data, title, views, data.get("electrode") or "E70XX")
 
 
 # ------------------------------------------------------------------ welded HSS joints

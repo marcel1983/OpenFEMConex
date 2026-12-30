@@ -1305,6 +1305,25 @@ Pruebas: `tests/test_truss_end.py` (plantillas, ejemplo, estática a mano, datos
 vista 3D), `tests/test_gj_splice_fem.py`, `tests/test_gj_seat_fem.py` y `tests/test_gj_column_fem.py` (malla, cargas, criterios, equilibrio y curvas) y
 `tests/test_truss_end_gui.py`.
 
+## Momento a columna HSS
+
+Módulo `openfemconex.hss_moment_project` sobre `openconex.connections.moment.hss_column`
+(`check_hss_moment` y `hss_moment_detailing`). La ayuda integrada (tema *Vigas a columna HSS*)
+explica las fórmulas al usuario. Validación del motor: Guía de Diseño 24, 2.ª ed., ejemplos 6.2 a
+6.5, en LRFD y ASD.
+
+| Tema | Cómo se hace |
+|---|---|
+| Fuerza del ala | M/d_m + abs(P)/2; con vigas en las dos caras, el mayor M y el mayor V de los dos lados |
+| Alas soldadas | Fluencia desigual (Ec. K1-1, con φ 0.90 de §J4.1), plastificación y punzonado de la cara, paredes laterales, filetes con el largo efectivo de §K5. Un ala más ancha que la cara no cumple |
+| Diafragma externo | Franjas de §J4 (Guía 24 §6.2) o ecuación de CIDECT para tubo hueco (Guía 9, Tabla 8.3), que no es AISC: φ 0.75 y Ω 2.00 son de este programa |
+| Placas pasantes | Placa, soldadura de los dos tramos de la columna (Guía 24, Ejemplo 6.4) y espesor de la pared (Manual Ec. 9-6) |
+| WT | Alma, flexión del ala entre las paredes, soldadura de ranura acampanada en las esquinas |
+| Criterios propios | Zona de panel del tubo (§J10.6 con A_w de §G4), soldadura del diafragma a la columna, y la diferencia entre fuerzas de alas en la soldadura de la placa pasante |
+| Límites y medidas mínimas (`is_limit`) | Una vez, sin combinación; cuentan en el veredicto |
+| Identificadores | `hss_moment.*` y `detail.*` |
+| Sin cubrir | Modelo CalculiX, curva momento-giro, diafragma interno, sismo (AISC 341), columnas redondas o rellenas de concreto |
+
 ## Viga continua sobre columna
 
 Módulo `openfemconex.beam_on_column_project` sobre

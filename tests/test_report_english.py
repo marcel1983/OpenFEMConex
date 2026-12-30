@@ -693,3 +693,34 @@ def test_truss_end_fields_and_advice_in_english(english):
     for fields in PAGES.values():
         texts += [t for f in fields for t in (f.label, f.tip, *(o for _, o in f.options)) if t]
     assert [t for t in texts if tr(t) == t and SPANISH.search(t)] == []
+
+
+@pytest.mark.parametrize("index", range(6))
+@pytest.mark.parametrize("comply", (True, False))
+def test_hss_moment_report_in_english(english, index, comply):
+    import json
+
+    from openconex.units import UnitSystem
+
+    from openfemconex import hss_moment_project as mh
+
+    project = json.loads((EXAMPLES / "momento_columna_hss.ocnx").read_text(encoding="utf-8"))
+    data = project["openfemconex"]["connections"][index]
+    if not comply:  # with every recommendation of the loads
+        for case in data["cases"]:
+            for key in ("V", "M", "V2", "M2", "Pc"):
+                if case.get(key):
+                    value, unit = case[key].split(maxsplit=1)
+                    case[key] = f"{20 * float(value):g} {unit}"
+        data["column_end_distance"] = "4 in"
+        data["bolts"]["spacing"] = "1 in"
+        data["web_plate"].update(weld="1/16 in", length="14 in", wall_moment=True)
+        data["two_sided"] = False
+        if mh.has_plates(data):
+            data["plates"]["top_weld_to_column"] = "1/16 in"
+        if mh.detail_of(data) == "welded_directly":
+            data.update(flange_weld="fillet", flange_weld_size="1/16 in", beam="W16X100")
+    results = mh.run(data, UnitSystem())
+    assert results.ok == comply
+    page = mh.report_html(data, results, UnitSystem(), {}, figures="esquemas", picture=True)
+    assert spanish_texts(page) == []
