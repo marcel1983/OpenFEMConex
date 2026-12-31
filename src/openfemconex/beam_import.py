@@ -61,7 +61,8 @@ INCH = 25.4
 FORCES = ("Element Forces - Frames", "Element Forces - Beams", "Element Forces - Frame",
           "Frame Element Forces", "Beam Forces")
 ROWS = {"conventional": "plate", "extended": "plate", "end_plate": "plate",
-        "double_angle": "angles", "bent_plate": "bent_plate"}
+        "through_plate": "plate", "double_angle": "angles", "single_angle": "angles",
+        "bent_plate": "bent_plate"}
 """Block with the length of the piece that has the bolt rows, by configuration."""
 
 
@@ -735,6 +736,7 @@ def connection_of(group: Group, pattern: Mapping[str, Any], units: UnitSystem, *
                combinations=copy.deepcopy(group.combinations))
     if group.support_kind == "hss_column":
         out["hss_face"] = group.face
+        shear_tab_project.fill_angle_weld(out)
     else:
         out.pop("hss_face", None)
     out["rotation"] = {**(out.get("rotation") or {}),

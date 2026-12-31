@@ -66,7 +66,9 @@ def shear(data: dict[str, Any], st) -> Detail:
     tw = st.beam.tw / 2
     title = {"conventional": "Conexión a corte con placa simple",
              "extended": "Conexión a corte con placa simple extendida",
+             "through_plate": "Conexión a corte con placa pasante",
              "double_angle": "Conexión a corte con ángulo doble",
+             "single_angle": "Conexión a corte con un ángulo",
              "end_plate": "Conexión a corte con placa de extremo",
              "seated": "Conexión a corte con ángulo de asiento",
              "stiffened_seat": "Conexión a corte con asiento rigidizado",
@@ -78,13 +80,27 @@ def shear(data: dict[str, Any], st) -> Detail:
 
     if st.double_angle:
         length = p.length
-        items["ángulos"] = Item("Ángulo", grade("angles"), section(st.angle), quantity=2,
-                                length=length, mass=angle_mass(st.angle, length))
+        items["ángulos"] = Item("Ángulo", grade("angles"), section(st.angle),
+                                quantity=p.angles, length=length,
+                                mass=angle_mass(st.angle, length))
         specs.append(bolts(p.bolt))
         if p.beam_weld > 0:
             welds.append(fillet("Ángulos al alma de la viga", (st.legs[0], tw, top - 20),
                                 p.beam_weld, sides="arrow", quantity=2))
-        if p.support_weld > 0:
+        if st.corner_weld:
+            from openconex.kernel.hss import flare_bevel_throat
+
+            welds.append(Weld("Ángulos a las esquinas del tubo",
+                              (0, st.tube[0] / 2, (top + bottom) / 2),
+                              flare_bevel_throat(p.hss.t, p.flare_process), SIDE, "flare",
+                              "arrow", quantity=2, effective=True, tail=p.flare_process))
+        elif st.single_angle:
+            welds.append(fillet("Ángulo al apoyo", (0, tw + st.legs[1], (top + bottom) / 2),
+                                p.support_weld, SIDE, "arrow"))
+            welds.append(fillet("Borde inferior del ángulo al apoyo",
+                                (0, tw + st.legs[1] / 2, bottom), p.support_weld, SIDE,
+                                "arrow"))
+        elif p.support_weld > 0:
             welds.append(fillet("Ángulos al apoyo", (0, st.legs[1], (top + bottom) / 2),
                                 p.support_weld, SIDE, "arrow", quantity=2))
     elif st.end_plate:
@@ -152,6 +168,10 @@ def shear(data: dict[str, Any], st) -> Detail:
         specs.append(bolts(p.bolt, slot_axis=X, slotted=("placa",)))
         welds.append(fillet("Placa al apoyo", (0, tw + p.thickness, (top + bottom) / 2),
                             p.weld))
+        if st.through:
+            welds.append(fillet("Placa a la cara posterior",
+                                (-st.tube[1], tw + p.thickness, (top + bottom) / 2), p.weld))
+            notes.append(tr("Columna HSS con ranura en las dos caras para la placa pasante."))
     # where the connection is: from the top of the beam, and the end of the beam
     d = st.beam.d
     edge = st.setback + max(2.2 * d, 1.0)

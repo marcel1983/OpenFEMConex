@@ -28,7 +28,8 @@ __all__ = ["EXTENSION", "Template", "TemplateError", "connection_kind", "free_na
 EXTENSION = ".ocnt"
 VERSION = 1
 BASE_PLATE = "base_plate"
-SHEAR_KINDS = {"double_angle": "shear_double_angle", "end_plate": "shear_end_plate",
+SHEAR_KINDS = {"through_plate": "shear_through_plate", "single_angle": "shear_single_angle_hss",
+               "double_angle": "shear_double_angle", "end_plate": "shear_end_plate",
                "bent_plate": "shear_bent_plate", "seated": "shear_seat",
                "stiffened_seat": "shear_stiffened_seat",
                "bolted_stiffened_seat": "shear_stiffened_seat_bolted"}
@@ -78,7 +79,8 @@ def connection_kind(data: dict[str, Any]) -> str:
     kind = str(data.get("type") or "")
     if kind == shear_tab_project.TYPE:
         key = SHEAR_KINDS.get(str(data.get("configuration") or ""), kind)
-        on_tube = data.get("support_kind") == "hss_column" and "seat" in key
+        on_tube = data.get("support_kind") == "hss_column" and \
+            ("seat" in key or key in (kind, "shear_double_angle"))
         return f"{key}_hss" if on_tube else key
     if kind == end_plate_project.TYPE:
         return welded_moment.kind(data)

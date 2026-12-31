@@ -108,8 +108,9 @@ ADVICE: list[tuple[str, str]] = [
      "El ala o el alma del apoyo se plastifica demasiado bajo la conexión: use un apoyo "
      "más grueso, un gramil menor (pernos más cerca del alma de la columna), una placa o "
      "ángulos más largos (reparten la carga) o una placa de refuerzo en el apoyo. En una "
-     "columna HSS, la pared se plastifica bajo el asiento: use una HSS de pared más "
-     "gruesa, un asiento o rigidizador más largo, o reduzca la carga de la columna."),
+     "columna HSS, la pared se plastifica bajo la conexión: use una HSS de pared más "
+     "gruesa, una placa, un asiento o un rigidizador más largo, la placa pasante, o reduzca "
+     "la carga de la columna."),
     ("shear_tab.rotation_capacity",
      "La conexión no alcanza el giro requerido: use agujeros de ranura corta horizontal, "
      "una placa más delgada, más separación entre la viga y el apoyo (si toca el ala) o "
@@ -129,6 +130,16 @@ ADVICE: list[tuple[str, str]] = [
     ("skewed_bent_plate.",
      "Use placas más gruesas o más largas, o más pernos por fila; acercar la línea de carga "
      "al centro entre las filas reparte mejor la reacción."),
+    ("double_angle.hss_flat_width",
+     "Los ángulos con sus filetes no caben en la cara plana de la columna HSS: use un ala "
+     "más corta en el apoyo, una columna más ancha o suelde las puntas a las esquinas del "
+     "tubo con ranura acampanada."),
+    ("double_angle.hss_corner_reach",
+     "Los ángulos no llegan a las esquinas del tubo: use un ala más larga en el apoyo o, si "
+     "caben en la cara plana, suéldelos con filete."),
+    ("double_angle.weld_support",
+     "Aumente el filete o el largo de los ángulos; con ranura acampanada en las esquinas, "
+     "use GMAW o FCAW-G, una pared más gruesa o ángulos más largos."),
     ("double_angle.bolts",
      "Agregue pernos con ángulos más largos, o use pernos de mayor diámetro o grado."),
     ("double_angle.",
@@ -188,6 +199,8 @@ ADVICE: list[tuple[str, str]] = [
     ("stiffened_seat.seat_plate",
      "Use la placa de asiento estándar: 3/8 in de espesor, 1 in más ancha que el "
      "rigidizador y soldada con filete de 5/16 in en al menos 0.2 l."),
+    ("shear_tab.angle_thickness_min",
+     "Use un ángulo de 3/8 in con pernos de hasta 7/8 in, y de 1/2 in con pernos de 1 in."),
     ("shear_tab.angle_", "Ajuste los ángulos a los límites del Manual: largo de al menos "
                          "T/2 de la viga y espesor de 5/8 in como máximo."),
     ("shear_tab.plate_length_min", "Alargue la placa de extremo hasta T/2 de la viga."),
@@ -205,6 +218,21 @@ ADVICE: list[tuple[str, str]] = [
      "o una placa más larga. Evite engrosar la placa: pierde ductilidad."),
     ("extended_plate.bolts",
      "Agregue pernos o una segunda línea, o use pernos de mayor diámetro o grado."),
+    ("_plate.hss_wall_slenderness",
+     "La cara de la columna HSS es esbelta y la placa simple no se permite en ella: use la "
+     "placa pasante, otra cara del tubo o una pared más gruesa."),
+    ("_plate.hss_wall_punching",
+     "La placa es más fuerte que el punzonado de la pared del tubo: use una placa más "
+     "delgada o de menor F_y, una columna de pared más gruesa o la placa pasante."),
+    ("_plate.hss_flat_width",
+     "La placa con sus filetes no cabe en la cara plana del tubo: use una columna más "
+     "ancha."),
+    ("_plate.hss_wall_",
+     "La pared del tubo no resiste: use una columna HSS de pared más gruesa, una placa más "
+     "larga o, con carga axial, la placa pasante, que la reparte en las dos caras."),
+    ("_plate.through_weld",
+     "Aumente el filete de la placa pasante o el largo de la placa: cada cara del tubo toma "
+     "la reacción y el par que equilibra la excentricidad."),
     ("_plate.weld_size",
      "Aumente el filete a 5/8 del espesor de la placa, a ambos lados, para que la placa "
      "fluya antes que la soldadura."),
@@ -255,7 +283,16 @@ def installation_notes(data: dict[str, Any], st) -> list[str]:
     gap = tr("Separación entre el extremo de la viga y el apoyo de {setback}: con la "
              "tolerancia de largo de la viga (1/4 in) el alma no debe tocar el apoyo, y el "
              "ala inferior no debe tocarlo al girar.", setback=setback)
-    if st.double_angle:
+    if st.welded_angles:
+        weld = ("ranura acampanada (flare bevel) entre la punta de cada ángulo y la esquina "
+                "del tubo, con el proceso de los datos: la garganta depende de él" if
+                st.corner_weld else
+                "filete en la punta y en el borde inferior del ángulo, no en el superior" if
+                st.single_angle else
+                "filete en la punta de cada ángulo, con un retorno corto arriba")
+        notes = [tr("Soldadura de taller a la columna HSS: {weld}. El talón no se suelda, para "
+                    "que las alas puedan doblarse al girar la viga.", weld=tr(weld)), snug, gap]
+    elif st.double_angle:
         notes = ["Ángulos iguales a ambos lados del alma, con el talón contra la cara del "
                  "apoyo.", snug, gap]
     elif st.end_plate:
@@ -297,6 +334,11 @@ def installation_notes(data: dict[str, Any], st) -> list[str]:
             notes.append("Agujeros de ranura corta horizontales (perpendiculares a la carga) "
                          "en la placa o en el alma, como supone el cálculo; dan tolerancia "
                          "de montaje y giro.")
+        if st.through:
+            notes[0] = ("Placa pasante: ranura en las dos caras de la columna HSS, placa "
+                        "pasada y soldada en taller con filete a ambos lados en las dos "
+                        "caras. La ranura no debe ser más ancha que lo que cubre el filete "
+                        "(AWS D1.1, abertura de raíz).")
     if st.cope is not None:
         notes.append("Destaje con la esquina interior redondeada y sin entallas (AISC "
                      "360-22 §J1.6); repase con esmeril los cortes con soplete.")
@@ -318,9 +360,14 @@ def limitations(data: dict[str, Any], st) -> list[str]:
         return _seat_limitations(st)
     if st.end_plate:
         return _end_plate_limitations(st)
+    if st.welded_angles:
+        return _welded_angle_limitations(st)
     if st.double_angle:
         return _double_angle_limitations(st)
     out = [
+        "Placa pasante en una columna HSS y apernada al alma de la viga (Manual AISC 16.ª ed., "
+        "Parte 10, y Guía de Diseño 24, 2.ª ed.); resistencias según AISC 360-22."
+        if st.through else
         tr("Placa simple soldada al apoyo y apernada al alma de la viga, configuración "
            "{configuration} del Manual AISC (16.ª ed.) Parte 10; resistencias según AISC "
            "360-22.", configuration=tr("extendida" if st.extended else "convencional")),
@@ -339,6 +386,8 @@ def limitations(data: dict[str, Any], st) -> list[str]:
         "horizontal de los agujeros.",
         support_note(st),
     ]
+    if st.hss:
+        out += _hss_plate_notes(st)
     if st.drift is not None:
         out.append("La revisión de deriva es monotónica: muestra si la conexión alcanza el "
                    "giro, no la degradación por ciclos. No es una conexión precalificada "
@@ -354,10 +403,10 @@ def support_note(st) -> str:
                 "y reduce la palanca sobre los pernos y el momento, no se incluye.")
     if st.support_kind == "hss_column":
         return ("La columna HSS entra en el modelo: el tubo un ancho de la HSS (al menos "
-                "media viga) arriba y abajo del asiento, con el espesor de diseño y esquinas "
-                "rectas (sin el radio de la esquina), en acero elastoplástico; la pared "
-                "cargada recibe las soldaduras del asiento. El extremo inferior está fijo y "
-                "el superior baja lo que acorta la columna con N_c y M_c de cada combinación "
+                "media viga) arriba y abajo de la conexión, con el espesor de diseño y "
+                "esquinas rectas (sin el radio de la esquina), en acero elastoplástico; la "
+                "pared cargada recibe las soldaduras de la conexión. El extremo inferior está fijo "
+                "y el superior baja lo que acorta la columna con N_c y M_c de cada combinación "
                 "(sección plana, interpretación del programa), así que la pared trabaja con "
                 "la compresión de la columna. Su deformación plástica se revisa y entra al "
                 "veredicto. No incluye otras conexiones en el mismo nudo.")
@@ -381,6 +430,10 @@ def _scope(configuration: str) -> str:
 
 SCOPE = {
     "double_angle": "Ángulo doble empernado al alma de la viga y al apoyo",
+    "double_angle_hss": "Ángulo doble empernado al alma de la viga y soldado a la cara de una "
+                        "columna HSS",
+    "single_angle": "Un ángulo empernado al alma de la viga y soldado a la cara de una "
+                    "columna HSS",
     "end_plate": "Placa de extremo a corte soldada al alma de la viga y empernada al apoyo",
     "seated": "Asiento no rigidizado (ángulo apernado o soldado al apoyo) con ángulo "
               "superior de estabilidad",
@@ -439,6 +492,58 @@ def _double_angle_limitations(st) -> list[str]:
         out.append("La revisión de deriva es monotónica y no es una conexión precalificada "
                    "AISC 358.")
     return out
+
+
+def _welded_angle_limitations(st) -> list[str]:
+    """One or two angles welded to an HSS column."""
+    out = [_scope("single_angle" if st.single_angle else "double_angle_hss"),
+           "Las comprobaciones geométricas del apoyo son condiciones del programa, no "
+           "cláusulas de AISC.",
+           "El giro requerido usa una viga simplemente apoyada con carga repartida "
+           "(θ = R·L²/12EI). El giro disponible se obtiene con el modelo CalculiX.",
+           "Solo carga vertical: no hay un procedimiento publicado para la carga axial en "
+           "ángulos soldados.",
+           "Modelo CalculiX: ángulos y viga elastoplásticos (hexaedros). Resortes rígidos unen "
+           "al tubo la línea de cada soldadura; el resto del ala se apoya en la pared por "
+           "contacto sin fricción. La fuerza y el par que recibe cada línea, con una "
+           "distribución plástica en su largo, se revisan contra la soldadura. Los pernos del alma "
+           "siguen la ley carga-deformación del Manual Parte 7 con la holgura horizontal de "
+           "los agujeros."]
+    if st.corner_weld:
+        out.append("Ranura acampanada en las esquinas: garganta de la tabla J2.2 de AISC "
+                   "360-22 con radio exterior 2t, según el proceso. La Guía de Diseño 24 "
+                   "(ejemplo 5.2) la calcula con la excentricidad hasta los pernos; en el "
+                   "modelo, puesta en la esquina recta del tubo, toma además el par de la "
+                   "reacción por el ala del apoyo, y suele gobernar.")
+    elif not st.single_angle:
+        out.append("Filetes en las puntas con la excentricidad del Manual (par por el ala del "
+                   "apoyo); los ángulos con sus filetes deben caber en la cara plana, B − 3t.")
+    else:
+        out.append("Un solo ángulo (Manual, tabla 10-12): la soldadura en L toma la reacción "
+                   "con excentricidad en su plano. Los pernos se calculan sin excentricidad "
+                   "hasta 3 in del talón, como el Manual.")
+    out += [support_note(st),
+            "Pernos ajustados sin pretensión: el modelo no incluye pretensión."]
+    if st.drift is not None:
+        out.append("La revisión de deriva es monotónica y no es una conexión precalificada "
+                   "AISC 358.")
+    return out
+
+
+def _hss_plate_notes(st) -> list[str]:
+    """What the checks of a plate on an HSS column take from the Manual."""
+    axial = ("Con carga axial, la plastificación de la pared (AISC 360-22 §K1, con Q_f de la "
+             "compresión y el momento de la columna) entra al veredicto.")
+    if st.through:
+        return ["Placa pasante: cada cara del tubo toma la mitad de la carga axial y, por la "
+                "excentricidad a, un par vertical entre las dos caras. Se revisan los "
+                "filetes, la fluencia y la rotura por cortante de la pared en los bordes de "
+                "la ranura. Se permite con pared esbelta.", axial,
+                "Modelo CalculiX de la placa pasante: las dos caras ranuradas, unidas a la "
+                "placa por resortes rígidos en los bordes de la ranura. La fuerza y el par de "
+                "cada línea de filetes se revisan con una distribución plástica en su largo."]
+    return ["Placa en la cara de una columna HSS (Manual, pág. 10-95 a 10-99): la pared no "
+            "puede ser esbelta y la placa debe fluir antes de punzonarla (ec. 10-10).", axial]
 
 
 def _seat_limitations(st) -> list[str]:

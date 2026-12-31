@@ -156,7 +156,7 @@ class ShearTabWindow:
                                       else self.viewer)
         if name in ("Geometría", "Proyecto"):
             if self.properties.currentWidget() not in self.st.pages.values():
-                first = {"double_angle": "Ángulos", "seated": "Asiento",
+                first = {"double_angle": "Ángulos", "single_angle": "Ángulos", "seated": "Asiento",
                          "stiffened_seat": "Asiento rigidizado",
                          "bolted_stiffened_seat": "Asiento rigidizado apernado",
                          "bent_plate": "Placas dobladas"}

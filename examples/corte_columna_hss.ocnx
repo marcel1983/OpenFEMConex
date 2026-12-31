@@ -1,0 +1,290 @@
+{
+  "format_version": 14,
+  "info": {
+    "name": "Ejemplo: cortante de vigas a columnas HSS",
+    "number": "OFC-0037",
+    "client": "OpenFEMConex",
+    "engineer": "",
+    "revision": "0",
+    "language": "es",
+    "units": "SI_kN_m"
+  },
+  "openfemconex": {
+    "connections": [
+      {
+        "type": "shear_tab",
+        "name": "CH-1 placa a la cara",
+        "configuration": "conventional",
+        "beam": "W21X44",
+        "beam_grade": "ASTM A992",
+        "support": "HSS8X8X1/2",
+        "support_grade": "ASTM A500 Gr. C (rectangular)",
+        "support_kind": "hss_column",
+        "electrode": "E70XX",
+        "deformation_considered": true,
+        "plate": {
+          "thickness": "3/8 in",
+          "length": "14 1/2 in",
+          "grade": "ASTM A572 Gr. 50",
+          "a": "2 1/2 in",
+          "lev": "1 1/4 in",
+          "leh": "1 1/2 in",
+          "weld": "1/4 in",
+          "lines": 1,
+          "gage": ""
+        },
+        "bolts": {
+          "diameter": "3/4 in",
+          "grade": "ASTM F3125 Gr. A325",
+          "threads": "N",
+          "hole": "SSL",
+          "rows": 5,
+          "spacing": "3 in",
+          "top": "4 1/4 in"
+        },
+        "beam_end": {
+          "setback": "1/2 in",
+          "top_offset": "",
+          "cope": null
+        },
+        "rotation": {
+          "span": "16 ft",
+          "target": "0.03",
+          "drift_check": false,
+          "drift": ""
+        },
+        "cases": [
+          {
+            "name": "D",
+            "type": "D",
+            "V": "12.5 kip"
+          },
+          {
+            "name": "L",
+            "type": "L",
+            "V": "37.5 kip"
+          }
+        ],
+        "combinations": {
+          "methods": [
+            "LRFD",
+            "ASD"
+          ],
+          "include_code": true
+        },
+        "hss_face": "B"
+      },
+      {
+        "type": "shear_tab",
+        "name": "CH-2 placa pasante",
+        "configuration": "through_plate",
+        "beam": "W21X44",
+        "beam_grade": "ASTM A992",
+        "support": "HSS10X4X1/4",
+        "support_grade": "ASTM A500 Gr. C (rectangular)",
+        "support_kind": "hss_column",
+        "electrode": "E70XX",
+        "deformation_considered": true,
+        "plate": {
+          "thickness": "3/8 in",
+          "length": "14 1/2 in",
+          "grade": "ASTM A572 Gr. 50",
+          "a": "2 1/2 in",
+          "lev": "1 1/4 in",
+          "leh": "1 1/2 in",
+          "weld": "1/4 in",
+          "lines": 1,
+          "gage": ""
+        },
+        "bolts": {
+          "diameter": "3/4 in",
+          "grade": "ASTM F3125 Gr. A325",
+          "threads": "N",
+          "hole": "SSL",
+          "rows": 5,
+          "spacing": "3 in",
+          "top": "4 1/4 in"
+        },
+        "beam_end": {
+          "setback": "1/2 in",
+          "top_offset": "",
+          "cope": null
+        },
+        "rotation": {
+          "span": "16 ft",
+          "target": "0.03",
+          "drift_check": false,
+          "drift": ""
+        },
+        "cases": [
+          {
+            "name": "D",
+            "type": "D",
+            "V": "12.5 kip"
+          },
+          {
+            "name": "L",
+            "type": "L",
+            "V": "37.5 kip"
+          }
+        ],
+        "combinations": {
+          "methods": [
+            "LRFD",
+            "ASD"
+          ],
+          "include_code": true
+        },
+        "hss_face": "H"
+      },
+      {
+        "type": "shear_tab",
+        "name": "CH-3 ángulo doble",
+        "configuration": "double_angle",
+        "beam": "W24X55",
+        "beam_grade": "ASTM A992",
+        "support": "HSS6X6X3/8",
+        "support_grade": "ASTM A500 Gr. C (rectangular)",
+        "support_kind": "hss_column",
+        "electrode": "E70XX",
+        "deformation_considered": true,
+        "plate": {
+          "thickness": "1/4 in",
+          "length": "11 1/2 in",
+          "grade": "ASTM A572 Gr. 50",
+          "a": "3 in",
+          "lev": "1 1/4 in",
+          "leh": "1 1/2 in",
+          "weld": "3/16 in",
+          "lines": 1,
+          "gage": ""
+        },
+        "bolts": {
+          "diameter": "7/8 in",
+          "grade": "ASTM F3125 Gr. A325",
+          "threads": "N",
+          "hole": "STD",
+          "rows": 5,
+          "spacing": "3 in",
+          "top": "5 3/4 in"
+        },
+        "beam_end": {
+          "setback": "1/2 in",
+          "top_offset": "",
+          "cope": null
+        },
+        "rotation": {
+          "span": "16 ft",
+          "target": "0.03",
+          "drift_check": false,
+          "drift": ""
+        },
+        "cases": [
+          {
+            "name": "D",
+            "type": "D",
+            "V": "20 kip"
+          },
+          {
+            "name": "L",
+            "type": "L",
+            "V": "60 kip"
+          }
+        ],
+        "combinations": {
+          "methods": [
+            "LRFD",
+            "ASD"
+          ],
+          "include_code": true
+        },
+        "hss_face": "B",
+        "angles": {
+          "size": "L4X3-1/2X3/8",
+          "grade": "ASTM A572 Gr. 50",
+          "osl": "long",
+          "length": "14 1/2 in",
+          "lev": "1 1/4 in",
+          "leh_beam": "1 1/4 in",
+          "leh_support": "",
+          "weld": "1/4 in",
+          "corner": "GMAW"
+        }
+      },
+      {
+        "type": "shear_tab",
+        "name": "CH-4 un ángulo",
+        "configuration": "single_angle",
+        "beam": "W16X50",
+        "beam_grade": "ASTM A992",
+        "support": "HSS10X10X3/8",
+        "support_grade": "ASTM A500 Gr. C (rectangular)",
+        "support_kind": "hss_column",
+        "electrode": "E70XX",
+        "deformation_considered": true,
+        "plate": {
+          "thickness": "1/4 in",
+          "length": "11 1/2 in",
+          "grade": "ASTM A572 Gr. 50",
+          "a": "3 in",
+          "lev": "1 1/4 in",
+          "leh": "1 1/2 in",
+          "weld": "3/16 in",
+          "lines": 1,
+          "gage": ""
+        },
+        "bolts": {
+          "diameter": "3/4 in",
+          "grade": "ASTM F3125 Gr. A325",
+          "threads": "N",
+          "hole": "SSL",
+          "rows": 4,
+          "spacing": "3 in",
+          "top": "3 1/2 in"
+        },
+        "beam_end": {
+          "setback": "1/2 in",
+          "top_offset": "",
+          "cope": null
+        },
+        "rotation": {
+          "span": "20 ft",
+          "target": "0.03",
+          "drift_check": false,
+          "drift": ""
+        },
+        "cases": [
+          {
+            "name": "D",
+            "type": "D",
+            "V": "10 kip"
+          },
+          {
+            "name": "L",
+            "type": "L",
+            "V": "20 kip"
+          }
+        ],
+        "combinations": {
+          "methods": [
+            "LRFD",
+            "ASD"
+          ],
+          "include_code": true
+        },
+        "hss_face": "B",
+        "angles": {
+          "size": "L4X3X3/8",
+          "grade": "ASTM A572 Gr. 50",
+          "osl": "short",
+          "length": "11 1/2 in",
+          "lev": "1 1/4 in",
+          "leh_beam": "1 1/4 in",
+          "leh_support": "",
+          "weld": "1/4 in",
+          "corner": ""
+        }
+      }
+    ]
+  }
+}

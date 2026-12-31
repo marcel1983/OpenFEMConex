@@ -52,7 +52,10 @@ SHEAR_CONFIGURATIONS = {"shear_double_angle": "double_angle",
                         "shear_stiffened_seat_bolted": "bolted_stiffened_seat",
                         "shear_seat_hss": "seated_hss",
                         "shear_stiffened_seat_hss": "stiffened_seat_hss",
-                        "shear_bent_plate": "bent_plate"}
+                        "shear_bent_plate": "bent_plate", "shear_tab_hss": "tab_hss",
+                        "shear_through_plate": "through_plate",
+                        "shear_double_angle_hss": "double_angle_hss",
+                        "shear_single_angle_hss": "single_angle"}
 """Types of the Agregar conexión dialog that are a configuration of the simple shear
 connection (``shear_tab``)."""
 

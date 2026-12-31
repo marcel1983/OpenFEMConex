@@ -19,14 +19,18 @@ Only numerical data of the examples are used.
 """
 
 import copy
+import json
+from pathlib import Path
 
 import pytest
 from openconex.units import Kind, UnitSystem, from_internal
 
 from openfemconex import shear_tab_project as stp
+from openfemconex.report import check_title
 from openfemconex.shear_tab_advice import recommendations
 
 UNITS = UnitSystem()
+KIP = 4448.2216
 
 
 def kip(v):
@@ -343,12 +347,103 @@ def test_hss_column_load_reduces_the_wall():
     assert loaded.capacity < unloaded.capacity
 
 
-def test_hss_column_only_for_seats():
+def test_hss_column_only_for_welded_connections():
     data = stp.new_connection(configuration="stiffened_seat_hss")
+    for configuration in ("extended", "end_plate", "bolted_stiffened_seat", "bent_plate"):
+        data["configuration"] = configuration
+        stp.fill_configuration(data, configuration)
+        with pytest.raises(ValueError):
+            stp.build(data, UNITS)
+
+
+# --- plates and angles welded to an HSS column (Design Guide 24, 2nd ed., Section 5) ---
+
+HSS_WELDED = {
+    "tab_hss": ("single_plate.hss_wall_slenderness", "single_plate.hss_wall_punching",
+                "single_plate.hss_flat_width"),
+    "through_plate": ("single_plate.through_weld", "single_plate.hss_wall_shear_yielding",
+                      "single_plate.hss_wall_shear_rupture"),
+    "double_angle_hss": ("double_angle.hss_corner_reach", "double_angle.weld_support"),
+    "single_angle": ("double_angle.hss_flat_width", "double_angle.weld_support"),
+}
+
+
+@pytest.mark.parametrize(("configuration", "ids"), HSS_WELDED.items())
+def test_hss_welded_templates(configuration, ids):
+    data = stp.new_connection(configuration=configuration)
+    st = stp.build(data, UNITS)
+    results = stp.run(data, UNITS)
+    assert st.hss and st.fem_available and results.ok
+    checks = by_id(lrfd(results).checks)
+    assert set(ids) <= set(checks)
+    assert not st.support_bolt_points()  # welded to the tube
+    assert "double_angle.bolts_support" not in checks
+    assert not any("support" in c.id for c in results.detailing)
+
+
+def guide(configuration, **changes):
+    """The template with the values of the example of the guide."""
+    data = stp.new_connection(configuration=configuration)
+    for block, values in changes.items():
+        data[block].update(values)
+    return by_id(lrfd(stp.run(data, UNITS)).checks)
+
+
+def test_design_guide_24_section_5():
+    """Examples 5.1, 5.2 and 5.3 through the data of the program: LRFD strengths [kip]."""
+    plate = guide("tab_hss", plate={"a": "2 in"})
+    assert plate["single_plate.bolts"].capacity / KIP == pytest.approx(85.4, rel=0.01)
+    assert plate["single_plate.shear_rupture"].capacity / KIP == pytest.approx(111, rel=0.01)
+    angles = guide("double_angle_hss", angles={"length": "11 1/2 in", "corner": "SMAW"},
+                   bolts={"rows": 4})
+    assert angles["double_angle.weld_support"].capacity / KIP == pytest.approx(150, rel=0.01)
+    through = guide("through_plate", plate={"a": "2 in", "weld": "3/16 in"})
+    # per inch and fillet: 1.392 D = 4.18 kip/in against 75 (1 + 2/4) / (2 x 14.5)
+    assert through["single_plate.through_weld"].ratio == pytest.approx(
+        75 * 1.5 / 29 / (1.392 * 3), rel=0.01)
+
+
+def test_slender_hss_wall_needs_the_through_plate():
+    data = stp.new_connection(configuration="through_plate")
     data["configuration"] = "conventional"
-    stp.fill_configuration(data, "conventional")
-    with pytest.raises(ValueError):
+    face = by_id(lrfd(stp.run(data, UNITS)).checks)
+    assert face["single_plate.hss_wall_slenderness"].status.value == "ng"
+    advice = dict(recommendations(list(face.values())))
+    assert any("placa pasante" in text for texts in advice.values() for text in texts)
+
+
+def test_axial_force_on_the_hss_wall():
+    for configuration in ("tab_hss", "through_plate"):
+        data = stp.new_connection(configuration=configuration)
+        for case in data["cases"]:
+            case.update(P="-5 kip", Nc="100 kip")
+        assert "single_plate.hss_wall_plastification" in by_id(
+            lrfd(stp.run(data, UNITS)).checks)
+    data = stp.new_connection(configuration="single_angle")
+    data["cases"][0]["P"] = "-5 kip"
+    assert not stp.run(data, UNITS).ok  # no published procedure
+
+
+def test_switching_to_an_hss_column_fills_the_weld():
+    data = stp.new_connection(configuration="double_angle")
+    stp.fill_support(data, "hss_column")
+    data["support_kind"] = "hss_column"
+    assert stp.build(data, UNITS).welded_angles
+    data = stp.new_connection()
+    stp.fill_configuration(data, "through_plate")
+    data["configuration"] = "through_plate"
+    assert stp.build(data, UNITS).through
+    data["support_kind"], data["support"] = "column_flange", "W14X90"
+    data["support_grade"] = "ASTM A992"
+    with pytest.raises(ValueError):  # only on a tube
         stp.build(data, UNITS)
+
+
+@pytest.mark.parametrize("configuration", HSS_WELDED)
+def test_hss_welded_report(configuration):
+    data = stp.new_connection(configuration=configuration)
+    html = stp.report_html(data, stp.run(data, UNITS), UNITS, {})
+    assert "columna HSS" in html and "Ec. " not in html
 
 
 def test_fill_support_switches_the_shape():
@@ -357,3 +452,15 @@ def test_fill_support_switches_the_shape():
     assert data["support"].startswith("HSS")
     stp.fill_support(data, "column_flange")
     assert data["support"].startswith("W")
+
+
+def test_hss_example_passes():
+    path = Path(__file__).parents[1] / "examples" / "corte_columna_hss.ocnx"
+    connections = json.loads(path.read_text(encoding="utf-8"))["openfemconex"]["connections"]
+    assert [c["configuration"] for c in connections] == [
+        "conventional", "through_plate", "double_angle", "single_angle"]
+    for data in connections:
+        results = stp.run(data, UNITS)
+        assert results.ok, data["name"]
+        for c in results.all_checks():  # every check has a title
+            assert not check_title(c).startswith("shear_tab."), c.id

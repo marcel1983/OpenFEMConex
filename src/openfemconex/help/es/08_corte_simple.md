@@ -15,7 +15,8 @@ curva momento-giro (sección **Curva momento-giro**).
 
 Para agregarla: **Proyecto › Agregar conexión › Corte simple con placa**. El
 ejemplo `examples/corte_simple.ocnx` tiene tres: al ala de una columna, a una viga
-principal con destaje y extendida al alma de una columna. Con el cursor en un dato,
+principal con destaje y extendida al alma de una columna; `examples/corte_columna_hss.ocnx`
+tiene las cuatro conexiones a columna HSS. Con el cursor en un dato,
 **F1** abre la sección de esta ayuda que lo explica.
 
 Normas: AISC 360-22 y AISC Manual 16.ª ed. (Parte 7 para el grupo de pernos,
@@ -39,7 +40,7 @@ la tabla 10-9 (a/2 o a, ver más abajo). La
 la placa, y que su espesor no pase de t<sub>max</sub> para que fluya antes de que
 se corten los pernos.
 
-El **ángulo doble**, la **placa de extremo a corte**, los **asientos** y la **placa
+La **placa pasante** y **un ángulo**, solo en columnas HSS, el **ángulo doble**, la **placa de extremo a corte**, los **asientos** y la **placa
 doblada esviada** (secciones siguientes) se eligen en el mismo dato.
 
 ## Ángulo doble
@@ -240,6 +241,85 @@ OpenFEMConex agrega la separación y las distancias al borde de los pernos de lo
 viga quepa entre las alas. **Resolver** agrega su modelo CalculiX y su curva
 momento-giro (ver **Modelo CalculiX › Asientos**).
 
+## Placas y ángulos en columnas HSS
+
+![Las cuatro conexiones a una columna HSS](img/es/corte_simple_hss.png)
+
+Cuatro conexiones llevan la reacción de la viga a la cara de una columna HSS rectangular o
+cuadrada, todas soldadas al tubo en taller y apernadas al alma de la viga (Manual AISC
+16.ª ed., pág. 10-95 a 10-99, y Guía de Diseño 24, 2.ª ed., capítulo 5). Se agregan con
+**Proyecto › Agregar conexión** (tipos «… en columna HSS»), o eligiendo **Cara de una
+columna HSS** en el tipo de apoyo de una placa convencional o de un ángulo doble.
+
+| Conexión | Cuándo se usa |
+|---|---|
+| Placa simple en la cara | La más económica. La pared no puede ser esbelta. |
+| Placa pasante | Pared esbelta, o carga axial que la cara sola no resiste. Pide ranurar las dos caras y soldar en ambas. |
+| Dos ángulos | Más capacidad (pernos a corte doble). Filetes si caben en la cara plana, ranura acampanada si las alas llegan a las esquinas de un tubo angosto. |
+| Un ángulo | Montaje desde un solo lado, con reacciones menores y un tubo ancho. |
+
+![Planta de cada soldadura al tubo](img/es/corte_simple_hss_esquema.png)
+
+Datos: en **Configuración y perfiles**, la columna HSS y la **cara** que recibe la conexión.
+En **Ángulos**, la **soldadura a la columna HSS** y su filete. En **Cargas** aparecen la
+compresión de la columna (**N columna**) y el momento que comprime la cara (**M columna**);
+solo cuentan con carga axial P en la viga, por el parámetro Q<sub>f</sub>.
+
+### Verificaciones en el tubo
+
+Además de las de la placa o los ángulos, los pernos y el alma de la viga:
+
+- **placa en la cara**:
+  - la pared no puede ser esbelta: (B − 3t)/t ≤ 1.40 √(E/F<sub>y</sub>) (AISC 360-22 Tabla
+    B4.1a);
+  - la placa debe fluir antes de punzonar la pared: F<sub>yp</sub> t<sub>p</sub> ≤
+    F<sub>u</sub> t (Manual ec. 10-10);
+  - la placa con sus filetes debe caber en la cara plana, B − 3t;
+- **placa pasante**: la excentricidad *a* se equilibra con un par vertical entre las dos
+  caras, separadas H. La cara de la viga toma V (H + a)/H y la otra V a/H, en sentido
+  contrario. Con la primera se revisan los filetes y la fluencia y la rotura por cortante de
+  la pared en los bordes de la ranura. Se permite con pared esbelta;
+- **dos ángulos con filetes**: las puntas con sus filetes deben caber en la cara plana, y la
+  soldadura toma la reacción con la excentricidad del ala del apoyo, como en la tabla 10-2;
+- **dos ángulos con ranura acampanada**: las alas deben llegar a las esquinas
+  (2b + t<sub>w</sub> ≥ B). La garganta es la de la tabla J2.2 de AISC 360-22 con radio
+  2t: 5/16 R con SMAW o FCAW-S y 5/8 R con GMAW o FCAW-G, hasta la rotura por cortante de la
+  pared. La excentricidad es la distancia a los pernos (ejemplo 5.2 de la Guía 24);
+- **un ángulo**: soldadura en L, en la punta y en el borde inferior, con la carga en el
+  plano del alma de la viga (tablas 10-12 y 8-10 del Manual). Los pernos se calculan sin
+  excentricidad hasta 3 in del talón;
+- **carga axial** en la placa y en la placa pasante: plastificación de la pared con líneas de
+  fluencia y Q<sub>f</sub>. La placa pasante la reparte en las dos caras. Los ángulos
+  soldados no tienen un procedimiento publicado para carga axial, así que con P la
+  conexión no cumple.
+
+Las plantillas son los ejemplos 5.1, 5.2 y 5.3 de la Guía 24 con pequeños cambios (*a* de
+2½ in para que el alma de la viga guarde 2d, una fila más y ranura con GMAW en los ángulos, filete de ¼ in en la
+placa pasante) y, para un ángulo, la tabla 10-12.
+
+### Modelo CalculiX de las placas y los ángulos
+
+El tubo es siempre el apoyo real, con la carga de la columna, como se explica en *Modelo
+CalculiX con la columna HSS*:
+
+- **placa en la cara**: el mismo modelo de la placa simple, soldada a la pared;
+- **placa pasante**: las dos caras del tubo tienen la ranura, y resortes muy rígidos unen las
+  dos superficies de la placa con los bordes de cada ranura, donde van los filetes;
+- **ángulos**: no hay pernos al apoyo. Los resortes van en la línea de cada soldadura (la
+  punta, la esquina del tubo o el borde inferior) y el resto del ala se apoya en la pared
+  por contacto sin fricción.
+
+En la placa pasante y en los ángulos, la fuerza y el par que recibe cada línea de soldadura
+se revisan con una distribución plástica en su largo, f = F/L ± 4M/L², porque los resortes
+rígidos dan un pico elástico en las puntas que un filete real reparte antes de romperse.
+
+En los ángulos con ranura acampanada la soldadura del modelo toma, además de la
+excentricidad de la guía, el par de la reacción entre el alma de la viga y la esquina del
+tubo. Por eso puede gobernar el modelo aunque la fórmula cumpla: con las cuatro filas del
+ejemplo 5.2 la fórmula da 0.80 y el modelo no cumple. Con cinco filas sigue sin
+cumplir por poco. Ayudan los ángulos más largos y la ranura con GMAW o FCAW-G, de garganta
+mayor; la plantilla usa las dos cosas.
+
 ## Asientos sobre columnas HSS
 
 ![Asiento rigidizado sobre una columna HSS](img/es/corte_simple_asiento_hss.png)
@@ -360,8 +440,9 @@ modelo CalculiX llegará en una fase posterior.
   radio de la viga principal (d<sub>c</sub> ≥ k<sub>des</sub> de la principal menos
   el desnivel, y c ≥ (b<sub>f</sub> − t<sub>w</sub>)/2 − separación + ½ in) y
   verifica la viga destajada.
-- **Cara de una columna HSS.** Solo para los asientos soldados (ver **Asientos sobre
-  columnas HSS**): el asiento debe caber en la cara y la pared se revisa con el Manual.
+- **Cara de una columna HSS.** Para conexiones soldadas al tubo: placa simple, placa
+  pasante y ángulos (ver **Placas y ángulos en columnas HSS**) y asientos (ver **Asientos
+  sobre columnas HSS**). La conexión debe caber en la cara y la pared se revisa.
 
 Estas tres comprobaciones del apoyo son condiciones geométricas del programa, no
 cláusulas de AISC. La flexión local del ala o del alma del apoyo bajo la conexión no

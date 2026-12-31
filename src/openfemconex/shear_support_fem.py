@@ -20,14 +20,15 @@ supporting member meshed with hexahedra like the beam:
 * **girder web**: the girder (axis y) a girder depth (at least a beam depth) each side
   of the connection, web on the support face between its flanges, at the level given
   by the top offset; both ends fixed.
-* **HSS column** (seats only): the rectangular tube (axis z) a tube depth (at least
+* **HSS column**: the rectangular tube (axis z) a tube depth (at least
   half a beam depth) above and below the connection, the loaded wall on the support
   face (x ∈ [−t, 0]), the side walls and the back wall, square corners (the corner
   radius is left out: the flat of the face is the whole width, slightly stiffer than
   the real tube). The lower end is fixed; the upper end is fixed across and, when the
   combination gives the column an axial force N_c or a moment M_c, pushed down by
   u_z = −L/E · (N_c/A + M_c (x − x_c)/I), the plane-section shortening that puts the
-  column stress at the connection (the moment compresses the loaded face).
+  column stress at the connection (the moment compresses the loaded face). For a
+  through plate the front and the back wall have a slot where the plate crosses them.
 
 The face of the support carries the grid lines of the connection, so each node of the
 plate (or angle) face finds a node of the support at the same place: the contact gaps
@@ -42,7 +43,7 @@ Same axes and units as :mod:`openfemconex.shear_tab_fem`.
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import numpy as np
 
@@ -88,6 +89,13 @@ class SupportMesh:
     column: tuple[float, float, float] | None = None
     """HSS column: area A [mm²], moment of inertia I about the axis parallel to the
     loaded face [mm⁴] and x of the centroid x_c [mm] of the meshed tube."""
+    places: dict[tuple[float, float, float], int] = field(default_factory=dict)
+    """Node of the segment at each (x, y, z), rounded to 1e-4 mm."""
+
+    def at(self, coords: np.ndarray) -> np.ndarray:
+        """Node of the segment at each (x, y, z) of ``coords``; 0 where it has none."""
+        return np.array([self.places.get(tuple(round(float(v), 4) for v in c), 0)
+                         for c in coords], dtype=int)
 
     def column_push(self, coords: np.ndarray, Nc: float, Mc: float, E: float) -> dict:
         """Downward displacement of each node of the upper end for the column
@@ -266,7 +274,12 @@ def build_support(st, nodes: list, face_ys, face_zs, h: float) -> SupportMesh:
         zs = _axis(face_zs, [], z0 - max(D, st.beam.d / 2), z1 + max(D, st.beam.d / 2), h,
                    (z0, z1), big)
 
+        slot = ((st.beam.tw / 2, st.beam.tw / 2 + st.plate.thickness)
+                if getattr(st, "through", False) else None)
+
         def keep(cx: float, cy: float, cz: float) -> bool:
+            if slot is not None and slot[0] < cy < slot[1] and z0 < cz < z1:
+                return False
             return abs(cy) < W / 2 and (cx > -t or cx < -D + t or abs(cy) > W / 2 - t)
 
         along = 2
@@ -294,7 +307,8 @@ def build_support(st, nodes: list, face_ys, face_zs, h: float) -> SupportMesh:
     on_face = ids[np.abs(c[:, 0]) < EPS]
     face = {(float(coords[i - 1, 1]), float(coords[i - 1, 2])): int(i) for i in on_face}
     out = SupportMesh(np.array(grid.cells, dtype=int), ends, face, t,
-                      Steel(s.material.Fy, s.material.Fu), kind, lines[-1] - lines[0])
+                      Steel(s.material.Fy, s.material.Fu), kind, lines[-1] - lines[0],
+                      places=dict(grid.ids))
     if kind == "hss_column":
         out.top = ids[np.abs(c[:, along] - lines[-1]) < EPS]
         area = W * D - (W - 2 * t) * (D - 2 * t)

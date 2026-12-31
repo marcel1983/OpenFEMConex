@@ -62,7 +62,7 @@ BP = ("bent_plate",)
 H_SEAT, H_STIFF = "Asiento no rigidizado", "Asiento rigidizado"
 H_BOLTED_STIFF = "Asiento rigidizado apernado"
 H_BENT = "Placa doblada esviada"
-H_HSS = "Asientos sobre columnas HSS"
+H_TUBE = "Placas y ángulos en columnas HSS"
 BO = ("bolts",)
 BE = ("beam_end",)
 CO = ("beam_end", "cope")
@@ -79,7 +79,8 @@ PAGES: dict[str, list[TBField]] = {
         F(("configuration",), "Configuración", "choice",
           tuple(stp.CONFIGURATIONS.items()), help="Configuraciones",
           tip="Convencional: una línea de pernos cerca del apoyo (a ≤ 3½ in). Extendida: "
-              "una o dos líneas lejos del apoyo, típica al alma de una columna"),
+              "una o dos líneas lejos del apoyo, típica al alma de una columna. Placa "
+              "pasante y un ángulo: solo en una columna HSS"),
         F(("beam",), "Viga", "beam", tip="Perfiles W, M, S y HP del catálogo AISC",
           help=H_SHAPES),
         F(("beam_grade",), "Acero de la viga", "steel", help=H_SHAPES),
@@ -88,7 +89,7 @@ PAGES: dict[str, list[TBField]] = {
         F(("support",), "Apoyo (columna o viga principal)", "support", help=H_SHAPES,
           tip="Perfil I; en la cara de una columna HSS, una HSS rectangular o cuadrada"),
         F(("hss_face",), "Cara de la columna HSS", "choice", tuple(stp.HSS_FACES.items()),
-          help=H_HSS, tip="La cara que recibe el asiento: la de ancho B o la de ancho H "
+          help=H_TUBE, tip="La cara que recibe la conexión: la de ancho B o la de ancho H "
           "del perfil del catálogo"),
         F(("support_grade",), "Acero del apoyo", "steel", help=H_SHAPES),
         F(("rigid_support",), "Apoyo rígido en el modelo CalculiX", "bool",
@@ -120,7 +121,7 @@ PAGES: dict[str, list[TBField]] = {
     ],
     "Ángulos": [
         F(AN + ("size",), "Ángulo", "angle", help="Ángulo doble",
-          tip="Perfil L del catálogo AISC; los dos ángulos son iguales"),
+          tip="Perfil L del catálogo AISC; si son dos, son iguales"),
         F(AN + ("grade",), "Acero", "steel", help="Ángulo doble"),
         F(AN + ("osl",), "Ala en el apoyo", "choice",
           (("short", "Ala corta"), ("long", "Ala larga")), help="Ángulo doble",
@@ -132,7 +133,14 @@ PAGES: dict[str, list[TBField]] = {
         F(AN + ("leh_beam",), "leh en el ala de la viga (perno al borde del ala)",
           help="Ángulo doble"),
         F(AN + ("leh_support",), "leh en el ala del apoyo (perno al borde del ala)",
-          help="Ángulo doble"),
+          help="Ángulo doble", tip="Solo con el ala apernada al apoyo"),
+        F(AN + ("corner",), "Soldadura a la columna HSS", "choice",
+          tuple(stp.CORNER_WELDS.items()), help=H_TUBE,
+          tip="Filete si los ángulos caben en la cara plana; ranura acampanada si las alas "
+              "llegan a las esquinas de un tubo angosto"),
+        F(AN + ("weld",), "Filete a la columna HSS", help=H_TUBE,
+          tip="En la punta de cada ángulo; con un solo ángulo, también en su borde "
+              "inferior"),
     ],
     "Asiento": [
         F(SE + ("size",), "Ángulo de asiento", "angle", help=H_SEAT,
@@ -273,7 +281,7 @@ NOTES = {
 
 def _support_labels() -> list[str]:
     """I-shapes and rectangular or square HSS of the AISC catalogue (an HSS only for the
-    seats on the face of an HSS column)."""
+    face of an HSS column)."""
     db = aisc_shapes()
     out: list[str] = []
     for t in ("W", "M", "S", "HP"):
@@ -335,7 +343,7 @@ class STForm(TBForm):
     def _enable(self, data: dict[str, Any]) -> None:
         extended = data.get("configuration") == "extended"
         conf = data.get("configuration")
-        angles = conf == "double_angle"
+        angles = conf in ("double_angle", "single_angle")
         ep = conf == "end_plate"
         seated, stiffened = conf == "seated", conf == "stiffened_seat"
         bolted_stiff = conf == "bolted_stiffened_seat"
@@ -345,16 +353,20 @@ class STForm(TBForm):
         welded = seated and bool(str(_get(data, SE + ("weld",)) or "").strip())
         bolts = not stiffened and not welded
         two = extended and int(_get(data, PL + ("lines",)) or 1) == 2
-        plate = conf in (None, "", "conventional", "extended")
+        plate = conf in (None, "", "conventional", "extended", "through_plate")
+        corner = bool(_get(data, AN + ("corner",))) and conf == "double_angle"
         rules = {
             **{f.path: not (angles or seated or stiffened or bolted_stiff or bent)
                for f in PAGES["Placa"]},
             **{f.path: bent for f in PAGES["Placas dobladas"]},
-            ("electrode",): not angles,
+            ("electrode",): not angles or hss,
             ("rigid_support",): (stp.fem_available(conf, data.get("support_kind"))
                                  and data.get("support_kind") != "hss_column"),
             ("hss_face",): hss,
             **{f.path: angles for f in PAGES["Ángulos"]},
+            AN + ("leh_support",): angles and not hss,
+            AN + ("corner",): conf == "double_angle" and hss,
+            AN + ("weld",): angles and hss and not corner,
             **{f.path: seated for f in PAGES["Asiento"]},
             SE + ("gage",): seated and not welded,
             **{f.path: stiffened for f in PAGES["Asiento rigidizado"]},
@@ -396,7 +408,7 @@ class ShearTabLoads(ThroughBoltLoads):
                 for c in stp.combinations(data, self.units)]
 
     def hidden(self) -> set[str]:
-        """The column forces only for a seat on an HSS column."""
+        """The column forces only on an HSS column."""
         return set() if self.editor.data.get("support_kind") == "hss_column" else {"Nc", "Mc"}
 
 
@@ -407,9 +419,9 @@ class STLoadsPanel(TBLoadsPanel):
         super(TBLoadsPanel, self).__init__(ShearTabLoads(editor), intro=(
             "Casos de carga de servicio en el extremo de la viga: las combinaciones ASCE 7 "
             "(LRFD o ASD) se generan de sus tipos y se pueden editar o agregar propias. V es "
-            "la reacción vertical y P la carga axial, positiva en compresión. En un asiento "
-            "sobre una columna HSS, N columna es la compresión de la columna y M columna su "
-            "momento que comprime la cara del asiento (parámetro Q_f). Un número sin "
+            "la reacción vertical y P la carga axial, positiva en compresión. En una "
+            "columna HSS, N columna es la compresión de la columna y M columna su "
+            "momento que comprime la cara de la conexión (parámetro Q_f). Un número sin "
             "unidad se toma en las unidades del proyecto."))
         self.result_heads_hidden()
 

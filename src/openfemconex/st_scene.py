@@ -95,7 +95,12 @@ def _plate_and_bolts(st: ShearTab) -> list[Part]:
 
     p, tw = st.plate, st.beam.tw
     tp = p.thickness
-    out = [Part(_box(0.0, plate_width(st), tw / 2, tw / 2 + tp, -st.plate_bottom,
+    back = 0.0
+    if st.through:  # the plate comes out of the back face of the tube
+        from openfemconex.shear_tab_fem import through_overhang
+
+        back = -st.tube[1] - through_overhang(st)
+    out = [Part(_box(back, plate_width(st), tw / 2, tw / 2 + tp, -st.plate_bottom,
                      -st.plate_top), PLATE, 1.0, "placa")]
     db = p.bolt.diameter
     y0, y1 = -tw / 2 - 0.9 * db, tw / 2 + tp + 0.9 * db
@@ -111,8 +116,8 @@ def _plate_and_bolts(st: ShearTab) -> list[Part]:
 
 
 def _angles_and_bolts(st: ShearTab) -> list[Part]:
-    """The two angles (heel on the support face), the bolts through the beam web and
-    the bolts through the support legs."""
+    """The angles (heel on the support face), the bolts through the beam web and the
+    bolts through the support legs (none when they are welded to the tube)."""
     import pyvista as pv
 
     p, tw = st.plate, st.beam.tw
@@ -120,17 +125,19 @@ def _angles_and_bolts(st: ShearTab) -> list[Part]:
     leg_beam, leg_support = st.legs
     z0, z1 = -st.plate_bottom, -st.plate_top
     out = []
-    for side in (-1, 1):
+    for side in (1,) if st.single_angle else (-1, 1):
         y_in, y_out = sorted((side * tw / 2, side * (tw / 2 + t)))
         out.append(Part(_box(0.0, leg_beam, y_in, y_out, z0, z1), PLATE, 1.0, "ángulos"))
         y_in, y_out = sorted((side * tw / 2, side * (tw / 2 + leg_support)))
         out.append(Part(_box(0.0, t, y_in, y_out, z0, z1), PLATE, 1.0, "ángulos"))
     db = p.bolt.diameter
-    half = tw / 2 + t + 0.9 * db
+    y1 = tw / 2 + t + 0.9 * db
+    y0 = -tw / 2 - 0.9 * db if st.single_angle else -y1
     for x, z in st.bolt_points():
-        out.append(Part(pv.Cylinder(center=(x, 0.0, -z), direction=(0, 1, 0), radius=db / 2,
-                                    height=2 * half, resolution=24), BOLT, 1.0, "pernos"))
-        for yn in (-half + 0.45 * db, half - 0.45 * db):
+        out.append(Part(pv.Cylinder(center=(x, (y0 + y1) / 2, -z), direction=(0, 1, 0),
+                                    radius=db / 2, height=y1 - y0, resolution=24), BOLT, 1.0,
+                        "pernos"))
+        for yn in (y0 + 0.45 * db, y1 - 0.45 * db):
             out.append(Part(pv.Cylinder(center=(x, yn, -z), direction=(0, 1, 0),
                                         radius=0.85 * db, height=0.9 * db, resolution=6),
                             BOLT, 1.0, "pernos"))
