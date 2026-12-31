@@ -42,7 +42,7 @@ para abrirlos en otro programa de CAD.
 | Corte simple | Placa simple convencional o extendida, placa de extremo a corte, ángulo doble, asientos no rigidizado, rigidizado soldado y rigidizado apernado, placas dobladas esviadas | AISC 360-22, Manual Partes 9, 10 y 12 | Placa simple, placa de extremo, ángulo doble y asientos, con el apoyo real (ala o alma de columna, alma de viga) | M-θ |
 | Momento con placa de extremo | 4E, 4ES, 8ES y multifila; columna en el nudo; sísmica precalificada | AISC 360-22, Guías de Diseño 4, 16 y 39, AISC 358-22 | Sí | M-θ con clasificación FR/PR |
 | Momento soldado y con placas de ala | Alas CJP, WUF-W, RBS, placas de ala soldadas y apernadas (BFP); viga al ala o al alma de la columna | AISC 360-22, Manual Partes 9 y 12, Guía de Diseño 13, AISC 358-22 | Sí | M-θ con clasificación FR/PR; deriva de AISC 341 |
-| Momento a columna HSS | Diafragma externo, alas soldadas a la cara, placas pasantes y WT; columna cuadrada o rectangular; vigas en una o en dos caras | AISC 360-22 Cap. J y K, Manual Partes 8, 9 y 10, Guía de Diseño 24; CIDECT opcional en el diafragma | Alas soldadas y diafragma externo | M-θ siempre en esos dos |
+| Momento a columna HSS | Diafragma externo o interno, alas soldadas a la cara, placas pasantes y WT; columna cuadrada o rectangular; vigas en una o en dos caras | AISC 360-22 Cap. J y K, Manual Partes 8, 9 y 10, Guía de Diseño 24; CIDECT opcional en el diafragma externo; AISC 341-22 §E1.6 (OMF) opcional | Sí | M-θ siempre |
 | Empalmes de perfiles W | Pernados con cubreplacas, soldados (CJP, PJP, cubreplacas), placas de extremo, placa de tope con atiezadores | AISC 360-22, Manual Partes 7, 8, 11 y 14, AISC 341-22 | Sí | M-θ |
 | Empalmes de angulares L y 2L | Seis configuraciones con cubreplacas, placa central o ángulos de empalme | AISC 360-22 Cap. D, H y J | Sí | N-δ |
 | Empalmes de tubos HSS | Brida redonda, bridas en dos o cuatro lados, CJP/PJP, placa de tope, placa pasante, cubreplacas laterales (pernos pasantes o ciegos); atiezadores (cartelas) | AISC 360-22, Guía de Diseño 24, AISC 341-22 | Bridas, placa de tope y cubreplacas | M-θ |
@@ -227,16 +227,16 @@ pernos) y curva momento-giro, y las sísmicas el ensayo de deriva de AISC 341 (0
 
 <details><summary><b>Momento a columna HSS</b></summary>
 
-Viga W a una columna HSS cuadrada o rectangular con cuatro detalles: diafragma externo
-(apernado, con filetes o a tope), alas soldadas a la cara, placas pasantes y WT soldadas a las
-esquinas del tubo, con placa simple en el alma y vigas en una cara o en dos opuestas. Verifica
+Viga W a una columna HSS cuadrada o rectangular con cinco detalles: diafragma externo
+(apernado, con filetes o a tope), alas soldadas a la cara, placas pasantes, WT soldadas a las
+esquinas del tubo y diafragma interno, con placa simple en el alma y vigas en una cara o en dos opuestas. Verifica
 la viga, las placas, los pernos, las soldaduras y las paredes y la zona de panel de la columna
 según AISC 360-22, el Manual y la Guía de Diseño 24, con sus límites de aplicación. El
-diafragma usa las franjas de la Guía 24 o, a elección, la ecuación de CIDECT, que no es AISC y
+diafragma externo usa las franjas de la Guía 24 o, a elección, la ecuación de CIDECT, que no es AISC y
 lleva un φ de 0.75 elegido por el programa. Interfaz, vista 3D, plano, reporte, Word y ayuda.
-Las alas soldadas y el diafragma externo tienen modelo CalculiX y curva momento-giro con su
-clasificación (FR, PR o simple), contrastados con ensayos publicados; las placas pasantes y las WT
-son por ahora solo analíticas. El diafragma interno y la opción sísmica vienen después. Ejemplo
+Los cinco tienen modelo CalculiX y curva momento-giro con su clasificación (FR, PR o simple); las
+alas soldadas y el diafragma externo se contrastaron con ensayos publicados. A elección, los
+requisitos de la conexión en un marco ordinario a momento (OMF) de AISC 341-22 §E1.6. Ejemplo
 `examples/momento_columna_hss.ocnx`.
 
 </details>

@@ -8,7 +8,7 @@ calculation behind "Resolver", the report and its branch of the project tree. Th
 keeps one :class:`HSSMomentEditor` in ``self.mh`` and edits it while ``self.mode`` is
 ``hss_moment``. "Resolver" runs the analytic checks of every combination, then CalculiX
 (:mod:`openfemconex.hc_fem`) for the combinations ticked in Cargas and the moment-rotation
-curve; the through plates and the WTs have only the analytic checks.
+curve. An ordinary moment frame (AISC 341-22) adds its own block of checks.
 """
 
 from __future__ import annotations
@@ -35,6 +35,7 @@ from openfemconex.gui.hss_moment_panel import (
     COLUMN,
     FLANGES,
     PLATES,
+    SEISMIC,
     TEE,
     WEB,
     pages_used,
@@ -55,7 +56,7 @@ MODE = mh.TYPE
 """``MainWindow.mode`` while one of these connections is edited."""
 
 GEOMETRY_PAGES = ((BEAM, "column"), (COLUMN, "column"), (WEB, "plate"), (FLANGES, "weld"),
-                  (PLATES, "plate"), (TEE, "plate"), (BOLTS, "anchor"))
+                  (PLATES, "plate"), (TEE, "plate"), (BOLTS, "anchor"), (SEISMIC, "check"))
 HELP_TOPIC = "23"
 MH_FIELDS = ("von Mises", "Deformación plástica", "Desplazamiento", "Modelo")
 """Results of the CalculiX model shown in the 3D view."""
@@ -105,9 +106,9 @@ class HSSMomentWindow:
             settings_tip="Tamaño de malla, hilos de CalculiX y límite de deformación "
                          "plástica (los mismos de las otras conexiones)",
             solve_tip="Calcula las verificaciones de AISC 360-22, del Manual y de la Guía de "
-                      "Diseño 24, y los límites de aplicación, para todas las combinaciones. Con "
-                      "alas soldadas o diafragma externo, resuelve además con CalculiX las "
-                      "combinaciones marcadas en Cargas y la curva momento-giro",
+                      "Diseño 24, y los límites de aplicación, para todas las combinaciones. "
+                      "Resuelve además con CalculiX las combinaciones marcadas en Cargas y la "
+                      "curva momento-giro",
             ficha_tip="Nombre de la conexión; el proyecto, cliente e ingeniero son los del "
                       "proyecto")
         add_loads_tab(self.mh_ribbon, actions)
@@ -133,7 +134,7 @@ class HSSMomentWindow:
         g = tab("Ayuda")
         g.add_button("Columna HSS", icon("help"),
                      lambda: self.show_help(self._mh_topic()),
-                     "Los cuatro detalles, camino de las fuerzas, verificaciones y límites "
+                     "Los cinco detalles, camino de las fuerzas, verificaciones y límites "
                      "de las vigas a columna HSS (F1 en un campo abre su sección)")
         g.add_button("Manual", icon("help"), self.show_help)
         g.add_button("Buscar actualizaciones", icon("update"), self.check_updates)
@@ -220,7 +221,7 @@ class HSSMomentWindow:
                                            error=self.mh.error))
             return
         self.log.appendPlainText(tr("Momento a columna HSS: {n} combinaciones calculadas.",
-                                    n=len(self.mh.results)))
+                                    n=len(self.mh.moment_results().combos)))
         for text in mh.warnings(self.mh.connection(), self.mh.data):
             self.log.appendPlainText(tr(text))
         if any(c.status.value == "ng" for c in self.mh.moment_results().limits):
@@ -236,8 +237,8 @@ class HSSMomentWindow:
 
         conn = self.mh.connection()
         if not has_fem(conn):
-            self.log.appendPlainText(tr("Este detalle todavía no tiene modelo CalculiX: el "
-                                        "veredicto es solo analítico."))
+            self.log.appendPlainText(tr("Con estas medidas las piezas no llegan a unirse y no hay "
+                                        "modelo CalculiX: el veredicto es solo analítico."))
             return
         try:
             find_ccx(self.state.settings.ccx)
@@ -502,6 +503,8 @@ class HSSMomentWindow:
             names = [c.name for c in mh.combinations(conn, self.state.units)]
         except Exception:  # the cases are being edited
             names = []
+        if (conn.get("seismic") or {}).get("system") == "omf":
+            names += [r.combo.name for r in results if mh.is_seismic(r.combo.name)]
         for name in names:
             res = next((r for r in results if r.combo.name == name), None)
             if res is None or res.worst is None:

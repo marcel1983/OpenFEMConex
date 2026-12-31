@@ -550,6 +550,194 @@
             "ASD"
           ]
         }
+      },
+      {
+        "type": "hss_moment",
+        "name": "MT-7",
+        "detail": "internal_diaphragm",
+        "beam": "W16X36",
+        "beam_grade": "ASTM A992",
+        "column": "HSS12X12X1/2",
+        "column_grade": "",
+        "column_turned": false,
+        "column_end_distance": "",
+        "two_sided": false,
+        "gap": "",
+        "span": "30 ft",
+        "web_plate": {
+          "bolt_diameter": "3/4 in",
+          "bolt_grade": "ASTM F3125 Gr. A325",
+          "bolt_threads": "N",
+          "rows": 3,
+          "spacing": "3 in",
+          "length": "9 in",
+          "thickness": "3/8 in",
+          "lev": "1 1/2 in",
+          "leh": "2 in",
+          "weld": "1/4 in",
+          "grade": "ASTM A572 Gr. 50",
+          "bolt_distance": "3 in",
+          "wall_moment": false
+        },
+        "flange_weld": "cjp",
+        "flange_weld_size": "",
+        "plates": {
+          "joint": "bolted",
+          "grade": "ASTM A572 Gr. 50",
+          "strip": "4 in",
+          "method": "aisc",
+          "angle": 0.0,
+          "weld_sides": "2",
+          "top_width": "",
+          "top_thickness": "1/2 in",
+          "top_weld_to_column": "3/8 in",
+          "top_weld_to_beam": "5/16 in",
+          "top_weld_length": "12 in",
+          "top_transverse_weld": true,
+          "bottom_width": "",
+          "bottom_thickness": "",
+          "bottom_weld_to_column": "",
+          "bottom_weld_to_beam": "",
+          "bottom_weld_length": "",
+          "bottom_transverse_weld": false
+        },
+        "tee": {
+          "shape": "WT8X28.5",
+          "grade": "ASTM A992",
+          "length": "10 in"
+        },
+        "process": "SMAW",
+        "bolts": {
+          "bolt_diameter": "3/4 in",
+          "bolt_grade": "ASTM F3125 Gr. A325",
+          "bolt_threads": "N",
+          "rows": 5,
+          "spacing": "3 in",
+          "gage": "3 1/2 in",
+          "plate_lev": "1 1/4 in",
+          "beam_lev": "3 1/2 in"
+        },
+        "electrode": "E70XX",
+        "seismic": {
+          "system": "none",
+          "restraint": "fr",
+          "V_gravity": ""
+        },
+        "cases": [
+          {
+            "name": "D",
+            "type": "D",
+            "V": "10 kip",
+            "M": "50 kip*ft",
+            "Pc": "80 kip"
+          },
+          {
+            "name": "L",
+            "type": "L",
+            "V": "12 kip",
+            "M": "55 kip*ft",
+            "Pc": "60 kip"
+          }
+        ],
+        "combinations": {
+          "methods": [
+            "LRFD"
+          ]
+        }
+      },
+      {
+        "type": "hss_moment",
+        "name": "MT-8",
+        "detail": "internal_diaphragm",
+        "beam": "W16X36",
+        "beam_grade": "ASTM A992",
+        "column": "HSS12X12X1/2",
+        "column_grade": "",
+        "column_turned": false,
+        "column_end_distance": "",
+        "two_sided": false,
+        "gap": "",
+        "span": "30 ft",
+        "web_plate": {
+          "bolt_diameter": "3/4 in",
+          "bolt_grade": "ASTM F3125 Gr. A325",
+          "bolt_threads": "N",
+          "rows": 3,
+          "spacing": "3 in",
+          "length": "9 in",
+          "thickness": "3/8 in",
+          "lev": "1 1/2 in",
+          "leh": "2 in",
+          "weld": "1/4 in",
+          "grade": "ASTM A572 Gr. 50",
+          "bolt_distance": "3 in",
+          "wall_moment": false
+        },
+        "flange_weld": "cjp",
+        "flange_weld_size": "",
+        "plates": {
+          "joint": "bolted",
+          "grade": "ASTM A572 Gr. 50",
+          "strip": "4 in",
+          "method": "aisc",
+          "angle": 0.0,
+          "weld_sides": "2",
+          "top_width": "",
+          "top_thickness": "3/4 in",
+          "top_weld_to_column": "",
+          "top_weld_to_beam": "5/16 in",
+          "top_weld_length": "12 in",
+          "top_transverse_weld": true,
+          "bottom_width": "",
+          "bottom_thickness": "",
+          "bottom_weld_to_column": "",
+          "bottom_weld_to_beam": "",
+          "bottom_weld_length": "",
+          "bottom_transverse_weld": false
+        },
+        "tee": {
+          "shape": "WT8X28.5",
+          "grade": "ASTM A992",
+          "length": "10 in"
+        },
+        "process": "SMAW",
+        "bolts": {
+          "bolt_diameter": "3/4 in",
+          "bolt_grade": "ASTM F3125 Gr. A325",
+          "bolt_threads": "N",
+          "rows": 5,
+          "spacing": "3 in",
+          "gage": "3 1/2 in",
+          "plate_lev": "1 1/4 in",
+          "beam_lev": "3 1/2 in"
+        },
+        "electrode": "E70XX",
+        "seismic": {
+          "system": "omf",
+          "restraint": "fr",
+          "V_gravity": "15 kip"
+        },
+        "cases": [
+          {
+            "name": "D",
+            "type": "D",
+            "V": "10 kip",
+            "M": "50 kip*ft",
+            "Pc": "80 kip"
+          },
+          {
+            "name": "L",
+            "type": "L",
+            "V": "12 kip",
+            "M": "55 kip*ft",
+            "Pc": "60 kip"
+          }
+        ],
+        "combinations": {
+          "methods": [
+            "LRFD"
+          ]
+        }
       }
     ]
   }

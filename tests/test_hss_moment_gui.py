@@ -84,7 +84,8 @@ def test_pages_and_fields_follow_the_detail(window):
     add(window)
     data = window.mh.data
     assert pages_used(data) == ["Viga", "Columna HSS", "Placa del alma",
-                                "Diafragmas o placas pasantes", "Pernos del ala"]
+                                "Diafragmas o placas pasantes", "Pernos del ala",
+                                "Diseño sísmico"]
     on = enabled(data)
     assert on[("plates", "strip")] and not on[("plates", "top_weld_to_beam")]
     window.mh.update(("plates", "joint"), "fillet")
@@ -96,6 +97,24 @@ def test_pages_and_fields_follow_the_detail(window):
     window.mh.update(("detail",), "welded_directly")
     assert "Soldadura de las alas" in pages_used(window.mh.data)
     assert not enabled(window.mh.data)[("gap",)]
+
+
+def test_seismic_page(window):
+    add(window, "moment_hss_internal")
+    assert "Diseño sísmico" in pages_used(window.mh.data)
+    assert not enabled(window.mh.data)[("seismic", "restraint")]
+    window.mh.update(("seismic", "system"), "omf")
+    assert enabled(window.mh.data)[("seismic", "restraint")]
+    window.solve_mh()
+    assert window.status_label.text().startswith("No cumple")
+    texts, stack = [], [window.tree.topLevelItem(0)]
+    while stack:
+        node = stack.pop()
+        texts.append(node.text(0))
+        stack += [node.child(k) for k in range(node.childCount())]
+    assert any("AISC 341" in t for t in texts), texts
+    window.mh.update(("seismic", "system"), "smf")
+    assert "AISC 358-22 no precalifica" in window.mh.error
 
 
 def test_load_columns_follow_the_opposite_beam(window):
@@ -155,16 +174,17 @@ def test_figures_of_the_help_exist(lang):
     root = Path(__file__).parents[1] / "src" / "openfemconex" / "help"
     text = next(t for name, t in _files(lang) if name.startswith("23"))
     figures = re.findall(r"\]\((img/[^)]+)\)", text)
-    assert len(figures) == 7
+    assert len(figures) == 8
     assert all((root / f).exists() for f in figures)
 
 
 # ------------------------------------------------------------------ CalculiX
 def test_details_without_a_model_say_so(window):
-    add(window, "moment_hss_through")
+    add(window, "moment_hss_wt")
+    window.mh.update(("tee", "length"), "7 in")  # it does not reach both corners of the tube
     window.solve_mh()
     assert getattr(window, "mh_worker", None) is None \
-        and "no tiene modelo CalculiX" in window.log.toPlainText()
+        and "no hay modelo CalculiX" in window.log.toPlainText()
 
 
 @pytest.mark.ccx

@@ -58,7 +58,8 @@ def fillet(label: str, point, size: float, view: str = FRONT, sides: str = "both
     point = tuple(float(v) for v in point)
     if size > 0 or not zero:
         return Weld(label, point, size, view, sides=sides, **more)
-    return Weld(label, point, 0.0, view, "bevel", "arrow", tail=zero, **more)
+    tail = ", ".join(t for t in (zero, more.pop("tail", "")) if t)
+    return Weld(label, point, 0.0, view, "bevel", "arrow", tail=tail, **more)
 
 
 def angle_mass(label: str, length: float) -> float:

@@ -57,6 +57,8 @@ def _web(x: float, y: float, gap: float) -> str:
         f'<circle cx="{x + gap + 26:.1f}" cy="{y + v}" r="4" {BOLT}/>' for v in (-19, 0, 19))
 
 
+FACE = ("direct", "internal")
+"""Details with the beam flanges welded to the face."""
 X0, X1, TOP, D = 70.0, 140.0, 100.0, 110.0
 """Column faces, top of the beam and its depth in the elevations."""
 
@@ -70,13 +72,19 @@ def _flange_bolts(x: float, n: int, plate: float) -> str:
 
 
 def _elevation(detail: str) -> str:
-    gap = 0.0 if detail == "direct" else 10.0
+    gap = 0.0 if detail in FACE else 10.0
     tp, mid = 8.0, TOP + D / 2
     out = _beam(X1 + gap, 330, TOP, D, 8.0)
     out += _column(X0, X1, 34, 286) + _web(X1, mid, gap)
-    if detail == "direct":
+    if detail in FACE:
         for y, s in ((TOP, -1), (TOP + D, 1)):
             out += _path([(X1, y), (X1 + 9, y), (X1, y + 9 * s)], WELD)
+        if detail == "internal":
+            for y in (TOP, TOP + D - 8):
+                out += _rect(X0 + 6, y, X1 - X0 - 12, 8, PLATE)
+                for yy, s in ((y, -1), (y + 8, 1)):
+                    for x, h in ((X0 + 6, 6), (X1 - 6, -6)):
+                        out += _path([(x, yy), (x + h, yy), (x, yy + 6 * s)], WELD)
     elif detail == "tee":
         for y in (TOP - tp / 2, TOP + D + tp / 2):
             out += _rect(X1, y - 27, 8, 54, PLATE) + _rect(X1 + 8, y - tp / 2, 78, tp, PLATE)
@@ -107,7 +115,7 @@ def _plan(detail: str) -> str:
     x0, x1, y0, y1 = 520.0, 610.0, 115.0, 205.0
     mid, bf = 160.0, 25.0
     out = ""
-    gap = 0.0 if detail == "direct" else 10.0
+    gap = 0.0 if detail in FACE else 10.0
     beam = _rect(x1 + gap, mid - bf, 836 - x1 - gap, 2 * bf, FLANGE)
     tube = _rect(x0, y0, x1 - x0, y1 - y0, TUBE) + _rect(x0 + 7, y0 + 7, 76, 76, VOID)
 
@@ -119,6 +127,13 @@ def _plan(detail: str) -> str:
         out += tube + beam + _rect(x1, mid - bf, 6, 2 * bf, WELD)
         out += _line(x1 + 26, y0, x1 + 26, y1, 'class="dim"')
         out += _text(x1 + 34, y0 + 4, "$wall")
+    elif detail == "internal":
+        out += tube + beam + _rect(x1, mid - bf, 6, 2 * bf, WELD)
+        out += _rect(x0 + 7, y0 + 7, 76, 76, PLAN_PLATE)
+        out += _rect(x0 + 9.5, y0 + 9.5, 71, 71, 'style="fill:none;stroke:#b8651b;stroke-width:5"')
+        for y in (y0 + 20, y1 - 20):
+            out += _arrow(x0 + 24, y, x1 - 16, y, "t")
+        out += _text(x0 - 4, y0 - 22, "$around")
     elif detail == "tee":
         out += tube + beam + _rect(x1 + 8, y0 - 2, 78, y1 - y0 + 4, PLAN_PLATE)
         out += _rect(x1, y0 - 2, 8, y1 - y0 + 4, PLATE) + bolts(x1 + 44, 2)
@@ -158,10 +173,10 @@ def _detail(detail: str):
 
 def _all() -> str:
     out = ""
-    for i, detail in enumerate(("ring", "direct", "through", "tee")):
+    for i, detail in enumerate(("ring", "direct", "through", "tee", "internal")):
         out += (f'<g transform="translate({4 + i * 214},0) scale(.62)">{_elevation(detail)}</g>'
                 + _text(18 + i * 214, 206, f"$c{i}", "b") + _text(18 + i * 214, 226, f"$n{i}", "m"))
-    return _svg(860, 262, out)
+    return _svg(1074, 262, out)
 
 
 def _turn(x: float, y: float, r: float, clockwise: bool, label: str, tx: float, ty: float) -> str:
@@ -188,7 +203,7 @@ def _signs() -> str:
 FIGURES = {name: Template(draw()) for name, draw in (
     ("detalles", _all), ("external_diaphragm", _detail("ring")),
     ("welded_directly", _detail("direct")), ("through_plate", _detail("through")),
-    ("wt", _detail("tee")), ("signos", _signs))}
+    ("wt", _detail("tee")), ("internal_diaphragm", _detail("internal")), ("signos", _signs))}
 
 TEXTS = {
     "es": {
@@ -197,6 +212,7 @@ TEXTS = {
             "c1": "Alas soldadas", "n1": "directo a la cara del tubo",
             "c2": "Placas pasantes", "n2": "la placa atraviesa el tubo",
             "c3": "WT", "n3": "soldada a las esquinas",
+            "c4": "Diafragma interno", "n4": "una placa dentro del tubo",
             "legend": "Elevaciones, con la viga a la derecha. Esquemas propios, sin escala."},
         "external_diaphragm": {
             "c0": "Elevación", "c1": "Planta a la altura del ala", "strip": "franja lateral",
@@ -224,6 +240,13 @@ TEXTS = {
             "n1": "se dobla entre ellas.",
             "legend": "Rojo: tracción; azul: compresión; ocre: soldadura. Esquemas propios, sin "
                       "escala."},
+        "internal_diaphragm": {
+            "c0": "Elevación", "c1": "Planta a la altura del ala",
+            "around": "soldadura a las cuatro paredes",
+            "n0": "La fuerza cruza la cara cargada, entra en la placa y sale",
+            "n1": "por las soldaduras a las dos paredes laterales.",
+            "legend": "Rojo: tracción; azul: compresión; ocre: soldadura. Esquemas propios, sin "
+                      "escala."},
         "signos": {
             "column": "en el lado más cargado de la columna",
             "n0": "M y M2 del mismo signo se equilibran en la columna (carga de gravedad).",
@@ -237,6 +260,7 @@ TEXTS = {
             "c1": "Welded flanges", "n1": "directly to the face of the tube",
             "c2": "Through plates", "n2": "the plate goes through the tube",
             "c3": "WT", "n3": "welded to the corners",
+            "c4": "Internal diaphragm", "n4": "a plate inside the tube",
             "legend": "Elevations, with the beam on the right. The program's own sketches, not to "
                       "scale."},
         "external_diaphragm": {
@@ -261,6 +285,13 @@ TEXTS = {
             "c0": "Elevation", "c1": "Plan at the flange", "corner": "weld at both corners",
             "n0": "The WT takes the force to the two side walls. Its flange",
             "n1": "bends between them.",
+            "legend": "Red: tension; blue: compression; ochre: weld. The program's own sketches, "
+                      "not to scale."},
+        "internal_diaphragm": {
+            "c0": "Elevation", "c1": "Plan at the flange",
+            "around": "weld to the four walls",
+            "n0": "The force crosses the loaded face, enters the plate and",
+            "n1": "leaves through the welds to the two side walls.",
             "legend": "Red: tension; blue: compression; ochre: weld. The program's own sketches, "
                       "not to scale."},
         "signos": {
