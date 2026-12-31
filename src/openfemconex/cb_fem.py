@@ -59,7 +59,7 @@ from openconex.kernel import hss
 from openconex.units import Kind
 
 from openfemconex.checks import CURRENT, Edition, _calc, fillet_weld_line
-from openfemconex.holes import Hole, follow, hole_diameter, live_pairs, open_holes, reindex
+from openfemconex.holes import EDGE, Hole, follow, hole_diameter, live_pairs, open_holes, reindex
 from openfemconex.model import E_STEEL, Steel, footprint_matrix
 from openfemconex.shear_tab_fem import (
     CONTACT_TENSION,
@@ -648,7 +648,7 @@ def build_model(conn: ColumnOnBeam, size: float | None = None,
 
         def hole(ids: np.ndarray, x: float, y: float) -> np.ndarray:
             c = coords[ids - 1]
-            return ids[np.hypot(c[:, 0] - x, c[:, 1] - y) <= r * math.sqrt(2) + EPS]
+            return ids[(np.abs(c[:, 0] - x) <= r + EDGE) & (np.abs(c[:, 1] - y) <= r + EDGE)]
 
         for x, y in bolts_xy:
             hp, hf = hole(pids, x, y), hole(fl_ids, x, y)

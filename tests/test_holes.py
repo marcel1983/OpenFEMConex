@@ -37,8 +37,8 @@ def volume(nodes, cells):
 
 def test_standard_holes():
     # AISC 360-22 Table J3.3: 3/4 in → 13/16; 1 in → 1 1/8
-    assert holes.hole_diameter(19.05) == pytest.approx(13 / 16 * 25.4)
-    assert holes.hole_diameter(25.4) == pytest.approx(9 / 8 * 25.4)
+    assert holes.hole_diameter(19.05) == pytest.approx(13 / 16 * 25.4, abs=0.01)
+    assert holes.hole_diameter(25.4) == pytest.approx(9 / 8 * 25.4, abs=0.01)
 
 
 def test_the_hole_is_an_octagon_with_the_real_net_width():

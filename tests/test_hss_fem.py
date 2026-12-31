@@ -347,3 +347,16 @@ def test_side_plates_moment_rotation(tmp_path):
     c = F.moment_rotation(conn, tmp_path, fast=True)
     assert c.converged and c.shear
     assert c.theta_bolt is not None and 0.7 * c.Mp < c.M_u < c.Mp
+
+
+def test_large_blind_bolt_holes_beside_the_lines_of_the_other_plates():
+    """The holes of a blind bolt are large: next to them pass the grid lines of the staggered
+    bolts of the other pair of plates, which must not join the patch of the hole."""
+    data, _ = conn_of("side_plates")
+    data["side"].update(faces="both", bolt_type="blind", blind_name="PC", blind_shear="180 kN",
+                        blind_hole="1.3125 in")
+    m = F.build_model(hp.build(data, SI), fast=True)
+    for cells in (m.tubes, m.plate_a, m.plate_b):
+        x = m.nodes[cells - 1]
+        for a, b in ((0, 1), (1, 2), (2, 3), (3, 0), (0, 4), (1, 5), (2, 6), (3, 7)):
+            assert np.linalg.norm(x[:, a] - x[:, b], axis=1).min() > 1.0

@@ -37,8 +37,9 @@ face, the contact opens and closes there and Newton does not converge."""
 
 
 def hole_diameter(d: float) -> float:
-    """Standard hole of a bolt [mm] (AISC 360-22 Table J3.3)."""
-    return d + (1 / 8 if d >= 25.4 - 1e-6 else 1 / 16) * 25.4
+    """Standard hole of a bolt [mm] (AISC 360-22 Table J3.3). Rounded to 0.01 mm: the meshes round
+    their nodes to 1e-4 mm, and a longer figure would put the same line at two places."""
+    return round(d + (1 / 8 if d >= 25.4 - 1e-6 else 1 / 16) * 25.4, 2)
 
 
 @dataclass(frozen=True)

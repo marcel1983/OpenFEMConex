@@ -48,7 +48,7 @@ from openconex.core.model import HSSKind, HSSShape
 from openconex.units import Kind
 
 from openfemconex.checks import CURRENT, Edition, _calc, fillet_weld_line
-from openfemconex.holes import Hole, follow, hole_diameter, live_pairs, open_holes, reindex
+from openfemconex.holes import EDGE, Hole, follow, hole_diameter, live_pairs, open_holes, reindex
 from openfemconex.model import E_STEEL, Steel
 from openfemconex.shear_tab_fem import (
     CONTACT_TENSION,
@@ -663,7 +663,9 @@ def _side_model(s: HSSSplice, size: float | None, fast: bool) -> HSSFemModel:
 
                 def hole(ids: np.ndarray, wall: bool) -> np.ndarray:
                     c = coords[ids - 1]
-                    near = np.hypot(c[:, 0] - x, c[:, uax] - u) <= r * math.sqrt(2) + EPS
+                    # the square of the hole: a circle through its corners would take lines of
+                    # the staggered bolts of the other pair of plates
+                    near = ((np.abs(c[:, 0] - x) <= r + EDGE) & (np.abs(c[:, uax] - u) <= r + EDGE))
                     if wall:
                         near &= sg * c[:, ax] >= face - 1.5 * tube.t
                     return ids[near]
