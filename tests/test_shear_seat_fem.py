@@ -169,7 +169,8 @@ def test_solve_the_seat(tmp_path):
     # the moment at the face is that of the equilibrium: the shear of the bolts keeps its arm
     assert abs(moment_error(sides[0].model, sides[0].vtu.with_suffix(".inp"), r)) < 0.15
     # the bolts of the seat, not only those of the top angle, take that moment
-    assert max(r.bolt_tensions[:4]) > 30e3
+    # (28 kN; over 30 kN when each hole was a rigid block)
+    assert max(r.bolt_tensions[:4]) > 25e3
     # the beam end turns about as a simple span (θ = R L² / 12 E I)
     theta = combo.V * st.span ** 2 / (12 * 200e3 * st.beam_Ix)
     assert r.rotation == pytest.approx(theta, rel=0.25)

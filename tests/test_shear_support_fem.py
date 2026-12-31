@@ -12,6 +12,7 @@ from openfemconex import shear_face_fem as ff
 from openfemconex import shear_support_fem as ss
 from openfemconex import shear_tab_fem as sf
 from openfemconex import shear_tab_project as stp
+from test_shear_face_fem import moment_error
 
 US = UnitSystem()
 KIP = 4448.2216
@@ -117,7 +118,9 @@ def test_real_girder_web_lowers_prying_and_moment(tmp_path):
     _, rigid_st = build("end_plate", rigid_support=True)
     rigid = sf.solve_combination(rigid_st, combo, tmp_path / "rigid", fast=True)[0].results
     assert real.converged and real.V == pytest.approx(combo.V, rel=1e-3)
-    assert real.M < 0.8 * rigid.M  # 63 against 90 kip·in, both in equilibrium with the beam
+    assert real.M < 0.8 * rigid.M  # both in equilibrium with the beam
+    model = sf.build_model(rigid_st, fast=True)
+    assert abs(moment_error(model, tmp_path / "rigid" / f"{combo.name}.inp", rigid)) < 0.15
     assert max(real.bolt_tensions) < max(rigid.bolt_tensions)
     assert 0 < real.support_peeq < sf.STRAIN_LIMIT
 

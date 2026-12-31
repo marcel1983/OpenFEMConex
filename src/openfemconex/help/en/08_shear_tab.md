@@ -817,13 +817,13 @@ LRFD combination):
 | Connection | Support | M at the face, rigid → real | Most tensioned bolt | Sum of tensions |
 |---|---|---|---|---|
 | Single plate II.A-17A | W14X90 flange (0.71 in.) | 156 → 156 kip·in | — | — |
-| End plate II.A-11A | W21X62 web (0.40 in.) | 90 → 63 kip·in | 11.8 → 8.8 kips | 55 → 29 kips |
-| Double angle II.A-1A | W14X90 flange (0.71 in.) | 822 → 817 kip·in | 16.6 → 17.3 kips | 158 → 155 kips |
-| Double angle II.A-1A | W14X90 web (0.44 in.) | 822 → 499 kip·in | 17.3 → 17.8 kips | 165 → 90 kips |
+| End plate II.A-11A | W21X62 web (0.40 in.) | 77 → 56 kip·in | 13.5 → 7.8 kips | 56 → 30 kips |
+| Double angle II.A-1A | W14X90 flange (0.71 in.) | 801 → 789 kip·in | 19.4 → 19.4 kips | 166 → 164 kips |
+| Double angle II.A-1A | W14X90 web (0.44 in.) | 801 → 468 kip·in | 19.7 → 17.3 kips | 172 → 123 kips |
 
 A thick flange behaves almost as a rigid support; a thin web cuts the moment and the
-total bolt tension a lot. The tension of the top bolt of the double angle hardly
-changes: it comes from the local prying of the thin angle legs, not from the
+total bolt tension a lot. The tension of the top bolt of the double angle changes
+little: it comes from the local prying of the thin angle legs, not from the
 support. The program also checks the **plastic strain of the support** with the same Analysis
 limit as the plate and the beam. The segment does not include the loads of the
 support itself (column axial load, girder bending) nor other connections at the same

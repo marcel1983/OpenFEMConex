@@ -337,8 +337,8 @@ diferencia por el redondeo de los agujeros).
 Modelo CalculiX (`shear_face_fem.py`, el resto en `shear_tab_fem.py`): la placa entre
 la cara del apoyo (x = 0) y la viga, que comparte los nodos del alma con la placa
 (soldadura rígida); cada nodo de la cara apoya con un GAPUNI que comprime y no
-tracciona (suavizado `SMOOTH`); cada perno es un parche rígido del agujero con un
-resorte axial E·A_b/agarre y un cubo de material de perno a corte (ley de la Parte 7
+tracciona (suavizado `SMOOTH`); la placa tiene sus agujeros y cada perno sigue el
+movimiento medio del acero bajo su cabeza (`holes.follow`), con un resorte axial E·A_b/agarre en su eje y un cubo de material de perno a corte (ley de la Parte 7
 con R_ult = mín(F_nv A_b, 2.4 d t F_u de la placa y del apoyo)). Las referencias del
 agujero, del cubo y del apoyo están en el plano de contacto (x = 0): una ecuación entre
 nodos con distinto x pasaría el cortante sin su par, V·(t + 10 mm), como ocurría hasta la
@@ -428,7 +428,7 @@ Pruebas: `tests/test_shear_tab.py` y `tests/test_shear_hss_fem.py`.
 Módulo `openfemconex.shear_tab_fem`: placa y viga (hasta el centro del vano, con su
 destaje) en hexaedros C3D8I elastoplásticos, la placa empotrada en la cara del
 apoyo (rígido), el ala superior arriostrada lateralmente y cada perno como un cubo
-C3D8 de un material elastoplástico a corte entre cuerpos rígidos de los contornos de
+C3D8 de un material elastoplástico a corte entre el acero que rodea
 sus agujeros en la placa y en el alma (CalculiX sigue los resortes no lineales con
 su rigidez secante y no converge cuando el perno empieza a apoyar tras la holgura;
 la plasticidad da la tangente consistente). El cubo de lado b sigue la ley sobre el
@@ -533,8 +533,8 @@ del FEM queda cerca de M/(d − t_f)/4 por perno.
 `splice_fem.py` arma el modelo de un empalme pernado (`BeamSplice` o `ColumnSplice`):
 los dos miembros como mallas propias de hexaedros (C3D8I; C3D8 en la parte elástica
 lejana), las cubreplacas de ala exteriores e interiores y las de alma, y cada perno como
-un cubo de "material de perno" entre dos cuerpos rígidos (los nodos del agujero del
-miembro y los de los agujeros de sus cubreplacas) cuyo corte sigue la ley de la Parte 7,
+un cubo de "material de perno" entre el movimiento medio del acero que rodea el agujero del
+miembro y el del que rodea los de sus cubreplacas, cuyo corte sigue la ley de la Parte 7,
 R = R_d(1 − e^(−10Δ))^0.55, con R_d = φR_ult o R_ult/Ω y
 R_ult = mín(n_s F_nv A_b h_f, k d t F_u del miembro, k d Σt F_u de las cubreplacas)
 (k = 2.4 con deformación considerada, h_f el factor de rellenos de §J5.2 en los pernos

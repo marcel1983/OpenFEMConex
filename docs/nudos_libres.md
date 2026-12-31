@@ -767,10 +767,14 @@ cada perno sigue el movimiento medio del acero bajo su cabeza, como en el nudo l
 | HSS redondo con bridas, ET-1 | Tracción del perno más cargado | 165 kN | 154 kN | 117 kN |
 | Viga sobre columna VSC-1 | Tracción del perno más cargado | 65.7 kN | 56.4 kN | 49.4 kN |
 | Armadura sobre columna HSS, AA-2 | Tracción del perno más cargado | 171 kN | 164 kN | 80 kN |
+| Doble ángulo empernado (corte) | Tracción del perno más cargado a la columna | 77.1 kN | 86.3 kN | 73.3 kN |
 | Momento a columna HSS con placa pasante, MT-3 | Von Mises de membrana a menos de 1 d de los pernos | 106 MPa | 167 MPa | 162 MPa |
 | Momento a columna HSS con WT, MT-4 | Von Mises de membrana a menos de 1 d de los pernos | 82 MPa | 123 MPa | 105 MPa |
 
 El bloque explica toda la diferencia de ET-3 y la mayor parte de la de VSC-1. En ET-1 y AA-2 explica una parte pequeña; el resto sigue como se dice arriba.
+En el doble ángulo la tracción sube: la placa gira más alrededor del agujero, y en el catálogo el perno tira en su eje y no
+lo frena con la cabeza. Con los cuatro resortes del nudo libre bajo la cabeza, el catálogo bajaba a 53 kN con la malla rápida, por debajo
+del nudo libre; por eso se dejó en el eje, que queda del lado seguro.
 
 ## Verificaciones
 

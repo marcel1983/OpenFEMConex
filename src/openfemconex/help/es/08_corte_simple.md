@@ -830,13 +830,13 @@ menos momento. Resultados de los ejemplos con malla rápida (combinación LRFD m
 | Conexión | Apoyo | M en la cara, rígido → real | Perno más traccionado | Suma de tracciones |
 |---|---|---|---|---|
 | Placa simple II.A-17A | ala W14X90 (0.71 in) | 156 → 156 kip·in | — | — |
-| Placa de extremo II.A-11A | alma W21X62 (0.40 in) | 90 → 63 kip·in | 11.8 → 8.8 kips | 55 → 29 kips |
-| Ángulo doble II.A-1A | ala W14X90 (0.71 in) | 822 → 817 kip·in | 16.6 → 17.3 kips | 158 → 155 kips |
-| Ángulo doble II.A-1A | alma W14X90 (0.44 in) | 822 → 499 kip·in | 17.3 → 17.8 kips | 165 → 90 kips |
+| Placa de extremo II.A-11A | alma W21X62 (0.40 in) | 77 → 56 kip·in | 13.5 → 7.8 kips | 56 → 30 kips |
+| Ángulo doble II.A-1A | ala W14X90 (0.71 in) | 801 → 789 kip·in | 19.4 → 19.4 kips | 166 → 164 kips |
+| Ángulo doble II.A-1A | alma W14X90 (0.44 in) | 801 → 468 kip·in | 19.7 → 17.3 kips | 172 → 123 kips |
 
 Un ala gruesa se comporta casi como un apoyo rígido; un alma delgada reduce mucho
 el momento y la tracción total de los pernos. La tracción del perno superior del
-ángulo doble casi no cambia: viene de la palanca local de las alas delgadas de los
+ángulo doble cambia poco: viene de la palanca local de las alas delgadas de los
 ángulos, no del apoyo. El programa revisa además la **deformación plástica del apoyo** con el mismo límite
 de Análisis que la placa y la viga. El tramo no incluye las cargas propias del apoyo
 (carga axial de la columna, flexión de la viga principal) ni otras conexiones en el
