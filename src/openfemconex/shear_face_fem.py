@@ -11,12 +11,12 @@ so the model differs from the single plate where the plate meets the support:
 * the **beam** from x = t_p to midspan, as in the single plate (cope, bracing of the
   top flange, midspan held by symmetry). The web shares its nodes with the plate over
   the plate length: the fillet welds are taken as rigid (they are checked analytically);
-* each **bolt to the support** is a rigid patch of the plate around the hole, held by
-  a spring along x (the bolt in tension, stiffness E A_b / grip; where the face
+* each **bolt to the support** takes the steel of the plate around its hole (:mod:`.holes`), held
+  by a spring along x (the bolt in tension, stiffness E A_b / grip; where the face
   presses next to the bolt the contact takes the compression) and, across the face
   (y, z), by a cube of an elastic-plastic "bolt material" that follows the
   load-deformation law of AISC Manual Part 7 with the available strength of one bolt
-  (shear, or bearing on the plate or the support). The patch, the cube and the support
+  (shear, or bearing on the plate or the support). That steel, the cube and the support
   meet at the faying surface (x = 0), where the bolt is cut: the shear crosses there, so
   the moment V·e of the beam end reaches the tension of the bolts and the contact whole.
   The support itself is rigid; the contact gaps are smoothed (SMOOTH) so that Newton

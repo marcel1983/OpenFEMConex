@@ -15,8 +15,8 @@ splice in it:
   fillers are not meshed, they reduce the bolt strength as in §J5.2), the inner plates
   of a beam splice and the two web plates;
 * the **bolts**: as in the single-plate model (:mod:`shear_tab_fem`), each bolt is a
-  small cube of a "bolt material" sheared between the nodes of the hole in the member
-  and the nodes of the holes in its plates (rigid bodies), whose shear follows the load-
+  small cube of a "bolt material" sheared between the steel around the hole in the
+  member and that around the holes in its plates (:mod:`.holes`), whose shear follows the load-
   deformation law of AISC Manual Part 7, R = R_d (1 − e^(−10Δ))^0.55, with R_d the
   available strength of one bolt (φ R_ult or R_ult/Ω: shear of all its planes, reduced
   for fillers, and bearing on the member and on the plates). A stiff spring along the

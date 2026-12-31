@@ -674,8 +674,8 @@ la malla rápida lo multiplica por 1.6):
 - atiezadores triangulares horizontales (escalera de hexaedros) soldados con resortes
   a la placa y a la pared lateral; un atiezador de los extremos que caería fuera de la
   placa va en su borde (`tr_scene.stiffener_levels`);
-- pernos: arandelas rígidas sobre los nodos de los agujeros de cada placa y, entre
-  ellas, un resorte axial E A_b/(t_1 + t_2) y dos de cortante con la rigidez inicial de
+- pernos: cada placa con su agujero real; el perno sigue el movimiento medio del acero bajo la
+  cabeza y la tuerca (`holes.follow`) y, entre los dos, un resorte axial E A_b/(t_1 + t_2) y dos de cortante con la rigidez inicial de
   la ley de la Parte 7 (`shear_tab_fem.bolt_stiffness` con φR_ult); sin pretensión;
 - tracción que aguanta el contacto antes de abrirse, σ∞: 0.02 MPa
   (`shear_tab_fem.CONTACT_TENSION`, la misma en empalmes HSS, columna sobre viga y viga
@@ -781,8 +781,8 @@ espesor:
 - pernos: un cubo de material con la ley de la Parte 7 y la resistencia disponible de
   un plano de corte (φ R_ult o R_ult/Ω; R_ult = min(F_nv A_b h_f, k d t F_u del ángulo y
   de la placa), con la mitad del aplastamiento de la placa central para cada plano de
-  un perno a doble corte), entre los nodos del agujero del ángulo y los del elemento
-  (cuerpos rígidos); un resorte rígido a lo largo del perno y otros contra el giro
+  un perno a doble corte), entre el acero que rodea el agujero del ángulo y el que rodea
+  el del elemento (`holes.follow`); un resorte rígido a lo largo del perno y otros contra el giro
   relativo de las chapas alrededor de los ejes normales al perno (sin ellos, un ala
   con una sola línea de pernos no converge);
 - extremo del tramo A empotrado (cuerpo rígido); extremo del tramo B rígido, con N,
@@ -858,7 +858,7 @@ la pared y de la placa; tamaño h = 0.08 del tubo mayor entre 6 y 25 mm (≥ d/2
 × 1.6 con la malla rápida. Los tubos son plásticos hasta 0.25 del tubo de la junta y
 elásticos más lejos, con un largo de un tubo a cada lado. Soldaduras: resortes de
 20·E·h entre los nudos del tubo y de la placa, en estaciones a lo largo del perímetro.
-Pernos: SPRING2 entre los cuerpos rígidos de los dos agujeros, axial E A_b/agarre y al
+Pernos: SPRING2 entre el acero que rodea los dos agujeros (`holes.follow`), axial E A_b/agarre y al
 corte con la rigidez de la Parte 7 (`bolt_stiffness`); ajustados sin pretensión
 (`build_model(pretension=True)` agrega la pretensión de la Tabla J3.1 en un primer paso,
 para la curva). Contacto nudo a superficie entre las bridas (E/20 por mm, σ∞ 0.02 MPa).
@@ -873,8 +873,8 @@ va al reporte), `fem_tube_strain` y `fem_plate_strain` (5 %) y `fem_converged`.
 
 S-1 (`_side_model`): los tubos a la separación `gap`, cada cubreplaca una malla propia
 (un C3D8I en el espesor) con el relleno unido a ella; líneas de malla en los bordes de
-los agujeros. Cada perno y cara es un conector SPRING2 entre el cuerpo rígido del
-agujero de la cubreplaca y el de la pared, a lo largo del perno (eje y o z, E A_b/agarre
+los agujeros. Cada perno y cara es un conector SPRING2 entre el acero que
+rodea el agujero de la cubreplaca y el que rodea el de la pared (`holes.follow`), a lo largo del perno (eje y o z, E A_b/agarre
 con agarre = placa + relleno + pared) y dos al corte con la ley de la Parte 7 y
 R_ult = min(un plano de corte o el del fabricante, 2.4 d t F_u de la placa o la pared);
 un perno pasante son dos conectores. Contacto nudo a superficie entre cada cubreplaca
@@ -966,7 +966,7 @@ ajustan a las caras de la columna, la placa y la viga cuando caen a menos de 0.1
 Viga C3D8I a 1.5 d de cada lado (elástica C3D8 más allá de medio alto de la placa),
 extremos empotrados (cuerpo rígido); atiezadores con nudos compartidos; placa en
 contacto nudo a superficie con el ala (penalti E/20 por mm, σ∞ 0.02 MPa, sin fricción);
-pernos: cuerpos rígidos en los nudos de cada agujero unidos por un resorte axial
+pernos: el acero que rodea cada agujero (`holes.follow`) unido por un resorte axial
 E A_b/agarre y dos al corte con `bolt_stiffness(design_strength(r_ult))`; columna de
 1.5 veces su mayor dimensión (elástica pasado un ancho), soldadura con resortes
 20 E h entre los nudos de su extremo y los de la placa, agrupados en estaciones del
@@ -1110,7 +1110,7 @@ la ayuda integrada (tema *Arriostres en la unión viga-columna*) los explica al 
 | Viga CJP | Alas unidas con resortes rígidos (grupo `beam.cjp`, sin verificar); alma con agujeros de acceso y ½ in de separación (`wm_fem._hole`, `WEB_GAP`); en el alma de la columna, placas de conexión soldadas a las alas de la columna (`beam.plate`) |
 | Alma de la columna | Dos capas de sólidos; con `web_backed`, u_x = 0 en su plano medio (`ARModel.web_fixed`). El giro y el desplazamiento de la columna en las curvas se miden en sus alas, sin la flexión del alma |
 | Malla (`ar_mesh.build_model`) | Sólidos C3D8I por pieza (columna, viga, cartela, placa o ángulos, extremo del arriostre), 12 mm (20 mm en rápida). Los pernos y filetes no exigen nodos comunes: cada punto se amarra a nodos auxiliares por `*EQUATION` con pesos que reproducen un campo lineal |
-| Pernos | Resorte de corte de 200 mm de cota numérica con la ley de la Parte 7 por φR_n (corte o aplastamiento) en cada plano; resorte axial solo a tracción en el ala de la columna y en la de la viga. Sin holgura ni fricción |
+| Pernos | Resorte de corte de 200 mm de cota numérica con la ley de la Parte 7 por φR_n (corte o aplastamiento) en cada plano; resorte axial solo a tracción en el ala de la columna y en la de la viga. Sin holgura ni fricción. Las piezas y las cartelas tienen sus agujeros reales (`ar_mesh.holed` arma el modelo dos veces: la primera, para saber dónde van) y el perno sigue el movimiento medio del acero bajo su cabeza |
 | Filetes | Resortes rígidos por estación; recta de mínimos cuadrados a lo largo de cada filete de la viga y de la placa, media en la ranura del HSS; resistencia direccional (§J2.4) |
 | Apoyos y cargas | Columna articulada en sus extremos; V y N de la viga con el momento equivalente para que pasen por la cara de la columna; arriostre cargado en su extremo, libre de moverse a un lado y sin giro fuera del plano; NLGEOM. Vc queda solo en el analítico |
 | Imperfección | Curvatura inicial de la cartela: máx(L_Thornton/200, 2 mm), hacia el lado desfavorable (con un HSS empernado, el de su placa) (EN 1993-1-5, Anexo C) |
@@ -1364,7 +1364,7 @@ ancha que la cara; placa pasante y WT al menos tan anchas como el tubo.
 | Malla | Hexaedros C3D8I y cuñas; tubo de esquinas rectas con dos elementos en la pared; tamaño B/20 entre 8 y 14 mm, 1.6 veces mayor en la malla rápida |
 | Material | Columna, viga, placas y filetes elastoplásticos con F_y y F_u nominales; la viga es elástica lejos de la junta. NLGEOM |
 | Soldaduras | CJP: nudos compartidos. Filetes del ala: cuñas con sus catetos. Diafragmas, placas pasantes y placa del alma: resortes a lo largo de cada borde soldado, `fillet_weld_line` con su fuerza por unidad de largo. WT: resortes en las dos soldaduras de las esquinas, con la garganta de la Tabla J2.2 y φ 0.80. El tubo está cortado en cada placa pasante |
-| Pernos | Resorte entre dos agujeros rígidos, con la rigidez de `wm_fem` |
+| Pernos | Resorte entre el acero que rodea los dos agujeros, bajo la cabeza y la tuerca (`holes.follow`), con la rigidez de `wm_fem` |
 | Columna | Extremos sin desplazamiento lateral y con giro libre; P_c arriba menos el cortante de las vigas; M_c que exceda del que ya deja el nudo, uniforme. Extremo libre si `column_end_distance` cae dentro del tramo |
 | ASD | Cargas × 1.5; las fuerzas se dividen entre 1.5 al verificar |
 | Verificaciones | `fem_convergence`, `fem_indentation` (3 % de B, con las alas soldadas a la cara), `fem_strain_*`, `fem_web_bolts`, `fem_flange_bolts`, `fem_web_weld`, `fem_column_weld`, `fem_plate_weld`, `fem_flange_weld` |

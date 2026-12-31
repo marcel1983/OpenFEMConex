@@ -33,8 +33,8 @@ supporting member meshed with hexahedra like the beam:
 The face of the support carries the grid lines of the connection, so each node of the
 plate (or angle) face finds a node of the support at the same place: the contact gaps
 of the end plate and of the angles join the two, the weld of the single plate is a
-stiff spring between them, and each bolt to the support pulls on a rigid patch of the
-support around its hole. The support is elastic-plastic steel with its own grade, so
+stiff spring between them, and each bolt to the support pulls on the steel of
+the support around its hole. The support is elastic-plastic steel with its own grade, so
 its local yielding is checked as a plastic strain like the plate and the beam.
 
 Same axes and units as :mod:`openfemconex.shear_tab_fem`.

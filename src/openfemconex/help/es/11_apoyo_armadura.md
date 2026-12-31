@@ -142,8 +142,8 @@ El modelo sigue el camino de la fuerza del diseño analítico, solo con la unió
   finales, con toda la carga puesta.
 - **Pernos**: un resorte a lo largo del perno (E·A<sub>b</sub>/L, ajustado sin
   pretensión, como los modelos de resistencia de la Parte 9: la tracción ya incluye la
-  palanca) y dos de cortante (rigidez inicial de la ley de la Parte 7) entre dos
-  arandelas rígidas.
+  palanca) y dos de cortante (rigidez inicial de la ley de la Parte 7) entre el
+  acero de las dos placas bajo la cabeza y la tuerca, alrededor de sus agujeros.
 - **Barras**: cuerpos rígidos sobre su huella en la cara de la placa de armadura,
   cargados en su punto de trabajo con las mismas fuerzas que la resultante analítica.
 

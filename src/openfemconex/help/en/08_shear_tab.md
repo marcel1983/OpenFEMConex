@@ -645,7 +645,7 @@ after the analytic checks. The model is:
   adds up to the reaction V; the axial load P is applied at midspan. The floor
   braces the top flange laterally.
 - **Bolts**: each bolt is a small cube of an elastic-plastic material that joins
-  the edge of the web hole to the edge of the plate hole and works in shear in the
+  the steel around the web hole to the steel around the plate hole and works in shear in the
   plane of the plate: its force follows, on the resultant slip (horizontal and
   vertical), the load-deformation law of
   the AISC Manual Part 7, R = R<sub>d</sub>(1 − e<sup>−10Δ</sup>)<sup>0.55</sup>
@@ -690,8 +690,8 @@ The end plate changes the model where the connection meets the support:
   element that presses and does not pull (no friction). As the beam end rotates,
   the lower part of the plate presses on the support and the upper part lifts off;
   that contact is what pries on the top bolts.
-- **Bolts to the support**: the edge of each hole is a rigid body. Outwards it is
-  held by a spring with the axial stiffness of the bolt, E·A<sub>b</sub>/grip
+- **Bolts to the support**: the plate has its holes and each bolt follows the mean motion of the
+  steel under its head. Outwards it is held by a spring with the axial stiffness of the bolt, E·A<sub>b</sub>/grip
   (plate plus support); in the plane of the face, by a cube of bolt material with
   the Part 7 law and R<sub>ult</sub> = the least of F<sub>nv</sub>A<sub>b</sub> and
   bearing on the plate and on the support (2.4 d t F<sub>u</sub>). The shear crosses
@@ -760,8 +760,8 @@ top angle on the top flange keeps it upright. The model has:
   the seat node at the same place through a frictionless contact (compression
   only); the top flange touches the top angle the same way.
 - **Bolts through the flanges** (two in the seat, at the workable gage of the beam
-  flange, and those of the top angle): a rigid patch of the flange and one of the
-  angle around the hole, joined by linear springs (shear: the initial stiffness of
+  flange, and those of the top angle): the steel of the flange and of the
+  angle under the head, around their holes, joined by linear springs (shear: the initial stiffness of
   the Manual Part 7 law; axial: E·A<sub>b</sub>/grip).
 
 As the beam end turns, the bottom flange moves towards the support over the seat and
@@ -805,9 +805,9 @@ it:
   very stiff springs in the three directions; their forces give the weld, the shear
   V, the axial load and the moment M at the face.
 - **End plate and double angle:** the frictionless contact goes from the plate or the
-  leg to the support, each bolt to the support pulls on a rigid patch of the flange
-  or web around its hole (its axial stiffness E·A<sub>b</sub>/grip), and its shear
-  cube bears on that same patch. V, N and M come from the reactions of the ends of
+  leg to the support, each bolt to the support pulls on the steel of the flange
+  or web under its head, around its hole (its axial stiffness E·A<sub>b</sub>/grip), and its shear
+  cube bears on that same steel. V, N and M come from the reactions of the ends of
   the segment, with their arm.
 
 With the real support the flange or web bends under the connection and the

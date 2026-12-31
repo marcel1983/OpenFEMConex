@@ -15,7 +15,7 @@ The model is its own, made of hexahedra (C3D8I) on tensor grids:
   there. The gravity load is spread on the top flange so that the reaction at the
   connection is V. With the beam to midspan the moment the connection takes comes
   from its own stiffness, not from an assumed inflection point;
-* the **bolts**: the nodes of each hole (plate and web) are rigid bodies, joined by
+* the **bolts**: the steel around each hole (plate and web, :mod:`.holes`) is joined by
   springs in the plane of the plate (along x and z) that follow the load-deformation
   curve of the bolt group method of AISC Manual Part 7, R = R_d (1 − e^(−10Δ))^0.55
   with Δ in inches, the same law behind the instantaneous centre. R_d is the

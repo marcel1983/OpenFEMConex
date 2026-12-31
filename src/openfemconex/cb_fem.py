@@ -13,8 +13,8 @@ of each member:
 * the **base plate** (A-1, A-2, A-4) pressed against the beam flange by node-to-surface
   contact (linear penalty, no friction: compression goes by contact, as in the analytic
   design); in A-4 a second plate under the bottom flange;
-* the **bolts**: each bolt joins the nodes of its hole in the plate and in the flange (a
-  rigid washer on each) by a linear spring along the bolt, E A_b / grip (snug tight, as
+* the **bolts**: each bolt joins the steel of the plate and of the flange around its real
+  holes (:mod:`.holes`) by a linear spring along the bolt, E A_b / grip (snug tight, as
   in the strength models of AISC Manual Part 9: the bolt tension includes prying), and
   two springs across it (the first stiffness of the Part 7 law of a bolt in shear);
 * the **column** (W or HSS), a column depth and a half long, plastic near

@@ -239,7 +239,7 @@ of the flange appears by itself.
 - **WT**: its flange is joined to the tube only at the two welds of the corners. The bearing of the
   flange on the face is not counted.
 - **Internal diaphragm**: springs between the plate and the four walls, on its flat part.
-- **Bolts**: one spring per bolt between its two holes, which are rigid.
+- **Bolts**: one spring per bolt between the steel around its two holes, under the head and the nut.
 - **Column**: its ends do not move sideways and are free to turn. It carries P<sub>c</sub> and
   M<sub>c</sub>. The corners of the tube are modelled square.
 - **ASD**: the loads are multiplied by 1.5, and the forces are then divided by 1.5.

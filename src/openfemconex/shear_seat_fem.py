@@ -10,7 +10,7 @@ model of the end plate:
 * the **seat angle**, its vertical leg on the support face (x ∈ [0, t]) and its
   outstanding leg under the beam (z ∈ [−d − t, −d]), its length across (y). The face
   of the vertical leg rests on the support through contact gaps and is held by its
-  bolts to the support (rigid hole patch, tension spring, cube of bolt material), as
+  bolts to the support (real holes, tension spring, cube of bolt material), as
   the end plate; a welded seat is tied to the support along both ends of its vertical
   leg instead (the fillet welds of the Manual detail, checked analytically);
 * the **top angle** the same way above the beam: its vertical leg on the support face
@@ -20,7 +20,7 @@ model of the end plate:
   the node of the seat at the same place through a contact gap (it presses, it does
   not pull, no friction); the top flange touches the top angle the same way;
 * the **bolts through the flanges** (two through the seat, those of the top angle):
-  a rigid patch of the flange and one of the angle around the hole, joined by linear
+  the steel of the flange and that of the angle around their holes, joined by linear
   springs (shear stiffness of the Part 7 law, axial E A_b / grip). Their force is
   checked against the bolt shear and bearing strength.
 

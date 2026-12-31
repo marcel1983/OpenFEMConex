@@ -18,8 +18,8 @@ the configurations with plates between the tubes (:data:`FEM_CONFIGURATIONS`):
 * the **welds** of the tubes to the plates: the end of each tube is tied to its plate
   node by node with stiff springs (the fillet all around the tube, plus the bearing of a
   finished end); the force of each spring gives the line force of the weld;
-* the **bolts** (flanges): each bolt joins the nodes of its hole in the two plates (a
-  rigid washer under the head and under the nut) by a linear spring along the bolt,
+* the **bolts** (flanges): each bolt joins the steel of the two plates under the head and under the
+  nut, around its real holes (:mod:`.holes`), by a linear spring along the bolt,
   E A_b / grip (snug tight, as in the strength models of AISC Manual Part 9: the bolt
   tension includes prying) and two springs across it (the first stiffness of the Part 7
   law of a bolt in shear);

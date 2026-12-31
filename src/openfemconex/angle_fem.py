@@ -14,8 +14,8 @@ splice in it:
   between the backs of a 2L (the fillers are not meshed: they reduce the bolt strength as
   in §J5.2) or the nested splice angle in the inner corner;
 * the **bolts**: as in the beam splice (:mod:`splice_fem`), each bolt is a small cube of
-  a "bolt material" sheared between the nodes of the hole in the angle and the nodes of
-  the hole in the splice element (rigid bodies), whose shear follows the load-
+  a "bolt material" sheared between the steel around the hole in the angle and that around the
+  hole in the splice element (:mod:`.holes`), whose shear follows the load-
   deformation law of AISC Manual Part 7 with the available strength of one bolt (shear
   of one plane, reduced for fillers, and bearing on the angle and on the element). A
   central-plate bolt in double shear is one cube for each angle. A stiff spring along

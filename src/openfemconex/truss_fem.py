@@ -19,8 +19,8 @@ The model follows the load path of the analytic design (``openconex.connections.
   the sidewalls of the HSS, welded to both (stiff springs on the two legs). A triangle
   on the tensor grid is a staircase of hexahedra;
 * the **truss plate**, against the column plate (the same contact), and
-  the **bolts**: each bolt joins the nodes of its hole in the two plates (a rigid washer
-  under the head and under the nut) by a spring along the bolt that only works in
+  the **bolts**: each bolt joins the steel of the two plates under the head and under
+  the nut, around its real holes (:mod:`.holes`), by a spring along the bolt that only works in
   (E A_b / grip, snug tight as in the strength models of AISC Manual Part 9: the bolt
   tension includes prying; where the plates are pressed together the contact, far
   stiffer, carries the compression) and two linear springs across it (the first

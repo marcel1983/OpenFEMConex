@@ -655,7 +655,7 @@ conexiones de corte.
   ala superior y suma la reacción V; la carga axial P se aplica en el centro del
   vano. El piso arriostra lateralmente el ala superior.
 - **Pernos**: cada perno es un pequeño cubo de un material elastoplástico que une
-  el contorno del agujero del alma con el del agujero de la placa y trabaja a corte
+  el acero alrededor del agujero del alma con el de alrededor del agujero de la placa y trabaja a corte
   en el plano de la placa: su fuerza sigue, sobre el deslizamiento resultante
   (horizontal y vertical), la ley carga-deformación del
   Manual AISC Parte 7, R = R<sub>d</sub>(1 − e<sup>−10Δ</sup>)<sup>0.55</sup> con Δ
@@ -700,8 +700,8 @@ La placa de extremo cambia el modelo donde la conexión toca el apoyo:
   de separación que comprime y no tracciona (sin fricción). Cuando el extremo de la
   viga gira, la parte baja de la placa aprieta el apoyo y la parte alta se separa;
   ese contacto es el que hace palanca sobre los pernos superiores.
-- **Pernos al apoyo**: el contorno de cada agujero es un cuerpo rígido. Hacia afuera
-  lo sujeta un resorte con la rigidez axial del perno, E·A<sub>b</sub>/agarre (placa
+- **Pernos al apoyo**: la placa tiene sus agujeros y cada perno sigue el movimiento medio del
+  acero bajo su cabeza. Hacia afuera lo sujeta un resorte con la rigidez axial del perno, E·A<sub>b</sub>/agarre (placa
   más apoyo); en el plano de la cara, un cubo de material de perno con la ley de la
   Parte 7 y R<sub>ult</sub> = el menor entre F<sub>nv</sub>A<sub>b</sub> y el
   aplastamiento en la placa y en el apoyo (2.4 d t F<sub>u</sub>). El corte cruza en
@@ -772,8 +772,8 @@ La viga no cuelga de su alma: su ala inferior se apoya en el ángulo de asiento 
   nodo del asiento en el mismo lugar por un contacto sin fricción (comprime, no
   tracciona); el ala superior toca el ángulo superior igual.
 - **Pernos que atraviesan las alas** (dos en el asiento, en el gramil del ala de la
-  viga, y los del ángulo superior): un parche rígido del ala y otro del ángulo
-  alrededor del agujero, unidos por resortes lineales (a corte, la rigidez inicial de
+  viga, y los del ángulo superior): el acero del ala y el del ángulo
+  bajo la cabeza, alrededor de sus agujeros, unidos por resortes lineales (a corte, la rigidez inicial de
   la ley del Manual Parte 7; axial, E·A<sub>b</sub>/agarre).
 
 Al girar el extremo de la viga, el ala inferior se acerca al apoyo sobre el asiento y
@@ -819,9 +819,9 @@ del apoyo enfrente:
   apoyo por resortes muy rígidos en las tres direcciones; sus fuerzas dan la
   soldadura, el corte V, la carga axial y el momento M en la cara.
 - **Placa de extremo y ángulo doble:** el contacto sin fricción va de la placa o del
-  ala al apoyo, cada perno al apoyo tira de un parche rígido del ala o del alma
-  alrededor de su agujero (su rigidez axial E·A<sub>b</sub>/agarre), y su cubo a corte
-  se apoya en ese mismo parche. V, N y M se obtienen de las reacciones de los
+  ala al apoyo, cada perno al apoyo tira del acero del ala o del alma
+  bajo su cabeza, alrededor de su agujero (su rigidez axial E·A<sub>b</sub>/agarre), y su cubo a corte
+  se apoya en ese mismo acero. V, N y M se obtienen de las reacciones de los
   extremos del tramo, con su brazo.
 
 Con el apoyo real el ala o el alma se dobla bajo la conexión y la conexión toma

@@ -226,8 +226,8 @@ design, with nothing but the splice in it:
   member away from it.
 - **The splice plates** on the flanges (outer and inner) and on the web. The fillers
   are not meshed: they reduce the bolt strength as in §J5.2.
-- **The bolts**: each one is a small cube of a "bolt material" between the nodes of
-  the hole in the member and those of the holes in its plates, whose shear follows
+- **The bolts**: each one is a small cube of a "bolt material" between the steel
+  around the hole in the member and that around the holes in its plates, whose shear follows
   the load-deformation law of Manual Part 7,
   R = R<sub>d</sub>(1 − e<sup>−10Δ</sup>)<sup>0.55</sup>, with R<sub>d</sub> the
   available strength of one bolt (φR<sub>ult</sub> or R<sub>ult</sub>/Ω: shear of its

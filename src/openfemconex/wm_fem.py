@@ -31,7 +31,7 @@ The model follows the connection as built, made of hexahedra (C3D8I) on tensor g
   beam flange, welded to the column face with fillets (stiff springs, both fillets) or
   with CJP (bolted plates without a fillet size: shared nodes) and either
   fillet-welded to the flange along its longitudinal (and transverse) welds or bolted to
-  it (rigid hole bodies and Part 7 springs in the plane of the flange, a stiff clamp
+  it (around their real holes, with Part 7 springs in the plane of the flange, a stiff clamp
   through it). The line force of each plate weld is the FEM resultant spread over the
   whole weld (fillets redistribute, as AISC design assumes);
 * the top flange is braced laterally along its centre line (a floor) and the end

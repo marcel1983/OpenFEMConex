@@ -513,8 +513,8 @@ cada arriostre W se resuelve también aparte, en cada combinación en que tiene 
 
 Se revisan los pernos (por su deformación, con la curva del Manual, Parte 7), los filetes
 (J2.4) y la deformación plástica de la cartela, de las piezas y del arriostre. Los rellenos se
-suponen rígidos y el modelo no tiene agujeros, así que la sección neta y el bloque de cortante
-son solo de las fórmulas. Las combinaciones con la misma fuerza comparten el cálculo. Si el
+suponen rígidos. Las piezas tienen sus agujeros, pero el modelo no incluye la rotura: la sección neta y
+el bloque de cortante se revisan con las fórmulas. Las combinaciones con la misma fuerza comparten el cálculo. Si el
 modelo no llega a toda la carga, la conexión no cumple.
 
 **Curva fuerza-desplazamiento**: el botón **Resolver** agrega dos curvas por arriostre W, en
@@ -621,7 +621,7 @@ los arriostres W.
   local de la placa bajo la cartela la revisa el modelo CalculiX.
 - El modelo del extremo de un arriostre W es aparte del de la placa base: tiene fijos los
   bordes soldados de la cartela y no reparte la fuerza entre la placa y la columna. No
-  incluye agujeros ni filetes transversales.
+  incluye filetes transversales.
 - El modelo CalculiX no incluye las cartelas cuando hay una columna opuesta (pernos
   pasantes).
 - El U del refuerzo de la sección neta es una

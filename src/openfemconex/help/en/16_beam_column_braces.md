@@ -478,14 +478,16 @@ its bolts, when it is bolted), or the angles with their bolts. All the steel is 
 elastic away from the joint.
 
 - **Bolts**: each shear plane follows the load-deformation curve of Part 7 of the Manual with the
-  design strength of the bolt (shear or bearing). There is no clearance in the holes. On the
+  design strength of the bolt (shear or bearing). The parts and the gussets have their holes, without
+  clearance, and the bolt follows the mean motion of the steel under its head. On the
   column flange and on the beam flange they also work in tension, with the prying that comes from the contact.
 - **W-shape brace**: the model has the end of the shape, its reinforcing plates and every part (tees,
   angles or plates) with its bolts and its longitudinal fillets. The force is shared between the web
   and the flanges by the stiffness of the parts, so each group may take somewhat more or less than
   with the sharing by areas of the formulas. The fillers are taken as rigid, and two angles back to
-  back work as one tee. The holes and the transverse fillet, whose strength is not counted, are not
-  in the model: the net section and block shear are checked only with the formulas. The bolts of the
+  back work as one tee. The transverse fillet, whose strength is not counted, is not in
+  the model. The parts and the shape have their holes, but the model does not include rupture: the net
+  section and block shear are checked with the formulas. The bolts of the
   parts are checked in shear, without the tension that the eccentricity of the angles gives them.
 - **Fillets**: they join the edges with very stiff springs; their force is checked with the
   directional strength of §J2.4. Along the long edges the demand is the straight line that best

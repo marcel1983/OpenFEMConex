@@ -76,6 +76,20 @@ first increment.
   bending fixed at both ends over grout + tp/2, 12·E·I/L³, between the plate
   bottom and the concrete next to the rod.
 
+## Bolt holes
+
+In every bolted connection the plates, angles, gussets and shapes have the holes of their bolts, with
+the diameter of the standard hole (Table J3.3). In the grid meshes each hole is a polygon with eight
+sides or more, with the real width at the net section.
+
+- The bolt **does not stiffen the plate**: it follows the mean motion of the steel under its head,
+  within 0.8 diameters of its axis, through the whole thickness (`*EQUATION`). That zone takes the
+  force of the bolt and deforms.
+- Next to the hole the stress is higher than away from it, because the force goes around the opening
+  and enters through the zone of the head. A little plastic strain there is normal.
+- The model does not include the contact of the shank with the edge or the rupture of the steel.
+  Bearing, tearout, net section and block shear are checked with the formulas (§J3.11, §D2, §J4).
+
 ## Shear lug and loads
 
 - The lug is a bearing spring between plate and concrete, stiffness Ec × width,
