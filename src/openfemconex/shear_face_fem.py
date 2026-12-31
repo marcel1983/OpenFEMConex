@@ -727,12 +727,13 @@ def _web_bolt_elements(f, m: FaceModel, webs: list[list[int]], eid: int, extra: 
                 f.write(f"{i}, " + ", ".join(f"{v:.5f}" for v in joint) + "\n")
             for j, leg in enumerate(legs):
                 follow(f, m.nodes, [leg], [(first + 2 * j, joint)], rotation=first + 2 * j + 1)
-            for name, dof, node, stiffness in (("GRIP", 2, first, K_CLAMP),
-                                               ("TILTX", 1, first + 1, K_CLAMP * BLOCK ** 2),
-                                               ("TILTZ", 3, first + 1, K_CLAMP * BLOCK ** 2)):
-                eid += 1
-                f.write(f"*ELEMENT, TYPE=SPRING2, ELSET={name}{k + 1}\n{eid}, {node}, {node + 2}\n"
-                        f"*SPRING, ELSET={name}{k + 1}\n{dof}, {dof}\n{stiffness:.6e}\n")
+            for name, node, stiffness in (("GRIP", first, K_CLAMP),
+                                          ("TILT", first + 1, K_CLAMP * BLOCK ** 2)):
+                for dof in (1, 2, 3):
+                    eid += 1
+                    f.write(f"*ELEMENT, TYPE=SPRING2, ELSET={name}{k + 1}_{dof}\n"
+                            f"{eid}, {node}, {node + 2}\n*SPRING, ELSET={name}{k + 1}_{dof}\n"
+                            f"{dof}, {dof}\n{stiffness:.6e}\n")
         if gap:  # the far face of the cube slides in the holes of the angles along x
             f.write(f"*NSET, NSET=WB{k + 1}\n" + ", ".join(str(v) for v in ids[10:]) + "\n")
             f.write(f"*RIGID BODY, NSET=WB{k + 1}, REF NODE={ids[4]}, ROT NODE={ids[5]}\n")

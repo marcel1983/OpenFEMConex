@@ -759,10 +759,11 @@ def write_inp(path: str | Path, m: SpliceModel, loads: FemLoads, *, increments: 
                 for ids in pairs:
                     eid += 1
                     f.write(f"{eid}, {ids[0]}, {ids[2]}\n")
-        for dof in (1, 2, 3):  # the bolt keeps its two plates together, on the member
+        # the bolt keeps its two plates together, on the member. Without the springs across the
+        # bolt nothing holds one plate against the other: the block follows the mean of both
+        for dof in (1, 2, 3):
             for name, first in (("GRIP", 0), ("TILT", 1)):
-                pairs = [(ids[first], v) for b, ids in shared for v in ids[first + 2::2]
-                         if (b.axis_dof == dof) == (name == "GRIP")]
+                pairs = [(ids[first], v) for _, ids in shared for v in ids[first + 2::2]]
                 if pairs:
                     f.write(f"*ELEMENT, TYPE=SPRING2, ELSET={name}{dof}\n")
                     for a, b_ in pairs:
