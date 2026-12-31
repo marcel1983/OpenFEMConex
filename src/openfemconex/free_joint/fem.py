@@ -842,10 +842,11 @@ def wall_dent(p: PlateMesh, u: np.ndarray) -> float:
 def tube_dents(m: FreeMesh, u: np.ndarray) -> dict[str, float]:
     """Largest indentation of each round tube, by its wall: how much more a wall moves across
     itself than the two sides of the tube at a right angle to it, at the same section."""
-    tubes: dict[str, list[PlateMesh]] = {}
+    tubes: dict[tuple[str, str], list[PlateMesh]] = {}
     for p in m.plates.values():
         if is_facet(p.piece):
-            tubes.setdefault(p.piece.body, []).append(p)
+            part = p.piece.name.rpartition(".face_")[2].partition("_")[2]  # between two plates
+            tubes.setdefault((p.piece.body, part), []).append(p)
     out = {}
     for walls in tubes.values():
         n = len(walls)

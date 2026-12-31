@@ -22,6 +22,7 @@ from openfemconex.free_joint.model import (
     Bolts,
     Concrete,
     Cope,
+    Cross,
     Cut,
     EndPlate,
     Forces,
@@ -38,6 +39,6 @@ from openfemconex.free_joint.model import (
 )
 from openfemconex.free_joint.pieces import Piece, Resolved, resolve
 
-__all__ = ["Anchors", "Bolts", "Concrete", "Cope", "Cut", "EndPlate", "Forces", "FreeJoint",
-           "FreeResult", "JointError", "Lug", "Member", "Piece", "Plate", "Reduce", "Resolved",
-           "Shape", "Slot", "Taper", "Weld", "resolve", "solve"]
+__all__ = ["Anchors", "Bolts", "Concrete", "Cope", "Cross", "Cut", "EndPlate", "Forces",
+           "FreeJoint", "FreeResult", "JointError", "Lug", "Member", "Piece", "Plate", "Reduce",
+           "Resolved", "Shape", "Slot", "Taper", "Weld", "resolve", "solve"]

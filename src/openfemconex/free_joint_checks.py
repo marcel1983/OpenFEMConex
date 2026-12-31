@@ -780,7 +780,9 @@ def _dents(m: FreeMesh, res: FreeResult) -> dict[str, tuple[float, float]]:
         y = [v for _, v in p.outline]
         out[name] = dent, max(y) - min(y)
     for body, name in round_ones.items():
-        walls = [p for p in m.source.pieces.values() if p.body == body]
+        part = name.rpartition(".face_")[2].partition("_")[2]
+        walls = [p for p in m.source.pieces.values() if p.body == body
+                 and p.name.rpartition(".face_")[2].partition("_")[2] == part]
         around = sum(np.ptp([v for _, v in p.outline]) for p in walls)
         out[name] = res.dents[name], float(around) / math.pi + walls[0].thickness
     return out

@@ -119,7 +119,8 @@ be moved or changed like any plate.
 ### Cut
 
 It cuts a member with the face of a piece, with a gap if wanted, or with a plane. The side of the far end
-always remains. A cut with a plane takes a point and the direction of what remains, in the axes of the
+always remains. *Additional gap of the web* cuts the web further back than the flanges: it is that of a beam with its flanges
+welded to the column and its web bolted to a plate. Without it the web touches the face and pushes on it. A cut with a plane takes a point and the direction of what remains, in the axes of the
 joint.
 
 ### End corner cut
@@ -158,6 +159,18 @@ weld, choose the whole tube as the piece and the plate as the face.
 
 In a continuous member the slot is an opening in each wall that the plate goes through, and its length is not used. This
 is how a plate goes through the chord of a truss or through a column.
+
+### Tube and plate crossing
+
+It joins a tube that goes on past a plate square to it, such as the diaphragm of an HSS column. The plate goes before it in the list
+and must be larger than the tube. Choose which of the two stays whole:
+
+- **The tube**: the plate has an opening and goes around it. This is the *external diaphragm*.
+- **The plate**: the tube is cut and the plate passes whole. This is the *through plate*. The faces of the tube become stretches: the
+  one with the node keeps its name and the others are chosen by their number, *face +z, stretch 2*.
+
+Then they are welded. With the tube whole, the piece is the plate and the face is the tube; with the plate whole, the piece is the
+tube and the face is the plate. Make the crossing before any hole in the tube. The model has no clearance between plate and tube.
 
 ### Plate
 
@@ -222,6 +235,13 @@ J2.5, and its smallest throat with Table J2.3. It is a rigid joint in the model,
 Both pieces can be a **whole shape**: this welds a tube by its four walls, or both legs of a length of angle.
 *Without weld at the start* and *Welded length* give a partial fillet on each edge, measured from its end closest
 to the node.
+
+The **flare-bevel groove at the corner of a tube** fills the space between the round corner of a rectangular HSS and a flat piece on
+that face: an angle, a plate or the flange of a tee as wide as the tube. The *piece* is the face of the tube and the other one is the
+flat piece. The throat comes from the welding process and the outside radius of the corner, 2t (AISC 360-22, Table J2.2). It is checked
+like a partial penetration weld with that throat, and it is a rigid joint in the model too. The corners of the model are sharp, so the
+weld is at the edge of the tube or, when the flat piece ends
+before it, at the edge of the piece.
 
 *Edge finished to bear* is for a milled column end (AISC 360-22 §M2.6): the compression goes to the other piece in
 bearing and the fillet takes the tension, the shear and the rest. Otherwise all the compression goes through the

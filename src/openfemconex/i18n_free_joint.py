@@ -1237,4 +1237,49 @@ FREE_JOINT: dict[str, str] = {
     "Área de apoyo de la cabeza A_brg": "Bearing area of the head A_brg",
     "Área neta efectiva del arriostre": "Effective net area of the brace",
     "λ del concreto ligero": "λ of lightweight concrete",
+    # tubes that plates cross, flare-bevel welds and moment to HSS columns
+    "Cruce de tubo y placa": "Tube and plate crossing",
+    "Placa que lo cruza": "Plate that crosses it",
+    "Perpendicular al tubo; va antes en la lista":
+        "Square to the tube; it goes before in the list",
+    "Queda entero": "Stays whole",
+    "El tubo: la placa lo rodea": "The tube: the plate goes around it",
+    "La placa: corta el tubo": "The plate: it cuts the tube",
+    "Ranura acampanada en la esquina de un tubo": "Flare-bevel groove at the corner of a tube",
+    "Da la garganta (AISC 360-22, Tabla J2.2). La pieza es la cara del tubo":
+        "Gives the throat (AISC 360-22, Table J2.2). The piece is the face of the tube",
+    "{piece}, tramo {n}": "{piece}, stretch {n}",
+    "Placas que cruzan un tubo: a escuadra con él y sin holgura. Si queda una separación entre "
+    "la placa y la pared, aumente el cateto en lo que mida (AWS D1.1).":
+        "Plates that cross a tube: square to it and without clearance. If a gap is left between"
+        " the plate and the wall, increase the leg by its size (AWS D1.1).",
+    "Soldaduras de ranura acampanada en las esquinas de los tubos: la garganta de la Tabla J2.2"
+    " supone un radio exterior de 2 t; confirme la del procedimiento con una probeta.":
+        "Flare-bevel groove welds at the corners of the tubes: the throat of Table J2.2 assumes"
+        " an outside radius of 2 t; confirm that of the procedure with a test piece.",
+    "la placa {piece} rodea el tubo": "plate {piece} goes around the tube",
+    "la placa {piece} corta el tubo y pasa entera": "plate {piece} cuts the tube and passes whole",
+    "ranura acampanada en las esquinas del tubo ({process})":
+        "flare-bevel groove at the corners of the tube ({process})",
+    "el nombre de catálogo de la columna girada: aquí es un tubo con sus medidas y su espesor "
+    "de diseño":
+        "the catalogue name of the turned column: here it is a tube with its sizes and its "
+        "design thickness",
+    "los requisitos de AISC 341 para el marco ordinario":
+        "the requirements of AISC 341 for the ordinary moment frame",
+    "las placas o las WT son más angostas que la columna: no llegan a soldarse a sus esquinas":
+        "the plates or the tees are narrower than the column: they do not reach its corners to be "
+        "welded there",
+    "el momento y el cortante de la columna, Mc y Vc: aquí, como en el modelo del catálogo, solo "
+    "lleva su fuerza axial":
+        "the moment and the shear of the column, Mc and Vc: here, as in the model of the "
+        "catalogue, it only carries its axial force",
+    " y {gap} más en el alma": " and {gap} more in the web",
+    "Holgura adicional del alma": "Additional gap of the web",
+    "Para un alma que no se suelda a la cara donde llegan las alas. Vacío: ninguna":
+        "For a web that is not welded to the face where the flanges arrive. Empty: none",
+    "la holgura entre las placas y la columna: la compresión pasa por contacto, como en el "
+    "catálogo; si no van a tocarse, desmarque el borde cepillado en sus soldaduras":
+        "the clearance between the plates and the column: the compression goes in bearing, as in "
+        "the catalogue; if they will not touch, untick the finished edge of their welds",
 }

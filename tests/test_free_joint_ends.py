@@ -61,9 +61,7 @@ def test_no_connection_of_the_examples_is_left_out():
             catalogue.rebuild(c, SI)
         except catalogue.NotYet as error:
             left.append((c["name"], str(error)))
-    # the free joint has no flare-bevel groove at the corners of a tube (docs/nudos_libres.md)
-    assert [name for name, why in left if "ranura acampanada" not in why] == []
-    assert len(left) == 1
+    assert left == []
 
 
 @pytest.mark.parametrize("configuration", ["tab_hss", "seated_hss", "single_angle"])
