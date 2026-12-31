@@ -274,7 +274,7 @@ def test_welded_moment_report_in_english(english, kind):
 
 
 @pytest.mark.parametrize("kind", ["bracing_plates", "bracing_angles", "bracing_welded",
-                                  "bracing_web"])
+                                  "bracing_web", "bracing_hss", "bracing_hss_through"])
 def test_bracing_report_in_english(english, kind):
     from openconex.units import UnitSystem
 
@@ -332,9 +332,10 @@ def test_seismic_w_brace_report_in_english(english, changes):
 
 def test_bracing_advice_and_fields_in_english(english):
     from openfemconex import bracing_advice as ba
+    from openfemconex import bracing_hss as bh
     from openfemconex.gui.bracing_panel import NOTES, PAGES
 
-    texts = [t for _, t in ba.ADVICE + ba.ANGLE_ADVICE] + [*NOTES.values(), *PAGES]
+    texts = [t for _, t in ba.ADVICE + ba.ANGLE_ADVICE + bh.ADVICE] + [*NOTES.values(), *PAGES]
     for fields in PAGES.values():
         texts += [t for f in fields for t in (f.label, f.tip) if t]
     assert [t for t in texts if tr(t) == t and SPANISH.search(t)] == []

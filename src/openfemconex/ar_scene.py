@@ -32,7 +32,8 @@ from openconex.connections.moment.fr_moment import MomentConnection
 from openconex.connections.shear.check import ShearConnection, ShearType
 from openconex.core.model import IShape
 
-from openfemconex.ar_mesh import beam_start, bolt_lines, plate_span, web_plate_bolts
+from openfemconex import bracing_hss
+from openfemconex.ar_mesh import _clipped, beam_start, bolt_lines, plate_span, web_plate_bolts
 from openfemconex.ar_w_mesh import tee_stem
 from openfemconex.tb_scene import BOLT, CONCRETE, PLATE, STEEL, Part, _box
 
@@ -62,13 +63,25 @@ def _cylinder(p, q, d: float):
 
 
 def _column(conn: BeamColumnBrace, z0: float, z1: float) -> list[Part]:
-    s = conn.column
+    if conn.on_hss:
+        return _tube(conn, z0, z1)
+    s = conn.w_column
     rects = [(-s.d / 2, -s.d / 2 + s.tf, -s.bf / 2, s.bf / 2),
              (s.d / 2 - s.tf, s.d / 2, -s.bf / 2, s.bf / 2),
              (-s.d / 2 + s.tf, s.d / 2 - s.tf, -s.tw / 2, s.tw / 2)]
     if conn.on_web:
         rects = [(y0, y1, x0, x1) for x0, x1, y0, y1 in rects]
     return [Part(_box(*r, z0, z1), STEEL, 1.0, "columna") for r in rects]
+
+
+def _tube(conn: BeamColumnBrace, z0: float, z1: float) -> list[Part]:
+    """HSS column, see-through when a plate crosses it."""
+    s: Any = conn.column
+    d, b, t = s.d / 2, s.bf / 2, s.t
+    opacity = 0.45 if bracing_hss.any_through(conn) else 1.0
+    return [Part(_box(*r, z0, z1), STEEL, opacity, "columna") for r in (
+        (d - t, d, -b, b), (-d, -d + t, -b, b), (-d + t, d - t, b - t, b),
+        (-d + t, d - t, -b, -b + t))]
 
 
 def beam_parts(s: IShape, x0: float, x1: float) -> list[Part]:
@@ -259,7 +272,10 @@ def _brace_parts(conn: BeamColumnBrace, role: str) -> list[Part]:
         return np.array([x0 + p[0], y, sign * (conn.eb + side.gap + p[1])])
 
     name = "cartela superior" if role == "upper" else "cartela inferior"
-    outline = [at(p, -g.thickness / 2) for p in gusset_polygon(brace, ec)]
+    poly = gusset_polygon(brace, ec)
+    if getattr(side.column, "through", False):
+        poly = bracing_hss.across(_clipped(poly, g.clip), 2 * conn.ec + bracing_hss.THROUGH_END)
+    outline = [at(p, -g.thickness / 2) for p in poly]
     out = [Part(_prism(outline, (0.0, g.thickness, 0.0)), GUSSET, 1.0, name)]
     out += brace_end(brace, ec, at,
                      "arriostre superior" if role == "upper" else "arriostre inferior")
@@ -312,7 +328,7 @@ def _link(conn: BeamColumnBrace, link: ShearConnection, z0: float, z1: float,
     if link.type is ShearType.DOUBLE_ANGLE:
         xs = [x0 + link.beam_bolt_line]
         x1, half = xs[0] + el.leh_beam, web / 2
-        ts = conn.column.tw if conn.on_web else conn.column.tf
+        ts = conn.w_column.tw if conn.on_web else conn.w_column.tf
         for s in (1.0, -1.0):
             for y0, y1, x_end in ((half, half + t, x1),
                                   (half + t, half + link.outstanding_leg, x0 + t)):
@@ -328,7 +344,8 @@ def _link(conn: BeamColumnBrace, link: ShearConnection, z0: float, z1: float,
         gage = getattr(el, "gage", 0.0)
         a = x0 + getattr(el, "a", 0.0)
         xs = [a + i * gage for i in range(lines)]
-        out.append(Part(_box(x0, xs[-1] + el.leh, -web / 2 - t, -web / 2, z0, z1), PLATE, 1.0,
+        back = -x0 - bracing_hss.THROUGH_END if getattr(el, "through", False) else x0
+        out.append(Part(_box(back, xs[-1] + el.leh, -web / 2 - t, -web / 2, z0, z1), PLATE, 1.0,
                         "placa"))
         grip = (web / 2 + 0.7 * d, -web / 2 - t - 0.7 * d)
     out += [Part(_cylinder((x, grip[0], z), (x, grip[1], z), d), BOLT, 1.0, "pernos")
@@ -338,7 +355,7 @@ def _link(conn: BeamColumnBrace, link: ShearConnection, z0: float, z1: float,
 
 def _moment_parts(conn: BeamColumnBrace, mc: MomentConnection) -> list[Part]:
     """Web plate of a beam with CJP flanges and, on a column web, its connection plates."""
-    beam, col = conn.beam, conn.column
+    beam, col = conn.beam, conn.w_column
     w: Any = mc.web
     x0, edge = conn.ec, beam_start(conn)
     out = []

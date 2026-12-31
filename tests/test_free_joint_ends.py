@@ -61,7 +61,20 @@ def test_no_connection_of_the_examples_is_left_out():
             catalogue.rebuild(c, SI)
         except catalogue.NotYet as error:
             left.append((c["name"], str(error)))
-    assert left == []
+    # the free joint has no flare-bevel groove at the corners of a tube (docs/nudos_libres.md)
+    assert [name for name, why in left if "ranura acampanada" not in why] == []
+    assert len(left) == 1
+
+
+@pytest.mark.parametrize("configuration", ["tab_hss", "seated_hss", "single_angle"])
+@pytest.mark.parametrize("face", ["B", "H"])
+def test_shear_connection_on_each_side_of_a_tube(configuration, face):
+    data = shear_tab_project.new_connection(configuration=configuration)
+    data.update(support="HSS12X8X1/2", hss_face=face)
+    joint = resolve(catalogue.rebuild(data, SI).joint)
+    walls = {e.to for e in joint.edges
+             if e.to.startswith("columna.") and not e.piece.startswith("columna.")}
+    assert walls == {"columna.face_zp" if face == "B" else "columna.face_yp"}
 
 
 # ------------------------------------------------------------------------- plate through a tube

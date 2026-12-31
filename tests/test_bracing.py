@@ -27,6 +27,8 @@ from openfemconex.detailing import DETAIL_COMBO
 from openfemconex.report import check_title
 
 UNITS = UnitSystem()
+W_COLUMN_KINDS = [k for k, (_, support) in bp.KINDS.items() if support != "hss"]
+"""Those of an HSS column are in ``test_bracing_hss.py``."""
 EXAMPLE = Path(__file__).parents[1] / "examples" / "arriostres_viga_columna.ocnx"
 
 
@@ -271,7 +273,7 @@ def test_joint_at_the_column_web():
 
 def test_advice_for_every_check():
     default = "Revise los datos que intervienen en esta verificación."
-    for kind in bp.KINDS:
+    for kind in W_COLUMN_KINDS:
         for joint in bp.BEAM_JOINTS:
             data = {**bp.new_connection("", kind), "beam_joint": joint}
             for i in ids(bp.run(data, UNITS)):
@@ -508,7 +510,7 @@ def test_round_hss_with_reinforcing_bars():
 
 def test_example_project_passes():
     conns = json.loads(EXAMPLE.read_text(encoding="utf-8"))["openfemconex"]["connections"]
-    assert [bp.kind_of(c) for c in conns[:4]] == list(bp.KINDS)
+    assert [bp.kind_of(c) for c in conns[:4]] == W_COLUMN_KINDS
     assert len(conns) == 13
     assert bp.system(conns[6]) == "SCBF"
     for c in conns:

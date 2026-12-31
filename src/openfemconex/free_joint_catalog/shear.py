@@ -61,7 +61,7 @@ def convert(data: Mapping[str, Any], units: UnitSystem) -> Conversion:
         wide = s.d if st.hss_face == "B" else s.bf  # depth along the beam
         tall = max(s.d, s.bf) == wide or s.d == s.bf
         support = Member("columna", s.name, slope=90.0, roll=0.0 if tall else 90.0, **kw)
-        face, f = "columna.face_zp" if tall else "columna.face_yn", wide / 2
+        face, f = "columna.face_zp" if tall else "columna.face_yp", wide / 2
     else:
         support, face, f = Member("columna", s.name, slope=90.0, **kw), "columna.top", s.d / 2
     reach = st.legs[0] if st.seat or st.double_angle else \

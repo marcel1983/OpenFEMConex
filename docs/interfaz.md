@@ -191,6 +191,12 @@ en el alma y una SCBF con las piezas soldadas). Con un
 sistema en la página Sismo, los resultados tienen el bloque «AISC 341-22» con los requisitos que
 no dependen de la carga, y Resolver agrega en SCBF las curvas momento-giro en los dos sentidos.
 
+Los arriostres en una columna HSS usan las mismas páginas, con dos tipos en el diálogo: cartela en la
+cara y cartela pasante. Al cambiar *La unión llega a* entre una columna W y una HSS, el programa pone un
+perfil usual y las uniones que esa columna admite. En Cargas aparece la columna Mc. Resolver corre solo
+el cálculo analítico. El ejemplo `examples/arriostres_columna_hss.ocnx` tiene cuatro uniones: cartela en
+la cara, pasante, dos arriostres cerca del extremo de la columna y un pórtico ordinario (OCBF).
+
 Los arriostres en chevrón (V, V invertida y X de dos pisos) siguen el mismo esquema (editor
 `ChevronEditor`, ventana `ChevronWindow`, modo `chevron`), con las páginas Perfiles, Viga como
 miembro, un arriostre derecho, uno izquierdo (cada uno con su página Piezas del W si es de ese

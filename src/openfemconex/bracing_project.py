@@ -4,7 +4,8 @@
 
 An entry of ``openfemconex.connections`` with ``type`` ``bracing`` holds one side of the
 joint: the column (``column``, a W shape, with ``column_grade``), the face that takes the
-joint (``support``, ``flange`` or ``web``), the beam (``beam``, ``beam_grade``), one or two
+joint (``support``, ``flange`` or ``web``; ``hss`` for a rectangular HSS column, see
+:mod:`openfemconex.bracing_hss`), the beam (``beam``, ``beam_grade``), one or two
 braces and how the parts reach the column:
 
 * ``configuration``: gussets to the column with single ``plates``, double ``angles`` or
@@ -48,10 +49,10 @@ braces and how the parts reach the column:
 The load cases give the brace forces ``P1`` (upper) and ``P2`` (lower), tension positive,
 and at the end of the beam the reaction ``V`` (upward on the beam), the axial force ``N``
 beyond the gussets (tension positive) and the moment ``M`` (``cjp`` only), plus the shear
-``Vc`` and axial force ``Nc`` of the column. The analytic checks are those of OpenConex
+``Vc`` and axial force ``Nc`` of the column and, for an HSS, its moment ``Mc``.
+The analytic checks are those of OpenConex
 (:mod:`openconex.connections.bracing.corner`); the joints also have a CalculiX
-model (:mod:`openfemconex.ar_fem`), except with W-shape braces, which have no model
-yet either.
+model (:mod:`openfemconex.ar_fem`), except at an HSS column (:func:`has_fem`).
 """
 
 from __future__ import annotations
@@ -112,7 +113,7 @@ from openconex.core.materials import BOLTS, ELECTRODES, STEELS, SteelGrade
 from openconex.core.model import BoltSpec, HoleType, Threads
 from openconex.units import Kind, UnitSystem, to_internal
 
-from openfemconex import bracing_w, own_sections
+from openfemconex import bracing_hss, bracing_w, own_sections
 from openfemconex.ar_mesh import beam_start
 from openfemconex.detailing import DETAIL_COMBO
 from openfemconex.end_plate_project import _Reader, _shape, _text
@@ -140,6 +141,8 @@ KINDS: dict[str, tuple[str, str]] = {
     "bracing_angles": ("angles", "flange"),
     "bracing_welded": ("welded", "flange"),
     "bracing_web": ("angles", "web"),
+    "bracing_hss": ("welded", "hss"),
+    "bracing_hss_through": ("welded", "hss"),
 }
 """Keys of the Agregar conexión dialog (and of their icons): (configuration, support)."""
 SECTION_KINDS = {"hss": "HSS o PIPE ranurado y soldado",
@@ -150,7 +153,7 @@ W_KINDS = bracing_w.KINDS
 """W-shape braces, only at a beam-column joint for now."""
 TO_BEAM = {"weld": "Soldada con filetes", "angles": "Empernada con ángulos dobles"}
 """How a gusset is joined to the beam flange and its Spanish title."""
-CASE_KEYS = ("P1", "P2", "V", "N", "M", "Vc", "Nc")
+CASE_KEYS = ("P1", "P2", "V", "N", "M", "Vc", "Nc", "Mc")
 METHODS = ("LRFD", "ASD")
 HOLES = {"STD": HoleType.STANDARD, "SSL": HoleType.SHORT_SLOT}
 CONVENTIONAL_A = to_internal(3.5, "in", Kind.LENGTH)
@@ -167,7 +170,8 @@ _BRACE = {"use": True, "name": "", "kind": "hss", "section": "HSS5X5X3/8", "grad
 _GUSSET = {"thickness": "5/8 in", "length": "16 in", "height": "14 in", "edge": "1 1/4 in",
            "side": "1 1/4 in", "clip": "3/4 in", "k": 0.65, "to_beam": "weld",
            "beam_weld": "5/16 in", "beam_rows": 4, "beam_start": "8 in", "beam_gap": "1/2 in",
-           "column_weld": "5/16 in", "to_column": True, "setback": "1/2 in", "rows": 3,
+           "column_weld": "5/16 in", "through": False, "to_column": True,
+           "setback": "1/2 in", "rows": 3,
            "bottom": "3 in", "transfer": 0.0, "work_x": "", "work_y": ""}
 _BOLTS = {"bolt_diameter": "7/8 in", "bolt_grade": "ASTM F3125 Gr. A325",
           "bolt_threads": "X", "hole": "STD", "spacing": "3 in", "lev": "1 1/2 in"}
@@ -176,12 +180,14 @@ _LINK = {"thickness": "1/2 in", "a": "3 in", "leh": "1 3/4 in", "lines": 1,
          "outstanding_leg": "4 in"}
 _BEAM_ANGLES = {"thickness": "1/2 in", "a": "2 1/2 in", "leh": "1 1/2 in", "gage": "5 in",
                 "outstanding_leg": "4 in"}
-_BEAM_LINK = {"rows": 4, "setback": "1/2 in", "plate_thickness": "1 in", "plate_weld": "3/8 in"}
+_BEAM_LINK = {"rows": 4, "setback": "1/2 in", "plate_thickness": "1 in", "plate_weld": "3/8 in",
+              "through": False}
 
 BASE: dict[str, Any] = {
     "type": TYPE, "name": "Arriostres", "configuration": "plates", "beam_joint": "plate",
     "support": "flange", "beam": "W18X50", "beam_grade": "ASTM A992", "column": "W12X96",
-    "column_grade": "ASTM A992", "column_near_end": False, "web_backed": False, "eta": "",
+    "column_grade": "ASTM A992", "column_turned": False, "column_end_distance": "",
+    "column_near_end": False, "web_backed": False, "eta": "",
     "curves": True, "seismic": {"system": "", "clearance": "linear", "clear_length": ""},
     "plate_grade": "ASTM A572 Gr. 50", "electrode": "E70XX",
     "upper": dict(_BRACE), "upper_gusset": dict(_GUSSET),
@@ -214,6 +220,7 @@ TEMPLATES: dict[str, dict[str, Any]] = {
     "bracing_web": {
         "beam_joint": "angles", "gusset_link": dict(_ANGLE_LINK),
         "beam_link": {**_ANGLE_LINK, **_BEAM_LINK}},
+    **bracing_hss.templates(_BRACE, _GUSSET, _LINK, _BEAM_LINK),
 }
 """What each type of the dialog changes in :data:`BASE`: a new connection that passes."""
 
@@ -232,8 +239,22 @@ def on_web(data: Mapping[str, Any]) -> bool:
     return str(data.get("support") or "flange") == "web"
 
 
+def on_hss(data: Mapping[str, Any]) -> bool:
+    """Whether the column is an HSS."""
+    return str(data.get("support") or "") == "hss"
+
+
+def has_fem(data: Mapping[str, Any]) -> bool:
+    """Whether the joint has a CalculiX model."""
+    return not on_hss(data)
+
+
 def kind_of(data: Mapping[str, Any]) -> str:
     """Key of the Agregar conexión dialog (and of its icon) of an entry."""
+    if on_hss(data):
+        through = any(used(data, role) and (data.get(f"{role}_gusset") or {}).get("through")
+                      for role in ROLES)
+        return "bracing_hss_through" if through else "bracing_hss"
     if on_web(data):
         return "bracing_web"
     config = str(data.get("configuration") or "")
@@ -258,6 +279,8 @@ def must_rotate(data: Mapping[str, Any]) -> bool:
 def curve_keys(data: Mapping[str, Any], conn: BeamColumnBrace) -> list[str]:
     """Curves that "Resolver" adds (:func:`openfemconex.ar_curves.curve_keys`). The two
     moment-rotation curves of a joint that must turn are always solved."""
+    if not has_fem(data):
+        return []
     from openfemconex import ar_curves
 
     keys = ar_curves.curve_keys(conn) if data.get("curves", True) else []
@@ -270,6 +293,8 @@ def used_keys(data: Mapping[str, Any]) -> tuple[str, ...]:
     skip = {key for key, role in zip(("P1", "P2"), ROLES, strict=True) if not used(data, role)}
     if data.get("beam_joint") != "cjp":
         skip.add("M")
+    if not on_hss(data):
+        skip.add("Mc")
     return tuple(k for k in CASE_KEYS if k not in skip)
 
 
@@ -536,7 +561,8 @@ def _side(data: Mapping[str, Any], role: str, r: _Reader) -> GussetSide:
     elif config == "welded":
         link = GussetWeld(_positive(r.need(g, "column_weld", "el filete de la cartela a la "
                                                              "columna", Kind.THICKNESS),
-                                    "el filete de la cartela a la columna"))
+                                    "el filete de la cartela a la columna"),
+                          through=on_hss(data) and bool(g.get("through")))
         setback = 0.0
     else:
         rows = _int(g, "rows", f"las filas de pernos de la cartela del {who}", 2)
@@ -574,8 +600,13 @@ def build(data: Mapping[str, Any], units: UnitSystem) -> BeamColumnBrace:
     _fexx(data)
     beam = _shape(_text(data.get("beam")).upper(), data.get("beam_grade") or "ASTM A992",
                   "viga")[1]
-    column = _shape(_text(data.get("column")).upper(),
-                    data.get("column_grade") or "ASTM A992", "columna")[1]
+    hss = on_hss(data)
+    if hss:
+        bracing_hss.require(config, joint)
+        column = bracing_hss.column(data)
+    else:
+        column = _shape(_text(data.get("column")).upper(),
+                        data.get("column_grade") or "ASTM A992", "columna")[1]
     e = data.get("beam_link") or {}
     rows = _int(e, "rows", "las filas de pernos de la viga", 2)
     connection: ShearConnection | MomentConnection
@@ -586,6 +617,9 @@ def build(data: Mapping[str, Any], units: UnitSystem) -> BeamColumnBrace:
         connection = _link(data, "beam_link", joint, rows, r,
                            "los ángulos de la viga" if joint == "angles" else
                            "la placa de la viga")
+        if hss:
+            connection = bracing_hss.beam_plate(connection, column, bool(e.get("through")),
+                                                _fexx(data))
         setback = r.q(e.get("setback"), Kind.LENGTH, 0.0)
     eta = _number(data, "eta", -1.0, "η")
     if eta > 1.0:
@@ -594,8 +628,10 @@ def build(data: Mapping[str, Any], units: UnitSystem) -> BeamColumnBrace:
     try:
         conn = BeamColumnBrace(
             beam, column, connection, sides.get("upper"), sides.get("lower"),
-            support="web" if on_web(data) else "flange", beam_setback=setback,
-            column_near_end=bool(data.get("column_near_end")),
+            support="hss" if hss else "web" if on_web(data) else "flange",
+            beam_setback=setback,
+            column_near_end=not hss and bool(data.get("column_near_end")),
+            column_end=bracing_hss.column_end(data, r) if hss else None,
             web_backed=on_web(data) and bool(data.get("web_backed")),
             eta=eta if eta >= 0 else None)
         joint_forces(conn, BracingForces(1.0, 1.0))
@@ -625,6 +661,8 @@ _SPANISH = (
      "positiva"),
     ("a gusset without connection to the column has no Special Case 2",
      "una cartela sin unión a la columna no admite pasar parte de V_b a la columna"),
+    ("at an HSS column it is welded to the column",
+     "en una columna HSS la cartela va soldada a la columna"),
 )
 
 
@@ -648,6 +686,8 @@ def seismic_frame(data: Mapping[str, Any], units: UnitSystem) -> SeismicFrame | 
     s = data.get("seismic") or {}
     if name not in SYSTEMS:
         raise ValueError(f"sistema sísmico desconocido: {name}")
+    if name == "SCBF" and on_hss(data):
+        raise ValueError(bracing_hss.NO_SCBF)
     clearance = str(s.get("clearance") or "linear")
     if clearance not in CLEARANCES:
         raise ValueError(f"holgura de la cartela desconocida: {clearance}")
@@ -660,7 +700,7 @@ def seismic_frame(data: Mapping[str, Any], units: UnitSystem) -> SeismicFrame | 
 
 # -- combinations and checks -------------------------------------------------------------
 def _kind(key: str) -> Kind:
-    return Kind.MOMENT if key == "M" else Kind.FORCE
+    return Kind.MOMENT if key in ("M", "Mc") else Kind.FORCE
 
 
 @dataclass
@@ -684,7 +724,8 @@ class Combination:
     def forces(self) -> BracingForces:
         v = {k: self.values.get(k, 0.0) for k in CASE_KEYS}
         return BracingForces(upper=v["P1"], lower=v["P2"], R_beam=v["V"], N_beam=v["N"],
-                             M_beam=v["M"], column_shear=v["Vc"], column_axial=v["Nc"])
+                             M_beam=v["M"], column_shear=v["Vc"], column_axial=v["Nc"],
+                             column_moment=v["Mc"])
 
     def any_load(self) -> bool:
         return any(self.values.values())
@@ -837,6 +878,12 @@ def summary(data: Mapping[str, Any]) -> str:
     braces = [data.get(role) or {} for role in ROLES if used(data, role)]
     sections = [("2" if b.get("kind") == "double_angle" else "") + (_text(b.get("section"))
                 or "?") for b in braces]
+    if on_hss(data):
+        return tr("{braces} en {beam} a la columna {column}, {short}",
+                  braces=" + ".join(sections) or "?", beam=_text(data.get("beam")) or "?",
+                  column=_text(data.get("column")) or "?",
+                  short=tr("cartela pasante" if kind_of(data) == "bracing_hss_through" else
+                           "cartela en la cara"))
     text = tr("{braces} en {beam} al alma de {column}, {short}" if on_web(data) else
               "{braces} en {beam} al ala de {column}, {short}",
               braces=" + ".join(sections) or "?", beam=_text(data.get("beam")) or "?",
@@ -904,7 +951,9 @@ def _brace_rows(data: Mapping[str, Any], role: str, side: GussetSide) -> list[li
                     "del ala", n=side.beam_angles.connection.element.rows,
                     start=g.get("beam_start"), gap=g.get("beam_gap"))
     if isinstance(side.column, GussetWeld):
-        plate += tr("; filetes de {w} a la columna", w=g.get("column_weld"))
+        plate += tr("; pasante, con filetes de {w} a las dos caras de la columna"
+                    if side.column.through else "; filetes de {w} a la columna",
+                    w=g.get("column_weld"))
     elif side.column is None:
         plate += "; " + tr("sin unión a la columna (caso especial 3)")
     else:
@@ -938,9 +987,12 @@ def _link_text(data: Mapping[str, Any], block: str, style: str, extended: bool) 
 
 def _data_rows(data: Mapping[str, Any], conn: BeamColumnBrace) -> list[list[str]]:
     short, title = CONFIGURATIONS[str(data.get("configuration") or "plates")]
-    col = tr("{name}, {grade}; la unión llega al alma" if conn.on_web else
-             "{name}, {grade}; la unión llega al ala", name=conn.column.name,
-             grade=conn.column.grade)
+    if conn.on_hss:
+        col = bracing_hss.column_text(data, conn)
+    else:
+        col = tr("{name}, {grade}; la unión llega al alma" if conn.on_web else
+                 "{name}, {grade}; la unión llega al ala", name=conn.column.name,
+                 grade=conn.column.grade)
     if conn.column_near_end:
         col += "; " + tr("la columna termina en la unión")
     if conn.web_backed:
@@ -971,6 +1023,8 @@ def _data_rows(data: Mapping[str, Any], conn: BeamColumnBrace) -> list[list[str]
     else:
         text = tr("{n} filas, ", n=conn.beam_column.element.rows) + _link_text(
             data, "beam_link", str(data.get("beam_joint")), is_extended(conn.beam_column))
+        if getattr(conn.beam_column.element, "through", False):
+            text += tr("; la placa atraviesa la columna")
     rows.append(["Viga a la columna", text])
     return rows
 
@@ -1038,6 +1092,10 @@ def _loads_blocks(data: Mapping[str, Any], results: BracingResults, units: UnitS
             "la fuerza axial de la viga más allá de las cartelas (tracción positiva), M el "
             "momento de la viga (solo con alas CJP; positivo con el ala superior en tracción), "
             "y Vc y Nc el cortante y la fuerza axial de la columna en la unión.")
+    if on_hss(data):
+        text = tr(text) + " " + tr("Nc es positiva en compresión y Mc es el momento de la "
+                                   "columna que comprime la cara de la unión: los dos bajan "
+                                   "la resistencia de esa pared (Q_f).")
     return [("h2", "Cargas"), ("p", text, ""),
             ("table", ["Caso", "Tipo", *keys], rows, set()),
             ("table", ["Combinación", "Método", "Factores", *keys], combos, set())]
@@ -1143,7 +1201,13 @@ def report_blocks(data: Mapping[str, Any], results: BracingResults, units: UnitS
     under ``curves``, those of ``ar_curves.curve_figures``."""
     from openconex.report.builder import fmt
 
-    from openfemconex.bracing_advice import installation_notes, limitations, recommendations
+    from openfemconex.bracing_advice import (
+        advice_for,
+        hss_advice_for,
+        installation_notes,
+        limitations,
+        recommendations,
+    )
     from openfemconex.report import _checks_block, _traces_block, check_title, closing_blocks
 
     conn = build(data, units)
@@ -1166,9 +1230,10 @@ def report_blocks(data: Mapping[str, Any], results: BracingResults, units: UnitS
                    ("Revisión", str(info.get("revision", ""))),
                    ("Normas", "AISC 360-22 (Capítulos D, E y J), Manual AISC 16.ª ed. "
                               "(Partes 7, 9, 10 y 13) y Guía de Diseño 29 de AISC."
-                    if not system(data) else
+                    if not (system(data) or conn.on_hss) else
                     "AISC 360-22 (Capítulos D, E y J), AISC 341-22 (Capítulo F), Manual AISC "
-                    "16.ª ed. (Partes 7, 9, 10 y 13) y Guía de Diseño 29 de AISC."),
+                    "16.ª ed. (Partes 7, 9, 10 y 13) y Guía de Diseño 29 de AISC."
+                    if not conn.on_hss else bracing_hss.CODES[bool(system(data))]),
                    ("Fecha", str(info.get("date") or dt.date.today().isoformat()))]),
         ("p", "Modelo de elementos finitos con CalculiX y verificaciones analíticas."
          if solved else "Cálculo analítico.", "note"),
@@ -1183,7 +1248,9 @@ def report_blocks(data: Mapping[str, Any], results: BracingResults, units: UnitS
                        False))
     if figures:
         blocks.append(("figs", "Esquemas",
-                       [("Configuraciones", f"{figures}/ar_configuraciones.png"),
+                       [("Cartela en la cara y pasante", f"{figures}/ar_hss.png")
+                        if conn.on_hss else
+                        ("Configuraciones", f"{figures}/ar_configuraciones.png"),
                         ("Cómo viaja la fuerza", f"{figures}/ar_fuerzas.png")], False))
     if fem_figures.get(""):
         blocks.append(("figs", "Modelo de elementos finitos",
@@ -1209,7 +1276,9 @@ def report_blocks(data: Mapping[str, Any], results: BracingResults, units: UnitS
                                                ratio=f"{r.worst.ratio:.2f}")))
         for side in r.fem:
             blocks += _fem_blocks(conn, c, side, units, fem_figures, figure_base)
-        if not r.fem:
+        if not has_fem(data):
+            blocks.append(("p", bracing_hss.NO_FEM, "note"))
+        elif not r.fem:
             blocks.append(("p", "Esta combinación no se resolvió con CalculiX: solo tiene "
                                 "las verificaciones analíticas.", "note"))
         blocks += [("h3", "Fuerzas en los bordes de las cartelas"),
@@ -1235,7 +1304,8 @@ def report_blocks(data: Mapping[str, Any], results: BracingResults, units: UnitS
 
         pngs = {k: f"{figure_base}{f}" for k, f in (fem_figures.get("curves") or {}).items()}
         blocks += curve_blocks(results.curves, units, pngs)
-    blocks += closing_blocks(results.ok, rows, recommendations(results.all_checks()),
+    blocks += closing_blocks(results.ok, rows, recommendations(
+        results.all_checks(), hss_advice_for if conn.on_hss else advice_for),
                              [*installation_notes(data, conn), *own_sections.notes(data)],
                              "Requisitos de instalación",
                              limitations(data, conn))
