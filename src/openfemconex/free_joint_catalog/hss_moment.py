@@ -92,6 +92,10 @@ def convert(data: Mapping[str, Any], units: UnitSystem) -> Conversion:
         loads["Pc"] = [("columna", "N", -1.0)]
         for key in ("V", "V2") if mc.two_sided else ("V",):
             loads[key].append(("columna", "N", 1.0))
+    if mc.detail in (HSSDetail.EXTERNAL_DIAPHRAGM, HSSDetail.THROUGH_PLATE):
+        notes.append(tr("la holgura entre las placas y la columna: la compresión pasa por "
+                        "contacto, como en el catálogo; si no van a tocarse, desmarque el borde "
+                        "cepillado en sus soldaduras"))
     if any(str(c.get(k) or "").strip() for c in data.get("cases") or () for k in ("Mc", "Vc")):
         notes.append(tr("el momento y el cortante de la columna, Mc y Vc: aquí, como en el modelo "
                         "del catálogo, solo lleva su fuerza axial"))
@@ -190,7 +194,7 @@ class _Maker:
                          Cross("columna", name, "member" if ring else "plate")]
             if ring:
                 self.weld(f"{name} columna", name, "columna", plate.weld_to_column,
-                          sides=2 if mc.diaphragm_weld_sides == 2 else int(up))
+                          sides=2 if mc.diaphragm_weld_sides == 2 else int(up), bearing=True)
             else:
                 self.weld(f"{name} columna", "columna", name, plate.weld_to_column, bearing=True)
             for beam, s in self.beams:

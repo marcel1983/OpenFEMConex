@@ -1278,4 +1278,8 @@ FREE_JOINT: dict[str, str] = {
     "Holgura adicional del alma": "Additional gap of the web",
     "Para un alma que no se suelda a la cara donde llegan las alas. Vacío: ninguna":
         "For a web that is not welded to the face where the flanges arrive. Empty: none",
+    "la holgura entre las placas y la columna: la compresión pasa por contacto, como en el "
+    "catálogo; si no van a tocarse, desmarque el borde cepillado en sus soldaduras":
+        "the clearance between the plates and the column: the compression goes in bearing, as in "
+        "the catalogue; if they will not touch, untick the finished edge of their welds",
 }

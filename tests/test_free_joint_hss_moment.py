@@ -186,6 +186,8 @@ def test_welds_of_each_detail(name, groups):
     r = resolve(catalogue.rebuild(data, SI).joint)
     for group, count in groups.items():
         assert len([e for e in r.edges if e.group == group]) == count, group
+    around = [e for e in r.edges if e.group.endswith("columna")]
+    assert all(e.bearing for e in around)  # the compression goes in contact, as in the catalogue
     mc = hss_moment_project.build(data, SI)
     rows = len([b for b in r.bolts if b.group.startswith("pernos alma")])
     assert rows == mc.web.rows * (2 if mc.two_sided else 1)
