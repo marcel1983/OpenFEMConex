@@ -11,11 +11,12 @@ rectangulares y redondos, tubos y vigas armadas, con su dirección, giro y excen
 
 | Operación | Qué hace |
 |---|---|
-| `Cut` | Corta una barra con la cara de una pieza o con un plano |
+| `Cut` | Corta una barra con la cara de una pieza o con un plano. `web` corta el alma más atrás que las alas |
 | `Cope` | Quita una esquina de una barra: despatinado (ala y alma) o agujero de acceso (solo alma) |
 | `Reduce` | Sección reducida (RBS): un arco en los dos bordes de las dos alas, de largo b y profundidad c, a una distancia a del extremo |
 | `Taper` | Altura variable: un ala de un W o de una viga armada se inclina hacia la otra desde una sección, y el alma la sigue. El ala queda en tramos (`bottom`, `bottom_2`, `bottom_3`) |
 | `Slot` | Ranura en el extremo de un HSS para la placa que entra en él, con su espesor y sin holgura. En un tubo continuo, la abertura de cada pared que la placa atraviesa |
+| `Cross` | Cruce de un tubo con una placa perpendicular a él. `whole="member"`: la placa lleva una abertura y rodea el tubo (diafragma exterior). `whole="plate"`: la placa pasa entera y el tubo queda en tramos (`face_zp`, `face_zp_2`…); el que tiene el nudo conserva su nombre |
 | `Shape` | Trozo de perfil como accesorio: ángulos de una unión, asientos. Se coloca por su talón a media longitud, con la dirección de su largo (`u`) y la de su eje z (`v`) |
 | `Plate` | Placa plana de contorno cualquiera, en los ejes del nudo o de una barra |
 | `EndPlate` | Placa contra la cara de una pieza, en el extremo de una barra que se corta a ella |
@@ -23,7 +24,7 @@ rectangulares y redondos, tubos y vigas armadas, con su dirección, giro y excen
 | `Concrete` | Bloque de concreto contra una cara de una placa: f'c, espesor, bordes desde el centro de la placa (0: el concreto sigue), mortero, fricción, placa embebida a ras y placa de la otra cara (`far`). `held` dice si se apoya por detrás o por los lados |
 | `Anchors` | Anclas de un bloque: varillas (`rod`), pernos de cabeza (`stud`) o pernos que lo atraviesan (`through`), en puntos medidos desde el centro de la placa. Con `shear` toman cortante |
 | `Lug` | Llave de cortante bajo la placa, en u, en v o en cruz |
-| `Weld` | Filetes, penetración completa (`size=0`) o parcial (`throat`), en los bordes de una pieza que tocan a otra, solo en el tramo que está sobre ella. También de borde con borde, sin filete. Las piezas pueden ser un perfil entero. `start` y `length` dan un filete parcial en cada borde |
+| `Weld` | Filetes, penetración completa (`size=0`) o parcial (`throat`), en los bordes de una pieza que tocan a otra, solo en el tramo que está sobre ella. También de borde con borde, sin filete. Las piezas pueden ser un perfil entero. `start` y `length` dan un filete parcial en cada borde. Con `flare` (SMAW, FCAW-G…) es la ranura acampanada de las esquinas de un HSS rectangular: la pieza es la cara del tubo y la garganta sale de la Tabla J2.2 con R = 2t |
 
 Cada pared de un perfil es una pieza (`shapes.py`), con su nombre en los ejes de la barra:
 
@@ -172,8 +173,8 @@ diseño de los anclajes por lo que entrega la viga o la fluencia de la placa.
 
 | Familia | Se convierte | Todavía no |
 |---|---|---|
-| Corte simple | Placa, placa pasante, uno o dos ángulos, placa de extremo, asientos y placas dobladas, sobre W o HSS | Ángulo doble soldado a las esquinas del tubo |
-| Momento | Placa de extremo, CJP, WUF-W, RBS y placas de ala, contra el ala o el alma de la columna | Placa de extremo contra el alma |
+| Corte simple | Placa, placa pasante, uno o dos ángulos, placa de extremo, asientos y placas dobladas, sobre W o HSS; ángulos soldados a las esquinas del tubo | — |
+| Momento | Placa de extremo, CJP, WUF-W, RBS y placas de ala, contra el ala o el alma de la columna. A una columna HSS: diafragma exterior o interior, alas soldadas a la cara, placa pasante y WT, de uno o dos lados y con el tubo que termina arriba | Placa de extremo contra el alma |
 | Empalmes W, L y HSS | Con cubreplacas, a tope, placa de extremo, bridas y ángulos; tubos redondos; pernos pasantes y ciegos; una o dos placas pasantes | Un solo ángulo de alas desiguales |
 | Columna sobre viga y viga sobre columna | Con placa, W o HSS; viga inclinada, de altura variable y acartelada | Ala superior inclinada, columna inclinada hacia el lado de la viga |
 | Nudos y apoyos de armadura | Tubo con tubo, cartela sobre 2L, T o HSS, apoyo en una columna W o HSS o en concreto; placa que atraviesa el tubo; apoyo y empalme con cartela | Asiento deslizante sobre acero, relleno soldado |
@@ -757,7 +758,7 @@ notas de montaje.
 
 En el archivo, una conexión tiene `members` (perfil, `azimuth`, `slope`, `roll`, `offset_y`,
 `offset_z`, `reference`, `gap`, `supported`, `continuous`, `ends`, `carries`, `load_at`, `seismic` y los datos de su papel), `operations` (cada una con
-`op`: `Cut`, `Cope`, `Reduce`, `Taper`, `Slot`, `Plate`, `EndPlate`, `Shape`, `Bolts`, `Weld`, `Concrete`, `Anchors` o `Lug`) y `cases`, donde `loads` guarda las fuerzas de
+`op`: `Cut`, `Cope`, `Reduce`, `Taper`, `Slot`, `Cross`, `Plate`, `EndPlate`, `Shape`, `Bolts`, `Weld`, `Concrete`, `Anchors` o `Lug`) y `cases`, donde `loads` guarda las fuerzas de
 cada barra (`N`, `Vy`, `Vz`, `Mx`, `My`, `Mz`, en los ejes de la barra).
 
 - Las fuerzas de las barras que no sostienen el nudo cargan el modelo. Las que se escriben en la

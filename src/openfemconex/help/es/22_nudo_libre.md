@@ -120,7 +120,8 @@ se pueden mover o cambiar como cualquier placa.
 ### Corte
 
 Corta una barra con la cara de una pieza, con una holgura si se quiere, o con un plano. Siempre queda el
-lado del extremo lejano. En el corte con un plano se dan un punto y la dirección de lo que queda, en ejes
+lado del extremo lejano. *Holgura adicional del alma* corta el alma más atrás que las alas: es la de una viga con las alas soldadas a
+la columna y el alma apernada a una placa. Sin ella, el alma toca la cara y la empuja. En el corte con un plano se dan un punto y la dirección de lo que queda, en ejes
 del nudo.
 
 ### Recorte en el extremo
@@ -158,6 +159,18 @@ el tubo entero como pieza y la placa como cara.
 
 En una barra continua la ranura es una abertura en cada pared que la placa atraviesa, y su largo no se usa. Así pasa
 una placa por el cordón de una armadura o por la columna.
+
+### Cruce de tubo y placa
+
+Une un tubo que sigue de largo con una placa perpendicular a él, como el diafragma de una columna HSS. La placa va antes en
+la lista y debe ser más grande que el tubo. Elija cuál de los dos queda entero:
+
+- **El tubo**: la placa se abre y lo rodea. Es el *diafragma exterior*.
+- **La placa**: el tubo se corta y la placa pasa entera. Es la *placa pasante*. Las caras del tubo quedan en tramos: el que
+  tiene el nudo conserva su nombre y los otros se eligen por su número, *cara +z, tramo 2*.
+
+Después se sueldan. Con el tubo entero, la pieza es la placa y la cara es el tubo; con la placa entera, la pieza es el tubo y la
+cara es la placa. Haga el cruce antes de poner agujeros en el tubo. El modelo no lleva holgura entre la placa y el tubo.
 
 ### Placa
 
@@ -224,6 +237,13 @@ garganta mínima con la Tabla J2.3. Es una unión rígida en el modelo, sin la d
 Las dos piezas pueden ser un **perfil entero**: así se suelda un tubo por sus cuatro paredes, o las dos alas de
 un trozo de ángulo. *Sin soldar al principio* y *Largo soldado* dan un filete parcial en cada borde, medido desde
 su extremo más cercano al nudo.
+
+La **ranura acampanada en la esquina de un tubo** llena el hueco entre el redondo de la esquina de un HSS rectangular y una
+pieza plana apoyada en esa cara: un ángulo, una placa o el ala de una T tan anchos como el tubo. La *pieza* es la cara del tubo y la
+otra es la pieza plana. La garganta sale del proceso de soldadura y del radio exterior de la esquina, 2t (AISC 360-22, Tabla J2.2).
+Se verifica como una penetración parcial con esa garganta, y en el modelo también es una unión rígida. Las esquinas del modelo
+son vivas, así que la soldadura va en el borde del tubo o, si la pieza
+plana termina antes, en el borde de la pieza.
 
 *Borde cepillado: apoya por contacto* es para el extremo de una columna cepillado o fresado (AISC 360-22 §M2.6): la
 compresión pasa a la otra pieza por contacto y el filete toma la tracción, el cortante y lo que reste. Sin

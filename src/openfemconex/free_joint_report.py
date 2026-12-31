@@ -13,7 +13,7 @@ from openconex.units import Kind, UnitSystem
 from openfemconex import free_joint_checks as checks
 from openfemconex import free_joint_project as fj
 from openfemconex import free_joint_seismic as seismic
-from openfemconex.free_joint import FreeJoint, Resolved, Shape, Slot, resolve
+from openfemconex.free_joint import Cross, FreeJoint, Resolved, Shape, Slot, resolve
 from openfemconex.free_joint.buckling import STOCKY
 from openfemconex.free_joint.concrete import Block
 from openfemconex.free_joint.shapes import family_of, own_sizes
@@ -185,6 +185,14 @@ def installation_notes(source: Resolved) -> list[str]:
         notes.append("Ranuras de los tubos: el modelo no lleva la holgura del montaje. Si queda "
                      "una separación entre la placa y la pared, aumente el cateto en lo que mida "
                      "(AWS D1.1).")
+    if any(isinstance(op, Cross) for op in source.joint.operations):
+        notes.append("Placas que cruzan un tubo: a escuadra con él y sin holgura. Si queda una "
+                     "separación entre la placa y la pared, aumente el cateto en lo que mida (AWS "
+                     "D1.1).")
+    if any(getattr(op, "flare", "") for op in source.joint.operations):
+        notes.append("Soldaduras de ranura acampanada en las esquinas de los tubos: la garganta "
+                     "de la Tabla J2.2 supone un radio exterior de 2 t; confirme la del "
+                     "procedimiento con una probeta.")
     if any(p.outside and p.holes for p in source.pieces.values()):
         notes.append("Pernos en la pared de un tubo: compruebe que se puede poner la tuerca por "
                      "dentro, por un extremo abierto o un registro. El programa no comprueba el "
@@ -313,6 +321,8 @@ def _operation_rows(source: Resolved, units: UnitSystem) -> list[list[str]]:
             name = op.member
             text = tr("con la cara de {piece}, holgura {gap}", piece=fj.piece_label(op.to),
                       gap=L(op.gap)) if op.to else tr("con un plano")
+            if op.web:
+                text += tr(" y {gap} más en el alma", gap=L(op.web))
         elif kind == "Cope":
             name = op.member
             text = tr("ala y alma" if op.flange else "solo el alma") + \
@@ -330,6 +340,10 @@ def _operation_rows(source: Resolved, units: UnitSystem) -> list[list[str]]:
             name = op.member
             text = tr("para {piece}, de {length}", piece=fj.piece_label(op.to),
                       length=L(op.length))
+        elif kind == "Cross":
+            name = op.member
+            text = tr("la placa {piece} rodea el tubo" if op.whole == "member" else
+                      "la placa {piece} corta el tubo y pasa entera", piece=fj.piece_label(op.to))
         elif kind == "Shape":
             text = tr("{section}, {length} de largo, {grade}", section=_section(op, units),
                       length=L(op.length), grade=op.grade)
@@ -371,6 +385,8 @@ def _operation_rows(source: Resolved, units: UnitSystem) -> list[list[str]]:
             what = tr("filete de {size}", size=L(op.size)) if op.size else \
                 tr("penetración parcial con garganta de {size}", size=L(op.throat)) \
                 if op.throat else \
+                tr("ranura acampanada en las esquinas del tubo ({process})", process=op.flare) \
+                if op.flare else \
                 tr("penetración completa")
             text = tr("{piece} a {to}: {what}, {electrode}", piece=fj.piece_label(op.piece),
                       to=fj.piece_label(op.to), what=what, electrode=op.electrode)

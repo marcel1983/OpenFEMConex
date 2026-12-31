@@ -130,7 +130,7 @@ def _branch(source: Resolved, edges: list[Edge]) -> bool:
 
 def _between(wall: Piece) -> bool:
     """Whether a wall goes between the two others of its tube, without their thickness."""
-    return wall.name.endswith(("face_yp", "face_yn"))
+    return ".face_yp" in wall.name or ".face_yn" in wall.name
 
 
 # ------------------------------------------------------------------------- the tube itself

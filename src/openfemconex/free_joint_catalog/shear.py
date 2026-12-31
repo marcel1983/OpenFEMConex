@@ -23,7 +23,6 @@ from openfemconex.free_joint import Cope, Cut, EndPlate, FreeJoint, Member, Plat
 from openfemconex.free_joint_catalog.common import (
     INCH,
     Conversion,
-    NotYet,
     bolts,
     edge,
     fitting,
@@ -42,9 +41,6 @@ def convert(data: Mapping[str, Any], units: UnitSystem) -> Conversion:
     from openfemconex import shear_tab_project as project
 
     st = project.build(dict(data), units)
-    if st.corner_weld:
-        raise NotYet(tr("los ángulos soldados a las esquinas del tubo: el nudo libre no tiene "
-                        "la ranura acampanada"))
     b, s = st.beam, st.support
     half = max(1.2 * b.d, 500.0)
     girder = st.support_kind == "girder"
@@ -186,6 +182,10 @@ def _angles(st, data, joint: FreeJoint, face: str, f: float) -> float:
                            _grade(data, "angles")))
         web, back = ("leg_z", "leg_y") if on_web else ("leg_y", "leg_z")
         webs.append(f"{name}.{web}")
+        if st.corner_weld:  # it goes from the corner of the tube to the leg
+            ops.append(Weld(f"ranura apoyo {n}", face, f"{name}.{back}",
+                            flare=st.plate.flare_process, electrode=st.electrode))
+            continue
         if st.welded_angles:
             piece, ways = f"{name}.{back}", [(0, s, 0)] + [(0, 0, -1)] * st.single_angle
             ops.append(Weld(f"filetes apoyo {n}", piece, face, st.plate.support_weld,
