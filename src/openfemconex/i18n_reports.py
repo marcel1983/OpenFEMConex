@@ -4540,20 +4540,6 @@ _BRACING_SEISMIC: dict[str, str] = {
 }
 
 _BRACING_FEM: dict[str, str] = {
-    "Casos de carga de servicio. P1 y P2: fuerza de los arriostres superior e inferior "
-    "(tracción positiva, compresión negativa). En el extremo de la viga: V reacción "
-    "(hacia arriba sobre la viga), N fuerza axial de la viga más allá de las cartelas "
-    "(tracción positiva) y M momento (solo con alas CJP; positivo con el ala superior en "
-    "tracción). Vc y Nc: cortante y fuerza axial de la columna en la unión. Las "
-    "combinaciones ASCE 7 (LRFD o ASD) se generan de los tipos, con el viento y el sismo "
-    "en los dos sentidos. Un número sin unidad se toma en las unidades del proyecto.":
-        "Service load cases. P1 and P2: force of the upper and lower braces (tension "
-        "positive, compression negative). At the end of the beam: V reaction (upward on "
-        "the beam), N axial force of the beam beyond the gussets (tension positive) and "
-        "M moment (only with CJP flanges; positive with the top flange in tension). Vc "
-        "and Nc: shear and axial force of the column at the joint. The ASCE 7 "
-        "combinations (LRFD or ASD) are generated from the types, with wind and seismic "
-        "in both directions. A number without a unit is taken in the project units.",
     "Cartelas soldadas a la columna y a la viga, y viga con alas soldadas con "
     "penetración completa (CJP), en una unión de momento. Cálculo analítico AISC 360-22, "
     "Manual 16.ª ed. Partes 12 y 13 y Guía de Diseño 29, y modelo CalculiX.":

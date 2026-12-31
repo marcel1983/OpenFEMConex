@@ -235,6 +235,11 @@ class BracingWindow:
         chosen = set(self.ar.combinations.selected())
         combos = [c for c in self.ar.combination_list() if c.name in chosen and c.any_load()]
         curves = self.ar.curve_keys()
+        if not bp.has_fem(self.ar.data):
+            self.log.appendPlainText(tr("La unión a una columna HSS todavía no tiene modelo "
+                                        "CalculiX: el resultado es el de las verificaciones "
+                                        "analíticas."))
+            return
         if not combos and not curves:
             return
         try:

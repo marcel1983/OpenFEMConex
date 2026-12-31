@@ -177,7 +177,7 @@ diseño de los anclajes por lo que entrega la viga o la fluencia de la placa.
 | Empalmes W, L y HSS | Con cubreplacas, a tope, placa de extremo, bridas y ángulos; tubos redondos; pernos pasantes y ciegos; una o dos placas pasantes | Un solo ángulo de alas desiguales |
 | Columna sobre viga y viga sobre columna | Con placa, W o HSS; viga inclinada, de altura variable y acartelada | Ala superior inclinada, columna inclinada hacia el lado de la viga |
 | Nudos y apoyos de armadura | Tubo con tubo, cartela sobre 2L, T o HSS, apoyo en una columna W o HSS o en concreto; placa que atraviesa el tubo; apoyo y empalme con cartela | Asiento deslizante sobre acero, relleno soldado |
-| Arriostres y chevrón | HSS rectangulares y redondos, L, 2L y W, soldados o empernados; momento en el alma de la columna | Refuerzos de un arriostre de ángulos, pares de ángulos en el alma de un W |
+| Arriostres y chevrón | HSS rectangulares y redondos, L, 2L y W, soldados o empernados; momento en el alma de la columna; cartela en la cara o pasante en una columna HSS | Refuerzos de un arriostre de ángulos, pares de ángulos en el alma de un W |
 | Placa base | Columna W, armada, HSS o cruciforme, vertical o inclinada; varillas, llave, pedestal, rigidizadores y arriostres | Rigidizadores en las esquinas de un tubo rectangular, refuerzos de un arriostre de ángulos |
 | Pernos pasantes y placa embebida | Una viga con placa posterior o dos vigas opuestas; placa simple sobre pernos de cabeza | — |
 

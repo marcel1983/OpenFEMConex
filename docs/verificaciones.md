@@ -1104,7 +1104,8 @@ la ayuda integrada (tema *Arriostres en la unión viga-columna*) los explica al 
 | HSS empernado (`kind`: `hss_bolted`) | `LapPlate`: placa soldada en la ranura (`lap_thickness`, `lap_width`, `lap_free`) y empernada a un lado de la cartela. A compresión, excentricidad (t_p + t_g)/2 repartida entre la placa y la cartela por b·t³, K = 1.2 y §H1.1 (`lap_eccentric`, `gusset_eccentric`), según la nota técnica TN003 del Australian Steel Institute |
 | Placa simple | Convencional con `a` ≤ 3 1/2 in y una línea de pernos; si no, extendida (`_link`) |
 | Alma de la columna | e_c = 0; líneas de fluencia del alma salvo con `web_backed`; con `cjp`, placas de conexión entre las alas |
-| Alcance del FEM | Todas las configuraciones: cartelas con placas, ángulos, filetes o sin unión a la columna; soldadas o empernadas a la viga; HSS soldado o empernado, ángulos o perfil W; viga con placa, ángulos o alas CJP; ala o alma de la columna |
+| Columna HSS (`support`: `hss`) | `bracing_hss.py` sobre `openconex.connections.bracing.hss_corner` y `hss_wall`: cartela soldada a la cara o pasante (`through` en cada cartela), viga con placa simple, en la cara o pasante (`beam_link.through`), `column_turned`, `column_end_distance` (Ec. K1-7) y la carga `Mc`. Pared por la Guía de Diseño 24, Tabla 8-2 (`column_wall_*`); `bracing.column_wall_group`, un solo mecanismo con las placas que actúan juntas, y `bracing.column_web_shear`, las paredes laterales, son criterios del programa. Sin ángulos en la viga, sin SCBF y todavía sin CalculiX (`bracing_project.has_fem`) |
+| Alcance del FEM | Todas las configuraciones al ala o al alma de una columna W: cartelas con placas, ángulos, filetes o sin unión a la columna; soldadas o empernadas a la viga; HSS soldado o empernado, ángulos o perfil W; viga con placa, ángulos o alas CJP; ala o alma de la columna |
 | Viga CJP | Alas unidas con resortes rígidos (grupo `beam.cjp`, sin verificar); alma con agujeros de acceso y ½ in de separación (`wm_fem._hole`, `WEB_GAP`); en el alma de la columna, placas de conexión soldadas a las alas de la columna (`beam.plate`) |
 | Alma de la columna | Dos capas de sólidos; con `web_backed`, u_x = 0 en su plano medio (`ARModel.web_fixed`). El giro y el desplazamiento de la columna en las curvas se miden en sus alas, sin la flexión del alma |
 | Malla (`ar_mesh.build_model`) | Sólidos C3D8I por pieza (columna, viga, cartela, placa o ángulos, extremo del arriostre), 12 mm (20 mm en rápida). Los pernos y filetes no exigen nodos comunes: cada punto se amarra a nodos auxiliares por `*EQUATION` con pesos que reproducen un campo lineal |
@@ -1120,7 +1121,7 @@ la ayuda integrada (tema *Arriostres en la unión viga-columna*) los explica al 
 | Sin cubrir | Fuerza adicional por la deformación del pórtico (en SCBF la prueban las curvas de giro), viga y columna como miembros de AISC 341 y contraste con ejemplos publicados del giro de 0.025 rad (el resto de la parte sísmica se comparó en OpenConex con el Seismic Design Manual, 3.ª ed., 5.2.4, 5.3.7, 5.3.9 y 5.3.10, y la DG29, 6.1a); el reporte da el alcance |
 
 Pruebas: `tests/test_bracing.py` (plantillas, reparto de fuerzas a mano, equilibrio, casos
-especiales, datos no válidos, disposición, sismo, reporte y ejemplo), `tests/test_ar_fem.py` (malla, amarres, imperfección, equilibrio
+especiales, datos no válidos, disposición, sismo, reporte y ejemplo), `tests/test_bracing_hss.py` (columna HSS), `tests/test_ar_fem.py` (malla, amarres, imperfección, equilibrio
 del modelo, pandeo de una cartela delgada y curvas; los casos con `ccx` llevan la marca `ccx`) y
 `tests/test_bracing_gui.py`.
 

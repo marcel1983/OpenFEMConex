@@ -17,8 +17,10 @@ from openconex.connections.shear.check import ShearConnection, ShearType
 from openconex.core.shapes import aisc_shapes
 from openconex.units import UnitSystem
 
-from openfemconex.free_joint import Cut, FreeJoint, Member, Plate, Weld
+from openfemconex import bracing_hss
+from openfemconex.free_joint import Cut, FreeJoint, Member, Plate, Slot, Weld
 from openfemconex.free_joint_catalog.common import (
+    INCH,
     Conversion,
     NotYet,
     bolts,
@@ -107,12 +109,21 @@ def _link(done: Conversion, link: ShearConnection, name: str, web: str, face: st
         return
     xs = [f + el.a + i * getattr(el, "gage", 0.0) for i in range(getattr(el, "lines", 1))]
     key, y = f"placa {name}", -(tw + el.thickness) / 2
+    through = getattr(el, "through", False)
+    back = -f - _overhang(el.weld) if through else f
     done.joint.operations += [
-        Plate(key, el.thickness, rect(f, xs[-1] + el.leh, z0, z0 + el.length),
+        Plate(key, el.thickness, rect(back, xs[-1] + el.leh, z0, z0 + el.length),
               origin=(0.0, y, 0.0), grade=grade),
-        Weld(f"filetes {key}", key, face, el.weld, electrode=electrode),
+        *([Slot("columna", key), Weld(f"filetes {key}", "columna", key, el.weld,
+                                      electrode=electrode)] if through else
+          [Weld(f"filetes {key}", key, face, el.weld, electrode=electrode)]),
         bolts(f"pernos {name}", (key, web),
               [(x, z0 + el.lev + i * el.spacing) for x in xs for i in range(el.rows)], el.bolt)]
+
+
+def _overhang(weld: float) -> float:
+    """How far a through plate goes past the back face of the tube, for its fillets."""
+    return weld + 0.25 * INCH
 
 
 def _on_flange(done: Conversion, angles, name: str, gusset: str, flange: str, tw: float,
@@ -152,7 +163,10 @@ def convert_bracing(data: Mapping[str, Any], units: UnitSystem) -> Conversion:
     c, frame = project.build(dict(data), units), project.seismic_frame(data, units)
     b, s, f, bc = c.beam, c.column, c.ec, c.beam_column
     electrode, grade = str(data.get("electrode") or "E70XX"), _grade(data)
-    face = "columna.web" if c.on_web else "columna.top"
+    face, turned = "columna.web" if c.on_web else "columna.top", c.on_web
+    if c.on_hss:  # the free joint has the larger side of a tube along its own z axis
+        turned = s.d < s.bf
+        face = "columna.face_yp" if turned else "columna.face_zp"
     placed = {}
     for role, side in c.sides():
         brace, ec = placed_brace(c, role)
@@ -161,7 +175,7 @@ def convert_bracing(data: Mapping[str, Any], units: UnitSystem) -> Conversion:
     far = max(c.ec + p[0].setback + max(u for u, _ in p[3]) for p in placed.values())
     free = 1.2 * max(s.d, b.d)
     joint = FreeJoint(str(data.get("name") or ""), [
-        Member("columna", s.name, slope=90.0, roll=90.0 if c.on_web else 0.0, continuous=True,
+        Member("columna", s.name, slope=90.0, roll=90.0 if turned else 0.0, continuous=True,
                length=tall.get("upper", b.d / 2) + free, supported=True, grade=s.grade,
                back_length=tall.get("lower", b.d / 2) + free),
         Member("viga", b.name, length=far + 1.2 * b.d, carries=("N", "Vz", "My"),
@@ -203,6 +217,9 @@ def convert_bracing(data: Mapping[str, Any], units: UnitSystem) -> Conversion:
                 poly = _stepped(poly, rise, beam_start(c) - x0)
             if side.beam_angles is None:
                 plate = "placa de conexión " + ("superior" if sign > 0 else "inferior")
+        through = getattr(side.column, "through", False)
+        if through:
+            poly = bracing_hss.across(poly, 2 * f + _overhang(side.column.size))
         ops.append(Plate(gusset, t, _outline(poly, at), grade=brace.gusset.grade))
         if plate:
             ops.append(Weld(f"filetes {gusset} placa", gusset, plate, side.beam_weld,
@@ -213,7 +230,11 @@ def convert_bracing(data: Mapping[str, Any], units: UnitSystem) -> Conversion:
         else:
             _on_flange(done, side.beam_angles, f"ángulo viga {role_text(role)}", gusset, flange,
                        t, f + side.beam_angles.start, sign * c.eb, sign, grade)
-        if isinstance(side.column, GussetWeld):
+        if through:
+            ops += [Slot("columna", gusset),
+                    Weld(f"filetes {gusset} columna", "columna", gusset, side.column.size,
+                         electrode=electrode)]
+        elif isinstance(side.column, GussetWeld):
             ops.append(Weld(f"filetes {gusset} columna", gusset, face, side.column.size,
                             electrode=electrode))
         elif isinstance(side.column, GussetShear):
@@ -228,7 +249,10 @@ def convert_bracing(data: Mapping[str, Any], units: UnitSystem) -> Conversion:
     if frame is not None:
         done.seismic["viga"] = {"seismic": "collector"}
         done.notes.append(tr("la rotación de la unión viga-columna de AISC 341 F2.6b"))
-    if c.column_near_end:
+    if c.on_hss:
+        done.notes.append(tr("el momento de la columna, que aquí es la barra que sostiene el "
+                             "nudo"))
+    if c.column_near_end or c.column_end is not None:
         done.notes.append(tr("el final de la columna sobre la viga: aquí la columna sigue"))
     return done
 

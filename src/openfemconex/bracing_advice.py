@@ -19,7 +19,7 @@ from openconex.connections.bracing.wbrace import PartWeld
 from openconex.connections.moment.fr_moment import MomentConnection
 from openconex.core.checks import CheckResult
 
-from openfemconex import shear_tab_advice, welded_moment_advice
+from openfemconex import bracing_hss, shear_tab_advice, welded_moment_advice
 
 __all__ = ["ADVICE", "advice_for", "installation_notes", "limitations", "recommendations"]
 
@@ -297,6 +297,13 @@ def advice_for(check_id: str) -> str:
                 "Revise los datos que intervienen en esta verificación.")
 
 
+def hss_advice_for(check_id: str) -> str:
+    """As :func:`advice_for`, at an HSS column."""
+    key = check_id.rsplit(".", 1)[-1]
+    return next((text for prefix, text in bracing_hss.ADVICE if key.startswith(prefix)),
+                "") or advice_for(check_id)
+
+
 def recommendations(checks: list[CheckResult],
                     advice: Callable[[str], str] = advice_for) -> list[tuple[str, list[str]]]:
     """(failing check, [what to change]) for every applicable check that does not pass,
@@ -394,6 +401,8 @@ def installation_notes(data: Mapping[str, Any], conn: BeamColumnBrace) -> list[s
         notes.append("Superficies de las placas o ángulos en contacto con la cartela, la viga y "
                      "la columna, con pernos al menos ajustados; pretensados donde trabajan a "
                      "tracción con la fuerza que se invierte.")
+    if conn.on_hss:
+        notes += bracing_hss.installation_notes(conn)
     if isinstance(conn.beam_column, MomentConnection):
         notes.append("Soldaduras de penetración completa de las alas de la viga con inspección "
                      "por ultrasonido.")
@@ -433,7 +442,7 @@ def limitations(data: Mapping[str, Any], conn: BeamColumnBrace) -> list[str]:
         "Las fuerzas normales de las cartelas a la columna no se reducen por la deformación del "
         "pórtico, que abre y cierra el ángulo entre la viga y la columna: no se verifica ese "
         "efecto.",
-        FEM_SCOPE,
+        *(bracing_hss.limitations(data, conn) if conn.on_hss else [FEM_SCOPE]),
     ]
     if any(side.brace.section.kind is BraceKind.W for _, side in conn.sides()):
         out.append(W_SCOPE)

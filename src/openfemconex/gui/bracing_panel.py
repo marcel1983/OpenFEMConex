@@ -20,6 +20,7 @@ from openconex.units import Kind
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QComboBox, QCompleter, QDoubleSpinBox, QSpinBox, QWidget
 
+from openfemconex import bracing_hss as bh
 from openfemconex import bracing_project as bp
 from openfemconex import bracing_w as bw
 from openfemconex.detailing import DETAIL_COMBO
@@ -60,17 +61,20 @@ H_LINK, H_BEAM, H_WEB = "Unión de la cartela a la columna", "Unión de la viga 
     "Unión al alma de la columna"
 H_LAP, H_FLANGE = "HSS empernado con una placa", "Cartela empernada a la viga"
 H_W = "Arriostre de perfil W"
+H_TUBE = "Columna HSS"
 H_CURVES, H_SEISMIC = "Curvas de la unión", "Diseño sísmico"
 """Sections of help topic 16 (Spanish headings) that F1 opens for the fields."""
 CONFIG = tuple((key, f"{short}: {title}") for key, (short, title)
                in bp.CONFIGURATIONS.items())
 JOINTS = tuple(bp.BEAM_JOINTS.items())
-SUPPORT = (("flange", "Ala de la columna"), ("web", "Alma de la columna"))
+SUPPORT = (("flange", "Ala de la columna"), ("web", "Alma de la columna"),
+           ("hss", "Cara de una columna HSS"))
 KIND = (*bp.SECTION_KINDS.items(), *bp.W_KINDS.items())
 W_PARTS, W_JOINTS = tuple(bw.PARTS.items()), tuple(bw.JOINTS.items())
 TO_BEAM = tuple(bp.TO_BEAM.items())
 GRADES = (("", "Del perfil (A500 Gr. C en HSS, A572 Gr. 50 en ángulos, A992 en W)"),
           *((g, g) for g in STEELS))
+COLUMN_GRADES = (("", "Del perfil (A992 en W, A500 Gr. C en HSS)"), *((g, g) for g in STEELS))
 PART_GRADES = (("", "A992 en las T; en los ángulos, el de las placas"),
                *((g, g) for g in STEELS))
 ELECTRODES = (("E70XX", "E70XX"), ("E80XX", "E80XX"))
@@ -211,6 +215,9 @@ def _gusset_fields(role: str) -> list[TBField]:
           tip="Si no, la cartela solo se une a la viga (caso especial 3)"),
         F(g + ("column_weld",), "Filete a la columna (dos caras)", help=H_LINK,
           tip="Solo con cartelas soldadas a la columna"),
+        F(g + ("through",), "Cartela pasante", "bool", help=H_TUBE,
+          tip="Atraviesa la columna HSS y se suelda a sus dos caras, que comparten la fuerza "
+              "normal"),
         F(g + ("setback",), "Separación a la cara de la columna", help=H_LINK),
         F(g + ("rows",), "Filas de pernos a la columna", "int", minimum=2, help=H_LINK),
         F(g + ("bottom",), "De la viga a la placa o ángulos", help=H_LINK),
@@ -254,8 +261,15 @@ PAGES: dict[str, list[TBField]] = {
         F(("configuration",), "Cartelas a la columna", "choice", CONFIG, help=H_CONFIG),
         F(("beam_joint",), "Viga a la columna", "choice", JOINTS, help=H_CONFIG),
         F(("support",), "La unión llega a", "choice", SUPPORT, help=H_WEB),
-        F(("column",), "Columna", "beam", help=H_SHAPES),
-        F(("column_grade",), "Acero de la columna", "steel", help=H_SHAPES),
+        F(("column",), "Columna", "column", help=H_SHAPES,
+          tip="Un perfil W o, si la unión llega a una columna HSS, un tubo cuadrado o "
+              "rectangular del catálogo AISC"),
+        F(("column_grade",), "Acero de la columna", "choice", COLUMN_GRADES, help=H_SHAPES),
+        F(("column_turned",), "HSS: la unión llega a la cara más ancha", "bool", help=H_TUBE,
+          tip="Solo rectangulares. Sin marcar, llega a la cara angosta"),
+        F(("column_end_distance",), "HSS: del ala superior de la viga al extremo", help=H_TUBE,
+          tip="Vacío: la columna continúa. Cerca del extremo la pared resiste menos "
+              "(AISC 360-22, Ec. K1-7)"),
         F(("beam",), "Viga", "beam", help=H_SHAPES),
         F(("beam_grade",), "Acero de la viga", "steel", help=H_SHAPES),
         F(("plate_grade",), "Acero de cartelas, placas y ángulos", "steel", help=H_SHAPES),
@@ -305,6 +319,8 @@ PAGES: dict[str, list[TBField]] = {
         F(BL + ("rows",), "Filas de pernos", "int", minimum=2, help=H_BEAM),
         F(BL + ("setback",), "Separación de la viga a la columna", help=H_BEAM),
         *_link_fields(BL, H_BEAM),
+        F(BL + ("through",), "Placa pasante", "bool", help=H_TUBE,
+          tip="Atraviesa la columna HSS y se suelda a sus dos caras"),
         F(BL + ("plate_thickness",), "Alma y alas CJP: espesor de las placas de conexión",
           help=H_WEB, tip="Entre las alas de la columna, a nivel de las alas de la viga"),
         F(BL + ("plate_weld",), "Alma y alas CJP: filete de las placas de conexión",
@@ -346,7 +362,15 @@ def _part_labels() -> tuple[str, ...]:
     return tuple(label for t in ("WT", "L", "MT", "ST") for label in db.labels(t))
 
 
-SECTION_LABELS = {"section": _section_labels, "part": _part_labels}
+@cache
+def _column_labels() -> tuple[str, ...]:
+    """W and rectangular HSS shapes of the AISC catalogue."""
+    from openfemconex.gui.hss_moment_panel import _tubes
+
+    return (*aisc_shapes().labels("W"), *_tubes())
+
+
+SECTION_LABELS = {"section": _section_labels, "part": _part_labels, "column": _column_labels}
 """Shapes offered by each kind of field."""
 
 
@@ -397,6 +421,9 @@ class ARForm(TBForm):
             return
         if f.key == "w_part" and not self._loading:
             self.editor.set_w_part(f.path[0], value)
+            return
+        if f.path == ("support",) and not self._loading:
+            self.editor.set_support(value)
             return
         if f.key == "to_beam" and value == "angles" and not self.editor.data.get("beam_angles"):
             self.editor.update(("beam_angles",), copy.deepcopy(bp.BASE["beam_angles"]))
@@ -480,9 +507,13 @@ def enabled(data: dict[str, Any]) -> dict[tuple[str, ...], bool]:
     config = str(data.get("configuration") or "")
     joint = str(data.get("beam_joint") or "")
     web = bp.on_web(data)
+    hss = bp.on_hss(data)
     system = bp.system(data)
     out: dict[tuple[str, ...], bool] = {
-        ("web_backed",): web, SE + ("clearance",): system == "SCBF",
+        ("web_backed",): web, ("column_near_end",): not hss,
+        ("configuration",): not hss, ("beam_joint",): not hss,
+        ("column_turned",): hss, ("column_end_distance",): hss,
+        BL + ("through",): hss, SE + ("clearance",): system == "SCBF",
         SE + ("clear_length",): system == "SCBF" and joint == "cjp" and not web}
     bolted = config != "welded"
     linked = eccentric = flange = False
@@ -506,6 +537,10 @@ def enabled(data: dict[str, Any]) -> dict[tuple[str, ...], bool]:
                 ok = on and angles
             elif key == "column_weld":
                 ok = joined and not bolted
+            elif key == "through":
+                ok = joined and hss
+            elif key == "to_column":
+                ok = on and not hss
             elif key == "setback":
                 ok = on and not (joined and not bolted)
             elif key in ("rows", "bottom"):
@@ -548,7 +583,7 @@ def pages_used(data: dict[str, Any]) -> list[str]:
 class BracingLoads(ThroughBoltLoads):
     """Cases and combinations of the bracing connection being edited (LRFD or ASD)."""
 
-    columns = tuple(CaseColumn(k, k, Kind.MOMENT if k == "M" else Kind.FORCE)
+    columns = tuple(CaseColumn(k, k, bp._kind(k))
                     for k in bp.CASE_KEYS)
     methods = bp.METHODS
     result_heads = bp.CASE_KEYS
@@ -577,7 +612,9 @@ class ARLoadsPanel(TBLoadsPanel):
             "(tracción positiva, compresión negativa). En el extremo de la viga: V reacción "
             "(hacia arriba sobre la viga), N fuerza axial de la viga más allá de las cartelas "
             "(tracción positiva) y M momento (solo con alas CJP; positivo con el ala superior en "
-            "tracción). Vc y Nc: cortante y fuerza axial de la columna en la unión. Las "
+            "tracción). Vc y Nc: cortante y fuerza axial de la columna en la unión, con Nc "
+            "positiva en compresión. Mc: momento de una columna HSS que comprime la cara de la "
+            "unión. Las "
             "combinaciones ASCE 7 (LRFD o ASD) se generan de los tipos, con el viento y el sismo "
             "en los dos sentidos. Un número sin unidad se toma en las unidades del proyecto."))
         self.result_heads_hidden()
@@ -632,6 +669,23 @@ class BracingEditor(ThroughBoltEditor):
         else:  # a project of an earlier version may lack the data of the new kind
             self.update((role,), {**self.BRACE, **(self.data.get(role) or {}),
                                   "kind": kind})
+
+    def set_support(self, support: str) -> None:
+        """Change what takes the joint; between a W and an HSS column, with a usual column
+        and the parts that the new one admits."""
+        old, new = bp.on_hss(self.data), support == "hss"
+        changes: dict[str, Any] = {"support": support}
+        if new and not old:
+            changes = dict(bh.DEFAULTS)
+            for role in bp.ROLES:
+                changes[f"{role}_gusset"] = {**bp.BASE["upper_gusset"],
+                                             **(self.data.get(f"{role}_gusset") or {}),
+                                             "to_column": True, "setback": "0 in"}
+        elif old and not new:
+            changes.update(column=bp.BASE["column"], column_grade=bp.BASE["column_grade"])
+        changes.pop("support", None)
+        self.data.update(copy.deepcopy(changes))
+        self.update(("support",), support)  # one change of the project for all of them
 
     def set_w_part(self, role: str, part: str) -> None:
         """Tees or angles on the web of a W-shape brace, with their usual shape."""

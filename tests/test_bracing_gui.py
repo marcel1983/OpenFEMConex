@@ -107,13 +107,13 @@ def test_fields_follow_the_configuration(window):
 def test_lower_brace_shows_its_pages_and_loads(window):
     add(window)
     loads = window.ar.combinations.source
-    assert loads.hidden() == {"P2", "M"}
+    assert loads.hidden() == {"P2", "M", "Mc"}
     assert window.ar.combinations.combos.isColumnHidden(3 + bp.CASE_KEYS.index("P2"))
     assert not window.ar.combinations.combos.isColumnHidden(3 + bp.CASE_KEYS.index("N"))
     assert "Cartela inferior" not in pages_used(window.ar.data)
     window.ar.update(("lower", "use"), True)
     window.ar.update(("beam_joint",), "cjp")
-    assert loads.hidden() == set()
+    assert loads.hidden() == {"Mc"}
     assert "Cartela inferior" in pages_used(window.ar.data)
     assert not window.ar.combinations.combos.isColumnHidden(3 + bp.CASE_KEYS.index("P2"))
 
@@ -247,7 +247,7 @@ def test_help_figures_exist():
     for lang in ("es", "en"):
         text = next(t for name, t in _files(lang) if name.startswith("16"))
         figures = re.findall(r"\]\((img/[^)]+)\)", text)
-        assert len(figures) == 6
+        assert len(figures) == 7
         assert all((root / f).exists() for f in figures)
 
 
@@ -331,3 +331,27 @@ def test_w_brace_reinforcement_and_seismic_fields(window):
     window.ar.update(("upper", "w_joint"), "weld")
     on = enabled(window.ar.data)
     assert on[("upper", "w_weld_end")] and not on[("upper", "plate_thickness")]
+
+
+def test_hss_column_in_the_window(window):
+    add(window, "bracing_hss_through")
+    assert window.ar.calculate(), window.ar.error
+    on = enabled(window.ar.data)
+    assert on[("upper_gusset", "through")] and on[("beam_link", "through")]
+    assert on[("column_end_distance",)] and not on[("configuration",)]
+    assert not on[("beam_joint",)] and not on[("column_near_end",)]
+    assert "Mc" not in window.ar.combinations.source.hidden()
+    assert window.ar.curve_keys() == []
+
+
+def test_changing_the_column_keeps_a_valid_joint(window):
+    add(window, "bracing_angles")
+    form = window.ar.pages["Perfiles"].widget()
+    field = next(f for f in PAGES["Perfiles"] if f.path == ("support",))
+    form._commit(field, "hss")
+    data = window.ar.data
+    assert bp.kind_of(data) == "bracing_hss" and data["column"].startswith("HSS")
+    assert bp.build(data, window.state.units).on_hss
+    form._commit(field, "web")
+    assert window.ar.data["column"].startswith("W")
+    assert bp.build(window.ar.data, window.state.units).on_web

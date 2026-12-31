@@ -349,13 +349,14 @@ def bracing(data: dict[str, Any], conn) -> Detail:
 
     from openfemconex import ar_scene
     from openfemconex.ar_mesh import beam_start
+    from openfemconex.bracing_hss import any_through
 
     draft = Draft(ar_scene.parts(conn))
     plate = data.get("plate_grade", "")
     eb, ec, beam, column = conn.eb, conn.ec, conn.beam, conn.column
     draft.items = {
-        "columna": Item("Columna", data.get("column_grade", ""), section(column.name), True,
-                        layer="S-COLS"),
+        "columna": Item("Columna", data.get("column_grade") or column.grade,
+                        section(column.name), True, layer="S-COLS"),
         "viga": Item("Viga", data.get("beam_grade", ""), section(beam.name), True,
                      layer="S-BEAM"),
         "placa": Item("Placa simple", plate),
@@ -395,6 +396,10 @@ def bracing(data: dict[str, Any], conn) -> Detail:
             draft.welds.append(fillet("Cartela a la columna",
                                       (ec, -tg / 2, sign * (eb + 0.6 * lc)), side.column.size,
                                       quantity=2))
+            if side.column.through:
+                draft.welds.append(fillet("Cartela a la cara posterior",
+                                          (-ec, -tg / 2, sign * (eb + 0.4 * lc)),
+                                          side.column.size, quantity=2))
         elif isinstance(side.column, GussetShear):
             link = side.column.connection
             z = sign * (eb + side.column.bottom), sign * (eb + side.column.bottom
@@ -419,6 +424,9 @@ def bracing(data: dict[str, Any], conn) -> Detail:
     else:
         el: Any = bc.element
         joined += [-el.length / 2, el.length / 2]
+        if getattr(el, "through", False):
+            draft.welds.append(fillet("Placa a la cara posterior",
+                                      (-ec, -beam.tw / 2 - el.thickness, 0.0), el.weld))
         links |= _to_column(draft, bc, ec, beam.tw, 0.0, "ángulos de la viga",
                             "Ángulo de la viga a la columna")
 
@@ -442,6 +450,9 @@ def bracing(data: dict[str, Any], conn) -> Detail:
     draft.axes += [Line(FRONT, (-1.3 * abs(left), 0, 0), (across[-1], 0, 0)),
                    Line(FRONT, (0, 0, min(levels) - 2 * eb), (0, 0, max(levels) + 2 * eb))]
     brace_ends(draft, ends)
+    if conn.on_hss and any_through(conn):
+        draft.notes.append(tr("Columna HSS con ranuras en las dos caras para las placas "
+                              "pasantes."))
     if conn.on_web:
         draft.notes.append(tr("La elevación no muestra el ala de la columna que queda delante."))
     if (seismic := (data.get("seismic") or {}).get("system")) and str(
@@ -449,7 +460,7 @@ def bracing(data: dict[str, Any], conn) -> Detail:
         draft.notes.append(tr("Conexión sismorresistente ({s}): respetar la zona protegida y "
                               "las soldaduras de demanda crítica del diseño.",
                               s=str(seismic).upper()))
-    near = -column.d / 2 + column.tf + 1.0
+    near = -column.d / 2 + conn.w_column.tf + 1.0 if conn.on_web else 0.0
 
     def front(b) -> bool:
         return not (conn.on_web and b.name == "columna" and b.points[:, 1].max() < near)

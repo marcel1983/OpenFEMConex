@@ -27,8 +27,8 @@ and Design Guide 29. The sketches of this topic are the program's own drawings.
 | C-2 | Double angles bolted to the gusset and to the column | Double angles |
 | C-3 | Fillets on both faces of the gusset | CJP welded flanges and bolted web plate |
 
-The fourth type of the dialog is the joint **to the column web**, which starts with double
-angles. Everything can be changed later in *Shapes*: the beam connection is chosen apart
+Another type of the dialog is the joint **to the column web**, which starts with double
+angles, and two more reach an **HSS column**, with the gusset on the face or through (see *HSS column*). Everything can be changed later in *Shapes*: the beam connection is chosen apart
 from that of the gussets, and both gussets use the same kind of connection to the column.
 
 With single plates or double angles the gusset rotates a little with the beam and the
@@ -81,7 +81,7 @@ sign of its brace.
 
 ## Shapes and materials
 
-The column and the beam are W shapes. *The column ends at the joint* reduces the strength of
+The beam is a W shape and the column a W or a square or rectangular HSS (see *HSS column*). *The column ends at the joint* reduces the strength of
 the column web under concentrated forces (§J10.2 and §J10.3), because there is no column
 above to help. The steel of the gussets, plates and angles is a single one, and the
 electrode is used for every fillet.
@@ -265,6 +265,63 @@ pushes or pulls the column web, which bends:
 
 The program checks that the beam flange fits between the column flanges.
 
+## HSS column
+
+![Gusset at an HSS column](img/en/ar_hss.png)
+
+With *The joint reaches: Face of an HSS column* the column is a square or rectangular tube, without
+concrete. The gusset is always **welded** to the column and the beam is joined with a conventional
+**single plate**. Each of them can go in two ways:
+
+- **On the face**: one wall takes the normal force H<sub>c</sub> and bends like a slab.
+- **Through** (*Gusset through the column*, *Through plate*): it crosses the tube in two slots and is
+  welded to both faces, which share H<sub>c</sub>. It resists about twice as much; in exchange the
+  tube has to be slotted.
+
+The force of the brace is shared in the same way, with e<sub>c</sub> equal to half of the side of the
+tube along the beam. In a rectangular tube the joint reaches the narrow face unless *HSS: the joint
+reaches the wider face* is ticked. An empty steel is A500 Gr. C.
+
+The wall is checked with AISC Design Guide 24 (2nd ed., Table 8-2), with B the width of the face, t the
+design thickness, L the height of the gusset on the column, β = t<sub>p</sub>/B and φ = 1.00
+(Ω = 1.50):
+
+- **normal force**: R<sub>n</sub> = F<sub>y</sub> t² [2 (L/B)/(1 − β) + 4/√(1 − β)] Q<sub>f</sub>, and
+  twice that when it goes through;
+- **moment** M<sub>c</sub> of the edge: M<sub>n</sub> = F<sub>y</sub> t² L [B/(2L) + 2/√(1 − β) +
+  (L/B)/(1 − β)] Q<sub>f</sub>;
+- the **sum** of both ratios must not exceed 1;
+- **shear of the wall** on the two sides of the gusset (§J4.2).
+
+Q<sub>f</sub> = 1 − 0.3 U (1 + U) lowers the strength when the face is already compressed: U comes from
+the axial force **Nc** (positive in compression) and from the moment **Mc** of the column that
+compresses that face. Both are given in Loads. With the face in tension, Q<sub>f</sub> = 1.
+
+Criteria of the program, on the safe side:
+
+- The plates that push or pull the same face **at the same time** (the gusset and the plate of the
+  beam, or two gussets) are also checked as **a single mechanism** of yield lines, from the first to
+  the last one.
+- With a through gusset, V<sub>c</sub> and M<sub>c</sub> stay whole on the face of the joint.
+- The two **side walls** take the normal force of the joint and the shear of the column (§J10.6, with
+  the area of §G4).
+
+Limits that are checked once: B/t up to 40; F<sub>y</sub> up to 52 ksi and F<sub>y</sub>/F<sub>u</sub> up to
+0.8 (A500 Gr. C is accepted); the gusset with its fillets within the flat width, B − 3t; and the distance
+to the **end of the column**, given from the top flange of the beam (Eq. K1-7). The plate of the beam is
+checked as in the *Simple shear* topic: its wall, its fillets and, on the face, punching.
+
+Not offered here:
+
+- **Angles** between the beam and the column: there is no published procedure for axial force, and a
+  brace always leaves one.
+- **SCBF**: only ordinary frames (OCBF). There is no published procedure for the joint at the tube to
+  turn 0.025 rad.
+- **CalculiX model**: this joint does not have one yet; the verdict is that of the formulas.
+
+When the wall fails, what helps most is taking the gusset through, then a thicker tube and, last, a
+longer gusset on the column. The example `examples/arriostres_columna_hss.ocnx` has four joints.
+
 ## Limit states
 
 | Part | Checks | Reference |
@@ -278,6 +335,7 @@ The program checks that the beam flange fits between the column flanges.
 | Beam | Yielding, crippling and, between two gussets that push, buckling of the web | §J10.2, §J10.3, §J10.5 |
 | Connection to the column | Bolts, plate or angles, block shear of the gusset and of the beam web | §J3, §J4; Manual Parts 9 and 10 |
 | Column | Web yielding and crippling, web shear, flange prying; yield lines in the web | §J10; Manual Part 9; Guide 29 |
+| HSS column | Yield lines of the wall with force and moment, shear of the wall and of the side walls; limits of the tube | Guide 24, Table 8-2; §K1, §J4.2, §J10.6 |
 | Layout | Spacing, edge distances, minimum fillets and room between the parts | §J2.2b, §J3.4 to §J3.6 |
 
 The layout checks do not depend on the loads and appear only once, in the **Bolt layout**
@@ -480,7 +538,8 @@ design is being refined.
 Service cases with P1 and P2 (force of the upper and lower braces, tension positive), V
 (beam reaction, upward on the beam), N (axial force of the beam beyond the gussets, tension
 positive), M (only with CJP flanges, positive with the top flange in tension) and Vc and Nc (shear and axial force of the column at
-the joint). The columns that do not apply are hidden. The ASCE 7 combinations are generated
+the joint, with Nc positive in compression). An HSS column adds Mc, its moment that compresses the
+face of the joint. The columns that do not apply are hidden. The ASCE 7 combinations are generated
 from the case types, with wind and seismic in both directions, and can be edited.
 
 The combinations solved with CalculiX are ticked in *Loads*. The report gives the data, the model
@@ -521,6 +580,11 @@ Differences worth knowing:
   of F2.6c.4 and places 7/16 in where the program asks for 9/16 in.
 - The 0.025 rad rotation with a simple connection, the web plates with CJP flanges and the
   hinged splice of the beam were not compared.
+
+The joint at an HSS column was compared with Example 8.1 of Design Guide 24 (HSS8X8X1/4 A1085, brace at
+45°): the wall resists 25.8 kips in LRFD and 16.8 in ASD with the gusset on the face, and twice as much
+with the gusset through. The program gives the same within 1 %. The single mechanism of several plates
+and the side walls were checked by hand.
 
 The CalculiX model of the joint of Example 5.5, with a fast mesh, gives the same failure mode as the
 formulas: the gusset governs. In compression it buckles at 390 kips and in tension it yields and

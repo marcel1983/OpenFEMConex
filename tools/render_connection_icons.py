@@ -402,7 +402,8 @@ def _welded_moment(p, kind):
 
 WELDED_MOMENT = ("moment_welded_flange", "moment_wuf_w", "moment_rbs",
                  "moment_welded_flange_plate", "moment_bfp")
-BRACING = ("bracing_plates", "bracing_angles", "bracing_welded", "bracing_web")
+BRACING = ("bracing_plates", "bracing_angles", "bracing_welded", "bracing_web", "bracing_hss",
+           "bracing_hss_through")
 EMBEDDED = ("embedded_wall", "embedded_column")
 CHEVRON = ("chevron_inverted", "chevron_v", "chevron_x")
 HSS_MOMENTS = ("moment_hss_diaphragm", "moment_hss_direct", "moment_hss_through",

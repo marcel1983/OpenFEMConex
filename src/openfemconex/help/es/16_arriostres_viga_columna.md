@@ -27,8 +27,8 @@ razón de los dos métodos, y si uno no cumple, la conexión no cumple. Normas: 
 | C-2 | Ángulos dobles empernados a la cartela y a la columna | Ángulos dobles |
 | C-3 | Filetes en las dos caras de la cartela | Alas soldadas CJP y placa de alma empernada |
 
-El cuarto tipo del diálogo es la unión **al alma de la columna**, que empieza con ángulos
-dobles. Todo se puede cambiar después en *Perfiles*: la unión de la viga se elige aparte de
+Otro tipo del diálogo es la unión **al alma de la columna**, que empieza con ángulos
+dobles, y dos más llegan a una **columna HSS**, con la cartela en la cara o pasante (ver *Columna HSS*). Todo se puede cambiar después en *Perfiles*: la unión de la viga se elige aparte de
 la de las cartelas, y las dos cartelas usan el mismo tipo de unión a la columna.
 
 Con placas simples o ángulos dobles la cartela gira un poco con la viga y la unión a la
@@ -82,7 +82,7 @@ lleva el signo de su arriostre.
 
 ## Perfiles y materiales
 
-La columna y la viga son perfiles W. *La columna termina en la unión* reduce la resistencia
+La viga es un perfil W y la columna, un W o un HSS cuadrado o rectangular (ver *Columna HSS*). *La columna termina en la unión* reduce la resistencia
 del alma de la columna a fuerzas concentradas (§J10.2 y §J10.3), porque no hay columna que
 ayude por encima. El acero de las cartelas, las placas y los ángulos es uno solo, y el
 electrodo sirve para todos los filetes.
@@ -265,6 +265,64 @@ entonces del alma de la columna, que se dobla:
 
 El programa revisa que el ala de la viga quepa entre las alas de la columna.
 
+## Columna HSS
+
+![Cartela en una columna HSS](img/es/ar_hss.png)
+
+Con *La unión llega a: Cara de una columna HSS* la columna es un tubo cuadrado o rectangular, sin
+concreto. La cartela va siempre **soldada** a la columna y la viga se une con una **placa simple**
+convencional. Cada una puede ir de dos maneras:
+
+- **En la cara**: una sola pared toma la fuerza normal H<sub>c</sub> y se dobla como una losa.
+- **Pasante** (*Cartela pasante*, *Placa pasante*): cruza el tubo por dos ranuras y se suelda a las
+  dos caras, que comparten H<sub>c</sub>. Resiste cerca del doble; a cambio hay que ranurar el
+  tubo.
+
+El reparto de la fuerza del arriostre es el mismo, con e<sub>c</sub> igual a la mitad del lado del
+tubo en la dirección de la viga. En un tubo rectangular, la unión llega a la cara angosta salvo que
+se marque *HSS: la unión llega a la cara más ancha*. El acero vacío es A500 Gr. C.
+
+La pared se verifica con la Guía de Diseño 24 de AISC (2.ª ed., Tabla 8-2), con B el ancho de la
+cara, t el espesor de diseño, L el alto de la cartela en la columna, β = t<sub>p</sub>/B y φ = 1.00
+(Ω = 1.50):
+
+- **fuerza normal**: R<sub>n</sub> = F<sub>y</sub> t² [2 (L/B)/(1 − β) + 4/√(1 − β)] Q<sub>f</sub>,
+  y el doble si es pasante;
+- **momento** M<sub>c</sub> del borde: M<sub>n</sub> = F<sub>y</sub> t² L [B/(2L) + 2/√(1 − β) +
+  (L/B)/(1 − β)] Q<sub>f</sub>;
+- la **suma** de las dos razones no debe pasar de 1;
+- **corte de la pared** a los dos lados de la cartela (§J4.2).
+
+Q<sub>f</sub> = 1 − 0.3 U (1 + U) baja la resistencia cuando la cara ya está comprimida: U sale de la
+carga axial **Nc** (positiva en compresión) y del momento **Mc** de la columna que comprime esa cara.
+Los dos se dan en Cargas. Con la cara en tracción, Q<sub>f</sub> = 1.
+
+Criterios del programa, del lado seguro:
+
+- Las placas que empujan o tiran **a la vez** de la misma cara (la cartela y la placa de la viga, o dos
+  cartelas) se revisan también como **un solo mecanismo** de líneas de fluencia, desde la primera
+  hasta la última.
+- Con cartela pasante, V<sub>c</sub> y M<sub>c</sub> se dejan completos en la cara de la unión.
+- Las dos **paredes laterales** toman la fuerza normal de la unión y el cortante de la columna
+  (§J10.6, con el área de §G4).
+
+Límites que se revisan una vez: B/t hasta 40; F<sub>y</sub> hasta 52 ksi y F<sub>y</sub>/F<sub>u</sub> hasta
+0.8 (se acepta A500 Gr. C); la cartela con sus filetes dentro del ancho plano, B − 3t; y la distancia al
+**extremo de la columna**, que se da desde el ala superior de la viga (Ec. K1-7). La placa de la viga se
+verifica como en el tema *Corte simple*: su pared, sus filetes y, en la cara, el punzonamiento.
+
+No se ofrece aquí:
+
+- **Ángulos** entre la viga y la columna: no hay un procedimiento publicado para la fuerza axial, y un
+  arriostre siempre deja una.
+- **SCBF**: solo pórticos ordinarios (OCBF). No hay un procedimiento publicado para que la unión al
+  tubo gire 0.025 rad.
+- **Modelo CalculiX**: esta unión todavía no lo tiene; el veredicto es el de las fórmulas.
+
+Si no cumple la pared, lo que más ayuda es hacer pasante la cartela, después aumentar el espesor del
+tubo y, por último, alargar la cartela en la columna. El ejemplo `examples/arriostres_columna_hss.ocnx`
+tiene cuatro uniones.
+
 ## Estados límite
 
 | Pieza | Verificaciones | Referencia |
@@ -278,6 +336,7 @@ El programa revisa que el ala de la viga quepa entre las alas de la columna.
 | Viga | Fluencia, aplastamiento y, entre dos cartelas que empujan, pandeo del alma | §J10.2, §J10.3, §J10.5 |
 | Unión a la columna | Pernos, placa o ángulos, bloque de corte de la cartela y del alma de la viga | §J3, §J4; Manual Partes 9 y 10 |
 | Columna | Fluencia y aplastamiento del alma, corte del alma, efecto palanca en el ala; líneas de fluencia en el alma | §J10; Manual Parte 9; Guía 29 |
+| Columna HSS | Líneas de fluencia de la pared con fuerza y momento, corte de la pared y de las paredes laterales; límites del tubo | Guía 24, Tabla 8-2; §K1, §J4.2, §J10.6 |
 | Disposición | Separaciones, distancias al borde, filetes mínimos y espacio entre las piezas | §J2.2b, §J3.4 a §J3.6 |
 
 Las verificaciones de disposición no dependen de las cargas y aparecen una sola vez, en el
@@ -479,7 +538,8 @@ afina el diseño.
 Casos de servicio con P1 y P2 (fuerza de los arriostres superior e inferior, tracción
 positiva), V (reacción de la viga, hacia arriba sobre ella), N (fuerza axial de la viga más
 allá de las cartelas, tracción positiva), M (solo con alas CJP, positivo con el ala superior en tracción) y Vc y Nc (cortante y fuerza
-axial de la columna en la unión). Las columnas que no aplican se ocultan. Las combinaciones
+axial de la columna en la unión, con Nc positiva en compresión). Con una columna HSS se agrega
+Mc, el momento de la columna que comprime la cara de la unión. Las columnas que no aplican se ocultan. Las combinaciones
 ASCE 7 se generan de los tipos de los casos, con el viento y el sismo en los dos sentidos, y
 se pueden editar.
 
@@ -522,6 +582,11 @@ Diferencias que conviene conocer:
   excepción de F2.6c.4 y pone 7/16 in donde el programa pide 9/16 in.
 - El giro de 0.025 rad con unión simple, las placas de alma con alas CJP y el empalme articulado
   de la viga no se compararon.
+
+La unión a una columna HSS se comparó con el ejemplo 8.1 de la Guía 24 (HSS8X8X1/4 A1085, arriostre a
+45°): la pared resiste 25.8 kips en LRFD y 16.8 en ASD con la cartela en la cara, y el doble con la
+cartela pasante. El programa da lo mismo dentro de 1 %. El mecanismo común de varias placas y las
+paredes laterales se comprobaron a mano.
 
 El modelo CalculiX de la unión del ejemplo 5.5, con una malla rápida, da el mismo modo de falla que
 las fórmulas: manda la cartela. En compresión pandea con 390 kips y en tracción fluye y llega a
