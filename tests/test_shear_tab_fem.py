@@ -140,7 +140,7 @@ def bolt_strength(text):
 
 def test_weld_flow_from_the_reactions():
     st = connection()
-    m = sf.build_model(st, fast=True)
+    m = sf.build_model(st)  # with the fast mesh a stretch may take four rows of nodes, not three
     ids = m.weld_nodes
     # a uniform shear of 100 N/mm along the weld
     each = 100.0 * m.plate_length / len(ids)
