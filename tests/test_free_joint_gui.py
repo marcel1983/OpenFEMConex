@@ -268,6 +268,24 @@ def test_a_tube_and_its_operations(window):
     assert pieces.findData("ángulo") >= 0 and pieces.findData("viga.face_yn") >= 0
 
 
+def test_a_plate_around_a_tube_and_a_flare_weld(window):
+    window.fl.bars.select_row(0)
+    choose_section(window.fl.bars, "HSS8X8X1/2")
+    ops = window.fl.operations
+    ops.select_row(3)
+    ops.add("Plate")
+    plate = window.fl.data["operations"][-1]["name"]
+    ops.add("Cross")
+    row = window.fl.data["operations"][-1]
+    assert (row["member"], row["to"], row["whole"]) == ("columna", plate, "member")
+    ops.add("Weld")
+    form = ops.stack.currentWidget()
+    kind = form.widgets["kind"]
+    kind.activated.emit(kind.findData("flare"))
+    assert form.form.isRowVisible(form.widgets["process"])
+    assert not form.form.isRowVisible(form.widgets["size"])
+
+
 def test_a_section_by_its_own_sizes(window):
     page, row = window.fl.bars, lambda: window.fl.data["members"][0]
     page.select_row(0)
@@ -398,7 +416,7 @@ def test_every_text_of_the_fields_is_in_english():
              for t in (f.label, f.tip, *(label for _, label in f.options)) if t}
     texts |= {*fj.OPERATION_NAMES.values(), *fj.PLANES.values(), *fj.PARTS.values()}
     same = {"E70XX", "E80XX", "φ", "A2/A1", "C_pr", "u", "v", "F_y", "F_u", "f'c",
-            "Ω = 1.5/φ", *(k.replace("-", "−") for k in fj.WAYS)}
+            "Ω = 1.5/φ", *fj.PROCESSES, *(k.replace("-", "−") for k in fj.WAYS)}
     assert {t for t in texts - same if t not in i18n.EN} == set()
 
 

@@ -22,6 +22,7 @@ from openfemconex.free_joint import (
     Bolts,
     Concrete,
     Cope,
+    Cross,
     Cut,
     EndPlate,
     FreeJoint,
@@ -46,6 +47,7 @@ __all__ = ["FAMILIES", "Conversion", "NotYet", "convert", "convertible", "rebuil
 FAMILIES: dict[str, tuple[str, str]] = {
     "shear_tab": ("shear", "shear_tab_project"),
     "moment_end_plate": ("moment", "end_plate_project"),
+    "hss_moment": ("hss_moment", "hss_moment_project"),
     "splice": ("splices", "splice_project"),
     "angle_splice": ("splices", "angle_splice_project"),
     "hss_splice": ("splices", "hss_splice_project"),
@@ -210,7 +212,8 @@ def _operation(op: Any, units: UnitSystem) -> dict[str, Any]:
     kind, name = type(op).__name__, getattr(op, "name", "")
     if isinstance(op, Cut):
         if op.to:
-            return new_operation(kind, member=op.member, mode="piece", to=op.to, gap=text(op.gap))
+            return new_operation(kind, member=op.member, mode="piece", to=op.to, gap=text(op.gap),
+                                 web=text(op.web) if op.web else "")
         return new_operation(kind, member=op.member, mode="plane", normal=_vector(op.normal),
                              **{k: text(v) for k, v in zip("xyz", op.point, strict=True)})
     if isinstance(op, Cope):
@@ -225,6 +228,8 @@ def _operation(op: Any, units: UnitSystem) -> dict[str, Any]:
                              side="back" if op.back else "front")
     if isinstance(op, Slot):
         return new_operation(kind, member=op.member, to=op.to, length=text(op.length))
+    if isinstance(op, Cross):
+        return new_operation(kind, member=op.member, to=op.to, whole=op.whole)
     if isinstance(op, EndPlate):
         return new_operation(kind, name, member=op.member, to=op.to, grade=op.grade,
                              thickness=text(op.thickness), width=text(op.width),
@@ -284,7 +289,8 @@ def _operation(op: Any, units: UnitSystem) -> dict[str, Any]:
                              **_grid(op, units))
     assert isinstance(op, Weld)
     return new_operation(kind, name, piece=op.piece, to=op.to, size=text(op.size),
-                         kind="fillet" if op.size else "pjp" if op.throat else "cjp",
+                         kind="fillet" if op.size else "pjp" if op.throat else
+                         "flare" if op.flare else "cjp", process=op.flare or "SMAW",
                          throat=text(op.throat) if op.throat else "", sides=op.sides,
                          edges=", ".join(str(e + 1) for e in op.edges), electrode=op.electrode,
                          start=text(op.start) if op.start else "",

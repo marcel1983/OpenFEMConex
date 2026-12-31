@@ -85,6 +85,7 @@ H_CUT, H_PLATE, H_PLACE = "Corte", "Placa", "Posición y orientación"
 H_COPE, H_CURVES = "Recorte en el extremo", "Curvas"
 H_RBS, H_TAPER = "Sección reducida", "Altura variable"
 H_SLOT, H_SHAPE = "Ranura en un tubo", "Trozo de perfil"
+H_CROSS = "Cruce de tubo y placa"
 H_END, H_BOLTS, H_WELD, H_LOADS = "Placa de extremo", "Pernos", "Soldadura", "Cargas"
 H_CONCRETE, H_ANCHORS, H_LUG = "Concreto", "Anclas en el concreto", "Llave de cortante"
 H_SEISMIC = "Diseño sísmico"
@@ -290,6 +291,8 @@ OPERATION_FIELDS: dict[str, tuple[RowField, ...]] = {
         F("to", "Pieza", "piece", help=H_CUT, when=lambda d: not _plane_cut(d),
           tip="Queda el lado del extremo lejano de la barra"),
         F("gap", "Holgura", help=H_CUT, when=lambda d: not _plane_cut(d)),
+        F("web", "Holgura adicional del alma", help=H_CUT, when=lambda d: not _plane_cut(d),
+          tip="Para un alma que no se suelda a la cara donde llegan las alas. Vacío: ninguna"),
         F("x", "Punto del plano: x", help=H_CUT, when=_plane_cut),
         F("y", "Punto del plano: y", help=H_CUT, when=_plane_cut),
         F("z", "Punto del plano: z", help=H_CUT, when=_plane_cut),
@@ -334,6 +337,14 @@ OPERATION_FIELDS: dict[str, tuple[RowField, ...]] = {
         F("length", "Largo", help=H_SLOT,
           tip="Desde el extremo del tubo, a lo largo de él. En un tubo continuo no se usa: la "
               "placa abre las paredes que atraviesa"),
+    ),
+    "Cross": (
+        F("member", "Tubo", "member", help=H_CROSS),
+        F("to", "Placa que lo cruza", "piece", help=H_CROSS,
+          tip="Perpendicular al tubo; va antes en la lista"),
+        F("whole", "Queda entero", "choice", (("member", "El tubo: la placa lo rodea"),
+                                              ("plate", "La placa: corta el tubo")),
+          help=H_CROSS),
     ),
     "Shape": (
         F("name", "Nombre", "name", help=H_SHAPE),
@@ -408,12 +419,17 @@ OPERATION_FIELDS: dict[str, tuple[RowField, ...]] = {
         F("to", "A la cara de", "body", help=H_WELD),
         F("kind", "Tipo", "choice", (("fillet", "Filete"),
                                      ("cjp", "Penetración completa"),
-                                     ("pjp", "Penetración parcial")), help=H_WELD),
-        F("size", "Cateto", help=H_WELD, when=lambda d: d.get("kind") not in ("cjp", "pjp")),
+                                     ("pjp", "Penetración parcial"),
+                                     ("flare", "Ranura acampanada en la esquina de un tubo")),
+          help=H_WELD),
+        F("size", "Cateto", help=H_WELD, when=lambda d: d.get("kind") not in fj.GROOVES),
+        F("process", "Proceso de soldadura", "choice", tuple((p, p) for p in fj.PROCESSES),
+          help=H_WELD, when=lambda d: d.get("kind") == "flare",
+          tip="Da la garganta (AISC 360-22, Tabla J2.2). La pieza es la cara del tubo"),
         F("throat", "Garganta efectiva", help=H_WELD, when=lambda d: d.get("kind") == "pjp",
           tip="La de los dos lados juntos"),
         F("sides", "Lados", "choice", ((2, "Los dos"), (1, "Uno"), (-1, "El otro")),
-          help=H_WELD, when=lambda d: d.get("kind") != "cjp"),
+          help=H_WELD, when=lambda d: d.get("kind") not in ("cjp", "flare")),
         F("electrode", "Electrodo", "choice", ELECTRODES, help=H_WELD),
         F("edges", "Bordes", "text", help=H_WELD,
           tip="Vacío: todos los que tocan la otra pieza. O sus números separados por comas, "
@@ -423,7 +439,7 @@ OPERATION_FIELDS: dict[str, tuple[RowField, ...]] = {
         F("length", "Largo soldado", help=H_WELD,
           tip="En cada borde, desde ahí. Vacío: hasta su otro extremo"),
         F("bearing", "Borde cepillado: apoya por contacto", "bool", help=H_WELD,
-          when=lambda d: d.get("kind") != "cjp",
+          when=lambda d: d.get("kind") not in ("cjp", "flare"),
           tip="La compresión pasa por contacto y el filete toma lo demás"),
     ),
     "Concrete": (
@@ -925,6 +941,9 @@ class RowsPage(QWidget):
         elif kind == "Cut":
             new = [fj.new_operation("Cut", member=other,
                                     to=facing)]
+        elif kind == "Cross":
+            plates = [str(o["name"]) for o in rows[:at] if o.get("op") == "Plate"]
+            new = [fj.new_operation(kind, member=holding, to=plates[-1] if plates else "")]
         elif kind in ("Cope", "Reduce", "Taper", "Slot"):
             new = [fj.new_operation(kind, member=other)]
         elif kind == "Concrete":

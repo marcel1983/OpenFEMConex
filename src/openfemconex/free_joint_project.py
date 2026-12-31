@@ -40,6 +40,7 @@ from openfemconex.free_joint import (
     Bolts,
     Concrete,
     Cope,
+    Cross,
     Cut,
     EndPlate,
     Forces,
@@ -76,11 +77,12 @@ METHODS = ("LRFD", "ASD")
 CASE_KEYS = COMPONENTS
 OPERATION_NAMES = {"Cut": "Corte", "Cope": "Recorte en el extremo",
                    "Reduce": "Sección reducida (RBS)", "Taper": "Altura variable",
-                   "Slot": "Ranura en un tubo", "Plate": "Placa",
+                   "Slot": "Ranura en un tubo", "Cross": "Cruce de tubo y placa",
+                   "Plate": "Placa",
                    "EndPlate": "Placa de extremo", "Shape": "Trozo de perfil",
                    "Bolts": "Pernos", "Weld": "Soldadura", "Concrete": "Concreto",
                    "Anchors": "Anclas en el concreto", "Lug": "Llave de cortante"}
-NAMELESS = ("Cut", "Cope", "Reduce", "Taper", "Slot")
+NAMELESS = ("Cut", "Cope", "Reduce", "Taper", "Slot", "Cross")
 """Operations known by the member that they change."""
 PLANES = {"xz": "Plano x-z", "xy": "Plano x-y", "yz": "Plano y-z", "free": "Otra dirección"}
 """Orientation of a plate or of a group of bolts, in the axes of the joint or of a member:
@@ -124,13 +126,14 @@ def new_member(name: str, **values: Any) -> dict[str, Any]:
 PLACED = {"member": "", "plane": "xz", "angle": 0.0, "u": "1, 0, 0", "v": "0, 0, 1",
           "x": "0 mm", "y": "0 mm", "z": "0 mm"}
 OPERATION_DATA: dict[str, dict[str, Any]] = {
-    "Cut": {"member": "", "mode": "piece", "to": "", "gap": "0 mm", "x": "0 mm", "y": "0 mm",
-            "z": "0 mm", "normal": "1, 0, 0"},
+    "Cut": {"member": "", "mode": "piece", "to": "", "gap": "0 mm", "web": "", "x": "0 mm",
+            "y": "0 mm", "z": "0 mm", "normal": "1, 0, 0"},
     "Cope": {"member": "", "side": 1, "removes": "corner", "length": "75 mm", "depth": "40 mm"},
     "Reduce": {"member": "", "start": "150 mm", "length": "350 mm", "depth": "35 mm"},
     "Taper": {"member": "", "flange": "bottom", "side": "front", "start": "200 mm",
               "angle": 10.0, "length": ""},
     "Slot": {"member": "", "to": "", "length": "150 mm"},
+    "Cross": {"member": "", "to": "", "whole": "member"},
     "Shape": {"name": "", "section": "L4X3X3/8", "grade": GRADES["L"], "gap": "",
               "length": "220 mm", "member": "", "along": "+z", "up": "+x", "angle": 0.0,
               "u": "0, 0, 1", "v": "1, 0, 0", "x": "0 mm", "y": "0 mm", "z": "0 mm",
@@ -148,7 +151,7 @@ OPERATION_DATA: dict[str, dict[str, Any]] = {
               "gage": "75 mm", "pitch": "75 mm", "points": [["0 mm", "0 mm"]], **PLACED},
     "Weld": {"name": "", "piece": "", "to": "", "kind": "fillet", "size": "6 mm", "sides": 2,
              "edges": "", "electrode": "E70XX", "start": "", "length": "",
-             "bearing": False, "throat": ""},
+             "bearing": False, "throat": "", "process": "SMAW"},
     "Concrete": {"name": "", "plate": "", "side": -1, "far": "", "fc": "28 MPa",
                  "thickness": "500 mm", "edge_u0": "", "edge_u1": "", "edge_v0": "",
                  "edge_v1": "", "held": "back", "grout": "", "friction": 0.0, "embedded": False,
@@ -313,7 +316,8 @@ def _cut(row, r: _Reader) -> Cut:
                    normal=r.vector("normal", "dirección de lo que queda"))
     if not row.get("to"):
         raise JointError("elija la pieza que corta la barra")
-    return Cut(str(row.get("member") or ""), str(row["to"]), r.length("gap", "la holgura", 0.0))
+    return Cut(str(row.get("member") or ""), str(row["to"]), r.length("gap", "la holgura", 0.0),
+               web=r.length("web", "la holgura adicional del alma", 0.0))
 
 
 def _cope(row, r: _Reader) -> Cope:
@@ -337,6 +341,12 @@ def _slot(row, r: _Reader) -> Slot:
     if not row.get("to"):
         raise JointError("elija la placa que entra en el tubo")
     return Slot(str(row.get("member") or ""), str(row["to"]), r.length("length", "el largo"))
+
+
+def _cross(row, r: _Reader) -> Cross:
+    if not row.get("to"):
+        raise JointError("elija la placa que cruza el tubo")
+    return Cross(str(row.get("member") or ""), str(row["to"]), str(row.get("whole") or "member"))
 
 
 def _shape(row, r: _Reader) -> Shape:
@@ -408,12 +418,18 @@ def _bolts(row, r: _Reader) -> Bolts:
                  **r.place())
 
 
+GROOVES = ("cjp", "pjp", "flare")
+"""Kinds of weld without a leg."""
+PROCESSES = ("SMAW", "FCAW-G", "FCAW-S", "GMAW", "SAW")
+"""Of a flare-bevel groove weld (AISC 360-22 Table J2.2)."""
+
+
 def _weld(row, r: _Reader) -> Weld:
     if not row.get("piece") or not row.get("to"):
         raise JointError("elija las dos piezas que une")
     kind = row.get("kind")
-    size = r.length("size", "el cateto") if kind not in ("cjp", "pjp") else 0.0
-    if size <= 0 and kind not in ("cjp", "pjp"):
+    size = r.length("size", "el cateto") if kind not in GROOVES else 0.0
+    if size <= 0 and kind not in GROOVES:
         raise JointError("el cateto debe ser positivo")
     throat = r.length("throat", "la garganta efectiva") if kind == "pjp" else 0.0
     if throat <= 0 and kind == "pjp":
@@ -427,7 +443,7 @@ def _weld(row, r: _Reader) -> Weld:
                 int(row.get("sides") or 2), edges, str(row.get("electrode") or "E70XX"),
                 r.length("start", "sin soldar al principio", 0.0),
                 r.length("length", "largo soldado", 0.0), bool(row.get("bearing")),
-                throat)
+                throat, str(row.get("process") or "SMAW") if kind == "flare" else "")
 
 
 def _concrete(row, r: _Reader) -> Concrete:
@@ -483,8 +499,9 @@ def _lug(row, r: _Reader) -> Lug:
 
 
 _BUILDERS = {"Cut": _cut, "Cope": _cope, "Reduce": _reduce, "Taper": _taper, "Slot": _slot,
-             "Plate": _plate, "EndPlate": _end_plate, "Shape": _shape, "Bolts": _bolts,
-             "Weld": _weld, "Concrete": _concrete, "Anchors": _anchors, "Lug": _lug}
+             "Cross": _cross, "Plate": _plate, "EndPlate": _end_plate, "Shape": _shape,
+             "Bolts": _bolts, "Weld": _weld, "Concrete": _concrete, "Anchors": _anchors,
+             "Lug": _lug}
 
 
 def label(row: Mapping[str, Any]) -> str:
@@ -555,6 +572,9 @@ def piece_label(name: str) -> str:
     from openfemconex.i18n import tr
 
     member, dot, part = name.rpartition(".")
+    whole, _, stretch = part.rpartition("_")
+    if dot and stretch.isdigit() and whole.startswith("face_"):  # a tube that a plate cuts
+        return tr("{piece}, tramo {n}", piece=piece_label(f"{member}.{whole}"), n=stretch)
     kind, _, number = part.partition("_")
     if dot and kind in NUMBERED and number.isdigit():
         return f"{member}: {tr(NUMBERED[kind], n=number)}"
@@ -564,7 +584,7 @@ def piece_label(name: str) -> str:
 def _readable(text: str) -> str:
     """An error of the core with its pieces as the user reads them."""
     return re.sub(rf"[^«»\s,][^«»,]*?\.(?:{'|'.join(PARTS)}"
-                  r"|(?:face|top|bottom)_\d+)(?!\w)", lambda m: piece_label(m[0]), text)
+                  r"|(?:face|top|bottom)_\d+)(?:_\d+)?(?!\w)", lambda m: piece_label(m[0]), text)
 
 
 def piece_names(data: Mapping[str, Any], upto: int | None = None) -> list[str]:
@@ -579,6 +599,11 @@ def piece_names(data: Mapping[str, Any], upto: int | None = None) -> list[str]:
             stem = f"{o['member']}.{o.get('flange') or 'bottom'}_"
             n = sum(p.startswith(stem) for p in out)
             out += [f"{stem}{n + 2}", f"{stem}{n + 3}"]
+        elif o.get("op") == "Cross" and o.get("whole") == "plate":  # one stretch more of the tube
+            own = [n for m in data.get("members") or () if m.get("name") == o.get("member")
+                   for n in walls(m)]
+            count = sum(q.startswith(f"{own[0]}_") for q in out) if own else 0
+            out += [f"{n}_{count + 2}" for n in own]
     return out
 
 

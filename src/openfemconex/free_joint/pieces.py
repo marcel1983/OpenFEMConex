@@ -8,11 +8,13 @@ of its z axis); see :mod:`openfemconex.free_joint.shapes` for the others."""
 from __future__ import annotations
 
 import math
+import re
 from dataclasses import dataclass, field, replace
-from itertools import combinations, pairwise
+from itertools import combinations, pairwise, product
 
 import numpy as np
 from openconex.core.materials import BOLTS, ELECTRODES
+from openconex.kernel.hss import flare_bevel_throat
 
 from openfemconex.free_joint.concrete import Block, add_anchors, add_lug, place
 from openfemconex.free_joint.model import (
@@ -20,6 +22,7 @@ from openfemconex.free_joint.model import (
     Bolts,
     Concrete,
     Cope,
+    Cross,
     Cut,
     EndPlate,
     FreeJoint,
@@ -261,10 +264,18 @@ class Resolved:
                         out.append((p.name, q.name, i))
         return out
 
+    def _ends_in(self, p: Piece) -> bool:
+        """Whether a wall of a member reaches an end of the model: the stretch of a tube between
+        two plates that cut it does not."""
+        x = self.joint.member(p.member).axes()[0]
+        along = [float(p.world(q) @ x) for q in p.outline]
+        return any(min(abs(s - float(e.point @ x)) for s in along) < TOUCH
+                   for e in self.ends if e.member == p.member)
+
     def loose(self) -> list[str]:
         """Pieces that nothing joins to the member that holds the joint."""
         held = {p.name for p in self.pieces.values()
-                if p.member and self.joint.member(p.member).supported}
+                if p.member and self.joint.member(p.member).supported and self._ends_in(p)}
         held |= {name for b in self.blocks for name in b.plates}
         links = [{e.piece, e.to} for e in self.edges] + [set(b.pieces) for b in self.bolts]
         grown = True
@@ -327,7 +338,7 @@ def overlap(piece: Piece, a: np.ndarray, b: np.ndarray) -> list[tuple[float, flo
 
 def is_facet(p: Piece) -> bool:
     """Whether a piece is one of the walls of the polygon of a round tube."""
-    return bool(p.outside) and p.name.rsplit("face_", 1)[-1].isdigit()
+    return bool(p.outside) and re.search(r"\.face_\d+(_\d+)?$", p.name) is not None
 
 
 def flush(p: Piece, i: int, q: Piece) -> list[tuple[int, float, float]]:
@@ -588,6 +599,8 @@ class _Resolver:
         self.pieces: dict[str, Piece] = {}
         self.extra: dict[str, list[tuple[str, str]]] = {}
         """(flange, its next stretch) of the members of variable depth."""
+        self.stretches: dict[str, list[str]] = {}
+        """Ending of the names of the walls of each stretch of a tube that plates cut."""
         self.shapes: dict[str, Profile] = {}
         """Of the members and the fittings."""
         self.edges: list[Edge] = []
@@ -634,8 +647,9 @@ class _Resolver:
     def rolled(self, body: str) -> list[tuple[str, str, int]]:
         """(wall, the other one, edge) of the junctions of a shape."""
         out = []
-        for a, b in self.shapes[body].junctions:
-            wall, to = self.pieces[f"{body}.{a}"], self.pieces[f"{body}.{b}"]
+        for (a, b), part in product(self.shapes[body].junctions,
+                                    self.stretches.get(body, [""])):
+            wall, to = self.pieces[f"{body}.{a}{part}"], self.pieces[f"{body}.{b}{part}"]
             if self.shapes[body].kind == "O":
                 out += [(wall.name, to.name, i) for i in range(len(wall.outline))
                         if flush(wall, i, to)]
@@ -693,6 +707,12 @@ class _Resolver:
         else:
             point, normal = np.asarray(op.point, dtype=float), _unit(op.normal)
         self.cut_member(m.name, point, normal)
+        if op.web:
+            name = f"{m.name}.web"
+            if op.web < 0 or name not in self.pieces:
+                raise JointError(f"{op.member}: el alma más corta que las alas es para perfiles "
+                                 "con alma y necesita una medida positiva")
+            self.pieces[name] = clip(self.pieces[name], point + op.web * _unit(normal), normal)
 
     def Cope(self, op: Cope) -> None:
         m = self.joint.member(op.member)
@@ -839,6 +859,68 @@ class _Resolver:
                              if m.continuous else
                              f"{op.member}: la placa «{op.to}» no entra en el extremo del tubo")
 
+    def Cross(self, op: Cross) -> None:
+        m, plate = self.joint.member(op.member), self.piece(op.to)
+        shape, x = self.shapes[m.name], m.axes()[0]
+        if shape.kind not in ("HSS", "B", "O"):
+            raise JointError(f"{op.member}: el cruce es para tubos")
+        if op.whole not in ("member", "plate"):
+            raise JointError(f"{op.member}: elija qué queda entero en el cruce, el tubo o la placa")
+        if plate.body or abs(plate.normal @ x) < 1 - 1e-6:
+            raise JointError(f"{op.member}: la placa «{op.to}» no es perpendicular a la barra")
+        level = float(plate.origin @ x)
+        walls = [p for p in self.group(m.name) if self._crossed(p, x, level, plate.thickness)]
+        if len(walls) != len(shape.walls):
+            raise JointError(f"{op.member}: la placa «{op.to}» no cruza todas las caras del tubo")
+        corners = self._contour(m, walls)
+        ring = [plate.local(q)[:2] for q in corners]
+        if op.whole == "member":
+            if any(not plate.covers(q) or _to_edge(plate.outline, q) < SHORT for q in ring):
+                raise JointError(f"{op.member}: la placa «{op.to}» no rodea el tubo")
+            u, v = np.array(ring).T
+            if u @ np.roll(v, -1) - v @ np.roll(u, -1) > 0:
+                ring.reverse()
+            self.pieces[plate.name] = replace(
+                plate, openings=[*plate.openings, [(float(a), float(b)) for a, b in ring]])
+            return
+        if any(not plate.covers(q, TOUCH) for q in ring):
+            raise JointError(f"{op.member}: la placa «{op.to}» no cubre todo el tubo")
+        parts = self.stretches.setdefault(m.name, [""])
+        new = f"_{len(parts) + 1}"
+        for wall in walls:
+            if wall.openings or wall.holes:
+                raise JointError(f"{op.member}: el cruce va antes de los agujeros y las aberturas "
+                                 "del tubo")
+            near = 1.0 if level > 0 else -1.0  # the node is on this side of the plate
+            face = near * plate.thickness / 2
+            own, far = (clip(wall, plate.origin - side * face * x, -side * near * x)
+                        for side in (1.0, -1.0))
+            stem = wall.name.removesuffix(parts_of(wall.name, parts))
+            self.pieces[wall.name] = own
+            self.pieces[stem + new] = replace(far, name=stem + new)
+        parts.append(new)
+
+    @staticmethod
+    def _crossed(p: Piece, x: np.ndarray, level: float, thickness: float) -> bool:
+        """Whether a wall goes on at both sides of a plate at ``level`` along ``x``."""
+        along = [float(p.world(q) @ x) for q in p.outline]
+        half = thickness / 2 + SHORT
+        return min(along) < level - half and max(along) > level + half
+
+    def _contour(self, m: Member, walls: list[Piece]) -> list[np.ndarray]:
+        """Corners of the outer face of a tube, in order around it."""
+        x, y, z = m.axes()
+        middle = np.mean([p.origin for p in walls], axis=0)
+        faces = sorted(((p.outside * p.normal, p) for p in walls),
+                       key=lambda f: math.atan2(float(f[0] @ z), float(f[0] @ y)))
+        out = []
+        for (n, p), (k, q) in zip(faces, faces[1:] + faces[:1], strict=True):
+            a = np.array([n, k, x])
+            out.append(middle + np.linalg.solve(a, [
+                float((p.origin - middle) @ n) + p.thickness / 2,
+                float((q.origin - middle) @ k) + q.thickness / 2, 0.0]))
+        return out
+
     def Shape(self, op: Shape) -> None:
         if op.name in self.shapes or op.name in self.pieces:
             raise JointError(f"ya hay una pieza llamada «{op.name}»")
@@ -960,7 +1042,9 @@ class _Resolver:
         found = [e for p in ones for to in others if p.name != to.name
                  for e in self.welded(op, p, to)]
         if not found:
-            raise JointError(f"{op.name}: ningún borde de «{op.piece}» toca a «{op.to}»")
+            raise JointError(f"{op.name}: ningún borde de «{op.piece}» toca a «{op.to}»" if not
+                             op.flare else f"{op.name}: la ranura acampanada va de la cara de un "
+                             "tubo rectangular a una pieza plana que llega a sus esquinas")
         self.edges += found
 
     def welded(self, op: Weld, p: Piece, to: Piece) -> list[Edge]:
@@ -973,6 +1057,8 @@ class _Resolver:
                        if q.name != p.name and flush(p, i, q)}
         # the corners of a tube can be welded to a plate that lies on its wall
         corners = lap and p.body and self.shapes[p.body].kind in ("HSS", "B")
+        if op.flare:
+            return self.flared(op, p, to) if lap else []
         out = []
         for i in op.edges or p.sides:
             if i in joined and not corners:
@@ -1013,6 +1099,26 @@ class _Resolver:
                                     op.bearing and op.size > 0 and not lap))
         return out
 
+    def flared(self, op: Weld, p: Piece, to: Piece) -> list[Edge]:
+        """The flare-bevel groove welds of a wall of a rectangular tube to a flat piece on it: at
+        the corners that the piece reaches or, when its edge ends in front of the round of a
+        corner, along that edge. A box of plates has no rounded corners."""
+        if not p.outside or self.shapes[p.body].kind != "HSS" \
+                or (to.origin - p.origin) @ p.normal * p.outside < 0:
+            return []
+        x, t = p.axes[0], p.thickness
+        op = replace(op, flare="", size=0.0, throat=flare_bevel_throat(t, op.flare))
+        along = [i for i in p.sides if abs(p.inward(i) @ x) < 1e-6]
+        corners = tuple(i for i in op.edges or along if i in along)
+        found = self.welded(replace(op, edges=corners), p, to) if corners else []
+        if found:
+            return found
+        # a wall between the two others does not have their thickness in its width
+        half = max(abs(v) for _, v in p.outline) + (t if ".face_y" in p.name else 0.0)
+        toes = tuple(i for i in to.sides if abs(to.inward(i) @ x) < 1e-6 and
+                     half - 2 * t - TOUCH < abs(p.local(to.world(to.edge(i)[0]))[1]) < half + TOUCH)
+        return self.welded(replace(op, edges=toes), to, p) if toes else []
+
     def reached(self, p: Piece, i: int, face: int) -> bool:
         """Whether an edge can be welded at one face of the wall: not inside a tube, nor where
         another wall of the shape covers it. The web of a W only takes the middle of the inner
@@ -1031,6 +1137,11 @@ class _Resolver:
                            and q.holds(point) for q in others)
 
         return sum(free(s) for s in (0.1, 0.3, 0.5, 0.7, 0.9)) >= 3
+
+
+def parts_of(name: str, parts: list[str]) -> str:
+    """The ending of a wall among those of the stretches of its tube."""
+    return next((k for k in parts if k and name.endswith(k)), "")
 
 
 def _groove(op: Weld, p: Piece, to: Piece, i: int, ends) -> Edge:

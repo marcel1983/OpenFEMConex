@@ -16,8 +16,8 @@ from dataclasses import asdict, dataclass, field, fields
 
 import numpy as np
 
-__all__ = ["OPERATIONS", "Anchors", "Bolts", "Concrete", "Cope", "Cut", "EndPlate", "Forces",
-           "FreeJoint", "JointError", "Lug", "Member", "Plate", "Reduce", "Shape", "Slot",
+__all__ = ["OPERATIONS", "Anchors", "Bolts", "Concrete", "Cope", "Cross", "Cut", "EndPlate",
+           "Forces", "FreeJoint", "JointError", "Lug", "Member", "Plate", "Reduce", "Shape", "Slot",
            "Taper", "Weld"]
 
 Vector = tuple[float, float, float]
@@ -94,6 +94,9 @@ class Cut:
     point: Vector = (0.0, 0.0, 0.0)
     """Without ``to``: a point of the plane and its normal towards what remains."""
     normal: Vector = (1.0, 0.0, 0.0)
+    web: float = 0.0
+    """How much further than the flanges the web is cut: a web that is not welded to the face where
+    the flanges are."""
 
 
 @dataclass
@@ -155,6 +158,22 @@ class Slot:
     """The plate."""
     length: float = 0.0
     """From the end of the wall, along the member. It does not count in a continuous one."""
+
+
+@dataclass
+class Cross:
+    """Where a plate square to a continuous tube meets it. Either the plate goes around the tube,
+    with an opening of its outline, as an external diaphragm; or the tube is cut and the plate
+    goes through it whole, as a through plate. They fit without clearance and have to be
+    welded."""
+
+    member: str
+    to: str
+    """The plate."""
+    whole: str = "member"
+    """What is not cut: the ``member``, or the ``plate``. In this case the walls of the tube are
+    left in stretches: the one closest to the node keeps their names, and the others take
+    ``_2``, ``_3``…"""
 
 
 @dataclass
@@ -272,6 +291,10 @@ class Weld:
     throat: float = 0.0
     """Effective throat of a groove weld of partial penetration, both sides together; instead of
     ``size``."""
+    flare: str = ""
+    """Welding process of a flare-bevel groove weld between the rounded corner of a rectangular
+    tube, whose wall is ``piece``, and a flat piece that lies on that wall: it gives the throat
+    (AISC 360-22 Table J2.2). Instead of ``size`` and ``throat``."""
 
 
 @dataclass
@@ -370,10 +393,10 @@ class Lug:
     electrode: str = "E70XX"
 
 
-OPERATIONS = {c.__name__: c for c in (Cut, Cope, Reduce, Taper, Slot, Plate, EndPlate, Shape, Bolts,
-                                       Weld, Concrete, Anchors, Lug)}
-Operation = (Cut | Cope | Reduce | Taper | Slot | Plate | EndPlate | Shape | Bolts | Weld | Concrete
-             | Anchors | Lug)
+OPERATIONS = {c.__name__: c for c in (Cut, Cope, Reduce, Taper, Slot, Cross, Plate, EndPlate, Shape,
+                                       Bolts, Weld, Concrete, Anchors, Lug)}
+Operation = (Cut | Cope | Reduce | Taper | Slot | Cross | Plate | EndPlate | Shape | Bolts | Weld
+             | Concrete | Anchors | Lug)
 
 
 @dataclass
