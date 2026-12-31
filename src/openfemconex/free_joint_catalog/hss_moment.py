@@ -235,12 +235,22 @@ class _Maker:
             return
         y, size = plate.width / 2, plate.weld_to_beam
         end = self.nearest(name, s * (f + long), 0.0)
-        if plate.width < mc.beam.bf:
-            edges = [self.nearest(name, s * (f + (taper + long) / 2), k * y) for k in (1, -1)]
-            self.weld(group, name, flange, size,
-                      edges=(*edges, *((end,) if plate.transverse_weld else ())))
-            return
         sides = tuple(edge(self.joint, flange, (0, k, 0)) for k in (1, -1))
+        if plate.width < mc.beam.bf:
+            straight = [self.nearest(name, s * (f + (taper + long) / 2), k * y) for k in (1, -1)]
+            if taper >= long - 1e-6:
+                straight = []
+            slanted = []
+            if taper > 0:  # until it is as narrow as the flange, it is welded at the flange edges
+                out = mc.B / 2 + mc.strip
+                slanted = [self.nearest(name, s * (f + taper / 2), k * (out + y) / 2)
+                           for k in (1, -1)]
+                even = taper * (out - mc.beam.bf / 2) / (out - y)
+                if even - gap > 1.0:
+                    self.weld(f"{group} ala", flange, name, size, edges=sides, length=even - gap)
+            self.weld(group, name, flange, size, edges=(
+                *straight, *slanted, *((end,) if plate.transverse_weld else ())))
+            return
         self.weld(group, flange, name, size, edges=sides, length=long - gap)
         if plate.transverse_weld:
             self.weld(f"{group} extremo", name, flange, size, edges=(end,))

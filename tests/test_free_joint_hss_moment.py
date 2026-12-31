@@ -220,6 +220,23 @@ def test_every_option_becomes_rows_that_can_be_solved(name, changes):
         assert "viga" in combo.forces
 
 
+def test_the_weld_of_a_tapered_diaphragm_goes_along_the_whole_lap():
+    """Where the plate is wider than the flange it is welded at the edges of the flange, and past
+    there at its own edges."""
+    data = example("MT-5")
+    r = resolve(catalogue.rebuild(data, SI).joint)
+    found = [e for e in r.edges if e.group.startswith("diafragma superior viga")]
+    assert {e.piece for e in found} == {"viga.top", "diafragma superior"}
+    end = [e for e in found if abs(e.start[0] - e.end[0]) < 1e-6]
+    assert len(end) == 1
+    for side in (1, -1):
+        x = sorted((min(e.start[0], e.end[0]), max(e.start[0], e.end[0])) for e in found
+                   if not any(e is q for q in end) and e.start[1] * side > 0)
+        assert x[0][0] == pytest.approx(127.0 + 12.7, abs=0.1)  # from the end of the beam
+        assert x[-1][1] == pytest.approx(127.0 + 12.7 + 304.8, abs=0.1)
+        assert all(a[1] == pytest.approx(b[0], abs=0.1) for a, b in zip(x, x[1:], strict=False))
+
+
 def test_the_web_stays_away_from_the_column():
     r = resolve(catalogue.rebuild(example("MT-2"), SI).joint)
     ends = {k: min(p.world(q)[0] for q in p.outline)

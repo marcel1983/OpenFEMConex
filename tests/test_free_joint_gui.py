@@ -268,6 +268,24 @@ def test_a_tube_and_its_operations(window):
     assert pieces.findData("ángulo") >= 0 and pieces.findData("viga.face_yn") >= 0
 
 
+def test_a_plate_around_a_tube_and_a_flare_weld(window):
+    window.fl.bars.select_row(0)
+    choose_section(window.fl.bars, "HSS8X8X1/2")
+    ops = window.fl.operations
+    ops.select_row(3)
+    ops.add("Plate")
+    plate = window.fl.data["operations"][-1]["name"]
+    ops.add("Cross")
+    row = window.fl.data["operations"][-1]
+    assert (row["member"], row["to"], row["whole"]) == ("columna", plate, "member")
+    ops.add("Weld")
+    form = ops.stack.currentWidget()
+    kind = form.widgets["kind"]
+    kind.activated.emit(kind.findData("flare"))
+    assert form.form.isRowVisible(form.widgets["process"])
+    assert not form.form.isRowVisible(form.widgets["size"])
+
+
 def test_a_section_by_its_own_sizes(window):
     page, row = window.fl.bars, lambda: window.fl.data["members"][0]
     page.select_row(0)
