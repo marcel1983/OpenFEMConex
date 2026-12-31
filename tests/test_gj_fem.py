@@ -426,3 +426,11 @@ def test_tested_gussets_buckle_at_their_load(tmp_path, monkeypatch, number):
     curve = next(c for c in curves if c.key == "right.compression")
     assert curve.limit == "pandeo de la cartela"
     assert 2 * curve.y_u / 4448.22 == pytest.approx(OTREC[number][4], rel=0.15)
+
+
+def test_result_extends_the_one_of_the_braces():
+    """The result of a gusseted joint is built from that of the brace joints: a field of one
+    with the name of a field of the other stopped every solution."""
+    base = ar_fem.ARFemResult(True, 1.0, {}, {}, {}, {}, {}, {})
+    res = gj_fem.GJFemResult(**base.to_dict(), indentation=2.0)
+    assert res.indentation == 2.0 and res.wall_indentation == {}

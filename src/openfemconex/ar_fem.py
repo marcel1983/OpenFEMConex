@@ -430,7 +430,7 @@ class ARFemResult:
     """Largest contact pressure [MPa]."""
     seconds: float = 0.0
     increments: int = 0
-    indentation: dict[str, float] = field(default_factory=dict)
+    wall_indentation: dict[str, float] = field(default_factory=dict)
     """HSS column: largest displacement of its wall at each plate relative to the side
     walls, positive out of the tube [mm]."""
 
@@ -615,7 +615,7 @@ def interface_results(u: dict, m: ARModel, conn: BeamColumnBrace, method: Method
 
 
 def indentations(u: dict, m: ARModel) -> dict[str, float]:
-    """See :attr:`ARFemResult.indentation`; ``u``: displacements of the column nodes."""
+    """See :attr:`ARFemResult.wall_indentation`; ``u``: displacements of the column nodes."""
     out = {}
     for name, rows in m.wall.items():
         values = [sign * float(np.mean([u[i][0] for i in face]) - np.mean([u[i][0]
@@ -656,7 +656,7 @@ def read_result(base: Path, m: ARModel, conn: BeamColumnBrace, run,
     if m.wall:
         from openfemconex.results import read_dat
 
-        res.indentation = indentations(
+        res.wall_indentation = indentations(
             read_dat(base.with_suffix(".dat")).get("displacements/COLUMNLINE", {}), m)
     return res
 
@@ -807,7 +807,7 @@ def fem_checks(conn, res: ARFemResult, m: JointModel, ed: Edition = CURRENT,
         ids = (_id(key, f"{key.split('.')[-1]}_strain") if "." in key
                else (f"{P}.fem_{key}_strain", f"check.{P}.fem_{key}_strain"))
         out.append(_named(_strain(ids[0], strain, strain_limit, label), ids))
-    for name, value in getattr(res, "indentation", {}).items():
+    for name, value in res.wall_indentation.items():
         clause = "FEM criterion (IIW, CIDECT: 3 %)"
         c = _calc(method, label)
         demand = c.step(r"\delta", r"\text{FEM}", abs(value), Kind.LENGTH, "FEM")

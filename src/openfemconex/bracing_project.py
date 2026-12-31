@@ -1169,12 +1169,12 @@ def _fem_blocks(conn: BeamColumnBrace, combo: Combination, side, units: UnitSyst
     names = {"upper": "Cartela superior: desplazamiento de la pared del tubo",
              "lower": "Cartela inferior: desplazamiento de la pared del tubo",
              "beam": "Placa de la viga: desplazamiento de la pared del tubo"}
-    rows += [[names[k], fmt(abs(v), Kind.LENGTH, units)] for k, v in r.indentation.items()]
+    rows += [[names[k], fmt(abs(v), Kind.LENGTH, units)] for k, v in r.wall_indentation.items()]
     rows += [["Deformación plástica máxima", f"{100 * max(r.peeq.values(), default=0.0):.2f} %"],
              ["Presión de contacto máxima", fmt(r.pressure, Kind.STRESS, units)],
              ["Incrementos y tiempo de CalculiX", f"{r.increments}, {r.seconds:.0f} s"]]
     out.append(("table", ["Resultado", "FEM"], rows, {1}))
-    if r.indentation:
+    if r.wall_indentation:
         out.append(("p", bracing_hss.FEM_NOTE, "note"))
         if combo.method is Method.ASD:
             out.append(("p", bracing_hss.ASD_NOTE, "note"))
