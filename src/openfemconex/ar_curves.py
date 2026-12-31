@@ -15,6 +15,10 @@
   to turn 0.025 rad (AISC 341-22 F2.6b(a)): it is solved in both senses and
   :func:`rotation_checks` compares the rotation that each curve reaches before a failure.
 
+At an HSS column the curve also ends where the wall moves 3 % of the width of its face
+(IIW and CIDECT) relative to the side walls: past that yield line mechanism it hangs like a
+membrane and the force keeps growing.
+
 They describe the behaviour of the joint, not its design strength: bolts with their nominal
 strength and no resistance factors. The first bolt that reaches its ultimate deformation
 (0.34 in, AISC Manual Part 7) and the first fillet that reaches its nominal strength are
@@ -37,12 +41,14 @@ from openconex.units import Kind
 
 from openfemconex.ar_fem import (
     CJP,
+    INDENTATION,
     STRAIN_LIMIT,
     Curve,
     _peeq_by_part,
     bolt_results,
     build_model,
     expected_beam,
+    indentations,
     numbering,
     solve_deck,
     weld_line,
@@ -68,6 +74,7 @@ DISPLACEMENT = 16.0
 ROTATION = 0.04
 """Rotation of the joint aimed at [rad], besides the bending of the beam segment."""
 INCREMENT = 0.05
+WALL_LIMIT = "pared de la columna HSS desplazada 3 % de su ancho"
 
 
 @dataclass
@@ -95,6 +102,9 @@ class ARCurve:
     """Largest plastic strain of a part other than the beam over ``STRAIN_LIMIT``, by point
     (moment curves)."""
 
+    wall: list[float] = field(default_factory=list)
+    """HSS column: largest displacement of its wall over its limit, by point."""
+
     def _crossing(self, values: list[float]) -> float | None:
         """Position (point number, with its fraction) where ``values`` reach 1."""
         for i, (v0, v1) in enumerate(zip(values, values[1:], strict=False)):
@@ -120,9 +130,15 @@ class ARCurve:
         return self._crossing(self.weld)
 
     @property
+    def wall_mark(self) -> float | None:
+        """Position where the wall of an HSS column reaches its displacement limit."""
+        return self._crossing(self.wall)
+
+    @property
     def end(self) -> float:
-        """End of the useful curve: the first bolt or fillet at its limit, or the peak."""
-        marks = [v for v in (self.bolt_mark, self.weld_mark) if v is not None]
+        """End of the useful curve: the first bolt, fillet or wall of a tube at its limit,
+        or the peak."""
+        marks = [v for v in (self.bolt_mark, self.weld_mark, self.wall_mark) if v is not None]
         peak = max(range(len(self.points)), key=lambda i: self.points[i][1])
         return min([*marks, float(peak)])
 
@@ -164,6 +180,8 @@ class ARCurve:
             return "primer perno en su deformación última"
         if self.weld_mark == end:
             return "primer filete en su resistencia nominal"
+        if self.wall_mark == end:
+            return WALL_LIMIT
         if self.points[-1][0] > 1.02 * self.x_u:
             return "pandeo de la cartela" if self.key.endswith(COMPRESSION) \
                 else "resistencia máxima"
@@ -204,7 +222,7 @@ def _beam(conn: BeamColumnBrace) -> tuple[float, float]:
     return s.material.Fy * Z, E_STEEL * inertia
 
 
-GUSSET_WELDS = (".beam", ".column")
+GUSSET_WELDS = (".beam", ".column", ".column_back")
 """End of the names of the groups of fillets that join a gusset to the beam or the column."""
 
 
@@ -275,6 +293,9 @@ def read_curve(dat: Path, m: ARModel, conn: BeamColumnBrace, key: str) -> dict:
         if key in ROTATION_KEYS:
             out["other_weld"].append(weld_ratio(u, m, gussets=False))
         out["sideways"].append(side)
+        if m.wall:
+            worst = max(abs(v) for v in indentations(uc, m).values())
+            out.setdefault("wall", [0.0]).append(worst / (INDENTATION * conn.column.bf))
     if key in ROTATION_KEYS:  # the last increment may be in only one of the two files
         n = len(out["points"])
         out["strain"] = (out["strain"] + out["strain"][-1:] * n)[:n]
@@ -322,7 +343,8 @@ def solve_curve(conn: BeamColumnBrace, key: str, workdir: str | Path, *, ccx: st
         run_of = Curve("", -amount if key == MOMENT_BACK else amount)
     else:
         role, way = key.split(".")
-        run_of = Curve(role, DISPLACEMENT if way == TENSION else -DISPLACEMENT)
+        amount = max(DISPLACEMENT, 1.5 * INDENTATION * conn.column.bf if m.wall else 0.0)
+        run_of = Curve(role, amount if way == TENSION else -amount)
     stem = file_stem(f"curva {key}")
     inp = workdir / f"{stem}.inp"
     if started is not None:
@@ -394,7 +416,8 @@ def curve_figures(curves: list[ARCurve], folder: str | Path, units=None,
                 seen.add("c")
                 for mark, colour, text in (
                         (c.bolt_mark, "#d03040", "primer perno en su deformación última"),
-                        (c.weld_mark, "#c9883a", "primer filete en su resistencia nominal")):
+                        (c.weld_mark, "#c9883a", "primer filete en su resistencia nominal"),
+                        (c.wall_mark, "#7a4fa3", WALL_LIMIT)):
                     if mark is not None:
                         x, y = c.at(mark)
                         ax.plot([sx * x], [sign * k * y], "D", color=colour, ms=7,

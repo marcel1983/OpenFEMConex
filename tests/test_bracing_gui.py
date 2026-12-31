@@ -341,7 +341,7 @@ def test_hss_column_in_the_window(window):
     assert on[("column_end_distance",)] and not on[("configuration",)]
     assert not on[("beam_joint",)] and not on[("column_near_end",)]
     assert "Mc" not in window.ar.combinations.source.hidden()
-    assert window.ar.curve_keys() == []
+    assert window.ar.curve_keys() == ["upper.tension", "upper.compression", "moment"]
 
 
 def test_changing_the_column_keeps_a_valid_joint(window):

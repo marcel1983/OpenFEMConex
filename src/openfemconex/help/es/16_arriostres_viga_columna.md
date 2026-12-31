@@ -317,7 +317,21 @@ No se ofrece aquí:
   arriostre siempre deja una.
 - **SCBF**: solo pórticos ordinarios (OCBF). No hay un procedimiento publicado para que la unión al
   tubo gire 0.025 rad.
-- **Modelo CalculiX**: esta unión todavía no lo tiene; el veredicto es el de las fórmulas.
+
+**Modelo CalculiX.** Lleva el tubo real, de esquinas rectas y con dos capas de sólidos en la pared. Una
+cartela pasante es una sola pieza que cruza el tubo por dos ranuras; solo la unen los filetes de sus dos
+caras. Además de las verificaciones de siempre:
+
+- **Pared del tubo**: su desplazamiento junto a cada placa, respecto a las paredes laterales, no pasa de
+  3 % de B. Es el límite último de IIW y CIDECT, no de AISC: más allá la pared trabaja como una
+  membrana y la fuerza sigue creciendo.
+- **Filetes a lo largo del tubo**: se verifican con un reparto plástico en equilibrio con la fuerza y el
+  par de cada filete: f = N/L ± 4M/L² a través y V/L a lo largo. Como la pared se dobla, los resortes
+  rígidos del modelo darían un pico en los extremos que un filete dúctil reparte.
+- **Columna**: Nc y Mc actúan con las demás cargas, y Mc comprime la cara de la unión. Si la columna
+  termina cerca, el tubo del modelo también termina ahí, abierto, y se fija abajo.
+- **ASD**: el modelo lleva 1.5 veces las cargas y las resistencias de diseño LRFD, que es la misma
+  seguridad.
 
 Si no cumple la pared, lo que más ayuda es hacer pasante la cartela, después aumentar el espesor del
 tubo y, por último, alargar la cartela en la columna. El ejemplo `examples/arriostres_columna_hss.ocnx`
@@ -528,7 +542,8 @@ Con *Curvas de la unión con CalculiX* marcado en *Identificación*, Resolver ag
 
 Las curvas usan resistencias nominales, sin factores: describen el comportamiento, no la
 resistencia de diseño. Terminan donde un perno llega a su deformación última, un filete a su
-resistencia nominal o la fuerza deja de crecer, lo primero que ocurra. No entran en el veredicto, salvo el giro que exige un SCBF (ver
+resistencia nominal o la fuerza deja de crecer, lo primero que ocurra; en una columna HSS, también
+donde su pared se desplaza 3 % de su ancho. No entran en el veredicto, salvo el giro que exige un SCBF (ver
 *Diseño sísmico*): entonces se resuelve la curva momento-giro en los dos sentidos.
 Cada curva es un modelo aparte y puede tardar varios minutos; se pueden desmarcar mientras se
 afina el diseño.
@@ -587,6 +602,22 @@ La unión a una columna HSS se comparó con el ejemplo 8.1 de la Guía 24 (HSS8X
 45°): la pared resiste 25.8 kips en LRFD y 16.8 en ASD con la cartela en la cara, y el doble con la
 cartela pasante. El programa da lo mismo dentro de 1 %. El mecanismo común de varias placas y las
 paredes laterales se comprobaron a mano.
+
+El modelo CalculiX de esa unión se comparó con el mecanismo común de la cartela y la placa de la viga en
+un tubo delgado, HSS8X8X1/4 A500 Gr. C con placas de 1/2 y 3/8 in y la columna sin carga. Fuerza del
+arriostre, sin factores:
+
+| Unión | CalculiX, a 3 % de B | Mecanismo de fluencia | Relación |
+|---|---|---|---|
+| En la cara, tracción | 183 kN | 206 kN | 0.89 |
+| En la cara, compresión | 157 kN | 206 kN | 0.76 |
+| Pasante, tracción | 321 kN | 413 kN | 0.78 |
+
+El modelo es más exigente que el mecanismo: en un tubo de pared delgada puede regir. La fuerza sigue
+creciendo después de 3 % de B, y a compresión la pared hundida es menos rígida que a tracción. Son
+valores con la malla normal: con la columna un tercio más fina el de compresión baja 3 %, y con la
+malla rápida (20 mm) los tres salen de 13 a 15 % más altos, así que un tubo delgado se debe comprobar con la
+normal. No se comparó con ensayos.
 
 El modelo CalculiX de la unión del ejemplo 5.5, con una malla rápida, da el mismo modo de falla que
 las fórmulas: manda la cartela. En compresión pandea con 390 kips y en tracción fluye y llega a

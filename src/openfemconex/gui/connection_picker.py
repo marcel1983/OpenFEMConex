@@ -281,12 +281,12 @@ TYPES = (
                    "Uno o dos arriostres con cartela soldada a la cara de una columna HSS "
                    "cuadrada o rectangular, y viga con placa simple. Pared del tubo por líneas de "
                    "fluencia. Cálculo analítico AISC 360-22, Manual 16.ª ed. Parte 13 y Guías de "
-                   "Diseño 24 y 29."),
+                   "Diseño 24 y 29, y modelo CalculiX."),
     ConnectionType("bracing_hss_through", "Arriostres con cartela pasante en columna HSS",
                    "La cartela y la placa de la viga atraviesan la columna HSS y se sueldan a "
                    "sus dos caras, que comparten la fuerza normal: para arriostres con más carga "
                    "o paredes más delgadas. Cálculo analítico AISC 360-22 y Guías de Diseño 24 y "
-                   "29."),
+                   "29, y modelo CalculiX."),
     ConnectionType("chevron_inverted", "Arriostres en V invertida",
                    "Dos arriostres (HSS, L o 2L) que llegan desde abajo a una cartela en el ala "
                    "inferior de la viga, soldada o empernada con ángulos dobles. Efecto chevrón y "
