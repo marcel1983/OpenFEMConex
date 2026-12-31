@@ -48,6 +48,7 @@ from openconex.core.model import HSSKind, HSSShape
 from openconex.units import Kind
 
 from openfemconex.checks import CURRENT, Edition, _calc, fillet_weld_line
+from openfemconex.holes import Hole, follow, hole_diameter, live_pairs, open_holes, reindex
 from openfemconex.model import E_STEEL, Steel
 from openfemconex.shear_tab_fem import (
     CONTACT_TENSION,
@@ -80,6 +81,9 @@ TIE_STIFFNESS = 20.0
 PRYING_GOVERNS = True
 """Whether the FEM bolt tension (elastic prying) is a check or only information."""
 """Stiffness of the springs of a weld, in each direction, times E·h."""
+HOLE_REACH = 1.5
+"""Reach of the patch of a hole over its radius: to the corners of its square, which in the polar
+grid of a round flange are a little farther than √2."""
 REACH = 1.0
 """Tube modelled beyond each plate, in tube depths."""
 NEAR = 0.25
@@ -91,9 +95,9 @@ class Bolt:
     y: float
     z: float
     a: np.ndarray
-    """Nodes of the hole in plate A."""
+    """Nodes under the head in plate A (or in the side plate)."""
     b: np.ndarray
-    """Nodes of the hole in plate B."""
+    """Nodes under the head in plate B (or in the wall of the tube)."""
     k_axial: float
     """E A_b / grip [N/mm]."""
     r_ult: float
@@ -215,8 +219,7 @@ def _tube_steel(t: HSSShape) -> Steel:
     return Steel(Fy=g.Fy, Fu=g.Fu)
 
 
-def _hole(d: float) -> float:
-    return d + (1 / 8 if d >= 25.4 - 1e-6 else 1 / 16) * 25.4
+_hole = hole_diameter
 
 
 def _bolt_r_ult(s: HSSSplice) -> float:
@@ -498,7 +501,7 @@ def build_model(s: HSSSplice, size: float | None = None, fast: bool = False,
 
         def hole(ids: np.ndarray, y: float, z: float) -> np.ndarray:
             c = coords[ids - 1]
-            return ids[np.hypot(c[:, 1] - y, c[:, 2] - z) <= r * math.sqrt(2) + EPS]
+            return ids[np.hypot(c[:, 1] - y, c[:, 2] - z) <= HOLE_REACH * r]
 
         for y, z in bolts_yz:
             ha, hb = hole(idpa, y, z), hole(idpb, y, z)
@@ -525,12 +528,14 @@ def build_model(s: HSSSplice, size: float | None = None, fast: bool = False,
     steel = (s.flange.plate_a if flange else s.butt.plate)  # type: ignore[union-attr]
     rib_steel = (Steel(Fy=stiff.Fy, Fu=max(steel.Fu, 1.1 * stiff.Fy)) if stiff is not None
                  else None)
-    return HSSFemModel(coords, ca, cb, pa_cells, pb_cells, elastic, bolts, welds, contact,
+    m = HSSFemModel(coords, ca, cb, pa_cells, pb_cells, elastic, bolts, welds, contact,
                        surfaces, fixed, loaded, (x0, x1), h, _tube_steel(a), _tube_steel(b),
                        Steel(Fy=steel.Fy, Fu=steel.Fu),
-                       bolt_pretension(s) if pretension and flange else 0.0,
-                       np.vstack(rib_cells) if rib_cells else np.zeros((0, 8), dtype=int),
-                       rib_ties, rib_welds, rib_steel)
+                    bolt_pretension(s) if pretension and flange else 0.0,
+                    np.vstack(rib_cells) if rib_cells else np.zeros((0, 8), dtype=int),
+                    rib_ties, rib_welds, rib_steel)
+    return _cut_holes(m, d, _hole(d)) if bolts else m
+
 
 # ------------------------------------------------------------------------- side plates
 def _side_r_ult(s: HSSSplice, pl, wall: float, filler: float) -> float:
@@ -660,7 +665,7 @@ def _side_model(s: HSSSplice, size: float | None, fast: bool) -> HSSFemModel:
                     c = coords[ids - 1]
                     near = np.hypot(c[:, 0] - x, c[:, uax] - u) <= r * math.sqrt(2) + EPS
                     if wall:
-                        near &= sg * c[:, ax] >= face - tube.t - EPS
+                        near &= sg * c[:, ax] >= face - 1.5 * tube.t
                     return ids[near]
 
                 hp, hw = hole(pid, False), hole(ida if x < 0 else idb, True)
@@ -720,9 +725,34 @@ def _side_model(s: HSSSplice, size: float | None, fast: bool) -> HSSFemModel:
     margin = NEAR * big
     elastic = (tube_x < -Xp - margin) | (tube_x > Xp + margin)
     steel = pairs[0][1].plate
-    return HSSFemModel(coords, ca, cb, plate_a, plate_b, elastic, bolts, [], [], surfaces,
+    m = HSSFemModel(coords, ca, cb, plate_a, plate_b, elastic, bolts, [], [], surfaces,
                        fixed, loaded, (x0, x1), h, _tube_steel(a), _tube_steel(b),
                        Steel(Fy=steel.Fy, Fu=steel.Fu), pairs=contact_pairs)
+    return _cut_holes(m, d, 2 * r)
+
+
+def _cut_holes(m: HSSFemModel, d: float, hole: float) -> HSSFemModel:
+    """The holes of the bolts: in the two plates of a flange splice, or in the side plates and the
+    walls of the tubes."""
+    parts = {"PLATEA": m.plate_a, "PLATEB": m.plate_b, "TUBES": m.tubes}
+    holes = []
+    for b in m.bolts:
+        a, other = ("PLATEA", "PLATEB") if b.axis == 0 else \
+            ("PLATEA" if b.axis == 2 else "PLATEB", "TUBES")
+        holes += [Hole(part, ids, (b.x, b.y, b.z), b.axis, d, hole)
+                  for part, ids in ((a, b.a), (other, b.b))]
+    keep, heads = open_holes(m.nodes, parts, holes)
+    in_a, in_b = np.split(keep["TUBES"], [len(m.tube_a)])
+    m.tube_a, m.tube_b = m.tube_a[in_a], m.tube_b[in_b]
+    m.plate_a, m.plate_b = m.plate_a[keep["PLATEA"]], m.plate_b[keep["PLATEB"]]
+    m.elastic = m.elastic[keep["TUBES"]]
+    m.surfaces = {name: (body, reindex(rows, keep[body]), face)
+                  for name, (body, rows, face) in m.surfaces.items()}
+    m.contact = live_pairs(m.contact, m.tubes, m.plate_a, m.plate_b)
+    under = iter(heads)
+    for b in m.bolts:
+        b.a, b.b = next(under), next(under)
+    return m
 
 
 # ------------------------------------------------------------------------- loads
@@ -808,10 +838,9 @@ def write_inp(path: str | Path, m: HSSFemModel, loads: FemLoads, *, increments: 
             for a, b in ties:
                 eid += 1
                 f.write(f"{eid}, {a}, {b}\n")
-        for k, (b, ids) in enumerate(zip(m.bolts, bolt_refs)):
-            for tag, holes, ref, rot in (("A", b.a, ids[0], ids[1]), ("B", b.b, ids[2], ids[3])):
-                _set(f, f"H{tag}{k + 1}", holes)
-                f.write(f"*RIGID BODY, NSET=H{tag}{k + 1}, REF NODE={ref}, ROT NODE={rot}\n")
+        for b, ids in zip(m.bolts, bolt_refs, strict=True):
+            for under, ref in ((b.a, ids[0]), (b.b, ids[2])):
+                follow(f, m.nodes, [under], [(ref, (b.x, b.y, b.z))])
         for name, ids in (("FIXED", m.fixed_end), ("LOADED", m.loaded_end)):
             _set(f, name, ids)
             ref, rot = ends[name]

@@ -45,10 +45,13 @@ from openfemconex.ar_mesh import (
     _numbered,
     _refined,
     _span,
+    holed,
     joint_of,
+    pierced,
 )
 from openfemconex.gj_mesh import GUSSET, _build_member, imperfection, place
-from openfemconex.mesh import MeshError, _polygon_quads
+from openfemconex.holes import hole_diameter
+from openfemconex.mesh import MeshError
 from openfemconex.model import E_STEEL, Steel
 from openfemconex.shear_tab_fem import K_CLAMP, _Grid, _lines
 from openfemconex.truss_end_project import plate_run, spliced_plate_outline
@@ -149,14 +152,14 @@ def stations(joint: SplicedChordJoint, side: str) -> list[float]:
     keys = [p.setback, p.reach]
     keys += [p.setback + n for n, _ in _fillets(p)]
     if isinstance(p.chord, AngleChord) and p.chord.bolts is not None:
-        d = p.chord.bolts.bolt.diameter
+        d = hole_diameter(p.chord.bolts.bolt.diameter)
         keys += [s + k * d / 2 for s, _ in _web_bolts(p) for k in (-1, 1)]
     if joint.plate is not None:
         keys.append(plate_run(joint, side))
         b = getattr(joint.plate, side).bolts
         if b is not None:
-            keys += [s + k * b.bolt.diameter / 2 for s, _ in _plate_bolts(joint, side)
-                     for k in (-1, 1)]
+            r = hole_diameter(b.bolt.diameter) / 2
+            keys += [s + k * r for s, _ in _plate_bolts(joint, side) for k in (-1, 1)]
     return sorted({round(v, 4) for v in keys if v >= p.setback - 1e-6})
 
 
@@ -170,7 +173,7 @@ def _build_piece(b: _Builder, joint: SplicedChordJoint, side: str, node: float) 
     of, mat = _local(ax, node), steel_grade(c.grade, joint.library)
     steel = Steel(mat.Fy, mat.Fu)
     bolts = _plate_bolts(joint, side)
-    d = getattr(joint.plate, side).bolts.bolt.diameter if bolts else 0.0
+    d = hole_diameter(getattr(joint.plate, side).bolts.bolt.diameter) if bolts else 0.0
     lines = [y + k * d / 2 for _, y in bolts if y > 0 for k in (-1, 1)]
 
     def far(x, y, z) -> bool:
@@ -188,7 +191,8 @@ def _build_piece(b: _Builder, joint: SplicedChordJoint, side: str, node: float) 
         return [f"chord_{side}"]
     assert isinstance(c, AngleChord)
     y0, names = tg / 2, []
-    holes = [t + k * c.bolts.bolt.diameter / 2 for _, t in _web_bolts(p) for k in (-1, 1)] \
+    holes = [t + k * hole_diameter(c.bolts.bolt.diameter) / 2 for _, t in _web_bolts(p)
+             for k in (-1, 1)] \
         if c.bolts is not None else []
     ts = _layers(0.0, tf, 2)[:-1] + _span([tf, p.depth, *holes], 1.3 * h)
     ys = _layers(y0, y0 + tf, 2)[:-1] + _lines(lines, y0 + tf, y0 + half, 1.5 * h)
@@ -253,7 +257,7 @@ def _build_plate(b: _Builder, joint: SplicedChordJoint, node: float) -> None:
     fill = dict(zip(("left", "right"), joint.filler, strict=True))
     steel = steel_grade(pl.grade, joint.library)
     bolts = [q for s in joint.pieces for q in _plate_bolts(joint, s)]
-    sizes = [getattr(pl, s).bolts.bolt.diameter for s in joint.pieces
+    sizes = [hole_diameter(getattr(pl, s).bolts.bolt.diameter) for s in joint.pieces
              if getattr(pl, s).bolts is not None]
     lines = sorted({round(y + k * max(sizes) / 2, 4) for _, y in bolts for k in (-1, 1)}) \
         if bolts else []
@@ -349,11 +353,14 @@ def build_model(joint: SplicedChordJoint, size: float | None = None,
                 fast: bool = False) -> SpliceModel:
     """Both pieces of the chord, their plate, the gusset, the ends of the members and the welds
     and bolts that join them."""
+    return holed(size or (FAST_SIZE if fast else SIZE), lambda b: _assemble(b, joint))
+
+
+def _assemble(b: _Builder, joint: SplicedChordJoint) -> SpliceModel:
     base = joint.base
     node, t = base.chord.e, base.thickness
-    b = _Builder(size or (FAST_SIZE if fast else SIZE))
     poly = spliced_plate_outline(joint)
-    uw, quads = _polygon_quads(poly, b.size)
+    uw, quads = pierced(poly, b.size, b.openings(GUSSET, lambda x, z: (x, z - node)))
     for y in (-t / 2, 0.0, t / 2):
         b.nodes += [(u, y, node + w) for u, w in uw]
     n, ids = len(uw), 1 + quads

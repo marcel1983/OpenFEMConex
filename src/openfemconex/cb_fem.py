@@ -59,6 +59,7 @@ from openconex.kernel import hss
 from openconex.units import Kind
 
 from openfemconex.checks import CURRENT, Edition, _calc, fillet_weld_line
+from openfemconex.holes import Hole, follow, hole_diameter, live_pairs, open_holes, reindex
 from openfemconex.model import E_STEEL, Steel, footprint_matrix
 from openfemconex.shear_tab_fem import (
     CONTACT_TENSION,
@@ -100,9 +101,9 @@ class Bolt:
     side: str
     """``top`` (plate over the top flange) or ``bottom`` (A-4, under the bottom flange)."""
     plate: np.ndarray
-    """Nodes of the hole in the plate."""
+    """Nodes under the head in the plate."""
     flange: np.ndarray
-    """Nodes of the hole in the beam flange."""
+    """Nodes under the head in the beam flange."""
     k_axial: float
     """E A_b / grip [N/mm]."""
     r_ult: float
@@ -189,8 +190,7 @@ def _cells(grid: _Grid) -> np.ndarray:
     return np.array(grid.cells, dtype=int).reshape(-1, 8)
 
 
-def _hole(d: float) -> float:
-    return d + (1 / 8 if d >= 25.4 - 1e-6 else 1 / 16) * 25.4
+_hole = hole_diameter
 
 
 def _rects(col: ColumnSection, e: float) -> list[tuple[float, float, float, float]]:
@@ -676,12 +676,31 @@ def build_model(conn: ColumnOnBeam, size: float | None = None,
     pst = (Steel(Fy=plate.Fy, Fu=plate.Fu) if plate is not None
            else Steel(Fy=st.Fy, Fu=max(1.1 * st.Fy, 400.0)) if st is not None
            else beam_steel)
-    return CBFemModel(
+    return _cut_holes(CBFemModel(
         coords, beam_cells, beam_elastic, stiff_cells,
         np.vstack(plate_cells_list) if plate_cells_list else np.zeros((0, 8), dtype=int),
         np.vstack(col_cells_list), np.concatenate(col_elastic), bolts, welds, contact,
         surfaces, ends_beam, ends, (x0, x1), h, beam_steel, col_steel, pst,
-        conn.weld.kind == "fillet", conn.milled, lean, guides)
+        conn.weld.kind == "fillet", conn.milled, lean, guides), db)
+
+
+def _cut_holes(m: CBFemModel, d: float) -> CBFemModel:
+    """The holes of the bolts in the plates and in the flanges of the beam."""
+    if not m.bolts:
+        return m
+    parts = {"PLATES": m.plates, "BEAMALL": m.beam}
+    holes = [Hole(part, ids, (b.x, b.y, 0.0), 2, d, _hole(d)) for b in m.bolts
+             for part, ids in (("PLATES", b.plate), ("BEAMALL", b.flange))]
+    keep, heads = open_holes(m.nodes, parts, holes)
+    m.plates, m.beam = m.plates[keep["PLATES"]], m.beam[keep["BEAMALL"]]
+    m.beam_elastic = m.beam_elastic[keep["BEAMALL"]]
+    m.surfaces = [(name, body, reindex(rows, keep[body]), face)
+                  for name, body, rows, face in m.surfaces]
+    m.contact = live_pairs(m.contact, m.plates, m.beam)
+    under = iter(heads)
+    for b in m.bolts:
+        b.plate, b.flange = next(under), next(under)
+    return m
 
 
 # ------------------------------------------------------------------------- loads
@@ -734,6 +753,12 @@ def end_loads(forces: tuple[float, ...], sgn: float, H: float,
     out = {("ref", 1): F[0], ("ref", 2): F[1], ("ref", 3): F[2],
            ("rot", 1): Mend[0], ("rot", 2): Mend[1], ("rot", 3): Mend[2]}
     return {k: float(v) for k, v in out.items()}
+
+
+def _joint(m: CBFemModel, b: Bolt) -> float:
+    """z of the faying surface that a bolt crosses."""
+    z = m.nodes[b.plate - 1, 2]
+    return float(z.min() if b.side == "top" else z.max())
 
 
 def tie_stiffness(m: CBFemModel) -> float:
@@ -805,11 +830,9 @@ def write_inp(path: str | Path, m: CBFemModel, loads: FemLoads, *, increments: i
                 for k in range(0, len(terms), 4):
                     f.write(", ".join(f"{i}, {dof}, {c:.9f}" for i, c in terms[k:k + 4])
                             + "\n")
-        for k, (b, ids) in enumerate(zip(m.bolts, bolt_refs)):
-            for tag, holes, ref, rot in (("P", b.plate, ids[0], ids[1]),
-                                         ("F", b.flange, ids[2], ids[3])):
-                _set(f, f"H{tag}{k + 1}", holes)
-                f.write(f"*RIGID BODY, NSET=H{tag}{k + 1}, REF NODE={ref}, ROT NODE={rot}\n")
+        for b, ids in zip(m.bolts, bolt_refs, strict=True):
+            for under, ref in ((b.plate, ids[0]), (b.flange, ids[2])):
+                follow(f, m.nodes, [under], [(ref, (b.x, b.y, _joint(m, b)))])
         for k, ids in enumerate(m.beam_ends):
             _set(f, f"BEAMEND{k + 1}", ids)
             ref, rot = beam_refs[k]

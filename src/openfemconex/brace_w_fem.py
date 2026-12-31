@@ -74,9 +74,10 @@ from openfemconex.ar_mesh import (
     _clipped,
     _numbered,
     _Placed,
+    holed,
+    pierced,
 )
 from openfemconex.checks import CURRENT, Edition
-from openfemconex.mesh import _polygon_quads
 from openfemconex.model import E_STEEL, Steel
 from openfemconex.splice_fem import _set
 from openfemconex.verdict import unconverged
@@ -113,11 +114,17 @@ def build_model(brace: Brace, ec: float, welded: bool,
     """``ec``: from the axis of the column to the gusset; ``welded``: to the column too."""
     if brace.w_end is None:
         raise ValueError("this model is that of a W-shape brace")
-    b, conn, g = _Builder(size or (FAST_SIZE if fast else SIZE)), _Steels(library), brace.gusset
+    return holed(size or (FAST_SIZE if fast else SIZE),
+                 lambda b: _assemble(b, brace, ec, welded, library))
+
+
+def _assemble(b: _Builder, brace: Brace, ec: float, welded: bool,
+              library: Mapping[str, SteelGrade] | None) -> WModel:
+    conn, g = _Steels(library), brace.gusset
     p = _Placed(ROLE, brace, frame_of(brace, ec), ec, 1.0, 0.0)
     # the corner clip is that of the welds; the gusset welded only to the plate has it too
     poly = _clipped(gusset_polygon(brace, ec), g.clip)
-    uw, quads = _polygon_quads(poly, b.size)
+    uw, quads = pierced(poly, b.size, b.openings(p.gusset, p.local))
     first, n = len(b.nodes), len(uw)
     for y in (-g.thickness / 2, 0.0, g.thickness / 2):
         b.nodes += [p.at(u, w, y) for u, w in uw]

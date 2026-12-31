@@ -34,6 +34,7 @@ from openconex.connections.bracing.wbrace import (
 from openconex.connections.splice.splice import filler_factor
 from openconex.core.shapes import aisc_shapes
 
+from openfemconex.holes import hole_diameter
 from openfemconex.mesh import MeshError
 from openfemconex.model import E_STEEL, Steel
 from openfemconex.shear_tab_fem import K_CLAMP, _Grid
@@ -72,7 +73,8 @@ def part_ends(brace, part: WebParts | ClawAngles) -> tuple[float, float]:
 
 
 def _holes(positions: list[float], d: float) -> list[float]:
-    return [v + k * d / 2 for v in positions for k in (-1, 1)]
+    """Mesh lines at the edges of the holes of the bolts of diameter ``d``."""
+    return [v + k * hole_diameter(d) / 2 for v in positions for k in (-1, 1)]
 
 
 def _cells(grid: _Grid, p, ss, ts, ys, solid) -> list:

@@ -52,6 +52,7 @@ from openconex.units import Kind
 
 from openfemconex import sp_scene
 from openfemconex.checks import CURRENT, Edition, _calc, fillet_weld_line
+from openfemconex.holes import EDGE, Hole, follow, hole_diameter, open_holes
 from openfemconex.model import Steel
 from openfemconex.shear_tab_fem import (
     BLOCK,
@@ -100,9 +101,9 @@ class Bolt:
     frame: tuple[tuple[float, float, float], ...]
     """(u, v, a): a along the bolt from the member towards the plate."""
     member: np.ndarray
-    """Nodes of the hole in the member (flange or web)."""
-    plates: np.ndarray
-    """Nodes of the holes in the plates (outer and inner plate, or both web plates)."""
+    """Nodes under the head in the member (flange or web)."""
+    plates: list[np.ndarray]
+    """Nodes under the head in each of its plates (outer and inner plate, or both web plates)."""
     r_ult: float
     """Nominal strength of the bolt [N]: shear of its planes or bearing."""
     side: int
@@ -303,7 +304,8 @@ def build_model(splice, size: float | None = None, fast: bool = False) -> Splice
     h = size or (max(min(diameters) / 2.0, 8.0) if diameters else max(dmax / 40, 8.0))
     if fast:
         h *= 1.6
-    r = min(diameters) / 2 if diameters else h
+    r_fl = hole_diameter(fl.bolt.diameter) / 2 if fb else 0.0
+    r_web = hole_diameter(w.bolt.diameter) / 2 if wb else 0.0
     column = isinstance(splice, (ColumnSplice, WeldedColumnSplice))
     L_left, L_right = lay.plate_lengths
     Lw = w.length if w is not None else 0.0
@@ -316,9 +318,9 @@ def build_model(splice, size: float | None = None, fast: bool = False) -> Splice
         """Lines of one side, as distances from the splice line."""
         L = L_right if sign > 0 else L_left
         keys = [g / 2, fine] + ([g / 2 + L] if lay.plate else [])
-        keys += [abs(x) + f * r for x, _ in fb if x * sign > 0 for f in (-1, 0, 1)]
+        keys += [abs(x) + f * r_fl for x, _ in fb if x * sign > 0 for f in (-1, 0, 1)]
         if w is not None:
-            keys += [g / 2 + Lw] + [abs(x) + f * r for x, _ in wb if x * sign > 0
+            keys += [g / 2 + Lw] + [abs(x) + f * r_web for x, _ in wb if x * sign > 0
                                     for f in (-1, 0, 1)]
         wd = lay.fillets[0 if sign < 0 else 1]
         if wd is not None:
@@ -337,7 +339,7 @@ def build_model(splice, size: float | None = None, fast: bool = False) -> Splice
         ykeys += [s.bf / 2, -s.bf / 2, s.tw / 2, -s.tw / 2]
         if lay.web_throat:
             ykeys += [s.tw / 2 - lay.web_throat, -s.tw / 2 + lay.web_throat]
-    ykeys += [y + f * r for _, y in fb for f in (-1, 0, 1)]
+    ykeys += [y + f * r_fl for _, y in fb for f in (-1, 0, 1)]
     bp = lay.butt
     ts = bp.stiffeners.thickness if bp is not None and bp.stiffeners is not None else 0.0
     if bp is not None:
@@ -358,7 +360,7 @@ def build_model(splice, size: float | None = None, fast: bool = False) -> Splice
         for zs in (1, -1):
             zkeys.append(zs * (left.d / 2 - left.tf - fl.inner_thickness))
     if w is not None:
-        zkeys += [w.height / 2, -w.height / 2] + [z + f * r for _, z in wb for f in (-1, 0, 1)]
+        zkeys += [w.height / 2, -w.height / 2] + [z + f * r_web for _, z in wb for f in (-1, 0, 1)]
     if bp is not None:
         zkeys += [bp.depth / 2, -bp.depth / 2] + [rib.z + rib.sign * rib.height
                                                   for rib in lay.ribs]
@@ -424,9 +426,7 @@ def build_model(splice, size: float | None = None, fast: bool = False) -> Splice
     coords = np.array(nodes, dtype=float)
 
     # ------------------------------------------------------------- holes and bolts
-    tol = r + EPS
-
-    def patch(ids: np.ndarray, centre: dict[int, float]) -> np.ndarray:
+    def patch(ids: np.ndarray, centre: dict[int, float], tol: float) -> np.ndarray:
         c = coords[ids - 1]
         keep = np.ones(len(ids), dtype=bool)
         for axis, value in centre.items():
@@ -445,13 +445,13 @@ def build_model(splice, size: float | None = None, fast: bool = False) -> Splice
         db = fl.bolt.diameter
         for zs in (1, -1):
             flange = ids[zs * cz >= shape.d / 2 - shape.tf - EPS]
-            member = patch(flange, {0: x, 1: y})
+            member = patch(flange, {0: x, 1: y}, r_fl + EDGE)
             plate_grid = flange_grids[0 if zs > 0 else 1]
-            plates = [patch(_ids(plate_grid), {0: x, 1: y})]
+            plates = [patch(_ids(plate_grid), {0: x, 1: y}, r_fl + EDGE)]
             t_plates = fl.thickness
             for zi, gi in inner_grids:
                 if zi == zs:
-                    hole_ids = patch(_ids(gi), {0: x, 1: y})
+                    hole_ids = patch(_ids(gi), {0: x, 1: y}, r_fl + EDGE)
                     if len(hole_ids):
                         plates.append(hole_ids)
                         t_plates += fl.inner_thickness
@@ -464,21 +464,21 @@ def build_model(splice, size: float | None = None, fast: bool = False) -> Splice
             frame = ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)) if zs > 0 else \
                 ((1.0, 0.0, 0.0), (0.0, -1.0, 0.0), (0.0, 0.0, -1.0))
             bolts.append(Bolt("flange", (x, y, zs * shape.d / 2), frame, member,
-                              np.concatenate(plates), r_ult, side))
+                              plates, r_ult, side))
     for x, z in wb:
         side = 1 if x > 0 else -1
         shape, grid = (right, upper) if side > 0 else (left, lower)
         ids = _ids(grid)
         web = ids[np.abs(coords[ids - 1, 1]) <= shape.tw / 2 + EPS]
-        member = patch(web, {0: x, 2: z})
-        plates = np.concatenate([patch(_ids(gw), {0: x, 2: z}) for gw in web_grids])
+        member = patch(web, {0: x, 2: z}, r_web + EDGE)
+        plates = [patch(_ids(gw), {0: x, 2: z}, r_web + EDGE) for gw in web_grids]
         mat = shape.material
         r_ult = min(2 * w.bolt.Fnv * w.bolt.area, k * w.bolt.diameter * shape.tw * mat.Fu,
                     k * w.bolt.diameter * 2 * w.thickness * w.Fu)
         frame = ((0.0, 0.0, 1.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0))
         bolts.append(Bolt("web", (x, shape.tw / 2, z), frame, member, plates, r_ult, side))
     for b in bolts:
-        if not len(b.member) or not len(b.plates):
+        if not len(b.member) or not all(len(p) for p in b.plates):
             raise RuntimeError(f"agujero sin nodos en {b.center}")
 
     # ------------------------------------------------------------- welds of the plates
@@ -602,12 +602,34 @@ def build_model(splice, size: float | None = None, fast: bool = False) -> Splice
         Fy = bp.stiffeners.Fy
         Fu = next((m.Fu for m in STEELS.values() if abs(m.Fy - Fy) < 1e-6), bp.Fu)
         rib_steel = Steel(Fy, Fu)
-    return SpliceModel(coords, lower_cells, upper_cells, flange_cells, web_cells, elastic,
+    m = SpliceModel(coords, lower_cells, upper_cells, flange_cells, web_cells, elastic,
                        bolts, fixed, loaded, contact, h,
                        Steel(left.material.Fy, left.material.Fu),
                        Steel(right.material.Fy, right.material.Fu), plate_steel, column,
                        reach, tuple(sections), (left.d - left.tf, right.d - right.tf), fine,
                        welds, ties, rib_cells, rib_steel)
+    return _cut_holes(m, {"flange": fl, "web": w})
+
+
+def _cut_holes(m: SpliceModel, layers: dict) -> SpliceModel:
+    """The holes of the bolts in the members and in their plates."""
+    parts = {"members": m.members, "flange": m.flange_plates, "web": m.web_plates}
+    holes = []
+    for b in m.bolts:
+        d = layers[b.kind].bolt.diameter
+        holes += [Hole(part, ids, b.center, b.axis_dof - 1, d, hole_diameter(d))
+                  for part, ids in (("members", b.member), *((b.kind, p) for p in b.plates))]
+    keep, heads = open_holes(m.nodes, parts, holes)
+    low, up = np.split(keep["members"], [len(m.lower)])
+    m.lower, m.upper = m.lower[low], m.upper[up]
+    m.elastic = m.elastic[keep["members"]]
+    m.flange_plates = m.flange_plates[keep["flange"]]
+    m.web_plates = m.web_plates[keep["web"]]
+    under = iter(heads)
+    for b in m.bolts:
+        b.member = next(under)
+        b.plates = [next(under) for _ in b.plates]
+    return m
 
 
 def _butt_welds(coords, lo_ids, up_ids, plate, left, right, bp, g) -> list[WeldLine]:
@@ -659,6 +681,12 @@ def _set(f, name: str, ids) -> None:
         f.write(", ".join(str(v) for v in ids[i:i + 12]) + ",\n")
 
 
+def _cube(b: Bolt) -> list[np.ndarray]:
+    """Corners of the block of bolt material: four at the face of the member, four behind it."""
+    c, (u, v, a) = np.array(b.center), (np.array(e) for e in b.frame)
+    return [c + BLOCK / 2 * (su * u + sv * v + (sa + 1) * a) for su, sv, sa in _CUBE]
+
+
 def tie_stiffness(m: SpliceModel) -> float:
     """Stiffness of one weld spring [N/mm]."""
     return TIE_STIFFNESS * m.lower_steel.E * m.size
@@ -676,7 +704,6 @@ def write_inp(path: str | Path, m: SpliceModel, loads: FemLoads, *, increments: 
     path = Path(path)
     n = len(m.nodes)
     extra = n
-    h = BLOCK / 2
     with path.open("w") as f:
         f.write("** OpenFEMConex: beam or column splice\n*NODE, NSET=NALL\n")
         for i, (x, y, z) in enumerate(m.nodes, start=1):
@@ -684,14 +711,12 @@ def write_inp(path: str | Path, m: SpliceModel, loads: FemLoads, *, increments: 
         refs = []
         for b in m.bolts:
             ids = list(range(extra + 1, extra + BOLT_NODES + 1))
-            c = np.array(b.center)
-            u, v, a = (np.array(e) for e in b.frame)
+            c = b.center
             for _ in range(4):  # member ref, member rot, plate ref, plate rot
                 extra += 1
                 f.write(f"{extra}, {c[0]:.5f}, {c[1]:.5f}, {c[2]:.5f}\n")
-            for su, sv, sa in _CUBE:
+            for p in _cube(b):
                 extra += 1
-                p = c + h * (su * u + sv * v + (sa + 1) * a)
                 f.write(f"{extra}, {p[0]:.5f}, {p[1]:.5f}, {p[2]:.5f}\n")
             refs.append(ids)
         end = {}
@@ -700,6 +725,13 @@ def write_inp(path: str | Path, m: SpliceModel, loads: FemLoads, *, increments: 
             extra += 1
             end[name] = extra
             f.write(f"{extra}, {x:.5f}, 0.0, 0.0\n")
+        shared = []  # double shear: motion and rotation of each of the two plates of the bolt
+        for b in m.bolts:
+            if len(b.plates) > 1:
+                shared.append((b, list(range(extra + 1, extra + 2 * len(b.plates) + 1))))
+                for _ in shared[-1][1]:
+                    extra += 1
+                    f.write(f"{extra}, " + ", ".join(f"{v:.5f}" for v in b.center) + "\n")
         eid = 0
         nl = len(m.lower)
         sets = (("NEARLOWER", m.lower[~m.elastic[:nl]]), ("NEARUPPER", m.upper[~m.elastic[nl:]]),
@@ -727,6 +759,20 @@ def write_inp(path: str | Path, m: SpliceModel, loads: FemLoads, *, increments: 
                 for ids in pairs:
                     eid += 1
                     f.write(f"{eid}, {ids[0]}, {ids[2]}\n")
+        for dof in (1, 2, 3):  # the bolt keeps its two plates together, on the member
+            for name, first in (("GRIP", 0), ("TILT", 1)):
+                pairs = [(ids[first], v) for b, ids in shared for v in ids[first + 2::2]
+                         if (b.axis_dof == dof) == (name == "GRIP")]
+                if pairs:
+                    f.write(f"*ELEMENT, TYPE=SPRING2, ELSET={name}{dof}\n")
+                    for a, b_ in pairs:
+                        eid += 1
+                        f.write(f"{eid}, {a}, {b_}\n")
+                    k = K_CLAMP * (1.0 if name == "GRIP" else BLOCK ** 2)
+                    f.write(f"*SPRING, ELSET={name}{dof}\n{dof}, {dof}\n{k:.6e}\n")
+        for b, ids in shared:
+            for plate, ref, rot in zip(b.plates, ids[::2], ids[1::2], strict=True):
+                follow(f, m.nodes, [plate], [(ref, b.center)], rotation=rot)
         for dof in (1, 2, 3):
             if m.ties:
                 f.write(f"*ELEMENT, TYPE=SPRING2, ELSET=TIE{dof}\n")
@@ -738,13 +784,11 @@ def write_inp(path: str | Path, m: SpliceModel, loads: FemLoads, *, increments: 
             for a, b in m.contact:
                 eid += 1
                 f.write(f"{eid}, {a}, {b}\n")
-        for k, (b, ids) in enumerate(zip(m.bolts, refs)):
-            for tag, holes, ref, rot in (("M", np.concatenate([b.member, ids[4:8]]), ids[0],
-                                          ids[1]),
-                                         ("P", np.concatenate([b.plates, ids[8:]]), ids[2],
-                                          ids[3])):
-                _set(f, f"H{tag}{k + 1}", holes)
-                f.write(f"*RIGID BODY, NSET=H{tag}{k + 1}, REF NODE={ref}, ROT NODE={rot}\n")
+        for b, ids in zip(m.bolts, refs, strict=True):
+            corners = list(zip(ids[4:], _cube(b), strict=True))
+            for plies, ref, rot, block in (([b.member], ids[0], ids[1], corners[:4]),
+                                           (b.plates, ids[2], ids[3], corners[4:])):
+                follow(f, m.nodes, plies, [(ref, b.center), *block], rotation=rot)
         _set(f, "FIXED", m.fixed_end)
         f.write(f"*RIGID BODY, NSET=FIXED, REF NODE={end['FIXREF']}, "
                 f"ROT NODE={end['FIXROT']}\n")

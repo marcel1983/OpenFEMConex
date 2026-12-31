@@ -53,6 +53,7 @@ from openfemconex.ar_mesh import (
 from openfemconex.gj_mesh import GUSSET, ChordEnd, GJModel
 from openfemconex.gj_mesh import build_model as build_joint
 from openfemconex.hj_fem import tube_of
+from openfemconex.holes import hole_diameter
 from openfemconex.mesh import MeshError
 from openfemconex.model import E_STEEL, Steel
 from openfemconex.shear_tab_fem import _Grid, _lines
@@ -120,7 +121,7 @@ class _Seat:
         self.up, self.level = up_of(seat), level_of(seat)
         self.a, self.b = seat.offset - seat.length / 2, seat.offset + seat.length / 2
         self.xy = _bolt_xy(seat)
-        self.d = seat.bolts.bolt.diameter if seat.bolts is not None else 0.0
+        self.d = hole_diameter(seat.bolts.bolt.diameter) if seat.bolts is not None else 0.0
         self.held = np.zeros(0, int)
         self.bearing = (0, 0)
         shape = _shape(seat.joint)
@@ -450,7 +451,8 @@ class _Seat:
             part = PLATE if s.through_plate else self._of_side(chord, y)
             b.bolt(SLIDING if s.slide is not None else BOLTS, i, 2, (x, y, self.level), bolt,
                    part, other, FREE_SHEAR if s.slide is not None else r_ult, k, float(self.up),
-                   depth=max(2.0 * grip, 4.0 * b.size))
+                   depth=max(2.0 * grip, 4.0 * b.size),
+                   through=(PLATE,) if pl is not None and not s.through_plate else ())
 
 
 def build_model(seat: TrussSeat, size: float | None = None, fast: bool = False) -> SeatModel:

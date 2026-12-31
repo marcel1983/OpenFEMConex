@@ -53,6 +53,7 @@ from openconex.core.materials import BOLTS
 from openconex.units import Kind
 
 from openfemconex.checks import CURRENT, Edition, _calc, fillet_weld_line
+from openfemconex.holes import EDGE, Hole, follow, hole_diameter, live_pairs, open_holes, reindex
 from openfemconex.model import E_STEEL, Steel
 from openfemconex.shear_tab_fem import (
     CONTACT_TENSION,
@@ -98,9 +99,9 @@ class Bolt:
     y: float
     z: float
     column: np.ndarray
-    """Nodes of the hole in the column plate."""
+    """Nodes under the head in the column plate."""
     truss: np.ndarray
-    """Nodes of the hole in the truss plate."""
+    """Nodes under the head in the truss plate."""
     k_axial: float
     """E A_b / grip [N/mm]."""
     r_ult: float
@@ -178,8 +179,7 @@ def _steel(Fy: float, Fu: float) -> Steel:
     return Steel(Fy=Fy, Fu=Fu)
 
 
-def _hole(d: float) -> float:
-    return d + (1 / 8 if d >= 25.4 - 1e-6 else 1 / 16) * 25.4
+_hole = hole_diameter
 
 
 def build_model(conn: TrussSupport, geometry: list, size: float | None = None,
@@ -199,7 +199,7 @@ def build_model(conn: TrussSupport, geometry: list, size: float | None = None,
     h = max(size or min(max(1.5 * d, 25.0), 50.0), 0.6 * d)
     if fast:
         h *= 1.6
-    r = d / 2
+    r = _hole(d) / 2
     B, H, t = col.B, col.H, col.t
     xc = -cp.thickness  # back face of the column plate = outer face of the near wall
     z0 = -max(cp.bottom, tp.bottom)
@@ -320,7 +320,7 @@ def build_model(conn: TrussSupport, geometry: list, size: float | None = None,
 
     def hole(ids: np.ndarray, y: float, z: float) -> np.ndarray:
         c = coords[ids - 1]
-        return ids[(np.abs(c[:, 1] - y) <= r + EPS) & (np.abs(c[:, 2] - z) <= r + EPS)]
+        return ids[(np.abs(c[:, 1] - y) <= r + EDGE) & (np.abs(c[:, 2] - z) <= r + EDGE)]
 
     bolts = []
     for y, z in bolts_yz:
@@ -354,12 +354,12 @@ def build_model(conn: TrussSupport, geometry: list, size: float | None = None,
     cz = coords[cells - 1, 2].mean(axis=1)
     margin = NEAR * max(B, H)
     elastic = (cz < z0 - margin) | (cz > z1 + margin)
-    return TrussFemModel(
+    return _cut_holes(TrussFemModel(
         coords, cells, elastic, cp_cells, tp_cells,
         np.array(stiff.cells, dtype=int).reshape(-1, 8), bolts, members, plate_contact,
         surfaces, welds, bottom, top, h, _steel(col.Fy, col.Fy * 1.3),
         _steel(cp.Fy, cp.Fu), _steel(tp.Fy, tp.Fu),
-        _steel(st.Fy, st.Fy * 1.3) if st is not None else _steel(cp.Fy, cp.Fu), (ze0, ze1))
+        _steel(st.Fy, st.Fy * 1.3) if st is not None else _steel(cp.Fy, cp.Fu), (ze0, ze1)), d)
 
 
 def _member_loads(coords: np.ndarray, tp_ids: np.ndarray, tp, feet: list,
@@ -410,7 +410,7 @@ def _build_w_model(conn: TrussSupport, geometry: list, size: float | None,
     h = max(size or min(max(1.5 * d, 25.0), 50.0), 0.6 * d)
     if fast:
         h *= 1.6
-    r = d / 2
+    r = _hole(d) / 2
     bf, D, tf, tw = s.bf, s.d, s.tf, s.tw
     z0, z1 = -tp.bottom, tp.top
     reach = REACH * max(bf, D)
@@ -463,7 +463,7 @@ def _build_w_model(conn: TrussSupport, geometry: list, size: float | None,
 
     def hole(ids: np.ndarray, y: float, z: float) -> np.ndarray:
         c = coords[ids - 1]
-        return ids[(np.abs(c[:, 1] - y) <= r + EPS) & (np.abs(c[:, 2] - z) <= r + EPS)]
+        return ids[(np.abs(c[:, 1] - y) <= r + EDGE) & (np.abs(c[:, 2] - z) <= r + EDGE)]
 
     bolts = []
     for y, z in bolts_yz:
@@ -489,9 +489,29 @@ def _build_w_model(conn: TrussSupport, geometry: list, size: float | None,
     elastic = (cz < z0 - margin) | (cz > z1 + margin)
     empty = np.zeros((0, 8), dtype=int)
     steel = _steel(mat.Fy, mat.Fu)
-    return TrussFemModel(coords, cells, elastic, empty, tp_cells, empty, bolts, members,
-                         plate_contact, surfaces, [], bottom, top, h, steel, steel,
-                         _steel(tp.Fy, tp.Fu), steel, (ze0, ze1))
+    return _cut_holes(TrussFemModel(
+        coords, cells, elastic, empty, tp_cells, empty, bolts, members, plate_contact,
+        surfaces, [], bottom, top, h, steel, steel, _steel(tp.Fy, tp.Fu), steel, (ze0, ze1)), d)
+
+
+def _cut_holes(m: TrussFemModel, d: float) -> TrussFemModel:
+    """The holes of the bolts in the truss plate and in the column plate (or in the flange of a
+    W column)."""
+    parts = {"COLUMN": m.column, "COLPLATE": m.column_plate, "TRUSSPLATE": m.truss_plate}
+    near = "COLPLATE" if len(m.column_plate) else "COLUMN"
+    holes = [Hole(part, ids, (0.0, b.y, b.z), 0, d, _hole(d)) for b in m.bolts
+             for part, ids in ((near, b.column), ("TRUSSPLATE", b.truss))]
+    keep, heads = open_holes(m.nodes, parts, holes,
+                             avoid=np.concatenate([ml.nodes for ml in m.members]))
+    m.column, m.column_plate, m.truss_plate = (parts[k][keep[k]] for k in parts)
+    m.elastic = m.elastic[keep["COLUMN"]]
+    m.surfaces = {name: (body, reindex(rows, keep[body]), face)
+                  for name, (body, rows, face) in m.surfaces.items()}
+    m.plate_contact = live_pairs(m.plate_contact, m.column, m.column_plate, m.truss_plate)
+    under = iter(heads)
+    for b in m.bolts:
+        b.column, b.truss = next(under), next(under)
+    return m
 
 
 def _footprints(conn: TrussSupport, geometry: list) -> list:
@@ -626,11 +646,9 @@ def write_inp(path: str | Path, m: TrussFemModel, loads: FemLoads, *, increments
                 for a, b in ties:
                     eid += 1
                     f.write(f"{eid}, {a}, {b}\n")
-        for k, (b, ids) in enumerate(zip(m.bolts, bolt_refs)):
-            for tag, holes, ref, rot in (("C", b.column, ids[0], ids[1]),
-                                         ("T", b.truss, ids[2], ids[3])):
-                _set(f, f"H{tag}{k + 1}", holes)
-                f.write(f"*RIGID BODY, NSET=H{tag}{k + 1}, REF NODE={ref}, ROT NODE={rot}\n")
+        for b, ids in zip(m.bolts, bolt_refs, strict=True):
+            for under, ref in ((b.column, ids[0]), (b.truss, ids[2])):
+                follow(f, m.nodes, [under], [(ref, (0.0, b.y, b.z))])
         for k, (ml, (ref, rot)) in enumerate(zip(m.members, member_refs)):
             _set(f, f"MEMBER{k + 1}", ml.nodes)
             f.write(f"*RIGID BODY, NSET=MEMBER{k + 1}, REF NODE={ref}, ROT NODE={rot}\n")

@@ -21,9 +21,10 @@ The model follows the connection as built, made of hexahedra (C3D8I) on tensor g
   Past one beam depth beyond the connection the beam stays elastic;
 * the **web plate**, welded to the column face by its edge (stiff springs between each
   node of the edge and the face node at the same place; their forces give the line force
-  of the two fillets) and bolted to the beam web: the nodes of each hole are rigid
-  bodies joined by springs with the first stiffness of the bolt law of AISC Manual
-  Part 7 in the plane of the web and a stiff clamp across it. In WUF-W the plate is
+  of the two fillets) and bolted to the beam web: the steel under the head
+  of each bolt, around its real hole (:mod:`.holes`), is joined by springs with the first
+  stiffness of the bolt law of AISC Manual Part 7 in the plane of the web and a stiff clamp
+  across it. In WUF-W the plate is
   welded to the web as well (its face shares the nodes of the web);
 * with **flange plates** (II.B-2 welded, II.B-1/BFP bolted) the beam stops 1/2 in. from
   the face and has no access holes; each plate is its own mesh on the outer face of its
@@ -55,6 +56,7 @@ from openconex.core.loads import Method
 from openconex.units import Kind
 
 from openfemconex.checks import CURRENT, Edition, _calc, fillet_weld_line
+from openfemconex.holes import EDGE, Hole, follow, hole_diameter, open_holes
 from openfemconex.model import E_STEEL, Steel
 from openfemconex.shear_tab_fem import (
     K_CLAMP,
@@ -205,9 +207,9 @@ class Bolt:
     x: float
     z: float
     plate: np.ndarray
-    """Nodes of the hole in the web plate."""
+    """Nodes under the head in the web plate or in a flange plate."""
     web: np.ndarray
-    """Nodes of the hole in the beam web."""
+    """Nodes under the head in the beam web or flange."""
     r_ult: float
     """Nominal strength of the bolt in shear [N]: its shear plane or bearing."""
     y: float = 0.0
@@ -348,7 +350,8 @@ def build_model(mc: MomentConnection, size: float | None = None,
     h = size or max(db / 2.5, min(tf, 12.0), 8.0)
     if fast:
         h *= 1.6
-    r = db / 2
+    r = hole_diameter(db) / 2
+    r_fl = hole_diameter(mc.bolt.diameter) / 2 if mc.bolt else r
     wuf = welded_web(mc)
     rbs = _rbs(mc)
     plates = flange_plates(mc)
@@ -384,7 +387,7 @@ def build_model(mc: MomentConnection, size: float | None = None,
     for p, _ in plates:
         y_req += [-p.width / 2, p.width / 2, -min(p.width, bf) / 2, min(p.width, bf) / 2]
     for _, yb_ in fbolts[:2]:
-        y_req += [yb_ - r, yb_, yb_ + r]
+        y_req += [yb_ - r_fl, yb_, yb_ + r_fl]
     y_col = [-bfc / 2, bfc / 2, -twc / 2, twc / 2] + ([twc / 2 + td] if td > 0 else [])
     ys = _merge(y_col, h, y_req)
     ys = _lines(ys, -bfc / 2, bfc / 2, 2 * h)
@@ -438,7 +441,7 @@ def build_model(mc: MomentConnection, size: float | None = None,
         if in_flange or in_web:
             beam.ids[(0.0, y, z)] = nid
     x_req = [0.0, web_start, hole_l, W, xb - r, xb, xb + r, sb, *lengths,
-             *[x + f * r for x, _ in fbolts[::2] for f in (-1, 0, 1)]]
+             *[x + f * r_fl for x, _ in fbolts[::2] for f in (-1, 0, 1)]]
     if rbs:
         a_, b_, _ = rbs
         x_req += [a_, a_ + b_ / 2, a_ + b_]
@@ -495,7 +498,7 @@ def build_model(mc: MomentConnection, size: float | None = None,
         for x, z in bolts_xz:
             def near(ids: np.ndarray) -> np.ndarray:
                 c = coords[ids - 1]
-                return ids[(np.abs(c[:, 0] - x) <= r + EPS) & (np.abs(c[:, 2] - z) <= r + EPS)]
+                return ids[(np.abs(c[:, 0] - x) <= r + EDGE) & (np.abs(c[:, 2] - z) <= r + EDGE)]
 
             bolts.append(Bolt(x, z, near(plate_ids), near(web_ids), r_ult))
     # ------------------------------------------------------------ flange plates
@@ -556,8 +559,8 @@ def build_model(mc: MomentConnection, size: float | None = None,
             for x, y in fbolts:
                 def near(ids_: np.ndarray, x=x, y=y) -> np.ndarray:
                     c = coords[ids_ - 1]
-                    return ids_[(np.abs(c[:, 0] - x) <= r + EPS)
-                                & (np.abs(c[:, 1] - y) <= r + EPS)]
+                    return ids_[(np.abs(c[:, 0] - x) <= r_fl + EDGE)
+                                & (np.abs(c[:, 1] - y) <= r_fl + EDGE)]
 
                 fbolt_list.append(Bolt(x, sign * (d / 2 + p.thickness / 2), near(ids),
                                        near(flange), r_f, y=y, axis=3))
@@ -583,7 +586,7 @@ def build_model(mc: MomentConnection, size: float | None = None,
         "near": at(col_ids, 0.0, 0.0, z_near), "far": at(col_ids, -dc, 0.0, z_near),
     }
     I = (bf * d ** 3 - (bf - tw) * (d - 2 * tf) ** 3) / 12
-    return WMFemModel(
+    return _cut_holes(WMFemModel(
         nodes=coords, beam=beam_cells, beam_elastic=beam_elastic,
         column=np.array(column.cells, dtype=int), column_region=np.array(col_tags, dtype=int),
         plate=np.array(plate.cells, dtype=int), bolts=bolts, weld=weld,
@@ -594,7 +597,7 @@ def build_model(mc: MomentConnection, size: float | None = None,
         flange_plates=np.array(fp_cells, dtype=int).reshape(-1, 8),
         fp_steel=Steel(mc.plate_Fy, mc.plate_Fu) if plates else None,
         fp_column_weld=fp_column_weld, fp_beam_weld=fp_beam_weld, fp_data=fp_data,
-        flange_bolts=fbolt_list)
+        flange_bolts=fbolt_list), mc)
 
 
 def _build_weak(mc: MomentConnection, size: float | None, fast: bool) -> WMFemModel:
@@ -615,7 +618,8 @@ def _build_weak(mc: MomentConnection, size: float | None, fast: bool) -> WMFemMo
     h = size or max(db / 2.5, min(tf, 12.0), 8.0)
     if fast:
         h *= 1.6
-    r = db / 2
+    r = hole_diameter(db) / 2
+    r_fl = hole_diameter(mc.bolt.diameter) / 2 if mc.bolt else r
     clear = dc - 2 * tfc
     x_tip = (bfc - twc) / 2
     x_back = -(bfc + twc) / 2
@@ -645,7 +649,7 @@ def _build_weak(mc: MomentConnection, size: float | None, fast: bool) -> WMFemMo
         for p, _ in plates:
             y_req += [-p.width / 2, p.width / 2, -min(p.width, bf) / 2, min(p.width, bf) / 2]
         for _, yb_ in fbolts[:2]:
-            y_req += [yb_ - r, yb_, yb_ + r]
+            y_req += [yb_ - r_fl, yb_, yb_ + r_fl]
     ys = _merge(_lines(y_req, -dc / 2, dc / 2, h), h, y_req)
     if plated:  # on the outer faces of the beam flanges
         z_plate = [(d / 2, d / 2 + plates[0][0].thickness),
@@ -666,7 +670,7 @@ def _build_weak(mc: MomentConnection, size: float | None, fast: bool) -> WMFemMo
     zs_col = sorted({*[round(v, 4) for v in zf], *[round(v, 4) for v in up],
                      *[round(-v, 4) for v in down]})
     x_req = [0.0, x_tip, x0, web_start, x0 + hole_l, W, xb - r, xb, xb + r, *lengths,
-             *[x + f * r for x, _ in fbolts[::2] for f in (-1, 0, 1)]]
+             *[x + f * r_fl for x, _ in fbolts[::2] for f in (-1, 0, 1)]]
     if plated and not bolted:
         x_req += [Lp - p.weld_length for (p, _), Lp in zip(plates, lengths)]
     xl = _merge(_lines(x_req, 0.0, x_fine, h), h, x_req)
@@ -764,7 +768,7 @@ def _build_weak(mc: MomentConnection, size: float | None, fast: bool) -> WMFemMo
     for x, z in bolts_xz:
         def near(ids: np.ndarray, x=x, z=z) -> np.ndarray:
             c = coords[ids - 1]
-            return ids[(np.abs(c[:, 0] - x) <= r + EPS) & (np.abs(c[:, 2] - z) <= r + EPS)]
+            return ids[(np.abs(c[:, 0] - x) <= r + EDGE) & (np.abs(c[:, 2] - z) <= r + EDGE)]
 
         bolts.append(Bolt(x, z, near(plate_ids), near(web_ids), r_ult))
     # ------------------------------------------------------------ flange plates to the beam
@@ -794,8 +798,8 @@ def _build_weak(mc: MomentConnection, size: float | None, fast: bool) -> WMFemMo
             for x, y in fbolts:
                 def near_f(ids_: np.ndarray, x=x, y=y) -> np.ndarray:
                     c = coords[ids_ - 1]
-                    return ids_[(np.abs(c[:, 0] - x) <= r + EPS)
-                                & (np.abs(c[:, 1] - y) <= r + EPS)]
+                    return ids_[(np.abs(c[:, 0] - x) <= r_fl + EDGE)
+                                & (np.abs(c[:, 1] - y) <= r_fl + EDGE)]
 
                 fbolt_list.append(Bolt(x, sign * (d / 2 + p.thickness / 2), near_f(ids),
                                        near_f(flange), r_f, y=y, axis=3))
@@ -823,7 +827,7 @@ def _build_weak(mc: MomentConnection, size: float | None, fast: bool) -> WMFemMo
         "near": at(col_ids, x_tip, dc / 2, z_near), "far": at(col_ids, x_back, dc / 2, z_near),
     }
     I = (bf * d ** 3 - (bf - tw) * (d - 2 * tf) ** 3) / 12
-    return WMFemModel(
+    return _cut_holes(WMFemModel(
         nodes=coords, beam=beam_cells, beam_elastic=beam_elastic,
         column=np.array(column.cells, dtype=int), column_region=np.array(col_tags, dtype=int),
         plate=np.array(plate.cells, dtype=int), bolts=bolts, weld=weld,
@@ -833,7 +837,28 @@ def _build_weak(mc: MomentConnection, size: float | None, fast: bool) -> WMFemMo
         rotation_x=float(x_rot), sections=sections, EI=E_STEEL * I,
         flange_plates=np.array(fp_cells, dtype=int).reshape(-1, 8),
         fp_steel=Steel(mc.plate_Fy, mc.plate_Fu), fp_column_weld=fp_column_weld,
-        fp_beam_weld=fp_beam_weld, fp_data=fp_data, flange_bolts=fbolt_list)
+        fp_beam_weld=fp_beam_weld, fp_data=fp_data, flange_bolts=fbolt_list), mc)
+
+
+def _cut_holes(m: WMFemModel, mc: MomentConnection) -> WMFemModel:
+    """The holes of the bolts in the beam, the web plate and the flange plates."""
+    bolts = m.bolts + m.flange_bolts
+    holes = []
+    for b in bolts:
+        spec = mc.web.bolt if b.axis == 2 else mc.bolt
+        for part, ids in (("plate" if b.axis == 2 else "flange_plates", b.plate),
+                          ("beam", b.web)):
+            holes.append(Hole(part, ids, (b.x, b.y, b.z), b.axis - 1, spec.diameter,
+                              hole_diameter(spec.diameter)))
+    parts = {"beam": m.beam, "plate": m.plate, "flange_plates": m.flange_plates}
+    keep, heads = open_holes(m.nodes, parts, holes)
+    m.beam_elastic = m.beam_elastic[keep["beam"]]
+    for name, cells in parts.items():
+        setattr(m, name, cells[keep[name]])
+    under = iter(heads)
+    for b in bolts:
+        b.plate, b.web = next(under), next(under)
+    return m
 
 
 # ------------------------------------------------------------------------- the deck
@@ -917,11 +942,9 @@ def write_inp(path: str | Path, m: WMFemModel, loads: FemLoads, *, increments: i
                 for ids in refs:
                     eid += 1
                     f.write(f"{eid}, {ids[0]}, {ids[2]}\n")
-        for k, (bt, ids) in enumerate(zip(m.bolts + m.flange_bolts, bolt_refs)):
-            for tag, holes, ref, rot in (("P", bt.plate, ids[0], ids[1]),
-                                         ("W", bt.web, ids[2], ids[3])):
-                _set(f, f"H{tag}{k + 1}", holes)
-                f.write(f"*RIGID BODY, NSET=H{tag}{k + 1}, REF NODE={ref}, ROT NODE={rot}\n")
+        for bt, ids in zip(m.bolts + m.flange_bolts, bolt_refs, strict=True):
+            for under, ref in ((bt.plate, ids[0]), (bt.web, ids[2])):
+                follow(f, m.nodes, [under], [(ref, (bt.x, bt.y, bt.z))])
         _set(f, "BEAMEND", m.beam_end)
         f.write(f"*RIGID BODY, NSET=BEAMEND, REF NODE={end_ref}, ROT NODE={end_rot}\n")
         _set(f, "COLENDS", m.column_ends)
