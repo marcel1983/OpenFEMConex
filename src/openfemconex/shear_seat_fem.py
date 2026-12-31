@@ -10,7 +10,7 @@ model of the end plate:
 * the **seat angle**, its vertical leg on the support face (x ∈ [0, t]) and its
   outstanding leg under the beam (z ∈ [−d − t, −d]), its length across (y). The face
   of the vertical leg rests on the support through contact gaps and is held by its
-  bolts to the support (rigid hole patch, tension spring, cube of bolt material), as
+  bolts to the support (real holes, tension spring, cube of bolt material), as
   the end plate; a welded seat is tied to the support along both ends of its vertical
   leg instead (the fillet welds of the Manual detail, checked analytically);
 * the **top angle** the same way above the beam: its vertical leg on the support face
@@ -20,7 +20,7 @@ model of the end plate:
   the node of the seat at the same place through a contact gap (it presses, it does
   not pull, no friction); the top flange touches the top angle the same way;
 * the **bolts through the flanges** (two through the seat, those of the top angle):
-  a rigid patch of the flange and one of the angle around the hole, joined by linear
+  the steel of the flange and that of the angle around their holes, joined by linear
   springs (shear stiffness of the Part 7 law, axial E A_b / grip). Their force is
   checked against the bolt shear and bearing strength.
 
@@ -47,6 +47,7 @@ from openconex.core.shapes import aisc_shapes
 from openconex.units import Kind
 
 from openfemconex.checks import CURRENT, Edition, _calc, rod_combined
+from openfemconex.holes import EDGE, follow, hole_diameter
 from openfemconex.model import E_STEEL, Steel
 from openfemconex.shear_face_fem import (
     CONTACT,
@@ -138,6 +139,24 @@ class SeatModel(FaceModel):
         first = self.beam_bolt_first + BEAM_BOLT_NODES * k
         return list(range(first, first + BEAM_BOLT_NODES))
 
+    def alive(self) -> set[int]:
+        return super().alive() | set(np.unique(self.top_cells).tolist())
+
+    def hole_parts(self) -> dict[str, np.ndarray]:
+        return super().hole_parts() | {"top_cells": self.top_cells}
+
+    def hole_lists(self) -> list[tuple[list, list]]:
+        """Those of the face, where the top angle is a part of its own, and the bolts through the
+        flanges."""
+        (face, places), *others = super().hole_lists()
+        places = [("top_cells" if k >= self.seat_bolts else part, point, axis)
+                  for k, (part, point, axis) in enumerate(places)]
+        lists = [(face, places), *others]
+        for (x, y, z), pair in zip(self.beam_bolt_xy, self.beam_bolt_holes, strict=True):
+            angle = "plate" if z < 0 else "top_cells"
+            lists.append((pair, [(angle, (x, y, z), 2), ("beam", (x, y, z), 2)]))
+        return lists
+
     # ------------------------------------------------------------------ deck hooks
     def write_extra_elements(self, f, eid: int, grounds: np.ndarray) -> int:
         if len(self.top_cells):
@@ -157,18 +176,16 @@ class SeatModel(FaceModel):
             for ids in bolts:
                 eid += 1
                 f.write(f"{eid}, {ids[0]}, {ids[2]}\n")
-        for k, ids in enumerate(bolts):
-            angle, flange = self.beam_bolt_holes[k]
-            for tag, patch, ref, rot in (("BA", angle, ids[0], ids[1]),
-                                         ("BF", flange, ids[2], ids[3])):
-                f.write(f"*NSET, NSET={tag}{k + 1}\n" + ",\n".join(str(v) for v in patch)
-                        + "\n")
-                f.write(f"*RIGID BODY, NSET={tag}{k + 1}, REF NODE={ref}, ROT NODE={rot}\n")
+        for point, under, ids in zip(self.beam_bolt_xy, self.beam_bolt_holes, bolts, strict=True):
+            for steel, ref in zip(under, (ids[0], ids[2]), strict=True):
+                follow(f, self.nodes, [steel], [(ref, point)])
         ties = []
         if self.tied_face is not None and self.tied_face.any():
             ties += [(int(a), int(g)) for a, g, t in
                      zip(self.face_nodes, grounds, self.tied_face) if t]
         ties += [(int(a), int(b)) for a, b in self.flange_ties]
+        alive = self.alive() | set(range(self.mesh_nodes + 1, len(self.nodes) + 1))
+        ties = [p for p in ties if alive.issuperset(p)]
         if ties:  # the welds: the leg moves with the support (or the flange)
             f.write("*EQUATION\n")
             for a, b in ties:
@@ -206,7 +223,10 @@ class SeatModel(FaceModel):
 
     def _contact_groups(self) -> list[tuple[int, float, list[tuple[int, int]]]]:
         groups: dict[tuple[int, float], list[tuple[int, int]]] = {}
+        alive = self.alive()
         for a, b, area, sign in self.contacts:
+            if a not in alive or b not in alive:
+                continue  # in the hole of a bolt
             groups.setdefault((int(sign), round(float(area), 3)), []).append((int(a), int(b)))
         return [(s, a, pairs) for (s, a), pairs in sorted(groups.items())]
 
@@ -393,11 +413,11 @@ def build_model(st: ShearTab, size: float | None = None, fast: bool = False) -> 
     d, tf = b.d, b.tf
     bolt = st.bolt
     db = bolt.diameter
-    h = size or max(db / 3.0, 5.0)
+    h = size or max(hole_diameter(db) / 3.0, 5.0)
     if fast:
         h *= 1.6
-    r = db / 2
-    tol = r + 1e-3
+    r = hole_diameter(db) / 2
+    tol = r + EDGE
     part = {"seated": _angle_part, "stiffened_seat": _plate_part,
             "bolted_stiffened_seat": _angles_part}[st.configuration](st, db, r)
     reach, half = part.reach, part.half
@@ -507,7 +527,7 @@ def build_model(st: ShearTab, size: float | None = None, fast: bool = False) -> 
             fl = beam_ids[near & (cb[:, 2] >= -tf - EPS)]
             an = top_ids[(np.abs(ct[:, 0] - x) <= tol) & (np.abs(ct[:, 1] - y) <= tol)
                          & (ct[:, 2] <= ta + EPS)]
-        bb_holes.append((an, fl))
+        bb_holes.append([an, fl])
     k_bear = 2.4
     r_seat = _r_bolt(st, tf_, part.steel.Fu)
     top_steel = STEELS[TOP_ANGLE_STEEL]

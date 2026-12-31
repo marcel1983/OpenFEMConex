@@ -70,8 +70,10 @@ def test_mesh_of_the_bolted_seat():
     setback = st.setback
     assert bottom == pytest.approx(st.beam.bf * (4 * INCH - setback), rel=1e-6)
     assert top == pytest.approx(4 * INCH * (4 * INCH - setback), rel=1e-6)
-    for a, b, *_ in m.contacts:  # node to node at the same place
-        assert np.allclose(m.nodes[a - 1], m.nodes[b - 1])
+    # node to node at the same place, but for the edges of holes in grids that are not the same
+    alive = m.alive()
+    for a, b in ((a, b) for a, b, *_ in m.contacts if a in alive and b in alive):
+        assert np.linalg.norm(m.nodes[a - 1] - m.nodes[b - 1]) < 0.25
     # two bolts through the bottom flange and the seat, two through the top angle
     assert len(m.beam_bolt_xy) == 4
     assert all(len(a) and len(f) for a, f in m.beam_bolt_holes)
@@ -100,9 +102,8 @@ def test_seat_deck(tmp_path):
     assert all(float(g[6]) == pytest.approx(float(g[5]) * sm.SMOOTH) for g in gaps)
     for name in ("BBX", "BBY", "BBZ"):
         assert f"*SPRING, ELSET={name}" in text
-    # hole, cube and support patch of each bolt to the support, two patches per flange
-    # bolt, midspan
-    assert text.count("*RIGID BODY") == 3 * 6 + 2 * 4 + 1
+    # the cube of each bolt to the support, midspan
+    assert text.count("*RIGID BODY") == 6 + 1
     cload = text.split("*CLOAD\n")[1].split("*")[0].strip().splitlines()
     assert sum(float(line.split(",")[2]) for line in cload) == pytest.approx(-V, rel=1e-6)
     assert "*NODE PRINT, NSET=BBOLT" in text
@@ -168,7 +169,8 @@ def test_solve_the_seat(tmp_path):
     # the moment at the face is that of the equilibrium: the shear of the bolts keeps its arm
     assert abs(moment_error(sides[0].model, sides[0].vtu.with_suffix(".inp"), r)) < 0.15
     # the bolts of the seat, not only those of the top angle, take that moment
-    assert max(r.bolt_tensions[:4]) > 30e3
+    # (28 kN; over 30 kN when each hole was a rigid block)
+    assert max(r.bolt_tensions[:4]) > 25e3
     # the beam end turns about as a simple span (θ = R L² / 12 E I)
     theta = combo.V * st.span ** 2 / (12 * 200e3 * st.beam_Ix)
     assert r.rotation == pytest.approx(theta, rel=0.25)

@@ -14,6 +14,7 @@ from openconex.units import UnitSystem
 
 from openfemconex import ar_fem, ar_mesh, ar_w_mesh, bracing_w
 from openfemconex import bracing_project as bp
+from openfemconex.holes import hole_diameter
 from openfemconex.mesh import MeshError
 
 UNITS = UnitSystem()
@@ -56,22 +57,35 @@ def test_volume_of_every_part(model):
     name, conn, m = model
     brace = conn.upper.brace
     end, sec = brace.w_end, brace.section
+
+    def holes(group: str) -> float:
+        """Area of the holes of the bolts of a group."""
+        return sum(math.pi / 4 * hole_diameter(b.d)**2 for b in m.bolts
+                   if b.group == f"upper.{group}")
+
     for part in m.parts:
         v = volumes(m.nodes, part.cells)
         assert (v > 0).all(), part.name
         if part.kind == "web_part":
             s0, s1 = ar_w_mesh.part_ends(brace, end.web)
             # the catalogue has the fillets of the root, and the rounded toes of the angles
-            assert v.sum() == pytest.approx(end.web.section.area * (s1 - s0), rel=0.03)
+            assert v.sum() == pytest.approx(
+                end.web.section.area * (s1 - s0) - end.web.section.t / 2 * (
+                    holes("part_gusset") + holes("part_brace")), rel=0.03)
         elif part.kind == "claw":
             s0, s1 = ar_w_mesh.part_ends(brace, end.flanges)
-            assert v.sum() == pytest.approx(claw_angle(end.flanges).area * (s1 - s0), rel=0.03)
+            assert v.sum() == pytest.approx(
+                claw_angle(end.flanges).area * (s1 - s0) - claw_angle(end.flanges).t / 4 * (
+                    holes("claw_gusset") + holes("claw_brace")), rel=0.03)
         elif part.name == "upper.brace":
-            assert v.sum() == pytest.approx(sec.area * m.brace_lengths["upper"], rel=0.03)
+            assert v.sum() == pytest.approx(
+                sec.area * m.brace_lengths["upper"] - sec.tw * holes("part_brace") / 2
+                - sec.t * holes("claw_brace"), rel=0.03)
         elif part.name.endswith("brace.plates"):
             r = brace.plates
             length = brace.reduced_section + r.beyond - brace.section_end
-            assert v.sum() == pytest.approx(2 * r.thickness * r.width * length, rel=0.02)
+            assert v.sum() == pytest.approx(r.thickness * (
+                2 * r.width * length - holes("claw_brace")), rel=0.02)
             others = np.unique(m.part("upper.brace").cells)
             assert np.isin(part.cells, others).any()
     assert sum(p.kind == "claw" for p in m.parts) == (4 if end.flanges else 0)

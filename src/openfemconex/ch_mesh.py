@@ -54,8 +54,10 @@ from openfemconex.ar_mesh import (
     _span,
     _w_section,
     flange_bolt_keys,
+    holed,
+    pierced,
 )
-from openfemconex.mesh import MeshError, _polygon_quads
+from openfemconex.mesh import MeshError
 from openfemconex.model import Steel
 from openfemconex.shear_tab_fem import _Grid
 from openfemconex.wm_fem import _steel
@@ -119,7 +121,7 @@ def _build_beam(b: _Builder, joint: ChevronJoint, x1: float, near: tuple[float, 
 def _build_gusset(b: _Builder, joint: ChevronJoint, role: str, p: _Placed) -> list:
     g = p.brace.gusset
     poly = plate_outline(joint, role)
-    uw, quads = _polygon_quads(poly, b.size)
+    uw, quads = pierced(poly, b.size, b.openings(p.gusset, p.local))
     first, n = len(b.nodes), len(uw)
     for y in (-g.thickness / 2, 0.0, g.thickness / 2):
         b.nodes += [p.at(u, w, y) for u, w in uw]
@@ -205,7 +207,10 @@ def _build_stiffeners(b: _Builder, joint: ChevronJoint) -> None:
 
 def build_model(joint: ChevronJoint, size: float | None = None, fast: bool = False) -> CHModel:
     """Beam, gussets, brace ends and the welds and bolts that join them."""
-    b = _Builder(size or (FAST_SIZE if fast else SIZE))
+    return holed(size or (FAST_SIZE if fast else SIZE), lambda b: _assemble(b, joint))
+
+
+def _assemble(b: _Builder, joint: ChevronJoint) -> CHModel:
     d = joint.beam.d
     left = max(g.left_edge for _, g in joint.gussets())
     right = max(g.right_edge for _, g in joint.gussets())

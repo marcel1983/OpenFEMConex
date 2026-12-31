@@ -211,7 +211,8 @@ def test_inp_has_contact_bolts_and_loads(tmp_path):
     m = F.build_model(conn, fast=True)
     text = F.write_inp(tmp_path / "a.inp", m, F.fem_loads(combo)).read_text()
     assert "*CONTACT PAIR, INTERACTION=STEEL, TYPE=NODE TO SURFACE\nPLTOP, FLTOP" in text
-    assert text.count("*RIGID BODY, NSET=HP") == len(m.bolts)
+    assert text.count("*RIGID BODY") == 3  # the ends: the bolts follow the steel
+    assert text.count("*EQUATION") >= 2 * len(m.bolts)
     assert "*CLOAD" in text and "ELSET=TIE3" in text
     curve = F.write_inp(tmp_path / "c.inp", m, F.FemLoads("c"), rotation=(2, 0.05))
     assert "*CLOAD" not in curve.read_text()

@@ -61,7 +61,7 @@ def test_the_deck(chord, tmp_path):
     _, _, combo, m = chord
     f = combo.forces()
     text = F.write_inp(tmp_path / "LE1.inp", m, F.FemLoads("LE1", f.N)).read_text()
-    assert text.count("*RIGID BODY") == 2 * len(m.bolts) + 2
+    assert text.count("*RIGID BODY") == 2  # the ends: the bolts follow the steel
     assert "TILT1" in text and "CLAMP2" in text and "CLAMP3" in text
     assert f"{421e3:.6e}" in text
 

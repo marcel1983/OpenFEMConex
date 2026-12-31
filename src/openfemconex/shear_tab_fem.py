@@ -15,7 +15,7 @@ The model is its own, made of hexahedra (C3D8I) on tensor grids:
   there. The gravity load is spread on the top flange so that the reaction at the
   connection is V. With the beam to midspan the moment the connection takes comes
   from its own stiffness, not from an assumed inflection point;
-* the **bolts**: the nodes of each hole (plate and web) are rigid bodies, joined by
+* the **bolts**: the steel around each hole (plate and web, :mod:`.holes`) is joined by
   springs in the plane of the plate (along x and z) that follow the load-deformation
   curve of the bolt group method of AISC Manual Part 7, R = R_d (1 − e^(−10Δ))^0.55
   with Δ in inches, the same law behind the instantaneous centre. R_d is the
@@ -48,6 +48,7 @@ from openconex.kernel.design import Resistance, available
 from openconex.units import Kind
 
 from openfemconex.checks import CURRENT, Edition, _calc, fillet_weld_line
+from openfemconex.holes import EDGE, Hole, follow, hole_diameter, open_holes
 from openfemconex.model import E_STEEL, Steel
 from openfemconex.shear_support_fem import (
     SUPPORT,
@@ -426,10 +427,10 @@ def build_model(st: ShearTab, size: float | None = None, fast: bool = False) -> 
     p, b = st.plate, st.beam
     d, tw = b.d, b.tw
     db = p.bolt.diameter
-    h = size or max(db / 3.0, 5.0)
+    h = size or max(hole_diameter(db) / 3.0, 5.0)
     if fast:
         h *= 1.6
-    r = db / 2
+    r = hole_diameter(db) / 2
     W = plate_width(st)
     pts = st.bolt_points()
     bx = sorted({x for x, _ in pts})
@@ -466,8 +467,7 @@ def build_model(st: ShearTab, size: float | None = None, fast: bool = False) -> 
         side = np.minimum(np.abs(c[:, 1] - ys[0]), np.abs(c[:, 1] - ys[-1])) < EPS
         at_wall = np.minimum(np.abs(c[:, 0]), np.abs(c[:, 0] + st.tube[1])) < EPS
         weld = plate_ids[side & at_wall]
-    # holes: the nodes within the bolt radius (a 3 x 3 patch on each face)
-    tol = r + 1e-3
+    tol = r + EDGE  # a patch of 3 x 3 nodes on each face
 
     def hole(ids: np.ndarray, x: float, z: float) -> np.ndarray:
         c = coords[ids - 1]
@@ -492,6 +492,17 @@ def build_model(st: ShearTab, size: float | None = None, fast: bool = False) -> 
                       else sup.match(coords[weld - 1, 1:]))
         m.weld_k = WELD_STIFFNESS * E_STEEL * h
         m.flange_support = flange_support(sup, m, h)
+    return _cut_holes(m, db)
+
+
+def _cut_holes(m: FemModel, d: float) -> FemModel:
+    """The holes of the bolts in the plate and in the web of the beam."""
+    holes = [Hole(part, ids, (x, 0.0, z), 1, d, hole_diameter(d))
+             for part, patches in (("plate", m.plate_holes), ("beam", m.web_holes))
+             for (x, z), ids in zip(m.bolt_xz, patches, strict=True)]
+    keep, heads = open_holes(m.nodes, {"plate": m.plate, "beam": m.beam}, holes)
+    m.plate, m.beam = m.plate[keep["plate"]], m.beam[keep["beam"]]
+    m.plate_holes, m.web_holes = heads[:len(m.bolt_xz)], heads[len(m.bolt_xz):]
     return m
 
 
@@ -653,14 +664,13 @@ def write_inp(path: str | Path, m: FemModel, loads: FemLoads, *, increments: int
             for ids in refs:
                 eid += 1
                 f.write(f"{eid}, {ids[0]}, {ids[4]}\n")
-        for k, ids in enumerate(refs):
-            web = np.concatenate([m.web_holes[k], ids[6:10]])
-            plate = m.plate_holes[k] if gap else np.concatenate([m.plate_holes[k], ids[10:]])
-            for side, holes, ref, rot in (("P", plate, ids[0], ids[1]),
-                                          ("W", web, ids[2], ids[3])):
-                f.write(f"*NSET, NSET=H{side}{k + 1}\n")
-                f.write(",\n".join(str(v) for v in holes) + "\n")
-                f.write(f"*RIGID BODY, NSET=H{side}{k + 1}, REF NODE={ref}, ROT NODE={rot}\n")
+        for k, ((x, z), ids) in enumerate(zip(m.bolt_xz, refs, strict=True)):
+            corners = [(i, (x + dx * h, dy * h, z + dz * h))
+                       for i, (dy, dx, dz) in zip(ids[6:], _CUBE, strict=True)]
+            for under, ref, rot, block in ((m.plate_holes[k], ids[0], ids[1],
+                                            [] if gap else corners[4:]),
+                                           (m.web_holes[k], ids[2], ids[3], corners[:4])):
+                follow(f, m.nodes, [under], [(ref, (x, 0.0, z)), *block], rotation=rot)
             if gap:  # the far face of the cube slides in the plate hole along x
                 f.write(f"*NSET, NSET=HB{k + 1}\n" + ", ".join(str(v) for v in ids[10:])
                         + "\n")

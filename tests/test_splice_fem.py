@@ -15,6 +15,7 @@ from openconex.core.loads import Method
 
 from openfemconex import splice_fem as F
 from openfemconex import splice_project as spp
+from openfemconex.holes import hole_diameter
 from openfemconex.shear_tab_fem import BLOCK, DELTA_MAX, design_strength
 from openfemconex.units import display_units
 
@@ -55,13 +56,14 @@ def test_beam_model(beam):
     assert not m.contact  # a beam splice has a gap: no bearing of the ends
     assert m.lower.shape[1] == 8 and len(m.lower) == len(m.upper)
     for b in m.bolts:
-        assert len(b.member) >= 9 and len(b.plates) >= 9  # a 3 x 3 patch on each face
-        # the holes are around the bolt
+        # the steel under the head, around the hole
+        assert len(b.member) >= 16 and all(len(ply) >= 16 for ply in b.plates)
         c = m.nodes[b.member - 1]
         axis = int(np.argmax(np.abs(b.frame[2])))
         across = [i for i in range(3) if i != axis]
-        assert np.abs(c[:, across] - np.array(b.center)[across]).max() <= \
-            splice.flange.bolt.diameter / 2 + 1e-2
+        r = np.hypot(*(c[:, across] - np.array(b.center)[across]).T)
+        d = splice.flange.bolt.diameter
+        assert r.min() == pytest.approx(hole_diameter(d) / 2, abs=0.01) and r.max() <= d
     # inner plates: the flange bolts are in double shear, shear governs R_ult
     b = next(b for b in m.bolts if b.kind == "flange")
     assert b.r_ult == pytest.approx(min(2 * fl.bolt.Fnv * fl.bolt.area,
@@ -226,7 +228,7 @@ def test_deck(tmp_path, column):
     splice, m = column
     loads = F.FemLoads("C", V=100e3, M=200e6, P=1000e3, Vw=40e3, Mw=10e6)
     text = F.write_inp(tmp_path / "c.inp", m, loads).read_text()
-    assert text.count("*RIGID BODY") == 2 * len(m.bolts) + 2
+    assert text.count("*RIGID BODY") == 2  # the ends: the bolts follow the steel
     assert text.count("*STEP") == 1
     assert "TYPE=GAPUNI, ELSET=BEARING" in text and "*GAP, ELSET=BEARING" in text
     assert "*SOLID SECTION, ELSET=FAR, MATERIAL=ELASTIC" in text

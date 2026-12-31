@@ -221,8 +221,8 @@ The model reproduces the joint with a piece of each member:
   frictionless (linear law): compression goes by contact, as in the analytic design, and
   the plate lifts off the flange where tension opens it. In A-4, another plate under the
   bottom flange.
-- **Bolts**: an axial spring E A<sub>b</sub>/grip between the holes of the plate and the
-  flange (rigid bodies) and two in shear with the Part 7 stiffness. Snug tight: the model
+- **Bolts**: an axial spring E A<sub>b</sub>/grip between the steel of the plate and
+  that of the flange under the head and the nut, around their holes, and two in shear with the Part 7 stiffness. Snug tight: the model
   tension includes prying.
 - **Column**: one and a half times its largest dimension, plastic near the plate. Its
   **weld** to the plate (or to the flange in A-3) is stiff springs between the nodes of

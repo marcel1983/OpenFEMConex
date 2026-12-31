@@ -61,11 +61,14 @@ from openfemconex.ar_mesh import (
     _Placed,
     _refined,
     _span,
+    holed,
+    pierced,
 )
 from openfemconex.gusset_joint_project import inside_depth, plate_outline
 from openfemconex.hj_fem import tube_of
 from openfemconex.hj_mesh import LAYERS
-from openfemconex.mesh import MeshError, _polygon_quads
+from openfemconex.holes import hole_diameter
+from openfemconex.mesh import MeshError
 from openfemconex.model import E_STEEL, Steel
 from openfemconex.shear_tab_fem import K_CLAMP, _Grid, _lines
 
@@ -142,8 +145,8 @@ def _chord_keys(joint: GussetJoint) -> list[float]:
     keys = [0.0, -joint.left_edge, joint.right_edge]
     if isinstance(chord, AngleChord):
         if chord.bolts is not None:
-            d = chord.bolts.bolt.diameter
-            keys += [u + k * d / 2 for u, _ in _bolt_points(joint, chord) for k in (-1, 1)]
+            d = hole_diameter(chord.bolts.bolt.diameter)
+            keys += [u + k * d / 2 for u, _ in _bolt_points(joint, chord) for k in (-1, 0, 1)]
         else:
             keys += [um + k * L / 2 for L in (chord.toe_length, chord.heel_length) if L > 0
                      for k in (-1, 1)]
@@ -173,8 +176,8 @@ def _build_angle_chord(b: _Builder, joint: GussetJoint, chord: AngleChord, xs: l
     points = [] if chord.bolts is None else _bolt_points(joint, chord)
     keys = []
     if chord.bolts is not None:
-        d = chord.bolts.bolt.diameter
-        keys = [chord.e + w + k * d / 2 for w in {w for _, w in points} for k in (-1, 1)]
+        d = hole_diameter(chord.bolts.bolt.diameter)
+        keys = [chord.e + w + k * d / 2 for w in {w for _, w in points} for k in (-1, 0, 1)]
     zs = _layers(z0, z0 + t, 2)[:-1] + _span([z0 + t, chord.e, *keys], 1.3 * h)
     ys = _layers(c, c + t, 2)[:-1] + _lines(across, c + t, c + other, 1.5 * h)
     for k, side in enumerate((1.0, -1.0)):
@@ -357,13 +360,13 @@ def _axis_weights(b: _Builder, names: list[str], at: float = 0.0) -> Terms:
     return [(int(i), float(v)) for i, v in zip(ids, w, strict=True)]
 
 
-def _plate_mesh(joint: GussetJoint, size: float) -> tuple[np.ndarray, np.ndarray]:
+def _plate_mesh(joint: GussetJoint, size: float, holes=()) -> tuple[np.ndarray, np.ndarray]:
     """Nodes (u, w) and quadrilaterals of the gusset. A gusset that passes through an HSS goes
     on past its edge in rows, with nodes on both faces of the tube."""
     chord = joint.chord
     if not (isinstance(chord, HSSChord) and chord.through):
-        return _polygon_quads(plate_outline(joint), size)
-    uw, quads = _polygon_quads(gusset_outline(joint), size)
+        return pierced(plate_outline(joint), size, holes)
+    uw, quads = pierced(gusset_outline(joint), size, holes)
     edge = np.nonzero(np.abs(uw[:, 1]) < 1e-3)[0]
     edge = edge[np.argsort(uw[edge, 0])]
     rows, last = [], edge
@@ -381,12 +384,16 @@ def build_model(joint: GussetJoint, size: float | None = None, fast: bool = Fals
     """Chord, gusset, ends of the members and the welds and bolts that join them. ``open_end``:
     the side where the chord ends (:attr:`GJModel.open_end`), with ``HSSChord.end``. ``end``:
     of the chord of any kind that ends over its support."""
+    return holed(size or (FAST_SIZE if fast else SIZE),
+                 lambda b: _assemble(b, joint, open_end, end))
+
+
+def _assemble(b: _Builder, joint: GussetJoint, open_end: int, end: ChordEnd | None) -> GJModel:
     chord = joint.chord
-    b = _Builder(size or (FAST_SIZE if fast else SIZE))
     h, t = b.size, joint.thickness
     hollow = isinstance(chord, HSSChord)
     poly = plate_outline(joint)
-    uw, quads = _plate_mesh(joint, h)
+    uw, quads = _plate_mesh(joint, h, b.openings(GUSSET, lambda x, z: (x, z - chord.e)))
     for y in (-t / 2, 0.0, t / 2):
         b.nodes += [(u, y, chord.e + w) for u, w in uw]
     n, ids = len(uw), 1 + quads

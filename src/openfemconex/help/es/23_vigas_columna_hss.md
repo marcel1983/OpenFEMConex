@@ -239,7 +239,8 @@ local de las franjas, de las paredes o del ala aparece solo.
 - **WT**: su ala se une al tubo solo en las dos soldaduras de las esquinas. No se cuenta el apoyo del
   ala contra la cara.
 - **Diafragma interno**: resortes entre la placa y las cuatro paredes, en su parte plana.
-- **Pernos**: un resorte por perno entre los dos agujeros, que son rígidos.
+- **Pernos**: un resorte por perno entre el acero que rodea sus dos agujeros, bajo la cabeza y la
+  tuerca.
 - **Columna**: sus extremos no se mueven de lado y pueden girar. Lleva P<sub>c</sub> y
   M<sub>c</sub>. Las esquinas del tubo se modelan rectas.
 - **ASD**: las cargas van multiplicadas por 1.5, y las fuerzas se dividen luego entre 1.5.

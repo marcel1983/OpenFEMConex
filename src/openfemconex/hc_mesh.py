@@ -23,7 +23,8 @@ Hexahedra on tensor grids, with wedges at the fillets and at the slanted edges:
   of the four walls along their flat width;
 * the **web plate**, tied to the face by springs along its edge and bolted to the beam web.
 
-Each bolt is a pair of rigid holes joined by springs, as in :mod:`.wm_fem`.
+Each bolt joins its two plies with springs. The plies have their real holes and the bolt follows
+the mean motion of the steel under its head (:mod:`.holes`).
 
 Axes: x along the beam from the face of the column, y across, z up from the axis of the beam;
 the opposite beam goes towards -x from x = -H. Units: mm.
@@ -43,6 +44,7 @@ from openconex.connections.moment.hss_column import (
     HSSMomentConnection,
 )
 
+from openfemconex.holes import EDGE, Hole, hole_diameter, open_holes
 from openfemconex.hss_moment_scene import Layout, _heights, _taper, plate_reach
 from openfemconex.shear_tab_fem import _graded, _Grid, _lines
 from openfemconex.wm_fem import WEB_GAP, _merge
@@ -77,7 +79,7 @@ class Bolt:
     axis: int
     """Direction of its axis: 2 across the web, 3 through a flange."""
     plate: np.ndarray
-    """Nodes of its hole in the web plate or in the diaphragm."""
+    """Nodes under its head in the web plate or in the diaphragm."""
     beam: np.ndarray
     flange: int = 0
     """+1 top flange, -1 bottom flange, 0 web."""
@@ -209,8 +211,8 @@ def build_mesh(mc: HSSMomentConnection, at: Layout, size: float | None = None,
     reaches = [plate_reach(mc, at, p) for p, _ in plates] if not inner else []
     if tee:
         reaches = [tee.d, tee.d]
-    r_web = w.bolt.diameter / 2 if w else 0.0
-    r_fl = mc.bolt.diameter / 2 if bolted and mc.bolt else 0.0
+    r_web = hole_diameter(w.bolt.diameter) / 2 if w else 0.0
+    r_fl = hole_diameter(mc.bolt.diameter) / 2 if bolted and mc.bolt else 0.0
     fbolts = [(gap + mc.beam_lev + i * mc.spacing, s * mc.gage / 2)
               for i in range(mc.rows) for s in (-1, 1)] if bolted else []
     wbolts = [w.length / 2 - w.lev - i * w.spacing for i in range(w.rows)] if w else []
@@ -471,8 +473,8 @@ def build_mesh(mc: HSSMomentConnection, at: Layout, size: float | None = None,
                                  "distancia a la columna")
             for z in wbolts:
                 def hole(i, c, x=gx(at.web_bolts), z=z):
-                    return i[(np.abs(c[:, 0] - x) <= r_web + EPS)
-                             & (np.abs(c[:, 2] - z) <= r_web + EPS)]
+                    return i[(np.abs(c[:, 0] - x) <= r_web + EDGE)
+                             & (np.abs(c[:, 2] - z) <= r_web + EDGE)]
                 bolts.append(Bolt(gx(at.web_bolts), (tw2 + tab) / 2, z, 2, hole(wp_ids, wp_xyz),
                                   hole(ids[in_web], xyz[in_web])))
         beam_weld: list[list[tuple[int, int]]] = []
@@ -483,7 +485,7 @@ def build_mesh(mc: HSSMomentConnection, at: Layout, size: float | None = None,
             in_flange = s * xyz[:, 2] >= i2 - EPS
             for x, y in fbolts:
                 def hole(i, c, a, x=x, y=y):
-                    return i[(np.abs(a - x) <= r_fl + EPS) & (np.abs(c[:, 1] - y) <= r_fl + EPS)]
+                    return i[(np.abs(a - x) <= r_fl + EDGE) & (np.abs(c[:, 1] - y) <= r_fl + EDGE)]
                 bolts.append(Bolt(gx(x), y, s * d2, 3, hole(g_ids, g_xyz, g_x),
                                   hole(ids[in_flange], xyz[in_flange], along[in_flange]), s))
             if lapped:
@@ -528,8 +530,35 @@ def build_mesh(mc: HSSMomentConnection, at: Layout, size: float | None = None,
     xyz = np.array(nodes, float)
     tube_ids = np.arange(1, n_tube + 1)
     z = xyz[:n_tube, 2]
-    return HCModel(xyz, column, tube_ids[np.abs(z - zs[-1]) < EPS],
-                   tube_ids[np.abs(z - zs[0]) < EPS], (zs[0], zs[-1]), free_top, meshes, sides, h)
+    model = HCModel(xyz, column, tube_ids[np.abs(z - zs[-1]) < EPS],
+                    tube_ids[np.abs(z - zs[0]) < EPS], (zs[0], zs[-1]), free_top, meshes, sides, h)
+    _cut_holes(model, mc)
+    return model
+
+
+def _cut_holes(m: HCModel, mc: HSSMomentConnection) -> None:
+    """The holes of the bolts in the beams, the web plates and the diaphragms or WTs."""
+    parts = {f"plate{k}": p.cells for k, p in enumerate(m.plates)}
+    holes = []
+    for i, s in enumerate(m.sides):
+        parts |= {f"beam{i}": s.beam, f"web{i}": s.web_plate}
+        for b in s.bolts:
+            d = (mc.bolt if b.flange else mc.web.bolt).diameter
+            plate = f"web{i}" if not b.flange else next(
+                f"plate{k}" for k, p in enumerate(m.plates)
+                if p.top == (b.flange > 0) and p.sign in (0, s.sign))
+            holes += [Hole(part, ids, (b.x, b.y, b.z), b.axis - 1, d, hole_diameter(d))
+                      for part, ids in ((plate, b.plate), (f"beam{i}", b.beam))]
+    keep, heads = open_holes(m.nodes, parts, holes)
+    under = iter(heads)
+    for k, p in enumerate(m.plates):
+        p.cells = p.cells[keep[f"plate{k}"]]
+    for i, s in enumerate(m.sides):
+        stays = keep[f"beam{i}"]
+        s.beam, s.elastic = s.beam[stays], s.elastic[stays]
+        s.web_plate = s.web_plate[keep[f"web{i}"]]
+        for b in s.bolts:
+            b.plate, b.beam = next(under), next(under)
 
 
 def _flange_fillets(grid: _Grid, gx, leg: float, ys, zf, bf2: float, tw2: float, d2: float,

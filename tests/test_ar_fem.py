@@ -17,6 +17,7 @@ from openconex.units import UnitSystem
 
 from openfemconex import ar_curves, ar_fem, ar_mesh
 from openfemconex import bracing_project as bp
+from openfemconex.holes import hole_diameter
 
 UNITS = UnitSystem()
 ANGLES = {"kind": "double_angle", "section": "L5X5X1/2", "lines": 1}
@@ -114,8 +115,10 @@ def test_plate_of_the_bolted_tube():
     cells = m.part("upper.lap").cells
     b = conn.upper.brace
     long = b.section_end + b.weld_length - b.tip
-    assert volumes(m.nodes, cells).sum() == pytest.approx(lap.width * lap.thickness * long,
-                                                          rel=0.01)
+    g = b.bolt_group
+    holes = g.rows * g.lines * math.pi / 4 * hole_diameter(g.bolt.diameter)**2
+    assert volumes(m.nodes, cells).sum() == pytest.approx(
+        (lap.width * long - holes) * lap.thickness, rel=0.01)
     # the bow, on the unfavourable side, adds to the eccentricity
     assert m.bow["upper"] < 0
     tube = np.unique(m.part("upper.brace").cells)
@@ -403,5 +406,6 @@ def test_yielding_brace_with_plates_takes_its_capacity(tmp_path, name):
     res = side.results
     assert res.converged and res.fraction == pytest.approx(1.0)
     assert 1e-4 < res.peeq["upper.brace"] < 0.05
-    assert res.peeq["upper.gusset"] < 1e-3
+    # AR-13: a few elements at the edge of the last hole of each row of the claw angles
+    assert res.peeq["upper.gusset"] < (6e-3 if name == "AR-13" else 1e-3)
     assert all(c.ratio < 1.0 for c in side.checks)

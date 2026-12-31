@@ -14,8 +14,8 @@ splice in it:
   between the backs of a 2L (the fillers are not meshed: they reduce the bolt strength as
   in §J5.2) or the nested splice angle in the inner corner;
 * the **bolts**: as in the beam splice (:mod:`splice_fem`), each bolt is a small cube of
-  a "bolt material" sheared between the nodes of the hole in the angle and the nodes of
-  the hole in the splice element (rigid bodies), whose shear follows the load-
+  a "bolt material" sheared between the steel around the hole in the angle and that around the
+  hole in the splice element (:mod:`.holes`), whose shear follows the load-
   deformation law of AISC Manual Part 7 with the available strength of one bolt (shear
   of one plane, reduced for fillers, and bearing on the angle and on the element). A
   central-plate bolt in double shear is one cube for each angle. A stiff spring along
@@ -43,6 +43,7 @@ from openconex.units import Kind
 
 from openfemconex import angle_scene
 from openfemconex.checks import CURRENT, Edition, _calc
+from openfemconex.holes import EDGE, Hole, follow, hole_diameter, open_holes
 from openfemconex.model import Steel
 from openfemconex.shear_tab_fem import (
     BLOCK,
@@ -86,9 +87,9 @@ class Bolt:
     frame: tuple[tuple[float, float, float], ...]
     """(u, v, a): a along the bolt from the angle towards the element."""
     member: np.ndarray
-    """Nodes of the hole in the angle leg."""
+    """Nodes under the head in the angle leg."""
     element: np.ndarray
-    """Nodes of the hole in the splice element."""
+    """Nodes under the head in the splice element."""
     r_ult: float
     """Nominal strength of the bolt in this shear plane [N]: shear or bearing."""
     side: int
@@ -152,10 +153,10 @@ def build_model(s: AngleSplice, size: float | None = None, fast: bool = False) -
     legs = dict(s.legs())
     bolt = next(iter(legs.values())).bolt
     d = bolt.diameter
-    h = size or max(d / 2.0, 6.0)
+    h = size or max(hole_diameter(d) / 2.0, 6.0)
     if fast:
         h *= 1.6
-    r = d / 2
+    r = hole_diameter(d) / 2
     a_, b_ = s.member_a, s.member_b
     g = s.joint_gap / 2
     y0 = s.back_gap / 2 if s.kind.double else 0.0
@@ -284,7 +285,7 @@ def build_model(s: AngleSplice, size: float | None = None, fast: bool = False) -
     coords = np.array(nodes, dtype=float)
 
     # ------------------------------------------------------------- holes and bolts
-    tol = r + EPS
+    tol = r + EDGE
 
     def ids_of(grid: _Grid) -> np.ndarray:
         return np.array(sorted(grid.ids.values()), dtype=int)
@@ -338,7 +339,8 @@ def build_model(s: AngleSplice, size: float | None = None, fast: bool = False) -
                     a_dir = (0.0, -sg, 0.0)
                     center = (x, sg * y0, z)
                     el_ids = ids_of(element_grids[("c", 0.0)])
-                    element = hole(el_ids, x, "v", u, (sp.thickness / 4, sp.thickness / 2), sg)
+                    element = hole(el_ids, x, "v", u, (-sp.thickness / 2, sp.thickness / 2),
+                                   sg)
                 else:
                     a_dir = (0.0, -sg, 0.0)
                     center = (x, sg * y0, z)
@@ -385,9 +387,26 @@ def build_model(s: AngleSplice, size: float | None = None, fast: bool = False) -
     else:
         fy, fu = s.element_material(next(iter(legs)))
         el_steel = Steel(fy, fu)
-    return AngleModel(coords, cells_a, cells_b, el_cells, elastic, bolts, fixed, loaded, h,
+    m = AngleModel(coords, cells_a, cells_b, el_cells, elastic, bolts, fixed, loaded, h,
                       Steel(a_.Fy, a_.Fu), Steel(b_.Fy, b_.Fu), el_steel, reach, centroid,
                       sections, fine, b_.area * s.angles)
+    return _cut_holes(m, d)
+
+
+def _cut_holes(m: AngleModel, d: float) -> AngleModel:
+    """The holes of the bolts in the angles and in the splice elements."""
+    parts = {"members": m.members, "elements": m.elements}
+    holes = [Hole(part, ids, b.center, b.axis_dof - 1, d, hole_diameter(d)) for b in m.bolts
+             for part, ids in (("members", b.member), ("elements", b.element))]
+    keep, heads = open_holes(m.nodes, parts, holes)
+    in_a, in_b = np.split(keep["members"], [len(m.member_a)])
+    m.member_a, m.member_b = m.member_a[in_a], m.member_b[in_b]
+    m.elastic = m.elastic[keep["members"]]
+    m.elements = m.elements[keep["elements"]]
+    under = iter(heads)
+    for b in m.bolts:
+        b.member, b.element = next(under), next(under)
+    return m
 
 
 # ------------------------------------------------------------------------- the deck
@@ -405,6 +424,12 @@ class FemLoads:
     method: Method = Method.LRFD
 
 
+def _cube(b: Bolt) -> list[np.ndarray]:
+    """Corners of the block of bolt material: four at the face of the member, four behind it."""
+    c, (u, v, a) = np.array(b.center), (np.array(e) for e in b.frame)
+    return [c + BLOCK / 2 * (su * u + sv * v + (sa + 1) * a) for su, sv, sa in _CUBE]
+
+
 def write_inp(path: str | Path, m: AngleModel, loads: FemLoads, *, increments: int = 200,
               initial: float = 0.1, max_increment: float = 0.2,
               elongation: float | None = None, hardening=None) -> Path:
@@ -417,7 +442,6 @@ def write_inp(path: str | Path, m: AngleModel, loads: FemLoads, *, increments: i
     path = Path(path)
     n = len(m.nodes)
     extra = n
-    hb = BLOCK / 2
     yc, zc = m.centroid
     with path.open("w") as f:
         f.write("** OpenFEMConex: angle splice\n*NODE, NSET=NALL\n")
@@ -426,14 +450,12 @@ def write_inp(path: str | Path, m: AngleModel, loads: FemLoads, *, increments: i
         refs = []
         for b in m.bolts:
             ids = list(range(extra + 1, extra + BOLT_NODES + 1))
-            c = np.array(b.center)
-            u, v, a = (np.array(e) for e in b.frame)
+            c = b.center
             for _ in range(4):
                 extra += 1
                 f.write(f"{extra}, {c[0]:.5f}, {c[1]:.5f}, {c[2]:.5f}\n")
-            for su, sv, sa in _CUBE:
+            for p in _cube(b):
                 extra += 1
-                p = c + hb * (su * u + sv * v + (sa + 1) * a)
                 f.write(f"{extra}, {p[0]:.5f}, {p[1]:.5f}, {p[2]:.5f}\n")
             refs.append(ids)
         end = {}
@@ -475,13 +497,11 @@ def write_inp(path: str | Path, m: AngleModel, loads: FemLoads, *, increments: i
                 for ids in pairs:
                     eid += 1
                     f.write(f"{eid}, {ids[1]}, {ids[3]}\n")
-        for k, (b, ids) in enumerate(zip(m.bolts, refs)):
-            for tag, holes, ref, rot in (("M", np.concatenate([b.member, ids[4:8]]), ids[0],
-                                          ids[1]),
-                                         ("P", np.concatenate([b.element, ids[8:]]), ids[2],
-                                          ids[3])):
-                _set(f, f"H{tag}{k + 1}", holes)
-                f.write(f"*RIGID BODY, NSET=H{tag}{k + 1}, REF NODE={ref}, ROT NODE={rot}\n")
+        for b, ids in zip(m.bolts, refs, strict=True):
+            corners = list(zip(ids[4:], _cube(b), strict=True))
+            for plies, ref, rot, block in (([b.member], ids[0], ids[1], corners[:4]),
+                                           ([b.element], ids[2], ids[3], corners[4:])):
+                follow(f, m.nodes, plies, [(ref, b.center), *block], rotation=rot)
         _set(f, "FIXED", m.fixed_end)
         f.write(f"*RIGID BODY, NSET=FIXED, REF NODE={end['FIXREF']}, "
                 f"ROT NODE={end['FIXROT']}\n")

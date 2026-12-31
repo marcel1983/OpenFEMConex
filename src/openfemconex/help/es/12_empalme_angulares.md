@@ -129,7 +129,7 @@ El modelo sigue el camino de la fuerza del diseño analítico, solo con el empal
 - **Pernos**: un cubo pequeño de un material que sigue la ley carga-deformación de la
   Parte 7 del Manual con la resistencia disponible de un perno en ese plano (cortante,
   reducido por rellenos, y aplastamiento en el ángulo y en la placa), cortado entre el
-  agujero del ángulo y el de la placa (cuerpos rígidos). Un perno de la placa central a
+  acero que rodea el agujero del ángulo y el que rodea el de la placa. Un perno de la placa central a
   doble corte es un cubo por ángulo. Resortes rígidos a lo largo del perno y contra el
   giro relativo de las chapas las mantienen juntas.
 - **Apoyos y cargas**: el extremo del tramo A empotrado; el extremo del tramo B es una

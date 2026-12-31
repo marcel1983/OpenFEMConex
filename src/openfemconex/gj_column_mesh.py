@@ -45,11 +45,14 @@ from openfemconex.ar_mesh import (
     _refined,
     _span,
     _w_section,
+    holed,
     joint_of,
+    pierced,
 )
 from openfemconex.gj_mesh import GUSSET, GJModel, _build_member, imperfection
 from openfemconex.gj_mesh import place as place_joint
-from openfemconex.mesh import MeshError, _polygon_quads
+from openfemconex.holes import hole_diameter
+from openfemconex.mesh import MeshError
 from openfemconex.model import E_STEEL, Steel
 from openfemconex.shear_tab_fem import _Grid, _lines
 from openfemconex.wm_fem import _steel
@@ -121,10 +124,10 @@ def _across(joint: TrussColumnGusset) -> list[float]:
     if isinstance(c, GussetWeld):
         out = [half]
     elif isinstance(c, GussetEndPlate):
-        out = [c.gage / 2 + k * c.bolt.diameter / 2 for k in (-1, 1)]
+        out = [c.gage / 2 + k * hole_diameter(c.bolt.diameter) / 2 for k in (-1, 0, 1)]
     elif c.connection.type is ShearType.DOUBLE_ANGLE:
-        d = c.connection.element.bolt.diameter
-        out = [c.connection.gage / 2 + k * d / 2 for k in (-1, 1)]
+        d = hole_diameter(c.connection.element.bolt.diameter)
+        out = [c.connection.gage / 2 + k * d / 2 for k in (-1, 0, 1)]
     else:
         out = [half]
     return [k * v for v in out for k in (-1, 1)]
@@ -133,7 +136,8 @@ def _across(joint: TrussColumnGusset) -> list[float]:
 def _build_column(b: _Builder, joint: TrussColumnGusset, lo: float, hi: float,
                   near: tuple[float, float]) -> None:
     s, h, across = joint.column, b.size, _across(joint)
-    zs = _refined([0.0, *_connection_span(joint)], lo, hi, near, 1.6 * h)
+    zs = _refined([0.0, *_connection_span(joint), *b.rims("column", 2)], lo, hi, near, 1.6 * h)
+    zs[int(np.argmin(np.abs(zs)))] = 0.0  # the node of the joint
     grid = _Grid(b.nodes, 0)
     if joint.on_web:  # the web normal to the truss, in two layers
         depth, _ = _w_section(s, h, [], 1, across)
@@ -148,14 +152,15 @@ def _build_column(b: _Builder, joint: TrussColumnGusset, lo: float, hi: float,
 
 
 def _build_end_plate(b: _Builder, joint: TrussColumnGusset, p: GussetEndPlate) -> None:
-    s, h, ec, t, d = joint.column, b.size, joint.axis, p.thickness, p.bolt.diameter
+    s, h, ec, t = joint.column, b.size, joint.axis, p.thickness
+    d = hole_diameter(p.bolt.diameter)
     z0, z1 = _connection_span(joint)
     bolts = [(z0 + z1) / 2 + z for z in p.heights()]
     steel = steel_grade(p.grade, joint.library)
     half = joint.joint.thickness / 2
     ys = _span([-p.width / 2, p.width / 2, -half, half,
-                *[k * p.gage / 2 + j * d / 2 for k in (-1, 1) for j in (-1, 1)]], 1.2 * h)
-    zs = _span([z0, z1, *[z + k * d / 2 for z in bolts for k in (-1, 1)]], 1.2 * h)
+                *[k * p.gage / 2 + j * d / 2 for k in (-1, 1) for j in (-1, 0, 1)]], 1.2 * h)
+    zs = _span([z0, z1, *[z + k * d / 2 for z in bolts for k in (-1, 0, 1)]], 1.2 * h)
     grid = _Grid(b.nodes, 0)
     grid.fill(_layers(ec, ec + t, 2), ys, zs, lambda *_: True)
     b.add(LINK, grid.cells, Steel(steel.Fy, steel.Fu), "link", role=NAME)
@@ -195,11 +200,14 @@ def _axis_weights(b: _Builder, joint: TrussColumnGusset) -> Terms:
 def build_model(joint: TrussColumnGusset, size: float | None = None, fast: bool = False
                 ) -> ColumnModel:
     """Column, gusset, its connection, the ends of the members and what joins them."""
-    b = _Builder(size or (FAST_SIZE if fast else SIZE))
+    return holed(size or (FAST_SIZE if fast else SIZE), lambda b: _assemble(b, joint))
+
+
+def _assemble(b: _Builder, joint: TrussColumnGusset) -> ColumnModel:
     h, inner, link = b.size, joint.joint, joint.connection
     s, t, x0 = joint.column, inner.thickness, joint.axis + joint.setback
     outline = gusset_outline(inner)
-    uw, quads = _polygon_quads(outline, h)
+    uw, quads = pierced(outline, h, b.openings(GUSSET, lambda x, z: (z, x - x0)))
     for y in (-t / 2, 0.0, t / 2):
         b.nodes += [(x0 + w, y, u) for u, w in uw]
     n, ids = len(uw), 1 + quads

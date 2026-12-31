@@ -138,7 +138,8 @@ The model follows the load path of the analytic design, with only the joint:
   steps, with the whole load in place.
 - **Bolts**: a spring along the bolt (E·A<sub>b</sub>/L, snug tight without
   pretension, as the strength models of Part 9: the tension already includes prying)
-  and two shear springs (first stiffness of the Part 7 law) between two rigid washers.
+  and two shear springs (first stiffness of the Part 7 law) between the steel of
+  the two plates under the head and the nut, around their holes.
 - **Members**: rigid bodies over their footprint on the face of the truss plate,
   loaded at their work point with the same forces as the analytic resultant.
 

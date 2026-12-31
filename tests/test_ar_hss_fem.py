@@ -147,7 +147,8 @@ def test_checks_have_a_title():
     conn = joint("bracing_hss_through")
     m = ar_mesh.build_model(conn, fast=True)
     res = ar_fem.ARFemResult(True, 1.0, {}, {w.group: (10.0, 10.0) for w in m.welds}, {}, {},
-                             {}, {}, indentation={"upper": -0.03 * conn.column.bf, "beam": 1.0})
+                             {}, {},
+                             wall_indentation={"upper": -0.03 * conn.column.bf, "beam": 1.0})
     checks = {c.id: c for c in ar_fem.fem_checks(conn, res, m)}
     assert checks["bracing.upper.fem_indentation"].ratio == pytest.approx(1.0)
     assert {"bracing.upper.fem_column_back_weld", "bracing.beam_column.fem_link_back_weld",
@@ -173,13 +174,13 @@ def test_equilibrium(kind, tmp_path):
     side = ar_fem.solve_combination(conn, combo, tmp_path, size=30.0)[0]
     r = side.results
     assert r.increments > 2 and r.seconds > 0
-    assert r.converged and set(r.indentation) == {"upper", "beam"}
+    assert r.converged and set(r.wall_indentation) == {"upper", "beam"}
     e, P = side.model.brace_axes["upper"], combo.forces().upper
     row = r.interfaces["upper"]
     assert row["Hb"] + row["Hc"] == pytest.approx(P * e[0], rel=0.03)
     assert row["Vb"] + row["Vc"] == pytest.approx(P * e[1], rel=0.03)
     assert r.interfaces["beam"]["V"] == pytest.approx(60e3 - row["Vb"], rel=0.05)
-    assert r.indentation["upper"] < 0  # the brace pushes the wall in
+    assert r.wall_indentation["upper"] < 0  # the brace pushes the wall in
     assert all(c.ratio < 1 for c in side.checks)
     assert "1.5 veces las cargas" in bp.report_html(
         data, bp.BracingResults([bp.ComboResult(combo, [], [side])], []), UNITS, {})

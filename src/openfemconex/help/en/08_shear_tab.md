@@ -645,7 +645,7 @@ after the analytic checks. The model is:
   adds up to the reaction V; the axial load P is applied at midspan. The floor
   braces the top flange laterally.
 - **Bolts**: each bolt is a small cube of an elastic-plastic material that joins
-  the edge of the web hole to the edge of the plate hole and works in shear in the
+  the steel around the web hole to the steel around the plate hole and works in shear in the
   plane of the plate: its force follows, on the resultant slip (horizontal and
   vertical), the load-deformation law of
   the AISC Manual Part 7, R = R<sub>d</sub>(1 − e<sup>−10Δ</sup>)<sup>0.55</sup>
@@ -690,8 +690,8 @@ The end plate changes the model where the connection meets the support:
   element that presses and does not pull (no friction). As the beam end rotates,
   the lower part of the plate presses on the support and the upper part lifts off;
   that contact is what pries on the top bolts.
-- **Bolts to the support**: the edge of each hole is a rigid body. Outwards it is
-  held by a spring with the axial stiffness of the bolt, E·A<sub>b</sub>/grip
+- **Bolts to the support**: the plate has its holes and each bolt follows the mean motion of the
+  steel under its head. Outwards it is held by a spring with the axial stiffness of the bolt, E·A<sub>b</sub>/grip
   (plate plus support); in the plane of the face, by a cube of bolt material with
   the Part 7 law and R<sub>ult</sub> = the least of F<sub>nv</sub>A<sub>b</sub> and
   bearing on the plate and on the support (2.4 d t F<sub>u</sub>). The shear crosses
@@ -760,8 +760,8 @@ top angle on the top flange keeps it upright. The model has:
   the seat node at the same place through a frictionless contact (compression
   only); the top flange touches the top angle the same way.
 - **Bolts through the flanges** (two in the seat, at the workable gage of the beam
-  flange, and those of the top angle): a rigid patch of the flange and one of the
-  angle around the hole, joined by linear springs (shear: the initial stiffness of
+  flange, and those of the top angle): the steel of the flange and of the
+  angle under the head, around their holes, joined by linear springs (shear: the initial stiffness of
   the Manual Part 7 law; axial: E·A<sub>b</sub>/grip).
 
 As the beam end turns, the bottom flange moves towards the support over the seat and
@@ -805,9 +805,9 @@ it:
   very stiff springs in the three directions; their forces give the weld, the shear
   V, the axial load and the moment M at the face.
 - **End plate and double angle:** the frictionless contact goes from the plate or the
-  leg to the support, each bolt to the support pulls on a rigid patch of the flange
-  or web around its hole (its axial stiffness E·A<sub>b</sub>/grip), and its shear
-  cube bears on that same patch. V, N and M come from the reactions of the ends of
+  leg to the support, each bolt to the support pulls on the steel of the flange
+  or web under its head, around its hole (its axial stiffness E·A<sub>b</sub>/grip), and its shear
+  cube bears on that same steel. V, N and M come from the reactions of the ends of
   the segment, with their arm.
 
 With the real support the flange or web bends under the connection and the
@@ -817,13 +817,13 @@ LRFD combination):
 | Connection | Support | M at the face, rigid → real | Most tensioned bolt | Sum of tensions |
 |---|---|---|---|---|
 | Single plate II.A-17A | W14X90 flange (0.71 in.) | 156 → 156 kip·in | — | — |
-| End plate II.A-11A | W21X62 web (0.40 in.) | 90 → 63 kip·in | 11.8 → 8.8 kips | 55 → 29 kips |
-| Double angle II.A-1A | W14X90 flange (0.71 in.) | 822 → 817 kip·in | 16.6 → 17.3 kips | 158 → 155 kips |
-| Double angle II.A-1A | W14X90 web (0.44 in.) | 822 → 499 kip·in | 17.3 → 17.8 kips | 165 → 90 kips |
+| End plate II.A-11A | W21X62 web (0.40 in.) | 77 → 56 kip·in | 13.5 → 7.8 kips | 56 → 30 kips |
+| Double angle II.A-1A | W14X90 flange (0.71 in.) | 801 → 789 kip·in | 19.4 → 19.4 kips | 166 → 164 kips |
+| Double angle II.A-1A | W14X90 web (0.44 in.) | 801 → 468 kip·in | 19.7 → 17.3 kips | 172 → 123 kips |
 
 A thick flange behaves almost as a rigid support; a thin web cuts the moment and the
-total bolt tension a lot. The tension of the top bolt of the double angle hardly
-changes: it comes from the local prying of the thin angle legs, not from the
+total bolt tension a lot. The tension of the top bolt of the double angle changes
+little: it comes from the local prying of the thin angle legs, not from the
 support. The program also checks the **plastic strain of the support** with the same Analysis
 limit as the plate and the beam. The segment does not include the loads of the
 support itself (column axial load, girder bending) nor other connections at the same

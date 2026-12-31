@@ -78,6 +78,21 @@ en el primer incremento.
   flexión de la barra empotrada en ambos extremos sobre mortero + tp/2,
   12·E·I/L³, entre la cara inferior de la placa y el concreto junto a la barra.
 
+## Agujeros de los pernos
+
+En todas las conexiones apernadas las placas, los ángulos, las cartelas y los perfiles tienen los
+agujeros de sus pernos, con el diámetro del agujero estándar (Tabla J3.3). En las mallas en
+cuadrícula cada agujero es un polígono de ocho lados o más, con el ancho real en la sección neta.
+
+- El perno **no rigidiza la placa**: sigue el movimiento medio del acero que está bajo su cabeza, a
+  menos de 0.8 diámetros de su eje, en todo el espesor (`*EQUATION`). Esa zona recibe la fuerza del
+  perno y se deforma.
+- Junto al agujero el esfuerzo es mayor que lejos de él, porque la fuerza rodea el hueco y entra por
+  la zona de la cabeza. Un poco de deformación plástica ahí es normal.
+- El modelo no incluye el contacto del vástago con el borde ni la rotura del acero. El aplastamiento,
+  el desgarro, la sección neta y el bloque de cortante se verifican con las fórmulas (§J3.11, §D2,
+  §J4).
+
 ## Llave de cortante y cargas
 
 - La llave es un resorte de aplastamiento entre la placa y el concreto, de

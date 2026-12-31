@@ -157,7 +157,7 @@ para cada combinación marcada:
   filetes (resortes rígidos) o, si es CJP, compartiendo los nodos de la cara. Las placas soldadas (II.B-2) se unen al ala con resortes a
   lo largo de los filetes longitudinales y, si lo hay, del transversal; las apernadas
   (BFP) con pernos que siguen la rigidez de la Parte 7 en el plano del ala y una unión
-  rígida en su eje.
+  rígida en su eje. La viga y las placas tienen los agujeros de sus pernos.
 
 Verificaciones del modelo: corte del perno más exigido (del alma y de las placas de ala)
 contra su resistencia, fuerza por unidad de largo de los filetes de la placa del alma y

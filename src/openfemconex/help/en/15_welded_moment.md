@@ -153,7 +153,7 @@ ticked combination:
   (stiff springs) or, with CJP, sharing the nodes of the face. Welded plates (II.B-2) are tied to the flange by springs along the
   longitudinal fillets and the transverse one, if any; bolted plates (BFP) by bolts
   following the Part 7 stiffness in the plane of the flange and a stiff clamp along
-  their axis.
+  their axis. The beam and the plates have the holes of their bolts.
 
 Model checks: shear of the most loaded bolt (web and flange plates) against its strength,
 force per unit length of the fillets of the web plate and of the flange plates, and

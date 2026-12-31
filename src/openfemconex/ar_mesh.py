@@ -60,6 +60,7 @@ from openconex.core.materials import ELECTRODES
 
 from openfemconex import bracing_hss
 from openfemconex.ar_w_mesh import build_w
+from openfemconex.holes import HEAD, Hole, hole_diameter, open_holes
 from openfemconex.mesh import MeshError, _polygon_quads, distorted_elements
 from openfemconex.model import E_STEEL, Steel
 from openfemconex.shear_tab_fem import K_CLAMP, _graded, _Grid, _lines
@@ -280,15 +281,14 @@ class _Body:
     def around(self, point: Iterable[float], axis: int, d: float,
                frame: np.ndarray | None = None, depth: float = 80.0) -> Terms:
         """Weights of the nodes around a hole of a bolt along ``axis`` through ``point``:
-        in the square of side ``d``, in all the thickness. They reproduce any linear
-        field at ``point``. ``frame``: that of an inclined bolt; ``depth``: how far along
-        the bolt."""
+        under its head, in all the thickness. They reproduce any linear field at ``point``.
+        ``frame``: that of an inclined bolt; ``depth``: how far along the bolt."""
         p = np.asarray(tuple(point), dtype=float)
         rel = self.xyz - p if frame is None else (self.xyz - p) @ frame.T
         plane = [k for k in range(3) if k != axis]
-        dist = np.abs(rel[:, plane]).max(axis=1)
+        dist = np.hypot(*rel[:, plane].T)
         thick = np.abs(rel[:, axis]) < depth
-        for r in d * np.array([0.52, 0.65, 0.8, 1.0, 1.3, 1.7, 2.3, 3.0]):
+        for r in HEAD * d * np.array([1.0, 1.25, 1.6, 2.0, 2.5, 3.5]):
             sel = np.nonzero((dist <= r) & thick)[0]
             if len(sel) < 8:
                 continue
@@ -302,9 +302,38 @@ class _Body:
 
 
 # ------------------------------------------------------------------------- the parts
+@dataclass(frozen=True)
+class _Bore:
+    """The hole of a bolt in one part."""
+
+    point: Point
+    axis: int
+    d: float
+    frame: np.ndarray | None
+    depth: float
+
+    def local(self, xyz: np.ndarray) -> np.ndarray:
+        """From ``point``, with the bolt along ``axis``."""
+        rel = np.asarray(xyz, float) - np.asarray(self.point)
+        return rel if self.frame is None else rel @ self.frame.T
+
+    def same(self, other: _Bore) -> bool:
+        """Whether both go through the same ply along the same line."""
+        if self.axis != other.axis:
+            return False
+        rel = np.abs(self.local(np.asarray(other.point)))
+        return np.delete(rel, self.axis).max() < 1.0 and rel[self.axis] < self.depth
+
+
 class _Builder:
-    def __init__(self, size: float) -> None:
+    """The mesh as it grows. The parts are meshed before the bolts that go through them are known,
+    so :func:`holed` builds the model twice: the first time (``bores`` is None) only to know them.
+    """
+
+    def __init__(self, size: float, bores: dict[str, list[_Bore]] | None = None) -> None:
         self.size = size
+        self.sketch = bores is None
+        self.bores: dict[str, list[_Bore]] = bores or {}
         self.nodes: list[Point] = []
         self.parts: list[Part] = []
         self.bodies: dict[str, _Body] = {}
@@ -321,12 +350,75 @@ class _Builder:
         cells[bad] = np.hstack([cells[bad][:, 4:], cells[bad][:, :4]])
         if len(distorted_elements(xyz, cells)):
             raise MeshError(f"distorted elements in {name}; use a smaller mesh size")
+        if not self.sketch and kind not in ("gusset", "concrete"):  # the gusset has its holes
+            cells = self._cut(name, cells)
+            xyz = np.asarray(self.nodes)
         center = xyz[cells - 1].mean(axis=1)
         elastic = np.zeros(len(cells), bool) if far is None else np.asarray(
             [far(*c) for c in center], dtype=bool)
         self.parts.append(Part(name, cells, steel, kind, elastic, role))
         self.bodies[name] = _Body(xyz, cells)
         return self.bodies[name]
+
+    def _cut(self, name: str, cells: np.ndarray) -> np.ndarray:
+        """Opens the holes of a part (and of the plates that reinforce it, which share its
+        nodes) and returns its elements."""
+        plates = f"{name}.plates"
+        done: list[_Bore] = []
+        for bore in self.bores.get(name, []):
+            if any(bore.same(other) for other in done):  # a bolt in double shear
+                continue
+            done.append(bore)
+            both = [cells, self.part(plates).cells] if plates in self.bodies else [cells]
+            every = np.vstack(both)
+            xyz = bore.local(np.asarray(self.nodes))
+            turn = _grid_turn(xyz, every, bore)
+            xyz = xyz @ turn.T
+            centre = xyz[every - 1].mean(axis=1)
+            plane = [k for k in range(3) if k != bore.axis]
+            D = hole_diameter(bore.d)
+            inside = (np.abs(centre[:, plane]) < D / 2).all(axis=1) \
+                & (np.abs(centre[:, bore.axis]) < bore.depth)
+            if not inside.any():
+                raise MeshError(f"no elements in the hole of a bolt of {name}")
+            keep, _ = open_holes(xyz, {name: every}, [Hole(
+                name, np.unique(every[inside]), (0.0, 0.0, 0.0), bore.axis, bore.d, D)])
+            back = xyz @ turn
+            back = (back if bore.frame is None else back @ bore.frame) + np.asarray(bore.point)
+            for i in np.unique(every[inside]):
+                self.nodes[i - 1] = tuple(float(v) for v in back[i - 1])
+            n = len(cells)
+            cells = cells[keep[name][:n]]
+            if len(both) > 1:
+                part = self.part(plates)
+                part.cells, part.elastic = part.cells[keep[name][n:]], part.elastic[keep[name][n:]]
+                self.bodies[plates] = _Body(np.asarray(self.nodes), part.cells)
+        return cells
+
+    def part(self, name: str) -> Part:
+        return next(p for p in self.parts if p.name == name)
+
+    def rims(self, name: str, axis: int) -> list[float]:
+        """Mesh lines across ``axis`` at the edges and the middle of the holes of a part."""
+        return [bore.point[axis] + k * hole_diameter(bore.d) / 2
+                for bore in self.bores.get(name, []) if not self.sketch for k in (-1, 0, 1)]
+
+    def _over_hole(self, name: str, point: Point) -> bool:
+        """Whether the point is well inside a hole of the part, where nothing bears on it."""
+        for bore in self.bores.get(name, []) if not self.sketch else []:
+            rel = np.abs(bore.local(np.asarray(point)))
+            if rel[bore.axis] < bore.depth and np.hypot(
+                    *np.delete(rel, bore.axis)) < 0.45 * hole_diameter(bore.d):
+                return True
+        return False
+
+    def openings(self, name: str, local) -> list[tuple[float, float, float]]:
+        """Holes (u, w, diameter) of a gusset, once each; ``local(x, z)`` gives (u, w)."""
+        out: dict[tuple[float, float], tuple[float, float, float]] = {}
+        for bore in self.bores.get(name, []):
+            u, w = local(bore.point[0], bore.point[2])
+            out.setdefault((round(u, 1), round(w, 1)), (u, w, hole_diameter(bore.d)))
+        return list(out.values())
 
     def point(self, xyz: Iterable[float], terms: Terms) -> int:
         """Auxiliary node; its final number is set when the mesh is complete."""
@@ -340,10 +432,15 @@ class _Builder:
 
     def bolt(self, group: str, number: int, axis: int, point: Point, spec, a: str, b: str,
              r_ult: float, k_axial: float, sense: float = 1.0,
-             frame: np.ndarray | None = None, depth: float = 80.0) -> None:
+             frame: np.ndarray | None = None, depth: float = 80.0,
+             through: tuple[str, ...] = ()) -> None:
+        """``through``: other parts with a hole for the bolt, welded to ``a`` or ``b``."""
         from openconex.core.materials import BOLTS
 
         d = spec.diameter
+        if self.sketch:
+            for name in (a, b, *through):
+                self.bores.setdefault(name, []).append(_Bore(point, axis, d, frame, depth))
         ia = self.point(point, self.bodies[a].around(point, axis, d, frame, depth))
         ib = self.point(point, self.bodies[b].around(point, axis, d, frame, depth))
         self.bolts.append(Bolt(group, number, axis, ia, ib, r_ult, k_axial, point, d,
@@ -368,7 +465,8 @@ class _Builder:
             # the auxiliary node sits on the node, tied to the element of the other part
             # by the shape functions there: the gap between both adds no moment
             body = self.bodies[other(*p) if callable(other) else other]
-            pairs.append((int(i), self.point(p, body.at(target(*p), reach))))
+            terms = [(int(i), 1.0)] if self.sketch else body.at(target(*p), reach)
+            pairs.append((int(i), self.point(p, terms)))
         self.welds.append(Weld(group, pairs, station, np.asarray([face(*p) for p in xyz]),
                                keys, lengths, along, size, FEXX, mean, line, plastic))
 
@@ -395,10 +493,53 @@ class _Builder:
                 np.add.at(area, q[:, k], a / 4)
         for i in ids:
             p = self.nodes[i - 1]
-            if area[i] > 0 and inside(*p):
-                aux = self.point(p, self.bodies[master].at(p, reach))
+            if area[i] > 0 and inside(*p) and not self._over_hole(master, p):
+                aux = self.point(p, [(int(i), 1.0)] if self.sketch
+                                 else self.bodies[master].at(p, reach))
                 self.contacts.append((int(i), aux, axis, sign, float(area[i] * stiffness),
                                       float(area[i])))
+
+
+def pierced(poly, size: float, holes) -> tuple[np.ndarray, np.ndarray]:
+    """All-quad mesh of a gusset (points (n, 2), quads (m, 4)) with its round ``holes``
+    (u, w, diameter). When an element is folded it tries again with a slightly smaller size."""
+    from openfemconex.free_joint.mesh import plane_mesh
+
+    if not holes:
+        return _polygon_quads(poly, size)
+    for factor in (1.0, 0.95, 0.9, 0.85, 0.8, 0.7):
+        uw, quads = plane_mesh(poly, holes, factor * size, factor * size, ())
+        p = uw[quads]
+        a, b = np.roll(p, -1, axis=1) - p, np.roll(p, 1, axis=1) - p
+        if (a[:, :, 0] * b[:, :, 1] - a[:, :, 1] * b[:, :, 0]).min() > 0:
+            break
+    return uw, quads
+
+
+def _grid_turn(xyz: np.ndarray, cells: np.ndarray, bore: _Bore) -> np.ndarray:
+    """Rows: the directions of the grid lines of a part around a bolt, in the axes of the bolt
+    (``xyz``: coordinates in them)."""
+    centre = xyz[cells - 1].mean(axis=1)
+    c = cells[int(np.argmin((centre**2).sum(axis=1)))]
+    edges = xyz[c[[1, 3, 4]] - 1] - xyz[c[0] - 1]
+    edges /= np.linalg.norm(edges, axis=1)[:, None]
+    u = edges[int(np.argmin(np.abs(edges[:, bore.axis])))]
+    u = np.where(np.arange(3) == bore.axis, 0.0, u)
+    u /= np.linalg.norm(u)
+    n = np.eye(3)[bore.axis]
+    out = np.empty((3, 3))
+    i, j = (bore.axis + 1) % 3, (bore.axis + 2) % 3
+    out[bore.axis], out[i], out[j] = n, u, np.cross(n, u)
+    if bore.frame is not None and np.linalg.det(bore.frame) < 0:  # keep the cells right-handed
+        out[j] = -out[j]
+    return out
+
+
+def holed(size: float, model):
+    """``model(builder)`` with the holes of its bolts, that a first pass finds."""
+    first = _Builder(size)
+    model(first)
+    return model(_Builder(size, first.bores))
 
 
 def _span(keys, size: float) -> list[float]:
@@ -463,9 +604,9 @@ def _build_link(b: _Builder, conn: BeamColumnBrace, link: ShearConnection, name:
     gusset or the beam), with their welds, bolts and contacts."""
     el, double, lines, edge = _link_info(link)
     h, ec, z1 = b.size, conn.ec, z0 + el.length
-    t, bolt, d = el.thickness, el.bolt, el.bolt.diameter
+    t, bolt, d = el.thickness, el.bolt, hole_diameter(el.bolt.diameter)
     zb = [z0 + el.lev + i * el.spacing for i in range(el.rows)]
-    zs = _span([z0, z1, *[z + s * d / 2 for z in zb for s in (-1, 1)]], 1.2 * h)
+    zs = _span([z0, z1, *[z + s * d / 2 for z in zb for s in (-1, 0, 1)]], 1.2 * h)
     xb = [ec + v for v in lines]
     x1 = xb[-1] + edge
     k_c = E_STEEL / t
@@ -476,7 +617,7 @@ def _build_link(b: _Builder, conn: BeamColumnBrace, link: ShearConnection, name:
     names = []
     if not double:
         grid = _Grid(b.nodes, 0)
-        xs = _span([ec, x1, *[x + s * d / 2 for x in xb for s in (-1, 1)]], 1.2 * h)
+        xs = _span([ec, x1, *[x + s * d / 2 for x in xb for s in (-1, 0, 1)]], 1.2 * h)
         through = getattr(el, "through", False)
         if through:
             xs = _behind(ec, h)[:-1] + xs
@@ -528,11 +669,11 @@ def _angle_lines(link: ShearConnection, web_t: float, h: float
     """Mesh lines of one angle of a pair: from the face of the support, and from the middle
     of the connected web (positive side)."""
     el: Any = link.element
-    t, d, half, g = el.thickness, el.bolt.diameter, web_t / 2, link.gage / 2
+    t, d, half, g = el.thickness, hole_diameter(el.bolt.diameter), web_t / 2, link.gage / 2
     x = link.beam_bolt_line
-    out = _layers(0.0, t, 2)[:-1] + _span([t, x + el.leh_beam, x - d / 2, x + d / 2], 1.2 * h)
+    out = _layers(0.0, t, 2)[:-1] + _span([t, x + el.leh_beam, x - d / 2, x, x + d / 2], 1.2 * h)
     ys = _layers(half, half + t, 2)[:-1] + _span(
-        [half + t, half + link.outstanding_leg, g - d / 2, g + d / 2], 1.2 * h)
+        [half + t, half + link.outstanding_leg, g - d / 2, g, g + d / 2], 1.2 * h)
     return out, ys
 
 
@@ -540,10 +681,10 @@ def flange_bolt_keys(angles: GussetAngles, origin: float) -> tuple[list[float], 
     """Mesh lines of the beam at the bolts of the angles on its flange: along the beam and
     across it."""
     el: Any = angles.connection.element
-    d, g = el.bolt.diameter, angles.connection.gage / 2
+    d, g = hole_diameter(el.bolt.diameter), angles.connection.gage / 2
     return ([origin + angles.start + el.lev + i * el.spacing + k * d / 2
-             for i in range(el.rows) for k in (-1, 1)],
-            [k * (g + j * d / 2) for k in (-1, 1) for j in (-1, 1)])
+             for i in range(el.rows) for k in (-1, 0, 1)],
+            [k * (g + j * d / 2) for k in (-1, 1) for j in (-1, 0, 1)])
 
 
 def _build_beam_angles(b: _Builder, conn, p: _Placed, angles: GussetAngles, inside,
@@ -553,12 +694,12 @@ def _build_beam_angles(b: _Builder, conn, p: _Placed, angles: GussetAngles, insi
     link, beam = angles.connection, conn.beam
     el: Any = link.element
     g = p.brace.gusset
-    h, t, bolt, d = b.size, el.thickness, el.bolt, el.bolt.diameter
+    h, t, bolt, d = b.size, el.thickness, el.bolt, hole_diameter(el.bolt.diameter)
     gus = steel_grade(g.grade, conn.library)
     xa = origin + angles.start
     role = p.gusset.removesuffix(".gusset")
     xb = [xa + el.lev + i * el.spacing for i in range(el.rows)]
-    xs = _span([xa, xa + el.length, *[x + s * d / 2 for x in xb for s in (-1, 1)]], 1.2 * h)
+    xs = _span([xa, xa + el.length, *[x + s * d / 2 for x in xb for s in (-1, 0, 1)]], 1.2 * h)
     up, ys = _angle_lines(link, g.thickness, h)
     face = p.sign * beam.d / 2
     zs = sorted(face + p.sign * v for v in up)
@@ -677,7 +818,8 @@ def _build_column(b: _Builder, conn: BeamColumnBrace, lo: float, hi: float,
     across = [v * k for v in _gages(conn) for k in (-1, 1)]
     depth, width = _w_section(s, h, across, 1)
     eb = conn.eb
-    zs = _refined([-eb, eb, 0.0, -eb + conn.beam.tf, eb - conn.beam.tf], lo, hi, near, 2.0 * h)
+    zs = _refined([-eb, eb, 0.0, -eb + conn.beam.tf, eb - conn.beam.tf, *b.rims("column", 2)],
+                  lo, hi, near, 2.0 * h)
     grid = _Grid(b.nodes, 0)
     if conn.on_web:  # the web normal to the beam, in two layers
         depth, _ = _w_section(s, h, [], 1, across)
@@ -698,8 +840,8 @@ def _gages(conn: BeamColumnBrace) -> list[float]:
                                   if isinstance(s.column, GussetShear)]
     for link in links:
         if isinstance(link, ShearConnection) and link.type is ShearType.DOUBLE_ANGLE:
-            d = link.element.bolt.diameter
-            out += [link.gage / 2 - d / 2, link.gage / 2 + d / 2]
+            d = hole_diameter(link.element.bolt.diameter)
+            out += [link.gage / 2 + k * d / 2 for k in (-1, 0, 1)]
     return out
 
 
@@ -724,13 +866,14 @@ def _build_moment(b: _Builder, conn: BeamColumnBrace, mc: MomentConnection, FEXX
     the web, as the design assumes)."""
     w: Any = mc.web
     s, col, h = conn.beam, conn.column, b.size
-    ec, edge, d, t = conn.ec, beam_start(conn), w.bolt.diameter, w.thickness
+    ec, edge, t = conn.ec, beam_start(conn), w.thickness
+    d = hole_diameter(w.bolt.diameter)
     xb, zb = web_plate_bolts(conn)
     # ---- web plate
     grid = _Grid(b.nodes, 0)
     y0 = -s.tw / 2
-    grid.fill(_span([ec, xb + w.leh, xb - d / 2, xb + d / 2], 1.2 * h), _layers(y0 - t, y0, 2),
-              _span([-w.length / 2, w.length / 2, *[z + k * d / 2 for z in zb for k in (-1, 1)]],
+    grid.fill(_span([ec, xb + w.leh, xb - d / 2, xb, xb + d / 2], 1.2 * h), _layers(y0 - t, y0, 2),
+              _span([-w.length / 2, w.length / 2, *[z + k * d / 2 for z in zb for k in (-1, 0, 1)]],
                     1.2 * h), lambda *_: True)
     b.add("beam.link", grid.cells, Steel(w.Fy, w.Fu), "link", role="beam")
     b.weld("beam.link", b.select("beam.link", lambda x, y, z: abs(x - ec) < 1e-3),
@@ -789,19 +932,19 @@ def _build_beam(b: _Builder, conn: BeamColumnBrace, x1: float, near: float) -> N
     keys, rows = [], []
     gap = hole_l = hole_h = 0.0
     if isinstance(conn.beam_column, MomentConnection):
-        d = conn.beam_column.web.bolt.diameter
+        d = hole_diameter(conn.beam_column.web.bolt.diameter)
         xb, zb = web_plate_bolts(conn)
         hole_l, hole_h = _hole(conn.beam_column)
         gap = WEB_GAP
-        keys = [x0 + gap, x0 + hole_l, xb - d / 2, xb + d / 2]
-        rows = [z + k * d / 2 for z in zb for k in (-1, 1)]
+        keys = [x0 + gap, x0 + hole_l, xb - d / 2, xb, xb + d / 2]
+        rows = [z + k * d / 2 for z in zb for k in (-1, 0, 1)]
         rows += [k * (s.d / 2 - s.tf - hole_h) for k in (-1, 1)]
     else:
         el, _, lines, _ = _link_info(conn.beam_column)
-        d = el.bolt.diameter
-        keys = [conn.ec + v + k * d / 2 for v in lines for k in (-1, 1)]
+        d = hole_diameter(el.bolt.diameter)
+        keys = [conn.ec + v + k * d / 2 for v in lines for k in (-1, 0, 1)]
         zb = [-el.length / 2 + el.lev + i * el.spacing for i in range(el.rows)]
-        rows = [z + k * d / 2 for z in zb for k in (-1, 1)]
+        rows = [z + k * d / 2 for z in zb for k in (-1, 0, 1)]
     across = [-half, half]
     for _, side in conn.sides():
         if side.beam_angles is None:
@@ -899,7 +1042,7 @@ def _place(conn: BeamColumnBrace, role: str) -> tuple[_Placed, float]:
 def _build_gusset(b: _Builder, conn: BeamColumnBrace, p: _Placed, ec: float) -> list:
     g = p.brace.gusset
     poly = _clipped(gusset_polygon(p.brace, ec), g.clip)
-    uw, quads = _polygon_quads(poly, b.size)
+    uw, quads = pierced(poly, b.size, b.openings(p.gusset, p.local))
     first = len(b.nodes)
     for y in (-g.thickness / 2, 0.0, g.thickness / 2):
         b.nodes += [p.at(u, w, y) for u, w in uw]
@@ -1035,11 +1178,11 @@ def _build_lap(b: _Builder, conn: BeamColumnBrace, p: _Placed, inside) -> None:
     brace, h = p.brace, b.size
     lap, g = brace.lap, brace.bolt_group
     assert lap is not None
-    bolt, d, tg = g.bolt, g.bolt.diameter, brace.gusset.thickness
+    bolt, d, tg = g.bolt, hole_diameter(g.bolt.diameter), brace.gusset.thickness
     rows, lines = bolt_lines(brace)
     ss = _span([brace.tip, brace.section_end, brace.section_end + brace.weld_length,
-                *[s + k * d / 2 for s in rows for k in (-1, 1)]], 1.2 * h)
-    ts = _span([-lap.width / 2, lap.width / 2, *[v + k * d / 2 for v in lines for k in (-1, 1)]],
+                *[s + k * d / 2 for s in rows for k in (-1, 0, 1)]], 1.2 * h)
+    ts = _span([-lap.width / 2, lap.width / 2, *[v + k * d / 2 for v in lines for k in (-1, 0, 1)]],
                1.2 * h)
     ys = _layers(-tg / 2 - lap.thickness, -tg / 2, 2)
     grid = _Grid(b.nodes, 0)
@@ -1125,16 +1268,16 @@ def _build_angles(b: _Builder, conn: BeamColumnBrace, p: _Placed, end: float, po
 
     brace, h = p.brace, b.size
     sec, bolts = brace.section, brace.bolt_group.bolt
-    d, t, c = bolts.diameter, sec.t, brace.gusset.thickness / 2
+    d, t, c = hole_diameter(bolts.diameter), sec.t, brace.gusset.thickness / 2
     double = sec.kind is BraceKind.DOUBLE_ANGLE
     rows, lines = bolt_lines(brace)
     down = brace.axis_heel
     near = joint_of(brace).s_start + brace.gusset.edge + sec.leg
     plates = plate_span(brace)
-    ss = _refined([*[s + k * d / 2 for s in rows for k in (-1, 1)], *plates], brace.tip, end,
+    ss = _refined([*[s + k * d / 2 for s in rows for k in (-1, 0, 1)], *plates], brace.tip, end,
                   (brace.tip, min(near, end)), 1.3 * h)
     ts = _layers(-down, -down + t, 2)[:-1] + _span(
-        [-down + t, sec.leg - down, *[v + k * d / 2 for v in lines for k in (-1, 1)]], 1.3 * h)
+        [-down + t, sec.leg - down, *[v + k * d / 2 for v in lines for k in (-1, 0, 1)]], 1.3 * h)
     for v in plates:
         ss[int(np.argmin(np.abs(np.asarray(ss) - v)))] = v
     middle = c + sec.width / 2
@@ -1260,9 +1403,12 @@ def _bow(p: _Placed, u1: float, w1: float, half: float, xyz: np.ndarray) -> np.n
 def build_model(conn: BeamColumnBrace, size: float | None = None, fast: bool = False
                 ) -> ARModel:
     """Column, beam, gussets, plates or angles, brace ends and what joins them."""
+    return holed(size or (FAST_SIZE if fast else SIZE), lambda b: _assemble(b, conn))
+
+
+def _assemble(b: _Builder, conn: BeamColumnBrace) -> ARModel:
     from openconex.connections.bracing.brace import _inside
 
-    b = _Builder(size or (FAST_SIZE if fast else SIZE))
     eb, ec = conn.eb, conn.ec
     placed = {role: _place(conn, role) for role, _ in conn.sides()}
     outline = {role: gusset_polygon(p.brace, e) for role, (p, e) in placed.items()}

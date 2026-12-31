@@ -217,7 +217,8 @@ El modelo reproduce la junta con un tramo de tubo a cada lado:
   mejor ajuste (la distribución lineal del método elástico): el pico local de las
   esquinas rígidas del tubo, que un filete redistribuye, queda fuera. El reporte da
   también ese pico.
-- **Pernos**: resortes entre los agujeros de las dos bridas (cuerpos rígidos), axial
+- **Pernos**: resortes entre el acero de las dos bridas bajo la cabeza y la tuerca, alrededor de
+  sus agujeros, axial
   E A<sub>b</sub>/agarre y al corte con la rigidez de la Parte 7. Ajustados sin
   pretensión, como en las guías de diseño.
 - **Contacto**: entre las dos bridas (nudo a superficie, ley lineal); las bridas se
@@ -252,8 +253,8 @@ ellas.
 **Cubreplacas laterales (S-1) en el modelo.** Los dos tubos quedan uno frente al otro a
 la separación de los datos y cada cubreplaca es una placa de hexaedros (uno en su
 espesor) apoyada en su cara; el relleno, donde un tubo es más chico, se une a su
-cubreplaca. Cada perno, en cada cara, une el agujero de la cubreplaca con el de la pared
-(cuerpos rígidos) con un resorte a lo largo del perno, E A<sub>b</sub>/agarre, y dos al
+cubreplaca. Cada perno, en cada cara, une el acero que rodea el agujero de la cubreplaca con el
+que rodea el de la pared con un resorte a lo largo del perno, E A<sub>b</sub>/agarre, y dos al
 corte con la ley de la Parte 7 (su resistencia: un plano de corte, o la del fabricante
 en pernos ciegos, o el aplastamiento en la placa o la pared); un perno pasante son dos
 de esos conectores, uno por cara, como en el diseño analítico. Las cubreplacas se apoyan

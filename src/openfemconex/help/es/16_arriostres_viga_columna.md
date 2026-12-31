@@ -479,14 +479,16 @@ pernos, si es empernado), o los ángulos con sus pernos. Todo es acero elastopl�
 lejos de la unión.
 
 - **Pernos**: cada plano de corte sigue la curva fuerza-deformación de la Parte 7 del Manual con
-  la resistencia de diseño del perno (corte o aplastamiento). No hay holgura en los agujeros. En
+  la resistencia de diseño del perno (corte o aplastamiento). Las piezas y las cartelas
+  tienen sus agujeros, sin holgura, y el perno sigue el movimiento medio del acero bajo su cabeza. En
   el ala de la columna y en el de la viga trabajan también a tracción, con el efecto palanca que sale del contacto.
 - **Arriostre de perfil W**: el modelo tiene el extremo del perfil, sus placas de refuerzo y cada
   pieza (T, ángulos o placas) con sus pernos y sus filetes a lo largo. La fuerza se reparte entre el
   alma y las alas según la rigidez de las piezas, así que cada grupo puede tomar algo más o menos que
   con el reparto por áreas de las fórmulas. Los rellenos se toman rígidos, y dos ángulos espalda con
-  espalda trabajan como una T. No están los agujeros ni el filete transversal, cuya resistencia no se
-  cuenta: la sección neta y el bloque de corte se verifican solo con las fórmulas. La fuerza de los
+  espalda trabajan como una T. No está el filete transversal, cuya resistencia no se
+  cuenta. Las piezas y el perfil tienen sus agujeros, pero el modelo no incluye la rotura: la sección
+  neta y el bloque de corte se verifican con las fórmulas. La fuerza de los
   pernos de las piezas se verifica a corte, sin la tracción que les da la excentricidad de los
   ángulos.
 - **Filetes**: unen los bordes con resortes muy rígidos; su fuerza se verifica con la

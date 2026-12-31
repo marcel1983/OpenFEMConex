@@ -234,8 +234,8 @@ de las fuerzas del cálculo analítico, sin nada más que el empalme:
   el modelo trata del empalme, no del miembro lejos de él.
 - **Las cubreplacas** de ala (exteriores e interiores) y de alma. Los rellenos no se
   modelan: reducen la resistencia de los pernos como en §J5.2.
-- **Los pernos**: cada uno es un pequeño cubo de un "material de perno" entre los
-  nodos del agujero del miembro y los de los agujeros de sus cubreplacas, cuyo corte
+- **Los pernos**: cada uno es un pequeño cubo de un "material de perno" entre el
+  acero que rodea el agujero del miembro y el que rodea los agujeros de sus cubreplacas, cuyo corte
   sigue la ley de carga y deformación del Manual, Parte 7,
   R = R<sub>d</sub>(1 − e<sup>−10Δ</sup>)<sup>0.55</sup>, con R<sub>d</sub> la
   resistencia de diseño de un perno (φR<sub>ult</sub> o R<sub>ult</sub>/Ω: corte de

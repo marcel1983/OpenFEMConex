@@ -496,8 +496,8 @@ W-shape brace is therefore also solved apart, in every combination where it carr
 
 The bolts (by their deformation, with the curve of the Manual, Part 7), the fillets (J2.4) and
 the plastic strain of the gusset, the parts and the brace are checked. The fillers are taken as
-rigid and the model has no holes, so the net section and block shear come only from the
-formulas. Combinations with the same force share the solution. If the model does not reach the
+rigid. The parts have their holes, but the model does not include rupture: the net section and block
+shear are checked with the formulas. Combinations with the same force share the solution. If the model does not reach the
 whole load, the connection does not pass.
 
 **Force-displacement curve**: the **Solve** button adds two curves per W-shape brace, in tension
@@ -601,7 +601,7 @@ the W-shape braces.
   plate under the gusset is checked by the CalculiX model.
 - The model of the end of a W-shape brace is apart from that of the base plate: the welded
   edges of the gusset are fixed and it does not share the force between the plate and the
-  column. It has no holes or transverse fillets.
+  column. It has no transverse fillets.
 - The CalculiX model leaves the gussets out when there is an opposite column
   (through-bolts).
 - The U of the net section reinforcement is an

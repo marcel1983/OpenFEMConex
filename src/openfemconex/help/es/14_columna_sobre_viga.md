@@ -226,8 +226,8 @@ El modelo reproduce la junta con un tramo de cada miembro:
   sin fricción (ley lineal): la compresión pasa por contacto, como en el diseño
   analítico, y la placa se separa del ala donde la tracción la abre. En A-4, otra placa
   bajo el ala inferior.
-- **Pernos**: un resorte axial E A<sub>b</sub>/agarre entre los agujeros de la placa y
-  del ala (cuerpos rígidos) y dos al corte con la rigidez de la Parte 7. Ajustados sin
+- **Pernos**: un resorte axial E A<sub>b</sub>/agarre entre el acero de la placa y el
+  del ala bajo la cabeza y la tuerca, alrededor de sus agujeros, y dos al corte con la rigidez de la Parte 7. Ajustados sin
   pretensión: la tracción del modelo incluye la palanca.
 - **Columna**: una vez y media su mayor dimensión, plástica cerca de la placa. Su
   **soldadura** a la placa (o al ala en A-3) son resortes rígidos entre los nudos del

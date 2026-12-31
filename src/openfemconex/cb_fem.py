@@ -13,8 +13,8 @@ of each member:
 * the **base plate** (A-1, A-2, A-4) pressed against the beam flange by node-to-surface
   contact (linear penalty, no friction: compression goes by contact, as in the analytic
   design); in A-4 a second plate under the bottom flange;
-* the **bolts**: each bolt joins the nodes of its hole in the plate and in the flange (a
-  rigid washer on each) by a linear spring along the bolt, E A_b / grip (snug tight, as
+* the **bolts**: each bolt joins the steel of the plate and of the flange around its real
+  holes (:mod:`.holes`) by a linear spring along the bolt, E A_b / grip (snug tight, as
   in the strength models of AISC Manual Part 9: the bolt tension includes prying), and
   two springs across it (the first stiffness of the Part 7 law of a bolt in shear);
 * the **column** (W or HSS), a column depth and a half long, plastic near
@@ -59,6 +59,7 @@ from openconex.kernel import hss
 from openconex.units import Kind
 
 from openfemconex.checks import CURRENT, Edition, _calc, fillet_weld_line
+from openfemconex.holes import EDGE, Hole, follow, hole_diameter, live_pairs, open_holes, reindex
 from openfemconex.model import E_STEEL, Steel, footprint_matrix
 from openfemconex.shear_tab_fem import (
     CONTACT_TENSION,
@@ -100,9 +101,9 @@ class Bolt:
     side: str
     """``top`` (plate over the top flange) or ``bottom`` (A-4, under the bottom flange)."""
     plate: np.ndarray
-    """Nodes of the hole in the plate."""
+    """Nodes under the head in the plate."""
     flange: np.ndarray
-    """Nodes of the hole in the beam flange."""
+    """Nodes under the head in the beam flange."""
     k_axial: float
     """E A_b / grip [N/mm]."""
     r_ult: float
@@ -189,8 +190,7 @@ def _cells(grid: _Grid) -> np.ndarray:
     return np.array(grid.cells, dtype=int).reshape(-1, 8)
 
 
-def _hole(d: float) -> float:
-    return d + (1 / 8 if d >= 25.4 - 1e-6 else 1 / 16) * 25.4
+_hole = hole_diameter
 
 
 def _rects(col: ColumnSection, e: float) -> list[tuple[float, float, float, float]]:
@@ -383,7 +383,7 @@ def build_model(conn: ColumnOnBeam, size: float | None = None,
     r = _hole(db) / 2 if db else 0.0
     cols = [c for _, c, _ in sides]
     big = max([d] + [max(c.length, c.width) for c in cols])
-    h = size or max(min(0.06 * big, 25.0), 6.0, 0.5 * db)
+    h = size or max(min(0.06 * big, 25.0), 6.0, 0.5 * hole_diameter(db))
     if fast:
         h *= 1.6
     st = conn.stiffeners
@@ -648,7 +648,7 @@ def build_model(conn: ColumnOnBeam, size: float | None = None,
 
         def hole(ids: np.ndarray, x: float, y: float) -> np.ndarray:
             c = coords[ids - 1]
-            return ids[np.hypot(c[:, 0] - x, c[:, 1] - y) <= r * math.sqrt(2) + EPS]
+            return ids[(np.abs(c[:, 0] - x) <= r + EDGE) & (np.abs(c[:, 1] - y) <= r + EDGE)]
 
         for x, y in bolts_xy:
             hp, hf = hole(pids, x, y), hole(fl_ids, x, y)
@@ -676,12 +676,31 @@ def build_model(conn: ColumnOnBeam, size: float | None = None,
     pst = (Steel(Fy=plate.Fy, Fu=plate.Fu) if plate is not None
            else Steel(Fy=st.Fy, Fu=max(1.1 * st.Fy, 400.0)) if st is not None
            else beam_steel)
-    return CBFemModel(
+    return _cut_holes(CBFemModel(
         coords, beam_cells, beam_elastic, stiff_cells,
         np.vstack(plate_cells_list) if plate_cells_list else np.zeros((0, 8), dtype=int),
         np.vstack(col_cells_list), np.concatenate(col_elastic), bolts, welds, contact,
         surfaces, ends_beam, ends, (x0, x1), h, beam_steel, col_steel, pst,
-        conn.weld.kind == "fillet", conn.milled, lean, guides)
+        conn.weld.kind == "fillet", conn.milled, lean, guides), db)
+
+
+def _cut_holes(m: CBFemModel, d: float) -> CBFemModel:
+    """The holes of the bolts in the plates and in the flanges of the beam."""
+    if not m.bolts:
+        return m
+    parts = {"PLATES": m.plates, "BEAMALL": m.beam}
+    holes = [Hole(part, ids, (b.x, b.y, 0.0), 2, d, _hole(d), part == "PLATES") for b in m.bolts
+             for part, ids in (("PLATES", b.plate), ("BEAMALL", b.flange))]
+    keep, heads = open_holes(m.nodes, parts, holes)
+    m.plates, m.beam = m.plates[keep["PLATES"]], m.beam[keep["BEAMALL"]]
+    m.beam_elastic = m.beam_elastic[keep["BEAMALL"]]
+    m.surfaces = [(name, body, reindex(rows, keep[body]), face)
+                  for name, body, rows, face in m.surfaces]
+    m.contact = live_pairs(m.contact, m.plates, m.beam)
+    under = iter(heads)
+    for b in m.bolts:
+        b.plate, b.flange = next(under), next(under)
+    return m
 
 
 # ------------------------------------------------------------------------- loads
@@ -734,6 +753,12 @@ def end_loads(forces: tuple[float, ...], sgn: float, H: float,
     out = {("ref", 1): F[0], ("ref", 2): F[1], ("ref", 3): F[2],
            ("rot", 1): Mend[0], ("rot", 2): Mend[1], ("rot", 3): Mend[2]}
     return {k: float(v) for k, v in out.items()}
+
+
+def _joint(m: CBFemModel, b: Bolt) -> float:
+    """z of the faying surface that a bolt crosses."""
+    z = m.nodes[b.plate - 1, 2]
+    return float(z.min() if b.side == "top" else z.max())
 
 
 def tie_stiffness(m: CBFemModel) -> float:
@@ -805,11 +830,9 @@ def write_inp(path: str | Path, m: CBFemModel, loads: FemLoads, *, increments: i
                 for k in range(0, len(terms), 4):
                     f.write(", ".join(f"{i}, {dof}, {c:.9f}" for i, c in terms[k:k + 4])
                             + "\n")
-        for k, (b, ids) in enumerate(zip(m.bolts, bolt_refs)):
-            for tag, holes, ref, rot in (("P", b.plate, ids[0], ids[1]),
-                                         ("F", b.flange, ids[2], ids[3])):
-                _set(f, f"H{tag}{k + 1}", holes)
-                f.write(f"*RIGID BODY, NSET=H{tag}{k + 1}, REF NODE={ref}, ROT NODE={rot}\n")
+        for b, ids in zip(m.bolts, bolt_refs, strict=True):
+            for under, ref in ((b.plate, ids[0]), (b.flange, ids[2])):
+                follow(f, m.nodes, [under], [(ref, (b.x, b.y, _joint(m, b)))])
         for k, ids in enumerate(m.beam_ends):
             _set(f, f"BEAMEND{k + 1}", ids)
             ref, rot = beam_refs[k]

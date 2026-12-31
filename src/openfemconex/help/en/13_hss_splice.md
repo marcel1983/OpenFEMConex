@@ -211,7 +211,8 @@ The model reproduces the joint with a length of tube on each side:
   the stations of each face is replaced by its best-fit line (the linear distribution of
   the elastic method): the local peak at the stiff corners of the tube, which a fillet
   redistributes, is left out. The report also gives that peak.
-- **Bolts**: springs between the holes of the two flanges (rigid bodies), axial
+- **Bolts**: springs between the steel of the two flanges under the head and the nut, around
+  their holes, axial
   E A<sub>b</sub>/grip and in shear with the Part 7 stiffness. Snug tight, without
   pretension, as in the design guides.
 - **Contact**: between the two flanges (node to surface, linear law); the flanges
@@ -245,7 +246,7 @@ flange is enough for the FEM bolt tension, against 1 1/2 in without them.
 **Side plates (S-1) in the model.** The two tubes face each other at the gap of the data
 and each side plate is a plate of hexahedra (one through its thickness) bearing on its
 face; the filler, where one tube is smaller, is joined to its plate. Each bolt, at each
-face, joins the hole of the plate to that of the wall (rigid bodies) with a spring along
+face, joins the steel around the hole of the plate to that around the hole of the wall with a spring along
 the bolt, E A<sub>b</sub>/grip, and two in shear with the Part 7 law (its strength: one
 shear plane, or the manufacturer's for blind bolts, or bearing on the plate or the
 wall); a through bolt is two such connectors, one per face, as in the analytic design.

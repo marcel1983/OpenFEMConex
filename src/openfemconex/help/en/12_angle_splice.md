@@ -125,8 +125,8 @@ The model follows the load path of the analytic design, with only the splice:
   meshed: they reduce the bolt strength as in §J5.2.
 - **Bolts**: a small cube of a material that follows the load-deformation law of Manual
   Part 7 with the available strength of one bolt in that plane (shear, reduced for
-  fillers, and bearing on the angle and on the plate), sheared between the hole of the
-  angle and that of the plate (rigid bodies). A central-plate bolt in double shear is
+  fillers, and bearing on the angle and on the plate), sheared between the steel
+  around the hole of the angle and that around the hole of the plate. A central-plate bolt in double shear is
   one cube per angle. Stiff springs along the bolt and against the relative tilt of the
   plies keep them together.
 - **Supports and loads**: the end of member A fixed; the end of member B is a rigid

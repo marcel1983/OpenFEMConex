@@ -25,7 +25,8 @@ them.
   about. The weld of an internal diaphragm to the loaded face counts on the width of the plate that
   the flange reaches, as in the analytical check. A WT is held by its flare-bevel welds alone: the
   model has no contact between its flange and the face.
-* **Bolts**: rigid holes joined by springs with the first stiffness of the law of AISC Manual
+* **Bolts**: the steel under the head of each bolt, around its real hole (:mod:`.holes`), joined
+  by springs with the first stiffness of the law of AISC Manual
   Part 7 in the plane of the joint and a stiff clamp through it.
 * **Indentation** (flanges welded to the face): displacement of the face at the middle of each
   flange relative to the side walls. Its limit is 3 % of the width of the face, the ultimate
@@ -59,6 +60,7 @@ from openfemconex.ar_fem import _size, solve_deck
 from openfemconex.checks import CURRENT, Edition, _calc, fillet_weld_line
 from openfemconex.hc_mesh import Bolt, HCModel, build_mesh, has_fem
 from openfemconex.hj_fem import ASD_FACTOR, INDENTATION, _nodal, read_foot_stress
+from openfemconex.holes import follow
 from openfemconex.hss_moment_scene import Layout
 from openfemconex.model import E_STEEL, Steel
 from openfemconex.shear_tab_fem import (
@@ -206,9 +208,9 @@ def write_deck(path: str | Path, m: HCModel, mc: HSSMomentConnection, forces: HS
             _set(f, name, ids)
             f.write(f"*RIGID BODY, NSET={name}, REF NODE={ref[0]}, ROT NODE={ref[1]}\n")
 
-        for i, (b, h) in enumerate(zip(bolts, holes), start=1):
-            rigid(f"HP{i}", b.plate, h[0])
-            rigid(f"HB{i}", b.beam, h[1])
+        for b, h in zip(bolts, holes, strict=True):
+            follow(f, m.nodes, [b.plate], [(h[0][0], (b.x, b.y, b.z))])
+            follow(f, m.nodes, [b.beam], [(h[1][0], (b.x, b.y, b.z))])
         for i, (s, ref) in enumerate(zip(m.sides, ends), start=1):
             rigid(f"BEAMEND{i}", s.end, ref)
             _set(f, f"BRACE{i}", s.brace)
