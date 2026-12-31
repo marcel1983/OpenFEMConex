@@ -19,10 +19,11 @@ from openconex.connections.shear.stiffened_seat import seat_plate_width
 from openconex.core.shapes import aisc_shapes
 from openconex.units import Kind, UnitSystem, from_internal
 
-from openfemconex.free_joint import Cope, Cut, EndPlate, FreeJoint, Member, Plate, Weld
+from openfemconex.free_joint import Cope, Cut, EndPlate, FreeJoint, Member, Plate, Slot, Weld
 from openfemconex.free_joint_catalog.common import (
     INCH,
     Conversion,
+    NotYet,
     bolts,
     edge,
     fitting,
@@ -41,6 +42,9 @@ def convert(data: Mapping[str, Any], units: UnitSystem) -> Conversion:
     from openfemconex import shear_tab_project as project
 
     st = project.build(dict(data), units)
+    if st.corner_weld:
+        raise NotYet(tr("los ángulos soldados a las esquinas del tubo: el nudo libre no tiene "
+                        "la ranura acampanada"))
     b, s = st.beam, st.support
     half = max(1.2 * b.d, 500.0)
     girder = st.support_kind == "girder"
@@ -110,13 +114,21 @@ def _bolt_line(st) -> float:
 def _tab(st, data, joint: FreeJoint, face: str, f: float) -> float:
     p, b = st.plate, st.beam
     y, top = (b.tw + p.thickness) / 2, b.d / 2
+    back = f
+    if st.through:  # past the back face of the tube, with its slots
+        from openfemconex.shear_tab_fem import through_overhang
+
+        back = -f - through_overhang(st)
     joint.operations += [
         Cut("viga", face, st.setback),
-        Plate("placa", p.thickness, rect(f, f + p.a + (st.lines - 1) * st.gage + p.leh,
+        Plate("placa", p.thickness, rect(back, f + p.a + (st.lines - 1) * st.gage + p.leh,
                                          top - st.plate_bottom, top - st.plate_top),
               origin=(0.0, y, 0.0), grade=_grade(data, "plate")),
         bolts("pernos", ("placa", "viga.web"), [(f + x, top - z) for x, z in st.bolt_points()],
-              st.bolt),
+              st.bolt)]
+    joint.operations += [
+        Slot("columna", "placa"),
+        Weld("filetes", "columna", "placa", p.weld, electrode=st.electrode)] if st.through else [
         Weld("filetes", "placa", face, p.weld, electrode=st.electrode)]
     return 0.0 if st.extended else _bolt_line(st)
 
@@ -165,7 +177,7 @@ def _angles(st, data, joint: FreeJoint, face: str, f: float) -> float:
     ops = joint.operations
     ops.append(Cut("viga", face, st.setback))
     webs, points = [], [(y, top - z) for y, z in st.support_bolt_points()]
-    for n, s in ((1, 1.0), (2, -1.0)):
+    for n, s in ((1, 1.0),) if st.single_angle else ((1, 1.0), (2, -1.0)):
         name = f"ángulo {n}"
         # the long leg goes along the z axis of the fitting: on the beam web or on the support
         on_web = abs(st.legs[0] - long) < 1e-6
@@ -174,9 +186,15 @@ def _angles(st, data, joint: FreeJoint, face: str, f: float) -> float:
                            _grade(data, "angles")))
         web, back = ("leg_z", "leg_y") if on_web else ("leg_y", "leg_z")
         webs.append(f"{name}.{web}")
+        if st.welded_angles:
+            piece, ways = f"{name}.{back}", [(0, s, 0)] + [(0, 0, -1)] * st.single_angle
+            ops.append(Weld(f"filetes apoyo {n}", piece, face, st.plate.support_weld,
+                            edges=tuple(edge(joint, piece, way) for way in ways),
+                            electrode=st.electrode))
+            continue
         ops.append(bolts(f"pernos apoyo {n}", (f"{name}.{back}", face),
                          [(y, z) for y, z in points if y * s > 0], st.bolt, **ACROSS))
-    ops.append(bolts("pernos viga", (webs[0], "viga.web", webs[1]),
+    ops.append(bolts("pernos viga", (webs[0], "viga.web", *webs[1:]),
                      [(f + x, top - z) for x, z in st.bolt_points()], st.bolt))
     return _bolt_line(st)
 

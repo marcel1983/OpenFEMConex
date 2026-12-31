@@ -137,6 +137,42 @@ def column_hss(p, x0, x1, b=300.0, t=14.0):
         box(p, (160 - b + t, 160 - t, y0, y1, x0, x1), STEEL)
 
 
+def _hanging_beam(p):
+    column_w(p, 180, 1100, "x", d=450, bf=190, tf=14, tw=9)
+
+
+def shear_tab_hss(p):
+    column_hss(p, -700, 700)
+    box(p, (160, 330, -17, -5, -150, 150), PLATE)
+    _hanging_beam(p)
+    for z in (-100, 0, 100):
+        rod(p, (290, 0, z), (0, 1, 0), 50, 10)
+
+
+def shear_through_plate(p):
+    column_hss(p, -700, 700)
+    box(p, (-215, 330, -17, -5, -150, 150), PLATE)  # it comes out of the back of the tube
+    _hanging_beam(p)
+    for z in (-100, 0, 100):
+        rod(p, (290, 0, z), (0, 1, 0), 50, 10)
+
+
+def shear_double_angle_hss(p, sides=(-1, 1)):
+    column_hss(p, -700, 700)
+    for y in sides:
+        y0, y1 = sorted((y * 5, y * 15))
+        box(p, (160, 265, y0, y1, -150, 150), PLATE)
+        y0, y1 = sorted((y * 5, y * 105))
+        box(p, (160, 170, y0, y1, -150, 150), PLATE)
+    _hanging_beam(p)
+    for z in (-100, 0, 100):
+        rod(p, (225, 0, z), (0, 1, 0), 60, 10)
+
+
+def shear_single_angle_hss(p):
+    shear_double_angle_hss(p, (-1,))
+
+
 def shear_seat_hss(p):
     column_hss(p, -700, 700)
     column_w(p, 170, 1100, "x", d=450, bf=190, tf=14, tw=9)
@@ -412,6 +448,10 @@ TYPES = {
     "shear_seat": shear_seat,
     "shear_stiffened_seat": shear_stiffened_seat,
     "shear_stiffened_seat_bolted": shear_stiffened_seat_bolted,
+    "shear_tab_hss": shear_tab_hss,
+    "shear_through_plate": shear_through_plate,
+    "shear_double_angle_hss": shear_double_angle_hss,
+    "shear_single_angle_hss": shear_single_angle_hss,
     "shear_seat_hss": shear_seat_hss,
     "shear_stiffened_seat_hss": shear_stiffened_seat_hss,
     "moment_end_plate": moment_end_plate,

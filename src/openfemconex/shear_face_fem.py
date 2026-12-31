@@ -22,6 +22,12 @@ so the model differs from the single plate where the plate meets the support:
   The support itself is rigid; the contact gaps are smoothed (SMOOTH) so that Newton
   follows them.
 
+The angles welded to an HSS column have no bolts to the support: stiff springs tie the
+toe of each leg (or, with flare-bevel-groove welds, the leg at the corners of the tube) to
+the wall, the rest of the leg presses on it through the contact gaps, and the force of the
+springs per unit length is checked against the weld (:class:`WeldedModel`). One angle is
+modelled alone on its side of the web, welded along its toe and its bottom edge.
+
 Same axes and units as the single plate: x along the beam from the support face, y
 across, z up from the top of the beam; N, mm.
 """
@@ -29,17 +35,23 @@ across, z up from the top of the beam; N, mm.
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
+from openconex.connections.shear.hss_face import flare_equivalent_fillet
 from openconex.core.checks import CheckResult
 from openconex.core.loads import Method
+from openconex.core.materials import ELECTRODES
 from openconex.units import Kind
 
-from openfemconex.checks import CURRENT, Edition, _calc, rod_combined
+from openfemconex.checks import CURRENT, Edition, _calc, fillet_weld_line, rod_combined
 from openfemconex.model import E_STEEL, Steel
-from openfemconex.shear_support_fem import build_support, uses_real_support
+from openfemconex.shear_support_fem import (
+    WELD_STIFFNESS,
+    build_support,
+    uses_real_support,
+)
 from openfemconex.shear_tab_fem import (
     _CUBE,
     BLOCK,
@@ -65,6 +77,7 @@ from openfemconex.shear_tab_fem import (
     bolt_stiffness,
     design_strength,
     flange_support,
+    line_flow,
 )
 from openfemconex.shear_tab_project import ShearTab
 from openfemconex.verdict import unconverged
@@ -158,6 +171,70 @@ class FaceModel(FemModel):
         return E_STEEL * math.pi * self.bolt_d ** 2 / 4 / max(self.grip, 1.0)
 
 
+@dataclass
+class WeldLine:
+    """A weld of the angles to the support: its nodes and their length of weld."""
+
+    nodes: np.ndarray
+    partners: np.ndarray
+    """Node of the support at each of ``nodes``."""
+    along: int
+    """Direction of the weld: 1 (y) or 2 (z)."""
+
+
+@dataclass
+class WeldedModel(FaceModel):
+    """Angles welded to an HSS column: stiff springs between the weld lines of the legs
+    and the wall take the place of the bolts to the support."""
+
+    weld_lines: list[WeldLine] = field(default_factory=list)
+
+    def _pairs(self) -> list[tuple[int, int]]:
+        return sorted({(int(a), int(b)) for line in self.weld_lines
+                       for a, b in zip(line.nodes, line.partners)})
+
+    def write_extra_elements(self, f, eid: int, grounds: np.ndarray) -> int:
+        pairs = self._pairs()
+        for axis in "XYZ":
+            f.write(f"*ELEMENT, TYPE=SPRING2, ELSET=WELD{axis}\n")
+            for a, b in pairs:
+                eid += 1
+                f.write(f"{eid}, {a}, {b}\n")
+        f.write("*NSET, NSET=WLINE\n" + ",\n".join(str(v) for p in pairs for v in p) + "\n")
+        return eid
+
+    def write_extra_sections(self, f, rotation: float | None, method: Method) -> None:
+        for dof, axis in enumerate("XYZ", start=1):
+            f.write(f"*SPRING, ELSET=WELD{axis}\n{dof}, {dof}\n{self.weld_k:.6e}\n")
+
+    def extra_prints(self) -> str:
+        return "*NODE PRINT, NSET=WLINE\nU\n"
+
+    def extra_results(self, dat: dict, peeq: np.ndarray, method: Method) -> dict:
+        return {"weld": weld_flow(dat.get("displacements/WLINE", {}), self)}
+
+
+def weld_flow(u: dict, m: WeldedModel) -> tuple[float, float]:
+    """(across, along) force per unit length [N/mm] where the resultant is largest, from
+    the springs of each weld line (:func:`openfemconex.shear_tab_fem.line_flow`). A node
+    where two lines meet gives half its force to each."""
+    zero = (0.0, 0.0, 0.0)
+    shared: dict[int, int] = {}
+    for line in m.weld_lines:
+        for n in line.nodes.tolist():
+            shared[n] = shared.get(n, 0) + 1
+    worst = (0.0, 0.0)
+    for line in m.weld_lines:
+        forces = np.array([m.weld_k * np.subtract(u.get(b, zero), u.get(a, zero)) / shared[a]
+                           for a, b in zip(line.nodes.tolist(), line.partners.tolist())])
+        for flow in line_flow(m.nodes[line.nodes - 1, line.along], forces):
+            along = abs(float(flow[line.along]))
+            across = float(math.hypot(*np.delete(flow, line.along)))
+            if math.hypot(across, along) > math.hypot(*worst):
+                worst = (across, along)
+    return worst
+
+
 def _r_ult(st: ShearTab) -> float:
     """Nominal strength of one bolt across the face: shear, or bearing on the plate or
     on the support (deformation at the hole a design consideration: 2.4 d t F_u, AISC
@@ -237,7 +314,7 @@ def _support_rot_nodes(sup, pts) -> list[np.ndarray]:
     extra nodes)."""
     if sup is None:
         return []
-    return [np.array([(0.0, y, -z) for y, z in pts])]
+    return [np.array([(0.0, y, -z) for y, z in pts]).reshape(-1, 3)]
 
 
 def _with_support(m: FaceModel, sup, r: float) -> FaceModel:
@@ -285,14 +362,15 @@ def _support_bolt_nodes(pts) -> list[np.ndarray]:
 def _angles_r_ult(st: ShearTab) -> tuple[float, float]:
     """Nominal strength of one bolt (support legs: single shear; beam web: double
     shear) with bearing on the angles, on the support and on the web (2.4 d t F_u,
-    AISC 360-22 J3.7, J3.11a)."""
+    AISC 360-22 J3.7, J3.11a). One angle has its web bolts in single shear."""
     p = st.plate
     b = p.bolt
     k = 2.4 if p.deformation_considered else 3.0
     shear = b.Fnv * b.area
     support = min(shear, k * b.diameter * p.thickness * p.angle_Fu,
                   k * b.diameter * p.support_t * p.support_Fu)
-    web = min(2 * shear, 2 * k * b.diameter * p.thickness * p.angle_Fu,
+    n = p.angles
+    web = min(n * shear, n * k * b.diameter * p.thickness * p.angle_Fu,
               k * b.diameter * p.beam_tw * p.beam_Fu)
     return support, web
 
@@ -302,7 +380,8 @@ def build_angles_model(st: ShearTab, size: float | None = None,
     """Double angle: the two angles (each a leg on the beam web and a leg on the
     support face), the beam to midspan, the contact of the support legs, the bolts to
     the support and the bolts through the web, in double shear (extra nodes after the
-    mesh)."""
+    mesh). Welded to an HSS column, the welds instead of the bolts to the support; one
+    angle, on the +y side of the web."""
     from openfemconex.shear_tab_fem import hole_clearance
 
     p, b = st.plate, st.beam
@@ -317,33 +396,51 @@ def build_angles_model(st: ShearTab, size: float | None = None,
     a = st.a
     pts = st.support_bolt_points()
     web_pts = st.bolt_points()
-    gs = abs(pts[0][0]) - tw / 2  # web face to the support bolt line
-    bz = sorted({-z for _, z in pts})
+    welded = st.welded_angles
+    if welded:  # the toe of the leg, or the corner of the tube it goes past
+        toe = min(ls, st.tube[0] / 2 - tw / 2) if st.corner_weld else ls
+        yb = [toe]
+    else:
+        gs = abs(pts[0][0]) - tw / 2  # web face to the support bolt line
+        yb = [gs - r, gs, gs + r]
+    bz = sorted({-z for _, z in (web_pts if welded else pts)})
     z_top, z_bot = -st.plate_top, -st.plate_bottom
     span = st.span if st.span > 0 else 24 * d
     x_mid = max(span / 2, lw + 3 * d)
     nodes: list = []
     angles = _Grid(nodes, 1)
     xs = _lines([t / 2, t, a - r, a, a + r], 0.0, lw, h)
-    yl = _lines([t / 2, t, gs - r, gs, gs + r], 0.0, ls, h)
+    yl = _lines([t / 2, t, *yb], 0.0, ls, h)
     zs = _lines([v + f * r for v in bz for f in (-1, 0, 1)], z_bot, z_top, h)
     side_lines = {}
-    for s in (1, -1):
+    sides = (1,) if st.single_angle else (1, -1)
+    for s in sides:
         ys = sorted(s * (tw / 2 + v) for v in yl)
         side_lines[s] = ys
         angles.fill(xs, ys, zs, lambda cx, cy, cz: cx < t or abs(cy) - tw / 2 < t)
     zh = [v + f * r for v in bz for f in (-1, 0, 1)] + [z_top, z_bot]
     near = [lw] + [x + f * r for x, _ in web_pts for f in (-1, 0, 1)]
     beam, xb, _ = _beam_grid(st, nodes, h, lw, st.setback, near, zh, x_mid)
-    sup = (build_support(st, nodes, side_lines[1] + side_lines[-1], zs, h)
+    sup = (build_support(st, nodes, [y for ys in side_lines.values() for y in ys], zs, h)
            if uses_real_support(st) else None)
     coords = np.array(nodes, dtype=float)
     ids = np.array(sorted(angles.ids.values()))
     c = coords[ids - 1]
     face = ids[np.abs(c[:, 0]) < EPS]
     areas = np.concatenate([_tributary(coords[face[np.sign(coords[face - 1, 1]) == s] - 1],
-                                       side_lines[s], zs) for s in (1, -1)])
-    face = np.concatenate([face[np.sign(coords[face - 1, 1]) == s] for s in (1, -1)])
+                                       side_lines[s], zs) for s in sides])
+    face = np.concatenate([face[np.sign(coords[face - 1, 1]) == s] for s in sides])
+    weld_lines = []
+    if welded:
+        facing = sup.match(coords[face - 1, 1:])
+        cf = coords[face - 1]
+        lines = [(np.abs(cf[:, 1] - s * (tw / 2 + toe)) < EPS, 2) for s in sides]
+        if st.single_angle:
+            lines.append((np.abs(cf[:, 2] - z_bot) < EPS, 1))
+        weld_lines = [WeldLine(face[on], facing[on], along) for on, along in lines]
+        # the rest of the leg presses on the wall, where there is a wall behind it
+        free = (facing > 0) & ~np.any([on for on, _ in lines], axis=0)
+        face, areas = face[free], areas[free]
     tol = r + 1e-3
     holes = [ids[(c[:, 0] <= t + EPS) & (np.abs(c[:, 1] - y) <= tol) & (np.abs(c[:, 2] + z) <= tol)]
              for y, z in pts]
@@ -362,7 +459,9 @@ def build_angles_model(st: ShearTab, size: float | None = None,
         extra.append(np.array([(x + dx * hb, dy * hb, -z + dz * hb) for dy, dx, dz in _CUBE]))
     coords = np.vstack([coords, *extra, *_support_rot_nodes(sup, pts)])
     r_support, r_web = _angles_r_ult(st)
-    return _with_support(FaceModel(
+    extras = ({"weld_lines": weld_lines, "weld_k": WELD_STIFFNESS * E_STEEL * h}
+              if welded else {})
+    return _with_support((WeldedModel if welded else FaceModel)(
         coords, np.array(angles.cells, dtype=int), np.array(beam.cells, dtype=int),
         np.array([], dtype=int), bs.top_faces, bs.mid, holes, web_holes,
         [(x, -z) for x, z in web_pts], r_support, (bs.top, bs.bottom), bs.arm, span,
@@ -370,7 +469,7 @@ def build_angles_model(st: ShearTab, size: float | None = None,
         z_top - z_bot, (z_top + z_bot) / 2, hole_clearance(st), bs.flange_end, bs.x_end,
         face_nodes=face, face_areas=areas, mesh_nodes=mesh_n, bolt_yz=list(pts),
         bolt_d=db, bolt_Fnt=p.bolt.material.Fnt, bolt_Fnv=p.bolt.Fnv, grip=t + p.support_t,
-        thickness=t, leg_holes=leg_holes, web_r_ult=r_web), sup, r)
+        thickness=t, leg_holes=leg_holes, web_r_ult=r_web, **extras), sup, r)
 
 
 def _tributary(c: np.ndarray, ys: list[float], zs: list[float]) -> np.ndarray:
@@ -637,7 +736,10 @@ def connection_forces(rf: dict, m) -> tuple[float, float, float]:
 
 
 def tension_rupture(m: FaceModel) -> float:
-    """Nominal tensile strength of one bolt, F_nt A_b (AISC 360-22 J3.6) [N]."""
+    """Nominal tensile strength of one bolt to the support, F_nt A_b (AISC 360-22 J3.6)
+    [N]; 0 without bolts to the support."""
+    if not m.bolt_yz:
+        return 0.0
     return m.bolt_Fnt * math.pi * m.bolt_d ** 2 / 4
 
 
@@ -683,16 +785,18 @@ def read_result(base: Path, m: FaceModel, run, method: Method = Method.LRFD) -> 
 
 
 def _bolt_check(res: FaceResult, m: FaceModel, ed: Edition, combo: str, method: Method,
-                web: bool = False) -> CheckResult:
+                web: bool = False, single: bool = False) -> CheckResult:
     """The most deformed bolt against Δ_max = 0.34 in (the cube follows the Part 7 law
     with the available strength of one bolt): the bolts to the support or, with
-    ``web``, the bolts through the beam web (double shear, past the hole clearance)."""
+    ``web``, the bolts through the beam web (double shear, or ``single`` with one angle,
+    past the hole clearance)."""
     clause = f"{ed.aisc} J3.7, J3.11; AISC Manual Parte 7; FEM"
     ns = len(m.bolt_yz)
     picks = range(ns, len(res.bolt_deformations)) if web else range(ns)
     c = _calc(method, combo)
     if web:
-        rn = c.step(r"R_{ult}", r"\min(2F_{nv}A_b,\ 2k\,d\,t\,F_u,\ k\,d\,t_w\,F_u)",
+        rn = c.step(r"R_{ult}", r"\min(F_{nv}A_b,\ k\,d\,t\,F_u,\ k\,d\,t_w\,F_u)" if single
+                    else r"\min(2F_{nv}A_b,\ 2k\,d\,t\,F_u,\ k\,d\,t_w\,F_u)",
                     m.web_r_ult, Kind.FORCE, f"{ed.aisc} J3.7, J3.11")
     else:
         rn = c.step(r"R_{ult}", r"\min(F_{nv}A_b,\ k\,d\,t\,F_u)", m.r_ult, Kind.FORCE,
@@ -729,16 +833,35 @@ def _tension_check(res: FaceResult, m: FaceModel, ed: Edition, combo: str,
                                 "clause": r.clause.split(";")[0] + "; FEM"})
 
 
+def _weld_check(st: ShearTab, res: FaceResult, m: WeldedModel, ed: Edition, combo: str,
+                method: Method) -> CheckResult:
+    """The welds of the angles to the HSS column where their force per unit length is
+    largest. The flare-bevel-groove weld counts as the fillet with its throat, without the
+    directional increase of the fillets."""
+    across, along = (res.extra or {}).get("weld") or (0.0, 0.0)
+    p = st.plate
+    size = p.support_weld
+    if st.corner_weld:
+        size = flare_equivalent_fillet(p.hss.t, p.flare_process, p.support_Fu, p.FEXX)
+        across, along = 0.0, math.hypot(across, along)
+    r = fillet_weld_line(across, along, size, ELECTRODES[st.electrode].FEXX, 1, ed, method,
+                         combo)
+    return r.model_copy(update={"id": "shear_tab.fem_weld", "text_id": "check.shear_tab.fem_weld"})
+
+
 def fem_checks(st: ShearTab, res: FaceResult, m: FaceModel, ed: Edition = CURRENT,
                combo: str = "", method: Method = Method.LRFD,
                strain_limit: float = STRAIN_LIMIT) -> list[CheckResult]:
     label = f"{combo} · FEM"
-    out = [_bolt_check(res, m, ed, label, method)]
+    out = [_bolt_check(res, m, ed, label, method)] if m.bolt_yz else []
     if m.bolt_xz:
-        out.append(_bolt_check(res, m, ed, label, method, web=True))
-    out += [_tension_check(res, m, ed, label, method),
-           _strain("shear_tab.fem_plate_strain", res.plate_peeq, strain_limit, label),
-           _strain("shear_tab.fem_beam_strain", res.beam_peeq, strain_limit, label)]
+        out.append(_bolt_check(res, m, ed, label, method, web=True, single=st.single_angle))
+    if m.bolt_yz:
+        out.append(_tension_check(res, m, ed, label, method))
+    if isinstance(m, WeldedModel):
+        out.append(_weld_check(st, res, m, ed, label, method))
+    out += [_strain("shear_tab.fem_plate_strain", res.plate_peeq, strain_limit, label),
+            _strain("shear_tab.fem_beam_strain", res.beam_peeq, strain_limit, label)]
     if m.real_support:
         out.append(_strain("shear_tab.fem_support_strain", res.support_peeq, strain_limit,
                            label))

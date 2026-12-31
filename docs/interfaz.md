@@ -171,6 +171,11 @@ OMF, el árbol añade el bloque de AISC 341-22 §E1.6. Si las piezas llegan a un
 la curva momento-giro (Análisis tiene la combinación, el resultado en 3D y el botón *Curva M-θ*). El
 ejemplo `examples/momento_columna_hss.ocnx` tiene ocho conexiones, con todos los detalles; MT-8 es de un marco ordinario.
 
+El corte a columna HSS usa el panel del corte simple (`gui/shear_tab_panel.py`), con cuatro tipos en el
+diálogo: placa a la cara, placa pasante, ángulo doble y un ángulo. El ángulo doble pide además dónde va su
+soldadura (cara o esquinas del tubo, con proceso SMAW o GMAW) y su cateto. El ejemplo
+`examples/corte_columna_hss.ocnx` tiene los cuatro.
+
 Los arriostres en la unión viga-columna tienen en Geometría las páginas Perfiles,
 Arriostre superior, Piezas del W superior, Cartela superior, Arriostre inferior, Piezas del W
 inferior, Cartela inferior, Cartela a la

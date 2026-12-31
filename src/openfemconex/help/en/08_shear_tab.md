@@ -15,7 +15,8 @@ moment-rotation curve (section **Moment-rotation curve**).
 
 To add one: **Project › Add connection › Single-plate shear connection**. The
 example `examples/corte_simple.ocnx` has three: to a column flange, to a girder
-with a coped beam and extended to a column web. With the cursor in a field, **F1**
+with a coped beam and extended to a column web; `examples/corte_columna_hss.ocnx` has the
+four connections to an HSS column. With the cursor in a field, **F1**
 opens the section of this help that explains it.
 
 Standards: AISC 360-22 and the AISC Manual, 16th ed. (Part 7 for the bolt group,
@@ -38,7 +39,8 @@ or a, see below). The **extended** plate
 has no such limits; instead its flexure and buckling are checked, and its
 thickness must not exceed t<sub>max</sub> so that it yields before the bolts shear.
 
-The **double angle**, the **shear end plate**, the **seats** and the **skewed bent
+The **through plate** and the **single angle**, only on HSS columns, the **double angle**,
+the **shear end plate**, the **seats** and the **skewed bent
 plate** (next sections) are chosen in the same field.
 
 ## Double angle
@@ -234,6 +236,85 @@ always as errors), that the seat fits on the support and that the beam fits betw
 the flanges. **Solve** adds its CalculiX model and its moment-rotation curve (see
 **CalculiX model › Seats**).
 
+## Plates and angles on HSS columns
+
+![The four connections to an HSS column](img/en/corte_simple_hss.png)
+
+Four connections take the reaction of the beam to the face of a rectangular or square HSS
+column, all of them shop welded to the tube and bolted to the beam web (AISC Manual 16th
+ed., pp. 10-95 to 10-99, and Design Guide 24, 2nd ed., Chapter 5). Add them with **Project ›
+Add connection** (types “… on an HSS column”), or choose **Face of an HSS column** as the
+support of a conventional plate or of a double angle.
+
+| Connection | When it is used |
+|---|---|
+| Single plate on the face | The cheapest one. The wall cannot be slender. |
+| Through plate | Slender wall, or axial load that one face cannot resist. Both faces are slotted and welded. |
+| Double angle | More strength (bolts in double shear). Fillets if they fit on the flat face, flare-bevel grooves if the legs reach the corners of a narrow tube. |
+| Single angle | Erection from one side, with smaller reactions and a wide tube. |
+
+![Plan of each weld to the tube](img/en/corte_simple_hss_esquema.png)
+
+Data: in **Configuration and shapes**, the HSS column and the **face** that takes the
+connection. In **Angles**, the **weld to the HSS column** and its fillet. **Loads** shows the
+compression of the column (**Column N**) and the moment that compresses the face (**Column
+M**); they only count with an axial load P in the beam, through the parameter Q<sub>f</sub>.
+
+### Checks in the tube
+
+On top of those of the plate or the angles, the bolts and the beam web:
+
+- **plate on the face**:
+  - the wall cannot be slender: (B − 3t)/t ≤ 1.40 √(E/F<sub>y</sub>) (AISC 360-22 Table
+    B4.1a);
+  - the plate must yield before it punches the wall: F<sub>yp</sub> t<sub>p</sub> ≤
+    F<sub>u</sub> t (Manual Eq. 10-10);
+  - the plate with its fillets must fit on the flat face, B − 3t;
+- **through plate**: the eccentricity *a* is balanced by a vertical couple between both
+  faces, a distance H apart. The face of the beam takes V (H + a)/H and the other one V a/H,
+  in the opposite direction. The first one is used to check the fillets and the shear
+  yielding and rupture of the wall at the edges of the slot. A slender wall is allowed;
+- **double angle with fillets**: the toes with their fillets must fit on the flat face, and
+  the weld takes the reaction with the eccentricity of the leg on the support, as in Table
+  10-2;
+- **double angle with flare-bevel grooves**: the legs must reach the corners
+  (2b + t<sub>w</sub> ≥ B). The throat is that of AISC 360-22 Table J2.2 with a radius of
+  2t: 5/16 R with SMAW or FCAW-S and 5/8 R with GMAW or FCAW-G, up to the shear rupture of
+  the wall. The eccentricity is the distance to the bolts (Design Guide 24, Example 5.2);
+- **single angle**: L-shaped weld, along the toe and the bottom edge, with the load in the
+  plane of the beam web (Manual Tables 10-12 and 8-10). The bolts are designed without
+  eccentricity up to 3 in. from the heel;
+- **axial load** in the plate and in the through plate: plastification of the wall with yield
+  lines and Q<sub>f</sub>. The through plate shares it between both faces. Welded angles have
+  no published procedure for axial load, so with P the connection fails.
+
+The templates are Examples 5.1, 5.2 and 5.3 of Design Guide 24 with small changes (*a* of
+2½ in. so that the beam web keeps 2d, one more row and a GMAW groove in the angles, ¼ in. fillets in the
+through plate) and, for the single angle, Table 10-12.
+
+### CalculiX model of the plates and the angles
+
+The tube is always the real support, with the load of the column, as explained in *CalculiX
+model with the HSS column*:
+
+- **plate on the face**: the same model of the single plate, welded to the wall;
+- **through plate**: both faces of the tube have the slot, and very stiff springs tie both
+  surfaces of the plate to the edges of each slot, where the fillets are;
+- **angles**: there are no bolts to the support. The springs are on the line of each weld
+  (the toe, the corner of the tube or the bottom edge) and the rest of the leg bears on the
+  wall through frictionless contact.
+
+In the through plate and in the angles, the force and the couple that each weld line takes
+are checked with a plastic distribution along it, f = F/L ± 4M/L², because the stiff springs
+give an elastic peak at the ends that a real fillet levels before it breaks.
+
+In the angles with flare-bevel grooves the weld of the model takes, besides the eccentricity
+of the guide, the couple of the reaction between the beam web and the corner of the tube. So
+the model can govern even if the formula passes: with the four rows of Example 5.2 the
+formula gives 0.80 and the model fails. With five rows it still fails by
+a little. Longer angles help, and so does a GMAW or FCAW-G groove, with its deeper throat; the
+template uses both.
+
 ## Seats on HSS columns
 
 ![Stiffened seat on an HSS column](img/en/corte_simple_asiento_hss.png)
@@ -350,8 +431,9 @@ comes in a later phase.
   (d<sub>c</sub> ≥ girder k<sub>des</sub> minus the drop, and
   c ≥ (b<sub>f</sub> − t<sub>w</sub>)/2 − setback + ½ in.) and checks the coped
   beam.
-- **Face of an HSS column.** Only for the welded seats (see **Seats on HSS columns**):
-  the seat must fit on the face and the wall is checked with the Manual.
+- **Face of an HSS column.** For connections welded to the tube: single plate, through
+  plate and angles (see **Plates and angles on HSS columns**) and seats (see **Seats on HSS
+  columns**). The connection must fit on the face and the wall is checked.
 
 These three support checks are geometric conditions of the program, not AISC
 clauses. Local bending of the support flange or web under the connection is not an

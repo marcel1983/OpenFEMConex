@@ -84,6 +84,23 @@ TYPES = (
                    "apernados al ala o al alma de una columna, con ángulo superior de "
                    "estabilidad. Cálculo analítico AISC 360-22 y Manual 16.ª ed., Partes 7, "
                    "9 y 10 (tabla 10-7); giro requerido."),
+    ConnectionType("shear_tab_hss", "Corte simple con placa en columna HSS",
+                   "Viga con placa simple soldada a la cara de una columna HSS rectangular o "
+                   "cuadrada. AISC 360-22, Manual 16.ª ed. y Guía de Diseño 24: esbeltez y "
+                   "punzonado de la pared; carga axial con la carga de la columna; modelo "
+                   "CalculiX del tubo y giro requerido."),
+    ConnectionType("shear_through_plate", "Corte simple con placa pasante en columna HSS",
+                   "Viga con placa que atraviesa una columna HSS y se suelda a sus dos caras, "
+                   "para paredes esbeltas o más carga axial. AISC 360-22 y Guía de Diseño 24: "
+                   "filetes y pared en las dos caras; modelo CalculiX con el tubo ranurado."),
+    ConnectionType("shear_double_angle_hss", "Corte simple con ángulo doble en columna HSS",
+                   "Viga con dos ángulos empernados a su alma y soldados a una columna HSS, con "
+                   "filetes en la cara plana o ranura acampanada en las esquinas. AISC 360-22, "
+                   "Manual 16.ª ed. y Guía de Diseño 24; modelo CalculiX del tubo."),
+    ConnectionType("shear_single_angle_hss", "Corte simple con un ángulo en columna HSS",
+                   "Viga con un ángulo empernado a su alma y soldado a la cara de una columna "
+                   "HSS. AISC 360-22 y Manual 16.ª ed., tabla 10-12; modelo CalculiX del "
+                   "tubo."),
     ConnectionType("shear_seat_hss", "Corte simple con asiento en columna HSS",
                    "Viga apoyada en un ángulo de asiento soldado a la cara de una columna HSS "
                    "rectangular o cuadrada, con ángulo superior soldado. Cálculo analítico "

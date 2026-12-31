@@ -126,9 +126,9 @@ def test_beam_on_column_report_in_english(english, index, comply):
 
 
 def _shear_configurations():
-    from openfemconex.shear_tab_project import CONFIGURATIONS
+    from openfemconex.shear_tab_project import CONFIGURATIONS, HSS_TEMPLATES
 
-    return list(CONFIGURATIONS)
+    return [*CONFIGURATIONS, *HSS_TEMPLATES]
 
 
 @pytest.mark.parametrize("configuration", _shear_configurations())

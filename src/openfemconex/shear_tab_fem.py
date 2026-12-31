@@ -23,6 +23,9 @@ The model is its own, made of hexahedra (C3D8I) on tensor grids:
   and bearing on the plate and on the web; along the beam the bolt first slides
   through the clearance of the holes (bolt centred). A stiff spring across the joint
   (y) stands for the clamping of the bolt;
+* a **through plate** crosses the HSS column: it goes on through the slots of the
+  front and the back wall, and each wall holds both faces of the plate with the springs
+  of its fillets, along the edges of its slot;
 * the floor braces the top flange laterally (its centre line is held in y);
 * steel elastic-plastic (bilinear, as in the other models).
 
@@ -438,6 +441,11 @@ def build_model(st: ShearTab, size: float | None = None, fast: bool = False) -> 
     # ---------------------------------------------------------------- plate
     plate = _Grid(nodes, 1)
     xs = _lines([v + f * r for v in bx for f in (-1, 0, 1)], 0.0, W, h)
+    if st.through:  # across the tube, as far as its back fillets need
+        D, wall = st.tube[1], st.support.t
+        xs = (_lines([-D, -D + wall], -D - through_overhang(st), -D + wall, h)
+              + _lines([], -D + wall, -wall, 2 * h)[1:] + _lines([], -wall, 0.0, h)[1:]
+              + xs[1:])
     zs = _lines([v + f * r for v in bz for f in (-1, 0, 1)], z_bot, z_top, h)
     ys = _lines([], tw / 2, tw / 2 + p.thickness, p.thickness / 2 + 1e-6)
     plate.fill(xs, ys, zs, lambda cx, cy, cz: True)
@@ -453,6 +461,11 @@ def build_model(st: ShearTab, size: float | None = None, fast: bool = False) -> 
     beam_cells = np.array(beam.cells, dtype=int)
     plate_ids = np.array(sorted(plate.ids.values()))
     weld = plate_ids[np.abs(coords[plate_ids - 1, 0]) < EPS]
+    if st.through:  # both faces of the plate, at the outer face of each wall
+        c = coords[plate_ids - 1]
+        side = np.minimum(np.abs(c[:, 1] - ys[0]), np.abs(c[:, 1] - ys[-1])) < EPS
+        at_wall = np.minimum(np.abs(c[:, 0]), np.abs(c[:, 0] + st.tube[1])) < EPS
+        weld = plate_ids[side & at_wall]
     # holes: the nodes within the bolt radius (a 3 x 3 patch on each face)
     tol = r + 1e-3
 
@@ -475,10 +488,17 @@ def build_model(st: ShearTab, size: float | None = None, fast: bool = False) -> 
         # support node at the same place
         m.support, m.support_steel, m.support_ends = sup.cells, sup.steel, sup.ends
         m.support_mesh = sup
-        m.partners = sup.match(coords[weld - 1, 1:])
+        m.partners = (sup.at(coords[weld - 1]) if st.through
+                      else sup.match(coords[weld - 1, 1:]))
         m.weld_k = WELD_STIFFNESS * E_STEEL * h
         m.flange_support = flange_support(sup, m, h)
     return m
+
+
+def through_overhang(st: ShearTab) -> float:
+    """How far a through plate goes past the back face of the tube [mm]: the leg of its
+    fillet and 1/4 in."""
+    return st.plate.weld + 0.25 * INCH
 
 
 def flange_support(sup, m: FemModel, h: float) -> np.ndarray:
@@ -862,22 +882,47 @@ def read_result(base: Path, m: FemModel, run, method: Method = Method.LRFD) -> F
 def _weld_forces(rf: dict, m: FemModel) -> tuple[float, float, float]:
     """(V, N, M) at the weld line from the forces of the support on its nodes: shear,
     axial (tension positive: the support pulls on the plate) and moment about the
-    centre of the plate [N, N, N·mm]."""
+    centre of the plate at the face of the support [N, N, N·mm]."""
     V = N = M = 0.0
     for nid, f in rf.items():
-        z = m.nodes[nid - 1, 2]
+        x, _, z = m.nodes[nid - 1]
         V += f[2]
         N += -f[0]
-        M += -f[0] * (z - m.plate_center_z)
+        M += -f[0] * (z - m.plate_center_z) + f[2] * x  # x: back wall of a through plate
     return V, N, M
+
+
+def line_flow(s, forces: np.ndarray) -> np.ndarray:
+    """Force per unit length (x, y, z) on both halves of a weld line that balances the
+    ``forces`` of its nodes, at the coordinates ``s`` along it: the mean force and, for the
+    couple, one block on each half, f = F/L ± 4M/L² (plastic distribution).
+
+    The stiff springs of the model give an elastic peak at the ends of the line. A fillet
+    has the ductility to level it (AISC Manual Part 8 designs weld groups at their ultimate
+    strength, with the instantaneous center of rotation), so what is checked is a
+    distribution in equilibrium with the force and the couple that the line takes."""
+    s, forces = np.asarray(s, dtype=float), np.asarray(forces, dtype=float)
+    length = float(np.ptp(s))
+    mean = forces.sum(axis=0) / length
+    couple = ((s - (s.max() + s.min()) / 2)[:, None] * forces).sum(axis=0) * 4 / length**2
+    return np.array([mean + couple, mean - couple])
 
 
 def _weld_flow(rf: dict, m: FemModel, parts: int = 10) -> tuple[float, float]:
     """(normal, shear) force per unit length on the stretch of weld where the resultant
     is largest; the reactions are summed over stretches of a tenth of the plate length
-    (one node alone would show the stress peak at the corner of a fixed edge)."""
+    (one node alone would show the stress peak at the corner of a fixed edge). The front
+    and the back welds of a through plate are two lines, each with :func:`line_flow`."""
     if not rf:
         return 0.0, 0.0
+    back = {nid: f for nid, f in rf.items() if m.nodes[nid - 1, 0] < -EPS}
+    if back:
+        front = {nid: f for nid, f in rf.items() if nid not in back}
+        flows = np.vstack([line_flow([m.nodes[n - 1, 2] for n in line],
+                                     np.array(list(line.values())))
+                           for line in (front, back)])
+        k = int(np.argmax(np.hypot(flows[:, 0], flows[:, 2])))
+        return float(-flows[k, 0]), float(abs(flows[k, 2]))
     top = m.plate_center_z + m.plate_length / 2
     width = m.plate_length / parts
     sums = np.zeros((parts, 2))

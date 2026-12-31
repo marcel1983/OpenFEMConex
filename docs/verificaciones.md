@@ -397,6 +397,32 @@ destaje que libra la viga principal y la disposición de los pernos de las dos f
 (`detail.bolt_*`). `tests/test_shear_tab_gui.py` reproduce II.A-10 con las placas de
 3/8 in (ruptura 53.9, bloque 56.1, soldadura 64.2 kips en la placa B).
 
+### Placas y ángulos en columnas HSS
+
+Columnas HSS cuadradas o rectangulares, con `support_kind: hss_column` y la cara en `hss_face` (B o H).
+El motor es OpenConex (`hss_face.py`, `single_plate.py` y `double_angle.py`), validado con los ejemplos 5.1, 5.2 y 5.3 de la Guía de Diseño 24, 2.ª ed.
+
+| Configuración | Verificación |
+|---|---|
+| Placa a la cara (`conventional`) | Las de la placa simple; pared no esbelta, punzonado de la pared (Manual Ec. 10-10) y ajuste en la cara plana B − 3t |
+| `through_plate` | La placa cruza las dos paredes. La excentricidad se toma como un par entre las soldaduras de las dos caras: la del frente lleva R (H + a)/H, y con esa fuerza se revisan los filetes y el cortante de la pared |
+| `double_angle`, soldado al tubo | Filetes a la cara o, con `angles.corner`, soldadura acampanada en las esquinas (Tabla J2.2). La garganta no se cuenta más allá de la resistencia de la pared |
+| `single_angle` | Un ángulo soldado al tubo y apernado al alma, con la soldadura en L (tabla 10-12) y el espesor mínimo del Manual (`shear_tab.angle_thickness_min`) |
+
+**Modelo CalculiX.** La placa y la placa pasante usan `shear_tab_fem` con el tubo real como apoyo
+(`shear_support_fem`); la pasante tiene una ranura en cada pared, y solo las soldaduras la unen al tubo. Los
+ángulos usan `shear_face_fem` con líneas de soldadura en lugar de los pernos del apoyo. En la placa
+pasante y los ángulos, `shear_tab.fem_weld` reparte las resultantes del modelo sobre cada línea de forma
+plástica (f = F/L ± 4 M/L²), porque el máximo elástico en el extremo de la línea no representa su
+resistencia. Es un criterio de este programa. La placa a la cara conserva el máximo en L/10.
+
+**Diferencia con la Guía 24.** En el ejemplo 5.2 (cuatro filas) la fórmula da 0.80 para la soldadura. El
+modelo da cerca de 1.16 (1.05 con cinco filas), porque la soldadura de la esquina toma también el momento de la reacción
+respecto de esa esquina, que la fórmula no incluye. Por eso la plantilla usa cinco filas y la ranura con GMAW o FCAW-G, de garganta mayor. Manda el mayor de
+los dos resultados.
+
+Pruebas: `tests/test_shear_tab.py` y `tests/test_shear_hss_fem.py`.
+
 ### Modelo CalculiX del corte simple
 
 Módulo `openfemconex.shear_tab_fem`: placa y viga (hasta el centro del vano, con su

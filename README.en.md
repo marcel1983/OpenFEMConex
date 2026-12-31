@@ -39,7 +39,7 @@ name, to open them in another CAD program.
 |---|---|---|---|---|
 | Base plate | W, HSS, Pipe, cruciform and built-up columns, also inclined; anchors, welded washers, stiffeners, shear lug, reinforced pedestal; up to four braces with gusset plates | AISC 360, Design Guide 1, ACI 318 Ch. 17, AISC 341 (SCBF/OCBF) | Yes | Force-displacement of the W-shape braces |
 | Through-bolts in concrete | Beam end plate to a wall or column; one beam or two opposite beams | AISC 360, Design Guides 4 and 16, ACI 318 | Yes | — |
-| Simple shear | Conventional or extended single plate, shear end plate, double angle, unstiffened, welded stiffened and bolted stiffened seats, skewed bent plates | AISC 360-22, Manual Parts 9, 10 and 12 | Single plate, end plate, double angle and seats, with the real support (column flange or web, girder web) | M-θ |
+| Simple shear | Conventional or extended single plate, shear end plate, double angle, unstiffened, welded stiffened and bolted stiffened seats, skewed bent plates; to an HSS column: plate on the face or through, one or two angles | AISC 360-22, Manual Parts 9, 10 and 12, Design Guide 24 | Single plate, through plate, single angle, end plate, double angle and seats, with the real support (column flange or web, girder web) | M-θ |
 | Moment end plate | 4E, 4ES, 8ES and multi-row; column at the joint; prequalified seismic | AISC 360-22, Design Guides 4, 16 and 39, AISC 358-22 | Yes | M-θ with FR/PR classification |
 | Welded and flange-plated moment | CJP flanges, WUF-W, RBS, welded and bolted flange plates (BFP); beam to the column flange or web | AISC 360-22, Manual Parts 9 and 12, Design Guide 13, AISC 358-22 | Yes | M-θ with FR/PR classification; AISC 341 drift |
 | Moment to HSS column | External or internal diaphragm, flanges welded to the face, through plates and WTs; square or rectangular column; beams on one or two faces | AISC 360-22 Ch. J and K, Manual Parts 8, 9 and 10, Design Guide 24; CIDECT optional for the external diaphragm; AISC 341-22 §E1.6 (OMF) optional | Yes | M-θ always |
@@ -188,7 +188,9 @@ bolted double angle (also with its CalculiX model and curve), the unstiffened, w
 stiffened and bolted stiffened seats (CalculiX model with the top angle, the bearing of
 the flanges and the real support, and their curve) and the skewed bent plates
 (analytic checks, 3D view and help).
-Example `examples/corte_simple.ocnx`.
+To a square or rectangular HSS column: plate on the face, through plate, welded double
+angle and single angle, with a CalculiX model of the tube and a moment-rotation curve.
+Examples `examples/corte_simple.ocnx` and `examples/corte_columna_hss.ocnx`.
 
 </details>
 

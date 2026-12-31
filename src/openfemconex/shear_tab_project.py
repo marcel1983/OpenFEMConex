@@ -95,7 +95,9 @@ TYPE = "shear_tab"
 CONFIGURATIONS = {
     "conventional": "Placa simple convencional",
     "extended": "Placa simple extendida",
-    "double_angle": "Ángulo doble empernado",
+    "through_plate": "Placa pasante en columna HSS",
+    "double_angle": "Ángulo doble",
+    "single_angle": "Un ángulo en columna HSS",
     "end_plate": "Placa de extremo a corte",
     "seated": "Asiento no rigidizado",
     "stiffened_seat": "Asiento rigidizado",
@@ -131,6 +133,21 @@ SUPPORTS = {
 HSS_SEATS = ("seated", "stiffened_seat")
 """Configurations that may sit on the face of a rectangular HSS column (welded seats of
 Manual p. 10-97; the seat angle must be welded, the stiffener a welded plate)."""
+
+HSS_WELDED = ("conventional", "through_plate", "double_angle", "single_angle")
+"""Plates and angles welded to a rectangular HSS column (Manual pp. 10-95 to 10-99)."""
+
+HSS_ONLY = ("through_plate", "single_angle")
+"""Configurations that exist only on an HSS column."""
+
+CORNER_WELDS = {
+    "": "Filete en la cara plana",
+    "SMAW": "Ranura acampanada en las esquinas, SMAW o FCAW-S",
+    "GMAW": "Ranura acampanada en las esquinas, GMAW o FCAW-G",
+}
+"""Weld of a double angle to an HSS column (data key ``angles.corner``): fillets on the
+flat, or flare-bevel-groove welds of the toes to the corners of the tube, whose throat
+depends on the process (AISC 360-22 Table J2.2)."""
 
 HSS_FACES = {"B": "Cara de ancho B", "H": "Cara de ancho H"}
 """Face of the HSS column that carries the seat: the catalogue width B or depth H."""
@@ -340,9 +357,71 @@ Table 10-15): PL 1/2 × 6 × 12 stiffener with 5/16 in. welds, W16X50 beam, the 
 compressed by 60 kip dead + 90 kip live (Q_f). No published example: the values are the
 program's own; the wall (Table 10-15) governs."""
 
-HSS_TEMPLATES = {"seated_hss": HSS_SEATED, "stiffened_seat_hss": HSS_STIFFENED_SEAT}
-"""Templates of the seats on an HSS column (types of the Agregar conexión dialog); their
-configuration is ``seated`` or ``stiffened_seat``."""
+_ON_HSS: dict[str, Any] = {"support_grade": "ASTM A500 Gr. C (rectangular)",
+                           "support_kind": "hss_column", "hss_face": "B"}
+
+HSS_TAB: dict[str, Any] = {
+    **_ON_HSS, "configuration": "conventional", "beam": "W21X44", "support": "HSS8X8X1/2",
+    "plate": {"thickness": "3/8 in", "length": "14 1/2 in", "grade": "ASTM A572 Gr. 50",
+              "a": "2 1/2 in", "lev": "1 1/4 in", "leh": "1 1/2 in", "weld": "1/4 in",
+              "lines": 1, "gage": ""},
+    "bolts": {"diameter": "3/4 in", "grade": "ASTM F3125 Gr. A325", "threads": "N",
+              "hole": "SSL", "rows": 5, "spacing": "3 in", "top": "4 1/4 in"},
+    "beam_end": {"setback": "1/2 in", "top_offset": "", "cope": None},
+    "rotation": {"span": "16 ft", "target": "0.03", "drift_check": False, "drift": ""},
+    "cases": [{"name": "D", "type": "D", "V": "12.5 kip"},
+              {"name": "L", "type": "L", "V": "37.5 kip"}],
+}
+"""Single plate on the face of an HSS column: AISC Design Guide 24 (2nd ed.), Example 5.1
+(W21X44, PL 3/8 × 14 1/2, five 3/4 in. bolts, 75 kip LRFD and 50 kip ASD). ``a`` is
+2 1/2 in. instead of 2 in., so the web of the beam keeps 2d with its underrun; the span
+is the program's own."""
+
+HSS_THROUGH: dict[str, Any] = {
+    **HSS_TAB, "configuration": "through_plate", "support": "HSS10X4X1/4", "hss_face": "H",
+}
+"""Through plate: Design Guide 24, Example 5.3. The 10 in. face of the HSS10X4X1/4 is
+slender, so a plate on it is not allowed. The fillet is 1/4 in. instead of 3/16 in.
+because ``a`` is longer than in the example."""
+
+HSS_DOUBLE_ANGLE: dict[str, Any] = {
+    **_ON_HSS, "configuration": "double_angle", "beam": "W24X55", "support": "HSS6X6X3/8",
+    "angles": {"size": "L4X3-1/2X3/8", "grade": "ASTM A572 Gr. 50", "osl": "long",
+               "length": "14 1/2 in", "lev": "1 1/4 in", "leh_beam": "1 1/4 in",
+               "leh_support": "", "weld": "1/4 in", "corner": "GMAW"},
+    "bolts": {"diameter": "7/8 in", "grade": "ASTM F3125 Gr. A325", "threads": "N",
+              "hole": "STD", "rows": 5, "spacing": "3 in", "top": "5 3/4 in"},
+    "beam_end": {"setback": "1/2 in", "top_offset": "", "cope": None},
+    "rotation": {"span": "16 ft", "target": "0.03", "drift_check": False, "drift": ""},
+    "cases": [{"name": "D", "type": "D", "V": "20 kip"},
+              {"name": "L", "type": "L", "V": "60 kip"}],
+}
+"""Double angle welded to the corners of a narrow HSS: Design Guide 24, Example 5.2
+(W24X55, 2L4X3-1/2X3/8, 120 kip LRFD and 80 kip ASD), with five rows of bolts instead of
+four and the deeper throat of GMAW or FCAW-G: with four rows and SMAW the weld meets the
+formula (0.80) but not the model, where it also takes the couple of the reaction about the
+corner of the tube."""
+
+HSS_SINGLE_ANGLE: dict[str, Any] = {
+    **_ON_HSS, "configuration": "single_angle", "beam": "W16X50", "support": "HSS10X10X3/8",
+    "angles": {"size": "L4X3X3/8", "grade": "ASTM A572 Gr. 50", "osl": "short",
+               "length": "11 1/2 in", "lev": "1 1/4 in", "leh_beam": "1 1/4 in",
+               "leh_support": "", "weld": "1/4 in", "corner": ""},
+    "bolts": {"diameter": "3/4 in", "grade": "ASTM F3125 Gr. A325", "threads": "N",
+              "hole": "SSL", "rows": 4, "spacing": "3 in", "top": "3 1/2 in"},
+    "beam_end": {"setback": "1/2 in", "top_offset": "", "cope": None},
+    "rotation": {"span": "20 ft", "target": "0.03", "drift_check": False, "drift": ""},
+    "cases": [{"name": "D", "type": "D", "V": "10 kip"},
+              {"name": "L", "type": "L", "V": "20 kip"}],
+}
+"""One angle welded to the face of an HSS column: the angle, bolts and weld of Manual
+Table 10-12 (L4×3×3/8, four 3/4 in. bolts, 3 in. welded leg). The beam and the loads are
+the program's own."""
+
+HSS_TEMPLATES = {"seated_hss": HSS_SEATED, "stiffened_seat_hss": HSS_STIFFENED_SEAT,
+                 "tab_hss": HSS_TAB, "through_plate": HSS_THROUGH,
+                 "double_angle_hss": HSS_DOUBLE_ANGLE, "single_angle": HSS_SINGLE_ANGLE}
+"""Templates of the connections to an HSS column (types of the Agregar conexión dialog)."""
 
 CONFIGURATION_TEMPLATES: dict[str, dict[str, Any]] = {
     "double_angle": DOUBLE_ANGLE, "end_plate": END_PLATE, "seated": SEATED,
@@ -353,7 +432,11 @@ NAMES = {"double_angle": "Corte con ángulo doble", "end_plate": "Corte con plac
          "bolted_stiffened_seat": "Corte con asiento rigidizado apernado",
          "bent_plate": "Corte con placa doblada",
          "seated_hss": "Corte con asiento en columna HSS",
-         "stiffened_seat_hss": "Corte con asiento rigidizado en columna HSS"}
+         "stiffened_seat_hss": "Corte con asiento rigidizado en columna HSS",
+         "tab_hss": "Corte con placa en columna HSS",
+         "through_plate": "Corte con placa pasante en columna HSS",
+         "double_angle_hss": "Corte con ángulo doble en columna HSS",
+         "single_angle": "Corte con un ángulo en columna HSS"}
 
 COPE: dict[str, Any] = {"length": "4 in", "top": "2 in", "bottom": ""}
 """Cope block when the user switches it on."""
@@ -377,7 +460,8 @@ def fill_configuration(data: dict[str, Any], configuration: str) -> None:
     its template (when the user switches the configuration of a connection). A seat
     also takes the bolt rows of its template: they are rows of two bolts measured from
     the top of the seat."""
-    template = CONFIGURATION_TEMPLATES.get(configuration, {})
+    template = CONFIGURATION_TEMPLATES.get(configuration) or HSS_TEMPLATES.get(
+        configuration, {})
     for key in ("angles", "seat", "stiffener", "stiffener_angles", "top_angle", "bent_plate"):
         if key in template and not data.get(key):
             data[key] = copy.deepcopy(template[key])
@@ -390,6 +474,20 @@ def fill_configuration(data: dict[str, Any], configuration: str) -> None:
         for key in ("width", "gage"):
             if not str(plate.get(key) or "").strip():
                 plate[key] = template["plate"][key]
+    if configuration in HSS_ONLY:
+        fill_support(data, "hss_column")
+        data["support_kind"] = "hss_column"
+    fill_angle_weld(data)
+
+
+def fill_angle_weld(data: dict[str, Any]) -> None:
+    """The weld to the tube of angles on an HSS column that do not have it."""
+    angles = data.get("angles")
+    if (data.get("support_kind") == "hss_column" and angles
+            and data.get("configuration") in ("double_angle", *HSS_ONLY)):
+        if not str(angles.get("weld") or "").strip():
+            angles["weld"] = HSS_SINGLE_ANGLE["angles"]["weld"]
+        angles.setdefault("corner", "")
 
 
 def fill_support(data: dict[str, Any], kind: str) -> None:
@@ -404,6 +502,8 @@ def fill_support(data: dict[str, Any], kind: str) -> None:
     elif kind != "hss_column" and hss:
         data["support"] = TEMPLATE["support"]
         data["support_grade"] = TEMPLATE["support_grade"]
+    if kind == "hss_column":
+        fill_angle_weld({**data, "support_kind": kind})
 
 
 def _text(value: Any) -> str:
@@ -550,7 +650,7 @@ class ShearTab:
 
     @property
     def hss(self) -> bool:
-        """The seat is welded to the face of a rectangular HSS column."""
+        """The support is a rectangular HSS column."""
         return self.support_kind == "hss_column"
 
     @property
@@ -569,7 +669,33 @@ class ShearTab:
 
     @property
     def double_angle(self) -> bool:
-        return self.configuration == "double_angle"
+        """Angles on the beam web (one or two)."""
+        return self.configuration in ("double_angle", "single_angle")
+
+    @property
+    def single_angle(self) -> bool:
+        return self.configuration == "single_angle"
+
+    @property
+    def welded_angles(self) -> bool:
+        """Angles welded to the support instead of bolted."""
+        return self.double_angle and self.plate.support_weld > 0  # type: ignore[union-attr]
+
+    @property
+    def corner_weld(self) -> bool:
+        """Angles welded to the corners of the tube (flare-bevel-groove welds)."""
+        return self.welded_angles and bool(self.plate.flare_process)  # type: ignore
+
+    @property
+    def through(self) -> bool:
+        """The plate crosses the HSS column."""
+        return self.configuration == "through_plate"
+
+    @property
+    def tube(self) -> tuple[float, float]:
+        """HSS column: width of the loaded face and depth of the tube along the beam."""
+        s = self.support
+        return (s.bf, s.d) if self.hss_face == "B" else (s.d, s.bf)
 
     @property
     def end_plate(self) -> bool:
@@ -630,7 +756,7 @@ class ShearTab:
             return self.width - 2 * self.plate.leh  # type: ignore[union-attr]
         if self.bolted_seat:
             return self.width
-        if not self.double_angle:
+        if not self.double_angle or self.welded_angles:
             return 0.0
         return 2 * (self.legs[1] - self.plate.leh_support) + self.beam.tw  # type: ignore
 
@@ -651,7 +777,7 @@ class ShearTab:
             return [(y, top + ss.bolt_top + j * ss.bolt_spacing)  # type: ignore
                     for y in (-ss.angle_gage, ss.angle_gage)  # type: ignore[union-attr]
                     for j in range(ss.bolts_per_row)]  # type: ignore[union-attr]
-        if not (self.double_angle or self.end_plate):
+        if not (self.double_angle or self.end_plate) or self.welded_angles:
             return []
         g = self.support_gage / 2
         p = self.plate
@@ -721,12 +847,15 @@ def _build(data: dict[str, Any], units: UnitSystem) -> ShearTab:
     beam_row, beam = _shape(data.get("beam", ""), data.get("beam_grade") or "ASTM A992",
                             "la viga")
     if kind == "hss_column":
-        if configuration not in HSS_SEATS:
-            raise ValueError("sobre una columna HSS solo se calculan el asiento no "
-                             "rigidizado soldado y el asiento rigidizado soldado")
+        if configuration not in (*HSS_SEATS, *HSS_WELDED):
+            raise ValueError("sobre una columna HSS se calculan la placa simple "
+                             "convencional, la placa pasante, uno o dos ángulos soldados y "
+                             "los asientos soldados")
         _, support = _hss_shape(data.get("support", ""),
                                           data.get("support_grade") or "")
     else:
+        if configuration in HSS_ONLY:
+            raise ValueError("la placa pasante y el ángulo soldado van en una columna HSS")
         _, support = _shape(data.get("support", ""),
                                       data.get("support_grade") or "ASTM A992",
                                       "el apoyo")
@@ -762,8 +891,11 @@ def _build(data: dict[str, Any], units: UnitSystem) -> ShearTab:
         return _bent_plate_connection(data, r, kind, beam_row, beam, support, bolt, rows,
                                       setback, electrode)
     plate_steel = STEELS[grade]
-    if configuration == "double_angle":
+    angled = configuration in ("double_angle", "single_angle")
+    if angled:
         p = data.get("angles") or {}
+    face = (data.get("hss_face") or "B") if kind == "hss_column" else "B"
+    wall = _face_wall(support, face) if kind == "hss_column" else None
     ep = configuration == "end_plate"
     if ep:  # the beam is welded to the plate: its end sits on the plate
         setback = r.need(p, "thickness", "el espesor de la placa", T)
@@ -772,20 +904,20 @@ def _build(data: dict[str, Any], units: UnitSystem) -> ShearTab:
         if rows > 1 else r.q(b.get("spacing"), Kind.LENGTH, 0.0),
         length=r.need(p, "length", "el largo de la placa"),
         thickness=r.need(p, "thickness", "el espesor de la placa", T)
-        if configuration != "double_angle" else 0.0,
+        if not angled else 0.0,
         lev=r.need(p, "lev", "la distancia vertical al borde l_ev"),
         leh=r.need(p, "leh", "la distancia horizontal al borde l_eh")
-        if configuration not in ("double_angle", "end_plate") else 0.0,
+        if not angled and configuration != "end_plate" else 0.0,
         a=r.need(p, "a", "la distancia a del apoyo a la línea de pernos")
-        if configuration not in ("double_angle", "end_plate") else 0.0,
+        if not angled and configuration != "end_plate" else 0.0,
         plate_Fy=plate_steel.Fy, plate_Fu=plate_steel.Fu,
         beam_tw=beam.tw, beam_Fu=beam.material.Fu,
         weld=r.need(p, "weld", "el tamaño de la soldadura", T)
-        if configuration != "double_angle" else 0.0,
+        if not angled else 0.0,
         support_t=support.tf if kind == "column_flange" else support.tw,
         support_Fu=support.material.Fu,
         deformation_considered=bool(data.get("deformation_considered", True)))
-    if configuration == "double_angle":
+    if angled:
         common["a"] = _angle_legs(p)[0] - r.need(p, "leh_beam", "l_eh del ala en la viga")
     common["beam_leh"] = common["a"] - setback
     if common["beam_leh"] <= 0 and not ep:
@@ -795,8 +927,9 @@ def _build(data: dict[str, Any], units: UnitSystem) -> ShearTab:
     if ep:
         element, width = _end_plate(p, r, common)
         stype = ShearType.END_PLATE
-    elif configuration == "double_angle":
-        element, angle, legs = _double_angle(data, r, bolt, rows, common, beam, support, kind)
+    elif angled:
+        element, angle, legs = _double_angle(data, r, bolt, rows, common, beam, support, kind,
+                                             wall)
         stype = ShearType.DOUBLE_ANGLE
     elif configuration == "extended":
         gage = r.need(p, "gage", "el gramil entre líneas") if lines == 2 else 0.0
@@ -804,7 +937,8 @@ def _build(data: dict[str, Any], units: UnitSystem) -> ShearTab:
             lines=lines, gage=gage, **common)
         stype = ShearType.EXTENDED_SINGLE_PLATE
     else:
-        element = SinglePlate(**common)
+        element = SinglePlate(**common, hss=wall, through=configuration == "through_plate",
+                              FEXX=ELECTRODES[electrode].FEXX)
         stype = ShearType.SINGLE_PLATE
     top_bolt = r.need(b, "top", "la distancia del borde superior de la viga al primer perno")
     cope = _cope(beam_end, r)
@@ -816,7 +950,7 @@ def _build(data: dict[str, Any], units: UnitSystem) -> ShearTab:
             setback=setback, rows=0 if ep else rows, lines=lines, spacing=common["spacing"],
             lev=top_bolt - cope.top, leh=common["beam_leh"], gage=getattr(element, "gage", 0.0),
             hole=_hole_net(bolt), underrun=UNDERRUN)
-    da = configuration == "double_angle"
+    da = angled and element.support_weld <= 0
     conn = ShearConnection(
         type=stype, element=element, beam=beam, support=support,
         support_element="flange" if kind == "column_flange" else "web", cope=coped,
@@ -828,8 +962,17 @@ def _build(data: dict[str, Any], units: UnitSystem) -> ShearTab:
         conn=conn, configuration=configuration, support_kind=kind, beam=beam,
         beam_Ix=beam_row["Ix"], beam_A=beam_row["A"], support=support, setback=setback,
         top_bolt=top_bolt, top_offset=r.q(beam_end.get("top_offset"), Kind.LENGTH, 0.0),
-        cope=cope, electrode=electrode, angle=angle, legs=legs, width=width,
+        cope=cope, electrode=electrode, angle=angle, legs=legs, width=width, hss_face=face,
         **_rotation(data, r))
+
+
+def _face_wall(support: HSSShape, face: str) -> HSSWall:
+    """The loaded wall of an HSS column, without the forces of the column."""
+    if face not in HSS_FACES:
+        raise ValueError(f"cara de la columna HSS desconocida: {face}")
+    B, H = (support.bf, support.d) if face == "B" else (support.d, support.bf)
+    m = support.material
+    return HSSWall(label=support.name, B=B, H=H, t=support.t, Fy=m.Fy, Fu=m.Fu)
 
 
 def _cope(beam_end: dict[str, Any], r: _Reader) -> Cope | None:
@@ -940,13 +1083,7 @@ def _seat_connection(data: dict[str, Any], r: _Reader, configuration: str, kind:
     T, L = Kind.THICKNESS, Kind.LENGTH
     support_t = support.tf if kind == "column_flange" else support.tw
     face = (data.get("hss_face") or "B") if kind == "hss_column" else "B"
-    if face not in HSS_FACES:
-        raise ValueError(f"cara de la columna HSS desconocida: {face}")
-    wall = None
-    if kind == "hss_column":
-        B, H = (support.bf, support.d) if face == "B" else (support.d, support.bf)
-        m = support.material
-        wall = HSSWall(label=support.name, B=B, H=H, t=support.t, Fy=m.Fy, Fu=m.Fu)
+    wall = _face_wall(support, face) if kind == "hss_column" else None
     top = data.get("top_angle") or {}
     top_row = _angle(top) if top.get("size") else None
     top_leg = min(float(top_row["d"]), float(top_row["b"])) if top_row else TOP_ANGLE_LEG
@@ -1095,9 +1232,10 @@ def _angle(block: dict[str, Any]):
 
 def _double_angle(data: dict[str, Any], r: _Reader, bolt: BoltSpec, rows: int,
                   common: dict[str, Any], beam: IShape, support: IShape,
-                  kind: str) -> tuple[DoubleAngle, str, tuple[float, float]]:
-    """The pair of angles of a double-angle connection, bolted to the beam web (double
-    shear) and to the support (single shear)."""
+                  kind: str, wall: HSSWall | None = None
+                  ) -> tuple[DoubleAngle, str, tuple[float, float]]:
+    """The angles of the connection, bolted to the beam web (double shear with two) and to
+    the support (single shear); on an HSS column (``wall``) welded to it."""
     p = data.get("angles") or {}
     grade = p.get("grade") or "ASTM A572 Gr. 50"
     if grade not in STEELS:
@@ -1105,15 +1243,27 @@ def _double_angle(data: dict[str, Any], r: _Reader, bolt: BoltSpec, rows: int,
     row = _angle(p)
     legs = _angle_legs(p)
     steel = STEELS[grade]
+    welded: dict[str, Any] = {}
+    if wall is not None:
+        single = data.get("configuration") == "single_angle"
+        corner = "" if single else _text(p.get("corner"))
+        if corner not in CORNER_WELDS:
+            raise ValueError(f"soldadura del ángulo desconocida: {corner}")
+        weld = (0.25 * INCH if corner else
+                r.need(p, "weld", "el filete de los ángulos a la columna HSS", Kind.THICKNESS))
+        welded = dict(support_weld=weld, support_leg=legs[1], hss=wall, flare_process=corner,
+                      weld_e=common["a"] if corner else legs[1], single=single,
+                      bolt_e=common["a"], FEXX=ELECTRODES[data.get("electrode")
+                                                          or "E70XX"].FEXX)
     element = DoubleAngle(
         bolt=bolt, rows=rows, spacing=common["spacing"], length=common["length"],
         thickness=float(row["t"]), lev=common["lev"],
         leh_beam=r.need(p, "leh_beam", "l_eh del ala en la viga"),
-        leh_support=r.need(p, "leh_support", "l_eh del ala en el apoyo"),
+        leh_support=0.0 if welded else r.need(p, "leh_support", "l_eh del ala en el apoyo"),
         angle_Fy=steel.Fy, angle_Fu=steel.Fu, beam_tw=beam.tw, beam_Fu=beam.material.Fu,
         support_t=support.tf if kind == "column_flange" else support.tw,
         support_Fu=support.material.Fu,
-        deformation_considered=common["deformation_considered"])
+        deformation_considered=common["deformation_considered"], **welded)
     return element, row.label, legs
 
 
@@ -1211,6 +1361,10 @@ def _double_angle_limits(st: ShearTab) -> list[CheckResult]:
                   T / 2, p.length, L, label="l"),
            _limit("shear_tab.angle_thickness_max", clause, "t_{max}", "5/8 in", p.thickness,
                   5 / 8 * INCH, Kind.THICKNESS, label="t")]
+    if st.single_angle:  # Manual p. 10-59: 3/8 in. up to 7/8 in. bolts, 1/2 in. for 1 in.
+        need = (3 / 8 if p.bolt.diameter <= 0.9 * INCH else 0.5) * INCH
+        out.append(_limit("shear_tab.angle_thickness_min", MANUAL, "t", "",
+                          need, p.thickness, Kind.THICKNESS, label="t_{min}"))
     if st.support_kind == "column_flange":
         out.append(_limit("shear_tab.support_gage_fit",
                           "Geometría: las dos líneas de pernos del apoyo dentro del ala de la "
@@ -1374,7 +1528,7 @@ def apply_table_10_9(st: ShearTab, checks: list[CheckResult],
     """Replace the simplifications of OpenConex by the rule of Table 10-9: the thickness
     limit goes to the geometry block, the bolt group takes e = a when the table asks
     it, and the extended plate drops t_max when the exceptions hold."""
-    if st.configuration not in ("conventional", "extended"):
+    if st.configuration not in ("conventional", "extended", "through_plate"):
         return checks
     p = st.plate
     rule, _ = table_10_9(p.rows, p.bolt.hole, p.bolt.diameter)
@@ -1383,7 +1537,7 @@ def apply_table_10_9(st: ShearTab, checks: list[CheckResult],
         if r.id == "single_plate.max_thickness":
             continue  # shear_tab.max_thickness, in the geometry block
         if (r.id == "single_plate.bolts" and rule == "a"
-                and st.configuration == "conventional"
+                and st.configuration != "extended"
                 and any(s.symbol == "e" and s.expression == "a/2" for s in r.steps)):
             r = _bolts_e_a(p, r, method)
         if r.id == "extended_plate.max_thickness":
@@ -1442,6 +1596,8 @@ def _double_angle_detailing(st: ShearTab, points) -> list[CheckResult]:
     if st.cope is not None and st.cope.top > 0:
         edges.append(("cope", "el borde del destaje superior", st.top_bolt - st.cope.top))
     out = bolt_layout(points, d, edges)
+    if st.welded_angles:
+        return out
     support = bolt_layout(st.support_bolt_points(), d,
                           [("support_end", "el borde del ala de los ángulos en el apoyo",
                             p.leh_support)])
@@ -1635,12 +1791,18 @@ def run(data: dict[str, Any], units: UnitSystem) -> ShearTabResults:
                            rotation_demand(st, V), blocked)
 
 
+def _in_text(name: str) -> str:
+    """A name inside a sentence: its first letter in lower case, the acronyms as they are."""
+    return name[:1].lower() + name[1:]
+
+
+
 def summary(data: dict[str, Any]) -> str:
     """One line for the project tree."""
     conf = tr(CONFIGURATIONS.get(data.get("configuration") or "conventional", "?"))
-    sup = tr(SUPPORTS.get(data.get("support_kind") or "column_flange", "?")).lower()
+    sup = _in_text(tr(SUPPORTS.get(data.get("support_kind") or "column_flange", "?")))
     return tr("{beam} a {support} ({kind}), {configuration}", beam=data.get("beam", "?"),
-              support=data.get("support", "?"), kind=sup, configuration=conf.lower())
+              support=data.get("support", "?"), kind=sup, configuration=_in_text(conf))
 
 
 # -- report -------------------------------------------------------------------------------
@@ -1650,7 +1812,7 @@ def _threads(b: dict[str, Any]) -> str:
 
 def _support_row(data: dict[str, Any], st: ShearTab) -> list[str]:
     return ["Apoyo", f"{data.get('support')}, {data.get('support_grade')}; "
-                     + tr(SUPPORTS[st.support_kind]).lower()]
+                     + _in_text(tr(SUPPORTS[st.support_kind]))]
 
 
 def _beam_end_row(be: dict[str, Any], text: str = "") -> list[str]:
@@ -1675,7 +1837,10 @@ def _data_rows(data: dict[str, Any], st: ShearTab) -> list[list[str]]:
     be = data.get("beam_end") or {}
     hole = tr({"STD": "estándar", "SSL": "de ranura corta horizontal"}[
         st.plate.bolt.hole.value])
-    if st.double_angle:
+    if st.welded_angles:
+        layout = tr("{rows} en el alma de la viga (corte simple)" if st.single_angle else
+                    "{rows} en el alma de la viga (corte doble)", rows=b.get("rows"))
+    elif st.double_angle:
         layout = tr("{rows} en el alma de la viga (corte doble) y 2 × {rows} en el apoyo "
                     "(corte simple)", rows=b.get("rows"))
     elif st.end_plate:
@@ -1707,7 +1872,29 @@ def _data_rows(data: dict[str, Any], st: ShearTab) -> list[list[str]]:
                                  "en el apoyo", angle=st.angle, length=g.get("length"),
                                  grade=g.get("grade"), osl=osl, lev=g.get("lev"),
                                  leh_beam=g.get("leh_beam"), leh_support=g.get("leh_support"))]
-        del rows[5]
+        if st.welded_angles:
+            rows[3] = ["Ángulos", tr("{n}{angle} × {length}, {grade}, ala {osl} soldada a la "
+                                     "columna; l_ev = {lev}, l_eh = {leh_beam} en la viga",
+                                     n="" if st.single_angle else "2", angle=st.angle,
+                                     length=g.get("length"), grade=g.get("grade"), osl=osl,
+                                     lev=g.get("lev"), leh_beam=g.get("leh_beam"))]
+            electrode = data.get("electrode") or "E70XX"
+            rows[5][1] = (
+                tr("{electrode}, ranura acampanada de cada ángulo a la esquina del tubo "
+                   "({process})", electrode=electrode,
+                   process={"SMAW": "SMAW o FCAW-S", "GMAW": "GMAW o FCAW-G"}[g["corner"]])
+                if st.corner_weld else
+                tr("{electrode}, filete de {size} en la punta y el borde inferior del ángulo"
+                   if st.single_angle else
+                   "{electrode}, filete de {size} en la punta de cada ángulo",
+                   electrode=electrode, size=g.get("weld")))
+        else:
+            del rows[5]
+    if st.through:
+        rows[3][0] = "Placa pasante"
+        rows[5][1] = tr("{electrode}, filete de {size} a ambos lados de la placa, en las dos "
+                        "caras del tubo", electrode=data.get("electrode") or "E70XX",
+                        size=p.get("weld"))
     if st.end_plate:
         rows[3] = ["Placa de extremo",
                    tr("{t} × {width} × {length}, {grade}; gramil {gage}, l_ev = {lev}",
@@ -2004,8 +2191,8 @@ def report_blocks(data: dict[str, Any], results: ShearTabResults, units: UnitSys
                    ("Número", str(info.get("number", ""))),
                    ("Cliente", str(info.get("client", ""))),
                    ("Conexión", tr("{name}: corte simple con {configuration}", name=name,
-                                   configuration=tr(
-                                       CONFIGURATIONS[st.configuration]).lower())),
+                                   configuration=_in_text(tr(
+                                       CONFIGURATIONS[st.configuration])))),
                    ("Ingeniero", str(info.get("engineer", ""))),
                    ("Revisión", str(info.get("revision", ""))),
                    ("Normas", "AISC 360-22 y AISC Manual 16.ª ed. (Partes 7, 9, 10 y 12)"),
@@ -2025,7 +2212,7 @@ def report_blocks(data: dict[str, Any], results: ShearTabResults, units: UnitSys
         blocks.append(("figs", "Modelo de elementos finitos",
                        [(c, f"{figure_base}{f}") for c, f in fem_figures[""] if f], False))
     if figures:
-        plate = st.configuration in ("conventional", "extended")
+        plate = st.configuration in ("conventional", "extended", "through_plate")
         blocks.append(("figs", "Esquemas", [
             ("Cómo viaja la fuerza", f"{figures}/corte_simple_fuerzas.png")] * plate + [
             ("Giro del extremo de la viga", f"{figures}/corte_simple_giro.png")]

@@ -172,7 +172,7 @@ diseño de los anclajes por lo que entrega la viga o la fluencia de la placa.
 
 | Familia | Se convierte | Todavía no |
 |---|---|---|
-| Corte simple | Placa, ángulos dobles, placa de extremo, asientos y placas dobladas, sobre W o HSS | — |
+| Corte simple | Placa, placa pasante, uno o dos ángulos, placa de extremo, asientos y placas dobladas, sobre W o HSS | Ángulo doble soldado a las esquinas del tubo |
 | Momento | Placa de extremo, CJP, WUF-W, RBS y placas de ala, contra el ala o el alma de la columna | Placa de extremo contra el alma |
 | Empalmes W, L y HSS | Con cubreplacas, a tope, placa de extremo, bridas y ángulos; tubos redondos; pernos pasantes y ciegos; una o dos placas pasantes | Un solo ángulo de alas desiguales |
 | Columna sobre viga y viga sobre columna | Con placa, W o HSS; viga inclinada, de altura variable y acartelada | Ala superior inclinada, columna inclinada hacia el lado de la viga |

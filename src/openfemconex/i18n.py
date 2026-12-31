@@ -2188,10 +2188,10 @@ EN.update({
         "End plate only: l_eh = (bp − g)/2 to each side edge",
     "Placa extendida con dos líneas; placa de extremo: 3½ a 5½ in":
         "Extended plate with two lines; end plate: 3½ to 5½ in",
-    "Ángulo doble: largo de los ángulos ≥ T/2 de la viga":
-        "Double angle: angle length ≥ T/2 of the beam",
-    "Ángulo doble: espesor de los ángulos ≤ 5/8 in":
-        "Double angle: angle thickness ≤ 5/8 in",
+    "Largo de los ángulos ≥ T/2 de la viga":
+        "Angle length ≥ T/2 of the beam",
+    "Espesor de los ángulos ≤ 5/8 in":
+        "Angle thickness ≤ 5/8 in",
     "Ángulo doble: pernos del apoyo dentro del ala de la columna":
         "Double angle: support bolts within the column flange",
     "Separación mínima entre los pernos del apoyo":
@@ -3888,6 +3888,7 @@ from openfemconex import (  # noqa: E402
     i18n_hss_moment,
     i18n_import,
     i18n_own_sections,
+    i18n_shear_hss,
     i18n_updates,
 )
 
@@ -3895,6 +3896,7 @@ EN.update({k: v for k, v in i18n_import.EN.items() if k not in EN})
 EN.update({k: v for k, v in i18n_drawing.EN.items() if k not in EN})
 EN.update({k: v for k, v in i18n_own_sections.EN.items() if k not in EN})
 EN.update({k: v for k, v in i18n_hss_moment.EN.items() if k not in EN})
+EN.update({k: v for k, v in i18n_shear_hss.EN.items() if k not in EN})
 EN.update({k: v for k, v in i18n_updates.EN.items() if k not in EN})
 
 # the texts of the connection reports (they use EN above)
