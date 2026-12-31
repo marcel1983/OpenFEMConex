@@ -842,7 +842,9 @@ def write_inp(path: str | Path, m: SpliceModel, loads: FemLoads, *, increments: 
         least = CURVE_MIN_INCREMENT if rotation is not None else 1e-6
         f.write(f"*STEP, INC={increments}\n*STATIC\n{initial}, 1.0, {least}, "
                 f"{max_increment}\n")
-        f.write("*CONTROLS, PARAMETERS=TIME INCREMENTATION\n8, 10, 9, 30, 15, 4, 0, 10\n")
+        # with the first yielding beside the holes the iterations go up and down: shorter
+        # increments do not help, more iterations do
+        f.write("*CONTROLS, PARAMETERS=TIME INCREMENTATION\n20, 22, 9, 45, 30, 4, 0, 10\n")
         ref, rot = end["LOADREF"], end["LOADROT"]
         if rotation is not None:  # the loaded end turns (sagging, as a positive M)
             f.write(f"*BOUNDARY\n{rot}, 2, 2, {-rotation:.6e}\n")
