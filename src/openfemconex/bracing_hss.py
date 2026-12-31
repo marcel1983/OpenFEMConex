@@ -14,7 +14,8 @@ It is the ``bracing`` entry of :mod:`openfemconex.bracing_project` with ``suppor
 * the load cases also have ``Mc``, the moment of the column that compresses the loaded face.
 
 The checks are those of OpenConex (:mod:`openconex.connections.bracing.hss_corner`), from
-AISC Design Guide 24, 2nd ed., Chapter 8. This joint has no CalculiX model yet.
+AISC Design Guide 24, 2nd ed., Chapter 8. The CalculiX model is that of the other columns
+(:mod:`.ar_mesh`, :mod:`.ar_fem`), with the real tube.
 """
 
 from __future__ import annotations
@@ -31,12 +32,16 @@ from openconex.core.model import HSSKind, HSSShape
 from openfemconex.end_plate_project import _Reader, _text
 from openfemconex.i18n import tr
 
-__all__ = ["CODES", "NO_FEM", "NO_SCBF", "THROUGH_END", "across", "any_through", "beam_plate",
-           "column", "column_end", "column_text", "installation_notes", "limitations", "require",
-           "templates"]
+__all__ = ["ASD_NOTE", "CODES", "FEM_NOTE", "NO_SCBF", "THROUGH_END", "across", "any_through",
+           "beam_plate", "column", "column_end", "column_text", "installation_notes",
+           "limitations", "require", "templates"]
 
-NO_FEM = ("La unión a una columna HSS todavía no tiene modelo CalculiX: esta combinación solo "
-          "tiene las verificaciones analíticas.")
+FEM_NOTE = ("El desplazamiento de la pared es el mayor junto a cada placa, respecto a las "
+            "paredes laterales del tubo. Su límite, 3 % del ancho de la cara, es el que IIW y "
+            "CIDECT usan para la resistencia última; no es de AISC.")
+ASD_NOTE = ("En ASD el modelo lleva 1.5 veces las cargas de la combinación y las resistencias de "
+            "diseño LRFD: es la misma seguridad (Ω φ = 1.5), y así los límites de deformación "
+            "valen para la resistencia. Las fuerzas de los bordes se dan sin ese factor.")
 NO_SCBF = ("la unión a una columna HSS se calcula para pórticos ordinarios (OCBF): no hay "
            "un procedimiento publicado para que gire lo que pide un SCBF")
 CODES = {
@@ -156,7 +161,15 @@ def column_text(data: Mapping[str, Any], conn: BeamColumnBrace) -> str:
     return text
 
 
+_WALL = ("La pared del tubo se hunde o se levanta más de 3 % de su ancho: haga pasante la "
+         "cartela y la placa de la viga, use una pared más gruesa o una cara más angosta, o "
+         "alargue la cartela en la columna.")
 ADVICE: list[tuple[str, str]] = [
+    ("fem_indentation", _WALL),
+    ("fem_column_strain", "Use un tubo de pared más gruesa, alargue la cartela en la columna o "
+                          "haga pasantes la cartela y la placa de la viga."),
+    ("fem_column_back_weld", "Aumente el filete de la cartela a la columna o su alto en ella."),
+    ("fem_link_back_weld", "Aumente el filete de la placa pasante o alárguela."),
     ("column_wall_group", "La cartela y la placa de la viga empujan o tiran juntas de la pared "
                           "del tubo: use un tubo de pared más gruesa o de cara más angosta, o "
                           "haga pasantes la cartela y la placa de la viga."),
@@ -195,12 +208,19 @@ def installation_notes(conn: BeamColumnBrace) -> list[str]:
     return notes
 
 
+FEM_SCOPE = (
+    "Modelo CalculiX en la columna HSS: tubo de esquinas rectas, sin su radio; sin contacto de una "
+    "placa pasante con el canto de su ranura, así que solo la unen sus filetes; filetes a lo largo "
+    "del tubo con un reparto plástico de su fuerza y su par.")
+
+
 def limitations(data: Mapping[str, Any], conn: BeamColumnBrace) -> list[str]:
     del data
     out = [
         "Columna HSS cuadrada o rectangular, sin concreto: la pared cargada se verifica con la "
         "Guía de Diseño 24 (2.ª ed., Capítulo 8) y AISC 360-22 Capítulo K, con la carga y el "
-        "momento de la columna en el factor Q_f. La unión no tiene todavía modelo CalculiX.",
+        "momento de la columna en el factor Q_f.",
+        FEM_SCOPE,
         "Criterios del programa en la columna HSS: las placas que empujan o tiran a la vez de la "
         "misma cara se revisan también como un solo mecanismo de líneas de fluencia, y las dos "
         "paredes laterales toman la fuerza normal de la unión a cortante (§J10.6 con el área "

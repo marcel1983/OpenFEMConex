@@ -52,7 +52,7 @@ beyond the gussets (tension positive) and the moment ``M`` (``cjp`` only), plus 
 ``Vc`` and axial force ``Nc`` of the column and, for an HSS, its moment ``Mc``.
 The analytic checks are those of OpenConex
 (:mod:`openconex.connections.bracing.corner`); the joints also have a CalculiX
-model (:mod:`openfemconex.ar_fem`), except at an HSS column (:func:`has_fem`).
+model (:mod:`openfemconex.ar_fem`).
 """
 
 from __future__ import annotations
@@ -244,11 +244,6 @@ def on_hss(data: Mapping[str, Any]) -> bool:
     return str(data.get("support") or "") == "hss"
 
 
-def has_fem(data: Mapping[str, Any]) -> bool:
-    """Whether the joint has a CalculiX model."""
-    return not on_hss(data)
-
-
 def kind_of(data: Mapping[str, Any]) -> str:
     """Key of the Agregar conexión dialog (and of its icon) of an entry."""
     if on_hss(data):
@@ -279,8 +274,6 @@ def must_rotate(data: Mapping[str, Any]) -> bool:
 def curve_keys(data: Mapping[str, Any], conn: BeamColumnBrace) -> list[str]:
     """Curves that "Resolver" adds (:func:`openfemconex.ar_curves.curve_keys`). The two
     moment-rotation curves of a joint that must turn are always solved."""
-    if not has_fem(data):
-        return []
     from openfemconex import ar_curves
 
     keys = ar_curves.curve_keys(conn) if data.get("curves", True) else []
@@ -1173,10 +1166,18 @@ def _fem_blocks(conn: BeamColumnBrace, combo: Combination, side, units: UnitSyst
                  ["Arriostre superior: desplazamiento fuera del plano" if up else
                   "Arriostre inferior: desplazamiento fuera del plano",
                   fmt(abs(r.sideways[role]), Kind.LENGTH, units)]]
+    names = {"upper": "Cartela superior: desplazamiento de la pared del tubo",
+             "lower": "Cartela inferior: desplazamiento de la pared del tubo",
+             "beam": "Placa de la viga: desplazamiento de la pared del tubo"}
+    rows += [[names[k], fmt(abs(v), Kind.LENGTH, units)] for k, v in r.indentation.items()]
     rows += [["Deformación plástica máxima", f"{100 * max(r.peeq.values(), default=0.0):.2f} %"],
              ["Presión de contacto máxima", fmt(r.pressure, Kind.STRESS, units)],
              ["Incrementos y tiempo de CalculiX", f"{r.increments}, {r.seconds:.0f} s"]]
     out.append(("table", ["Resultado", "FEM"], rows, {1}))
+    if r.indentation:
+        out.append(("p", bracing_hss.FEM_NOTE, "note"))
+        if combo.method is Method.ASD:
+            out.append(("p", bracing_hss.ASD_NOTE, "note"))
     vtu = side.vtu
     figs = [(c, f"{figure_base}{f}") for c, f in figures.get(
         vtu.name if vtu is not None else "", []) if f]
@@ -1276,9 +1277,7 @@ def report_blocks(data: Mapping[str, Any], results: BracingResults, units: UnitS
                                                ratio=f"{r.worst.ratio:.2f}")))
         for side in r.fem:
             blocks += _fem_blocks(conn, c, side, units, fem_figures, figure_base)
-        if not has_fem(data):
-            blocks.append(("p", bracing_hss.NO_FEM, "note"))
-        elif not r.fem:
+        if not r.fem:
             blocks.append(("p", "Esta combinación no se resolvió con CalculiX: solo tiene "
                                 "las verificaciones analíticas.", "note"))
         blocks += [("h3", "Fuerzas en los bordes de las cartelas"),

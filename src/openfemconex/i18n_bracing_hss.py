@@ -70,30 +70,67 @@ EN: dict[str, str] = {
         "that compresses the face of the joint. The ASCE 7 combinations (LRFD or ASD) are "
         "generated from the types, with wind and seismic in both directions. A number without "
         "unit is taken in the units of the project.",
-    "La unión a una columna HSS todavía no tiene modelo CalculiX: el resultado es el de las "
-    "verificaciones analíticas.":
-        "The joint at an HSS column does not have a CalculiX model yet: the result is that of "
-        "the analytic checks.",
     "Arriostres en columna HSS":
         "Braces at an HSS column",
     "Uno o dos arriostres con cartela soldada a la cara de una columna HSS cuadrada o "
     "rectangular, y viga con placa simple. Pared del tubo por líneas de fluencia. Cálculo "
-    "analítico AISC 360-22, Manual 16.ª ed. Parte 13 y Guías de Diseño 24 y 29.":
+    "analítico AISC 360-22, Manual 16.ª ed. Parte 13 y Guías de Diseño 24 y 29, y modelo CalculiX.":
         "One or two braces with a gusset welded to the face of a square or rectangular HSS "
         "column, and a beam with a single plate. Wall of the tube with yield lines. Analytic "
-        "calculation to AISC 360-22, Manual 16th ed. Part 13 and Design Guides 24 and 29.",
+        "calculation to AISC 360-22, Manual 16th ed. Part 13 and Design Guides 24 and 29, and a "
+        "CalculiX model.",
     "Arriostres con cartela pasante en columna HSS":
         "Braces with a through gusset at an HSS column",
     "La cartela y la placa de la viga atraviesan la columna HSS y se sueldan a sus dos caras, "
     "que comparten la fuerza normal: para arriostres con más carga o paredes más delgadas. "
-    "Cálculo analítico AISC 360-22 y Guías de Diseño 24 y 29.":
+    "Cálculo analítico AISC 360-22 y Guías de Diseño 24 y 29, y modelo CalculiX.":
         "The gusset and the plate of the beam go through the HSS column and are welded to its "
         "two faces, which share the normal force: for braces with more load or thinner walls. "
-        "Analytic calculation to AISC 360-22 and Design Guides 24 and 29.",
-    "La unión a una columna HSS todavía no tiene modelo CalculiX: esta combinación solo tiene "
-    "las verificaciones analíticas.":
-        "The joint at an HSS column does not have a CalculiX model yet: this combination only "
-        "has the analytic checks.",
+        "Analytic calculation to AISC 360-22 and Design Guides 24 and 29, and a CalculiX model.",
+    "El desplazamiento de la pared es el mayor junto a cada placa, respecto a las paredes "
+    "laterales del tubo. Su límite, 3 % del ancho de la cara, es el que IIW y CIDECT usan para la "
+    "resistencia última; no es de AISC.":
+        "The displacement of the wall is the largest next to each plate, relative to the side "
+        "walls of the tube. Its limit, 3 % of the width of the face, is the one that IIW and "
+        "CIDECT use for the ultimate strength; it is not from AISC.",
+    "En ASD el modelo lleva 1.5 veces las cargas de la combinación y las resistencias de diseño "
+    "LRFD: es la misma seguridad (Ω φ = 1.5), y así los límites de deformación valen para la "
+    "resistencia. Las fuerzas de los bordes se dan sin ese factor.":
+        "In ASD the model takes 1.5 times the loads of the combination and the LRFD design "
+        "strengths: it is the same safety (Ω φ = 1.5), and so the deformation limits are valid "
+        "for the strength. The forces on the edges are given without that factor.",
+    "Modelo CalculiX en la columna HSS: tubo de esquinas rectas, sin su radio; sin contacto de "
+    "una placa pasante con el canto de su ranura, así que solo la unen sus filetes; filetes a lo "
+    "largo del tubo con un reparto plástico de su fuerza y su par.":
+        "CalculiX model at the HSS column: tube with square corners, without their radius; no "
+        "contact of a through plate with the edge of its slot, so only its fillets join it; "
+        "fillets along the tube with a plastic distribution of their force and couple.",
+    "La pared del tubo se hunde o se levanta más de 3 % de su ancho: haga pasante la cartela y la "
+    "placa de la viga, use una pared más gruesa o una cara más angosta, o alargue la cartela en "
+    "la columna.":
+        "The wall of the tube moves in or out more than 3 % of its width: take the gusset and "
+        "the plate of the beam through, use a thicker wall or a narrower face, or make the "
+        "gusset longer on the column.",
+    "Use un tubo de pared más gruesa, alargue la cartela en la columna o haga pasantes la "
+    "cartela y la placa de la viga.":
+        "Use a tube with a thicker wall, make the gusset longer on the column or take the gusset "
+        "and the plate of the beam through.",
+    "Aumente el filete de la cartela a la columna o su alto en ella.":
+        "Increase the fillet of the gusset to the column or its height on it.",
+    "Cartela superior: desplazamiento de la pared del tubo":
+        "Upper gusset: displacement of the wall of the tube",
+    "Cartela inferior: desplazamiento de la pared del tubo":
+        "Lower gusset: displacement of the wall of the tube",
+    "Placa de la viga: desplazamiento de la pared del tubo":
+        "Plate of the beam: displacement of the wall of the tube",
+    "FEM: filetes de la cartela pasante a la cara posterior":
+        "FEM: fillets of the through gusset to the back face",
+    "FEM: filetes de la placa pasante a la cara posterior":
+        "FEM: fillets of the through plate to the back face",
+    "FEM: desplazamiento de la pared del tubo (3 % de B)":
+        "FEM: displacement of the wall of the tube (3 % of B)",
+    "pared de la columna HSS desplazada 3 % de su ancho":
+        "wall of the HSS column moved 3 % of its width",
     "la unión a una columna HSS se calcula para pórticos ordinarios (OCBF): no hay un "
     "procedimiento publicado para que gire lo que pide un SCBF":
         "the joint at an HSS column is calculated for ordinary frames (OCBF): there is no "
@@ -165,11 +202,10 @@ EN: dict[str, str] = {
         "pass the plate; weld both faces before erecting the beam.",
     "Columna HSS cuadrada o rectangular, sin concreto: la pared cargada se verifica con la Guía "
     "de Diseño 24 (2.ª ed., Capítulo 8) y AISC 360-22 Capítulo K, con la carga y el momento de "
-    "la columna en el factor Q_f. La unión no tiene todavía modelo CalculiX.":
+    "la columna en el factor Q_f.":
         "Square or rectangular HSS column, without concrete: the loaded wall is checked with "
         "Design Guide 24 (2nd ed., Chapter 8) and AISC 360-22 Chapter K, with the axial force "
-        "and the moment of the column in the factor Q_f. The joint does not have a CalculiX "
-        "model yet.",
+        "and the moment of the column in the factor Q_f.",
     "Criterios del programa en la columna HSS: las placas que empujan o tiran a la vez de la "
     "misma cara se revisan también como un solo mecanismo de líneas de fluencia, y las dos "
     "paredes laterales toman la fuerza normal de la unión a cortante (§J10.6 con el área de §G4).":

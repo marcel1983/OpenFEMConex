@@ -317,7 +317,21 @@ Not offered here:
   brace always leaves one.
 - **SCBF**: only ordinary frames (OCBF). There is no published procedure for the joint at the tube to
   turn 0.025 rad.
-- **CalculiX model**: this joint does not have one yet; the verdict is that of the formulas.
+
+**CalculiX model.** It has the real tube, with square corners and two layers of solids in its wall. A
+through gusset is one piece that crosses the tube through two slots; only the fillets of its two faces
+join it. Besides the usual checks:
+
+- **Wall of the tube**: its displacement next to each plate, relative to the side walls, is no more than
+  3 % of B. It is the ultimate limit of IIW and CIDECT, not of AISC: past it the wall works as a
+  membrane and the force keeps growing.
+- **Fillets along the tube**: they are checked with a plastic distribution in equilibrium with the force
+  and the couple of each fillet: f = N/L ± 4M/L² across and V/L along it. As the wall bends, the stiff
+  springs of the model would give a peak at the ends that a ductile fillet spreads.
+- **Column**: Nc and Mc act with the other loads, and Mc compresses the face of the joint. If the column
+  ends nearby, the tube of the model ends there too, open, and is fixed below.
+- **ASD**: the model takes 1.5 times the loads and the LRFD design strengths, which is the same
+  safety.
 
 When the wall fails, what helps most is taking the gusset through, then a thicker tube and, last, a
 longer gusset on the column. The example `examples/arriostres_columna_hss.ocnx` has four joints.
@@ -527,7 +541,8 @@ With *Curves of the joint with CalculiX* ticked in *Identification*, Solve adds 
 
 The curves use nominal strengths, without factors: they describe the behaviour, not the design
 strength. They end where a bolt reaches its ultimate deformation, a fillet its nominal strength
-or the force stops growing, whichever comes first. They do not enter the verdict, except for the
+or the force stops growing, whichever comes first; at an HSS column, also where its wall moves
+3 % of its width. They do not enter the verdict, except for the
 rotation that an SCBF asks for (see *Seismic design*): the moment-rotation curve is then solved in
 both directions.
 Each curve is a separate model and may take several minutes; they can be left unticked while the
@@ -585,6 +600,22 @@ The joint at an HSS column was compared with Example 8.1 of Design Guide 24 (HSS
 45°): the wall resists 25.8 kips in LRFD and 16.8 in ASD with the gusset on the face, and twice as much
 with the gusset through. The program gives the same within 1 %. The single mechanism of several plates
 and the side walls were checked by hand.
+
+The CalculiX model of that joint was compared with the common mechanism of the gusset and the plate of
+the beam in a thin tube, HSS8X8X1/4 A500 Gr. C with plates of 1/2 and 3/8 in and no load on the column.
+Force of the brace, without factors:
+
+| Joint | CalculiX, at 3 % of B | Yield mechanism | Ratio |
+|---|---|---|---|
+| On the face, tension | 183 kN | 206 kN | 0.89 |
+| On the face, compression | 157 kN | 206 kN | 0.76 |
+| Through, tension | 321 kN | 413 kN | 0.78 |
+
+The model is more demanding than the mechanism: in a tube with a thin wall it may govern. The force keeps
+growing past 3 % of B, and in compression the dented wall is less stiff than in tension. These values
+are for the normal mesh: with the column a third finer the one in compression drops 3 %, and with the
+fast mesh (20 mm) the three are 13 to 15 % higher, so a thin tube should be checked with the normal
+one. It was not compared with tests.
 
 The CalculiX model of the joint of Example 5.5, with a fast mesh, gives the same failure mode as the
 formulas: the gusset governs. In compression it buckles at 390 kips and in tension it yields and

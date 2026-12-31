@@ -42,13 +42,13 @@ def test_templates_pass(kind):
     assert conn.on_hss and conn.ec == pytest.approx(conn.column.d / 2)
     assert bracing_hss.any_through(conn) is (kind == "bracing_hss_through")
     assert "Mc" in bp.used_keys(data) and "M" not in bp.used_keys(data)
-    assert not bp.has_fem(data) and bp.curve_keys(data, conn) == []
+    assert bp.curve_keys(data, conn) == ["upper.tension", "upper.compression", "moment"]
     assert "HSS10X10" in bp.summary(data)
 
 
 def test_a_w_column_keeps_its_loads_and_model():
     data = bp.new_connection("AR-1")
-    assert "Mc" not in bp.used_keys(data) and bp.has_fem(data)
+    assert "Mc" not in bp.used_keys(data)
     assert not bp.build(data, UNITS).on_hss
 
 
@@ -172,10 +172,10 @@ def test_every_check_has_title_and_advice():
 def test_report():
     data = entry("bracing_hss_through")
     page = bp.report_html(data, bp.run(data, UNITS), UNITS, {"name": "P"}, figures="img")
-    for text in ("Guías de Diseño 24", "ar_hss.png", "las dos caras", "todavía no tiene modelo",
+    for text in ("Guías de Diseño 24", "ar_hss.png", "las dos caras", "FEM",
                  "la placa atraviesa la columna", "Q_f"):
         assert text in page, text
-    assert "Marque" not in page and "no se resolvió con CalculiX" not in page
+    assert "todavía no tiene modelo" not in page
 
 
 @pytest.mark.parametrize("turned", [False, True])

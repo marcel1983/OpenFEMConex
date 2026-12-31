@@ -442,7 +442,7 @@ def limitations(data: Mapping[str, Any], conn: BeamColumnBrace) -> list[str]:
         "Las fuerzas normales de las cartelas a la columna no se reducen por la deformación del "
         "pórtico, que abre y cierra el ángulo entre la viga y la columna: no se verifica ese "
         "efecto.",
-        *(bracing_hss.limitations(data, conn) if conn.on_hss else [FEM_SCOPE]),
+        FEM_SCOPE, *(bracing_hss.limitations(data, conn) if conn.on_hss else []),
     ]
     if any(side.brace.section.kind is BraceKind.W for _, side in conn.sides()):
         out.append(W_SCOPE)

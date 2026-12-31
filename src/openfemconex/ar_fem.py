@@ -28,13 +28,21 @@ axial force of the column on its top end. The end of a brace moves freely but do
 turn out of plane nor twist (a gusset can buckle sideways with it); the end of the beam is
 held sideways; the ends of the column are pinned. The shear of the column (``Vc``) is that
 of the frame: it stays in the analytic check of the panel zone.
+
+An **HSS column** (:mod:`.bracing_hss`) also takes its moment ``Mc`` at both ends, with the
+loaded face in compression. The displacement of its wall at each plate, relative to the side
+walls, is limited to 3 % of the width of the face (IIW and CIDECT), as in :mod:`.hc_fem`. That
+limit and the plastic strain are strength limits, so an ASD combination is solved with 1.5
+times its loads against the LRFD strengths: the same safety, because Ω φ = 1.5. A column that
+ends near the joint has its upper end free, with its axial force and moment as stresses, and
+its lower end fixed.
 """
 
 from __future__ import annotations
 
 import json
 import math
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field, fields, replace
 from pathlib import Path
 from typing import Any
 
@@ -84,6 +92,12 @@ PART_CODES = {"beam": 1, "column": 2, "gusset": 3, "link": 4, "lap": 4, "stiffen
               "web_part": 4, "claw": 4, "brace": 5, "concrete": 6}
 """Part numbers (cell data ``part`` of the .vtu)."""
 PART_NAMES = {1: "viga", 2: "columna", 3: "cartela", 4: "placas o ángulos", 5: "arriostre"}
+
+
+INDENTATION = 0.03
+"""Displacement of the wall of a tube at its ultimate load over the width of its face."""
+ASD_FACTOR = 1.5
+"""Ω φ: loads of an ASD combination in the model of a joint at an HSS column."""
 
 
 def tie_stiffness(m: JointModel) -> float:
@@ -137,7 +151,8 @@ def write_inp(path: str | Path, m: ARModel, forces: BracingForces, ec: float, *,
                                                   strict=True)},
               **{i: (m.beam_x, 0.0, 0.0) for i in num.beam}}
     ends = [("COLLOW", m.column_ends[0], num.column[0:2]),
-            ("COLTOP", m.column_ends[1], num.column[2:4]), ("BEAMEND", m.beam_end, num.beam)]
+            *([] if m.free_top else [("COLTOP", m.column_ends[1], num.column[2:4])]),
+            ("BEAMEND", m.beam_end, num.beam)]
     with path.open("w") as f:
         write_joint(f, m, num, points, ends, "braces at a beam-column joint",
                     None if curve is not None else method)
@@ -333,7 +348,9 @@ def _step(f, m: ARModel, num: Numbering, forces: BracingForces, ec: float, incre
           curve: Curve | None) -> None:
     low, low_rot, top, top_rot = num.column
     ref, rot = num.beam
-    f.write(f"*BOUNDARY\n{low}, 1, 3\n{low_rot}, 3, 3\n{top}, 1, 2\n{top_rot}, 3, 3\n"
+    upper = f"{top}, 1, 2\n{top_rot}, 3, 3\n" if not m.free_top else ""
+    f.write(f"*BOUNDARY\n{low}, 1, 3\n"
+            f"{low_rot}, {1 if m.free_top else 3}, 3\n{upper}"
             f"{ref}, 2, 2\n{rot}, 1, 1\n{rot}, 3, 3\n")
     if len(m.web_fixed):
         _set(f, "WEBFIXED", m.web_fixed)
@@ -344,8 +361,10 @@ def _step(f, m: ARModel, num: Numbering, forces: BracingForces, ec: float, incre
                              | {v for b in m.bolts for v in (b.a, b.b)}))
     if m.contacts:
         _set(f, "CONTACTS", sorted({v for c in m.contacts for v in c[:2]}))
-    _set(f, "ENDS", [*num.column, *num.beam, *[v for q in num.braces.values() for v in q]])
-    _set(f, "COLUMNLINE", [*m.column_line[0], *m.column_line[1], *m.column_axis])
+    column = num.column[:2] if m.free_top else num.column
+    _set(f, "ENDS", [*column, *num.beam, *[v for q in num.braces.values() for v in q]])
+    _set(f, "COLUMNLINE", sorted({int(i) for q in (*m.column_line, m.column_axis, *[
+        ids for rows in m.wall.values() for row in rows for ids in row[:2]]) for i in q}))
     f.write(f"*STEP, NLGEOM, INC={increments}\n*STATIC\n{initial}, 1.0, {min_increment:g}, "
             f"{max_increment}\n*CONTROLS, PARAMETERS=TIME INCREMENTATION\n"
             "8, 10, 9, 30, 15, 4, 0, 10\n")
@@ -356,8 +375,13 @@ def _step(f, m: ARModel, num: Numbering, forces: BracingForces, ec: float, incre
             if role in num.braces and P:
                 loads.append((num.braces[role][2], 1, P))
         R, N = forces.R_beam, forces.N_beam
-        loads += [(ref, 1, N), (ref, 3, -R), (rot, 2, forces.M_beam - (m.beam_x - ec) * R),
-                  (top, 3, -abs(forces.column_axial))]
+        loads += [(ref, 1, N), (ref, 3, -R), (rot, 2, forces.M_beam - (m.beam_x - ec) * R)]
+        Mc = abs(forces.column_moment)
+        if m.free_top:
+            loads += _end_stress(m, forces.column_axial, Mc)
+        else:
+            loads += [(top, 3, -abs(forces.column_axial) if not m.wall
+                       else -forces.column_axial), (low_rot, 2, -Mc), (top_rot, 2, Mc)]
         f.write("*CLOAD\n")
         for node, dof, v in loads:
             if abs(v) > 1e-9:
@@ -371,6 +395,14 @@ def _step(f, m: ARModel, num: Numbering, forces: BracingForces, ec: float, incre
     if m.contacts:
         f.write("*NODE PRINT, NSET=CONTACTS\nU\n")
     f.write("*NODE FILE\nU\n*EL FILE\nS, PEEQ\n*END STEP\n")
+
+
+def _end_stress(m: ARModel, N: float, M: float) -> list[tuple[int, int, float]]:
+    """Loads of the open end of the column: the stress of its axial force (compression
+    positive) and of a moment that compresses the loaded face."""
+    x = {i: float(m.nodes[i - 1, 0]) for i, _ in m.free_top}
+    inertia = sum(a * x[i] ** 2 for i, a in m.free_top)
+    return [(i, 3, -a * (N + M * x[i] / inertia)) for i, a in m.free_top]
 
 
 # ------------------------------------------------------------------------- results
@@ -398,6 +430,9 @@ class ARFemResult:
     """Largest contact pressure [MPa]."""
     seconds: float = 0.0
     increments: int = 0
+    indentation: dict[str, float] = field(default_factory=dict)
+    """HSS column: largest displacement of its wall at each plate relative to the side
+    walls, positive out of the tube [mm]."""
 
     def to_dict(self) -> dict:
         return dict(self.__dict__)
@@ -457,8 +492,18 @@ def weld_line(u: dict, m: JointModel, w: Weld) -> tuple[float, float]:
     """(normal, shear) force per length of the most loaded fillet of ``w`` [N/mm]: its
     mean along the slot of a tube; along the other edges, the worst end of the line fitted
     to the force of the stations (the elastic method, without the local peaks that a
-    fillet redistributes)."""
+    fillet redistributes).
+
+    Along a tube (``plastic``) it is a distribution in equilibrium with the force and the
+    couple of each fillet: the shear along the weld uniform (AISC 360-22 J2.2b(d): the whole
+    length of a longitudinal fillet is effective) and, across it, f = F/L ± 4M/L², one block
+    on each half. The wall bends between the side walls, and the stiff springs would give the
+    ends of the fillets an elastic peak and, across the plate, equal and opposite forces that
+    balance each other: neither is needed to carry the load (AISC Manual Part 8 also takes
+    weld groups at their ultimate strength)."""
     F = weld_pair_forces(u, m, w)
+    if w.plastic:
+        return _plastic_line(F, w)
     n = len(w.position)
     worst = (0.0, 0.0)
     for share in (w.face, 1.0 - w.face):
@@ -472,6 +517,24 @@ def weld_line(u: dict, m: JointModel, w: Weld) -> tuple[float, float]:
             ends = [_fit_ends(w.position, q[:, k] / w.lengths, w.lengths) for k in range(3)]
             values = [np.array([e[j] for e in ends]) for j in (0, 1)]
         for v in values:
+            shear = float(v @ w.along)
+            normal = float(np.linalg.norm(v - shear * w.along))
+            if math.hypot(normal, shear) > math.hypot(*worst):
+                worst = (normal, abs(shear))
+    return worst
+
+
+def _plastic_line(F: np.ndarray, w: Weld) -> tuple[float, float]:
+    """See :func:`weld_line`: (normal, shear) of the most loaded half of a fillet."""
+    L = float(w.lengths.sum())
+    arm = (w.position - (w.position[0] + w.position[-1]) / 2)[w.station]
+    worst = (0.0, 0.0)
+    for share in (w.face, 1.0 - w.face):
+        q = F * share[:, None]
+        q[:, 1] = F[:, 1] / 2  # the pair of fillets, without what they balance
+        mean, couple = q.sum(axis=0) / L, 4 * (arm[:, None] * q).sum(axis=0) / L**2
+        couple = couple - (couple @ w.along) * w.along
+        for v in (mean + couple, mean - couple):
             shear = float(v @ w.along)
             normal = float(np.linalg.norm(v - shear * w.along))
             if math.hypot(normal, shear) > math.hypot(*worst):
@@ -512,11 +575,15 @@ def interface_results(u: dict, m: ARModel, conn: BeamColumnBrace, method: Method
         if isinstance(side.column, GussetShear):
             beta = side.column.bottom + side.column.connection.element.length / 2
         for w in m.welds:
-            if w.group == f"{role}.column":
+            if w.group in (f"{role}.column", f"{role}.column_back"):
                 F = weld_pair_forces(u, m, w)
-                z = sign * m.nodes[np.array([a for a, _ in w.pairs]) - 1, 2]
-                Hc, Vc = float(F[:, 0].sum()), float(sign * F[:, 2].sum())
-                Mc = float((F[:, 0] * (z - (z.min() + z.max()) / 2)).sum())
+                x, _, z = m.nodes[np.array([a for a, _ in w.pairs]) - 1].T
+                z = sign * z
+                Hc += float(F[:, 0].sum())
+                Vc += float(sign * F[:, 2].sum())
+                Mc += float((F[:, 0] * (z - (z.min() + z.max()) / 2)).sum())
+                if w.group.endswith("_back"):  # about the loaded face
+                    Mc -= float((sign * F[:, 2] * (x - ec)).sum())
         for (f, _, _), b in zip(planes, m.bolts, strict=True):
             if b.group == f"{role}.link":  # force of the gusset on the plate or angle
                 fx, fw = -float(f[0]), -sign * float(f[2])
@@ -547,6 +614,17 @@ def interface_results(u: dict, m: ARModel, conn: BeamColumnBrace, method: Method
     return out
 
 
+def indentations(u: dict, m: ARModel) -> dict[str, float]:
+    """See :attr:`ARFemResult.indentation`; ``u``: displacements of the column nodes."""
+    out = {}
+    for name, rows in m.wall.items():
+        values = [sign * float(np.mean([u[i][0] for i in face]) - np.mean([u[i][0]
+                                                                           for i in side]))
+                  for face, side, sign in rows if all(i in u for i in (*face, *side))]
+        out[name] = max(values, key=abs, default=0.0)
+    return out
+
+
 def _peeq_by_part(peeq: np.ndarray, m: JointModel) -> dict[str, float]:
     out: dict[str, float] = {}
     for p in m.parts:
@@ -573,8 +651,14 @@ def contact_pressures(u: dict, m: JointModel) -> np.ndarray:
 
 def read_result(base: Path, m: ARModel, conn: BeamColumnBrace, run,
                 method: Method = Method.LRFD) -> ARFemResult:
-    return read_joint(base, m, numbering(m), run, method,
-                      lambda u: interface_results(u, m, conn, method))
+    res = read_joint(base, m, numbering(m), run, method,
+                     lambda u: interface_results(u, m, conn, method))
+    if m.wall:
+        from openfemconex.results import read_dat
+
+        res.indentation = indentations(
+            read_dat(base.with_suffix(".dat")).get("displacements/COLUMNLINE", {}), m)
+    return res
 
 
 def read_joint(base: Path, m: JointModel, num, run, method: Method, interfaces) -> ARFemResult:
@@ -657,6 +741,7 @@ def write_vtu(path: Path, m: JointModel, frd: Path | None) -> Path:
 # ------------------------------------------------------------------------- checks
 WELD_IDS = {"part_weld": "web_part_weld", "claw_weld": "claw_weld", "beam": "beam_weld",
             "link": "link_weld", "brace": "brace_weld", "column": "column_weld",
+            "link_back": "link_back_weld", "column_back": "column_back_weld",
             "plate": "plate_weld", "stiffener": "stiffener_weld",
             "stiffener_flange": "stiffener_flange_weld"}
 BOLT_IDS = {"part_gusset": "web_part_gusset_bolt", "part_brace": "web_part_brace_bolt",
@@ -722,6 +807,14 @@ def fem_checks(conn, res: ARFemResult, m: JointModel, ed: Edition = CURRENT,
         ids = (_id(key, f"{key.split('.')[-1]}_strain") if "." in key
                else (f"{P}.fem_{key}_strain", f"check.{P}.fem_{key}_strain"))
         out.append(_named(_strain(ids[0], strain, strain_limit, label), ids))
+    for name, value in getattr(res, "indentation", {}).items():
+        clause = "FEM criterion (IIW, CIDECT: 3 %)"
+        c = _calc(method, label)
+        demand = c.step(r"\delta", r"\text{FEM}", abs(value), Kind.LENGTH, "FEM")
+        cap = c.step(r"\delta_{lim}", r"0.03\,B", INDENTATION * conn.column.bf, Kind.LENGTH,
+                     clause)
+        ids = _id(f"{name}.wall", "indentation")
+        out.append(_named(c.result(ids[0], clause, demand, cap, Kind.LENGTH), ids))
     if not res.converged:
         out.append(unconverged(f"{P}.fem_converged", res.fraction, label, method))
     return out
@@ -794,11 +887,22 @@ def solve_combination(conn: BeamColumnBrace, combo, workdir: str | Path, *,
     if not combo.any_load():
         return []
     joint = expected_joint(conn) if combo.capacity else conn
+    forces, method, factor = combo.forces(), combo.method, 1.0
+    if joint.on_hss and method is Method.ASD:
+        factor, method = ASD_FACTOR, Method.LRFD
+        forces = BracingForces(**{f.name: factor * getattr(forces, f.name)
+                                  for f in fields(forces)})
+
+    def read(base: Path, m: ARModel, run) -> ARFemResult:
+        res = read_result(base, m, joint, run, method)
+        res.interfaces = {edge: {k: v / factor for k, v in row.items()}
+                          for edge, row in res.interfaces.items()}
+        return res
+
     return solve_model(
         lambda: build_model(joint, _size(size, settings), fast), combo, workdir,
-        lambda path, m: write_inp(path, m, combo.forces(), joint.ec, method=combo.method),
-        lambda base, m, run: read_result(base, m, joint, run, combo.method),
-        lambda res, m, limit: fem_checks(joint, res, m, ed, combo.name, combo.method, limit),
+        lambda path, m: write_inp(path, m, forces, joint.ec, method=method), read,
+        lambda res, m, limit: fem_checks(joint, res, m, ed, combo.name, method, limit),
         **options)
 
 
