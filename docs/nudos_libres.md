@@ -706,11 +706,56 @@ Las tablas de las fases 4 a 7 son anteriores a la segunda. En los nudos en K NA-
 
 Un empalme grande tarda: EV-1, con 52 000 nodos y 8000 contactos, pasa de una hora con un hilo.
 
+**Uniones a momento a columna HSS.** Los cinco detalles y los ángulos soldados a las esquinas del tubo, con la combinación indicada y el mismo acero
+en los dos modelos (F_y y E enteros). *Lineal*: el nudo libre con las hipótesis del catálogo, pernos y filetes con su primera rigidez. La flecha es la de
+la punta de la viga, a 1.5 peraltes de la unión, y el esfuerzo es la media de von Mises de la columna a la altura de la viga, en los mismos puntos.
+
+| Unión y combinación | Resultado | Modelo actual | Nudo libre |
+|---|---|---|---|
+| Diafragma exterior apernado, vigas en dos caras, MT-1, LRFD-2 | Perno de las alas más cargado | 55.0 kN | 51.1 kN |
+| | Flecha | 5.96 mm | 10.04 mm |
+| | Esfuerzo de la columna | 82 MPa | 81 MPa |
+| Alas soldadas a la cara, MT-2, LRFD-2 | Perno del alma más cargado | 7.2 kN | 7.0 kN |
+| | Flecha | 3.29 mm | 2.97 mm; 3.27 mm con malla de 8 mm |
+| | Esfuerzo de la columna | 99 MPa | 90 MPa; −4 % con malla de 8 mm |
+| Placas pasantes, vigas en dos caras, MT-3, LRFD-2 | Pernos de las alas | 114.6 a 115.4 kN | 107.8 a 108.7 kN |
+| | Flecha | 7.15 mm | 14.93 mm; 7.30 mm lineal |
+| | Esfuerzo de la columna | 77 MPa | 89 MPa; 81 MPa lineal |
+| WT en cada ala, MT-4, LRFD-2 | Pernos de las alas | 81.6 a 81.9 kN | 77.6 a 79.2 kN |
+| | Ranura acampanada, media | 895 N/mm | 870 N/mm |
+| | Flecha | 5.13 mm | 10.62 mm; 5.19 mm lineal |
+| | Esfuerzo de la columna | 75 MPa | 81 MPa; 73 MPa lineal |
+| Diafragma exterior con filetes, MT-5, LRFD-2 | Filetes de la placa inferior al ala | 536 N/mm | 546 N/mm |
+| | Flecha | 3.23 mm | 3.30 mm |
+| | Esfuerzo de la columna | 82 MPa | 75 MPa |
+| Diafragma exterior a tope, separado 8 in, MT-6, ASD-2 ×1.5 | Flecha | 7.62 mm | 9.30 mm; 7.30 mm lineal |
+| | Esfuerzo de la columna | 121 MPa | 123 MPa; 117 MPa lineal |
+| Diafragma interior, MT-7, LRFD-2 | Perno del alma más cargado | 8.5 kN | 8.7 kN |
+| | Flecha | 3.40 mm | 3.54 mm |
+| | Esfuerzo de la columna | 78 MPa | 77 MPa |
+| Ángulos en las esquinas del tubo, CH-3, LRFD-2 | Pernos del alma de la viga, dos planos | 106.5 a 107.7 kN | 105.8 a 107.8 kN |
+| | Ranura acampanada, extremo más cargado | 1234 N/mm | 1219 y 1277 N/mm |
+
+Lo que pasa de 10 %:
+
+- **Flecha de MT-1, MT-3, MT-4 y MT-6, por las curvas de los pernos y los filetes.** El catálogo los deja con su primera rigidez, y aquí se deforman según el
+  Manual, Parte 7 y Parte 8. Con las hipótesis del catálogo la flecha de MT-3, MT-4 y MT-6 queda a +2, +1 y −4 %; en MT-1 no se repitió el cálculo. Las fuerzas de los pernos casi no cambian.
+- **MT-2, por la malla.** La pared se dobla en pocos elementos. Con 8 mm la flecha queda a −1 %. En una viga soldada a la cara de un tubo use la malla fina.
+- **Lectura de las soldaduras.** El catálogo divide la fuerza entre todo el largo del borde. Aquí se comprueba el peor décimo, que cae junto al ala o en una
+  esquina del tubo. Por eso el nudo libre puede no cumplir donde el catálogo sí: la ranura de la WT de MT-4 da 1.14 (0.56 en el catálogo), y es una unión rígida
+  que no reparte el pico. En MT-6 los filetes del diafragma y de la placa del alma a la columna dan 1.30 y 1.14, con las cargas de diseño.
+- **Bloque de cortante de la placa pasante de MT-3: 1.08, y 0.81 en el catálogo.** El nudo libre comprueba además el bloque en L, con una sola línea de cortante
+  y U_bs = 0.5.
+
+La comparación corrigió tres cosas de la conversión antes de publicarla: el alma de la viga tocaba la columna y la empujaba (`Cut.web`); el diafragma que se
+angosta sobre la viga solo quedaba soldado en su tramo recto; y toda la compresión de un diafragma pasaba por sus filetes, cuando el catálogo la cuenta por contacto.
+
 Pruebas: `tests/test_free_joint.py` y `tests/test_free_joint_shapes.py` (piezas, malla y leyes), `tests/test_free_joint_fem.py`
 (CalculiX), `tests/test_free_joint_buckling.py` (pandeo), `tests/test_free_joint_steel.py` (tubos redondos, altura variable, ranuras y
 pernos de tubos), `tests/test_free_joint_ends.py` (aberturas, placas dobladas, alma de la columna, apoyos y empalmes de armadura) y
 `tests/test_free_joint_catalog.py` (conversión, paredes y palanca), `tests/test_free_joint_concrete.py` (concreto, anclas y llave) y
-`tests/test_free_joint_seismic.py` (fuerzas de capacidad y requisitos, contra los del catálogo).
+`tests/test_free_joint_seismic.py` (fuerzas de capacidad y requisitos, contra los del catálogo) y
+`tests/test_free_joint_hss_moment.py` (cruces de tubo y placa, ranura acampanada y momento a columna HSS).
 
 ## Verificaciones
 

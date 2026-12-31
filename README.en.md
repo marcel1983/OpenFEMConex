@@ -439,7 +439,7 @@ checks by formula, as the prying in pairs of angles. It finds the critical elast
 when it is low, solves the joint with an initial bow. Each member can carry its seismic role
 (brace of an OCBF or SCBF, beam of an IMF or SMF, splice): the program adds the capacity loads of AISC 341-22 and
 AISC 358-22 and checks their requirements, and those of ACI 318-19 for the anchors. It gives the moment-rotation or
-force-displacement curve of each member and the report. It can start from 63 types of the catalogue,
+force-displacement curve of each member and the report. It can start from 74 types of the catalogue,
 and **Convert to free joint** copies any connection that can be described by pieces, with its
 loads, to change it. Example `examples/nudo_libre.ocnx`.
 
