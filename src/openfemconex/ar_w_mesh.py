@@ -73,8 +73,8 @@ def part_ends(brace, part: WebParts | ClawAngles) -> tuple[float, float]:
 
 
 def _holes(positions: list[float], d: float) -> list[float]:
-    """Mesh lines at the edges of the holes of the bolts of diameter ``d``."""
-    return [v + k * hole_diameter(d) / 2 for v in positions for k in (-1, 1)]
+    """Mesh lines at the edges and the middle of the holes of the bolts of diameter ``d``."""
+    return [v + k * hole_diameter(d) / 2 for v in positions for k in (-1, 0, 1)]
 
 
 def _cells(grid: _Grid, p, ss, ts, ys, solid) -> list:

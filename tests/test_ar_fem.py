@@ -17,6 +17,7 @@ from openconex.units import UnitSystem
 
 from openfemconex import ar_curves, ar_fem, ar_mesh
 from openfemconex import bracing_project as bp
+from openfemconex.holes import hole_diameter
 
 UNITS = UnitSystem()
 ANGLES = {"kind": "double_angle", "section": "L5X5X1/2", "lines": 1}
@@ -114,8 +115,10 @@ def test_plate_of_the_bolted_tube():
     cells = m.part("upper.lap").cells
     b = conn.upper.brace
     long = b.section_end + b.weld_length - b.tip
-    assert volumes(m.nodes, cells).sum() == pytest.approx(lap.width * lap.thickness * long,
-                                                          rel=0.01)
+    g = b.bolt_group
+    holes = g.rows * g.lines * math.pi / 4 * hole_diameter(g.bolt.diameter)**2
+    assert volumes(m.nodes, cells).sum() == pytest.approx(
+        (lap.width * long - holes) * lap.thickness, rel=0.01)
     # the bow, on the unfavourable side, adds to the eccentricity
     assert m.bow["upper"] < 0
     tube = np.unique(m.part("upper.brace").cells)

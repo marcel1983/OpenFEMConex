@@ -65,7 +65,7 @@ def test_the_deck_with_and_without_pretension(tmp_path):
     loads = F.fem_loads(combo)
     m = F.build_model(conn, fast=True)
     text = F.write_inp(tmp_path / "a.inp", m, loads).read_text()
-    assert text.count("*RIGID BODY") == 2 * len(m.bolts) + 2
+    assert text.count("*RIGID BODY") == 2  # the ends: the bolts follow the steel
     assert text.count("*STEP") == 1 and "*CONTACT PAIR" in text
     p = F.build_model(conn, fast=True, pretension=True)
     assert p.pretension == pytest.approx(124.5e3, rel=0.01)  # 3/4 in A325: 28 kips

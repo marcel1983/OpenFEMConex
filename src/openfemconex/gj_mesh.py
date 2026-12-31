@@ -146,7 +146,7 @@ def _chord_keys(joint: GussetJoint) -> list[float]:
     if isinstance(chord, AngleChord):
         if chord.bolts is not None:
             d = hole_diameter(chord.bolts.bolt.diameter)
-            keys += [u + k * d / 2 for u, _ in _bolt_points(joint, chord) for k in (-1, 1)]
+            keys += [u + k * d / 2 for u, _ in _bolt_points(joint, chord) for k in (-1, 0, 1)]
         else:
             keys += [um + k * L / 2 for L in (chord.toe_length, chord.heel_length) if L > 0
                      for k in (-1, 1)]
@@ -177,7 +177,7 @@ def _build_angle_chord(b: _Builder, joint: GussetJoint, chord: AngleChord, xs: l
     keys = []
     if chord.bolts is not None:
         d = hole_diameter(chord.bolts.bolt.diameter)
-        keys = [chord.e + w + k * d / 2 for w in {w for _, w in points} for k in (-1, 1)]
+        keys = [chord.e + w + k * d / 2 for w in {w for _, w in points} for k in (-1, 0, 1)]
     zs = _layers(z0, z0 + t, 2)[:-1] + _span([z0 + t, chord.e, *keys], 1.3 * h)
     ys = _layers(c, c + t, 2)[:-1] + _lines(across, c + t, c + other, 1.5 * h)
     for k, side in enumerate((1.0, -1.0)):

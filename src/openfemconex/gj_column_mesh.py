@@ -124,10 +124,10 @@ def _across(joint: TrussColumnGusset) -> list[float]:
     if isinstance(c, GussetWeld):
         out = [half]
     elif isinstance(c, GussetEndPlate):
-        out = [c.gage / 2 + k * hole_diameter(c.bolt.diameter) / 2 for k in (-1, 1)]
+        out = [c.gage / 2 + k * hole_diameter(c.bolt.diameter) / 2 for k in (-1, 0, 1)]
     elif c.connection.type is ShearType.DOUBLE_ANGLE:
         d = hole_diameter(c.connection.element.bolt.diameter)
-        out = [c.connection.gage / 2 + k * d / 2 for k in (-1, 1)]
+        out = [c.connection.gage / 2 + k * d / 2 for k in (-1, 0, 1)]
     else:
         out = [half]
     return [k * v for v in out for k in (-1, 1)]
@@ -159,8 +159,8 @@ def _build_end_plate(b: _Builder, joint: TrussColumnGusset, p: GussetEndPlate) -
     steel = steel_grade(p.grade, joint.library)
     half = joint.joint.thickness / 2
     ys = _span([-p.width / 2, p.width / 2, -half, half,
-                *[k * p.gage / 2 + j * d / 2 for k in (-1, 1) for j in (-1, 1)]], 1.2 * h)
-    zs = _span([z0, z1, *[z + k * d / 2 for z in bolts for k in (-1, 1)]], 1.2 * h)
+                *[k * p.gage / 2 + j * d / 2 for k in (-1, 1) for j in (-1, 0, 1)]], 1.2 * h)
+    zs = _span([z0, z1, *[z + k * d / 2 for z in bolts for k in (-1, 0, 1)]], 1.2 * h)
     grid = _Grid(b.nodes, 0)
     grid.fill(_layers(ec, ec + t, 2), ys, zs, lambda *_: True)
     b.add(LINK, grid.cells, Steel(steel.Fy, steel.Fu), "link", role=NAME)

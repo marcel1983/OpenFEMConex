@@ -90,7 +90,7 @@ def test_the_deck(coarse, tmp_path):
     conn, _, combo, m = coarse
     text = F.write_inp(tmp_path / "G.inp", m, F.fem_loads(conn, combo)).read_text()
     assert text.count("*CONTACT PAIR") == 2
-    assert text.count("*RIGID BODY") == 2 * 18 + 3 + 2
+    assert text.count("*RIGID BODY") == 3 + 2  # members and ends of the column, no bolts
     assert "TYPE=GAPUNI" not in text
     # the loads go in with a sticky contact, which two more steps release
     assert text.count("*STEP") == 3 and text.count("*CLOAD") == 1

@@ -69,7 +69,10 @@ def test_mesh(name):
     mc, m = coarse(name)
     assert all((v > 0).all() for v in volumes(m))
     used = np.unique(np.concatenate([c.ravel() for c in m.cells().values()]))
-    assert len(used) == len(m.nodes)
+    # the nodes left in no element are inside a hole
+    centres = np.array([(b.x, b.y, b.z) for side in m.sides for b in side.bolts])
+    for p in np.delete(m.nodes, used - 1, axis=0):
+        assert np.linalg.norm(centres - p, axis=1).min() < 40.0
     assert len(m.sides) == (2 if mc.two_sided else 1)
     assert m.nodes[m.column.ravel() - 1, 1].max() == pytest.approx(mc.B / 2)
     assert m.nodes[m.column.ravel() - 1, 0].min() == pytest.approx(-mc.H)

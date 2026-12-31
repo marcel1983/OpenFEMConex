@@ -104,8 +104,8 @@ def _bolt_xy(seat: TrussSeat) -> list[tuple[float, float]]:
 
 
 def _around(values, d: float) -> list[float]:
-    """Mesh lines at both sides of the bolts at ``values``."""
-    return [v + k * d / 2 for v in sorted(set(values)) for k in (-1, 1)]
+    """Mesh lines at the edges and the middle of the holes at ``values``."""
+    return [v + k * d / 2 for v in sorted(set(values)) for k in (-1, 0, 1)]
 
 
 def _mirrored(half: list[float]) -> list[float]:

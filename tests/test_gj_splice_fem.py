@@ -16,6 +16,7 @@ from openfemconex import ar_fem, gj_curves, gj_splice_fem, gj_splice_mesh
 from openfemconex import gusset_joint_project as gj
 from openfemconex import truss_end_project as te
 from openfemconex.ar_fem import CJP
+from openfemconex.holes import hole_diameter
 
 UNITS = UnitSystem()
 EXAMPLE = Path(__file__).parents[1] / "examples" / "apoyo_empalme_armadura.ocnx"
@@ -89,8 +90,11 @@ def test_the_plate_crosses_the_cut_in_one_part(case):
     runs = {s: te.plate_run(j, s) for s in j.pieces}
     filler = sum(f * pl.width * (runs[s] - j.pieces[s].setback)
                  for s, f in zip(("left", "right"), j.filler, strict=True))
+    holes = sum(math.pi / 4 * hole_diameter(b.d)**2 * (
+        pl.thickness + (j.filler[0] if b.point[0] < j.cut else j.filler[1]))
+                for b in m.bolts if b.group.endswith(".plate"))
     assert volume(m, plate) == pytest.approx(
-        pl.thickness * pl.width * sum(runs.values()) + filler, rel=0.02)
+        pl.thickness * pl.width * sum(runs.values()) + filler - holes, rel=0.02)
     # it touches the outstanding legs of both pieces, and the pieces do not touch each other
     x = m.nodes[plate.cells - 1].mean(axis=1)[:, 0]
     assert x.min() < j.cut < x.max()

@@ -86,7 +86,8 @@ def test_mesh_of_the_example():
     m = sf.build_model(st, fast=True)
     n = len(m.nodes)
     assert len(m.plate_holes) == len(m.web_holes) == 4
-    assert all(len(h) == 27 for h in m.plate_holes + m.web_holes)  # 3 × 3 × 3 nodes
+    # the edge of the hole and the steel under the head, in three layers of nodes
+    assert all(len(h) >= 24 for h in m.plate_holes + m.web_holes)
     assert np.allclose(m.nodes[m.weld_nodes - 1, 0], 0.0)
     assert m.plate_length == pytest.approx(11.5 * INCH)
     # the beam to midspan (30 ft span)
@@ -120,7 +121,7 @@ def test_input_deck(tmp_path):
                  "*CONTROLS, PARAMETERS=TIME INCREMENTATION", "*RIGID BODY, NSET=MID",
                  "*NODE PRINT, NSET=WELD"):
         assert card in text
-    assert text.count("*RIGID BODY") == 3 * 4 + 1  # plate hole, web hole, bolt; midspan
+    assert text.count("*RIGID BODY") == 4 + 1  # shanks; midspan
     assert text.count("*STEP") == 1
     cload = text.split("*CLOAD\n")[1].split("*")[0].strip().splitlines()
     assert sum(float(line.split(",")[2]) for line in cload) == pytest.approx(-V, rel=1e-6)

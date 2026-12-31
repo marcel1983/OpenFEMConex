@@ -399,9 +399,9 @@ class _Builder:
         return next(p for p in self.parts if p.name == name)
 
     def rims(self, name: str, axis: int) -> list[float]:
-        """Mesh lines across ``axis`` at the edges of the holes of a part."""
+        """Mesh lines across ``axis`` at the edges and the middle of the holes of a part."""
         return [bore.point[axis] + k * hole_diameter(bore.d) / 2
-                for bore in self.bores.get(name, []) if not self.sketch for k in (-1, 1)]
+                for bore in self.bores.get(name, []) if not self.sketch for k in (-1, 0, 1)]
 
     def _over_hole(self, name: str, point: Point) -> bool:
         """Whether the point is well inside a hole of the part, where nothing bears on it."""
@@ -530,6 +530,8 @@ def _grid_turn(xyz: np.ndarray, cells: np.ndarray, bore: _Bore) -> np.ndarray:
     out = np.empty((3, 3))
     i, j = (bore.axis + 1) % 3, (bore.axis + 2) % 3
     out[bore.axis], out[i], out[j] = n, u, np.cross(n, u)
+    if bore.frame is not None and np.linalg.det(bore.frame) < 0:  # keep the cells right-handed
+        out[j] = -out[j]
     return out
 
 
@@ -604,7 +606,7 @@ def _build_link(b: _Builder, conn: BeamColumnBrace, link: ShearConnection, name:
     h, ec, z1 = b.size, conn.ec, z0 + el.length
     t, bolt, d = el.thickness, el.bolt, hole_diameter(el.bolt.diameter)
     zb = [z0 + el.lev + i * el.spacing for i in range(el.rows)]
-    zs = _span([z0, z1, *[z + s * d / 2 for z in zb for s in (-1, 1)]], 1.2 * h)
+    zs = _span([z0, z1, *[z + s * d / 2 for z in zb for s in (-1, 0, 1)]], 1.2 * h)
     xb = [ec + v for v in lines]
     x1 = xb[-1] + edge
     k_c = E_STEEL / t
@@ -615,7 +617,7 @@ def _build_link(b: _Builder, conn: BeamColumnBrace, link: ShearConnection, name:
     names = []
     if not double:
         grid = _Grid(b.nodes, 0)
-        xs = _span([ec, x1, *[x + s * d / 2 for x in xb for s in (-1, 1)]], 1.2 * h)
+        xs = _span([ec, x1, *[x + s * d / 2 for x in xb for s in (-1, 0, 1)]], 1.2 * h)
         through = getattr(el, "through", False)
         if through:
             xs = _behind(ec, h)[:-1] + xs
@@ -669,9 +671,9 @@ def _angle_lines(link: ShearConnection, web_t: float, h: float
     el: Any = link.element
     t, d, half, g = el.thickness, hole_diameter(el.bolt.diameter), web_t / 2, link.gage / 2
     x = link.beam_bolt_line
-    out = _layers(0.0, t, 2)[:-1] + _span([t, x + el.leh_beam, x - d / 2, x + d / 2], 1.2 * h)
+    out = _layers(0.0, t, 2)[:-1] + _span([t, x + el.leh_beam, x - d / 2, x, x + d / 2], 1.2 * h)
     ys = _layers(half, half + t, 2)[:-1] + _span(
-        [half + t, half + link.outstanding_leg, g - d / 2, g + d / 2], 1.2 * h)
+        [half + t, half + link.outstanding_leg, g - d / 2, g, g + d / 2], 1.2 * h)
     return out, ys
 
 
@@ -681,8 +683,8 @@ def flange_bolt_keys(angles: GussetAngles, origin: float) -> tuple[list[float], 
     el: Any = angles.connection.element
     d, g = hole_diameter(el.bolt.diameter), angles.connection.gage / 2
     return ([origin + angles.start + el.lev + i * el.spacing + k * d / 2
-             for i in range(el.rows) for k in (-1, 1)],
-            [k * (g + j * d / 2) for k in (-1, 1) for j in (-1, 1)])
+             for i in range(el.rows) for k in (-1, 0, 1)],
+            [k * (g + j * d / 2) for k in (-1, 1) for j in (-1, 0, 1)])
 
 
 def _build_beam_angles(b: _Builder, conn, p: _Placed, angles: GussetAngles, inside,
@@ -697,7 +699,7 @@ def _build_beam_angles(b: _Builder, conn, p: _Placed, angles: GussetAngles, insi
     xa = origin + angles.start
     role = p.gusset.removesuffix(".gusset")
     xb = [xa + el.lev + i * el.spacing for i in range(el.rows)]
-    xs = _span([xa, xa + el.length, *[x + s * d / 2 for x in xb for s in (-1, 1)]], 1.2 * h)
+    xs = _span([xa, xa + el.length, *[x + s * d / 2 for x in xb for s in (-1, 0, 1)]], 1.2 * h)
     up, ys = _angle_lines(link, g.thickness, h)
     face = p.sign * beam.d / 2
     zs = sorted(face + p.sign * v for v in up)
@@ -839,7 +841,7 @@ def _gages(conn: BeamColumnBrace) -> list[float]:
     for link in links:
         if isinstance(link, ShearConnection) and link.type is ShearType.DOUBLE_ANGLE:
             d = hole_diameter(link.element.bolt.diameter)
-            out += [link.gage / 2 - d / 2, link.gage / 2 + d / 2]
+            out += [link.gage / 2 + k * d / 2 for k in (-1, 0, 1)]
     return out
 
 
@@ -870,8 +872,8 @@ def _build_moment(b: _Builder, conn: BeamColumnBrace, mc: MomentConnection, FEXX
     # ---- web plate
     grid = _Grid(b.nodes, 0)
     y0 = -s.tw / 2
-    grid.fill(_span([ec, xb + w.leh, xb - d / 2, xb + d / 2], 1.2 * h), _layers(y0 - t, y0, 2),
-              _span([-w.length / 2, w.length / 2, *[z + k * d / 2 for z in zb for k in (-1, 1)]],
+    grid.fill(_span([ec, xb + w.leh, xb - d / 2, xb, xb + d / 2], 1.2 * h), _layers(y0 - t, y0, 2),
+              _span([-w.length / 2, w.length / 2, *[z + k * d / 2 for z in zb for k in (-1, 0, 1)]],
                     1.2 * h), lambda *_: True)
     b.add("beam.link", grid.cells, Steel(w.Fy, w.Fu), "link", role="beam")
     b.weld("beam.link", b.select("beam.link", lambda x, y, z: abs(x - ec) < 1e-3),
@@ -934,15 +936,15 @@ def _build_beam(b: _Builder, conn: BeamColumnBrace, x1: float, near: float) -> N
         xb, zb = web_plate_bolts(conn)
         hole_l, hole_h = _hole(conn.beam_column)
         gap = WEB_GAP
-        keys = [x0 + gap, x0 + hole_l, xb - d / 2, xb + d / 2]
-        rows = [z + k * d / 2 for z in zb for k in (-1, 1)]
+        keys = [x0 + gap, x0 + hole_l, xb - d / 2, xb, xb + d / 2]
+        rows = [z + k * d / 2 for z in zb for k in (-1, 0, 1)]
         rows += [k * (s.d / 2 - s.tf - hole_h) for k in (-1, 1)]
     else:
         el, _, lines, _ = _link_info(conn.beam_column)
         d = hole_diameter(el.bolt.diameter)
-        keys = [conn.ec + v + k * d / 2 for v in lines for k in (-1, 1)]
+        keys = [conn.ec + v + k * d / 2 for v in lines for k in (-1, 0, 1)]
         zb = [-el.length / 2 + el.lev + i * el.spacing for i in range(el.rows)]
-        rows = [z + k * d / 2 for z in zb for k in (-1, 1)]
+        rows = [z + k * d / 2 for z in zb for k in (-1, 0, 1)]
     across = [-half, half]
     for _, side in conn.sides():
         if side.beam_angles is None:
@@ -1179,8 +1181,8 @@ def _build_lap(b: _Builder, conn: BeamColumnBrace, p: _Placed, inside) -> None:
     bolt, d, tg = g.bolt, hole_diameter(g.bolt.diameter), brace.gusset.thickness
     rows, lines = bolt_lines(brace)
     ss = _span([brace.tip, brace.section_end, brace.section_end + brace.weld_length,
-                *[s + k * d / 2 for s in rows for k in (-1, 1)]], 1.2 * h)
-    ts = _span([-lap.width / 2, lap.width / 2, *[v + k * d / 2 for v in lines for k in (-1, 1)]],
+                *[s + k * d / 2 for s in rows for k in (-1, 0, 1)]], 1.2 * h)
+    ts = _span([-lap.width / 2, lap.width / 2, *[v + k * d / 2 for v in lines for k in (-1, 0, 1)]],
                1.2 * h)
     ys = _layers(-tg / 2 - lap.thickness, -tg / 2, 2)
     grid = _Grid(b.nodes, 0)
@@ -1272,10 +1274,10 @@ def _build_angles(b: _Builder, conn: BeamColumnBrace, p: _Placed, end: float, po
     down = brace.axis_heel
     near = joint_of(brace).s_start + brace.gusset.edge + sec.leg
     plates = plate_span(brace)
-    ss = _refined([*[s + k * d / 2 for s in rows for k in (-1, 1)], *plates], brace.tip, end,
+    ss = _refined([*[s + k * d / 2 for s in rows for k in (-1, 0, 1)], *plates], brace.tip, end,
                   (brace.tip, min(near, end)), 1.3 * h)
     ts = _layers(-down, -down + t, 2)[:-1] + _span(
-        [-down + t, sec.leg - down, *[v + k * d / 2 for v in lines for k in (-1, 1)]], 1.3 * h)
+        [-down + t, sec.leg - down, *[v + k * d / 2 for v in lines for k in (-1, 0, 1)]], 1.3 * h)
     for v in plates:
         ss[int(np.argmin(np.abs(np.asarray(ss) - v)))] = v
     middle = c + sec.width / 2

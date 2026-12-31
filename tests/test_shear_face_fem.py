@@ -42,8 +42,8 @@ def test_mesh_of_the_end_plate():
     # the face of the plate on the support, its tributary areas add up to the plate
     assert np.allclose(m.nodes[m.face_nodes - 1, 0], 0.0)
     assert m.face_areas.sum() == pytest.approx(st.width * st.plate.length, rel=1e-6)
-    # six bolts (two lines of three), each a 3 × 3 patch through the three node layers
-    assert len(m.bolt_yz) == 6 and all(len(h) == 27 for h in m.plate_holes)
+    # six bolts (two lines of three), each with its hole through the three node layers
+    assert len(m.bolt_yz) == 6 and all(len(h) >= 24 for h in m.plate_holes)
     assert sorted({round(y / INCH, 3) for y, _ in m.bolt_yz}) == [-2.75, 2.75]
     # the web is welded to the plate: the beam shares the nodes of the plate face
     shared = set(m.plate.ravel()) & set(m.beam.ravel())
@@ -66,8 +66,8 @@ def test_end_plate_deck(tmp_path):
     V = 60 * KIP
     text = sf.write_inp(tmp_path / "a.inp", m, sf.FemLoads("LRFD-2", V)).read_text()
     assert "*GAP, ELSET=CONTACT1" in text and "*SPRING, ELSET=TENSION" in text
-    # hole, cube and support patch of each bolt; midspan
-    assert text.count("*RIGID BODY") == 3 * 6 + 1
+    # the cube of each bolt; midspan
+    assert text.count("*RIGID BODY") == 6 + 1
     assert "*SOLID SECTION, ELSET=SUPPORT, MATERIAL=SUPPORTSTEEL" in text
     assert "CUBEROT, 1, 3" not in text  # the cubes turn with the support
     assert text.count("*STEP") == 1
@@ -182,11 +182,11 @@ def test_mesh_of_the_double_angle():
     assert set(np.sign(m.nodes[m.face_nodes - 1, 1])) == {-1.0, 1.0}
     # 16 bolts to the support, 8 through the web: their holes in both angles
     assert len(m.bolt_yz) == 16 and len(m.bolt_xz) == 8
-    assert all(len(h) == 27 for h in m.plate_holes + m.web_holes)
-    assert all(len(h) == 54 for h in m.leg_holes)
+    assert all(len(h) >= 24 for h in m.plate_holes + m.web_holes)
+    assert len(m.leg_holes) == 2 * 8  # one hole in each angle
     for holes in m.leg_holes:
         y = m.nodes[holes - 1, 1]
-        assert (y > 0).any() and (y < 0).any()
+        assert (y > 0).all() or (y < 0).all()
         assert np.all(np.abs(y) - st.beam.tw / 2 <= t + 1e-3)
     # angles and beam are bolted, not welded
     assert not set(m.plate.ravel()) & set(m.beam.ravel())
@@ -207,10 +207,8 @@ def test_double_angle_deck(tmp_path):
     for card in ("*SOLID SECTION, ELSET=WEBBOLTS, MATERIAL=WEBLAW", "*GAP, ELSET=GAPPOS",
                  "*SPRING, ELSET=CLAMP", "*SPRING, ELSET=TENSION", "*GAP, ELSET=CONTACT1"):
         assert card in text
-    # support bolts: hole and cube; web bolts: angles, web and the cube past the gap
-    assert text.count("*RIGID BODY") == 3 * 16 + 3 * 8 + 1
-    ids = m.web_bolt_ids(0)
-    assert f"*RIGID BODY, NSET=WA1, REF NODE={ids[0]}, ROT NODE={ids[1]}" in text
+    # the cubes of the bolts; midspan
+    assert text.count("*RIGID BODY") == 16 + 8 + 1
 
 
 def test_tension_decides_for_the_double_angle():

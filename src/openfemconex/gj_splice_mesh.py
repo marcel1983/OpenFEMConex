@@ -153,13 +153,13 @@ def stations(joint: SplicedChordJoint, side: str) -> list[float]:
     keys += [p.setback + n for n, _ in _fillets(p)]
     if isinstance(p.chord, AngleChord) and p.chord.bolts is not None:
         d = hole_diameter(p.chord.bolts.bolt.diameter)
-        keys += [s + k * d / 2 for s, _ in _web_bolts(p) for k in (-1, 1)]
+        keys += [s + k * d / 2 for s, _ in _web_bolts(p) for k in (-1, 0, 1)]
     if joint.plate is not None:
         keys.append(plate_run(joint, side))
         b = getattr(joint.plate, side).bolts
         if b is not None:
             r = hole_diameter(b.bolt.diameter) / 2
-            keys += [s + k * r for s, _ in _plate_bolts(joint, side) for k in (-1, 1)]
+            keys += [s + k * r for s, _ in _plate_bolts(joint, side) for k in (-1, 0, 1)]
     return sorted({round(v, 4) for v in keys if v >= p.setback - 1e-6})
 
 
@@ -174,7 +174,7 @@ def _build_piece(b: _Builder, joint: SplicedChordJoint, side: str, node: float) 
     steel = Steel(mat.Fy, mat.Fu)
     bolts = _plate_bolts(joint, side)
     d = hole_diameter(getattr(joint.plate, side).bolts.bolt.diameter) if bolts else 0.0
-    lines = [y + k * d / 2 for _, y in bolts if y > 0 for k in (-1, 1)]
+    lines = [y + k * d / 2 for _, y in bolts if y > 0 for k in (-1, 0, 1)]
 
     def far(x, y, z) -> bool:
         return of(x, z)[0] > near
@@ -192,7 +192,7 @@ def _build_piece(b: _Builder, joint: SplicedChordJoint, side: str, node: float) 
     assert isinstance(c, AngleChord)
     y0, names = tg / 2, []
     holes = [t + k * hole_diameter(c.bolts.bolt.diameter) / 2 for _, t in _web_bolts(p)
-             for k in (-1, 1)] \
+             for k in (-1, 0, 1)] \
         if c.bolts is not None else []
     ts = _layers(0.0, tf, 2)[:-1] + _span([tf, p.depth, *holes], 1.3 * h)
     ys = _layers(y0, y0 + tf, 2)[:-1] + _lines(lines, y0 + tf, y0 + half, 1.5 * h)
@@ -259,7 +259,7 @@ def _build_plate(b: _Builder, joint: SplicedChordJoint, node: float) -> None:
     bolts = [q for s in joint.pieces for q in _plate_bolts(joint, s)]
     sizes = [hole_diameter(getattr(pl, s).bolts.bolt.diameter) for s in joint.pieces
              if getattr(pl, s).bolts is not None]
-    lines = sorted({round(y + k * max(sizes) / 2, 4) for _, y in bolts for k in (-1, 1)}) \
+    lines = sorted({round(y + k * max(sizes) / 2, 4) for _, y in bolts for k in (-1, 0, 1)}) \
         if bolts else []
     half = [v for v in lines if 0 < v < pl.width / 2]
     ys = _lines(half, 0.0, pl.width / 2, 1.5 * h)

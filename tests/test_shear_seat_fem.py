@@ -70,8 +70,10 @@ def test_mesh_of_the_bolted_seat():
     setback = st.setback
     assert bottom == pytest.approx(st.beam.bf * (4 * INCH - setback), rel=1e-6)
     assert top == pytest.approx(4 * INCH * (4 * INCH - setback), rel=1e-6)
-    for a, b, *_ in m.contacts:  # node to node at the same place
-        assert np.allclose(m.nodes[a - 1], m.nodes[b - 1])
+    # node to node at the same place, but for the edges of holes in grids that are not the same
+    alive = m.alive()
+    for a, b in ((a, b) for a, b, *_ in m.contacts if a in alive and b in alive):
+        assert np.linalg.norm(m.nodes[a - 1] - m.nodes[b - 1]) < 0.25
     # two bolts through the bottom flange and the seat, two through the top angle
     assert len(m.beam_bolt_xy) == 4
     assert all(len(a) and len(f) for a, f in m.beam_bolt_holes)
@@ -100,9 +102,8 @@ def test_seat_deck(tmp_path):
     assert all(float(g[6]) == pytest.approx(float(g[5]) * sm.SMOOTH) for g in gaps)
     for name in ("BBX", "BBY", "BBZ"):
         assert f"*SPRING, ELSET={name}" in text
-    # hole, cube and support patch of each bolt to the support, two patches per flange
-    # bolt, midspan
-    assert text.count("*RIGID BODY") == 3 * 6 + 2 * 4 + 1
+    # the cube of each bolt to the support, midspan
+    assert text.count("*RIGID BODY") == 6 + 1
     cload = text.split("*CLOAD\n")[1].split("*")[0].strip().splitlines()
     assert sum(float(line.split(",")[2]) for line in cload) == pytest.approx(-V, rel=1e-6)
     assert "*NODE PRINT, NSET=BBOLT" in text
