@@ -301,7 +301,7 @@ def build_model(splice, size: float | None = None, fast: bool = False) -> Splice
     wb = sp_scene.web_bolts(splice)
     diameters = ([fl.bolt.diameter] if fb else []) + ([w.bolt.diameter] if wb else [])
     dmax = max(left.d, right.d)
-    h = size or (max(min(diameters) / 2.0, 8.0) if diameters else max(dmax / 40, 8.0))
+    h = size or max(hole_diameter(min(diameters)) / 2.0 if diameters else dmax / 40, 8.0)
     if fast:
         h *= 1.6
     r_fl = hole_diameter(fl.bolt.diameter) / 2 if fb else 0.0

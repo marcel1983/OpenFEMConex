@@ -153,7 +153,7 @@ def build_model(s: AngleSplice, size: float | None = None, fast: bool = False) -
     legs = dict(s.legs())
     bolt = next(iter(legs.values())).bolt
     d = bolt.diameter
-    h = size or max(d / 2.0, 6.0)
+    h = size or max(hole_diameter(d) / 2.0, 6.0)
     if fast:
         h *= 1.6
     r = hole_diameter(d) / 2

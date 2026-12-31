@@ -23,13 +23,17 @@ import numpy as np
 
 from openfemconex.mesh import distorted_elements
 
-__all__ = ["EDGE", "HEAD", "Hole", "follow", "head_nodes", "hole_diameter",
+__all__ = ["EDGE", "HEAD", "SLAVE", "Hole", "follow", "head_nodes", "hole_diameter",
            "live_pairs", "open_holes", "reindex"]
 
 EDGE = 0.3
 """Tolerance of the square of a hole [mm]: two grid lines closer than about this become one."""
 HEAD = 0.8
 """Radius of the steel that follows the bolt (head or nut) over the diameter of the bolt."""
+SLAVE = 1.03
+"""Enlargement of the hole in the ply whose nodes are the slaves of a contact. With the rims of
+the two plies on the same circle, each node of one rim projects right on the edge of the other
+face, the contact opens and closes there and Newton does not converge."""
 
 
 def hole_diameter(d: float) -> float:
@@ -52,6 +56,13 @@ class Hole:
     """Diameter of the bolt [mm]."""
     diameter: float
     """Diameter of the hole [mm]."""
+    slave: bool = False
+    """The ply gives the slave nodes of a contact (``SLAVE``)."""
+
+    @property
+    def radius(self) -> float:
+        """Radius of the circle of the rim [mm]."""
+        return self.diameter / 2 * (SLAVE if self.slave else 1.0)
 
 
 def open_holes(nodes: np.ndarray, parts: Mapping[str, np.ndarray], holes: Sequence[Hole],
@@ -77,7 +88,7 @@ def open_holes(nodes: np.ndarray, parts: Mapping[str, np.ndarray], holes: Sequen
         near = cells[np.isin(cells, rim).any(axis=1)]
         for share in (1.0, 0.6, 0.3, 0.0):  # a sliver of the grid beside the hole may not allow it
             new = old.copy()
-            new[:, plane] += share * (h.diameter / 2 / r - 1)[:, None] * arm
+            new[:, plane] += share * (h.radius / r - 1)[:, None] * arm
             nodes[rim - 1] = new
             if not len(distorted_elements(nodes, near)):
                 break
@@ -93,7 +104,7 @@ def head_nodes(nodes: np.ndarray, ids: np.ndarray, h: Hole) -> np.ndarray:
     ids = ids[(xyz[:, h.axis] >= along.min() - 1e-3) & (xyz[:, h.axis] <= along.max() + 1e-3)]
     r = np.hypot(*(nodes[ids - 1][:, plane] - np.asarray(h.centre)[plane]).T)
     for reach in HEAD * h.d * np.array([1.0, 1.25, 1.6, 2.0, 2.5, 3.5]):
-        near = ids[r <= max(reach, h.diameter / 2 + 1e-3)]
+        near = ids[r <= max(reach, h.radius + 1e-3)]
         if len(near) >= 8 and _spans(nodes[near - 1]):
             return near
     raise RuntimeError(f"agujero sin nodos en {tuple(round(float(v)) for v in h.centre)}")

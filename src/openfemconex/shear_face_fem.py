@@ -275,7 +275,7 @@ def build_model(st: ShearTab, size: float | None = None, fast: bool = False) -> 
     d, tw = b.d, b.tw
     tp = p.thickness
     db = p.bolt.diameter
-    h = size or max(db / 3.0, 5.0)
+    h = size or max(hole_diameter(db) / 3.0, 5.0)
     if fast:
         h *= 1.6
     r = hole_diameter(db) / 2
@@ -433,7 +433,7 @@ def build_angles_model(st: ShearTab, size: float | None = None,
     d, tw = b.d, b.tw
     t = p.thickness
     db = p.bolt.diameter
-    h = size or max(db / 3.0, 5.0)
+    h = size or max(hole_diameter(db) / 3.0, 5.0)
     if fast:
         h *= 1.6
     r = hole_diameter(db) / 2

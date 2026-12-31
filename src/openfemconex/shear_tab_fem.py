@@ -427,7 +427,7 @@ def build_model(st: ShearTab, size: float | None = None, fast: bool = False) -> 
     p, b = st.plate, st.beam
     d, tw = b.d, b.tw
     db = p.bolt.diameter
-    h = size or max(db / 3.0, 5.0)
+    h = size or max(hole_diameter(db) / 3.0, 5.0)
     if fast:
         h *= 1.6
     r = hole_diameter(db) / 2

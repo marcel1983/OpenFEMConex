@@ -383,7 +383,7 @@ def build_model(conn: ColumnOnBeam, size: float | None = None,
     r = _hole(db) / 2 if db else 0.0
     cols = [c for _, c, _ in sides]
     big = max([d] + [max(c.length, c.width) for c in cols])
-    h = size or max(min(0.06 * big, 25.0), 6.0, 0.5 * db)
+    h = size or max(min(0.06 * big, 25.0), 6.0, 0.5 * hole_diameter(db))
     if fast:
         h *= 1.6
     st = conn.stiffeners
@@ -689,7 +689,7 @@ def _cut_holes(m: CBFemModel, d: float) -> CBFemModel:
     if not m.bolts:
         return m
     parts = {"PLATES": m.plates, "BEAMALL": m.beam}
-    holes = [Hole(part, ids, (b.x, b.y, 0.0), 2, d, _hole(d)) for b in m.bolts
+    holes = [Hole(part, ids, (b.x, b.y, 0.0), 2, d, _hole(d), part == "PLATES") for b in m.bolts
              for part, ids in (("PLATES", b.plate), ("BEAMALL", b.flange))]
     keep, heads = open_holes(m.nodes, parts, holes)
     m.plates, m.beam = m.plates[keep["PLATES"]], m.beam[keep["BEAMALL"]]

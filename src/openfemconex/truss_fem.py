@@ -499,7 +499,7 @@ def _cut_holes(m: TrussFemModel, d: float) -> TrussFemModel:
     W column)."""
     parts = {"COLUMN": m.column, "COLPLATE": m.column_plate, "TRUSSPLATE": m.truss_plate}
     near = "COLPLATE" if len(m.column_plate) else "COLUMN"
-    holes = [Hole(part, ids, (0.0, b.y, b.z), 0, d, _hole(d)) for b in m.bolts
+    holes = [Hole(part, ids, (0.0, b.y, b.z), 0, d, _hole(d), part == "TRUSSPLATE") for b in m.bolts
              for part, ids in ((near, b.column), ("TRUSSPLATE", b.truss))]
     keep, heads = open_holes(m.nodes, parts, holes,
                              avoid=np.concatenate([ml.nodes for ml in m.members]))
@@ -720,7 +720,9 @@ def write_inp(path: str | Path, m: TrussFemModel, loads: FemLoads, *, increments
         output += "*NODE FILE\nU\n*EL FILE\nS, PEEQ\n*END STEP\n"
         f.write(output)
         for law in laws[1:]:  # the loads stay; only the contact law changes
-            f.write("*STEP, INC=20\n*STATIC\n1.0, 1.0, 0.1, 1.0\n" + controls
+            # its change is not gradual, so shorter increments do not help: only iterations
+            f.write("*STEP, INC=20\n*STATIC\n1.0, 1.0, 0.1, 1.0\n"
+                    "*CONTROLS, PARAMETERS=TIME INCREMENTATION\n8, 10, 9, 60, 50, 4, 0, 10\n"
                     + "*CHANGE SURFACE BEHAVIOR, INTERACTION=STEEL\n" + law + output)
     return path
 

@@ -276,7 +276,7 @@ def build_model(s: HSSSplice, size: float | None = None, fast: bool = False,
     big = max(a.d, a.bf, b.d, b.bf)
     # about a twelfth of the tube depth (four to six elements along a wall of the
     # usual sizes), never below half a bolt diameter: the hole patches need nodes
-    h = size or max(min(0.08 * big, 25.0), 6.0, 0.5 * d)
+    h = size or max(min(0.08 * big, 25.0), 6.0, 0.5 * hole_diameter(d))
     if fast:
         h *= 1.6
     r = _hole(d) / 2 if d else 0.0
@@ -570,7 +570,7 @@ def _side_model(s: HSSSplice, size: float | None, fast: bool) -> HSSFemModel:
     d = sp.bolt.diameter
     r = _side_hole(s) / 2
     big = max(B, H)
-    h = size or max(min(0.08 * big, 25.0), 6.0, 0.5 * d)
+    h = size or max(min(0.08 * big, 25.0), 6.0, 0.5 * hole_diameter(d))
     if fast:
         h *= 1.6
     reach = REACH * big
@@ -739,7 +739,8 @@ def _cut_holes(m: HSSFemModel, d: float, hole: float) -> HSSFemModel:
     for b in m.bolts:
         a, other = ("PLATEA", "PLATEB") if b.axis == 0 else \
             ("PLATEA" if b.axis == 2 else "PLATEB", "TUBES")
-        holes += [Hole(part, ids, (b.x, b.y, b.z), b.axis, d, hole)
+        holes += [Hole(part, ids, (b.x, b.y, b.z), b.axis, d, hole,
+                       slave=part == ("PLATEB" if b.axis == 0 else a))
                   for part, ids in ((a, b.a), (other, b.b))]
     keep, heads = open_holes(m.nodes, parts, holes)
     in_a, in_b = np.split(keep["TUBES"], [len(m.tube_a)])
